@@ -3,7 +3,7 @@
 > 本文件只记录**实际执行**的命令、结果与证据；未执行/未通过的项在 §5、§6 如实标注，不把构建成功或共享字节当作跨加载器/客户端实机证明。
 >
 > 分支：`1.20.1-Fabric`（orphan，独立历史，无共同父提交）  
-> 最终记录对应提交：`0aae38c`（全依赖 flat 修复；E2E 通过）；契约基线 `main@406c08b129661d6e4a100897a3e172309221819c`  
+> 最终记录对应提交：`ade8d22`（audit 枚举严格化修复，其前为 `b1d1b7e`；E2E 通过）；契约基线 `main@406c08b129661d6e4a100897a3e172309221819c`  
 > 作者/提交者：`Codfish789 <codfish@codfish.top>`  
 > 产物：`build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`（Universal Jar，Java 17 / class major 61）
 
@@ -26,9 +26,9 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `.\gradlew.bat clean build`（JDK17；jar 构建于 20:34:08，之后仅新增测试/文档） | **BUILD SUCCESSFUL**；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；48 tests / 0 failures / 0 errors / 0 skipped |
-| 测试结果 XML（`build/test-results/test/TEST-*.xml`） | `ProtocolVectorsTest` 9、`SecurityKATTest` 6、`NonceLedgerTest` 5、`ConfigAndUtilTest` 8、`DatabaseTest` 10、`I18nAuditApiTest` 6、`ApiSignatureTest` 4 → **48**（E2E 通过时为 44；之后新增 `ApiSignatureTest` 4 项，不改动运行代码/产物） |
-| 产物 | `build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`，21,736,201 bytes，sha256 `17f0134da76c898b9a3ccc391f6d0cf31f38c4bc7fe03d709169cff903a920dd`（2026-12-23 20:34:08，对应提交 `0aae38c`；构建输出目录不入库） |
+| `.\gradlew.bat clean build`（JDK17；audit 枚举修复后 jar 构建于 21:57:48；协议/命令 E2E 使用其前 `0aae38c`/`b1d1b7e` 的同一运行代码 + 审计枚举差异） | **BUILD SUCCESSFUL**；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；**49 tests** / 0 failures / 0 errors / 0 skipped |
+| 测试结果 XML（`build/test-results/test/TEST-*.xml`） | `ProtocolVectorsTest` 9、`SecurityKATTest` 6、`NonceLedgerTest` 5、`ConfigAndUtilTest` 8、`DatabaseTest` 10、`I18nAuditApiTest` 7、`ApiSignatureTest` 4 → **49** |
+| 产物（最新，audit 枚举修复后） | `build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`，21,736,358 bytes，sha256 `186e9ee1d9b7aa4240bfd4ba8e86464764a06417158625f4ecf94ea467a8f67f`（2026-12-23 21:57:48，提交 `ade8d22`；构建输出不入库）。与协议 E2E 所用 20:34:08 产物（21,736,201B，sha256 `17f0134d…20dd`）**唯一差异**：移除不在 RUNTIME §8 枚举内的 `LOGIN`/`HASH_UPGRADE`/`IDLE_TIMEOUT` 审计写入 + `AuditLog` 事件枚举校验 + 回归测试；线缆/认证/保护/命令逻辑未改。 |
 | 字节码 | 抽查 `UniLoginServer.class` 头：major **61**（Java 17）；全部类由 `options.release=17` 编译 |
 | JAR 形状 | `fabric.mod.json`（id `unilogin`、version `1.0.0`、`environment "*"`、depends fabricloader/minecraft ~1.20.1/java>=17/fabric-api、main+client entrypoints、2 个 mixin 配置 + `UniLogin-1.0.0-1.20.1-Fabric-refmap.json`）；**全部内嵌运行库 flat 在主 jar 根**（`org/sqlite/JDBC.class` + `org/sqlite/native/{Linux,Linux-Android,Linux-Musl,Windows}/x86_64/*`、`at/favre/lib/crypto/bcrypt/*`、`at/favre/lib/bytes/*`、`com/zaxxer/hikari/*`、`org/h2/*`、`com/mysql/cj/*`、`org/mariadb/*`、`org/postgresql/*`）；`META-INF/jars/` 为空、`fabric.mod.json` `jars: []`（Fabric 嵌套 jar 在 mod 自建工作线程上出现 NoClassDefFoundError，E2E 复测后改为全 flat）；`META-INF/LICENSE-UniLogin`；`assets/unilogin/i18n/{10 locales}.json`、`assets/unilogin/lang/{10 locales}.json` |
 | `Thread.sleep` / `LockSupport.park` 扫描（`src/main/java`） | 0 处（`Database.shutdown()` 使用 `Object.wait`/`notifyAll` 带超时排空；所有超时/宽限/提醒均由服务端 tick 驱动） |
@@ -47,7 +47,7 @@
 | `core.config.ConfigAndUtilTest` (8) | 全部 RUNTIME §1.4 默认值逐项断言（协议/线程/密码/hash/auth/lan/premium/registration/bans/session/proxy/protection/ui/commands/audit/storage）；缺失文件生成默认 config 且可重读；JSON 语法错/版本错 → 默认或保留旧值；非法/越界回退默认并只记录键名；min>max 成对回退 6/64；`.*` 白名单被拒；弱口令过滤；reload：合法键生效、非法键保留旧值、`storage.*` 不生效且 `restartRequired` 仅列键名（含 `storage.jdbc.password` 键名，不含值）；别名冲突/保留字/重复 → 全部禁用；IP 归一化（IPv4/IPv6 压缩/v4-mapped/非法/zone id 拒绝）；CIDR 匹配；`ipWhitelist`/`preAuthWhitelist` 清洗 |
 | `api.ApiSignatureTest` (4) | API.md 1.0.0 公共签名反射断言：`UniLoginAPI` 12 个 public static 方法名/返回类型/参数类型逐一匹配、无敏感/写方法；枚举常量集合与 `AuthMethod` 协议值/`AuthFailureReason.fromProtocolCode`；事件类 final、getter 齐全、无敏感 getter/非预期 setter、取消不可撤销、toString 不含敏感词；`UniLoginEventListener` 单抽象方法；SPI 方法签名与 `PremiumStatus` 语义；公共签名不出现 Minecraft/Fabric/Forge/内部类型 |
 | `core.db.DatabaseTest` (10) | SQLite：建表四表+meta+schema_version=1+WAL 校验；注册（OFFLINE/UNKNOWN/PREMIUM 自动建号）、唯一冲突（大小写变体 ALREADY_REGISTERED）、密码登录事务（last_login/清失败计数/会话签发/epoch）、旧哈希并发失效（HASH_CHANGED）、登出清 session/epoch、重开库持久化；失败计数：账号 3 次封禁 / IP 5 次（同事务）/ 成功只清账号不清 IP / IP 阈值/`ERR_NOT_REGISTERED` 仅 IP / unban 清零与删 IP 行幂等 / IP 维度关闭不写表；单 IP 注册上限（白名单/ADMIN/PREMIUM 自动建号/未确认 IP 豁免）；CHECK 约束（OFFLINE+uuid、UNKNOWN 无 hash 被拒且不落半成品）；`pending_restore` 权威不覆盖、注册回填 account_id、乐观删除、unregister 保留、三列同 NULL 性 CHECK、SQLite `synchronous=FULL` 写入路径；bindUuid 冲突分支、重命名、改名冲突、改密（自助/管理员清零）、竞态；8 线程并发注册仅 1 成功、8×5 并发失败计数精确=40；purge（不活跃/在线/生效封禁/快照同事务/幂等）；未纳管库/过新 schema/缺表/关库 → Fail-Closed 且不改库；H2 嵌入式后端注册/登录/pending/清理冒烟；`nextFailure` 纯函数窗口/封禁/过期 |
-| `core.I18nAuditApiTest` (6) | 解析 `I18N_KEYS.md` 目录：10 语种 key 集合=162、占位符集合逐键=en_us、按钮语法只在 chat 且命令安全、无控制字符、GUI 键无 `[[`；10 语种 `title` 纯文本投影 ≤128B；回退链/自定义覆写按 key 合并/坏 JSON 忽略/非法值忽略/`useClientLocale=false`/reload 生效/`{prefix}` 自动填充/未知占位符保留/插入值不递归替换；`&` 颜色剥离、`toLegacy`、`expandButtons` 1.6.4 退化、`welcomeFor` 投影、未知 key 不裸露；AuditLog：13 固定字段齐全（含 null）、时间 ISO、`password` detail 键被丢弃、不泄密；SIZE 轮转（1MiB，2000 条 → 备份存在且 ≤maxBackupFiles、总行数不丢）、disabled 不写；API：未初始化异常、NPE、`isRegisteredAsync` 失败 future、后端查询、事件顺序/异常隔离/去重/不可撤销取消、SPI 注册校验/替换/注销、`PremiumStatus` 语义 |
+| `core.I18nAuditApiTest` (7) | 解析 `I18N_KEYS.md` 目录：10 语种 key 集合=162、占位符集合逐键=en_us、按钮语法只在 chat 且命令安全、无控制字符、GUI 键无 `[[`；10 语种 `title` 纯文本投影 ≤128B；回退链/自定义覆写按 key 合并/坏 JSON 忽略/非法值忽略/`useClientLocale=false`/reload 生效/`{prefix}` 自动填充/未知占位符保留/插入值不递归替换；`&` 颜色剥离、`toLegacy`、`expandButtons` 1.6.4 退化、`welcomeFor` 投影、未知 key 不裸露；AuditLog：13 固定字段齐全（含 null）、时间 ISO、`password` detail 键被丢弃、不泄密；SIZE 轮转（1MiB，2000 条 → 备份存在且 ≤maxBackupFiles、总行数不丢）、disabled 不写；**事件枚举严格化**：`ALLOWED_EVENTS` = RUNTIME §8 的 11 个事件、`LOGIN`/`HASH_UPGRADE`/`IDLE_TIMEOUT` 被拒绝并报告、仅枚举事件落盘；API：未初始化异常、NPE、`isRegisteredAsync` 失败 future、后端查询、事件顺序/异常隔离/去重/不可撤销取消、SPI 注册校验/替换/注销、`PremiumStatus` 语义 |
 
 未做的自动化：真实网络 socket 级集成测试（由 scout-modern 的 raw 客户端 E2E 承担，见 §4）；客户端 GUI 的自动化（无无头客户端运行环境）。
 
@@ -93,6 +93,13 @@
 3. **Forge/NeoForge 侧现状**（只读查看，不在本分支修改）：`1.20.1-Forge@4c19378` 与 `1.20.1-NeoForge@5be261f` 均采用 per-message index=messageType、`v -> true` 版本谓词、encoder 只写 appFrame、S2C 在 SimpleChannel 不可用/异常时回退 raw `ClientboundCustomPayloadPacket`。scout 早前报告 raw 客户端可与 Forge 47.4.32 / NeoForge 47.1.106 服务端握手登录；但截至本记录时这两个 worktree 的最新 E2E run（`forge-20261223-204008`、`neoforge-20261223-204209` 等）仍由各自负责人调试（此前 `forge-20261223-203054` 为超时未收到 Challenge），**跨加载器端到端 PASS 证据尚未闭环**，应以 lead 汇总的最终三加载器 E2E 记录为准。
 4. **未验证**：真实 Minecraft 客户端（安装本 Mod 的 Fabric 客户端）连接 Forge/NeoForge 服务端；Forge/NeoForge 服务端向 Fabric 客户端发送 Challenge 的实机抓包（其 S2C 是否走 SimpleChannel 或 raw 回退取决于 `isRemotePresent`，两条路径的 wire 字节相同）；客户端 GUI 实机表现。
 
+### 4.3 无客户端 / 纯原版聊天命令路径 E2E（task-13，scout-modern）
+
+- **状态：通过（26/26 steps）**，run `fabric-20261223-213715`，jar 为 20:34:08 产物（21,736,201B，sha256 `17f0134d…`，运行代码同 `0aae38c`/`b1d1b7e`）；raw 1.20.1 客户端 **不发 ClientHello**（模拟无 Mod 的纯原版玩家）。证据：`D:\Project\UniLogin-scratch\cross-e2e\logs\runs\fabric-20261223-213715\`（client/server 日志、DB 快照、`REPORT.md` §10）。
+- 通过项：宽限后收到 1 条 `/register` 聊天指引（1s 内 one-shot、不刷屏）；未认证 `/logout`、`/changepassword`、`/unregister`、`/unilogin info` 全部被拦截为 `"You cannot use this command before logging in."`；`/register` 两次不一致 → `"The two passwords do not match."`，随后正确 `/register` 成功并自动登录；`/logout` 成功并重锁；错误 `/login` 被拒、正确 `/login` 成功；`/changepassword` 成功、旧密码立即失效、新密码可登录；`/unregister` 默认禁用被拒且账号保留；已认证重复 `/login` → `"You are already logged in."`，已认证 `/register` → 同；`/unilogin help` 正常；非 OP `/unilogin info` → 无权限；系统反馈无未替换占位符；快速连续命令无异常。
+- 该 run 的审计（9 行）：`REGISTER`(self)、`LOGOUT`(COMMAND_LOGOUT)×3、`PASSWORD_CHANGE`(self)、`ADMIN_CMD`(info, DENIED, NO_PERMISSION) 符合 RUNTIME §8；**另多出 3 条 `LOGIN`(action=password) 事件**——`LOGIN` 不在 RUNTIME §8 的事件枚举表内。已按 lead 裁定修复（`ade8d22`）：移除 `LOGIN` 写入，同时移除同样不在枚举内的 `HASH_UPGRADE`、`IDLE_TIMEOUT` 写入；`AuditLog` 增加事件枚举白名单校验（枚举外事件丢弃并报告），新增回归测试。新 jar：21,736,358B，21:57:48，sha256 `186e9ee1…f67f`。**复测状态**：scout-modern 将用新 jar 复跑命令路径/审计（期望同场景审计不再出现 `LOGIN`，仅保留允许事件）；在收到复测确认前，本节审计项按“已修复、待复测”记录。
+- 该 run 未覆盖：KICK(25) 真踢出（错密码计数仅到 2 次即用正确密码）、超时踢出（KICK 26）、封禁阈值 23/24、IP 会话、`/unilogin` 其他管理员子命令、`/unregister` 启用后的自助注销、`/login gui` 无客户端提示（部分覆盖）、聊天签名实机验证（无客户端 Mod）。密码字面量在 audit、服务端、客户端日志中 **0 命中**。
+
 ## 5. 已实现功能（与 task-9 / 契约对照）
 
 - **协议**：`unilogin:auth` 原始 CustomPayload；`wire = discriminator(messageType) || appFrame`；9 条消息编解码；`WireCodec` 单点实现字节布局；向量 KAT 全过。状态机：JOIN→UNAUTHENTICATED→AUTHENTICATING→AUTHENTICATED/EXEMPT/CLOSED；Challenge/ClientHello/ModeSwitch/OpenGui/AuthResult/Kick/Error；RSA-2048 OAEP-SHA-256/MGF1-SHA-256 + AES-128-GCM + AAD；每连接 episode 临时 RSA；nonce ledger 一次性原子消费、重放/过期/未知分类、TTL 30s 轮换、失败/错误后 ROT、冷却 750ms、在途 1、单连接失败 3 次 Kick(25)、超时 KICK(26)、宽限 40 ticks、聊天提醒 10s（0=仅禁重复提醒，首次指引仍发）、`/login gui` 冷却 1000ms、协议版本不兼容 ERROR(30)+聊天降级、违规 8 次 KICK(31)、未注册 discriminator 静默丢弃。
@@ -106,7 +113,7 @@
 
 ## 6. 未验证项、已知限制与契约缺口（如实声明）
 
-1. **E2E（Fabric dedicated server + raw 客户端）已通过**（`fabric-20261223-203537`，23/23 steps；见 §4.1）；此前的两次失败（SQLite 嵌套驱动、BCrypt 嵌套类 NoClassDefFoundError）已分别由 `0b3fde6`、`0aae38c` 修复并复测通过。未覆盖范围见 §4.1 末尾与下列各项。
+1. **E2E 已通过**：协议/双模 raw 客户端 `fabric-20261223-203537` **23/23 PASS**（§4.1）；无客户端聊天命令路径 `fabric-20261223-213715` **26/26 PASS**（§4.3）。两次失败（SQLite 嵌套驱动、BCrypt 嵌套类 NoClassDefFoundError）已由 `0b3fde6`、`0aae38c` 修复并复测通过。命令路径 run 发现的多余 `LOGIN` 审计事件已按 lead 裁定在 `ade8d22` 修复（移除枚举外事件 + 白名单校验 + 回归测试）；新 jar 的审计复测结果由 scout 确认后更新。未覆盖范围见 §4.1/§4.3 末尾与下列各项。
 2. **跨加载器端到端（Fabric ↔ Forge/NeoForge）未由本分支实测**；本分支只证明协议向量逐字节一致与 raw CustomPayload 收发实现，并完成源码/协议级路径分析（§4.2：Fabric API `ClientNetworkingImpl.createC2SPacket` 原样 `CustomPayloadC2SPacket`、`ClientPlayNetworkHandlerMixin` 接收任意 raw S2C；Forge/NeoForge 侧 raw 回退与 SimpleChannel index 字节等价）。真实客户端与跨加载器端到端 PASS 证据以 lead 汇总记录为准。共享数据库跨加载器读写同样未实测（Schema 相同）。
 3. **MySQL / MariaDB / PostgreSQL 未实机验证**：HikariCP 连接池与 SQL 为代码路径，仅经编译；无可用数据库实例。H2 仅 JUnit 中经 classpath 实测（注册/登录/pending/清理）；H2 在 Fabric 下经 JiJ 嵌套的加载未实测。`storage.type` 切换与 Fail-Closed 行为未实机验证。
 4. **客户端 GUI 未在真实 Minecraft 客户端中运行验证**（无显示端/未启动客户端）：`LoginScreen`/`ClientAuthState`/`MinecraftClientMixin` 已编译并打包，client entrypoint 与 client mixin 配置齐全；但渲染、输入、弹窗抑制、`ClientSettings` 延迟语言刷新、1.20.1 聊天点击事件在实机中的表现均未验证。`client.json` 读写逻辑未在客户端实机验证（代码只写 3 个白名单键）。
@@ -135,7 +142,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 .\gradlew.bat clean build
 # 产物
 Get-ChildItem build\libs\UniLogin-1.0.0-1.20.1-Fabric.jar
-# 测试（48：7 个测试类）
+# 测试（49：7 个测试类）
 Get-ChildItem build\test-results\test\TEST-*.xml
 # 服务端：Fabric Loader 0.16.14 + Fabric API 0.92.13+1.20.1（Java 17），把 jar 与 fabric-api 放入 mods/；
 # 默认生成 config/unilogin/config.json、config/unilogin/unilogin.db、logs/unilogin-audit.log。
