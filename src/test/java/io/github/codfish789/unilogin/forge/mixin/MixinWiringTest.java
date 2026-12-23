@@ -73,10 +73,19 @@ class MixinWiringTest {
         assertEquals("io.github.codfish789.unilogin.forge.mixin", cfg.get("package").getAsString());
         assertEquals("unilogin.refmap.json", cfg.get("refmap").getAsString());
         assertEquals(1, cfg.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
-        String mixins = cfg.getAsJsonArray("mixins").toString();
-        assertTrue(mixins.contains("ServerLoginPacketListenerImplMixin"), "login guard mixin enabled");
-        assertTrue(mixins.contains("ServerGamePacketListenerImplMixin"), "tab guard mixin enabled");
-        assertEquals(2, cfg.getAsJsonArray("mixins").size(), "exactly the two reviewed mixins are enabled");
+        // Both mixins are SERVER-ONLY: the common "mixins" list must stay empty so the physical
+        // client (MixinEnvironment side CLIENT) never prepares them (task-33 regression).
+        assertTrue(cfg.has("mixins"), "mixins array present");
+        assertEquals(0, cfg.getAsJsonArray("mixins").size(),
+                "common mixins list must be empty; server-only mixins belong in the 'server' list");
+        assertTrue(cfg.has("server"), "server list present");
+        String server = cfg.getAsJsonArray("server").toString();
+        assertEquals(2, cfg.getAsJsonArray("server").size(), "exactly the two reviewed server mixins");
+        assertTrue(server.contains("ServerLoginPacketListenerImplMixin"), "login guard mixin in server list");
+        assertTrue(server.contains("ServerGamePacketListenerImplMixin"), "tab guard mixin in server list");
+        if (cfg.has("client")) {
+            assertEquals(0, cfg.getAsJsonArray("client").size(), "no client mixins");
+        }
 
         JsonObject ref = JsonParser.parseString(resource("/unilogin.refmap.json")).getAsJsonObject();
         for (String section : new String[]{"mappings", "searge"}) {
@@ -106,6 +115,23 @@ class MixinWiringTest {
                 assertFalse(Arrays.toString(m.getParameterTypes()).contains("client"), "no client types");
             }
         }
+    }
+
+    @Test
+    void registrationIsDedicatedServerOnly() throws Exception {
+        // task-33: physical clients must not register/prepare the server-only mixin config.
+        String mod = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/codfish789/unilogin/UniLoginMod.java"));
+        String connector = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/codfish789/unilogin/forge/mixin/UniLoginMixinConnector.java"));
+        for (String src : new String[]{mod, connector}) {
+            assertTrue(src.contains("FMLLoader.getDist() == Dist.DEDICATED_SERVER"),
+                    "mixin registration must be gated to the dedicated server dist");
+            assertTrue(src.contains("Mixins.addConfiguration(\"unilogin.mixins.json\")"),
+                    "dedicated server still registers the mixin config");
+        }
+        assertTrue(mod.contains("if (!isDedicatedServer())"), "constructor path returns early on clients");
+        assertTrue(connector.contains("if (!dedicated)"), "connector path returns early on clients");
     }
 
     @Test
