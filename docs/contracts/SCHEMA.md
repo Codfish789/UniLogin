@@ -224,7 +224,7 @@ CHECK (
 1. **到达为离线/未验证（`isOfflineUuidArrival`）**：
    - `A_by_name` 存在：
      - `auth_source='OFFLINE'`（`uuid IS NULL`）→ 密码登录候选（离线账号）。
-     - `auth_source IN ('PREMIUM_VERIFIED','UNKNOWN')`（`uuid IS NOT NULL`）→ **离线撞已绑定账号**：连接/认证**直接拒绝**（`ERR_IDENTITY_CONFLICT`/协议 27；定位文案 `unilogin.kick.premium_bound_offline`），无论是否提供密码、无论 `conflictPolicy`；审计 `IDENTITY_CONFLICT`，不自动解绑、不覆盖 UUID、不重建 `GameProfile`。大小写变体经 `username_lower` 命中，同样拒绝。
+     - `auth_source IN ('PREMIUM_VERIFIED','UNKNOWN')`（`uuid IS NOT NULL`）→ **离线撞已绑定账号**：连接/认证**直接拒绝**（`ERR_IDENTITY_CONFLICT`/协议 27；定位文案 `unilogin.kick.premiumBoundOffline`），无论是否提供密码、无论 `conflictPolicy`；审计 `IDENTITY_CONFLICT`，不自动解绑、不覆盖 UUID、不重建 `GameProfile`。大小写变体经 `username_lower` 命中，同样拒绝。
    - `A_by_name` 不存在 → 未注册：按 `registration.allowRegistration` 提示注册；玩家注册密码成功后创建 **`OFFLINE`** 行（1.7.10+ 写入 `offline_uuid` 派生值，`uuid=NULL`）；不允许以离线到达新建/升级正版。
 2. **到达为非离线 UUID（`!isOfflineUuidArrival`）**：
    - 先按 `uuid` 查 `A_by_uuid`（正版主身份优先）：
@@ -266,7 +266,7 @@ CHECK (
 
 场景：`!isOfflineUuidArrival` 且 `A_by_uuid` 未命中、`A_by_name` 命中且 `A_by_name.uuid IS NULL`（`OFFLINE` 离线账号）。**不论本次是否强可信**（`strongPremium` 决定后续来源，不决定是否冲突）。将本次非离线 UUID 记入内存 pending 迁移表（§3.5；key=`username_lower`，值=`{uuid, seenAt, ttl=premium.migration.pendingTtlMinutes}`，最多 1024 项，超出淘汰最旧）。
 
-- **`DENY_CONFLICT`（默认）**：拒绝该连接/认证（`ERR_IDENTITY_CONFLICT` / 协议 27；文案 `unilogin.kick.identity_conflict`），不绑定、不改行、不登录；记录审计 `IDENTITY_CONFLICT`（含 username、uuid、policy=`DENY_CONFLICT`）。管理员可随后执行 `/unilogin migrate <player>`（§3.5）或 `/unilogin binduuid <player> <uuid>` 完成人工迁移。不得把该次连接自动计为密码失败（未进行密码校验）。
+- **`DENY_CONFLICT`（默认）**：拒绝该连接/认证（`ERR_IDENTITY_CONFLICT` / 协议 27；文案 `unilogin.kick.identityConflict`），不绑定、不改行、不登录；记录审计 `IDENTITY_CONFLICT`（含 username、uuid、policy=`DENY_CONFLICT`）。管理员可随后执行 `/unilogin migrate <player>`（§3.5）或 `/unilogin binduuid <player> <uuid>` 完成人工迁移。不得把该次连接自动计为密码失败（未进行密码校验）。
 - **`REQUIRE_MIGRATION`**：不直接拒绝，进入“旧密码核验迁移”流程：以 `A_by_name` 为对象，要求玩家输入原离线密码（`/login <pw>` 或 GUI 登录；`action=LOGIN`）；校验通过后**原子迁移**：同一事务内更新该行 `uuid=incomingUuid`、`username_canonical=incomingName`（若因大小写不同则以当前进服名为准）、`username_lower`（若进服名与原名仅大小写不同则不变；若完全不同且未占用则可改，占用则先拒绝 `ERR_IDENTITY_CONFLICT`）、`offline_uuid=派生`、`auth_source = strongPremium ? 'PREMIUM_VERIFIED' : 'UNKNOWN'`、`password_hash` 保留（不删除旧密码）、`session_epoch += 1`、清空旧 IP 会话、`updated_at=now`，并按成功登录更新 `last_login_time/ip`、清账号失败计数；提交后 `AUTHENTICATED`（`PASSWORD`）。若 `strongPremium && policy` 允许免密（`PREMIUM_AUTO_PASS` 或 `PREMIUM_OPTIONAL` 且此时无密码——但本场景账号必有密码）→ **迁移当次仍必须用旧密码**；迁移成功后按 `premium.policy` 决定后续是否免密：`PREMIUM_AUTO_PASS` 后续强可信到达可免密；`PREMIUM_OPTIONAL` 因保留密码 → 后续需密码；`REQUIRE_ALL` 需密码。若密码错误 → 按普通 `ERR_INVALID_PASSWORD` 处理并计入账号（及启用时的 IP）失败计数；未触发封禁前可重试；达到阈值照常封禁。审计 `MIGRATION_COMPLETE`（`method=PASSWORD`）。pending 表项成功后移除。
   - 若旧离线账号处于临时封禁：先按封禁规则拒绝（`ERR_ACCOUNT_TEMP_BANNED`），不允许迁移绕过封禁。
   - `REQUIRE_MIGRATION` 仅是“用旧密码换绑 UUID”，不会删除密码，也不会自动提升未强可信者为 `PREMIUM_VERIFIED`（→`UNKNOWN`，仍必须密码）。
@@ -764,7 +764,7 @@ return {failed, firstFail, banUntil};
 | 操作 | 事务内写 | 之后（主线程/事件） |
 | :--- | :--- | :--- |
 | `/changepassword <old> <new>`（玩家本人） | 异步验证旧哈希后事务：`SELECT … FOR UPDATE` 复核旧哈希未变；`UPDATE accounts SET password_hash=?, password_updated_at=?, session_ip=NULL, session_expire_time=0, session_epoch=session_epoch+1, updated_at=? WHERE id=?` | 本人保持 `AUTHENTICATED`（当前连接不踢）；旧 IP 会话立即失效（下次重连需密码）；审计 `PASSWORD_CHANGE`（actor=self）；不触发 Logout 事件（未登出） |
-| `/unilogin changepassword <player> <new>`（管理员） | 同上（无需旧密码；新密码按同一策略校验）；目标在线且非本人 → 提交后踢出（`ERR_ADMIN_DISCONNECT` 32，本地化 `unilogin.kick.password_changed`）；若目标为本人 → 按自助处理（不踢） | 目标若原为 `AUTHENTICATED` 且被踢：触发 `UniLoginLogoutEvent(ADMIN_PASSWORD_CHANGE)`；审计 `PASSWORD_CHANGE_ADMIN`；IP 会话清空 |
+| `/unilogin changepassword <player> <new>`（管理员） | 同上（无需旧密码；新密码按同一策略校验）；目标在线且非本人 → 提交后踢出（`ERR_ADMIN_DISCONNECT` 32，本地化 `unilogin.kick.passwordChanged`）；若目标为本人 → 按自助处理（不踢） | 目标若原为 `AUTHENTICATED` 且被踢：触发 `UniLoginLogoutEvent(ADMIN_PASSWORD_CHANGE)`；审计 `PASSWORD_CHANGE_ADMIN`；IP 会话清空 |
 | `/logout` | 事务：`UPDATE accounts SET session_ip=NULL, session_expire_time=0, session_epoch=session_epoch+1, updated_at=? WHERE id=?` | 在线玩家状态置 `UNAUTHENTICATED` 并重新锁定（不踢出）；移除认证相关内存；触发 `UniLoginLogoutEvent(COMMAND_LOGOUT)`；审计 `LOGOUT`（可选但推荐） |
 | `/unilogin unban <player>` | 事务：`UPDATE accounts SET failed_attempts=0, first_fail_time=0, ban_until=0, updated_at=? WHERE id=?` | 审计 `UNBAN_ACCOUNT`；不踢出、不改变认证状态 |
 | `/unilogin unban <ip>` | 事务：`DELETE FROM unilogin_ip_bans WHERE ip_address=?` | 审计 `UNBAN_IP`；IP 不在可确认真实来源时也允许删除（幂等成功，审计结果 `NOOP` 或 `SUCCESS`；推荐 `SUCCESS` with detail） |

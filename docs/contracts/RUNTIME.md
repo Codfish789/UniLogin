@@ -50,7 +50,7 @@
 
 - 类型严格：整数必须 JSON number 且为整数；布尔必须 true/false；枚举必须精确大写值；字符串类型必须 string。类型不符 → 视为非法 → 默认/旧值 + WARN。
 - 数值范围见 §3 各表；越界同上。**最小值/最大值的成对约束**（如 `minLength ≤ maxLength`）不满足时该对键均回退默认（6/64）。
-- 白名单正则加载校验（`security.password.whitelistRegex`）：必须编译成功、长度 ≤256；必须**接受**硬安全集全部 64 个字符 `A-Z a-z 0-9 _ . - ! @ # % ^ & * + = ?`（且用 `matcher.matches()` 全串匹配）；必须**拒绝**所有不在硬安全集内的 ASCII 0x00–0x7F 字符，以及抽样非 ASCII：U+00A0、U+00A7、U+200B、U+3000、U+4E2D、U+1F600。任一不满足 → 拒绝该值（启动用内置默认；reload 保留旧值）并 ERROR/WARN。**永远不允许放宽硬安全集**（不要在配置校验之外再对输入套硬白名单，也绝不能因为配置而接受硬安全集之外的字符）。
+- 白名单正则加载校验（`security.password.whitelistRegex`）：必须编译成功、长度 ≤256；必须以 `matcher.matches()` 全串匹配方式**拒绝**所有不在硬安全集内的 ASCII 0x00–0x7F 字符，以及抽样非 ASCII：U+00A0、U+00A7、U+200B、U+3000、U+4E2D、U+1F600；**不要求**接受全部硬安全字符——配置**可以**拒绝其中一部分（即进一步收紧，如仅允许字母数字）。若任一硬安全集外字符会被匹配放行 → 拒绝该值（启动用内置默认；reload 保留旧值）并 ERROR/WARN。**生效规则 = 硬安全集 ∩ 正则**：密码每个字符必须属于硬安全集 `A-Z a-z 0-9 _ . - ! @ # % ^ & * + = ?`（52 字母 + 10 数字 + 13 符号 = **75**），且整串必须匹配 `whitelistRegex`；默认正则 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$` 等价于全部 75 字符。**永远不允许放宽硬安全集**：实现必须同时施加硬安全集与正则（不得只信配置，也不得只信正则）；放行硬安全集之外字符的配置被拒绝，密码输入中任何硬安全集外字符一律 `ERR_PASSWORD_CHARSET(6)`（仅新密码策略；LOGIN 见 §2.4 第 8 条）。
 - `username` 长度：入站 `GameProfile.name` 为空、UTF-16 长度 >16、`toLowerCase(Locale.ROOT)` 后 >32、或含 ASCII 控制字符 → 直接拒绝连接（本地化错误键；Fail-Closed），不查库不建号、不截断；与 `SCHEMA.md` §1.2 一致。
 
 ### 1.4 默认配置文件（`config/unilogin/config.json`，与内置默认完全一致）
@@ -72,7 +72,7 @@
     "authTimeoutSeconds": 60,
     "minSubmitIntervalMs": 750,
     "maxInFlightPerPlayer": 1,
-    "maxSubmitPayloadBytes": 4096,
+    "maxInboundMessageBytes": 4096,
     "maxUsernameBytes": 48,
     "guiReopenCooldownMs": 1000,
     "chatReminderIntervalSeconds": 10
@@ -278,7 +278,7 @@
 | `defaultLocale` | `"en_us"` | 已有内置或自定义语言代码，归一化小写 `xx_yy`；非法→`en_us` | 是 | 服务端默认语言；纯原版玩家/ClientSettings 未到达时的首选；玩家语言 → 此值 → `en_us` 三级回退 |
 | `useClientLocale` | `true` | bool | 是 | true：尽量用玩家 ClientSettings 语言；false：一律用 `defaultLocale`（仍回退 `en_us`） |
 | `customLangDirectory` | `"config/unilogin/lang"` | 相对路径（禁止 `..` 越界与绝对路径？允许绝对路径须规范化校验）；非法→默认 | 是 | 自定义语言目录；`.json` 文件按文件名归一键（§9） |
-| `serverAnnouncement` | `""` | 字符串 ≤256 字符；允许 `&` 颜色码与 `{player}`；禁止换行/控制字符；非法→`""` | 是 | 服主自定义欢迎公告/标题；非空时随 Challenge 下发（若 PROTOCOL 提供该字段）并在聊天指引前展示；客户端 GUI 欢迎区同步显示 |
+| `serverAnnouncement` | `""` | 字符串 ≤256 字符；允许 `&` 颜色码与 `{player}`；禁止换行/控制字符；非法→`""` | 是 | 服主自定义欢迎公告/标题；**聊天指引**中按 `&` 颜色渲染并替换 `{player}`；**Challenge `welcome`** 下发其纯文本投影（去除 `&` 颜色码、替换 `{player}`、仅保留 `\n` 换行、UTF-8 ≤512 字节；配置为空或投影为空时 `welcomeLen=0`）；Challenge `title` = 本地化 `unilogin.gui.title`（纯文本 ≤128 字节）；客户端 GUI 欢迎区按纯文本显示 `welcome`（不解析 `§`/`&`）；不替代内置文案；超长按 UTF-8 码点边界截断到 512 字节 |
 
 ### 2.2 `protocol.*`（线格式/加密固定参数见 `PROTOCOL.md`，此处只列运行时参数）
 
@@ -289,12 +289,12 @@
 | `authTimeoutSeconds` | `60`（1.7.10-Forge 默认 `120`） | 10–600 整数 | 是（新会话） | 从进入 Play/开始未认证锁定时起算的认证总时限；到期踢出（`ERR_IDLE_TIMEOUT` 26，本地化超时文案）并清内存；已开始的计时不因 reload 追溯 |
 | `minSubmitIntervalMs` | `750` | 0–10000 整数 | 是（下一次提交） | 同一玩家两次**认证提交**（GUI AuthSubmit 或聊天 `/login`/`/register` 命令）的最小间隔；间隔内返回 `ERR_RATE_LIMITED` 11（本地化提示可重试毫秒）；首次提交不受限（以进入未认证时刻为基准，开局立即提交允许）。**lead 最终决策：默认 750ms** |
 | `maxInFlightPerPlayer` | `1` | v1 仅接受 `1`；其它值→WARN + 回退 `1` | 固定 | 同一玩家同一时刻最多 1 个在途异步校验任务；并发重复提交返回 `ERR_REQUEST_IN_FLIGHT` 12；锁在完成/异常/断线时释放 |
-| `maxSubmitPayloadBytes` | `4096` | v1 固定 `4096`（其它值→WARN+回退） | 固定（协议常量） | 单个入站认证相关帧上限（以 `PROTOCOL.md` 为准）；超限丢弃/拒绝（`ERR_BAD_REQUEST` 18/`ERR_PROTOCOL_VIOLATION` 31） |
-| `maxUsernameBytes` | `48` | v1 固定 `48` | 固定（协议常量） | 密文内/命令中用户名 UTF-8 字节上限 | 
+| `maxInboundMessageBytes` | `4096` | 512–4096 整数（协议硬上限 4096；实际限制 = `min(4096, 配置值)`；其它值→WARN+回退 4096） | 是（新入站帧） | 入站协议帧长度上限（`PROTOCOL.md` 为准）；超限丢弃/拒绝（`ERR_BAD_REQUEST` 18/`ERR_PROTOCOL_VIOLATION` 31），不得按字段继续读取；出站帧由实现保证不超协议上限 |
+| `maxUsernameBytes` | `48` | 16–48 整数（协议硬上限 48；建议仅收紧；其它值→WARN+回退 48） | 是 | 密文内/协议校验用户名 UTF-8 字节上限；MC 玩家名实际 ≤16 字符（32 字节上限内）；与 `SCHEMA.md` 用户名规则共同生效 |
 | `guiReopenCooldownMs` | `1000` | 0–10000 整数 | 是 | `/login gui`、`/unilogin gui`、C2S ModeSwitch(GUI) 的服务端节流；间隔内重复请求只回应本地化冷却提示（或忽略），不发 OpenGui |
 | `chatReminderIntervalSeconds` | `10` | 0–300 整数；0=禁用 | 是 | 聊天模式（含无客户端/降级）下每隔 N 秒重发一次聊天指引；仅对未认证玩家、在聊天模式时发送；不刷屏无客户端玩家（超时前最多每 N 秒一次）；每玩家一个调度器任务，断线取消 |
 
-- 协议消息类型、判别字节、公共头、字段布局、nonce 生命周期、AAD、超时/未知帧处理全部以 `PROTOCOL.md` 为准；本文件不重复定义。固定常量（`maxInFlightPerPlayer`/`maxSubmitPayloadBytes`/`maxUsernameBytes`）被配置成其他值只 WARN 并回退默认，确保线缆兼容。
+- 协议消息类型、判别字节、公共头、字段布局、nonce 生命周期、AAD、超时/未知帧处理全部以 `PROTOCOL.md` 为准；本文件不重复定义。`maxInFlightPerPlayer` 固定为 1（配置其他值 WARN 并回退 1）；`maxInboundMessageBytes` 与 `maxUsernameBytes` 不得高于协议硬上限（4096/48），超出即回退默认，确保线缆兼容。
 
 ### 2.3 `threads.*` 与 `logging.*`
 
@@ -313,7 +313,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `minLength` | `6` | 6–64 整数；且 ≤ `maxLength`；非法成对回退 6/64 | 是 | 密码最小长度（按 Java `String.length()`；白名单使字符均为 ASCII，长度=字节数）。**不得低于 6** |
 | `maxLength` | `64` | 6–128 整数；且 ≥ `minLength` | 是 | 密码最大长度（可配到 128；预哈希保证无 72 字节截断） |
-| `whitelistRegex` | `"^[A-Za-z0-9_.\\-!@#%^&*+=?]+$"` | §1.3 校验；只能是硬安全集的子集 | 是 | 允许字符白名单；禁止静默 trim/归一化/替换；配置只可收紧。硬禁用：引号 `` " ' ` ``、`\`、`/`、空白与控制字符 0x00–0x1F/0x7F、`§`、`()[]{}<>|;:,$~`、非 ASCII/全角/Emoji/零宽。默认字符集：`A-Z a-z 0-9 _ . - ! @ # % ^ & * + = ?`（共 64 字符） |
+| `whitelistRegex` | `"^[A-Za-z0-9_.\\-!@#%^&*+=?]+$"` | §1.3 校验；**生效 = 硬安全集 ∩ 正则**（仅可收紧；正则可拒绝部分硬安全字符，但不得放行任何硬安全集外字符） | 是 | 允许字符白名单；禁止静默 trim/归一化/替换；配置只可收紧。硬禁用：引号 `` " ' ` ``、`\`、`/`、空白与控制字符 0x00–0x1F/0x7F、`§`、`()[]{}<>|;:,$~`、非 ASCII/全角/Emoji/零宽。默认字符集：`A-Z a-z 0-9 _ . - ! @ # % ^ & * + = ?`（共 75 字符：52 字母 + 10 数字 + 13 符号；默认正则等价全部 75 字符） |
 | `forbidUsername` | `true` | bool | 是 | 新密码 `equalsIgnoreCase(username)`（canonical 用户名）→ `ERR_PASSWORD_EQUALS_USERNAME` 7；适用注册/改密/管理员设密；不适用于登录（登录只比对哈希） |
 | `weakPasswordBlacklist` | 上节 26 项 | 字符串数组；每项按小写、必须全部字符属于当前白名单（否则该条忽略+WARN）；≤256 项；每项 ≤128 字符 | 是 | 新密码小写后精确匹配 → `ERR_PASSWORD_WEAK` 8；空数组=禁用黑名单 |
 | `hash.algorithm` | `"bcrypt-sha256"` | v1 仅接受该值；其它→WARN+回退 | 是 | 新哈希算法；验证严格按存储串自身前缀，不做算法猜测；预留 SPI 不等于可配置 |
@@ -330,7 +330,7 @@
 5. 黑名单（小写精确）→ `ERR_PASSWORD_WEAK` 8。
 6. 注册还需两次输入一致 → `ERR_CONFIRM_MISMATCH` 9（服务端 v1 协议不发送该码，见 `PROTOCOL.md`；聊天 `/register` 由服务端直接返回；GUI 本地校验）。
 7. 全部失败均不计数入封禁；不落任何日志原文；按 `PROTOCOL.md` 的校验顺序/消息映射执行（若顺序与本表有出入以 PROTOCOL 为准，但集合与错误码必须一致）。
-8. 登录时**不**做密码策略校验（只验证哈希），只有注册/设密/改密做；空密码/超长在解密层被拒（`ERR_BAD_REQUEST`/格式码）。
+8. **Lead 最终裁定（与 PROTOCOL 同步）**：**LOGIN 完全不做当前密码策略校验**（不校验 min/max 长度、不校验白名单、不校验等于用户名/弱口令黑名单），只按存储哈希验证——既有密码不因 `minLength`/`maxLength`/`whitelistRegex`/黑名单收紧而失效；策略校验只用于 REGISTER、首次设密、玩家改密、管理员 register/changepassword。登录路径的空密码（`passwordLen=0`）按哈希校验失败处理为 `ERR_INVALID_PASSWORD(1)` 并计失败（不返回策略码 4）；`passwordLen>128`、UTF-8 非法或帧长度不自洽由明文结构校验拒绝为 `ERR_BAD_REQUEST(18)`（不进入策略/哈希判定）；均不得 trim。
 
 **BCrypt-SHA256 规范与 KAT（实测，跨实现一致）：**
 
@@ -349,7 +349,7 @@
 | 键 | 默认 | 校验/取值 | reload | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | `auth.enableInOnlineMode` | `false` | bool | 是 | `online-mode=true` 时默认整体休眠（不拦截、不挑战、所有在线玩家 API 状态 `EXEMPT`）。true → 强制启用认证；此时能进入 Play 的玩家均已通过 Mojang 验证 → 视为强可信正版（`PREMIUM_VERIFIED`；`strongPremium=true`）。**不要**在 online-mode 下用离线 UUID 逻辑（不存在离线到达） |
-| `auth.maxFailuresPerConnection` | `3` | 1–20 整数 | 是（新失败计数按新值；已有连接计数可保留） | 同一连接内 `ERR_INVALID_PASSWORD` 次数达到此值：立即踢出并返回 `ERR_TOO_MANY_ATTEMPTS` 25（若同时触发账号/IP 封禁则按封禁码 23/24 优先）；该连接计数在内存、断线重置；账号/IP 累计计数照常入库 |
+| `auth.maxFailuresPerConnection` | `3` | 1–20 整数 | 是（新 episode 生效；当前剩余不回溯补满） | 每连接 episode 初始 `remainingAttempts`；每次 `ERR_INVALID_PASSWORD` 递减。减到 0 且未触发封禁 → 先发 `AuthResult(ERR_INVALID_PASSWORD=1, remainingAttempts=0)` 再发 `KICK(ERR_TOO_MANY_ATTEMPTS=25, banRemainingMs=0)` 并断开（`ERR_TOO_MANY_ATTEMPTS` 25 只作 Kick reason，不作 AuthResult code）；若同时触发账号/IP 封禁 → `AuthResult(23/24, banRemainingMs)` 后 `KICK(同码)` 优先。`ERR_RATE_LIMITED`/`ERR_REQUEST_IN_FLIGHT`/策略类错误不扣减 `remainingAttempts`。该计数在连接内存、断线重置；账号/IP 累计计数照常入库 |
 | `lan.authEnabled` | `false` | bool | 是 | **单人世界永远跳过**（不启用认证、不锁、API 返回 `EXEMPT`）。集成服务器（LAN/对局域网开放）默认**整体关闭认证**（true 才启用）。注意：集成服务器上 `online-mode` 通常 false 且无真实身份；开启认证后按离线密码流程（1.7.10+ 可用离线 UUID；房主按 `hostBypass`） |
 | `lan.hostBypass` | `true` | bool | 是 | 仅 `lan.authEnabled=true` 时生效：true → 房主（集成服务器的本地玩家档案/主机玩家）免认证并置 `EXEMPT`；false → 房主也需按离线流程认证。非房主玩家仍按常规密码/注册/IP 会话流程 |
 
@@ -372,12 +372,12 @@
 | Policy | `password_hash IS NULL` | `password_hash IS NOT NULL` | 说明 |
 | :--- | :--- | :--- | :--- |
 | `PREMIUM_AUTO_PASS`（默认） | 免密 `PREMIUM_AUTO` | **免密 `PREMIUM_AUTO`** | 强可信即免密；密码仍作为非强可信到达（如 `REQUIRE_ALL` 切换后或离线路由）时的回退凭据保存 |
-| `PREMIUM_OPTIONAL` | 免密 `PREMIUM_AUTO` | **必须密码 `PASSWORD`** | “正版默认免密、可选主动绑密”：正版玩家可主动设密（`/register`（首次）/`/changepassword`），设密后强可信到达也须密码 |
+| `PREMIUM_OPTIONAL` | 免密 `PREMIUM_AUTO` | **必须密码 `PASSWORD`** | “正版默认免密、可选主动绑密”：正版玩家可主动设密——密码为空时可在**已认证状态**执行 `/register <新密码> <确认>` 可选绑密（见 §6.1；不新建账号、不变更当前认证状态）；已绑密后亦可用 `/changepassword <旧> <新>`；设密后强可信到达也须密码 |
 | `REQUIRE_ALL` | 进入**首次设密**流程（`/register` 设密）后才可 `AUTHENTICATED` | 必须密码 `PASSWORD` | 全员密码；保留正版 UUID/皮肤与来源 `PREMIUM_VERIFIED` |
 
 - `PREMIUM_AUTO_PASS` 下 `password_hash IS NOT NULL` 的 `PREMIUM_VERIFIED` 若当前到达**非强可信**：不得免密；允许 `/login <password>` 校验已存密码（成功后保持 `PREMIUM_VERIFIED`；若 `auth_source='UNKNOWN'` 且本次强可信则升级为 `PREMIUM_VERIFIED`）。有无密码的强可信账号若当前非强可信：无可用凭据 → 拒绝 `ERR_IDENTITY_CONFLICT` 27（文案提示用正版客户端/联系管理员）。强可信 `UNKNOWN` 账号（非离线 UUID 曾被登记但未验证）→ 本次强可信则按上表（`password_hash` 必非 NULL，所以 `PREMIUM_AUTO_PASS` 可免密；`PREMIUM_OPTIONAL`/`REQUIRE_ALL` 需密码），成功时升级 `PREMIUM_VERIFIED`。
 - 正版自动建号（`strong==true` 且无任何既有账号）：见 SCHEMA §3.3.2；`register_ip` 记生效 IP；`password_hash=NULL`；触发 `UniLoginRegisterEvent(PREMIUM_AUTO_PROVISION)`；若策略立即放行则随后 `UniLoginAuthSuccessEvent(PREMIUM_AUTO)`。
-- 正版已绑定 + 离线/未验证同名到达（大小写变体）：连接/认证直接拒绝（`ERR_IDENTITY_CONFLICT` 27，文案 `unilogin.kick.premium_bound_offline`），**不进密码校验、不计失败、不覆盖 UUID、不踢在线合法玩家**；审计 `IDENTITY_CONFLICT`。
+- 正版已绑定 + 离线/未验证同名到达（大小写变体）：连接/认证直接拒绝（`ERR_IDENTITY_CONFLICT` 27，文案 `unilogin.kick.premiumBoundOffline`），**不进密码校验、不计失败、不覆盖 UUID、不踢在线合法玩家**；审计 `IDENTITY_CONFLICT`。
 - 正版改名（强可信、uuid 命中、名字不同）：新名未被占用则改 `username_canonical/username_lower/offline_uuid`、清 IP 会话、`session_epoch+1`、审计 `PREMIUM_RENAME`；新名被任意其他账号占用 → 拒绝 `ERR_IDENTITY_CONFLICT`；非强可信的“改名” → 拒绝。
 - 操作人（OP）指引：`/unilogin binduuid <player> <uuid>`（显式绑定 → `PREMIUM_VERIFIED`，保留密码、吊销会话）、`/unilogin migrate <player>`（消费 pending 迁移；见 §6）。
 
@@ -391,7 +391,7 @@
 
 | 键 | 默认 | 校验/取值 | reload | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `allowRegistration` | `true` | bool | 是 | false → `/register` 与 GUI 注册请求返回 `ERR_REGISTER_DISABLED` 21（已存在可设密/`REQUIRE_ALL` 首次设密除外？不：false 时任何新密码创建均禁止；`PREMIUM_VERIFIED` 自动建号不属于“玩家注册”，仍自动建号但 `REQUIRE_ALL` 首次设密也会因该开关被拒 → 提示联系管理员。默认 true） |
+| `allowRegistration` | `true` | bool | 是 | false → 禁止一切**玩家侧新密码创建**：`/register`（自注册、首次设密、可选绑密）与 GUI 注册/首次设密请求返回 `ERR_REGISTER_DISABLED` 21；管理员代设密通道 `/unilogin register`、`/unilogin changepassword` 不受此开关限制（仍按密码策略）。进入阶段：无账号且不可注册 → vanilla disconnect（`unilogin.kick.registerDisabled`）；已存在 `PREMIUM_VERIFIED`+`password_hash NULL` 且 `REQUIRE_ALL`（需首次设密）→ 同样在进入阶段 vanilla disconnect（`unilogin.kick.registerDisabled`，管理员用 `/unilogin changepassword <player> <新密码>` 设密后即可登录）；`PREMIUM_VERIFIED` 自动建号不属于玩家注册，`PREMIUM_AUTO_PASS`/`PREMIUM_OPTIONAL` 下仍自动建号并免密。默认 true |
 | `autoLoginOnRegister` | `true` | bool | 是 | 自注册成功即认证（`PASSWORD`，注册事件后 AuthSuccess）；false → 仍需 `/login`。管理员代注册/正版自动建号不受此键影响（管理员代注册不自动登录） |
 | `maxAccountsPerIp` | `3` | 0–1000 整数；0=不限 | 是（下一次注册） | 单 IP 自注册账号上限。统计：`register_ip=生效 IP AND auth_source IN ('OFFLINE','UNKNOWN')`（不含正版自动建号、不含管理员代注册 `"ADMIN"`）。仅当生效 IP 可确认真实（§3.7）时执行；未确认真实/回环 → 不限制（WARN 一次）。并发由 SCHEMA §7.1 注册门闩/写队列串行保证；达到上限 → `ERR_REGISTER_IP_LIMIT` 22 |
 | `ipWhitelist` | `[]` | IP 或 CIDR 字符串数组（IPv4/IPv6；`10.0.0.0/8` 等）；非法项忽略+WARN；≤1024 项 | 是 | 生效 IP 命中任一项 → **绕过** `maxAccountsPerIp`（不影响其他规则/封禁）。CIDR 主机位按掩码匹配；仅解析数字 IP，不做 DNS。未确认真实 IP 时无意义（本就跳过限额） |
@@ -536,7 +536,7 @@
 1. 若 `online-mode=true && !auth.enableInOnlineMode` → 休眠：不启用任何认证（玩家 `EXEMPT`），结束。
 2. 若单人世界 /（集成服务器且 `lan.authEnabled=false`）→ 不启用（`EXEMPT`）。（LAN `authEnabled=true` 且 `hostBypass=true` 的房主 `EXEMPT`。）
 3. 读取最终 `GameProfile`（`name`、`id`、`properties`；1.6.4 仅 name）。校验用户名合法性（§1.3 长度/控制字符）与 UUID 规范；非法 → 拒绝连接（本地化通用错误，Fail-Closed）。
-4. **防顶号**：若同一 `username_lower`（大小写不敏感）或同一非离线 UUID 已有在线连接（任何认证状态）→ **拒绝新连接**（在底层接入/Play 前尽早，本地化 `unilogin.kick.already_online`；协议允许时用 `ERR_IDENTITY_CONFLICT`/`ERR_ALREADY_AUTHENTICATED` 类踢出）；**绝不踢出/覆盖已在线的合法玩家**。拒绝发生在任何账号写入/挑战之前。新连接若已在 Play 阶段被拒，由平台 disconnect 完成；不得先踢旧再放新。
+4. **防顶号**：若同一 `username_lower`（大小写不敏感）或同一非离线 UUID 已有在线连接（任何认证状态）→ **拒绝新连接**（在底层接入/Play 前尽早，本地化 `unilogin.kick.alreadyOnline`；协议允许时用 `ERR_IDENTITY_CONFLICT`/`ERR_ALREADY_AUTHENTICATED` 类踢出）；**绝不踢出/覆盖已在线的合法玩家**。拒绝发生在任何账号写入/挑战之前。新连接若已在 Play 阶段被拒，由平台 disconnect 完成；不得先踢旧再放新。
 5. 解析生效 IP（§3）与审计所需信息。
 6. 读取账号（SCHEMA §3.3，含 `A_by_uuid`/`A_by_name`）与封禁状态：
    - 数据库不可用/异常 → 踢出 `ERR_STORAGE_UNAVAILABLE` 28（Fail-Closed；按 SCHEMA §10 进入重连退避）。
@@ -556,9 +556,9 @@
 
 ### 4.3 密码路径（含注册与首次设密）
 
-- 解密成功且非冲突：读取账号；若 `/login` 对应不存在 → `ERR_NOT_REGISTERED` 2（IP 维度启用且 ipConfirmed 时计 IP 失败；账号维度不计数）；若账号存在且需密码：校验 `auth_source`/`strong` 规则（§2.6）→ 预哈希+BCrypt（auth 池）→ 失败：`ERR_INVALID_PASSWORD` 11? 不：`ERR_INVALID_PASSWORD`（码 1）；按 SCHEMA §5.4 事务累计账号+IP 失败；若触发封禁 → `ERR_ACCOUNT_TEMP_BANNED` 23 / `ERR_IP_TEMP_BANNED` 24 + 剩余毫秒并踢出；否则若本连接失败数达到 `maxFailuresPerConnection` → `ERR_TOO_MANY_ATTEMPTS` 25 并踢出；否则返回 1 并**轮换新 Challenge**（由 PROTOCOL 状态机：失败后发新 challenge 以便重试）。
+- 解密成功且非冲突：读取账号；若 `/login` 对应不存在 → `ERR_NOT_REGISTERED` 2（IP 维度启用且 ipConfirmed 时计 IP 失败；账号维度不计数）；若账号存在且需密码：校验 `auth_source`/`strong` 规则（§2.6）→ 预哈希+BCrypt（auth 池）→ 失败：`ERR_INVALID_PASSWORD`（码 1）；按 SCHEMA §5.4 事务累计账号+IP 失败；若触发封禁 → `AuthResult(ERR_ACCOUNT_TEMP_BANNED 23 / ERR_IP_TEMP_BANNED 24, banRemainingMs)` 后 KICK 同码并踢出；否则若本连接 `remainingAttempts` 减到 0 → 先 `AuthResult(ERR_INVALID_PASSWORD 1, remainingAttempts=0)` 再 `KICK(ERR_TOO_MANY_ATTEMPTS 25)` 并踢出（不再发新 Challenge）；否则返回 1 并**轮换新 Challenge**（按 PROTOCOL 状态机：失败后发新 challenge 以便重试）。
 - 成功：按 SCHEMA §5.3 写事务（含自动升级/迁移/改名/来源升级）；提交后主线程置 `AUTHENTICATED`、派发 `UniLoginAuthSuccessEvent`（method=`PASSWORD`，source 实际）、若含注册则先 `Register`；发 `AuthResult(OK, authMethod=PASSWORD)`（或按协议）；解除锁定、恢复状态。
-- 注册（`/register` 或 GUI `action=REGISTER`）：校验策略（§2.4）→ 两次一致（聊天命令；GUI 客户端本地已校验，服务端仍复核提交字段是否携带确认？以 PROTOCOL 为准；协议 action=REGISTER 仅一个 password + 服务端不保存确认，服务端无法校验确认——确认仅由客户端/命令路径校验）→ 冲突/已注册/用户名占用/注册禁用/IP 限额 → 事务插入（`OFFLINE` 或 `UNKNOWN`；1.6.4 无 UUID）→ `Register(SELF_REGISTER)` →（`autoLoginOnRegister`）`AuthSuccess(PASSWORD)`；随后成功结果。失败回滚，不建半成品账号；失败码：`ERR_ALREADY_REGISTERED` 3、`ERR_REGISTER_DISABLED` 21、`ERR_REGISTER_IP_LIMIT` 22、策略码、`ERR_IDENTITY_CONFLICT` 27（同名冲突）、`ERR_STORAGE_UNAVAILABLE` 28、`ERR_INTERNAL` 33。
+- 注册（`/register` 或 GUI `action=REGISTER`）：校验策略（§2.4；仅新密码）→ 两次一致（仅聊天命令 `/register <pw> <confirm>` 由服务端校验；GUI 客户端本地校验两次一致；协议 `action=REGISTER` 明文只携带一个 password，服务端不保存也不校验确认字段）→ 冲突/已注册/用户名占用/注册禁用/IP 限额 → 事务插入（`OFFLINE` 或 `UNKNOWN`；1.6.4 无 UUID）→ `Register(SELF_REGISTER)` →（`autoLoginOnRegister`）`AuthSuccess(PASSWORD)`；随后成功结果。失败回滚，不建半成品账号；失败码：`ERR_ALREADY_REGISTERED` 3、`ERR_REGISTER_DISABLED` 21、`ERR_REGISTER_IP_LIMIT` 22、策略码、`ERR_IDENTITY_CONFLICT` 27（同名冲突）、`ERR_STORAGE_UNAVAILABLE` 28、`ERR_INTERNAL` 33。
 - `PREMIUM_VERIFIED` 且 `password_hash IS NULL` 在 `REQUIRE_ALL` 下：进入首次设密；客户端/服务端应发注册界面（`/register` 或 GUI 注册）；成功后 `UPDATE password_hash`（不新建行）、`AuthSuccess(PASSWORD)`；不触发 `Register`。
 - 任何密码错误都不得改变「已认证」状态（未认证）；已认证玩家的命令不再走登录校验。
 
@@ -630,8 +630,8 @@
 
 | 命令（根） | 默认别名 | 参数 | 认证要求 | 权限 | 说明 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `/login` | `l` | `<password>` 或 `gui` | 未认证 | 玩家 | 密码登录（不计入正则白名单预校验？登录只校验哈希，但空/超长/包含空格由解析规则处理；密码含禁用字符在注册时已被拒，不会存在相应账号）；`/login gui`=请求切回 GUI（受 `guiReopenCooldownMs`；已认证 → 本地提示已登录；无兼容客户端 → 聊天提示） |
-| `/register` | `reg` | `<password> <confirmPassword>` | 未认证 | 玩家 | 自注册（`allowRegistration`；首次设密用于 `PREMIUM_VERIFIED` NULL hash 账号：必须 2 参数、同策略）；成功后按 `autoLoginOnRegister` 自动登录 |
+| `/login` | `l` | `<password>` 或 `gui` | 未认证 | 玩家 | 密码登录：**仅按存储哈希验证，不执行任何当前密码策略**（不校验长度/白名单/等用户名/弱密码；既有密码不因策略收紧失效）；密码按单一空格切分取 1 个 token（空密码/多 token → 用法/失败；不做 trim；含禁用字符的旧密码因注册时已被拒不会存在）；成功=认证，失败计入连接/账号/IP 失败计数；`/login gui`=请求切回 GUI（受 `guiReopenCooldownMs`；已认证 → 本地提示已登录；无兼容客户端 → 聊天提示） |
+| `/register` | `reg` | `<password> <confirmPassword>` | 未认证；或 已认证且 `PREMIUM_VERIFIED`+`password_hash IS NULL`（可选绑密） | 玩家 | 1) 未认证：自注册（`allowRegistration`；新账号）或 `REQUIRE_ALL` 下 `PREMIUM_VERIFIED`+NULL hash 首次设密（不新建账号）；必须 2 个参数且两次一致、按新密码策略（§2.4）；成功后按 `autoLoginOnRegister`：true→自动认证，`PASSWORD`；false→仅完成注册/设密，提示 `/login`；2) **已认证 + `PREMIUM_VERIFIED` + `password_hash IS NULL`（`PREMIUM_OPTIONAL` 主动绑密）**：必须 2 参数且一致、按新密码策略；写 `password_hash`/`password_updated_at=now`、清 IP 会话、`session_epoch+1`、`updated_at=now`；**不新建账号、不触发 Register/AuthSuccess、不改变当前 `AUTHENTICATED` 状态、不踢出**；成功后提示 `unilogin.chat.bindpassword.success`；此后强可信到达按 `PREMIUM_OPTIONAL` 必须密码。审计 `BIND_PASSWORD`（无哈希）。已认证且已有密码 → 提示已注册（用 `/changepassword`）；`allowRegistration=false` 时玩家侧 `/register` 一律 21 |
 | `/logout` | —（默认空） | 无 | 已认证 | 玩家 | 撤销 IP 会话、置未认证并重新锁定（原地）、触发 Logout 事件；`logout.enabled` 关闭时提示不可用 |
 | `/changepassword` | `cp` | `<oldPassword> <newPassword>` | 已认证 | 玩家 | 旧密码验证 + 新密码策略 + 事务改密；成功后本人保持已认证、旧 IP 会话吊销；`changepassword.enabled` 关闭时提示 |
 | `/unregister` | —（默认空） | `<password>` | 已认证 | 玩家 | 仅 `unregister.enabled=true`；验证密码（当前哈希）后硬删除本人账号（保留 `pending_restore` 语义：玩家已认证通常无行）；置未认证并提示可重新注册；触发 `UniLoginLogoutEvent(SELF_UNREGISTER)`；`pending_restore` 不删 |
@@ -639,7 +639,7 @@
 | `/unilogin gui`（`/ul gui`） | — | 无 | 未认证（已认证则提示） | 玩家 | 重发 `OpenGui`（受 `guiReopenCooldownMs`）；无兼容客户端 → 聊天提示；协议不兼容 → 提示并保持聊天模式 |
 | `/unilogin register` | — | `<player> <password>` | 管理员 | OP≥`adminOpLevel` 或节点 `unilogin.admin.register` / `unilogin.admin.*` | 代注册（同密码策略；`register_ip="ADMIN"`；`OFFLINE`；不自动登录；触发 `Register(ADMIN_REGISTER)`） |
 | `/unilogin unregister` | — | `<player>` | 管理员 | `unilogin.admin.unregister` | 硬删除目标账号（保留 `pending_restore`）；在线目标踢出（`ERR_ADMIN_DISCONNECT` 32，`unilogin.kick.unregistered`）；若此前已认证触发 Logout(ADMIN_RESET) |
-| `/unilogin changepassword` | — | `<player> <newPassword>` | 管理员 | `unilogin.admin.changepassword` | 强制改密（新密码同策略）；保留来源/uuid；清零账号失败计数与封禁；吊销会话；在线目标非本人 → 踢出（`unilogin.kick.password_changed`，32）；本人按自助（不踢） |
+| `/unilogin changepassword` | — | `<player> <newPassword>` | 管理员 | `unilogin.admin.changepassword` | 强制改密（新密码同策略）；保留来源/uuid；清零账号失败计数与封禁；吊销会话；在线目标非本人 → 踢出（`unilogin.kick.passwordChanged`，32）；本人按自助（不踢） |
 | `/unilogin forcelogin` | — | `<player>` | 管理员 | `unilogin.admin.forcelogin` | 强制放行在线未认证玩家（需 PreAuth 未取消、未封禁、未处于身份冲突）；`AuthSuccess(FORCE_LOGIN)`；审计 |
 | `/unilogin unban` | — | `<player|ip>` | 管理员 | `unilogin.admin.unban` | 数字 IP 字面量→删 `ip_bans` 行；否则按用户名清账号 `failed_attempts/first_fail_time/ban_until`；幂等 |
 | `/unilogin info` | — | `<player>` | 管理员 | `unilogin.admin.info` | 展示：注册状态、UUID（正版/离线派生/1.6.4 无）、auth_source、注册与最近登录时间/IP、失败次数、临时封禁截止/剩余、会话状态；**绝不输出 hash/盐** |
@@ -764,7 +764,7 @@
 - 可点击按钮（仅聊天/系统消息，1.7.10+）：语法 `[[label|/command]]`（label 内可含 `&` 格式码与占位符；command 以 `/` 开头，仅允许安全命令字符串——仅 UniLogin 白名单命令如 `/login gui`；解析器须拒绝/转义换行、控制字符与 `]]`）。渲染：1.7.10–1.12.2 用 `ChatStyle`/clickEvent `run_command` + hover 文案（`unilogin.chat.clickHint`）；1.13+ 用 Component `clickEvent`（run_command）+ hover；**1.6.4 不支持点击** → 展开为 `label`（纯文本）+ 空格 + `(/command)`（I18N_KEYS.md 定义按钮键的纯文本退化规则）。点击只触发命令，不改变客户端认证状态（以服务端结果为准）。
 - 命名空间：`unilogin.chat.*`（聊天/系统提示/按钮/踢出前提示）、`unilogin.gui.*`（客户端 GUI 控件与校验提示；客户端资源键与本命名空间一致）、`unilogin.kick.*`（断开连接原因）、`unilogin.cmd.*`（命令用法/成功反馈）、`unilogin.error.*`（错误/拒绝原因；命令反馈与 GUI 内联均可引用）；按钮常见可放 `unilogin.gui.button.*` / `unilogin.chat.button.*`（以 I18N_KEYS.md 为准）。**源码禁止硬编码任何用户可见字符串**（包括按钮、占位提示、错误、`/unilogin help` 用法、GUI 标题、踢出原因）；日志（非用户可见）可用英文固定文本。
 - 命令反馈目标：玩家聊天（私密系统消息；不广播）；控制台打印纯文本（去颜色码或保留）；管理员 `info`/`reload`/`purge` 等仅发送给执行者。错误反馈可引用 `unilogin.error.*`（如 `ERR_*` → 错误键映射见 I18N_KEYS.md）；失败重试提示带可重试毫秒（`{millis}`）。
-- 自定义欢迎公告：`language.serverAnnouncement`（§2.1）在挑战包/聊天指引/GUI 欢迎区展示；不替代内置文案；空则不发；若含 `&` 颜色按上述渲染；长度 256 上限；服务端负责按玩家语言渲染内置部分（公告为服主原文，不翻译）。
+- 自定义欢迎公告：`language.serverAnnouncement`（§2.1）不替代内置文案；在**聊天指引/提醒**中按 `&` 颜色渲染并替换 `{player}`（公告为服主原文，不翻译；长度 256 上限）；在 **Challenge** 中以纯文本投影下发：`title` = 本地化 `unilogin.gui.title`（纯文本 ≤128B）；`welcome` = serverAnnouncement 去除 `&` 颜色码、替换 `{player}` 后的纯文本（保留 `\n` 换行，UTF-8 ≤512B；为空则 `welcomeLen=0`）；客户端 GUI 标题/欢迎区按纯文本显示（不解析 `§`/`&`）；超长在 UTF-8 码点边界截断。
 - 热重载：`/unilogin reload` 重新读取 `customLangDirectory` 并重建字典快照；后续消息立即用新字典；无需重启；新字典校验失败保留旧字典并 WARN；`defaultLocale` 变更即时生效（已在线玩家在下次消息按 `defaultLocale`/已记录客户端语言回退）。客户端 GUI 资源语言随游戏语言（F3 切换/ClientSettings 刷新）由原版资源系统负责（客户端 `.lang`/`.json` 键值）。
 
 ### 9.3 客户端资源文件（各版本映射）
@@ -789,8 +789,8 @@
 
 ### 10.2 GUI 模块清单（双端安装且 `uiMode=GUI`）
 
-登录界面：标题/服务器欢迎公告（`serverAnnouncement` 非空时）；密码输入框（掩码；明文/掩码切换按钮；可粘贴；支持 Tab 切焦点、Enter 提交）；提交按钮；断开连接按钮；**`[切换为聊天框命令登录]`** 按钮（醒目）；倒计时条（以 Challenge 的 `authTimeoutSeconds` 为基准，本地递减展示，仅展示不裁决）；内联错误红字（本地化，来自本地校验或 `AuthResult.code` 错误键；失败后清空密码框）；语言随游戏语言；已认证/成功 → 客户端主线程关闭 GUI。
-注册界面：密码框 + 确认密码框（均掩码/可切换/可粘贴）；实时策略提示（`min/max`/字符白名单来自 Challenge 或本地配置默认，显示本地化规则提示；本地校验与服务端一致，但最终以服务端为准）；提交、断开连接、切换聊天按钮；内联错误（两次不一致→本地 `ERR_CONFIRM_MISMATCH` 提示，清空两个密码框；服务端返回错误 → 对应本地化文案并清空）；`REQUIRE_ALL` 首次设密/`PREMIUM_VERIFIED` NULL hash 时复用注册界面（标题/文案 `setPassword` 变体）；`allowRegistration=false` 时禁用注册入口并提示。
+登录界面：标题（Challenge `title`，即本地化 `unilogin.gui.title`）/服务器欢迎公告（Challenge `welcome` 纯文本投影，`serverAnnouncement` 非空时）；密码输入框（掩码；明文/掩码切换按钮；可粘贴；支持 Tab 切焦点、Enter 提交）；提交按钮；断开连接按钮；**`[切换为聊天框命令登录]`** 按钮（醒目）；倒计时条（以 Challenge 的 `authTimeoutSeconds` 为基准，本地递减展示，仅展示不裁决）；内联错误红字（本地化，来自本地校验或 `AuthResult.code` 错误键；失败后清空密码框）；语言随游戏语言；已认证/成功 → 客户端主线程关闭 GUI。**LOGIN 不做密码策略本地拦截**（仅非空且 ≤128 字节；规则提示可展示但不禁用提交）。
+注册界面：密码框 + 确认密码框（均掩码/可切换/可粘贴）；实时策略提示（`min/max`/字符白名单来自 Challenge，显示本地化规则提示；本地校验按“硬安全集 ∩ `whitelistRegex`”与服务端口径一致，但最终以服务端为准）；提交、断开连接、切换聊天按钮；内联错误（两次不一致→本地 `ERR_CONFIRM_MISMATCH` 提示，清空两个密码框；服务端返回错误 → 对应本地化文案并清空）；`REQUIRE_ALL` 首次设密/`PREMIUM_VERIFIED` NULL hash 时复用注册界面（标题/文案 `setPassword` 变体）；已认证的 `PREMIUM_OPTIONAL` 空密码正版账号可用 `/register` 可选绑密（提示 `unilogin.chat.bindpassword.success`）；`allowRegistration=false` 时禁用注册入口并提示。
 其他：`ModeState` 同步（当前模式/切换）；`OpenGui` 触发；协议不兼容提示（一次性、不阻塞）；连接断开 → 关闭 GUI。倒计时归零只由服务端超时判断并踢出；客户端不自行放行。GUI 绝不显示/记录密码于日志、不上报给除 AuthSubmit 之外的通道、不保存到磁盘；提交后内存清零密码字段（`char[]` 覆盖）。
 
 ### 10.3 模式切换状态机（与 `PROTOCOL.md` 对齐）
@@ -870,7 +870,7 @@
 | 项 | 参考默认（调研） | UniLogin 默认 | 理由 |
 | :--- | :--- | :--- | :--- |
 | 密码哈希 | AuthMe 默认 SHA256 / BCrypt log2=12；OpeNLogin 等弱默认 | **BCrypt-SHA256 cost 12**（10–14） | 独立盐、预哈希消除 72B 截断；纯 Java 跨 Java 8–25；与 AuthMe 的 12 一致且预哈希更稳 |
-| 密码长度 / 字符 | AuthMe 5–30；OpeNLogin 5–15；LoginSecurity 等 | **6–64（上限可配 128）**；64 字符硬白名单 | 比 5 更严；64 上限 + 预哈希消除截断；硬白名单杜绝引号/空格/控制符/非 ASCII 注入与解析 Bug |
+| 密码长度 / 字符 | AuthMe 5–30；OpeNLogin 5–15；LoginSecurity 等 | **6–64（上限可配 128）**；75 字符硬白名单（52 字母+10 数字+13 符号） | 比 5 更严；64 长度上限 + 预哈希消除截断；硬白名单杜绝引号/空格/控制符/非 ASCII 注入与解析 Bug |
 | 账号临时封禁 | AuthMe 默认关（10 次/480min 窗口）；LibreLogin 默认关 | **开：5 次 / 10min 窗 / 15min** | 任务书要求；账号维度不误伤 NAT；成功只清账号计数 |
 | IP 临时封禁 | AuthMe 以账号+IP 计数（IP 维度误伤 NAT） | **关（10 次/10min/15min 可开）**；仅可确认真实 IP 且回环/代理默认禁 | 防 NAT/网吧/校园网连坐；开启后仍需 ipConfirmed；成功不清 IP（与账号对称但独立） |
 | 单连接失败踢出 | AuthMe 默认错一次即踢；LoginSecurity max 5 | **3 次** | 容忍偶发输错，同时限制单连接爆破 |

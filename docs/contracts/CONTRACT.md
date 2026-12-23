@@ -1,7 +1,7 @@
 # UniLogin 项目契约（CONTRACT）
 
-> 契约状态：**已定稿（Normative）** — Spec Version `1.0`  
-> 适用范围：UniLogin 全部 `<游戏版本>-<加载器>` 产品分支及 `main` 治理分支  
+> 契约状态：**已定稿（Normative）** — Spec Version `1.0`
+> 适用范围：UniLogin 全部 `<游戏版本>-<加载器>` 产品分支及 `main` 治理分支
 > 关联文档：[PROTOCOL.md](PROTOCOL.md)、[protocol-vectors.json](protocol-vectors.json)、[SCHEMA.md](SCHEMA.md)、[API.md](API.md)、[RUNTIME.md](RUNTIME.md)、[I18N_KEYS.md](I18N_KEYS.md)、[../acceptance/FIRST_BATCH.md](../acceptance/FIRST_BATCH.md)、[../../unilogin_project_charter.md](../../unilogin_project_charter.md)
 
 本文件定义 UniLogin 的项目级统一契约：版本四元组、坐标与产物命名、Universal Jar 形态、孤立分支与 Git 规则、首批范围与全矩阵扩展策略、每个分支根目录的合规声明。协议线格式、数据库表结构、对外 API、运行时配置与多语言键分别由对应专项契约定义，本文件只做权威索引与不可违背的公共决定。
@@ -283,7 +283,7 @@ UniLogin-<MOD版本>-<游戏版本>-<加载器>.jar
 以下条目是项目级红线，任何分支、加载器或版本适配均不得降低；实现细节与完整清单分别见 [PROTOCOL.md](PROTOCOL.md)、[RUNTIME.md](RUNTIME.md)、[SCHEMA.md](SCHEMA.md)、[API.md](API.md)、[I18N_KEYS.md](I18N_KEYS.md)。
 
 1. **仅服务端持有敏感数据**：密码、密码哈希、随机盐、服务端临时私钥、nonce、会话状态只存于服务端内存/数据库；客户端不得持久化密码/哈希/盐/密钥/会话令牌；客户端本地配置只允许保存 `uiMode`（GUI/CHAT）与可选按键绑定（默认 `NONE`，`config/unilogin/client.json`）。日志、审计、聊天、API、命令反馈、事件对象不得泄露密码、哈希、盐或私钥（`UniLoginAuthFailureEvent` 不携带密码/哈希）。
-2. **密码白名单与长度**：默认白名单 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`（配置只可进一步收紧，不得放开高危字符）；默认长度 6–64，可配上限至 128，任何配置下最小不得低于 6；禁止静默 `trim()`/归一化；所有入口（命令、GUI、管理员代注册、API/扩展入口）一致校验。1.13+ 命令使用 `greedyString()` 完整接收，不得让安全符号触发 Brigadier 解析错误。
+2. **密码白名单与长度**：基础硬安全集共 **75 个字符**（52 字母 + 10 数字 + 13 符号：`A-Z a-z 0-9 _ . - ! @ # % ^ & * + = ?`），默认白名单正则 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$` 等价于全部 75 字符；`security.password.whitelistRegex` 仅可进一步收紧（**生效 = 硬安全集 ∩ 正则**），不得放开高危字符。默认长度 6–64，可配上限至 128，任何配置下最小不得低于 6；禁止静默 `trim()`/归一化。**所有新密码设置入口**（注册、首次设密、玩家改密、管理员代注册/改密）一致套用该策略；**LOGIN 不做当前密码策略校验，仅按存储哈希比对**（详见 RUNTIME.md §2.4 与 PROTOCOL.md §8.1）。1.13+ 命令使用 `greedyString()` 完整接收，不得让安全符号触发 Brigadier 解析错误。
 3. **慢哈希**：默认 `BCrypt-SHA256`，存储格式 `$unilogin$bcrypt-sha256$12$<salt22><hash31>`，预哈希 `Base64(SHA-256(UTF-8(password)))` 44 字节 ASCII，独立随机盐，cost 默认 12（10–14 可配）；自动升级迁移；禁用明文/MD5/无盐 SHA 等弱存储。实际存储与升级细节见 [RUNTIME.md](RUNTIME.md)、[SCHEMA.md](SCHEMA.md)。
 4. **传输防护**：按 [PROTOCOL.md](PROTOCOL.md) v1 的混合加密（RSA-2048 OAEP-SHA-256 + MGF1-SHA-256、AES-128-GCM、统一 AAD、一次性 nonce 原子消费、防重放、请求锁/冷却/超时）；明文、重放、格式错误、版本不兼容均需被拒绝/降级且不崩溃；加密与哈希在异步有界线程池执行，禁止阻塞主 tick、禁止 `Thread.sleep`。
 5. **全维度未登录保护**：按任务书 §3.2 与 [RUNTIME.md](RUNTIME.md) 实现；1.19+ 聊天签名不得破坏，1.7.10 GTNH `FakePlayer` 等非玩家实体/FakePlayer 豁免，防顶号/大小写冒充，崩溃安全恢复表 `pending_restore`，防内存泄漏。此处只强调：这些是每个分支的验收硬条件，不得以"首版简化"跳过。

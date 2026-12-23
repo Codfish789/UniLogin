@@ -1,7 +1,7 @@
 # UniLogin 分支契约声明 — 1.20.1-Fabric
 
 - 分支：`1.20.1-Fabric`（orphan 独立分支，无共同历史）
-- 契约基线：`main@b9685fb6b66e6d1bd8cc79a5afbed73d9a99319d`；`docs/contracts/` 基线副本于 2026-12-23 从 main 工作树同步（Spec 1.0；lead 合入 main 后仅做文件级同步与基线 SHA 更新）
+- 契约基线：`main@4d2cc5d0dae4ce43c0cdc7d51ad0ec5beb1414f7`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0）
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
@@ -13,7 +13,7 @@
 - API 包：io.github.codfish789.unilogin.api
 - 协议通道：`unilogin:auth`（`1.6.4` 为 `unilogin`）
 - 线缆魔数：`ULGN`（`55 4C 47 4E`）；AAD 标签：`unilogin:auth:v1`
-- 统一传输封套：`[discriminator u8 = messageType][magic "ULGN" + protocolVersion u16 + messageType u8 + fields]`，Fabric 端作为 `unilogin:auth` 的原始 `CustomPayload` 字节收发（见 `docs/contracts/PROTOCOL.md` §2）
+- 统一传输封套：`wire = [discriminator u8 = messageType] || appFrame`，`appFrame = "ULGN" + protocolVersion u16be + messageType u8 + fields`；Fabric 端显式写入/校验首字节 discriminator，并作为 `unilogin:auth` 的原始 `CustomPayload` 载荷收发（见 `docs/contracts/PROTOCOL.md` §2）
 - 字节码目标：Java 17（class major 61）
 - 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`（唯一 Universal Jar）
 - 工具链：Gradle 8.8 wrapper、Fabric Loom 1.7.4、Minecraft 1.20.1、Yarn `1.20.1+build.10`、Fabric Loader 0.16.14、Fabric API 0.92.13+1.20.1

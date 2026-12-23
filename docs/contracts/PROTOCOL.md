@@ -1,8 +1,8 @@
 # UniLogin 网络协议规范（PROTOCOL）
 
-> 契约状态：**已定稿（Normative）** — Protocol Version `1`  
-> 适用版本：Spec Version `1.0`、Protocol Version `1`、Schema Version `1`、API Version `1.0.0`、Mod Version `1.0.0`  
-> 适用分支：`1.7.10-Forge`、`1.20.1-Forge`、`1.20.1-Fabric`、`1.20.1-NeoForge`（首批）；`1.6.4` 及其他后续版本分支按同一协议框架扩展。同 MC 版本的 Forge / NeoForge / Fabric **必须产生完全相同的线缆字节**；跨 MC 版本不承诺线缆互通。  
+> 契约状态：**已定稿（Normative）** — Protocol Version `1`
+> 适用版本：Spec Version `1.0`、Protocol Version `1`、Schema Version `1`、API Version `1.0.0`、Mod Version `1.0.0`
+> 适用分支：`1.7.10-Forge`、`1.20.1-Forge`、`1.20.1-Fabric`、`1.20.1-NeoForge`（首批）；`1.6.4` 及其他后续版本分支按同一协议框架扩展。同 MC 版本的 Forge / NeoForge / Fabric **必须产生完全相同的线缆字节**；跨 MC 版本不承诺线缆互通。
 > 关联文档：[CONTRACT.md](CONTRACT.md)、[protocol-vectors.json](protocol-vectors.json)、[SCHEMA.md](SCHEMA.md)、[API.md](API.md)、[RUNTIME.md](RUNTIME.md)、[I18N_KEYS.md](I18N_KEYS.md)、[../acceptance/FIRST_BATCH.md](../acceptance/FIRST_BATCH.md)
 
 本文件是 UniLogin 可选客户端 Mod 与 UniLogin 服务端 Mod 在 Minecraft Play 阶段进行**双向模式协商、挑战下发、加密凭据提交、认证结果/踢出通知与 GUI↔聊天切换**的唯一权威二进制协议。所有实现（各版本、各加载器）必须逐字节遵循；任何线缆不兼容变更必须递增 `protocolVersion`（见 CONTRACT.md §1.2）。
@@ -156,7 +156,7 @@ channel data (wire, 即传输层载荷):
 依据：architect 对 Forge 1.20.1 源码的核实；NeoForge 47.x 仍为 `net.minecraftforge.network` 的同一 `SimpleChannel`/`IndexedMessageCodec` 实现。
 
 1. 通道：`new ResourceLocation("unilogin", "auth")`，在 `NetworkRegistry.newSimpleChannel(channel, () -> "1", clientAcceptedVersions, serverAcceptedVersions)` 中创建**唯一一个** `SimpleChannel` 实例。
-2. 版本协商：两个谓词必须接受一切版本字符串（`v -> true`，包含 Forge 的 `NetworkRegistry.ABSENT` 语义），即 `"1"` 仅作声明，不在传输层拒绝任何对端。原因：协议不兼容必须走应用层自动降级聊天（§6.12），不得在 Forge 通道握手阶段直接断开 Forge/Fabric 对端。客户端/服务端的应用层 `protocolVersion` 判断在 Challenge/ClientHello 中完成。
+2. 版本协商：两个谓词必须接受一切版本字符串（`v -> true`；等价于 `NetworkRegistry.acceptMissingOr("1")` 的语义且更宽，包含 Forge 的 `NetworkRegistry.ABSENT` 与 `ACCEPT_VANILLA` 特殊值），即 `"1"` 仅作声明，不在传输层拒绝任何对端。**严禁**使用只接受 `"1"` 的谓词（如 `"1"::equals`）：Forge/NeoForge 的 `NetworkRegistry.acceptsVanillaClientConnections()` 会用 `ACCEPT_VANILLA` 特殊串测试 server 谓词，若不接受，服务端会直接以 "This server has mods that require Forge to be installed on the client." 拒绝所有 Fabric/原版客户端（scout-modern 对 Forge 47.4.32/NeoForge 47.1.106 源码核实）。原因：协议不兼容必须走应用层自动降级聊天（§6.12），不得在 Forge 通道握手阶段直接断开 Forge/Fabric 对端。客户端/服务端的应用层 `protocolVersion` 判断在 Challenge/ClientHello 中完成。
 3. 注册：在**同一个 SimpleChannel** 上用**无固定方向**的 `registerMessage(index, clazz, encoder, decoder, consumer)`（或等价的 messageBuilder 且**不调用/不固定 `NetworkDirection`**）为下表 9 个 index 各注册 1 条消息；`index` 即 `messageType`（`0x01–0x06`、`0x11–0x13`），**全局唯一、S2C 与 C2S 号段不冲突**。客户端与服务端都在 common 初始化阶段注册相同的 9 条（这样服务端也能收到并识别越权 S2C 型消息，用于方向违规计数）。
    - **严禁**固定 direction：Forge 的 `validatePacketDirection` 会在进入业务 handler 前直接 `disconnect("Illegal packet received")`，导致无法实现"方向错→应用层违规计数→8 次 Kick(31) 并先发 Kick 再断开"。方向合法性由业务 handler 在应用层判定。
    - **严禁**额外注册其他 index（包括 0x00），否则会改变未注册 discriminator 的线上语义。
@@ -175,7 +175,7 @@ channel data (wire, 即传输层载荷):
 1. 通道：`new Identifier("unilogin", "auth")`（字符串 `unilogin:auth`）；使用 Fabric API `net.fabricmc.fabric.api.networking.v1` 的 `ServerPlayNetworking` / `ClientPlayNetworking`（具体方法名以 scout-modern 锁定的 Fabric API 版本为准；1.20.1 为 `Identifier` + `PacketByteBuf` 形式）。
 2. 发送：服务端 `ServerPlayNetworking.send(player, channel, buf)`，`buf` 写入完整 `wire = discriminator || appFrame`；客户端 `ClientPlayNetworking.send(channel, buf)` 同理。**必须显式写 discriminator**（Fabric 不会自动写）。
 3. 接收：`ServerPlayNetworking.registerGlobalReceiver(channel, (server, player, handler, buf, responseSender) -> ...)` / `ClientPlayNetworking.registerGlobalReceiver(channel, (client, handler, buf, responseSender) -> ...)`；复制 `buf.readBytes(...)` 后读取首字节 discriminator，校验属于合法集合且 `== appFrame.type` 后再解析；业务处理切回服务端/客户端主线程。
-4. payload 大小：1.20.1 vanilla CustomPayload 上限 1 MiB（1048576 字节）；本协议帧远小于该值，但仍必须先校验 `<= min(4096, protocol.maxInboundMessageBytes)`。
+4. payload 大小：1.20.1 vanilla `CustomPayload` 的 **C2S 上限为 32767 字节**（`ServerboundCustomPayloadPacket`：`Payload may not be larger than 32767 bytes`）、**S2C 上限为 1048576 字节**（`ClientboundCustomPayloadPacket`），均作用于整个 data（即含首字节 discriminator 的 wire）。Fabric 的 `ServerPlayNetworking`/`ClientPlayNetworking` 与 Forge 的 raw 回退使用同一 vanilla 上限（scout-modern 实测客户端 jar 常量）。本协议帧（最大 1448 B wire）远小于该值，但仍必须先校验 `<= min(4096, protocol.maxInboundMessageBytes)`。
 5. Fabric API 不参与 Forge 通道握手，不会因通道版本断开；对端 Forge/NeoForge 服务端可能以原始 `ClientboundCustomPayloadPacket` 发送（见 §2.3.1 第 7 条），Fabric 的 receiver 照常收到。
 
 #### 2.3.3 1.7.10-Forge（`1.7.10-Forge`）
@@ -204,8 +204,8 @@ channel data (wire, 即传输层载荷):
 
 | 版本/加载器 | 传输层载荷上限 | 本协议强制上限 |
 | --- | --- | --- |
-| 1.20.1 Forge / NeoForge | vanilla `CustomPayload` 1 MiB（1048576 B） | 入站帧 ≤ `min(4096, protocol.maxInboundMessageBytes)`；最大合法帧 1448 B（Challenge）/ 508 B（AuthSubmit wire） |
-| 1.20.1 Fabric | 1 MiB（1048576 B） | 同上 |
+| 1.20.1 Forge / NeoForge | vanilla `CustomPayload`：C2S 32767 B、S2C 1 MiB（1048576 B），均作用于整个 wire（含 discriminator） | 入站帧 ≤ `min(4096, protocol.maxInboundMessageBytes)`（协议硬上限 4096，远小于传输层上限）；最大合法帧 1448 B（Challenge）/ 508 B（AuthSubmit wire） |
+| 1.20.1 Fabric | 同 vanilla：C2S 32767 B、S2C 1 MiB（均作用于整个 wire，含显式 discriminator） | 同上 |
 | 1.7.10 Forge | `S3FPacketCustomPayload` short 长度 32767 B | 同上（入站 ≤ 4096，最大合法帧同上） |
 | 1.6.4 | `Packet250CustomPayload` ≤ 32767 B | 同上 |
 
@@ -263,7 +263,7 @@ channel data (wire, 即传输层载荷):
 | 37+`L_pub`+`L_regex`+`L_title` | 2 | `welcomeLen` | u16 | 0..512 |
 | 39+`L_pub`+`L_regex`+`L_title` | `L_welcome` | `welcome` | utf8 | 服务端自定义欢迎/公告文本；可空；纯文本（允许 `\n`） |
 
-- `appFrameLen = 39 + L_pub + L_regex + L_title + L_welcome`；`wireLen = appFrameLen + 1`。最大合法值 `39+512+256+128+512 = 1447`（wire 1448）；典型默认值（`L_pub=294`、`L_regex=35`、`L_title=0`、`L_welcome=0`）为 368（wire 369）。
+- `appFrameLen = 39 + L_pub + L_regex + L_title + L_welcome`；`wireLen = appFrameLen + 1`。最大合法值 `39+512+256+128+512 = 1447`（wire 1448）；默认配置典型值（`L_pub=294`、默认正则 `L_regex=28`、`L_title=0`、`L_welcome=0`）为 **361（wire 362）**；`protocol-vectors.json` 的 `s2c_auth_challenge`（title=`UniLogin` 8B、welcome=`Welcome to UniLogin!` 20B）为 389（wire 390）。
 - 客户端校验：magic/version/type/discriminator；`protocolVersion != 1` → §6.12 降级；`rsaPublicKeyDer` 解析为 RSA 公钥且模数 2048；`defaultUiMode ∈ {1,2}`；`minPasswordLength ≥ 6`、`maxPasswordLength ≤ 128`、`min ≤ max`；`whitelistRegex` 可编译且长度为 1..256；`challengeTtlSeconds ≥ 1`、`authTimeoutSeconds ≥ 1`；`remainingAttempts` 任意 u8；`title/welcome` 合法 UTF-8 且无非法控制字符；末尾无多余字节。任一失败 → 丢弃该 Challenge、不发送 ClientHello/AuthSubmit（若尚未发送）；可重试等待下一次 Challenge；不崩溃。
 - 服务端在发送 Challenge 前必须完成：进入 `UNAUTHENTICATED` episode、生成/复用本 episode 临时 RSA 密钥对（§5.1）、生成新 nonce、登记 nonce ledger、计算 `expiresAt = min(now + challengeTtlMs, authDeadline)`、启动/确保宽限计时器。Challenge 可异步生成（RSA keygen 不阻塞主线程）。
 
@@ -326,7 +326,7 @@ channel data (wire, 即传输层载荷):
 | 9 | 8 | `banRemainingMs` | u64 | `reason ∈ {23,24}` 时必须 > 0；其他 reason 必须为 0 |
 
 - 语义：服务端即将（同 tick/紧随其后）以 vanilla disconnect 断开该连接；`S2C_KICK` 是给兼容客户端的提前通知，使其关闭 GUI、清空密码/待提交请求、禁止继续提交。**实际断开与可见踢出文本由 vanilla disconnect 包承载**（服务端按接收方语言渲染本地化消息）；`S2C_KICK` 只是辅助，不能替代 vanilla disconnect，也不保证必达。客户端收到后立即在主线程关闭认证 GUI、清空输入与 pending、置本地状态为 `KICK_PENDING`，忽略之后所有 S2C 帧直到断线；不得再发送任何 C2S 帧。
-- **禁止**用 `S2C_KICK(21)` 表示注册关闭：`ERR_REGISTER_DISABLED(21)` 不是 Kick 子集；注册关闭的未注册玩家在进入阶段由服务端 vanilla disconnect（本地化 `unilogin.kick.register_disabled`，按 RUNTIME/i18n），在 Play 阶段提交时回 `S2C_AUTH_RESULT(21)` 并保持锁定/由超时兜底。防顶号（已在线同名）与登录阶段封禁/注册关闭等 **Pre-Play** 拒绝一律使用 vanilla disconnect + 对应本地化文本，不发送 `S2C_KICK`（Pre-Play 无可靠协议通道）；Play 阶段才使用 `S2C_KICK`。`ERR_ALREADY_ONLINE` 类防顶号不是 ResultCode，不在协议中另设码。
+- **禁止**用 `S2C_KICK(21)` 表示注册关闭：`ERR_REGISTER_DISABLED(21)` 不是 Kick 子集；注册关闭的未注册玩家（以及 `allowRegistration=false` 下需首次设密的 `PREMIUM_VERIFIED`+NULL hash 账号，见 §6.2）在进入阶段由服务端 vanilla disconnect（本地化 `unilogin.kick.registerDisabled`，按 RUNTIME/i18n），在 Play 阶段提交时回 `S2C_AUTH_RESULT(21)` 并保持锁定/由超时兜底。防顶号（已在线同名）与登录阶段封禁/注册关闭等 **Pre-Play** 拒绝一律使用 vanilla disconnect + 对应本地化文本，不发送 `S2C_KICK`（Pre-Play 无可靠协议通道）；Play 阶段才使用 `S2C_KICK`。`ERR_ALREADY_ONLINE` 类防顶号不是 ResultCode，不在协议中另设码。
 
 ### 3.6 `S2C_ERROR`（0x06）— 协议/无请求上下文错误
 
@@ -396,12 +396,12 @@ channel data (wire, 即传输层载荷):
 | 16 | 8 | `requestId` | u64 | 必须等于外层 clear `requestId`，且 AAD 中请求 ID 相同 |
 | 24 | 1 | `action` | u8 | `1` = LOGIN，`2` = REGISTER；其他值回 `ERR_UNSUPPORTED_ACTION(19)`（v1 不支持其他动作） |
 | 25 | 1 | `usernameLen` | u8 | 1..48 |
-| 26 | `L_user` | `username` | utf8 | 必须与连接玩家名（`GameProfile.name`）按 ASCII 大小写不敏感相等（`regionMatches(true)` 语义）；用于防 envelope 身份替换/错配；服务端始终以连接身份（UUID/规范化用户名）选账号，不以该字段选账号 |
+| 26 | `L_user` | `username` | utf8 | 必须与连接玩家名（`GameProfile.name`）**仅 ASCII 字母**大小写不敏感相等（`A-Z` 对 `a-z` 视为相等；非 ASCII 按字节精确比较；不要用会做 Unicode 折叠的 `equalsIgnoreCase`/`regionMatches(true)`）；用于防 envelope 身份替换/错配；服务端始终以连接身份（UUID/规范化用户名）选账号，不以该字段选账号 |
 | 26+`L_user` | 2 | `passwordLen` | u16 | 0..128 |
-| 28+`L_user` | `L_pw` | `password` | utf8 bytes | 原始字节；不 trim、不归一化、不截断；服务端按 §8.1 校验 |
+| 28+`L_user` | `L_pw` | `password` | utf8 bytes | 原始字节；不 trim、不归一化、不截断；服务端按 §8.1 处理（结构上限/UTF-8；仅 REGISTER/首次设密等新密码套策略，LOGIN 仅哈希比对） |
 
 - **AAD 精确字节**（24 B）：`AAD = AAD_LABEL(16B ASCII "unilogin:auth:v1") || requestId(u64be)`。示例（`requestId=0x1122334455667788`）：`75 6E 69 6C 6F 67 69 6E 3A 61 75 74 68 3A 76 31 11 22 33 44 55 66 77 88`。
-- 客户端发送前必须：本地按 §8.1 校验（长度/白名单/注册确认）；构造明文；每次提交**新生成** AES-128 密钥（`SecureRandom` 16 B）、IV（`SecureRandom` 12 B）、非零 requestId（`SecureRandom` 8 B）；加密并发送。发送后立即清零本地明文字节/密码字符数组；同一 `(AES key, IV)` 严禁复用；上一次提交未完成（pending）时不得生成/发送第二次提交（在 UI 层禁用提交按钮；即使并发发出，服务端也会以 `ERR_REQUEST_IN_FLIGHT` 拒绝）。
+- 客户端发送前必须：本地做 UX 预校验（REGISTER：按 §8.1 策略 + 两次确认；LOGIN：仅非空且 ≤128 字节，**不套当前策略**，见 §7.4）；构造明文；每次提交**新生成** AES-128 密钥（`SecureRandom` 16 B）、IV（`SecureRandom` 12 B）、非零 requestId（`SecureRandom` 8 B）；加密并发送。发送后立即清零本地明文字节/密码字符数组；同一 `(AES key, IV)` 严禁复用；上一次提交未完成（pending）时不得生成/发送第二次提交（在 UI 层禁用提交按钮；即使并发发出，服务端也会以 `ERR_REQUEST_IN_FLIGHT` 拒绝）。
 - 服务端完整处理顺序见 §6.5。
 
 ---
@@ -410,8 +410,8 @@ channel data (wire, 即传输层载荷):
 
 `S2C_AUTH_RESULT.code`、`S2C_KICK.reason`、`S2C_ERROR.code` 共用下表数值与符号。未列出的数值为保留（v1 不发送；接收方忽略该帧，不做状态变更）。`ERR_CONFIRM_MISMATCH(9)` 仅客户端本地使用，**服务端禁止发送**。
 
-"出现消息"列：`AR` = `S2C_AUTH_RESULT`；`KICK` = `S2C_KICK.reason`；`ERR` = `S2C_ERROR`。  
-"失败计数"列：`是` = 密码校验失败计数 +1（连接/账号/IP 维度累计与封禁阈值实现见 RUNTIME.md）；`否` = 不计入密码失败计数；`IP*` = 不增加账号失败计数，但按 RUNTIME 在启用 IP 维度时对不存在账号的 `ERR_NOT_REGISTERED` 计一次 IP 侧计数。  
+"出现消息"列：`AR` = `S2C_AUTH_RESULT`；`KICK` = `S2C_KICK.reason`；`ERR` = `S2C_ERROR`。
+"失败计数"列：`是` = 密码校验失败计数 +1（连接/账号/IP 维度累计与封禁阈值实现见 RUNTIME.md）；`否` = 不计入密码失败计数；`IP*` = 不增加账号失败计数，但按 RUNTIME 在启用 IP 维度时对不存在账号的 `ERR_NOT_REGISTERED` 计一次 IP 侧计数。
 "后续"列缩写：`DONE` = 认证完成/已被认证，不再下发 Challenge 或 OpenGui；`ROT` = 服务端随后使当前 nonce 失效并下发带新 nonce 的 `S2C_AUTH_CHALLENGE`（同一 RSA 密钥对）；`KEEP` = 不轮换、不消费当前 nonce；`KICK` = 随后发 `S2C_KICK`（兼容客户端）+ vanilla disconnect，不再发新 Challenge；`—` = 不适用。
 
 | 码 | 符号 | 含义 | 出现 | 失败计数 | 服务端后续 / 说明 |
@@ -420,16 +420,16 @@ channel data (wire, 即传输层载荷):
 | 1 | `ERR_INVALID_PASSWORD` | 密码错误（LOGIN 校验失败） | AR | **是** | `remainingAttempts>0` 且未触发封禁 → ROT；`remainingAttempts==0` 且未触发封禁 → 随后 KICK(`25 ERR_TOO_MANY_ATTEMPTS`)；若本次失败触发账号/IP 临时封禁 → 改用 `23/24` 并 KICK 同码（不发送 1） |
 | 2 | `ERR_NOT_REGISTERED` | 对未注册账号执行 LOGIN | AR | IP* | ROT；GUI 模式表单切为 `REGISTER`（随后 `OPEN_GUI(2)`）；客户端切换注册表单 |
 | 3 | `ERR_ALREADY_REGISTERED` | 对已注册账号执行 REGISTER | AR | 否 | ROT；GUI 模式表单切为 `LOGIN`（随后 `OPEN_GUI(1)`）；客户端切换登录表单 |
-| 4 | `ERR_PASSWORD_TOO_SHORT` | 密码字节长度 < `minPasswordLength` | AR | 否 | ROT；表单不变；客户端内联提示并清空密码 |
-| 5 | `ERR_PASSWORD_TOO_LONG` | 密码字节长度 > `maxPasswordLength` | AR | 否 | ROT；同上 |
-| 6 | `ERR_PASSWORD_CHARSET` | 含白名单外字符（含非 ASCII、控制符、`§`、空白、引号、斜杠等） | AR | 否 | ROT；同上 |
-| 7 | `ERR_PASSWORD_EQUALS_USERNAME` | （REGISTER/设密）密码与用户名大小写不敏感相等（`security.password.forbidUsername=true`） | AR | 否 | ROT；同上 |
-| 8 | `ERR_PASSWORD_WEAK` | （REGISTER/设密）命中弱密码黑名单（`security.password.weakPasswordBlacklist`） | AR | 否 | ROT；同上 |
+| 4 | `ERR_PASSWORD_TOO_SHORT` | **仅新密码**（REGISTER/首次设密/改密/管理员设密）：密码字节长度 < `minPasswordLength`；LOGIN 不返回此码（空密码→1） | AR | 否 | ROT；表单不变；客户端内联提示并清空密码 |
+| 5 | `ERR_PASSWORD_TOO_LONG` | **仅新密码**：密码字节长度 > `maxPasswordLength` | AR | 否 | ROT；同上 |
+| 6 | `ERR_PASSWORD_CHARSET` | **仅新密码**：含白名单外字符（含非 ASCII、控制符、`§`、空白、引号、斜杠等） | AR | 否 | ROT；同上 |
+| 7 | `ERR_PASSWORD_EQUALS_USERNAME` | **仅新密码**：密码与用户名大小写不敏感相等（`security.password.forbidUsername=true`） | AR | 否 | ROT；同上 |
+| 8 | `ERR_PASSWORD_WEAK` | **仅新密码**：命中弱密码黑名单（`security.password.weakPasswordBlacklist`） | AR | 否 | ROT；同上 |
 | 9 | `ERR_CONFIRM_MISMATCH` | 注册两次密码不一致 | **禁止上线**（仅客户端本地） | — | 客户端本地内联提示，不发送 AuthSubmit；服务端 MUST NOT 发送该码 |
 | 10 | `ERR_USERNAME_MISMATCH` | 明文中 `username` 与连接玩家名不一致 | AR | 否 | ROT；可计入审计/安全事件；客户端应显示通用错误并清空 |
 | 11 | `ERR_RATE_LIMITED` | 未到最小提交间隔（冷却中）；服务端**未消费** nonce、未开始校验 | AR | 否 | KEEP；`retryAfterMs` = 剩余冷却毫秒（1..5000，取实际剩余，若配置间隔 >5000 则截到 5000 且客户端至少等待该值；RUNTIME 范围 0..10000）；`action=0`；客户端等待 `retryAfterMs` 后用同一 Challenge 重试 |
 | 12 | `ERR_REQUEST_IN_FLIGHT` | 同一玩家/连接已有 1 个在途异步校验（单槽锁占满）；**未消费**当前 nonce | AR | 否 | KEEP；`retryAfterMs=250`；`action=0`；客户端应等待在途请求的结果/新的 Challenge，勿立即重发 |
-| 13 | `ERR_SERVER_BUSY` | 异步校验/哈希线程池有界队列饱和，任务被拒绝；已释放在途锁（若已消费 nonce 则轮换） | AR / ERR | 否 | AR：ROT，`retryAfterMs=1000`（可 250..5000）；ERR：无上下文过载提示，不改变状态；客户端稍后重试 |
+| 13 | `ERR_SERVER_BUSY` | 异步校验/哈希线程池有界队列饱和，任务被拒绝；已释放在途锁（若已消费 nonce 则轮换） | AR / ERR | 否 | AR：若尚未消费 nonce → KEEP（不轮换，当前 Challenge 保持有效）；若已消费 → ROT；`retryAfterMs=1000`（可 250..5000）；ERR：无上下文过载提示，不改变状态；客户端等待 `retryAfterMs` 后使用**最新有效 Challenge** 重试（期间若收到轮换的新 Challenge 则用新值） |
 | 14 | `ERR_NONCE_INVALID` | nonce 未在本连接签发（未知/来自其他连接/格式误用）；当前 active nonce 亦被作废并轮换 | AR | 否 | ROT；`action=0`；`retryAfterMs=0` |
 | 15 | `ERR_NONCE_EXPIRED` | 已知 nonce 已过期（`now ≥ expiresAt`：Challenge TTL 到期或认证截止） | AR | 否 | 若认证截止未到 → ROT；若认证截止已到 → 随后 KICK(`26 ERR_IDLE_TIMEOUT`)；`action=0`；`retryAfterMs=0` |
 | 16 | `ERR_NONCE_REPLAYED` | 已知 nonce 已被成功消费（同一密文/同 nonce 重放） | AR | 否 | KEEP（**不轮换、不影响当前有效 Challenge**，避免重放造成拒绝服务）；`action=0`；`retryAfterMs=0` |
@@ -524,7 +524,7 @@ AAD = AAD_LABEL || requestId_u64be
 - `requestId`：8 B 大端，必须等于外层 clear 字段与 AAD 中的值；建议非零随机。服务端只用于回显与关联；不要求全局唯一（同一连接每次提交应不同）。
 - `action`：`1` = LOGIN（验证现有密码，成功后认证）；`2` = REGISTER（创建账号，按 `registration.autoLoginOnRegister` 决定是否同时认证，见 §6.8）。v1 不支持通过 AuthSubmit 改密/注销/管理员操作（这些走命令与 API，见 RUNTIME/API）；其他 action → `ERR_UNSUPPORTED_ACTION(19)`（在 nonce 校验通过并消费后判定，见 §6.5 顺序）。
 - `username`：必须与连接玩家名一致（ASCII 大小写不敏感）；不允许用 envelope 选择另一账号；实际选号始终用连接身份（`1.7.10+`：最终 `GameProfile` 的 UUID 与用户名；`1.6.4`：规范化小写用户名）。大小写不一致但忽略大小写相等时接受（用于兼容客户端大小写展示差异）；字节级不同不算 `ERR_USERNAME_MISMATCH`。
-- `password`：**原始字节**；客户端与服务端均不得 `trim()`、不得 Unicode 归一化、不得转小写、不得截断；按严格 UTF-8 解码后逐字符按白名单与长度规则校验（§8.1）；密码字符须全为 ASCII 白名单字符，因此有效密码的字节数 = 字符数。`passwordLen` 以**字节**计，允许 0..128（空/超长/非法字符由策略拒绝，不是帧畸形，除非字节长度 >128 或 UTF-8 非法，此时 `ERR_BAD_REQUEST(18)` 或解密前长度不自洽）。长度策略错误（<min 或 >max）回 `ERR_PASSWORD_TOO_SHORT(4)`/`ERR_PASSWORD_TOO_LONG(5)`；非法字符回 `ERR_PASSWORD_CHARSET(6)`；不静默修改。
+- `password`：**原始字节**；客户端与服务端均不得 `trim()`、不得 Unicode 归一化、不得转小写、不得截断；按严格 UTF-8 解码后按 §8.1 处理；密码字符须全为 ASCII 白名单字符，因此有效密码的字节数 = 字符数。`passwordLen` 以**字节**计，允许 0..128（不允许字节长度 >128 或 UTF-8 非法，此时 `ERR_BAD_REQUEST(18)` 或解密前长度不自洽）。**仅新密码（REGISTER/首次设密/改密/管理员设密）**套用长度/白名单/等用户名/弱密码策略：长度策略错误（<min 或 >max）回 `ERR_PASSWORD_TOO_SHORT(4)`/`ERR_PASSWORD_TOO_LONG(5)`，非法字符回 `ERR_PASSWORD_CHARSET(6)`，等用户名/弱密码回 7/8；不静默修改。**LOGIN 不套用当前密码策略**：只按存储哈希验证（空密码→`ERR_INVALID_PASSWORD(1)` 并计失败；非 ASCII 合法 UTF-8 正常哈希比对，通常即 1）；见 §8.1。
 
 ### 5.6 AuthSubmit 封装（回顾）
 
@@ -599,7 +599,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 1. 以 `PlayerKey` 清理任何残留旧会话状态（同键重连/异常断线后）；建立新连接记录。
 2. 依次执行 RUNTIME 规定的准入/防顶号/封禁/PreAuth/Fail-Closed 存储检查；任何拒绝按 RUNTIME 以 vanilla disconnect + 本地化消息结束（必要时在 Play 阶段补发 `S2C_KICK` 的场景由 RUNTIME 列明，如 PreAuth 在 Play 阶段取消 → `ERR_PREAUTH_DENIED(36)`）。
 3. 若满足豁免（§6.1）：标记 `EXEMPT`/`AUTHENTICATED`，取消锁定/计时器，按 RUNTIME/API 派发事件；若已有兼容客户端且之前发过 Challenge，则按 §6.8 发主动 OK；返回。
-4. 否则进入 `UNAUTHENTICATED`：`authDeadline = now + authTimeoutSeconds*1000`；`remainingAttempts = auth.maxFailuresPerConnection`；`violations = 0`；`hello = false`；`mode = UNKNOWN`；`lastAcceptedAt = 0`；选择/生成 form（账号存在 → LOGIN，否则 REGISTER；存储失败按 Fail-Closed 处理：不发 OpenGui，保持锁定，记录 ERROR，必要时 Kick(28/33) 或等待超时）；初始化临时 RSA 密钥对（异步生成；生成完成前不发送 Challenge；生成期间仍受 `authDeadline` 约束）。**每连接认证 episode 的 RSA 密钥对只生成一次并跨 Challenge 复用，不得跨连接复用。**
+4. 否则进入 `UNAUTHENTICATED`：`authDeadline = now + authTimeoutSeconds*1000`；`remainingAttempts = auth.maxFailuresPerConnection`；`violations = 0`；`hello = false`；`mode = UNKNOWN`；`lastAcceptedAt = 0`；计算 `form` 意图（**规则唯一定义**）：`REGISTER` 当且仅当（a）无账号且 `registration.allowRegistration=true`；或（b）账号为 `PREMIUM_VERIFIED` 且 `password_hash IS NULL` 且 `premium.policy=REQUIRE_ALL` 的首次设密且 `registration.allowRegistration=true`；其余一切需密码情形（已有密码的 `OFFLINE`/`UNKNOWN`/`PREMIUM_VERIFIED`、`REQUIRE_MIGRATION` 旧密码迁移、`PREMIUM_OPTIONAL` 已绑密、`PREMIUM_AUTO_PASS` 非强可信到达的密码回退等）为 `LOGIN`。若需要设密（无账号或首次设密）但 `registration.allowRegistration=false` → 注册表单不可打开：按 RUNTIME 在进入阶段以 vanilla disconnect（`unilogin.kick.registerDisabled`）或聊天提示处理，**绝不**发送不可用的 `OPEN_GUI(REGISTER)` 造成必然 21 的循环；存储失败按 Fail-Closed 处理：不发 OpenGui，保持锁定，记录 ERROR，必要时 Kick(28/33) 或等待超时；初始化临时 RSA 密钥对（异步生成；生成完成前不发送 Challenge；生成期间仍受 `authDeadline` 约束）。**每连接认证 episode 的 RSA 密钥对只生成一次并跨 Challenge 复用，不得跨连接复用。**
 5. 生成并发送首个 `S2C_AUTH_CHALLENGE`（§3.1）；构造时 `remainingAttempts` 为初值；`authTimeoutSeconds = ceil((authDeadline-now)/1000)`；`challengeTtlSeconds = ceil(min(challengeTtlMs, authDeadline-now)/1000)`；登记 nonce；`currentNonce` 设置；`graceDeadline = now + noClientGraceTicks * 50ms`（按服务端 tick 计数到 `noClientGraceTicks` 个 tick；默认 40 ticks ≈ 2s）。发送动作可在主线程完成；RSA 生成/策略计算可异步。
 6. 启动认证计时器（检查到期/轮换/超时/提醒）。无论对端是原版还是 Mod 客户端，都执行第 5 步（对原版客户端只是被忽略的载荷）。
 
@@ -611,7 +611,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 2. 校验字段（§3.7）；畸形 → 违规计数、丢弃、按无客户端继续（宽限不变）。
 3. 若 `hello` 已为 true → 忽略重复帧（可幂等重发当前 `MODE_STATE`，不得重复发 `OPEN_GUI`，不得重置表单/在途状态）。
 4. 接受：`hello = true`；`clientCompatible = true`；使用 `locale` 归一化（`toLowerCase(Locale.ROOT).replace('-','_')`）更新该连接/玩家语言；记录 `clientModVersion`（仅日志/审计/API 可用）；取消待发的宽限降级/提醒（若宽限指引尚未发送则取消；若已发送则保留旧消息，不回滚）。
-5. 计算有效模式：`effectiveMode = preferredUiMode == 0 ? (ui.defaultUiMode == "CHAT" ? CHAT : GUI) : (preferredUiMode == 1 ? GUI : CHAT)`；`reason`：若 `preferredUiMode==0` 用 `SERVER_DEFAULT(4)`（或 `CLIENT_HELLO(1)`；两者信息性，客户端不据此分支），否则用 `CLIENT_HELLO(1)`。`form` 重新按当前账号状态/注册开关计算（与 Challenge 发送时一致；若存储查询失败保持占用/按 Fail-Closed，不打开 GUI）。
+5. 计算有效模式：`effectiveMode = preferredUiMode == 0 ? (ui.defaultUiMode == "CHAT" ? CHAT : GUI) : (preferredUiMode == 1 ? GUI : CHAT)`；`reason`：若 `preferredUiMode==0` 用 `SERVER_DEFAULT(4)`（或 `CLIENT_HELLO(1)`；两者信息性，客户端不据此分支），否则用 `CLIENT_HELLO(1)`。`form` 按 §6.2 规则重新计算（与 Challenge 发送时一致；若存储查询失败保持占用/按 Fail-Closed，不打开 GUI；若按 §6.2 该玩家注册/设密被 `allowRegistration=false` 禁止或存储失败导致表单不可打开，则本次不进入 GUI：强制 `effectiveMode=CHAT`，按聊天指引或进入阶段拒绝处理，**绝不**发不可用的 `OPEN_GUI(REGISTER)`）。
 6. 发送顺序（同一 tick 内、依次）：
    - `S2C_MODE_STATE(mode=effectiveMode, guiOpen=(effectiveMode==GUI && form可打开 ? 1 : 0), reason, remainingAuthTimeoutSeconds)`；
    - 若 `effectiveMode == GUI`：紧接着 `S2C_OPEN_GUI(form, remainingAuthTimeoutSeconds, reason = preferredUiMode==0 ? INITIAL(0) : INITIAL(0))`（reopen 冷却从此时起算；首次打开不受冷却限制）；不发聊天指引/提醒（GUI 模式不刷聊天指引）。
@@ -627,7 +627,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 - 若在宽限期内收到有效兼容 ClientHello → 取消宽限降级（按 §6.3 处理）。
 - 若宽限已过并已降级，之后收到有效兼容 ClientHello → 仍按 §6.3 接受（GUI 或 CHAT 由 preferred/default 决定）；若进入 GUI，停止聊天提醒并发 `MODE_STATE`+`OPEN_GUI`；若进入 CHAT，继续/重启指引与提醒。
 - 协议不兼容：服务端收到 `protocolVersion != 1` 的已注册 C2S 帧（能读到公共头/方向）→ 发一次 `S2C_ERROR(30, serverProtocolVersion=1, retryAfterMs=0)`；标记 `clientCompatible=false`、`mode=CHAT`；**立即**发送聊天指引并进入提醒节奏（无需等满宽限）；忽略该对端后续所有应用帧（不再计违规、不踢出、不轮换 Challenge、不再发 Challenge 之外的自定义 S2C 帧）；玩家可用聊天命令正常登录。服务端绝不因版本不兼容而阻止普通玩家进入/踢出。
-- 客户端侧不兼容（收到 Challenge 的 `protocolVersion != 1` 或无法解析）→ 不回复 ClientHello、不发送 AuthSubmit；本地显示一次不兼容提示（本地 i18n），允许玩家继续以聊天命令登录；不崩溃、不锁死界面。若客户端版本高于服务端（v2 客户端连 v1 服务端）：客户端应发送其 ClientHello（携带自身版本），服务端回 `S2C_ERROR(30)`；v2 客户端必须能容忍并降级（前向兼容要求写进未来版本）。v1 客户端对未知 S2C 帧/未知字段按 §2.6 忽略。
+- 客户端侧不兼容（收到 Challenge 的 `protocolVersion != 1` 或无法解析）→ 不回复 ClientHello、不发送 AuthSubmit；本地显示一次不兼容提示（本地 i18n），允许玩家继续以聊天命令登录；不崩溃、不锁死界面。若客户端版本高于服务端（未来 v2 客户端连 v1 服务端）：按 §7.2 客户端遇 `protocolVersion != 1` 的 Challenge 即本地降级，**不发送** ClientHello/AuthSubmit；服务端收不到 Hello，按无客户端路径在宽限后发聊天指引。未来 v2 服务端同样必须容忍 v1 客户端不发 Hello 并按聊天降级（前向兼容义务）；若 v2 服务端收到 v1 C2S 帧，回 `S2C_ERROR(30, serverProtocolVersion=2)` 后降级、不踢人。v1 客户端对未知 S2C 帧/未知字段按 §2.6 忽略。
 - 握手宽限/提醒/超时全部以服务端 tick 调度实现；任何 `Thread.sleep`/`LockSupport.parkNanos` 等在服务端主线程或网络线程阻塞等待的实现视为违约。
 
 ### 6.5 `C2S_AUTH_SUBMIT` 服务端处理（严格顺序）
@@ -636,7 +636,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 
 **阶段 A：帧与前置（网络/主线程，轻量；握手/状态检查不涉及慢操作）**
 
-1. **帧结构校验**（§3.9、§2.6）：帧长 ≤ `min(4096, protocol.maxInboundMessageBytes)`；`magic/version/type/discriminator` 校验；`rsaCiphertextLen == 256`；`ciphertextLen ∈ [45,220]`；`appFrameLen == 287 + ciphertextLen` 且无尾随字节；若 magic 合法但 version != 1 → 按 §6.12（`ERR_PROTOCOL_VERSION` + 降级）而非违规。失败：能读到合法 clear `requestId` 时回 `S2C_AUTH_RESULT(action=0, requestId=clear, code=18, remainingAttempts=当前, retryAfterMs=0, banRemainingMs=0, authMethod=0)`，否则 `S2C_ERROR(18, 1, 0)`；应用层违规 +1（截断/超长/字段越界）；不消费 nonce、不轮换。客户端应清 pending 并在 1000ms 后可用当前 Challenge 重试（当前 nonce 未被消费）。
+1. **帧结构校验**（§3.9、§2.6）：帧长 ≤ `min(4096, protocol.maxInboundMessageBytes)`；`magic/version/type/discriminator` 校验；`rsaCiphertextLen == 256`；`ciphertextLen ∈ [45,220]`；`appFrameLen == 287 + ciphertextLen` 且无尾随字节；若 magic 合法但 version != 1 → 按 §6.12（`ERR_PROTOCOL_VERSION` + 降级）而非违规。失败：能读到合法 clear `requestId` 时回 `S2C_AUTH_RESULT(action=0, requestId=clear, code=18, remainingAttempts=当前, retryAfterMs=0, banRemainingMs=0, authMethod=0)`，否则 `S2C_ERROR(18, 1, 0)`；应用层违规 +1（截断/超长/字段越界）；不消费 nonce（尚未到消费点），但 **ROT**：作废当前 Challenge 并下发带新 nonce 的 `S2C_AUTH_CHALLENGE`（与 §4 row 18 的 AR→ROT 一致）。客户端清 pending、等待新 Challenge（`S2C_ERROR(18)` 无可靠 requestId 时不轮换，当前 Challenge 仍有效，可按 §3.6 处理）。
 2. **状态检查**：
    - 若 `state == AUTHENTICATED/EXEMPT`：回 `S2C_AUTH_RESULT(action=0, requestId=clear, code=20 ERR_ALREADY_AUTHENTICATED, remainingAttempts=0xFF, retryAfterMs=0, banRemainingMs=0, authMethod=0)`；不消费 nonce、不轮换。客户端关闭 GUI/清空并视为已认证。
    - 若 `state == VERIFYING`（在途锁占满）：回 `S2C_AUTH_RESULT(action=0, requestId=clear, code=12 ERR_REQUEST_IN_FLIGHT, remainingAttempts=当前, retryAfterMs=250, banRemainingMs=0, authMethod=0)`；**不消费** nonce、不轮换、不改变 pending 状态。
@@ -649,7 +649,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 
 5. **RSA 解密**：用本 episode 临时私钥 + 显式 OAEP 参数解 `rsaCiphertext`；必须得 16 B `K`；失败/长度不符 → 记 `ERR_DECRYPT_FAILED(17)`（失败路径见阶段 C）。
 6. **AES-GCM 解密**：`AAD = AAD_LABEL || clearRequestId`；用 `K`、`iv` 解 `ciphertext`（含 tag）；失败 → `ERR_DECRYPT_FAILED(17)`。成功得到 `plaintext`。
-7. **明文结构校验**：`L_plain` 必须满足 29..204；按 §3.9 解析 `nonce(16)`、`requestId(8)`、`action(1)`、`usernameLen(1)`、`username`、`passwordLen(2)`、`password`；`requestId == clearRequestId`；`usernameLen ∈ [1,48]`、`passwordLen ∈ [0,128]`；`username`/`password` 为合法 UTF-8（密码按严格 UTF-8，再策略校验）；末尾恰尽。任一失败 → `ERR_BAD_REQUEST(18)`（action=0）。
+7. **明文结构校验**：`L_plain` 必须满足 29..204；按 §3.9 解析 `nonce(16)`、`requestId(8)`、`action(1)`、`usernameLen(1)`、`username`、`passwordLen(2)`、`password`；`requestId == clearRequestId`；`usernameLen ∈ [1,48]`、`passwordLen ∈ [0,128]`；`username`/`password` 为合法 UTF-8（密码仅做严格 UTF-8/字段边界校验；密码策略只对 REGISTER/首次设密在 11d 执行，LOGIN 不套策略）；末尾恰尽。任一失败 → `ERR_BAD_REQUEST(18)`（action=0）。
 8. **nonce 校验与原子消费**（§5.7）：按 ledger 顺序判定：不存在 → `14 ERR_NONCE_INVALID`；已消费 → `16 ERR_NONCE_REPLAYED`；`now >= expiresAt` 或 `now >= authDeadline` → `15 ERR_NONCE_EXPIRED`；否则有效 → `consumed = true`（原子）。
 9. **action 支持性**：`action ∈ {1,2}`；否则 `19 ERR_UNSUPPORTED_ACTION`（回显 action；不进入账号逻辑）。
 10. **用户名校验**：明文 `username` 与连接身份名 ASCII 大小写不敏感相等；否则 `10 ERR_USERNAME_MISMATCH`（回显 action）。
@@ -658,15 +658,15 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
     - b) **注册开关/IP 上限**（仅 REGISTER）：`registration.allowRegistration == false` → `21 ERR_REGISTER_DISABLED`；达到 `registration.maxAccountsPerIp`（且不在白名单/0=不限）→ `22 ERR_REGISTER_IP_LIMIT`。
     - c) **账号存在性/身份冲突**：
        - LOGIN 且账号不存在 → `2 ERR_NOT_REGISTERED`（不计密码失败；IP 维度计数按 RUNTIME；ROT + 表单切 REGISTER）。
-       - REGISTER 且账号已存在 → `3 ERR_ALREADY_REGISTERED`（ROT + 表单切 LOGIN）。
+       - REGISTER 且账号已有密码（或非首次设密情形）→ `3 ERR_ALREADY_REGISTERED`（ROT + 表单切 LOGIN）。**首次设密分支**：账号为 `PREMIUM_VERIFIED` 且 `password_hash IS NULL` 且 `premium.policy=REQUIRE_ALL`（`PREMIUM_OPTIONAL` 的已认证可选绑密不走协议，见 RUNTIME §6.1）→ 不新建行，按 REGISTER 成功执行 `UPDATE password_hash/password_updated_at`（不触发 `UniLoginRegisterEvent`，触发 `UniLoginAuthSuccessEvent(PASSWORD)`）；若 `registration.allowRegistration=false` 则该分支先由 21 拒绝（进入阶段则 vanilla disconnect，§6.2）。
        - 正版/离线身份冲突按 `premium.conflictPolicy` 与 RUNTIME 检测 → `27 ERR_IDENTITY_CONFLICT`（终止性；不放行）；迁移/绑定流程见 RUNTIME。
-    - d) **密码策略**（LOGIN 与 REGISTER 均执行长度与白名单校验；REGISTER 额外执行禁止与用户名相同与弱密码黑名单；顺序见 §8.1）：`4 ERR_PASSWORD_TOO_SHORT` → `5 ERR_PASSWORD_TOO_LONG` → `6 ERR_PASSWORD_CHARSET` →（REGISTER）`7 ERR_PASSWORD_EQUALS_USERNAME` →（REGISTER）`8 ERR_PASSWORD_WEAK`。这些失败**不计入**密码失败次数（不触发临时封禁），但均消费当前 nonce 并 ROT 供重试。
+    - d) **密码策略（仅 REGISTER/首次设密）**：LOGIN **不执行**任何当前密码策略（不校验长度/白名单/等于用户名/弱密码，只按存储哈希验证，见 §8.1），直接跳到 e)。REGISTER（含首次设密）按顺序执行：`4 ERR_PASSWORD_TOO_SHORT` → `5 ERR_PASSWORD_TOO_LONG` → `6 ERR_PASSWORD_CHARSET` → `7 ERR_PASSWORD_EQUALS_USERNAME` → `8 ERR_PASSWORD_WEAK`（7 受 `forbidUsername` 控制，8 受 `weakPasswordBlacklist` 控制；顺序见 §8.1）。这些失败**不计入**密码失败次数（不触发临时封禁），但均消费当前 nonce 并 ROT 供重试。
     - e) 以上通过后进入阶段 C 的慢哈希/落库。
 12. **派发异步校验**：将 `action`、`K` 以外的必要数据（连接身份、`username`、`password` 的 `char[]`/`byte[]`、`requestId`、`attemptToken`、`remainingAttempts`、challenge 引用等）交给有界池执行 `BCrypt-SHA256` 校验（LOGIN）或生成哈希并插入账号（REGISTER）。**若线程池/队列已饱和无法接收任务**：释放 in-flight 锁；若尚未消费 nonce → KEEP（可重试）；若已消费 → ROT；返回 `13 ERR_SERVER_BUSY`（`retryAfterMs=1000`，`remainingAttempts` 当前值，`action` 回显，`requestId` 回显）。不得在主线程执行哈希/DB 写。
 13. **阶段 C：回主线程应用结果**（校验 `attemptToken` 与 `state==VERIFYING`；若连接已关闭/超时/换代则丢弃结果并清理中间字节）：
     - **LOGIN 成功**：`state=AUTHENTICATED`；`inFlight=false`；取消计时器；`remainingAttempts=0xFF`（结果中）；销毁 episode 密钥/nonce/明文/密码；解锁保护；按 API 派发 `UniLoginAuthSuccessEvent(method=PASSWORD)`；发送 `S2C_AUTH_RESULT(action=1, requestId, code=0, remainingAttempts=0xFF, retryAfterMs=0, banRemainingMs=0, authMethod=1)`；不再发 Challenge/OpenGui（客户端收 OK 关闭 GUI 并显示成功）。
     - **REGISTER 成功**：创建账号（`SCHEMA.md` 事务/唯一约束）；按 `registration.autoLoginOnRegister`：
-       * `true`（默认）：同 LOGIN 成功路径，但 `action=2`、`authMethod=1`；派发 `UniLoginRegisterEvent` 与 `UniLoginAuthSuccessEvent(PASSWORD)`；
+       * `true`（默认）：同 LOGIN 成功路径，但 `action=2`、`authMethod=1`；**新建账号**时派发 `UniLoginRegisterEvent` 与 `UniLoginAuthSuccessEvent(PASSWORD)`；**首次设密**（已有 `PREMIUM_VERIFIED`+NULL hash 账号，只 UPDATE 密码、不新建行）**不派发** `UniLoginRegisterEvent`，只派发 `UniLoginAuthSuccessEvent(PASSWORD)`；
        * `false`：保持 `UNAUTHENTICATED`，`inFlight=false`，重置 `remainingAttempts = auth.maxFailuresPerConnection`；发送 `S2C_AUTH_RESULT(action=2, requestId, code=0, remainingAttempts=0xFF, retryAfterMs=0, banRemainingMs=0, authMethod=0)`（仅注册未认证）；随后 ROT：生成新 nonce 的 `S2C_AUTH_CHALLENGE`；若 `mode==GUI` 发 `S2C_OPEN_GUI(form=LOGIN, remaining, reason=INITIAL? 0)`（建议 reason=0）——客户端切换到 LOGIN 表单并提示"注册成功，请登录"；若 `mode==CHAT` 则发一条本地化注册成功/请登录指引。派发 `UniLoginRegisterEvent`（不派发 Success）。
     - **LOGIN 密码错误**：更新失败计数（按 RUNTIME：连接/账号/IP 窗口累计；仅此处 +1）；`remainingAttempts--`；按 RUNTIME 计算是否触发账号/ IP 临时封禁：
        * 若账号临时封禁被触发/已存在 → 结果 `23 ERR_ACCOUNT_TEMP_BANNED`（`remainingAttempts=0`, `banRemainingMs` = 封禁剩余毫秒）；发送 AuthResult 后发送 `S2C_KICK(23, banRemainingMs)` 并断开（`CLOSED`）；不发新 Challenge。
@@ -748,7 +748,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 | --- | --- | --- | --- |
 | 客户端无 Mod（原版/纯 Forge/Fabric 等） | 忽略 `unilogin:auth` 载荷 | 发 Challenge；无 ClientHello → 宽限后聊天指引 + 提醒；命令可用 | 聊天命令登录；不踢 |
 | 客户端 Mod 协议版本 ≠ 服务端（服务端 v1，客户端 v2） | 收到 v1 Challenge 时发现版本不符 → 不发 Hello/AuthSubmit，本地提示一次，降级聊天（仍可 `/login` 等） | 若收到 v2 ClientHello/帧：发一次 `S2C_ERROR(30, serverProtocolVersion=1)`；立即标不兼容、发聊天指引并进入提醒；忽略后续应用帧；不踢 | 聊天命令登录；GUI 不弹出；无崩溃 |
-| 客户端 Mod 协议版本 ≠ 服务端（服务端 v2 若未来出现，客户端 v1） | v1 客户端无法解析 v2 Challenge（版本不符）→ 同左降级 | v2 服务端必须接受并回 `S2C_ERROR(30, serverProtocolVersion=2)`，降级 | 前向兼容由未来版本保证 |
+| 客户端 v1 连未来 v2 服务端 | v1 客户端收到 v2 Challenge 发现版本不符 → 不发 Hello/AuthSubmit，本地提示一次并降级聊天 | v2 服务端不因无 Hello 踢人：宽限后发聊天指引（若收到 v1 C2S 帧可回 `S2C_ERROR(30, serverProtocolVersion=2)` 并忽略）；不降低安全要求 | 聊天命令登录；前向兼容由未来版本保证 |
 | 同协议版本但消息畸形 | 丢弃/忽略、不崩；不发送非法提交 | 违规计数；8 次 Kick(31)+断开；畸形 AuthSubmit 回 18 并轮换 | 不崩溃；恶性对端被断开 |
 | 同协议版本但 Forge 通道协商失败/未注册通道 | — | SimpleChannel 谓词接受一切；不因通道版本断开 | 应用层正常 |
 | 客户端 Mod 存在但禁用/初始化失败 | 等同无 Mod | 无 Hello → 宽限聊天指引 | 聊天命令登录 |
@@ -787,7 +787,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 
 1. 用户点击登录/注册（或按 Enter）→ 从控件读取字符数组（不 trim；不转小写；不做 Unicode 归一化）。
 2. 本地校验（仅 UX，不替代服务端）：
-   - LOGIN：密码长度（字节/字符，白名单 ASCII 下等价）在 `[minPasswordLength, maxPasswordLength]` 且每个字符匹配服务端 `whitelistRegex`（并与基础白名单取交集）；不满足 → 内联本地 i18n 错误（对应 `ResultCode` 的本地文案，如 4/5/6），清空密码框焦点，不发送网络请求。
+   - LOGIN：**不套用当前密码策略**（既有密码不因 `minLength`/`maxLength`/`whitelistRegex`/黑名单收紧而失效；服务端亦不做策略校验）；客户端仅要求密码非空且 UTF-8 字节数 ≤128（协议硬上限）；空/超长 → 内联本地提示并聚焦密码框，不发送网络请求；其余交由服务端哈希判定（失败展示 `ERR_INVALID_PASSWORD` 本地文案并清空密码框）。可展示规则提示但不得据此阻止登录提交。
    - REGISTER：上述 + 两次输入必须完全一致（否则本地 `ERR_CONFIRM_MISMATCH` 文案，不发送）；+ 可选的本地提示（等于用户名/弱口令提示，最终以服务端为准）。
    - 已存在 pending 或处于提交禁用期（`retryAfterMs` 未到 / 未收到新 Challenge）→ 不发送，按钮禁用并显示等待。
 3. 构造提交：`requestId = 非零 SecureRandom u64`（若随机为 0 重取）；`K = SecureRandom 16B`；`iv = SecureRandom 12B`；明文（§3.9）；`AAD = label || requestId`；AES-GCM 加密得 `ciphertext||tag`；用当前 Challenge RSA 公钥 + 显式 OAEP 参数加密 `K` 得 256B；组 appFrame；`wire = [0x13] || appFrame`；发送。**在发送后立即（finally）清零本地明文 byte[]、密码 char[]/byte[]（密码控件在内存允许时尽早清零；提交失败需重输）。**
@@ -827,12 +827,12 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 
 ### 8.1 密码策略
 
-- **基础白名单**（不可放开，仅可收紧）：ASCII 字母 `A-Za-z`、数字 `0-9` 与符号 `_ . - ! @ # % ^ & * + = ?`；默认正则 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`。明确禁用：空白（空格、Tab、换行）、全部控制字符（`0x00–0x1F`、`0x7F`）、引号 `" ' \``、反斜杠 `\`、斜杠 `/`、`§`、括号/分隔符 `( ) [ ] { } < > | ; : , $ ~`、非 ASCII（中文/全角/Emoji/零宽/不可见 Unicode）等一切危险字符。`security.password.whitelistRegex` 仅允许进一步收紧（交集），服务于 Challenge 的 `whitelistRegex` 必须是该生效正则；**不得**允许放宽到基础白名单之外。
+- **基础白名单**（不可放开，仅可收紧）：ASCII 字母 `A-Za-z`、数字 `0-9` 与符号 `_ . - ! @ # % ^ & * + = ?`，**共 75 个字符（52 字母 + 10 数字 + 13 符号）**；默认正则 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`（等价于全部 75 字符）。明确禁用：空白（空格、Tab、换行）、全部控制字符（`0x00–0x1F`、`0x7F`）、引号 `" ' \``、反斜杠 `\`、斜杠 `/`、`§`、括号/分隔符 `( ) [ ] { } < > | ; : , $ ~`、非 ASCII（中文/全角/Emoji/零宽/不可见 Unicode）等一切危险字符。`security.password.whitelistRegex` 仅允许进一步收紧：**生效规则 = 硬安全集 ∩ 正则**（正则可拒绝部分硬安全字符，但必须拒绝所有硬安全集外字符；75 个硬安全字符可选保留/剔除）；服务于 Challenge 的 `whitelistRegex` 必须是该生效正则；**不得**允许放宽到基础白名单之外（实现必须同时施加硬安全集与正则，不能只信配置）。
 - **长度**：生效 `minPasswordLength`（默认 6，硬下限 6）、`maxPasswordLength`（默认 64，硬上限 128）；均按**字节数**计（合法密码为 ASCII，故等于字符数）；`min > max` 的配置非法（回退默认/启动报错，按 RUNTIME）。
 - **不静默修改**：客户端与服务端均不得 `trim()`、不得去除/替换非法字符、不得归一化；非法直接拒绝并提示规则。
-- **顺序**（服务端阶段 B 第 11d 步；客户端本地同序提示）：长度（`< min` → 4；`> max` → 5）→ 字符集（不匹配生效白名单正则或含基础白名单外字符 → 6）→（仅 REGISTER）与用户名大小写不敏感相等且 `forbidUsername=true` → 7 →（仅 REGISTER）弱密码黑名单命中 → 8。LOGIN 只做长度与字符集校验（不因"等于用户名/弱密码"拒绝既有密码；历史密码仍可登录；策略收紧后管理员可按 RUNTIME 处理旧密码）。
-- **空密码**：`passwordLen=0` 对 LOGIN → `ERR_PASSWORD_TOO_SHORT(4)`（若 min≥1）；对 REGISTER → 4。不视为帧畸形（除非 UTF-8/长度字段非法）。
-- **非 ASCII 密码**：UTF-8 合法但字符不在白名单 → `ERR_PASSWORD_CHARSET(6)`（不是 `BAD_REQUEST`）；若 UTF-8 非法 → `ERR_BAD_REQUEST(18)`。字节长度 >128 → 解密前 `ciphertextLen` 不自洽或明文长度超界 → `ERR_BAD_REQUEST(18)`。
+- **顺序（仅新密码：REGISTER、首次设密、改密/管理员设密）**（服务端阶段 B 第 11d 步；客户端本地对 REGISTER 同序提示）：长度（`< min` → 4；`> max` → 5）→ 字符集（不匹配生效白名单正则或含基础白名单外字符 → 6）→ 与用户名大小写不敏感相等且 `forbidUsername=true` → 7 → 弱密码黑名单命中 → 8。**LOGIN 完全不执行上述策略**：不校验长度、不校验白名单、不校验等用户名/弱密码，只按存储哈希验证密码；既有密码不因规则收紧而失效（策略校验失败码 4–8 只可能出现在 REGISTER/首次设密，或命令层改密/管理员设密；命令层错误以本地化反馈呈现）。
+- **空密码**：`passwordLen=0` 对 LOGIN → 直接按哈希校验失败处理为 `ERR_INVALID_PASSWORD(1)`（计失败次数；不做策略码）；对 REGISTER → `ERR_PASSWORD_TOO_SHORT(4)`（不计失败）。不视为帧畸形（除非 UTF-8/长度字段非法）。
+- **非 ASCII 密码**：仅 REGISTER/首次设密/改密：UTF-8 合法但字符不在白名单 → `ERR_PASSWORD_CHARSET(6)`（不是 `BAD_REQUEST`）；LOGIN 对合法 UTF-8 的非 ASCII 输入不做白名单校验，正常哈希比对（既有密码均为 ASCII，故通常即 `ERR_INVALID_PASSWORD(1)`）。若 UTF-8 非法 → `ERR_BAD_REQUEST(18)`。字节长度 >128 → 解密前 `ciphertextLen` 不自洽或明文长度超界 → `ERR_BAD_REQUEST(18)`。
 - 密码校验失败计数、临时封禁、弱密码黑名单内容、BCrypt 参数与迁移见 RUNTIME.md/SCHEMA.md；协议只在结果中反映（§4）。
 
 ### 8.2 用户名与身份
@@ -858,7 +858,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 | `protocol.chatReminderIntervalSeconds` | `10` | 聊天模式下指引提醒间隔（首次立即）；0 可表示不重复提醒（按 RUNTIME） | 是（下一次提醒起） |
 | `auth.maxFailuresPerConnection` | `3` | episode 初始 `remainingAttempts`；每次 `ERR_INVALID_PASSWORD` 递减；到 0 后 Kick(25)（或封禁码） | 是（新 episode 生效；当前剩余不回溯补满） |
 | `protocol.maxInFlightPerPlayer` | 固定 `1`（不是可配项；若配置出现非法值回退 1） | 单槽在途锁；不超过 1 | — |
-| `security.password.minLength` / `maxLength` | `6` / `64`（max 可配到 128；min 不得 <6） | Challenge.`minPasswordLength`/`maxPasswordLength`；服务端校验（§8.1）；与白名单一起在策略变化后对新提交生效 | 是 |
+| `security.password.minLength` / `maxLength` | `6` / `64`（max 可配到 128；min 不得 <6） | Challenge.`minPasswordLength`/`maxPasswordLength`；仅新密码（REGISTER/首次设密/改密/管理员设密）按 §8.1 校验；LOGIN 不套策略（只做哈希比对）；策略变化对新密码/新提交生效 | 是 |
 | `security.password.whitelistRegex` | `^[A-Za-z0-9_.\-!@#%^&*+=?]+$` | Challenge.`whitelistRegex`；仅可收紧 | 是 |
 | `security.password.forbidUsername` / `weakPasswordBlacklist` | `true` / 内置黑名单 | REGISTER 的 7/8 判定；不在 Challenge 中单独传，客户端仅提示/以服务端为准 | 是 |
 | `registration.allowRegistration` / `maxAccountsPerIp` / `ipWhitelist` | `true` / `3`（0 不限）/ `[]` | 21/22 判定与 `OPEN_GUI.form`；IP 上限/白名单按 RUNTIME | 是 |
@@ -921,6 +921,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 | `s2c_kick_account_banned` | S2C 0x05 | reason=23, banRemainingMs=900000 |
 | `s2c_error_protocol_version` | S2C 0x06 | code=30, serverProtocolVersion=1, retryAfterMs=0 |
 | `s2c_error_unsupported_message` | S2C 0x06 | code=34, serverProtocolVersion=1, retryAfterMs=0（Fabric/legacy 可选响应示例） |
+| `s2c_error_invalid_state` | S2C 0x06 | code=35 ERR_INVALID_STATE, serverProtocolVersion=1, retryAfterMs=0（示例：未完成 ClientHello 即发 AuthSubmit/ModeSwitch、已认证后发越权消息） |
 | `c2s_client_hello` | C2S 0x11 | locale=`zh_cn`, preferredUiMode=0(AUTO), clientModVersion=`1.0.0` |
 | `c2s_mode_switch_chat` | C2S 0x12 | requestedMode=CHAT(2) |
 | `c2s_auth_submit_login` | C2S 0x13 | KAT 全帧：requestId=`1122334455667788`, RSA-OAEP 密文 256 B, IV=`a0a1…aaab`, ciphertextLen=67, 密文||tag=`aa971a…a2c5`；wire 355 B |
