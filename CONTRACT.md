@@ -1,7 +1,7 @@
-# UniLogin 分支契约声明 — 1.20.1-Fabric
+﻿# UniLogin 分支契约声明 — 1.20.1-Fabric
 
 - 分支：`1.20.1-Fabric`（orphan 独立分支，无共同历史）
-- 契约基线：`main@4d2cc5d0dae4ce43c0cdc7d51ad0ec5beb1414f7`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0）
+- 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0，含 406c08b 勘误）
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1

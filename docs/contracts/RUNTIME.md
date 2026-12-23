@@ -292,7 +292,7 @@
 | `maxInboundMessageBytes` | `4096` | 512–4096 整数（协议硬上限 4096；实际限制 = `min(4096, 配置值)`；其它值→WARN+回退 4096） | 是（新入站帧） | 入站协议帧长度上限（`PROTOCOL.md` 为准）；超限丢弃/拒绝（`ERR_BAD_REQUEST` 18/`ERR_PROTOCOL_VIOLATION` 31），不得按字段继续读取；出站帧由实现保证不超协议上限 |
 | `maxUsernameBytes` | `48` | 16–48 整数（协议硬上限 48；建议仅收紧；其它值→WARN+回退 48） | 是 | 密文内/协议校验用户名 UTF-8 字节上限；MC 玩家名实际 ≤16 字符（32 字节上限内）；与 `SCHEMA.md` 用户名规则共同生效 |
 | `guiReopenCooldownMs` | `1000` | 0–10000 整数 | 是 | `/login gui`、`/unilogin gui`、C2S ModeSwitch(GUI) 的服务端节流；间隔内重复请求只回应本地化冷却提示（或忽略），不发 OpenGui |
-| `chatReminderIntervalSeconds` | `10` | 0–300 整数；0=禁用 | 是 | 聊天模式（含无客户端/降级）下每隔 N 秒重发一次聊天指引；仅对未认证玩家、在聊天模式时发送；不刷屏无客户端玩家（超时前最多每 N 秒一次）；每玩家一个调度器任务，断线取消 |
+| `chatReminderIntervalSeconds` | `10` | 0–300 整数；**0 = 仅禁用“重复提醒”**（首次聊天指引以及 GUI→CHAT 切换后的 `guide.chatMode` **始终立即发送**；勘误 E-003 / CONTRACT §12） | 是 | 聊天模式（含无客户端/降级）下每隔 N 秒**重发**一次聊天指引；首次指引始终发送；仅对未认证玩家、在聊天模式时发送；不刷屏无客户端玩家（超时前最多每 N 秒一次）；每玩家一个调度器任务，断线取消 |
 
 - 协议消息类型、判别字节、公共头、字段布局、nonce 生命周期、AAD、超时/未知帧处理全部以 `PROTOCOL.md` 为准；本文件不重复定义。`maxInFlightPerPlayer` 固定为 1（配置其他值 WARN 并回退 1）；`maxInboundMessageBytes` 与 `maxUsernameBytes` 不得高于协议硬上限（4096/48），超出即回退默认，确保线缆兼容。
 
@@ -798,7 +798,7 @@
 - 初始模式：客户端收到 Challenge 后，若本地 `lastUiMode` 存在 → 用其选择（GUI/CHAT）；否则用 Challenge 的默认 UI 模式（`ui.defaultUiMode`）；不兼容版本 → 强制 CHAT（并提示一次版本差异，不崩溃、不锁界面）。
 - GUI→CHAT：玩家点击切换按钮 → 客户端主线程立即关闭 GUI（解除本地模态锁）→ 发送 `C2S_ModeSwitch(CHAT)`；服务端记录该玩家 UI 模式、立即发 `S2C_ModeState(CHAT)`（如协议定义）并发聊天指引（含可点击“切回窗口”按钮，按版本）；此后玩家可用聊天命令，服务端不再主动重发 OpenGui；客户端 `lastUiMode=CHAT` 写入 `client.json`（仅此项）。
 - CHAT→GUI：`/login gui`、`/unilogin gui`（或其启用别名）→ 服务端校验未认证 + `guiReopenCooldownMs` + 客户端兼容（曾发过兼容 ClientHello）→ 重发 `S2C_ModeState(GUI)` + `S2C_OpenGui`；1.7.10+ 聊天指引按钮一键执行 `/login gui`；客户端收到 OpenGui 主线程打开 GUI（仅未认证时）；`lastUiMode=GUI`；若客户端未安装/协议不兼容 → 服务端回复聊天提示（本地化），不产生未打开 GUI 的“假 GUI 模式”。客户端 keybind（默认 NONE；玩家自绑）在未认证时可发送等价 GUI 请求（C2S ModeSwitch(GUI) 或命令，按协议）；已认证后按键无效/提示。已认证玩家 `/login gui` → 提示已登录，不发 OpenGui。
-- 无客户端/协议不兼容降级：发出 Challenge 后 `noClientGraceTicks`（40 ticks=2s）内未收到兼容 `C2S_ClientHello` → 经 tick 调度发送多语言聊天指引（禁止 `Thread.sleep`），每 `chatReminderIntervalSeconds`（默认 10s）重发（0 禁用）；聊天模式玩家随时可点击按钮/输入 `/login gui` 切回（若装了兼容客户端）；纯原版玩家看不到按钮（1.7.10+ 纯原版可点击 `run_command` 按钮也可用——按钮只是聊天组件，纯原版 1.7.10+ 同样可点击；1.6.4 不行，展开为文字命令提示）。协议不兼容：客户端不显示 GUI、不发 OpenGui 响应/不锁死，提示版本差异并走聊天；服务端不发送不兼容帧。
+- 无客户端/协议不兼容降级：发出 Challenge 后 `noClientGraceTicks`（40 ticks=2s）内未收到兼容 `C2S_ClientHello` → 经 tick 调度**立即发送**多语言聊天指引（禁止 `Thread.sleep`），之后每 `chatReminderIntervalSeconds`（默认 10s）**重发**（0 = 仅禁用重复提醒；**首次指引仍立即发送**，勘误 E-003）；聊天模式玩家随时可点击按钮/输入 `/login gui` 切回（若装了兼容客户端）；纯原版玩家看不到按钮（1.7.10+ 纯原版可点击 `run_command` 按钮也可用——按钮只是聊天组件，纯原版 1.7.10+ 同样可点击；1.6.4 不行，展开为文字命令提示）。协议不兼容：客户端不显示 GUI、不发 OpenGui 响应/不锁死，提示版本差异并走聊天；服务端不发送不兼容帧。
 - 客户端在 `UNAUTHENTICATED` 且 GUI 模式期间：
   - `Esc` 不关闭登录 GUI、不打开暂停菜单（消耗/忽略；不做“关闭后仍能操作游戏”的假退出）；**仅**：点击“切换为聊天框命令登录” → 关闭 GUI 并切模式；点击“断开连接” → 主动断开；服务端 `AuthResult(OK)`/成功 → 关闭 GUI；连接断开/被踢 → 关闭 GUI 显示断开原因。
   - 防弹窗：拦截其他 Mod 的屏幕/弹窗（更新通知、任务书、NEI 设置、Mod 菜单等）覆盖未认证 GUI；仅放行断开连接界面与玩家主动切换聊天；若其他模组强制显示屏幕，客户端在 tick 中恢复登录 GUI（不抢真实断开/崩溃界面）；不得屏弊操作系统级窗口关闭。

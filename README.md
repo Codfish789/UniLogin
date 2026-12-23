@@ -43,9 +43,11 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 - **客户端（可选）**：把同一个 jar 放入客户端 `mods/`（同样需要 Fabric API）。安装后未认证时默认
   弹出登录 GUI；不安装时玩家通过聊天 `/register`、`/login` 完成认证。客户端本地只保存
   `config/unilogin/client.json`（`lastUiMode` 与可选 `keybind`），永不保存密码或令牌。
-- **注意**：Fabric 客户端不能连接 Forge/NeoForge 专用服务端（加载器互不兼容）；同 MC 版本的
-  `1.20.1-Forge` / `1.20.1-NeoForge` / `1.20.1-Fabric` 共享同一协议字节、Schema 与数据库，可共用
-  账号库（详见 `docs/contracts/CONTRACT.md` §3.4）。
+- **跨加载器互通（CONTRACT §3.4）**：同 MC 版本的 `1.20.1-Forge` / `1.20.1-NeoForge` / `1.20.1-Fabric`
+  使用同一 `unilogin:auth` 原始 `CustomPayload` 字节（`[discriminator = messageType][appFrame]`，不依赖 Forge
+  FML 通道握手）、同一 Schema v1 与相同 API 语义，可互连并共享账号数据库。本分支的收发均走原始自定义
+  载荷（`ServerPlayNetworking`/`ClientPlayNetworking`）。跨加载器端到端实测状态与证据以
+  `docs/VERIFICATION.md` 为准；未实测的组合不视为已验收。
 
 ## 用法
 
