@@ -149,6 +149,21 @@ class CommandFlowTest {
         return false;
     }
 
+    /** Asserts a success/feedback message is prefixed and no literal placeholders leak anywhere. */
+    private void assertPrefixed(String needle) {
+        String found = null;
+        for (String c : bridge.chats) {
+            String plain = I18n.stripFormatting(c);
+            assertFalse(c.contains("{prefix}") || c.contains("{guiButton}") || c.contains("{attempts}"),
+                    "unresolved placeholder leaked: " + c);
+            if (plain.contains(needle)) {
+                found = plain;
+            }
+        }
+        assertNotNull(found, "missing chat feedback containing: " + needle);
+        assertTrue(found.startsWith("[UniLogin]"), "feedback must start with the localized prefix: " + found);
+    }
+
     private void sayHelloChat() throws Exception {
         int from = bridge.sent.size();
         manager.handleClientFrame(uuid, Protocol.C2S_CLIENT_HELLO,
@@ -199,8 +214,14 @@ class CommandFlowTest {
         assertEquals(369 + ch.welcome.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
                 frames(Protocol.S2C_AUTH_CHALLENGE, from).get(0).frame.length, "challenge appFrameLen formula");
         sayHelloChat();
-        assertTrue(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).contains("chat-command login")),
+        assertTrue(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).startsWith("[UniLogin]")
+                && I18n.stripFormatting(c).contains("chat-command login")),
                 "no-client guide is sent after valid ClientHello(CHAT) (guide.chatMode with clickable button)");
+        // Switch the unauthenticated compatible client to GUI mode (/login gui) so that the later
+        // /logout relock must re-open the LOGIN form via MODE_STATE(REAUTH) + OPEN_GUI(REAUTH).
+        manager.handleSelfCommand(uuid, "login", "gui");
+        pumpFor(200);
+        assertTrue(bridge.sent.stream().anyMatch(s -> s.type == Protocol.S2C_OPEN_GUI), "/login gui opens the GUI");
 
         // /login on unknown account -> localized failure, still locked, guide for registration.
         bridge.chats.clear();
@@ -214,7 +235,7 @@ class CommandFlowTest {
         bridge.chats.clear();
         manager.handleSelfCommand(uuid, "register", password + " " + password);
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
-        assertTrue(chatContains("Registration successful"), "successful registration is confirmed in chat");
+        assertPrefixed("Registration successful");
         Account acc = Storage.now(storage.findByName("cmduser")).orElseThrow();
         assertEquals("OFFLINE", acc.authSource);
         assertTrue(acc.passwordHash.startsWith("$unilogin$bcrypt-sha256$12$"));
@@ -238,6 +259,7 @@ class CommandFlowTest {
         bridge.chats.clear();
         manager.handleSelfCommand(uuid, "changepassword", password + " " + newPassword);
         pumpUntil(() -> chatContains("Password changed"), 15000);
+        assertPrefixed("Password changed");
         Account changed = Storage.now(storage.findByName("cmduser")).orElseThrow();
         assertTrue(PasswordHasher.verify(newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8), changed.passwordHash));
         assertFalse(PasswordHasher.verify(password.getBytes(java.nio.charset.StandardCharsets.UTF_8), changed.passwordHash));
@@ -249,9 +271,19 @@ class CommandFlowTest {
         manager.handleSelfCommand(uuid, "logout", "");
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
                 && !frames(Protocol.S2C_AUTH_CHALLENGE, beforeLogout).isEmpty(), 10000);
-        assertTrue(chatContains("logged out"), "logout feedback sent");
+        assertPrefixed("logged out");
         Messages.Challenge chAfterLogout = lastChallenge(beforeLogout);
         assertFalse(java.util.Arrays.equals(ch.nonce, chAfterLogout.nonce), "a fresh nonce is issued for the new episode");
+        // Compatible client was in GUI mode (via /login gui): relock must re-open the LOGIN form with
+        // ModeState(GUI, guiOpen=1, reason=5 REAUTH) + OpenGui(LOGIN, reason=3 REAUTH), not a chat guide.
+        pumpUntil(() -> !frames(Protocol.S2C_OPEN_GUI, beforeLogout).isEmpty(), 5000);
+        Messages.ModeState msRelock = ProtocolCodec.parseModeState(frames(Protocol.S2C_MODE_STATE, beforeLogout).get(0).frame);
+        Messages.OpenGui ogRelock = ProtocolCodec.parseOpenGui(frames(Protocol.S2C_OPEN_GUI, beforeLogout).get(0).frame);
+        assertEquals(Protocol.UI_MODE_GUI, msRelock.mode);
+        assertEquals(1, msRelock.guiOpen);
+        assertEquals(Protocol.REASON_REAUTH, msRelock.reason, "/logout relock ModeState reason = REAUTH");
+        assertEquals(Protocol.FORM_LOGIN, ogRelock.form, "/logout of a registered account re-opens the LOGIN form");
+        assertEquals(Protocol.GUI_REASON_REAUTH, ogRelock.reason, "/logout relock OpenGui reason = REAUTH");
         Account loggedOut = Storage.now(storage.findByName("cmduser")).orElseThrow();
         assertEquals(3, loggedOut.sessionEpoch, "register auto-login(1) + password change(2) + logout(3)");
         assertNull(loggedOut.sessionIp);
@@ -261,13 +293,14 @@ class CommandFlowTest {
         bridge.chats.clear();
         manager.handleSelfCommand(uuid, "login", newPassword);
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
-        assertTrue(chatContains("Login successful"));
+        assertPrefixed("Login successful");
 
         // /unregister <password>: account is hard-deleted, player relocked as unregistered.
         int beforeUnreg = bridge.sent.size();
         bridge.chats.clear();
         manager.handleSelfCommand(uuid, "unregister", newPassword);
         pumpUntil(() -> chatContains("account has been deleted"), 15000);
+        assertPrefixed("account has been deleted");
         assertTrue(Storage.now(storage.findByName("cmduser")).isEmpty(), "unregister hard-deletes the account row");
         // RSA generation for the new episode is async: wait for the fresh Challenge, then the state.
         pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, beforeUnreg).isEmpty(), 8000);

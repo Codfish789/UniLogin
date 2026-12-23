@@ -426,7 +426,30 @@ public final class AuthManager implements ApiBackend {
     }
 
     private void chat(Session s, String key, Object... args) {
-        bridge.chat(s.key, i18n.text(locale(s), key, args));
+        String loc = locale(s);
+        // Central formatting: every chat/system feedback template that references {prefix} (or
+        // {guiButton}) gets those defaults injected unless the caller already supplied them. This
+        // prevents literal "{prefix}" leaking into player-visible command feedback.
+        String template = i18n.template(loc, key);
+        List<Object> all = new ArrayList<>(Arrays.asList(args));
+        if (template.contains("{prefix}") && !hasArg(all, "prefix")) {
+            all.add("prefix");
+            all.add(i18n.text(loc, "unilogin.chat.prefix"));
+        }
+        if (template.contains("{guiButton}") && !hasArg(all, "guiButton")) {
+            all.add("guiButton");
+            all.add(i18n.text(loc, "unilogin.chat.button.gui"));
+        }
+        bridge.chat(s.key, i18n.text(loc, key, all.toArray()));
+    }
+
+    private static boolean hasArg(List<Object> args, String name) {
+        for (int i = 0; i + 1 < args.size(); i += 2) {
+            if (name.equals(args.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void send(Session s, int type, byte[] frame) {
@@ -985,17 +1008,17 @@ public final class AuthManager implements ApiBackend {
         s.challengeSent = false;
         s.nonces.clear();
         s.nonce = null;
-        s.hello = false;
-        s.clientCompatible = false;
-        s.incompatible = false;
-        s.mode = 0;
         s.challengeExpiresAt = Long.MAX_VALUE;
         s.state = AuthState.UNAUTHENTICATED;
         s.authDeadline = now + config.protocol.authTimeoutSeconds * 1000L;
         s.graceDeadline = now + Math.max(0, config.protocol.noClientGraceTicks) * 50L;
         s.lastReminderAt = 0;
         s.lastGuiOpenAt = 0;
+        s.chatGuided = false;
         s.remainingAttempts = Math.max(1, config.auth.maxFailuresPerConnection);
+        // Fresh join (pendingPostChallenge == 0) starts with no client knowledge. A relock
+        // (/logout, /unregister) preserves the compatible client's hello/mode so the post-Challenge
+        // OPEN_GUI (GUI mode) or chat guide (CHAT mode) can be delivered correctly.
         if (s.pendingPostChallenge == 0) {
             s.hello = false;
             s.clientCompatible = false;
@@ -1326,7 +1349,9 @@ public final class AuthManager implements ApiBackend {
         }
         boolean guiMode = s.hello && s.clientCompatible && s.mode == Protocol.UI_MODE_GUI && !s.incompatible;
         if (!guiMode) {
-            if (!s.hello && !s.incompatible && now >= s.graceDeadline) {
+            // Grace degradation is one-shot: chatGuided guards against re-sending the first guide
+            // every tick while the player never sends a ClientHello.
+            if (!s.hello && !s.incompatible && !s.chatGuided && now >= s.graceDeadline) {
                 s.clientCompatible = false;
                 s.mode = Protocol.UI_MODE_CHAT;
                 sendGuide(s, false);
@@ -2765,6 +2790,7 @@ public final class AuthManager implements ApiBackend {
                         chat(s, "unilogin.error.storage_unavailable");
                         return;
                     }
+                    s.form = Protocol.FORM_LOGIN;
                     relockAfterLogout(s, LogoutReason.COMMAND_LOGOUT, true);
                     audit("INFO", "LOGOUT", s.username, s.key.toString(), bridge.playerIp(s.key), "COMMAND_LOGOUT",
                             s.username, s.key.toString(), "SUCCESS", null, AuditLog.detail("reason", "COMMAND_LOGOUT"));
