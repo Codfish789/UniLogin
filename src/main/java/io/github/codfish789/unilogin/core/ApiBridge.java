@@ -123,7 +123,11 @@ public final class ApiBridge {
     }
 
     public static UUID getPlayerUuid(String username) {
-        return require().getPlayerUuid(username);
+        Backend b = require();
+        if (!isValidNameKey(username)) {
+            return null;
+        }
+        return b.getPlayerUuid(username);
     }
 
     public static void addEventListener(UniLoginEventListener listener) {

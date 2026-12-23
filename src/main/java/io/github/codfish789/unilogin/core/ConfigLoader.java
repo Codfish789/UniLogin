@@ -64,7 +64,9 @@ public final class ConfigLoader {
                 Files.createDirectories(file.getParent());
                 Files.write(file, Config.DEFAULT_JSON.getBytes(StandardCharsets.UTF_8));
                 log.info("UniLogin: created default config at {}", gameDir.relativize(file).toString().replace('\\', '/'));
-                return defaults();
+                Config d = defaults();
+                d.sourceJson = Config.DEFAULT_JSON;
+                return d;
             }
             String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
             JsonObject root = parseRoot(text);
@@ -72,9 +74,10 @@ public final class ConfigLoader {
                 log.error("UniLogin: config.json is not valid JSON; using all built-in defaults (file left untouched)");
                 return defaults();
             }
-            if (!hasConfigVersion(root)) {
+            int cv = configVersionState(root);
+            if (cv < 0) {
                 log.warn("UniLogin: config.json has no configVersion; treating as 1");
-            } else if (!isVersionOne(root)) {
+            } else if (cv == 0) {
                 log.error("UniLogin: config.json configVersion is not 1; using all built-in defaults (file left untouched)");
                 return defaults();
             }
@@ -83,6 +86,7 @@ public final class ConfigLoader {
             if (!invalid.isEmpty()) {
                 log.warn("UniLogin: config keys fell back to defaults due to invalid values: {}", invalid);
             }
+            cfg.sourceJson = text;
             return cfg;
         } catch (Exception e) {
             log.error("UniLogin: failed to read config.json ({}); using built-in defaults", e.getClass().getSimpleName());
@@ -105,12 +109,29 @@ public final class ConfigLoader {
             log.warn("UniLogin: reload failed, config.json is not valid JSON; keeping previous configuration");
             return new ReloadOutcome(false, old, new ArrayList<>(), new ArrayList<>());
         }
-        if (hasConfigVersion(root) && !isVersionOne(root)) {
+        if (configVersionState(root) == 0) {
             log.warn("UniLogin: reload failed, configVersion is not 1; keeping previous configuration");
             return new ReloadOutcome(false, old, new ArrayList<>(), new ArrayList<>());
         }
         List<String> invalid = new ArrayList<>();
         Config fresh = parse(root, invalid, log);
+        // Invalid/out-of-range keys keep their previous effective values on reload (RUNTIME §1.1).
+        if (!invalid.isEmpty() && old.sourceJson != null) {
+            JsonObject oldRoot = parseRoot(old.sourceJson);
+            if (oldRoot != null) {
+                JsonObject merged = root.deepCopy();
+                for (String key : invalid) {
+                    JsonElement oldVal = getByPath(oldRoot, key);
+                    if (oldVal != null) {
+                        setByPath(merged, key, oldVal.deepCopy());
+                    }
+                }
+                List<String> invalidAgain = new ArrayList<>();
+                Config reparsed = parse(merged, invalidAgain, log);
+                fresh = reparsed;
+            }
+        }
+        fresh.sourceJson = text;
         List<String> restartRequired = new ArrayList<>();
         // Restart-only key groups: keep old values; report changed key names (never values).
         restartRequired.addAll(restartDiff(old, fresh, "threads"));
@@ -193,17 +214,49 @@ public final class ConfigLoader {
         }
     }
 
-    private static boolean hasConfigVersion(JsonObject root) {
+    /** -1 = missing, 0 = invalid (not numeric 1), 1 = valid. */
+    private static int configVersionState(JsonObject root) {
         JsonElement v = root.get("configVersion");
-        return v != null && v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber() && v.getAsDouble() == 1.0;
+        if (v == null) {
+            return -1;
+        }
+        try {
+            if (v.isJsonPrimitive() && v.getAsJsonPrimitive().isNumber() && v.getAsDouble() == 1.0) {
+                return 1;
+            }
+        } catch (Exception ignored) {
+            // fall through
+        }
+        return 0;
     }
 
-    private static boolean isVersionOne(JsonObject root) {
-        try {
-            return hasConfigVersion(root);
-        } catch (Exception e) {
-            return false;
+    private static JsonElement getByPath(JsonObject root, String dotted) {
+        String[] parts = dotted.split("\\.");
+        JsonObject cur = root;
+        for (int i = 0; i < parts.length - 1; i++) {
+            JsonElement e = cur.get(parts[i]);
+            if (e == null || !e.isJsonObject()) {
+                return null;
+            }
+            cur = e.getAsJsonObject();
         }
+        return cur.get(parts[parts.length - 1]);
+    }
+
+    private static void setByPath(JsonObject root, String dotted, JsonElement value) {
+        String[] parts = dotted.split("\\.");
+        JsonObject cur = root;
+        for (int i = 0; i < parts.length - 1; i++) {
+            JsonElement e = cur.get(parts[i]);
+            if (e == null || !e.isJsonObject()) {
+                JsonObject n = new JsonObject();
+                cur.add(parts[i], n);
+                cur = n;
+            } else {
+                cur = e.getAsJsonObject();
+            }
+        }
+        cur.add(parts[parts.length - 1], value);
     }
 
     // ------------------------------------------------------------------ parsing

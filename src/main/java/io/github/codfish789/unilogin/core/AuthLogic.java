@@ -510,6 +510,7 @@ public final class AuthLogic {
         r.renamed = lw.renamed;
         r.oldUsername = lw.oldUsername;
         if (fMigration) {
+            pending.remove(a.usernameLower);
             r.auditEvent = "MIGRATION";
             r.auditAction = "auto_password";
             r.auditDetail = "oldSource=OFFLINE,newSource=" + updated.authSource + ",boundUuid=" + updated.uuid;
@@ -633,7 +634,7 @@ public final class AuthLogic {
             return r;
         }
         if (newRemaining <= 0) {
-            SubmitResult r = failure(Protocol.ERR_INVALID_PASSWORD, Protocol.ACTION_LOGIN, 0, 0, false, false, true,
+            SubmitResult r = failure(Protocol.ERR_INVALID_PASSWORD, Protocol.ACTION_LOGIN, 0, 0, false, true, true,
                     AuthFailureReason.INVALID_PASSWORD, fs.accountFailedAttempts, 0, 0);
             r.auditEvent = "LOGIN_FAILED";
             r.auditAction = "account";
@@ -660,7 +661,7 @@ public final class AuthLogic {
             }
         }
         return failure(Protocol.ERR_NOT_REGISTERED, action, remainingBefore, 0, true, false, false,
-                AuthFailureReason.NOT_REGISTERED, 0, 0, Protocol.FORM_REGISTER);
+                AuthFailureReason.NOT_REGISTERED, 0, Protocol.FORM_REGISTER, 0);
     }
 
     // ------------------------------------------------------------------ register
@@ -731,7 +732,7 @@ public final class AuthLogic {
                         AuthFailureReason.IDENTITY_CONFLICT, 0, "IDENTITY_CONFLICT", "uuid_conflict");
             }
             return failure(Protocol.ERR_ALREADY_REGISTERED, Protocol.ACTION_REGISTER, remainingBefore, 0, true, false, false,
-                    AuthFailureReason.ALREADY_REGISTERED, 0, 0, Protocol.FORM_LOGIN);
+                    AuthFailureReason.ALREADY_REGISTERED, 0, Protocol.FORM_LOGIN, 0);
         }
         if (byUuid != null) {
             // uuid bound to another account name
@@ -768,7 +769,7 @@ public final class AuthLogic {
         }
         if (iw.status == InsertWrite.Status.ALREADY_EXISTS || iw.status == InsertWrite.Status.UUID_CONFLICT) {
             return failure(Protocol.ERR_ALREADY_REGISTERED, Protocol.ACTION_REGISTER, remainingBefore, 0, true, false, false,
-                    AuthFailureReason.ALREADY_REGISTERED, 0, 0, Protocol.FORM_LOGIN);
+                    AuthFailureReason.ALREADY_REGISTERED, 0, Protocol.FORM_LOGIN, 0);
         }
         SubmitResult r = new SubmitResult();
         r.code = Protocol.OK;

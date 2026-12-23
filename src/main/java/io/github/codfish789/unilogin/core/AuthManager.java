@@ -117,6 +117,7 @@ public final class AuthManager implements ApiBridge.Backend {
         long episodeStart;
         int graceStartTick = -1;
         boolean graceDelivered;
+        boolean deadlineActive;
         long nextReminderAt;
         long lastGuiOpenAt;
         long lastFrameAt;
@@ -128,6 +129,17 @@ public final class AuthManager implements ApiBridge.Backend {
         Session(UUID uuid) {
             this.uuid = uuid;
         }
+    }
+
+    /** Arms the overall auth deadline for the async arrival-resolution window (before a Challenge exists). */
+    public static void armJoinDeadline(Session s, long now, int timeoutSeconds) {
+        s.deadlineActive = true;
+        s.authDeadline = DeadlinePolicy.arm(now, timeoutSeconds);
+    }
+
+    /** True only when the episode deadline is armed and has elapsed (never for a fresh session with deadline 0). */
+    public static boolean deadlineReached(Session s, long now) {
+        return DeadlinePolicy.isExpired(s.deadlineActive, s.authDeadline, now);
     }
 
     private final java.nio.file.Path gameDir;
@@ -912,7 +924,7 @@ public final class AuthManager implements ApiBridge.Backend {
             cleanupSession(s, false);
             return;
         }
-        if (now >= s.authDeadline) {
+        if (deadlineReached(s, now)) {
             timeoutSession(s);
             return;
         }
@@ -1168,6 +1180,10 @@ public final class AuthManager implements ApiBridge.Backend {
         s.locale = resolveInitialLocale(player);
         s.arrival = a;
         s.state = State.UNAUTHENTICATED;
+        // Arm the overall auth deadline for the async arrival-resolution window too; beginEpisode
+        // refreshes it once the episode starts. Otherwise authDeadline=0 would time the player out on
+        // the very next tick before any Challenge is sent.
+        armJoinDeadline(s, System.currentTimeMillis(), cfg.authTimeoutSeconds);
         sessions.put(uuid, s);
 
         final ServerPlayer playerRef = player;
@@ -1342,6 +1358,7 @@ public final class AuthManager implements ApiBridge.Backend {
         long now = System.currentTimeMillis();
         s.authEpoch++;
         s.episodeStart = now;
+        s.deadlineActive = true;
         s.authDeadline = now + cfg.authTimeoutSeconds * 1000L;
         s.remainingAttempts = cfg.maxFailuresPerConnection;
         s.inFlight = false;
@@ -2610,6 +2627,7 @@ public final class AuthManager implements ApiBridge.Backend {
         s.attemptToken++;
         s.authEpoch++;
         s.state = State.CLOSED;
+        s.deadlineActive = false;
         s.inFlight = false;
         s.hello = false;
         s.clientCompatible = false;
@@ -2866,6 +2884,7 @@ public final class AuthManager implements ApiBridge.Backend {
         s.accountId = null;
         long now = System.currentTimeMillis();
         s.episodeStart = now;
+        s.deadlineActive = true;
         s.authDeadline = now + cfg.authTimeoutSeconds * 1000L;
         s.lastAcceptedAt = 0;
         s.graceStartTick = -1;

@@ -11,6 +11,9 @@ import java.util.regex.Pattern;
  * {@code storage.*} and {@code threads.*} are restart-only and are copied from the previous snapshot.
  */
 public final class Config {
+    /** Raw JSON text this snapshot was parsed from (used to keep old values on reload for invalid keys). */
+    public transient String sourceJson;
+
     public static final int CONFIG_VERSION = 1;
     public static final String DEFAULT_WHITELIST_REGEX = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
     public static final List<String> DEFAULT_WEAK_PASSWORDS = Arrays.asList(
