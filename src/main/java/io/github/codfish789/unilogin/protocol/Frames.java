@@ -501,7 +501,7 @@ public final class Frames {
         }
         int limit = Math.min(MAX_INBOUND_BYTES, Math.max(1, maxInboundBytes));
         if (wire.length > limit) {
-            if (disc == S2C_AUTH_SUBMIT && wire.length >= 16
+            if (disc == C2S_AUTH_SUBMIT && wire.length >= 16
                     && wire[1] == 'U' && wire[2] == 'L' && wire[3] == 'G' && wire[4] == 'N') {
                 long rid = readLongAt(wire, 8);
                 throw violation(rid, null);

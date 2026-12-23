@@ -18,8 +18,9 @@ import java.util.regex.Pattern;
  *
  * <p>Hard rules (cannot be relaxed by configuration):</p>
  * <ul>
- *   <li>Only the 64 hard-safe ASCII characters
- *       {@code A-Z a-z 0-9 _ . - ! @ # % ^ &amp; * + = ?} may appear.</li>
+ *   <li>Only the 75 hard-safe ASCII characters
+ *       {@code A-Z a-z 0-9 _ . - ! @ # % ^ &amp; * + = ?} may appear (52 letters,
+ *       10 digits, 13 symbols).</li>
  *   <li>Minimum length is never below 6, maximum never above 128.</li>
  *   <li>Passwords are never trimmed, case-folded, Unicode-normalised or truncated.</li>
  * </ul>
@@ -31,8 +32,9 @@ import java.util.regex.Pattern;
  *   <li>EQUALS_USERNAME (if enabled)</li>
  *   <li>WEAK (configured weak-password blacklist)</li>
  * </ol>
- * Login validates only length and charset (PROTOCOL.md sections 6.5/8.1); it never rejects
- * an existing password because it equals the username or is on the weak list.
+ * Login applies <b>no</b> current password policy at all (lead ruling, frozen
+ * RUNTIME.md section 2.4 / PROTOCOL.md section 8.1): only the stored hash is verified.
+ * This keeps existing accounts usable when the policy is tightened later.
  */
 public final class PasswordPolicy {
 
@@ -225,7 +227,7 @@ public final class PasswordPolicy {
 
     /**
      * Validate a configured whitelist regex per RUNTIME.md section 1.3: it must compile, be at
-     * most 256 chars, accept all 64 hard-safe characters, reject every other ASCII code point
+     * most 256 chars, accept all 75 hard-safe characters, reject every other ASCII code point
      * 0x00..0x7F, and reject sample non-ASCII characters (NBSP, section sign, zero-width space,
      * ideographic space, CJK, emoji).
      */
