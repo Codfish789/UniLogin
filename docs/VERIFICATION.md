@@ -74,6 +74,7 @@ harness：`cross-e2e\run-e2e.ps1 -Server forge -Jar <jar> -Scenario full`（真�
 | `forge-20261223-213437` | 21:31 `af905295…` | 命令 25/25 PASS；仍有 `{prefix}`（已修） |
 | **`forge-20261223-214219`** | **最终 `4e8be72b…`（`7657182`）** | **命令 E2E：26/26 checks PASS，含 "chat feedback contains no unreplaced placeholders" 检查；`/unilogin info` 非 OP 拒绝、`/login gui`、`/register`、`/login`、错密码、`/changepassword`、`/logout`、`/unregister`（默认禁用→正确拒绝）等** |
 | **`forge-20261223-214425`** | **最终 `4e8be72b…`（`7657182`）** | **raw full E2E：23/23 steps PASS**（Challenge→Hello→ModeState→OpenGui→ModeSwitch→LOGIN unknown→AR(2)+ROT→REGISTER→OK→新连接 LOGIN→OK→错密码→AR(1,remaining 2)+ROT→正确密码→OK） |
+| **`forge-20261223-214953`** | **最终 `4e8be72b…`（`7657182`）** | **命令 E2E 终跑 26/26 PASS + 审计/DB 快照**：无 ClientHello 宽限 ~2.0s 后仅 1 条 `/register` 指引（1s 窗 1 条）；未认证 `/logout` `/changepassword` `/unregister` `/unilogin info` 均被 "You cannot use this command before logging in." 拦截；`/register` mismatch→"The two passwords do not match."、成功→`[UniLogin] Registration successful...`（无 `{prefix}`）；`/logout`、错/对 `/login`、`/changepassword`、已认证重复 `/login`、`/register`、`/unilogin help`、非 OP `/unilogin info` 全部符合；`/unregister` 默认禁用→被拦截且账号/会话保留；审计：REGISTER self、LOGOUT×3、PASSWORD_CHANGE self、ADMIN_CMD info DENIED ERR_NO_PERMISSION；DB：OFFLINE、password_hash 80B、failed_attempts=0；日志/审计/客户端日志全文搜测试密码字面量 0 命中 |
 
 最终 jar（sha `4e8be72b…`）两次 E2E：
 - `forge-20261223-214219`：`client-result.json` `pass=True`, `checks=26`, `failedChecks=0`；transcript 含 `[UniLogin]` 正确前缀、无占位符。
@@ -143,6 +144,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\Project\UniLogin-scratch\
 - 最终 jar E2E：
   - raw full 23/23：`cross-e2e\logs\runs\forge-20261223-214425\`（`summary.json` sha `4e8be72b…`）
   - 命令 26/26（含 placeholder 检查）：`cross-e2e\logs\runs\forge-20261223-214219\`
+  - 命令 26/26 终跑 + 审计/DB 快照：`cross-e2e\logs\runs\forge-20261223-214953\`（含 `unilogin-audit.log`、`unilogin.db`；scout `cross-e2e\REPORT.md` §10）
   - 历史失败→修复：`forge-20261223-212724`（刷屏+prefix）、`-213437`（25/25 但 prefix 残留）、`-204937`（密码 wipe）、`-204008`（EXEMPT）、`-203624`（DDL）、`-202916`（JNI）
 - 自有真实服务器聊天/管理员/脱敏 E2E：`D:\Project\UniLogin-scratch\forge-impl-probe\{chat-e2e.js,run-chat-e2e.ps1,chat-e2e-result.json,chat-e2e.log,server-chat-stdout.log,server-chat-stderr.log}` 与 `server-chat\logs\{latest.log,debug.log,unilogin-audit.log}`。
 - 契约与向量：`docs/contracts/protocol-vectors.json`、`docs/contracts/{PROTOCOL,RUNTIME,SCHEMA,API,I18N_KEYS}.md`。
