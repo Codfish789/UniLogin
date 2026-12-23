@@ -1,0 +1,460 @@
+package io.github.codfish789.unilogin.forge;
+
+import java.util.Collections;
+import java.util.Locale;
+
+import com.mojang.brigadier.ParseResults;
+
+import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.runtime.AuthManager;
+
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.CommandEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.ServerChatEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityMountEvent;
+import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
+import net.minecraftforge.event.entity.item.ItemTossEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.event.entity.player.PlayerContainerEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.server.ServerStartingEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.server.ServerLifecycleHooks;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** All Forge event hooks: lifecycle, commands, chat, protections and lock enforcement. */
+public final class ForgeEvents {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+
+    private ForgeEvents() {
+    }
+
+    public static AuthManager rm() {
+        return UniLoginMod.runtime();
+    }
+
+    @SubscribeEvent
+    public static void onServerStarting(ServerStartingEvent event) {
+        UniLoginMod.startServer(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        UniLoginMod.stopServer();
+    }
+
+    @SubscribeEvent
+    public static void onRegisterCommands(RegisterCommandsEvent event) {
+        UniLoginCommands.register(event.getDispatcher());
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        AuthManager rm = rm();
+        if (rm == null || !(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        Config cfg = rm.config();
+        boolean onlineMode = server.usesAuthentication();
+        // DedicatedServer.isPublished() is ALWAYS true in vanilla/Forge, so LAN checks must only apply
+        // to the integrated server (never use isPublished() alone to exempt dedicated players).
+        boolean exempt;
+        if (onlineMode && !cfg.auth.enableInOnlineMode) {
+            exempt = true; // online-mode dormancy
+        } else if (server.isDedicatedServer()) {
+            exempt = false;
+        } else if (!server.isPublished()) {
+            exempt = true; // plain singleplayer world
+        } else {
+            exempt = !cfg.lan.authEnabled;
+            if (!exempt && cfg.lan.hostBypass) {
+                try {
+                    com.mojang.authlib.GameProfile owner = server.getSingleplayerProfile();
+                    if (owner != null && owner.getName() != null
+                            && owner.getName().equalsIgnoreCase(player.getScoreboardName())) {
+                        exempt = true; // LAN host bypass
+                    }
+                } catch (Throwable ignored) {
+                    // no host bypass if the singleplayer profile API is unavailable
+                }
+            }
+        }
+        boolean strong = false;
+        if (!exempt) {
+            if (onlineMode && cfg.auth.enableInOnlineMode) {
+                strong = true; // online-mode session already verified by Mojang
+            }
+            if (!strong) {
+                strong = TrueUuidBridge.isStrongPremium(player);
+            }
+        }
+        rm.onPlayerJoin(player.getUUID(), player.getScoreboardName(), player.getUUID(), exempt, strong);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        AuthManager rm = rm();
+        if (rm != null && event.getEntity() instanceof ServerPlayer player) {
+            rm.onPlayerQuit(player.getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        AuthManager rm = rm();
+        if (rm != null && event.getEntity() instanceof ServerPlayer player) {
+            rm.onRespawn(player.getUUID());
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        AuthManager rm = rm();
+        if (rm == null) {
+            return;
+        }
+        try {
+            rm.tick();
+        } catch (Throwable t) {
+            LOG.error("UniLogin tick failed: {}", t.getClass().getSimpleName());
+        }
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) {
+            return;
+        }
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            try {
+                String lang = player.getLanguage();
+                if (lang != null) {
+                    rm.onLocaleUpdate(player.getUUID(), lang);
+                }
+                if (rm.isLocked(player.getUUID())) {
+                    enforceLock(player, rm);
+                }
+            } catch (Throwable t) {
+                LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ commands / chat
+
+    @SubscribeEvent
+    public static void onServerChat(ServerChatEvent event) {
+        AuthManager rm = rm();
+        if (rm == null) {
+            return;
+        }
+        ServerPlayer player = event.getPlayer();
+        if (player == null || !rm.isLocked(player.getUUID())) {
+            return;
+        }
+        // Cancel only; never rewrite or forge signed chat content.
+        event.setCanceled(true);
+        String raw = event.getRawText();
+        if (raw == null || !raw.startsWith("/")) {
+            rm.sendLocalized(player.getUUID(), "unilogin.chat.missingSlash", "prefix", rm.prefix(player.getUUID()));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onCommand(CommandEvent event) {
+        AuthManager rm = rm();
+        if (rm == null) {
+            return;
+        }
+        ParseResults<CommandSourceStack> parsed = event.getParseResults();
+        if (parsed == null) {
+            return;
+        }
+        CommandSourceStack src = parsed.getContext().getSource();
+        if (!(src.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (!rm.isLocked(player.getUUID())) {
+            return;
+        }
+        String raw = parsed.getReader().getString();
+        if (raw == null) {
+            raw = "";
+        }
+        String s = raw;
+        int idx = 0;
+        while (idx < s.length() && Character.isWhitespace(s.charAt(idx))) {
+            idx++;
+        }
+        s = s.substring(idx);
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        String root;
+        String rest;
+        int sp = s.indexOf(' ');
+        if (sp < 0) {
+            root = s;
+            rest = "";
+        } else {
+            root = s.substring(0, sp);
+            rest = s.substring(sp + 1);
+        }
+        root = root.toLowerCase(Locale.ROOT);
+        if (root.indexOf(':') >= 0) {
+            root = root.substring(root.indexOf(':') + 1);
+        }
+        if (!preAuthAllowed(rm.config(), root, rest)) {
+            event.setCanceled(true);
+            rm.sendLocalized(player.getUUID(), "unilogin.error.command_not_allowed");
+        }
+    }
+
+    private static boolean preAuthAllowed(Config cfg, String root, String rest) {
+        Config.Commands cc = cfg.commands;
+        String[] loginRoots = {"login", "l", cc.aliases.login};
+        String[] registerRoots = {"register", "reg", cc.aliases.register};
+        for (String r : loginRoots) {
+            if (r != null && root.equals(r.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        for (String r : registerRoots) {
+            if (r != null && root.equals(r.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        for (String w : cc.preAuthWhitelist) {
+            if (w != null && root.equals(w.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        if (("unilogin".equals(root) || "ul".equals(root)
+                || (cc.aliases.unilogin != null && root.equals(cc.aliases.unilogin.toLowerCase(Locale.ROOT))))) {
+            String r = rest == null ? "" : rest;
+            int i = 0;
+            while (i < r.length() && r.charAt(i) == ' ') {
+                i++;
+            }
+            return "gui".equals(r.substring(i));
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ lock enforcement
+
+    private static boolean locked(Player player) {
+        AuthManager rm = rm();
+        return rm != null && player instanceof ServerPlayer sp && rm.isLocked(sp.getUUID());
+    }
+
+    private static void cancel(Event event) {
+        try {
+            event.setCanceled(true);
+        } catch (UnsupportedOperationException ignored) {
+            // event is not cancelable in this loader version
+        }
+    }
+
+    private static void enforceLock(ServerPlayer p, AuthManager rm) {
+        double[] a = rm.anchor(p.getUUID());
+        if (a != null) {
+            String dim = rm.anchorDimension(p.getUUID());
+            String curDim = p.level().dimension().location().toString();
+            boolean wrongDim = dim != null && !dim.equals(curDim);
+            double dx = p.getX() - a[0];
+            double dy = p.getY() - a[1];
+            double dz = p.getZ() - a[2];
+            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08) {
+                ServerLevel target = (ServerLevel) p.level();
+                if (wrongDim) {
+                    ResourceLocation rl = ResourceLocation.tryParse(dim);
+                    if (rl != null) {
+                        ServerLevel lvl = p.getServer() == null ? null
+                                : p.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, rl));
+                        if (lvl != null) {
+                            target = lvl;
+                        }
+                    }
+                }
+                p.teleportTo(target, a[0], a[1], a[2], Collections.<net.minecraft.world.entity.RelativeMovement>emptySet(),
+                        (float) a[3], (float) a[4]);
+            }
+        }
+        p.setDeltaMovement(Vec3.ZERO);
+        p.fallDistance = 0.0F;
+        p.setAirSupply(p.getMaxAirSupply());
+        p.setRemainingFireTicks(0);
+        p.getFoodData().setFoodLevel(20);
+        p.getFoodData().setSaturation(20.0F);
+        p.getFoodData().setExhaustion(0.0F);
+        if (p.containerMenu != p.inventoryMenu) {
+            p.closeContainer();
+        }
+        p.getAbilities().flying = false;
+    }
+
+    // ------------------------------------------------------------------ protection hooks
+
+    @SubscribeEvent
+    public static void onInteract(PlayerInteractEvent event) {
+        if (event.getEntity() != null && locked(event.getEntity())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onAttack(AttackEntityEvent event) {
+        if (event.getEntity() != null && locked(event.getEntity())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingAttack(LivingAttackEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingHurt(LivingHurtEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingDamage(LivingDamageEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingUseItem(LivingEntityUseItemEvent.Start event) {
+        LivingEntity e = event.getEntity();
+        if (e instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLivingUseItemTick(LivingEntityUseItemEvent.Tick event) {
+        LivingEntity e = event.getEntity();
+        if (e instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onTarget(LivingChangeTargetEvent event) {
+        LivingEntity target = event.getNewTarget();
+        if (target instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onBreak(BlockEvent.BreakEvent event) {
+        if (event.getPlayer() != null && locked(event.getPlayer())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlace(BlockEvent.EntityPlaceEvent event) {
+        Entity entity = event.getEntity();
+        if (entity instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onToss(ItemTossEvent event) {
+        if (event.getPlayer() != null && locked(event.getPlayer())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPickup(EntityItemPickupEvent event) {
+        if (event.getEntity() != null && locked(event.getEntity())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onContainerOpen(PlayerContainerEvent.Open event) {
+        if (event.getEntity() != null && locked(event.getEntity())) {
+            cancel(event);
+            final ServerPlayer p = (ServerPlayer) event.getEntity();
+            if (p.getServer() != null) {
+                p.getServer().execute(() -> {
+                    AuthManager rm = rm();
+                    if (rm != null && rm.isLocked(p.getUUID())) {
+                        p.closeContainer();
+                    }
+                });
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMount(EntityMountEvent event) {
+        Entity mounting = event.getEntityMounting();
+        Entity mounted = event.getEntityBeingMounted();
+        if ((mounting instanceof ServerPlayer a && locked(a)) || (mounted instanceof ServerPlayer b && locked(b))) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onTravelDimension(EntityTravelToDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onSleep(PlayerSleepInBedEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
+            try {
+                event.setResult(Player.BedSleepingProblem.OTHER_PROBLEM);
+            } catch (Throwable ignored) {
+                // not fatal
+            }
+            cancel(event);
+        }
+    }
+}

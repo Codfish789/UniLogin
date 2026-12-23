@@ -1,0 +1,160 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[7.0.3,8)'
+    id 'com.gradleup.shadow' version '9.2.2'
+}
+
+group = mod_group_id
+// Produces exactly UniLogin-1.0.0-1.21.1-Forge.jar (CONTRACT.md §2.1).
+version = "${mod_version}-${minecraft_version}-Forge"
+base {
+    archivesName = archives_base_name
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+        }
+
+        register('client')
+
+        register('server') {
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+configurations {
+    // Third-party runtime libraries shaded (relocated) into the single Universal Jar.
+    embedded
+    implementation.extendsFrom embedded
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
+
+    embedded 'org.xerial:sqlite-jdbc:3.46.1.3'
+    embedded 'com.h2database:h2:2.1.214'
+    embedded 'com.mysql:mysql-connector-j:8.0.33'
+    embedded 'org.mariadb.jdbc:mariadb-java-client:3.3.3'
+    embedded 'org.postgresql:postgresql:42.7.3'
+    embedded 'org.mindrot:jbcrypt:0.4'
+
+    // Forge 52.1.22 bundles Mixin at runtime; compile only, never shaded into the Universal Jar.
+    compileOnly 'org.spongepowered:mixin:0.8.7'
+    testImplementation 'org.spongepowered:mixin:0.8.7'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.9'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version, minecraft_version_range: minecraft_version_range,
+            forge_version          : forge_version, forge_version_range: forge_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_authors            : mod_authors, mod_description: mod_description,
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+// The plain (unshaded) jar is only an intermediate build artifact: keep it out of build/libs so that
+// build/libs contains exactly ONE Universal Jar.
+tasks.named('jar', Jar).configure {
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    manifest {
+        attributes([
+                'Specification-Title'      : mod_name,
+                'Specification-Vendor'     : 'Codfish789',
+                'Specification-Version'    : mod_version,
+                'Implementation-Title'     : mod_name,
+                'Implementation-Version'   : mod_version,
+                'Implementation-Vendor'    : 'Codfish789',
+                'UniLogin-Spec-Version'    : '1.0',
+                'UniLogin-Protocol-Version': '1',
+                'UniLogin-Schema-Version'  : '1',
+                'UniLogin-API-Version'     : '1.0.0',
+        ])
+    }
+}
+
+shadowJar {
+    archiveClassifier = ''
+    mergeServiceFiles()
+    // sqlite-jdbc's native loader resolves org.sqlite.core.NativeDB and its native resources by
+    // hard-coded package name/string, so it must NOT be relocated. It is still shaded into the
+    // single Universal Jar. Other embedded libraries are relocated.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.postgresql'
+    relocate 'org.mindrot', 'io.github.codfish789.unilogin.libs.jbcrypt'
+    dependencies {
+        include(dependency('org.xerial:sqlite-jdbc:.*'))
+        include(dependency('com.h2database:h2:.*'))
+        include(dependency('com.mysql:mysql-connector-j:.*'))
+        include(dependency('org.mariadb.jdbc:mariadb-java-client:.*'))
+        include(dependency('org.postgresql:postgresql:.*'))
+        include(dependency('org.mindrot:jbcrypt:.*'))
+    }
+    manifest {
+        attributes([
+                'Specification-Title'      : mod_name,
+                'Specification-Vendor'     : 'Codfish789',
+                'Specification-Version'    : mod_version,
+                'Implementation-Title'     : mod_name,
+                'Implementation-Version'   : mod_version,
+                'Implementation-Vendor'    : 'Codfish789',
+                'UniLogin-Spec-Version'    : '1.0',
+                'UniLogin-Protocol-Version': '1',
+                'UniLogin-Schema-Version'  : '1',
+                'UniLogin-API-Version'     : '1.0.0',
+        ])
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'unilogin.test', 'true'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+}
+
+tasks.named('javadoc', Javadoc).configure {
+    options.encoding = 'UTF-8'
+    options.addStringOption('Xdoclint:none', '-quiet')
+    exclude 'io/github/codfish789/unilogin/core/**'
+    exclude 'io/github/codfish789/unilogin/forge/**'
+    exclude 'io/github/codfish789/unilogin/client/**'
+}
