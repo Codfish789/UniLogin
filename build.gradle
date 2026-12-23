@@ -68,10 +68,12 @@ processResources {
     }
     doLast {
         // Register embedded libraries in fabric.mod.json "jars" (Fabric jar-in-jar).
+        // sqlite-jdbc is flattened into the main jar root (not nested) so its JDBC driver and
+        // native SQLite library are discovered by the Fabric Knot class loader.
         def modJson = new File(destinationDir, 'fabric.mod.json')
         if (modJson.exists()) {
             def parsed = new groovy.json.JsonSlurper().parse(modJson)
-            def jars = bundledFiles.collect { f -> [file: "META-INF/jars/${f.name}"] }
+            def jars = bundledFiles.findAll { f -> !f.name.startsWith('sqlite-jdbc-') }.collect { f -> [file: "META-INF/jars/${f.name}"] }
             parsed.jars = jars
             modJson.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(parsed))
         }
@@ -122,9 +124,17 @@ jar {
         into 'META-INF'
         rename { 'LICENSE-UniLogin' }
     }
-    // Embedded runtime libraries (never Fabric API / Minecraft / the loader).
-    from(bundledFiles) {
+    // Embedded runtime libraries. sqlite-jdbc is flattened into the jar root (classes + native
+    // libraries) because DriverManager/native resource lookup is unreliable inside nested jars on
+    // Fabric; the remaining libraries are nested under META-INF/jars.
+    from(bundledFiles.findAll { f -> !f.name.startsWith('sqlite-jdbc-') }) {
         into 'META-INF/jars'
+    }
+    from({ bundledFiles.findAll { f -> f.name.startsWith('sqlite-jdbc-') }.collect { f -> zipTree(f) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'module-info.class'
+        exclude 'META-INF/versions/**/module-info.class'
     }
 }
 

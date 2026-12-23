@@ -258,6 +258,14 @@ public final class Database implements AutoCloseable {
             Files.createDirectories(file.getParent());
         }
         String url = "jdbc:sqlite:" + file;
+        // Explicit driver registration: DriverManager's automatic ServiceLoader lookup does not
+        // reliably see JDBC drivers under Fabric's Knot class loader.
+        try {
+            Class.forName("org.sqlite.JDBC");
+        } catch (ClassNotFoundException e) {
+            throw new StorageException(ResultCode.ERR_STORAGE_UNAVAILABLE.code(),
+                    "SQLite JDBC driver (org.sqlite.JDBC) is not present in the mod jar", e);
+        }
         writeConn = DriverManager.getConnection(url);
         try (Statement st = writeConn.createStatement()) {
             st.execute("PRAGMA busy_timeout = " + cfg.sqliteBusyTimeoutMs);

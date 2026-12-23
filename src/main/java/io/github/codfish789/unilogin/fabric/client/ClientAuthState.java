@@ -247,11 +247,6 @@ public final class ClientAuthState {
         // New Challenge: any pending submission is superseded (late result is ignored by requestId).
         pendingRequestId = 0;
         pendingAction = 0;
-        retryAt = 0;
-        if (errorKey != null) {
-            errorKey = null;
-            errorArgs = Map.of();
-        }
         if (!helloSent) {
             sendClientHello();
         }

@@ -317,8 +317,20 @@ public final class UniLoginServer {
             storageOk = true;
         } catch (Database.StorageException e) {
             storageOk = false;
-            LOG.error("[UniLogin] storage initialization failed (Fail-Closed: all authentication will be refused): {}",
-                    e.getMessage());
+            String storeType = config.storage.type;
+            String safeReason = String.valueOf(e.getMessage()).replaceAll("(?i)(password|jdbc:[^\\s]+)", "<redacted>");
+            LOG.error("[UniLogin] storage initialization failed (Fail-Closed: all authentication will be refused): type={} reason={}",
+                    storeType, safeReason);
+            if ("SQLITE".equals(storeType) || "H2".equals(storeType)) {
+                // Embedded backends: log the cause chain (never any credentials) to make environment
+                // problems diagnosable (driver/native loading, permissions, corrupt files).
+                Throwable c = e.getCause();
+                while (c != null && LOG.isWarnEnabled()) {
+                    LOG.error("[UniLogin] storage cause: {}: {}", c.getClass().getName(),
+                            String.valueOf(c.getMessage()).replaceAll("(?i)(password|jdbc:[^\\s]+)", "<redacted>"));
+                    c = c.getCause();
+                }
+            }
             audit.log("SCHEMA_FAILURE", "ERROR", "SYSTEM", null, null, "storage_init", null, null, "ERROR",
                     e.code() == null ? "ERR_STORAGE_UNAVAILABLE" : e.code().symbol(),
                     Map.of("reasonCategory", "storage_init_failed"));
@@ -1328,6 +1340,7 @@ public final class UniLoginServer {
             ns = s.ledger.checkAndConsume(pt.nonce(), now, s.authDeadline);
         }
         if (ns != NonceLedger.State.OK) {
+            r.action = 0; // nonce failures never echo a trustworthy action
             switch (ns) {
                 case INVALID:
                     r.errorCode = ResultCode.ERR_NONCE_INVALID.code();
@@ -1552,7 +1565,7 @@ public final class UniLoginServer {
 
     private void handleStage1Error(AuthSession s, ServerPlayerEntity player, long token, Stage1Result r1) {
         Outcome o = new Outcome();
-        o.action = r1.errorAction;
+        o.action = r1.action;
         o.requestId = r1.requestId;
         o.code = r1.errorCode;
         o.remainingAttempts = s.remainingAttempts;
@@ -2380,6 +2393,7 @@ public final class UniLoginServer {
         s.inFlight = false;
         s.autoInFlight = false;
         boolean fromCommand = o.fromCommand || s.pendingFromCommand;
+        s.pendingFromCommand = false;
         long requestId = o.requestId != 0 ? o.requestId : s.pendingRequestId;
         int action = o.action;
 
