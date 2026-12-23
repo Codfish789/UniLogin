@@ -392,6 +392,7 @@ class DatabaseTest {
             assertEquals(ResultCode.OK, rr.code);
             Database.PendingRestore backfilled = db.findPendingRestore("player-key-1");
             assertEquals((Long) rr.accountId, backfilled.accountId);
+            assertEquals(stored.updatedAt, backfilled.updatedAt, "register backfill keeps optimistic updated_at");
 
             // restore commit: optimistic delete with wrong version leaves the row, correct version removes it
             assertTrue(db.deletePendingRestore("player-key-1", 999L));
@@ -413,6 +414,60 @@ class DatabaseTest {
                     backup, null, null, 1L, 1L);
             assertThrows(Database.StorageException.class, () -> db.insertPendingRestoreIfAbsent(bad));
             assertNull(db.findPendingRestore("bad-key"));
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    @Test
+    void pendingRestoreConsumeBackfillAndVersionInvariants() throws Exception {
+        UniLoginConfig.Storage s = storage("SQLITE", tmp.resolve("consume.db").toString());
+        Database db = open(s);
+        try {
+            long base = 5000L;
+            Database.PendingRestore row = new Database.PendingRestore("k-consume", null, "minecraft:overworld",
+                    10.5, 70.0, -20.25, 45f, 10f, new byte[]{1, 2, 3, 4}, "unilogin:nbt-gzip-v1",
+                    "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", base, base);
+            Database.PendingRestore stored = db.insertPendingRestoreIfAbsent(row);
+            assertEquals(base, stored.updatedAt);
+            // Optimistic consume: wrong version must NOT delete and must report false (row still present).
+            assertFalse(db.consumePendingRestore("k-consume", base - 1));
+            assertNotNull(db.findPendingRestore("k-consume"), "version mismatch must keep recovery data");
+            // Backfilling account_id must not change updated_at, so the armed session's version remains valid.
+            long accId = db.register(reg("Consumer", "OFFLINE", null,
+                    PasswordHasher.hash("Passw0rd!", 10, new SecureRandom()), "203.0.113.20")).accountId;
+            Database.PendingRestore afterBackfill = db.backfillPendingRestoreAccount("k-consume", accId, 9999L);
+            assertNotNull(afterBackfill);
+            assertEquals((Long) accId, afterBackfill.accountId);
+            assertEquals(base, afterBackfill.updatedAt, "account_id backfill must keep the optimistic version");
+            assertEquals("minecraft:overworld", afterBackfill.dimension);
+            assertArrayEquals(new byte[]{1, 2, 3, 4}, afterBackfill.inventoryBackup);
+            // Backfill is idempotent and never overwrites an existing account_id.
+            db.backfillPendingRestoreAccount("k-consume", accId + 100, 10001L);
+            assertEquals((Long) accId, db.findPendingRestore("k-consume").accountId);
+            // Correct version consumes the row exactly once.
+            assertTrue(db.consumePendingRestore("k-consume", base));
+            assertNull(db.findPendingRestore("k-consume"));
+            // Already absent -> idempotent success.
+            assertTrue(db.consumePendingRestore("k-consume", base));
+            assertTrue(db.consumePendingRestore("no-such-key", 123L));
+
+            // Registration with pendingRestoreKey backfills account_id but leaves updated_at intact.
+            Database.PendingRestore row2 = new Database.PendingRestore("k-reg", null, "minecraft:the_nether",
+                    1.0, 64.0, 2.0, 0f, 0f, null, null, null, 7000L, 7000L);
+            db.insertPendingRestoreIfAbsent(row2);
+            Database.RegisterParams p = reg("RegBackfill", "OFFLINE", null,
+                    PasswordHasher.hash("Passw0rd!", 10, new SecureRandom()), "203.0.113.21");
+            p.pendingRestoreKey = "k-reg";
+            Database.RegisterResult rr = db.register(p);
+            assertEquals(ResultCode.OK, rr.code);
+            Database.PendingRestore afterReg = db.findPendingRestore("k-reg");
+            assertEquals((Long) rr.accountId, afterReg.accountId);
+            assertEquals(7000L, afterReg.updatedAt, "register backfill must keep optimistic version");
+            assertEquals(1.0, afterReg.posX);
+            assertFalse(db.consumePendingRestore("k-reg", 6999L), "stale version must be rejected");
+            assertTrue(db.consumePendingRestore("k-reg", 7000L));
+            assertNull(db.findPendingRestore("k-reg"));
         } finally {
             db.shutdown();
         }

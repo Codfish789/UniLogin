@@ -953,11 +953,12 @@ public final class Database implements AutoCloseable {
                         }
                     }
                     if (p.pendingRestoreKey != null) {
+                        // Backfill only account_id; updated_at (the optimistic-restore version) is
+                        // intentionally left unchanged so the caller's in-memory row version stays valid.
                         try (PreparedStatement up = c.prepareStatement("UPDATE " + t("pending_restore")
-                                + " SET account_id=?, updated_at=? WHERE player_key=? AND account_id IS NULL")) {
+                                + " SET account_id=? WHERE player_key=? AND account_id IS NULL")) {
                             up.setLong(1, id);
-                            up.setLong(2, p.now);
-                            up.setString(3, p.pendingRestoreKey);
+                            up.setString(2, p.pendingRestoreKey);
                             up.executeUpdate();
                         }
                     }
@@ -1538,7 +1539,7 @@ public final class Database implements AutoCloseable {
                                         existing = new PendingRestore(existing.playerKey, r.accountId, existing.dimension,
                                                 existing.posX, existing.posY, existing.posZ, existing.yaw, existing.pitch,
                                                 existing.inventoryBackup, existing.backupFormat, existing.backupSha256,
-                                                existing.createdAt, Math.max(existing.updatedAt, r.updatedAt));
+                                                existing.createdAt, r.updatedAt);
                                     }
                                     return existing;
                                 }
@@ -1595,6 +1596,67 @@ public final class Database implements AutoCloseable {
                 }
             }
         }
+    }
+
+    /**
+     * Backfills {@code account_id} on an existing pending_restore row for a resolved account
+     * (e.g. an offline account that logs in again). Only a NULL account_id is filled; position,
+     * inventory snapshot and {@code updated_at} (optimistic restore version) stay unchanged.
+     *
+     * @return the authoritative row after the operation (or {@code null} if it disappeared)
+     */
+    public PendingRestore backfillPendingRestoreAccount(String playerKey, long accountId, long now) throws StorageException {
+        return write(() -> {
+            try {
+                return tx(c -> {
+                    try (PreparedStatement up = c.prepareStatement("UPDATE " + t("pending_restore")
+                            + " SET account_id=? WHERE player_key=? AND account_id IS NULL")) {
+                        up.setLong(1, accountId);
+                        up.setString(2, playerKey);
+                        up.executeUpdate();
+                    }
+                    try (PreparedStatement ps = c.prepareStatement("SELECT * FROM " + t("pending_restore") + " WHERE player_key=?")) {
+                        ps.setString(1, playerKey);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            return rs.next() ? mapPending(rs) : null;
+                        }
+                    }
+                });
+            } catch (SQLException e) {
+                throw storageSql(e);
+            }
+        });
+    }
+
+    /**
+     * Recovery-commit deletion: removes the row only when its {@code updated_at} still equals the
+     * version that was restored (optimistic guard). Returns true when this call deleted the row
+     * OR the row no longer exists; returns false when a row with a different/newer version is
+     * still present (callers must Fail-Closed and keep recovery data).
+     */
+    public boolean consumePendingRestore(String playerKey, long expectedUpdatedAt) throws StorageException {
+        return write(() -> {
+            try {
+                return tx(c -> {
+                    try (PreparedStatement del = c.prepareStatement("DELETE FROM " + t("pending_restore")
+                            + " WHERE player_key=? AND updated_at=?")) {
+                        del.setString(1, playerKey);
+                        del.setLong(2, expectedUpdatedAt);
+                        if (del.executeUpdate() > 0) {
+                            return true;
+                        }
+                    }
+                    try (PreparedStatement ps = c.prepareStatement("SELECT 1 FROM " + t("pending_restore") + " WHERE player_key=?")) {
+                        ps.setString(1, playerKey);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            return !rs.next();
+                        }
+                    }
+                });
+            } catch (SQLException e) {
+                throw storageSql(e);
+            }
+        });
     }
 
     /**
