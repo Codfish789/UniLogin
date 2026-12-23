@@ -1,7 +1,7 @@
 # UniLogin 分支契约声明 — 1.20.1-NeoForge
 
 - 分支：`1.20.1-NeoForge`（orphan 独立分支，无共同历史）
-- 契约基线：`main@95845eaa82de3df82b3676685f451d17a8b936b4`，`docs/contracts/`（Spec 1.0）
+- 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
