@@ -1,0 +1,63 @@
+package io.github.codfish789.unilogin.core.client;
+
+import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
+
+/**
+ * Pure UX/state policy for the Fabric authentication GUI and chat guide (no Minecraft types).
+ *
+ * <p>Fixes from the user's preview playtest (task-34):
+ * <ul>
+ *   <li>the heading is the form name (Login / Register), never the product name;</li>
+ *   <li>the countdown is derived from the overall authDeadline and must not restart on Challenge
+ *       rotation; ModeState/OpenGui remaining-time snapshots may only pull the deadline earlier;</li>
+ *   <li>remaining attempts are shown on the LOGIN form only and only when the server sent a real
+ *       count (not 0xFF/unknown);</li>
+ *   <li>switching to chat on an unregistered (REGISTER) form must send the /register guide, never
+ *       the /login guide.</li>
+ * </ul>
+ */
+public final class ClientViewPolicy {
+    private ClientViewPolicy() {
+    }
+
+    /** Localized heading key for the current auth form (set-password is reserved for future form 3). */
+    public static String headingKey(int form) {
+        if (form == ProtocolConstants.FORM_REGISTER) {
+            return "unilogin.gui.title.register";
+        }
+        return "unilogin.gui.title.login";
+    }
+
+    /** Remaining attempts are meaningful only on the LOGIN form with a real server-provided count. */
+    public static boolean showAttempts(int form, int remainingAttempts) {
+        return form == ProtocolConstants.FORM_LOGIN
+                && remainingAttempts >= 0 && remainingAttempts <= 254 && remainingAttempts != 0xFF;
+    }
+
+    /**
+     * Overall authentication deadline policy: adopt {@code now + remainingSeconds} when there is no
+     * live deadline (initial Challenge / REAUTH / expired), otherwise take the earlier of the
+     * existing deadline and the server snapshot. A rotated Challenge (same episode, remaining time
+     * in its payload) therefore never extends/resets the displayed countdown, while an authoritative
+     * ModeState/OpenGui snapshot can pull a drifted deadline earlier.
+     */
+    public static long adoptOrClampDeadline(long currentDeadlineMillis, long nowMillis, int remainingSeconds) {
+        int sec = Math.max(0, Math.min(3600, remainingSeconds));
+        long candidate = nowMillis + sec * 1000L;
+        if (currentDeadlineMillis <= nowMillis) {
+            return candidate;
+        }
+        return Math.min(currentDeadlineMillis, candidate);
+    }
+
+    /**
+     * Chat guide key selection. On the REGISTER form the /register guide is always used — also when
+     * the player switches from the GUI to chat commands; /login guides are only for the LOGIN form.
+     */
+    public static String chatGuideKey(boolean chatModeSwitch, boolean registerForm) {
+        if (registerForm) {
+            return "unilogin.chat.guide.register";
+        }
+        return chatModeSwitch ? "unilogin.chat.guide.chatMode" : "unilogin.chat.guide.login";
+    }
+}

@@ -17,6 +17,7 @@ import io.github.codfish789.unilogin.api.spi.PremiumStatus;
 import io.github.codfish789.unilogin.api.spi.PremiumVerifier;
 import io.github.codfish789.unilogin.core.api.ApiRuntime;
 import io.github.codfish789.unilogin.core.audit.AuditLog;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.db.Database;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -1601,14 +1602,10 @@ public final class UniLoginServer {
         args.put("min", config.security.password.minLength);
         args.put("max", config.security.password.maxLength);
         args.put("attempts", Math.max(0, s.remainingAttempts));
-        String key;
-        if (chatModeSwitch) {
-            key = "unilogin.chat.guide.chatMode";
-        } else if (s.currentForm == ProtocolConstants.FORM_REGISTER) {
-            key = "unilogin.chat.guide.register";
-        } else {
-            key = "unilogin.chat.guide.login";
-        }
+        // task-34: on the REGISTER form (unregistered player) switching to chat must guide
+        // /register, never /login. The chatMode login guide is only for the LOGIN form.
+        String key = ClientViewPolicy.chatGuideKey(chatModeSwitch,
+                s.currentForm == ProtocolConstants.FORM_REGISTER);
         // serverAnnouncement precedes the first chat guidance (plain coloured text, {player} substituted)
         String ann = i18n.announcement();
         if (!ann.isEmpty() && s.lastGuidanceAt == 0) {

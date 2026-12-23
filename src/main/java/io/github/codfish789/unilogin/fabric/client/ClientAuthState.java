@@ -2,6 +2,7 @@ package io.github.codfish789.unilogin.fabric.client;
 
 import io.github.codfish789.unilogin.api.AuthMethod;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
@@ -141,8 +142,13 @@ public final class ClientAuthState {
         return remainingAttempts;
     }
 
+    /**
+     * Countdown shown in the GUI: overall authentication time left (authDeadline), NOT the rotating
+     * Challenge TTL. A rotated Challenge does not restart this timer; ModeState/OpenGui snapshots
+     * may only pull it earlier.
+     */
     static int remainingSeconds() {
-        long dl = challengeDeadline;
+        long dl = authDeadline;
         long sec = (dl - System.currentTimeMillis() + 999) / 1000;
         return (int) Math.max(0, Math.min(3600, sec));
     }
@@ -253,6 +259,9 @@ public final class ClientAuthState {
             retryAt = 0;
             form = ProtocolConstants.FORM_LOGIN;
             clearInputRequested = true;
+            // New episode: the new Challenge carries the full remaining auth timeout again.
+            authDeadline = 0;
+            challengeDeadline = 0;
         }
         PublicKey key;
         try {
@@ -293,7 +302,9 @@ public final class ClientAuthState {
         remainingAttempts = ch.remainingAttempts();
         long now = System.currentTimeMillis();
         challengeDeadline = now + challengeTtl * 1000L;
-        authDeadline = now + authTimeout * 1000L;
+        // Server sends remaining auth seconds here. First Challenge adopts it; rotated Challenges
+        // never extend/reset the overall auth deadline (only a smaller snapshot can pull it in).
+        authDeadline = ClientViewPolicy.adoptOrClampDeadline(authDeadline, now, authTimeout);
         // New Challenge: any pending submission is superseded (late result is ignored by requestId).
         pendingRequestId = 0;
         pendingAction = 0;
@@ -333,6 +344,9 @@ public final class ClientAuthState {
         if (authenticated || kickPending || incompatible) {
             return;
         }
+        // Server-authoritative remaining auth time snapshot: clamp only (never extend).
+        authDeadline = ClientViewPolicy.adoptOrClampDeadline(authDeadline, System.currentTimeMillis(),
+                ms.remainingAuthTimeoutSeconds());
         mode = ms.mode();
         if (!ms.guiOpen()) {
             guiExpected = false;
@@ -351,6 +365,9 @@ public final class ClientAuthState {
         if (authenticated || kickPending || incompatible || !helloSent || mode != ProtocolConstants.UI_GUI) {
             return;
         }
+        // Sync the countdown with the server's remaining auth timeout (clamp only, never extend).
+        authDeadline = ClientViewPolicy.adoptOrClampDeadline(authDeadline, System.currentTimeMillis(),
+                og.remainingAuthTimeoutSeconds());
         form = og.form() == ProtocolConstants.FORM_REGISTER ? ProtocolConstants.FORM_REGISTER : ProtocolConstants.FORM_LOGIN;
         guiExpected = true;
         if (og.reason() == ProtocolConstants.OPEN_REASON_COMMAND_LOGIN_GUI) {
