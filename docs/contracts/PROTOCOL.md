@@ -855,7 +855,7 @@ AUTHENTICATED ──(/logout、管理员改密/注销/重锁按 RUNTIME)──�
 | `protocol.maxInboundMessageBytes` | `4096` | 服务端入站帧长度上限（与协议硬上限 4096 取较小值）；超限拒绝 | 是 |
 | `protocol.maxUsernameBytes` | `48` | 协议明文 username 字段/校验的 UTF-8 字节上限（§3.9）；MC 玩家名实际 ≤16 字符 | 是（但入库 max 不高于 48；建议仅在该值内收紧） |
 | `protocol.guiReopenCooldownMs` | `1000` | 两次 `OPEN_GUI`（及 `/login gui`/ModeSwitch(GUI) 重开）之间的最小间隔；冷却内不弹窗 | 是 |
-| `protocol.chatReminderIntervalSeconds` | `10` | 聊天模式下指引提醒间隔（首次立即）；0 可表示不重复提醒（按 RUNTIME） | 是（下一次提醒起） |
+| `protocol.chatReminderIntervalSeconds` | `10` | 聊天模式下指引提醒间隔（首次立即）；**0 = 仅禁用重复提醒**（首次聊天指引与 GUI→CHAT 切换后的 `guide.chatMode` 始终立即发送；勘误 E-003，见 CONTRACT §12 / RUNTIME §2.2） | 是（下一次提醒起） |
 | `auth.maxFailuresPerConnection` | `3` | episode 初始 `remainingAttempts`；每次 `ERR_INVALID_PASSWORD` 递减；到 0 后 Kick(25)（或封禁码） | 是（新 episode 生效；当前剩余不回溯补满） |
 | `protocol.maxInFlightPerPlayer` | 固定 `1`（不是可配项；若配置出现非法值回退 1） | 单槽在途锁；不超过 1 | — |
 | `security.password.minLength` / `maxLength` | `6` / `64`（max 可配到 128；min 不得 <6） | Challenge.`minPasswordLength`/`maxPasswordLength`；仅新密码（REGISTER/首次设密/改密/管理员设密）按 §8.1 校验；LOGIN 不套策略（只做哈希比对）；策略变化对新密码/新提交生效 | 是 |
@@ -1042,3 +1042,4 @@ a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e5
 | --- | --- | --- |
 | Protocol 1 / 初版定稿 | 2026-12-23 | 统一封套 `wire = discriminator(messageType) || appFrame(7B 头+字段)`；9 条消息；ResultCode 0–37；RSA-2048 OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM；AAD=`unilogin:auth:v1`‖requestId；nonce 一次性原子消费/ledger/主动 TTL 轮换/超时；服务端/客户端状态机与降级；`protocol-vectors.json` KAT（architect 跨 6 JDK 实测 + 作者独立复核） |
 | Protocol 1 / 勘误 1 | 2026-12-23 | 仅文档勘误、线缆字节与向量数据不变：AuthSubmit 明文长度公式改为 `28 + L_user + L_pw`；`AR` 允许集改为 `{0..8,10..24,27..29,33,36,37}`（25/26 仅 KICK）。依据 verifier 独立 JCA 审计（516 PASS，2 个文档矛盾）；`protocol-vectors.json` 元数据同步。 |
+| Protocol 1 / 勘误 2 | 2026-12-23 | 仅澄清：`protocol.chatReminderIntervalSeconds=0` 仅禁用**重复**提醒，首次聊天指引与 GUI→CHAT 后的 `guide.chatMode` 始终立即发送；同步 RUNTIME §2.2/§10.3、I18N_KEYS §4、CONTRACT.md §12（E-003）。无线缆/向量字节变更。 |

@@ -322,3 +322,16 @@ UniLogin-<MOD版本>-<游戏版本>-<加载器>.jar
 | --- | --- | --- |
 | Spec 1.0 / 契约定稿 | 2026-12-23 | 初版：版本四元组、Universal Jar、孤立分支、首批范围与全矩阵策略、根文件模板、Git/标签/许可/治理规则；协议与专项细节见对应文档 |
 | Spec 1.0 / 勘误 1 | 2026-12-23 | 仅澄清性勘误（不改变行为或线缆）：AuthSubmit 明文长度公式为 `28 + L_user + L_pw`；`AR` 允许集为 `{0..8,10..24,27..29,33,36,37}`；详见 `PROTOCOL.md §14.3`。基线 SHA 更新为本次勘误提交。 |
+| Spec 1.0 / 勘误 2 | 2026-12-23 | 仅澄清：`protocol.chatReminderIntervalSeconds=0` 只禁用重复提醒，首次聊天指引与 GUI→CHAT 切换后的 `guide.chatMode` 始终立即发送；同步 RUNTIME.md §2.2/§10.3、PROTOCOL.md §9/§14.3、I18N_KEYS.md §4。无线缆/向量/DDL/API 变更；详见 §12（E-003）。基线 SHA 更新为本次勘误提交。 |
+
+---
+
+## 12. Errata（勘误记录）
+
+以下勘误均由 verifier 独立复核或文档交叉核对发现，**不改变任何线缆字节、数据库 DDL 或公共 API 签名**。`main` 基线自 `4d2cc5d` 起经两次勘误提交（`95845ea`、本次）更新；各产品分支应文件级复制最新 `docs/contracts/`（不 merge main），并把新基线 SHA 写入分支根 `CONTRACT.md` 与 `docs/VERIFICATION.md`。
+
+| 编号 | 登记于 | 日期 | 影响文档 | 内容 | 字节/行为影响 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| E-001 | 勘误 1（`95845ea`） | 2026-12-23 | PROTOCOL.md §4、protocol-vectors.json `resultCodeUsage.authResultAllowed` | `S2C_AUTH_RESULT` 允许集合更正为 `{0..8, 10..24, 27..29, 33, 36, 37}`（30 个码）：`25 ERR_TOO_MANY_ATTEMPTS`、`26 ERR_IDLE_TIMEOUT` 仅作为 `S2C_KICK.reason`，不在 AuthResult；`21` 仅 AuthResult；`30/31/32/34/35` 不在 AuthResult。原摘要误写 `10..29`；与 §4 表、§3.4、JSON `notes` 一致。 | 无线缆字节变更；JSON 仅元数据字符串更正 |
+| E-002 | 勘误 1（`95845ea`） | 2026-12-23 | PROTOCOL.md §1.5、§5.3 | 明文长度公式更正为 `L_plain = 28 + L_user + L_pw`（原写 `29 +`，差 1）：28 = nonce 16 + requestId 8 + action 1 + userLen 1 + pwLen 2。范围 `29..204`、§3.9 偏移表与全部向量（28+8+15=51）原本即正确。 | 无线缆字节变更；仅公式文字勘误 |
+| E-003 | 勘误 2（本次） | 2026-12-23 | RUNTIME.md §2.2/§10.3、PROTOCOL.md §9/§14.3、I18N_KEYS.md §4、CONTRACT.md §12 | `protocol.chatReminderIntervalSeconds=0` 统一为“**仅禁用重复提醒**；首次聊天指引（无客户端宽限到期后 / 协议不兼容降级时）以及 GUI→CHAT 切换后的 `guide.chatMode` **始终立即发送**”。原 RUNTIME `0=禁用` 有歧义；默认 10s 的重复提醒不变。 | 行为澄清，无字节变更；与 I18N_KEYS §4 第 5 条一致 |
