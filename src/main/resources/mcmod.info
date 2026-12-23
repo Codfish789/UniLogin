@@ -1,0 +1,15 @@
+{
+  "modid": "unilogin",
+  "name": "UniLogin",
+  "description": "Universal login/authentication mod for offline-mode servers, with an optional client GUI and pure-vanilla chat commands.",
+  "version": "${modVersion}",
+  "mcversion": "1.7.10",
+  "url": "https://github.com/Codfish789/UniLogin",
+  "updateUrl": "",
+  "authorList": ["Codfish789"],
+  "credits": "UniLogin contributors",
+  "logoFile": "",
+  "screenshots": [],
+  "parent": "",
+  "dependencies": []
+}
