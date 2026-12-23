@@ -26,6 +26,7 @@ import net.minecraftforge.fml.loading.FMLPaths;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixins;
 
 /**
  * UniLogin 1.20.1 Forge entry point. One Universal Jar serves dedicated servers and optional
@@ -39,8 +40,23 @@ public final class UniLoginMod {
     private static volatile AuthManager RUNTIME;
 
     public UniLoginMod() {
+        registerMixins();
         FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onCommonSetup);
         MinecraftForge.EVENT_BUS.register(ForgeEvents.class);
+    }
+
+    /**
+     * Forge 47.x bundles Mixin 0.8.5 but does not pick up per-mod mixin configs automatically;
+     * the mod registers its server-side mixin config with the Mixin subsystem while the mod
+     * constructor runs (long before the server player-list / packet-listener classes load).
+     * A manifest attribute is emitted as a secondary path; duplicate registration is idempotent.
+     */
+    private static void registerMixins() {
+        try {
+            Mixins.addConfiguration("unilogin.mixins.json");
+        } catch (Throwable t) {
+            LOG.error("UniLogin failed to register Mixin configuration: {}", t.getClass().getName());
+        }
     }
 
     public static AuthManager runtime() {

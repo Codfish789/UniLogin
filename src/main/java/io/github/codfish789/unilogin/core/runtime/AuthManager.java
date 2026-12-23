@@ -570,6 +570,51 @@ public final class AuthManager implements ApiBackend {
 
     // ------------------------------------------------------------------ join / quit / tick
 
+    /**
+     * Early anti-impersonation admission check for the platform layer. It is called before the
+     * vanilla player list touches any existing connection, so a duplicate login (same UUID or
+     * same case-insensitive username, whether the existing session is locked or authenticated)
+     * is refused at the earliest point and the online player is never kicked or overwritten.
+     *
+     * <p>This method only inspects the in-memory session table and writes one audit record; it
+     * never mutates a session, touches storage or sends a protocol frame. Platform layers must
+     * skip this check when authentication is dormant/exempt (RUNTIME §3.6), as they do for the
+     * regular join path.</p>
+     *
+     * @return the localized disconnect text when this join must be refused, otherwise {@code null}
+     */
+    public String preJoinReject(UUID playerId, String name, UUID incomingUuid) {
+        if (stopping || playerId == null || name == null || name.isEmpty()) {
+            return null;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        String incoming = incomingUuid == null ? null : incomingUuid.toString();
+        Session existingKey = sessions.get(playerId);
+        if (existingKey != null) {
+            // Same UUID as an online session (locked or authenticated): refuse the newcomer only.
+            // actorIp is null: at this pre-Play stage the newcomer is not a player yet, and the
+            // bridge can only resolve the IP of the existing (online) session sharing this UUID.
+            audit("WARN", "ALREADY_ONLINE", name, playerId.toString(), null, "deny_online",
+                    existingKey.username, existingKey.incomingUuid, "DENIED", "ERR_ALREADY_ONLINE",
+                    AuditLog.detail("incomingUuid", incoming));
+            return i18n.text(config.language.defaultLocale, "unilogin.kick.alreadyOnline");
+        }
+        boolean offlineArrival = incoming == null || incoming.equals(offlineUuid(name));
+        for (Session other : sessions.values()) {
+            if (other.key.equals(playerId)) {
+                continue;
+            }
+            if (other.usernameLower.equals(lower)
+                    || (!offlineArrival && incoming != null && incoming.equals(other.incomingUuid))) {
+                audit("WARN", "ALREADY_ONLINE", name, playerId.toString(), null, "deny_online",
+                        other.username, other.incomingUuid, "DENIED", "ERR_ALREADY_ONLINE",
+                        AuditLog.detail("incomingUuid", incoming));
+                return i18n.text(config.language.defaultLocale, "unilogin.kick.alreadyOnline");
+            }
+        }
+        return null;
+    }
+
     public void onPlayerJoin(UUID playerId, String name, UUID incomingUuid, boolean exempt, boolean strongPremium) {
         if (stopping) {
             bridge.disconnect(playerId, i18n.text(locale(null), "unilogin.kick.shuttingDown"));

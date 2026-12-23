@@ -86,29 +86,7 @@ public final class ForgeEvents {
         }
         Config cfg = rm.config();
         boolean onlineMode = server.usesAuthentication();
-        // DedicatedServer.isPublished() is ALWAYS true in vanilla/Forge, so LAN checks must only apply
-        // to the integrated server (never use isPublished() alone to exempt dedicated players).
-        boolean exempt;
-        if (onlineMode && !cfg.auth.enableInOnlineMode) {
-            exempt = true; // online-mode dormancy
-        } else if (server.isDedicatedServer()) {
-            exempt = false;
-        } else if (!server.isPublished()) {
-            exempt = true; // plain singleplayer world
-        } else {
-            exempt = !cfg.lan.authEnabled;
-            if (!exempt && cfg.lan.hostBypass) {
-                try {
-                    com.mojang.authlib.GameProfile owner = server.getSingleplayerProfile();
-                    if (owner != null && owner.getName() != null
-                            && owner.getName().equalsIgnoreCase(player.getScoreboardName())) {
-                        exempt = true; // LAN host bypass
-                    }
-                } catch (Throwable ignored) {
-                    // no host bypass if the singleplayer profile API is unavailable
-                }
-            }
-        }
+        boolean exempt = isExemptJoin(server, player.getScoreboardName(), cfg);
         boolean strong = false;
         if (!exempt) {
             if (onlineMode && cfg.auth.enableInOnlineMode) {
@@ -119,6 +97,43 @@ public final class ForgeEvents {
             }
         }
         rm.onPlayerJoin(player.getUUID(), player.getScoreboardName(), player.getUUID(), exempt, strong);
+    }
+
+    /**
+     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
+     * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
+     *
+     * <p>DedicatedServer.isPublished() is ALWAYS true in vanilla/Forge, so LAN checks must only
+     * apply to the integrated server (never use isPublished() alone to exempt dedicated players).</p>
+     */
+    public static boolean isExemptJoin(MinecraftServer server, String playerName, Config cfg) {
+        if (server == null || playerName == null || cfg == null) {
+            return false;
+        }
+        boolean onlineMode = server.usesAuthentication();
+        if (onlineMode && !cfg.auth.enableInOnlineMode) {
+            return true; // online-mode dormancy
+        }
+        if (server.isDedicatedServer()) {
+            return false;
+        }
+        if (!server.isPublished()) {
+            return true; // plain singleplayer world
+        }
+        boolean exempt = !cfg.lan.authEnabled;
+        if (!exempt && cfg.lan.hostBypass) {
+            try {
+                com.mojang.authlib.GameProfile owner = server.getSingleplayerProfile();
+                if (owner != null && owner.getName() != null
+                        && owner.getName().equalsIgnoreCase(playerName)) {
+                    exempt = true; // LAN host bypass
+                }
+            } catch (Throwable ignored) {
+                // no host bypass if the singleplayer profile API is unavailable
+            }
+        }
+        return exempt;
     }
 
     @SubscribeEvent
