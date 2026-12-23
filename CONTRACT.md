@@ -1,0 +1,25 @@
+# UniLogin 分支契约声明 — 1.20.1-NeoForge
+
+- 分支：`1.20.1-NeoForge`（orphan 独立分支，无共同历史）
+- 契约基线：`main@4d2cc5d0dae4ce43c0cdc7d51ad0ec5beb1414f7`，`docs/contracts/`（Spec 1.0）
+- Spec Version：1.0
+- Protocol Version：1
+- Schema Version：1
+- API Version：1.0.0
+- Mod Version：1.0.0
+- Mod ID：unilogin
+- groupId：io.github.codfish789
+- 基础包：io.github.codfish789.unilogin
+- API 包：io.github.codfish789.unilogin.api
+- 协议通道：`unilogin:auth`（`1.6.4` 为 `unilogin`）
+- 线缆魔数：`ULGN`（`55 4C 47 4E`）；AAD 标签：`unilogin:auth:v1`
+- 字节码目标：Java 17（class major 61）
+- 加载器：NeoForge 47.1.106 for Minecraft 1.20.1（API 包仍为 `net.minecraftforge.*`，沿用其 `SimpleChannel` / 事件总线）
+- 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar`（唯一 Universal Jar）
+- 契约副本：`docs/contracts/`（CONTRACT/PROTOCOL/SCHEMA/API/RUNTIME/I18N_KEYS/protocol-vectors.json，文件级复制自 main 基线，未改写）
+- 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
+- 作者/提交者：Codfish789 <codfish@codfish.top>
+- 契约偏离：无
+- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+
+> 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准。实现与验证证据见 `docs/VERIFICATION.md`。
