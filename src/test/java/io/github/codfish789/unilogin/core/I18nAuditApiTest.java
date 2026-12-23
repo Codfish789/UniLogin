@@ -78,7 +78,15 @@ class I18nAuditApiTest {
     void allTenLocalesCoverContractCatalogAndPlaceholders() throws Exception {
         Map<String, String> en = parseEnCatalog();
         assertEquals(162, en.size(), "contract catalog key count");
+        // task-38 additive keys (not in the frozen contract yet; lead will record them on main).
+        Set<String> additive = Set.of(
+                "unilogin.reminder.title.register", "unilogin.reminder.title.login",
+                "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login");
         I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
+        Map<String, String> enAll = i18n.builtinDictionary("en_us");
+        Set<String> expectedKeys = new HashSet<>(en.keySet());
+        expectedKeys.addAll(additive);
+        assertEquals(166, expectedKeys.size(), "contract + task-38 title reminder keys");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
@@ -88,7 +96,7 @@ class I18nAuditApiTest {
         }
         for (String loc : I18n.BUILTIN_LOCALES) {
             Map<String, String> dict = i18n.builtinDictionary(loc);
-            assertEquals(en.keySet(), dict.keySet(), "key set mismatch for " + loc);
+            assertEquals(expectedKeys, dict.keySet(), "key set mismatch for " + loc);
             for (String k : en.keySet()) {
                 String v = dict.get(k);
                 assertNotNull(v, loc + " missing value for " + k);
@@ -105,6 +113,17 @@ class I18nAuditApiTest {
                 if (v.contains("[[")) {
                     assertTrue(v.contains("|/login gui]]") || v.contains("|/unilogin gui]]") || v.contains("|/l gui]]"),
                             "only safe gui commands allowed in buttons: " + loc + " " + k);
+                }
+            }
+            // task-38 additive keys: all 10 locales present, same placeholder sets as en_us.
+            for (String k : additive) {
+                String v = dict.get(k);
+                assertNotNull(v, loc + " missing value for " + k);
+                assertFalse(v.isEmpty(), loc + " empty value for " + k);
+                assertEquals(placeholders(enAll.get(k)), placeholders(v), "placeholder mismatch " + loc + " " + k);
+                for (int i = 0; i < v.length(); i++) {
+                    char c = v.charAt(i);
+                    assertTrue(c >= 0x20 || c == '\n', "control char in " + loc + " " + k);
                 }
             }
             // client resources cover exactly gui.* + error.*

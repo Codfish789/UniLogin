@@ -44,6 +44,9 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
@@ -1626,7 +1629,7 @@ public final class UniLoginServer {
         s.lastGuidanceAt = now;
         chat(p, key, args);
         s.mode = ProtocolConstants.UI_CHAT;
-        // task-36: default chatReminderIntervalSeconds=0 -> the first guide is sent once, no repeats.
+        // task-38: default interval is 10s again (task-36 temporarily defaulted to 0); 0 still disables repeats.
         int reminderInterval = config.protocol.chatReminderIntervalSeconds;
         s.reminderActive = ClientViewPolicy.reminderEnabled(reminderInterval);
         s.nextReminderAt = now + Math.max(1, reminderInterval) * 1000L;
@@ -1662,21 +1665,51 @@ public final class UniLoginServer {
         }
     }
 
+    /**
+     * Periodic reminder for a CHAT-mode, unauthenticated player (task-38, default every 10s).
+     * {@code protocol.chatReminderDisplay} selects where it is shown: {@code title} (default) sends
+     * a short title + subtitle + fade packet trio; {@code chat} sends the existing short one-line
+     * chat reminder. GUI mode / authenticated players never receive periodic reminders. The first
+     * guide is always a single chat message sent immediately by {@link #sendChatGuide}.
+     */
     private void sendReminder(AuthSession s) {
         ServerPlayerEntity p = playerOf(s);
         if (p == null || s.closed || s.state != AuthState.UNAUTHENTICATED) {
             return;
         }
         long now = System.currentTimeMillis();
+        int interval = config.protocol.chatReminderIntervalSeconds;
+        if (s.mode != ProtocolConstants.UI_CHAT) {
+            // Not in chat login mode (e.g. GUI modal or an unknown mode): never send periodic reminders.
+            s.nextReminderAt = now + Math.max(1, interval) * 1000L;
+            return;
+        }
+        boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("seconds", remainingAuthSeconds(s));
-        args.put("min", config.security.password.minLength);
-        args.put("max", config.security.password.maxLength);
-        String key = s.currentForm == ProtocolConstants.FORM_REGISTER
-                ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
-        p.sendMessage(text(p, key, args), false);
-        s.nextReminderAt = now + Math.max(1, config.protocol.chatReminderIntervalSeconds) * 1000L;
-        s.reminderActive = ClientViewPolicy.reminderEnabled(config.protocol.chatReminderIntervalSeconds);
+        boolean titleDisplay = ClientViewPolicy.reminderUsesTitle(config.protocol.chatReminderDisplay);
+        if (titleDisplay) {
+            try {
+                Text title = text(p, register
+                        ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login", Map.of());
+                Text subtitle = text(p, register
+                        ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login", args);
+                // fadeIn 10t (0.5s), stay 50t (2.5s), fadeOut 10t (0.5s); each new reminder replaces the last.
+                p.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 50, 10));
+                p.networkHandler.sendPacket(new TitleS2CPacket(title));
+                p.networkHandler.sendPacket(new SubtitleS2CPacket(subtitle));
+            } catch (Throwable t) {
+                LOG.debug("[UniLogin] title reminder send failed: {}", t.getClass().getSimpleName());
+            }
+        } else {
+            args.put("min", config.security.password.minLength);
+            args.put("max", config.security.password.maxLength);
+            String key = register
+                    ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
+            p.sendMessage(text(p, key, args), false);
+        }
+        s.nextReminderAt = now + Math.max(1, interval) * 1000L;
+        s.reminderActive = ClientViewPolicy.reminderEnabled(interval);
     }
 
     // ------------------------------------------------------------------ inbound frames (main thread)
@@ -3800,7 +3833,11 @@ public final class UniLoginServer {
                             sendLogoutLine(sess, player, kind);
                             if (!wasCompatible) {
                                 sess.graceDegraded = true; // suppress the delayed no-client guide
+                                // task-38: vanilla/no-hello is chat-guided too, so periodic reminders
+                                // (title or chat depending on chatReminderDisplay) still apply.
+                                sess.mode = ProtocolConstants.UI_CHAT;
                             }
+                            // task-38: periodic reminders resume after logout (default 10s; 0 disables).
                             sess.reminderActive = ClientViewPolicy.reminderEnabled(interval);
                             sess.nextReminderAt = System.currentTimeMillis() + Math.max(1, interval) * 1000L;
                         } else if (wasCompatible) {

@@ -98,4 +98,14 @@ class ClientViewPolicyTest {
         assertEquals("unilogin.chat.login.success", ClientViewPolicy.authSuccessChatKey(false));
         assertEquals("unilogin.chat.register.success", ClientViewPolicy.authSuccessChatKey(true));
     }
+
+    @Test
+    void reminderDisplayDefaultsToTitle() {
+        assertTrue(ClientViewPolicy.reminderUsesTitle("title"));
+        assertTrue(ClientViewPolicy.reminderUsesTitle("TITLE"));
+        assertTrue(ClientViewPolicy.reminderUsesTitle(null), "missing => title");
+        assertTrue(ClientViewPolicy.reminderUsesTitle("anything-else"), "unknown => title fallback");
+        assertFalse(ClientViewPolicy.reminderUsesTitle("chat"));
+        assertFalse(ClientViewPolicy.reminderUsesTitle(" ChAt "), "case-insensitive chat");
+    }
 }

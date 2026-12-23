@@ -160,5 +160,9 @@
   "unilogin.error.confirm_required": "Confirmation required. Start the action again and confirm within the time limit.",
   "unilogin.error.not_supported": "This operation is not supported on this version.",
   "unilogin.error.usage": "Invalid arguments. Usage: {usage}",
-  "unilogin.error.purge_min_days": "Days must be at least {minDays}."
+  "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
+  "unilogin.reminder.title.register": "登録",
+  "unilogin.reminder.title.login": "ログイン",
+  "unilogin.reminder.subtitle.register": "/register <パスワード> <確認> を使用 · {seconds}s",
+  "unilogin.reminder.subtitle.login": "/login <パスワード> を使用 · {seconds}s"
 }

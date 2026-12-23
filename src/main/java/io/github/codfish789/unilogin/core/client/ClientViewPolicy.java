@@ -80,6 +80,15 @@ public final class ClientViewPolicy {
         return intervalSeconds > 0;
     }
 
+    /**
+     * task-38: where periodic reminders are shown. Explicit "chat" (case-insensitive, trimmed)
+     * selects chat messages; everything else — including "title", missing or invalid values —
+     * uses the default title/subtitle display.
+     */
+    public static boolean reminderUsesTitle(String display) {
+        return display == null || !"chat".equalsIgnoreCase(display.trim());
+    }
+
     /** How much chat feedback a /logout relock produces (task-36: at most one short line). */
     public enum LogoutChat {
         /** Compatible GUI-mode client: the GUI reopens; no chat logout line. */

@@ -160,5 +160,9 @@
   "unilogin.error.confirm_required": "需要二次确认：请重新发起操作并在时限内确认。",
   "unilogin.error.not_supported": "当前版本不支持该操作。",
   "unilogin.error.usage": "参数数量或格式错误。用法：{usage}",
-  "unilogin.error.purge_min_days": "清理天数不能小于 {minDays}。"
+  "unilogin.error.purge_min_days": "清理天数不能小于 {minDays}。",
+  "unilogin.reminder.title.register": "注册",
+  "unilogin.reminder.title.login": "登录",
+  "unilogin.reminder.subtitle.register": "使用 /register <密码> <确认密码> · {seconds} 秒",
+  "unilogin.reminder.subtitle.login": "使用 /login <密码> · {seconds} 秒"
 }

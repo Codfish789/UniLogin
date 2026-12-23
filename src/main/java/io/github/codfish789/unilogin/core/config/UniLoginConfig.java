@@ -105,10 +105,12 @@ public final class UniLoginConfig {
         public final int maxUsernameBytes;
         public final int guiReopenCooldownMs;
         public final int chatReminderIntervalSeconds;
+        /** task-38: where periodic chat reminders are shown: "title" (default) or "chat". */
+        public final String chatReminderDisplay;
 
         Protocol(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds, int minSubmitIntervalMs,
                  int maxInFlightPerPlayer, int maxInboundMessageBytes, int maxUsernameBytes, int guiReopenCooldownMs,
-                 int chatReminderIntervalSeconds) {
+                 int chatReminderIntervalSeconds, String chatReminderDisplay) {
             this.challengeTtlMs = challengeTtlMs;
             this.noClientGraceTicks = noClientGraceTicks;
             this.authTimeoutSeconds = authTimeoutSeconds;
@@ -118,6 +120,7 @@ public final class UniLoginConfig {
             this.maxUsernameBytes = maxUsernameBytes;
             this.guiReopenCooldownMs = guiReopenCooldownMs;
             this.chatReminderIntervalSeconds = chatReminderIntervalSeconds;
+            this.chatReminderDisplay = chatReminderDisplay;
         }
     }
 
@@ -955,10 +958,31 @@ public final class UniLoginConfig {
                 ignored.remove("protocol.maxUsernameBytes");
             }
             int guiReopenCooldownMs = intVal("protocol", "guiReopenCooldownMs", 0, 10000, 1000);
-            // task-36: default 0 = first chat guide once, no repeated chat reminders (UX feedback: chat spam).
-        int chatReminderIntervalSeconds = intVal("protocol", "chatReminderIntervalSeconds", 0, 300, 0);
+            // task-38: reminders are ON by default again (every 10s); 0 still disables repeats manually.
+            int chatReminderIntervalSeconds = intVal("protocol", "chatReminderIntervalSeconds", 0, 300, 10);
+            // task-38: reminder display location: "title" (default) or "chat"; case-insensitive,
+            // invalid values fall back to "title" with a WARN.
+            String chatReminderDisplay = "title";
+            {
+                JsonObject psec = section("protocol", false);
+                JsonElement dEl = psec == null ? null : psec.get("chatReminderDisplay");
+                if (dEl != null && !dEl.isJsonNull()) {
+                    String rawDisplay = dEl.isJsonPrimitive() && dEl.getAsJsonPrimitive().isString()
+                            ? dEl.getAsString() : null;
+                    String norm = rawDisplay == null ? "" : rawDisplay.trim().toLowerCase(Locale.ROOT);
+                    if ("chat".equals(norm)) {
+                        chatReminderDisplay = "chat";
+                    } else if ("title".equals(norm)) {
+                        chatReminderDisplay = "title";
+                    } else {
+                        warnings.add("protocol.chatReminderDisplay invalid (expected 'title' or 'chat'); using 'title'");
+                        chatReminderDisplay = "title";
+                    }
+                }
+            }
             Protocol protocol = new Protocol(challengeTtlMs, noClientGraceTicks, authTimeoutSeconds, minSubmitIntervalMs,
-                    maxInFlight, maxInbound, maxUsernameBytes, guiReopenCooldownMs, chatReminderIntervalSeconds);
+                    maxInFlight, maxInbound, maxUsernameBytes, guiReopenCooldownMs, chatReminderIntervalSeconds,
+                    chatReminderDisplay);
             JsonObject jProto = new JsonObject();
             jProto.addProperty("challengeTtlMs", challengeTtlMs);
             jProto.addProperty("noClientGraceTicks", noClientGraceTicks);
@@ -969,6 +993,7 @@ public final class UniLoginConfig {
             jProto.addProperty("maxUsernameBytes", maxUsernameBytes);
             jProto.addProperty("guiReopenCooldownMs", guiReopenCooldownMs);
             jProto.addProperty("chatReminderIntervalSeconds", chatReminderIntervalSeconds);
+            jProto.addProperty("chatReminderDisplay", chatReminderDisplay);
             out.add("protocol", jProto);
 
             // ---------- threads

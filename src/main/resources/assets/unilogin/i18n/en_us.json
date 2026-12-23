@@ -160,5 +160,9 @@
   "unilogin.error.confirm_required": "Confirmation required. Start the action again and confirm within the time limit.",
   "unilogin.error.not_supported": "This operation is not supported on this version.",
   "unilogin.error.usage": "Invalid arguments. Usage: {usage}",
-  "unilogin.error.purge_min_days": "Days must be at least {minDays}."
+  "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
+  "unilogin.reminder.title.register": "Register",
+  "unilogin.reminder.title.login": "Login",
+  "unilogin.reminder.subtitle.register": "Use /register <password> <confirm> · {seconds}s",
+  "unilogin.reminder.subtitle.login": "Use /login <password> · {seconds}s"
 }
