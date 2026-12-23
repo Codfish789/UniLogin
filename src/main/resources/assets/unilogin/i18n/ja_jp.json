@@ -4,7 +4,7 @@
   "unilogin.chat.guide.register": "{prefix}&e未登録です。&a/register <パスワード> <確認>&e を使用してください",
   "unilogin.chat.guide.chatMode": "{prefix}&eログインしてください: &a/login <パスワード>&e {guiButton}",
   "unilogin.chat.guide.reminder": "{prefix}&eログインしてください: &a/login <パスワード>&e ({seconds}s)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e未登録です。&a/register <パスワード> <確認>&e ({seconds}s)",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <パスワード> <確認>&e ({seconds}s)",
   "unilogin.chat.button.gui": "&b[[[ウィンドウログイン]|/login gui]]&r",
   "unilogin.chat.clickHint": "クリックして {command} を実行",
   "unilogin.chat.missingSlash": "{prefix}&cコマンドを使用してください。ログイン: &a/login <パスワード>",

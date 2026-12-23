@@ -4,7 +4,7 @@
   "unilogin.chat.guide.register": "{prefix}&e미등록 계정입니다. &a/register <비밀번호> <확인>&e 을 사용하세요",
   "unilogin.chat.guide.chatMode": "{prefix}&e로그인하세요: &a/login <비밀번호>&e {guiButton}",
   "unilogin.chat.guide.reminder": "{prefix}&e로그인하세요: &a/login <비밀번호>&e ({seconds}초)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e미등록 계정입니다. &a/register <비밀번호> <확인>&e ({seconds}초)",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <비밀번호> <확인>&e ({seconds}초)",
   "unilogin.chat.button.gui": "&b[[[창 로그인]|/login gui]]&r",
   "unilogin.chat.clickHint": "클릭하여 {command} 실행",
   "unilogin.chat.missingSlash": "{prefix}&c명령어를 사용하세요. 로그인: &a/login <비밀번호>",

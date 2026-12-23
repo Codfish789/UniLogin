@@ -4,7 +4,7 @@
   "unilogin.chat.guide.register": "{prefix}&eNon inscrit. Utilisez &a/register <mot de passe> <confirmation>",
   "unilogin.chat.guide.chatMode": "{prefix}&eConnectez-vous : &a/login <mot de passe>&e. {guiButton}",
   "unilogin.chat.guide.reminder": "{prefix}&eConnectez-vous : &a/login <mot de passe>&e ({seconds}s)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&eNon inscrit. Utilisez &a/register <mot de passe> <confirmation>&e ({seconds}s)",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <mot de passe> <confirmation>&e ({seconds}s)",
   "unilogin.chat.button.gui": "&b[[[Connexion fenêtre]|/login gui]]&r",
   "unilogin.chat.clickHint": "Cliquez pour exécuter {command}",
   "unilogin.chat.missingSlash": "{prefix}&cUtilisez les commandes. Connexion : &a/login <mot de passe>",

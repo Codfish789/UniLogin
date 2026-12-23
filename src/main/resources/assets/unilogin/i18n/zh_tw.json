@@ -4,7 +4,7 @@
   "unilogin.chat.guide.register": "{prefix}&e尚未註冊，請使用 &a/register <密碼> <確認密碼>",
   "unilogin.chat.guide.chatMode": "{prefix}&e請登入：&a/login <密碼>&e。{guiButton}",
   "unilogin.chat.guide.reminder": "{prefix}&e請登入：&a/login <密碼>&e（{seconds} 秒）",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e尚未註冊，請使用 &a/register <密碼> <確認密碼>&e（{seconds} 秒）",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <密碼> <確認密碼>&e（{seconds} 秒）",
   "unilogin.chat.button.gui": "&b[[[視窗登入]|/login gui]]&r",
   "unilogin.chat.clickHint": "點擊執行 {command}",
   "unilogin.chat.missingSlash": "{prefix}&c請使用指令。登入：&a/login <密碼>",
