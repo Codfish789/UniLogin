@@ -62,6 +62,7 @@ import io.github.codfish789.unilogin.core.storage.Account;
 import io.github.codfish789.unilogin.core.storage.PendingRestore;
 import io.github.codfish789.unilogin.core.storage.Storage;
 import io.github.codfish789.unilogin.core.storage.StorageException;
+import io.github.codfish789.unilogin.core.util.StrictUtf8;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -652,6 +653,11 @@ public final class AuthManager implements ApiBackend {
     /** Backward-compatible no-op kept for potential external callers; all state is tick-driven. */
     private void finishJoin(Session s, long epoch, Account nameAcc, Account uuidAcc, boolean offlineArrival) {
         long now = now();
+        // Strong-premium evidence (SPI; Forge layer also checks online-mode and TrueUUID) is evaluated
+        // before resolution because rename/auto-provision decisions depend on it.
+        if (!s.offlineArrival && !s.strongPremium) {
+            s.strongPremium = checkSpi(s);
+        }
         Account account = null;
         boolean renameNeeded = false;
         boolean migrationNeeded = false;
@@ -709,8 +715,17 @@ public final class AuthManager implements ApiBackend {
             kickDisconnect(s, ResultCode.ERR_ACCOUNT_TEMP_BANNED, rem, null);
             return;
         }
-        if (account == null && uuidAcc == null && !offlineArrival) {
-            // No existing account: strong premium can auto-provision; check registration gate later.
+        // SCHEMA §3.3.2: strongly trusted premium arrival without an account auto-provisions a
+        // PREMIUM_VERIFIED row (password_hash NULL). Without strong evidence nothing is provisioned.
+        if (account == null && !offlineArrival && s.strongPremium) {
+            beginPremiumProvision(s, epoch, now);
+            return;
+        }
+        if (account != null && !account.hasPassword() && !s.strongPremium) {
+            // SCHEMA §3.3.1: a PREMIUM_VERIFIED row without password cannot be used (or given a
+            // password) without strong evidence; Fail-Closed.
+            denyConflict(s, "premium_unverified", account);
+            return;
         }
         if (account == null && !config.registration.allowRegistration) {
             bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.registerDisabled"));
@@ -726,14 +741,140 @@ public final class AuthManager implements ApiBackend {
             s.authSource = AuthSource.UNKNOWN;
             s.form = Protocol.FORM_REGISTER;
         }
-        // SPI trust can only be evaluated for non-offline arrivals.
-        if (!s.offlineArrival && !s.strongPremium) {
-            s.strongPremium = checkSpi(s);
-        }
         s.loaded = true;
         setupAnchorAndRestore(s, account, now);
         startEpisode(s, now);
         maybeAutoLogin(s, account, now);
+    }
+
+    /**
+     * Auto-provisions a strongly trusted premium account on first join (SCHEMA §3.3.2). The DB write
+     * runs on the bounded auth pool; the session stays locked (loaded=false, no Challenge) until it
+     * completes. PREMIUM_AUTO_PASS/PREMIUM_OPTIONAL authenticate immediately without a password;
+     * REQUIRE_ALL keeps the player locked and opens the first-set-password (REGISTER) flow.
+     */
+    private void beginPremiumProvision(final Session s, final long epoch, long now) {
+        final boolean requireAll = "REQUIRE_ALL".equals(config.premium.policy);
+        if (requireAll && !config.registration.allowRegistration) {
+            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.registerDisabled"));
+            closeSession(s);
+            return;
+        }
+        final String ip = bridge.playerIp(s.key);
+        s.loaded = false;
+        try {
+            authPool.execute(() -> {
+                try {
+                    Storage.NewAccount na = new Storage.NewAccount();
+                    na.usernameLower = s.usernameLower;
+                    na.usernameCanonical = s.username;
+                    na.uuid = s.incomingUuid;
+                    na.offlineUuid = s.offlineUuid;
+                    na.authSource = AuthSource.PREMIUM_VERIFIED.name();
+                    na.passwordHash = null;
+                    na.registerIp = ip;
+                    na.registerTime = now();
+                    na.lastLoginTime = 0L;
+                    na.lastLoginIp = null;
+                    na.passwordUpdatedAt = 0L;
+                    na.sessionEpoch = 0L;
+                    final long id = Storage.now(storage.insertAccount(na));
+                    if (!requireAll) {
+                        long n = now();
+                        Storage.now(storage.recordLoginSuccess(id, n, ip, false, null, 0L, null));
+                    }
+                    Account created = Storage.now(storage.findById(id)).orElse(null);
+                    if (created == null) {
+                        throw new StorageException("provisioned account vanished");
+                    }
+                    bridge.runOnMain(() -> {
+                        if (!isCurrent(s, epoch) || s.closed) {
+                            return;
+                        }
+                        s.loaded = true;
+                        s.strongPremium = true;
+                        s.authSource = AuthSource.PREMIUM_VERIFIED;
+                        s.renameNeeded = false;
+                        s.migrationNeeded = false;
+                        if (!requireAll) {
+                            // Passwordless auto pass: no Challenge was sent, so no proactive AR is needed.
+                            s.epoch++;
+                            s.attemptToken++;
+                            s.inFlight = false;
+                            s.state = AuthState.AUTHENTICATED;
+                            s.remainingAttempts = 0xFF;
+                            s.form = Protocol.FORM_LOGIN;
+                            s.nonces.clear();
+                            s.nonce = null;
+                            s.keyPair = null;
+                            s.rsaPublicKeyDer = null;
+                            s.rsaReady = false;
+                            s.challengeSent = false;
+                            s.challengeExpiresAt = Long.MAX_VALUE;
+                            auditSystem("REGISTER", "premium_auto", s.username, "SUCCESS", null,
+                                    AuditLog.detail("authSource", "PREMIUM_VERIFIED", "registerIp", ip));
+                            fire(new UniLoginRegisterEvent(s.key, s.username, AuthSource.PREMIUM_VERIFIED,
+                                    RegistrationTrigger.PREMIUM_AUTO_PROVISION));
+                            fire(new UniLoginAuthSuccessEvent(s.key, s.username, AuthSource.PREMIUM_VERIFIED,
+                                    AuthMethod.PREMIUM_AUTO));
+                            auditSystem("AUTH_SUCCESS", "premium_auto", s.username, "SUCCESS", null,
+                                    AuditLog.detail("method", "PREMIUM_AUTO", "policy", config.premium.policy));
+                        } else {
+                            s.form = Protocol.FORM_REGISTER;
+                            setupAnchorAndRestore(s, created, now());
+                            startEpisode(s, now());
+                        }
+                    });
+                } catch (StorageException e) {
+                    if (e.isUniqueViolation()) {
+                        // Lost a race: reload the existing account and continue as a normal join.
+                        bridge.runOnMain(() -> {
+                            if (!isCurrent(s, epoch) || s.closed) {
+                                return;
+                            }
+                            storage.findByName(s.usernameLower).whenComplete((opt, err) -> bridge.runOnMain(() -> {
+                                if (!isCurrent(s, epoch) || s.closed) {
+                                    return;
+                                }
+                                if (err != null || !opt.isPresent()) {
+                                    failClosedJoin(s, ResultCode.ERR_STORAGE_UNAVAILABLE);
+                                    return;
+                                }
+                                Account acc = opt.get();
+                                s.strongPremium = s.strongPremium || checkSpi(s);
+                                if (!acc.hasPassword() && !s.strongPremium) {
+                                    denyConflict(s, "premium_unverified", acc);
+                                    return;
+                                }
+                                s.loaded = true;
+                                s.authSource = AuthSource.valueOf(acc.authSource);
+                                s.form = acc.hasPassword() ? Protocol.FORM_LOGIN : Protocol.FORM_REGISTER;
+                                setupAnchorAndRestore(s, acc, now());
+                                startEpisode(s, now());
+                                maybeAutoLogin(s, acc, now());
+                            }));
+                        });
+                    } else {
+                        LOG.error("UniLogin premium provisioning failed: {}", e.getMessage());
+                        bridge.runOnMain(() -> {
+                            if (isCurrent(s, epoch) && !s.closed) {
+                                failClosedJoin(s, ResultCode.ERR_STORAGE_UNAVAILABLE);
+                            }
+                        });
+                    }
+                } catch (Throwable t) {
+                    LOG.error("UniLogin premium provisioning failed: {}", t.getClass().getSimpleName());
+                    bridge.runOnMain(() -> {
+                        if (isCurrent(s, epoch) && !s.closed) {
+                            failClosedJoin(s, ResultCode.ERR_STORAGE_UNAVAILABLE);
+                        }
+                    });
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
+            closeSession(s);
+        }
     }
 
     private void rememberPendingMigration(Session s, Account nameAcc) {
@@ -925,8 +1066,14 @@ public final class AuthManager implements ApiBackend {
         int ttlSec = (int) Math.max(1L, (Math.min(expires, s.authDeadline) - now + 999L) / 1000L);
         int authSec = remainingSeconds(s);
         int defaultMode = config.defaultUiIsGui() ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT;
-        String title = i18n.plain(locale(s), "unilogin.gui.title");
-        String welcome = i18n.plain(locale(s), "unilogin.gui.label.welcome", "player", s.username);
+        // RUNTIME §2.1 / I18N_KEYS §4.4: title = localized unilogin.gui.title plain projection (<=128 B);
+        // welcome = language.serverAnnouncement plain projection ({player} replaced, & codes stripped,
+        // newlines kept, <=512 B; empty announcement -> zero bytes).
+        String title = StrictUtf8.truncateUtf8(i18n.plain(locale(s), "unilogin.gui.title"), 128);
+        if (title == null) {
+            title = "";
+        }
+        String welcome = plainAnnouncementProjection(config.language.serverAnnouncement, s.username);
         byte[] frame;
         try {
             frame = ProtocolCodec.challenge(nonce, s.rsaPublicKeyDer, defaultMode, ttlSec, authSec,
@@ -949,6 +1096,32 @@ public final class AuthManager implements ApiBackend {
                 sendGuide(s, false);
             }
         }
+    }
+
+    /**
+     * Pure-text projection of {@code language.serverAnnouncement}: {@code {player}} replaced with the
+     * player's canonical name, valid {@code &} formatting codes removed, newlines preserved, result
+     * truncated on a UTF-8 code-point boundary to 512 bytes. Empty/null input yields "".
+     */
+    static String plainAnnouncementProjection(String announcement, String player) {
+        if (announcement == null || announcement.isEmpty()) {
+            return "";
+        }
+        String replaced = player == null ? announcement : announcement.replace("{player}", player);
+        StringBuilder sb = new StringBuilder(replaced.length());
+        for (int i = 0; i < replaced.length(); i++) {
+            char c = replaced.charAt(i);
+            if (c == '\r') {
+                continue;
+            }
+            if (c == '&' && i + 1 < replaced.length() && I18n.isFormatCode(replaced.charAt(i + 1))) {
+                i++;
+                continue;
+            }
+            sb.append(c);
+        }
+        String out = StrictUtf8.truncateUtf8(sb.toString(), 512);
+        return out == null ? "" : out;
     }
 
     private static String hex(byte[] data) {
@@ -1028,6 +1201,8 @@ public final class AuthManager implements ApiBackend {
                             o.code = ResultCode.ERR_INVALID_STATE;
                         } else {
                             storageSuccess(fresh, n, ip, confirmed, false, null, o, true);
+                            o.code = 0;
+                            o.authenticated = true;
                             o.authMethod = Protocol.AUTH_METHOD_PREMIUM_AUTO;
                             o.premiumAuto = true;
                             o.source = AuthSource.PREMIUM_VERIFIED;
@@ -1041,6 +1216,8 @@ public final class AuthManager implements ApiBackend {
                             o.code = ResultCode.ERR_INVALID_STATE;
                         } else {
                             storageSuccess(fresh, n, ip, confirmed, true, null, o, true);
+                            o.code = 0;
+                            o.authenticated = true;
                             o.authMethod = Protocol.AUTH_METHOD_IP_SESSION;
                             o.ipSession = true;
                             o.source = AuthSource.OFFLINE;
@@ -1407,7 +1584,11 @@ public final class AuthManager implements ApiBackend {
         s.mode = Protocol.UI_MODE_GUI;
         s.lastGuiOpenAt = now;
         int guiOpen = 1;
-        sendModeState(s, guiOpen, reason);
+        // ModeState reason: COMMAND for /login gui, CLIENT_MODE_SWITCH for MODE_SWITCH(GUI)
+        // (PROTOCOL §6.7); OpenGui keeps the caller's GUI reason (COMMAND/CLIENT_REQUEST/REAUTH).
+        int modeReason = reason == Protocol.GUI_REASON_CLIENT_REQUEST ? Protocol.REASON_CLIENT_MODE_SWITCH
+                : (reason == Protocol.GUI_REASON_COMMAND ? Protocol.REASON_COMMAND : reason);
+        sendModeState(s, guiOpen, modeReason);
         send(s, Protocol.S2C_OPEN_GUI, ProtocolCodec.openGui(s.form, remainingSeconds(s), reason));
     }
 
@@ -1890,7 +2071,8 @@ public final class AuthManager implements ApiBackend {
             o.accountId = account.id;
             o.oldSource = AuthSource.valueOf(account.authSource);
             o.source = o.oldSource;
-            boolean firstSet = !account.hasPassword() && AuthSource.PREMIUM_VERIFIED.name().equals(account.authSource);
+            boolean firstSet = !account.hasPassword() && c.strongPremium
+                    && AuthSource.PREMIUM_VERIFIED.name().equals(account.authSource);
             if (!firstSet) {
                 o.code = ResultCode.ERR_ALREADY_REGISTERED;
                 return o;
@@ -1918,7 +2100,9 @@ public final class AuthManager implements ApiBackend {
             return o;
         }
         // New account registration.
-        if (config.registration.maxAccountsPerIp > 0 && !ipWhitelisted(c.ip)) {
+        // RUNTIME §2.7: per-IP registration limit only applies to a confirmed real IP; loopback and
+        // unconfirmed proxy connections skip it entirely (not just a warning).
+        if (config.registration.maxAccountsPerIp > 0 && c.ipConfirmed && !ipWhitelisted(c.ip)) {
             long count = Storage.now(storage.countAccountsByIp(c.ip));
             if (count >= config.registration.maxAccountsPerIp) {
                 o.code = ResultCode.ERR_REGISTER_IP_LIMIT;
@@ -2163,7 +2347,8 @@ public final class AuthManager implements ApiBackend {
         }
         // Chat-command path errors.
         fireFailureEvent(s, o, o.code, action);
-        chat(s, errKey(o.code), "attempts", Math.max(0, s.remainingAttempts));
+        chat(s, errKey(o.code), "attempts", Math.max(0, s.remainingAttempts),
+                "limit", config.registration.maxAccountsPerIp);
         if (o.code == ResultCode.ERR_NOT_REGISTERED) {
             if (s.form == Protocol.FORM_REGISTER) {
                 sendGuide(s, false);

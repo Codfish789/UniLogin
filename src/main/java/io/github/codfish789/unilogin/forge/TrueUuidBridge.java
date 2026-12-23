@@ -11,6 +11,10 @@ import org.slf4j.LoggerFactory;
 /**
  * Optional TrueUUID soft integration via reflection only (no compile dependency). Any missing class,
  * method or exception is treated as "not strong premium" and never blocks login.
+ *
+ * <p>Upstream API (1.20.1): {@code cn.alini.trueuuid.api.TrueuuidApi.getStatus(ServerPlayer)} (or
+ * {@code getStatus(UUID)}) returning an {@code AccountStatus} whose {@code isPremium()} is true for
+ * {@code PREMIUM_VERIFIED}/{@code ONLINE_MODE} and false for {@code OFFLINE_FALLBACK}/{@code UNKNOWN}.</p>
  */
 public final class TrueUuidBridge {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
@@ -25,36 +29,58 @@ public final class TrueUuidBridge {
         }
         try {
             Class<?> api = Class.forName("cn.alini.trueuuid.api.TrueuuidApi");
-            Object status = null;
+            Object status;
             try {
                 Method m = api.getMethod("getStatus", ServerPlayer.class);
                 status = m.invoke(null, player);
             } catch (NoSuchMethodException e) {
-                try {
-                    Method m = api.getMethod("getStatus", UUID.class);
-                    status = m.invoke(null, player.getUUID());
-                } catch (NoSuchMethodException e2) {
-                    return false;
-                }
+                return evaluate(api, api.getMethod("getStatus", UUID.class).invoke(null, player.getUUID()));
             }
-            if (status == null) {
-                return false;
-            }
-            try {
-                Method premium = status.getClass().getMethod("isPremium");
-                return Boolean.TRUE.equals(premium.invoke(status));
-            } catch (NoSuchMethodException e) {
-                Method premium = api.getMethod("isPremium", status.getClass());
-                return Boolean.TRUE.equals(premium.invoke(null, status));
-            }
+            return evaluate(api, status);
         } catch (ClassNotFoundException e) {
             return false;
         } catch (Throwable t) {
-            if (!warned) {
-                warned = true;
-                LOG.debug("UniLogin TrueUUID reflection unavailable: {}", t.getClass().getSimpleName());
-            }
+            warnOnce(t);
             return false;
+        }
+    }
+
+    /**
+     * UUID-only reflection path (used when no ServerPlayer instance is available and by unit tests
+     * against an upstream-API stub). Returns false when TrueUUID is absent or any step fails.
+     */
+    public static boolean isStrongPremium(UUID incomingUuid) {
+        if (incomingUuid == null) {
+            return false;
+        }
+        try {
+            Class<?> api = Class.forName("cn.alini.trueuuid.api.TrueuuidApi");
+            return evaluate(api, api.getMethod("getStatus", UUID.class).invoke(null, incomingUuid));
+        } catch (ClassNotFoundException e) {
+            return false;
+        } catch (Throwable t) {
+            warnOnce(t);
+            return false;
+        }
+    }
+
+    private static boolean evaluate(Class<?> api, Object status) throws Exception {
+        if (status == null) {
+            return false;
+        }
+        try {
+            Method premium = status.getClass().getMethod("isPremium");
+            return Boolean.TRUE.equals(premium.invoke(status));
+        } catch (NoSuchMethodException e) {
+            Method premium = api.getMethod("isPremium", status.getClass());
+            return Boolean.TRUE.equals(premium.invoke(null, status));
+        }
+    }
+
+    private static void warnOnce(Throwable t) {
+        if (!warned) {
+            warned = true;
+            LOG.debug("UniLogin TrueUUID reflection unavailable: {}", t.getClass().getSimpleName());
         }
     }
 }

@@ -92,7 +92,11 @@ public final class UniLoginMod {
             LOG.error("UniLogin storage initialization failed (Fail-Closed): {}: {}; root cause: {}",
                     t.getClass().getName(), t.getMessage(), root.toString(), t);
         }
-        ForgeBridge bridge = new ForgeBridge(server);
+        if (cfg.proxy != null && cfg.proxy.mode != null && !"NONE".equalsIgnoreCase(cfg.proxy.mode.trim())) {
+            LOG.error("UniLogin proxy.mode={} is not implemented; running with ALL IP features disabled (Fail-Closed)",
+                    cfg.proxy.mode);
+        }
+        ForgeBridge bridge = new ForgeBridge(server, cfg);
         AuthManager mgr = new AuthManager(cfg, configPath, gameDir, i18n, audit, storage, bridge);
         RUNTIME = mgr;
         ApiGateway.install(mgr);

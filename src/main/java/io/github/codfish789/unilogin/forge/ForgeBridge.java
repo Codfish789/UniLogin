@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
@@ -31,9 +32,17 @@ import org.slf4j.LoggerFactory;
 public final class ForgeBridge implements RuntimeBridge {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     private final MinecraftServer server;
+    private final String proxyMode;
+    private static volatile boolean proxyWarned;
 
     public ForgeBridge(MinecraftServer server) {
+        this(server, Config.defaults());
+    }
+
+    public ForgeBridge(MinecraftServer server, Config cfg) {
         this.server = server;
+        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null ? "NONE" : cfg.proxy.mode;
+        this.proxyMode = mode.trim().toUpperCase(java.util.Locale.ROOT);
     }
 
     @Override
@@ -169,6 +178,17 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public boolean isIpConfirmed(UUID playerId) {
+        // RUNTIME §3.7: BUNGEE/VELOCITY forwarding is not implemented in this branch. Any non-NONE
+        // proxy.mode must Fail-Closed: the socket address is NOT a confirmed real IP, so IP bans,
+        // IP sessions and per-IP registration limits stay disabled (never act on the proxy address).
+        if (!"NONE".equals(proxyMode)) {
+            if (!proxyWarned) {
+                proxyWarned = true;
+                LOG.error("UniLogin proxy.mode={} is not implemented; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
+                        proxyMode);
+            }
+            return false;
+        }
         String ip = playerIp(playerId);
         if (ip == null) {
             return false;

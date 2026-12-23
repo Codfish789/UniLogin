@@ -58,6 +58,7 @@ class AuthFlowTest {
         final ConcurrentLinkedQueue<Runnable> main = new ConcurrentLinkedQueue<>();
         final UUID uuid;
         final String name;
+        public volatile boolean ipConfirmed = true;
 
         FakeBridge(UUID uuid, String name) {
             this.uuid = uuid;
@@ -101,7 +102,7 @@ class AuthFlowTest {
         }
 
         public boolean isIpConfirmed(UUID playerId) {
-            return true;
+            return ipConfirmed;
         }
 
         public String dimension(UUID playerId) {
