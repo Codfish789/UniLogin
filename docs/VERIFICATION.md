@@ -8,14 +8,14 @@
 
 | 项 | 结果 |
 | --- | --- |
-| `./gradlew clean build`（JDK 17.0.20.1） | **BUILD SUCCESSFUL**（17s clean build；增量含 NFRT 1m20s；含 83 个自动化测试） |
+| `./gradlew clean build`（JDK 17.0.20.1） | **BUILD SUCCESSFUL in 39s**（最终 clean build 2026-12-23 22:04；含 83 个自动化测试；NFRT 命中缓存，此前另一轮 clean build 为 17s） |
 | 冷构建（缓存/产物缺失时） | 实测 **33–57s**（NFRT `createMinecraftArtifacts` 用 JDK 21 javac 重编译 Minecraft 源；见 §2） |
 | 自动化测试 | **83 passed / 0 failed / 0 skipped**（9 个测试类） |
-| Universal Jar | `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar` 唯一产物；**23,902,694 B，mtime 2026-12-23 21:59:03，SHA-256 `9F133187F97ECEE2B17A6F6EF65E4E22D1DEA29AE71D198C503BA8B3E16F7024`**（REGISTER 审计 + 全部固定键 null 序列化修复后的最终构建） |
+| Universal Jar | `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar` 唯一产物；**23,902,694 B，mtime 2026-12-23 22:04:05，SHA-256 `5F67E72C58B125454BFD5F02467145A5CEC1C4870F8912A65B97E3EA1251EC71`**（**最终 `gradlew clean build`（39s，83/83 tests）产物**；含 REGISTER 审计 + 全部固定键 null 序列化修复；与 21:59 增量构建 `9F133187…` 同大小，仅 ZIP 时间戳不同） |
 | 字节码 | `major version: 61`（Java 17），`javap -verbose io.github.codfish789.unilogin.UniLoginMod` |
 | Jar 内容 | 4887 entries；项目类 129；`net/minecraft`、`net/minecraftforge`、`net/neoforged`、`com/mojang`、`it/unimi`、`org/lwjgl`、JNA/slf4j/checkerframework/errorprone 条目 **0**；`org/sqlite/JDBC.class` 保留原包名，native 55 项；`assets/unilogin/**` 23 项 |
-| 正式 NeoForge dedicated server E2E | 协议 **PASS 23/23**（21:01 `ab91dde2…`、21:12 `ec5584ec…`、21:20 `04470d76…`、21:52 `27BEAF72…`）；命令路径 **26/26**、fail3 **8/8**、timeout **4/4**（21:44/21:37/21:40，jar `04470d76…`）；审计 REGISTER 修复已在 `27BEAF72…` 复跑确认（`neoforge-20261223-215846`：协议 23/23 + audit `REGISTER self` 行）；随后新单测发现 null 固定键被 Gson 省略 → 已修 `serializeNulls` 并出最终 jar `9F133187…`（83 测试；命令/fail3 审计复跑以 scout 回执为准，见 §5.1） |
-| 构建差异说明 | `04470D76…`（21:20）与 E2E 通过的 `ec5584ec…`（21:12）仅差 8 语种真实翻译资源与重建时间；`27BEAF72…`（21:52）新增 `REGISTER` 审计写入（已由 scout `neoforge-20261223-215846` 实测到 `REGISTER self` 行）；最终 `9F133187…`（21:59）在其上仅修 `AuditLog` JSON 序列化加 `serializeNulls()`（补全 `reason`/`targetUuid`/`actorUuid` 等 null 固定键）与新增 `AuditLogTest` 5 项；行为语义不变 |
+| 正式 NeoForge dedicated server E2E | 协议 **PASS 23/23**（21:01 `ab91dde2…`、21:12 `ec5584ec…`、21:20 `04470d76…`、21:52 `27BEAF72…`）；命令路径 **26/26**、fail3 **8/8**、timeout **4/4**（21:44/21:37/21:40，jar `04470d76…`）；审计 REGISTER 修复已在 `27BEAF72…` 复跑确认（`neoforge-20261223-215846`：协议 23/23 + audit `REGISTER self` 行）；随后新单测发现 null 固定键被 Gson 省略 → 已修 `serializeNulls` 并出最终 jar `5F67E72C…`（83 测试；命令/fail3 审计复跑以 scout 回执为准，见 §5.1） |
+| 构建差异说明 | `04470D76…`（21:20）与 E2E 通过的 `ec5584ec…`（21:12）仅差 8 语种真实翻译资源与重建时间；`27BEAF72…`（21:52）新增 `REGISTER` 审计写入（已由 scout `neoforge-20261223-215846` 实测到 `REGISTER self` 行）；最终 `5F67E72C…`（22:04 clean build；与 21:59 增量构建 `9F133187…` 仅 ZIP 时间戳不同）在其上仅修 `AuditLog` JSON 序列化加 `serializeNulls()`（补全 `reason`/`targetUuid`/`actorUuid` 等 null 固定键）与新增 `AuditLogTest` 5 项；行为语义不变 |
 | 已知缺口（详见 §7） | 客户端 GUI 未经真实客户端实机操作验证；命令/保护未用真实玩家客户端逐项实机；TrueUUID 未实机联调；MySQL/MariaDB/PostgreSQL 未连真实库；proxy BUNGEE/VELOCITY 未实现（NONE fail-closed）；无 Mixin（Tab 补全/同 tick 背包点击网络层未拦截） |
 
 ## 2. 构建工具链与可复现配方
@@ -98,9 +98,9 @@ UniLogin: storage closed
 - `neoforge-20261223-213715` fail3：**8/8 PASS**（3 次错误 `/login` 各回 Incorrect password；第 3 次后 `KICK(25)` wire `05554c474e00010500190000000000000000` + disconnect "Too many failed password attempts. Connection closed."）。
 - `neoforge-20261223-214031` timeout：**4/4 PASS**（临时 `protocol.authTimeoutSeconds=10`；Challenge 后约 10.25s 收 `KICK(26)` wire `05554c474e000105001a0000000000000000` + disconnect "Login timed out (10s)..."）。
 - `neoforge-20261223-214216` 协议回归：**23/23 PASS**。
-- **`neoforge-20261223-215846`（jar `27BEAF72…`，含 REGISTER 修复）**：协议 **23/23 PASS**；服务端 `logs/unilogin-audit.log` 实测出现 `REGISTER` 行：`{"event":"REGISTER","level":"INFO","actor":"E2EY0794RD","actorUuid":"a733f80d-…","actorIp":"127.0.0.1","action":"self","target":"E2EY0794RD","result":"SUCCESS","detail":{"authSource":"OFFLINE","registerIp":"127.0.0.1"}}` —— 自注册审计修复生效；同时该行暴露 `reason`/`targetUuid` 两个 null 固定键被 Gson 默认省略（违反 RUNTIME §8“全部固定键”），已由新增 `AuditLogTest` 捕获并修复（`serializeNulls()`）；最终 jar `9F133187…` 待 scout 复跑核对全固定键（含 `reason:null`、`targetUuid:null`）。
+- **`neoforge-20261223-215846`（jar `27BEAF72…`，含 REGISTER 修复）**：协议 **23/23 PASS**；服务端 `logs/unilogin-audit.log` 实测出现 `REGISTER` 行：`{"event":"REGISTER","level":"INFO","actor":"E2EY0794RD","actorUuid":"a733f80d-…","actorIp":"127.0.0.1","action":"self","target":"E2EY0794RD","result":"SUCCESS","detail":{"authSource":"OFFLINE","registerIp":"127.0.0.1"}}` —— 自注册审计修复生效；同时该行暴露 `reason`/`targetUuid` 两个 null 固定键被 Gson 默认省略（违反 RUNTIME §8“全部固定键”），已由新增 `AuditLogTest` 捕获并修复（`serializeNulls()`）；最终 jar `5F67E72C…` 待 scout 复跑核对全固定键（含 `reason:null`、`targetUuid:null`）。
 - **缺陷与修复（审计 REGISTER）**：命令 main run 的 `logs/unilogin-audit.log` 当时仅有 5 条（LOGOUT×3 / PASSWORD_CHANGE self / ADMIN_CMD info DENIED），缺自注册 `REGISTER`。根因：成功自注册的 `SubmitResult` 未带 `auditEvent`，`AuthManager.onSubmitResult`/`applyCommandResult` 只对 `auditEvent != null` 写审计；管理员 register 的 `REGISTER admin` 已有。**修复**：新增 `AuthManager.auditRegisterSelf(...)`，在协议/命令自注册成功（`result.registerEvent=true`，含 REGISTERED_ONLY）时写 `REGISTER`：actor=玩家名、actorUuid=连接 UUID、actorIp=生效 IP、action=`self`、target=canonical 名、targetUuid=绑定 UUID（OFFLINE 为 null）、result=SUCCESS、detail.authSource/registerIp；正版自动建号在 `applyAutoResult` 写 `REGISTER` action=`premium_auto`（actor=SYSTEM、detail.authSource=PREMIUM_VERIFIED、registerIp）；首次设密/登录成功不写 REGISTER；管理员 register 仍为 `REGISTER admin` + `ADMIN_CMD`。修复后 `gradlew build` 78/78 通过，产出 `27BEAF72…`；scout 将复跑命令 main（核对 audit REGISTER self）与 fail3（核对 TEMP_BAN 审计）。
-- 已验证（`27BEAF72…`，`neoforge-20261223-215846`）：自注册 `REGISTER self` 审计行存在且字段正确；最终 `9F133187…` 额外保证所有 null 固定键存在，语义不变。scout 在最终 jar 上复跑 main/fail3 后的 audit 结果以其回执为准，并同步到本文。
+- 已验证（`27BEAF72…`，`neoforge-20261223-215846`）：自注册 `REGISTER self` 审计行存在且字段正确；scout 复测确认修复后命令 main PASS 且 audit 含 `REGISTER action=self`（lead 转达）；最终 clean-build `5F67E72C…` 仅在此之上加 `serializeNulls()`（补全所有 null 固定键，`AuditLogTest` 逐键断言 13 个固定键齐全）与重建时间，协议/命令逻辑不变。
 - 说明：RUNTIME §8 必记事件表未单列 `LOGIN_FAILED`；本分支仅在达到上限（KICK 25）时写 `LOGIN_FAILED`，常规密码错误在触发账号封禁时写 `TEMP_BAN`。如 lead/verifier 要求每次失败都记 `LOGIN_FAILED`，可后续追加（不影响 P0 审计要求）。
 
 ## 6. 功能实现对照（代码位置）
@@ -150,7 +150,7 @@ UniLogin: storage closed
 ## 9. 仓库与提交
 
 - 分支：`1.20.1-NeoForge`（orphan），远端 `origin/1.20.1-NeoForge` 已推送；作者/提交者 `Codfish789 <codfish@codfish.top>`。
-- 关键提交：`fbbe9f7` scaffold → `74d8023` config/i18n/storage → `45b6345` API/protocol/crypto → `2d8f53a` 契约基线 406c08b → `5be261f` runtime（状态机/网络/命令/保护/审计/DB）→ `eb84389` split-package 修复 → `f275334` 78 测试 + deadline/AR/kick 修复 → `6651c5a` 客户端 GUI/client.json → `b42dc98` 8 语种真实翻译 → 本文件 `docs: add verification record`（最终 docs 提交）。
+- 关键提交：`fbbe9f7` scaffold → `74d8023` config/i18n/storage → `45b6345` API/protocol/crypto → `2d8f53a` 契约基线 406c08b → `5be261f` runtime（状态机/网络/命令/保护/审计/DB）→ `eb84389` split-package 修复 → `f275334` 78 测试 + deadline/AR/kick 修复 → `6651c5a` 客户端 GUI/client.json → `b42dc98` 8 语种真实翻译 → `2d6bcc4` VERIFICATION 初版 → `e51a6a2` 自注册 `REGISTER` 审计修复 → `cc938ef` 审计固定 null 键 `serializeNulls` + `AuditLogTest`（83 测试）→ 最终 `docs(verification)` 提交（固定 clean-build 产物 `5F67E72C…`）。
 - 根文件：`LICENSE`、`README.md`、`CONTRACT.md`（基线 `406c08b…`）、`docs/contracts/*`（7 文件副本）、`docs/acceptance/FIRST_BATCH.md`、`docs/VERIFICATION.md`、`.gitignore`、`.gitattributes`、Gradle wrapper（8.14.9）、`build.gradle`/`settings.gradle`/`gradle.properties`。
 - 最终工作区：`git status` clean；`build/`、`run/`、`logs/` 等未入库。
 
@@ -161,7 +161,7 @@ UniLogin: storage closed
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 cd D:\Project\UniLogin-worktrees\1.20.1-NeoForge
 .\gradlew.bat clean build
-Get-FileHash .\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar -Algorithm SHA256   # 预期 9F133187…（本机重建时间/zip 时间戳可能影响 hash；以内容检查为准）
+Get-FileHash .\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar -Algorithm SHA256   # 本次 clean build 实测 5F67E72C…（size 23,902,694；zip 时间戳随构建时刻变化，同内容重建 hash 可能不同；以 size/内容检查为准）
 # 内容检查（PowerShell）
 #   entries=4887, projectClasses=129, bad=0, sqliteJDBC=1, major=61
 # 向量/KAT/单测
