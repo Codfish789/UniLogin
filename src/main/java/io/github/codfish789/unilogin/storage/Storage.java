@@ -425,6 +425,9 @@ public final class Storage {
         if (e instanceof SQLException se) {
             return se.getClass().getSimpleName() + " state=" + safeSqlState(se);
         }
+        if (e instanceof ClassNotFoundException || e instanceof NoClassDefFoundError) {
+            return e.getClass().getSimpleName() + " " + e.getMessage();
+        }
         return e.getClass().getSimpleName();
     }
 

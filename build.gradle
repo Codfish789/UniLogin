@@ -106,6 +106,12 @@ tasks.named('jar').configure {
     exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*'
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
     exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    // JPMS split-package safety: the NeoForge/Forge server runtime already provides these packages
+    // (com.sun.jna*, org.slf4j*, org.checkerframework*, org.apache.commons.logging*, errorprone annotations).
+    // Bundling copies makes the module layer fail with ResolutionException before the mod loads.
+    // sqlite-jdbc keeps its original org/sqlite/** package because its JNI loader requires it.
+    exclude 'com/sun/jna/**', 'com/google/errorprone/**', 'org/checkerframework/**', 'org/slf4j/**'
+    exclude 'org/apache/commons/logging/**', 'waffle/**'
     manifest {
         attributes([
                 'Implementation-Title'      : 'UniLogin',
