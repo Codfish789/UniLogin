@@ -42,6 +42,7 @@ dependencies {
     bundled("com.h2database:h2:${project.h2_version}") { transitive = false }
     bundled("com.zaxxer:HikariCP:${project.hikari_version}") { transitive = false }
     bundled("at.favre.lib:bcrypt:${project.bcrypt_version}") { transitive = false }
+    bundled("at.favre.lib:bytes:1.5.0") { transitive = false }
 
     testImplementation platform("org.junit:junit-bom:${project.junit_version}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
