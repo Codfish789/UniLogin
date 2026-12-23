@@ -86,18 +86,27 @@ public final class ForgeEvents {
         }
         Config cfg = rm.config();
         boolean onlineMode = server.usesAuthentication();
-        boolean exempt = server.isSingleplayer()
-                || (onlineMode && !cfg.auth.enableInOnlineMode)
-                || (server.isPublished() && !cfg.lan.authEnabled);
-        if (server.isPublished() && cfg.lan.authEnabled && cfg.lan.hostBypass && server.isSingleplayer()) {
-            try {
-                com.mojang.authlib.GameProfile owner = server.getSingleplayerProfile();
-                if (owner != null && owner.getName() != null
-                        && owner.getName().equalsIgnoreCase(player.getScoreboardName())) {
-                    exempt = true;
+        // DedicatedServer.isPublished() is ALWAYS true in vanilla/Forge, so LAN checks must only apply
+        // to the integrated server (never use isPublished() alone to exempt dedicated players).
+        boolean exempt;
+        if (onlineMode && !cfg.auth.enableInOnlineMode) {
+            exempt = true; // online-mode dormancy
+        } else if (server.isDedicatedServer()) {
+            exempt = false;
+        } else if (!server.isPublished()) {
+            exempt = true; // plain singleplayer world
+        } else {
+            exempt = !cfg.lan.authEnabled;
+            if (!exempt && cfg.lan.hostBypass) {
+                try {
+                    com.mojang.authlib.GameProfile owner = server.getSingleplayerProfile();
+                    if (owner != null && owner.getName() != null
+                            && owner.getName().equalsIgnoreCase(player.getScoreboardName())) {
+                        exempt = true; // LAN host bypass
+                    }
+                } catch (Throwable ignored) {
+                    // no host bypass if the singleplayer profile API is unavailable
                 }
-            } catch (Throwable ignored) {
-                // no host bypass if the singleplayer profile API is unavailable
             }
         }
         boolean strong = false;

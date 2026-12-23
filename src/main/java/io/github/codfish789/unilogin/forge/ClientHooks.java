@@ -1,5 +1,7 @@
 package io.github.codfish789.unilogin.forge;
 
+import io.github.codfish789.unilogin.client.ClientState;
+
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
@@ -10,6 +12,6 @@ public final class ClientHooks {
     }
 
     public static void onServerFrame(int index, byte[] appFrame) {
-        // Wired to the client state machine in the client milestone.
+        ClientState.onServerFrame(index, appFrame);
     }
 }

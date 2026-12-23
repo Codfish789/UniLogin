@@ -219,8 +219,10 @@ public final class I18n {
             }
             sb.append(c);
         }
+        // Button markers: [[label|/command]] -> label
         String s = sb.toString();
-        s = s.replace("[[", "").replace("]]", "|");
+        s = java.util.regex.Pattern.compile("\\[\\[([^\\]]*?)\\|[^\\]]*?\\]\\]").matcher(s).replaceAll("$1");
+        s = s.replace("[[", "").replace("]]", "");
         return s;
     }
 
