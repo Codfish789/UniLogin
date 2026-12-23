@@ -1834,13 +1834,8 @@ public final class UniLoginServer {
                 o.apiMethod = AuthMethod.PASSWORD;
                 o.authSource = AuthSource.valueOf(lr.account.authSource);
                 o.rotate = false;
-                audit.log("LOGIN", "INFO", s.username, s.playerId.toString(), s.ip, "password", s.username,
-                        lr.account.uuid == null ? null : lr.account.uuid, "SUCCESS", null,
-                        Map.of("authSource", lr.account.authSource));
-                if (r1 != null && res(r1) == R_PASSWORD && lr.account.passwordUpdatedAt == lp.now && lp.newPasswordHash != null) {
-                    audit.log("HASH_UPGRADE", "INFO", s.username, s.playerId.toString(), s.ip, "auto_upgrade", s.username,
-                            lr.account.uuid, "SUCCESS", null, Map.of("cost", config.security.hash.bcryptCost));
-                }
+                // RUNTIME §8 audit event enum: successful password login has no dedicated event
+                // (covered by REGISTER / PASSWORD_CHANGE / LOGOUT / ADMIN_CMD where applicable).
                 if (r1 != null && res(r1) == R_MIGRATE) {
                     audit.log("MIGRATION", "INFO", s.username, s.playerId.toString(), s.ip, "auto_password", s.username,
                             lr.account.uuid, "SUCCESS", null, Map.of("oldSource", "OFFLINE", "newSource", lr.account.authSource,
@@ -2331,9 +2326,6 @@ public final class UniLoginServer {
                 send(s, new Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, o.authMethod));
             }
             ProtectionManager.onUnlock(s, player);
-            audit.log("LOGIN", "INFO", s.username, s.playerId.toString(), s.ip,
-                    o.apiMethod == null ? "premium_auto" : o.apiMethod.name().toLowerCase(Locale.ROOT), s.username,
-                    s.incomingUuid.toString(), "SUCCESS", null, Map.of("method", o.authMethod));
             LOG.info("[UniLogin] {} authenticated via {} (auto path)", s.username, o.apiMethod);
             return;
         }
@@ -2587,8 +2579,6 @@ public final class UniLoginServer {
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("seconds", config.protocol.authTimeoutSeconds);
         disconnect(p, "unilogin.kick.timeout", args);
-        audit.log("IDLE_TIMEOUT", "INFO", s.username, s.playerId.toString(), s.ip, "timeout", s.username,
-                s.incomingUuid == null ? null : s.incomingUuid.toString(), "DENIED", "ERR_IDLE_TIMEOUT", Map.of());
         closeSession(s, "timeout");
     }
 

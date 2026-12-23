@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +34,12 @@ import java.util.function.Consumer;
  */
 public final class AuditLog implements AutoCloseable {
     public static final int FIELD_COUNT = 13;
+
+    /** Contract event enum (RUNTIME §8). Records with any other event name are rejected. */
+    public static final Set<String> ALLOWED_EVENTS = Set.of("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT",
+            "MIGRATION", "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE", "SCHEMA_FAILURE");
+
+    private static final Set<String> ALLOWED_LEVELS = Set.of("INFO", "WARN", "ERROR");
     private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
             .withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
@@ -102,6 +109,13 @@ public final class AuditLog implements AutoCloseable {
      */
     public void log(String event, String level, String actor, String actorUuid, String actorIp, String action,
                     String target, String targetUuid, String result, String reason, Map<String, Object> detail) {
+        if (event == null || !ALLOWED_EVENTS.contains(event)) {
+            error.accept("audit: unknown event type dropped (not in RUNTIME §8 enum): " + event);
+            return;
+        }
+        if (level == null || !ALLOWED_LEVELS.contains(level)) {
+            level = "INFO";
+        }
         long now = System.currentTimeMillis();
         Map<String, Object> f = new LinkedHashMap<>();
         f.put("ts", now);

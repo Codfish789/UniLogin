@@ -278,6 +278,48 @@ class I18nAuditApiTest {
         assertFalse(Files.exists(game2.resolve("logs/unilogin-audit.log")));
     }
 
+    @Test
+    void auditEventEnumIsEnforcedPerRuntimeSection8() throws Exception {
+        // The event enumeration of RUNTIME §8 is frozen: no extra event types may be emitted.
+        assertEquals(new java.util.LinkedHashSet<>(java.util.List.of("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT",
+                "MIGRATION", "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE",
+                "SCHEMA_FAILURE")), AuditLog.ALLOWED_EVENTS);
+        Path game3 = tmp.resolve("audit-game-enum");
+        Path cfgFile = tmp.resolve("audit-enum-cfg.json");
+        Files.writeString(cfgFile, "{\"configVersion\":1,\"audit\":{\"path\":\"logs/unilogin-audit.log\",\"rotation\":\"NONE\"}}", StandardCharsets.UTF_8);
+        UniLoginConfig cfg = UniLoginConfig.load(cfgFile, null, false).config;
+        List<String> auditErrors = new ArrayList<>();
+        AuditLog audit = new AuditLog(cfg.audit, game3, s -> { }, auditErrors::add);
+        try {
+            // Non-enum event names must be dropped (LOGIN/HASH_UPGRADE/IDLE_TIMEOUT were previously emitted).
+            audit.log("LOGIN", "INFO", "Steve", null, null, "password", "Steve", null, "SUCCESS", null, Map.of());
+            audit.log("HASH_UPGRADE", "INFO", "Steve", null, null, "auto_upgrade", "Steve", null, "SUCCESS", null, Map.of());
+            audit.log("IDLE_TIMEOUT", "INFO", "Steve", null, null, "timeout", "Steve", null, "DENIED", null, Map.of());
+            // All 11 contract events are accepted.
+            for (String ev : AuditLog.ALLOWED_EVENTS) {
+                audit.log(ev, "INFO", "CONSOLE", null, null, "test", null, null, "SUCCESS", null, Map.of());
+            }
+            assertTrue(audit.flushAndWait(3000));
+            Path file = game3.resolve("logs/unilogin-audit.log");
+            List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+            assertEquals(AuditLog.ALLOWED_EVENTS.size(), lines.size(), "only enum events may be written");
+            java.util.Set<String> written = new java.util.HashSet<>();
+            for (String line : lines) {
+                JsonObject o = JsonParser.parseString(line).getAsJsonObject();
+                String ev = o.get("event").getAsString();
+                assertTrue(AuditLog.ALLOWED_EVENTS.contains(ev), "non-enum event written: " + ev);
+                written.add(ev);
+            }
+            assertEquals(AuditLog.ALLOWED_EVENTS, written);
+            assertEquals(3, auditErrors.size(), "each dropped event must be reported");
+            for (String err : auditErrors) {
+                assertTrue(err.contains("unknown event type"), err);
+            }
+        } finally {
+            audit.close();
+        }
+    }
+
     // ------------------------------------------------------------------ API runtime
 
     @AfterEach
