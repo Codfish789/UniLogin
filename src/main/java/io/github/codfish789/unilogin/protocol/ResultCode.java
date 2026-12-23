@@ -113,12 +113,20 @@ public enum ResultCode {
         }
     }
 
-    /** Codes allowed in {@code S2C_AUTH_RESULT.code} (9 is client-local and never sent). */
+    /**
+     * Codes allowed in {@code S2C_AUTH_RESULT.code}: {0..8, 10..24, 27..29, 33, 36, 37}.
+     * 25/26 are KICK-only and 9 is client-local; the server must never send them in an AR.
+     */
     public boolean isAuthResultCode() {
-        if (this == ERR_CONFIRM_MISMATCH) {
-            return false;
+        if (code >= 0 && code <= 8) {
+            return true;
         }
-        return code >= 0 && code <= 29 || this == ERR_INTERNAL || this == ERR_PREAUTH_DENIED
-                || this == ERR_RESTORE_FAILED;
+        if (code >= 10 && code <= 24) {
+            return true;
+        }
+        if (code >= 27 && code <= 29) {
+            return true;
+        }
+        return this == ERR_INTERNAL || this == ERR_PREAUTH_DENIED || this == ERR_RESTORE_FAILED;
     }
 }

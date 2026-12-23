@@ -112,7 +112,7 @@
 | `clientModVersion` | ASCII 1..32 字节，仅 `[A-Za-z0-9._+-]`（如 `1.0.0`） |
 | `username`（AuthSubmit 明文） | 有效 UTF-8，1..48 字节；须与连接玩家名（`GameProfile.name`）按 ASCII 大小写不敏感相等；MC 玩家名实际 ≤16 字符 |
 | `password`（AuthSubmit 明文） | 原始 UTF-8 字节 0..128 字节，**不 trim、不归一化、不截断**；合法密码必须全部落在白名单 ASCII 集内，故有效密码字符数 = 字节数 |
-| AuthSubmit 明文总长 | `29 + L_user + L_pw`，范围 `29..204` 字节（`L_user ∈ [1,48]`、`L_pw ∈ [0,128]`） |
+| AuthSubmit 明文总长 | `28 + L_user + L_pw`（nonce 16 + requestId 8 + action 1 + usernameLen 1 + passwordLen 2 = 28），范围 `29..204` 字节（`L_user ∈ [1,48]`、`L_pw ∈ [0,128]`；最小 28+1+0=29，最大 28+48+128=204） |
 | AuthSubmit GCM 密文（含 tag） | `L_ct = L_plain + 16`，范围 `45..220` 字节 |
 | AuthSubmit 整帧 | `appFrameLen = 287 + L_ct ∈ [332,507]`；`wireLen ∈ [333,508]`；入站还须 ≤ `min(4096, protocol.maxInboundMessageBytes)` |
 | 其他定长/有界消息 | 见 §3；`S2C_ERROR.retryAfterMs` 0..5000；`S2C_AUTH_RESULT.retryAfterMs` 0..5000；`banRemainingMs` 0..2^63-1（毫秒） |
@@ -457,7 +457,7 @@ channel data (wire, 即传输层载荷):
 
 说明：
 
-- **KICK 子集** = `{23,24,25,26,27,28,29,31,32,33,36,37}`；**ERR 子集** = `{13,18,20,28,29,30,33,34,35}`；`AR` 允许 = `{0..8,10..29,33,36,37}`（9 禁止上线；25/26/30/31/32/34/35 不出现在 AR）。接收方遇到子集之外的码按未知帧处理（不改变状态）。
+- **KICK 子集** = `{23,24,25,26,27,28,29,31,32,33,36,37}`；**ERR 子集** = `{13,18,20,28,29,30,33,34,35}`；`AR` 允许 = `{0..8, 10..24, 27..29, 33, 36, 37}`（9 禁止上线；25/26 仅 KICK，30/31/32/34/35 不出现在 AR；与 §4 表逐行一致：25/26 为 KICK-only）。接收方遇到子集之外的码按未知帧处理（不改变状态）。
 - 连接可能因非 ResultCode 原因断开（防顶号、登录阶段封禁、注册关闭、管理员踢出、服务端关闭、原版原因）：这些走 vanilla disconnect + RUNTIME/i18n 本地化文本，不使用 `S2C_KICK`。`S2C_KICK` 仅用于 Play 阶段、认证状态机产生的踢出。
 - 验证码、封禁剩余秒数、重试秒数等展示文案由 RUNTIME/i18n 以接收方语言渲染（服务端在 vanilla disconnect 文本中渲染；客户端 GUI 内联按 `ResultCode` 映射到本地 i18n 键）；协议不额外携带验证码/文本字段。
 
@@ -502,7 +502,7 @@ byte[] aesKey = rsa.doFinal(rsaCiphertext);         // 必须恰好 16 字节
 - 加密：`cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(K,"AES"), new GCMParameterSpec(128, iv)); cipher.updateAAD(aad24); byte[] out = cipher.doFinal(plaintext);` → `out` 长度 = `L_plain + 16`（密文 + tag）。**注意 `out` 包含 tag，`ciphertextLen` 填的是含 tag 的总长度**。
 - 解密：`cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv)); cipher.updateAAD(aad24); byte[] pt = cipher.doFinal(ciphertextWithTag);` → 返回纯明文；`AEADBadTagException`（或其包装）→ `ERR_DECRYPT_FAILED(17)`。解密失败时不得使用任何部分解密输出。
 - 不得使用 ECB/CBC/无认证模式、不得复用 nonce；不得用 AES-256（规避旧 Java 8 无 unlimited JCE policy 的 `InvalidKeyException`）；不得依赖 `X25519`/`ChaCha20` 等 Java 11+ 才有的算法。
-- 长度：`ciphertextLen` 必须满足 `45 ≤ ciphertextLen ≤ 220` 且 `ciphertextLen == L_plain + 16`；`L_plain = 29 + usernameLen + passwordLen`（由明文布局决定）。不满足 → 按 §6.5 归为 `ERR_BAD_REQUEST(18)`（或解密前即可判定的帧级畸形走 `ERR_BAD_REQUEST`）。
+- 长度：`ciphertextLen` 必须满足 `45 ≤ ciphertextLen ≤ 220` 且 `ciphertextLen == L_plain + 16`；`L_plain = 28 + usernameLen + passwordLen`（由明文布局决定：16+8+1+1+2 = 28；min 28+1+0=29，max 28+48+128=204）。不满足 → 按 §6.5 归为 `ERR_BAD_REQUEST(18)`（或解密前即可判定的帧级畸形走 `ERR_BAD_REQUEST`）。
 
 ### 5.4 AAD 精确字节
 
@@ -1041,3 +1041,4 @@ a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e5
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | Protocol 1 / 初版定稿 | 2026-12-23 | 统一封套 `wire = discriminator(messageType) || appFrame(7B 头+字段)`；9 条消息；ResultCode 0–37；RSA-2048 OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM；AAD=`unilogin:auth:v1`‖requestId；nonce 一次性原子消费/ledger/主动 TTL 轮换/超时；服务端/客户端状态机与降级；`protocol-vectors.json` KAT（architect 跨 6 JDK 实测 + 作者独立复核） |
+| Protocol 1 / 勘误 1 | 2026-12-23 | 仅文档勘误、线缆字节与向量数据不变：AuthSubmit 明文长度公式改为 `28 + L_user + L_pw`；`AR` 允许集改为 `{0..8,10..24,27..29,33,36,37}`（25/26 仅 KICK）。依据 verifier 独立 JCA 审计（516 PASS，2 个文档矛盾）；`protocol-vectors.json` 元数据同步。 |
