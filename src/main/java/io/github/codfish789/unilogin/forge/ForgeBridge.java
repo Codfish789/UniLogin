@@ -1,0 +1,266 @@
+package io.github.codfish789.unilogin.forge;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.util.UUID;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
+
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Forge implementation of the platform bridge. All player access happens on the server thread. */
+public final class ForgeBridge implements RuntimeBridge {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private final MinecraftServer server;
+
+    public ForgeBridge(MinecraftServer server) {
+        this.server = server;
+    }
+
+    @Override
+    public long now() {
+        return System.currentTimeMillis();
+    }
+
+    @Override
+    public void runOnMain(Runnable task) {
+        MinecraftServer s = server;
+        if (s == null) {
+            task.run();
+            return;
+        }
+        if (s.isSameThread()) {
+            task.run();
+        } else {
+            s.execute(task);
+        }
+    }
+
+    private ServerPlayer player(UUID id) {
+        if (server == null || id == null) {
+            return null;
+        }
+        return server.getPlayerList().getPlayer(id);
+    }
+
+    @Override
+    public void sendFrame(UUID playerId, int messageType, byte[] appFrame) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p != null) {
+                Network.sendToPlayer(p, messageType, appFrame);
+            }
+        });
+    }
+
+    @Override
+    public void chat(UUID playerId, String legacyText) {
+        final String text = legacyText == null ? "" : legacyText;
+        if (playerId == null) {
+            if (server != null && server.isSameThread()) {
+                server.sendSystemMessage(Components.fromLegacy(text));
+            } else {
+                LOG.info("[UniLogin] {}", I18n.stripFormatting(text));
+            }
+            return;
+        }
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p != null) {
+                p.sendSystemMessage(Components.fromLegacy(text));
+            }
+        });
+    }
+
+    @Override
+    public void disconnect(UUID playerId, String legacyText) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p != null && p.connection != null) {
+                p.connection.disconnect(Components.fromLegacy(legacyText == null ? "" : legacyText));
+            }
+        });
+    }
+
+    @Override
+    public boolean isOnline(UUID playerId) {
+        return player(playerId) != null;
+    }
+
+    @Override
+    public UUID findOnlineUuid(String usernameLower) {
+        if (server == null || usernameLower == null) {
+            return null;
+        }
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p.getScoreboardName().toLowerCase(java.util.Locale.ROOT).equals(usernameLower)) {
+                return p.getUUID();
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public int opLevel(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return 0;
+        }
+        try {
+            return server.getProfilePermissions(p.getGameProfile());
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    @Override
+    public String playerIp(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        return normalizeIp(p.getIpAddress());
+    }
+
+    public static String normalizeIp(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.equalsIgnoreCase("localhost")) {
+            return s.isEmpty() ? null : "127.0.0.1";
+        }
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        int pct = s.indexOf('%');
+        if (pct > 0) {
+            s = s.substring(0, pct);
+        }
+        if (s.matches("[0-9a-fA-F:.]+")) {
+            try {
+                InetAddress a = InetAddress.getByName(s);
+                return a.getHostAddress().toLowerCase(java.util.Locale.ROOT);
+            } catch (Exception ignored) {
+                // fall through
+            }
+        }
+        return s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override
+    public boolean isIpConfirmed(UUID playerId) {
+        String ip = playerIp(playerId);
+        if (ip == null) {
+            return false;
+        }
+        return !(ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1"));
+    }
+
+    @Override
+    public String dimension(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        return p == null ? null : p.level().dimension().location().toString();
+    }
+
+    @Override
+    public double[] position(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        return new double[]{p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()};
+    }
+
+    @Override
+    public byte[] captureInventoryGzip(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        try {
+            ListTag inv = p.getInventory().save(new ListTag());
+            CompoundTag root = new CompoundTag();
+            root.put("Inventory", inv);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            try (DataOutputStream dos = new DataOutputStream(new GZIPOutputStream(bos))) {
+                NbtIo.write(root, dos);
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory capture failed: {}", t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    @Override
+    public boolean restoreInventoryGzip(UUID playerId, byte[] gzip) {
+        ServerPlayer p = player(playerId);
+        if (p == null || gzip == null) {
+            return false;
+        }
+        try {
+            CompoundTag root;
+            try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
+                root = NbtIo.read(dis);
+            }
+            if (root == null) {
+                return false;
+            }
+            ListTag inv = root.getList("Inventory", 10);
+            p.getInventory().load(inv);
+            p.getInventory().setChanged();
+            if (p.containerMenu != null) {
+                p.containerMenu.broadcastChanges();
+            }
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory restore failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    @Override
+    public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            ServerLevel target = (ServerLevel) p.level();
+            if (dim != null) {
+                ResourceLocation rl = ResourceLocation.tryParse(dim);
+                if (rl != null) {
+                    ServerLevel resolve = server.getLevel(ResourceKey.create(Registries.DIMENSION, rl));
+                    if (resolve != null) {
+                        target = resolve;
+                    }
+                }
+            }
+            p.teleportTo(target, x, y, z, java.util.Collections.emptySet(), yaw, pitch);
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin teleport failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+}
