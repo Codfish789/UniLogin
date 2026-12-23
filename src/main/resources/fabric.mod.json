@@ -16,6 +16,9 @@
   "entrypoints": {
     "main": [
       "io.github.codfish789.unilogin.fabric.UniLoginFabric"
+    ],
+    "client": [
+      "io.github.codfish789.unilogin.fabric.client.UniLoginFabricClient"
     ]
   },
   "mixins": [

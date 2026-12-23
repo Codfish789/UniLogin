@@ -68,7 +68,10 @@ public enum ResultCode {
         return null;
     }
 
-    /** Codes allowed in S2C_AUTH_RESULT (9 is forbidden on the wire; 25/26/30/31/32/34/35 are not AR codes). */
+    /**
+     * Codes allowed in S2C_AUTH_RESULT: {0..8, 10..24, 27..29, 33, 36, 37} per PROTOCOL.md errata
+     * (9, 25, 26, 30, 31, 32, 34, 35 are not AR codes).
+     */
     public boolean allowedInAuthResult() {
         switch (this) {
             case ERR_CONFIRM_MISMATCH:

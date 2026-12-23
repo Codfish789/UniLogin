@@ -1,0 +1,90 @@
+package io.github.codfish789.unilogin.fabric;
+
+import io.github.codfish789.unilogin.api.AuthState;
+import io.github.codfish789.unilogin.core.db.Database;
+import io.github.codfish789.unilogin.core.protocol.NonceLedger;
+
+import java.security.KeyPair;
+import java.util.UUID;
+
+/** Per-connection UniLogin state. Keys are the final GameProfile UUID; no long-lived entity reference is stored. */
+final class AuthSession {
+    final UUID playerId;
+    final String username;
+    final String usernameLower;
+    final String offlineUuid;
+    final boolean offlineArrival;
+    final UUID incomingUuid;
+
+    AuthState state = AuthState.UNAUTHENTICATED;
+    boolean closed;
+    boolean hello;
+    boolean clientCompatible;
+    boolean graceDegraded;
+    boolean incompatible;
+    boolean reminderActive;
+    int mode; // 0 unknown, 1 GUI, 2 CHAT
+    int violations;
+    int remainingAttempts;
+    int currentForm = 1; // 1 LOGIN, 2 REGISTER
+    int pendingAction;
+    int pendingRequestIdInt;
+
+    long authDeadline;
+    long challengeIssuedAt;
+    long challengeExpiresAt;
+    long graceDeadline;
+    long lastAcceptedAt;
+    long lastGuiOpenAt;
+    long nextReminderAt;
+    long lastCorrectionAt;
+    long attemptToken;
+    boolean inFlight;
+    long pendingRequestId;
+    boolean pendingFromCommand;
+    boolean autoInFlight;
+
+    KeyPair rsa;
+    final NonceLedger ledger = new NonceLedger();
+    byte[] currentNonce;
+
+    String clientLocale; // from ClientHello (normalized), may be null
+    String ip;
+    boolean ipConfirmed;
+    boolean ipSessionAllowed;
+    boolean ipBanAllowed;
+    boolean ipRegLimitAllowed;
+    boolean strongPremium;
+
+    boolean authSuccessFired;
+    long connectedAt = System.currentTimeMillis();
+    int remainingLock() {
+        return remainingAttempts;
+    }
+
+    // protection anchor (in-memory)
+    boolean anchored;
+    String anchorDimension;
+    double anchorX, anchorY, anchorZ;
+    float anchorYaw, anchorPitch;
+    boolean savedAllowFlying;
+    boolean savedFlying;
+    long savedInvulnerableTime;
+    long lastGuidanceAt;
+
+    // resolved plan for the UI form / attempt
+    Database.AccountRecord account;
+
+    AuthSession(UUID playerId, String username, String offlineUuid, boolean offlineArrival) {
+        this.playerId = playerId;
+        this.username = username;
+        this.usernameLower = username.toLowerCase(java.util.Locale.ROOT);
+        this.offlineUuid = offlineUuid;
+        this.offlineArrival = offlineArrival;
+        this.incomingUuid = playerId;
+    }
+
+    String playerKey() {
+        return playerId.toString();
+    }
+}
