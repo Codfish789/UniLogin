@@ -1,141 +1,148 @@
 # UniLogin 1.20.1-Forge — 验证记录（VERIFICATION）
 
-本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6 明确列为本轮未验证/限制。
-验证时间：2026-12-23（Asia/Shanghai）。源码提交：`3958386`（本文档随后单独提交）。
+本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6 明确列为未验证/限制。
+验证日期：2026-12-23（Asia/Shanghai）。
+最终代码提交：`7657182`（`fix(runtime): prefix all chat feedback, one-shot grace guide, preserve compatible client across relock; extend tests`；已 push `origin/1.20.1-Forge`）；本文件随后以单独 `docs(verification)` 提交。
+最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,595,206` 字节，SHA-256 `4e8be72b409877978342078c1235a2f8e62a2d53f936383a66c5c2dd4a861092`（21:44:30；与 scout E2E 使用的 21:40:50 构建 SHA 相同，构建可复现）。
 
 ## 1. 环境与产物
 
 | 项 | 值 |
 | --- | --- |
 | 分支 / 工作树 | `1.20.1-Forge` / `D:\Project\UniLogin-worktrees\1.20.1-Forge` |
-| 构建 JDK | Eclipse Temurin/Oracle JDK `17.0.20.1`（`JAVA_HOME` 显式指向；默认 shell 的 JDK 26 会导致 Gradle 8.1.1 Groovy 脚本编译失败，不是源码问题） |
-| Gradle | 8.1.1 wrapper |
-| ForgeGradle | `[6.0,6.2)`；Forge `1.20.1-47.4.32`；official `1.20.1` mappings |
+| 构建 JDK | JDK `17.0.20.1`（`JAVA_HOME` 显式指定；Gradle 8.1.1 在 JDK 26 下无法编译自身构建脚本——`Unsupported class file major version 70`，非源码问题） |
+| Gradle / ForgeGradle | Gradle 8.1.1 wrapper；ForgeGradle `[6.0,6.2)`；Forge `1.20.1-47.4.32`；official `1.20.1` |
 | 最终产物 | `build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`（`build/libs/` 唯一文件） |
-| 产物大小 / SHA-256 | `21,591,802` 字节 / `58b73038fefa405fdd3ab9d0f98c8a864631525d65cb70b7b9462276aabc28d6`（`./gradlew clean build`，20:59:58） |
-| 字节码 | `UniLoginMod.class` major **61**（Java 17）；`javap`/字节读取确认 |
-| Jar 组成 | 3510 entries；`org/sqlite/**` 187 个条目保持原始包名（未 relocate），`io/github/codfish789/unilogin/libs/sqlite/**` 为 0；其余 h2/mysql/mariadb/postgresql/jbcrypt 仍 relocate 到 `io.github.codfish789.unilogin.libs.*` |
+| 字节码 | `UniLoginMod.class` major **61**（Java 17） |
+| Jar 组成 | 3510+ entries；`org/sqlite/**` 187 条目保持原始包名（未 relocate）；`io/github/codfish789/unilogin/libs/sqlite/**` 为 0；h2/mysql/mariadb/postgresql/jbcrypt 仍 relocate 到 `io.github.codfish789.unilogin.libs.*` |
 
-### 关键构建修复（均为实测定位，不是推测）
+### 已修复的关键缺陷（均为实测定位）
 
-1. **sqlite-jdbc 不能 relocate**：`org.sqlite.core.NativeDB` 在 JNI `System.load` 后按硬编码原始类名回查；relocate 后独立 Java 17 探针复现 `NoClassDefFoundError: org/sqlite/core/NativeDB`（`SQLiteJDBCLoader.loadNativeLibrary`）。现 `build.gradle` 仅对 sqlite 取消 `relocate`，flat 进主 jar 并保留 `META-INF/services/java.sql.Driver` 中的 `org.sqlite.JDBC`。
-2. **DDL Markdown 围栏**：从 `SCHEMA.md` 抽取的 `sqlite.sql` 末行带 ```` ``` ````，曾被当 SQL 执行导致 `SQLITE_ERROR unrecognized token: "```"`。现 `Storage.splitSql` 跳过围栏行，`sqlite.sql` 资源本身末行仍为围栏（运行时跳过）；独立探针在 shadow jar 上执行 12 条 SQL（4 表 + 8 索引）成功。
-3. **dedicated 误判 EXEMPT**：`DedicatedServer.isPublished()` 恒 true，旧逻辑把 `LAN authEnabled=false` 套到 dedicated；现仅 `!server.isDedicatedServer()` 时才应用单人/LAN 豁免。
-4. **密码数组别名 bug**：`AuthManager.handleOpened` 先 `op.wipe()` 再传 `op.password` 同一数组 → 传给校验的是全 0；现 `op.password.clone()` 后再 wipe，业务 `finally` 清零副本。
-5. **`I18n.stripFormatting` 按钮标记**：`[[label|/cmd]]` 现正确提取 label（此前残留 `|/cmd|`）。
+1. **sqlite-jdbc 不能 relocate**：JNI 加载后按硬编码原始类名回查 `org.sqlite.core.NativeDB`；relocate 后独立 Java17 探针复现 `NoClassDefFoundError`。现仅取消 sqlite 的 `relocate`，flat 进主 jar 并保留 `META-INF/services/java.sql.Driver` 的 `org.sqlite.JDBC` 项。
+2. **DDL Markdown 围栏**：抽取的 `sqlite.sql` 末行带 ```` ``` ````；`Storage.splitSql` 现跳过围栏行，且探针在 shadow jar 上执行 12 条 SQL（4 表 + 8 索引）成功。
+3. **Dedicated 被误判 EXEMPT**：`DedicatedServer.isPublished()` 恒 true，旧逻辑把 LAN 默认值套到 dedicated；现仅 `!server.isDedicatedServer()` 才应用单人/LAN 豁免（dedicated 仅 `online-mode=true && !auth.enableInOnlineMode` 休眠）。
+4. **密码数组别名 bug**：`AuthManager.handleOpened` 先 `op.wipe()` 再传 `op.password` 同一数组 → 校验到全 0；现 `op.password.clone()` 后再 wipe。
+5. **Challenge.welcome 契约偏离**：曾误用本地化 `unilogin.gui.label.welcome`；现按 RUNTIME §2.1 / I18N_KEYS §4.4 = `language.serverAnnouncement` 的纯文本投影（`{player}` 替换、去 `&` 码、保留 `\n`、≤512B、空→0 字节）；`title` = 本地化 `unilogin.gui.title` 纯文本 ≤128B。默认配置 Challenge appFrameLen=**369**（与 Fabric/NeoForge 一致），scout 实测 `wireLen=370`。
+6. **无客户端聊天指引每 tick 刷屏**（21:31 修复）：`tickSession` 的宽限降级条件缺 `!s.chatGuided`，宽限到期后每 tick 重发 `guide.register`（~20 条/秒）。现为首发一次 + `chatReminderIntervalSeconds`（默认 10s）重复提醒；`sendGuide` 置位 `chatGuided`。scout 命令 E2E 已验证 one-shot。
+7. **聊天反馈字面 `{prefix}`**（21:35 修复）：`chat(s, key, args)` 现集中注入默认 `prefix`（及 `guiButton`）占位符；所有 `unilogin.chat.*` 成功/提示/错误反馈均正确渲染 `[UniLogin]`，E2E 与单测均断言无 `{prefix}`/`{guiButton}`/`{attempts}` 残留。
+8. **自动登录永远返回 33**：`maybeAutoLogin` 的 PREMIUM_AUTO / IP_SESSION 分支从未设置 `o.code=0; o.authenticated=true`；已修并由 `PremiumFlowTest` 验证。
+9. **relock 丢失兼容客户端状态**：`startEpisode` 曾无条件清空 `hello/clientCompatible/mode`，导致 `/logout`、`/unregister` 后无法按契约发 `MODE_STATE(GUI,REAUTH)+OPEN_GUI(REAUTH)`；现保留并在新 episode 后发送（`/logout` → form=LOGIN；`/unregister` → form=REGISTER），同时清除 `chatGuided` 避免重复引导。`/login gui` 的 `MODE_STATE.reason` 修正为 `3 COMMAND`（`OPEN_GUI.reason=1`），`MODE_SWITCH(GUI)` 为 `2`。
+10. **`proxy.mode` / 未确认 IP Fail-Closed**：`ForgeBridge.isIpConfirmed` 对任何非 `NONE` 的代理模式一律返回 `false` 并 ERROR（`proxy.mode` 未实现，不把代理地址当真实 IP）；`AuthManager` 的 IP 封禁/IP 会话/IP 注册上限全部以 `ipConfirmed` 为前提（回环/未确认 IP 同样跳过 `maxAccountsPerIp`，并补 `{limit}` 占位符）。
+11. **强可信正版首次自动建号**（SCHEMA §3.3.2）：强可信且无账号 → 自动创建 `PREMIUM_VERIFIED`（`password_hash=NULL`）；`PREMIUM_AUTO_PASS`/`PREMIUM_OPTIONAL` 直接免密 `AUTHENTICATED` 并派发 `Register(PREMIUM_AUTO_PROVISION)` + `AuthSuccess(PREMIUM_AUTO)`；`REQUIRE_ALL` 保持锁定走首次设密（不新建第二账号、不派发 Register）；无强可信证据时不自动建号/不放行；非强可信到达无密码的 `PREMIUM_VERIFIED` 行 → 拒绝（不能使用或设置密码）。`TrueUuidBridge` 支持 `getStatus(ServerPlayer)` 与 `getStatus(UUID)` 反射，`isPremium()` 为 true 才强可信。
+12. `I18n.stripFormatting` 按钮标记 `[[label|/cmd]]` 正确剥离 label；`unilogin.cmd.gui.*` 等 `{prefix}` 补齐。
 
 ## 2. 构建命令与结果
 
 ```powershell
 cd D:\Project\UniLogin-worktrees\1.20.1-Forge
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
-.\gradlew.bat clean build
+.\gradlew.bat clean build      # 或 .\gradlew.bat build
 ```
 
-结果：`BUILD SUCCESSFUL`（clean build，含 `compileJava`、`processResources`、`test`、`jar`、`shadowJar`、`reobfJar`、`reobfShadowJar`）；12 个测试全部 PASSED。日志：`D:\Project\UniLogin-scratch\forge-impl-cleanbuild2.log`。
-产物：`build\libs\UniLogin-1.0.0-1.20.1-Forge.jar`（`build/libs` 仅此一个文件，21,591,802 B，20:59:58）。
+结果：`BUILD SUCCESSFUL`；`compileJava`、`processResources`、`test`、`jar`、`shadowJar`、`reobfJar`、`reobfShadowJar` 全部执行；**21 个测试全部 PASSED**。日志：`D:\Project\UniLogin-scratch\forge-impl-build8.log`（最终构建）。产物：`build\libs\UniLogin-1.0.0-1.20.1-Forge.jar`（唯一，21,595,206 B，sha256 `4e8be72b…`）。
 
-## 3. 自动化测试（`./gradlew test`，JUnit 5，12/12 PASSED）
+## 3. 自动化测试（`./gradlew test`，JUnit 5，21/21 PASSED）
 
-真实输出（节选，`forge-impl-cleanbuild2.log`）：
+- **`ProtocolVectorsTest`（3）**
+  - `allVectorsRoundTripByteExactly`：`docs/contracts/protocol-vectors.json` 全部 **16** 条向量：`wire[0]==messageType`、`wire[1..]==appFrame`、头校验、按类型 parse 再 encode 与 appFrame **逐字节相同**。
+  - `authSubmitVectorPlaintextAndAadMatchCrypto`：`buildPlaintext` 与向量 `plaintextHex` 逐字节一致；`Crypto.aad(rid)`==`aadHex`（24B）；`authSubmit` 重编码==向量；`parsePlaintext` 还原 action/username/password；`wipe()` 后缓冲清零。
+  - `headerValidationDistinguishesVersionMismatchAndMalformed`：magic/type 错→MALFORMED；version≠1→VERSION_MISMATCH；已注册/未注册 type 判断。
+- **`I18nAndPasswordTest`（4）**：10 语种 × 162 键键集合与占位符集合全等；locale 归一化/回退/格式化/按钮剥离；BCrypt-SHA256 契约 KAT（80 字符规范串、随机盐、错误密码）；策略顺序 4→5→6→7→8 与危险字符拒绝（空格/引号/非 ASCII）。
+- **`StorageTest`（4）**：真实 SQLite 文件（WAL 文件存在、唯一约束、登录会话/epoch、失败计数 3 次封号+900s、IP 失败 2 次封禁/解封、改密、logout、unban、`pending_restore` 首写优先/回填/删除、close→reopen 持久化）；`firstPasswordBindAndPurge`；`failureWindowIsPureAndResetsAfterExpiry`；H2 建库/读写/失败计数。
+- **`AuthFlowTest`（1）**：不依赖 MC 服务端的真实状态机测试（真实 SQLite + 真实 RSA-2048 OAEP-SHA-256 / AES-128-GCM 帧 + fake bridge + 主线程队列）：Challenge → ClientHello → REGISTER → `AR(action=2, code=0, authMethod=1, remaining=0xFF)` → AUTHENTICATED；重连错密码 → `AR(code=1, remaining=2)` + ROT；新 nonce 正确密码 → OK；审计含 REGISTER 且无密码/哈希；`failed_attempts=0`、`sessionEpoch=2`。
+- **`PremiumFlowTest`（4）**：SPI 强可信自动建号+免密（`PREMIUM_VERIFIED`、hash NULL、`last_login`、epoch=1、无 IP 会话、无 Challenge、Register(PREMIUM_AUTO_PROVISION)+AuthSuccess(PREMIUM_AUTO)、API 查询；并验证无强可信时**不**自动建号/仍锁定）；非强可信到达无密码 premium 行 → 拒绝且不能设密，SPI 存在时自动免密且不派发 Register；`REQUIRE_ALL` 首次设密（单行更新、无重复账号、无 Register 事件、AuthSuccess(PASSWORD)）；TrueUUID 反射桥（`PREMIUM_VERIFIED`/`ONLINE_MODE`→true，`OFFLINE_FALLBACK`/`UNKNOWN`/null→false）对 test-only 上游 API stub。
+- **`CommandFlowTest`（4）**：`welcomeProjectionFollowsContract`（空/`{player}`/`&` 去码/换行/512B UTF-8 码点截断）；`chatCommandLifecycleRegisterLoginChangeLogoutUnregister`（真实状态机：`/login` 未注册→`/register`→`/changepassword`→`/logout`（新 Challenge + GUI `REAUTH` ModeState/OpenGui(LOGIN,REAUTH)）→`/login` 新密码→`/unregister`；每条成功反馈 `[UniLogin]` 前缀且无 `{prefix}`；审计 REGISTER/PASSWORD_CHANGE/LOGOUT 且无密码/哈希；chat 反馈不回显密码）；`loginGuiReopensGuiAndAdminCommandsWorkWithAudit`（默认 challenge 369 B、welcome 空；`/login gui` → ModeState(GUI,1,reason=3)+OpenGui(form=REGISTER,reason=1) 及冷却抑制；非管理员拒绝；CONSOLE：`/unilogin register/info/changepassword/unban/binduuid/migrate/purge(prompt+confirm)/reload/help`；`info` 不输出 hash/密码；审计 ADMIN_CMD/DENIED 等且无密码/哈希）；`unconfirmedIpSkipsRegistrationLimitAndIpRiskControls`（`ipConfirmed=false` 时 4 个账号同 IP 均成功；`true` 时第 5 个被 22 拒绝）。
+- **`ForgeBridgeProxyTest`（1）**：`VELOCITY`/`BUNGEE` 的 `proxy.mode` 永不确认 IP；`NONE` 无玩家/服务器时安全返回 false。
 
-- `I18nAndPasswordTest`
-  - `tenLocalesHaveAll162KeysAndMatchingPlaceholders` PASSED：10 个内置语种各 162 键，键集合与 `en_us` 完全相同，`{placeholder}` 集合逐键一致。
-  - `bcryptSha256KnownAnswerVector` PASSED：契约 KAT（prehash=`k9ELbt+gKAoi12aKP3q+xKB2EKStajFhkSepP29T1I4=`，salt16=`556e694c6f67696e53616c7430313621`，cost 12 → `$unilogin$bcrypt-sha256$12$TU3nRE7lYU3RWUvyKBC0GOj9Lyw6Y5FArvr/z1HyscZQpbRtDWyz.` 80 字符）；验证正确/错误密码；随机盐两次哈希不同；cost 10 下随机盐正常。
-  - `passwordPolicyChecksInContractOrder` PASSED：4→5→6→7→8 顺序；空格、`"`、非 ASCII 被拒；`boB`/username 大小写比较；不 trim。
-  - `localeNormalizationFallbackAndFormatting` PASSED：`zh-CN→zh_cn`、未知 locale → `en_us`、`&` 格式化与 `[[label|cmd]]` 按钮标记剥离。
-- `ProtocolVectorsTest`
-  - `allVectorsRoundTripByteExactly` PASSED：`docs/contracts/protocol-vectors.json` 全部 **16** 条向量：`wire[0]==messageType`、`wire[1..]==appFrame`、头校验 OK、按类型 parse 后再 encode 与 appFrame **逐字节相同**。
-  - `authSubmitVectorPlaintextAndAadMatchCrypto` PASSED：`buildPlaintext` 与向量 `plaintextHex` 逐字节一致；`Crypto.aad(rid)` 与 `aadHex` 一致（24 B）；`ProtocolCodec.authSubmit` 重编码与向量 appFrame 一致；`parsePlaintext` 还原 action/username/password，`wipe()` 后密码缓冲为零。
-  - `headerValidationDistinguishesVersionMismatchAndMalformed` PASSED：magic 错/type 错 → MALFORMED；version≠1 → VERSION_MISMATCH；0x13 已注册、0x00/0x14 未注册。
-- `StorageTest`（真实 SQLite 文件 + 真实 H2 文件；临时目录）
-  - `sqliteLifecycleAccountsFailuresSessionsAndPersistence` PASSED：建库/WAL 文件存在；插入 OFFLINE 账号；唯一约束（重复 `username_lower` → `uniqueViolation`）；`countAccountsByIp`；登录成功签发 IP 会话并 bump epoch；失败计数 3 次触发账号封禁（`banUntil=now+900s`）、IP 失败 2 次触发 IP 封禁并可解封；改密清会话；logout bump epoch；unban 清零；`pending_restore` 首次写入优先（空快照不覆盖）、回填 account、删除；close 后重开数据仍在。
-  - `firstPasswordBindAndPurge` PASSED：PREMIUM_VERIFIED 无密码仅首次设密成功；OFFLINE 账号 `bindUuid` 保留密码；purge 删除不活跃账号、保留活跃账号并统计。
-  - `failureWindowIsPureAndResetsAfterExpiry` PASSED：`Storage.nextFailure` 窗口/触发/过期/封禁期不变。
-  - `h2BackendInitializesAndPersists` PASSED：H2 建表、插入、按名查询、失败计数、`unilogin-h2.mv.db` 生成。
-- `AuthFlowTest`
-  - `registerThenLoginWrongPasswordRotationAndRetry` PASSED：**不依赖 Minecraft 服务端**的真实端到端状态机测试（真实 SQLite + 真实 RSA-2048 OAEP-SHA-256 / AES-128-GCM 帧 + 实现 `RuntimeBridge` 的 fake bridge，在测试线程 pump 主线程任务）：
-    Challenge → ClientHello → `AuthSubmit(REGISTER)` → AR(`action=2, code=0, authMethod=1, remaining=0xFF`) → `AUTHENTICATED`；账号 `OFFLINE`、`offlineUuid` 正确、hash 为 80 字符 `$unilogin$bcrypt-sha256$12$…`；审计文件出现 `"event":"REGISTER"` 且**不含密码、不含 hash**；随后同 UUID 重连 → 错密码 `LOGIN` → AR(`code=1, remaining=2`)+ROT 新 Challenge → 用新 nonce 正确密码 → AR(`code=0, action=1, authMethod=1, remaining=0xFF`) → `AUTHENTICATED`；账号 `failed_attempts=0`、`lastLoginTime>0`、`lastLoginIp=203.0.113.50`、`sessionEpoch=2`（注册自动登录 1 次 + 密码登录 1 次）。
+## 4. 存储/驱动独立探针（shadow jar，非测试 classpath）
 
-## 4. 存储/驱动的独立探针（shadow jar，非测试 classpath）
+`D:\Project\UniLogin-scratch\forge-impl-probe\`：`SqliteProbe`（`org.sqlite.JDBC` → WAL `wal`）；`DdlProbe`（shadow jar 驱动执行 `sqlite.sql` 12 条，4 表 + 8 索引）；`H2Probe`（relocated `io.github.codfish789.unilogin.libs.h2.Driver` 建表/插入/查询 `ok`）。
 
-探针源码在 `D:\Project\UniLogin-scratch\forge-impl-probe\`，classpath 仅最终 `UniLogin-1.0.0-1.20.1-Forge.jar`：
+## 5. Dedicated Server / 协议 / 命令 E2E
 
-- `SqliteProbe`：`Class.forName("org.sqlite.JDBC")` → `DriverManager.getConnection("jdbc:sqlite:…")` → `PRAGMA journal_mode=WAL` 返回 `wal`（修复 relocation 后）。
-- `DdlProbe`：读取 `assets/unilogin/ddl/sqlite.sql` 文本（相同 split 规则，跳过围栏/注释）在 SQLite 文件上执行 **12** 条语句 → 表 `unilogin_accounts`/`unilogin_ip_bans`/`unilogin_meta`/`unilogin_pending_restore` + 唯一/普通索引全部创建成功。
-- `H2Probe`：`Class.forName("io.github.codfish789.unilogin.libs.h2.Driver")`（relocated）→ 连接、建表、插入、查询成功（`h2 select=ok`）。
+harness：`cross-e2e\run-e2e.ps1 -Server forge -Jar <jar> -Scenario full`（真实 Forge 47.4.32、端口 25665、干净 world/config、online-mode=false、JDK17）。
 
-## 5. Dedicated Server / 协议 E2E（scout-modern 的 `cross-e2e` harness，真实 Forge 47.4.32 服务端 + raw 协议客户端）
-
-harness：`D:\Project\UniLogin-scratch\cross-e2e\run-e2e.ps1 -Server forge -Jar <jar> -Scenario full`，端口 25665，干净 world/config，`online-mode=false`，JDK 17。
-
-| 运行目录（`cross-e2e\logs\runs\`） | jar | 结果与定位 |
+| 运行目录（`cross-e2e\logs\runs\`） | jar | 结果 |
 | --- | --- | --- |
-| `forge-20261223-202916` | 20:27 | 失败：`NoClassDefFoundError`（sqlite relocation / JNI）→ 取消 sqlite relocate |
-| `forge-20261223-203624` / `-203729` | 20:36 | 失败：`SQLITE_ERROR unrecognized token: "```"` → DDL 围栏修复 |
-| `forge-20261223-204008` | 20:39 | 失败：dedicated 被误判 EXEMPT、无 Challenge → `isDedicatedServer()` 修复 |
-| `forge-20261223-204937` | 20:48 | 协议走到 REGISTER；`ERR_PASSWORD_CHARSET(6)`（密码数组被 wipe 清零）→ `clone()` 修复 |
-| **`forge-20261223-205736`** | **20:56:28**（sha256 `d40c849b…`，commit `00bcfd7`） | **PASS：raw 协议全流程 23/23 steps，failed=0，exit 0** |
-| **`forge-20261223-210110`（最终 jar）** | **20:59:58**（sha256 `58b73038…`，commit `3958386`，最终 clean build 产物） | **PASS：23/23 steps，failed=0**；同时确认 `welcome="Welcome, E2EY056IWN!"`（`{player}` 已替换）、`logs/unilogin-audit.log` 生成且含 `event=REGISTER` 记录（366 B，无密码/哈希）；日志 grep 密码/命令 0 命中 |
+| `forge-20261223-202916` | 20:27 | FAIL：sqlite JNI relocation `NoClassDefFoundError` |
+| `forge-20261223-203624` / `-203729` | 20:36 | FAIL：DDL 尾围栏 `unrecognized token: "```"` |
+| `forge-20261223-204008` | 20:39 | FAIL：dedicated 误判 EXEMPT（无 Challenge） |
+| `forge-20261223-204937` | 20:48 | FAIL：`ERR_PASSWORD_CHARSET(6)`（密码数组被 wipe 清零） |
+| `forge-20261223-205736` | 20:56 `d40c849b…` | **PASS：raw 协议 23/23** |
+| `forge-20261223-210110` | 20:59 `58b73038…` | **PASS：raw 协议 23/23**；welcome 曾为该 jar 的 `Welcome, <player>!`（已按 verifier 契约定正，见下） |
+| `forge-20261223-212724` | 21:22 `a6e3795` | FAIL（命令路径）：指引每 tick 刷屏 + 字面 `{prefix}` |
+| `forge-20261223-213437` | 21:31 `af905295…` | 命令 25/25 PASS；仍有 `{prefix}`（已修） |
+| **`forge-20261223-214219`** | **最终 `4e8be72b…`（`7657182`）** | **命令 E2E：26/26 checks PASS，含 "chat feedback contains no unreplaced placeholders" 检查；`/unilogin info` 非 OP 拒绝、`/login gui`、`/register`、`/login`、错密码、`/changepassword`、`/logout`、`/unregister`（默认禁用→正确拒绝）等** |
+| **`forge-20261223-214425`** | **最终 `4e8be72b…`（`7657182`）** | **raw full E2E：23/23 steps PASS**（Challenge→Hello→ModeState→OpenGui→ModeSwitch→LOGIN unknown→AR(2)+ROT→REGISTER→OK→新连接 LOGIN→OK→错密码→AR(1,remaining 2)+ROT→正确密码→OK） |
 
-`forge-20261223-205736`（PASS）覆盖并逐项断言：
-- 启动：`Done (…)!`、`UniLogin 1.0.0 started: storage=SQLITE status=OK`、`config/unilogin/config.json` 与 `config/unilogin/unilogin.db`+WAL 生成；无客户端类加载异常、无 `Exception in server tick loop`；`stop` 正常退出。
-- Challenge(0x01) 388 B wire / 387 B appFrame / RSA 公钥 294 B / ttl 30 / timeout 60 / attempts 3 / min 6 / max 64 / 默认 regex / title `UniLogin` / welcome（该 jar 为字面 `{player}`，见下）；wire 前缀与向量 `s2c_auth_challenge` 一致。
-- ClientHello(AUTO) → `MODE_STATE(mode=1 GUI, guiOpen=1, reason=4, remaining=59)` → `OPEN_GUI(form=2 REGISTER, 59, reason=0)` → `MODE_SWITCH(CHAT)` → `MODE_STATE(mode=2 CHAT, guiOpen=0, reason=2)` → 聊天指引（含可点击 `[[…|/login gui]]`）。
-- LOGIN 未注册 → `AR(action=1, code=2 ERR_NOT_REGISTERED, remaining=3, requestId 回显)` + ROT 新 Challenge。
-- REGISTER → `AR(action=2, code=0, remaining=0xFF, authMethod=1)` 自动登录。
-- 新连接 B LOGIN → `AR(action=1, code=0, authMethod=1)`。
-- 新连接 C 错密码 → `AR(action=1, code=1 ERR_INVALID_PASSWORD, remaining=2, retryAfterMs=0)` + ROT → 新 Challenge 正确密码 → `AR(OK)`。
-- 日志脱敏抽检：在该 run 的 `server-stdout.log` / `server-latest.log` / `client-stdout.log` / `client-result.json` 中 grep `E2ePass|WrongPass|issued server command` → **0 命中**（客户端本身不打印密码；`UniLogin log redaction filter installed on 8 appender(s)` 已安装）。
-- 证据文件：`cross-e2e\logs\runs\forge-20261223-205736\{client-result.json, client\*.log, server-stdout.log, server-latest.log, summary.json}`；候选 jar 快照 `cross-e2e\downloads\candidates\forge-205735.jar`。
+最终 jar（sha `4e8be72b…`）两次 E2E：
+- `forge-20261223-214219`：`client-result.json` `pass=True`, `checks=26`, `failedChecks=0`；transcript 含 `[UniLogin]` 正确前缀、无占位符。
+- `forge-20261223-214425`：`client-result.json` `pass=True`，23 steps；`summary.json` `serverReady=True`, `jarSha256=4e8be72b…`。
+- 该最终 jar 的 Challenge 默认 `appFrameLen=369`（welcome 为空、title=UniLogin），与 Fabric/NeoForge 一致；`wireLen=370`（scout 实测）；自定义 `serverAnnouncement` 投影由自测与单测验证（见下）。
+- 服务端日志：`storage=SQLITE status=OK`、config+db/WAL 生成、无客户端类加载异常、无 tick 异常、正常 stop。
 
-**最终 jar（`58b73038…`，commit `3958386`，20:59:58 clean build）已由 scout-modern 在同一正式 Forge 47.4.32 环境重跑并通过**：`cross-e2e\logs\runs\forge-20261223-210110\`（`client-result.json`：`pass=True, steps=23, failed=0`；`summary.json`：`jarSha256=58b73038…`、`serverReady=True`）。该 run 相对 `d40c849b…` 额外确认：
-1. `logs/unilogin-audit.log` 已生成：首行 `{"ts":…,"event":"REGISTER","level":"INFO","actor":"E2EY056IWN",…,"action":"self","result":"SUCCESS","detail":{"authSource":"OFFLINE","registerIp":"127.0.0.1"}}`（366 B；无密码/hash/盐）；
-2. Challenge `welcome="Welcome, E2EY056IWN!"`（`{player}` 已替换为玩家名）；
-3. 该 run 的 `server-stdout.log` / `server-latest.log` / `client-stdout.log` / `client-result.json` grep `E2ePass|WrongPass|issued server command` 仍为 **0 命中**；服务端日志：`UniLogin log redaction filter installed on 8 appender(s)`、`storage=SQLITE status=OK`、`UniLogin stopped`。
-`AuthFlowTest` 已在测试内断言审计记录存在且不含密码/hash；`welcome` 替换由上述真实 E2E run 的 Challenge 解码值直接验证。
+### 5.1 自建真实服务器聊天/命令/管理员/聊天取消 E2E（impl-forge2 私有副本，端口 25688）
+
+为避免与 scout 的 25665 harness 相撞：复制 `cross-e2e\servers\forge` → `forge-impl-probe\server-chat`，装入最终 jar；`server.properties`: `server-port=25688`、`online-mode=false`、`enforce-secure-profile=false`、`eula=true`；`ops.json` 中 `OpAdmin` 为 OP4（offline UUID `dd472cbf…`）；`config/unilogin/config.json` 将 `commands.logout.enabled=true`、`commands.unregister.enabled=true`、`language.serverAnnouncement="&eWelcome {player}! &bHave fun"`（其余默认；`unregister` 默认 false 属契约默认，此处仅为覆盖该命令而显式启用）。
+脚本：`D:\Project\UniLogin-scratch\forge-impl-probe\chat-e2e.js`（真实 minecraft-protocol 1.68.0 1.20.1 客户端，3 个连接：`ChatUser`、`OtherUser`、`OpAdmin`）；启动器 `run-chat-e2e.ps1`。结果：**`pass=true, total=35, failed=0`**（`chat-e2e-result.json`、`chat-e2e.log`；服务端 `server-chat-stdout.log`、`server-chat\logs\latest.log`、`unilogin-audit.log`）。
+
+覆盖并通过的 35 项检查（摘要）：
+- 自定义公告：Challenge `title="UniLogin"`、`welcome="Welcome ChatUser! Have fun"`（`&` 去码、`{player}` 替换）、`appFrameLen=369+24=393`。
+- ClientHello(CHAT) → `guide.chatMode`（含 `[UniLogin]` 前缀与可点击按钮文本）。
+- `/login gui` → `MODE_STATE(mode=1, guiOpen=1, reason=3 COMMAND, remaining>=1)` + `OPEN_GUI(form=2 REGISTER, reason=1 COMMAND_LOGIN_GUI)`（真实服务器验证）。
+- `/login` 未注册 → 错误反馈 + 引导；`/register <pw> <pw>` → 自动登录；`/changepassword` → 成功；`/logout` → 成功 + 新 Challenge + `MODE_STATE(GUI, guiOpen=1, reason=5 REAUTH)` + `OPEN_GUI(form=1 LOGIN, reason=3 REAUTH)`（真实服务器验证 relock GUI 重开）；`/login` 新密码 → 成功；`/unregister` → 账号删除 + 重新锁定，**无**聊天指引/提醒刷屏（兼容 GUI 客户端走 GUI relock）。
+- 聊天取消（1.19+ 安全签名路径）：未登录玩家发送纯聊天 `SecretChatText7788` → 仅本人收到 `missingSlash` 提示，**不回显输入、不广播**（`OtherUser` 未收到），服务端日志 0 命中；`/msg OtherUser SecretMsg7788` 与 `/help` 被白名单拦截（`You cannot use this command before logging in.`），未投递、未回显；未登录 `/unilogin info TargetOne` 同样被拦截且无信息泄露。
+- OP4 玩家 `OpAdmin`：`/register` 后执行 `/unilogin register TargetOne <pw>`、`/unilogin info TargetOne`（输出 registered/source/UUID/注册时间/IP/失败次数/封禁/会话；不含 hash/密码）、`/unilogin changepassword`、`/unilogin unban`、`/unilogin binduuid … 12345678-1234-4123-8123-123456789abc`、`/unilogin purge 1`（prompt，不删）→ `/unilogin purge 1 confirm`、`/unilogin help`、`/unilogin reload` 均成功；非管理员未登录 `/unilogin info` 被拒。
+- 占位符：全部 system 消息无 `{prefix}`/`{guiButton}`/`{attempts}`/`{limit}` 字面残留；所有成功反馈以 `[UniLogin]` 前缀开头。
+- 指引速率：无 ClientHello 的 `OtherUser` 仅收到 1 条首指引（+10s 后才可能有 reminder，不再是每 tick）。
+- **日志脱敏（真实 Forge 日志）**：对 `server-chat-stdout.log`、`server-chat-stderr.log`、`server-chat\logs\latest.log`、`server-chat\logs\debug.log`、`server-chat\logs\unilogin-audit.log`、`chat-e2e.log` grep `E2ePass!2345|NewPass!6789|OpPass!2345|TargetPass1!|NewTarget1!|SecretChatText7788|SecretMsg7788` → **0 命中**；grep `issued server command` → **0 命中**。`LogRedaction` 过滤器已安装在 8 个 appender（启动日志可见）。
+- **审计**：`unilogin-audit.log` 16 行，含 `REGISTER`（self/admin）、`PASSWORD_CHANGE`、`LOGOUT`（COMMAND_LOGOUT/SELF_UNREGISTER）、`ADMIN_CMD`（register/info/changepassword/unban/binduuid/purge PROMPT+SUCCESS/reload）、`UNBAN`、`MIGRATION`（admin_binduuid）；均无密码/哈希/盐。
 
 ## 6. 未验证项与已知限制（诚实声明）
 
 ### 6.1 未实机验证
 
-- **客户端 GUI**：`client/ClientState`、`UniLoginScreen`、`ClientEvents`、`ClientConfig` 已随 Universal Jar 编译打包；raw 客户端 harness 不会启动真实 Minecraft 客户端，因此**未做真实客户端点击/GUI 渲染/Tab/Enter/掩码切换/`/login gui` 回切/快捷键的实机验证**，也未验证其他模组弹窗（NEI 等）不能顶掉登录界面的范围。仅确认 dedicated server 不加载客户端类、客户端代码 compile 通过。
-- **TrueUUID**：`TrueUuidBridge` 只在类存在时反射调用 `getStatus`/`isPremium`；本机未安装真实 TrueUUID 模组，**未做真实 TrueUUID 联调**。SPI `registerPremiumVerifier` 已实现但未与真实第三方验证器联调。**强可信正版首次进服自动建号（PREMIUM_VERIFIED auto-provision）本轮未实现**：强可信且无账号时当前走注册/设密流程（不会错误放行；但与 SCHEMA §3.3.2 的自动建号/免密存在差距）。正版改名/`REQUIRE_MIGRATION` 分支代码存在但未 E2E 验证。
-- **MySQL / MariaDB / PostgreSQL**：DDL 已从 SCHEMA §4 原样抽取为资源，JDBC 驱动已 shade+relocate（MySQL/MariaDB/PG），连接参数走 `storage.jdbc.*`；**未连接真实数据库实例验证**。H2 仅单测（未 relocate classpath）+ shadow jar 驱动基础探针，未做 H2 全量 E2E。
-- **聊天/命令路径的实机 E2E**：raw 协议 harness 不发送 `/login`、`/register`、`/logout`、`/changepassword`、`/unregister`、`/unilogin …` 等原版命令；这些路径由代码实现+编译+部分逻辑测试覆盖，**未经真实客户端/控制台命令 E2E**。同理，原版 `issued server command: /login …` 日志行的 Log4j 过滤未在实机上抓取验证（过滤器已安装到 8 个 appender；E2E 日志中无密码命中）。
-- **未登录保护的实机行为**：Forge 事件处理器全部注册且编译通过（交互/攻击/伤害/破坏/放置/丢弃/拾取/打开容器/骑乘/跨维/睡觉/聊天/命令白名单），但**未用真实玩家客户端逐项实机验证**；`pending_restore` 的 safeSpawn/inventoryBackup 恢复路径默认关闭，未实机验证。
-- **权限节点桥**：仅按 OP 等级（`getProfilePermissions`）判定管理员；未集成 LuckPerms 等权限节点桥（`unilogin.admin.*` 节点未查询）。
-- **代理 / Velocity / 真实 IP**：`proxy.mode/trustedProxies/velocitySecret` 配置被解析但不生效：生效 IP 目前仅取连接直连远端地址（`ServerPlayer.getIpAddress()`），不解析转发头/代理协议；经代理时 IP 封禁/IP 会话/注册上限基于代理地址 → 属已知限制，未验证代理场景。
+- **客户端 GUI 的真实渲染/交互**：`client/ClientState`、`UniLoginScreen`、`ClientEvents`、`ClientConfig` 已编译/打包/通过状态机设计审查，但 E2E 客户端是 headless 原始协议客户端，**未启动真实 Minecraft 客户端点击验证** GUI 布局、Tab/Enter/粘贴、掩码切换、`/login gui` 后实际弹窗、`Esc` 模态、其他模组弹窗不能顶掉登录界面、快捷键与 `client.json` 写入。GUI 逻辑仅编译级验证；`ClientState` 的挑战解析/提交/错误切换未做自动化 UI 测试。
+- **TrueUUID 真机**：未安装真实 TrueUUID 模组；仅通过 `src/test/java/cn/alini/trueuuid/api` 的上游 API stub 验证反射路径（`getStatus(UUID)` → `AccountStatus.isPremium()`），并在 Forge 层保留 `getStatus(ServerPlayer)` 优先调用；未实机联调。SPI 路径由 `PremiumFlowTest` 的 `PremiumVerifier` 验证（`PREMIUM_VERIFIED`/`ONLINE_MODE`）。`trustNonOfflineUuidAsPremium` 启发式（UUIDv4 + textures 验签）**未实现**（默认 false，不安全方向保持关闭）；`PREMIUM_OPTIONAL` 已认证 `/register` 可选绑密代码存在但未 E2E；正版改名路径代码存在但未 E2E。
+- **MySQL / MariaDB / PostgreSQL**：DDL（SCHEMA §4 抽取）与 relocated JDBC 驱动已打包、连接参数走 `storage.jdbc.*`；**未连接真实数据库实例验证**；H2 仅单测（非 relocate classpath）+ shadow jar 驱动基础探针。
+- **未登录保护逐项实机**：Forge 事件处理器全部注册并编译（交互/攻击/伤害/破坏/放置/丢弃/拾取/容器/骑乘/跨维/睡觉/聊天/命令白名单；tick 拉回/清零移动/饥饿/氧气/火焰/关闭容器）；**未用真实客户端逐项实机验证**；`pending_restore` 的 safeSpawn/inventoryBackup 恢复路径默认关闭、未实机验证。Tab 补全限制、完全相同 UUID 顶号见 6.2。
+- **代理转发**：`proxy.mode=BUNGEE/VELOCITY` 未实现 → 按 RUNTIME §3.7 Fail-Closed：`isIpConfirmed=false` 且 ERROR 日志，IP 封禁/IP 会话/IP 注册上限全部禁用（不把代理地址当真实 IP）。真实代理链路（转发头、Velocity 签名）未实现/未验证。
+- **权限节点桥**：仅 OP 等级（`getProfilePermissions`）；未集成 LuckPerms 等 `unilogin.admin.*` 节点。
+- **原版 `issued server command` 日志过滤**：真实聊天/命令 E2E 中该行 0 命中（过滤器已装入 8 appender；凭据 0 命中）；未单独构造“其他模组日志含凭据”的场景验证过滤器匹配范围。
 
 ### 6.2 已知功能边界
 
-- **同名同 UUID 精确重复登录**：原版 `PlayerList.placeNewPlayer` 在 `PlayerLoggedInEvent` 之前就会踢掉旧连接；无 Mixin 的 Forge 事件层无法阻止“新连接顶掉旧连接”。本实现的事件层检查可拦截大小写变体（`username_lower` 相同、UUID 不同）与同 UUID 的重复会话，但**无法在纯事件层阻止原版对完全相同 UUID 旧连接的顶号**（需 Mixin/核心修改，未做）。
-- **Tab 补全限制**：未拦截未认证玩家的命令/玩家名补全（Forge 1.20.1 无公开补全事件，未写包拦截/Mixin）。
-- **`/unilogin` 别名热改**：命令根/别名在 server starting 时注册；`reload` 可热更新多数运行时配置与语言/审计设置，但别名根名更名需重启（`ConfigLoader` 对 `threads.*`/`storage.*` 已列 restartRequired）。
-- **`isIpConfirmed`**：以非回环直连 IP 视为可确认；回环（127.0.0.0/8、::1）不签发/不校验 IP 会话与 IP 封禁（与契约一致），但代理确认逻辑未实现（见上）。
-- **`challenge` 的 `defaultUiMode`**：使用 `ui.defaultUiMode`（默认 GUI=1）；`welcome` 已替换 `{player}`；`title/welcome` 为纯文本（剥格式码）。
-- **Java 版本**：字节码 major 61；运行验证仅在 JDK 17（Forge 1.20.1 要求）。
+- **完全相同 UUID 的同名重复登录**：原版 `PlayerList.placeNewPlayer` 在 `PlayerLoggedInEvent` 之前即踢旧连接，纯 Forge 事件层无法阻止；本实现能拦截 `username_lower` 相同但 UUID 不同（大小写变体）及同 UUID 残留会话（拒绝新连接），但无法阻止原版对完全相同 UUID 的顶号。后续需 Mixin/核心修改（未做）。
+- **Tab 补全限制**：未拦截未认证玩家的命令/玩家名补全（Forge 1.20.1 无公开补全事件；未做包拦截/Mixin）。
+- **命令默认值**：`commands.logout.enabled` 默认 **true**、`commands.changepassword.enabled` 默认 true、`commands.unregister.enabled` 默认 **false**（RUNTIME 默认）；本自测为覆盖 `/unregister` 显式启用了它。`/unilogin` 根/别名在 server starting 注册，`reload` 改变别名根名需重启（多数配置热更新）。
+- **`serverAnnouncement` 配置值禁止换行/控制字符（RUNTIME §2.1）**；`welcome` 的 `\n` 保留/截断逻辑由单元测试直接用投影函数验证（配置中含换行会被 ConfigLoader 置空并 WARN）。
+- **`maxAccountsPerIp`**：仅对 `ipConfirmed=true` 生效；回环直连（127.0.0.1）视为未确认 → 不限制（符合 RUNTIME §3.8）；E2E 走回环，不覆盖 IP 限额场景，限额由 `CommandFlowTest.unconfirmedIpSkips...` 覆盖（fake bridge `ipConfirmed` 切换）。
+- **`isIpConfirmed`**：非回环直连 IP 视为已确认；回环不签发/不校验 IP 会话与 IP 封禁。
+- **Java 版本**：字节码 major 61；运行验证在 JDK 17。
 
 ## 7. 复现步骤（干净环境）
 
 ```powershell
 cd D:\Project\UniLogin-worktrees\1.20.1-Forge
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
-.\gradlew.bat clean build                       # 12 tests + Universal jar
-# 可选：raw 协议 E2E（需要 scout-modern 的 cross-e2e harness；不要与其他 E2E 并发占用同一 servers\forge 目录）
+.\gradlew.bat clean build                       # 21 tests + Universal jar
+# raw 协议 / 命令 E2E（scout harness；勿与其它 E2E 并发共用 servers\forge）
 cd D:\Project\UniLogin-scratch\cross-e2e
 powershell -NoProfile -ExecutionPolicy Bypass -File .\run-e2e.ps1 -Server forge `
   -Jar 'D:\Project\UniLogin-worktrees\1.20.1-Forge\build\libs\UniLogin-1.0.0-1.20.1-Forge.jar' -Scenario full
+# 自有聊天/管理员/脱敏 E2E（私有复制服，端口 25688）
+powershell -NoProfile -ExecutionPolicy Bypass -File D:\Project\UniLogin-scratch\forge-impl-probe\run-chat-e2e.ps1
 ```
 
-注意：以 JDK 26 作为 `JAVA_HOME` 运行 Gradle 8.1.1 会报 `Unsupported class file major version 70`（构建脚本编译阶段），必须显式使用 JDK 17。
+注意：`JAVA_HOME` 若为 JDK 26，Gradle 8.1.1 在构建脚本编译阶段报 `Unsupported class file major version 70`。
 
 ## 8. 证据索引
 
-- 构建日志：`D:\Project\UniLogin-scratch\forge-impl-cleanbuild2.log`（最终 clean build，12/12 PASSED，BUILD SUCCESSFUL）
-- 测试报告：`build/reports/tests/test/index.html`、`build/test-results/test/*.xml`（工作树内生成，不入库）
-- 探针：`D:\Project\UniLogin-scratch\forge-impl-probe\{SqliteProbe,DdlProbe,H2Probe}.java`
-- E2E PASS（最终 jar `58b73038…`）：`D:\Project\UniLogin-scratch\cross-e2e\logs\runs\forge-20261223-210110\`（含 `server-stdout.log`、`client-result.json`、`summary.json`；服务端审计文件 `cross-e2e\servers\forge\logs\unilogin-audit.log`）
-- E2E PASS（前一 jar `d40c849b…`）：`D:\Project\UniLogin-scratch\cross-e2e\logs\runs\forge-20261223-205736\`
-- 失败→修复历史运行：`forge-20261223-202916`、`-203624`、`-203729`、`-204008`、`-204937`
-- 契约与向量：`docs/contracts/protocol-vectors.json`、`docs/contracts/{PROTOCOL,RUNTIME,SCHEMA,API,I18N_KEYS}.md`
+- 构建/测试日志：`D:\Project\UniLogin-scratch\forge-impl-build8.log`（最终，21/21 PASSED）；测试报告 `build/reports/tests/test/index.html`、`build/test-results/test/*.xml`（工作树内生成，不入库）。
+- 探针：`D:\Project\UniLogin-scratch\forge-impl-probe\{SqliteProbe,DdlProbe,H2Probe}.java`。
+- 最终 jar E2E：
+  - raw full 23/23：`cross-e2e\logs\runs\forge-20261223-214425\`（`summary.json` sha `4e8be72b…`）
+  - 命令 26/26（含 placeholder 检查）：`cross-e2e\logs\runs\forge-20261223-214219\`
+  - 历史失败→修复：`forge-20261223-212724`（刷屏+prefix）、`-213437`（25/25 但 prefix 残留）、`-204937`（密码 wipe）、`-204008`（EXEMPT）、`-203624`（DDL）、`-202916`（JNI）
+- 自有真实服务器聊天/管理员/脱敏 E2E：`D:\Project\UniLogin-scratch\forge-impl-probe\{chat-e2e.js,run-chat-e2e.ps1,chat-e2e-result.json,chat-e2e.log,server-chat-stdout.log,server-chat-stderr.log}` 与 `server-chat\logs\{latest.log,debug.log,unilogin-audit.log}`。
+- 契约与向量：`docs/contracts/protocol-vectors.json`、`docs/contracts/{PROTOCOL,RUNTIME,SCHEMA,API,I18N_KEYS}.md`。
