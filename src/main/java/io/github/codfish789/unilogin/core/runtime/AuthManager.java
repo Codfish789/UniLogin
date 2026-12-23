@@ -926,7 +926,7 @@ public final class AuthManager implements ApiBackend {
         int authSec = remainingSeconds(s);
         int defaultMode = config.defaultUiIsGui() ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT;
         String title = i18n.plain(locale(s), "unilogin.gui.title");
-        String welcome = i18n.plain(locale(s), "unilogin.gui.label.welcome");
+        String welcome = i18n.plain(locale(s), "unilogin.gui.label.welcome", "player", s.username);
         byte[] frame;
         try {
             frame = ProtocolCodec.challenge(nonce, s.rsaPublicKeyDer, defaultMode, ttlSec, authSec,
@@ -1971,6 +1971,8 @@ public final class AuthManager implements ApiBackend {
         o.accountId = id;
         o.code = 0;
         o.action = Protocol.ACTION_REGISTER;
+        audit("INFO", "REGISTER", c.username, c.key.toString(), c.ip, "self", c.username, c.incomingUuid, "SUCCESS", null,
+                AuditLog.detail("authSource", source.name(), "registerIp", c.ip));
         o.newAccount = true;
         o.authenticated = autoLogin;
         o.authMethod = autoLogin ? Protocol.AUTH_METHOD_PASSWORD : 0;
