@@ -52,6 +52,8 @@ public final class Frames {
     public static final int REASON_COMMAND = 3;
     public static final int REASON_SERVER_DEFAULT = 4;
     public static final int REASON_REAUTH = 5;
+    public static final int REASON_INITIAL = 0;
+    public static final int REASON_CLIENT_REQUEST = 2;
 
     public static final int AUTH_RESULT_LENGTH = 32;
     public static final int MODE_STATE_LENGTH = 12;

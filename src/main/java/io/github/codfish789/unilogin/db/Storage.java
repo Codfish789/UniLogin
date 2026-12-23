@@ -126,7 +126,7 @@ public final class Storage implements Closeable {
         Connection conn = null;
         String sqliteFile = null;
         try {
-            Driver driver = (Driver) Class.forName(type.driverClass).getDeclaredConstructor().newInstance();
+            Driver driver = loadDriver(type.driverClass);
             Properties props = new Properties();
             String url;
             switch (type) {
@@ -187,6 +187,65 @@ public final class Storage implements Closeable {
         } catch (Exception e) {
             closeQuietly(conn);
             throw new StorageException(StorageException.Kind.UNAVAILABLE, "database driver error: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private static volatile java.net.URLClassLoader driverLoader;
+
+    /**
+     * Load JDBC drivers in an isolated URLClassLoader rooted at the UniLogin jar when
+     * running packaged. Forge 1.7.10's LaunchClassLoader resolves resources from the mod
+     * jar but refuses to define {@code org.slf4j} classes for sqlite-jdbc; loading the
+     * drivers straight from the jar with the platform/ext loader as parent both fixes
+     * that and isolates driver packages from other mods. In dev/test (classes directory)
+     * the normal application loader is used.
+     */
+    private static Driver loadDriver(String className) throws Exception {
+        java.net.URL loc = Storage.class.getProtectionDomain().getCodeSource().getLocation();
+        ClassLoader loader = Storage.class.getClassLoader();
+        if (loc != null) {
+            String spec = loc.toString();
+            if (spec.startsWith("jar:")) {
+                for (int bang = spec.indexOf("!/"); bang > 0; bang = spec.indexOf("!/")) {
+                    spec = spec.substring(0, bang);
+                    if (spec.startsWith("jar:")) {
+                        spec = spec.substring(4);
+                    }
+                }
+            }
+            java.io.File jarFile = null;
+            try {
+                if (spec.startsWith("file:")) {
+                    jarFile = new java.io.File(new java.net.URI(spec));
+                }
+            } catch (Exception ignored) {
+                jarFile = null;
+            }
+            if (jarFile != null && jarFile.isFile()) {
+                java.net.URLClassLoader dl = driverLoader;
+                if (dl == null) {
+                    synchronized (Storage.class) {
+                        dl = driverLoader;
+                        if (dl == null) {
+                            ClassLoader parent = ClassLoader.getSystemClassLoader().getParent();
+                            dl = new java.net.URLClassLoader(new java.net.URL[]{jarFile.toURI().toURL()}, parent);
+                            driverLoader = dl;
+                        }
+                    }
+                }
+                loader = dl;
+            }
+        }
+        try {
+            Class<?> cls = Class.forName(className, true, loader);
+            return (Driver) cls.newInstance();
+        } catch (Throwable t) {
+            LOG.error("UniLogin: cannot load JDBC driver {} ({})", className, t.getClass().getSimpleName());
+            if (t instanceof Exception) {
+                throw (Exception) t;
+            }
+            throw new StorageException(StorageException.Kind.UNAVAILABLE,
+                    "driver load error: " + t.getClass().getSimpleName());
         }
     }
 
@@ -981,6 +1040,15 @@ public final class Storage implements Closeable {
                     bind(ps, now, accountId);
                     return ps.executeUpdate() > 0;
                 }
+            }
+        });
+    }
+
+    public Records.IpBan findIpBan(final String ip) {
+        return call(new Callable<Records.IpBan>() {
+            @Override
+            public Records.IpBan call() throws Exception {
+                return selectIpBan(ip, false);
             }
         });
     }

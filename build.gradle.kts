@@ -46,6 +46,7 @@ dependencies {
     bundled("org.mariadb.jdbc:mariadb-java-client:3.3.3")
     bundled("org.postgresql:postgresql:42.7.3")
     bundled("org.slf4j:slf4j-api:1.7.36")
+    bundled("org.slf4j:slf4j-api:1.7.36")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mindrot:jbcrypt:0.4")
