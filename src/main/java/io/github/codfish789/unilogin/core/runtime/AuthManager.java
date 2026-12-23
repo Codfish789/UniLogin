@@ -1529,7 +1529,8 @@ public final class AuthManager implements ApiBackend {
             releaseToLocked(s, true);
             return;
         }
-        byte[] password = op.password == null ? new byte[0] : op.password;
+        // Copy the password BEFORE wiping the decrypted buffers (Opened.wipe zeroes op.password).
+        byte[] password = op.password == null ? new byte[0] : op.password.clone();
         op.wipe();
         AuthSource expected = expectedSource(s);
         if (!firePreAuth(s, expected, AuthMethod.PASSWORD, action == Protocol.ACTION_REGISTER)) {

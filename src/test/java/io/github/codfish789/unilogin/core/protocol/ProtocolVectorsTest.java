@@ -133,6 +133,13 @@ class ProtocolVectorsTest {
                 Bytes.unhex(d.get("ivHex").getAsString()),
                 Bytes.unhex(d.get("ciphertextAndTagHex").getAsString()));
         assertArrayEquals(Bytes.unhex(vector.get("appFrameHex").getAsString()), reencrypted);
+        // Server-side parse must recover the exact fields (guards the decrypt/parse boundary).
+        AuthSubmitCrypto.Opened opened = AuthSubmitCrypto.parsePlaintext(plaintext, rid);
+        assertEquals(action, opened.action);
+        assertEquals(username, opened.username);
+        assertEquals(password, new String(opened.password, StandardCharsets.UTF_8));
+        opened.wipe();
+        assertArrayEquals(new byte[password.length()], opened.password, "wipe must zero the password buffer");
     }
 
     @Test
