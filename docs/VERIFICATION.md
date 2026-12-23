@@ -3,7 +3,7 @@
 > 本文件只记录**实际执行**的命令、结果与证据；未执行/未通过的项在 §5、§6 如实标注，不把构建成功或共享字节当作跨加载器/客户端实机证明。
 >
 > 分支：`1.20.1-Fabric`（orphan，独立历史，无共同父提交）  
-> 最终记录对应提交：`0b3fde6`（含 SQLite 修复）；契约基线 `main@406c08b129661d6e4a100897a3e172309221819c`  
+> 最终记录对应提交：`0aae38c`（全依赖 flat 修复；E2E 通过）；契约基线 `main@406c08b129661d6e4a100897a3e172309221819c`  
 > 作者/提交者：`Codfish789 <codfish@codfish.top>`  
 > 产物：`build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`（Universal Jar，Java 17 / class major 61）
 
@@ -20,17 +20,17 @@
 | Minecraft | `1.20.1`；Yarn `1.20.1+build.10`（v2） |
 | Loader / API | Fabric Loader `0.16.14`；Fabric API `0.92.13+1.20.1`（运行环境依赖，不内嵌） |
 | 编译目标 | `options.release = 17`，toolchain 17 |
-| 内嵌库 | sqlite-jdbc `3.46.1.3`（**flat 进主 jar 根**）；JiJ：mysql-connector-j `8.0.33`、mariadb-java-client `3.3.3`、postgresql `42.7.3`、h2 `2.2.224`、HikariCP `5.1.0`、bcrypt `0.10.2`、bytes `1.5.0` |
+| 内嵌库（全部 flat 进主 jar 根） | sqlite-jdbc `3.46.1.3`、mysql-connector-j `8.0.33`、mariadb-java-client `3.3.3`、postgresql `42.7.3`、h2 `2.2.224`、HikariCP `5.1.0`、bcrypt `0.10.2`、bytes `1.5.0`。初始尝试 JiJ，但 E2E 证明嵌套 jar 在 Fabric 工作线程不可靠（SQLite 驱动、BCrypt 先后 `NoClassDefFoundError`），故 `0aae38c` 起全部 flat；Fabric API/Minecraft/Loader 仍为运行环境依赖，不内嵌 |
 
 ## 2. 实际执行的命令与结果
 
 | 命令 | 结果 |
 | --- | --- |
-| `.\gradlew.bat clean build`（JDK17） | **BUILD SUCCESSFUL**；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；44 tests / 0 failures / 0 errors / 0 skipped |
+| `.\gradlew.bat clean build`（JDK17，最后一次 20:34:08） | **BUILD SUCCESSFUL**；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；44 tests / 0 failures / 0 errors / 0 skipped |
 | 测试结果 XML（`build/test-results/test/TEST-*.xml`） | `ProtocolVectorsTest` 9、`SecurityKATTest` 6、`NonceLedgerTest` 5、`ConfigAndUtilTest` 8、`DatabaseTest` 10、`I18nAuditApiTest` 6 → **44** |
-| 产物 | `build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`，21,241,862 bytes，sha256 `bbbeb6280cebd4960f613ebd8813435f8a23a35dd0f6b288056049ba65e54f08`（2026-12-23 20:23:25，构建输出目录不入库） |
+| 产物 | `build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`，21,736,201 bytes，sha256 `17f0134da76c898b9a3ccc391f6d0cf31f38c4bc7fe03d709169cff903a920dd`（2026-12-23 20:34:08，对应提交 `0aae38c`；构建输出目录不入库） |
 | 字节码 | 抽查 `UniLoginServer.class` 头：major **61**（Java 17）；全部类由 `options.release=17` 编译 |
-| JAR 形状 | `fabric.mod.json`（id `unilogin`、version `1.0.0`、`environment "*"`、depends fabricloader/minecraft ~1.20.1/java>=17/fabric-api、main+client entrypoints、2 个 mixin 配置 + `UniLogin-1.0.0-1.20.1-Fabric-refmap.json`）；`org/sqlite/JDBC.class`、`org/sqlite/native/{Linux,Linux-Android,Linux-Musl,Windows}/x86_64/*`、`META-INF/services/java.sql.Driver` 在根；`META-INF/jars/` 7 个（mysql/mariadb/postgresql/h2/HikariCP/bcrypt/bytes）；`META-INF/LICENSE-UniLogin`；`assets/unilogin/i18n/{10 locales}.json`、`assets/unilogin/lang/{10 locales}.json` |
+| JAR 形状 | `fabric.mod.json`（id `unilogin`、version `1.0.0`、`environment "*"`、depends fabricloader/minecraft ~1.20.1/java>=17/fabric-api、main+client entrypoints、2 个 mixin 配置 + `UniLogin-1.0.0-1.20.1-Fabric-refmap.json`）；**全部内嵌运行库 flat 在主 jar 根**（`org/sqlite/JDBC.class` + `org/sqlite/native/{Linux,Linux-Android,Linux-Musl,Windows}/x86_64/*`、`at/favre/lib/crypto/bcrypt/*`、`at/favre/lib/bytes/*`、`com/zaxxer/hikari/*`、`org/h2/*`、`com/mysql/cj/*`、`org/mariadb/*`、`org/postgresql/*`）；`META-INF/jars/` 为空、`fabric.mod.json` `jars: []`（Fabric 嵌套 jar 在 mod 自建工作线程上出现 NoClassDefFoundError，E2E 复测后改为全 flat）；`META-INF/LICENSE-UniLogin`；`assets/unilogin/i18n/{10 locales}.json`、`assets/unilogin/lang/{10 locales}.json` |
 | `Thread.sleep` / `LockSupport.park` 扫描（`src/main/java`） | 0 处（`Database.shutdown()` 使用 `Object.wait`/`notifyAll` 带超时排空；所有超时/宽限/提醒均由服务端 tick 驱动） |
 | `git rev-list --count HEAD` / 状态 | 6 个提交（本记录提交前）；工作区干净；`LICENSE` 与 main 逐字节一致（复制自 main@406c08b） |
 | 依赖许可 | 内嵌第三方库均为公开 Maven Central 构件（sqlite-jdbc Apache-2.0、MySQL Connector/J GPL-2.0-with-classpath-exception、MariaDB LGPL-2.1、PostgreSQL BSD-2-Clause、H2 MPL-2.0/EPL-1.0、HikariCP Apache-2.0、bcrypt/bytes Apache-2.0）；不包含 Mojang 资产、不 shade Fabric API/Minecraft |
@@ -57,13 +57,30 @@
 | 时间（run） | 环境 | 结果 |
 | --- | --- | --- |
 | 2026-12-23 20:18:21 `fabric-20261223-201821` | Fabric dedicated server（loader 0.16.14 + Fabric API 0.92.13+1.20.1，Java 17）+ raw 1.20.1 客户端；jar 为 `e461932`（21,199,089B，20:16:23） | **失败**：服务端成功加载 `unilogin 1.0.0`、两个 mixin 配置应用、`hooks registered`；但 `storage initialization failed (Fail-Closed): storage init failed: SQLException` → 玩家被 `unilogin.kick.storageUnavailable` 拒绝，未收到 Challenge。日志：`...\fabric-20261223-201821\server-latest.log` L73-74、L100。根因：sqlite-jdbc 仅在 `META-INF/jars` 嵌套包内，Fabric Knot/`DriverManager` 未能发现 JDBC 驱动（`org.sqlite.JDBC`），`Database.initSqlite()` 抛受控 SQLException → 按设计 Fail-Closed。 |
-| 修复 `0b3fde6` | `./gradlew clean build` 成功；jar 21,241,862B，20:23:25 | sqlite-jdbc 全部类/native/服务文件 flat 进主 jar 根；`Class.forName("org.sqlite.JDBC")` 显式注册；启动失败打印脱敏 cause 链。 |
-| 复测（待 scout 结果） | 同环境，jar `0b3fde6` | 见 §4.1（收到最终结果后据实补记；在复测通过前不宣称 E2E 通过）。 |
+| 修复 `0b3fde6`（20:23:25，21,241,862B） | `./gradlew clean build` 成功；44 tests | sqlite-jdbc 全部类/native/服务文件 flat 进主 jar 根；`Class.forName("org.sqlite.JDBC")` 显式注册；启动失败打印脱敏 cause 链。 |
+| 2026-12-23 20:28:52 `fabric-20261223-202852` | 同环境，jar `0b3fde6` | **部分通过、最终失败**：`[UniLogin] storage=SQLITE (ready)`；`Challenge→ClientHello→ModeState→OpenGui→ModeSwitch(CHAT)→ModeState(CHAT)` 及未注册账号 `LOGIN→S2C_AUTH_RESULT(action=1, code=2, remainingAttempts=3)` 逐字节 PASS（wireHex 与向量前缀一致、requestId 回显正确）。A 的 `REGISTER` 收到 `AUTH_RESULT(action=2, code=28, retryAfterMs=1000)`；服务端 `[UniLogin-Auth-5/ERROR] stage2 error ...: NoClassDefFoundError`（`...\fabric-20261223-202852\server-stdout.log`）。根因：`at.favre.lib:bcrypt`/`bytes` 仅位于 `META-INF/jars` 嵌套 jar，认证工作线程 stage2 首次使用 BCrypt 时无法加载（NoClassDefFoundError）→ 按 Fail-Closed 返回 28。随后 B/C 连接因账号未创建而得到 `ERR_NOT_REGISTERED(2)`。 |
+| 修复 `0aae38c`（20:34:08，21,736,201B，sha256 `17f0134d…20dd`） | `./gradlew clean build` 成功；44 tests | **全部**内嵌库 flat 进主 jar 根（bcrypt/bytes/HikariCP/h2/mysql/mariadb/postgresql/sqlite-jdbc+native），`META-INF/jars` 为空、`fabric.mod.json` `jars=[]`；JDBC 驱动全部显式注册；stage1/stage2/prepare 异常日志补充缺失类名与 message。 |
+| 复测 `fabric-20261223-203537`（20:36:40–20:36:53） | 同环境（Fabric dedicated server + raw 1.20.1 客户端），jar `0aae38c` | **PASS — 23 steps / 0 failed**（`...\fabric-20261223-203537\results\fabric-e2e-2026-12-23T12-36-40-223Z.json`；`client-stdout.log` `=== RESULT label=fabric-e2e PASS steps=23 failed=0`）。服务端：`storage=SQLITE (ready)`；`[UniLogin] E2EY04A4DB authenticated (action=2, method=PASSWORD)`（REGISTER 自动登录）、`(action=1, method=PASSWORD)`（B 新连接 LOGIN）、`(action=1, method=PASSWORD)`（C 错密码后正确登录）。详见 §4.1。 |
 
-### 4.1 复测结果
+### 4.1 复测结果（PASS）
 
-- 状态：**待 scout-modern 复测回报**（本文件在收到结果后更新；若未通过，以实际日志为准，不虚报）。
-- 预期场景（raw 客户端，默认配置）：join → S2C Challenge(0x01) → C2S ClientHello(0x11) →（`preferredUiMode=2` 时）S2C ModeState(CHAT)+聊天指引 → LOGIN 未注册 → S2C AuthResult(action=1, code=2, 新 Challenge) → C2S REGISTER（新 nonce）→ 默认 `autoLoginOnRegister=true` 时 S2C AuthResult(action=2, code=0, authMethod=1) 且认证成功；若配置 `autoLoginOnRegister=false` 则 AR(action=2, code=0, authMethod=0)+ROT 新 Challenge→LOGIN→OK。
+- **状态：通过**。`fabric-20261223-203537`：Fabric dedicated server（loader 0.16.14 + Fabric API 0.92.13+1.20.1，Java 17，jar `0aae38c` 21,736,201B）+ raw 1.20.1 客户端（无客户端 Mod），**23 步全部 PASS，0 failed**。
+- 证据：`D:\Project\UniLogin-scratch\cross-e2e\logs\runs\fabric-20261223-203537\`：
+  - `results/fabric-e2e-2026-12-23T12-36-40-223Z.json`（`pass: true`，23 steps，`failedSteps: []`）
+  - `client-stdout.log`：末行 `=== RESULT label=fabric-e2e PASS steps=23 failed=0`
+  - `server-stdout.log`：`[UniLogin] Fabric 1.20.1 initialized ... storage=SQLITE (ready)`；三次 `[UniLogin] … authenticated (action=2, method=PASSWORD)` / `(action=1, method=PASSWORD)` / `(action=1, method=PASSWORD)`；`stopped; sessions cleared=0` 正常停服。
+- 通过的具体步骤（全部 23 项）：
+  1. `S2C_AUTH_CHALLENGE(0x01) received & validated`（wireLen 370，appFrameLen 369，pubLen 294，ttl=30s，authTimeout=60s，remaining=3，min=6，max=64，defaultUiMode=1，regex=默认白名单，title=`UniLogin`，welcome 空）；
+  2. `Challenge wire prefix matches vector s2c_auth_challenge prefix`（`wire[0..8) = 01554c474e000101`）；
+  3. `C2S_CLIENT_HELLO(0x11) wire prefix`（wireLen 21，`11554c474e000111…`）；
+  4. `S2C_MODE_STATE(0x02) after ClientHello`（mode=GUI，guiOpen=1）与 `S2C_OPEN_GUI(0x03)`（form=2 REGISTER，60s）；
+  5. `C2S_MODE_SWITCH(0x12 CHAT)`（`12554c474e00011202`，wireLen 9）→ `MODE_STATE(CHAT)`（13B，mode=2，guiOpen=0，reason=2）；
+  6. `A: LOGIN unknown account => ERR_NOT_REGISTERED(2)`：`AUTH_RESULT action=1, requestId 回显, remainingAttempts=3, retry=0`；
+  7. `ROT: new S2C_AUTH_CHALLENGE with fresh nonce`（旧 nonce → 新 nonce，wireLen 370）；
+  8. `A: REGISTER => OK authenticated`：`action=2, code=0, remainingAttempts=0xFF, authMethod=1`（默认 `autoLoginOnRegister=true`）；
+  9. B 新连接：Challenge→Hello(CHAT)→ModeState(CHAT) → `B: LOGIN registered account => OK (authMethod=PASSWORD)`（`action=1, code=0, authMethod=1`）；
+  10. C 新连接：`C: wrong password => ERR_INVALID_PASSWORD(1)`（`action=1, code=1, remainingAttempts=2, retryAfterMs=96`）→ `remainingAttempts decreased` → `ROT` 新 Challenge → `C: correct password after 1 failure => OK`（`action=1, code=0, authMethod=1`）。
+- 该 run 覆盖：真实 Fabric 专用服务端加载 Universal Jar（mixin 应用成功、无客户端类加载异常）、显式 discriminator raw CustomPayload 双向收发、Challenge 字段与公钥解析、ClientHello、ModeState/OpenGui、ModeSwitch(CHAT)、未注册 LOGIN、REGISTER 自动登录、新连接密码登录、错密码失败计数/remainingAttempts 递减/新 Challenge 轮换/正确密码成功。**未覆盖**：ip_session、封禁阈值、premium/TrueUUID、管理员命令、GUI 客户端、跨加载器互连、超时/无客户端宽限等（见 §6）。
 - 跨加载器（与 1.20.1-Forge / 1.20.1-NeoForge 互连，CONTRACT §3.4）：**本分支未独立实测**；协议字节一致性由 16 条向量保证，Fabric 侧收发使用原始 `unilogin:auth` CustomPayload（无 FML 握手依赖），可被 Forge/NeoForge 的 raw fallback 收发。互通结论以 lead/scout 的跨加载器实测记录为准，本文件不宣称已互通。
 
 ## 5. 已实现功能（与 task-9 / 契约对照）
@@ -79,7 +96,7 @@
 
 ## 6. 未验证项、已知限制与契约缺口（如实声明）
 
-1. **E2E 复测结果待补**（见 §4.1）；首次 20:18 运行失败并已修复（SQLite），在 scout 复测通过前 E2E 状态为“未通过/待复测”。
+1. **E2E（Fabric dedicated server + raw 客户端）已通过**（`fabric-20261223-203537`，23/23 steps；见 §4.1）；此前的两次失败（SQLite 嵌套驱动、BCrypt 嵌套类 NoClassDefFoundError）已分别由 `0b3fde6`、`0aae38c` 修复并复测通过。未覆盖范围见 §4.1 末尾与下列各项。
 2. **跨加载器端到端（Fabric ↔ Forge/NeoForge）未由本分支实测**；本分支只证明协议向量逐字节一致与 raw CustomPayload 收发实现。共享数据库跨加载器读写同样未实测（Schema 相同）。
 3. **MySQL / MariaDB / PostgreSQL 未实机验证**：HikariCP 连接池与 SQL 为代码路径，仅经编译；无可用数据库实例。H2 仅 JUnit 中经 classpath 实测（注册/登录/pending/清理）；H2 在 Fabric 下经 JiJ 嵌套的加载未实测。`storage.type` 切换与 Fail-Closed 行为未实机验证。
 4. **客户端 GUI 未在真实 Minecraft 客户端中运行验证**（无显示端/未启动客户端）：`LoginScreen`/`ClientAuthState`/`MinecraftClientMixin` 已编译并打包，client entrypoint 与 client mixin 配置齐全；但渲染、输入、弹窗抑制、`ClientSettings` 延迟语言刷新、1.20.1 聊天点击事件在实机中的表现均未验证。`client.json` 读写逻辑未在客户端实机验证（代码只写 3 个白名单键）。
