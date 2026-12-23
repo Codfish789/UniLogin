@@ -184,7 +184,7 @@
     "ERR_RESTORE_FAILED": 37
   },
   "resultCodeUsage": {
-    "authResultAllowed": "0-8, 10-29, 33, 36, 37",
+    "authResultAllowed": "0-8, 10-24, 27-29, 33, 36, 37",
     "kickAllowed": "23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 36, 37",
     "errorAllowed": "13, 18, 20, 28, 29, 30, 33, 34, 35",
     "localOnlyNeverOnWire": "9 ERR_CONFIRM_MISMATCH",
