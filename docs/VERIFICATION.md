@@ -218,3 +218,52 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\Project\UniLogin-scratch\
 - EXEMPT（online-mode 休眠/LAN 豁免）的防顶号跳过与 Tab 放行仅代码+单测（`isLocked` EXEMPT=false），未实机 LAN；若运行中热改配置使原本 EXEMPT 的旧会话变为受管，可能短暂被视为同名占用（未验证/未处理）。
 - 与其他 Mod 的补全覆盖/联调未做；“不破坏其他模组补全”体现为已认证/EXEMPT 完全不拦截（不改写 vanilla 流程）。
 - 未重跑 scout 的旧 raw/命令/聊天全套 E2E（本次只新增 hardening E2E；原 21 测试保留通过；旧 E2E 快照仍对应 `4e8be72b…`）；已请 scout-modern/verifier 用新 jar `de37f46b…` 复测回归。
+
+## 10. 2026-12-24 跨加载器 discriminator P0 修复（task-26，最终状态）
+
+> 本节为当前最终状态，覆盖 §1–§9 的 jar/sha（代码基线保留全部加固与测试）。
+> 代码提交：`fd5d0aa`（`fix(network): send raw custom payloads on both sides so discriminator always equals message type`；已 push `origin/1.20.1-Forge`）；本文件随后以 `docs(verification)` 提交。
+> 最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，**21,601,495** 字节，mtime 2026-12-24 03:59:27，SHA-256 **`24f684f914dff8a92861c63ecbb0c24f003c69cec1d7ee3ecfae2674cc5dd442`**；`./gradlew clean build --offline`（JDK17）→ BUILD SUCCESSFUL，**29/29 tests PASS**。
+
+### 10.1 缺陷与根因（真实 Fabric 客户端→Forge 服务端，旧 jar `de37f46b`）
+
+- 现象：Fabric 客户端发起 `minecraft:register`（含 `unilogin:auth`）后，Forge 服务端 `SimpleChannel.isRemotePresent` 变 true；旧 `Network.sendToPlayer` 分支走 `SimpleChannel.send(...)`，所有 S2C 帧首字节 discriminator 全为 **0x13**（appFrame 头部 type 正确 0x02/0x03…），Fabric 客户端以 `VIOLATION header type does not match discriminator` 拒绝 → GUI 不弹、60s 超时。raw 客户端不注册 channel，总走 raw fallback，故旧 raw E2E 未暴露。
+- 根因：Forge 47.4.32 `IndexedMessageCodec` 的 `types` 为 `Object2ObjectArrayMap<Class<?>, MessageHandler<?>>`，`findMessageType(msg)` 按 **class** 查 index；9 个 type 全注册为同一 `WireMessage.class`，最后注册的 0x13 覆盖全部，SimpleChannel 编码出的 discriminator 恒为 0x13。`decode/consume` 则按 `indicies`（discriminator u8→handler）分派，不受 class 冲突影响（已对 Forge 源码核实）。
+
+### 10.2 修复（`forge/Network.java`、`client/ClientState.java`）
+
+- **S2C 一律 raw**：`Network.sendToPlayer` 删除 `CHANNEL.send`/`isRemotePresent`/`PacketDistributor` 分支，始终 `FriendlyByteBuf(wire)` + `player.connection.send(new ClientboundCustomPayloadPacket(CHANNEL_ID, buf))`，`wire = [type u8] || appFrame`。
+- **C2S 一律 raw**：`ClientState.send` 改用 `Network.buildWire(type, appFrame)` + `ServerboundCustomPayloadPacket(Network.CHANNEL_ID, buf)`（不再 `SimpleChannel.sendToServer`；原实现虽已是 raw，本次统一到同一个 wire builder 并加源码守卫）。
+- 新增 `Network.buildWire(int type, byte[] appFrame)`：显式 `[type] || appFrame`（长度/类型范围校验），双向共用，discriminator 不可能再与 messageType 失配。
+- **接收路径保留**：`NetworkRegistry.newSimpleChannel(CHANNEL_ID, () -> "1", v -> true, v -> true)` + 9 条无方向 `registerMessage(type, WireMessage.class, …)` 不变。Forge 已 patch `ServerGamePacketListenerImpl.handleCustomPayload` 与 `ClientPacketListener.handleCustomPayload` → `NetworkHooks.onCustomPayload` → `NetworkRegistry.findTarget(channel)` → SimpleChannel `consume`（按 discriminator 索引）→ 原 decoder/handler；故 Forge 服务端接收 raw（Fabric/Forge 客户端）与 Forge 客户端接收 raw（Fabric 服务端/Forge 服务端）均走同一解码路径。
+- 防顶号（`ServerLoginPacketListenerImplMixin`/`ForgeLoginGuard`）、Tab 补全拦截（`ServerGamePacketListenerImplMixin`）、聊天/命令/审计/i18n 逻辑未改动，全部加固测试与 E2E 回归通过（见 10.4）。
+- 新增 `NetworkWireTest`（3 tests）：① `wireEnvelopeIsTypeThenAppFrameForEveryMessageType`（9 个 type 的 `[type]||appFrame` 布局、唯一性、范围校验）；② `serverSendPathIsRawOnlyNotSimpleChannel`（源码断言 `CHANNEL.send(`/`isRemotePresent`/`PacketDistributor` 不存在，`ClientboundCustomPayloadPacket` + `buildWire` 存在，9 条接收注册与 accept-all 谓词保留）；③ `clientSendPathIsRawOnlyWithExplicitDiscriminator`（`ServerboundCustomPayloadPacket` + `buildWire`，无 `sendToServer`）。测试由 26 → **29**。
+
+### 10.3 合成复现（不依赖真实 Fabric 客户端；`forge-impl-probe/register-channel-e2e.js`）
+
+真实 1.20.1 raw 客户端（minecraft-protocol 1.68.0）先收 Challenge（raw fallback，disc=0x01），随后发送 `minecraft:register` 负载 `unilogin:auth\0`（NUL 结尾，Forge `MCRegisterPacketHandler` 格式）使 `isRemotePresent=true`，再发 ClientHello / ModeSwitch，检查每个 S2C 帧的 discriminator 与 appFrame.type：
+
+- **旧 jar `de37f46b`**（`register-channel-old-de37f46b.json`）：ModeState/OpenGui 收到 `discriminator=0x13, appFrame.type=0x02/0x03`，ModeSwitch 后 ModeState 仍 0x13 → **3 FAIL**（复现线上 P0）。
+- **最终 jar `24f684f9`**（`register-channel-final-24f684f9.json`）：Challenge disc 0x01；ModeState disc **0x02** / OpenGui disc **0x03** / ModeSwitch→ModeState disc 0x02，appFrame type 对应一致（mode=1,guiOpen=1,reason=1 CLIENT_HELLO；OpenGui form=2,reason=0；切 CHAT 后 mode=2,guiOpen=0,reason=2）→ **9/9 PASS**。
+- 过程日志：`forge-impl-probe/rc-run-dbg-refl.log`、`rc-server-*.log`（仅调试期间；正式源码无调试输出，`UNILOGIN-DBG` 已移除，`NetworkWireTest` 守卫）。
+
+### 10.4 最终 jar（`24f684f9…`，`fd5d0aa`）回归结果
+
+| 测试 | 结果 | 证据目录 |
+| --- | --- | --- |
+| `./gradlew clean build --offline`（JDK17） | BUILD SUCCESSFUL，**29/29 tests PASS** | `forge-impl-build-cross3.log` |
+| raw 协议 full（cross-e2e，端口 25665） | **23/23 PASS**；`summary.json` sha=`24f684f9…`、`serverReady=true` | `cross-e2e\logs\runs\forge-20261224-040012\`（增量构建 99551e18 同源亦 23/23：`forge-20261224-035438`） |
+| 命令路径 main（command-e2e.js，26 checks，含 placeholder 检查） | **26/26 PASS** | `cross-e2e\logs\runs\forge-20261224-040057\`（99551e18：`forge-20261224-035732`） |
+| 加固：Pre-Play 防顶号 + 未登录 Tab 拦截（hardening-e2e，28 checks） | **28/28 PASS**；mixin 导出 2 个类；A 全程在线 | `hardening-e2e\logs\hardening-forge-final-20261224-040154\`（99551e18：`hardening-forge-cross-20261224-035820`） |
+| 合成 registered-channel discriminator（10.3） | **9/9 PASS**（旧 jar 3 FAIL） | `forge-impl-probe\register-channel-final-24f684f9.json` |
+| **真实 Fabric 客户端→Forge 服务端 GUI 注册闭环**（client-e2e `register` 场景，29 checks） | **29/29 PASS**（xforge4，最终 jar `24f684f9…`，commit `fd5d0aa`，玩家 Player386，tick 404） | `client-e2e\logs\xforge4-*.log`、`xforge4-unilogin.db`、`client-e2e\screenshots\cross-forge-24f684f9\xforge4-*.png`；`REPORT.md` §4.7 |
+| 同上，增量构建 `99551e18…`（同源码） | **29/29 PASS**（xforge3，Player388） | `client-e2e\logs\xforge3-*.log`、`screenshots\cross-forge-99551e18\` |
+| 旧 jar 失败证据（复现） | 0x13 拒绝：`xforge1`（4e8be72b）、`xforge2`（de37f46b） | `client-e2e\logs\xforge{1,2}-*`、`FORGE-CROSSLOADER-FINDING.md` |
+
+xforge4 关键时间线（来自 client-e2e）：`Player386 joined` → `Challenge accepted` → `rx readable=13 head=02554c474e000102`（discriminator 0x02 正确）→ OpenGui → **LoginScreen 弹出**（tick 147）→ 注册成功/GUI 关闭（audit `REGISTER self SUCCESS`、`authenticated`）→ 登录后移动 `dist=10.79` → DONE。29 项含 Esc/掩码显隐/mismatch/短密码/切聊天+指引/未登录移动 0.00/`/login gui` 重开/注册成功/移动解锁；11 张真实 framebuffer 截图。
+
+### 10.5 剩余未验证 / 限制
+
+- **Forge 客户端→Fabric 服务端**：本轮**未测**——未构建 Forge 客户端 E2E harness（无真实 Forge 客户端启动；`client/UniLoginScreen` 仍仅编译/打包）。C2S 修复由源码/单测（`ClientState.send` 用 `Network.buildWire` + `ServerboundCustomPayloadPacket`）与 raw 协议客户端 C2S 帧（`wire=[0x11]||appFrame`、`[0x13]||appFrame` 在全套 raw E2E 中正确被 Forge 服务端解码）间接证明；真实 Forge GUI 客户端发送 ClientHello/AuthSubmit 的端到端链路未实机。
+- 旧 §9.4 的其余限制仍有效（online-mode 正版 UUID 防顶号未实机、代理真实转发未实现 Fail-Closed、GUI 其他模组弹窗、真实 TrueUUID 模组等）。
+- 本节后不再有代码改动；任何后续改动应重新做 raw/command/hardening/client-e2e 四类回归。
