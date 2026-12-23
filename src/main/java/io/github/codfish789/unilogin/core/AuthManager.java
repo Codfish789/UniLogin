@@ -511,6 +511,9 @@ public final class AuthManager implements ApiBridge.Backend {
                 if (result.auditEvent != null) {
                     auditSubmitEvent(s, result);
                 }
+                if (result.registerEvent) {
+                    auditRegisterSelf(s, result.account, result.source);
+                }
                 s.remainingAttempts = 255;
                 RegistrationTrigger trigger = result.registerEvent ? RegistrationTrigger.SELF_REGISTER : null;
                 AuthMethod method = result.method == null ? AuthMethod.PASSWORD : result.method;
@@ -525,6 +528,9 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.remainingAttempts = cfg.maxFailuresPerConnection;
                 s.form = Protocol.FORM_LOGIN;
                 s.state = State.UNAUTHENTICATED;
+                if (result.registerEvent) {
+                    auditRegisterSelf(s, result.account, result.source);
+                }
                 dispatchRegister(s, result.account, result.source == null ? AuthSource.OFFLINE : result.source, RegistrationTrigger.SELF_REGISTER);
                 sendChat(s, "unilogin.chat.register.successLoginRequired", java.util.Collections.emptyMap());
                 issueChallenge(s, true);
@@ -1740,6 +1746,13 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         if (res.status == AutoResult.Status.OK && res.account != null) {
             RegistrationTrigger trigger = res.created ? RegistrationTrigger.PREMIUM_AUTO_PROVISION : null;
+            if (res.created) {
+                Map<String, Object> detail = new java.util.LinkedHashMap<>();
+                detail.put("authSource", "PREMIUM_VERIFIED");
+                detail.put("registerIp", res.account.registerIp);
+                audit.record("REGISTER", "INFO", "SYSTEM", null, s.arrival == null ? null : s.arrival.effectiveIp,
+                        "premium_auto", res.account.usernameCanonical, res.account.uuid, "SUCCESS", null, detail);
+            }
             if (res.renamed) {
                 Map<String, Object> detail = new java.util.LinkedHashMap<>();
                 detail.put("oldUsername", res.oldUsername);
@@ -2348,6 +2361,9 @@ public final class AuthManager implements ApiBridge.Backend {
                 if (result.auditEvent != null) {
                     auditSubmitEvent(s, result);
                 }
+                if (result.registerEvent) {
+                    auditRegisterSelf(s, result.account, result.source);
+                }
                 s.remainingAttempts = 255;
                 RegistrationTrigger trigger = result.registerEvent ? RegistrationTrigger.SELF_REGISTER : null;
                 AuthMethod method = result.method == null ? AuthMethod.PASSWORD : result.method;
@@ -2359,6 +2375,9 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.remainingAttempts = cfg.maxFailuresPerConnection;
                 s.form = Protocol.FORM_LOGIN;
                 s.state = State.UNAUTHENTICATED;
+                if (result.registerEvent) {
+                    auditRegisterSelf(s, result.account, result.source);
+                }
                 dispatchRegister(s, result.account, AuthSource.OFFLINE, RegistrationTrigger.SELF_REGISTER);
                 if (s.arrival != null && !s.arrival.offlineArrival) {
                     // UNKNOWN registration-only is not possible (autoLogin is the only path); handled generically
@@ -2445,6 +2464,23 @@ public final class AuthManager implements ApiBridge.Backend {
         if (result.newForm != 0 && s.mode == Protocol.MODE_GUI) {
             sendOpenGui(s, s.form, 0);
         }
+    }
+
+    /**
+     * RUNTIME §8 REGISTER event for a successful self-registration (chat command, GUI AuthSubmit, or
+     * protocol auto-login-on-register): action=self, target=username, detail.authSource/registerIp.
+     * Never includes password material; actor is the registering player.
+     */
+    private void auditRegisterSelf(Session s, Account account, AuthSource source) {
+        if (account == null) {
+            return;
+        }
+        Map<String, Object> detail = new java.util.LinkedHashMap<>();
+        detail.put("authSource", (source == null ? AuthLogic.sourceOf(account) : source).name());
+        detail.put("registerIp", account.registerIp);
+        audit.record("REGISTER", "INFO", s.username, s.uuid == null ? null : s.uuid.toString(),
+                s.arrival == null ? null : s.arrival.effectiveIp, "self", account.usernameCanonical,
+                account.uuid, "SUCCESS", null, detail);
     }
 
     private void auditSubmitEvent(Session s, AuthLogic.SubmitResult result) {

@@ -11,11 +11,11 @@
 | `./gradlew clean build`（JDK 17.0.20.1） | **BUILD SUCCESSFUL in 17s**（含 78 个自动化测试；NFRT 使用缓存产物） |
 | 冷构建（缓存/产物缺失时） | 实测 **33–57s**（NFRT `createMinecraftArtifacts` 用 JDK 21 javac 重编译 Minecraft 源；见 §2） |
 | 自动化测试 | **78 passed / 0 failed / 0 skipped**（8 个测试类） |
-| Universal Jar | `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar` 唯一产物；23,902,335 B；SHA-256 `04470D76CFD7B29B4D2AF4D0EA6155AEDD9D92C4C4BA7E62E718DE1BA55557A2`（最终 clean build） |
+| Universal Jar | `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar` 唯一产物；**23,902,676 B，mtime 2026-12-23 21:52:41，SHA-256 `27BEAF723C49513E81E39850E0FDA8F41CE573F9DD62F91D3A050E65FBC4D5C1`**（REGISTER 审计修复后的最终构建） |
 | 字节码 | `major version: 61`（Java 17），`javap -verbose io.github.codfish789.unilogin.UniLoginMod` |
 | Jar 内容 | 4887 entries；项目类 129；`net/minecraft`、`net/minecraftforge`、`net/neoforged`、`com/mojang`、`it/unimi`、`org/lwjgl`、JNA/slf4j/checkerframework/errorprone 条目 **0**；`org/sqlite/JDBC.class` 保留原包名，native 55 项；`assets/unilogin/**` 23 项 |
-| 正式 NeoForge dedicated server E2E | **PASS 23/23 steps**（21:01 jar `ab91dde2…` 与 21:12 jar `ec5584ec…` 两次；后者含 AR 字段修复与客户端 GUI 源码，Java 代码与最终 jar 相同） |
-| 最终 clean-build jar | SHA `04470D76…` 与 E2E 通过的 `ec5584ec…` 仅差 8 语种真实翻译资源（`assets/unilogin/i18n|lang`）与重建时间；Java 类字节一致；翻译由单测覆盖，未单独再跑 E2E |
+| 正式 NeoForge dedicated server E2E | 协议 **PASS 23/23**（21:01 `ab91dde2…`、21:12 `ec5584ec…`、21:20 `04470d76…`）；命令路径 **26/26**、fail3 **8/8**、timeout **4/4**（21:44/21:37/21:40，jar `04470d76…`）；审计缺 REGISTER 的缺陷已修并待复跑（见 §5.1） |
+| 构建差异说明 | `04470D76…`（21:20）与 E2E 通过的 `ec5584ec…`（21:12）仅差 8 语种真实翻译资源与重建时间；当前最终 jar `27BEAF72…`（21:52）在 `04470D76…` 基础上新增自注册/正版自动建号 `REGISTER` 审计写入（`AuthManager.auditRegisterSelf` / `applyAutoResult`），并重新 `gradlew build`（78/78）；该 jar 由 scout 复跑审计/命令路径验证 |
 | 已知缺口（详见 §7） | 客户端 GUI 未经真实客户端实机操作验证；命令/保护未用真实玩家客户端逐项实机；TrueUUID 未实机联调；MySQL/MariaDB/PostgreSQL 未连真实库；proxy BUNGEE/VELOCITY 未实现（NONE fail-closed）；无 Mixin（Tab 补全/同 tick 背包点击网络层未拦截） |
 
 ## 2. 构建工具链与可复现配方
@@ -91,6 +91,15 @@ UniLogin: storage closed
 
 限制：E2E 客户端是 raw 协议客户端（非真实 Minecraft 客户端/GUI），所以验证的是服务端线缆/状态机/存储/启动；不覆盖 GUI 屏幕、Forge 客户端事件、真实玩家保护交互。GUI 与客户端源码（`AuthScreen` 等）编译通过且随 21:12 jar 加载启动（服务端未加载客户端类），但 **客户端界面未经真实客户端操作验证**。
 
+### 5.1 命令路径 / 负向 / 超时 E2E 与审计修复（scout task-13，jar `04470d76…`）
+
+- `neoforge-20261223-214425` 命令 main：**26/26 PASS**（`/login`、`/register`、`/logout`、`/changepassword` 等聊天命令路径；raw 客户端，无 GUI）。
+- `neoforge-20261223-213715` fail3：**8/8 PASS**（3 次错误 `/login` 各回 Incorrect password；第 3 次后 `KICK(25)` wire `05554c474e00010500190000000000000000` + disconnect "Too many failed password attempts. Connection closed."）。
+- `neoforge-20261223-214031` timeout：**4/4 PASS**（临时 `protocol.authTimeoutSeconds=10`；Challenge 后约 10.25s 收 `KICK(26)` wire `05554c474e000105001a0000000000000000` + disconnect "Login timed out (10s)..."）。
+- `neoforge-20261223-214216` 协议回归：**23/23 PASS**。
+- **缺陷与修复（审计 REGISTER）**：命令 main run 的 `logs/unilogin-audit.log` 当时仅有 5 条（LOGOUT×3 / PASSWORD_CHANGE self / ADMIN_CMD info DENIED），缺自注册 `REGISTER`。根因：成功自注册的 `SubmitResult` 未带 `auditEvent`，`AuthManager.onSubmitResult`/`applyCommandResult` 只对 `auditEvent != null` 写审计；管理员 register 的 `REGISTER admin` 已有。**修复**：新增 `AuthManager.auditRegisterSelf(...)`，在协议/命令自注册成功（`result.registerEvent=true`，含 REGISTERED_ONLY）时写 `REGISTER`：actor=玩家名、actorUuid=连接 UUID、actorIp=生效 IP、action=`self`、target=canonical 名、targetUuid=绑定 UUID（OFFLINE 为 null）、result=SUCCESS、detail.authSource/registerIp；正版自动建号在 `applyAutoResult` 写 `REGISTER` action=`premium_auto`（actor=SYSTEM、detail.authSource=PREMIUM_VERIFIED、registerIp）；首次设密/登录成功不写 REGISTER；管理员 register 仍为 `REGISTER admin` + `ADMIN_CMD`。修复后 `gradlew build` 78/78 通过，产出 `27BEAF72…`；scout 将复跑命令 main（核对 audit REGISTER self）与 fail3（核对 TEMP_BAN 审计）。
+- 说明：RUNTIME §8 必记事件表未单列 `LOGIN_FAILED`；本分支仅在达到上限（KICK 25）时写 `LOGIN_FAILED`，常规密码错误在触发账号封禁时写 `TEMP_BAN`。如 lead/verifier 要求每次失败都记 `LOGIN_FAILED`，可后续追加（不影响 P0 审计要求）。
+
 ## 6. 功能实现对照（代码位置）
 
 | 领域 | 实现 | 验证级别 |
@@ -122,7 +131,7 @@ UniLogin: storage closed
 3. **proxy**：`proxy.mode=BUNGEE/VELOCITY` 未实现；启动时记录 ERROR 并按 `NONE` Fail-Closed 处理（**不信任任何转发头/不读取 velocitySecret**）；默认 `NONE` 正常。依赖代理真实 IP 的 IP 封禁/IP 会话/单 IP 注册在代理场景不生效（回环/未确认连接同样禁用 IP 维度）。
 4. **TrueUUID / `trustNonOfflineUuidAsPremium` 启发式**：TrueUUID 反射与 SPI 已实现但未实机联调；`requireSignedTextures=true` 时 Mojang 纹理签名校验未实现 → 视为校验失败（启发式不生效，Fail-Closed），仅 `trustNonOfflineUuidAsPremium` 默认 `false` 的默认路径安全。`PremiumVerifier` 注册仅经单元测试。
 5. **数据库**：仅 SQLite 与 H2（嵌入式）实跑；MySQL/MariaDB/PostgreSQL 连接/DDL/行锁/FOR UPDATE/`synchronous_commit` 预检未实机；重连指数退避路径未实机（代码在 `Storage.init/attemptReconnect` + `tick`）；只读/断连后恢复未测。SQLite `synchronous=FULL` 的断电持久性无法在本环境断电验证，仅验证 PRAGMA 切换与事务提交失败时不删除行/不释放（代码）与写失败 fail-closed 单元路径。
-6. **审计轮转**（DAILY/SIZE/NONE、备份裁剪、写失败重试）与日志脱敏 grep 未自动化测试；代码在写每条记录后 `force(false)`、队列有界；E2E 中生成审计文件但未做敏感词全量扫描。密码/哈希/盐/nonce/私钥从未传入日志或事件（代码审查 + `toString` 单测）。
+6. **审计**：E2E 已核对 `logs/unilogin-audit.log` 实际记录（LOGOUT/PASSWORD_CHANGE/ADMIN_CMD；自注册 REGISTER 缺失缺陷已修，待 scout 复跑核对；TEMP_BAN 在 fail3 复跑时核对）；轮转（DAILY/SIZE/NONE、备份裁剪、写失败重试）与日志脱敏全量 grep 未自动化；代码每条记录后 `force(false)`、队列有界。密码/哈希/盐/nonce/私钥从未传入日志或事件（代码审查 + `toString` 单测）。
 7. **1.20.1 客户端语言迟到刷新**：`AuthManager.tickSession` 每 20 tick 读取 `ServerPlayer.getLanguage()` 并更新 locale（ClientSettings 迟到），未实机。
 8. **自动路径执行段**（AUTO_PREMIUM/AUTO_IP_SESSION 的 DB 写入与事件）与 **forcelogin/adminkick** 的在线执行未在真实服务器触发；其底层写 SQL 与单测覆盖的 DAO 一致。
 9. **1.20.1 三加载器互通**：本分支与 `1.20.1-Forge`、`1.20.1-Fabric` 共用同一向量；协议 E2E 为 raw 客户端对 NeoForge 服务端。与真实 Forge/Fabric Mod 客户端之间的跨加载器互连（含 Forge 客户端 SimpleChannel 对 Fabric 服务端的 raw fallback）在本分支未实机；网络层 `sendToPlayer` 在 SimpleChannel 发送异常时回退 raw `ClientboundCustomPayloadPacket(wire)`，`sendToServer` 有客户端 raw 回退（`ClientSendSink`，仅在客户端初始化后可用）。
@@ -149,7 +158,7 @@ UniLogin: storage closed
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 cd D:\Project\UniLogin-worktrees\1.20.1-NeoForge
 .\gradlew.bat clean build
-Get-FileHash .\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar -Algorithm SHA256   # 预期 04470D76…（本机重建时间/资源顺序可能影响 hash；以内容检查为准）
+Get-FileHash .\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar -Algorithm SHA256   # 预期 27BEAF72…（本机重建时间/zip 时间戳可能影响 hash；以内容检查为准）
 # 内容检查（PowerShell）
 #   entries=4887, projectClasses=129, bad=0, sqliteJDBC=1, major=61
 # 向量/KAT/单测
