@@ -249,11 +249,14 @@ class AuthLogicFlowTest {
             SubmitResult first = submit(c, offline("BanUser", IP), "WrongPass1!", Protocol.ACTION_LOGIN, 3);
             assertEquals(Protocol.ERR_INVALID_PASSWORD, first.code);
             assertEquals(2, first.remainingAttemptsAfter);
+            assertNull(first.auditEvent, "ordinary password failures must not emit a non-enum audit event (no LOGIN_FAILED)");
             long before = System.currentTimeMillis();
             SubmitResult second = submit(c, offline("BanUser", IP), "WrongPass1!", Protocol.ACTION_LOGIN, 2);
             assertEquals(SubmitResult.Kind.FAILURE, second.kind);
             assertEquals(Protocol.ERR_ACCOUNT_TEMP_BANNED, second.code);
             assertEquals(AuthFailureReason.ACCOUNT_TEMP_BANNED, second.failureReason);
+            assertEquals("TEMP_BAN", second.auditEvent, "threshold-triggered ban is the only auth failure with an audit event");
+            assertEquals("account", second.auditAction);
             assertTrue(second.kick);
             assertFalse(second.kickTooMany);
             assertTrue(second.banRemainingMs > 0 && second.banRemainingMs <= 900_000L);
@@ -301,6 +304,7 @@ class AuthLogicFlowTest {
             assertTrue(r3.kickTooMany, "then a KICK(25) follows");
             assertTrue(r3.kick);
             assertEquals(0, r3.banRemainingMs);
+            assertNull(r3.auditEvent, "KICK(25) without a ban must not emit LOGIN_FAILED or any non-enum audit event");
             // all three attempts counted in the account window
             Account acc = c.storage.read(conn -> AccountDao.findByName(conn, c.cfg.tablePrefix, "kicky", false));
             assertEquals(3, acc.failedAttempts);
@@ -322,6 +326,8 @@ class AuthLogicFlowTest {
             SubmitResult r2 = submit(c, offline("Ghost", IP), "Abcdef1!", Protocol.ACTION_LOGIN, 3);
             assertEquals(Protocol.ERR_IP_TEMP_BANNED, r2.code);
             assertEquals(AuthFailureReason.IP_TEMP_BANNED, r2.failureReason);
+            assertEquals("TEMP_BAN", r2.auditEvent);
+            assertEquals("ip", r2.auditAction);
             assertTrue(r2.kick);
             assertTrue(r2.banRemainingMs > 0);
             ArrivalPlan plan = AuthLogic.resolve(c.storage, c.cfg, offline("Anyone", IP), c.pending);

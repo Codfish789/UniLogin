@@ -1175,8 +1175,6 @@ public final class UniLoginCommands {
                     detail.put("restoreRowsDeleted", fRestores);
                     detail.put("partial", fPartial);
                     auditAdmin(a, src, "purge", null, fPartial ? "ERROR" : "SUCCESS", fPartial ? "PURGE_PARTIAL" : null, detail);
-                    a.audit().record("PURGE", fPartial ? "WARN" : "INFO", actorName(src), actorUuid(src), null, "purge",
-                            null, null, fPartial ? "ERROR" : "SUCCESS", null, detail);
                     if (fPartial) {
                         reply(src, "unilogin.cmd.purge.partial", Map.of("accounts", Integer.toString(fAccounts),
                                 "restores", Integer.toString(fRestores)));

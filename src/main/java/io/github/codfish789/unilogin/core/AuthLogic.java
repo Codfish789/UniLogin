@@ -130,7 +130,7 @@ public final class AuthLogic {
         try {
             if (!storage.isAvailable()) {
                 return ArrivalPlan.reject("unilogin.kick.storageUnavailable", AuthFailureReason.STORAGE_UNAVAILABLE, 0,
-                        "STORAGE_ERROR", "unavailable", null);
+                        null, null, null);
             }
             final String pfx = cfg.tablePrefix;
             final long now = a.now;
@@ -248,11 +248,11 @@ public final class AuthLogic {
         } catch (StorageException e) {
             LOG.error("UniLogin: storage error during arrival resolution (fail-closed): {}", e.getMessage());
             return ArrivalPlan.reject("unilogin.kick.storageUnavailable", AuthFailureReason.STORAGE_UNAVAILABLE, 0,
-                    "STORAGE_ERROR", "unavailable", null);
+                    null, null, null);
         } catch (RuntimeException e) {
             LOG.error("UniLogin: unexpected error during arrival resolution (fail-closed): {}", e.getClass().getSimpleName());
             return ArrivalPlan.reject("unilogin.kick.internalError", AuthFailureReason.INTERNAL_ERROR, 0,
-                    "STORAGE_ERROR", "internal", null);
+                    null, null, null);
         }
     }
 
@@ -636,8 +636,8 @@ public final class AuthLogic {
         if (newRemaining <= 0) {
             SubmitResult r = failure(Protocol.ERR_INVALID_PASSWORD, Protocol.ACTION_LOGIN, 0, 0, false, true, true,
                     AuthFailureReason.INVALID_PASSWORD, fs.accountFailedAttempts, 0, 0);
-            r.auditEvent = "LOGIN_FAILED";
-            r.auditAction = "account";
+            // RUNTIME §8's event enum has no LOGIN_FAILED: failed logins are ordinary server log lines,
+            // only a triggered temporary ban produces an audit event (TEMP_BAN, handled above).
             return r;
         }
         long retry = clamp(cfg.minSubmitIntervalMs - (now - lastAcceptedAt), 0, 5000);

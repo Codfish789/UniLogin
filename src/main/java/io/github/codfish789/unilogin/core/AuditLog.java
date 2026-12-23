@@ -19,8 +19,12 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +43,13 @@ public final class AuditLog implements AutoCloseable {
     // values must be present as JSON null (Gson omits JsonNull members by default).
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
     private static final int QUEUE_CAPACITY = 4096;
+    /**
+     * RUNTIME §8 event enum (11 names). Records with any other event name are refused so
+     * implementation-only events (e.g. LOGIN_FAILED, PURGE) cannot leak into the audit file.
+     */
+    public static final Set<String> ALLOWED_EVENTS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
+            "ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT", "MIGRATION", "PREMIUM_RENAME",
+            "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE", "SCHEMA_FAILURE")));
 
     private final Path gameDir;
     private final Object lock = new Object();
@@ -105,6 +116,10 @@ public final class AuditLog implements AutoCloseable {
     public void record(String event, String level, String actor, String actorUuid, String actorIp,
                        String action, String target, String targetUuid, String result, String reason,
                        Map<String, Object> detail) {
+        if (event == null || !ALLOWED_EVENTS.contains(event)) {
+            LOG.error("UniLogin: refused audit record with non-contract event name '{}' (RUNTIME §8 enum only)", event);
+            return;
+        }
         if (!enabled) {
             return;
         }

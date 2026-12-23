@@ -184,4 +184,36 @@ class AuditLogTest {
         JsonObject last = readLines(active).get(0);
         assertTrue(last.has("detail") && last.getAsJsonObject("detail").has("padding"));
     }
+
+    @Test
+    void eventWhitelistMatchesRuntimeEnumAndRejectsUnknownEvents(@TempDir Path dir) throws Exception {
+        // Exactly the 11 event names enumerated by RUNTIME §8.
+        assertEquals(java.util.Set.of("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT", "MIGRATION",
+                "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE", "SCHEMA_FAILURE"),
+                AuditLog.ALLOWED_EVENTS);
+        assertEquals(11, AuditLog.ALLOWED_EVENTS.size());
+        Config c = cfg();
+        AuditLog log = new AuditLog(dir, c);
+        // Implementation-only names that are NOT in the contract enum must never be written.
+        for (String bad : new String[]{"LOGIN_FAILED", "PURGE", "STORAGE_ERROR", "AUTH", "HASH_UPGRADE", "IDLE_TIMEOUT", "", null}) {
+            log.record(bad, "WARN", "SYSTEM", null, null, "account", "Alice", null, "SUCCESS", "ERR_INVALID_PASSWORD", Map.of());
+        }
+        // All 11 contract events are accepted.
+        for (String ev : AuditLog.ALLOWED_EVENTS) {
+            log.record(ev, "INFO", "SYSTEM", null, null, "self", "Alice", null, "SUCCESS", null, Map.of());
+        }
+        log.close();
+        List<JsonObject> lines = readLines(dir.resolve("logs/unilogin-audit.log"));
+        assertEquals(11, lines.size(), "only the 11 contract events may be persisted");
+        java.util.Set<String> written = new java.util.HashSet<>();
+        for (JsonObject o : lines) {
+            assertFixedKeys(o);
+            written.add(o.get("event").getAsString());
+        }
+        assertEquals(AuditLog.ALLOWED_EVENTS, written);
+        String raw = Files.readString(dir.resolve("logs/unilogin-audit.log"), StandardCharsets.UTF_8);
+        for (String bad : new String[]{"LOGIN_FAILED", "PURGE", "STORAGE_ERROR", "HASH_UPGRADE", "IDLE_TIMEOUT"}) {
+            assertFalse(raw.contains(bad), "non-contract event leaked into audit: " + bad);
+        }
+    }
 }
