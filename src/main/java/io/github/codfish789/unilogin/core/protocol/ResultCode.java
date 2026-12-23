@@ -98,15 +98,12 @@ public final class ResultCode {
         return contains(ERROR_SUBSET, code);
     }
 
-    /** AR allowed = {0..8,10..29,33,36,37}. */
+    /** AR allowed = {0..8, 10..24, 27..29, 33, 36, 37} (25/26 are KICK-only; contract errata main@95845ea). */
     public static boolean isAuthResultAllowed(int code) {
-        if (code < 0 || code > 37 || code == 9) {
-            return false;
-        }
-        if (code == 30 || code == 31 || code == 32 || code == 34 || code == 35) {
-            return false;
-        }
-        return code <= 29 || code == 33 || code == 36 || code == 37;
+        return (code >= 0 && code <= 8)
+                || (code >= 10 && code <= 24)
+                || (code >= 27 && code <= 29)
+                || code == 33 || code == 36 || code == 37;
     }
 
     public static boolean isKnown(int code) {
