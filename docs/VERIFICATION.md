@@ -266,6 +266,7 @@ xforge4 关键时间线（来自 client-e2e）：`Player386 joined` → `Challen
 ### 10.5 剩余未验证 / 限制
 
 - **Forge 客户端→Fabric 服务端**：本轮**未测**——未构建 Forge 客户端 E2E harness（无真实 Forge 客户端启动；`client/UniLoginScreen` 仍仅编译/打包）。C2S 修复由源码/单测（`ClientState.send` 用 `Network.buildWire` + `ServerboundCustomPayloadPacket`）与 raw 协议客户端 C2S 帧（`wire=[0x11]||appFrame`、`[0x13]||appFrame` 在全套 raw E2E 中正确被 Forge 服务端解码）间接证明；真实 Forge GUI 客户端发送 ClientHello/AuthSubmit 的端到端链路未实机。
+- **真实 Forge 客户端 GUI（Forge→Forge）在 S2C 改 raw 后的接包路径未实测**：S2C 改 raw 后，Forge 客户端需经 `ClientPacketListener.handleCustomPayload` → `NetworkHooks.onCustomPayload` → `NetworkRegistry.findTarget(unilogin:auth)` → SimpleChannel `consume`（按 discriminator）回到原 decoder/handler。该路径仅由 Forge 字节码/源码核实（`ClientPacketListener.handleCustomPayload` 与 `ServerGamePacketListenerImpl.handleCustomPayload` 均调用 `NetworkHooks.onCustomPayload`），并有合成 registered-channel 的 raw 接收（服务端）与真实 Fabric 客户端 xforge4 为证；**未启动真实 Forge 客户端**做 Forge→Forge 或 Forge→Fabric 的 GUI 实测。
 - 旧 §9.4 的其余限制仍有效（online-mode 正版 UUID 防顶号未实机、代理真实转发未实现 Fail-Closed、GUI 其他模组弹窗、真实 TrueUUID 模组等）。
 - 本节后不再有代码改动；任何后续改动应重新做 raw/command/hardening/client-e2e 四类回归。
 - 说明：scout 的 raw/command 客户端不发送 `minecraft:register`/FML 频道注册，因此其两次独立复跑只确认最终 jar 在 raw fallback 路径无回归与审计正常；P0 具体触发路径（registered-channel）以 client-e2e 真实 Fabric 客户端 xforge4 29/29、hardening 28/28 与合成 register 9/9 为证据（scout REPORT §10.13 标注为“impl 自测/未独立触发”）。
