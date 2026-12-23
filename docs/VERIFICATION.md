@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）；**修订 2（20:33）：高优缺陷修复后重新 clean build/测试/冒烟**，当前产物与证据以下文修订 2 为准
+- 验证日期：2026-12-23（Asia/Shanghai）；**修订 2（20:33）：高优缺陷修复**；**修订 3（21:15）：实现只读连接池 `query_only=ON` 并接入全部读查询，重新 clean build/测试/冒烟**。当前产物与证据以下文修订 3 为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -14,15 +14,15 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build --console=plain
 ```
 
-结果（2026-12-23 20:31，修订 2 后）：`BUILD SUCCESSFUL in 1m 52s`（含 50 tests）；`build/libs/` 只有：
+结果（2026-12-23 21:14，修订 3 后）：`BUILD SUCCESSFUL in 37s`（含 52 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,599,996 B | `34cadb23ecfb18c82d3c3b0c24fd650d045402e85f3533ce0f2e21134c4d3816` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,604,719 B | `40ee1ed5a8da70d87fbcbc998c3876db598457d9e6844fcd8e57baca8a4e7c27` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
-- jar 共 7053 entries；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
+- jar 共 7056 entries（修订 3）；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
 - 未提交任何 `build/`、`.gradle/`、`run/`、`*.db`、`logs/`、`config/unilogin/` 或凭据；`.gitignore` 覆盖并要求项。
 - 注：`build/devlibs/UniLogin-1.0.0-1.7.10-Forge-dev.jar` 是不交付的未 reobf 开发 jar，被 `build/` 忽略且不在 `build/libs/`。
 
@@ -32,14 +32,14 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat test --console=plain
 ```
 
-结果：`BUILD SUCCESSFUL`，**50 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
+结果：`BUILD SUCCESSFUL`，**52 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
 | `BCryptSha256Test` | 9 | 契约 KAT（`TestPass_123!@#` → `$unilogin$bcrypt-sha256$12$TU3nRE7lYU3RWUvyKBC0GOj9Lyw6Y5FArvr/z1HyscZQpbRtDWyz.`）逐字符、固定盐重算、错误密码/未 trim、损坏/未知前缀 Fail-Closed、新随机盐、72 字节预哈希去截断、cost 10–14 范围 |
 | `PasswordPolicyTest` | 12 | 6/64/128 边界、不出现在白名单的单个 ASCII 全部拒绝 + 引号/斜杠/反斜杠/空格/控制符/§/括号/分隔符/中文/Emoji/零宽、75 字符全接受、不 trim、忽略大小写同用户名、弱口令大小写、LOGIN 不做策略校验（lead 裁定）、配置白名单校验、输入不被修改 |
 | `ProtocolVectorsTest` | 7 | 读取 `docs/contracts/protocol-vectors.json`：16 个向量 `wireHex`/`appFrameHex` 双口径逐字节往返一致、所有字段解码核对；RSA 公钥 DER/模数/指数/KAT；显式 OAEP-SHA-256/MGF1-SHA-256 解出 16B key；默认 MGF1-SHA-1 必须失败；AES-128-GCM KAT、AAD/密文/tag/IV/密钥篡改全部拒绝；AuthSubmit 355B 全帧解密为 KAT 明文（TestUser/TestPass_123!@#）；畸形帧（ctLen/rsaLen）→ `ERR_BAD_REQUEST` 且可读 clear requestId；未注册 discriminator 静默忽略；type/magic/version/trailing/truncated/oversize 行为 |
-| `StorageTest` | 13 | 新库建 4 表并写 `schema_version=1`、重开幂等；用户名唯一（大小写）与 IP 注册限额/白名单；登录成功需 hash 复核 + 自动升级写入 + 改名 + 会话 epoch；失败窗口 5 次/10min 封禁 15min、到期惰性复位、窗口滚动；IP 维度独立计数/封禁（启用时）、成功登录不清 IP 计数；封禁账号拒绝登录（带剩余毫秒）；IP 会话字段签发/清空；UUID 绑定唯一/幂等/已绑定冲突；pending_restore 不覆盖已有行、account_id 回填、备份字节往返；purge 排除在线/生效封禁、清理关联恢复行、unregister 保留恢复行；过期 ip_bans 维护；H2 后端同 schema 建库/读写/重开；未纳管库/未来版本/非法版本 Fail-Closed 且不修改数据库；关闭后拒绝操作；DDL 拆分器引号/注释；`sqliteUrl` 使用 `transaction_mode=IMMEDIATE` |
+| `StorageTest` | 15 | 新库建 4 表并写 `schema_version=1`、重开幂等；用户名唯一（大小写）与 IP 注册限额/白名单；登录成功需 hash 复核 + 自动升级写入 + 改名 + 会话 epoch；失败窗口 5 次/10min 封禁 15min、到期惰性复位、窗口滚动；IP 维度独立计数/封禁（启用时）、成功登录不清 IP 计数；封禁账号拒绝登录（带剩余毫秒）；IP 会话字段签发/清空；UUID 绑定唯一/幂等/已绑定冲突；pending_restore 不覆盖已有行、account_id 回填、备份字节往返；purge 排除在线/生效封禁、清理关联恢复行、unregister 保留恢复行；过期 ip_bans 维护；H2 后端同 schema 建库/读写/重开；未纳管库/未来版本/非法版本 Fail-Closed 且不修改数据库；关闭后拒绝操作；DDL 拆分器引号/注释；`sqliteUrl` 使用 `transaction_mode=IMMEDIATE`；**只读池连接拒绝 INSERT 与 DELETE（`PRAGMA query_only=ON`）**；**并发读写**：4 写线程×15 次注册+失败计数（共 60）与 6 读线程×40 轮×3 查询并行于 4 连接只读池+单写线程，无 SQLITE_BUSY/超时，最终 `failedAttempts=60`，close→reopen 后数据保留 |
 | `I18nAndConfigTest` | 5 | 10 内置语种存在、本组关键键均有且占位符集合与 en_us 一致、非英文确有翻译（zh/ja/de 抽查）；locale 归一化（`zh-CN`→`zh_cn`）、未知 locale 回退、缺键回退（`I18n.raw` key-wise fallback，本次测试发现并修复）、`[[label|/login gui]]` 可点击渲染与 hover、`guiButton` 为空时无裸占位、用户输入 `&`/`[[...]]` 不解析为格式/按钮、未知占位符保留、自定义覆写/新增 locale、title ≤128B；默认配置生成且 = 契约默认（120s/750ms/40ticks/30s/cost12/6–64/账号封禁开/IP 关/IP 会话关/3 单 IP/SQLITE 等）；非法值逐键回退、整对非法回退 6/64、未知键忽略、reload 原子应用热键、`storage.type` 在 reload 不生效并列入 `restartRequired`、损坏 JSON 保留旧配置且不回显值、不覆盖用户文件、`configVersion!=1` 回退默认；**不支持的 protection.inventoryBackup/safeSpawn/blindness 开启被拒绝**（回退 false + invalidKeys，不篡改用户文件） |
 | `ApiTest` | 4 | 未初始化为异常/`getApiVersion` 可调；查询语义（在线/离线 UUID、大小写归一、`isRegistered` 主线程守卫、async）；监听器幂等/顺序/异常隔离；PreAuth 取消不可撤销且后续监听器不再调用；SPI id 校验/注册/注销/状态 `isPremium/isOffline` |
 
@@ -110,7 +110,9 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 ## 6. 未验证项 / 已知偏离与限制（诚实清单）
 
 1. **真实 1.7.10 客户端/玩家路径未实机验证**：raw 1.7.10 客户端无法完成 Forge `FML|HS` 握手（Forge 要求 FML 握手完成才进入 Play），因此 Challenge→ClientHello→REGISTER/LOGIN、聊天指引显示、GUI 显示/点击、`/login gui`、协议不兼容降级均未用真实客户端或完整 FML 客户端走通；由 scout-modern 的 E2E 尝试确认"卡在 FML 握手，不是本 Mod 协议 handler 报错"。本报告不宣称这些路径"已通过"。
-2. **Storage 偏离建议条款（修订 2 已修两项，余项保留）**：单 JDBC 连接 + 单写线程串行全部读写（安全但慢）。**已修**：① SQLite URL 使用 `?transaction_mode=IMMEDIATE`，sqlite-jdbc 在开启事务时发 `BEGIN IMMEDIATE`（20:28 用两连接锁探针实测：连接 A `setAutoCommit(false)`+仅 `SELECT 1` 后，连接 B `BEGIN IMMEDIATE` 得到 `SQLITE_BUSY`；默认 deferred 连接同场景不锁，证明确实生效）；② `call()` 超时改用 `storage.pool.connectionTimeoutMs`（1000–60000ms，默认 5000ms），不再固定 30s。**仍未实现/偏离**：无独立只读连接池、`PRAGMA query_only=ON`（全部读也走写线程；认证读性能低）；远程库未使用连接池（单连接 + `FOR UPDATE`/gate 语义）、无 Hikari 保活；`pool.*` 中 maximumPoolSize/minimumIdle/idleTimeoutMs/maxLifetimeMs/keepaliveMs 仅解析未使用；MySQL/MariaDB/PostgreSQL 未连真实库；`pending_restore` FULL 切换已测，H2 `SET WRITE_DELAY 0` 预检/禁止破坏性步骤、远程库 `innodb_flush_log_at_trx_commit`/`synchronous_commit` 预检未实现（相关可选保护已按第 3 条拒绝）。
+2. **Storage 池化与持久性（修订 3：读池已实现；余项保留）**：
+   - **已实现（修订 3）**：启动时在写连接/建库完成后创建 `readPoolSize = clamp(pool.maximumPoolSize - 1, 1, 4)` 个只读连接（默认 4）。SQLite 连接执行 `PRAGMA query_only=ON`、`busy_timeout=<配置>`、`foreign_keys=ON`、`wal_autocheckpoint=0`（纯 WAL 读，不在读连接触发 checkpoint）；H2/远程读连接调用 `setReadOnly(true)`（驱动提示，非强制隔离；H2/远程未实机验证）。独立有界读执行器 `UniLogin-Read-<n>`（线程数=只读连接数，队列 256，AbortPolicy）经 `LinkedBlockingQueue<Connection>` 借还连接；`callRead()` 的请求/等待超时统一用 `storage.pool.connectionTimeoutMs`。**全部公开读查询**（`findAccountByUsernameLower/ByUuid/ById`、`isRegistered`、`findIpBan`、`findPendingRestore`）走只读池；写事务内的读取仍走单写连接（事务一致性）。`StorageTest.readOnlyPoolConnectionsRejectWrites` 证明只读连接上 INSERT/DELETE 被 SQLite 拒绝；`concurrentReadsAndWritesUseSeparatePoolsAndDrainCleanly` 以 4 写线程×15 注册+失败计数 + 6 读线程×40 轮×3 查询并发跑通（无 SQLITE_BUSY，最终 `failedAttempts=60`，重开保留）。`close()` 顺序：先 `readExecutor.shutdown()` 等排空并关闭全部读连接 → 再排空写队列 → `wal_checkpoint(TRUNCATE)` → 关闭写连接（实测日志 `read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)` 与 `WAL checkpoint complete`）。单写连接 + 单写线程（`UniLogin-Write`）串行写，SQLite URL `?transaction_mode=IMMEDIATE` → `BEGIN IMMEDIATE`（20:28 两连接锁探针实测：A 开事务仅 SELECT 后 B `BEGIN IMMEDIATE` 得 `SQLITE_BUSY`；默认 deferred 不锁）。
+   - **仍未实现/偏离**：远程后端无 Hikari 式连接池（`minimumIdle`/`idleTimeoutMs`/`maxLifetimeMs`/`keepaliveMs` 仅解析未使用；读连接数由 `maximumPoolSize-1` 固定、启动时建立、无空闲回收/保活）；MySQL/MariaDB/PostgreSQL 未连真实库（H2 只读池经单测读写路径通过）；H2 `SET WRITE_DELAY 0` 预检、远程库 `innodb_flush_log_at_trx_commit`/`synchronous_commit` 预检与“失败禁用破坏性步骤”未实现（相关 protection 可选开关已被拒绝，见第 3 条）；`pending_restore` FULL 切换已测。
 3. **pending_restore / inventoryBackup / safeSpawn / blindness：运行时未实现；开启即被拒绝（不再静默无效）**：DB 层 upsert（SQLite FULL 切换、不覆盖已有行、account_id 回填、删除）已实现并单测，但 `onPlayerJoin`/认证成功流程**未接入**保存/恢复/删除状态机（无 NBT 背包序列化/恢复、无 backup_format/sha256 校验、无安全出生点）。修订 2 起：`ConfigManager.validate` 对 `protection.inventoryBackup.enabled=true`、`protection.safeSpawn.enabled=true`、`protection.blindness.enabled=true` **显式拒绝**：记 ERROR（NOT supported ... refused）、该键加入 `invalidKeys`、生效值回退为默认/旧值 false（启动与 `/unilogin reload` 同样适用），用户配置文件不被改写；`I18nAndConfigTest.unsupportedProtectionTogglesAreRejectedNotSilentlyIgnored` 覆盖。因此这三项打开时不会出现『开着却静默无效』的状态；若确需该能力，需后续实现状态机并移除拒绝。
 4. **代理 / 真实 IP**：仅实现 `NONE`（socket 对端）语义 + 回环/可信代理名单判断；`BUNGEE`/`VELOCITY` 未实现。修订 2 起：`proxy.mode != NONE` 时启动/重载记 ERROR，并置 `proxyModeUnsupported=true` → `isIpConfirmed` 恒为 false（IP 会话/封禁/单 IP 限额全部禁用；Fail-Closed 回退 NONE 语义），不再按直连依据套用 IP 功能。`proxy.allowIp*`、`trustedProxies` 转发解析未实现；IP 维度默认关闭，本地回环连接永不确认，故相关路径未实机验证。
 5. **在线模式/LAN/单人**：逻辑已写（`online-mode=true && !enableInOnlineMode` → EXEMPT；`!dedicated && !lan.authEnabled` → EXEMPT；LAN hostBypass 按 `getServerOwner`）；未实机测试；`auth.enableInOnlineMode=true` 时按强可信正版处理并自动建号，未实机。
@@ -134,3 +136,11 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - 说明：修订 2 改动（BEGIN IMMEDIATE/超时/不支持项拒绝/代理 fail-closed/客户端 LOGIN 预检）已进入本次 clean build；每次重建请以 `sha256sum build/libs/UniLogin-1.0.0-1.7.10-Forge.jar` 核对。
 
 **独立复验（verifier B，21:0x）**：verifier 用 `git archive HEAD`（fe58883）在独立目录 clean build：`BUILD SUCCESSFUL`（2m16），**50 tests / 0 failures** — 分项实测 `ApiTest=4, BCryptSha256Test=9, PasswordPolicyTest=12, StorageTest=13, I18nAndConfigTest=5, ProtocolVectorsTest=7`（合计 50；本文件此前把 I18nAndConfigTest 误记为 7，已于 21:xx 勘误为 5）。其独立构建 jar 为 27,600,246 B / SHA-256 `0d3294ed…`（因 `git archive` 资源行尾 CRLF 与 worktree jar 字节不同，非可复现性缺陷）；其独立 Java 8 dedicated server：`Done (2.080s)`、`unilogin help` 正常、`unilogin reload` 审计 SUCCESS、`unilogin info Developer` 审计 DENIED/ERR_TARGET_NOT_FOUND、干净 stop/exit 0；DB `writeVersion=2/readVersion=2`（WAL）、四表+schema_version=1、audit JSONL 正常。真实客户端 E2E 仍为 UNVERIFIED（raw 客户端卡 Forge FML|HS，非本 Mod 报错）；只读连接池/query_only 仍未实现，作为已披露契约偏离待 lead 裁定。
+
+## 8. 修订 3（只读连接池）验证追加（21:14–21:15，实际执行）
+
+- 代码：`Storage` 新增只读连接池/读执行器（见 §6.2 已实现项）；`findAccount*`/`isRegistered`/`findIpBan`/`findPendingRestore` 全部改走 `callRead`；`close()` 先排空/关闭只读池再排空写队列并 checkpoint。新增测试：`StorageTest.readOnlyPoolConnectionsRejectWrites`、`StorageTest.concurrentReadsAndWritesUseSeparatePoolsAndDrainCleanly`（StorageTest 13→15）。
+- `./gradlew clean build`（21:14）：`BUILD SUCCESSFUL in 37s`，**52 tests, 0 failures**（Api 4 + BCrypt 9 + Policy 12 + ProtocolVectors 7 + Storage 15 + I18nAndConfig 5 = 52）。
+- 最终产物：`build/libs/UniLogin-1.0.0-1.7.10-Forge.jar` 27,604,719 B，SHA-256 `40ee1ed5a8da70d87fbcbc998c3876db598457d9e6844fcd8e57baca8a4e7c27`，7056 entries，`UniLoginMod`/`Storage` 均 major 52；`build/libs/` 唯一文件。
+- 最终 jar Java 8 dedicated server 冒烟（21:15，隔离副本，日志 `D:\Project\UniLogin-scratch\impl-legacy-smoke\server-java8-final3.log`）：`Done (0.881s)!` → `storage initialized: type=SQLITE schemaVersion=1 (fresh database)` → **`storage read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)`** → `storage online (SQLITE)` → `runtime initialized (0 invalid; authTimeout=120s)` → `server runtime ready` → stop → `WAL checkpoint complete (pages=0)` → `runtime stopped`，正常退出。
+- 测试实测摘要：只读连接上 `INSERT`/`DELETE` 均抛 SQLException（`query_only=ON` 生效），正常 SELECT 可读；4 写线程×15 次注册+失败计数与 6 读线程×40 轮×3 查询并发无异常，最终账号 `failedAttempts=60` 精确、60 个新账号均可读，close→reopen 后仍一致；H2 后端在只读池接入后 `h2BackendWorksWithSameSchema` 仍 PASS。
