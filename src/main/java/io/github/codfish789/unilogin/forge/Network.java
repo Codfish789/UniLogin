@@ -19,14 +19,23 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 /**
  * The single {@code unilogin:auth} SimpleChannel. Nine messages are registered with no fixed
  * direction (index == messageType); encoders only write the appFrame and decoders read the
- * appFrame. S2C delivery uses SimpleChannel when the peer has the channel and falls back to a
- * vanilla custom payload (discriminator || appFrame) for cross-loader peers.
+ * appFrame.
+ *
+ * <p><b>Sending is raw-only in both directions.</b> Forge 47.4.32's {@code IndexedMessageCodec}
+ * looks up the wire discriminator by message <em>class</em> ({@code types.get(msg.getClass())});
+ * registering all nine types with the same {@code WireMessage} class would collapse to the last
+ * registered index (0x13), so every SimpleChannel-sent frame would carry discriminator 0x13 (e.g.
+ * a Fabric client that registered {@code unilogin:auth} via {@code minecraft:register} would
+ * receive ModeState/OpenGui/Kick with prefix 0x13 and reject them). All outbound frames therefore
+ * use vanilla raw custom payloads carrying {@code wire = [type u8] || appFrame}. Receiving still
+ * goes through the SimpleChannel registrations: Forge's patched handleCustomPayload routes raw
+ * packets on this channel to {@code NetworkRegistry}, and {@code IndexedMessageCodec.consume}
+ * dispatches by discriminator index (not by class), so the nine decoders remain correct.</p>
  */
 public final class Network {
     public static final ResourceLocation CHANNEL_ID = new ResourceLocation(Protocol.CHANNEL_NAMESPACE, Protocol.CHANNEL_PATH);
@@ -122,24 +131,37 @@ public final class Network {
         }
     }
 
-    /** Sends an S2C frame. Must be called on the server thread with an online player. */
+    /**
+     * Builds the unified transport wire {@code [discriminator(type) u8] || appFrame} (PROTOCOL
+     * §2.1). Used for both S2C (ClientboundCustomPayloadPacket) and C2S
+     * (ServerboundCustomPayloadPacket) so the discriminator can never diverge from the message type.
+     */
+    public static byte[] buildWire(int type, byte[] appFrame) {
+        if (appFrame == null || appFrame.length > Protocol.HARD_MAX_FRAME) {
+            throw new IllegalArgumentException("UniLogin frame exceeds hard limit");
+        }
+        if (type < 0 || type > 0xFF) {
+            throw new IllegalArgumentException("UniLogin message type out of range");
+        }
+        byte[] wire = new byte[appFrame.length + 1];
+        wire[0] = (byte) type;
+        System.arraycopy(appFrame, 0, wire, 1, appFrame.length);
+        return wire;
+    }
+
+    /**
+     * Sends an S2C frame. Must be called on the server thread with an online player. Always uses a
+     * raw {@link ClientboundCustomPayloadPacket} with {@code wire = [type] || appFrame}: never
+     * {@code SimpleChannel.send} (see class javadoc for the Forge 47.4.32 class-collision bug).
+     */
     public static void sendToPlayer(ServerPlayer player, int type, byte[] appFrame) {
         if (player == null || appFrame == null || appFrame.length > Protocol.HARD_MAX_FRAME) {
             return;
         }
         try {
-            if (CHANNEL != null && player.connection != null && player.connection.connection != null
-                    && CHANNEL.isRemotePresent(player.connection.connection)) {
-                CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new WireMessage(type, appFrame));
-                return;
-            }
-        } catch (Throwable ignored) {
-            // fall through to raw vanilla custom payload (also works for Fabric peers)
-        }
-        try {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer(appFrame.length + 1));
-            buf.writeByte(type);
-            buf.writeBytes(appFrame);
+            byte[] wire = buildWire(type, appFrame);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer(wire.length));
+            buf.writeBytes(wire);
             player.connection.send(new ClientboundCustomPayloadPacket(CHANNEL_ID, buf));
         } catch (Throwable ignored) {
             // connection is closing; nothing to do

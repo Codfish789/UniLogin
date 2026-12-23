@@ -105,9 +105,12 @@ public final class ClientState {
             if (mc.getConnection() == null) {
                 return;
             }
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer(appFrame.length + 1));
-            buf.writeByte(type);
-            buf.writeBytes(appFrame);
+            // Raw C2S custom payload with wire = [type] || appFrame (never SimpleChannel.send:
+            // Forge 47.4.32 maps message class -> index, which collapses same-class registrations
+            // to 0x13 and corrupts the discriminator; see Network's class javadoc).
+            byte[] wire = Network.buildWire(type, appFrame);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer(wire.length));
+            buf.writeBytes(wire);
             mc.getConnection().send(new ServerboundCustomPayloadPacket(Network.CHANNEL_ID, buf));
         } catch (Throwable t) {
             LOG.debug("UniLogin client send failed: {}", t.getClass().getSimpleName());
