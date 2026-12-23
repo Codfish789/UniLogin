@@ -433,7 +433,7 @@ public final class Storage implements AutoCloseable {
         StringBuilder cur = new StringBuilder();
         for (String line : ddl.split("\\r?\\n")) {
             String t = line.trim();
-            if (t.startsWith("--") || t.isEmpty()) {
+            if (t.isEmpty() || t.startsWith("--") || t.startsWith("```")) {
                 continue;
             }
             cur.append(line).append('\n');

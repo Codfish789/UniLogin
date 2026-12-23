@@ -107,8 +107,10 @@ tasks.named('jar', Jar).configure {
 shadowJar {
     archiveClassifier = ''
     mergeServiceFiles()
-    // Relocate embedded third-party libraries to avoid clashing with other mods.
-    relocate 'org.sqlite', 'io.github.codfish789.unilogin.libs.sqlite'
+    // sqlite-jdbc's native loader resolves org.sqlite.core.NativeDB and its native resources by
+    // hard-coded package name/string, so it must NOT be relocated (verified by runtime probe:
+    // relocating it causes NoClassDefFoundError: org/sqlite/core/NativeDB). It is still shaded
+    // into the single Universal Jar. Other embedded libraries are relocated as before.
     relocate 'org.h2', 'io.github.codfish789.unilogin.libs.h2'
     relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.mysql'
     relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.mariadb'

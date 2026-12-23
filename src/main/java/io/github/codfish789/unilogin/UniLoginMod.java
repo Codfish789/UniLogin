@@ -85,7 +85,12 @@ public final class UniLoginMod {
             storage.open();
         } catch (Throwable t) {
             storageOk = false;
-            LOG.error("UniLogin storage initialization failed (Fail-Closed): {}", t.getMessage());
+            Throwable root = t;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
+            LOG.error("UniLogin storage initialization failed (Fail-Closed): {}: {}; root cause: {}",
+                    t.getClass().getName(), t.getMessage(), root.toString(), t);
         }
         ForgeBridge bridge = new ForgeBridge(server);
         AuthManager mgr = new AuthManager(cfg, configPath, gameDir, i18n, audit, storage, bridge);
