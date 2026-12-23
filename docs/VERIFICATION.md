@@ -26,8 +26,8 @@
 
 | 命令 | 结果 |
 | --- | --- |
-| `.\gradlew.bat clean build`（JDK17，最后一次 20:34:08） | **BUILD SUCCESSFUL**；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；44 tests / 0 failures / 0 errors / 0 skipped |
-| 测试结果 XML（`build/test-results/test/TEST-*.xml`） | `ProtocolVectorsTest` 9、`SecurityKATTest` 6、`NonceLedgerTest` 5、`ConfigAndUtilTest` 8、`DatabaseTest` 10、`I18nAuditApiTest` 6 → **44** |
+| `.\gradlew.bat clean build`（JDK17；jar 构建于 20:34:08，之后仅新增测试/文档） | **BUILD SUCCESSFUL**；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；48 tests / 0 failures / 0 errors / 0 skipped |
+| 测试结果 XML（`build/test-results/test/TEST-*.xml`） | `ProtocolVectorsTest` 9、`SecurityKATTest` 6、`NonceLedgerTest` 5、`ConfigAndUtilTest` 8、`DatabaseTest` 10、`I18nAuditApiTest` 6、`ApiSignatureTest` 4 → **48**（E2E 通过时为 44；之后新增 `ApiSignatureTest` 4 项，不改动运行代码/产物） |
 | 产物 | `build/libs/UniLogin-1.0.0-1.20.1-Fabric.jar`，21,736,201 bytes，sha256 `17f0134da76c898b9a3ccc391f6d0cf31f38c4bc7fe03d709169cff903a920dd`（2026-12-23 20:34:08，对应提交 `0aae38c`；构建输出目录不入库） |
 | 字节码 | 抽查 `UniLoginServer.class` 头：major **61**（Java 17）；全部类由 `options.release=17` 编译 |
 | JAR 形状 | `fabric.mod.json`（id `unilogin`、version `1.0.0`、`environment "*"`、depends fabricloader/minecraft ~1.20.1/java>=17/fabric-api、main+client entrypoints、2 个 mixin 配置 + `UniLogin-1.0.0-1.20.1-Fabric-refmap.json`）；**全部内嵌运行库 flat 在主 jar 根**（`org/sqlite/JDBC.class` + `org/sqlite/native/{Linux,Linux-Android,Linux-Musl,Windows}/x86_64/*`、`at/favre/lib/crypto/bcrypt/*`、`at/favre/lib/bytes/*`、`com/zaxxer/hikari/*`、`org/h2/*`、`com/mysql/cj/*`、`org/mariadb/*`、`org/postgresql/*`）；`META-INF/jars/` 为空、`fabric.mod.json` `jars: []`（Fabric 嵌套 jar 在 mod 自建工作线程上出现 NoClassDefFoundError，E2E 复测后改为全 flat）；`META-INF/LICENSE-UniLogin`；`assets/unilogin/i18n/{10 locales}.json`、`assets/unilogin/lang/{10 locales}.json` |
@@ -45,6 +45,7 @@
 | `core.security.SecurityKATTest` (6) | BCrypt-SHA256 KAT：`TestPass_123!@#` → prehash `k9ELbt+…` → 规范存储串 `$unilogin$bcrypt-sha256$12$TU3nRE7lYU3RWUvyKBC0GOj9Lyw6Y5FArvr/z1HyscZQpbRtDWyz.`（80 字符）验证 OK、cost 自读取；错误/大小写/空/带空格（不 trim）→ MISMATCH；null/旧前缀/坏 cost/非字母表/截断/追加 → CORRUPT（Fail-Closed）；随机盐两次不同；cost 10；75 字符硬白名单；白名单正则校验（默认通过、`.*`/含空格/`|.*`/过长/`[` 拒绝、缺硬字符的收紧正则拒绝）；密码策略顺序（4→5→6→7→8；LOGIN 不调用策略）+ 全部禁用字符样本（空格/引号/反斜杠/斜杠/§/括号/分隔符/非 ASCII/Emoji/零宽/控制符）；边界 6/64/128；弱口令列表/用户名相等；弱口令条目白名单过滤 |
 | `core.protocol.NonceLedgerTest` (5) | 一次性消费/重放（REPLAYED，不扰动当前 Challenge）、未知 nonce（INVALID，不消费）、TTL 边界与认证截止（EXPIRED）、轮换使旧 nonce 立即过期、清除、账本上限 64 |
 | `core.config.ConfigAndUtilTest` (8) | 全部 RUNTIME §1.4 默认值逐项断言（协议/线程/密码/hash/auth/lan/premium/registration/bans/session/proxy/protection/ui/commands/audit/storage）；缺失文件生成默认 config 且可重读；JSON 语法错/版本错 → 默认或保留旧值；非法/越界回退默认并只记录键名；min>max 成对回退 6/64；`.*` 白名单被拒；弱口令过滤；reload：合法键生效、非法键保留旧值、`storage.*` 不生效且 `restartRequired` 仅列键名（含 `storage.jdbc.password` 键名，不含值）；别名冲突/保留字/重复 → 全部禁用；IP 归一化（IPv4/IPv6 压缩/v4-mapped/非法/zone id 拒绝）；CIDR 匹配；`ipWhitelist`/`preAuthWhitelist` 清洗 |
+| `api.ApiSignatureTest` (4) | API.md 1.0.0 公共签名反射断言：`UniLoginAPI` 12 个 public static 方法名/返回类型/参数类型逐一匹配、无敏感/写方法；枚举常量集合与 `AuthMethod` 协议值/`AuthFailureReason.fromProtocolCode`；事件类 final、getter 齐全、无敏感 getter/非预期 setter、取消不可撤销、toString 不含敏感词；`UniLoginEventListener` 单抽象方法；SPI 方法签名与 `PremiumStatus` 语义；公共签名不出现 Minecraft/Fabric/Forge/内部类型 |
 | `core.db.DatabaseTest` (10) | SQLite：建表四表+meta+schema_version=1+WAL 校验；注册（OFFLINE/UNKNOWN/PREMIUM 自动建号）、唯一冲突（大小写变体 ALREADY_REGISTERED）、密码登录事务（last_login/清失败计数/会话签发/epoch）、旧哈希并发失效（HASH_CHANGED）、登出清 session/epoch、重开库持久化；失败计数：账号 3 次封禁 / IP 5 次（同事务）/ 成功只清账号不清 IP / IP 阈值/`ERR_NOT_REGISTERED` 仅 IP / unban 清零与删 IP 行幂等 / IP 维度关闭不写表；单 IP 注册上限（白名单/ADMIN/PREMIUM 自动建号/未确认 IP 豁免）；CHECK 约束（OFFLINE+uuid、UNKNOWN 无 hash 被拒且不落半成品）；`pending_restore` 权威不覆盖、注册回填 account_id、乐观删除、unregister 保留、三列同 NULL 性 CHECK、SQLite `synchronous=FULL` 写入路径；bindUuid 冲突分支、重命名、改名冲突、改密（自助/管理员清零）、竞态；8 线程并发注册仅 1 成功、8×5 并发失败计数精确=40；purge（不活跃/在线/生效封禁/快照同事务/幂等）；未纳管库/过新 schema/缺表/关库 → Fail-Closed 且不改库；H2 嵌入式后端注册/登录/pending/清理冒烟；`nextFailure` 纯函数窗口/封禁/过期 |
 | `core.I18nAuditApiTest` (6) | 解析 `I18N_KEYS.md` 目录：10 语种 key 集合=162、占位符集合逐键=en_us、按钮语法只在 chat 且命令安全、无控制字符、GUI 键无 `[[`；10 语种 `title` 纯文本投影 ≤128B；回退链/自定义覆写按 key 合并/坏 JSON 忽略/非法值忽略/`useClientLocale=false`/reload 生效/`{prefix}` 自动填充/未知占位符保留/插入值不递归替换；`&` 颜色剥离、`toLegacy`、`expandButtons` 1.6.4 退化、`welcomeFor` 投影、未知 key 不裸露；AuditLog：13 固定字段齐全（含 null）、时间 ISO、`password` detail 键被丢弃、不泄密；SIZE 轮转（1MiB，2000 条 → 备份存在且 ≤maxBackupFiles、总行数不丢）、disabled 不写；API：未初始化异常、NPE、`isRegisteredAsync` 失败 future、后端查询、事件顺序/异常隔离/去重/不可撤销取消、SPI 注册校验/替换/注销、`PremiumStatus` 语义 |
 
@@ -134,7 +135,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 .\gradlew.bat clean build
 # 产物
 Get-ChildItem build\libs\UniLogin-1.0.0-1.20.1-Fabric.jar
-# 测试（44）
+# 测试（48：7 个测试类）
 Get-ChildItem build\test-results\test\TEST-*.xml
 # 服务端：Fabric Loader 0.16.14 + Fabric API 0.92.13+1.20.1（Java 17），把 jar 与 fabric-api 放入 mods/；
 # 默认生成 config/unilogin/config.json、config/unilogin/unilogin.db、logs/unilogin-audit.log。
