@@ -259,6 +259,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\Project\UniLogin-scratch\
 | **真实 Fabric 客户端→Forge 服务端 GUI 注册闭环**（client-e2e `register` 场景，29 checks） | **29/29 PASS**（xforge4，最终 jar `24f684f9…`，commit `fd5d0aa`，玩家 Player386，tick 404） | `client-e2e\logs\xforge4-*.log`、`xforge4-unilogin.db`、`client-e2e\screenshots\cross-forge-24f684f9\xforge4-*.png`；`REPORT.md` §4.7 |
 | 同上，增量构建 `99551e18…`（同源码） | **29/29 PASS**（xforge3，Player388） | `client-e2e\logs\xforge3-*.log`、`screenshots\cross-forge-99551e18\` |
 | 旧 jar 失败证据（复现） | 0x13 拒绝：`xforge1`（4e8be72b）、`xforge2`（de37f46b） | `client-e2e\logs\xforge{1,2}-*`、`FORGE-CROSSLOADER-FINDING.md` |
+| **scout-modern 独立复跑（最终 jar `24f684f9…`，快照 `cross-e2e\downloads\candidates\forge-040449.jar`）** | raw full **23/23 PASS**（`forge-20261224-040501`，exit 0，audit 1 行 REGISTER self）；command main **26/26 PASS**（`forge-20261224-040548`，exit 0，audit 6 行：REGISTER self、LOGOUT×3、PASSWORD_CHANGE、ADMIN_CMD info DENIED；DB OFFLINE/80B hash/failed_attempts=0） | `cross-e2e\logs\runs\forge-20261224-040501\`、`forge-20261224-040548\`；scout `REPORT.md` §0/§10.13 |
 
 xforge4 关键时间线（来自 client-e2e）：`Player386 joined` → `Challenge accepted` → `rx readable=13 head=02554c474e000102`（discriminator 0x02 正确）→ OpenGui → **LoginScreen 弹出**（tick 147）→ 注册成功/GUI 关闭（audit `REGISTER self SUCCESS`、`authenticated`）→ 登录后移动 `dist=10.79` → DONE。29 项含 Esc/掩码显隐/mismatch/短密码/切聊天+指引/未登录移动 0.00/`/login gui` 重开/注册成功/移动解锁；11 张真实 framebuffer 截图。
 
@@ -267,3 +268,4 @@ xforge4 关键时间线（来自 client-e2e）：`Player386 joined` → `Challen
 - **Forge 客户端→Fabric 服务端**：本轮**未测**——未构建 Forge 客户端 E2E harness（无真实 Forge 客户端启动；`client/UniLoginScreen` 仍仅编译/打包）。C2S 修复由源码/单测（`ClientState.send` 用 `Network.buildWire` + `ServerboundCustomPayloadPacket`）与 raw 协议客户端 C2S 帧（`wire=[0x11]||appFrame`、`[0x13]||appFrame` 在全套 raw E2E 中正确被 Forge 服务端解码）间接证明；真实 Forge GUI 客户端发送 ClientHello/AuthSubmit 的端到端链路未实机。
 - 旧 §9.4 的其余限制仍有效（online-mode 正版 UUID 防顶号未实机、代理真实转发未实现 Fail-Closed、GUI 其他模组弹窗、真实 TrueUUID 模组等）。
 - 本节后不再有代码改动；任何后续改动应重新做 raw/command/hardening/client-e2e 四类回归。
+- 说明：scout 的 raw/command 客户端不发送 `minecraft:register`/FML 频道注册，因此其两次独立复跑只确认最终 jar 在 raw fallback 路径无回归与审计正常；P0 具体触发路径（registered-channel）以 client-e2e 真实 Fabric 客户端 xforge4 29/29、hardening 28/28 与合成 register 9/9 为证据（scout REPORT §10.13 标注为“impl 自测/未独立触发”）。
