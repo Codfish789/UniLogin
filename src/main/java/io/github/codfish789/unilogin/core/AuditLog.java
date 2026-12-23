@@ -35,7 +35,9 @@ public final class AuditLog implements AutoCloseable {
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter BACKUP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+    // serializeNulls(): RUNTIME §8 requires every record to contain ALL fixed keys; unknown/not-applicable
+    // values must be present as JSON null (Gson omits JsonNull members by default).
+    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
     private static final int QUEUE_CAPACITY = 4096;
 
     private final Path gameDir;
