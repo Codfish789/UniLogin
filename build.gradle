@@ -55,6 +55,12 @@ def bundledFiles = configurations.bundled.incoming.artifactView {
     }
 }.files
 
+// Fabric's nested-jar (JiJ) classes proved unreliable from mod-created worker threads (BCrypt
+// NoClassDefFoundError in auth-pool stage 2), so ALL bundled runtime libraries are flattened into
+// the main Universal Jar root. Each JDBC driver is registered explicitly (Class.forName / Hikari
+// driverClassName), so the driver service file is not needed.
+def flatLib = { File f -> true }
+
 processResources {
     inputs.properties([
         version: project.version,
@@ -73,7 +79,7 @@ processResources {
         def modJson = new File(destinationDir, 'fabric.mod.json')
         if (modJson.exists()) {
             def parsed = new groovy.json.JsonSlurper().parse(modJson)
-            def jars = bundledFiles.findAll { f -> !f.name.startsWith('sqlite-jdbc-') }.collect { f -> [file: "META-INF/jars/${f.name}"] }
+            def jars = bundledFiles.findAll { f -> !flatLib(f) }.collect { f -> [file: "META-INF/jars/${f.name}"] }
             parsed.jars = jars
             modJson.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(parsed))
         }
@@ -127,12 +133,13 @@ jar {
     // Embedded runtime libraries. sqlite-jdbc is flattened into the jar root (classes + native
     // libraries) because DriverManager/native resource lookup is unreliable inside nested jars on
     // Fabric; the remaining libraries are nested under META-INF/jars.
-    from(bundledFiles.findAll { f -> !f.name.startsWith('sqlite-jdbc-') }) {
+    from(bundledFiles.findAll { f -> !flatLib(f) }) {
         into 'META-INF/jars'
     }
-    from({ bundledFiles.findAll { f -> f.name.startsWith('sqlite-jdbc-') }.collect { f -> zipTree(f) } }) {
+    from({ bundledFiles.findAll { f -> flatLib(f) }.collect { f -> zipTree(f) } }) {
         exclude 'META-INF/MANIFEST.MF'
         exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'META-INF/services/java.sql.Driver'
         exclude 'module-info.class'
         exclude 'META-INF/versions/**/module-info.class'
     }

@@ -549,7 +549,7 @@ public final class UniLoginServer {
                         if (sessions.get(uuid) != session) {
                             return;
                         }
-                        LOG.error("[UniLogin] join preparation failed for {}: {}", name, t.getClass().getSimpleName());
+                        LOG.error("[UniLogin] join preparation failed for {}: {}: {}", name, t.getClass().getName(), String.valueOf(t.getMessage()));
                         emitFailure(session, 28, AuthMethod.PASSWORD, 0, 0);
                         disconnect(playerOf(session), "unilogin.kick.storageUnavailable", Map.of());
                         closeSession(session, "prepare-failed");
@@ -1273,7 +1273,7 @@ public final class UniLoginServer {
                 try {
                     r1 = stage1Open(s, kp, submit, nonce, now);
                 } catch (Throwable t) {
-                    LOG.error("[UniLogin] stage1 error for {}: {}", s.username, t.getClass().getSimpleName());
+                    LOG.error("[UniLogin] stage1 error for {}: {}: {}", s.username, t.getClass().getName(), String.valueOf(t.getMessage()));
                     r1 = Stage1Result.error(28, 0);
                 }
                 Stage1Result finalR1 = r1;
@@ -1540,7 +1540,7 @@ public final class UniLoginServer {
                 try {
                     out = stage2(s, f);
                 } catch (Throwable t) {
-                    LOG.error("[UniLogin] stage2 error for {}: {}", s.username, t.getClass().getSimpleName());
+                    LOG.error("[UniLogin] stage2 error for {}: {}: {}", s.username, t.getClass().getName(), String.valueOf(t.getMessage()));
                     out = new Outcome();
                     out.action = f.action;
                     out.requestId = f.requestId;
@@ -2838,7 +2838,7 @@ public final class UniLoginServer {
                 try {
                     r1 = stage1Command(s, action, pw, now);
                 } catch (Throwable t) {
-                    LOG.error("[UniLogin] command stage1 error for {}: {}", s.username, t.getClass().getSimpleName());
+                    LOG.error("[UniLogin] command stage1 error for {}: {}: {}", s.username, t.getClass().getName(), String.valueOf(t.getMessage()));
                     r1 = Stage1Result.error(28, action);
                 }
                 Stage1Result finalR1 = r1;
@@ -3009,7 +3009,7 @@ public final class UniLoginServer {
                 try {
                     out = stage2(s, f);
                 } catch (Throwable t) {
-                    LOG.error("[UniLogin] command stage2 error for {}: {}", s.username, t.getClass().getSimpleName());
+                    LOG.error("[UniLogin] command stage2 error for {}: {}: {}", s.username, t.getClass().getName(), String.valueOf(t.getMessage()));
                     out = new Outcome();
                     out.action = f.action;
                     out.code = 28;
