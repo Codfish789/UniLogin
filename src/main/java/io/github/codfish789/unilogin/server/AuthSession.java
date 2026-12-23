@@ -30,6 +30,9 @@ final class AuthSession {
     volatile boolean exempt;
     volatile boolean closed;
 
+    /** Set only when the async join precheck has produced an episode plan (main thread). */
+    volatile boolean precheckDone;
+
     // effective-IP information
     String ip = "";
     boolean ipConfirmed;
@@ -129,6 +132,16 @@ final class AuthSession {
             return 1;
         }
         return Math.min(3600, (ms + 999) / 1000);
+    }
+
+    /** Locked-state tick may run only after precheck finished (authDeadline is initialised). */
+    boolean lockedTickEligible() {
+        return precheckDone;
+    }
+
+    /** Precheck is still pending and the auth window measured from entering Play has elapsed. */
+    boolean precheckTimedOut(long now) {
+        return !precheckDone && authDeadline > 0L && now >= authDeadline;
     }
 
     boolean isUsable() {

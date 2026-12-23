@@ -378,6 +378,36 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return Thread.currentThread().getName().equals(serverThreadName);
     }
 
+    /**
+     * Initialise the auth/grace deadlines synchronously when the player enters Play, BEFORE
+     * the asynchronous join precheck is submitted (P0 regression: the tick loop previously
+     * observed authDeadline == 0 while precheck was pending and kicked the player instantly).
+     * The auth window is measured from join; precheck latency never extends or bypasses it.
+     */
+    static void initJoinDeadlines(AuthSession s, long now, UniLoginConfig cfg) {
+        s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
+        s.graceDeadline = now + cfg.protocol.noClientGraceTicks * 50L;
+    }
+
+    /**
+     * Per-session locked-state tick decision (pure, unit-testable):
+     * 0 = skip, 1 = auth timeout kick, 2 = run locked-state tick.
+     *
+     * <p>While the async precheck is pending the locked-state tick MUST NOT run (deadline,
+     * grace, challenge and session fields are not initialised yet). Only the overall auth
+     * window measured from join is enforced; a precheck that never finishes therefore still
+     * times out instead of waiting forever. After precheck, the normal deadline applies.</p>
+     */
+    static int lockedTickAction(AuthSession s, long now) {
+        if (s == null || s.closed || s.exempt || s.state == AuthState.AUTHENTICATED) {
+            return 0;
+        }
+        if (!s.lockedTickEligible()) {
+            return s.precheckTimedOut(now) ? 1 : 0;
+        }
+        return now >= s.authDeadline ? 1 : 2;
+    }
+
     public void onServerTick() {
         tickCount++;
         drainMainQueue(512);
@@ -393,10 +423,18 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             if (p == null) {
                 continue; // logout event will clean up; never hold player refs
             }
-            if (s.exempt) {
+            int action = lockedTickAction(s, now);
+            if (action == 0) {
                 continue;
             }
-            if (s.state == AuthState.AUTHENTICATED) {
+            if (action == 1) {
+                // Auth window elapsed: either a normal locked-state timeout, or the async
+                // join precheck did not finish within the deadline measured from join.
+                try {
+                    timeoutKick(s);
+                } catch (Throwable t) {
+                    LOG.error("UniLogin timeout error ({})", t.getClass().getSimpleName());
+                }
                 continue;
             }
             try {
@@ -459,6 +497,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.ip = ip;
         s.ipConfirmed = confirmed;
         s.ipProxied = false;
+        // The auth window starts when the player enters Play. Initialise deadlines BEFORE the
+        // asynchronous precheck is submitted: the tick loop must never see authDeadline == 0
+        // (first-join/read-pool latency used to trigger an instant "Login timed out" kick).
+        initJoinDeadlines(s, System.currentTimeMillis(), cfg);
         sessions.put(uuid, s);
         byLower.put(lower, uuid);
         if (exempt) {
@@ -473,18 +515,25 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.state = AuthState.UNAUTHENTICATED;
         installInboundGuard(player, uuid);
         final boolean online = onlineMode;
-        submitAuth(new Runnable() {
-            @Override
-            public void run() {
-                Precheck p = doPrecheck(s, online);
-                runOnMain(new Runnable() {
-                    @Override
-                    public void run() {
-                        applyPrecheck(s, p);
-                    }
-                });
-            }
-        });
+        try {
+            authPool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    Precheck p = doPrecheck(s, online);
+                    runOnMain(new Runnable() {
+                        @Override
+                        public void run() {
+                            applyPrecheck(s, p);
+                        }
+                    });
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            // Queue saturated: close the pending episode immediately instead of leaving it
+            // without a precheck (fail-closed, never let an unverified player stay unlocked).
+            s.precheckDone = true;
+            kick(s.uuid, "ERR_SERVER_BUSY", "unilogin.kick.internalError", 0);
+        }
     }
 
     public void onPlayerLeave(EntityPlayerMP player) {
@@ -866,6 +915,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (s.closed || sessions.get(s.uuid) != s) {
             return;
         }
+        s.precheckDone = true;
         UniLoginConfig cfg = config();
         long now = System.currentTimeMillis();
         switch (p.plan) {
@@ -911,7 +961,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.newOfflineUuid = p.newOfflineUuid;
         s.accountExists = p.account != null;
         s.accountId = p.account == null ? 0 : p.account.id;
-        s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
+        if (s.authDeadline <= 0L) { // defensive fallback; onPlayerJoin already set it at join time
+            s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
+        }
         s.remainingAttempts = cfg.auth.maxFailuresPerConnection;
         s.graceDeadline = now + cfg.protocol.noClientGraceTicks * 50L;
         s.lastAcceptedAt = 0;
@@ -923,6 +975,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.violations = 0;
         s.inFlight = false;
         s.pendingRequestId = 0;
+        if (now >= s.authDeadline) {
+            // precheck itself consumed the whole auth window: fail closed now
+            timeoutKick(s);
+            return;
+        }
         if (p.plan == Plan.NEED_REGISTER || p.plan == Plan.NEED_SET_PASSWORD) {
             s.form = Frames.FORM_REGISTER;
         } else {
@@ -1225,6 +1282,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         AuthSession s = sessions.get(uuid);
         if (s == null || s.closed || s.exempt) {
             return;
+        }
+        if (!s.precheckDone) {
+            return; // precheck pending: ignore early frames, never act on uninitialised state
         }
         Frames.FrameMessage msg;
         try {
@@ -2134,6 +2194,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     // ==================================================================
 
     private void tickLocked(EntityPlayerMP p, AuthSession s, long now) {
+        if (!s.lockedTickEligible()) {
+            return; // precheck pending: authDeadline/grace fields are not initialised yet
+        }
         UniLoginConfig cfg = config();
         // 1. timeout (hard)
         if (now >= s.authDeadline) {
@@ -2260,6 +2323,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (s == null || s.closed) {
             return true; // untracked connection: never let chat leak before authentication state exists
         }
+        if (!s.precheckDone && !s.exempt && s.state != AuthState.AUTHENTICATED) {
+            return true; // precheck pending (few ms): drop input, never log or act early
+        }
         if (s.exempt || s.state == AuthState.AUTHENTICATED) {
             if (isUniLoginCommand(normalized)) {
                 runOnMain(new Runnable() {
@@ -2323,6 +2389,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         AuthSession s = sessions.get(player.getUniqueID());
         if (s == null || s.closed) {
             return;
+        }
+        if (!s.precheckDone && !s.exempt && s.state != AuthState.AUTHENTICATED) {
+            return; // precheck pending: do not execute or answer commands early
         }
         if (s.exempt || s.state == AuthState.AUTHENTICATED) {
             if (isUniLoginCommand(full)) {
