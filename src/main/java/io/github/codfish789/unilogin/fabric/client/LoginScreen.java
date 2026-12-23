@@ -29,24 +29,71 @@ public final class LoginScreen extends Screen {
     private boolean masked = true;
     private boolean allowClose;
     private int shownForm;
+    // Adaptive layout (computed from this.height / this.width in init): the default 854x480
+    // window at GUI scale 2 gives a 427x240 logical screen, so the original fixed y coordinates
+    // (disconnect 242, remaining 274, countdown 288) were off-screen. Tall windows keep the
+    // original layout; compact windows (<300 logical px) use a fitted, vertically centred layout.
+    private int layoutFieldW;
+    private int titleY;
+    private int subtitleY;
+    private int welcomeY;
+    private int errorY;
+    private int rulesY;
+    private int passwordY;
+    private int confirmY;
+    private int toggleY;
+    private int submitY;
+    private int chatY;
+    private int disconnectY;
+    private int remainingY;
+    private int countdownY;
 
     public LoginScreen() {
         super(Text.literal(ClientLang.t("unilogin.gui.title")));
         this.shownForm = ClientAuthState.form;
     }
 
+    /** Computes a layout that always fits the current logical screen height (240px compact gate). */
+    private void computeLayout() {
+        int h = this.height;
+        this.layoutFieldW = Math.min(FIELD_W, Math.max(120, this.width - 24));
+        if (h >= 300) {
+            // original tall-window layout (e.g. 1280x720 @2 -> 640x360)
+            titleY = 34; subtitleY = 52; welcomeY = 68; errorY = 86; rulesY = 102;
+            passwordY = 120; confirmY = 144; toggleY = 170; submitY = 194; chatY = 218; disconnectY = 242;
+            remainingY = 274; countdownY = 288;
+        } else if (h >= 240) {
+            // compact block designed for 240 logical px (ends at ~222); centred vertically
+            int top = (h - 222) / 2;
+            titleY = top; subtitleY = top + 11; welcomeY = top + 22; errorY = top + 33; rulesY = top + 44;
+            passwordY = top + 56; confirmY = top + 78; toggleY = top + 102; submitY = top + 124; chatY = top + 146;
+            disconnectY = top + 168; remainingY = top + 192; countdownY = top + 204;
+        } else {
+            // very small logical heights (e.g. 480x270 @3): proportionally fit the 240 design
+            double s = Math.max(0.55, h / 240.0);
+            titleY = (int) Math.round(9 * s); subtitleY = (int) Math.round(20 * s);
+            welcomeY = (int) Math.round(31 * s); errorY = (int) Math.round(42 * s);
+            rulesY = (int) Math.round(53 * s); passwordY = (int) Math.round(65 * s);
+            confirmY = (int) Math.round(87 * s); toggleY = (int) Math.round(111 * s);
+            submitY = (int) Math.round(133 * s); chatY = (int) Math.round(155 * s);
+            disconnectY = (int) Math.round(177 * s); remainingY = (int) Math.round(201 * s);
+            countdownY = (int) Math.round(213 * s);
+        }
+    }
+
     @Override
     protected void init() {
+        computeLayout();
         int cx = this.width / 2;
-        int left = cx - FIELD_W / 2;
-        this.passwordField = new TextFieldWidget(this.textRenderer, left, 120, FIELD_W, 20,
+        int left = cx - this.layoutFieldW / 2;
+        this.passwordField = new TextFieldWidget(this.textRenderer, left, passwordY, this.layoutFieldW, 20,
                 Text.literal(ClientLang.t("unilogin.gui.placeholder.password")));
         this.passwordField.setMaxLength(128);
         this.passwordField.setText("");
         this.passwordField.setRenderTextProvider(this::maskProvider);
         this.addDrawableChild(this.passwordField);
 
-        this.confirmField = new TextFieldWidget(this.textRenderer, left, 144, FIELD_W, 20,
+        this.confirmField = new TextFieldWidget(this.textRenderer, left, confirmY, this.layoutFieldW, 20,
                 Text.literal(ClientLang.t("unilogin.gui.placeholder.confirmPassword")));
         this.confirmField.setMaxLength(128);
         this.confirmField.setText("");
@@ -56,21 +103,21 @@ public final class LoginScreen extends Screen {
         this.toggleButton = ButtonWidget.builder(Text.literal(ClientLang.t("unilogin.gui.button.hidePassword")), b -> {
             this.masked = !this.masked;
             this.updateButtonLabels();
-        }).dimensions(left, 170, FIELD_W, 20).build();
+        }).dimensions(left, toggleY, this.layoutFieldW, 20).build();
         this.toggleButton.setTooltip(net.minecraft.client.gui.tooltip.Tooltip.of(Text.literal(ClientLang.t("unilogin.gui.tooltip.showPassword"))));
         this.addDrawableChild(this.toggleButton);
 
         this.submitButton = ButtonWidget.builder(Text.literal(ClientLang.t("unilogin.gui.button.login")), b -> this.onSubmit())
-                .dimensions(left, 194, FIELD_W, 20).build();
+                .dimensions(left, submitY, this.layoutFieldW, 20).build();
         this.addDrawableChild(this.submitButton);
 
         this.chatButton = ButtonWidget.builder(Text.literal(ClientLang.t("unilogin.gui.button.switchToChat")), b -> ClientAuthState.switchToChat())
-                .dimensions(left, 218, FIELD_W, 20).build();
+                .dimensions(left, chatY, this.layoutFieldW, 20).build();
         this.chatButton.setTooltip(net.minecraft.client.gui.tooltip.Tooltip.of(Text.literal(ClientLang.t("unilogin.gui.tooltip.switchToChat"))));
         this.addDrawableChild(this.chatButton);
 
         this.disconnectButton = ButtonWidget.builder(Text.literal(ClientLang.t("unilogin.gui.button.disconnect")), b -> ClientAuthState.disconnectButton())
-                .dimensions(left, 242, FIELD_W, 20).build();
+                .dimensions(left, disconnectY, this.layoutFieldW, 20).build();
         this.disconnectButton.setTooltip(net.minecraft.client.gui.tooltip.Tooltip.of(Text.literal(ClientLang.t("unilogin.gui.tooltip.disconnect"))));
         this.addDrawableChild(this.disconnectButton);
 
@@ -173,10 +220,10 @@ public final class LoginScreen extends Screen {
         String title = ClientAuthState.title() != null && !ClientAuthState.title().isEmpty()
                 ? ClientAuthState.title() : ClientLang.t("unilogin.gui.title");
         String subtitleKey = register ? "unilogin.gui.subtitle.register" : "unilogin.gui.subtitle.login";
-        context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(title), cx, 34, 0xFFFFFFFF);
-        context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(ClientLang.t(subtitleKey)), cx, 52, 0xFFB0B0C0);
+        context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(title), cx, this.titleY, 0xFFFFFFFF);
+        context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(ClientLang.t(subtitleKey)), cx, this.subtitleY, 0xFFB0B0C0);
         if (!ClientAuthState.welcome().isEmpty()) {
-            context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(ClientAuthState.welcome()), cx, 68, 0xFF9AE6A0);
+            context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(ClientAuthState.welcome()), cx, this.welcomeY, 0xFF9AE6A0);
         }
         String error = null;
         int errorColor = 0xFFFF6060;
@@ -187,14 +234,14 @@ public final class LoginScreen extends Screen {
             errorColor = 0xFF9AE6A0;
         }
         if (error != null) {
-            context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(error), cx, 86, errorColor);
+            context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(error), cx, this.errorY, errorColor);
         }
         context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(ClientLang.t("unilogin.gui.label.passwordRules",
-                Map.of("min", ClientAuthState.minLen(), "max", ClientAuthState.maxLen()))), cx, 102, 0xFF9090A0);
+                Map.of("min", ClientAuthState.minLen(), "max", ClientAuthState.maxLen()))), cx, this.rulesY, 0xFF9090A0);
         context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(ClientLang.t("unilogin.gui.label.remainingAttempts",
-                Map.of("attempts", ClientAuthState.remainingAttempts()))), cx, 274, 0xFFB0B0C0);
+                Map.of("attempts", ClientAuthState.remainingAttempts()))), cx, this.remainingY, 0xFFB0B0C0);
         context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(ClientLang.t("unilogin.gui.label.countdown",
-                Map.of("seconds", ClientAuthState.remainingSeconds()))), cx, 288, 0xFFB0B0C0);
+                Map.of("seconds", ClientAuthState.remainingSeconds()))), cx, this.countdownY, 0xFFB0B0C0);
     }
 
     @Override

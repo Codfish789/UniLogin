@@ -1,11 +1,13 @@
 package io.github.codfish789.unilogin.fabric.client;
 
 import io.github.codfish789.unilogin.api.AuthMethod;
+import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCrypto;
 import io.github.codfish789.unilogin.core.protocol.WireCodec;
+import io.github.codfish789.unilogin.fabric.UniLoginFabric;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.MinecraftClient;
@@ -66,7 +68,23 @@ public final class ClientAuthState {
     static String noticeArg;
     static long noticeUntil;
 
+    /**
+     * Defensive JOIN hook (synchronous from the JOIN callback): a play-packet Challenge may already
+     * have been processed when JOIN fires on the render thread (see ClientResetPolicy), so only
+     * reset if this connection has no accepted Challenge/hello state yet.
+     */
+    static void onConnectionJoin() {
+        if (ClientResetPolicy.shouldResetOnJoin(authenticated, helloSent, rsaKey != null)) {
+            reset();
+        } else {
+            UniLoginFabric.LOGGER.debug("[UniLogin] client JOIN: keeping accepted Challenge/hello state (helloSent={})",
+                    helloSent);
+        }
+    }
+
     static void reset() {
+        UniLoginFabric.LOGGER.debug("[UniLogin] client reset (before: authenticated={} helloSent={} mode={} form={})",
+                authenticated, helloSent, mode, form);
         rsaKey = null;
         nonce = null;
         title = "UniLogin";
@@ -143,8 +161,11 @@ public final class ClientAuthState {
             PacketByteBuf buf = PacketByteBufs.create();
             buf.writeBytes(wire);
             ClientPlayNetworking.send(CHANNEL, buf);
+            UniLoginFabric.LOGGER.debug("[UniLogin] client sent {} wireLen={}", message.getClass().getSimpleName(), wire.length);
         } catch (Throwable t) {
-            // network failure: GUI remains usable / will be closed on disconnect
+            // network failure: GUI remains usable / will be closed on disconnect; never silent.
+            UniLoginFabric.LOGGER.warn("[UniLogin] client send failed for {}: {}: {}", message.getClass().getSimpleName(),
+                    t.getClass().getName(), String.valueOf(t.getMessage()));
         }
     }
 
@@ -177,12 +198,16 @@ public final class ClientAuthState {
         try {
             decoded = WireCodec.decodeWire(data, ProtocolConstants.MAX_WIRE_ABS);
         } catch (WireCodec.WireException e) {
+            UniLoginFabric.LOGGER.debug("[UniLogin] client decode failed kind={} msg={} len={}", e.kind(), e.getMessage(),
+                    data.length);
             if (e.kind() == WireCodec.Kind.VERSION_MISMATCH) {
                 markIncompatible();
             }
             return;
         }
         Object m = decoded.message();
+        UniLoginFabric.LOGGER.debug("[UniLogin] client decoded msg={} authenticated={} helloSent={} mode={}",
+                m.getClass().getSimpleName(), authenticated, helloSent, mode);
         if (m instanceof Messages.Challenge ch) {
             onChallenge(ch);
         } else if (m instanceof Messages.ModeState ms) {
@@ -208,25 +233,50 @@ public final class ClientAuthState {
     }
 
     private static void onChallenge(Messages.Challenge ch) {
-        if (authenticated || kickPending || incompatible) {
+        ClientResetPolicy.ChallengeDecision decision = ClientResetPolicy.decideChallenge(authenticated, kickPending, incompatible);
+        if (decision == ClientResetPolicy.ChallengeDecision.IGNORE) {
+            UniLoginFabric.LOGGER.debug("[UniLogin] client Challenge ignored (kickPending={} incompatible={})",
+                    kickPending, incompatible);
             return;
+        }
+        if (decision == ClientResetPolicy.ChallengeDecision.ACCEPT_REAUTH) {
+            // Server-initiated re-authentication (/logout, forced relock): a fresh Challenge starts a
+            // new unauthenticated episode. Keep helloSent=true so no duplicate ClientHello is sent.
+            UniLoginFabric.LOGGER.debug("[UniLogin] client REAUTH Challenge accepted (previous episode authenticated)");
+            authenticated = false;
+            pendingRequestId = 0;
+            pendingAction = 0;
+            errorKey = null;
+            errorArgs = Map.of();
+            noticeKey = null;
+            noticeArg = null;
+            retryAt = 0;
+            form = ProtocolConstants.FORM_LOGIN;
+            clearInputRequested = true;
         }
         PublicKey key;
         try {
             key = ProtocolCrypto.parseRsaPublicKey(ch.rsaPublicKeyDer());
         } catch (Exception e) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] client Challenge rejected: RSA key parse failed: {}: {}",
+                    e.getClass().getSimpleName(), e.getMessage());
             return;
         }
         Pattern p;
         try {
             p = Pattern.compile(ch.whitelistRegex());
         } catch (RuntimeException e) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] client Challenge rejected: whitelist regex compile failed: {}: {}",
+                    e.getClass().getSimpleName(), e.getMessage());
             return;
         }
         if (ch.defaultUiMode() != 1 && ch.defaultUiMode() != 2) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] client Challenge rejected: invalid defaultUiMode={}", ch.defaultUiMode());
             return;
         }
         if (ch.minPasswordLength() < 6 || ch.maxPasswordLength() > 128 || ch.minPasswordLength() > ch.maxPasswordLength()) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] client Challenge rejected: password length rules min={} max={}",
+                    ch.minPasswordLength(), ch.maxPasswordLength());
             return;
         }
         rsaKey = key;
@@ -247,6 +297,8 @@ public final class ClientAuthState {
         // New Challenge: any pending submission is superseded (late result is ignored by requestId).
         pendingRequestId = 0;
         pendingAction = 0;
+        UniLoginFabric.LOGGER.debug("[UniLogin] client Challenge accepted: form={} mode={} helloAlreadySent={}",
+                form, mode, helloSent);
         if (!helloSent) {
             sendClientHello();
         }
@@ -273,6 +325,7 @@ public final class ClientAuthState {
             preferred = 2;
         }
         helloSent = true;
+        UniLoginFabric.LOGGER.debug("[UniLogin] client sendClientHello locale={} preferred={}", locale, preferred);
         sendWire(new Messages.ClientHello(locale, preferred, MOD_VERSION));
     }
 

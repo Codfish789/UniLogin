@@ -469,6 +469,8 @@ public final class UniLoginServer {
         String lower = name.toLowerCase(Locale.ROOT);
         String offlineUuid = offlineUuid(name);
         boolean offlineArrival = uuid == null || uuid.equals(ZERO_UUID) || uuid.toString().equals(offlineUuid);
+        LOG.debug("[UniLogin][diag] onJoin user={} uuid={} offlineArrival={} onlineMode={} remote={}",
+                name, uuid, offlineArrival, server.isOnlineMode(), server.isRemote());
         AuthSession session = new AuthSession(uuid, name, offlineUuid, offlineArrival);
         // Remove any stale state for the same key (defensive; anti-dup runs before join).
         AuthSession old = sessions.put(uuid, session);
@@ -819,6 +821,14 @@ public final class UniLoginServer {
         }
         s.rsa = kp;
         long now = System.currentTimeMillis();
+        // Fabric JOIN fires before vanilla finishes placing the player; refresh the protection
+        // anchor now that the join is complete (main thread, before Challenge dispatch).
+        if (s.anchored && s.state == AuthState.UNAUTHENTICATED) {
+            ProtectionManager.refreshAnchor(s, player);
+        }
+        LOG.debug("[UniLogin][diag] onPrepared user={} state={} hello={} player={} flags[safeSpawn={},inventoryBackup={}]",
+                s.username, s.state, s.hello, player.getUuid(), config.protection.safeSpawnEnabled,
+                config.protection.inventoryBackupEnabled);
         if (s.authDeadline <= 0) {
             s.authDeadline = now + config.protocol.authTimeoutSeconds * 1000L;
         }
@@ -859,6 +869,8 @@ public final class UniLoginServer {
         }
         Resolution res = resolve(s, byUuid, byName, now);
         s.account = res.account;
+        LOG.debug("[UniLogin][diag] resolved user={} kind={} byUuid={} byName={} accountId={}", s.username, res.kind,
+                byUuid != null, byName != null, res.account == null ? null : res.account.id);
         switch (res.kind) {
             case R_KICK: {
                 String action = res.conflictAction == null ? "deny_conflict" : res.conflictAction;
@@ -934,6 +946,8 @@ public final class UniLoginServer {
         }
         ServerPlayerEntity p = playerOf(s);
         if (p == null) {
+            LOG.debug("[UniLogin][diag] send dropped: player not found user={} msg={}", s.username,
+                    message == null ? "null" : message.getClass().getSimpleName());
             return;
         }
         try {
@@ -945,8 +959,11 @@ public final class UniLoginServer {
             PacketByteBuf buf = PacketByteBufs.create();
             buf.writeBytes(wire);
             ServerPlayNetworking.send(p, CHANNEL, buf);
+            LOG.debug("[UniLogin][diag] send ok user={} msg={} wireLen={} online={} channel={}",
+                    s.username, message.getClass().getSimpleName(), wire.length, p.isRemoved(), CHANNEL);
         } catch (Throwable t) {
-            LOG.warn("[UniLogin] failed to send {}: {}", message.getClass().getSimpleName(), t.getClass().getSimpleName());
+            LOG.warn("[UniLogin] failed to send {}: {}: {}", message.getClass().getSimpleName(),
+                    t.getClass().getName(), String.valueOf(t.getMessage()));
         }
     }
 
@@ -961,6 +978,9 @@ public final class UniLoginServer {
     }
 
     private void sendChallenge(AuthSession s) {
+        LOG.debug("[UniLogin][diag] sendChallenge enter user={} closed={} state={} hello={} rsa={} player={} online={}",
+                s.username, s.closed, s.state, s.hello, s.rsa != null, playerOf(s) != null,
+                playerOf(s) != null && !playerOf(s).isRemoved());
         if (s.rsa == null || s.closed || stopping) {
             return;
         }
@@ -2572,6 +2592,8 @@ public final class UniLoginServer {
     }
 
     private void timeoutSession(AuthSession s, ServerPlayerEntity p) {
+        LOG.debug("[UniLogin][diag] timeoutSession user={} state={} hello={} rsa={} currentNonce={} attemptToken={}",
+                s.username, s.state, s.hello, s.rsa != null, s.currentNonce != null, s.attemptToken);
         emitFailure(s, ResultCode.ERR_IDLE_TIMEOUT.code(), AuthMethod.PASSWORD, 0, 0);
         if (s.hello && s.clientCompatible) {
             send(s, new Messages.Kick(ResultCode.ERR_IDLE_TIMEOUT.code(), 0));
@@ -3067,6 +3089,11 @@ public final class UniLoginServer {
 
     /** Re-enters a fresh UNAUTHENTICATED episode in place (no inventory backup / safe spawn on /logout). */
     private void relockAfterLogout(AuthSession s, ServerPlayerEntity player, LogoutReason reason) {
+        // PROTOCOL §6.8 REAUTH: a compatible client keeps its hello/compatibility across the
+        // relock and receives Challenge -> MODE_STATE(...,REAUTH) -> OPEN_GUI(...,REAUTH) (GUI
+        // mode) or a fresh chat guide (CHAT mode), so /login gui and the GUI work without rejoining.
+        final boolean wasCompatible = s.hello && s.clientCompatible;
+        final int prevMode = s.mode;
         s.state = AuthState.UNAUTHENTICATED;
         s.authSuccessFired = false;
         s.remainingAttempts = config.auth.maxFailuresPerConnection;
@@ -3076,17 +3103,20 @@ public final class UniLoginServer {
         s.inFlight = false;
         s.ledger.clear();
         s.currentNonce = null;
-        s.hello = false;
-        s.clientCompatible = false;
+        s.hello = wasCompatible;
+        s.clientCompatible = wasCompatible;
         s.graceDegraded = false;
         s.incompatible = false;
         s.reminderActive = false;
-        s.mode = 0;
+        s.mode = wasCompatible
+                ? (prevMode == ProtocolConstants.UI_CHAT ? ProtocolConstants.UI_CHAT : ProtocolConstants.UI_GUI)
+                : 0;
         s.pendingRequestId = 0;
         s.pendingFromCommand = false;
         ProtectionManager.onRelock(s, player);
         ApiRuntime.dispatch(new UniLoginLogoutEvent(now, s.playerId, s.username, reason));
-        // Fresh episode needs a fresh RSA keypair; generate asynchronously, then challenge or chat guidance.
+        // Fresh episode needs a fresh RSA keypair; generate asynchronously, then challenge + (for a
+        // compatible client) the REAUTH mode/open-gui sequence or chat guidance.
         final AuthSession sess = s;
         try {
             authPool.execute(() -> {
@@ -3100,6 +3130,14 @@ public final class UniLoginServer {
                         sess.currentForm = determineForm(sess);
                         sess.graceDeadline = System.currentTimeMillis() + config.protocol.noClientGraceTicks * 50L;
                         sendChallenge(sess);
+                        if (wasCompatible) {
+                            if (sess.mode == ProtocolConstants.UI_CHAT) {
+                                sendChatGuide(sess, false);
+                            } else {
+                                sendModeState(sess, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_REAUTH);
+                                sendOpenGui(sess, ProtocolConstants.OPEN_REASON_REAUTH);
+                            }
+                        }
                     });
                 } catch (Throwable t) {
                     server.execute(() -> {

@@ -41,6 +41,25 @@ public final class ProtectionManager {
         }
     }
 
+    /**
+     * Re-captures the anchor from the player's current (final) position. Fabric's JOIN event fires
+     * before vanilla finishes placing the player, so onJoin's anchor can be stale; onPrepared runs
+     * after the join has completed and refreshes it before the Challenge is sent. Does not touch
+     * saved ability flags.
+     */
+    public static void refreshAnchor(AuthSession s, ServerPlayerEntity player) {
+        if (!s.anchored || player == null) {
+            return;
+        }
+        s.anchorDimension = player.getWorld().getRegistryKey().getValue().toString();
+        s.anchorX = player.getX();
+        s.anchorY = player.getY();
+        s.anchorZ = player.getZ();
+        s.anchorYaw = player.getYaw();
+        s.anchorPitch = player.getPitch();
+        s.lastCorrectionAt = 0;
+    }
+
     public static void onUnlock(AuthSession s, ServerPlayerEntity player) {
         s.anchored = false;
         player.getAbilities().allowFlying = s.savedAllowFlying;
