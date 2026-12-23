@@ -1,8 +1,8 @@
 {
  "unilogin.chat.prefix": "&8[&bUniLogin&8]&r ",
- "unilogin.chat.guide.login": "{prefix}&eLogin protection is enabled. Please enter &a/login <password>&e to log in. {guiButton}",
- "unilogin.chat.guide.register": "{prefix}&eEsta conta ainda não está registrada. Insira &a/registre <password> <confirm>&e (ambas as entradas devem corresponder).",
- "unilogin.chat.guide.chatMode": "{prefix}&eSwitched to chat-command login. Please enter &a/login <password>&e to log in. {guiButton}",
+ "unilogin.chat.guide.login": "{prefix}&eA proteção de login está ativada. Digite &a/login <senha>&e para entrar. {guiButton}",
+ "unilogin.chat.guide.register": "{prefix}&eEsta conta ainda não está registrada. Digite &a/register <senha> <confirmação>&e (as duas entradas devem coincidir).",
+ "unilogin.chat.guide.chatMode": "{prefix}&eAlternado para login por comandos do chat. Digite &a/login <senha>&e para entrar. {guiButton}",
  "unilogin.chat.guide.reminder": "{prefix}&eVocê ainda não está logado ({seconds}s restantes). Por favor insira &a/login <password>&e.",
  "unilogin.chat.guide.reminderRegister": "{prefix}&eVocê ainda não está registrado ({seconds}s restantes). Por favor insira &a/registre <password> <confirm>&e.",
  "unilogin.chat.button.gui": "&b[[Clique para voltar ao login da janela|/login gui]]&r",

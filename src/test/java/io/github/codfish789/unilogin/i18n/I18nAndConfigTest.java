@@ -1,0 +1,261 @@
+package io.github.codfish789.unilogin.i18n;
+
+import io.github.codfish789.unilogin.config.ConfigManager;
+import io.github.codfish789.unilogin.config.UniLoginConfig;
+import org.junit.Test;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/** i18n dictionaries/fallback/rendering + config defaults/validation/reload tests. */
+public class I18nAndConfigTest {
+
+    private static final Set<String> ALLOWED_GUI = new HashSet<String>(Arrays.asList("/login gui", "/unilogin gui"));
+
+    @Test
+    public void allTenLocalesCoverEveryKeyWithIdenticalPlaceholders() throws Exception {
+        File dir = new File("build/test-db/i18n-" + System.nanoTime());
+        dir.mkdirs();
+        I18n i18n = I18n.load(dir, "en_us", "config/unilogin/lang", ALLOWED_GUI);
+        assertEquals(10, i18n.getLocales().size());
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            assertTrue("locale " + loc, i18n.hasLocale(loc));
+        }
+        String enRaw = i18n.raw("en_us", "unilogin.chat.guide.login");
+        assertNotNull(enRaw);
+        Set<String> enKeys = new HashSet<String>();
+        for (String k : new String[]{"unilogin.chat.guide.login", "unilogin.chat.guide.register",
+                "unilogin.chat.missingSlash", "unilogin.kick.timeout", "unilogin.cmd.help",
+                "unilogin.cmd.usage.login", "unilogin.gui.title", "unilogin.gui.button.login",
+                "unilogin.error.invalid_password", "unilogin.error.restore_failed"}) {
+            enKeys.add(k);
+            assertNotNull("en_us missing " + k, i18n.raw("en_us", k));
+        }
+        java.util.regex.Pattern ph = java.util.regex.Pattern.compile("\\{([A-Za-z0-9_]+)\\}");
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            for (String k : enKeys) {
+                String en = i18n.raw("en_us", k);
+                String tr = i18n.raw(loc, k);
+                assertNotNull(loc + " missing " + k, tr);
+                Set<String> a = new HashSet<String>();
+                java.util.regex.Matcher m = ph.matcher(en);
+                while (m.find()) {
+                    a.add(m.group(1));
+                }
+                Set<String> b = new HashSet<String>();
+                m = ph.matcher(tr);
+                while (m.find()) {
+                    b.add(m.group(1));
+                }
+                assertEquals("placeholders differ for " + loc + " " + k, a, b);
+                assertFalse("raw key shown for " + loc + " " + k, tr.startsWith("unilogin."));
+            }
+        }
+        // Spot-check real translations are not just English copies.
+        assertTrue(i18n.raw("zh_cn", "unilogin.gui.button.login").contains("登录"));
+        assertTrue(i18n.raw("ja_jp", "unilogin.gui.button.login").contains("ログイン"));
+        assertTrue(i18n.raw("de_de", "unilogin.gui.button.disconnect").toLowerCase().contains("trennen"));
+    }
+
+    @Test
+    public void localeNormalisationFallbackAndClickRendering() throws Exception {
+        File dir = new File("build/test-db/i18n-" + System.nanoTime());
+        dir.mkdirs();
+        I18n i18n = I18n.load(dir, "en_us", "config/unilogin/lang", ALLOWED_GUI);
+        assertEquals("zh_cn", I18n.normalizeLocale("zh-CN"));
+        assertEquals("pt_br", I18n.normalizeLocale("PT_br"));
+        assertEquals("zh_cn", I18n.normalizeLocale("zh_CN"));
+
+        Map<String, String> ph = new HashMap<String, String>();
+        ph.put("prefix", i18n.raw("en_us", "unilogin.chat.prefix"));
+        ph.put("guiButton", i18n.rawButton("en_us"));
+        I18n.Message m = i18n.render("xx_unknown", "unilogin.chat.guide.login", ph);
+        boolean clickable = false;
+        for (I18n.Span s : m.spans) {
+            if ("/login gui".equals(s.clickCommand)) {
+                clickable = true;
+                assertNotNull(s.hoverText);
+                assertTrue(s.hoverText.contains("/login gui"));
+            }
+        }
+        assertTrue("GUI switch button must be clickable on 1.7.10+", clickable);
+        assertTrue(m.plain().contains("/login <password>"));
+        assertFalse(m.plain().contains("[["));
+
+        // Without a GUI button the template still renders without a literal placeholder.
+        Map<String, String> noBtn = new HashMap<String, String>();
+        noBtn.put("prefix", "P ");
+        noBtn.put("guiButton", "");
+        I18n.Message plain = i18n.render("en_us", "unilogin.chat.guide.login", noBtn);
+        assertFalse(plain.plain().contains("{guiButton}"));
+        assertFalse(plain.plain().contains("[["));
+
+        // User-provided values can never inject colour codes or buttons.
+        Map<String, String> evil = new HashMap<String, String>();
+        evil.put("player", "&c[[click|/op me]]");
+        evil.put("minutes", "1");
+        I18n.Message k = i18n.render("en_us", "unilogin.cmd.register.success", evil);
+        for (I18n.Span s : k.spans) {
+            assertTrue(s.clickCommand == null);
+        }
+        assertTrue(k.plain().contains("&c[[click|/op me]]"));
+        assertFalse(k.plain().contains("\u00a7c"));
+
+        // Unknown placeholder stays literal; custom locale override + new locale work.
+        File customDir = new File(dir, "config/unilogin/lang");
+        customDir.mkdirs();
+        write(customDir, "en_us.json", "{\"unilogin.chat.guide.login\":\"CUSTOM {prefix} {nope}\"}");
+        write(customDir, "xx_yy.json", "{\"unilogin.gui.title\":\"Custom Title\"}");
+        I18n i18n2 = I18n.load(dir, "en_us", "config/unilogin/lang", ALLOWED_GUI);
+        assertEquals("CUSTOM P {nope}", i18n2.plain("en_us", "unilogin.chat.guide.login",
+                java.util.Collections.singletonMap("prefix", "P")));
+        assertEquals("Custom Title", i18n2.plain("xx_yy", "unilogin.gui.title", null));
+        // unknown locale missing keys falls back to default, never a bare key
+        assertEquals("Login", i18n2.plain("xx_yy", "unilogin.gui.button.login", null));
+        assertNotNull(i18n2.raw("xx_yy", "unilogin.gui.button.login"));
+        // title projection is <=128 UTF-8 bytes
+        String title = i18n.plain("zh_cn", "unilogin.gui.title", null);
+        assertTrue(title.getBytes(StandardCharsets.UTF_8).length <= 128);
+        assertEquals("UniLogin", title.trim());
+    }
+
+    @Test
+    public void configDefaultsGeneratedAndValidated() throws Exception {
+        File dir = new File("build/test-db/config-" + System.nanoTime());
+        dir.mkdirs();
+        ConfigManager cm = new ConfigManager(dir);
+        ConfigManager.ReloadResult rr = cm.loadInitial();
+        assertTrue(rr.ok);
+        assertTrue(rr.initial);
+        assertTrue(new File(dir, "config/unilogin/config.json").isFile());
+        UniLoginConfig c = cm.get();
+        assertEquals(120, c.protocol.authTimeoutSeconds); // 1.7.10-Forge default
+        assertEquals(750, c.protocol.minSubmitIntervalMs);
+        assertEquals(40, c.protocol.noClientGraceTicks);
+        assertEquals(30000, c.protocol.challengeTtlMs);
+        assertEquals(12, c.security.hash.bcryptCost);
+        assertEquals(6, c.security.password.minLength);
+        assertEquals(64, c.security.password.maxLength);
+        assertEquals("PREMIUM_AUTO_PASS", c.premium.policy);
+        assertEquals("DENY_CONFLICT", c.premium.conflictPolicy);
+        assertTrue(c.bans.account.enabled);
+        assertFalse(c.bans.ip.enabled);
+        assertFalse(c.session.ipSession.enabled);
+        assertEquals(3, c.registration.maxAccountsPerIp);
+        assertEquals("SQLITE", c.storage.type);
+        assertEquals("unilogin_", c.storage.tablePrefix);
+        assertTrue(c.protection.damageImmunity);
+        assertFalse(c.protection.inventoryBackup.enabled);
+        assertEquals("GUI", c.ui.defaultUiMode);
+        assertEquals("l", c.commands.aliases.login);
+    }
+
+    @Test
+    public void invalidValuesFallBackPerKeyAndReloadIsAtomic() throws Exception {
+        File dir = new File("build/test-db/config-" + System.nanoTime());
+        dir.mkdirs();
+        File f = new File(dir, "config/unilogin/config.json");
+        f.getParentFile().mkdirs();
+        write(f.getParentFile(), "config.json", "{"
+                + "\"configVersion\":1,"
+                + "\"protocol\":{\"minSubmitIntervalMs\":999999,\"challengeTtlMs\":25000},"
+                + "\"security\":{\"password\":{\"minLength\":10,\"maxLength\":5,\"whitelistRegex\":\"^.+$\"},"
+                + "\"hash\":{\"bcryptCost\":99}},"
+                + "\"storage\":{\"tablePrefix\":\"BAD PREFIX\",\"sqlite\":{\"file\":\"../escape.db\"}},"
+                + "\"unknownTop\":123"
+                + "}");
+        ConfigManager cm = new ConfigManager(dir);
+        ConfigManager.ReloadResult rr = cm.loadInitial();
+        assertTrue(rr.ok);
+        UniLoginConfig c = cm.get();
+        assertEquals(750, c.protocol.minSubmitIntervalMs); // out of range -> default
+        assertEquals(25000, c.protocol.challengeTtlMs); // valid key still applied
+        assertEquals(6, c.security.password.minLength); // invalid pair -> 6/64
+        assertEquals(64, c.security.password.maxLength);
+        assertEquals(PasswordDefaults.REGEX, c.security.password.whitelistRegex);
+        assertEquals(12, c.security.hash.bcryptCost);
+        assertEquals("unilogin_", c.storage.tablePrefix);
+        assertEquals("config/unilogin/unilogin.db", c.storage.sqlite.file);
+        assertTrue(rr.invalidKeys.contains("protocol.minSubmitIntervalMs"));
+        assertTrue(rr.invalidKeys.contains("security.password.whitelistRegex"));
+        assertTrue(rr.invalidKeys.contains("storage.sqlite.file"));
+
+        // valid reload applies hot keys; storage/threads stay old and are reported by key name only
+        String json = read(f);
+        String updated = json.replace("\"minSubmitIntervalMs\":999999", "\"minSubmitIntervalMs\":123")
+                .replace("\"storage\":{\"tablePrefix\"", "\"storage\":{\"type\":\"H2\",\"tablePrefix\"");
+        org.junit.Assert.assertNotEquals(json, updated);
+        write(f.getParentFile(), "config.json", updated);
+        ConfigManager.ReloadResult r2 = cm.reload();
+        assertTrue(r2.ok);
+        assertEquals(123, cm.get().protocol.minSubmitIntervalMs);
+        assertEquals("SQLITE", cm.get().storage.type);
+        assertTrue(r2.restartRequired.contains("storage.type"));
+
+        // broken JSON on reload keeps the previous effective configuration
+        write(f.getParentFile(), "config.json", "{ not json");
+        ConfigManager.ReloadResult r3 = cm.reload();
+        assertFalse(r3.ok);
+        assertEquals(123, cm.get().protocol.minSubmitIntervalMs);
+        assertEquals("SQLITE", cm.get().storage.type);
+        assertTrue(r3.errors.size() > 0);
+        assertFalse(r3.errors.toString().contains("123")); // never echo values
+        // the broken user file is left untouched (never overwritten)
+        assertTrue(read(f).startsWith("{ not json"));
+
+        // wrong configVersion -> defaults on startup
+        File dir2 = new File("build/test-db/config-" + System.nanoTime());
+        dir2.mkdirs();
+        File f2 = new File(dir2, "config/unilogin/config.json");
+        f2.getParentFile().mkdirs();
+        write(f2.getParentFile(), "config.json", "{\"configVersion\":2,\"protocol\":{\"minSubmitIntervalMs\":0}}");
+        ConfigManager cm2 = new ConfigManager(dir2);
+        ConfigManager.ReloadResult r4 = cm2.loadInitial();
+        assertFalse(r4.ok);
+        assertEquals(750, cm2.get().protocol.minSubmitIntervalMs);
+        assertEquals(120, cm2.get().protocol.authTimeoutSeconds);
+    }
+
+    private static final class PasswordDefaults {
+        static final String REGEX = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
+    }
+
+    private static void write(File dir, String name, String content) throws Exception {
+        OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(new File(dir, name)), StandardCharsets.UTF_8);
+        try {
+            w.write(content);
+        } finally {
+            w.close();
+        }
+    }
+
+    private static String read(File f) throws Exception {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try {
+            byte[] b = new byte[(int) f.length()];
+            int off = 0;
+            while (off < b.length) {
+                int n = in.read(b, off, b.length - off);
+                if (n < 0) {
+                    break;
+                }
+                off += n;
+            }
+            return new String(b, 0, off, StandardCharsets.UTF_8);
+        } finally {
+            in.close();
+        }
+    }
+}

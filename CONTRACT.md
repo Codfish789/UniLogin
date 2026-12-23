@@ -1,0 +1,29 @@
+# UniLogin 分支契约声明 — 1.7.10-Forge
+
+- 分支：`1.7.10-Forge`（orphan 独立分支，无共同历史）
+- 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0；文件级复制，未 merge）
+- Spec Version：1.0
+- Protocol Version：1
+- Schema Version：1
+- API Version：1.0.0
+- Mod Version：1.0.0
+- Mod ID：`unilogin`
+- groupId：`io.github.codfish789`
+- 基础包：`io.github.codfish789.unilogin`
+- API 包：`io.github.codfish789.unilogin.api`
+- 协议通道：`unilogin:auth`（`1.6.4` 为 `unilogin`；本分支为 1.7.10）
+- 线缆魔数：`ULGN`（`55 4C 47 4E`）；AAD 标签：`unilogin:auth:v1`
+- 字节码目标：Java 8（class major 52）
+- 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.7.10-Forge.jar`（唯一 Universal Jar；`build/devlibs/` 另存不交付的 `-dev` jar）
+- 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文，jar 内 `META-INF/LICENSE`
+- 作者/提交者：Codfish789 <codfish@codfish.top>
+- 契约偏离：无经 lead 批准的规范偏离。实现侧已知未完成项/与建议性条款的差异（只读连接池、`BEGIN IMMEDIATE`、pending_restore 流程、代理转发、TrueUUID 1.7.10 实机等）全部在 `docs/VERIFICATION.md` 的"未验证项 / 已知偏离与限制"逐条如实列出，不构成契约修订。
+- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+
+## 实现摘要
+
+- 工具链：Gradle 9.5.0 wrapper + RFG 2.0.10 + JDK 25（Gradle launcher）+ JDK 8 toolchain；Forge 1.7.10-10.13.4.1614；MCP stable_12。
+- 服务端：配置/热重载（`ConfigManager`）、i18n 10 语种（`I18n` + `assets/unilogin/i18n/*.json` + 1.7.10 `assets/unilogin/lang/*.lang`）、BCrypt-SHA256（`BCryptSha256`，KAT 通过）、协议 v1 编解码与 JCA 加解密（`Frames`/`Crypto`，全部 16 个契约向量 `wireHex` 逐字节一致）、SQLite WAL + H2 存储（SCHEMA v1 DDL 来自契约；SQLite/H2 已测）、异步有界 auth/crypto 池、审计 JSONL、命令/管理员命令、公共 API/事件/SPI、Netty 入站 guard + Forge/FML 事件保护。
+- 传输：`NetworkRegistry.newEventDrivenChannel("unilogin:auth")` + `FMLProxyPacket` / `S3FPacketCustomPayload`；`wire = messageType || "ULGN" || 0001 || messageType || fields`，与 `protocol-vectors.json` 的 `wireHex` 同构（编解码单测逐字节校验）。
+- 客户端（可选，`io.github.codfish789.unilogin.client.*`，仅经 `@SidedProxy` 在物理客户端加载）：`ClientRuntime`（Challenge/Hello/ModeSwitch/AuthSubmit/AuthResult/KICK/ERROR 状态机、client.json 仅 `configVersion/lastUiMode/keybind`、本地预检与清零）、`GuiUniLogin`（模态 GUI、Tab/Enter、密码掩码切换、内联错误、倒计时、切换聊天/断开按钮、Esc 不关闭、防弹窗）、`ClientEvents`。
+- Universal Jar：dedicated server 只加载 `server`/`common`/`api`/核心类；客户端类仅由 `@SidedProxy` 在客户端引用（已验证 dedicated server 加载成功，无客户端类异常）。

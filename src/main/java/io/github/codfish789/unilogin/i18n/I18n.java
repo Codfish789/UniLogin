@@ -217,15 +217,9 @@ public final class I18n {
         return locale != null && dictionaries.containsKey(normalizeLocale(locale));
     }
 
-    /** Raw template value with player -> default -> en_us fallback; null only if absent everywhere. */
+    /** Raw template value with key-wise player -> default -> en_us fallback. */
     public String raw(String playerLocale, String key) {
-        Map<String, String> dict = dictionaryFor(playerLocale);
-        String v = dict.get(key);
-        if (v != null) {
-            return v;
-        }
-        warnMissing(key, playerLocale);
-        return null;
+        return lookup(playerLocale, key);
     }
 
     private Map<String, String> dictionaryFor(String playerLocale) {
