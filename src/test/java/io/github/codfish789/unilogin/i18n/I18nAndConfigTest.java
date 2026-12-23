@@ -232,6 +232,33 @@ public class I18nAndConfigTest {
         static final String REGEX = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
     }
 
+    @Test
+    public void unsupportedProtectionTogglesAreRejectedNotSilentlyIgnored() throws Exception {
+        File dir = new File("build/test-db/config-" + System.nanoTime());
+        File f = new File(dir, "config/unilogin/config.json");
+        f.getParentFile().mkdirs();
+        write(f.getParentFile(), "config.json", "{\"configVersion\":1,\"protection\":{"
+                + "\"inventoryBackup\":{\"enabled\":true},\"safeSpawn\":{\"enabled\":true},"
+                + "\"blindness\":{\"enabled\":true},\"damageImmunity\":true}}");
+        ConfigManager cm = new ConfigManager(dir);
+        ConfigManager.ReloadResult rr = cm.loadInitial();
+        assertTrue(rr.ok);
+        assertFalse("inventoryBackup must be refused", cm.get().protection.inventoryBackup.enabled);
+        assertFalse("safeSpawn must be refused", cm.get().protection.safeSpawn.enabled);
+        assertFalse("blindness must be refused", cm.get().protection.blindness.enabled);
+        assertTrue(cm.get().protection.damageImmunity); // core protections stay on
+        assertTrue(rr.invalidKeys.contains("protection.inventoryBackup.enabled"));
+        assertTrue(rr.invalidKeys.contains("protection.safeSpawn.enabled"));
+        assertTrue(rr.invalidKeys.contains("protection.blindness.enabled"));
+        // reload with the same values keeps them refused (previous effective = false)
+        ConfigManager.ReloadResult r2 = cm.reload();
+        assertTrue(r2.ok);
+        assertFalse(cm.get().protection.inventoryBackup.enabled);
+        assertTrue(r2.invalidKeys.contains("protection.safeSpawn.enabled"));
+        // user file is never rewritten behind the operator's back
+        assertTrue(read(f).contains("\"enabled\":true"));
+    }
+
     private static void write(File dir, String name, String content) throws Exception {
         OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(new File(dir, name)), StandardCharsets.UTF_8);
         try {

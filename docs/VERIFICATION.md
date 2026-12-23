@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）
+- 验证日期：2026-12-23（Asia/Shanghai）；**修订 2（20:33）：高优缺陷修复后重新 clean build/测试/冒烟**，当前产物与证据以下文修订 2 为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -14,11 +14,11 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build --console=plain
 ```
 
-结果（2026-12-23 20:20）：`BUILD SUCCESSFUL in 33s`；`build/libs/` 只有：
+结果（2026-12-23 20:31，修订 2 后）：`BUILD SUCCESSFUL in 1m 52s`（含 50 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,598,955 B | `df0372a0f7c52f301a9d29d19294ef868745a4af82dd188a5a04cbc6d8a71cfb` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,599,996 B | `34cadb23ecfb18c82d3c3b0c24fd650d045402e85f3533ce0f2e21134c4d3816` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
@@ -32,15 +32,15 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat test --console=plain
 ```
 
-结果：`BUILD SUCCESSFUL`，**48 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
+结果：`BUILD SUCCESSFUL`，**50 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
 | `BCryptSha256Test` | 9 | 契约 KAT（`TestPass_123!@#` → `$unilogin$bcrypt-sha256$12$TU3nRE7lYU3RWUvyKBC0GOj9Lyw6Y5FArvr/z1HyscZQpbRtDWyz.`）逐字符、固定盐重算、错误密码/未 trim、损坏/未知前缀 Fail-Closed、新随机盐、72 字节预哈希去截断、cost 10–14 范围 |
 | `PasswordPolicyTest` | 12 | 6/64/128 边界、不出现在白名单的单个 ASCII 全部拒绝 + 引号/斜杠/反斜杠/空格/控制符/§/括号/分隔符/中文/Emoji/零宽、75 字符全接受、不 trim、忽略大小写同用户名、弱口令大小写、LOGIN 不做策略校验（lead 裁定）、配置白名单校验、输入不被修改 |
 | `ProtocolVectorsTest` | 7 | 读取 `docs/contracts/protocol-vectors.json`：16 个向量 `wireHex`/`appFrameHex` 双口径逐字节往返一致、所有字段解码核对；RSA 公钥 DER/模数/指数/KAT；显式 OAEP-SHA-256/MGF1-SHA-256 解出 16B key；默认 MGF1-SHA-1 必须失败；AES-128-GCM KAT、AAD/密文/tag/IV/密钥篡改全部拒绝；AuthSubmit 355B 全帧解密为 KAT 明文（TestUser/TestPass_123!@#）；畸形帧（ctLen/rsaLen）→ `ERR_BAD_REQUEST` 且可读 clear requestId；未注册 discriminator 静默忽略；type/magic/version/trailing/truncated/oversize 行为 |
-| `StorageTest` | 12 | 新库建 4 表并写 `schema_version=1`、重开幂等；用户名唯一（大小写）与 IP 注册限额/白名单；登录成功需 hash 复核 + 自动升级写入 + 改名 + 会话 epoch；失败窗口 5 次/10min 封禁 15min、到期惰性复位、窗口滚动；IP 维度独立计数/封禁（启用时）、成功登录不清 IP 计数；封禁账号拒绝登录（带剩余毫秒）；IP 会话字段签发/清空；UUID 绑定唯一/幂等/已绑定冲突；pending_restore 不覆盖已有行、account_id 回填、备份字节往返；purge 排除在线/生效封禁、清理关联恢复行、unregister 保留恢复行；过期 ip_bans 维护；H2 后端同 schema 建库/读写/重开；未纳管库/未来版本/非法版本 Fail-Closed 且不修改数据库；关闭后拒绝操作；DDL 拆分器引号/注释 |
-| `I18nAndConfigTest` | 6 | 10 内置语种存在、本组关键键均有且占位符集合与 en_us 一致、非英文确有翻译（zh/ja/de 抽查）；locale 归一化（`zh-CN`→`zh_cn`）、未知 locale 回退、缺键回退（`I18n.raw` key-wise fallback，本次测试发现并修复）、`[[label|/login gui]]` 可点击渲染与 hover、`guiButton` 为空时无裸占位、用户输入 `&`/`[[...]]` 不解析为格式/按钮、未知占位符保留、自定义覆写/新增 locale、title ≤128B；默认配置生成且 = 契约默认（120s/750ms/40ticks/30s/cost12/6–64/账号封禁开/IP 关/IP 会话关/3 单 IP/SQLITE 等）；非法值逐键回退、整对非法回退 6/64、未知键忽略、reload 原子应用热键、`storage.type` 在 reload 不生效并列入 `restartRequired`、损坏 JSON 保留旧配置且不回显值、不覆盖用户文件、`configVersion!=1` 回退默认 |
+| `StorageTest` | 13 | 新库建 4 表并写 `schema_version=1`、重开幂等；用户名唯一（大小写）与 IP 注册限额/白名单；登录成功需 hash 复核 + 自动升级写入 + 改名 + 会话 epoch；失败窗口 5 次/10min 封禁 15min、到期惰性复位、窗口滚动；IP 维度独立计数/封禁（启用时）、成功登录不清 IP 计数；封禁账号拒绝登录（带剩余毫秒）；IP 会话字段签发/清空；UUID 绑定唯一/幂等/已绑定冲突；pending_restore 不覆盖已有行、account_id 回填、备份字节往返；purge 排除在线/生效封禁、清理关联恢复行、unregister 保留恢复行；过期 ip_bans 维护；H2 后端同 schema 建库/读写/重开；未纳管库/未来版本/非法版本 Fail-Closed 且不修改数据库；关闭后拒绝操作；DDL 拆分器引号/注释；`sqliteUrl` 使用 `transaction_mode=IMMEDIATE` |
+| `I18nAndConfigTest` | 7 | 10 内置语种存在、本组关键键均有且占位符集合与 en_us 一致、非英文确有翻译（zh/ja/de 抽查）；locale 归一化（`zh-CN`→`zh_cn`）、未知 locale 回退、缺键回退（`I18n.raw` key-wise fallback，本次测试发现并修复）、`[[label|/login gui]]` 可点击渲染与 hover、`guiButton` 为空时无裸占位、用户输入 `&`/`[[...]]` 不解析为格式/按钮、未知占位符保留、自定义覆写/新增 locale、title ≤128B；默认配置生成且 = 契约默认（120s/750ms/40ticks/30s/cost12/6–64/账号封禁开/IP 关/IP 会话关/3 单 IP/SQLITE 等）；非法值逐键回退、整对非法回退 6/64、未知键忽略、reload 原子应用热键、`storage.type` 在 reload 不生效并列入 `restartRequired`、损坏 JSON 保留旧配置且不回显值、不覆盖用户文件、`configVersion!=1` 回退默认；**不支持的 protection.inventoryBackup/safeSpawn/blindness 开启被拒绝**（回退 false + invalidKeys，不篡改用户文件） |
 | `ApiTest` | 4 | 未初始化为异常/`getApiVersion` 可调；查询语义（在线/离线 UUID、大小写归一、`isRegistered` 主线程守卫、async）；监听器幂等/顺序/异常隔离；PreAuth 取消不可撤销且后续监听器不再调用；SPI id 校验/注册/注销/状态 `isPremium/isOffline` |
 
 补充说明：`loginSuccessPasswordUpgradeAndRename` 等测试曾断言错误（session_epoch 计数写错一次、初始测试预期被修正），最终代码行为与 SCHEMA 一致；无跳过/删除的守门断言。`ProtocolVectorsTest` 使用向量文件中的测试私钥（test-only，非生产）；`AuthSubmit` 完整 wire 与 `wireHex` 逐字节一致。
@@ -110,16 +110,16 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 ## 6. 未验证项 / 已知偏离与限制（诚实清单）
 
 1. **真实 1.7.10 客户端/玩家路径未实机验证**：raw 1.7.10 客户端无法完成 Forge `FML|HS` 握手（Forge 要求 FML 握手完成才进入 Play），因此 Challenge→ClientHello→REGISTER/LOGIN、聊天指引显示、GUI 显示/点击、`/login gui`、协议不兼容降级均未用真实客户端或完整 FML 客户端走通；由 scout-modern 的 E2E 尝试确认"卡在 FML 握手，不是本 Mod 协议 handler 报错"。本报告不宣称这些路径"已通过"。
-2. **Storage 偏离建议条款**：单 JDBC 连接 + 单写线程串行全部读写（认证性能低但安全）；未实现 SCHEMA §7.1/§8.1 的独立只读连接池/`query_only=ON`；SQLite 事务用 JDBC `setAutoCommit(false)` 开启（deferred），未显式 `BEGIN IMMEDIATE`（单写线程下无写-写竞争；外部进程并发未处理）；远程后端未使用 `registration_gate FOR UPDATE` 以外更细的行锁/连接池；`call()` 固定 30s 超时，未按 `pool.connectionTimeoutMs`；MySQL/MariaDB/PostgreSQL 未连真实库（H2 已单测；SQLite 已单测+实机）。
-3. **pending_restore / 安全出生点 / 背包暂存未接入运行时**：DB 层 upsert（SQLite FULL 切换、不覆盖已有行、account_id 回填、删除）已实现并测试；但 `onPlayerJoin`/认证成功流程当前不创建、恢复或清理该表；`protection.inventoryBackup.enabled` / `safeSpawn.enabled` 默认 false；即使启用也不会实际生效（不应启用）。未实现物品 NBT 序列化/恢复与 `backup_format` 校验。
-4. **代理 / 真实 IP**：仅实现 `NONE`（socket 对端）语义 + 回环/可信代理名单判断；`BUNGEE`/`VELOCITY` 未实现；配置为非 NONE 时未在启动/重载强制回退日志（代码实际仍按 NONE 处理，可信转发 IP 不生效；`proxy.allowIp*` 不生效）；`ipConfirmed` 对直连非回环为 true，`trustedProxies` 命中视为未确认。IP 会话/封禁/单 IP 限额代码按 `ipConfirmed` 生效，但未实机验证（回环连接默认禁用 IP 功能 → 本地测试不会触发）。
+2. **Storage 偏离建议条款（修订 2 已修两项，余项保留）**：单 JDBC 连接 + 单写线程串行全部读写（安全但慢）。**已修**：① SQLite URL 使用 `?transaction_mode=IMMEDIATE`，sqlite-jdbc 在开启事务时发 `BEGIN IMMEDIATE`（20:28 用两连接锁探针实测：连接 A `setAutoCommit(false)`+仅 `SELECT 1` 后，连接 B `BEGIN IMMEDIATE` 得到 `SQLITE_BUSY`；默认 deferred 连接同场景不锁，证明确实生效）；② `call()` 超时改用 `storage.pool.connectionTimeoutMs`（1000–60000ms，默认 5000ms），不再固定 30s。**仍未实现/偏离**：无独立只读连接池、`PRAGMA query_only=ON`（全部读也走写线程；认证读性能低）；远程库未使用连接池（单连接 + `FOR UPDATE`/gate 语义）、无 Hikari 保活；`pool.*` 中 maximumPoolSize/minimumIdle/idleTimeoutMs/maxLifetimeMs/keepaliveMs 仅解析未使用；MySQL/MariaDB/PostgreSQL 未连真实库；`pending_restore` FULL 切换已测，H2 `SET WRITE_DELAY 0` 预检/禁止破坏性步骤、远程库 `innodb_flush_log_at_trx_commit`/`synchronous_commit` 预检未实现（相关可选保护已按第 3 条拒绝）。
+3. **pending_restore / inventoryBackup / safeSpawn / blindness：运行时未实现；开启即被拒绝（不再静默无效）**：DB 层 upsert（SQLite FULL 切换、不覆盖已有行、account_id 回填、删除）已实现并单测，但 `onPlayerJoin`/认证成功流程**未接入**保存/恢复/删除状态机（无 NBT 背包序列化/恢复、无 backup_format/sha256 校验、无安全出生点）。修订 2 起：`ConfigManager.validate` 对 `protection.inventoryBackup.enabled=true`、`protection.safeSpawn.enabled=true`、`protection.blindness.enabled=true` **显式拒绝**：记 ERROR（NOT supported ... refused）、该键加入 `invalidKeys`、生效值回退为默认/旧值 false（启动与 `/unilogin reload` 同样适用），用户配置文件不被改写；`I18nAndConfigTest.unsupportedProtectionTogglesAreRejectedNotSilentlyIgnored` 覆盖。因此这三项打开时不会出现『开着却静默无效』的状态；若确需该能力，需后续实现状态机并移除拒绝。
+4. **代理 / 真实 IP**：仅实现 `NONE`（socket 对端）语义 + 回环/可信代理名单判断；`BUNGEE`/`VELOCITY` 未实现。修订 2 起：`proxy.mode != NONE` 时启动/重载记 ERROR，并置 `proxyModeUnsupported=true` → `isIpConfirmed` 恒为 false（IP 会话/封禁/单 IP 限额全部禁用；Fail-Closed 回退 NONE 语义），不再按直连依据套用 IP 功能。`proxy.allowIp*`、`trustedProxies` 转发解析未实现；IP 维度默认关闭，本地回环连接永不确认，故相关路径未实机验证。
 5. **在线模式/LAN/单人**：逻辑已写（`online-mode=true && !enableInOnlineMode` → EXEMPT；`!dedicated && !lan.authEnabled` → EXEMPT；LAN hostBypass 按 `getServerOwner`）；未实机测试；`auth.enableInOnlineMode=true` 时按强可信正版处理并自动建号，未实机。
 6. **身份策略矩阵**：已实现主要分支（离线/已绑定撞车、`DENY_CONFLICT`、`REQUIRE_MIGRATION` 旧密码迁移、管理员 bind/migrate、强可信自动建号、`PREMIUM_AUTO_PASS/PREMIUM_OPTIONAL/REQUIRE_ALL`、首次设密、改名）；非强可信到达已绑定 `UNKNOWN/PREMIUM` 且无密码等边角与完全契约逐条对齐未做逐例自动化测试；启发式 `requireSignedTextures=true` 时无 Yggdrasil 签名验证 → 不信任（fail-closed，未实现校验器）。
-7. **未登录保护**：Netty guard 与事件/tick 保护未实机验证；`floatingTickCount` 未直接访问（用 `fallDistance=0` + 位置拉回兜底）；`EntityTargetEvent` 不存在于 1.7.10，使用 `LivingSetAttackTargetEvent`；方块/物品使用等仅事件+guard 双保险；未验证 GTNH 扩展容器（Baubles/AE2/Adventure Backpack/Tinkers）、ServerUtilities、BetterQuesting、NEI、Angelica、lwjgl3ify 共存；无 Mixin。
+7. **未登录保护 / C2S guard 覆盖面（修订 2 细化）**：未实机验证。Netty guard（pipeline 中 `packet_handler` 前）对锁定玩家：`C01PacketChatMessage` 全消费——非命令→`missingSlash` 本地提示（不广播不入原版日志），UniLogin 命令（根/别名 + `preAuthWhitelist`）交运行时，其余→`command_not_allowed`；丢弃：`C02PacketUseEntity`、`C07PacketPlayerDigging`、`C08PacketPlayerBlockPlacement`、`C09PacketHeldItemChange`、`C0APacketAnimation`、`C0BPacketEntityAction`、`C0CPacketInput`、`C0EPacketClickWindow`、`C0FPacketConfirmTransaction`、`C10PacketCreativeInventoryAction`、`C11PacketEnchantItem`、`C12PacketUpdateSign`、`C13PacketPlayerAbilities`。放行：`C00` keepalive、`C03–C06` 移动（靠 tick 锚点拉回+清零 motion/fallDistance）、`C0D` close window（由 tick 强制关闭非默认容器）、`C15` ClientSettings（读取语言刷新 locale）、`C16` ClientStatus、`C17` CustomPayload（FML 通道）、以及其余未列包。**未覆盖/限制**：1.7.10 无公开的 Tab 补全/Tab 请求事件——锁定玩家 C01 已全消费故不会由服务端处理补全，但客户端本地命令补全无法屏蔽（如实记录）；`EntityTargetEvent` 不存在，用 `LivingSetAttackTargetEvent`；未直接访问 `floatingTickCount`（用 `fallDistance=0` + 拉回兜底）；Forge 事件（Interact/Attack/LivingAttack/LivingHurt/LivingFall/Target/EnderTeleport/ItemToss/Pickup/PlayerDrops）与 tick 位置拉回/生命/饥饿/氧气/火焰/关闭非默认容器均未实机；GTNH 扩展容器/AE2/Baubles/ServerUtilities/BetterQuesting/NEI/Angelica/lwjgl3ify 未验证；无 Mixin。
 8. **审计/日志脱敏**：入站 guard 设计使未认证聊天与全部 UniLogin 命令不进入原版聊天/命令日志；未做"执行命令后 grep latest.log/logs/unilogin-audit.log 找不到测试密码"的实机断言（无真实玩家连接）；`audit` 写入/轮转逻辑未做文件级自动化测试；`/unilogin info` 等管理员命令未实机执行。审计 JSONL 代码不含密码/哈希/盐；`detail` 仅安全元数据。
 9. **命令**：管理员权限简化为 OP 布尔（`func_152596_g`）而非按 ops.json level 精确比较 `adminOpLevel` 与权限节点（`unilogin.admin.*` 无权限桥，未集成）；`forcelogin`/`purge`/`unban`/`binduuid`/`migrate`/`reload` 等未实机执行；`purge` 二次确认实现；命令方块来源仅以类名含 CommandBlock 过滤的意图未单独验证（`processConsoleCommand` 未加该过滤——**命令方块仍可能被当作 CONSOLE**，属未完成项）；控制台/RON 未实测。
 10. **i18n**：10 语种 162 键完整、占位符一致、非英文由机器翻译（en_us/zh_cn 逐字来自 I18N_KEYS.md；其余 8 语种为自动翻译，语义可用但未经母语审校）；pt_br 两条 chat 键已人工修正；1.7.10 `.lang` 实际客户端加载/字体/中文宽度未实机；`key.unilogin.gui` 键未加入语言资源（仅当配置了非 NONE keybind 时在控制菜单可能显示原始键名）。
-11. **客户端**：`ClientRuntime`/`GuiUniLogin` 未经客户端运行；`ClientRuntime.submit` 对 LOGIN 也做了本地长度/白名单预检（与最终"LOGIN 只验哈希"裁定有轻微偏差：若既有账号密码因白名单收紧不再符合当前规则，客户端会拒绝提交，服务端不会；属 UX 偏差，未按最终裁定修掉）；GUI 防弹窗基于 `GuiOpenEvent` + 客户端 tick 重开；夹杂 `GuiChat` 处理；客户端 `keybind` 仅简单 `Keyboard.getKeyIndex`。
+11. **客户端**：`ClientRuntime`/`GuiUniLogin` 未经客户端运行。修订 2：**已修** `ClientRuntime.submit` 对 LOGIN 的本地预检——登录只检查非空与 UTF-8 字节 ≤128（结构性上限），不再按当前 `minLength/maxLength/whitelistRegex/forbidUsername` 拒绝旧密码；策略预检（长度/白名单/同用户名/确认一致）仅在 REGISTER（含首次设密）本地做，最终仍以服务端为准。其余：GUI 防弹窗基于 `GuiOpenEvent` + 客户端 tick 重开（含 `GuiChat` 阻断）；`keybind` 仅 `Keyboard.getKeyIndex`，`key.unilogin.gui` 未在语言资源定义；无真实客户端运行证据。
 12. **Java 17/21/25 + GTNH 栈**：未用最终 jar 复测；scout-legacy 已证明 Forge 1.7.10 + lwjgl3ify 3.1.2 + UniMixins 0.3.2 在 JDK 17/21/25/26 可加载 probe Mod（非最终 jar）；完整 GTNH 2.9.3 未安装测试。
 13. **H2**：单测用 H2 2.1.214 通过（DDL/读写/重开）；未做 `SET WRITE_DELAY 0` 预检/失败禁用恢复步骤（SCHEMA §9.3）与 FULL 语义验证。远程库 DDL（MySQL 8.0.16+/MariaDB 10.6+/PG 12+）仅打包未实跑；MySQL/MariaDB/PG 驱动仅隔离加载路径编译通过。
 14. **其他**：`protocol.maxInboundMessageBytes` 未作为可配键实现（硬上限 4096；PROTOCOL 提到的该键不在默认配置 JSON 中，按契约硬上限执行）；`audit.maxFileSizeMb`/轮转无单测；`threads.*` 在 reload 保持旧值并报 `restartRequired`（随 storage 组）实现；`commands.aliases` 动态重载对玩家聊天拦截即时生效，但已注册到服务端命令管理器的根名/别名不会重注册（仅控制台 canonical 根；玩家别名由 guard 拦截，因此仍热生效）；`/unilogin help` 仅输出 `cmd.help` 文本；`unilogin.error.*` 中部分本地错误（如 `invalid_argument`）文案直接使用；缺失 `commands.preAuthWhitelist` 的完整命令根解析边界（按首个 token 小写匹配）；`online-mode` 强制启用下的全流程未测。
@@ -129,6 +129,6 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 
 最终提交（含 README/CONTRACT/VERIFICATION 与 48 tests）将再次执行 `./gradlew clean build` 并用最终 jar 重跑 Java 8 dedicated server 冒烟；结果与最终 jar SHA-256 记录在提交后的本条追加说明（若与 §1 不同以最新提交准）。
 
-- 最终 `clean build`：`BUILD SUCCESSFUL`，48 tests，jar 27,598,955 B / SHA-256 `df0372a0f7c52f301a9d29d19294ef868745a4af82dd188a5a04cbc6d8a71cfb`（见 §1）。
-- 最终 jar Java 8 冒烟（20:23，`D:\Project\UniLogin-scratch\impl-legacy-smoke\server-java8`，日志 `D:\Project\UniLogin-scratch\impl-legacy-smoke\server-java8-final.log`）：`Done (2.752s)!`；`UniLogin 1.0.0 pre-initialising` → `network channel registered: unilogin:auth` → `1.0.0 initialised` → `storage initialized: type=SQLITE schemaVersion=1 (fresh database)` → `storage online (SQLITE)` → `runtime initialized (config keys valid, 0 invalid; authTimeout=120s, storage=SQLITE)` → `server runtime ready` → 收到 `stop` → `WAL checkpoint complete (pages=0)` → `runtime stopped` → 正常存档退出；重新生成 `config/unilogin/config.json` 4360B、`unilogin.db` 77824B；无客户端类加载异常/无 ERROR（除 Forge 自带 update-check 噪声）。
-- 说明：由于 20:20 后仅修改文档/i18n 资源（en_us/zh_cn 未变，pt_br 两键人工修正已在 20:20 前生效），最终 jar 用本次 clean build 产物冒烟；任何后续重建请以 `sha256sum build/libs/UniLogin-1.0.0-1.7.10-Forge.jar` 核对。
+- 修订 2 最终 `clean build`：`BUILD SUCCESSFUL`（1m52s），**50 tests**，jar 27,599,996 B / SHA-256 `34cadb23ecfb18c82d3c3b0c24fd650d045402e85f3533ce0f2e21134c4d3816`（见 §1）。
+- 修订 2 最终 jar Java 8 冒烟（20:32，`D:\Project\UniLogin-scratch\impl-legacy-smoke\server-java8`，日志 `D:\Project\UniLogin-scratch\impl-legacy-smoke\server-java8-final2.log`）：`Done (6.818s)!`；`UniLogin 1.0.0 pre-initialising` → `network channel registered: unilogin:auth` → `1.0.0 initialised` → `storage initialized: type=SQLITE schemaVersion=1 (fresh database)` → `storage online (SQLITE)` → `runtime initialized (config keys valid, 0 invalid; authTimeout=120s, storage=SQLITE)` → `server runtime ready` → 收到 `stop` → `WAL checkpoint complete (pages=0)` → `runtime stopped` → 正常存档退出；重新生成 `config/unilogin/config.json` 4360B、`unilogin.db` 77824B；无客户端类加载异常/无 ERROR（除 Forge 自带 update-check 噪声）。
+- 说明：修订 2 改动（BEGIN IMMEDIATE/超时/不支持项拒绝/代理 fail-closed/客户端 LOGIN 预检）已进入本次 clean build；每次重建请以 `sha256sum build/libs/UniLogin-1.0.0-1.7.10-Forge.jar` 核对。

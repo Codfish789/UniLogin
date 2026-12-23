@@ -556,6 +556,27 @@ public final class ConfigManager {
         intKey("premium.migration.pendingTtlMinutes", 1, 1440, fb.premium.migration.pendingTtlMinutes,
                 () -> c.premium.migration.pendingTtlMinutes, v -> c.premium.migration.pendingTtlMinutes = v, bad);
 
+        // Unsupported optional protection features in this 1.7.10 build: refuse the
+        // non-default value (keep the safe default/previous value) and log an explicit
+        // error instead of silently ignoring it (lead ruling; see VERIFICATION).
+        if (c.protection.inventoryBackup.enabled) {
+            bad.add("protection.inventoryBackup.enabled");
+            c.protection.inventoryBackup.enabled = fb.protection.inventoryBackup.enabled;
+            LOG.error("UniLogin config: protection.inventoryBackup.enabled=true is NOT supported in this build "
+                    + "(pending_restore runtime state machine is not implemented); the option was refused and stays disabled");
+        }
+        if (c.protection.safeSpawn.enabled) {
+            bad.add("protection.safeSpawn.enabled");
+            c.protection.safeSpawn.enabled = fb.protection.safeSpawn.enabled;
+            LOG.error("UniLogin config: protection.safeSpawn.enabled=true is NOT supported in this build "
+                    + "(pending_restore runtime state machine is not implemented); the option was refused and stays disabled");
+        }
+        if (c.protection.blindness.enabled) {
+            bad.add("protection.blindness.enabled");
+            c.protection.blindness.enabled = fb.protection.blindness.enabled;
+            LOG.error("UniLogin config: protection.blindness.enabled=true is not implemented in this build; the option was refused and stays disabled");
+        }
+
         // registration
         intKey("registration.maxAccountsPerIp", 0, 1000, fb.registration.maxAccountsPerIp,
                 () -> c.registration.maxAccountsPerIp, v -> c.registration.maxAccountsPerIp = v, bad);

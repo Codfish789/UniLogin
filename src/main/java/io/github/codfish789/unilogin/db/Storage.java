@@ -79,6 +79,7 @@ public final class Storage implements Closeable {
     private final int walAutocheckpointPages;
     private final String sqliteFile;
     private final int drainTimeoutMs;
+    private final long callTimeoutMs;
     private volatile boolean closing = false;
     private volatile boolean closed = false;
 
@@ -95,6 +96,7 @@ public final class Storage implements Closeable {
         this.walAutocheckpointPages = cfg.storage.sqlite.walAutocheckpointPages;
         this.sqliteFile = sqliteFile;
         this.drainTimeoutMs = cfg.storage.shutdownDrainTimeoutMs;
+        this.callTimeoutMs = Math.max(1000L, Math.min(60000L, cfg.storage.pool.connectionTimeoutMs));
         final AtomicInteger seq = new AtomicInteger(1);
         this.executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<Runnable>(cfg.storage.writeQueue.capacity),
@@ -137,7 +139,7 @@ public final class Storage implements Closeable {
                         throw new StorageException(StorageException.Kind.UNAVAILABLE, "cannot create SQLite directory");
                     }
                     sqliteFile = file.getPath();
-                    url = "jdbc:sqlite:" + sqliteFile.replace('\\', '/');
+                    url = sqliteUrl(sqliteFile);
                     break;
                 }
                 case H2: {
@@ -247,6 +249,16 @@ public final class Storage implements Closeable {
             throw new StorageException(StorageException.Kind.UNAVAILABLE,
                     "driver load error: " + t.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * SQLite JDBC URL. {@code transaction_mode=IMMEDIATE} makes the driver issue
+     * {@code BEGIN IMMEDIATE} when a transaction starts (SCHEMA 7.1), acquiring the write
+     * lock up front instead of a deferred lock upgrade; verified by a two-connection probe
+     * (a second BEGIN IMMEDIATE gets SQLITE_BUSY once the first connection only did a SELECT).
+     */
+    static String sqliteUrl(String absPath) {
+        return "jdbc:sqlite:" + absPath.replace('\\', '/') + "?transaction_mode=IMMEDIATE";
     }
 
     private void initializeDatabase() throws SQLException {
@@ -490,10 +502,10 @@ public final class Storage implements Closeable {
             throw new StorageException(StorageException.Kind.UNAVAILABLE, "storage write queue full");
         }
         try {
-            return future.get(30, TimeUnit.SECONDS);
+            return future.get(callTimeoutMs, TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             future.cancel(false);
-            throw new StorageException(StorageException.Kind.UNAVAILABLE, "storage operation timed out");
+            throw new StorageException(StorageException.Kind.UNAVAILABLE, "storage operation timed out after " + callTimeoutMs + " ms");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new StorageException(StorageException.Kind.UNAVAILABLE, "storage operation interrupted");
@@ -517,6 +529,11 @@ public final class Storage implements Closeable {
         T run() throws SQLException;
     }
 
+    /**
+     * Run a write transaction on the single write connection. SQLite uses the JDBC URL's
+     * transaction_mode=IMMEDIATE (BEGIN IMMEDIATE) together with serialized execution on
+     * the UniLogin-Write thread; remote backends rely on FOR UPDATE row locks + the gate.
+     */
     private <T> T inTx(SqlBody<T> body) {
         try {
             boolean ac = conn.getAutoCommit();

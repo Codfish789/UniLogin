@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build
 ```
 
-`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 48 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 50 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -76,6 +76,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - 密码哈希仅服务端（`$unilogin$bcrypt-sha256$12$...`，每账号随机盐，预哈希 `Base64(SHA-256(UTF-8(password)))`）；日志/审计/聊天/API/事件不含密码、哈希、盐、密钥或 nonce。
 - 未认证玩家：不允许移动（tick 锚点拉回）、不允许交互/攻击/丢弃/拾取/使用物品/背包与容器操作（Netty guard 丢弃入站包 + 事件兜底 + tick 关闭非默认容器）、伤害/饥饿/氧气/实体目标保护、聊天与非白名单命令拦截、漏打 `/` 提示、名字/大小写防顶号、超时 120s 与单连接 3 次失败踢出；账号/IP 失败窗口与临时封禁（账号默认开，IP 默认关）；IP 会话默认关；IP 维度仅对可确认的非回环直连 IP 生效。
 - 严格 Fail-Closed：数据库不可用/损坏/schema 过新/被锁/查询异常时拒绝对未认证玩家的认证；启动日志 ERROR 并后台退避重连（1s 起、×2、上限 60s）。
+- 本构建**不支持** `protection.inventoryBackup.enabled`、`protection.safeSpawn.enabled`、`protection.blindness.enabled`：开启会在启动/重载校验中被明确拒绝（记 ERROR、回退 false、列入 invalidKeys），不会被静默忽略；`proxy.mode` 非 `NONE` 时按契约回退 NONE 语义并禁用全部 IP 维度功能（ERROR）。SQLite 写事务使用 `BEGIN IMMEDIATE`（`transaction_mode=IMMEDIATE`）。
 - 审计：独立 JSONL `logs/unilogin-audit.log`（异步单线程、flush、DAILY/SIZE/NONE 轮转、保留份数）。Netty 入站层先于原版处理聊天命令，故 `/login` 等密码命令不会进入原版 `issued server command:` 日志；登录命令不转发聊天。边界见 VERIFICATION。
 
 ## 文档

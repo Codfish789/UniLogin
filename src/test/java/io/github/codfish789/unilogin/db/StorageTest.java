@@ -558,4 +558,14 @@ public class StorageTest {
         assertTrue(stmts.get(0).startsWith("CREATE TABLE a"));
         assertTrue(stmts.get(1).startsWith("CREATE INDEX i"));
     }
+
+    @Test
+    public void sqliteUrlUsesImmediateTransactionMode() {
+        // transaction_mode=IMMEDIATE makes sqlite-jdbc issue BEGIN IMMEDIATE on setAutoCommit(false);
+        // separately verified by a two-connection lock probe (second BEGIN IMMEDIATE gets SQLITE_BUSY).
+        String url = Storage.sqliteUrl("C:\\tmp\\unilogin.db");
+        assertTrue(url.startsWith("jdbc:sqlite:"));
+        assertTrue(url.endsWith("?transaction_mode=IMMEDIATE"));
+        assertTrue(Storage.splitSql("BEGIN IMMEDIATE; COMMIT;").size() == 2);
+    }
 }

@@ -95,6 +95,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     private volatile long nextStorageRetryAt;
     private volatile int storageRetryDelayMs;
     private volatile boolean shuttingDown;
+    private volatile boolean proxyModeUnsupported;
     private volatile boolean ready;
     private volatile String serverThreadName = "Server thread";
     private long tickCount;
@@ -155,6 +156,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         audit = new AuditLog(gameDir, auditSettings(c));
         initPools(c);
         rebuildAliases(c);
+        refreshProxyMode(c);
         tryOpenStorage();
         ApiRegistry.install(this);
         ready = true;
@@ -249,6 +251,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             }
         }
         preAuthWhitelist = wl;
+    }
+
+    /** BUNGEE/VELOCITY forwarding is not implemented on this branch: fail closed to NONE semantics. */
+    private void refreshProxyMode(UniLoginConfig c) {
+        boolean unsupported = c.proxy.mode != null && !"NONE".equals(c.proxy.mode);
+        proxyModeUnsupported = unsupported;
+        if (unsupported) {
+            LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.7.10 build; running with NONE semantics "
+                    + "and disabling all IP-dimension features (fail-closed)", c.proxy.mode);
+        }
     }
 
     private void tryOpenStorage() {
@@ -3776,6 +3788,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (rr.ok) {
             rebuildLanguage();
             rebuildAliases(config());
+            refreshProxyMode(config());
             if (audit != null) {
                 audit.reload(auditSettings(config()));
             }
@@ -4434,7 +4447,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
      * implemented in this build (fails closed to NONE).
      */
     private boolean isIpConfirmed(String ip) {
-        if (ip == null) {
+        if (ip == null || proxyModeUnsupported) {
             return false;
         }
         try {

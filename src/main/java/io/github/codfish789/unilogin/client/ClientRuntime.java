@@ -514,29 +514,40 @@ public final class ClientRuntime {
                     return false;
                 }
             }
-            // local UX pre-check only; server re-validates everything
-            if (pw.length < ch.minPasswordLength) {
-                errorKey = "unilogin.error.password_too_short";
-                errorPh = phMinMax(ch);
-                return false;
-            }
-            if (pw.length > ch.maxPasswordLength) {
-                errorKey = "unilogin.error.password_too_long";
-                errorPh = phMinMax(ch);
-                return false;
-            }
-            String pwStr = new String(pw);
-            java.util.regex.Pattern pat = java.util.regex.Pattern.compile(ch.whitelistRegex);
-            if (!pat.matcher(pwStr).matches()) {
-                errorKey = "unilogin.error.password_charset";
-                errorPh = Collections.emptyMap();
-                return false;
-            }
             String playerName = mc.thePlayer == null ? "" : mc.thePlayer.getCommandSenderName();
-            if (register && !ch.whitelistRegex.isEmpty() && pwStr.equalsIgnoreCase(playerName)) {
-                errorKey = "unilogin.error.password_equals_username";
-                errorPh = Collections.emptyMap();
-                return false;
+            String pwStr = new String(pw);
+            if (!register) {
+                // LOGIN: never apply the current password policy locally (lead ruling: login
+                // only verifies the stored hash). Only structural limits apply; the server
+                // independently validates UTF-8 and hash.
+                if (pwStr.getBytes(StandardCharsets.UTF_8).length > 128) {
+                    errorKey = "unilogin.error.password_too_long";
+                    errorPh = phMinMax(ch);
+                    return false;
+                }
+            } else {
+                // REGISTER / first-password local UX pre-check; the server re-validates all.
+                if (pw.length < ch.minPasswordLength) {
+                    errorKey = "unilogin.error.password_too_short";
+                    errorPh = phMinMax(ch);
+                    return false;
+                }
+                if (pw.length > ch.maxPasswordLength) {
+                    errorKey = "unilogin.error.password_too_long";
+                    errorPh = phMinMax(ch);
+                    return false;
+                }
+                java.util.regex.Pattern pat = java.util.regex.Pattern.compile(ch.whitelistRegex);
+                if (!pat.matcher(pwStr).matches()) {
+                    errorKey = "unilogin.error.password_charset";
+                    errorPh = Collections.emptyMap();
+                    return false;
+                }
+                if (pwStr.equalsIgnoreCase(playerName)) {
+                    errorKey = "unilogin.error.password_equals_username";
+                    errorPh = Collections.emptyMap();
+                    return false;
+                }
             }
             int action = register ? Frames.ACTION_REGISTER : Frames.ACTION_LOGIN;
             long requestId = Crypto.randomNonZeroLong();
