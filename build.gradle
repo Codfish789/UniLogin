@@ -40,20 +40,33 @@ repositories {
 }
 
 configurations {
-    // Third-party runtime libraries shaded (relocated) into the single Universal Jar.
+    // Third-party runtime libraries shaded (relocated) into the single Universal Jar. They are
+    // deliberately NOT on runtimeClasspath: ForgeGradle 7 launches dev runs on the JPMS module
+    // path, where mariadb-java-client's module-info requires optional transitives (waffle.jna,
+    // jna, ...) that the verified single-Jar build never shipped. Keeping `embedded` separate and
+    // adding it only to shadowJar keeps `runServer`/`runClient` (mod + Forge only) clean.
     embedded
-    implementation.extendsFrom embedded
+    compileOnly.extendsFrom embedded
+    testImplementation.extendsFrom embedded
 }
 
 dependencies {
     implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
 
-    embedded 'org.xerial:sqlite-jdbc:3.46.1.3'
-    embedded 'com.h2database:h2:2.1.214'
-    embedded 'com.mysql:mysql-connector-j:8.0.33'
-    embedded 'org.mariadb.jdbc:mariadb-java-client:3.3.3'
-    embedded 'org.postgresql:postgresql:42.7.3'
-    embedded 'org.mindrot:jbcrypt:0.4'
+    // Each driver/BCrypt artifact is shaded alone (transitive=false): the verified 1.20.1
+    // Universal Jar only embedded these six artifacts. Pulling their transitives into the
+    // FG7 runServer runtimeClasspath would put jcl-over-slf4j (org.apache.commons.logging)
+    // next to Minecraft's commons-logging:1.2 and break JPMS module resolution.
+    embedded('com.h2database:h2:2.1.214') { transitive = false }
+    embedded('com.mysql:mysql-connector-j:8.0.33') { transitive = false }
+    embedded('org.mariadb.jdbc:mariadb-java-client:3.3.3') { transitive = false }
+    embedded('org.postgresql:postgresql:42.7.3') { transitive = false }
+
+    // BCrypt and the default SQLite driver are also needed by dev runs/tests; both have no
+    // external module requirements / transitives. shadowJar includes them from runtimeClasspath
+    // via the include() filters below (the other JDBC drivers stay embedded-only for runServer).
+    implementation('org.mindrot:jbcrypt:0.4') { transitive = false }
+    implementation('org.xerial:sqlite-jdbc:3.46.1.3') { transitive = false }
 
     // Forge 52.1.22 bundles Mixin at runtime; compile only, never shaded into the Universal Jar.
     compileOnly 'org.spongepowered:mixin:0.8.7'
@@ -103,6 +116,9 @@ tasks.named('jar', Jar).configure {
 shadowJar {
     archiveClassifier = ''
     mergeServiceFiles()
+    // Merge runtimeClasspath (the mod itself; Forge/Minecraft are not dependencies here) and the
+    // dedicated embedded drivers/BCrypt configuration. Only the six artifacts below are included.
+    configurations = [project.configurations.runtimeClasspath, project.configurations.embedded]
     // sqlite-jdbc's native loader resolves org.sqlite.core.NativeDB and its native resources by
     // hard-coded package name/string, so it must NOT be relocated. It is still shaded into the
     // single Universal Jar. Other embedded libraries are relocated.
