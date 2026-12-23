@@ -2,7 +2,7 @@
 
 > 分支：`1.20.1-NeoForge`（orphan，独立历史）  
 > 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0，含勘误 E-001…E-003）  
-> 记录时间：2026-12-23（Asia/Shanghai）。本文只记录**实际执行**的命令与结果；未执行项在 §6/§7 明确列为未验证或限制，不虚报实机结果。
+> 记录时间：2026-12-23 至 2026-12-24（Asia/Shanghai）。§1–§10 为 2026-12-23 基线（jar `565B9100…`，84 tests）；**§11 为 2026-12-24 的加固增量与当前最终状态**。本文只记录**实际执行**的命令与结果；未执行项在 §6/§7/§11.4 明确列为未验证或限制，不虚报实机结果。
 
 ## 1. 结论摘要
 
@@ -17,7 +17,7 @@
 | 正式 NeoForge dedicated server E2E | 协议 **PASS 23/23**（`ab91dde2…`/`ec5584ec…`/`04470d76…`/`27BEAF72…`/`5F67E72C…`）；命令 main **26/26**、fail3 **8/8**、raw **23/23**（`neoforge-20261223-220553` / `-220744` / `-220922`，jar `5F67E72C…`，audit 13 固定键 + `REGISTER self` 已核对）；timeout **4/4**（`neoforge-20261223-214031`，jar `04470d76…`；其后仅审计改动未重跑）；该轮 fail3 暴露非枚举事件 `LOGIN_FAILED` → 已移除并加白名单；**最终 jar `565B9100…`（84 测试）已由 scout 复跑全部 PASS**：main 26/26（`neoforge-20261223-222420`，audit 6 行、无 LOGIN_FAILED）、fail3 8/8（`neoforge-20261223-222612`，audit 仅 2 行 `REGISTER self` + `LOGOUT`、无 LOGIN_FAILED）、raw 23/23（`neoforge-20261223-222747`）；13 固定键逐行核对通过、测试密码字面量在 audit/server/client 日志 0 命中（§5.1） |
 | 构建差异说明 | `04470D76…`（21:20）与 `ec5584ec…`（21:12）仅差 8 语种真实翻译；`27BEAF72…`（21:52）新增 `REGISTER` 审计；`5F67E72C…`（22:04）加 `serializeNulls()` 补全 null 固定键（已由 scout 220553/220744/220922 复跑通过）；`565B9100…`（22:21 clean build，**最终 FINAL**）仅再移除枚举外审计事件（`LOGIN_FAILED`/`PURGE`/`STORAGE_ERROR`）并加 `ALLOWED_EVENTS` 白名单 + 测试，协议/命令/审计允许事件语义不变；已由 scout 在本人机器复跑 main 26/26 + fail3 8/8 + raw 23/23 全部 PASS 并核对 13 键 |
 | 独立复核（verifier，a966ddf/b77934e） | **PASS，无必须修项**：源码移除 LOGIN_FAILED/PURGE/STORAGE_ERROR 审计写入且 ALLOWED_EVENTS=11 白名单；a966ddf 快照 clean build **84 tests / 0 fail**（AuditLogTest 6、AuthLogicFlow 15）；其独立构建 jar 与 `565B9100…` 4480 个类 CRC 0 差异（同 23,903,052 B）；E2E `565b9100`：main 26/26（`222420`，audit 6 行全合法无 LOGIN_FAILED）、fail3 8/8（`222612`，audit 仅 REGISTER+LOGOUT）、raw 23/23（`222747`）；worktree clean、已 push。结论：维持不打 tag、保留候选 |
-| 已知缺口（详见 §7） | 客户端 GUI 未经真实客户端实机操作验证；命令/保护未用真实玩家客户端逐项实机；TrueUUID 未实机联调；MySQL/MariaDB/PostgreSQL 未连真实库；proxy BUNGEE/VELOCITY 未实现（NONE fail-closed）；无 Mixin（Tab 补全/同 tick 背包点击网络层未拦截） |
+| 已知缺口（详见 §7） | 客户端 GUI 未经真实客户端实机操作验证；命令/保护未用真实玩家客户端逐项实机；TrueUUID 未实机联调；MySQL/MariaDB/PostgreSQL 未连真实库；proxy BUNGEE/VELOCITY 未实现（NONE fail-closed）；Tab 补全与防顶号已由 §11 的 Mixin 加固（同 tick 背包点击/交换包仍非包层拦截） |
 
 ## 2. 构建工具链与可复现配方
 
@@ -130,7 +130,7 @@ UniLogin: storage closed
 
 1. **客户端 GUI 未实机验证**：`AuthScreen`/`ClientBootstrap` 已实现并编译（登录/注册双框、掩码/显示切换、内联错误、剩余次数/倒计时、断开、切聊天、Esc 拦截、tick 重开、client.json 仅存 UI 偏好、模式切换/ROT 等待逻辑），但本次没有带显示的客户端自动化，未做真实客户端点击/截图/配对测试。按契约"客户端仅体验、服务端权威"，服务端路径已由 E2E 验证。
 2. **命令与保护未经真实玩家客户端实测**：所有命令与保护事件/每 tick 锚点均编译并通过核心逻辑单测，但没有自动化玩家输入回放；以下属实现层边界：
-   - 1.20.1 Forge/NeoForge 本分支**未引入 Mixin**。未认证期间的 **Tab 补全**（`ServerboundCommandSuggestionPacket`）、**同 tick 内背包点击/交换包**（`ServerboundContainerClickPacket` 等）无法在事件层逐包拦截：命令执行被 `CommandEvent` 白名单取消、聊天被 `ServerChatEvent` 取消（不修改签名消息）、容器界面用 `PlayerContainerEvent.Open` 取消 + 每 tick 检测 `containerMenu != inventoryMenu` 关闭；仍存在同一 tick 内的理论窗口与补全列表泄露，未在实机验证其影响。
+   - 1.20.1 NeoForge 本分支原未引入 Mixin；**2026-12-24 §11 加固已新增服务端 Mixin**：`ServerGamePacketListenerImplMixin` 拦截未认证/锁定态 Tab 补全（§11.3 E2E 验证），`ServerLoginPacketListenerImplMixin` 在登录成功前拒绝重复 UUID/同名连接（旧玩家不被踢）。仍未包层拦截的是**同 tick 内背包点击/交换包**（`ServerboundContainerClickPacket` 等）：命令执行被 `CommandEvent` 白名单取消、聊天被 `ServerChatEvent` 取消（不修改签名消息）、容器界面用 `PlayerContainerEvent.Open` 取消 + 每 tick 检测 `containerMenu != inventoryMenu` 关闭；同一 tick 内的理论窗口未实机验证其影响。
    - 移动/传送/骑乘/跳跃/跨维/传送门通过每 tick 拉回锚点（位置/维度 `teleportTo`、速度清零、`fallDistance`/火焰/氧气/饱食恢复、`invulnerable`）+ 事件取消实现，非网络包层；未用真实客户端验证穿门/长距离传送/模组载具等极端场景。
    - 未登录伤害/饥饿/氧气/怪物目标等通过事件取消 + tick 强制实现；未验证 GTNH 类模组环境（本分支非 GTNH）。
 3. **proxy**：`proxy.mode=BUNGEE/VELOCITY` 未实现；启动时记录 ERROR 并按 `NONE` Fail-Closed 处理（**不信任任何转发头/不读取 velocitySecret**）；默认 `NONE` 正常。依赖代理真实 IP 的 IP 封禁/IP 会话/单 IP 注册在代理场景不生效（回环/未确认连接同样禁用 IP 维度）。
@@ -172,3 +172,70 @@ Get-FileHash .\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar -Algorithm SHA256  
 #   D:\Project\UniLogin-scratch\cross-e2e\logs\runs\neoforge-20261223-210301  (jar ab91dde2…, 23/23 PASS)
 #   D:\Project\UniLogin-scratch\cross-e2e\logs\runs\neoforge-20261223-211410  (jar ec5584ec…, 23/23 PASS)
 ```
+
+## 11. 2026-12-24 加固：Pre-Play 防顶号与未登录 Tab 补全拦截（当前最终状态）
+
+> §1–§10 为 2026-12-23 基线（代码至 `37f90bd`，jar `565B9100…`，84 tests）；本节为 2026-12-24 加固增量与当前最终状态。
+> 加固代码提交：`27a39fb`（`fix(neoforge): reject duplicate logins pre-Play and block locked Tab completion`；已 push `origin/1.20.1-NeoForge`）；本文件随后以单独 `docs(verification)` 提交。
+> 加固后 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar`，`23,911,270` 字节，SHA-256 `e7371dd0b36745d3f6d2905ce1d7a0732470ca87b42178c28f24decd95ec5936`（2026-12-24 03:25:48）。
+
+### 11.1 实现（Mixin 0.8.5，NeoForge 47.1.106 真实生效）
+
+- **防顶号（Pre-Play 拒绝，旧连接不被踢）**：对 NeoForge 47.1.106 的运行时字节码核对：`ServerLoginPacketListenerImpl.m_10055_`（`handleAcceptedLogin`）调用 `PlayerList.m_215624_`（`getPlayerForLogin`），而后者会向所有同 UUID 在线玩家发送 `multiplayer.disconnect.duplicate_login` 并踢出（在 `placeNewPlayer` 之前）。因此在 **`ServerLoginPacketListenerImpl.handleAcceptedLogin` HEAD** 注入（早于 login success 包与 `getPlayerForLogin`）：
+  - `core/LoginGuard`（Mixin→runtime 桥）+ `core/LoginGuardLogic`（纯逻辑、无 MC 依赖、可单测）+ `AuthManager.preJoinReject(GameProfile)`：只读内存 `sessions`。effective UUID = `profile.getId() != null ? profile.getId() : ApiBridge.offlineUuid(name)`（离线登录在 `createFakeProfile` 之前 UUID 为 null；`ApiBridge.offlineUuid` = `UUID.nameUUIDFromBytes("OfflinePlayer:"+name)`，与 vanilla `UUIDUtil.createOfflinePlayerUUID` 一致）。同 UUID（任何非 CLOSED 状态）或同 `username_lower`（大小写不敏感）→ 返回 true；不修改会话/不写库/不发协议帧。
+  - `AuthManager.isExemptLogin(MinecraftServer, GameProfile)` 从 `handleJoin` 抽出 online-mode 休眠/单机/LAN 宿主豁免并复用（`handleJoin` 改为调用它；RUNTIME §3.6：豁免时不做防顶号拦截）。
+  - 命中后 `LoginGuard.rejectDuplicateLogin` 调 `ServerLoginPacketListenerImpl.disconnect(McText.kick(i18n, defaultLocale, "unilogin.kick.alreadyOnline", {}))`（**登录态 vanilla disconnect，不发 S2C_KICK**）并 `ci.cancel()`；旧会话、旧连接、玩家列表完全不动。`onPlayerJoin` 原有同 UUID/同名冲突检查保留为纵深防御。
+  - 审计：本分支 `AuditLog` 严格限制 RUNTIME §8 的 11 个事件（`ALLOWED_EVENTS`），`ALREADY_ONLINE` 不在枚举内，故**不写审计记录**（不发明枚举外事件），以 `[UniLogin]` WARN 日志作追踪：`UniLogin: refused duplicate login before Play for <name> (conflicts with online session <name> [<uuid>])`，不含凭据。
+- **未登录 Tab 补全拦截**：`ServerGamePacketListenerImplMixin` 注入 `ServerGamePacketListenerImpl.handleCustomCommandSuggestions`（SRG `m_7741_`）HEAD；`AuthManager.isLockedPlayer(player)` 为真时 `ci.cancel()` 静默丢弃（不计算/不返回任何补全，不泄露命令/在线玩家名）；已认证/EXEMPT 不拦截；异常 fail-closed（取消 + ERROR 日志）。`chat_command` 不经过此法，认证命令解析不受影响。
+- **Mixin 接线（实测生效）**：
+  - `src/main/resources/unilogin.mixins.json`：`required=true`、`compatibilityLevel=JAVA_17`、`package=io.github.codfish789.unilogin.mixin`、`refmap=unilogin.refmap.json`、`defaultRequire=1`、2 个 mixin。
+  - `src/main/resources/unilogin.refmap.json`：`mappings` 与 `data.searge` 双份 official→SRG：`ServerLoginPacketListenerImplMixin.handleAcceptedLogin → m_10055_`、`ServerGamePacketListenerImplMixin.handleCustomCommandSuggestions → m_7741_`（对照 NeoForge 47.1.106 运行时 jar `javap` 核对）。
+  - manifest `MixinConnector: io.github.codfish789.unilogin.mixin.UniLoginMixinConnector` + `MixinConfigs: unilogin.mixins.json`；`UniLoginMod` 构造器亦调用 `Mixins.addConfiguration("unilogin.mixins.json")`（幂等）；`compileOnly 'org.spongepowered:mixin:0.8.5'`，不 shade（jar 内 `org/spongepowered/**` 条目 0，运行时由 NeoForge 自带 Mixin 0.8.5 提供）。
+  - 混合类直接强转取 public 字段（`ServerLoginPacketListenerImpl.gameProfile` / `ServerGamePacketListenerImpl.player`；reobfJar 已把引用重映射到 `f_10021_`/`f_9743_`），无需字段 refmap。
+  - 实测日志：`Mixing ServerGamePacketListenerImplMixin from unilogin.mixins.json into net.minecraft.server.network.ServerGamePacketListenerImpl`；`Mixing ServerLoginPacketListenerImplMixin ... into net.minecraft.server.network.ServerLoginPacketListenerImpl`；`.mixin.out` 导出类 `javap -p` 可见 `handler$zza000$unilogin$rejectDuplicateLogin(...)`、`handler$zzb000$unilogin$blockLockedCommandSuggestions(...)`。
+  - 非致命警告（同 Forge）：Mixin 0.8.5 打印 `Compatibility level JAVA_17 ... higher than maximum ... (JAVA_13)` 后 `Compatibility level set to JAVA_17`；两 mixin 正常应用、无 MixinApplyError。
+
+### 11.2 构建与自动化测试（实际执行）
+
+```powershell
+cd D:\Project\UniLogin-worktrees\1.20.1-NeoForge
+$env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
+.\gradlew.bat clean build --offline
+```
+
+结果：`BUILD SUCCESSFUL in 1m 19s`（`createMinecraftArtifacts`/`compileJava`/`processResources`/`jar`/`reobfJar`/`test` 全执行）；**90 tests / 0 failed**：原 84 个全部保留通过 + 新增 6 个（`LoginGuardLogicTest` 4、`MixinWiringTest` 2）。日志：`D:\Project\UniLogin-scratch\hardening-wip\build-neoforge-1.log`。
+- 最终 jar：`build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar`（唯一），23,911,270 B，sha256 `e7371dd0…`；`UniLoginMod.class` major 61；manifest 含 `MixinConfigs`/`MixinConnector`；jar 含 `unilogin.mixins.json`、`unilogin.refmap.json`、`io/github/codfish789/unilogin/mixin/*.class`、`core/LoginGuard*.class`；无 Mixin 运行时被打入。
+- `LoginGuardLogicTest`：effective UUID（正版 UUID 保留；null → OfflinePlayer UUID 且与 `ApiBridge.offlineUuid` 一致）；同 UUID / 大小写变体命中；CLOSED 不阻塞重连；无关身份放行；null/空输入不阻塞；同 UUID 命中优先于同名。
+- `MixinWiringTest`：mixins.json/refmap 的 official→SRG 断言（`m_10055_`/`m_7741_`）、两个 mixin 字节码含目标类/方法、`@Mixin`/`@Inject`/`HEAD`/`cancellable`、无 `net/minecraft/client/` 引用、`UniLoginMixinConnector` 实现与 config 名。
+
+### 11.3 真实 NeoForge 47.1.106 Dedicated Server + raw 客户端 E2E（28/28 PASS）
+
+harness：`D:\Project\UniLogin-scratch\hardening-e2e\`（私有副本 `server-neoforge`、端口 25696、每轮清空 world/config/db；`run-neoforge.ps1` + `client\hardening-e2e.js`，真实 minecraft-protocol 1.68.0 1.20.1 raw 客户端，online-mode=false，无 UniLogin 客户端 Mod；用户名 `DupA`/`dupa`/`Bystander`/`TabUser`，仅一次性测试密码且不落日志）。
+- 被测 jar：sha256 `e7371dd0b36745d3f6d2905ce1d7a0732470ca87b42178c28f24decd95ec5936`（23,911,270 B）；`Done (2.533s)!`；`uncaughtException=false`、`clientClassLoadError=false`。
+- 证据目录：`hardening-e2e\logs\hardening-neoforge-1-20261224-032709\`（`summary.json`、`server-stdout.log`、`server-latest.log`、`unilogin-audit.log`、`client-result.json`、`client\*.log`、`runner.log`）；`client-result.json`：`pass=true, checks=28, failed=0`。
+- 关键结果：
+  1. A(`DupA`) 无客户端引导 → `/register` 成功并已认证 → `/unilogin help` 有响应（`UniLogin commands: ...`）。
+  2. B1 同用户名 `DupA`（离线模式 ⇒ 同 UUID）再连：**234ms 内在登录阶段收到 vanilla `disconnect`**，文案 `This account is already online on another connection. This connection was refused.`；`loginOk=false`、未进入 Play；A 无断线。
+  3. B2 大小写变体 `dupa`（同 `username_lower`、不同离线 UUID）再连：141ms 内同文案登录阶段拒绝；A 无断线。
+  4. A 在两次顶号尝试后仍可执行已认证命令：`/changepassword <old> <new>` → `Password changed. All previous sessions have been revoked.`；A 全程在线。
+  5. 无关玩家 `Bystander` 正常入服并收到注册引导；`TabUser` 正常入服。
+  6. `TabUser` 未登录时发 4 个真实 `tab_complete` 包（`/reg`、`/log`、`/msg Dup`、纯文本 `Dup`）→ 各 1.7s 窗口内均无 `tab_complete` 响应（锁定态收到 0 个补全包）；随后 `/register` 成功（认证状态机/命令解析不受影响）。
+  7. 已认证后：`/reg` → `["register"]`；`/log` → `["login","logout"]`；`/chang` → `["changepassword"]`；`/msg Dup` → `["DupA"]`；A 结束时仍在线。
+- 服务器日志佐证（`server-stdout.log`）：`Mixing ServerGamePacketListenerImplMixin ...`、`Mixing ServerLoginPacketListenerImplMixin ...`；`DupA joined the game` 仅 1 次（03:27:44），`DupA left the game` 仅在其结束 E2E 时出现（03:28:01，`Disconnected`）；两次 WARN `UniLogin: refused duplicate login before Play for DupA/dupa (conflicts with online session DupA [4688a3d4-…])`，对应两条 `ServerLoginPacketListenerImpl ... lost connection: This account is already online ...`（均为**新**连接）；`Bystander`/`TabUser` 正常 `joined the game`；`stop` 后 `storage closed`、exit 0。
+- 审计（`unilogin-audit.log`，3 行）：`REGISTER`×2（DupA self、TabUser self）、`PASSWORD_CHANGE`×1（DupA self）；**无** `ALREADY_ONLINE`/枚举外事件；无密码/哈希/盐/凭据（防顶号仅 WARN 日志，见 §11.1）。
+- 说明：`/unilogin` 根命令仅一个 greedy `args` 参数（无子命令 literal，见 `UniLoginCommands.registerAdmin`），`/unilogin ` 本无补全项；1.20.1 纯文本玩家名补全由客户端本地处理，服务端侧玩家名泄露向量是 `/msg <target>` 的实体参数补全（已测）。
+- 复现：
+```powershell
+$env:NODE_PATH='D:\Project\UniLogin-scratch\cross-e2e\client\node_modules'
+powershell -NoProfile -ExecutionPolicy Bypass -File D:\Project\UniLogin-scratch\hardening-e2e\run-neoforge.ps1 `
+  -Jar 'D:\Project\UniLogin-worktrees\1.20.1-NeoForge\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar' `
+  -Port 25696 -Label hardening-neoforge -ClientScript 'D:\Project\UniLogin-scratch\hardening-e2e\client\hardening-e2e.js'
+```
+
+### 11.4 未验证 / 限制（加固范围，诚实标注）
+
+- 真实 Minecraft 客户端中按 Tab 的 GUI 视觉行为未由本任务验证（raw `tab_complete` 包层已验证；`client-e2e` 另行用候选 jar 快照验证真实客户端）。
+- online-mode=true（正版 UUID）下同 UUID 拒绝未实机（与离线共用 `effectiveUuid`/`findConflict`；离线同 UUID 与大小写变体已实测）；正版改名/跨服/代理未验证。
+- EXEMPT（online-mode 休眠/单机/LAN 豁免）的防顶号跳过与 Tab 放行仅代码逻辑（`isExemptLogin`/`isLockedPlayer`；`isLocked` 对 EXEMPT=false）与既有单测覆盖，未实机 LAN；热改配置使旧 EXEMPT 会话变受管的边界未验证/未处理（同 Forge）。
+- 同 tick 内背包点击/交换等网络包仍非包层拦截（本次只补 Tab 补全与防顶号；既有 `Protection` 每 tick 清理 + `PlayerContainerEvent.Open` 取消保留）。
+- 未重跑 scout 的旧 main/fail3/raw 全套 E2E（本次仅新增 hardening E2E；原 84 测试保留通过；旧快照为 `565B9100…`）；已请 scout-modern/verifier 用新 jar `e7371dd0…` 复测回归。
