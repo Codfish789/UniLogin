@@ -1,0 +1,20 @@
+{
+  "mappings": {
+    "io/github/codfish789/unilogin/mixin/ServerLoginPacketListenerImplMixin": {
+      "handleAcceptedLogin": "m_10055_"
+    },
+    "io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin": {
+      "handleCustomCommandSuggestions": "m_7741_"
+    }
+  },
+  "data": {
+    "searge": {
+      "io/github/codfish789/unilogin/mixin/ServerLoginPacketListenerImplMixin": {
+        "handleAcceptedLogin": "m_10055_"
+      },
+      "io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin": {
+        "handleCustomCommandSuggestions": "m_7741_"
+      }
+    }
+  }
+}

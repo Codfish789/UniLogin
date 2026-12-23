@@ -16,6 +16,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixins;
 
 import java.nio.file.Path;
 
@@ -30,11 +31,26 @@ public class UniLoginMod {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
 
     public UniLoginMod() {
+        registerMixins();
         NetworkHandler.register();
         MinecraftForge.EVENT_BUS.register(this);
         DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> io.github.codfish789.unilogin.client.ClientBootstrap::init);
         LOG.info("UniLogin {} ({}) constructed", VERSION, UniLoginAPI.getApiVersion());
+    }
+
+    /**
+     * NeoForge 47.1.x bundles Mixin 0.8.5 but does not pick up per-mod mixin configs automatically;
+     * the mod registers its server-side mixin config while the constructor runs (before the login
+     * listener / packet listener classes load). A manifest {@code MixinConnector} is emitted too;
+     * duplicate registration is idempotent.
+     */
+    private static void registerMixins() {
+        try {
+            Mixins.addConfiguration("unilogin.mixins.json");
+        } catch (Throwable t) {
+            LOG.error("UniLogin: failed to register Mixin configuration ({})", t.getClass().getSimpleName());
+        }
     }
 
     /** Creates the server core once, before command registration and player joins. */

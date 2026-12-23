@@ -1057,6 +1057,67 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
+    /** RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable auth as a whole. */
+    private boolean isExemptLogin(MinecraftServer srv, GameProfile profile) {
+        try {
+            if (srv.usesAuthentication() && !cfg.enableInOnlineMode) {
+                return true;
+            }
+            if (srv.isSingleplayer()) {
+                return true;
+            }
+            boolean lanPublished = isLanPublished();
+            boolean host = lanPublished && srv.isSingleplayerOwner(profile);
+            return lanPublished && (!cfg.lanAuthEnabled || (cfg.lanHostBypass && host));
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: could not determine server mode ({}); assuming dedicated online-mode settings", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Pre-Play anti-impersonation gate invoked by the NeoForge Mixin at
+     * {@code ServerLoginPacketListenerImpl.handleAcceptedLogin} HEAD, before login success is sent
+     * and before NeoForge's {@code PlayerList.getPlayerForLogin} kicks players sharing the incoming
+     * UUID (RUNTIME §4.1 #4).
+     *
+     * <p>Only reads the in-memory session table; never mutates a session, kicks anyone or touches
+     * storage. A duplicate (same effective UUID or same case-insensitive username as an online
+     * session in any auth state) makes this return true so the caller can refuse the NEW login.
+     * Exempt/dormant modes and malformed names return false and fall through to the regular join
+     * path, which owns those semantics.</p>
+     */
+    public boolean preJoinReject(GameProfile profile) {
+        MinecraftServer srv = server;
+        if (srv == null || profile == null) {
+            return false;
+        }
+        String username = profile.getName();
+        if (username == null || username.isEmpty() || !validUsername(username)) {
+            return false;
+        }
+        if (shuttingDown || drainRequested) {
+            return false;
+        }
+        if (isExemptLogin(srv, profile)) {
+            return false;
+        }
+        UUID incoming = LoginGuardLogic.effectiveUuid(profile.getId(), username);
+        List<LoginGuardLogic.Candidate> online = new ArrayList<>();
+        for (Session s : sessions.values()) {
+            online.add(new LoginGuardLogic.Candidate(s.uuid, s.username, s.state != State.CLOSED));
+        }
+        LoginGuardLogic.Candidate conflict = LoginGuardLogic.findConflict(online, incoming, username);
+        if (conflict == null) {
+            return false;
+        }
+        // RUNTIME §8's event enum has no duplicate-login event (ALREADY_ONLINE is not contract-listed
+        // for this branch and AuditLog refuses non-enum names), so use a WARN log as the trace.
+        LOG.warn("UniLogin: refused duplicate login before Play for {} (conflicts with online session {} [{}])",
+                username, conflict.username, conflict.uuid);
+        return true;
+    }
+
     private void handleJoin(ServerPlayer player) {
         if (shuttingDown || drainRequested) {
             safeDisconnect(player, "unilogin.kick.shuttingDown");
@@ -1075,24 +1136,15 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean onlineMode = false;
         boolean singleplayer = false;
         boolean lanPublished = false;
-        boolean host = false;
         try {
             onlineMode = server.usesAuthentication();
             singleplayer = server.isSingleplayer();
             lanPublished = isLanPublished();
-            host = lanPublished && server.isSingleplayerOwner(profile);
         } catch (Throwable t) {
             LOG.warn("UniLogin: could not determine server mode ({}); assuming dedicated online-mode settings", t.getClass().getSimpleName());
         }
 
-        boolean exempt = false;
-        if (onlineMode && !cfg.enableInOnlineMode) {
-            exempt = true;
-        } else if (singleplayer) {
-            exempt = true;
-        } else if (lanPublished && (!cfg.lanAuthEnabled || (cfg.lanHostBypass && host))) {
-            exempt = true;
-        }
+        boolean exempt = isExemptLogin(server, profile);
         if (exempt) {
             Session old = sessions.get(uuid);
             if (old != null) {
