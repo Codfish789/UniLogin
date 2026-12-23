@@ -955,7 +955,8 @@ public final class UniLoginConfig {
                 ignored.remove("protocol.maxUsernameBytes");
             }
             int guiReopenCooldownMs = intVal("protocol", "guiReopenCooldownMs", 0, 10000, 1000);
-            int chatReminderIntervalSeconds = intVal("protocol", "chatReminderIntervalSeconds", 0, 300, 10);
+            // task-36: default 0 = first chat guide once, no repeated chat reminders (UX feedback: chat spam).
+        int chatReminderIntervalSeconds = intVal("protocol", "chatReminderIntervalSeconds", 0, 300, 0);
             Protocol protocol = new Protocol(challengeTtlMs, noClientGraceTicks, authTimeoutSeconds, minSubmitIntervalMs,
                     maxInFlight, maxInbound, maxUsernameBytes, guiReopenCooldownMs, chatReminderIntervalSeconds);
             JsonObject jProto = new JsonObject();

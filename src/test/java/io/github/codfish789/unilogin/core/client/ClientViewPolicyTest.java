@@ -62,8 +62,40 @@ class ClientViewPolicyTest {
                 "login-form switch keeps the neutral chat-mode login guide");
         assertEquals("unilogin.chat.guide.login", ClientViewPolicy.chatGuideKey(false, false));
         // Register guide must mention /register and must not tell the player to use /login.
-        String en = "&eThis account is not registered yet. Please enter &a/register <password> <confirm>&e (both entries must match).";
+        String en = "&eNot registered. Use &a/register <password> <confirm>";
         assertTrue(en.contains("/register"));
         assertFalse(en.contains("/login"));
+    }
+
+    @Test
+    void interactionLockOnlyWhileAuthPendingOnProtectedServer() {
+        // initial/unprotected/singleplayer: no accepted Challenge -> never locally locked
+        assertFalse(ClientViewPolicy.interactionLocked(false, false, false, false), "singleplayer/other server: unlocked");
+        // Challenge accepted -> locked until authentication (GUI or CHAT mode, also REAUTH)
+        assertTrue(ClientViewPolicy.interactionLocked(true, false, false, false), "pending auth: locked");
+        assertFalse(ClientViewPolicy.interactionLocked(true, true, false, false), "authenticated: unlocked (mining allowed)");
+        // exempt/auto-login never set authPending; even if set, authenticated is unlocked
+        assertFalse(ClientViewPolicy.interactionLocked(false, true, false, false), "auto/exempt: unlocked");
+        // incompatible (chat-only vanilla-ish) and kick-pending must not leave a permanent local lock
+        assertFalse(ClientViewPolicy.interactionLocked(true, false, true, false), "incompatible: server-side only");
+        assertFalse(ClientViewPolicy.interactionLocked(true, false, false, true), "kick pending: unlocked/closing");
+    }
+
+    @Test
+    void reminderDefaultOffAndLogoutChatPolicy() {
+        assertFalse(ClientViewPolicy.reminderEnabled(0), "default 0 disables repeated reminders");
+        assertFalse(ClientViewPolicy.reminderEnabled(-1));
+        assertTrue(ClientViewPolicy.reminderEnabled(10), "configured 10s reminders still work");
+        assertTrue(ClientViewPolicy.reminderEnabled(1));
+        // GUI-mode compatible /logout reopens the GUI: no chat line
+        assertEquals(ClientViewPolicy.LogoutChat.NONE, ClientViewPolicy.logoutChat(true, true));
+        // CHAT-mode compatible /logout: one line + [Window login] button
+        assertEquals(ClientViewPolicy.LogoutChat.WINDOW_BUTTON, ClientViewPolicy.logoutChat(true, false));
+        // vanilla/no-hello /logout: one line + /login usage hint
+        assertEquals(ClientViewPolicy.LogoutChat.COMMAND_HINT, ClientViewPolicy.logoutChat(false, false));
+        assertEquals(ClientViewPolicy.LogoutChat.COMMAND_HINT, ClientViewPolicy.logoutChat(false, true));
+        // one-line green confirmation after GUI/auto auth success
+        assertEquals("unilogin.chat.login.success", ClientViewPolicy.authSuccessChatKey(false));
+        assertEquals("unilogin.chat.register.success", ClientViewPolicy.authSuccessChatKey(true));
     }
 }

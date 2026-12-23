@@ -33,7 +33,8 @@ class ConfigAndUtilTest {
         assertEquals(4096, c.protocol.maxInboundMessageBytes);
         assertEquals(48, c.protocol.maxUsernameBytes);
         assertEquals(1000, c.protocol.guiReopenCooldownMs);
-        assertEquals(10, c.protocol.chatReminderIntervalSeconds);
+        // task-36: default 0 = first chat guide once, no repeated reminders (was 10; UI deviation recorded in VERIFICATION).
+        assertEquals(0, c.protocol.chatReminderIntervalSeconds);
         assertEquals(0, c.threads.authPoolSize);
         assertEquals(256, c.threads.authQueueCapacity);
         assertEquals(0, c.threads.cryptoPoolSize);

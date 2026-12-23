@@ -60,4 +60,45 @@ public final class ClientViewPolicy {
         }
         return chatModeSwitch ? "unilogin.chat.guide.chatMode" : "unilogin.chat.guide.login";
     }
+
+    // ------------------------------------------------------------------ task-36 additions
+
+    /**
+     * Client-side local interaction lock (attack / block breaking / item use / placement / entity
+     * interaction). Only active on a UniLogin-protected server while awaiting authentication:
+     * {@code authPending} is set when a Challenge was accepted for this connection, so exempt /
+     * auto-login / singleplayer / other-server sessions (no accepted Challenge) are never blocked.
+     * Cleared on authentication success, incompatibility, kick or connection reset.
+     */
+    public static boolean interactionLocked(boolean authPending, boolean authenticated, boolean incompatible,
+                                            boolean kickPending) {
+        return authPending && !authenticated && !incompatible && !kickPending;
+    }
+
+    /** Repeated chat reminders are opt-in: the default interval 0 sends the first guide once only. */
+    public static boolean reminderEnabled(int intervalSeconds) {
+        return intervalSeconds > 0;
+    }
+
+    /** How much chat feedback a /logout relock produces (task-36: at most one short line). */
+    public enum LogoutChat {
+        /** Compatible GUI-mode client: the GUI reopens; no chat logout line. */
+        NONE,
+        /** Compatible CHAT-mode client: one short line + clickable [Window login] button. */
+        WINDOW_BUTTON,
+        /** No compatible client (vanilla / no hello): one short line + /login usage hint. */
+        COMMAND_HINT
+    }
+
+    public static LogoutChat logoutChat(boolean clientCompatible, boolean guiMode) {
+        if (clientCompatible) {
+            return guiMode ? LogoutChat.NONE : LogoutChat.WINDOW_BUTTON;
+        }
+        return LogoutChat.COMMAND_HINT;
+    }
+
+    /** One-line green chat confirmation after a successful authentication (GUI / auto paths). */
+    public static String authSuccessChatKey(boolean registered) {
+        return registered ? "unilogin.chat.register.success" : "unilogin.chat.login.success";
+    }
 }

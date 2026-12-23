@@ -150,7 +150,11 @@ class I18nAuditApiTest {
 
         // useClientLocale=true: known player locale wins
         String en = i18n.format("en_us", "unilogin.chat.guide.login", Map.of());
-        assertTrue(en.contains("Login protection is enabled"));
+        assertTrue(en.contains("Please log in"), "task-36 short one-line guide: " + en);
+        assertTrue(en.contains("/login <password>"), en);
+        String enReg = i18n.format("en_us", "unilogin.chat.guide.register", Map.of());
+        assertTrue(enReg.contains("Not registered") && enReg.contains("/register <password> <confirm>"), enReg);
+        assertFalse(enReg.contains("/login"), "register guide must never mention /login: " + enReg);
         // hyphen/case normalization
         assertEquals("zh_cn", I18n.normalizeLocale("ZH-CN"));
         assertTrue(i18n.format("ZH-CN", "unilogin.chat.guide.login", Map.of()).contains("CUSTOM"));
@@ -181,10 +185,10 @@ class I18nAuditApiTest {
         assertEquals("\u00a7aHello \u00a7lworld\u00a7r", I18n.toLegacy("&aHello &lworld&r"));
         String raw = i18n.format("en_us", "unilogin.chat.guide.login",
                 Map.of("guiButton", i18n.raw("en_us", "unilogin.chat.button.gui")));
-        assertTrue(raw.contains("[[Click to switch back to window login|/login gui]]"), "raw=" + raw);
+        assertTrue(raw.contains("[[[Window login]|/login gui]]"), "raw=" + raw);
         String plain = I18n.expandButtons(raw);
         assertFalse(plain.contains("[["), "no-click fallback must expand buttons");
-        assertTrue(plain.contains("(/login gui)"), "fallback keeps the command visible: " + plain);
+        assertTrue(plain.contains("[Window login] (/login gui)"), "fallback keeps the bracket label + command visible: " + plain);
         assertFalse(I18n.stripColors(plain).contains("&"), "fallback strips colour codes");
         // title projection keeps plain text; welcome is announcement with {player}, colour stripped, no recursive expansion
         assertTrue(i18n.titleFor("zh_cn").contains("UniLogin"));

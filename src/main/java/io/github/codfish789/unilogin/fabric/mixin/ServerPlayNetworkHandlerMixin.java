@@ -97,6 +97,16 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            // task-36: correct client-side prediction (ghost holes / predicted item changes) by
+            // sending the authoritative block state(s) / inventory back to this player.
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.onBlockedPlayerAction(player, packet.getAction(), packet.getPos());
+                }
+            } catch (Throwable ignored) {
+                // resync is best-effort defence in depth; the cancel above is authoritative
+            }
         }
     }
 
@@ -104,6 +114,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onInteractBlock(PlayerInteractBlockC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.onBlockedInteractBlock(player, packet.getBlockHitResult());
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 
@@ -111,6 +129,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onInteractItem(PlayerInteractItemC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.onBlockedInteractItem(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 
@@ -125,6 +151,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onClickSlot(ClickSlotC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.resyncInventory(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 
@@ -132,6 +166,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onCreative(CreativeInventoryActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.resyncInventory(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 

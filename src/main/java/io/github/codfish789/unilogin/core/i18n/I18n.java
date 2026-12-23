@@ -275,7 +275,7 @@ public final class I18n {
         return sb.toString();
     }
 
-    private static final Pattern BUTTON = Pattern.compile("\\[\\[([^\\[\\]|]+)\\|(/[^\\[\\]\\n\\r]+)]]");
+    private static final Pattern BUTTON = Pattern.compile("\\[\\[([^|\\n\\r]+?)\\|(/[^|\\n\\r]+?)]]");
 
     /**
      * 1.6.4 / no-click fallback: expands {@code [[label|/command]]} into {@code label (/command)}

@@ -58,6 +58,13 @@ public final class ClientAuthState {
     static boolean authenticated;
     static boolean kickPending;
     static boolean incompatible;
+    /**
+     * True after this connection accepted a UniLogin Challenge and until it is authenticated / kicked
+     * / incompatible / reset. Gates the client-side interaction lock (attack, block breaking, item
+     * use, placement, entity interaction): exempt/auto-login/singleplayer sessions never set it, so
+     * they are never blocked locally.
+     */
+    static volatile boolean authPending;
     static boolean guiExpected;
     static long pendingRequestId;
     static int pendingAction;
@@ -106,6 +113,7 @@ public final class ClientAuthState {
         authenticated = false;
         kickPending = false;
         incompatible = false;
+        authPending = false;
         guiExpected = false;
         pendingRequestId = 0;
         pendingAction = 0;
@@ -231,6 +239,7 @@ public final class ClientAuthState {
 
     private static void markIncompatible() {
         incompatible = true;
+        authPending = false;
         helloSent = false;
         mode = ProtocolConstants.UI_CHAT;
         forceCloseAndClearPending();
@@ -308,6 +317,9 @@ public final class ClientAuthState {
         // New Challenge: any pending submission is superseded (late result is ignored by requestId).
         pendingRequestId = 0;
         pendingAction = 0;
+        // A UniLogin Challenge is now in force for this connection: lock local world interaction
+        // until authentication succeeds (prevents client-side block-breaking prediction ghost holes).
+        authPending = true;
         UniLoginFabric.LOGGER.debug("[UniLogin] client Challenge accepted: form={} mode={} helloAlreadySent={}",
                 form, mode, helloSent);
         if (!helloSent) {
@@ -399,6 +411,7 @@ public final class ClientAuthState {
         if (ar.code() == 0) {
             if (ar.authMethod() >= 1 && ar.authMethod() <= 4) {
                 authenticated = true;
+                authPending = false;
                 errorKey = null;
                 forceCloseAndClearPending();
             } else {
@@ -429,6 +442,7 @@ public final class ClientAuthState {
             form = ProtocolConstants.FORM_LOGIN;
         } else if (ar.code() == 20) {
             authenticated = true;
+            authPending = false;
             errorKey = null;
             forceCloseAndClearPending();
         }
@@ -444,6 +458,7 @@ public final class ClientAuthState {
 
     private static void onKick(Messages.Kick kick) {
         kickPending = true;
+        authPending = false;
         forceCloseAndClearPending();
     }
 
@@ -452,6 +467,7 @@ public final class ClientAuthState {
             markIncompatible();
         } else if (err.code() == 20) {
             authenticated = true;
+            authPending = false;
             forceCloseAndClearPending();
         } else if (err.code() == 18) {
             pendingRequestId = 0;
@@ -621,8 +637,14 @@ public final class ClientAuthState {
         return incompatible;
     }
 
+    /** True while local attack/break/use/place/interact input must be blocked (unauthenticated on a UniLogin server). */
+    public static boolean isInteractionLocked() {
+        return ClientViewPolicy.interactionLocked(authPending, authenticated, incompatible, kickPending);
+    }
+
     static void markAuthenticated() {
         authenticated = true;
+        authPending = false;
         kickPending = false;
         forceCloseAndClearPending();
     }

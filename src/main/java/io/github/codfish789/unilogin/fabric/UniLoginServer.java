@@ -34,13 +34,16 @@ import io.github.codfish789.unilogin.core.util.IpUtil;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.block.BlockState;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
@@ -49,7 +52,9 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.world.Heightmap;
 import org.slf4j.Logger;
 
@@ -1469,8 +1474,14 @@ public final class UniLoginServer {
             if (s.hello && s.clientCompatible) {
                 send(s, new Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
             }
-        } else if (!autoPath) {
-            send(s, new Messages.AuthResult(action, requestId, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
+        } else {
+            if (!autoPath) {
+                send(s, new Messages.AuthResult(action, requestId, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
+            }
+            // task-36: one short green confirmation line after a successful GUI (AuthSubmit) or
+            // auto authentication, so old "not registered"/guide chat lines are not the last word.
+            chat(player, ClientViewPolicy.authSuccessChatKey(o.registerEvent || action == ProtocolConstants.ACTION_REGISTER),
+                    Map.of());
         }
         ProtectionManager.onUnlock(s, player);
         if (autoPath) {
@@ -1615,8 +1626,40 @@ public final class UniLoginServer {
         s.lastGuidanceAt = now;
         chat(p, key, args);
         s.mode = ProtocolConstants.UI_CHAT;
-        s.reminderActive = true;
-        s.nextReminderAt = now + Math.max(1, config.protocol.chatReminderIntervalSeconds) * 1000L;
+        // task-36: default chatReminderIntervalSeconds=0 -> the first guide is sent once, no repeats.
+        int reminderInterval = config.protocol.chatReminderIntervalSeconds;
+        s.reminderActive = ClientViewPolicy.reminderEnabled(reminderInterval);
+        s.nextReminderAt = now + Math.max(1, reminderInterval) * 1000L;
+    }
+
+    /**
+     * Sends the single short logout line for a /logout (task-36: CHAT mode gets &quot;Logged out.&quot;
+     * plus the clickable [Window login] button; a vanilla/no-hello client gets &quot;Logged out.&quot;
+     * plus the /login usage hint instead). GUI-mode compatible clients get no chat line at all
+     * (the GUI reopens directly). Never used for normal chat guides/reminders.
+     */
+    private void sendLogoutLine(AuthSession s, ServerPlayerEntity p, ClientViewPolicy.LogoutChat kind) {
+        if (p == null || kind == ClientViewPolicy.LogoutChat.NONE) {
+            return;
+        }
+        try {
+            String loc = localeFor(p);
+            String line = i18n.format(loc, "unilogin.chat.logout.success", Map.of());
+            if (kind == ClientViewPolicy.LogoutChat.WINDOW_BUTTON) {
+                String button = i18n.raw(loc, "unilogin.chat.button.gui");
+                if (button != null && !button.isEmpty()) {
+                    line = line + " " + button;
+                }
+            } else {
+                String usage = i18n.raw(loc, "unilogin.cmd.usage.login");
+                if (usage != null && !usage.isEmpty()) {
+                    line = line + " &7" + usage;
+                }
+            }
+            p.sendMessage(ChatFx.render(line, i18n, loc), false);
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] logout chat line failed: {}", t.getClass().getSimpleName());
+        }
     }
 
     private void sendReminder(AuthSession s) {
@@ -1633,6 +1676,7 @@ public final class UniLoginServer {
                 ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
         p.sendMessage(text(p, key, args), false);
         s.nextReminderAt = now + Math.max(1, config.protocol.chatReminderIntervalSeconds) * 1000L;
+        s.reminderActive = ClientViewPolicy.reminderEnabled(config.protocol.chatReminderIntervalSeconds);
     }
 
     // ------------------------------------------------------------------ inbound frames (main thread)
@@ -3080,7 +3124,8 @@ public final class UniLoginServer {
                 }
                 if (s.reminderActive && s.hello && s.mode == ProtocolConstants.UI_GUI && s.graceDegraded == false) {
                     // GUI mode: no chat reminders
-                } else if (s.reminderActive && config.protocol.chatReminderIntervalSeconds > 0 && now >= s.nextReminderAt) {
+                } else if (s.reminderActive && ClientViewPolicy.reminderEnabled(config.protocol.chatReminderIntervalSeconds)
+                        && now >= s.nextReminderAt) {
                     sendReminder(s);
                 }
                 if (s.currentNonce != null && !s.inFlight && s.rsa != null && now >= s.challengeExpiresAt
@@ -3203,6 +3248,85 @@ public final class UniLoginServer {
     public boolean isLocked(UUID playerId) {
         AuthSession s = sessions.get(playerId);
         return s != null && !s.closed && (s.state == AuthState.UNAUTHENTICATED || s.state == AuthState.AUTHENTICATING);
+    }
+
+    // ------------------------------------------------------------------ block/inventory prediction resync (task-36)
+
+    /** Sends the authoritative server block state at {@code pos} to the player to correct client prediction. */
+    public void resyncBlock(ServerPlayerEntity player, BlockPos pos) {
+        if (player == null || pos == null) {
+            return;
+        }
+        try {
+            ServerWorld world = player.getServerWorld();
+            if (world == null) {
+                return;
+            }
+            BlockState state = world.getBlockState(pos);
+            player.networkHandler.sendPacket(new BlockUpdateS2CPacket(pos, state));
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] block resync failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Full player-inventory sync to undo predicted item consumption/placement/swap/drop. */
+    public void resyncInventory(ServerPlayerEntity player) {
+        if (player == null) {
+            return;
+        }
+        try {
+            player.playerScreenHandler.syncState();
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] inventory resync failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    private void resyncBlockAndNeighbors(ServerPlayerEntity player, BlockPos pos) {
+        if (pos == null) {
+            return;
+        }
+        resyncBlock(player, pos);
+        for (Direction d : Direction.values()) {
+            resyncBlock(player, pos.offset(d));
+        }
+    }
+
+    /**
+     * After a locked (unauthenticated) PlayerAction packet was cancelled: send authoritative block
+     * state for break/abort/stop actions (fixes predicted ghost holes for clients without the mod)
+     * or resync the inventory for drop/swap/release-use predictions.
+     */
+    public void onBlockedPlayerAction(ServerPlayerEntity player, PlayerActionC2SPacket.Action action, BlockPos pos) {
+        if (player == null || action == null) {
+            return;
+        }
+        if (action == PlayerActionC2SPacket.Action.START_DESTROY_BLOCK
+                || action == PlayerActionC2SPacket.Action.ABORT_DESTROY_BLOCK
+                || action == PlayerActionC2SPacket.Action.STOP_DESTROY_BLOCK) {
+            resyncBlock(player, pos);
+            if (pos != null) {
+                resyncBlock(player, pos.up());
+                resyncBlock(player, pos.down());
+            }
+        } else {
+            resyncInventory(player);
+        }
+    }
+
+    /** After a locked block interaction (place/use) was cancelled: resync clicked/adjacent blocks + inventory. */
+    public void onBlockedInteractBlock(ServerPlayerEntity player, BlockHitResult hit) {
+        if (player == null || hit == null) {
+            return;
+        }
+        BlockPos clicked = hit.getBlockPos();
+        resyncBlock(player, clicked);
+        resyncBlockAndNeighbors(player, clicked.offset(hit.getSide()));
+        resyncInventory(player);
+    }
+
+    /** After a locked item use was cancelled: undo predicted consumption/charge changes. */
+    public void onBlockedInteractItem(ServerPlayerEntity player) {
+        resyncInventory(player);
     }
 
     public boolean isLockedPlayer(ServerPlayerEntity player) {
@@ -3602,8 +3726,12 @@ public final class UniLoginServer {
             }
         }
         // Lock locally regardless of DB outcome (never stay authenticated after /logout).
+        // task-36: the single short logout line / GUI reopen is produced by relockAfterLogout
+        // (async, after the fresh Challenge); only a storage failure adds one error line here.
         relockAfterLogout(s, player, LogoutReason.COMMAND_LOGOUT);
-        chat(player, dbOk ? "unilogin.chat.logout.success" : "unilogin.error.storage_unavailable", Map.of());
+        if (!dbOk) {
+            chat(player, "unilogin.error.storage_unavailable", Map.of());
+        }
         audit.log("LOGOUT", dbOk ? "INFO" : "ERROR", s.username, s.playerId.toString(), s.ip, "COMMAND_LOGOUT",
                 s.username, s.incomingUuid.toString(), dbOk ? "SUCCESS" : "ERROR", dbOk ? null : "ERR_STORAGE_UNAVAILABLE", Map.of());
     }
@@ -3624,6 +3752,7 @@ public final class UniLoginServer {
         s.inFlight = false;
         s.ledger.clear();
         s.currentNonce = null;
+        s.rsa = null; // old episode key is invalid from here; the async callback installs the fresh one
         s.hello = wasCompatible;
         s.clientCompatible = wasCompatible;
         s.graceDegraded = false;
@@ -3656,14 +3785,29 @@ public final class UniLoginServer {
                         sess.currentForm = determineForm(sess);
                         sess.graceDeadline = System.currentTimeMillis() + config.protocol.noClientGraceTicks * 50L;
                         sendChallenge(sess);
-                        if (wasCompatible) {
-                            if (sess.mode == ProtocolConstants.UI_CHAT) {
-                                sendChatGuide(sess, false);
-                            } else {
-                                sendModeState(sess, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_REAUTH);
-                                sendOpenGui(sess, ProtocolConstants.OPEN_REASON_REAUTH);
+                        boolean guiMode = sess.mode != ProtocolConstants.UI_CHAT;
+                        int interval = config.protocol.chatReminderIntervalSeconds;
+                        if (wasCompatible && guiMode) {
+                            // Compatible GUI client: reopen the login GUI directly; no chat logout line.
+                            sendModeState(sess, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_REAUTH);
+                            sendOpenGui(sess, ProtocolConstants.OPEN_REASON_REAUTH);
+                        } else if (reason == LogoutReason.COMMAND_LOGOUT) {
+                            // task-36: exactly one short logout line (CHAT compatible -> clickable
+                            // [Window login]; vanilla/no-hello -> /login usage hint). No second
+                            // guide/grace line; optional configured reminders are re-armed only
+                            // when chatReminderIntervalSeconds > 0 (default 0 = none).
+                            ClientViewPolicy.LogoutChat kind = ClientViewPolicy.logoutChat(wasCompatible, false);
+                            sendLogoutLine(sess, player, kind);
+                            if (!wasCompatible) {
+                                sess.graceDegraded = true; // suppress the delayed no-client guide
                             }
+                            sess.reminderActive = ClientViewPolicy.reminderEnabled(interval);
+                            sess.nextReminderAt = System.currentTimeMillis() + Math.max(1, interval) * 1000L;
+                        } else if (wasCompatible) {
+                            // Self-unregister / other relock on a CHAT client: one short login guide.
+                            sendChatGuide(sess, false);
                         }
+                        // Non-compatible non-logout relock: existing delayed no-client grace guide.
                     });
                 } catch (Throwable t) {
                     server.execute(() -> {
