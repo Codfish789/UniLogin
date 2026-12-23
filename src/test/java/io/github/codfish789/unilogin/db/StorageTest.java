@@ -170,7 +170,7 @@ public class StorageTest {
         // password change self-service: expected old hash guard + session revocation
         Records.Account afterAdmin = storage.changePassword(a.id, "newhash", "thirdhash", 5_000_000L, false);
         assertEquals("thirdhash", afterAdmin.passwordHash);
-        assertEquals(2L, afterAdmin.sessionEpoch);
+        assertEquals(3L, afterAdmin.sessionEpoch); // login(+1), rename(+1), password change(+1)
         try {
             storage.changePassword(a.id, "newhash", "fourthhash", 6_000_000L, false);
             fail("stale old hash accepted for password change");
