@@ -112,6 +112,11 @@ public final class Storage {
         return type.name();
     }
 
+    /** Whether SELECT ... FOR UPDATE row locks are supported (all backends except SQLite, which serializes writes). */
+    public boolean useForUpdate() {
+        return type != Type.SQLITE;
+    }
+
     // ------------------------------------------------------------------ init / shutdown
 
     /** Initializes the pool, schema and write queue. Idempotent; returns whether storage is ready. */
@@ -447,7 +452,7 @@ public final class Storage {
         Class.forName(driver);
     }
 
-    private String jdbcUrl() {
+    private String jdbcUrl(boolean writer) {
         switch (type) {
             case SQLITE: {
                 Path p = gameDir.resolve(cfg.sqliteFile).toAbsolutePath().normalize();
@@ -458,7 +463,9 @@ public final class Storage {
                 } catch (Exception e) {
                     throw new StorageException("cannot create sqlite directory");
                 }
-                return "jdbc:sqlite:" + p;
+                // SCHEMA.md §7.1: write transactions use BEGIN IMMEDIATE (sqlite-jdbc transaction_mode).
+                // Read connections use the default deferred/none transaction mode (auto-commit reads).
+                return "jdbc:sqlite:" + p + (writer ? "?transaction_mode=IMMEDIATE" : "");
             }
             case H2: {
                 Path p = gameDir.resolve(cfg.h2File).toAbsolutePath().normalize();
@@ -487,8 +494,8 @@ public final class Storage {
         }
     }
 
-    private Connection connect() throws SQLException {
-        String url = jdbcUrl();
+    private Connection connect(boolean writer) throws SQLException {
+        String url = jdbcUrl(writer);
         if (type == Type.SQLITE || type == Type.H2) {
             return DriverManager.getConnection(url);
         }
@@ -501,7 +508,7 @@ public final class Storage {
     }
 
     private Connection openWriteConnection() throws SQLException {
-        Connection c = connect();
+        Connection c = connect(true);
         try {
             if (type == Type.SQLITE) {
                 try (Statement st = c.createStatement()) {
@@ -535,7 +542,7 @@ public final class Storage {
     }
 
     private Connection openReadConnection() throws SQLException {
-        Connection c = connect();
+        Connection c = connect(false);
         try {
             if (type == Type.SQLITE) {
                 try (Statement st = c.createStatement()) {

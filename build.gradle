@@ -44,14 +44,30 @@ legacyForge {
     }
 }
 
+configurations {
+    bundleDeps {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+
 dependencies {
-    // JDBC drivers / BCrypt (MIT, BSD, Apache-2.0, PostgreSQL licence). Shaded into the Universal Jar.
+    // JDBC drivers / BCrypt (MIT, BSD, Apache-2.0, PostgreSQL licence). Bundled into the Universal Jar.
     implementation 'org.xerial:sqlite-jdbc:3.46.1.3'
     implementation 'com.h2database:h2:2.1.214'
     implementation 'org.mindrot:jbcrypt:0.4'
     implementation 'com.mysql:mysql-connector-j:8.0.33'
     implementation 'org.mariadb.jdbc:mariadb-java-client:3.1.4'
     implementation 'org.postgresql:postgresql:42.6.0'
+
+    // Only these dependencies (and their transitive libs) are shaded into the mod jar; the Minecraft /
+    // Forge runtime on the Gradle classpath must never be bundled.
+    bundleDeps 'org.xerial:sqlite-jdbc:3.46.1.3'
+    bundleDeps 'com.h2database:h2:2.1.214'
+    bundleDeps 'org.mindrot:jbcrypt:0.4'
+    bundleDeps 'com.mysql:mysql-connector-j:8.0.33'
+    bundleDeps 'org.mariadb.jdbc:mariadb-java-client:3.1.4'
+    bundleDeps 'org.postgresql:postgresql:42.6.0'
 
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -75,14 +91,17 @@ tasks.named('processResources', ProcessResources).configure {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 17
-    options.compilerArgs += ['-Xlint:deprecation']
 }
 
 // Universal Jar: compile output + bundled runtime dependencies (SQLite/H2/MySQL/MariaDB/PostgreSQL/JBCrypt).
+def jarName = "UniLogin-${mod_version}-${minecraft_version}-NeoForge"
 tasks.named('jar').configure {
+    archiveBaseName.set(jarName)
+    archiveVersion.set('')
+    archiveClassifier.set('')
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from {
-        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+        configurations.bundleDeps.collect { it.isDirectory() ? it : zipTree(it) }
     }
     exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*'
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
@@ -100,6 +119,15 @@ tasks.named('jar').configure {
                 'UniLogin-Branch'           : '1.20.1-NeoForge',
                 'License'                   : 'MITNC-1.0'
         ])
+    }
+}
+
+// The legacyforge plugin's reobfJar remaps the jar; force the exact contract file name (no version suffix).
+tasks.matching { it.name == 'reobfJar' }.configureEach {
+    if (it.hasProperty('archiveBaseName')) {
+        it.archiveBaseName.set(jarName)
+        it.archiveVersion.set('')
+        it.archiveClassifier.set('')
     }
 }
 
