@@ -158,6 +158,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         rebuildAliases(c);
         refreshProxyMode(c);
         tryOpenStorage();
+        verifyRuntimeApi();
         ApiRegistry.install(this);
         ready = true;
         LOG.info("UniLogin runtime initialized (config keys valid, {} invalid; authTimeout={}s, storage={})",
@@ -261,6 +262,78 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.7.10 build; running with NONE semantics "
                     + "and disabling all IP-dimension features (fail-closed)", c.proxy.mode);
         }
+    }
+
+    /**
+     * Startup self-check for Minecraft 1.7.10 runtime methods used on the hot protection
+     * path. RFG compiles against MCP names and reobfuscates to SRG; if a name/descriptor
+     * does not exist in the actual Forge runtime we must know at boot (a missing method
+     * previously surfaced only as a per-tick NoSuchMethodError). Logs the exact missing
+     * member with class/method name; never throws.
+     */
+    private void verifyRuntimeApi() {
+        String[][] checks = {
+                {"net.minecraft.util.FoodStats", "func_75122_a", "(IF)V"},
+                {"net.minecraft.entity.Entity", "func_70050_g", "(I)V"},
+                {"net.minecraft.entity.Entity", "func_70015_d", "(I)V"},
+                {"net.minecraft.entity.EntityLivingBase", "func_110143_aJ", "()F"},
+                {"net.minecraft.entity.EntityLivingBase", "func_110138_aP", "()F"},
+                {"net.minecraft.entity.EntityLivingBase", "func_70606_j", "(F)V"},
+                {"net.minecraft.entity.player.EntityPlayer", "func_71024_bL", "()Lnet/minecraft/util/FoodStats;"},
+                {"net.minecraft.entity.player.EntityPlayer", "func_71039_bw", "()Z"},
+                {"net.minecraft.entity.player.EntityPlayer", "func_71041_bz", "()V"},
+                {"net.minecraft.entity.player.EntityPlayerMP", "func_71027_c", "(I)V"},
+                {"net.minecraft.entity.player.EntityPlayerMP", "func_71053_j", "()V"},
+                {"net.minecraft.network.NetHandlerPlayServer", "func_147364_a", "(DDDFF)V"}
+        };
+        int missing = 0;
+        for (String[] c : checks) {
+            try {
+                Class<?> cl = Class.forName(c[0]);
+                boolean found = false;
+                for (java.lang.reflect.Method m : cl.getMethods()) {
+                    if (m.getName().equals(c[1]) && descriptor(m).equals(c[2])) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    missing++;
+                    LOG.error("UniLogin runtime API missing: {}.{}{}", c[0], c[1], c[2]);
+                }
+            } catch (Throwable t) {
+                missing++;
+                LOG.error("UniLogin runtime API check failed: {}.{}{} ({})", c[0], c[1], c[2], t.toString());
+            }
+        }
+        if (missing == 0) {
+            LOG.info("UniLogin runtime API self-check passed ({} protection methods resolved)", checks.length);
+        } else {
+            LOG.error("UniLogin runtime API self-check found {} missing method(s); protection calls may fail", missing);
+        }
+    }
+
+    private static String descriptor(java.lang.reflect.Method m) {
+        StringBuilder sb = new StringBuilder("(");
+        for (Class<?> p : m.getParameterTypes()) {
+            sb.append(typeDescriptor(p));
+        }
+        sb.append(')').append(typeDescriptor(m.getReturnType()));
+        return sb.toString();
+    }
+
+    private static String typeDescriptor(Class<?> c) {
+        if (c == void.class) return "V";
+        if (c == boolean.class) return "Z";
+        if (c == byte.class) return "B";
+        if (c == char.class) return "C";
+        if (c == short.class) return "S";
+        if (c == int.class) return "I";
+        if (c == long.class) return "J";
+        if (c == float.class) return "F";
+        if (c == double.class) return "D";
+        if (c.isArray()) return c.getName().replace('.', '/');
+        return "L" + c.getName().replace('.', '/') + ";";
     }
 
     private void tryOpenStorage() {
@@ -1091,6 +1164,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                         Records.Account after = st.recordLoginSuccess(u);
                         out.code = ResultCode.OK;
                         out.source = AuthSession.toSource(after.authSource);
+                        out.accountId = after.id;
                     }
                 } catch (StorageException e) {
                     out.code = ResultCode.ERR_STORAGE_UNAVAILABLE;
@@ -1113,6 +1187,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (s.closed || sessions.get(s.uuid) != s) {
             return;
         }
+        s.bindAccount(out.accountId);
         if (out.code == ResultCode.OK) {
             // success; no AuthResult requestId to echo (server-initiated OK for compatible clients)
             finalizeSuccess(s, out.method, out.source == null ? s.authSource : out.source, 0, 0L, 0);
@@ -1689,6 +1764,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         String oldName;
         boolean migrated;
         AuthSource oldSource;
+        /** Account row id resolved/created by the task; copied back into AuthSession (P0/P1). */
+        long accountId;
     }
 
     private Records.Account findFresh(Storage st, AuthSession s, Records.Account hint) {
@@ -1746,6 +1823,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 }
                 return out;
             }
+            out.accountId = acct.id;
             // identity checks
             if (s.offlineArrival) {
                 if (!"OFFLINE".equals(acct.authSource)) {
@@ -1955,6 +2033,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 out.method = AuthMethod.PASSWORD;
                 out.source = AuthSession.toSource(after.authSource);
                 out.newAccount = false;
+                out.accountId = acct.id;
                 return out;
             }
             boolean autoLogin = cfg.registration.autoLoginOnRegister;
@@ -1982,6 +2061,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             r.now = now;
             try {
                 Records.Account created = st.register(r);
+                out.accountId = created.id;
                 out.newAccount = true;
                 out.registerTrigger = RegistrationTrigger.SELF_REGISTER;
                 out.registerSource = AuthSession.toSource(created.authSource);
@@ -2033,6 +2113,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (s.closed || sessions.get(s.uuid) != s || s.attemptToken != token || s.state != AuthState.AUTHENTICATING) {
             return;
         }
+        s.bindAccount(out.accountId);
         s.inFlight = false;
         s.pendingRequestId = 0;
         long now = System.currentTimeMillis();
@@ -2260,8 +2341,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             p.setHealth(p.getMaxHealth());
         }
         if (cfg.protection.hungerLock) {
-            p.getFoodStats().setFoodLevel(20);
-            p.getFoodStats().setFoodSaturationLevel(20f);
+            // 1.7.10 runtime FoodStats has NO setFoodLevel/setFoodSaturationLevel
+            // (func_75114_a / func_75119_b are absent from the shipped Forge server jar;
+            // confirmed by verifyRuntimeApi -> previous NoSuchMethodError every tick).
+            // addStats(int,float) == func_75122_a exists: min(20+food,20)=20 and
+            // saturation = min(sat + 20*1.0*2, 20) = 20.
+            p.getFoodStats().addStats(20, 1.0F);
         }
         if (cfg.protection.oxygenLock) {
             p.setAir(300);
@@ -2602,6 +2687,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (s.closed || sessions.get(s.uuid) != s || s.attemptToken != token) {
             return;
         }
+        s.bindAccount(out.accountId);
         s.inFlight = false;
         long now = System.currentTimeMillis();
         if (out.code == ResultCode.OK) {
@@ -2734,6 +2820,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (s.closed || sessions.get(s.uuid) != s || s.attemptToken != token) {
             return;
         }
+        s.bindAccount(out.accountId);
         s.inFlight = false;
         if (out.code == ResultCode.OK) {
             if (out.newAccount) {

@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build
 ```
 
-`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 55 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 56 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 

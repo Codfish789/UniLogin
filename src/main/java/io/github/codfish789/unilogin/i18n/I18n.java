@@ -332,8 +332,11 @@ public final class I18n {
             if ("guiButton".equals(name)) {
                 String b = values.get(name);
                 replacement = b == null ? "" : b;
-            } else if ("prefix".equals(name) && !values.containsKey("prefix")) {
-                replacement = escape(lookup(playerLocale, "unilogin.chat.prefix"));
+            } else if ("prefix".equals(name)) {
+                // The chat prefix is trusted dictionary content: its & colour codes must be
+                // parsed as formatting, not escaped like user-supplied placeholder values.
+                String p = lookup(playerLocale, "unilogin.chat.prefix");
+                replacement = p == null ? "" : p;
             } else if (values.containsKey(name)) {
                 replacement = escape(values.get(name));
             } else {

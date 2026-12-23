@@ -101,6 +101,7 @@ public final class GuiUniLogin extends GuiScreen {
         if (target != null && target.textboxKeyTyped(typedChar, keyCode)) {
             localErrorKey = null;
             localErrorText = null;
+            ClientRuntime.clearError(); // server error stays visible until the player edits
         }
     }
 

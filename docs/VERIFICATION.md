@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；**修订 4（2026-12-24 03:07）：P0 真实客户端入服即 `Login timed out (120s)` 竞态修复（task-21）**。当前产物与证据以下文修订 4 / §9 为准
+- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。当前产物与证据以下文修订 5 / §10 为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -14,15 +14,15 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build --console=plain
 ```
 
-结果（2026-12-24 03:07，修订 4 后）：`BUILD SUCCESSFUL in 32s`（含 55 tests）；`build/libs/` 只有：
+结果（2026-12-24 03:35，修订 5 后）：`BUILD SUCCESSFUL in 37s`（含 56 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,605,297 B | `ae506d9e33c1d426b1511224c97d71cd01b4bf03bda8090e73fedfacaf2e84f1` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,606,980 B | `0e7b9f2118c7325edc4da940f3e1eb4b8c0e2479e22f2dc58d6ccfa7224b8e46` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
-- jar 共 7056 entries（修订 4；新增测试类不打包）；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
+- jar 共 7056 entries（修订 5 核对）；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
 - 未提交任何 `build/`、`.gradle/`、`run/`、`*.db`、`logs/`、`config/unilogin/` 或凭据；`.gitignore` 覆盖并要求项。
 - 注：`build/devlibs/UniLogin-1.0.0-1.7.10-Forge-dev.jar` 是不交付的未 reobf 开发 jar，被 `build/` 忽略且不在 `build/libs/`。
 
@@ -32,7 +32,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat test --console=plain
 ```
 
-结果：`BUILD SUCCESSFUL`，**55 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
+结果：`BUILD SUCCESSFUL`，**56 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 | `StorageTest` | 15 | 新库建 4 表并写 `schema_version=1`、重开幂等；用户名唯一（大小写）与 IP 注册限额/白名单；登录成功需 hash 复核 + 自动升级写入 + 改名 + 会话 epoch；失败窗口 5 次/10min 封禁 15min、到期惰性复位、窗口滚动；IP 维度独立计数/封禁（启用时）、成功登录不清 IP 计数；封禁账号拒绝登录（带剩余毫秒）；IP 会话字段签发/清空；UUID 绑定唯一/幂等/已绑定冲突；pending_restore 不覆盖已有行、account_id 回填、备份字节往返；purge 排除在线/生效封禁、清理关联恢复行、unregister 保留恢复行；过期 ip_bans 维护；H2 后端同 schema 建库/读写/重开；未纳管库/未来版本/非法版本 Fail-Closed 且不修改数据库；关闭后拒绝操作；DDL 拆分器引号/注释；`sqliteUrl` 使用 `transaction_mode=IMMEDIATE`；**只读池连接拒绝 INSERT 与 DELETE（`PRAGMA query_only=ON`）**；**并发读写**：4 写线程×15 次注册+失败计数（共 60）与 6 读线程×40 轮×3 查询并行于 4 连接只读池+单写线程，无 SQLITE_BUSY/超时，最终 `failedAttempts=60`，close→reopen 后数据保留 |
 | `I18nAndConfigTest` | 5 | 10 内置语种存在、本组关键键均有且占位符集合与 en_us 一致、非英文确有翻译（zh/ja/de 抽查）；locale 归一化（`zh-CN`→`zh_cn`）、未知 locale 回退、缺键回退（`I18n.raw` key-wise fallback，本次测试发现并修复）、`[[label|/login gui]]` 可点击渲染与 hover、`guiButton` 为空时无裸占位、用户输入 `&`/`[[...]]` 不解析为格式/按钮、未知占位符保留、自定义覆写/新增 locale、title ≤128B；默认配置生成且 = 契约默认（120s/750ms/40ticks/30s/cost12/6–64/账号封禁开/IP 关/IP 会话关/3 单 IP/SQLITE 等）；非法值逐键回退、整对非法回退 6/64、未知键忽略、reload 原子应用热键、`storage.type` 在 reload 不生效并列入 `restartRequired`、损坏 JSON 保留旧配置且不回显值、不覆盖用户文件、`configVersion!=1` 回退默认；**不支持的 protection.inventoryBackup/safeSpawn/blindness 开启被拒绝**（回退 false + invalidKeys，不篡改用户文件） |
 | `ApiTest` | 4 | 未初始化为异常/`getApiVersion` 可调；查询语义（在线/离线 UUID、大小写归一、`isRegistered` 主线程守卫、async）；监听器幂等/顺序/异常隔离；PreAuth 取消不可撤销且后续监听器不再调用；SPI id 校验/注册/注销/状态 `isPremium/isOffline` |
-| `AuthSessionPrecheckTest` | 3 | **P0 回归**：新会话 authDeadline=0 且 precheck 未完成时下一 tick **不踢**；入服同步设 authDeadline=now+120s、graceDeadline=now+2000ms；precheck pending 时到入服 120s 仍正常 timeout；precheckDone 后 tick 正常/到期 timeout；exempt/AUTHENTICATED/closed 跳过、失败（closed）会话不 usable |
+| `AuthSessionPrecheckTest` | 4 | **P0 回归**：新会话 authDeadline=0 且 precheck 未完成时下一 tick **不踢**；入服同步设 authDeadline=now+120s、graceDeadline=now+2000ms；precheck pending 时到入服 120s 仍正常 timeout；precheckDone 后 tick 正常/到期 timeout；exempt/AUTHENTICATED/closed 跳过、失败（closed）会话不 usable；`accountIdIsBoundAfterRegisterOrLoginOutcome`（新注册/登录后 `bindAccount` 回写 id，0 不清除已知 id） |
 
 补充说明：`loginSuccessPasswordUpgradeAndRename` 等测试曾断言错误（session_epoch 计数写错一次、初始测试预期被修正），最终代码行为与 SCHEMA 一致；无跳过/删除的守门断言。`ProtocolVectorsTest` 使用向量文件中的测试私钥（test-only，非生产）；`AuthSubmit` 完整 wire 与 `wireHex` 逐字节一致。
 
@@ -166,3 +166,25 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - 产物：`build/libs/UniLogin-1.0.0-1.7.10-Forge.jar` 27,605,297 B，SHA-256 `ae506d9e33c1d426b1511224c97d71cd01b4bf03bda8090e73fedfacaf2e84f1`，7056 entries，major 52，`build/libs/` 唯一文件。
 - Java 8 dedicated server 冒烟（隔离副本，日志 `D:\Project\UniLogin-scratch\impl-legacy-smoke\server-java8-final4.log`）：`Done (0.921s)!` → `storage initialized: type=SQLITE schemaVersion=1` → `storage read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)` → `storage online` → `runtime initialized (0 invalid; authTimeout=120s)` → `runtime ready` → stop → `WAL checkpoint complete (pages=0)` → `runtime stopped`；正常退出。
 - 真实客户端复测由 legacy-client 用本 SHA 进行（入服→Challenge→聊天指引→/register→/login→/logout→/changepassword→GUI/切换）；结果另行记录/以 legacy-client 报告为准，本节不预称通过。
+
+## 10. 修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复
+
+**背景**：真实 1.7.10 Forge 客户端已能入服并跑通 GUI/聊天主流程（legacy-client run4/run5），但暴露 5 项缺陷。以下为本分支实际修复与验证。
+
+**A（P0）每 tick `tick error for a locked player (NoSuchMethodError)`**
+- 根因（已实测定位）：`enforceProtection` 的 hungerLock 调用 `p.getFoodStats().setFoodLevel(20)` / `setFoodSaturationLevel(20f)`；RFG 编译期 MCP 源有这两个方法，但 **Forge 1.7.10 实际 runtime 的 `net.minecraft.util.FoodStats` 没有它们**（SRG `func_75114_a(I)V` / `func_75119_b(F)V` 在 `notch-srg` 有映射、真实 jar 无对应方法）。修复：新增启动自检 `verifyRuntimeApi()` 用反射逐个解析保护路径 12 个 SRG 方法；本地 Java 8 server 实测日志 `UniLogin runtime API missing: net.minecraft.util.FoodStats.func_75114_a(I)V`、`func_75119_b(F)V`（证据 `impl-legacy-smoke\server-java8-selfcheck.log`），其余 11 个存在。hungerLock 改用真实存在的 `FoodStats.addStats(20, 1.0F)`（`func_75122_a(IF)V`：`food=min(20+food,20)=20`、`saturation=min(sat+20*1.0*2,20)=20`）。修复后自检日志：`runtime API self-check passed (12 protection methods resolved)`（`impl-legacy-smoke\server-java8-final5.log`）。同时 `onServerTick` 的 catch 改为 `LOG.error("UniLogin tick error for a locked player ({})", t.toString(), t)` 输出完整 stack，便于后续定位。1.7.10 无 `FoodStats.setFoodLevel/setFoodSaturationLevel`，后续不要再用。
+**B（P1）首次入服 holding=false → 防弹窗失效**
+- `ClientRuntime` 新增 `guiShown`（仅 `openGui()` 真正显示 GUI 后置 true）；`handleChallenge` 无条件 `holding=true`（含首次入服，不只是重锁）；`ModeState(GUI, guiOpen=1)` 与 `OpenGui` 置 `holding=true`；`shouldHoldGui` 要求 `holding && guiShown && guiOpen && mode==GUI && challenge!=null && !authenticated && ...`；`markAuthenticated/switchToChat/disconnect/KICK/ModeState(guiOpen=0/CHAT)/markIncompatible` 清零 `holding/guiShown`。`GuiOpenEvent` 取消非放行屏 + 客户端 tick 强制 `GuiUniLogin.reopen()` 均生效；Esc 仍忽略；`GuiDisconnected/GuiErrorScreen/GuiMemoryErrorScreen` 放行。
+**C 错误密码内联红字被立即清除**
+- `handleChallenge` 对同 episode 的 Challenge 轮换（`!wasAuthenticated`，如失败后 rotate、TTL/nonce 轮换）不再清 `errorKey/errorPh/retryUntil` 与 `pendingRequestId` 之外的错误状态（仅 `wasAuthenticated` 重锁时清）；`GuiUniLogin.keyTyped` 在玩家实际编辑输入后调用 `ClientRuntime.clearError()`。错密 AuthResult 的 "Incorrect password." 保留到新 Challenge 之后及玩家再次输入。
+**D 聊天 `{prefix}` 显示字面 `&8[&bUniLogin&8]&r`**
+- 根因：`sendChat` 把 `i18n.raw("unilogin.chat.prefix")` 放入 placeholders，`I18n.substitute` 的 `escape()` 把受信 prefix 的 `&` 格式码转义为字面。修复：`I18n.substitute` 对 `{prefix}` 特判——始终取字典中受信 `unilogin.chat.prefix` 模板直接拼接（随后由解析器转 span），不再 escape；其他 placeholder（含用户输入）仍 escape。测试断言：`plain` 不含 `&8`、含 `[UniLogin]`、`UniLogin` span 为 `aqua`。
+**E 同会话注册/登录后 `/changepassword` 返回 `ERR_NOT_REGISTERED`**
+- 根因：`AuthSession.accountId` 仅在 `applyPrecheck` 赋值；新注册/命令登录/自动登录成功后未回写，`s.accountId` 仍为 0；`performSelfPasswordChange`（以及 `/unregister`、`doLogout` 的 DB 更新）用 id 0 查库 → null → ERR_NOT_REGISTERED。修复：`AuthOutcome` 新增 `accountId`；`runLoginTask`（命中 acct）、`runRegisterTask`（首次设密 acct.id / 新建 created.id）、`startAutoLogin`（after.id）填充；`applySubmitOutcome/applyCommandLoginOutcome/applyCommandRegisterOutcome/applyAutoOutcome` 统一 `s.bindAccount(out.accountId)`（>0 才写并置 `accountExists=true`，0 不覆盖已知 id）。新增测试 `accountIdIsBoundAfterRegisterOrLoginOutcome`。
+**审计核对**：RUNTIME §8 事件枚举无“登录成功/失败”事件（仅 ADMIN_CMD/TEMP_BAN/UNBAN/IDENTITY_CONFLICT/MIGRATION/PREMIUM_RENAME/PASSWORD_CHANGE/LOGOUT/REGISTER/RESTORE_FAILURE/SCHEMA_FAILURE）；legacy-client 观察到的“错密/成功登录不写审计”不属契约要求，未新增事件。
+
+**修订 5 验证（2026-12-24 03:35，实际执行）**：
+- `./gradlew clean build`：`BUILD SUCCESSFUL in 37s`，**56 tests, 0 failures**（Api 4 + BCrypt 9 + Policy 12 + ProtocolVectors 7 + Storage 15 + I18nAndConfig 5 + AuthSessionPrecheck 4 = 56）。
+- 产物：`build/libs/UniLogin-1.0.0-1.7.10-Forge.jar` 27,606,980 B，SHA-256 `0e7b9f2118c7325edc4da940f3e1eb4b8c0e2479e22f2dc58d6ccfa7224b8e46`，7056 entries，major 52，`build/libs/` 唯一文件。
+- Java 8 dedicated server 冒烟（隔离副本，日志 `D:\Project\UniLogin-scratch\impl-legacy-smoke\server-java8-final5.log`）：`Done (1.192s)!` → storage initialized → read pool 4 → storage online → **`runtime API self-check passed (12 protection methods resolved)`** → runtime initialized → runtime ready → stop → WAL checkpoint → runtime stopped；无 missing/method 错误。
+- 真实客户端复测（GUI+聊天两场景、A–E、防弹窗/红字/prefix/changepassword）由 legacy-client 用本 SHA 进行；结果以 legacy-client 报告为准。

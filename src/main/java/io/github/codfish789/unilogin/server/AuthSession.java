@@ -152,6 +152,19 @@ final class AuthSession {
         return !exempt && state != AuthState.AUTHENTICATED && state != AuthState.EXEMPT;
     }
 
+    /**
+     * Remember the database row id of the authenticated/registered account for this
+     * connection episode. Without this, a fresh registration left accountId=0 for the rest
+     * of the session, so self-service /changepassword /unregister and /logout DB updates
+     * looked up id 0 and failed with ERR_NOT_REGISTERED (E2E defect E).
+     */
+    void bindAccount(long id) {
+        if (id > 0L) {
+            accountId = id;
+            accountExists = true;
+        }
+    }
+
     void record(Records.Account a) {        if (a == null) {
             accountExists = false;
             accountId = 0;

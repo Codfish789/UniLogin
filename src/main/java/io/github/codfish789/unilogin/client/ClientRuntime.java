@@ -64,7 +64,9 @@ public final class ClientRuntime {
     static volatile long guiOpenedAt;
     static volatile String errorKey;
     static volatile Map<String, String> errorPh = Collections.emptyMap();
-    static volatile boolean holding; // false after local disconnect / kick
+    static volatile boolean holding;
+    /** True once the server-driven auth GUI was actually shown; gates modal anti-popup/reopen. */
+    static volatile boolean guiShown; // false after local disconnect / kick
 
     static String lastUiMode; // null = not remembered
     static String keybind = "NONE";
@@ -319,13 +321,19 @@ public final class ClientRuntime {
             mode = m.mode;
             guiOpen = m.guiOpen && m.mode == Frames.UI_GUI;
             if (!guiOpen || mode == Frames.UI_CHAT) {
+                holding = false;
+                guiShown = false;
                 closeGui();
+            } else {
+                // GUI mode declared by the server: arm the modal guard immediately.
+                holding = true;
             }
         } else if (msg instanceof Frames.OpenGui) {
             Frames.OpenGui o = (Frames.OpenGui) msg;
             if (challenge != null && !authenticated && mode == Frames.UI_GUI && !incompatible && !kickPending) {
                 form = o.form;
                 guiOpen = true;
+                holding = true;
                 guiOpenedAt = System.currentTimeMillis();
                 openGui();
             }
@@ -334,6 +342,7 @@ public final class ClientRuntime {
         } else if (msg instanceof Frames.Kick) {
             kickPending = true;
             holding = false;
+            guiShown = false;
             challenge = null;
             pendingRequestId = 0;
             closeGui();
@@ -344,25 +353,39 @@ public final class ClientRuntime {
 
     private static void handleChallenge(Frames.Challenge ch) {
         boolean wasAuthenticated = authenticated;
-        if (wasAuthenticated) {
-            // server re-locked us (e.g. /logout, admin reset): treat as a fresh unauthenticated episode
-            authenticated = false;
-            kickPending = false;
-            holding = true;
-        }
         if (kickPending) {
             return;
         }
+        if (wasAuthenticated) {
+            // server re-locked us (e.g. /logout, admin reset): fresh unauthenticated episode
+            authenticated = false;
+            holding = true;
+            guiShown = false;
+            retryUntil = 0;
+            errorKey = null;
+            errorPh = Collections.emptyMap();
+            pendingRequestId = 0;
+        } else {
+            // Challenge rotation within the same episode (after a failed submit / TTL / nonce):
+            // keep the server error visible until the player edits the field or retries.
+            pendingRequestId = 0;
+        }
         challenge = ch;
-        pendingRequestId = 0;
-        retryUntil = 0;
-        errorKey = null;
+        // Entering/refreshing auth (first Challenge included) arms the modal guard; the
+        // actual anti-popup/reopen logic still requires guiShown+guiOpen+GUI mode.
+        holding = true;
         if (!helloSent) {
             sendHello();
         }
-        if (mode == Frames.UI_GUI && guiOpen) {
+        if (mode == Frames.UI_GUI && guiOpen && guiShown) {
             openGui();
         }
+    }
+
+    /** Clear the visible server error (called when the player starts editing a field). */
+    static void clearError() {
+        errorKey = null;
+        errorPh = Collections.emptyMap();
     }
 
     private static void handleAuthResult(Frames.AuthResult r) {
@@ -426,6 +449,7 @@ public final class ClientRuntime {
     private static void markIncompatible() {
         incompatible = true;
         holding = false;
+        guiShown = false;
         challenge = null;
         pendingRequestId = 0;
         closeGui();
@@ -444,6 +468,7 @@ public final class ClientRuntime {
 
     private static void markAuthenticated() {
         authenticated = true;
+        guiShown = false;
         challenge = null;
         pendingRequestId = 0;
         retryUntil = 0;
@@ -602,6 +627,7 @@ public final class ClientRuntime {
         pendingRequestId = 0;
         guiOpen = false;
         holding = false;
+        guiShown = false;
         mode = Frames.UI_CHAT;
         closeGui();
         try {
@@ -626,6 +652,7 @@ public final class ClientRuntime {
 
     static void disconnect() {
         holding = false;
+        guiShown = false;
         kickPending = true;
         challenge = null;
         pendingRequestId = 0;
@@ -647,9 +674,11 @@ public final class ClientRuntime {
         try {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.currentScreen instanceof GuiUniLogin) {
+                guiShown = true;
                 return;
             }
             mc.displayGuiScreen(new GuiUniLogin());
+            guiShown = true;
         } catch (Throwable t) {
             LOG.warn("UniLogin client: cannot open GUI ({})", t.getClass().getSimpleName());
         }
@@ -710,6 +739,7 @@ public final class ClientRuntime {
         incompatible = false;
         mode = 0;
         guiOpen = false;
+        guiShown = false;
         pendingRequestId = 0;
         retryUntil = 0;
         errorKey = null;
@@ -718,7 +748,7 @@ public final class ClientRuntime {
     }
 
     static boolean shouldHoldGui(Minecraft mc) {
-        return holding && guiOpen && mode == Frames.UI_GUI && challenge != null && !authenticated
+        return holding && guiShown && guiOpen && mode == Frames.UI_GUI && challenge != null && !authenticated
                 && !kickPending && !incompatible && mc.thePlayer != null && mc.theWorld != null;
     }
 

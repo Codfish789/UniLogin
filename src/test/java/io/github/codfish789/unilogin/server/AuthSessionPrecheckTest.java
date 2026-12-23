@@ -82,6 +82,21 @@ public class AuthSessionPrecheckTest {
     }
 
     @Test
+    public void accountIdIsBoundAfterRegisterOrLoginOutcome() {
+        // Defect E regression: after a fresh registration/login in the same connection the
+        // session must learn its DB row id; otherwise /changepassword, /unregister and
+        // /logout's DB update look up id 0 -> ERR_NOT_REGISTERED.
+        AuthSession s = new AuthSession(UUID.randomUUID(), "NewUser");
+        assertEquals(0L, s.accountId);
+        assertFalse(s.accountExists);
+        s.bindAccount(42L);
+        assertEquals(42L, s.accountId);
+        assertTrue(s.accountExists);
+        s.bindAccount(0L); // an outcome without an id must not erase a known id
+        assertEquals(42L, s.accountId);
+    }
+
+    @Test
     public void exemptAuthenticatedAndClosedSessionsAreSkippedAndFailClosed() {
         UniLoginConfig cfg = config();
         // exempt (online-mode sleep / singleplayer / LAN): never ticked, never timed out

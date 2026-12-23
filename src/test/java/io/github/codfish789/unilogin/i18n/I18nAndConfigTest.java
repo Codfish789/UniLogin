@@ -78,6 +78,20 @@ public class I18nAndConfigTest {
         assertEquals("pt_br", I18n.normalizeLocale("PT_br"));
         assertEquals("zh_cn", I18n.normalizeLocale("zh_CN"));
 
+        // Trusted chat prefix: & colour codes must be parsed into styled spans (not shown
+        // literally as "&8[&bUniLogin&8]&r"), while user-supplied values stay escaped.
+        I18n.Message prefixed = i18n.render("en_us", "unilogin.chat.guide.login",
+                java.util.Collections.<String, String>emptyMap(), true);
+        assertFalse("prefix colour codes must not be literal", prefixed.plain().contains("&8"));
+        assertTrue(prefixed.plain().contains("[UniLogin]"));
+        boolean aqua = false;
+        for (I18n.Span sp : prefixed.spans) {
+            if ("UniLogin".equals(sp.text) && "aqua".equals(sp.color)) {
+                aqua = true;
+            }
+        }
+        assertTrue("prefix &b must style UniLogin aqua", aqua);
+
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("prefix", i18n.raw("en_us", "unilogin.chat.prefix"));
         ph.put("guiButton", i18n.rawButton("en_us"));
@@ -116,11 +130,11 @@ public class I18nAndConfigTest {
         // Unknown placeholder stays literal; custom locale override + new locale work.
         File customDir = new File(dir, "config/unilogin/lang");
         customDir.mkdirs();
-        write(customDir, "en_us.json", "{\"unilogin.chat.guide.login\":\"CUSTOM {prefix} {nope}\"}");
+        write(customDir, "en_us.json", "{\"unilogin.chat.guide.login\":\"CUSTOM {player} {nope}\"}");
         write(customDir, "xx_yy.json", "{\"unilogin.gui.title\":\"Custom Title\"}");
         I18n i18n2 = I18n.load(dir, "en_us", "config/unilogin/lang", ALLOWED_GUI);
         assertEquals("CUSTOM P {nope}", i18n2.plain("en_us", "unilogin.chat.guide.login",
-                java.util.Collections.singletonMap("prefix", "P")));
+                java.util.Collections.singletonMap("player", "P")));
         assertEquals("Custom Title", i18n2.plain("xx_yy", "unilogin.gui.title", null));
         // unknown locale missing keys falls back to default, never a bare key
         assertEquals("Login", i18n2.plain("xx_yy", "unilogin.gui.button.login", null));
