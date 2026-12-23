@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -74,6 +75,12 @@ public final class Storage implements Closeable {
     private final String tPending;
     private final Connection conn;
     private final ThreadPoolExecutor executor;
+    private final String jdbcUrl;
+    private final String driverClass;
+    private final int readPoolSize;
+    private final LinkedBlockingQueue<Connection> readPool;
+    private final ThreadPoolExecutor readExecutor;
+    private final Properties readProps;
     private final int sqliteBusyTimeoutMs;
     private final String sqliteSynchronous;
     private final int walAutocheckpointPages;
@@ -83,7 +90,8 @@ public final class Storage implements Closeable {
     private volatile boolean closing = false;
     private volatile boolean closed = false;
 
-    private Storage(Type type, String prefix, Connection conn, UniLoginConfig cfg, String sqliteFile) {
+    private Storage(Type type, String prefix, Connection conn, UniLoginConfig cfg, String sqliteFile,
+                    String jdbcUrl, String driverClass) {
         this.type = type;
         this.prefix = prefix;
         this.tMeta = prefix + "meta";
@@ -91,6 +99,8 @@ public final class Storage implements Closeable {
         this.tIpBans = prefix + "ip_bans";
         this.tPending = prefix + "pending_restore";
         this.conn = conn;
+        this.jdbcUrl = jdbcUrl;
+        this.driverClass = driverClass;
         this.sqliteBusyTimeoutMs = cfg.storage.sqlite.busyTimeoutMs;
         this.sqliteSynchronous = cfg.storage.sqlite.synchronous;
         this.walAutocheckpointPages = cfg.storage.sqlite.walAutocheckpointPages;
@@ -108,6 +118,24 @@ public final class Storage implements Closeable {
                         return t;
                     }
                 }, new ThreadPoolExecutor.AbortPolicy());
+        // Read-only pool (SCHEMA 7.1/8.1): 1..4 dedicated read connections + bounded read executor.
+        this.readPoolSize = Math.max(1, Math.min(4, cfg.storage.pool.maximumPoolSize - 1));
+        this.readPool = new LinkedBlockingQueue<Connection>(readPoolSize);
+        final AtomicInteger rseq = new AtomicInteger(1);
+        this.readExecutor = new ThreadPoolExecutor(readPoolSize, readPoolSize, 0L, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<Runnable>(256), new ThreadFactory() {
+                    @Override
+                    public Thread newThread(Runnable r) {
+                        Thread t = new Thread(r, "UniLogin-Read-" + rseq.getAndIncrement());
+                        t.setDaemon(true);
+                        return t;
+                    }
+                }, new ThreadPoolExecutor.AbortPolicy());
+        this.readProps = new Properties();
+        if (type != Type.SQLITE && type != Type.H2) {
+            this.readProps.setProperty("user", cfg.storage.jdbc.username == null ? "" : cfg.storage.jdbc.username);
+            this.readProps.setProperty("password", cfg.storage.jdbc.password == null ? "" : cfg.storage.jdbc.password);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -168,8 +196,9 @@ public final class Storage implements Closeable {
                 throw new StorageException(StorageException.Kind.UNAVAILABLE, "JDBC driver rejected connection");
             }
             conn.setAutoCommit(true);
-            Storage storage = new Storage(type, prefix, conn, cfg, sqliteFile);
+            Storage storage = new Storage(type, prefix, conn, cfg, sqliteFile, url, type.driverClass);
             storage.initializeDatabase();
+            storage.initReadPool();
             return storage;
         } catch (StorageException e) {
             closeQuietly(conn);
@@ -491,6 +520,157 @@ public final class Storage implements Closeable {
     // Executor plumbing
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // Read-only pool (SCHEMA 7.1 / 8.1)
+    // ------------------------------------------------------------------
+
+    /**
+     * Open 1..4 dedicated read connections (SQLite: PRAGMA query_only=ON, busy_timeout,
+     * WAL reads with wal_autocheckpoint=0; H2/remote: read-only hint) and the bounded read
+     * executor. All public read queries go through this pool; the single write connection
+     * is never used for reads outside a write transaction.
+     */
+    private void initReadPool() {
+        try {
+            for (int i = 0; i < readPoolSize; i++) {
+                readPool.add(openReadConnection());
+            }
+        } catch (Exception e) {
+            closeReadPoolQuietly();
+            closeQuietly(conn);
+            throw new StorageException(StorageException.Kind.UNAVAILABLE,
+                    "cannot open read-only connection: " + e.getClass().getSimpleName(), e);
+        }
+        LOG.info("UniLogin storage read pool ready: {} read-only connection(s) ({})", readPoolSize,
+                type == Type.SQLITE ? "query_only=ON, busy_timeout=" + sqliteBusyTimeoutMs + "ms" : "readOnly hint");
+    }
+
+    private Connection openReadConnection() throws Exception {
+        Driver driver = loadDriver(driverClass);
+        Connection rc = driver.connect(jdbcUrl, readProps);
+        if (rc == null) {
+            throw new SQLException("JDBC driver rejected read connection");
+        }
+        rc.setAutoCommit(true);
+        if (type == Type.SQLITE) {
+            try (Statement st = rc.createStatement()) {
+                st.execute("PRAGMA busy_timeout = " + sqliteBusyTimeoutMs);
+                st.execute("PRAGMA foreign_keys = ON");
+                st.execute("PRAGMA query_only = ON");
+                st.execute("PRAGMA wal_autocheckpoint = 0");
+            }
+        } else {
+            try {
+                rc.setReadOnly(true);
+            } catch (SQLException ignored) {
+                // driver does not support the hint; pool still isolates reads by routing
+            }
+        }
+        return rc;
+    }
+
+    /** Borrow a pooled read-only connection; package-private for the read-only enforcement test. */
+    Connection borrowReadConnection() {
+        try {
+            Connection rc = readPool.poll(callTimeoutMs, TimeUnit.MILLISECONDS);
+            if (rc == null) {
+                throw new StorageException(StorageException.Kind.UNAVAILABLE, "read connection pool exhausted");
+            }
+            if (rc.isClosed()) {
+                closeQuietly(rc);
+                rc = openReadConnection();
+            }
+            return rc;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new StorageException(StorageException.Kind.UNAVAILABLE, "interrupted waiting for read connection");
+        } catch (StorageException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new StorageException(StorageException.Kind.UNAVAILABLE,
+                    "cannot acquire read connection: " + e.getClass().getSimpleName(), e);
+        }
+    }
+
+    /** Return a borrowed read connection to the pool (closes it if storage is shutting down). */
+    void releaseReadConnection(Connection rc) {
+        if (rc == null) {
+            return;
+        }
+        if (closing || closed) {
+            closeQuietly(rc);
+            return;
+        }
+        try {
+            if (rc.isClosed() || !readPool.offer(rc)) {
+                closeQuietly(rc);
+            }
+        } catch (SQLException e) {
+            closeQuietly(rc);
+        }
+    }
+
+    private interface SqlReadBody<T> {
+        T run(Connection c) throws SQLException;
+    }
+
+    /** Run a read on the bounded read-only executor/connection pool. */
+    private <T> T callRead(final SqlReadBody<T> body) {
+        if (closing || closed) {
+            throw new StorageException(StorageException.Kind.CLOSED, "storage closed");
+        }
+        Future<T> future;
+        try {
+            future = readExecutor.submit(new Callable<T>() {
+                @Override
+                public T call() throws Exception {
+                    Connection rc = borrowReadConnection();
+                    try {
+                        return body.run(rc);
+                    } finally {
+                        releaseReadConnection(rc);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            throw new StorageException(StorageException.Kind.UNAVAILABLE, "storage read queue full");
+        }
+        try {
+            return future.get(callTimeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(false);
+            throw new StorageException(StorageException.Kind.UNAVAILABLE,
+                    "read operation timed out after " + callTimeoutMs + " ms");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new StorageException(StorageException.Kind.UNAVAILABLE, "read operation interrupted");
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof StorageException) {
+                throw (StorageException) cause;
+            }
+            if (cause instanceof SQLException) {
+                throw classify((SQLException) cause);
+            }
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            throw new StorageException(StorageException.Kind.GENERIC, "read operation failed", cause);
+        }
+    }
+
+    private void closeReadPoolQuietly() {
+        Connection c;
+        while ((c = readPool.poll()) != null) {
+            closeQuietly(c);
+        }
+        try {
+            readExecutor.shutdownNow();
+        } catch (RuntimeException ignored) {
+            // ignored
+        }
+    }
+
     private <T> T call(final Callable<T> task) {
         if (closing || closed) {
             throw new StorageException(StorageException.Kind.CLOSED, "storage closed");
@@ -632,9 +812,13 @@ public final class Storage implements Closeable {
             + "session_expire_time, session_epoch, updated_at";
 
     private Records.Account selectAccount(boolean forUpdate, String where, Object... args) throws SQLException {
+        return selectAccountOn(conn, forUpdate, where, args);
+    }
+
+    private Records.Account selectAccountOn(Connection c, boolean forUpdate, String where, Object... args) throws SQLException {
         String sql = "SELECT " + ACCOUNT_COLS + " FROM " + tAccounts + " WHERE " + where
                 + (forUpdate ? forUpdate() : "");
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
             bind(ps, args);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapAccount(rs) : null;
@@ -662,37 +846,37 @@ public final class Storage implements Closeable {
     // ------------------------------------------------------------------
 
     public Records.Account findAccountByUsernameLower(final String lower) {
-        return call(new Callable<Records.Account>() {
+        return callRead(new SqlReadBody<Records.Account>() {
             @Override
-            public Records.Account call() throws Exception {
-                return selectAccount(false, "username_lower = ?", lower);
+            public Records.Account run(Connection c) throws SQLException {
+                return selectAccountOn(c, false, "username_lower = ?", lower);
             }
         });
     }
 
     public Records.Account findAccountByUuid(final String uuid) {
-        return call(new Callable<Records.Account>() {
+        return callRead(new SqlReadBody<Records.Account>() {
             @Override
-            public Records.Account call() throws Exception {
-                return selectAccount(false, "uuid = ?", uuid);
+            public Records.Account run(Connection c) throws SQLException {
+                return selectAccountOn(c, false, "uuid = ?", uuid);
             }
         });
     }
 
     public Records.Account findAccountById(final long id) {
-        return call(new Callable<Records.Account>() {
+        return callRead(new SqlReadBody<Records.Account>() {
             @Override
-            public Records.Account call() throws Exception {
-                return selectAccount(false, "id = ?", id);
+            public Records.Account run(Connection c) throws SQLException {
+                return selectAccountOn(c, false, "id = ?", id);
             }
         });
     }
 
     public boolean isRegistered(final String lower) {
-        return call(new Callable<Boolean>() {
+        return callRead(new SqlReadBody<Boolean>() {
             @Override
-            public Boolean call() throws Exception {
-                try (PreparedStatement ps = conn.prepareStatement(
+            public Boolean run(Connection c) throws SQLException {
+                try (PreparedStatement ps = c.prepareStatement(
                         "SELECT 1 FROM " + tAccounts + " WHERE username_lower=?")) {
                     ps.setString(1, lower);
                     try (ResultSet rs = ps.executeQuery()) {
@@ -977,9 +1161,13 @@ public final class Storage implements Closeable {
     }
 
     private Records.IpBan selectIpBan(String ip, boolean forUpdate) throws SQLException {
+        return selectIpBanOn(conn, ip, forUpdate);
+    }
+
+    private Records.IpBan selectIpBanOn(Connection c, String ip, boolean forUpdate) throws SQLException {
         String sql = "SELECT ip_address, failed_attempts, first_fail_time, ban_until, updated_at FROM " + tIpBans
                 + " WHERE ip_address = ?" + (forUpdate ? forUpdate() : "");
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, ip);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
@@ -1062,10 +1250,10 @@ public final class Storage implements Closeable {
     }
 
     public Records.IpBan findIpBan(final String ip) {
-        return call(new Callable<Records.IpBan>() {
+        return callRead(new SqlReadBody<Records.IpBan>() {
             @Override
-            public Records.IpBan call() throws Exception {
-                return selectIpBan(ip, false);
+            public Records.IpBan run(Connection c) throws SQLException {
+                return selectIpBanOn(c, ip, false);
             }
         });
     }
@@ -1162,10 +1350,10 @@ public final class Storage implements Closeable {
     }
 
     public Records.PendingRestore findPendingRestore(final String playerKey) {
-        return call(new Callable<Records.PendingRestore>() {
+        return callRead(new SqlReadBody<Records.PendingRestore>() {
             @Override
-            public Records.PendingRestore call() throws Exception {
-                try (PreparedStatement ps = conn.prepareStatement(
+            public Records.PendingRestore run(Connection c) throws SQLException {
+                try (PreparedStatement ps = c.prepareStatement(
                         "SELECT * FROM " + tPending + " WHERE player_key=?")) {
                     ps.setString(1, playerKey);
                     try (ResultSet rs = ps.executeQuery()) {
@@ -1429,6 +1617,17 @@ public final class Storage implements Closeable {
         }
         closing = true;
         try {
+            // 1) stop and drain the read-only side first, then close its connections
+            readExecutor.shutdown();
+            try {
+                if (!readExecutor.awaitTermination(drainTimeoutMs, TimeUnit.MILLISECONDS)) {
+                    LOG.warn("UniLogin storage: read pool drain timed out; closing read connections");
+                }
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+            }
+            closeReadPoolQuietly();
+            // 2) drain submitted writes, checkpoint WAL (TRUNCATE), then close the write connection
             executor.shutdown();
             boolean drained = executor.awaitTermination(drainTimeoutMs, TimeUnit.MILLISECONDS);
             if (!drained) {

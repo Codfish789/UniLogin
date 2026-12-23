@@ -568,4 +568,124 @@ public class StorageTest {
         assertTrue(url.endsWith("?transaction_mode=IMMEDIATE"));
         assertTrue(Storage.splitSql("BEGIN IMMEDIATE; COMMIT;").size() == 2);
     }
+
+    @Test
+    public void readOnlyPoolConnectionsRejectWrites() throws Exception {
+        storage = Storage.open(cfg, dir);
+        storage.register(reg("Steve", "h", "203.0.113.10", "off-1"));
+        Connection rc = storage.borrowReadConnection();
+        try {
+            // reads work on the pooled read-only connection
+            try (Statement st = rc.createStatement();
+                 java.sql.ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM unilogin_accounts")) {
+                assertTrue(rs.next());
+                assertEquals(1, rs.getInt(1));
+            }
+            // PRAGMA query_only=ON must reject INSERT/UPDATE/DELETE on a read connection
+            boolean insertRejected = false;
+            try (Statement st = rc.createStatement()) {
+                st.executeUpdate("INSERT INTO unilogin_accounts (username_lower, username_canonical, "
+                        + "auth_source, register_ip, register_time, updated_at) "
+                        + "VALUES ('evil','Evil','OFFLINE','1.2.3.4',1,1)");
+            } catch (java.sql.SQLException expected) {
+                insertRejected = true;
+            }
+            assertTrue("read-only connection accepted INSERT", insertRejected);
+            boolean deleteRejected = false;
+            try (Statement st = rc.createStatement()) {
+                st.executeUpdate("DELETE FROM unilogin_accounts");
+            } catch (java.sql.SQLException expected) {
+                deleteRejected = true;
+            }
+            assertTrue("read-only connection accepted DELETE", deleteRejected);
+        } finally {
+            storage.releaseReadConnection(rc);
+        }
+        assertNull(storage.findAccountByUsernameLower("evil"));
+        assertNotNull(storage.findAccountByUsernameLower("steve"));
+    }
+
+    @Test
+    public void concurrentReadsAndWritesUseSeparatePoolsAndDrainCleanly() throws Exception {
+        storage = Storage.open(cfg, dir);
+        final Records.Account a = storage.register(reg("Steve", "h", "203.0.113.10", "off-1"));
+        final int writerThreads = 4;
+        final int writesEach = 15;
+        final int readerThreads = 6;
+        final int readsEach = 40;
+        final java.util.concurrent.atomic.AtomicReference<Throwable> failure =
+                new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        final java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<Thread> threads = new java.util.ArrayList<Thread>();
+        for (int i = 0; i < writerThreads; i++) {
+            final int wi = i;
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        start.await();
+                        for (int j = 0; j < writesEach; j++) {
+                            String name = "W" + wi + "_" + j;
+                            Records.Registration r = reg(name, "h", "203.0.113." + (20 + wi),
+                                    "off-w-" + wi + "-" + j);
+                            r.now = 2_000_000L + j;
+                            storage.register(r);
+                            storage.recordLoginFailure(a.id, true, false, null, 100_000L + j,
+                                    1000, 86_400_000L, 900_000L, 10, 600_000L, 900_000L);
+                            storage.findAccountByUsernameLower(name.toLowerCase(java.util.Locale.ROOT));
+                        }
+                    } catch (Throwable t) {
+                        failure.compareAndSet(null, t);
+                    }
+                }
+            }, "test-writer-" + i);
+            t.start();
+            threads.add(t);
+        }
+        for (int i = 0; i < readerThreads; i++) {
+            Thread t = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        start.await();
+                        for (int j = 0; j < readsEach; j++) {
+                            if (storage.findAccountByUsernameLower("steve") == null) {
+                                throw new AssertionError("reader saw null account by username");
+                            }
+                            if (!storage.isRegistered("steve")) {
+                                throw new AssertionError("reader saw not-registered");
+                            }
+                            if (storage.findAccountById(a.id) == null) {
+                                throw new AssertionError("reader saw null account by id");
+                            }
+                        }
+                    } catch (Throwable t) {
+                        failure.compareAndSet(null, t);
+                    }
+                }
+            }, "test-reader-" + i);
+            t.start();
+            threads.add(t);
+        }
+        start.countDown();
+        for (Thread t : threads) {
+            t.join(30_000);
+            assertFalse("thread hung: " + t.getName(), t.isAlive());
+        }
+        if (failure.get() != null) {
+            throw new AssertionError("concurrent read/write failure: " + failure.get(), failure.get());
+        }
+        // all 60 failure increments applied exactly once, all 60 registrations visible
+        assertEquals(writerThreads * writesEach, storage.findAccountById(a.id).failedAttempts);
+        for (int wi = 0; wi < writerThreads; wi++) {
+            for (int j = 0; j < writesEach; j++) {
+                assertNotNull(storage.findAccountByUsernameLower(("W" + wi + "_" + j).toLowerCase()));
+            }
+        }
+        // shutdown drains reads then writes, checkpoints, and the state survives reopen
+        storage.close();
+        storage = Storage.open(cfg, dir);
+        assertEquals(writerThreads * writesEach, storage.findAccountById(a.id).failedAttempts);
+        assertNotNull(storage.findAccountByUsernameLower("steve"));
+    }
 }
