@@ -10,11 +10,11 @@
 | --- | --- |
 | 分支 | `1.12.2-Forge`（orphan；首个实现提交见 git log） |
 | 交付 Jar | `build/libs/UniLogin-1.0.0-1.12.2-Forge.jar` |
-| Jar 大小 | 27,614,803 bytes |
-| Jar SHA-256 | `879ab47f7b298f6f10fd5c72c491828bcbfb71e9b379f30137598b3984e23c38` |
+| Jar 大小 | 27,614,869 bytes |
+| Jar SHA-256 | `8f13773c20613ef8fec0d1eb01573f822fd5d0b14372eb9c914623fe4f0e9d59` |
 | 字节码 | class major **52**（Java 8） |
 | `build/libs/` 文件数 | 1（仅上述 Jar；无 `-dev`/sources 等附带 jar） |
-| 来源 | `./gradlew clean build`（无手工后处理） |
+| 来源 | `./gradlew build`（clean 后重建，无手工后处理；见 §2/§3.1） |
 
 Jar 结构核对（真实命令，结果摘要）：
 
@@ -42,20 +42,22 @@ cd D:\Project\UniLogin-worktrees\1.12.2-Forge
 .\gradlew.bat clean build --console=plain
 ```
 
-结果（最终一次，日志 `scratch/impl-1212-forge/build2.log`）：
+结果（最终一次，日志 `scratch/impl-1212-forge/build3.log`；在 `build2` 之后修复了 raw E2E 发现的
+Forge 1.12.2 不可取消事件崩溃，见 §3.2）：
 
 ```
 > Task :clean ... :compileJava :processResources :classes :jar :downloadMcpConfig
 > Task :extractSrg :createMcpToSrg :reobfJar :assemble :compileTestJava :testClasses
 > Task :test :check :build
-BUILD SUCCESSFUL in 32s
+BUILD SUCCESSFUL in 42s
 ```
 
 - 同一次 `clean build` 运行全部测试：**63 tests, 0 failures, 0 skipped**
   （`build/test-results/test/TEST-*.xml` 汇总）。
-- 早前一次同配方构建（`build1.log`）：`BUILD SUCCESSFUL in 53s`，产物 27,614,719B；
-  其后仅改动 `ConfigManager` 对 `isolationMode=void` 的显式回退与对应测试，最终产物为 §1 的
-  27,614,803B / `879ab47f…`。
+- 迭代记录：`build1.log`（53s，27,614,719B，`build/libs` 唯一产物）→ `build2.log`（32s，
+  27,614,803B `879ab47f…`，含 `isolationMode=void` 显式回退）→ raw E2E 暴露并修复
+  `ForgeEvents` 对不可取消事件调用 `setCanceled` 导致的服务端 tick 崩溃后，`build3.log`
+  （42s，27,614,869B `8f13773c…`，本文件 §1 的最终产物；63 tests / 0 failures）。
 - 工具链侦察：`probe-rfg`（RFG 2.0.10，1.12.2 默认 Forge 被硬编码为 14.23.5.2847）成功但
   无法满足 2860；改用官方 2860 MDK 配方（FG 3.0.197 + Gradle 4.9 + JDK 8）实测成功
   （`probe-fg3-build.log`、`probe-fg3/`，scratch）。
@@ -77,8 +79,9 @@ BUILD SUCCESSFUL in 32s
 
 环境：`scratch/impl-1212-forge/server-1.12.2/`，真实 Forge 2860 installer `--installServer`
 （`install-server.log`：`The server installed successfully`），Java 8 `1.8.0_503`，
-`online-mode=false`、端口 25812（RCON 25813）、`level-type=FLAT`、`mods/UniLogin-1.0.0-1.12.2-Forge.jar`
-（最终 sha `879ab47f…`）。
+`online-mode=false`、端口 25812（RCON 25813）、`level-type=FLAT`、`mods/UniLogin-1.0.0-1.12.2-Forge.jar`。
+本节最初两轮（RCON/持久化/`void` 回退）使用修复前候选 `879ab47f…`；修复 Forge 事件崩溃后，
+最终 Jar `8f13773c…` 在**同一真实 2860 安装**上复跑（raw E2E 轮，§3.1），DB 跨轮持久化。
 
 启动命令：
 
@@ -153,6 +156,100 @@ java -Xms512M -Xmx1536M -Dfile.encoding=UTF-8 -jar forge-1.12.2-14.23.5.2860.jar
 `unilogin reload` 亦返回 `1 invalid configuration key(s) ignored: protocol.isolationMode`。
 即：`void` 不静默假装生效，明确 WARN + `invalidKeys` + 回退 `lockdown`。
 
+## 3.1 真实 1.12.2 raw 协议 E2E（最终 Jar `8f13773c…`，**56/56 + 8/8 + 5/5 + 5/5 全 PASS**）
+
+真实 1.12.2 网络路径验证（脚本 `scratch/impl-1212-forge/raw-e2e/unilogin-1212-e2e.js`，
+使用已安装的 `minecraft-protocol 1.68.0`、`version: '1.12.2'`、protocol 340 作为真实 1.12.2
+客户端传输：真实 Login/压缩/KeepAlive/PLAY 状态、custom payload、chat、title 包）。
+
+**传输方式与边界**：连线的 Handshake 未附加 FML marker，Forge 1.12.2 因本 Mod
+`acceptableRemoteVersions="*"`（`NetworkRegistry.isVanillaAccepted(CLIENT)==true`）允许入服，
+`NetworkDispatcher` 走 vanilla 连接；随后 UniLogin 全部经真实 `unilogin:auth` 自定义载荷通道
+收发。因此本 E2E 验证的是 **真实 1.12.2 服务端网络栈上的 Protocol 1 帧、认证/命令/保护/提醒**
+（含 raw 客户端主动发送 `ClientHello`/`ModeSwitch`/`AuthSubmit` 模拟兼容客户端），**未单独执行
+FML|HS 握手本身**（不虚报为 FML 握手实测；见 §7）。
+
+服务端：Forge 2860 + 最终 Jar `8f13773c…` + Java 8；`difficulty=0`（peaceful，避免挂机时被
+僵尸击杀干扰断言；上一轮非 peaceful 运行暴露的崩溃见 §3.2 并已修复）；`maxAccountsPerIp`
+临时置 10（测试用配置覆盖，非契约默认）。脚本与结果/日志均在 scratch（不提交测试口令）：
+`raw-e2e/run-full5.log`、`results/raw1212-full5-2026-12-24T02-03-48-292Z.json`、
+`run-rem-title.log`、`run-rem-chat.log`、`run-rem-off.log` 及对应 `results/*.json`。
+
+| 场景 | 结果 | 关键实测证据 |
+| --- | --- | --- |
+| `full`（vanilla 路径 + ClientHello/GUI 路径 + 保护） | **56/56 PASS** | 见下 |
+| `reminder title`（默认间隔 10） | **8/8 PASS** | TITLE `[ Register ]`、TIMES `(0, 1000000, 0)`、SUBTITLE `/register <password> <confirm> · 58s/57s/56s/55s` 单调递减（4 次/秒级）、无 chat 周期提醒 |
+| `reminder chat`（`interval=3, display=chat` 测试覆盖） | **5/5 PASS** | `[UniLogin] /register <password> <confirm> (55s)` → `(52s)`（3s 间隔）；无 TITLE/SUBTITLE |
+| `reminder off`（`interval=0, display=title`） | **5/5 PASS** | 4.5s 内仅 1 条初始 guide，无 TITLE/SUBTITLE、无周期 chat 提醒 |
+
+`full` 场景逐项（`run-full5.log`）：
+
+- **握手/协议帧**：Challenge wire 370B，前缀 `01554c474e000101`，严格解析 magic/`u16 1`/
+  `type==discriminator`/字段长度；RSA SPKI DER 294B（2048-bit），nonce 16B，`ttl=30`、
+  `authTimeout=60`、`remainingAttempts=3`、`min=6/max=64`、`defaultUiMode=1`。所有 S2C 帧均由
+  独立解析器（非实现代码）按 `protocol-vectors.json` 布局校验通过。
+- **兼容客户端 GUI 路径**：C2S `ClientHello` 21B（`11554c474e000111 05 "en_us" 01 05 "1.0.0"`）→
+  `ModeState(mode=1,guiOpen=1,reason=1,remaining=60)` + `OpenGui(form=2 Register,reason=0)`；
+  AuthSubmit REGISTER（RSA-2048 OAEP-SHA-256 + AES-128-GCM，密文 348B）→
+  `AuthResult(action=2, code=0 OK, remainingAttempts=255, authMethod=1)` + 一行绿色
+  `Registration successful. You are now logged in.`；此后移动不再被拉回。
+- **错误密码/次数/轮换**：错误密码 AuthSubmit → `AuthResult(action=1, code=1 ERR_INVALID_PASSWORD,
+  remainingAttempts=2, retryAfterMs=296..501)`，随后 **新 Challenge（nonce 不同，remainingAttempts=2）**；
+  正确密码 → `OK action=1 authMethod=1 remainingAttempts=255` + 绿色 `Login successful. Welcome back!`。
+  `/changepassword` 后旧密码被拒（`code=1`, `remaining=2`）、新密码 `OK`。
+- **`/logout` 语义**：GUI 模式 → 无聊天行，直接收到新 Challenge + `ModeState(GUI,1,reason=5 REAUTH)` +
+  `OpenGui(form=1)`；CHAT 模式 → 恰好一条 `[UniLogin] Logged out. [Window login]`，保持 `mode=2`，
+  title 重启；`/login gui` → `ModeState(GUI,1)` + `OpenGui(form=1)` 后 AuthSubmit 登录成功。
+- **ModeSwitch/CHAT 提醒**：GUI 锁定态发 `ModeSwitch(2)` → `ModeState(2,0)` +
+  `[UniLogin] Please log in: /login <password>. [Window login]` + TITLE `[ Login ]` +
+  SUBTITLE `/login <password> · 59s/58s/57s`（每秒刷新）；CHAT `/login <password>` 成功 →
+  绿色确认 + `title action=4 CLEAR`；CHAT `/logout` 后 title 重新出现。
+- **纯原版（无 ClientHello）聊天路径**：2s 宽限后单条 `[UniLogin] Not registered. Use /register
+  <password> <confirm>`；默认 title 显示 `[ Register ]` + 副标题 `58s/57s/56s`；`/register` →
+  绿色成功 + CLEAR；`/changepassword` → 成功；`/logout` → 恰好一条
+  `[UniLogin] Logged out. /login <password> or /login gui`；重锁后 title `[ Login ]` 重启；
+  `/login` 错密 → `Incorrect password.`；正确 → `Login successful. Welcome back!` + CLEAR。
+- **未登录保护（真实网络路径）**：锁定态发送 serverbound `position` 移动 +3 格 → 收到服务器
+  `position` 校正回锚点（`anchor=(982.5,-834.5)`，correction 相同坐标）；锁定态 `block_dig` 挖
+  `(982,3,-835)` → 被丢弃且收到 `block_change` 回发该位置（`type=32`）；锁定态 `tab_complete` →
+  0 个响应（丢弃）；认证后再次移动 → 无拉回包（解锁）。
+
+**服务端日志核对**：`server-stdout.log` 中 `[UniLogin]` ERROR/Exception = **0**；`crash-reports/`
+为空；仅有 4 次 FML Netty `NetworkDispatcher exception: java.io.IOException: An existing
+connection was forcibly closed by the remote host`（raw 客户端 `end()` 强关 TCP 的正常断连噪声，
+8 条 `forcibly closed / lost connection` 行对应脚本关闭连接）。密码 grep（`RawE2e!23456`、
+`RawE2e#78901`、`WrongRaw!9876`）在 `server-stdout.log`、`logs/latest.log`、`logs/debug.log`、
+`logs/unilogin-audit.log` = **0 命中**；audit 记录 `RVN5/RGN5` 的 `REGISTER`、
+`PASSWORD_CHANGE`、`LOGOUT`、`LOGIN_FAILURE/SUCCESS` 等且无密码/哈希/盐。停服仍为
+`WAL checkpoint complete` → `runtime stopped`。
+
+### 3.2 Raw E2E 发现并修复的崩溃（重要）
+
+第一次 raw E2E（`raw1212-full`，非 peaceful、有僵尸）期间服务端在 09:53:33 崩溃
+（`crash-reports/crash-2026-12-24_09.53.33-server.txt`，已随修复移除）：
+
+```
+java.lang.UnsupportedOperationException: Attempted to call Event#setCanceled() on a non-cancelable event of type:
+  net.minecraftforge.event.entity.living.LivingSetAttackTargetEvent
+	at io.github.codfish789.unilogin.server.ForgeEvents.onTarget(ForgeEvents.java:92)
+```
+
+根因：Forge 1.12.2 中 `LivingSetAttackTargetEvent` 与 `PlayerSleepInBedEvent` **没有 `@Cancelable`**，
+调用 `setCanceled(true)` 会被事件总线抛 `UnsupportedOperationException` 并让服务端 tick 崩溃
+（僵尸一锁定目标即触发；锁定玩家上床同样会崩）。修复（commit 见 §1 提交历史）：
+
+- `ForgeEvents` 新增 `cancel(Event)`：仅在 `e.isCancelable()` 时调用 `setCanceled(true)`（对
+  `RightClickEmpty`/`LeftClickEmpty` 等非取消子类也不会再崩）；
+- 移除不可取消的 `LivingSetAttackTargetEvent` 监听（mob 可能仍注视锁定玩家，但
+  `LivingAttackEvent`/`LivingHurtEvent` 已取消其伤害；不再崩溃）；
+- `PlayerSleepInBedEvent` 改为 `setResult(EntityPlayer.SleepResult.NOT_POSSIBLE_NOW)`（1.12.2 的
+  受支持阻止方式；该枚举无 `DENY`）。
+
+修复后 `clean build` 63 tests 通过，最终 Jar `8f13773c…` 的 `raw1212-full5` 56 步全过、无崩溃、
+无 UniLogin 异常。**复测限制**：修复后的完整 E2E 在 `difficulty=0` 下运行，僵尸目标/上床路径
+未在修复后再用真实怪物/床复测；代码层已消除所有对非 `@Cancelable` 事件的 `setCanceled` 调用
+（静态 grep `setCanceled` 仅存在于 `cancel()` 的 `isCancelable()` 分支内）。
+
 ## 4. 协议 / 加密 / 安全基线（自动化证据）
 
 - `ProtocolVectorsTest`（7 tests）：读取 `docs/contracts/protocol-vectors.json`，验证 16 个正向
@@ -166,13 +263,15 @@ java -Xms512M -Xmx1536M -Dfile.encoding=UTF-8 -jar forge-1.12.2-14.23.5.2860.jar
 - `ApiTest`（4）：公共 API/事件、取消、异常隔离、禁止泄密字段。
 - 1.12.2 传输实现（`NetworkChannel`）：raw `FMLEventChannel` + `FMLProxyPacket(new PacketBuffer(
   Unpooled.wrappedBuffer(wire)), "unilogin:auth")`；线上字节即 `wire`（无 SimpleNetworkWrapper
-  class 映射），与向量文件同一 `Frames.toWire` 输出。**未在本轮做真实 FML 握手/客户端收包 E2E**
-  （见 §7）。
+  class 映射），与向量文件同一 `Frames.toWire` 输出。**真实 1.12.2 服务端网络路径 E2E 已通过**
+  （§3.1：56/56 + 三种提醒模式；客户端实际收到 `unilogin:auth` 帧并完成注册/登录/改密/登出/
+  模式切换/保护/标题提醒）。未单独执行的是 FML|HS 握手本身与真实 Forge 客户端 GUI 渲染（§7）。
 
 ## 5. UX 标准实现与验证边界
 
-已实现（代码 + `UxPolicyTest`/`I18nAndConfigTest` 纯 Java 证据；1.12.2 专用渲染/网络层仅编译
-与静态核对，未真客户端验收）：
+已实现（代码 + `UxPolicyTest`/`I18nAndConfigTest` 纯 Java 证据；服务端提醒/单行 logout/绿色
+确认/标题 CLEAR/重锁重启已由 §3.1 raw E2E 在真实 1.12.2 网络路径逐项验证；1.12.2 GUI 画面
+渲染仍未真客户端目视验收）：
 
 - 配置新键与默认/归一/非法值回退（`ConfigManager` + `I18nAndConfigTest.uxStandardKeysValidateNormalizeAndReload`）。
 - `UxPolicy`：提醒显示（title/chat/0）、Register 表单 guide、logout chat 类型、authDeadline
@@ -189,9 +288,15 @@ java -Xms512M -Xmx1536M -Dfile.encoding=UTF-8 -jar forge-1.12.2-14.23.5.2860.jar
   （`unilogin.reminder.*` 等 4 个新键，166 键）。
 - 保护：见 §6；`isolationMode=lockdown` 默认行为；`void` 未实现（§7）。
 
-**未实测**：GUI 实际渲染（眼睛图标绘制、427×240 坐标）、真实客户端收到 title 的常驻/每秒刷新
-效果、错误密码内联错误/次数、logout 单行/绿色确认、ghost 方块/物品 resync、未登录 Tab 补全拦截、
-`/login gui` 重开等；这些只经过编译、纯 Java 策略测试与代码审查，不能宣称实机通过。
+**raw E2E 已验证（§3.1）**：title TITLE/SUBTITLE/TIMES/CLEAR、每秒倒计时（58→57→56…）、
+`display=chat` 周期行、`interval=0` 仅首条、Register 表单短 guide、GUI/CHAT 两种 `/logout`
+单行/无行语义、绿色成功确认、错误密码真实 `remainingAttempts`（3→2）、Challenge 轮换新 nonce、
+`/changepassword`、`/login gui` 重开（ModeState+OpenGui）、移动拉回、`block_dig` 丢弃 +
+`block_change` resync、Tab 补全丢弃、认证后移动不再被拉回。
+**仍未实测**：真实 Forge 1.12.2 客户端 GUI 渲染（AuthMe 布局、眼睛图标绘制、427×240 坐标、
+超长文案裁剪、内联错误红字、Attempts 行是否只出现在 Login 且 0xFF 隐藏）、真实客户端的
+点击/眼睛/输入交互、物品栏 ghost resync（`set_slot`）与容器/伤害/掉落/上床等事件的实际客户端
+表现；这些只经过编译、纯 Java 策略测试、raw 协议验证与代码审查，不能宣称真实客户端通过。
 
 ## 6. 保护/安全实现核对（代码 + 测试）
 
@@ -205,24 +310,34 @@ java -Xms512M -Xmx1536M -Dfile.encoding=UTF-8 -jar forge-1.12.2-14.23.5.2860.jar
   刷新 locale。
 - Ghost resync：丢弃 dig/use 后主线程 `resyncBlockAndNeighbors`（目标 + 六邻 `SPacketBlockChange`）
   与 `resyncInventory`（`SPacketSetSlot` 全槽位）。
-- `ForgeEvents`：1.12.2 事件名/取值器重写（见 README 列表）；`ServerChatEvent`/`CommandEvent`
-  在 guard 缺失时兜底；`PlayerSleepInBedEvent` 阻止锁定时睡觉。
+- `ForgeEvents`：1.12.2 事件名/取值器重写（见 README 列表）；**所有取消都经 `cancel(Event)` 的
+  `isCancelable()` 守卫**；`LivingSetAttackTargetEvent`（不可取消）监听已移除（伤害仍由
+  `LivingAttackEvent`/`LivingHurtEvent` 取消）；`PlayerSleepInBedEvent` 用
+  `setResult(EntityPlayer.SleepResult.NOT_POSSIBLE_NOW)` 阻止锁定时睡觉；`ServerChatEvent`/
+  `CommandEvent` 在 guard 缺失时兜底。
 - `enforceProtection`：锚点拉回（`connection.setPlayerLocation`）/跨维度 `changeDimension`、
   清 motion/fallDistance/onGround/火/hurtTime/deathTime、回血、饥饿 `addStats(20,1)`、氧气
   `setAir(300)`、`resetActiveHand`、关闭非默认容器。
 - Fail-Closed：存储错误/队列饱和/启动校验失败拒绝未认证玩家（`StorageTest`/`AuthSessionPrecheckTest`
   覆盖）；`AuthSessionPrecheckTest` 覆盖入服异步 precheck 窗口不被误踢（防 1.7.10 P0 同类问题）。
-- **未实测**：上述 1.12.2 运行时保护未在真实客户端/raw 客户端上做行为验收（§7）。
+- **raw E2E 已实测（§3.1）**：锁定移动拉回、`block_dig` 丢弃并 `block_change` resync、
+  `tab_complete` 丢弃、认证后移动不拉回。**未实测**：`set_slot` 物品栏 resync、攻击/实体交互/
+  容器/伤害/掉落/上床/传送事件在真实客户端中的表现，及"客户端本地预测不产生 ghost"的视觉验收。
 
 ## 7. 未验证项 / 已知限制 / 偏离（不虚报）
 
-1. **真实 1.12.2 客户端 E2E 未执行**：未启动真实 Forge 1.12.2 客户端连接本服验证 GUI、眼睛按钮、
-   标题/副标题渲染、倒计时/次数、聊天命令、logout 单行、ghost 保护、Tab 补全、`/login gui`。
-   本分支无真实客户端截图/日志证据 → 全部标 UNVERIFIED。
-2. **Raw FML 握手 + 自定义 payload 收发的游戏内 E2E 未执行**：1.12.2 FML 需要完整 FML|HS/registry
-   握手；本轮未构造该 raw 客户端。协议字节一致性由 `ProtocolVectorsTest` 对 `wireHex` 的逐字节
-   断言保证；`NetworkChannel` 的 FML 封套仅静态/编译核对，实际收包路径（`ServerCustomPacketEvent`
-   的 `payload()` readerIndex 处理）未实机验证。
+1. **真实 Forge 1.12.2 客户端（GUI 画面/交互）E2E 未执行**：未启动真实 Forge 1.12.2 客户端连接
+   本服目视/截图验证 AuthMe 风格 GUI（标题、眼睛按钮绘制、427×240 布局、内联错误、Attempts 行）、
+   真实点击/输入、物品栏 ghost resync/伤害/容器/上床等客户端表现。本分支无真实客户端截图/日志
+   证据 → 这些 GUI/客户端项标 UNVERIFIED；服务端网络协议、提醒、保护已有 §3.1 raw E2E 证据。
+2. **FML|HS 握手本身与 modded 客户端封套未单独实测**：§3.1 的 raw 客户端以真实 1.12.2 protocol
+   340 连接，但 Handshake 不带 FML marker（Forge 因 `acceptableRemoteVersions="*"` 走 vanilla
+   兼容路径），然后经真实 `unilogin:auth` 自定义载荷通道完成全流程（含 raw 客户端主动发
+   `ClientHello`/`ModeSwitch`/`AuthSubmit`）。因此 **FML|HS 的 ServerHello/ModList/Registry 握手、
+   带 FML marker 的 Forge 客户端、以及 Forge 客户端 `ClientCustomPacketEvent` 收包分支未实机
+   验证**；`NetworkChannel` 的 FMLProxyPacket 发送路径在服务端已实际发送并被真实 1.12.2 客户端
+   传输栈接收（raw 客户端看到全部 S2C 帧），但 FML 客户端侧的拦截/分发未测。vanilla 兼容
+   raw 路径已证明线上帧与保护/提醒在真实网络路径生效。
 3. **`protocol.isolationMode=void` 未实现**：无自定义空维度/传送/恢复/崩溃兜底；配置显式拒绝
    （WARN + `invalidKeys`）并回退 `lockdown`（已实测，见 §3）。`lockdown` 已实现（未真客户端验收）。
 4. **`protection.inventoryBackup` / `protection.safeSpawn` / `protection.blindness` 未实现**：
@@ -233,8 +348,10 @@ java -Xms512M -Xmx1536M -Dfile.encoding=UTF-8 -jar forge-1.12.2-14.23.5.2860.jar
    模组联测；`trustNonOfflineUuidAsPremium` 默认 false，`UNKNOWN` 默认需密码。
 7. **非 SQLite JDBC 后端**：H2 由 `StorageTest` 覆盖；MySQL/MariaDB/PostgreSQL 仅代码/DDL/驱动
    打包，未连真实数据库实例验证。SQLite 已在真实 2860 服务端实测（§3）。
-8. **多玩家/并发/封禁/会话实机路径**：仅单元测试（`StorageTest`、`AuthSessionPrecheckTest`）
-   与代码审查；未在 1.12.2 实机用真实/raw 玩家触发错误密码计数、封禁、IP 会话、防顶号。
+8. **多玩家/并发/封禁/会话实机路径**：raw E2E 已实测错误密码计数 3→2、Challenge 轮换、绿色确认、
+   单行 logout、`/changepassword` 旧密失效等；但封禁触发/解封、IP 会话免密、单 IP 注册限制拒绝、
+   防顶号、并发多玩家仅由单元测试（`StorageTest`、`AuthSessionPrecheckTest`）与代码审查覆盖，
+   未在 1.12.2 实机用 raw 玩家触发。
 9. **GUI 文案 10 语种**：`.lang` 与 `i18n` JSON 从 1.20.1-Fabric 新标准词典同步（166 键），
    `I18nAndConfigTest` 校验 10 语种键一致与关键翻译；未逐语种真客户端目视检查。
 10. **1.12.2 `authTimeoutSeconds` 默认 60**（RUNTIME 通用默认）；1.7.10-Forge 仍为 120。
@@ -255,8 +372,22 @@ cd D:\Project\UniLogin-scratch\impl-1212-forge\server-1.12.2
 java -Xms512M -Xmx1536M -Dfile.encoding=UTF-8 -jar forge-1.12.2-14.23.5.2860.jar nogui
 # RCON 25813 password unilogin-smoke-rcon (throw-away local test only)
 
-# 3) evidence files
-scratch\impl-1212-forge\build2.log                  # final clean build + tests
+# 3) raw 1.12.2 protocol E2E (needs minecraft-protocol 1.68.0 in NODE_PATH)
+cd D:\Project\UniLogin-scratch\impl-1212-forge\raw-e2e
+$env:NODE_PATH='D:\Project\UniLogin-scratch\cross-e2e\client\node_modules'
+# full: vanilla chat path + ClientHello/GUI/AuthSubmit + ModeSwitch + protection
+node unilogin-1212-e2e.js --scenario=full --label raw1212-full5 --suffix=N5 --port=25812
+# reminder modes: server config protocol.chatReminderDisplay/Interval via RCON `unilogin reload`
+node unilogin-1212-e2e.js --scenario=reminder --expect=title --label raw1212-rem-title --suffix=M5 --port=25812
+node unilogin-1212-e2e.js --scenario=reminder --expect=chat  --label raw1212-rem-chat  --suffix=M6 --port=25812
+node unilogin-1212-e2e.js --scenario=reminder --expect=off   --label raw1212-rem-off   --suffix=M7 --port=25812
+
+# 4) evidence files
+scratch\impl-1212-forge\build3.log                  # final build + 63 tests (jar 8f13773c…)
+scratch\impl-1212-forge\raw-e2e\run-full5.log       # 56/56 PASS raw E2E (also run-rem-*.log)
+scratch\impl-1212-forge\results\raw1212-full5-2026-12-24T02-03-48-292Z.json
+scratch\impl-1212-forge\results\raw1212-rem-{title,chat,off}-*.json
+scratch\impl-1212-forge\raw-e2e\unilogin-1212-e2e.js # raw E2E harness (scratch only; no test secrets committed)
 scratch\impl-1212-forge\install-server.log          # Forge 2860 installServer
 scratch\impl-1212-forge\server-1.12.2\server-stdout.log
 scratch\impl-1212-forge\server-1.12.2\logs\unilogin-audit.log
@@ -265,5 +396,5 @@ scratch\impl-1212-forge\Rcon.cs                     # throw-away RCON client
 scratch\impl-1212-forge\probe-fg3-build.log         # toolchain probe (FG 3.0.197 + 2860)
 ```
 
-测试账号/密码（`SmokeUser` / `SmokePass123!`）与 RCON 口令均为一次性本地 scratch 数据，不写入
-仓库；服务已停止、端口已释放。
+测试账号/密码（`SmokeUser`、`Raw*` 系列）与 RCON 口令均为一次性本地 scratch 数据，不写入
+仓库；raw 脚本日志对密码命令做脱敏（`/login ***` 等），密码 grep 0 命中；服务已停止、端口已释放。

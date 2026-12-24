@@ -116,11 +116,13 @@ Forge 传递依赖来自 Mojang/Forge maven），不依赖本机私有仓库。
 - **未登录保护（AuthMe 级）**：Netty 入站 guard 在 1.12.2 上丢弃交互/挖掘/放置/使用/攻击/容器/
   背包点击/丢物/换手/动画/技能/Tab 补全等包；被丢弃的挖掘/使用包会回发权威方块状态（目标+六邻）
   与完整背包槽位以消除 ghost 方块/物品；Forge 事件层（`PlayerInteractEvent`、`AttackEntityEvent`、
-  `LivingAttackEvent`、`LivingHurtEvent`、`LivingFallEvent`、`LivingSetAttackTargetEvent`、
-  `EnderTeleportEvent`、`ItemTossEvent`、`EntityItemPickupEvent`、`PlayerDropsEvent`、
-  `PlayerSleepInBedEvent`、`ServerChatEvent`、`CommandEvent`）作为第二层拦截；tick 层锚点拉回/
-  清火/回血/饥饿/氧气/关闭容器。聊天命令在进原版日志前被拦截，密码命令不会进入
-  `latest.log`/聊天记录。
+  `LivingAttackEvent`、`LivingHurtEvent`、`LivingFallEvent`、`EnderTeleportEvent`、`ItemTossEvent`、
+  `EntityItemPickupEvent`、`PlayerDropsEvent`、`PlayerSleepInBedEvent`、`ServerChatEvent`、
+  `CommandEvent`）作为第二层拦截；所有取消都先经 `Event.isCancelable()` 守卫（1.12.2 的
+  `LivingSetAttackTargetEvent`/`PlayerSleepInBedEvent` 不可取消，直接 `setCanceled` 会让服务端
+  tick 崩溃——raw E2E 发现并修复：目标监听已移除、上床用 `SleepResult.NOT_POSSIBLE_NOW`）；
+  tick 层锚点拉回/清火/回血/饥饿/氧气/关闭容器。聊天命令在进原版日志前被拦截，密码命令不会
+  进入 `latest.log`/聊天记录。
 - **隔离模式**：默认 `isolationMode=lockdown`（原地锁定、可见地图、操作全拦）。
   **`void` 自定义空维度在本 1.12.2 构建中未实现**：配置 `void` 会被明确拒绝（启动/重载日志 WARN、
   `invalidKeys` 含 `protocol.isolationMode`）并回退 `lockdown`，不会静默假装生效。详见
@@ -160,9 +162,15 @@ Forge 传递依赖来自 Mojang/Forge maven），不依赖本机私有仓库。
 
 ## 已知限制（摘要）
 
-- 真实 1.12.2 Forge 客户端 GUI / 标题 / 聊天命令 / ghost 保护的实机 E2E 与 raw FML 握手 E2E
-  在本轮未执行（仅完成构建、63 个自动化测试与真实 Forge 14.23.5.2860 dedicated server smoke）；
-  详见 `docs/VERIFICATION.md`，不虚报为已通过。
+- **raw 1.12.2 协议 E2E 已完成**：真实 1.12.2 protocol-340 客户端经 `unilogin:auth` 完成
+  Challenge/ClientHello/AuthSubmit、`/register`、`/login`、`/logout`、`/changepassword`、
+  ModeSwitch、title/chat/off 提醒、错误密码/轮换/次数、移动拉回、`block_dig`→`block_change`
+  resync、Tab 丢弃等，`raw1212-full5` **56/56 PASS**，提醒三种模式 8/8 + 5/5 + 5/5 PASS
+  （`docs/VERIFICATION.md` §3.1）。该 raw 客户端 Handshake 不带 FML marker（Forge 按 vanilla
+  兼容路径接受，随后真实走 `unilogin:auth` 通道），**FML|HS 握手本身与真实 Forge 客户端 GUI
+  渲染/点击未实测**；真实客户端 GUI 画面、眼睛按钮、物品栏 ghost 等标 UNVERIFIED。
+- raw E2E 首次运行发现并修复：对不可取消的 `LivingSetAttackTargetEvent` 调用 `setCanceled`
+  导致服务端 tick 崩溃（`docs/VERIFICATION.md` §3.2）。
 - `isolationMode=void` 与 `protection.inventoryBackup` / `protection.safeSpawn` /
   `protection.blindness` 在本构建未实现：配置会被明确拒绝并回退默认值（见 VERIFICATION）。
 - TrueUUID 通过反射软集成（`cn.alini.trueuuid.api.TrueuuidApi`），未与真实 TrueUUID 1.12.2

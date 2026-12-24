@@ -56,7 +56,10 @@
     纯原版（无 `ClientHello`）同样经 `noClientGraceTicks` 宽限后进入聊天/标题提醒。
   - 未登录保护：Netty 入站 guard（1.12.2 `CPacket*`）+ 丢弃挖掘/使用包时回发方块（目标+六邻）
     与完整背包槽位（ghost 修复）+ Forge 事件兜底（交互/攻击/伤害/击退/丢物/拾取/死亡掉落/
-    睡眠/传送/聊天/命令）+ tick 锚点/回血/饥饿/氧气/关闭容器 + 聊天命令在任何原版日志前拦截。
+    睡眠/传送/聊天/命令；所有取消经 `Event.isCancelable()` 守卫，1.12.2 不可取消的
+    `LivingSetAttackTargetEvent` 不监听、`PlayerSleepInBedEvent` 用 `NOT_POSSIBLE_NOW`，
+    避免 `setCanceled` 导致 tick 崩溃）+ tick 锚点/回血/饥饿/氧气/关闭容器 + 聊天命令在任何
+    原版日志前拦截。
   - 隔离：默认 `lockdown`；`void` **未实现**（见下）。
 - **传输**：`NetworkRegistry.INSTANCE.newEventDrivenChannel("unilogin:auth")` 原始
   `FMLEventChannel` + 自构造 `FMLProxyPacket(new PacketBuffer(Unpooled.wrappedBuffer(wire)), NAME)`；
@@ -79,8 +82,13 @@
    `NONE` 语义并禁用 IP 维度功能（ERROR 记录），fail-closed。
 4. TrueUUID：使用反射软集成（`cn.alini.trueuuid.api.TrueuuidApi`），无编译/运行强依赖；未与真实
    TrueUUID 1.12.2 联测。默认策略保守（非强可信不自动放行）。
-5. 真实 1.12.2 Forge 客户端 GUI/标题/命令/ghost 保护 E2E 与 raw FML 握手 E2E 本轮未执行
-   （已完成真实 2860 dedicated server + RCON 管理命令 + SQLite 持久化 smoke 与 63 个单元/集成测试）。
+5. **raw 1.12.2 协议 E2E 已完成**（真实 1.12.2 protocol 340 raw 客户端，无 FML marker 的 vanilla
+   兼容入服 + 真实 `unilogin:auth` 通道）：`raw1212-full5` 56/56 PASS（Challenge/ClientHello/
+   AuthSubmit、注册/登录/改密/登出/REAUTH、ModeSwitch、title/chat/off 提醒、错误密码与次数、
+   移动拉回、`block_dig`→`block_change` resync、Tab 丢弃），提醒模式 8/8 + 5/5 + 5/5 PASS。
+   **未执行**：FML|HS 握手本身、带 FML marker 的真实 Forge 客户端、真实客户端 GUI 画面/点击
+   与物品栏 ghost 的目视验收（raw 客户端模拟兼容客户端发送了 ClientHello/ModeSwitch/AuthSubmit）。
+   本轮已完成真实 2860 dedicated server + RCON 管理命令 + SQLite 持久化 smoke 与 63 个测试。
 6. 非 SQLite JDBC 后端仅代码与单测覆盖，未连真实 MySQL/MariaDB/PostgreSQL 服务实例。
 
 ## 验证入口
