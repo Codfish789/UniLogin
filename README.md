@@ -9,8 +9,9 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 
 | 项 | 值 |
 | --- | --- |
-| 分支 | `1.18.2-Fabric`（独立 orphan 分支） |
+| 分支 | `1.18.2-Fabric`（独立 orphan 分支，无共同父提交） |
 | Minecraft / 加载器 | `1.18.2` / Fabric Loader 0.16.14 + Fabric API 0.77.0+1.18.2 |
+| 映射 / 构建 | Yarn `1.18.2+build.4`；Gradle 8.8 wrapper；Fabric Loom 1.7.4；JDK 17 |
 | Spec Version | 1.0 |
 | Protocol Version | 1（通道 `unilogin:auth`，统一封套见 PROTOCOL.md） |
 | Schema Version | 1（SQLite / MySQL / MariaDB / PostgreSQL / H2） |
@@ -22,19 +23,26 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 
 ## 构建
 
-环境：JDK 17（编译 toolchain 17；Gradle 8.8 wrapper 随仓库提供）。首次构建需要访问 Maven Central 与
-`https://maven.fabricmc.net/`。仓库根执行：
+环境：JDK 17（编译 toolchain/release 17）。首次构建需要访问 Maven Central 与
+`https://maven.fabricmc.net/`（以及 Mojang piston-meta 下载 Minecraft 1.18.2）。仓库根执行：
 
 ```bash
 ./gradlew clean build        # Windows: .\gradlew.bat clean build
 ```
 
-- 产物：`build/libs/UniLogin-1.0.0-1.18.2-Fabric.jar`（唯一交付 jar）。
-- 自动化测试：`./gradlew test`（纯 JVM JUnit 5：密码/BCrypt-SHA256 KAT、协议编解码与向量、RSA/AES
-  加密/跨 JDK、nonce 防重放、SQLite WAL/写队列/并发/恢复状态机、配置、i18n、命令与审计脱敏等）。
-- Fabric API、Minecraft 与 Fabric Loader 由运行环境提供，不内嵌；SQLite JDBC、MySQL/MariaDB/
-  PostgreSQL/H2 驱动、HikariCP 与 BCrypt 全部 flat 内嵌进主 jar 根（Fabric 嵌套 jar 在 Mod 自建
-  工作线程不可靠；与契约"不 shade MC/Fabric API"一致，VERIFICATION 记录验证）。
+- 产物：`build/libs/UniLogin-1.0.0-1.18.2-Fabric.jar`（唯一交付 jar；`remapJar` 产出）。
+- 自动化测试：`./gradlew test`（纯 JVM JUnit 5，**80 tests**：密码/BCrypt-SHA256 KAT、协议向量、
+  RSA/AES/nonce 防重放、SQLite WAL/写队列/并发/恢复状态机、配置、i18n、审计脱敏、API 签名、
+  title/actionbar 提醒策略、1.18.2 资源与打包不变量等）。
+- Fabric API、Minecraft 与 Fabric Loader 由运行环境提供，**不内嵌**；SQLite JDBC、MySQL/MariaDB/
+  PostgreSQL/H2 驱动、HikariCP 与 BCrypt 等运行库全部 **flat** 内嵌进主 jar 根（`META-INF/jars`
+  为空）。采用 flat 是因为 Fabric 嵌套 jar 在 Mod 自建工作线程上曾出现 `NoClassDefFoundError`。
+- 1.18.2 适配要点：GUI 用 `MatrixStack`（1.18.2 无 `DrawContext`）与旧式 `ButtonWidget`/
+  `renderTooltip`；聊天与斜杠命令都经 `ServerPlayNetworkHandler#onChatMessage`，由
+  `ServerPlayNetworkHandlerMixin` 拦截；未认证免伤由 `ServerPlayerEntityMixin#damage` 实现
+  （Fabric API 0.77.0+1.18.2 没有 `ServerMessageEvents` / `ServerLivingEntityEvents`）；
+  命令通过 command-api-v1 注册；title 使用 1.18.2 拆分包（`set_title_text` / `set_title_subtitle` /
+  `set_title_time` / `clear_titles`）与原生 `OverlayMessageS2CPacket`（actionbar）。
 
 ## 安装
 
@@ -44,56 +52,85 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 - **客户端（可选）**：把同一个 jar 放入客户端 `mods/`（同样需要 Fabric API）。安装后未认证时默认
   弹出登录 GUI；不安装时玩家通过聊天 `/register`、`/login` 完成认证。客户端本地只保存
   `config/unilogin/client.json`（`lastUiMode` 与可选 `keybind`），永不保存密码或令牌。
-- **版本适配（1.18.2）**：Yarn `1.18.2+build.4`；GUI 使用 `MatrixStack`（无 1.20+ `DrawContext`）与 1.18.2 的 `ButtonWidget` 构造器/旧式悬浮提示；1.18.2 无聊天安全签名，聊天与斜杠命令均经 `ServerPlayNetworkHandler#onChatMessage`，未登录聊天/命令白名单由 `ServerPlayNetworkHandlerMixin` 拦截；未登录免伤由 `ServerPlayerEntityMixin#damage` 实现（Fabric API 0.77.0+1.18.2 无 `ServerMessageEvents`/`ServerLivingEntityEvents`）。
-- **跨加载器互通（CONTRACT §3.4）**：同 MC 版本的 `1.18.2-Forge`（并行实现中）/ `1.18.2-Fabric`
-  使用同一 `unilogin:auth` 原始 `CustomPayload` 字节（`[discriminator = messageType][appFrame]`，不依赖 Forge
-  FML 通道握手）、同一 Schema v1 与相同 API 语义，可互连并共享账号数据库。本分支的收发均走原始自定义
-  载荷（`ServerPlayNetworking`/`ClientPlayNetworking`）。跨加载器端到端实测状态与证据以
-  `docs/VERIFICATION.md` 为准；未实测的组合不视为已验收。
+- **跨加载器（CONTRACT §3.4）**：同 MC 版本分支共享 `unilogin:auth` 原始 `CustomPayload` 字节
+  （`[discriminator = messageType][appFrame]`）、Schema v1 与 API 语义。本分支与 `1.18.2-Forge`
+  （并行实现）的**跨加载器端到端实测未在本分支执行**，已实测范围与限制以 `docs/VERIFICATION.md`
+  为准；未实测的组合不视为已验收。
+
+## 统一 UX（AuthMe 风格 + 常驻 title / actionbar）
+
+- **GUI（有客户端时）**：标题仅为表单名 `Register` / `Login`；每个密码输入框右侧紧贴代码绘制的
+  眼睛图标按钮（独立切换明文/掩码，`getMessage()` 为 Show/Hide password，悬浮提示由屏幕绘制）；
+  Time left / Attempts left 位于输入框下、主按钮上；倒计时取真实 `authDeadline`；Attempts 仅
+  Login 表单显示且来自服务端真实 `remainingAttempts`；本地校验不扣次数；854×480 小窗自适应；
+  Esc 不可关闭；`/logout` 在 GUI 模式直接重开 Login GUI；成功/失败内联显示。
+- **聊天初始指引（始终只发 1 条短消息）**：未注册 `[UniLogin] Not registered. Use /register <password> <confirm>`；
+  已注册 `[UniLogin] Please log in: /login <password>. [Window login]`（可点击）。
+- **默认提醒（`protocol.chatReminderIntervalSeconds=10`，`protocol.chatReminderDisplay=title`）**：
+  进入 / 切换到 CHAT 后显示
+  - 大标题 `[ Register ]` / `[ Login ]`：常驻（`TitleFade(0, 1_000_000, 0)`），方括号与逐字渐变
+    彩色、加粗；
+  - 副标题 **只放命令提示**：`/register <password> <confirm>` 或 `/login <password>`（命令青色加粗、
+    参数灰色；**不再含倒计时/尝试次数**）；
+  - **actionbar / overlay message（“最小的标题”）**：`Time left: {seconds}s · Attempts left: {attempts}`
+    （本地化标签灰色、数字金色加粗；每秒按 `authDeadline` 递减；Attempts 为服务端真实值，Register 与
+    Login 都显示，错误密码后 3→2→1，第 3 次错密后踢出并清空）。**不安装 Mod 的纯原版 / 未发
+    ClientHello 的宽限降级路径同样收到 title + 副标题 + actionbar**。
+  - 认证成功、打开 GUI、切回 GUI、`/login gui`、切到 `chat` 显示、`interval=0`、踢出/超时/断开时
+    同时清除 title 与 actionbar（发送空 overlay）；`/logout` 后重新显示（CHAT 模式一条
+    `Logged out. [Window login]`）。
+- **`chat` 显示模式**：每 10 秒一行短聊天提醒（如 `[UniLogin] /register <password> <confirm> (50s)`），
+  无 title / 无 actionbar。**`interval=0`**：仅初始 1 条 guide，无周期提醒。`/unilogin reload` 立即
+  应用显示/间隔/隔离模式的变化（在线的 CHAT 未认证会话按新设置切换，新会话直接生效）。
+- 所有提醒文案 10 语种（de_de/en_us/es_es/fr_fr/ja_jp/ko_kr/pt_br/ru_ru/zh_cn/zh_tw）齐全、key parity
+  一致；actionbar / subtitle 新 key 及占位符由 `I18nAuditApiTest` 逐语种校验。
+
+## 未认证隔离模式（`lockdown` / `void`）
+
+`protocol.isolationMode` 默认 `lockdown`（原地锁定，禁止移动/操作/交互，仍能看到地图）；可选
+`void`（未认证/未注册玩家被传送到独立空维度 `unilogin:void`，旁观者模式，不接收其他世界数据）。
+大小写不敏感、trim；非法值回退默认并记录 WARN；写入生成的 `config.json`。`/unilogin reload`
+影响新会话与下一次重锁（已在线会话在重锁/重连时切换）。
+
+- **`void` 模式**：首次加入或 `/logout` 重锁的未认证玩家保存返回锚点（原维度/坐标/朝向/原
+  gamemode），切换 `SPECTATOR`，传送到 `unilogin:void` 中按 UUID 确定的网格点（间隔 512 格、y=100、
+  世界边界内）——不同未认证玩家互不可见，周围无地形/方块/其他实体。`unilogin:void` 由 jar 内
+  `data/unilogin/dimension/void.json` 与 `dimension_type/void.json` 定义（`minecraft:flat` generator、
+  `minecraft:the_void` biome、`layers: []`、无 features/lakes/structures）。保护与提醒（title/
+  subtitle/actionbar）在虚空中照常生效。
+- **认证成功**（聊天 `/login`/`/register`、GUI 提交、自动路径）恢复原 gamemode 并传回原维度/坐标；
+  `/login gui` 在虚空中打开 GUI，关闭未认证仍留虚空，成功后回原世界。
+- **回传兜底**：踢出/超时/断开前恢复 gamemode 与原位置，避免 playerdata 停在虚空；重连时若存档仍
+  残留 `unilogin:void`（崩服/强杀），先回主世界安全出生点并恢复默认非旁观者 gamemode，再按正常
+  流程进入虚空（返回锚点为主世界安全点）。
+- **与 `protection.safeSpawn` / `protection.inventoryBackup` 不同时启用**：同时开启时 `void` 自动
+  回退 `lockdown` 并 WARN（默认两者关闭）。
+- **未验证边界**：真实 1.18.2 客户端 GUI/画面（非空气方块数、实体数、截图）与真实客户端本地
+  ghost 封锁未在本分支实测；`void` + safeSpawn/inventoryBackup 仅做策略单元测试；详见
+  `docs/VERIFICATION.md`。
 
 ## 用法
 
 - 纯原版玩家：`/register <密码> <确认密码>`、`/login <密码>`、`/changepassword <旧> <新>`、
-  `/logout`、`/login gui`（切回窗口登录）；默认别名 `/reg`、`/l`、`/cp`、`/ul`。
+  `/logout`、`/unregister <密码>`（默认禁用）、`/login gui`；默认别名 `/reg`、`/l`、`/cp`、`/ul`。
 - 管理员（OP4 或 `unilogin.admin.*` 权限节点）：`/unilogin register|unregister|changepassword|
-  forcelogin|unban|info|binduuid|migrate|reload|purge|gui|help`。
-- 默认值要点：BCrypt cost 12；密码 6–64（白名单 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`）；账号临时封禁开
-  （5 次/10 分钟/15 分钟）；IP 维度封禁默认关；IP 免密默认关；`online-mode=true` 默认休眠；LAN
-  默认不认证；`inventoryBackup`/`safeSpawn` 默认关。全部键与默认值以 `docs/contracts/RUNTIME.md`
-  为唯一权威。
+  forcelogin|unban|info|binduuid|migrate|reload|purge|gui|help`。`/unilogin help` 为公开帮助；
+  管理子命令需 OP/权限，非 OP 返回 `no_permission`。
+- 默认值要点：BCrypt cost 12；密码 6–64（白名单 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`，不 trim）；账号
+  临时封禁开（5 次/10 分钟/15 分钟）；IP 维度封禁默认关；IP 免密默认关；`online-mode=true` 默认
+  休眠；LAN 默认不认证；`inventoryBackup`/`safeSpawn` 默认关。全部键以 `docs/contracts/RUNTIME.md`
+  为唯一权威（UX 增补见 `docs/UX_STANDARD.md`）。
 - 安全边界：RSA+AEAD 信封保护 GUI 提交（防被动窃听与重放，不防主动 MITM）；聊天命令路径为原版
   明文（由服务端日志脱敏与白名单管理），不要把聊天路径宣称为加密通道。
-
-## 未认证隔离模式（lockdown / void）
-
-`protocol.isolationMode`：默认 `lockdown`（现有行为不变：原地锁定，禁止移动/操作/交互，仍能看到地图）；可选 `void`（未认证/未注册玩家被传送到独立空维度 `unilogin:void`，以旁观者模式待在虚空中，不接收其他世界数据）。大小写不敏感、忽略首尾空白；非法值回退 `lockdown` 并记录 WARN；写入生成的 `config.json`。`/unilogin reload` 只影响新会话与下一次重锁，已在线会话保持当前隔离直到重锁/重连。
-
-- **`void` 模式**：新加入或 `/logout` 重锁的未认证玩家会保存返回锚点（原维度、坐标、朝向与原 gamemode），切换为 `SPECTATOR`，并传送到 `unilogin:void` 中按其 UUID 确定的网格点（间隔 512 格，y=100，位于世界边界内）——不同未认证玩家互不可见，附近无地形/方块/其他实体（只显示自己）。`unilogin:void` 由 jar 内 `data/unilogin/dimension/void.json` 与 `dimension_type/void.json` 定义（空 flat + `minecraft:the_void` 生物群系，无 layers/features/structures/生物）。服务端保护继续生效；常驻 title 提醒（含每秒倒计时）与聊天提醒在虚空中照常显示。
-- **认证成功**（聊天 `/login`/`/register`、GUI 提交、auto 路径）恢复原 gamemode 并传回原维度坐标；`/login gui` 在虚空中打开登录 GUI，关闭未认证仍在虚空，登录成功后回原世界；`/logout` 仍只发一条短提示并立即显示常驻 `[ Login ]`（此时在虚空中）。
-- **回传兜底**：踢出/超时/断开/停服前会先恢复 gamemode 与原位置，避免 playerdata 保存为虚空/旁观者；重连时若 playerdata 仍残留 `unilogin:void`（崩服/强杀遗留），会先回到主世界安全出生点并恢复默认非旁观者 gamemode，再按正常流程处理（void 模式下会重新进入虚空，返回锚点为主世界安全点）。
-- **与 `protection.safeSpawn` / `protection.inventoryBackup` 不兼容**：这两个选项自行管理锚点/传送；同时开启时 `void` 自动回退为 `lockdown` 并 WARN（默认两者关闭，不影响默认路径）。不涉及数据库 schema/审计枚举变更。
-- **已知边界**：`Tab` 玩家列表仍显示在线名字（虚空位置互不可见，但列表不隐藏）；kill -9 崩溃遗留虚空 playerdata 的救援路径由单元测试与代码覆盖，未做真实崩溃实验；safeSpawn/inventoryBackup 组合仅验证回退策略与告警；非英文/其他分辨率未逐一实机。实测证据见 `docs/VERIFICATION.md` §4.11。
-
-## 登录提醒与显示位置
-
-成功连接后首次聊天指引（含 `[Window login]` 可点击按钮）仍只发送一次。CHAT 模式未认证期间，`protocol.chatReminderIntervalSeconds` 默认 10 秒、`protocol.chatReminderDisplay` 默认 `title`：
-
-- **`title`（默认）**：大标题（`[ Register ]` / `[ Login ]`，逐字青→紫渐变、加粗、彩色方括号）与副标题（如 `/register <password> <confirm> · 49s` / `/login <password> · 49s`，命令青色加粗、参数灰色、倒计时金色加粗）**常驻显示**；副标题按服务端 `authDeadline` **每秒更新**（`TitleFadeS2CPacket(0, 1_000_000, 0)` + Title + Subtitle，之后每秒仅重发 Subtitle，不闪断）。认证成功、打开 GUI（含 `/login gui`、REAUTH）、断开、切换到 `chat` 或把间隔设为 `0` 时清除；`/logout` 回 CHAT 后立即常驻 `[ Login ]`。`chatReminderIntervalSeconds` 在 title 模式下只控制“启用/关闭”（`>0` 常驻，刷新固定 1 秒；`0` 完全不显示）。
-- **`chat`**：每 10 秒在聊天栏发送一条简短提醒（如 `/register <password> <confirm> (49s)` / `Please log in: /login <password> (50s)`），不显示 title；与 task-38 行为一致。
-- **`protocol.chatReminderIntervalSeconds: 0`**：完全关闭周期提醒（首次聊天指引仍发送）。
-- `protocol.chatReminderDisplay` 大小写不敏感（`title`/`chat`，非法值回退 `title` 并记录 WARN），写入生成的 `config.json`；`/unilogin reload` 后立即按新显示/间隔生效（清 title 或开始常驻 title / chat 周期）。
-- 854x480（427 逻辑宽）下副标题宽度约 402px、标题约 272px，均在屏内不裁切（实测见 `docs/VERIFICATION.md` §4.10）。提醒标题/副标题使用 ASCII 与既有 `·`，无缺字风险。
 
 ## 契约与文档
 
 - 分支声明与基线：[CONTRACT.md](CONTRACT.md)
-- 契约基线副本（不得在分支内私改）：
-  [CONTRACT.md](docs/contracts/CONTRACT.md) ·
-  [PROTOCOL.md](docs/contracts/PROTOCOL.md) ·
-  [SCHEMA.md](docs/contracts/SCHEMA.md) ·
-  [API.md](docs/contracts/API.md) ·
-  [RUNTIME.md](docs/contracts/RUNTIME.md) ·
-  [I18N_KEYS.md](docs/contracts/I18N_KEYS.md) ·
+- 统一 UX 增补：[docs/UX_STANDARD.md](docs/UX_STANDARD.md)（与 main 2026-12-25 版逐字节一致）
+- 冻结契约基线副本（不得在分支内私改）：[CONTRACT.md](docs/contracts/CONTRACT.md) ·
+  [PROTOCOL.md](docs/contracts/PROTOCOL.md) · [SCHEMA.md](docs/contracts/SCHEMA.md) ·
+  [API.md](docs/contracts/API.md) · [RUNTIME.md](docs/contracts/RUNTIME.md) ·
+  [I18N_KEYS.md](docs/contracts/I18N_KEYS.md) · [protocol-vectors.json](docs/contracts/protocol-vectors.json) ·
   [FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md)
 - 真实验证记录、未验证项与限制：[docs/VERIFICATION.md](docs/VERIFICATION.md)
 

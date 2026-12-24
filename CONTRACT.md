@@ -19,5 +19,31 @@
 - 工具链：Gradle 8.8 wrapper、Fabric Loom 1.7.4、Minecraft 1.18.2、Yarn `1.18.2+build.4`、Fabric Loader 0.16.14、Fabric API 0.77.0+1.18.2
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离：无
+- 契约偏离：无（Spec/Protocol/Schema/API/RUNTIME 默认值均未改；`docs/UX_STANDARD.md` 属增补规范，已按其 2026-12-25 修订实现 actionbar 口径）
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+
+## 1.18.2 平台适配说明（非契约偏离）
+
+- **网络/协议**：通道 `unilogin:auth`；Fabric 端通过 `ServerPlayNetworking` / `ClientPlayNetworking` 收发原始
+  `CustomPayload`，载荷严格为 `wire = [u8 discriminator = messageType] || appFrame`，与 `protocol-vectors.json`
+  逐字节一致（`ProtocolVectorsTest` 9 项）。1.18.2 无聊天安全签名，因此无 1.19+ 的签名消息约束。
+- **聊天/命令拦截**：1.18.2 的普通聊天与斜杠命令共用 `ChatMessageC2SPacket → ServerPlayNetworkHandler#onChatMessage`；
+  Fabric API 0.77.0+1.18.2 无 `message-api-v1`，故由 `ServerPlayNetworkHandlerMixin` 在 HEAD 拦截：未认证普通聊天
+  取消并回一条提示，非白名单命令取消并回 `command_not_allowed`，白名单命令（login/register/别名、`/unilogin gui`、
+  `preAuthWhitelist`）放行；已认证玩家不受影响。
+- **伤害免疫**：Fabric API 0.77.0+1.18.2 无 `ServerLivingEntityEvents.ALLOW_DAMAGE`，由 `ServerPlayerEntityMixin`
+  在 `damage(DamageSource,float)` HEAD 取消锁定玩家的伤害（配合 `ProtectionManager` 每 tick 复位生命/饥饿/氧气/火焰/
+  位置/速度/容器等）。
+- **GUI**：1.18.2 使用 `MatrixStack`（无 `DrawContext`）与 `ButtonWidget` 旧式构造器；眼睛图标按钮代码绘制，悬浮
+  tooltip 由 `LoginScreen.render` 用 `Screen.renderTooltip(MatrixStack, Text, int, int)` 绘制；其余 UX 语义与标准一致。
+- **提醒**：1.18.2 的 title 为拆分数据包（`TitleFadeS2CPacket`、`TitleS2CPacket`、`SubtitleS2CPacket`、
+  `ClearTitleS2CPacket`），actionbar 为原生 `OverlayMessageS2CPacket`。默认 `title` 模式：常驻渐变 `[ Register ]`/`[ Login ]`
+  大标题 + 仅命令副标题 + 每秒刷新且含真实剩余次数的 actionbar；CHAT 切换路径与未发 ClientHello 的 vanilla 宽限降级
+  路径一致；清除时发 `ClearTitleS2CPacket(true)` + 空 overlay。
+- **命令注册**：Fabric API 0.77.0+1.18.2 仅有 command-api-v1（`CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> ...)`）。
+- **void 维度**：`data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`（`minecraft:flat` +
+  `minecraft:the_void` + 空 layers），1.18.2 专用服务端实测可加载；世界键用 `Registry.WORLD_KEY`（`net.minecraft.util.registry`）。
+- **内嵌依赖**：运行库全部 flat 进主 jar 根（`META-INF/jars` 为空），不 shade Minecraft/Fabric API/Fabric Loader；
+  Fabric API 0.77.0+1.18.2 由运行环境提供（46 个模块 + 聚合 jar）。
+- **未实现/未验证**：无 1.18.2 上游 TrueUUID（桥接反射解析为 no-signal，保守要求密码）；真实 1.18.2 客户端 GUI/本地
+  ghost 封锁、跨加载器 1.18.2-Forge 实机互连未在本分支实测，详见 `docs/VERIFICATION.md`。
