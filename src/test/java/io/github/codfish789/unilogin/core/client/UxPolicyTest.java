@@ -108,9 +108,11 @@ class UxPolicyTest {
 
     @Test
     void isolationPolicyModesAndSpots() {
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("moon"));
+        assertEquals("void", IsolationPolicy.DEFAULT_MODE, "2026-12-25 default isolation is void");
+        assertEquals("void", IsolationPolicy.normalizeMode(null));
+        assertEquals("void", IsolationPolicy.normalizeMode("moon"), "invalid value falls back to default void");
         assertEquals("void", IsolationPolicy.normalizeMode("  VOID "));
+        assertEquals("lockdown", IsolationPolicy.normalizeMode("  LOCKDOWN "), "explicit legacy lockdown kept");
         assertTrue(IsolationPolicy.isValidMode("Lockdown"));
         // isValidMode trims: explicit valid values only
         assertTrue(IsolationPolicy.isValidMode(" void "));
@@ -123,6 +125,8 @@ class UxPolicyTest {
                 "inventoryBackup enabled => void unsupported, fall back to lockdown");
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode(null, false, false), "missing mode -> default void");
+        assertEquals("void", IsolationPolicy.effectiveMode("moon", false, false), "invalid mode -> default void");
 
         UUID a = UUID.fromString("11111111-2222-3333-4444-555555555555");
         UUID b = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
@@ -141,5 +145,28 @@ class UxPolicyTest {
         assertEquals("minecraft:the_nether", IsolationPolicy.returnDimension("minecraft:the_nether"));
         assertTrue(IsolationPolicy.isVoidDimension("unilogin:void"));
         assertFalse(IsolationPolicy.isVoidDimension("minecraft:overworld"));
+
+        // 2026-12-25 hard freeze helpers: only look-only packets stay allowed; any position drift
+        // beyond 1e-4 in the void is a snap-back candidate. Pre-void outbound filter gate.
+        assertTrue(IsolationPolicy.movementFrozen(true, true));
+        assertFalse(IsolationPolicy.movementFrozen(false, true));
+        assertFalse(IsolationPolicy.movementFrozen(true, false));
+        assertEquals(1e-4, IsolationPolicy.VOID_MOVE_EPSILON, 0.0);
+        assertFalse(IsolationPolicy.movedBeyond(0.5, 64.0, 0.5, 0.5, 64.0, 0.5, 1e-4));
+        assertTrue(IsolationPolicy.movedBeyond(0.5002, 64.0, 0.5, 0.5, 64.0, 0.5, 1e-4));
+        assertTrue(IsolationPolicy.movedBeyond(0.5, 64.0002, 0.5, 0.5, 64.0, 0.5, 1e-4));
+        assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, true, false),
+                "locked pre-void player with loaded datapack void => outbound world-data filter ON");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(false, true, true, false, false, false, false, true, false),
+                "explicit lockdown never filters");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, false, true, false, false, false, false, true, false),
+                "void dimension missing -> lockdown fallback, no filter");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, true, false, false, true, true),
+                "already inside void => filter OFF");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, true, false, true, false),
+                "returning from void => filter OFF");
+        assertTrue(IsolationPolicy.allowLockedTravel("unilogin:void", "minecraft:overworld"));
+        assertTrue(IsolationPolicy.allowLockedTravel("minecraft:overworld", "unilogin:void"));
+        assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", "minecraft:the_nether"));
     }
 }

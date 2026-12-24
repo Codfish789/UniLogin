@@ -86,7 +86,7 @@ public final class Config {
         public final int chatReminderIntervalSeconds;
         /** UX_STANDARD §1: "title" (default) or "chat" periodic reminder display. */
         public final String chatReminderDisplay;
-        /** UX_STANDARD §1: "lockdown" (default) or "void" unauthenticated isolation mode. */
+        /** UX_STANDARD 2026-12-25: "void" (default) or explicit "lockdown" unauthenticated isolation mode. */
         public final String isolationMode;
 
         public ProtocolCfg(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds,
@@ -103,7 +103,7 @@ public final class Config {
             this.guiReopenCooldownMs = guiReopenCooldownMs;
             this.chatReminderIntervalSeconds = chatReminderIntervalSeconds;
             this.chatReminderDisplay = chatReminderDisplay == null ? "title" : chatReminderDisplay;
-            this.isolationMode = isolationMode == null ? "lockdown" : isolationMode;
+            this.isolationMode = isolationMode == null ? "void" : isolationMode;
         }
     }
 
@@ -541,7 +541,7 @@ public final class Config {
     public static Config defaults() {
         return new Config(
                 new Language("en_us", true, "config/unilogin/lang", ""),
-                new ProtocolCfg(30000, 40, 60, 750, 1, 4096, 48, 1000, 10, "title", "lockdown"),
+                new ProtocolCfg(30000, 40, 60, 750, 1, 4096, 48, 1000, 10, "title", "void"),
                 new Threads(0, 256, 0, 128),
                 new Logging(false),
                 new Security(new Password(6, 64, "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$", true, DEFAULT_WEAK_PASSWORDS),

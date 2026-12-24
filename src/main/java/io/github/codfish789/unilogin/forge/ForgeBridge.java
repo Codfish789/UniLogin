@@ -25,6 +25,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
@@ -373,6 +374,27 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    /**
+     * 2026-12-25: actionbar (overlay message, the smallest title above the hotbar) carries
+     * "Time left: Ns · Attempts left: N". Works for CHAT clients and vanilla/no-mod players alike
+     * (the packet is a vanilla play-phase S2C packet; no ClientHello is required).
+     */
+    @Override
+    public void titleActionbar(UUID playerId, String actionbarLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new ClientboundSetActionBarTextPacket(
+                        Components.fromLegacy(actionbarLegacy == null ? "" : actionbarLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin actionbar send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
     @Override
     public void titleClear(UUID playerId) {
         runOnMain(() -> {
@@ -382,10 +404,25 @@ public final class ForgeBridge implements RuntimeBridge {
             }
             try {
                 p.connection.send(new ClientboundClearTitlesPacket(true));
+                // Clearing the reminder must also clear the actionbar (empty overlay).
+                p.connection.send(new ClientboundSetActionBarTextPacket(Component.empty()));
             } catch (Throwable t) {
                 LOG.debug("UniLogin title clear failed: {}", t.getClass().getSimpleName());
             }
         });
+    }
+
+    @Override
+    public boolean voidDimensionLoaded() {
+        try {
+            if (server == null) {
+                return false;
+            }
+            return server.getLevel(ResourceKey.create(Registries.DIMENSION,
+                    new ResourceLocation("unilogin", "void"))) != null;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------ UX_STANDARD §5 isolation

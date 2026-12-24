@@ -59,12 +59,21 @@ public interface RuntimeBridge {
                             int fadeIn, int stay, int fadeOut) {
     }
 
-    /** Refreshes only the subtitle (per-second countdown); title/fade timers are not reset. */
+    /** Legacy hook; countdowns now live in the actionbar, so this is normally unused. */
     default void titleSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** Clears title + subtitle on the client. */
+    /** 2026-12-25: shows/refreshes the actionbar (overlay message, smallest title above hotbar). */
+    default void titleActionbar(UUID playerId, String actionbarLegacy) {
+    }
+
+    /** Clears title + subtitle + actionbar (empty overlay) on the client. */
     default void titleClear(UUID playerId) {
+    }
+
+    /** True when the datapack dimension {@code unilogin:void} is loaded on this server. */
+    default boolean voidDimensionLoaded() {
+        return true;
     }
 
     // ------------------------------------------------------------------ UX_STANDARD §5 isolation

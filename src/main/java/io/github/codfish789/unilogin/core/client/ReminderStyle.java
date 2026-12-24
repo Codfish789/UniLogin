@@ -16,6 +16,30 @@ public final class ReminderStyle {
     /** Subtitle countdown refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
+    /** 2026-12-25: the actionbar (smallest title, above the hotbar) carries Time left + Attempts left. */
+    public static final long ACTIONBAR_REFRESH_MS = 1000L;
+
+    /**
+     * Real remaining attempts shown on the actionbar (0..254); 0xFF/unknown and out-of-range
+     * values display as 0 (only reachable after auth, when the reminder is cleared). Both Register
+     * and Login forms show the real server-side value (3 -> 2 -> 1 after wrong passwords).
+     */
+    public static int remainingAttemptsForDisplay(int remainingAttempts) {
+        return remainingAttempts < 0 || remainingAttempts > 254 ? 0 : remainingAttempts;
+    }
+
+    /**
+     * Whether a client locale change must immediately re-send the whole reminder group
+     * (title + command subtitle + actionbar). Only an active persistent-title CHAT episode of an
+     * unauthenticated player with reminders enabled is refreshed; GUI, authenticated,
+     * chat-display and interval=0 sessions must never receive a title/actionbar from late settings.
+     */
+    public static boolean refreshTitleOnLocaleChange(boolean displayLocaleChanged, boolean unauthenticated,
+                                                     boolean chatMode, boolean titleShown,
+                                                     boolean persistentTitleEnabled, boolean reminderEnabled) {
+        return displayLocaleChanged && unauthenticated && chatMode && titleShown
+                && persistentTitleEnabled && reminderEnabled;
+    }
 
     /** Title decoration brackets (ASCII only, always present in the default font). */
     public static final int TITLE_OPEN_BRACKET_RGB = 0x38BDF8; // sky

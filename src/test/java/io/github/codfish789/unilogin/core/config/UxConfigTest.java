@@ -35,18 +35,18 @@ class UxConfigTest {
         Config d = Config.defaults();
         assertEquals(10, d.protocol.chatReminderIntervalSeconds, "chatReminderIntervalSeconds default restored to 10");
         assertEquals("title", d.protocol.chatReminderDisplay);
-        assertEquals("lockdown", d.protocol.isolationMode);
+        assertEquals("void", d.protocol.isolationMode, "2026-12-25: default isolation is void");
 
         Path f = tmp.resolve("config.json");
         ConfigLoader.LoadResult lr = ConfigLoader.loadInitial(f);
         assertTrue(lr.errors.isEmpty(), "default load has no errors: " + lr.errors);
         assertEquals(10, lr.config.protocol.chatReminderIntervalSeconds);
         assertEquals("title", lr.config.protocol.chatReminderDisplay);
-        assertEquals("lockdown", lr.config.protocol.isolationMode);
+        assertEquals("void", lr.config.protocol.isolationMode);
         JsonObject p = root(f).getAsJsonObject("protocol");
         assertEquals(10, p.get("chatReminderIntervalSeconds").getAsInt());
         assertEquals("title", p.get("chatReminderDisplay").getAsString());
-        assertEquals("lockdown", p.get("isolationMode").getAsString());
+        assertEquals("void", p.get("isolationMode").getAsString(), "fresh config writes isolationMode=void");
     }
 
     @Test
@@ -54,12 +54,12 @@ class UxConfigTest {
         Path f = tmp.resolve("config.json");
         Config cur = ConfigLoader.loadInitial(f).config;
         put(f, "chatReminderDisplay", "  CHAT ");
-        put(f, "isolationMode", " VOID ");
+        put(f, "isolationMode", " LOCKDOWN ");
         put(f, "chatReminderIntervalSeconds", 0);
         ConfigLoader.ReloadResult rr = ConfigLoader.reload(f, cur);
         assertTrue(rr.applied, "reload applies: " + rr.errors);
         assertEquals("chat", rr.config.protocol.chatReminderDisplay);
-        assertEquals("void", rr.config.protocol.isolationMode);
+        assertEquals("lockdown", rr.config.protocol.isolationMode, "explicit lockdown remains available");
         assertEquals(0, rr.config.protocol.chatReminderIntervalSeconds);
         // protocol.* is hot-reloadable: none of the new keys require a restart.
         assertFalse(rr.restartRequired.contains("protocol.chatReminderDisplay"));
@@ -76,11 +76,23 @@ class UxConfigTest {
         ConfigLoader.ReloadResult rr = ConfigLoader.reload(f, cur);
         assertTrue(rr.applied, "reload still applies valid parts: " + rr.errors);
         assertEquals("title", rr.config.protocol.chatReminderDisplay, "invalid display -> title");
-        assertEquals("lockdown", rr.config.protocol.isolationMode, "invalid isolation -> lockdown");
+        assertEquals("void", rr.config.protocol.isolationMode, "invalid isolation -> void");
         assertTrue(rr.warnings.stream().anyMatch(w -> w.contains("protocol.chatReminderDisplay")),
                 "invalid display emits a WARN: " + rr.warnings);
         assertTrue(rr.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")),
                 "invalid isolation emits a WARN: " + rr.warnings);
+        // Non-string values are invalid too: fall back to void + WARN without echoing the value.
+        put(f, "isolationMode", 42);
+        ConfigLoader.ReloadResult rr2 = ConfigLoader.reload(f, rr.config);
+        assertTrue(rr2.applied);
+        assertEquals("void", rr2.config.protocol.isolationMode, "non-string isolation -> void");
+        assertTrue(rr2.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")),
+                "non-string isolation emits a WARN: " + rr2.warnings);
+        assertFalse(rr2.warnings.stream().anyMatch(w -> w.contains("42")), "WARN must not echo the raw invalid value");
+        // Explicit void also accepted directly.
+        put(f, "isolationMode", "void");
+        ConfigLoader.ReloadResult rr3 = ConfigLoader.reload(f, rr2.config);
+        assertEquals("void", rr3.config.protocol.isolationMode);
     }
 
     @Test
@@ -96,7 +108,7 @@ class UxConfigTest {
         ConfigLoader.ReloadResult rr = ConfigLoader.reload(f, cur);
         assertTrue(rr.applied);
         assertEquals("title", rr.config.protocol.chatReminderDisplay, "missing key -> default title");
-        assertEquals("lockdown", rr.config.protocol.isolationMode, "missing key -> default lockdown");
+        assertEquals("void", rr.config.protocol.isolationMode, "missing key -> default void");
         assertEquals(10, rr.config.protocol.chatReminderIntervalSeconds, "out-of-range interval -> previous/default 10");
     }
 }

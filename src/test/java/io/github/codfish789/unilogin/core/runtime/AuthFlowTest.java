@@ -60,6 +60,7 @@ class AuthFlowTest {
         final List<String> disconnects = new CopyOnWriteArrayList<>();
         final List<String> titleStarts = new CopyOnWriteArrayList<>();
         final List<String> titleSubs = new CopyOnWriteArrayList<>();
+        final List<String> titleActionbars = new CopyOnWriteArrayList<>();
         final List<String> titleClears = new CopyOnWriteArrayList<>();
         final ConcurrentLinkedQueue<Runnable> main = new ConcurrentLinkedQueue<>();
         final UUID uuid;
@@ -140,6 +141,11 @@ class AuthFlowTest {
         @Override
         public void titleSubtitle(UUID playerId, String subtitleLegacy) {
             titleSubs.add(subtitleLegacy);
+        }
+
+        @Override
+        public void titleActionbar(UUID playerId, String actionbarLegacy) {
+            titleActionbars.add(actionbarLegacy);
         }
 
         @Override
@@ -360,16 +366,31 @@ class AuthFlowTest {
         assertTrue(!guide.contains("chat-command login") && !guide.contains("UniLogin commands"), "no legacy wording");
         String firstTitle = bridge.titleStarts.get(0);
         assertTrue(firstTitle.startsWith("Register|true|"), "REGISTER persistent title: " + firstTitle);
-        assertTrue(firstTitle.contains("/register") && firstTitle.contains("s"), "subtitle carries command + countdown");
+        String firstTitlePlain = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(firstTitle);
+        assertTrue(firstTitlePlain.contains("/register <password> <confirm>"), "subtitle carries the command hint only: " + firstTitlePlain);
+        assertTrue(!firstTitlePlain.contains("{seconds}") && !firstTitlePlain.contains("秒") && !firstTitlePlain.contains(" · "),
+                "subtitle must not carry a countdown / seconds: " + firstTitlePlain);
         assertTrue(firstTitle.endsWith("|1000000"), "title fade uses huge stay (persistent)");
+        assertEquals(1, bridge.titleActionbars.size(), "initial persistent title also sends the actionbar");
+        String firstBar = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(bridge.titleActionbars.get(0));
+        assertTrue(firstBar.contains("Time left:") && firstBar.contains("Attempts left: 3"),
+                "actionbar shows countdown + real attempts (3): " + firstBar);
+        int firstBarSeconds = actionbarSeconds(firstBar);
+        assertTrue(firstBarSeconds >= 1 && firstBarSeconds <= 60, "actionbar seconds 1..60: " + firstBar);
+        assertTrue(bridge.titleSubs.isEmpty(), "no separate per-second subtitle refresh exists anymore");
 
-        // Per-second countdown refresh: after >1s a subtitle-only update is sent; the title is NOT resent.
+        // Per-second countdown refresh: after >1s an actionbar-only update is sent; title/subtitle
+        // are NOT resent and the title fade is not reset. Attempts remain the real server value 3.
         Thread.sleep(1100);
         manager.tick();
-        pumpUntil(() -> !bridge.titleSubs.isEmpty(), 2000);
-        assertEquals(1, bridge.titleStarts.size(), "only the subtitle is refreshed; title/fade not re-sent");
-        assertTrue(io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(bridge.titleSubs.get(0)).contains("/register"),
-                "refreshed subtitle still shows the command+countdown");
+        pumpUntil(() -> bridge.titleActionbars.size() >= 2, 2000);
+        assertEquals(1, bridge.titleStarts.size(), "only the actionbar is refreshed; title/fade not re-sent");
+        assertTrue(bridge.titleSubs.isEmpty(), "subtitle is static command text and is never refreshed per second");
+        String bar2 = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(
+                bridge.titleActionbars.get(bridge.titleActionbars.size() - 1));
+        int secondBarSeconds = actionbarSeconds(bar2);
+        assertTrue(secondBarSeconds < firstBarSeconds, "actionbar countdown ticks down: " + firstBar + " -> " + bar2);
+        assertTrue(bar2.contains("Attempts left: 3"), "actionbar attempts are the real server value: " + bar2);
         assertEquals(1, bridge.chats.size(), "title display mode sends no periodic chat reminders");
 
         // Auth success: green confirmation line + persistent title cleared; nothing re-arms after auth.
@@ -380,10 +401,13 @@ class AuthFlowTest {
                 .contains("Registration successful")), "one green success confirmation after GUI/protocol auth");
         assertTrue(!bridge.titleClears.isEmpty(), "auth success clears the persistent title");
         int startsAfterAuth = bridge.titleStarts.size();
+        int barsAfterAuth = bridge.titleActionbars.size();
+        assertTrue(barsAfterAuth >= 1, "actionbar was sent during the locked episode");
         Thread.sleep(1100);
         manager.tick();
         assertEquals(startsAfterAuth, bridge.titleStarts.size(), "no persistent title after authentication");
-        assertEquals(1, bridge.titleSubs.size(), "no subtitle refresh after authentication");
+        assertEquals(barsAfterAuth, bridge.titleActionbars.size(), "no actionbar refresh after authentication");
+        assertTrue(bridge.titleSubs.isEmpty(), "no subtitle refresh after authentication");
 
         // /logout in compatible CHAT mode: exactly one short line ("Logged out." + clickable
         // [Window login] button), no second /login guide, persistent Login title starts immediately.
@@ -406,10 +430,42 @@ class AuthFlowTest {
         assertTrue(!logoutPlain.contains("Please log in"), "no legacy second login guide after logout");
         String loginTitle = bridge.titleStarts.get(bridge.titleStarts.size() - 1);
         assertTrue(loginTitle.startsWith("Login|false|"), "relock opens persistent Login title: " + loginTitle);
-        assertTrue(loginTitle.contains("/login") && loginTitle.contains("s"));
+        String loginTitlePlain = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(loginTitle);
+        assertTrue(loginTitlePlain.contains("/login <password>") && !loginTitlePlain.contains("{seconds}"),
+                "Login subtitle is the command hint only: " + loginTitlePlain);
+        String loginBar = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(
+                bridge.titleActionbars.get(bridge.titleActionbars.size() - 1));
+        assertTrue(loginBar.contains("Time left:") && loginBar.contains("Attempts left: 3"),
+                "relock re-shows the actionbar with the fresh episode's attempts=3: " + loginBar);
+        int barsBeforeLoginTick = bridge.titleActionbars.size();
         Thread.sleep(1100);
         manager.tick();
-        assertTrue(bridge.titleSubs.size() >= 2, "Login subtitle countdown refreshes every second");
+        assertTrue(bridge.titleActionbars.size() > barsBeforeLoginTick, "Login actionbar countdown refreshes every second");
+        assertTrue(bridge.titleSubs.isEmpty(), "Login subtitle never refreshes per second");
+
+        // Late ClientSettings / locale change: refresh the WHOLE reminder group (title + command
+        // subtitle + actionbar) in the new locale, without touching authDeadline/attempts or chat.
+        int startsBeforeLocale = bridge.titleStarts.size();
+        int barsBeforeLocale = bridge.titleActionbars.size();
+        int chatsBeforeLocale = bridge.chats.size();
+        manager.onLocaleUpdate(uuid, "zh_cn");
+        assertEquals(startsBeforeLocale + 1, bridge.titleStarts.size(), "late locale re-sends title+subtitle");
+        String zhBar = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(
+                bridge.titleActionbars.get(bridge.titleActionbars.size() - 1));
+        assertTrue(bridge.titleActionbars.size() == barsBeforeLocale + 1, "late locale re-sends the actionbar");
+        assertTrue(zhBar.contains("剩余时间：") && zhBar.contains("剩余次数：3"),
+                "late locale actionbar is fully localized (zh_cn) and keeps real attempts: " + zhBar);
+        assertTrue(actionbarSeconds(zhBar) >= 1, "late locale actionbar keeps the countdown");
+        String zhTitle = bridge.titleStarts.get(bridge.titleStarts.size() - 1);
+        assertTrue(zhTitle.contains("注册") || zhTitle.contains("登录"),
+                "late locale title word is localized: " + zhTitle);
+        assertEquals(chatsBeforeLocale, bridge.chats.size(), "late locale refresh sends no extra chat/guide");
+        // A second identical ClientSettings/locale report must NOT resend anything.
+        manager.onLocaleUpdate(uuid, "zh_cn");
+        assertEquals(startsBeforeLocale + 1, bridge.titleStarts.size(), "unchanged locale is a no-op");
+        // Reset to en_us for the remaining (chat reminder) assertions.
+        manager.onLocaleUpdate(uuid, "en_us");
+        assertTrue(bridge.titleStarts.size() >= startsBeforeLocale + 2, "locale reset re-sends in en_us");
 
         // Hot reload → chatReminderDisplay=chat with interval=1: title cleared, single-line chat
         // reminder arrives after ~1s and contains the countdown; no new titles.
@@ -435,6 +491,12 @@ class AuthFlowTest {
         assertTrue(reminder.startsWith("[UniLogin]") && reminder.contains("/login") && reminder.contains("s)"),
                 "display=chat sends a single-line short reminder with countdown: " + reminder);
         assertEquals(startsBeforeReload, bridge.titleStarts.size(), "chat display never starts a title");
+    }
+
+    /** Extracts the integer N from the actionbar's "N s" / "N 秒" countdown. */
+    private static int actionbarSeconds(String legacy) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*(?:s|秒)").matcher(legacy);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
     private static final class ManagerState {

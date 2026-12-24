@@ -269,8 +269,13 @@ public final class AuthManager implements ApiBackend {
         public boolean titleShown;
         public int titleForm = -1;
         public long nextReminderAt;
+        // 2026-12-25: last actionbar values (per-second countdown + real attempts), -1 = none yet.
+        public int titleSeconds = -1;
+        public int titleAttempts = -1;
         // UX_STANDARD §5: void isolation state (return anchor + original game mode).
         public boolean voidActive;
+        public boolean voidIsolationFailed;
+        public boolean returningFromVoid;
         public String voidReturnDim;
         public double voidReturnX;
         public double voidReturnY;
@@ -444,6 +449,47 @@ public final class AuthManager implements ApiBackend {
         return s != null && s.voidActive;
     }
 
+    /** True when a live session for this UUID already exists (early join prepared it). */
+    public boolean hasSession(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.closed;
+    }
+
+    /** True while a locked session is void-isolated (hard movement freeze applies). */
+    public boolean isVoidLocked(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.closed && !s.exempt && s.voidActive
+                && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+    }
+
+    /** Look-only movement packets stay allowed; keep the anchor rotation in sync with the camera. */
+    public void onLookPacket(UUID playerId, float yaw, float pitch) {
+        Session s = sessions.get(playerId);
+        if (s != null && s.anchorSet && Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            s.anchorYaw = yaw;
+            s.anchorPitch = pitch;
+        }
+    }
+
+    /**
+     * 2026-12-25 P1-2: whether outbound world-data packets must be suppressed for this player
+     * because they are locked and still in the pre-void join window. False for
+     * authenticated/exempt/closed sessions, explicit lockdown, already-in-void, returning from
+     * void, or when the datapack void dimension is unavailable (plain lockdown fallback must
+     * deliver world data).
+     */
+    public boolean shouldFilterPreVoidOutbound(UUID playerId, String playerDimension) {
+        Session s = sessions.get(playerId);
+        if (s == null || s.closed) {
+            return false;
+        }
+        boolean locked = !s.exempt && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+        return IsolationPolicy.shouldFilterPreVoidOutbound(
+                IsolationPolicy.MODE_VOID.equals(effectiveIsolationMode()), bridge.voidDimensionLoaded(),
+                true, s.closed, s.voidActive, s.returningFromVoid, s.voidIsolationFailed, locked,
+                IsolationPolicy.isVoidDimension(playerDimension));
+    }
+
     private volatile long voidWarnAt;
 
     private void warnVoidOnce(String message) {
@@ -501,12 +547,19 @@ public final class AuthManager implements ApiBackend {
             gm = "SURVIVAL";
         }
         IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.key);
+        // P1-2: stop the pre-void outbound filter BEFORE the game-mode change and dimension
+        // teleport, so Respawn / PositionLook / void chunks are delivered normally (they belong to
+        // the void episode, not the overworld join window). Reverted below when enter fails.
+        s.voidActive = true;
+        s.voidIsolationFailed = false;
+        s.returningFromVoid = false;
         if (!bridge.isolationEnterVoid(s.key, spot.x(), spot.y(), spot.z())) {
+            s.voidActive = false;
+            s.voidIsolationFailed = true;
             warnVoidOnce("dimension " + IsolationPolicy.VOID_DIMENSION + " unavailable or enter failed for "
                     + s.username + "; keeping lockdown");
             return;
         }
-        s.voidActive = true;
         s.voidReturnDim = returnDim;
         s.voidReturnX = rx;
         s.voidReturnY = ry;
@@ -536,15 +589,23 @@ public final class AuthManager implements ApiBackend {
             return false;
         }
         String ret = IsolationPolicy.returnDimension(s.voidReturnDim);
-        boolean ok = bridge.isolationLeaveVoid(s.key, ret, s.voidReturnX, s.voidReturnY, s.voidReturnZ,
-                s.voidReturnYaw, s.voidReturnPitch, s.voidReturnGameMode);
+        // P1-2: the pre-void filter must stay OFF while the return teleport / overworld chunks are
+        // sent; `returningFromVoid` also keeps it off until the return completes.
+        s.voidActive = false;
+        s.returningFromVoid = true;
+        boolean ok;
+        try {
+            ok = bridge.isolationLeaveVoid(s.key, ret, s.voidReturnX, s.voidReturnY, s.voidReturnZ,
+                    s.voidReturnYaw, s.voidReturnPitch, s.voidReturnGameMode);
+        } finally {
+            s.returningFromVoid = false;
+        }
         if (!ok) {
             if (bridge.isOnline(s.key)) {
                 LOG.warn("UniLogin void isolation: return failed for {}; will retry at disconnect/reconnect rescue", s.username);
             }
             return false;
         }
-        s.voidActive = false;
         s.anchorDim = ret;
         s.anchorX = s.voidReturnX;
         s.anchorY = s.voidReturnY;
@@ -569,6 +630,12 @@ public final class AuthManager implements ApiBackend {
         try {
             Session s = sessions.get(playerId);
             if (s != null) {
+                // 2026-12-25: every kick/timeout/shutdown first sends ClearTitle + empty actionbar
+                // (ForgeBridge.titleClear clears both) before the disconnect, so no reminder survives
+                // on the client after it is kicked.
+                if (s.titleShown) {
+                    clearTitle(s);
+                }
                 if (s.voidActive) {
                     leaveVoid(s);
                 }
@@ -1511,8 +1578,30 @@ public final class AuthManager implements ApiBackend {
 
     public void onLocaleUpdate(UUID playerId, String locale) {
         Session s = sessions.get(playerId);
-        if (s != null && locale != null) {
-            s.clientLocale = I18n.normalize(locale);
+        if (s == null || locale == null) {
+            return;
+        }
+        String normalized = I18n.normalize(locale);
+        boolean changed = !normalized.equals(s.clientLocale);
+        s.clientLocale = normalized;
+        if (!changed || s.closed || s.exempt || s.incompatible || !config.language.useClientLocale) {
+            return;
+        }
+        // 2026-12-25: a late/updated ClientSettings locale refreshes the WHOLE reminder group
+        // (title + command subtitle + actionbar) immediately in the new locale, without touching
+        // authDeadline, remainingAttempts, the guide or the Challenge. Never for GUI, authenticated,
+        // display=chat or interval=0. `titleShown` also covers no-hello/vanilla CHAT clients whose
+        // mode may still be the unknown default (0) after /logout.
+        if (s.state != AuthState.UNAUTHENTICATED || !s.titleShown) {
+            return;
+        }
+        if (s.hello && s.clientCompatible && s.mode == Protocol.UI_MODE_GUI) {
+            return;
+        }
+        int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+        boolean persistent = ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval);
+        if (ReminderStyle.refreshTitleOnLocaleChange(true, true, true, s.titleShown, persistent, interval > 0)) {
+            startPersistentTitle(s);
         }
     }
 
@@ -1577,8 +1666,12 @@ public final class AuthManager implements ApiBackend {
                     if (!s.titleShown || s.titleForm != s.form) {
                         clearTitle(s);
                         startPersistentTitle(s);
-                    } else if (now >= s.nextReminderAt) {
-                        refreshTitleSubtitle(s);
+                    } else {
+                        int sec = remainingSeconds(s);
+                        int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
+                        if (now >= s.nextReminderAt || sec != s.titleSeconds || attempts != s.titleAttempts) {
+                            refreshTitleActionbar(s, now, sec, attempts);
+                        }
                     }
                 } else if (s.titleShown && s.state != AuthState.AUTHENTICATING) {
                     clearTitle(s);
@@ -1603,6 +1696,8 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         boolean hadChallenge = s.challengeSent;
+        // 2026-12-25: clear title + actionbar before any kick/disconnect (no reminder survives).
+        clearTitle(s);
         if (hadChallenge) {
             send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_IDLE_TIMEOUT, 0L));
         }
@@ -1625,8 +1720,12 @@ public final class AuthManager implements ApiBackend {
         s.state = AuthState.UNAUTHENTICATED;
         s.titleShown = false;
         s.titleForm = -1;
+        s.titleSeconds = -1;
+        s.titleAttempts = -1;
         s.chatGuided = false;
         s.voidActive = false;
+        s.voidIsolationFailed = false;
+        s.returningFromVoid = false;
     }
 
     private void sendGuide(Session s, boolean reminder) {
@@ -1683,32 +1782,49 @@ public final class AuthManager implements ApiBackend {
     private String reminderSubtitle(Session s) {
         boolean register = s.form == Protocol.FORM_REGISTER;
         String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
-        return i18n.text(locale(s), key, "seconds", remainingSeconds(s));
+        // 2026-12-25: the subtitle is the command hint ONLY; countdown + attempts live in the actionbar.
+        return i18n.text(locale(s), key);
     }
 
-    /** UX_STANDARD §3: fade(0, huge stay, 0) + coloured title + countdown subtitle. */
+    private String reminderActionbar(Session s, int seconds, int attempts) {
+        return i18n.text(locale(s), "unilogin.reminder.actionbar", "seconds", seconds, "attempts", attempts);
+    }
+
+    /** UX_STANDARD: fade(0, huge stay, 0) + coloured title + command-only subtitle + actionbar. */
     private void startPersistentTitle(Session s) {
         long now = now();
         boolean register = s.form == Protocol.FORM_REGISTER;
+        int sec = remainingSeconds(s);
+        int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
         bridge.titleStart(s.key, reminderWord(s), register, reminderSubtitle(s),
                 ReminderStyle.TITLE_FADE_IN_TICKS, ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS);
+        bridge.titleActionbar(s.key, reminderActionbar(s, sec, attempts));
         s.titleShown = true;
         s.titleForm = s.form;
-        s.nextReminderAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleSeconds = sec;
+        s.titleAttempts = attempts;
+        s.nextReminderAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** UX_STANDARD §3: per-second refresh re-sends only the subtitle (title/fade are not reset). */
-    private void refreshTitleSubtitle(Session s) {
-        bridge.titleSubtitle(s.key, reminderSubtitle(s));
+    /** 2026-12-25: only the actionbar (overlay) is re-sent every second; title/subtitle stay visible. */
+    private void refreshTitleActionbar(Session s, long now, int seconds, int attempts) {
+        if (s.incompatible) {
+            return;
+        }
+        bridge.titleActionbar(s.key, reminderActionbar(s, seconds, attempts));
         s.titleShown = true;
         s.titleForm = s.form;
-        s.nextReminderAt = now() + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleSeconds = seconds;
+        s.titleAttempts = attempts;
+        s.nextReminderAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
     private void clearTitle(Session s) {
         boolean wasShown = s.titleShown;
         s.titleShown = false;
         s.titleForm = -1;
+        s.titleSeconds = -1;
+        s.titleAttempts = -1;
         if (wasShown) {
             bridge.titleClear(s.key);
         }

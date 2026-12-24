@@ -163,6 +163,7 @@
   "unilogin.error.password_charset": "Le mot de passe contient des caractères interdits. Autorisés : lettres, chiffres et _ . - ! @ # % ^ & * + = ?",
   "unilogin.reminder.title.register": "Inscription",
   "unilogin.reminder.title.login": "Connexion",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<mot de passe> <confirmation>&8 · &6&l{seconds}s",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<mot de passe>&8 · &6&l{seconds}s"
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<mot de passe> <confirmation>",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<mot de passe>",
+  "unilogin.reminder.actionbar": "&7Temps restant : &6&l{seconds}s &8· &7Tentatives restantes : &6&l{attempts}"
 }
