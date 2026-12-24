@@ -146,4 +146,5 @@
 - **P1 同名顶号**：`ServerLoginNetworkHandlerMixin.acceptPlayer` HEAD → `rejectDuplicateLogin`（旧 void/认证会话保留、新连接拒；大小写/UUID 同拒；正常重连不误伤）；raw81。
 - **P2 别名**：`onServerStarted` 调 `FabricCommands.registerConfiguredAliases`；`/l /reg /cp /ul` 注册且 locked gate/权限正常；raw81。
 - **P2 他人信息**：`shouldFilterLockedInfo` 覆盖整个 locked 周期；PlayerList/PlayerRemove 重写为 self-only；Team/BossBar/Scoreboard/其他 chat/chat suggestions/death/header/join-leave 系统消息丢弃；auth 后 `finalizeAuthSuccess` 重发全量 PlayerList + TeamS2C + 显示槽 Scoreboard change packets + 命令 BossBar（直发 `BossBarS2CPacket.add`，修复 `onPlayerConnect` no-op）；`/logout` 移除他人并重隐；再 login 再恢复；raw82 8/8，sec-auditor t82 待最终 jar 复测。
+- **独立安全审计（sec-auditor，最终 jar `dcb59d79…`）**：t76 18/18、t81 8/8、t82 5/5（BossBar auth 恢复 1）、t82chat PASS、lockdown 回归 4/4 全部 PASS；`security-audit\REPORT.md` §0/§1/§2.4/§9。
 - **踢出/超时**：`isolationVoidDisconnecting` 在 `disconnect()`/`onDisconnected`/`onDisconnect` 期间关闭过滤，clearTitle 先于 restore，确保 ClearTitle/Overlay/Respawn/position/Kick 全交付，raw69 28/28。
