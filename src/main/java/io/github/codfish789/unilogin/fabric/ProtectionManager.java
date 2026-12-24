@@ -1,0 +1,428 @@
+package io.github.codfish789.unilogin.fabric;
+
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.levelgen.Heightmap;
+
+/**
+ * Unauthenticated-player protection ("lock") enforcement. Packet-level interception lives in the
+ * server mixin and Fabric interaction callbacks; this class owns the per-session anchor, per-tick
+ * enforcement (position pull-back, velocity/fall/fire/hunger/oxygen reset, container close) and
+ * damage immunity.
+ */
+public final class ProtectionManager {
+    private ProtectionManager() {
+    }
+
+    public static void onLock(AuthSession s, ServerPlayer player) {
+        if (s.anchored) {
+            return;
+        }
+        s.anchored = true;
+        s.anchorDimension = player.level().dimension().identifier().toString();
+        s.anchorX = player.getX();
+        s.anchorY = player.getY();
+        s.anchorZ = player.getZ();
+        s.anchorYaw = player.getYRot();
+        s.anchorPitch = player.getXRot();
+        s.savedAllowFlying = player.getAbilities().mayfly;
+        s.savedFlying = player.getAbilities().flying;
+        player.getAbilities().mayfly = false;
+        player.getAbilities().flying = false;
+        try {
+            player.onUpdateAbilities();
+        } catch (Throwable ignored) {
+            // best-effort sync
+        }
+    }
+
+    /**
+     * Re-captures the anchor from the player's current (final) position. Fabric's JOIN event fires
+     * before vanilla finishes placing the player, so onJoin's anchor can be stale; onPrepared runs
+     * after the join has completed and refreshes it before the Challenge is sent. Does not touch
+     * saved ability flags.
+     */
+    public static void refreshAnchor(AuthSession s, ServerPlayer player) {
+        if (!s.anchored || player == null) {
+            return;
+        }
+        // task-43: stale void playerdata (crash / forced disconnect): return to the overworld safe
+        // spawn + default gamemode first; then continue with the normal flow (which may re-enter void).
+        String curDim = player.level().dimension().identifier().toString();
+        boolean joinedInVoid = IsolationPolicy.isVoidDimension(curDim);
+        if (joinedInVoid) {
+            rescueFromVoid(s, player);
+            curDim = player.level().dimension().identifier().toString();
+            joinedInVoid = IsolationPolicy.isVoidDimension(curDim);
+        }
+        // task-43: void isolation mode (default lockdown keeps the normal anchor below).
+        if (!joinedInVoid && voidIsolationEffective()) {
+            if (enterVoidIsolation(s, player, true)) {
+                return;
+            }
+            // void dimension unavailable -> fall through to the lockdown anchor (enter warned once)
+        }
+        s.anchorDimension = player.level().dimension().identifier().toString();
+        s.anchorX = player.getX();
+        s.anchorY = player.getY();
+        s.anchorZ = player.getZ();
+        s.anchorYaw = player.getYRot();
+        s.anchorPitch = player.getXRot();
+        s.lastCorrectionAt = 0;
+    }
+
+    public static void onUnlock(AuthSession s, ServerPlayer player) {
+        // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
+        restoreFromVoid(s, player);
+        s.anchored = false;
+        player.getAbilities().mayfly = s.savedAllowFlying;
+        player.getAbilities().flying = s.savedFlying && s.savedAllowFlying;
+        player.fallDistance = 0f;
+        try {
+            player.onUpdateAbilities();
+        } catch (Throwable ignored) {
+            // best-effort sync
+        }
+    }
+
+    /** /logout: lock again in place, keeping current position as the new anchor (no inventory backup). */
+    public static void onRelock(AuthSession s, ServerPlayer player) {
+        if (s.isolationVoidActive) {
+            restoreFromVoid(s, player);
+        }
+        s.anchored = false;
+        onLock(s, player);
+        // task-43: in void isolation mode a fresh /logout episode saves the current main-world point
+        // as the new return anchor, switches to spectator and moves to the per-player void spot.
+        if (voidIsolationEffective()) {
+            enterVoidIsolation(s, player, true);
+        }
+    }
+
+    // ------------------------------------------------------------------ task-43 void isolation
+
+    private static final String VOID_DIM = IsolationPolicy.VOID_DIMENSION;
+    private static final String OVERWORLD_DIM = IsolationPolicy.OVERWORLD_DIMENSION;
+
+    private static boolean voidIsolationEffective() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv != null && srv.isVoidIsolationEnabled();
+    }
+
+    private static ServerLevel voidWorld(ServerPlayer player) {
+        if (player == null || serverOf(player) == null) {
+            return null;
+        }
+        Identifier id = Identifier.tryParse(VOID_DIM);
+        return id == null ? null : serverOf(player).getLevel(ResourceKey.create(Registries.DIMENSION, id));
+    }
+
+    /** 26.4.1: ServerPlayer no longer exposes getServer(); resolve it through its world. */
+    private static MinecraftServer serverOf(ServerPlayer player) {
+        return player == null ? null : player.level().getServer();
+    }
+
+    private static void resetSavedAbilities(AuthSession s, ServerPlayer player) {
+        s.savedAllowFlying = player.getAbilities().mayfly;
+        s.savedFlying = player.getAbilities().flying;
+    }
+
+    private static double[] overworldSpawnSpot(ServerPlayer player) {
+        if (player == null || serverOf(player) == null) {
+            return null;
+        }
+        ServerLevel ow = serverOf(player).overworld();
+        if (ow == null) {
+            return null;
+        }
+        BlockPos sp = ow.getRespawnData().pos();
+        int y = ow.getHeight(Heightmap.Types.MOTION_BLOCKING, sp.getX(), sp.getZ());
+        if (y <= ow.getMinY()) {
+            y = sp.getY();
+        }
+        return new double[]{sp.getX() + 0.5, y, sp.getZ() + 0.5};
+    }
+
+    private static GameType defaultNonSpectatorGameMode(ServerPlayer player) {
+        GameType def = player == null || serverOf(player) == null
+                ? null : serverOf(player).getDefaultGameType();
+        return def == null || def == GameType.SPECTATOR ? GameType.SURVIVAL : def;
+    }
+
+    /**
+     * Rescue a player whose saved playerdata left them in {@code unilogin:void} (crash, forced
+     * kill, network partition before a restore could run): overworld safe spawn + default
+     * non-spectator gamemode; the return anchor is filled with that safe spawn so a later
+     * authentication in void mode still returns to a real world.
+     */
+    private static boolean rescueFromVoid(AuthSession s, ServerPlayer player) {
+        try {
+            double[] spot = overworldSpawnSpot(player);
+            ServerLevel ow = serverOf(player) == null ? null : serverOf(player).overworld();
+            if (spot == null || ow == null) {
+                return false;
+            }
+            GameType gm = defaultNonSpectatorGameMode(player);
+            player.setGameMode(gm);
+            player.teleportTo(ow, spot[0], spot[1], spot[2], java.util.Set.of(), 0f, 0f, true);
+            player.setDeltaMovement(0.0, 0.0, 0.0);
+            player.fallDistance = 0f;
+            player.setOnGround(true);
+            s.isolationReturnDim = OVERWORLD_DIM;
+            s.isolationReturnX = spot[0];
+            s.isolationReturnY = spot[1];
+            s.isolationReturnZ = spot[2];
+            s.isolationReturnYaw = 0f;
+            s.isolationReturnPitch = 0f;
+            s.isolationReturnGameMode = gm;
+            resetSavedAbilities(s, player);
+            UniLoginFabric.LOGGER.info("[UniLogin] void isolation: rescued {} from stale void playerdata to overworld spawn ({},{},{}) gamemode={}",
+                    s.username, spot[0], spot[1], spot[2], gm);
+            return true;
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] void isolation: stale void rescue failed for {}: {}",
+                    s.username, t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Moves a locked player into the empty void dimension as a spectator at their deterministic
+     * per-UUID spot. With {@code saveCurrent} the current dimension/position/gamemode becomes the
+     * return anchor. The protection anchor is switched to the void spot (tick enforcement then
+     * keeps the player there and never pulls them back to the overworld while unauthenticated).
+     */
+    private static boolean enterVoidIsolation(AuthSession s, ServerPlayer player, boolean saveCurrent) {
+        ServerLevel vw = voidWorld(player);
+        if (vw == null) {
+            UniLoginServer srv = UniLoginServer.peek();
+            if (srv != null) {
+                srv.warnOnce("void-dimension-missing", "protocol.isolationMode=void but dimension "
+                        + VOID_DIM + " is not loaded; falling back to lockdown");
+            }
+            return false;
+        }
+        try {
+            if (saveCurrent) {
+                String dim = player.level().dimension().identifier().toString();
+                if (IsolationPolicy.isVoidDimension(dim)) {
+                    // Never save the void as a return point; fall back to the overworld safe spawn.
+                    if (!rescueFromVoid(s, player)) {
+                        s.isolationReturnDim = OVERWORLD_DIM;
+                        s.isolationReturnX = 0.5;
+                        s.isolationReturnY = 100.0;
+                        s.isolationReturnZ = 0.5;
+                        s.isolationReturnYaw = 0f;
+                        s.isolationReturnPitch = 0f;
+                        s.isolationReturnGameMode = defaultNonSpectatorGameMode(player);
+                    }
+                } else {
+                    s.isolationReturnDim = dim;
+                    s.isolationReturnX = player.getX();
+                    s.isolationReturnY = player.getY();
+                    s.isolationReturnZ = player.getZ();
+                    s.isolationReturnYaw = player.getYRot();
+                    s.isolationReturnPitch = player.getXRot();
+                    s.isolationReturnGameMode = player.gameMode();
+                }
+            }
+            IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.playerId);
+            player.setGameMode(GameType.SPECTATOR);
+            player.teleportTo(vw, spot.x(), spot.y(), spot.z(), java.util.Set.of(), 0f, 0f, true);
+            player.setDeltaMovement(0.0, 0.0, 0.0);
+            player.fallDistance = 0f;
+            s.isolationVoidActive = true;
+            s.anchorDimension = VOID_DIM;
+            s.anchorX = spot.x();
+            s.anchorY = spot.y();
+            s.anchorZ = spot.z();
+            s.anchorYaw = 0f;
+            s.anchorPitch = 0f;
+            s.lastCorrectionAt = 0;
+            UniLoginFabric.LOGGER.info("[UniLogin] void isolation: {} -> {} at ({},{},{}) [return {} ({},{},{}) gamemode={}]",
+                    s.username, VOID_DIM, spot.x(), spot.y(), spot.z(), s.isolationReturnDim,
+                    s.isolationReturnX, s.isolationReturnY, s.isolationReturnZ, s.isolationReturnGameMode);
+            return true;
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] void isolation: enter failed for {}: {}", s.username,
+                    t.getClass().getSimpleName());
+            s.isolationVoidActive = false;
+            return false;
+        }
+    }
+
+    /**
+     * Restores the original gamemode + position from the void and clears the void flag. Safe to
+     * call repeatedly and before the player data is saved (kick/timeout/disconnect/auth success).
+     * Missing/invalid return dimension falls back to the overworld spawn; the void is never a
+     * valid return target. Keeps the protection anchor on the returned spot so an intervening
+     * protection tick cannot pull the player back before the lock is released.
+     */
+    public static boolean restoreFromVoid(AuthSession s, ServerPlayer player) {
+        if (s == null || !s.isolationVoidActive || player == null) {
+            return false;
+        }
+        try {
+            String dim = IsolationPolicy.returnDimension(s.isolationReturnDim);
+            Identifier id = Identifier.tryParse(dim);
+            var key = ResourceKey.create(Registries.DIMENSION, id);
+            ServerLevel back = serverOf(player) == null ? null : serverOf(player).getLevel(key);
+            double x = s.isolationReturnX;
+            double y = s.isolationReturnY;
+            double z = s.isolationReturnZ;
+            float yaw = s.isolationReturnYaw;
+            float pitch = s.isolationReturnPitch;
+            if (back == null) {
+                back = serverOf(player) == null ? null : serverOf(player).overworld();
+                double[] spot = overworldSpawnSpot(player);
+                if (spot != null) {
+                    x = spot[0];
+                    y = spot[1];
+                    z = spot[2];
+                    yaw = 0f;
+                    pitch = 0f;
+                }
+                dim = OVERWORLD_DIM;
+            }
+            if (back == null) {
+                return false;
+            }
+            GameType gm = s.isolationReturnGameMode == null
+                    ? defaultNonSpectatorGameMode(player) : s.isolationReturnGameMode;
+            player.setGameMode(gm);
+            boolean ok = player.teleportTo(back, x, y, z, java.util.Set.of(), yaw, pitch, true);
+            if (!ok) {
+                double[] spot = overworldSpawnSpot(player);
+                if (spot != null && serverOf(player) != null && serverOf(player).overworld() != null) {
+                    back = serverOf(player).overworld();
+                    x = spot[0];
+                    y = spot[1];
+                    z = spot[2];
+                    yaw = 0f;
+                    pitch = 0f;
+                    player.teleportTo(back, x, y, z, java.util.Set.of(), yaw, pitch, true);
+                }
+            }
+            player.setDeltaMovement(0.0, 0.0, 0.0);
+            player.fallDistance = 0f;
+            player.setOnGround(true);
+            s.isolationVoidActive = false;
+            s.anchorDimension = back.dimension().identifier().toString();
+            s.anchorX = x;
+            s.anchorY = y;
+            s.anchorZ = z;
+            s.anchorYaw = yaw;
+            s.anchorPitch = pitch;
+            s.lastCorrectionAt = 0;
+            UniLoginFabric.LOGGER.info("[UniLogin] void isolation: {} returned to {} at ({},{},{}) gamemode={}",
+                    s.username, s.anchorDimension, x, y, z, gm);
+            return true;
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] void isolation: return failed for {}: {}", s.username,
+                    t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    public static boolean isLocked(ServerPlayer player) {
+        UniLoginServer server = UniLoginServer.peek();
+        return server != null && server.isLockedPlayer(player);
+    }
+
+    /** Fabric ALLOW_DAMAGE hook: locked players are immune to all damage sources. */
+    public static boolean allowDamage(LivingEntity entity) {
+        return !(entity instanceof ServerPlayer sp) || !isLocked(sp);
+    }
+
+    /** Per-tick enforcement for every locked session (called from the server tick event). */
+    public static void tick(MinecraftServer ms, UniLoginServer server) {
+        long now = System.currentTimeMillis();
+        for (AuthSession s : server.sessions.values()) {
+            if (s.closed || !s.anchored) {
+                continue;
+            }
+            if (s.state != io.github.codfish789.unilogin.api.AuthState.UNAUTHENTICATED
+                    && s.state != io.github.codfish789.unilogin.api.AuthState.AUTHENTICATING) {
+                continue;
+            }
+            ServerPlayer p = server.playerOf(s);
+            if (p == null) {
+                continue;
+            }
+            try {
+                enforce(s, p, now);
+            } catch (Throwable t) {
+                UniLoginFabric.LOGGER.debug("[UniLogin] protection tick error for {}: {}", s.username, t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private static void enforce(AuthSession s, ServerPlayer p, long now) {
+        String dim = p.level().dimension().identifier().toString();
+        boolean wrongDimension = !dim.equals(s.anchorDimension);
+        double dx = p.getX() - s.anchorX;
+        double dy = p.getY() - s.anchorY;
+        double dz = p.getZ() - s.anchorZ;
+        boolean moved = wrongDimension || Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05 || Math.abs(dz) > 0.05;
+        if (moved) {
+            if (wrongDimension) {
+                Identifier id = Identifier.tryParse(s.anchorDimension);
+                ServerLevel target = id == null ? null : serverOf(p).getLevel(ResourceKey.create(Registries.DIMENSION, id));
+                if (target != null) {
+                    p.teleportTo(target, s.anchorX, s.anchorY, s.anchorZ, java.util.Set.of(), s.anchorYaw, s.anchorPitch, true);
+                } else {
+                    p.snapTo(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                }
+            } else if (now - s.lastCorrectionAt >= 250) {
+                s.lastCorrectionAt = now;
+                p.snapTo(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                try {
+                    p.connection.teleport(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                } catch (Throwable ignored) {
+                    // position will be re-synced next tick
+                }
+            }
+        }
+        p.setDeltaMovement(0.0, 0.0, 0.0);
+        p.fallDistance = 0f;
+        p.setOnGround(true);
+        if (p.getRemainingFireTicks() > 0) {
+            p.setRemainingFireTicks(0);
+        }
+        int maxAir = Math.max(300, p.getMaxAirSupply());
+        if (p.getAirSupply() < maxAir) {
+            p.setAirSupply(maxAir);
+        }
+        if (p.getFoodData().getFoodLevel() < 20) {
+            p.getFoodData().setFoodLevel(20);
+        }
+        if (p.getFoodData().getSaturationLevel() < 5f) {
+            p.getFoodData().setSaturation(5f);
+        }
+        // Never keep a non-default container open while locked.
+        if (p.containerMenu != null && p.containerMenu != p.inventoryMenu) {
+            try {
+                p.closeContainer();
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+        // Clear any mob target lock-on (damage is also blocked by ALLOW_DAMAGE).
+        Entity attacker = p.getLastHurtByMob();
+        if (attacker != null) {
+            p.setLastHurtByMob(null);
+        }
+        if (p.getVehicle() != null) {
+            p.stopRiding();
+        }
+    }
+}
