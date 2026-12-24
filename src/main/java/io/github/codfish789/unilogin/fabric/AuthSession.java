@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.fabric;
 import io.github.codfish789.unilogin.api.AuthState;
 import io.github.codfish789.unilogin.core.db.Database;
 import io.github.codfish789.unilogin.core.protocol.NonceLedger;
+import net.minecraft.nbt.NbtCompound;
 
 import java.security.KeyPair;
 import java.util.UUID;
@@ -74,6 +75,13 @@ final class AuthSession {
 
     // resolved plan for the UI form / attempt
     Database.AccountRecord account;
+
+    // pending_restore / safeSpawn / inventoryBackup state for this episode (in-memory only; the
+    // authoritative copy lives in unilogin_pending_restore until recovery succeeds and the row is
+    // deleted). Never holds an entity reference.
+    boolean restoreArmed;
+    Database.PendingRestore restoreRow;
+    NbtCompound restoreInventory;
 
     AuthSession(UUID playerId, String username, String offlineUuid, boolean offlineArrival) {
         this.playerId = playerId;

@@ -26,18 +26,35 @@ import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCrypto;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.protocol.WireCodec;
+import io.github.codfish789.unilogin.core.restore.RestoreCodec;
 import io.github.codfish789.unilogin.core.security.PasswordHasher;
 import io.github.codfish789.unilogin.core.security.PasswordPolicy;
 import io.github.codfish789.unilogin.core.util.IpUtil;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.Heightmap;
 import org.slf4j.Logger;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -59,7 +76,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Server runtime for the Fabric 1.20.1 branch: config/i18n/storage/audit lifecycle, per-connection
+ * Server runtime for the Fabric 1.21.1 branch: config/i18n/storage/audit lifecycle, per-connection
  * protocol state machine (PROTOCOL v1), chat command authentication, admin operations and API
  * backend. All mutable session state is touched on the server main thread; crypto/BCrypt/JDBC work
  * runs on bounded pools and results are posted back with {@code server.execute}.
@@ -346,7 +363,7 @@ public final class UniLoginServer {
         ApiRuntime.install(new Backend());
         loadSpiVerifiers();
         initialized = true;
-        LOG.info("[UniLogin] Fabric 1.20.1 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
+        LOG.info("[UniLogin] Fabric 1.21.1 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
                 config.storage.type, storageOk ? "ready" : "FAIL-CLOSED");
     }
 
@@ -543,7 +560,10 @@ public final class UniLoginServer {
                     KeyPair kp = ProtocolCrypto.generateRsaKeyPair();
                     Database.AccountRecord byUuid = offlineArrival ? null : db.findAccountByUuid(uuid.toString());
                     Database.AccountRecord byName = db.findAccountByUsernameLower(lower);
-                    server.execute(() -> onPrepared(session, kp, byUuid, byName));
+                    // pending_restore is read on the auth worker (never on the main thread); an
+                    // existing row is authoritative and is validated/parsed here.
+                    RestoreLoad restoreLoad = loadPendingRestore(session.playerKey(), byUuid, byName, System.currentTimeMillis());
+                    server.execute(() -> onPrepared(session, kp, byUuid, byName, restoreLoad));
                 } catch (Throwable t) {
                     server.execute(() -> {
                         if (sessions.get(uuid) != session) {
@@ -646,6 +666,11 @@ public final class UniLoginServer {
         s.attemptToken++;
         s.reminderActive = false;
         s.anchored = false;
+        // In-memory recovery view only; the authoritative row remains in unilogin_pending_restore
+        // unless a successful recovery already consumed it.
+        s.restoreArmed = false;
+        s.restoreRow = null;
+        s.restoreInventory = null;
         sessions.remove(s.playerId, s);
     }
 
@@ -808,7 +833,8 @@ public final class UniLoginServer {
 
     // ------------------------------------------------------------------ prepared (after async load)
 
-    private void onPrepared(AuthSession s, KeyPair kp, Database.AccountRecord byUuid, Database.AccountRecord byName) {
+    private void onPrepared(AuthSession s, KeyPair kp, Database.AccountRecord byUuid, Database.AccountRecord byName,
+                            RestoreLoad restoreLoad) {
         if (sessions.get(s.playerId) != s || s.closed) {
             return;
         }
@@ -869,6 +895,49 @@ public final class UniLoginServer {
         s.account = res.account;
         LOG.debug("[UniLogin][diag] resolved user={} kind={} byUuid={} byName={} accountId={}", s.username, res.kind,
                 byUuid != null, byName != null, res.account == null ? null : res.account.id);
+
+        // ------------------------------------------------------------------ pending_restore / safeSpawn / inventoryBackup
+        boolean willKickAtPrepare = res.kind == R_KICK
+                || ((res.kind == R_FIRST_PASSWORD || res.kind == R_OFFLINE_NEW || res.kind == R_UNKNOWN_NEW)
+                && !config.registration.allowRegistration);
+        if (willKickAtPrepare) {
+            // No challenge will be issued and no recovery row is created for a connection that is
+            // rejected during entry (bans/conflicts/registration-disabled).
+            finishPrepared(s, player, res);
+            return;
+        }
+        RestoreLoad rl = restoreLoad == null ? new RestoreLoad() : restoreLoad;
+        if (rl.row != null) {
+            // Existing row is authoritative: never overwrite or re-serialize it.
+            if (rl.validationError != null) {
+                restoreFailBeforeChallenge(s, player, rl.validationError);
+                return;
+            }
+            if (!applyExistingRestore(s, player, rl)) {
+                return; // restoreFailBeforeChallenge already kicked/closed
+            }
+            finishPrepared(s, player, res);
+            return;
+        }
+        if (config.protection.inventoryBackupEnabled || config.protection.safeSpawnEnabled) {
+            beginRestorePersist(s, player, res);
+            return;
+        }
+        finishPrepared(s, player, res);
+    }
+
+    /**
+     * Resolution handling + Challenge dispatch, executed once restore preparation is complete.
+     */
+    private void finishPrepared(AuthSession s, ServerPlayerEntity player, Resolution res) {
+        if (sessions.get(s.playerId) != s || s.closed) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now >= s.authDeadline) {
+            timeoutSession(s, player);
+            return;
+        }
         switch (res.kind) {
             case R_KICK: {
                 String action = res.conflictAction == null ? "deny_conflict" : res.conflictAction;
@@ -924,6 +993,491 @@ public final class UniLoginServer {
         s.graceDeadline = now + config.protocol.noClientGraceTicks * 50L;
         s.reminderActive = false;
         sendChallenge(s);
+    }
+
+    // ------------------------------------------------------------------ pending_restore / safeSpawn / inventoryBackup runtime
+
+    /** Result of loading/validating an existing pending_restore row on the auth worker. */
+    static final class RestoreLoad {
+        Database.PendingRestore row;
+        String validationError; // null when no row or the row is valid
+        NbtCompound parsed;     // parsed NBT root when the row contains a valid backup
+    }
+
+    /** Result of persisting a new pending_restore row (or validating a raced existing row). */
+    static final class PersistResult {
+        final Database.PendingRestore row;
+        final String error; // stable reason category, null on success
+        final NbtCompound parsed;
+
+        PersistResult(Database.PendingRestore row, String error, NbtCompound parsed) {
+            this.row = row;
+            this.error = error;
+            this.parsed = parsed;
+        }
+    }
+
+    /** Runs on the auth worker: read the player's row, backfill account_id, validate sha/format and parse the backup. */
+    private RestoreLoad loadPendingRestore(String playerKey, Database.AccountRecord byUuid,
+                                           Database.AccountRecord byName, long now) throws Database.StorageException {
+        RestoreLoad r = new RestoreLoad();
+        Database.PendingRestore row = db.findPendingRestore(playerKey);
+        if (row == null) {
+            return r;
+        }
+        Database.AccountRecord known = byUuid != null ? byUuid : byName;
+        if (row.accountId == null && known != null) {
+            Database.PendingRestore updated = db.backfillPendingRestoreAccount(playerKey, known.id, now);
+            if (updated != null) {
+                row = updated;
+            }
+        }
+        r.row = row;
+        r.validationError = validateAndParse(row, r);
+        return r;
+    }
+
+    /** Validates format/sha and parses the NBT backup of a row into {@code r.parsed}; returns a category or null. */
+    private static String validateAndParse(Database.PendingRestore row, RestoreLoad r) {
+        String err = RestoreCodec.validate(row.backupFormat, row.inventoryBackup, row.backupSha256);
+        if (err != null) {
+            return err;
+        }
+        if (row.inventoryBackup == null) {
+            return null; // position-only row
+        }
+        try {
+            byte[] raw = RestoreCodec.gunzip(row.inventoryBackup, RestoreCodec.MAX_RAW_BYTES);
+            NbtCompound root;
+            try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(raw))) {
+                // 1.21.1 NBT I/O: NbtIo.read(DataInput) became readCompound(DataInput).
+                root = NbtIo.readCompound(in);
+            }
+            if (root == null) {
+                return "deserialize_failed";
+            }
+            // Note: NbtCompound.getList(key, type) expects the list's *held* element type
+            // (COMPOUND_TYPE here); passing LIST_TYPE silently returns an empty list in 1.20.1.
+            NbtElement invTag = root.get("inventory");
+            if (!(invTag instanceof NbtList invList)
+                    || (!invList.isEmpty() && invList.getHeldType() != NbtElement.COMPOUND_TYPE)) {
+                return "deserialize_failed";
+            }
+            r.parsed = root;
+            return null;
+        } catch (Throwable t) {
+            return "deserialize_failed";
+        }
+    }
+
+    /** Main-thread: configures the session from an existing authoritative row and applies join-time actions. */
+    private boolean applyExistingRestore(AuthSession s, ServerPlayerEntity player, RestoreLoad rl) {
+        s.restoreArmed = true;
+        s.restoreRow = rl.row;
+        s.restoreInventory = rl.parsed;
+        if (config.protection.inventoryBackupEnabled && rl.row.inventoryBackup != null) {
+            clearOnlineInventory(player);
+            LOG.info("[UniLogin] pending_restore reused for {}: inventory cleared for staged restore", s.username);
+        }
+        if (config.protection.safeSpawnEnabled) {
+            if (!teleportToSafeSpawn(s, player)) {
+                restoreFailBeforeChallenge(s, player, "teleport_failed");
+                return false;
+            }
+            LOG.info("[UniLogin] pending_restore reused for {}: moved to safe spawn (original position retained)", s.username);
+        }
+        return true;
+    }
+
+    /** Main-thread: captures original state and clears inventory, then persists the row asynchronously (FULL sync). */
+    private void beginRestorePersist(AuthSession s, ServerPlayerEntity player, Resolution res) {
+        final boolean backup = config.protection.inventoryBackupEnabled;
+        final boolean safe = config.protection.safeSpawnEnabled;
+        final long now = System.currentTimeMillis();
+        final String dim = s.anchorDimension != null ? s.anchorDimension
+                : player.getWorld().getRegistryKey().getValue().toString();
+        final double ax = s.anchorX;
+        final double ay = s.anchorY;
+        final double az = s.anchorZ;
+        final float ayaw = s.anchorYaw;
+        final float apitch = s.anchorPitch;
+        final Long accountId = res.account == null ? null : res.account.id;
+        byte[] raw = null;
+        if (backup) {
+            try {
+                raw = serializeInventory(player);
+            } catch (Throwable t) {
+                restoreFailBeforeChallenge(s, player, "serialize_failed");
+                return;
+            }
+        }
+        final byte[] fraw = raw;
+        final String fplayerKey = s.playerKey();
+        try {
+            authPool.execute(() -> {
+                PersistResult pr;
+                try {
+                    byte[] gz = null;
+                    String sha = null;
+                    if (fraw != null) {
+                        gz = RestoreCodec.gzip(fraw);
+                        sha = RestoreCodec.sha256Hex(gz);
+                    }
+                    Database.PendingRestore row = new Database.PendingRestore(fplayerKey, accountId, dim, ax, ay, az,
+                            ayaw, apitch, gz, gz == null ? null : RestoreCodec.FORMAT, sha, now, now);
+                    Database.PendingRestore stored = db.insertPendingRestoreIfAbsent(row);
+                    if (stored == null) {
+                        pr = new PersistResult(null, "persist_failed", null);
+                    } else {
+                        RestoreLoad tmp = new RestoreLoad();
+                        String err = validateAndParse(stored, tmp);
+                        pr = new PersistResult(stored, err, tmp.parsed);
+                    }
+                } catch (Database.StorageException e) {
+                    pr = new PersistResult(null, "persist_failed", null);
+                } catch (Throwable t) {
+                    pr = new PersistResult(null, "persist_failed", null);
+                }
+                final PersistResult fpr = pr;
+                server.execute(() -> afterRestorePersisted(s, player, res, fpr, backup, safe));
+            });
+        } catch (RejectedExecutionException e) {
+            restoreFailBeforeChallenge(s, player, "queue_rejected");
+        }
+    }
+
+    /** Main-thread: applies join-time actions after the row is durable (or aborts Fail-Closed). */
+    private void afterRestorePersisted(AuthSession s, ServerPlayerEntity player, Resolution res, PersistResult pr,
+                                       boolean backup, boolean safe) {
+        if (sessions.get(s.playerId) != s || s.closed) {
+            return;
+        }
+        if (pr.error != null || pr.row == null) {
+            restoreFailBeforeChallenge(s, player, pr.error == null ? "persist_failed" : pr.error);
+            return;
+        }
+        s.restoreArmed = true;
+        s.restoreRow = pr.row;
+        s.restoreInventory = pr.parsed;
+        if (backup && pr.row.inventoryBackup != null) {
+            clearOnlineInventory(player);
+        }
+        if (safe) {
+            if (!teleportToSafeSpawn(s, player)) {
+                restoreFailBeforeChallenge(s, player, "teleport_failed");
+                return;
+            }
+        }
+        LOG.info("[UniLogin] pending_restore persisted for {} (backup={}, safeSpawn={}, rowUpdatedAt={})",
+                s.username, pr.row.inventoryBackup != null, safe, pr.row.updatedAt);
+        finishPrepared(s, player, res);
+    }
+
+    /** Serializes the full online inventory (main + armor + offhand) plus cursor stack into an uncompressed NBT compound. */
+    private static byte[] serializeInventory(ServerPlayerEntity player) throws IOException {
+        NbtCompound root = new NbtCompound();
+        NbtList inv = player.getInventory().writeNbt(new NbtList());
+        root.put("inventory", inv);
+        root.putInt("version", 1);
+        ItemStack cursor = player.currentScreenHandler == null ? ItemStack.EMPTY : player.currentScreenHandler.getCursorStack();
+        if (cursor != null && !cursor.isEmpty()) {
+            // 1.21.1 item NBT uses data-component-aware codecs (ItemStack.encode(lookup)).
+            root.put("cursor", cursor.encode(player.getWorld().getRegistryManager()));
+        }
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(1024);
+        try (DataOutputStream out = new DataOutputStream(bos)) {
+            NbtIo.write(root, out);
+        }
+        return bos.toByteArray();
+    }
+
+    /** Clears the online inventory WITHOUT dropping items (the durable snapshot is the only copy). */
+    private static void clearOnlineInventory(ServerPlayerEntity player) {
+        try {
+            if (player.currentScreenHandler != null && player.currentScreenHandler != player.playerScreenHandler) {
+                player.closeHandledScreen();
+            }
+        } catch (Throwable ignored) {
+            // protection tick also closes non-default containers
+        }
+        try {
+            player.getInventory().clear();
+        } catch (Throwable ignored) {
+            // ignore
+        }
+        try {
+            player.playerScreenHandler.setCursorStack(ItemStack.EMPTY);
+        } catch (Throwable ignored) {
+            // ignore
+        }
+        try {
+            player.getInventory().markDirty();
+            player.playerScreenHandler.syncState();
+            player.playerScreenHandler.sendContentUpdates();
+        } catch (Throwable ignored) {
+            // ignore
+        }
+    }
+
+    /**
+     * Moves a locked player to the configured safe spawn (overworld spawn column, top motion-blocking
+     * block). Updates the protection anchor to the safe point; the original position remains in the
+     * pending_restore row for recovery. Returns false on any failure (caller kicks Fail-Closed).
+     */
+    private boolean teleportToSafeSpawn(AuthSession s, ServerPlayerEntity player) {
+        try {
+            ServerWorld overworld = server.getOverworld();
+            if (overworld == null) {
+                return false;
+            }
+            BlockPos sp = overworld.getSpawnPos();
+            int y = overworld.getTopY(Heightmap.Type.MOTION_BLOCKING, sp.getX(), sp.getZ());
+            if (y <= overworld.getBottomY()) {
+                y = sp.getY();
+            }
+            double x = sp.getX() + 0.5;
+            double yy = y;
+            double z = sp.getZ() + 0.5;
+            boolean ok = player.teleport(overworld, x, yy, z, Set.of(), 0f, 0f);
+            if (!ok) {
+                return false;
+            }
+            player.setVelocity(0.0, 0.0, 0.0);
+            player.fallDistance = 0f;
+            player.setOnGround(true);
+            s.anchorDimension = "minecraft:overworld";
+            s.anchorX = x;
+            s.anchorY = yy;
+            s.anchorZ = z;
+            s.anchorYaw = 0f;
+            s.anchorPitch = 0f;
+            s.anchored = true;
+            s.lastCorrectionAt = 0;
+            return true;
+        } catch (Throwable t) {
+            LOG.error("[UniLogin] safe spawn teleport failed for {}: {}", s.username, t.getClass().getName());
+            return false;
+        }
+    }
+
+    /** Fail-Closed before any Challenge was issued: keeps the row, logs/audits, kicks with restoreFailed (37). */
+    private void restoreFailBeforeChallenge(AuthSession s, ServerPlayerEntity player, String category) {
+        auditRestoreFailure(s, category);
+        emitFailure(s, ResultCode.ERR_RESTORE_FAILED.code(), AuthMethod.PASSWORD, 0, 0);
+        if (s.hello) {
+            send(s, new Messages.Kick(ResultCode.ERR_RESTORE_FAILED.code(), 0));
+        }
+        if (player != null) {
+            disconnect(player, "unilogin.kick.restoreFailed", Map.of());
+        }
+        closeSession(s, "restore-failed:" + category);
+    }
+
+    private void auditRestoreFailure(AuthSession s, String category) {
+        String safeCategory = category == null ? "unknown" : category;
+        LOG.error("[UniLogin] pending_restore failure for {} ({}): Fail-Closed; recovery data retained and player not admitted",
+                s.username, safeCategory);
+        try {
+            audit.log("RESTORE_FAILURE", "ERROR", "SYSTEM", null, null, "restore", s.username,
+                    s.incomingUuid == null ? null : s.incomingUuid.toString(), "FAILED", "ERR_RESTORE_FAILED",
+                    Map.of("reasonCategory", safeCategory));
+        } catch (Throwable ignored) {
+            // audit failures must not change the Fail-Closed decision
+        }
+    }
+
+    /**
+     * Applies the authoritative pending_restore row before granting AUTHENTICATED: verifies
+     * format/sha again, restores inventory (if the row has a backup), teleports back to the
+     * original position, force-saves the player, then deletes the row (optimistic updated_at) and
+     * finalizes authentication. Any failure is Fail-Closed: the row is retained and the player is
+     * kicked with ERR_RESTORE_FAILED (37) and never admitted.
+     */
+    private void beginRestoreBeforeAuth(AuthSession s, ServerPlayerEntity player, Outcome o, boolean fromCommand,
+                                        long requestId, int action, boolean autoPath) {
+        Database.PendingRestore row = s.restoreRow;
+        String err = null;
+        NbtList invList = null;
+        ServerWorld target = null;
+        if (row == null) {
+            err = "row_missing";
+        } else {
+            err = RestoreCodec.validate(row.backupFormat, row.inventoryBackup, row.backupSha256);
+            if (err == null && row.inventoryBackup != null) {
+                NbtCompound parsed = s.restoreInventory;
+                if (parsed == null) {
+                    err = "deserialize_failed";
+                } else {
+                    // getList(key, heldType): inventory list holds NbtCompound entries.
+                    NbtElement invTag = parsed.get("inventory");
+                    if (invTag instanceof NbtList list
+                            && (list.isEmpty() || list.getHeldType() == NbtElement.COMPOUND_TYPE)) {
+                        invList = list;
+                    } else {
+                        err = "deserialize_failed";
+                    }
+                }
+            }
+            if (err == null) {
+                try {
+                    Identifier id = Identifier.tryParse(row.dimension);
+                    if (id == null) {
+                        err = "dimension_invalid";
+                    } else {
+                        target = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+                        if (target == null) {
+                            err = "dimension_missing";
+                        }
+                    }
+                } catch (Throwable t) {
+                    err = "dimension_invalid";
+                }
+            }
+        }
+        if (err == null) {
+            try {
+                // The player is about to be moved back to the original position; disable the
+                // safe-spawn anchor enforcement for this AUTHENTICATING window (the tick guard
+                // would otherwise pull the restored position back to the safe spawn).
+                s.anchored = false;
+                if (invList != null) {
+                    if (player.currentScreenHandler != null && player.currentScreenHandler != player.playerScreenHandler) {
+                        player.closeHandledScreen();
+                    }
+                    player.getInventory().readNbt(invList);
+                    player.playerScreenHandler.setCursorStack(ItemStack.EMPTY);
+                    if (s.restoreInventory != null && s.restoreInventory.contains("cursor", NbtElement.COMPOUND_TYPE)) {
+                        ItemStack cursor = ItemStack.fromNbt(player.getWorld().getRegistryManager(),
+                                s.restoreInventory.get("cursor")).orElse(ItemStack.EMPTY);
+                        if (cursor != null && !cursor.isEmpty()) {
+                            player.playerScreenHandler.setCursorStack(cursor);
+                        }
+                    }
+                    player.getInventory().markDirty();
+                    player.playerScreenHandler.syncState();
+                    player.playerScreenHandler.sendContentUpdates();
+                }
+                boolean tp = player.teleport(target, row.posX, row.posY, row.posZ, Set.of(), row.yaw, row.pitch);
+                if (!tp) {
+                    err = "teleport_failed";
+                }
+            } catch (Throwable t) {
+                err = "apply_failed";
+            }
+        }
+        if (err == null) {
+            try {
+                savePlayerDataStrict(player);
+            } catch (Throwable t) {
+                err = "save_failed";
+            }
+        }
+        if (err != null) {
+            restoreFailAfterAuth(s, player, o, fromCommand, requestId, action, autoPath, err);
+            return;
+        }
+        final Database.PendingRestore frow = row;
+        try {
+            authPool.execute(() -> {
+                boolean ok;
+                try {
+                    ok = db.consumePendingRestore(s.playerKey(), frow.updatedAt);
+                } catch (Database.StorageException e) {
+                    ok = false;
+                }
+                final boolean fok = ok;
+                server.execute(() -> afterRestoreConsumed(s, player, o, fromCommand, requestId, action, autoPath, fok));
+            });
+        } catch (RejectedExecutionException e) {
+            restoreFailAfterAuth(s, player, o, fromCommand, requestId, action, autoPath, "delete_failed");
+        }
+    }
+
+    private void afterRestoreConsumed(AuthSession s, ServerPlayerEntity player, Outcome o, boolean fromCommand,
+                                      long requestId, int action, boolean autoPath, boolean ok) {
+        if (sessions.get(s.playerId) != s || s.closed) {
+            return;
+        }
+        if (!ok) {
+            // Row could not be deleted (DB error or concurrent version change): keep Fail-Closed.
+            restoreFailAfterAuth(s, player, o, fromCommand, requestId, action, autoPath, "delete_failed");
+            return;
+        }
+        s.restoreArmed = false;
+        s.restoreRow = null;
+        s.restoreInventory = null;
+        LOG.info("[UniLogin] pending_restore recovered and cleared for {}", s.username);
+        finalizeAuthSuccess(s, player, o, fromCommand, requestId, action, autoPath);
+    }
+
+    /** Fail-Closed after an authentication attempt succeeded but recovery failed: kick 37, never admit, keep row. */
+    private void restoreFailAfterAuth(AuthSession s, ServerPlayerEntity player, Outcome o, boolean fromCommand,
+                                      long requestId, int action, boolean autoPath, String category) {
+        auditRestoreFailure(s, category);
+        s.inFlight = false;
+        s.autoInFlight = false;
+        s.state = AuthState.AUTHENTICATING;
+        AuthMethod method = o.failMethod != null ? o.failMethod
+                : (o.apiMethod != null ? o.apiMethod : AuthMethod.PASSWORD);
+        emitFailure(s, ResultCode.ERR_RESTORE_FAILED.code(), method, 0, 0);
+        if (!autoPath) {
+            if (fromCommand) {
+                chat(player, "unilogin.error.restore_failed", Map.of());
+            } else {
+                send(s, new Messages.AuthResult(action, requestId, ResultCode.ERR_RESTORE_FAILED.code(), 0, 0, 0, 0));
+            }
+        }
+        if (s.hello) {
+            send(s, new Messages.Kick(ResultCode.ERR_RESTORE_FAILED.code(), 0));
+        }
+        if (player != null) {
+            disconnect(player, "unilogin.kick.restoreFailed", Map.of());
+        }
+        closeSession(s, "restore-failed:" + category);
+    }
+
+    /** Force-saves all online player data (vanilla {@code PlayerManager.saveAllPlayerData}; the single-player save method is protected). */
+    private void savePlayerDataStrict(ServerPlayerEntity player) throws Exception {
+        // saveAllPlayerData() writes every online player's data, including this player, so the
+        // restored position/inventory are durable before the pending_restore row is consumed.
+        server.getPlayerManager().saveAllPlayerData();
+    }
+
+    /** Common AUTHENTICATED transition: events, OK result, protection unlock and logging. */
+    private void finalizeAuthSuccess(AuthSession s, ServerPlayerEntity player, Outcome o, boolean fromCommand,
+                                     long requestId, int action, boolean autoPath) {
+        long now = System.currentTimeMillis();
+        s.inFlight = false;
+        s.autoInFlight = false;
+        s.state = AuthState.AUTHENTICATED;
+        s.authSuccessFired = true;
+        s.remainingAttempts = 0xFF;
+        s.ledger.clear();
+        s.currentNonce = null;
+        s.rsa = null;
+        s.reminderActive = false;
+        s.restoreArmed = false;
+        s.restoreRow = null;
+        s.restoreInventory = null;
+        ApiRuntime.dispatch(new UniLoginAuthSuccessEvent(now, s.playerId, s.username,
+                o.authSource == null ? AuthSource.OFFLINE : o.authSource,
+                o.apiMethod == null ? AuthMethod.PASSWORD : o.apiMethod));
+        if (fromCommand) {
+            String key = o.commandMessageKey != null ? o.commandMessageKey
+                    : (action == ProtocolConstants.ACTION_REGISTER ? "unilogin.chat.register.success" : "unilogin.chat.login.success");
+            chat(player, key, Map.of());
+            if (s.hello && s.clientCompatible) {
+                send(s, new Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
+            }
+        } else if (!autoPath) {
+            send(s, new Messages.AuthResult(action, requestId, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
+        }
+        ProtectionManager.onUnlock(s, player);
+        if (autoPath) {
+            LOG.info("[UniLogin] {} authenticated via {} (auto path)", s.username, o.apiMethod);
+        } else {
+            LOG.info("[UniLogin] {} authenticated (action={}, method={})", s.username, action, o.apiMethod);
+        }
     }
 
     private void failClosedKick(AuthSession s, ServerPlayerEntity player) {
@@ -2320,29 +2874,20 @@ public final class UniLoginServer {
             return;
         }
         if (o.code == 0 && o.authenticated) {
-            // Events (Register -> AuthSuccess) then state + active OK + unlock.
+            // Events (Register -> AuthSuccess) then state + active OK + unlock; recovery runs first
+            // when a pending_restore row is armed for this episode.
             if (o.registerEvent) {
                 ApiRuntime.dispatch(new UniLoginRegisterEvent(System.currentTimeMillis(), s.playerId, s.username,
                         o.authSource == null ? AuthSource.PREMIUM_VERIFIED : o.authSource,
                         o.trigger == null ? RegistrationTrigger.PREMIUM_AUTO_PROVISION : o.trigger));
             }
-            s.inFlight = false;
-            s.autoInFlight = false;
-            s.remainingAttempts = 0xFF;
-            s.state = AuthState.AUTHENTICATED;
-            s.authSuccessFired = true;
-            s.ledger.clear();
-            s.currentNonce = null;
-            s.rsa = null;
-            s.reminderActive = false;
-            ApiRuntime.dispatch(new UniLoginAuthSuccessEvent(System.currentTimeMillis(), s.playerId, s.username,
-                    o.authSource == null ? AuthSource.PREMIUM_VERIFIED : o.authSource,
-                    o.apiMethod == null ? AuthMethod.PREMIUM_AUTO : o.apiMethod));
-            if (s.hello && s.clientCompatible) {
-                send(s, new Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, o.authMethod));
+            o.action = 0;
+            o.requestId = 0;
+            if (s.restoreArmed) {
+                beginRestoreBeforeAuth(s, player, o, false, 0, 0, true);
+            } else {
+                finalizeAuthSuccess(s, player, o, false, 0, 0, true);
             }
-            ProtectionManager.onUnlock(s, player);
-            LOG.info("[UniLogin] {} authenticated via {} (auto path)", s.username, o.apiMethod);
             return;
         }
         // Auto login failed -> Fail-Closed: kick / fall back.
@@ -2413,31 +2958,13 @@ public final class UniLoginServer {
                         o.trigger == null ? RegistrationTrigger.SELF_REGISTER : o.trigger));
             }
             if (o.authenticated) {
-                s.state = AuthState.AUTHENTICATED;
-                s.authSuccessFired = true;
-                s.remainingAttempts = 0xFF;
-                s.ledger.clear();
-                s.currentNonce = null;
-                s.rsa = null;
-                s.reminderActive = false;
-                if (o.remainingAttempts == 0xFF) {
-                    s.remainingAttempts = 0xFF;
-                }
-                ApiRuntime.dispatch(new UniLoginAuthSuccessEvent(now, s.playerId, s.username,
-                        o.authSource == null ? AuthSource.OFFLINE : o.authSource,
-                        o.apiMethod == null ? AuthMethod.PASSWORD : o.apiMethod));
-                if (fromCommand) {
-                    String key = o.commandMessageKey != null ? o.commandMessageKey
-                            : (action == ProtocolConstants.ACTION_REGISTER ? "unilogin.chat.register.success" : "unilogin.chat.login.success");
-                    chat(player, key, Map.of());
-                    if (s.hello && s.clientCompatible) {
-                        send(s, new Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
-                    }
+                if (s.restoreArmed) {
+                    // pending_restore recovery must fully succeed (apply + force-save + row delete)
+                    // before the player may be admitted; failures kick with ERR_RESTORE_FAILED (37).
+                    beginRestoreBeforeAuth(s, player, o, fromCommand, requestId, action, false);
                 } else {
-                    send(s, new Messages.AuthResult(action, requestId, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
+                    finalizeAuthSuccess(s, player, o, fromCommand, requestId, action, false);
                 }
-                ProtectionManager.onUnlock(s, player);
-                LOG.info("[UniLogin] {} authenticated (action={}, method={})", s.username, action, o.apiMethod);
             } else {
                 // register-only success (autoLoginOnRegister=false)
                 s.state = AuthState.UNAUTHENTICATED;
@@ -2545,7 +3072,7 @@ public final class UniLoginServer {
                 continue;
             }
             if (s.state == AuthState.UNAUTHENTICATED) {
-                if (!s.hello && !s.graceDegraded && s.rsa != null && now >= s.graceDeadline) {
+                if (!s.hello && !s.graceDegraded && s.rsa != null && s.currentNonce != null && now >= s.graceDeadline) {
                     s.graceDegraded = true;
                     s.clientCompatible = false;
                     if (s.mode == 0) {
@@ -3109,6 +3636,11 @@ public final class UniLoginServer {
                 : 0;
         s.pendingRequestId = 0;
         s.pendingFromCommand = false;
+        // /logout (and self-unregister) re-locks IN PLACE: no inventoryBackup snapshot / clear and no
+        // safeSpawn teleport are performed and no pending_restore row is created (RUNTIME §4.5).
+        s.restoreArmed = false;
+        s.restoreRow = null;
+        s.restoreInventory = null;
         ProtectionManager.onRelock(s, player);
         ApiRuntime.dispatch(new UniLoginLogoutEvent(now, s.playerId, s.username, reason));
         // Fresh episode needs a fresh RSA keypair; generate asynchronously, then challenge + (for a
