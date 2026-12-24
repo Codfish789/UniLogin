@@ -268,16 +268,17 @@ tasks.register('compileTools', Exec) {
 
 tasks.register('generateMappings', JavaExec) {
     description = 'Generate notch-mcp.srg and mcp-notch.srg from the official MCP 1.6.4 data.'
-    dependsOn 'extractMappingSources', 'compileTools'
+    dependsOn 'extractMappingSources', 'compileTools', 'downloadToolchain'
     inputs.files(new File(mapSrcDir, 'joined.srg'), new File(mapSrcDir, 'forge/fml/conf/methods.csv'),
-            new File(mapSrcDir, 'forge/fml/conf/fields.csv'))
+            new File(mapSrcDir, 'forge/fml/conf/fields.csv'), mcServerJar, toolsClasses)
     outputs.files(notchMcpSrg, mcpNotchSrg)
     classpath = files(toolsClasses)
     mainClass.set('SrgTool')
     args new File(mapSrcDir, 'joined.srg').absolutePath,
             new File(mapSrcDir, 'forge/fml/conf/methods.csv').absolutePath,
             new File(mapSrcDir, 'forge/fml/conf/fields.csv').absolutePath,
-            mapDir.absolutePath
+            mapDir.absolutePath,
+            mcServerJar.absolutePath
 }
 
 // ---------------------------------------------------------------------------
@@ -385,11 +386,33 @@ tasks.register('reobfJar', JavaExec) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Bundle the Universal Jar (mod classes + bundled libraries, NO MC/Forge classes)
+// 3. Bundle the Universal Jar (mod classes + nested bundled libraries, NO MC/Forge classes)
 // ---------------------------------------------------------------------------
+// Third-party libraries are stored as a nested archive `unilogin-libs.jar` instead of being
+// unzipped at the top level: FML 6.4's mod-jar scanner (ASM 4.1) rejects the major-52 class
+// files inside sqlite-jdbc/H2/MySQL/etc. and would log SEVERE scan errors / abort discovery.
+// BundledLibs.java extracts this nested jar at pre-init and adds it to FML's ModClassLoader.
+def depsDir = new File(buildDirFile, 'deps')
+tasks.register('depsJar', Jar) {
+    description = 'Merge bundled third-party libraries into unilogin-libs.jar.'
+    archiveFileName.set('unilogin-libs.jar')
+    destinationDirectory.set(depsDir)
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from({
+        bundledFiles().collect { f -> zipTree(f) }
+    }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'META-INF/versions/**'
+        exclude 'module-info.class'
+        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
+        exclude 'META-INF/maven/**'
+    }
+}
+
 tasks.register('bundleJar', Jar) {
     description = 'Assemble the single Universal Jar build/libs/UniLogin-1.0.0-1.6.4-Forge.jar.'
-    dependsOn 'reobfJar'
+    dependsOn 'reobfJar', 'depsJar'
     archiveFileName.set(artifactName)
     destinationDirectory.set(libsDir)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -403,22 +426,14 @@ tasks.register('bundleJar', Jar) {
             'UniLogin-Schema-Version': '1',
             'UniLogin-API-Version': '1.0.0',
             'UniLogin-Minecraft-Version': mcVersion,
-            'UniLogin-Forge-Version': forgeVersion
+            'UniLogin-Forge-Version': forgeVersion,
+            'UniLogin-Bundled-Libraries': 'unilogin-libs.jar'
     )
     from(zipTree(new File(reobfDir, 'unilogin-reobf.jar'))) {
         exclude 'META-INF/MANIFEST.MF'
         exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
     }
-    from({
-        bundledFiles().collect { f -> zipTree(f) }
-    }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'META-INF/versions/**'
-        exclude 'module-info.class'
-        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
-        exclude 'META-INF/maven/**'
-    }
+    from(new File(depsDir, 'unilogin-libs.jar'))
     from('LICENSE') {
         into 'META-INF'
     }

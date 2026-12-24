@@ -94,19 +94,24 @@ public class I18nAndConfigTest {
 
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("prefix", i18n.raw("en_us", "unilogin.chat.prefix"));
-        ph.put("guiButton", i18n.rawButton("en_us"));
         I18n.Message m = i18n.render("xx_unknown", "unilogin.chat.guide.login", ph);
+        // 1.6.4-Forge: no ClickEvent support, so the short guide intentionally has no clickable button.
+        assertTrue(m.plain().contains("/login <password>"));
+        assertFalse(m.plain().contains("[["));
+        // The I18n core still parses clickable button templates (used by newer branches and by
+        // the 1.6.4 toComponent() fallback which degrades click spans to "label (/command)").
+        I18n.Message btn = i18n.render("en_us", "unilogin.chat.button.gui", new HashMap<String, String>());
         boolean clickable = false;
-        for (I18n.Span s : m.spans) {
+        for (I18n.Span s : btn.spans) {
             if ("/login gui".equals(s.clickCommand)) {
                 clickable = true;
                 assertNotNull(s.hoverText);
                 assertTrue(s.hoverText.contains("/login gui"));
             }
         }
-        assertTrue("GUI switch button must be clickable on 1.7.10+", clickable);
-        assertTrue(m.plain().contains("/login <password>"));
-        assertFalse(m.plain().contains("[["));
+        assertTrue("I18n click parsing must keep working for button templates", clickable);
+        assertTrue(btn.plain().toLowerCase(java.util.Locale.ROOT).contains("window login"));
+        assertFalse(btn.plain().contains("[["));
 
         // Without a GUI button the template still renders without a literal placeholder.
         Map<String, String> noBtn = new HashMap<String, String>();

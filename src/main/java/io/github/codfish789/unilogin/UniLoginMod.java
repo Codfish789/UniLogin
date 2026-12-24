@@ -5,13 +5,16 @@ import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.event.FMLServerStoppingEvent;
+import io.github.codfish789.unilogin.server.ServerBootstrap;
+import io.github.codfish789.unilogin.util.Log;
 
 /**
  * UniLogin entry point for Minecraft 1.6.4 / Forge 9.11.1.1345.
  *
- * <p>Build skeleton: the server runtime is wired in by {@code ServerBootstrap}; this class
- * only receives FML lifecycle callbacks. Dedicated servers never load client-only classes
- * (this branch does not ship a client GUI; see docs/VERIFICATION.md).</p>
+ * <p>This branch is server-side authentication with chat commands plus the Protocol 1
+ * {@code unilogin} channel; there is no client-only class. The same jar can be placed on a
+ * client (it is inert there) and always on the dedicated server. Dedicated servers never
+ * load any client/GUI classes because none are shipped.</p>
  */
 @Mod(
         modid = "unilogin",
@@ -29,23 +32,28 @@ public class UniLoginMod {
     public static final String SCHEMA_VERSION = "1";
     public static final String API_VERSION = "1.0.0";
 
+    private static final Log LOG = Log.getLogger("UniLogin");
+
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        System.out.println("[UniLogin] preInit skeleton");
+        LOG.info("UniLogin {} pre-initialising (mc=1.6.4, forge=9.11.1.1345; spec={} protocol={} schema={} api={})",
+                MOD_VERSION, SPEC_VERSION, PROTOCOL_VERSION, SCHEMA_VERSION, API_VERSION);
+        ServerBootstrap.preInit(event);
     }
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
-        System.out.println("[UniLogin] init skeleton");
+        ServerBootstrap.init(event);
+        LOG.info("UniLogin {} initialised", MOD_VERSION);
     }
 
     @Mod.EventHandler
     public void serverStarting(FMLServerStartingEvent event) {
-        System.out.println("[UniLogin] serverStarting skeleton");
+        ServerBootstrap.serverStarting(event);
     }
 
     @Mod.EventHandler
     public void serverStopping(FMLServerStoppingEvent event) {
-        System.out.println("[UniLogin] serverStopping skeleton");
+        ServerBootstrap.serverStopping(event);
     }
 }

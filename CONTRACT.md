@@ -26,4 +26,9 @@
 
 ## 实现摘要
 
-（随实现更新；最终内容见 README 与 docs/VERIFICATION.md。）
+- **构建工具链**：`./gradlew clean build`（Gradle 9.5.0 wrapper；JDK 8 编译/测试/运行）→ 下载固定版本 Forge 1.6.4-9.11.1.1345 universal、MC 1.6.4 server、MCP 1.6.4 映射；`tools/SrgTool.java` 由 `joined.srg`+CSV 生成映射（1572 类 / 6012 字段 / 11209 方法；反向映射额外展开继承成员 50,074 字段 / 39,632 方法）；SpecialSource 反混淆 → JDK 8 `-source 8 -target 8` 编译 → class major 规范为 **51**（FML 6.4 ASM 4.1 硬约束）→ SpecialSource 反向重混淆 → `build/libs/UniLogin-1.0.0-1.6.4-Forge.jar`（唯一，26,430,110 B）。不 shade MC/Forge；第三方库以嵌套 `unilogin-libs.jar` 保存并在 pre-init 解压/加入 FML 类加载器。
+- **服务端核心**：以 `username_lower` 为键的会话/挑战/nonce 账本/在途锁；聊天命令路径 + `unilogin` 通道 Protocol 1；BCrypt-SHA256（75 字符，cost 12）与密码策略；注册/登录/登出/改密/注销/管理员命令；账号/IP 失败窗口、临时封禁、限流；SQLite WAL + 只读池 + 写队列 + 停服排空/checkpoint + Fail-Closed；异步审计 JSONL；10 语种；公开 API/事件/SPI（虚拟 UUID、`playerId=null`）。
+- **1.6.4 传输/保护**：`IPacketHandler` + `Packet250CustomPayload("unilogin")`，`wire = [u8 messageType] || appFrame`；`MinecraftServer.commandManager` 运行时 wrapper 拦截未认证命令并过滤 tab 补全；Forge 旧事件总线（`@ForgeSubscribe`）取消/拒绝交互、伤害、掉落、容器、睡觉、挖放等；tick 锚点回拉；挖放取消时 `Packet53BlockChange` 回写；`ServerChatEvent` 拦截未带 `/` 的聊天（不广播/不记日志）。
+- **客户端**：本分支**不提供客户端 GUI/客户端模块**（无 client 类；纯服务端 + 原生聊天路径）；因此 GUI 标题/眼睛图标/Attempts/Time left、可点击 `[Window login]`、Title 常驻提醒、`void` 隔离维度均未实现，`void` 配置在运行时 WARN 退回 `lockdown`，`chatReminderDisplay=title` 降级为每 10s 聊天短提醒。
+- **验证**：57 项 JUnit 测试通过；真实 Forge 1.6.4-9.11.1.1345 dedicated server（Java 8）启动/运行/干净停服；独立 raw 1.6.4 协议客户端完成真实 1.6.4 登录加密 + FML 6.4 握手后，E2E 验证 register/login/错密计数/Challenge 轮换/重放拒绝/限流/3 次错密踢出、完整 chat 命令流程、管理员命令 + 审计 + DB（uuid 恒 NULL）。详细命令、证据与**未验证/限制清单**见 `docs/VERIFICATION.md`。
+- **许可/作者**：MITNC-1.0（`LICENSE` 原文；jar 内 `META-INF/LICENSE`）；作者/提交者 Codfish789 <codfish@codfish.top>。

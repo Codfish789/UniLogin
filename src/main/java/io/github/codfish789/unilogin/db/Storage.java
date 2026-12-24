@@ -232,6 +232,35 @@ public final class Storage implements Closeable {
      * the normal application loader is used.
      */
     private static Driver loadDriver(String className) throws Exception {
+        // Minecraft 1.6.4 packaged mode: the dependencies are stored as a nested archive
+        // (unilogin-libs.jar) and extracted by BundledLibs at pre-init. Load drivers with an
+        // isolated URLClassLoader rooted at that archive (same pattern as the 1.7.10 branch,
+        // where LaunchClassLoader refuses to define some driver dependencies).
+        java.io.File bundled = io.github.codfish789.unilogin.util.BundledLibs.depsJarFile();
+        if (bundled != null && bundled.isFile()) {
+            java.net.URLClassLoader dl = driverLoader;
+            if (dl == null) {
+                synchronized (Storage.class) {
+                    dl = driverLoader;
+                    if (dl == null) {
+                        ClassLoader parent = ClassLoader.getSystemClassLoader().getParent();
+                        dl = new java.net.URLClassLoader(new java.net.URL[]{bundled.toURI().toURL()}, parent);
+                        driverLoader = dl;
+                    }
+                }
+            }
+            try {
+                Class<?> cls = Class.forName(className, true, dl);
+                return (Driver) cls.newInstance();
+            } catch (Throwable t) {
+                LOG.error("UniLogin: cannot load bundled JDBC driver {} ({})", className, t.getClass().getSimpleName());
+                if (t instanceof Exception) {
+                    throw (Exception) t;
+                }
+                throw new StorageException(StorageException.Kind.UNAVAILABLE,
+                        "driver load error: " + t.getClass().getSimpleName());
+            }
+        }
         java.net.URL loc = Storage.class.getProtectionDomain().getCodeSource().getLocation();
         ClassLoader loader = Storage.class.getClassLoader();
         if (loc != null) {
