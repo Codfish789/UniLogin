@@ -131,17 +131,25 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                     bx = Integer.MIN_VALUE;
                 }
                 if (shouldResyncBlock(bx, by, bz)) {
-                    final int fx = bx;
-                    final int fy = by;
-                    final int fz = bz;
-                    final UUID id = uuid;
-                    final Sink target = sink;
-                    target.runOnMain(new Runnable() {
-                        @Override
-                        public void run() {
-                            target.resyncBlock(id, fx, fy, fz);
+                    // Resync the clicked block first (C07 target or C08 support block).
+                    scheduleResync(bx, by, bz);
+                    if (msg instanceof C08PacketPlayerBlockPlacement) {
+                        // task-98: a right-click block placement is predicted at the ADJACENT
+                        // block (clicked + face offset) unless the clicked block is replaceable.
+                        // Resyncing only the clicked/support coordinate left a predicted ghost
+                        // at the placed position for raw C08 injections. Send the real state
+                        // for both coordinates; face 255 (use item) has no adjacent block.
+                        int face = -1;
+                        try {
+                            face = ((C08PacketPlayerBlockPlacement) msg).func_149568_f();
+                        } catch (Throwable ignored) {
+                            face = -1;
                         }
-                    });
+                        int[] adjacent = adjacentPlacement(bx, by, bz, face);
+                        if (adjacent != null && shouldResyncBlock(adjacent[0], adjacent[1], adjacent[2])) {
+                            scheduleResync(adjacent[0], adjacent[1], adjacent[2]);
+                        }
+                    }
                 }
                 ReferenceCountUtil.release(msg);
                 return;
@@ -160,6 +168,50 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
             // cleanup must never break channel close
         }
         super.channelInactive(ctx);
+    }
+
+    private void scheduleResync(int x, int y, int z) {
+        final int fx = x;
+        final int fy = y;
+        final int fz = z;
+        final UUID id = uuid;
+        final Sink target = sink;
+        target.runOnMain(new Runnable() {
+            @Override
+            public void run() {
+                target.resyncBlock(id, fx, fy, fz);
+            }
+        });
+    }
+
+    /**
+     * task-98: adjacent block position targeted by a C08 right-click placement for the given
+     * face/side, or null when there is no adjacent block target.
+     *
+     * <ul>
+     *   <li>face 255 = use item (no block placement) &rarr; null (clicked coordinate only, if valid);</li>
+     *   <li>other invalid face values &rarr; null (only the clicked coordinate is resynced);</li>
+     *   <li>faces 0..5 use the exact 1.7.10 {@code EnumFacing.getFront(face)} front offsets
+     *       (DOWN 0: y-1, UP 1: y+1, NORTH 2: z-1, SOUTH 3: z+1, EAST 4: x-1, WEST 5: x+1 —
+     *       1.7.10's EAST/WEST X signs are intentionally mirrored, matching the vanilla
+     *       client/server placement prediction);</li>
+     *   <li>negative X/Z are valid and produced normally (1.7.10 is an infinite horizontal
+     *       world); Y must stay in 0..255, otherwise null (no adjacent resync).</li>
+     * </ul>
+     */
+    static int[] adjacentPlacement(int clickedX, int clickedY, int clickedZ, int face) {
+        if (face < 0 || face > 5) {
+            return null; // 255 = item use, anything else unknown: no adjacent block target
+        }
+        net.minecraft.util.EnumFacing dir = net.minecraft.util.EnumFacing.getFront(face);
+        if (dir == null) {
+            return null;
+        }
+        int ay = clickedY + dir.getFrontOffsetY();
+        if (ay < 0 || ay >= 256) {
+            return null; // out of the 1.7.10 build-height range
+        }
+        return new int[]{clickedX + dir.getFrontOffsetX(), ay, clickedZ + dir.getFrontOffsetZ()};
     }
 
     /**

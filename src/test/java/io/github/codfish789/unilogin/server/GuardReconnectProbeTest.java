@@ -155,18 +155,22 @@ public class GuardReconnectProbeTest {
             assertEquals(64, sink.resyncs.get(0)[1]);
             assertEquals(-107, sink.resyncs.get(0)[2]);
 
-            // C08 place at negative X/Z: dropped + resynced.
+            // C08 place at negative X/Z, face UP(1), clicked (-2,70,-3) -> clicked + adjacent
+            // (-2,71,-3) are BOTH resynced (task-98 placed-position ghost fix).
             write(c, new C08PacketPlayerBlockPlacement(-2, 70, -3, 1, null, 0f, 0f, 0f));
             assertTrue("cycle " + cycle + ": C08 must not reach packet_handler", c.forwarded.isEmpty());
-            assertEquals("cycle " + cycle + ": C08 negative coords must schedule resync", 2, sink.resyncs.size());
+            assertEquals("cycle " + cycle + ": C08 must resync clicked + adjacent placed coords", 3, sink.resyncs.size());
             assertEquals(-2, sink.resyncs.get(1)[0]);
             assertEquals(70, sink.resyncs.get(1)[1]);
             assertEquals(-3, sink.resyncs.get(1)[2]);
+            assertEquals(-2, sink.resyncs.get(2)[0]);
+            assertEquals(71, sink.resyncs.get(2)[1]);
+            assertEquals(-3, sink.resyncs.get(2)[2]);
 
             // C08 item use (-1,-1,-1): dropped, never resynced.
             write(c, new C08PacketPlayerBlockPlacement(-1, -1, -1, 255, null, 0f, 0f, 0f));
             assertTrue(c.forwarded.isEmpty());
-            assertEquals("item-use (-1,-1,-1) must not resync", 2, sink.resyncs.size());
+            assertEquals("item-use (-1,-1,-1) must not resync", 3, sink.resyncs.size());
 
             // C01 chat must be consumed by the UniLogin handler, never forwarded to vanilla.
             write(c, new C01PacketChatMessage("/login SecretPass!1"));
@@ -222,16 +226,19 @@ public class GuardReconnectProbeTest {
         assertTrue(sink.registry.isInstalled(id));
         assertNotNull(newConn.channel.pipeline().get(InboundGuard.HANDLER_NAME));
 
-        // New channel still blocks + resyncs after old close.
+        // New channel still blocks + resyncs after old close (clicked + adjacent for C08).
         write(newConn, new C08PacketPlayerBlockPlacement(-2, 70, -3, 1, null, 0f, 0f, 0f));
         assertTrue(newConn.forwarded.isEmpty());
-        assertEquals(2, sink.resyncs.size());
+        assertEquals(3, sink.resyncs.size());
+        assertEquals(-2, sink.resyncs.get(2)[0]);
+        assertEquals(71, sink.resyncs.get(2)[1]);
+        assertEquals(-3, sink.resyncs.get(2)[2]);
 
         // Authenticated (locked=false): C07 passes through untouched, no resync.
         sink.locked = false;
         write(newConn, new C07PacketPlayerDigging(0, 5, 64, 6, 1));
         assertEquals("authenticated C07 must be forwarded", 1, newConn.forwarded.size());
-        assertEquals(2, sink.resyncs.size());
+        assertEquals(3, sink.resyncs.size());
         newConn.close();
         assertFalse(sink.registry.isInstalled(id));
     }
@@ -260,5 +267,86 @@ public class GuardReconnectProbeTest {
         assertFalse("install must fail when packet_handler is absent", sink.registry.install(id, broken, sink));
         assertTrue("failed install must not replace the working mapping", sink.registry.isCurrent(id, c2.channel));
         broken.close();
+    }
+
+    @Test
+    public void cancelledC08ResyncsClickedAndFaceAdjacentPlacementCoordinates() {
+        UUID id = UUID.randomUUID();
+        FakeSink sink = new FakeSink();
+        Conn c = connect(id, sink);
+        sink.locked = true;
+        int cx = -10, cy = 64, cz = -20;
+
+        // 1.7.10 EnumFacing.getFront(face) front offsets: D-U-N-S-E-W.
+        // EAST(4) is x-1 and WEST(5) is x+1 in 1.7.10 (mirrored on X by the vanilla enum).
+        int[][] expected = {
+                {0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}
+        };
+        for (int face = 0; face < 6; face++) {
+            sink.resyncs.clear();
+            write(c, new C08PacketPlayerBlockPlacement(cx, cy, cz, face, null, 0f, 0f, 0f));
+            assertTrue("face " + face + " C08 must be dropped", c.forwarded.isEmpty());
+            assertEquals("face " + face + ": clicked + adjacent placement resync", 2, sink.resyncs.size());
+            assertEquals("face " + face + " clicked x", cx, sink.resyncs.get(0)[0]);
+            assertEquals("face " + face + " clicked y", cy, sink.resyncs.get(0)[1]);
+            assertEquals("face " + face + " clicked z", cz, sink.resyncs.get(0)[2]);
+            assertEquals("face " + face + " placed x", cx + expected[face][0], sink.resyncs.get(1)[0]);
+            assertEquals("face " + face + " placed y", cy + expected[face][1], sink.resyncs.get(1)[1]);
+            assertEquals("face " + face + " placed z", cz + expected[face][2], sink.resyncs.get(1)[2]);
+        }
+
+        // face 255 = use item: no adjacent block target; only the clicked coordinate (if valid).
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(cx, cy, cz, 255, null, 0f, 0f, 0f));
+        assertTrue(c.forwarded.isEmpty());
+        assertEquals("face 255 must resync clicked only", 1, sink.resyncs.size());
+        assertEquals(cx, sink.resyncs.get(0)[0]);
+
+        // C08 item use at (-1,-1,-1) face 255: invalid Y -> no resync at all.
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(-1, -1, -1, 255, null, 0f, 0f, 0f));
+        assertTrue(c.forwarded.isEmpty());
+        assertEquals("item-use (-1,-1,-1) must not resync", 0, sink.resyncs.size());
+
+        // Unknown face: clicked only.
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(cx, cy, cz, 7, null, 0f, 0f, 0f));
+        assertEquals("unknown face must resync clicked only", 1, sink.resyncs.size());
+
+        // Y range: clicked y=255 + UP would be y=256 -> clicked only; y=0 + DOWN -> clicked only.
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(-10, 255, -20, 1, null, 0f, 0f, 0f));
+        assertEquals("adjacent y=256 is invalid: clicked only", 1, sink.resyncs.size());
+        assertEquals(255, sink.resyncs.get(0)[1]);
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(-10, 0, -20, 0, null, 0f, 0f, 0f));
+        assertEquals("adjacent y=-1 is invalid: clicked only", 1, sink.resyncs.size());
+        assertEquals(0, sink.resyncs.get(0)[1]);
+        // Y boundaries that ARE valid: y=0 + UP -> adjacent y=1; y=255 + DOWN -> adjacent y=254.
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(-10, 0, -20, 1, null, 0f, 0f, 0f));
+        assertEquals(2, sink.resyncs.size());
+        assertEquals(1, sink.resyncs.get(1)[1]);
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(-10, 255, -20, 0, null, 0f, 0f, 0f));
+        assertEquals(2, sink.resyncs.size());
+        assertEquals(254, sink.resyncs.get(1)[1]);
+
+        // C07 dig still resyncs ONLY the target block (no adjacent placement coordinate).
+        sink.resyncs.clear();
+        write(c, new C07PacketPlayerDigging(0, -15, 64, -107, 1));
+        assertTrue(c.forwarded.isEmpty());
+        assertEquals("C07 must resync its target only", 1, sink.resyncs.size());
+        assertEquals(-15, sink.resyncs.get(0)[0]);
+        assertEquals(64, sink.resyncs.get(0)[1]);
+        assertEquals(-107, sink.resyncs.get(0)[2]);
+
+        // Authenticated (locked=false): C08 placement is forwarded as-is, no resync.
+        sink.locked = false;
+        sink.resyncs.clear();
+        write(c, new C08PacketPlayerBlockPlacement(-10, 64, -20, 1, null, 0f, 0f, 0f));
+        assertEquals("authenticated C08 must be forwarded", 1, c.forwarded.size());
+        assertEquals("authenticated C08 must not resync", 0, sink.resyncs.size());
+        c.close();
     }
 }

@@ -50,3 +50,7 @@
 - 移除 task-83 引入的 UUID `Set<UUID> guardInstalled`（同 UUID 重连后旧集合成员仍在 → 新 Netty channel 跳过安装 `unilogin_guard`，C07/C08/C02/C01/C0E 失拦、C15 不到 `onClientLocale`）。
 - 新 `GuardChannelRegistry`（UUID→Channel，pipeline 驱动安装、旧 channel guard 惰性、channelInactive/离场条件清理）+ `InboundGuard` 绑定 channel + `AuthSession.guardChannel` 防旧连接迟到 `PlayerLoggedOut` 关闭新会话；安装失败仍 fail-closed kick ERR_SERVER_BUSY；ForgeEvents `isGuardInstalled` 动态查询 pipeline。
 - 回归：`GuardReconnectProbeTest` 3 tests（EmbeddedChannel packet-level 重连探针）；69 tests / 0 fail；详见 `docs/VERIFICATION.md` §13。
+
+## task-98 C08 相邻 placed 坐标 resync（2026-12-25）
+
+- 取消未认证 C08（block place）时，除 clicked 坐标外，按 `face`（1.7.10 `EnumFacing.getFront`：D 0/U 1/N 2/S 3/E 4/W 5）计算相邻 placed 坐标并回发真实 `S23PacketBlockChange`；`face 255`（use item）/未知 face 仅 clicked；相邻 Y 须 0..255（越界只 clicked）；负/正 X/Z 同规则；`C07` 仍仅目标、`C02`/已认证放置不变。`InboundGuard.adjacentPlacement` 纯函数 + `GuardReconnectProbeTest` 4 tests（70 tests 总）。真客户端 task-83/88/92 结果见 `docs/VERIFICATION.md` §13.3，task-98 复测见 §14。
