@@ -1,0 +1,30 @@
+package io.github.codfish789.unilogin.api;
+
+/** Failure categories for {@code UniLoginAuthFailureEvent} (API.md 2.4). */
+public enum AuthFailureReason {
+    INVALID_PASSWORD,
+    NOT_REGISTERED,
+    ALREADY_REGISTERED,
+    /** Password policy failure: 4..8. */
+    PASSWORD_POLICY,
+    PASSWORD_MISMATCH,
+    USERNAME_MISMATCH,
+    RATE_LIMITED,
+    IN_FLIGHT,
+    SERVER_BUSY,
+    ALREADY_AUTHENTICATED,
+    REGISTER_DISABLED,
+    REGISTER_IP_LIMIT,
+    ACCOUNT_TEMP_BANNED,
+    IP_TEMP_BANNED,
+    TOO_MANY_ATTEMPTS,
+    TIMEOUT,
+    IDENTITY_CONFLICT,
+    PREMIUM_BOUND_OFFLINE,
+    STORAGE_UNAVAILABLE,
+    SHUTTING_DOWN,
+    PREAUTH_DENIED,
+    RESTORE_FAILED,
+    INTERNAL_ERROR,
+    OTHER
+}
