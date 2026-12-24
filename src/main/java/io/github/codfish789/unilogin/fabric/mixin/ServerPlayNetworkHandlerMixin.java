@@ -1,7 +1,11 @@
 package io.github.codfish789.unilogin.fabric.mixin;
 
 import io.github.codfish789.unilogin.fabric.UniLoginServer;
+import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
 import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
+import net.minecraft.network.protocol.game.ServerboundSpectatorActionPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerButtonClickPacket;
 import net.minecraft.network.protocol.game.ServerboundChangeGameModePacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
@@ -36,6 +40,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Server-side network guards for unauthenticated players. Packet-level interception (movement,
@@ -69,21 +74,68 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
+    /**
+     * task-76 P0-1: deny-by-default C2S allow-list gate for locked players. 26.4.1 dispatches every
+     * inbound packet through {@code PacketListener.shouldHandleMessage(Packet)} before the handler
+     * runs; we run after vanilla's phase check (RETURN) and, when the player is locked, only let the
+     * minimal allow-list (auth custom payload, chat/command/suggestion, keep-alive, teleport
+     * confirm, client information) plus harmless connection plumbing reach vanilla. Every movement /
+     * interaction / creative / query / book / structure / gametest / spectator / container / recipe
+     * handler — including handlers added in future 26.x builds — is denied at HEAD without needing a
+     * per-handler injection (the dedicated injections below remain as defence in depth).
+     */
+    @Inject(method = "shouldHandleMessage", at = @At("RETURN"), cancellable = true)
+    private void unilogin$lockedC2SAllowlist(Packet<?> packet, CallbackInfoReturnable<Boolean> cir) {
+        try {
+            if (packet == null || !Boolean.TRUE.equals(cir.getReturnValue())) {
+                return;
+            }
+            if (!unilogin$locked()) {
+                return;
+            }
+            String name = packet.getClass().getSimpleName();
+            if (!IsolationSecurityPolicy.isLockedC2SAllowed(name)
+                    && !IsolationSecurityPolicy.isLockedC2SPlumbing(name)) {
+                cir.setReturnValue(false);
+            }
+        } catch (Throwable ignored) {
+            // never let the C2S gate fault propagate into vanilla networking
+        }
+    }
+
     @Inject(method = "handleMovePlayer", at = @At("HEAD"), cancellable = true)
     private void unilogin$onPlayerMove(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
         if (!unilogin$locked()) {
             return;
         }
+        boolean changesPosition = packet.hasPosition();
         try {
             UniLoginServer s = UniLoginServer.peek();
-            if (s != null && packet.hasPosition()) {
-                s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
-                        packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()));
+            if (s != null) {
+                if (changesPosition) {
+                    s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
+                            packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()));
+                } else {
+                    // task-73: look-only packets are allowed through to vanilla (camera may turn);
+                    // sync the anchor orientation so snap-backs never reset the view.
+                    s.onLookPacket(player, packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()));
+                }
             }
         } catch (Throwable ignored) {
             // never let protection fault propagate into vanilla networking
         }
-        ci.cancel();
+        if (changesPosition) {
+            ci.cancel();
+        }
+    }
+
+    /** 26.4.1: signed slash-command path must obey the same locked command whitelist. */
+    @Inject(method = "handleSignedChatCommand", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onSignedCommandExecution(ServerboundChatCommandSignedPacket packet, CallbackInfo ci) {
+        UniLoginServer s = UniLoginServer.peek();
+        if (s != null && s.isLockedPlayer(player) && !s.onCommandExecution(player, packet.command())) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "handleChatCommand", at = @At("HEAD"), cancellable = true)
@@ -230,6 +282,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handleTeleportToEntityPacket", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSpectatorTeleport(ServerboundTeleportToEntityPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) {
+            ci.cancel();
+        }
+    }
+
+    /** task-76 P0-1 (26.4.1): the new spectator action packet (spectate/teleport-to-entity) is denied. */
+    @Inject(method = "handleSpectatorAction", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onSpectatorAction(ServerboundSpectatorActionPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
         }

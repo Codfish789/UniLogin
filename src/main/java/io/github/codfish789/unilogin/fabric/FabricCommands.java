@@ -59,6 +59,41 @@ final class FabricCommands {
         return UniLoginServer.peek();
     }
 
+    /**
+     * task-81 P2 (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
+     * UniLoginServer.peek()/config is still null, so configured aliases were skipped. Re-run the
+     * alias registration once the server has started and the config/server are available; existing
+     * roots are not overwritten (idempotent) and reload alias refresh keeps working as before.
+     * 26.4.1: Commands no longer exposes a dispatcher, so reuse the dispatcher captured by
+     * {@link #register(CommandDispatcher)} during the Fabric registration callback.
+     */
+    static void registerConfiguredAliases(net.minecraft.server.MinecraftServer ms) {
+        try {
+            UniLoginServer s = srv();
+            CommandDispatcher<CommandSourceStack> dispatcher = lastDispatcher;
+            if (s == null || s.config == null || ms == null || dispatcher == null) {
+                return;
+            }
+            boolean added = false;
+            for (String cmd : new String[]{"login", "register", "changepassword", "logout", "unregister", "unilogin"}) {
+                String alias = s.config.commands.aliases.get(cmd);
+                if (alias == null || alias.isEmpty()) {
+                    continue;
+                }
+                if (dispatcher.getRoot().getChild(alias) == null) {
+                    dispatcher.register(buildAlias(alias, cmd));
+                    added = true;
+                }
+            }
+            if (added) {
+                UniLoginFabric.LOGGER.info("[UniLogin] registered configured command aliases after server start");
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] command alias registration after start failed ({}); aliases may require a restart",
+                    t.getClass().getSimpleName());
+        }
+    }
+
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         lastDispatcher = dispatcher;
         registerRoots(dispatcher, "login", "login");
@@ -67,14 +102,35 @@ final class FabricCommands {
         registerRoots(dispatcher, "changepassword", "changepassword");
         registerRoots(dispatcher, "unregister", "unregister");
         registerRoots(dispatcher, "unilogin", "admin");
-        // Aliases from configuration (defaults: l, reg, cp, ul).
-        UniLoginServer s = srv();
-        if (s != null) {
-            for (String cmd : new String[]{"login", "register", "changepassword", "logout", "unregister", "unilogin"}) {
-                String alias = s.config.commands.aliases.get(cmd);
-                if (alias != null && !alias.isEmpty()) {
-                    dispatcher.register(buildAlias(alias, cmd));
+        // Aliases from configuration (defaults: l, reg, cp, ul). 26.4.1 freezes the command tree
+        // into Commands.ParseBox when the server constructs Commands right after this callback, so
+        // aliases MUST be registered here (late registration in onServerStarted is invisible to
+        // RCON / the command tree). UniLoginServer is not constructed yet during this callback, so
+        // read the existing config file directly (no file is created when it is absent: the
+        // built-in defaults below are identical to the generated defaults).
+        Map<String, String> aliases = new LinkedHashMap<>();
+        aliases.put("login", "l");
+        aliases.put("register", "reg");
+        aliases.put("changepassword", "cp");
+        aliases.put("unilogin", "ul");
+        try {
+            java.nio.file.Path cfg = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()
+                    .resolve("unilogin").resolve("config.json");
+            if (java.nio.file.Files.exists(cfg)) {
+                UniLoginConfig.LoadResult lr = UniLoginConfig.load(cfg, null, false);
+                if (lr != null && lr.config != null && lr.config.commands != null
+                        && lr.config.commands.aliases != null) {
+                    aliases = lr.config.commands.aliases;
                 }
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] early alias config read failed ({}); using default aliases",
+                    t.getClass().getSimpleName());
+        }
+        for (String cmd : new String[]{"login", "register", "changepassword", "logout", "unregister", "unilogin"}) {
+            String alias = aliases.get(cmd);
+            if (alias != null && !alias.isEmpty() && dispatcher.getRoot().getChild(alias) == null) {
+                dispatcher.register(buildAlias(alias, cmd));
             }
         }
     }
@@ -180,10 +236,12 @@ final class FabricCommands {
             if (toRemove.isEmpty() && toAdd.isEmpty()) {
                 return;
             }
-            dispatcher.getRoot().getChildren().removeIf(n -> toRemove.contains(n.getName()));
-            for (String[] pair : toAdd) {
-                dispatcher.register(buildAlias(pair[0], pair[1]));
-            }
+            // 26.4.1: ServerCommands snapshots the Brigadier tree into Commands.ParseBox at startup;
+            // mutating the dispatcher after that does not change RCON / client command dispatch.
+            // Aliases configured on disk are registered in register() (early config read) at the next
+            // start, so report the restart requirement honestly instead of pretending it applied.
+            UniLoginFabric.LOGGER.warn("[UniLogin] command alias changes in /unilogin reload require a server restart on 26.4.1 "
+                    + "(the command tree is frozen at startup); aliases reloaded on next start");
         } catch (Throwable t) {
             UniLoginFabric.LOGGER.warn("[UniLogin] alias refresh on reload not applied ({}); command aliases may require a restart",
                     t.getClass().getSimpleName());

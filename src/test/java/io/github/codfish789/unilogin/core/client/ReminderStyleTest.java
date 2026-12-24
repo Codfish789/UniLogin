@@ -80,9 +80,42 @@ class ReminderStyleTest {
         assertEquals(0, ReminderStyle.TITLE_FADE_IN_TICKS, "no fade-in so the title is visible immediately");
         assertEquals(0, ReminderStyle.TITLE_FADE_OUT_TICKS, "no fade-out: title must not disappear on its own");
         assertEquals(20, ReminderStyle.SUBTITLE_REFRESH_TICKS);
-        assertEquals(1000L, ReminderStyle.SUBTITLE_REFRESH_MS, "subtitle countdown refreshes every second");
+        assertEquals(1000L, ReminderStyle.SUBTITLE_REFRESH_MS, "actionbar refreshes every second");
+        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS, "task-69 actionbar refresh period");
         assertEquals(ReminderStyle.SUBTITLE_REFRESH_TICKS * 50L, ReminderStyle.SUBTITLE_REFRESH_MS,
                 "20 ticks at vanilla 20 tps = 1 second");
+        assertEquals(ReminderStyle.SUBTITLE_REFRESH_MS, ReminderStyle.ACTIONBAR_REFRESH_MS);
         assertTrue(ReminderStyle.TITLE_STAY_TICKS * 50L > 600_000L, "persists longer than max auth timeout");
+    }
+
+    @Test
+    void actionbarAttemptsUseRealRemainingAttemptsAndHideUnknown() {
+        // task-69: real remainingAttempts 3->2->1, 0 is shown until the kick clears the bar
+        assertEquals(3, ReminderStyle.remainingAttemptsForDisplay(3));
+        assertEquals(2, ReminderStyle.remainingAttemptsForDisplay(2));
+        assertEquals(1, ReminderStyle.remainingAttemptsForDisplay(1));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(0));
+        assertEquals(254, ReminderStyle.remainingAttemptsForDisplay(254));
+        // 0xFF (authenticated/unknown sentinel) and invalid values never display as a fake attempt count
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(0xFF));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(255));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(-1));
+        // countdown uses the same authDeadline ceiling as the GUI timer, ticking down each second
+        assertEquals(60, ReminderStyle.remainingSeconds(60_000L, 0L));
+        assertEquals(59, ReminderStyle.remainingSeconds(60_000L, 1_000L));
+    }
+
+    @Test
+    void localeChangeRefreshesOnlyActiveUnauthenticatedChatTitle() {
+        // task-71: late ClientSettings refreshes title+subtitle+actionbar only for an active
+        // persistent-title CHAT episode of an unauthenticated player in title display mode.
+        assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true), "same locale -> no resend");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, false, true, true, true, true), "authenticated -> never");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, false, true, true, true), "GUI mode -> never");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, false, true, true), "title not shown -> never start one");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, false, true), "display=chat -> no title/actionbar");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, false), "interval=0 -> no title/actionbar");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, false, false, false, false), "chat-display + GUI/inactive");
     }
 }

@@ -120,9 +120,10 @@ def main():
                 if not ok:
                     failures += 1
             # @Inject methods
-            for m in re.finditer(r'@Inject\(method\s*=\s*"(\w+)".*?\)\s*\r?\n\s*private\s+void\s+([\w$]+)\(([^)]*)\)', src, re.S):
+            for m in re.finditer(r'@Inject\(method\s*=\s*"([^"]+)".*?\)\s*\r?\n\s*private\s+void\s+([\w$]+)\(([^)]*)\)', src, re.S):
                 checks += 1
-                target_method, handler, params = m.group(1), m.group(2), m.group(3)
+                raw_method, handler, params = m.group(1), m.group(2), m.group(3)
+                target_method = raw_method.split('(')[0]
                 plist = [p.strip() for p in params.split(",") if p.strip()]
                 # drop trailing CallbackInfo / CallbackInfoReturnable<...>
                 if plist and "CallbackInfo" in plist[-1]:

@@ -107,7 +107,7 @@ public final class UniLoginConfig {
         public final int chatReminderIntervalSeconds;
         /** task-38: where periodic chat reminders are shown: "title" (default) or "chat". */
         public final String chatReminderDisplay;
-        /** task-43: unauthenticated isolation mode: "lockdown" (default) or "void". */
+        /** task-43/73: unauthenticated isolation mode: "void" (default since task-73) or explicit "lockdown". */
         public final String isolationMode;
 
         Protocol(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds, int minSubmitIntervalMs,
@@ -983,9 +983,10 @@ public final class UniLoginConfig {
                     }
                 }
             }
-            // task-43: unauthenticated isolation mode: "lockdown" (default) or "void"; case-insensitive/trim,
-            // invalid or non-string -> lockdown + WARN.
-            String isolationMode = "lockdown";
+            // task-43/73: unauthenticated isolation mode: "void" (default since task-73; also the
+            // fallback for invalid/non-string values) or explicit "lockdown" (legacy in-place mode).
+            // case-insensitive/trim; invalid or non-string -> void + WARN.
+            String isolationMode = "void";
             {
                 JsonObject isec = section("protocol", false);
                 JsonElement iEl = isec == null ? null : isec.get("isolationMode");
@@ -995,8 +996,8 @@ public final class UniLoginConfig {
                     if (rawMode != null && io.github.codfish789.unilogin.core.isolation.IsolationPolicy.isValidMode(rawMode)) {
                         isolationMode = io.github.codfish789.unilogin.core.isolation.IsolationPolicy.normalizeMode(rawMode);
                     } else {
-                        warnings.add("protocol.isolationMode invalid (expected 'lockdown' or 'void'); using 'lockdown'");
-                        isolationMode = "lockdown";
+                        warnings.add("protocol.isolationMode invalid (expected 'void' or 'lockdown'); using 'void'");
+                        isolationMode = "void";
                     }
                 }
             }
