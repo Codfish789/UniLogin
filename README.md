@@ -46,10 +46,18 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
-当前基线：`./gradlew clean build` 通过 **33** 个自动化测试（9 个测试类）；最终产物
-`UniLogin-1.0.0-1.21.1-Forge.jar`（21,618,265 B，SHA-256 `f2050265…`）；真实 Forge 1.21.1-52.1.22
+当前基线（task-64 修复后）：`./gradlew clean build` 通过 **34** 个自动化测试（15 个测试类，含
+`CommandFlowTest.thirdWrongChatLoginKicksWithTooManyAttemptsAndDisconnects`）；最终产物
+`UniLogin-1.0.0-1.21.1-Forge.jar`（21,618,287 B，SHA-256 `8ec466f6…`）；真实 Forge 1.21.1-52.1.22
 生产服启动、raw 协议 23/23、无客户端命令 26/26、title 24/24、chat 13/13、zero 3/3、void 22/22、
-防顶号/Tab 22/22 均通过——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+防顶号/Tab 22/22 均通过；task-64 后重跑 raw **fail3 8/8**（第 3 次错密 KICK 25 帧
+`05554c474e00010500190000000000000000` + 断开）与 command **26/26** 不回归——详见
+[docs/VERIFICATION.md](docs/VERIFICATION.md)（§7 为当前最终状态）。
+
+> task-64 安全修复：聊天命令 `/login` 连续第 3 次错密此前因通用 terminal 分支提前 `closeSession`
+> 而不发 KICK/不断开；现于 terminal 分支前处理 `ERR_INVALID_PASSWORD && remainingAttempts==0`，
+> 清 title/离 void → KICK 25 `ERR_TOO_MANY_ATTEMPTS` → 断开本地化提示；前 2 次仍 3→2→1 + 轮换
+> Challenge，封禁 KICK 23/24 与 GUI 协议路径不变。
 
 ## UX 标准（2026-12-24 增补）
 

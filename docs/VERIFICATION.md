@@ -1,13 +1,13 @@
 # UniLogin — 1.21.1-Forge 验证记录（VERIFICATION）
 
-- 记录日期：2026-12-24（Asia/Shanghai）
+- 记录日期：2026-12-24 至 2026-12-25（Asia/Shanghai）
 - 分支：`1.21.1-Forge`（orphan 独立历史；worktree `D:\Project\UniLogin-worktrees\1.21.1-Forge`）
-- 代码提交基线：`1577278`（UX 修复）；本文件随后的 docs 提交为纯文档变更
+- 代码提交基线：`9ffaba25c25d29132e0c0088a478efa0648b19d4`（task-64 第三次错密修复；其上 `1577278` UX 修复、`3d292aa` docs）；本文件随后的 docs 提交为纯文档变更。**§1–§6 的 33 tests / `f2050265…` 为 task-64 前的历史状态；§7 为当前最终状态（34 tests / `8ec466f6…`）**
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 7 文件原样副本，未改）
 - 增补标准：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`，原样副本）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`
-  - 大小：**21,618,265 B**
-  - SHA-256：**`f20502653708727920d73c023df08702a98cab26cb36ae65ad1b9de1bf68dab9`**
+  - 大小：**21,618,287 B**
+  - SHA-256：**`8ec466f66d26a0a4aa4e4648e001ef12a6afd94a514b2cc69f97d249e211d06e`**
   - 唯一 Universal Jar；Java 21（class major **65**）；不含 `net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类
   - 仅 shade：`sqlite-jdbc 3.46.1.3`（不 relocate，保 JNI 原生加载）、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`（后五者 relocate 至 `io.github.codfish789.unilogin.libs.*`）
   - 含 `unilogin.mixins.json`（manifest `MixinConfigs`）、`data/unilogin/dimension/void.json`、`data/unilogin/dimension_type/void.json`、10 语种 i18n 资源
@@ -156,3 +156,61 @@ cd D:\Project\UniLogin-worktrees\1.21.1-Forge
 - 证据快照：`D:\Project\UniLogin-scratch\1211-forge-e2e\evidence-ux\`（最终生产服 latest/audit/config）；`evidence\`（早期 21 tests 阶段快照与 jar）；本轮新增日志 `1211-forge-wrapper-build-final.log`、`1211-forge-prodserver-finaljar.log`、`1211-forge-e2e\logs\`、`results\`、`results\ux\`。
 - 仓库内复现：`./gradlew clean build`（33 tests）；生产服手工安装官方 Forge 1.21.1-52.1.22 installer 并仅放置 `build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`；raw 测试脚本位于 scratch（未入库）。
 - 未打发布标签；等待 lead/verifier 独立复核。
+
+---
+
+## 7. task-64：聊天 `/login` 第 3 次错密不 KICK/不断开修复（2026-12-25 01:15；当前最终状态）
+
+> 本节覆盖前文 §1 的 33 tests / `f2050265…`；当前最终为 **34 tests / `8ec466f6…`**。UX/协议/Schema/API 行为与 `docs/contracts/` 均未变。
+
+### 7.1 缺陷与根因
+
+- 现象（由 1.19.4-Forge 真 raw 实测首先发现，本分支同构）：无客户端玩家用聊天命令 `/login <错误密码>` 连续错 3 次，前两次收到本地化错误并轮换 Challenge；**第 3 次不发送 KICK(25)，连接也不断开**（仅服务端会话被静默关闭）。
+- 根因：`AuthManager.handleLoginFailure` 在 `remainingAttempts <= 0` 时置 `o.terminal = true`（若未触发账号/IP 临时封禁）。`applyOutcome` 的 chat-command 错误路径先进入通用 `if (terminal)` 块；该块只对 `ERR_ACCOUNT_TEMP_BANNED`/`ERR_IP_TEMP_BANNED`/`ERR_IDENTITY_CONFLICT`/`ERR_STORAGE_UNAVAILABLE` 发 KICK/断开，对 `ERR_INVALID_PASSWORD` 没有任何分支，于是直接 `closeSession(s); return;`，使原本在 terminal 之后的 `if (o.code == ERR_INVALID_PASSWORD && s.remainingAttempts == 0)`（KICK 25）**不可达**。
+- 影响范围：仅 chat-command 路径的最后一次错密（`viaProtocol=false`）；`/register` 的 terminal 错误分别走 23/24/identity/storage 分支不受影响；账号/IP 封禁命中时 `o.code` 分别是 `ERR_ACCOUNT_TEMP_BANNED`/`ERR_IP_TEMP_BANNED`，仍走原 KICK 23/24 分支；GUI/protocol 路径（`viaProtocol=true`）本来就在 terminal 前有对应分支，未改动。
+
+### 7.2 修复（commit `9ffaba25c25d29132e0c0088a478efa0648b19d4`）
+
+`src/main/java/io/github/codfish789/unilogin/core/runtime/AuthManager.java` chat-command 错误路径：在通用 `if (terminal)` 之前先处理最后允许的错密：
+
+```java
+if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
+    clearTitle(s);
+    if (s.voidActive) {
+        leaveVoid(s);
+    }
+    send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+    closeSession(s);
+    bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+    return;
+}
+```
+
+- 保留 `clearTitle`、`leaveVoid`（void 隔离下先回锚点/原模式再断开，不把 playerdata 留在 void）。
+- 顺序与 GUI/protocol 路径一致：KICK 25 `ERR_TOO_MANY_ATTEMPTS` 帧（`05 554c474e 0001 05 0019 0000000000000000`，18 B）→ 关闭会话 → 本地化 disconnect `Too many failed password attempts. Connection closed.`。
+- 第 1、2 次错密不变：本地化 `Incorrect password.`、不 KICK、Challenge 轮换且 `remainingAttempts` 3→2→1；`/logout` 后新 episode 的 Challenge 仍为 3。
+- 回归测试：`core.runtime.CommandFlowTest.thirdWrongChatLoginKicksWithTooManyAttemptsAndDisconnects`（新增，1 个）验证前两次无 KICK/无 disconnect、状态 UNAUTHENTICATED、第三次恰 1 个 KICK reason=25 + 恰 1 次 disconnect 且含 "Too many"、不认证、聊天不泄漏口令。
+
+### 7.3 构建 / 测试 / 产物
+
+- `JAVA_HOME=JDK 21.0.12.1`、Gradle 9.3.1 wrapper：`./gradlew clean build --no-daemon --console=plain` → **BUILD SUCCESSFUL in 45s**（日志 `D:\Project\UniLogin-scratch\1211-forge-e2e\task64-clean-build-1211.log`）。
+- 测试：**34 tests / 15 类，0 failed / 0 errors**（`CommandFlowTest` 由 4→**5**；原 33 个全部通过）。
+- 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`，**21,618,287 字节**，SHA-256 **`8ec466f66d26a0a4aa4e4648e001ef12a6afd94a514b2cc69f97d249e211d06e`**（2026-12-25 01:11:23），Java 21 / major **65**；无 MC/Forge 类条目，含 Mixin/void 维度（同 §1）。
+- 提交：`9ffaba25c25d29132e0c0088a478efa0648b19d4`（`fix(runtime): kick 25 on third failed chat login (task-64)`）；本 docs 提交随后。
+
+### 7.4 真 Forge 1.21.1 服 raw fail3 8/8 与 command 26/26
+
+服务端：官方 installer 安装的 Forge 1.21.1-52.1.22 生产服（`D:\Project\UniLogin-scratch\1211-forge-server`，离线模式 127.0.0.1:25821/RCON 25822，mods 仅最终 jar，world/config/logs 清空后启动生成默认配置 `title/10/lockdown`）。
+
+- 启动/停服：`Done (8.034s)!`、`UniLogin 1.0.0 started: storage=SQLITE status=OK`；测试后 RCON `stop` → `UniLogin stopped`、`Thread RCON Listener stopped`、exit 0、无端口残留（日志快照 `1211-forge-e2e\evidence-ux\task64-1211-server-latest.log`）。
+- **raw 协议 fail3：8/8 PASS**（`impl-1211-fabric\client\command-e2e-1211.js --scenario fail3`，1.21.1 protocol 767，无客户端 Mod）：
+  - 结果 JSON：`1211-forge-e2e\results\task64\command-1211-forge-fail3-fail3-2026-12-24T17-15-47-704Z.json`（快照 `evidence-ux\task64-1211-fail3-result.json`）；控制台 `logs\task64-fail3-console.log`；帧解析摘要 `task64-fail3-evidence-1211.txt`（脚本 `impl-forge3\parse-fail3-evidence.js`，scratch）。
+  - 事件顺序（解析自结果 `frames`）：Challenge(remainingAttempts=**3**) → `/register` → `/logout`（REAUTH 新 episode Challenge **3**）→ 错密 #1 → 轮换 Challenge **2** → 错密 #2 → 轮换 Challenge **1** → 错密 #3 → **KICK 帧 type=0x05 wireLen=18 `05554c474e00010500190000000000000000`（reason=25 ERR_TOO_MANY_ATTEMPTS, banRemainingMs=0）** → `kick_disconnect`（reason NBT 文本 `Too many failed password attempts. Connection closed.`）→ `end socketClosed` → `disconnected=true`。
+  - 8 checks：`/register` 成功、`/logout` 成功、3 次错密均有 `Incorrect password.` 失败反馈、第 3 次后服务器 KICK/断开、观察到 KICK(25) 帧、无未替换 `{placeholder}`；均 PASS。
+- **command main 不回归：26/26 PASS**（同服同最终 jar）：结果 `1211-forge-e2e\results\task64\command-1211-forge-task64-main-main-2026-12-24T17-16-52-918Z.json`（快照 `evidence-ux\task64-1211-command-result.json`）；控制台 `logs\task64-command-main-console.log`。
+- 未重跑项：本轮未再跑 raw full 23/23 / title / chat / zero / void / hardening（更改仅限 `ERR_INVALID_PASSWORD` 且 `remaining==0` 的 chat 错误分支；其余路径由 34 tests、fail3 与 command 26/26 覆盖）；这些场景在 task-46/52 的最终 UX jar `5f125037…` 上已通过（§11.4）。真实 Forge 客户端 GUI/ghost、跨加载器等未验项沿用 §5。
+
+### 7.5 收尾
+
+- 1.21.1 生产服已优雅停止，25821/25822 无监听；证据在 `1211-forge-e2e\{results\task64,logs\task64,evidence-ux}` 与 `1211-forge-server\logs`。
+- 未改 main/其他分支/预览包；未打 tag；待 lead/verifier 复核。
