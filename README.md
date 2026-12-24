@@ -62,6 +62,16 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 - 安全边界：RSA+AEAD 信封保护 GUI 提交（防被动窃听与重放，不防主动 MITM）；聊天命令路径为原版
   明文（由服务端日志脱敏与白名单管理），不要把聊天路径宣称为加密通道。
 
+## 未认证隔离模式（lockdown / void）
+
+`protocol.isolationMode`：默认 `lockdown`（现有行为不变：原地锁定，禁止移动/操作/交互，仍能看到地图）；可选 `void`（未认证/未注册玩家被传送到独立空维度 `unilogin:void`，以旁观者模式待在虚空中，不接收其他世界数据）。大小写不敏感、忽略首尾空白；非法值回退 `lockdown` 并记录 WARN；写入生成的 `config.json`。`/unilogin reload` 只影响新会话与下一次重锁，已在线会话保持当前隔离直到重锁/重连。
+
+- **`void` 模式**：新加入或 `/logout` 重锁的未认证玩家会保存返回锚点（原维度、坐标、朝向与原 gamemode），切换为 `SPECTATOR`，并传送到 `unilogin:void` 中按其 UUID 确定的网格点（间隔 512 格，y=100，位于世界边界内）——不同未认证玩家互不可见，附近无地形/方块/其他实体（只显示自己）。`unilogin:void` 由 jar 内 `data/unilogin/dimension/void.json` 与 `dimension_type/void.json` 定义（空 flat + `minecraft:the_void` 生物群系，无 layers/features/structures/生物）。服务端保护继续生效；常驻 title 提醒（含每秒倒计时）与聊天提醒在虚空中照常显示。
+- **认证成功**（聊天 `/login`/`/register`、GUI 提交、auto 路径）恢复原 gamemode 并传回原维度坐标；`/login gui` 在虚空中打开登录 GUI，关闭未认证仍在虚空，登录成功后回原世界；`/logout` 仍只发一条短提示并立即显示常驻 `[ Login ]`（此时在虚空中）。
+- **回传兜底**：踢出/超时/断开/停服前会先恢复 gamemode 与原位置，避免 playerdata 保存为虚空/旁观者；重连时若 playerdata 仍残留 `unilogin:void`（崩服/强杀遗留），会先回到主世界安全出生点并恢复默认非旁观者 gamemode，再按正常流程处理（void 模式下会重新进入虚空，返回锚点为主世界安全点）。
+- **与 `protection.safeSpawn` / `protection.inventoryBackup` 不兼容**：这两个选项自行管理锚点/传送；同时开启时 `void` 自动回退为 `lockdown` 并 WARN（默认两者关闭，不影响默认路径）。不涉及数据库 schema/审计枚举变更。
+- **已知边界**：`Tab` 玩家列表仍显示在线名字（虚空位置互不可见，但列表不隐藏）；kill -9 崩溃遗留虚空 playerdata 的救援路径由单元测试与代码覆盖，未做真实崩溃实验；safeSpawn/inventoryBackup 组合仅验证回退策略与告警；非英文/其他分辨率未逐一实机。实测证据见 `docs/VERIFICATION.md` §4.11。
+
 ## 登录提醒与显示位置
 
 成功连接后首次聊天指引（含 `[Window login]` 可点击按钮）仍只发送一次。CHAT 模式未认证期间，`protocol.chatReminderIntervalSeconds` 默认 10 秒、`protocol.chatReminderDisplay` 默认 `title`：
