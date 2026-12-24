@@ -93,7 +93,7 @@ Maven Central、`https://maven.fabricmc.net/` 与 Mojang 版本元数据。仓�
   schema/审计枚举变更。
 - **已知边界**：`Tab` 玩家列表仍显示在线名字（虚空位置互不可见，但列表不隐藏）；kill -9 崩溃遗留虚空
   playerdata 的救援路径由单元测试与代码覆盖，未做真实崩溃实验；safeSpawn/inventoryBackup 组合仅验证
-  回退策略与告警；真机证据与未验证项见 `docs/VERIFICATION.md`。
+  回退策略与告警；验证证据与未验证项（含真客户端未实测范围）见 `docs/VERIFICATION.md`。
 
 ## 登录提醒与显示位置
 
