@@ -46,6 +46,30 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
+当前基线：`./gradlew clean build` 通过 **33** 个自动化测试（9 个测试类）；最终产物
+`UniLogin-1.0.0-1.21.1-Forge.jar`（21,618,265 B，SHA-256 `f2050265…`）；真实 Forge 1.21.1-52.1.22
+生产服启动、raw 协议 23/23、无客户端命令 26/26、title 24/24、chat 13/13、zero 3/3、void 22/22、
+防顶号/Tab 22/22 均通过——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
+## UX 标准（2026-12-24 增补）
+
+按 `main` 的 [docs/UX_STANDARD.md](docs/UX_STANDARD.md) 实现（不改协议/Schema/API 主契约）：
+
+- **GUI**：标题只显示表单名 Register / Login；每个密码框独立 20×20 眼睛图标按钮；Time left / Attempts left
+  位于输入框下、主按钮上；倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满），Attempts 仅
+  Login 表单显示服务端真实剩余次数；854×480（逻辑 427×240）自适应布局。
+- **聊天与提醒**：首次 guide 仅 1 条短消息；周期提醒默认每 10s（`protocol.chatReminderIntervalSeconds`），
+  `protocol.chatReminderDisplay` 默认 `title` —— 常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒
+  递减的彩色副标题倒计时；`chat` 为每 10s 单行短提醒；`0` 仅首次 guide。`/logout` 单条（GUI 模式直接重开
+  GUI 不叠加聊天行；兼容 CHAT 客户端带可点击 `[Window login]`）；认证成功一行绿色确认。
+- **未登录保护**：客户端本地交互锁 + 弹窗守卫（`MinecraftMixin` / `MultiPlayerGameModeMixin`），服务端取消
+  交互/破坏/放置后回发真实方块与背包（ghost 保护）；登录阶段拒绝同 UUID/同名/大小写变体新连接（旧会话
+  不被踢），未登录 Tab 补全直接丢弃、认证后正常。
+- **隔离模式**：`protocol.isolationMode` 默认 `lockdown`；`void` 时未认证玩家切 SPECTATOR 进入纯数据空维度
+  `unilogin:void`（每 UUID 512 格分散、认证/登出/断线回传与重连兜底）。与 `safeSpawn`/`inventoryBackup`
+  同时启用时回退 lockdown + WARN。
+- 未验证项（真实客户端 GUI/ghost、跨加载器本轮互连等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §5。
+
 ## 安装
 
 - **Dedicated Server**：把 `UniLogin-1.0.0-1.21.1-Forge.jar` 放入服务端 `mods/`，启动一次生成
@@ -67,6 +91,7 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
 - [docs/contracts/SCHEMA.md](docs/contracts/SCHEMA.md) — 数据库 DDL、事务与恢复语义
 - [docs/contracts/API.md](docs/contracts/API.md) — 公共 Java API 与事件
 - [docs/contracts/I18N_KEYS.md](docs/contracts/I18N_KEYS.md) — 10 语种键表与渲染规则
+- [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 试玩反馈后的统一体验标准（增补，不改变主契约）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
 - [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项
 
