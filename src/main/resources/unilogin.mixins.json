@@ -7,7 +7,9 @@
   "mixins": [],
   "server": [
     "ServerLoginPacketListenerImplMixin",
-    "ServerGamePacketListenerImplMixin"
+    "ServerGamePacketListenerImplMixin",
+    "PlayerListMixin",
+    "ConnectionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

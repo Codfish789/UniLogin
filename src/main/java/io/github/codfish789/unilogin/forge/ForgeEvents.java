@@ -85,10 +85,44 @@ public final class ForgeEvents {
         if (rm == null || !(event.getPlayer() instanceof ServerPlayer player)) {
             return;
         }
+        // task-78: PlayerListMixin already created the session at the very start of
+        // placeNewPlayer so the pre-void outbound filter drops the login-world chunk/entity/
+        // position burst. A session existing here means it was prepared early; do not re-join.
+        if (rm.hasSession(player.getUUID())) {
+            return;
+        }
         MinecraftServer server = player.getServer();
         if (server == null) {
             return;
         }
+        joinSession(rm, server, player);
+    }
+
+    /**
+     * task-78 P1-2: called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
+     * Login packet's overworld chunks / entities / position. Creating the locked session here makes
+     * the outbound pre-void filter active for the entire join window (0 overworld chunk/entity/
+     * position packets) until the player has been moved into {@code unilogin:void}. The regular
+     * PlayerLoggedInEvent path stays as a fallback and skips when a session already exists.
+     */
+    public static void prepareEarlyJoin(ServerPlayer player) {
+        try {
+            AuthManager rm = rm();
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (rm == null || server == null || player == null || player.getUUID() == null) {
+                return;
+            }
+            if (rm.hasSession(player.getUUID())) {
+                return;
+            }
+            joinSession(rm, server, player);
+        } catch (Throwable t) {
+            // Never break vanilla placeNewPlayer; the PlayerLoggedInEvent path still runs.
+            LOG.error("UniLogin early join preparation failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    private static void joinSession(AuthManager rm, MinecraftServer server, ServerPlayer player) {
         Config cfg = rm.config();
         boolean onlineMode = server.usesAuthentication();
         boolean exempt = isExemptJoin(server, player.getScoreboardName(), cfg);
@@ -181,7 +215,16 @@ public final class ForgeEvents {
                 if (lang != null) {
                     rm.onLocaleUpdate(player.getUUID(), lang);
                 }
-                if (rm.isLocked(player.getUUID())) {
+                java.util.UUID pid = player.getUUID();
+                if (rm.isLocked(pid)) {
+                    // Explicit lockdown: make sure a locked non-void player always has an anchor
+                    // (captured from its current server-side position) so the every-tick pull-back
+                    // and the handleMovePlayer immediate snap-back have a target. Void sessions get
+                    // their anchor from enterVoidIsolation; the pre-void window keeps the ordinary
+                    // join position anchor until the void spot replaces it.
+                    if (rm.anchor(pid) == null && !rm.isVoidLocked(pid)) {
+                        rm.onRespawn(pid);
+                    }
                     enforceLock(player, rm);
                 }
             } catch (Throwable t) {
@@ -308,6 +351,7 @@ public final class ForgeEvents {
 
     private static void enforceLock(ServerPlayer p, AuthManager rm) {
         double[] a = rm.anchor(p.getUUID());
+        boolean voidLocked = rm.isVoidLocked(p.getUUID());
         if (a != null) {
             String dim = rm.anchorDimension(p.getUUID());
             String curDim = p.getLevel().dimension().location().toString();
@@ -315,7 +359,19 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08) {
+            // task-78: never reset the player's camera; look-only packets stay allowed and the
+            // snap-back / pull-back carries the player's CURRENT yaw/pitch.
+            float lookYaw = p.getYRot();
+            float lookPitch = p.getXRot();
+            boolean voidMoved = wrongDim || IsolationPolicy.movedBeyond(dx, dy, dz, 0.0, 0.0, 0.0,
+                    IsolationPolicy.VOID_MOVE_EPSILON);
+            boolean lockdownMoved = wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08;
+            if (voidLocked ? voidMoved : lockdownMoved) {
+                if (voidLocked) {
+                    // Hard freeze: no 250ms throttle, every drift/wrong dimension is pulled back this
+                    // tick with the current look. Look-only packets do not reach here (position same).
+                    rm.onLookPacket(p.getUUID(), lookYaw, lookPitch);
+                }
                 ServerLevel target = p.getLevel();
                 if (wrongDim) {
                     ResourceLocation rl = ResourceLocation.tryParse(dim);
@@ -327,11 +383,12 @@ public final class ForgeEvents {
                         }
                     }
                 }
-                p.teleportTo(target, a[0], a[1], a[2], (float) a[3], (float) a[4]);
+                p.teleportTo(target, a[0], a[1], a[2], lookYaw, lookPitch);
             }
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0F;
+        p.setOnGround(true);
         p.setAirSupply(p.getMaxAirSupply());
         p.setRemainingFireTicks(0);
         p.getFoodData().setFoodLevel(20);
@@ -350,7 +407,7 @@ public final class ForgeEvents {
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Uses the server's authoritative level state.
      */
-    private static void resyncBlock(ServerPlayer p, BlockPos pos) {
+    public static void resyncBlock(ServerPlayer p, BlockPos pos) {
         if (p == null || pos == null || p.connection == null || p.getLevel() == null) {
             return;
         }
@@ -365,7 +422,7 @@ public final class ForgeEvents {
     }
 
     /** Re-sends the authoritative inventory/menu contents after a cancelled use/attack/toss. */
-    private static void resyncInventory(ServerPlayer p) {
+    public static void resyncInventory(ServerPlayer p) {
         if (p == null || p.connection == null) {
             return;
         }

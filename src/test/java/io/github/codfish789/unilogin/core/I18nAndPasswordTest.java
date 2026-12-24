@@ -23,10 +23,20 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll166KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll167KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(166, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys)");
+        assertEquals(167, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys + actionbar)");
+        for (String key : new String[]{"unilogin.reminder.actionbar", "unilogin.reminder.subtitle.register",
+                "unilogin.reminder.subtitle.login"}) {
+            assertNotNull(en.get(key), "missing reminder key " + key);
+        }
+        assertTrue(en.get("unilogin.reminder.actionbar").contains("{seconds}")
+                && en.get("unilogin.reminder.actionbar").contains("{attempts}"), "actionbar placeholders");
+        assertFalse(en.get("unilogin.reminder.subtitle.register").contains("{seconds}"),
+                "subtitle is command-only (countdown moved to the actionbar)");
+        assertFalse(en.get("unilogin.reminder.subtitle.login").contains("{seconds}"),
+                "subtitle is command-only (countdown moved to the actionbar)");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);

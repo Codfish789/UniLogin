@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixins;
 
 /**
- * UniLogin 1.20.1 Forge entry point. One Universal Jar serves dedicated servers and optional
+ * UniLogin 1.18.2 Forge entry point. One Universal Jar serves dedicated servers and optional
  * clients; all client-only classes are loaded behind DistExecutor.
  */
 @Mod(UniLoginMod.MOD_ID)
@@ -56,13 +56,20 @@ public final class UniLoginMod {
      * dedicated server (FMLLoader dist), so physical clients never even see this config path.
      * A manifest {@code MixinConfigs}/{@code MixinConnector} entry is kept as an early path for
      * dedicated servers; duplicate addConfiguration calls are idempotent.
+     *
+     * <p>task-78/96 client local movement lock: on a physical client (non-dedicated) only the
+     * client config {@code unilogin.client.mixins.json} is registered; its single client mixin
+     * {@code InputMixin} clears WASD/space/shift/jump movement after vanilla {@code Input.tick}
+     * (TAIL), so the KeyboardInput refill cannot undo the freeze. The server config is never
+     * prepared on a physical client (server-only targets are already loaded there).</p>
      */
     private static void registerMixins() {
-        if (!isDedicatedServer()) {
-            return;
-        }
         try {
-            Mixins.addConfiguration("unilogin.mixins.json");
+            if (isDedicatedServer()) {
+                Mixins.addConfiguration("unilogin.mixins.json");
+            } else {
+                Mixins.addConfiguration("unilogin.client.mixins.json");
+            }
         } catch (Throwable t) {
             LOG.error("UniLogin failed to register Mixin configuration: {}", t.getClass().getName());
         }
