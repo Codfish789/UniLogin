@@ -215,6 +215,31 @@ public final class UniLoginServer {
 
     // ------------------------------------------------------------------ text / i18n helpers
 
+    /** task-81 1.21.1: running server reference for pre-accept duplicate-login checks. */
+    public MinecraftServer getServer() {
+        return server;
+    }
+
+    /**
+     * task-81 1.21.1: localized duplicate-login disconnect text for the rejected NEW connection
+     * (the existing session is kept untouched). The 1.21.1 configuration handler sends it via
+     * {@code ServerCommonNetworkHandler.disconnect(Text)}.
+     */
+    public Text duplicateLoginMessage() {
+        try {
+            if (i18n != null) {
+                String loc = i18n.defaultLocale();
+                String msg = i18n.format(loc, "unilogin.kick.alreadyOnline", Map.of());
+                if (msg != null && !msg.isEmpty()) {
+                    return ChatFx.plain(msg);
+                }
+            }
+        } catch (Throwable ignored) {
+            // fall through to the English fallback
+        }
+        return ChatFx.plain("You are already online.");
+    }
+
     String localeFor(ServerPlayerEntity player) {
         AuthSession s = player == null ? null : sessions.get(player.getUuid());
         if (s != null && s.clientLocale != null) {
@@ -317,15 +342,15 @@ public final class UniLoginServer {
         }
         // task-43: restore gamemode + overworld/return position before any kick/timeout/shutdown
         // disconnect so playerdata is never saved while the player is in the void dimension.
+        AuthSession s = null;
         try {
-            AuthSession s = sessions.get(player.getUuid());
+            s = sessions.get(player.getUuid());
             if (s != null) {
                 // task-76/82: clear title/actionbar while still in the void (filters still see void
                 // active), then disable all outbound filters for the drain/restore so ClearTitle,
                 // Overlay, Respawn/position and the Kick packet are delivered exactly as before.
                 s.isolationVoidDisconnecting = true;
                 clearTitle(s, player);
-                ProtectionManager.restoreFromVoid(s, player);
             }
         } catch (Throwable ignored) {
             // best-effort; onPreDisconnectRestore/reconnect rescue provide further fallbacks
@@ -336,6 +361,20 @@ public final class UniLoginServer {
             player.networkHandler.disconnect(ChatFx.plain(raw));
         } catch (Throwable t) {
             LOG.debug("[UniLogin] disconnect failed: {}", t.getClass().getSimpleName());
+        }
+        // 1.21.1: send the Disconnect packet FIRST, then restore the player's world/gamemode.
+        // Restoring before the disconnect makes vanilla start streaming overworld chunk batches;
+        // closing immediately after that resets the socket (observed on raw/no-mod clients:
+        // ECONNRESET with no kick_disconnect packet). After DisconnectS2CPacket is queued the
+        // pending close keeps chunk sends off the wire, while this same-tick restore still updates
+        // the player state before vanilla saves/removes the player (playerdata lands in the
+        // overworld). onPreDisconnectRestore remains the fallback for abrupt client disconnects.
+        if (s != null) {
+            try {
+                ProtectionManager.restoreFromVoid(s, player);
+            } catch (Throwable ignored) {
+                // reconnect rescue will move a stale void playerdata back to the overworld
+            }
         }
     }
 
@@ -349,6 +388,26 @@ public final class UniLoginServer {
             return;
         }
         try {
+            // 1.21.1: onDisconnected HEAD may run on the netty thread for server-initiated
+            // kick/timeout (and some abrupt closes). World/gamemode mutation off the server thread
+            // throws IllegalStateException (observed warning "return failed ... IllegalStateException").
+            // Server-initiated disconnects are restored by disconnect() right after the Disconnect
+            // packet is queued; for abrupt closes the reconnect rescue path (refreshAnchor) moves a
+            // stale void playerdata back to the overworld. Defer here to stay thread-safe.
+            if (server != null && !server.isOnThread()) {
+                try {
+                    server.execute(() -> {
+                        try {
+                            onPreDisconnectRestore(player);
+                        } catch (Throwable ignored) {
+                            // reconnect rescue is the final fallback
+                        }
+                    });
+                } catch (Throwable ignored) {
+                    // server stopping: reconnect rescue covers the stored playerdata
+                }
+                return;
+            }
             AuthSession s = sessions.get(player.getUuid());
             if (s != null) {
                 s.isolationVoidDisconnecting = true;
@@ -3813,7 +3872,7 @@ public final class UniLoginServer {
     public boolean rejectDuplicateLogin(net.minecraft.network.ClientConnection connection,
                                         com.mojang.authlib.GameProfile profile,
                                         MinecraftServer loginServer) {
-        if (loginServer == null || profile == null || connection == null || config == null) {
+        if (loginServer == null || profile == null || config == null) {
             return false;
         }
         boolean dormant = (loginServer.isOnlineMode() && !config.auth.enableInOnlineMode)
@@ -3838,18 +3897,22 @@ public final class UniLoginServer {
                     continue;
                 }
                 String loc = i18n.defaultLocale();
-                try {
-                    connection.disconnect(ChatFx.plain(i18n.format(loc, "unilogin.kick.alreadyOnline", Map.of())));
-                } catch (Throwable t) {
-                    LOG.debug("[UniLogin] duplicate-login disconnect failed: {}", t.getClass().getSimpleName());
+                if (connection != null) {
+                    try {
+                        connection.disconnect(ChatFx.plain(i18n.format(loc, "unilogin.kick.alreadyOnline", Map.of())));
+                    } catch (Throwable t) {
+                        LOG.debug("[UniLogin] duplicate-login disconnect failed: {}", t.getClass().getSimpleName());
+                    }
                 }
                 String ip = null;
-                try {
-                    if (connection.getAddress() instanceof java.net.InetSocketAddress isa && isa.getAddress() != null) {
-                        ip = IpUtil.normalize(isa.getAddress().getHostAddress());
+                if (connection != null) {
+                    try {
+                        if (connection.getAddress() instanceof java.net.InetSocketAddress isa && isa.getAddress() != null) {
+                            ip = IpUtil.normalize(isa.getAddress().getHostAddress());
+                        }
+                    } catch (Throwable ignored) {
+                        // ignore
                     }
-                } catch (Throwable ignored) {
-                    // ignore
                 }
                 audit.log("IDENTITY_CONFLICT", "WARN", "SYSTEM", null, ip, "already_online", name,
                         uuid == null ? p.getUuid().toString() : uuid.toString(), "DENIED", "ERR_ALREADY_ONLINE",
@@ -3859,6 +3922,45 @@ public final class UniLoginServer {
             }
         } catch (Throwable t) {
             LOG.debug("[UniLogin] duplicate-login pre-check failed: {}", t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /**
+     * task-81 1.21.1: pre-verification duplicate check at login HELLO (before vanilla
+     * {@code tickVerify -> disconnectDuplicateLogins} can kick the existing session). Matches
+     * case-insensitive username or the profile UUID sent in the hello; only the NEW connection is
+     * rejected. Called from {@code ServerLoginNetworkHandlerMixin.onHello} HEAD.
+     */
+    public boolean rejectDuplicateLoginIdentity(String name, UUID uuid) {
+        if (server == null || config == null || name == null || name.isEmpty()) {
+            return false;
+        }
+        boolean dormant = (server.isOnlineMode() && !config.auth.enableInOnlineMode)
+                || (!server.isRemote() && !config.lan.authEnabled);
+        if (dormant) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        try {
+            for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                if (p == null) {
+                    continue;
+                }
+                boolean sameUuid = uuid != null && uuid.equals(p.getUuid());
+                boolean sameName = p.getGameProfile() != null && p.getGameProfile().getName() != null
+                        && p.getGameProfile().getName().equalsIgnoreCase(name);
+                if (!sameUuid && !sameName) {
+                    continue;
+                }
+                audit.log("IDENTITY_CONFLICT", "WARN", "SYSTEM", null, null, "already_online", name,
+                        sameUuid ? uuid.toString() : p.getUuid().toString(), "DENIED", "ERR_ALREADY_ONLINE",
+                        Map.of("username", name, "policy", "ANTI_IMPERSONATION"));
+                LOG.info("[UniLogin] rejected duplicate connection for {} at login hello (existing session kept)", lower);
+                return true;
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] duplicate-login hello pre-check failed: {}", t.getClass().getSimpleName());
         }
         return false;
     }

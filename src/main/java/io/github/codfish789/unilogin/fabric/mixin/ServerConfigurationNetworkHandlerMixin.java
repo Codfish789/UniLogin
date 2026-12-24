@@ -2,9 +2,8 @@ package io.github.codfish789.unilogin.fabric.mixin;
 
 import com.mojang.authlib.GameProfile;
 import io.github.codfish789.unilogin.fabric.UniLoginServer;
-import net.minecraft.network.ClientConnection;
 import net.minecraft.network.packet.c2s.config.ReadyC2SPacket;
-import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerCommonNetworkHandler;
 import net.minecraft.server.network.ServerConfigurationNetworkHandler;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,12 +27,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerConfigurationNetworkHandler.class)
 public abstract class ServerConfigurationNetworkHandlerMixin {
     @Shadow
-    protected MinecraftServer server;
-
-    @Shadow
-    protected ClientConnection connection;
-
-    @Shadow
     @Final
     private GameProfile profile;
 
@@ -41,7 +34,16 @@ public abstract class ServerConfigurationNetworkHandlerMixin {
     private void unilogin$rejectDuplicateBeforeAccept(ReadyC2SPacket packet, CallbackInfo ci) {
         try {
             UniLoginServer s = UniLoginServer.peek();
-            if (s != null && s.rejectDuplicateLogin(this.connection, this.profile, this.server)) {
+            // 1.21.1: server/connection are inherited fields (not shadowable in a subclass mixin);
+            // rejectDuplicateLogin resolves the running server itself and we disconnect via the
+            // public ServerCommonNetworkHandler.disconnect(Text) API — replicating vanilla's
+            // duplicate_login path but only for the NEW connection, before createPlayer runs.
+            if (s != null && s.rejectDuplicateLogin(null, this.profile, s.getServer())) {
+                try {
+                    ((ServerCommonNetworkHandler) (Object) this).disconnect(s.duplicateLoginMessage());
+                } catch (Throwable ignored) {
+                    // audit/old session already handled; never break normal login handling
+                }
                 ci.cancel();
             }
         } catch (Throwable ignored) {

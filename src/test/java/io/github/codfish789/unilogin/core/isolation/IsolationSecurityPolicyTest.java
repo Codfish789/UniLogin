@@ -2,7 +2,9 @@ package io.github.codfish789.unilogin.core.isolation;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,7 +19,7 @@ class IsolationSecurityPolicyTest {
                 "ChunkRenderDistanceCenterS2CPacket", "LightUpdateS2CPacket",
                 "BlockUpdateS2CPacket", "BlockEventS2CPacket", "BlockEntityUpdateS2CPacket",
                 "BlockBreakingProgressS2CPacket", "ParticleS2CPacket", "WorldEventS2CPacket",
-                "EntitySpawnS2CPacket", "PlayerSpawnS2CPacket", "EntityPositionS2CPacket",
+                "EntitySpawnS2CPacket", "EntityPositionS2CPacket",
                 "EntityS2CPacket", "EntityTrackerUpdateS2CPacket", "EntityEquipmentUpdateS2CPacket",
                 "EntityVelocityUpdateS2CPacket", "EntityStatusS2CPacket", "ExplosionS2CPacket",
                 "PlayerPositionLookS2CPacket", "PlayerSpawnPositionS2CPacket",
@@ -68,7 +70,7 @@ class IsolationSecurityPolicyTest {
                 "UpdateCommandBlockC2SPacket", "UpdateCommandBlockMinecartC2SPacket",
                 "UpdateStructureBlockC2SPacket", "UpdateJigsawC2SPacket", "JigsawGeneratingC2SPacket",
                 "ClientCommandC2SPacket", "ClientStatusC2SPacket", "HandSwingC2SPacket",
-                "ResourcePackStatusC2SPacket", "PlayPongC2SPacket", "MessageAcknowledgmentC2SPacket",
+                "ResourcePackStatusC2SPacket", "CommonPongC2SPacket", "MessageAcknowledgmentC2SPacket",
                 "PlayerSessionC2SPacket", "UpdateDifficultyC2SPacket", "UpdateDifficultyLockC2SPacket"
         };
         for (String n : mustDeny) {
@@ -76,8 +78,8 @@ class IsolationSecurityPolicyTest {
             assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed(n), "denied packet must not be allow-listed: " + n);
         }
         assertEquals(Set.of(
-                "ChatMessageC2SPacket", "ClientSettingsC2SPacket", "CommandExecutionC2SPacket",
-                "CustomPayloadC2SPacket", "KeepAliveC2SPacket",
+                "ChatCommandSignedC2SPacket", "ChatMessageC2SPacket", "ClientOptionsC2SPacket",
+                "CommandExecutionC2SPacket", "CustomPayloadC2SPacket", "KeepAliveC2SPacket",
                 "RequestCommandCompletionsC2SPacket", "TeleportConfirmC2SPacket"),
                 IsolationSecurityPolicy.LOCKED_C2S_ALLOW, "minimal locked C2S allow-list");
         for (String allow : IsolationSecurityPolicy.LOCKED_C2S_ALLOW) {
@@ -90,7 +92,7 @@ class IsolationSecurityPolicyTest {
         assertEquals(41, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
         Set<String> all = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
-        assertEquals(48, all.size(), "all locked C2S handlers are either denied/guarded or explicitly allow-listed");
+        assertEquals(49, all.size(), "all locked C2S handlers are either denied/guarded or explicitly allow-listed");
     }
 
     @Test
@@ -99,8 +101,8 @@ class IsolationSecurityPolicyTest {
                 "BossBarS2CPacket", "ChatMessageS2CPacket", "ChatSuggestionsS2CPacket",
                 "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket",
                 "ProfilelessChatMessageS2CPacket", "ScoreboardDisplayS2CPacket",
-                "ScoreboardObjectiveUpdateS2CPacket", "ScoreboardPlayerUpdateS2CPacket",
-                "TeamS2CPacket"
+                "ScoreboardObjectiveUpdateS2CPacket", "ScoreboardScoreUpdateS2CPacket",
+                "ScoreboardScoreResetS2CPacket", "TeamS2CPacket"
         };
         for (String n : drop) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(n), "locked void must drop other-info channel: " + n);
@@ -124,5 +126,55 @@ class IsolationSecurityPolicyTest {
 
     private static String urlSafe(String s) {
         return s;
+    }
+
+    /**
+     * Task-84: every policy name must be a real Minecraft 1.21.1 packet class (reflection over the
+     * mapped runtime classpath). Catches 1.20.1→1.21.1 class renames that the simple-name tables might
+     * have missed (ClientOptions/CommonPong/ScoreboardScore*; removed PlayerSpawn/PlayPing S2C).
+     */
+    @Test
+    void policyNamesResolveToReal1211PacketClasses() throws Exception {
+        String[] prefixes = {
+                "net.minecraft.network.packet.c2s.play.",
+                "net.minecraft.network.packet.c2s.common.",
+                "net.minecraft.network.packet.s2c.play.",
+                "net.minecraft.network.packet.s2c.common."
+        };
+        List<String> all = new ArrayList<>();
+        all.addAll(IsolationSecurityPolicy.PRE_VOID_S2C_DROP);
+        all.addAll(IsolationSecurityPolicy.LOCKED_C2S_DENY);
+        all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
+        all.addAll(IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP);
+        ClassLoader cl = IsolationSecurityPolicyTest.class.getClassLoader();
+        Class<?> packetBase = Class.forName("net.minecraft.network.packet.Packet", false, cl);
+        for (String n : all) {
+            Class<?> found = null;
+            for (String p : prefixes) {
+                try {
+                    found = Class.forName(p + n, false, cl);
+                    break;
+                } catch (ClassNotFoundException ignored) {
+                    // try next package
+                }
+            }
+            assertNotNull(found, "1.21.1 packet class missing for policy entry: " + n);
+            assertEquals(n, found.getSimpleName());
+            assertTrue(packetBase.isAssignableFrom(found), n + " is not a Packet");
+        }
+        // 1.21.1-specific exclusions/renames checked explicitly so a future re-add is caught.
+        for (String gone : new String[]{"PlayerSpawnS2CPacket", "PlayPingS2CPacket", "PlayPongC2SPacket",
+                "ClientSettingsC2SPacket", "ScoreboardPlayerUpdateS2CPacket"}) {
+            boolean exists = false;
+            for (String p : prefixes) {
+                try {
+                    Class.forName(p + gone, false, cl);
+                    exists = true;
+                } catch (ClassNotFoundException ignored) {
+                    // expected
+                }
+            }
+            assertFalse(exists, "1.21.1 no longer has packet class (policy should use the new name): " + gone);
+        }
     }
 }

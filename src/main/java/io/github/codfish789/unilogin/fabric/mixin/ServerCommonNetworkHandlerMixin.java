@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import io.github.codfish789.unilogin.fabric.LockedPacketFilter;
 import io.github.codfish789.unilogin.fabric.UniLoginServer;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.c2s.common.CommonPongC2SPacket;
 import net.minecraft.network.packet.c2s.common.ResourcePackStatusC2SPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
@@ -71,8 +72,9 @@ public abstract class ServerCommonNetworkHandlerMixin {
      * task-76/82 outbound isolation filter (all locked void episodes). Moved from
      * {@code ServerPlayNetworkHandler.sendPacket} to the common handler for 1.21.1.
      */
-    @Inject(method = "sendPacket(Lnet/minecraft/network/packet/Packet;)V", at = @At("HEAD"), cancellable = true)
-    private void unilogin$filterLockedOutbound(Packet<?> packet, CallbackInfo ci) {
+    @Inject(method = "send(Lnet/minecraft/network/packet/Packet;Lnet/minecraft/network/PacketCallbacks;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterLockedOutbound(Packet<?> packet, PacketCallbacks callbacks, CallbackInfo ci) {
         try {
             if (!((Object) this instanceof ServerPlayNetworkHandler sph)) {
                 return;
