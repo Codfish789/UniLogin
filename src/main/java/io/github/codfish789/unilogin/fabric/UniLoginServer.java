@@ -48,11 +48,17 @@ import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.entity.boss.BossBarManager;
 import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.scoreboard.ScoreboardPlayerScore;
 import net.minecraft.scoreboard.ServerScoreboard;
 import net.minecraft.scoreboard.Team;
+import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
 import net.minecraft.network.packet.s2c.play.ClearTitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerRemoveS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardPlayerUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.TeamS2CPacket;
 import net.minecraft.network.packet.s2c.play.OverlayMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
@@ -517,6 +523,95 @@ public final class UniLoginServer {
             }
         } catch (Throwable t) {
             LOG.debug("[UniLogin] scoreboard/bossbar resync after auth failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-91 P1 (client-e2e p8-tab): when an authenticated player is relocked (/logout), the
+     * outbound filter only suppresses NEW Team/Scoreboard/BossBar packets — metadata already on
+     * the client from the authenticated phase (sidebar, teams, boss bars) would remain visible.
+     * Actively clear the client's scoreboard/team/boss bar model while locked:
+     *  - all server teams: TeamS2CPacket.updateRemovedTeam(team);
+     *  - all objectives: explicit ScoreboardPlayerUpdateS2CPacket(REMOVE) for every known score,
+     *    then ScoreboardObjectiveUpdateS2CPacket(REMOVE_MODE) for the objective;
+     *  - all 19 display slots: ScoreboardDisplayS2CPacket(slot, null);
+     *  - every command boss bar the player is a viewer of: BossBarS2CPacket.remove(bar.getUuid())
+     *    (server-side viewers/players are NOT removed, so the auth resync's BossBarS2CPacket.add
+     *    re-shows the bar; scoreboard/team state on the server is untouched and re-sent on auth).
+     * Uses isolationListSyncBypass so these deliberate clear packets pass the locked info filter
+     * while any subsequent new metadata packets stay filtered. Called on every /logout relock
+     * (including repeated auth→locked cycles); auth success re-sends full PlayerList + Team +
+     * Scoreboard + BossBar. If void isolation is not effective (explicit lockdown), this is a
+     * no-op like the other locked-info filters.
+     */
+    public void clearScoreboardTeamBossBarForLocked(ServerPlayerEntity player) {
+        if (player == null || server == null || config == null || !isVoidIsolationEnabled()) {
+            return;
+        }
+        try {
+            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
+            if (id == null || server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null) {
+                return;
+            }
+            AuthSession s = sessions.get(player.getUuid());
+            boolean bypass = s != null && s.isolationListSyncBypass;
+            if (s != null) {
+                s.isolationListSyncBypass = true;
+            }
+            try {
+                ServerScoreboard sb = player.getServerWorld() == null ? null : player.getServerWorld().getScoreboard();
+                if (sb != null) {
+                    for (Team team : sb.getTeams()) {
+                        try {
+                            player.networkHandler.sendPacket(TeamS2CPacket.updateRemovedTeam(team));
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    for (ScoreboardObjective objective : sb.getObjectives()) {
+                        try {
+                            for (ScoreboardPlayerScore score : sb.getAllPlayerScores(objective)) {
+                                player.networkHandler.sendPacket(new ScoreboardPlayerUpdateS2CPacket(
+                                        ServerScoreboard.UpdateMode.REMOVE, score.getPlayerName(),
+                                        objective.getName(), 0));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort score reset
+                        }
+                        try {
+                            player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(
+                                    objective, ScoreboardObjectiveUpdateS2CPacket.REMOVE_MODE));
+                        } catch (Throwable ignored) {
+                            // best-effort objective remove
+                        }
+                    }
+                    for (int slot = 0; slot < 19; slot++) {
+                        try {
+                            player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(slot, null));
+                        } catch (Throwable ignored) {
+                            // best-effort display slot clear
+                        }
+                    }
+                }
+                BossBarManager bbm = server.getBossBarManager();
+                if (bbm != null) {
+                    for (var bar : bbm.getAll()) {
+                        try {
+                            if (bar != null && bar.getPlayers().contains(player)) {
+                                player.networkHandler.sendPacket(BossBarS2CPacket.remove(bar.getUuid()));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per bar
+                        }
+                    }
+                }
+            } finally {
+                if (s != null) {
+                    s.isolationListSyncBypass = bypass;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] clear locked metadata failed: {}", t.getClass().getSimpleName());
         }
     }
 
@@ -4432,6 +4527,10 @@ public final class UniLoginServer {
         ProtectionManager.onRelock(s, player);
         // task-82: hide all other online players from the newly locked void player's Tab again.
         hideOtherPlayersInList(player);
+        // task-91: actively clear the Team/Scoreboard/BossBar metadata already present on the
+        // client from the authenticated phase (new locked packets stay filtered); auth resync
+        // re-adds full PlayerList + Team + Scoreboard + BossBar.
+        clearScoreboardTeamBossBarForLocked(player);
         ApiRuntime.dispatch(new UniLoginLogoutEvent(now, s.playerId, s.username, reason));
         // Fresh episode needs a fresh RSA keypair; generate asynchronously, then challenge + (for a
         // compatible client) the REAUTH mode/open-gui sequence or chat guidance.
