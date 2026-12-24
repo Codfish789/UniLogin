@@ -2,9 +2,26 @@
 
 - 分支：`1.18.2-Forge`（独立 orphan 分支，无共同历史；由 `1.20.1-Forge` 基线文件级适配，无 merge/rebase）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0，原样副本）
-- 体验增补：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`）——新增
-  `protocol.chatReminderDisplay`（默认 `title`）、`protocol.isolationMode`（默认 `lockdown`），恢复
-  `protocol.chatReminderIntervalSeconds` 默认 10，新增 4 个提醒 i18n 键并调整 UX 文案/GUI/保护/隔离行为；
+- 体验增补：`docs/UX_STANDARD.md`（`main@83dac7916630ef435ef5d2523aa704c617ced0c1`，含 2026-12-25
+  actionbar/默认 void/安全最终要求）与 `docs/RETROFIT_CHECKLIST.md`
+  （`main@7399a36c9029455258442d8b3379b31c45dc0cd6`）——新增/调整：
+  - `protocol.chatReminderIntervalSeconds` 默认 10、`protocol.chatReminderDisplay` 默认 `title`
+    （`title|chat`，非法回退 `title`+WARN）、`protocol.isolationMode` **默认 `void`**（仅显式
+    `lockdown` 选旧模式；非法/缺失 → `void`+WARN；`safeSpawn`/`inventoryBackup` 同开回退 lockdown+WARN）；
+  - subtitle 只放命令，新增 10 语种 `unilogin.reminder.actionbar`（总 167 keys）承载每秒倒计时与
+    真实剩余次数；迟到 ClientSettings/切语言刷新 title+subtitle+actionbar 三件套；无 ClientHello
+    同样显示；认证/GUI/切 chat/interval=0/踢出前清 title+空 actionbar；
+  - 默认 `void`：仅 datapack JSON `data/unilogin/{dimension,dimension_type}/void.json`（无 Java
+    维度注册）、SPECTATOR、UUID 512 网格固定点、服务端无节流即时拉回+每 tick 拉回+look-only 放行、
+    客户端本地移动输入锁（Forge 1.18.2 `InputMixin` TAIL + `MovementInputUpdateEvent`）、
+    认证/登出/重连救援；
+  - 安全：锁定玩家 C2S allowlist/deny 与 spectator-teleport 拦截、pre-void 0 overworld
+    chunk/entity/position 泄漏（`PlayerListMixin` 早建会话 + outbound 过滤）、登录阶段同名/同 UUID
+    防顶号、锁定 Tab 仅自己、Team/Scoreboard(sidebar)/BossBar/聊天/join-leave/死亡消息隐藏、
+    auth 全量 resync、`/logout` 主动清除（team/objective/score remove、19 槽 display 置空、
+    viewer BossBar remove、PlayerRemove(others)、Tab header/footer 置空）后再 login 恢复；
+  - 聊天 `/login` 第 3 次错密 KICK(25)+disconnect（1.19.4 `ec3442f` 修复移植）；rate-limit 反馈
+    正确解析 `{millis}`（不泄漏占位符）。
   Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md`。
 - Spec Version：1.0
 - Protocol Version：1
@@ -22,9 +39,12 @@
 - 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.18.2-Forge.jar`（唯一 Universal Jar）
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离：无（仅落实 `docs/UX_STANDARD.md` 增补；冻结基线 `docs/contracts/` 原样保留）
-- 1.18.2 版本适配：1.18.2 无 1.19+ 安全聊天签名体系，聊天/命令拦截按真实 `ServerChatEvent`/
-  `CommandEvent` 语义实现；GUI 使用 1.18.2 `PoseStack`/`Component`/`Button` API；事件、反射与
-  Mixin 目标按 1.18.2 official 映射适配（详见 `docs/VERIFICATION.md` §3）
-- 验证入口：`docs/VERIFICATION.md`（真实构建、51 个自动化测试、真实 1.18.2 dedicated server ＋ raw
+- 契约偏离：无（仅落实 `docs/UX_STANDARD.md` / `docs/RETROFIT_CHECKLIST.md` 增补；冻结基线
+  `docs/contracts/` 原样保留）
+- 1.18.2 版本适配：1.18.2 无 1.19+ 安全聊天签名体系，聊天/命令按真实 `ClientboundChatPacket`
+  (`ChatType CHAT/SYSTEM/GAME_INFO`)、`ServerChatEvent`/`CommandEvent` 实现；GUI 使用 1.18.2
+  `PoseStack`/`Component`/`Button` API；事件/反射/Mixin 用 1.18.2 official+SRG 映射
+  （`ClientboundPlayerInfoPacket`、`ClientboundSetScorePacket` 参数顺序、`ClientboundSetActionBarTextPacket`、
+  `ConnectionMixin` `f_129470_` 等）；详见 `docs/VERIFICATION.md` §3。
+- 验证入口：`docs/VERIFICATION.md`（真实构建、71 个自动化测试、真实 1.18.2 dedicated server + raw
   E2E 证据、未验证项与限制）
