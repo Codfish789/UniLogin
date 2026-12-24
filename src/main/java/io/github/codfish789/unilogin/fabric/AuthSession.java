@@ -28,6 +28,9 @@ final class AuthSession {
     boolean titleShown;
     /** task-40: form for which the persistent title was built (1 LOGIN, 2 REGISTER; -1 = none). */
     int titleForm = -1;
+    /** task-69: last displayed actionbar countdown/attempts (change -> immediate actionbar refresh). */
+    int titleSeconds = -1;
+    int titleAttempts = -1;
 
     // task-43: unauthenticated void isolation (in-memory return anchor, separate from the protection
     // anchor fields so lockdown/pending_restore anchors are never mixed up). Stale void playerdata
