@@ -2,6 +2,7 @@
 
 - 分支：`1.21.1-Fabric`（orphan 独立分支，无共同历史）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0，含 406c08b 勘误）
+- 体验增补规范：`main@d44da74 docs/UX_STANDARD.md`（Post-Preview Delta；不改变 Spec/Protocol/Schema/API 版本，新增配置/界面/提醒/保护/隔离行为以其为准）
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
@@ -19,5 +20,5 @@
 - 工具链：Gradle 8.14.9 wrapper、Fabric Loom 1.9.2、Minecraft 1.21.1、Yarn `1.21.1+build.3`（v2）、Fabric Loader 0.16.14、Fabric API 0.116.19+1.21.1
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离：无（若验证中发现差异以 `docs/VERIFICATION.md` 如实记录并上报 lead）
+- 契约偏离：主契约（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0）无偏离；按 `docs/UX_STANDARD.md` 增补：`config.json → protocol` 新增 `isolationMode`（默认 `lockdown`；可选 `void`）、`chatReminderIntervalSeconds`（默认 10）、`chatReminderDisplay`（默认 `title`；可选 `chat`），新增数据资源 `data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`（`unilogin:void` 空维度），10 语种新增 4 个 title/subtitle 提醒 key（每语种 166 键）；wire 协议字节、Schema 表结构、API 签名不变。偏差/未验证项以 `docs/VERIFICATION.md` 为准
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
