@@ -138,6 +138,16 @@ public final class ClientBootstrap {
                 && challenge != null && mode == Protocol.MODE_GUI;
     }
 
+    /**
+     * UX_STANDARD §4 client-side local interaction lock (attack / block breaking / placement / use
+     * / entity interaction). Active only after this connection accepted a UniLogin Challenge and
+     * until authentication succeeds; exempt/auto-login/other servers (no Challenge) and
+     * incompatible/kick-pending sessions are never locked. Called from the client mixins.
+     */
+    public static boolean isInteractionLocked() {
+        return ClientViewPolicy.interactionLocked(challenge != null, authenticated, incompatible, kickPending);
+    }
+
     static void setError(String key, Map<String, String> params) {
         errorKey = key;
         errorParams = params == null ? java.util.Collections.emptyMap() : params;

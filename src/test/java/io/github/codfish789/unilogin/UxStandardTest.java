@@ -6,6 +6,7 @@ import io.github.codfish789.unilogin.core.ConfigLoader;
 import io.github.codfish789.unilogin.core.I18n;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
+import io.github.codfish789.unilogin.core.client.StyledTemplate;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.protocol.Protocol;
 import org.junit.jupiter.api.Test;
@@ -283,5 +284,79 @@ class UxStandardTest {
         assertTrue(subR.contains("{seconds}") && subR.contains("/register"));
         assertTrue(subL.contains("{seconds}") && subL.contains("/login"));
         assertTrue(i18n.plain("en_us", "unilogin.chat.button.gui", Map.of()).equals("[Window login] (/login gui)"));
+    }
+
+    // ------------------------------------------------------------------ styled subtitle (no legacy §)
+
+    @Test
+    void styledTemplateParserProducesRealStyledRuns() {
+        // &a A -> green; &l B -> green bold; &r C -> default; &zD -> literal unknown code
+        List<StyledTemplate.Run> runs = StyledTemplate.parse("&aA&lB&rC&zD");
+        assertEquals("ABC&zD", StyledTemplate.plainText(runs));
+        assertEquals(Integer.valueOf(0x55FF55), runs.get(0).colorRgb());
+        assertFalse(runs.get(0).bold());
+        StyledTemplate.Run b = runs.stream().filter(r -> r.text().contains("B")).findFirst().orElseThrow();
+        assertTrue(b.bold());
+        assertEquals(Integer.valueOf(0x55FF55), b.colorRgb());
+        StyledTemplate.Run c = runs.stream().filter(r -> r.text().startsWith("C")).findFirst().orElseThrow();
+        assertTrue(c.isDefault());
+        // colour codes reset formatting (legacy semantics); &r resets colour+formatting
+        List<StyledTemplate.Run> reset = StyledTemplate.parse("&4&lX&2Y");
+        assertTrue(reset.get(0).bold());
+        StyledTemplate.Run y = reset.stream().filter(r -> r.text().contains("Y")).findFirst().orElseThrow();
+        assertFalse(y.bold(), "a colour code resets bold");
+        assertEquals(Integer.valueOf(0x00AA00), y.colorRgb());
+        // no § literal survives; default unset colour is null
+        assertFalse(StyledTemplate.plainText(StyledTemplate.parse("&bHello &rworld")).contains("§"));
+        assertEquals(0x55FFFF, StyledTemplate.colorRgb('B'));
+        assertEquals(0xFFAA00, StyledTemplate.colorRgb('6'));
+        assertTrue(StyledTemplate.isFormatCode('l'));
+        assertFalse(StyledTemplate.isFormatCode('z'));
+    }
+
+    @Test
+    void subtitleComponentsUseRealColorRunsInAllTenLocales() {
+        Config cfg = parseDefault();
+        I18n i18n = new I18n(java.nio.file.Path.of("").toAbsolutePath(), cfg);
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            for (String key : List.of("unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login")) {
+                String colored = i18n.colored(loc, key, Map.of("seconds", "59"));
+                List<StyledTemplate.Run> runs = StyledTemplate.parse(colored);
+                String plain = StyledTemplate.plainText(runs);
+                assertFalse(plain.contains("§"), loc + " subtitle still contains literal §: " + plain);
+                assertFalse(plain.contains("&"), loc + " subtitle still contains legacy & code: " + plain);
+                assertFalse(plain.contains("{seconds}"), loc + " seconds placeholder not substituted");
+                assertTrue(plain.contains("59"), loc + " subtitle missing countdown: " + plain);
+                assertTrue(plain.contains("/register") || plain.contains("/login"), loc + " subtitle missing command: " + plain);
+                assertTrue(StyledTemplate.distinctColorCount(runs) >= 3,
+                        loc + " subtitle should be multi-colored, got " + StyledTemplate.distinctColorCount(runs) + " runs=" + runs);
+                assertFalse(runs.stream().allMatch(StyledTemplate.Run::isDefault), loc + " subtitle has no styled run");
+            }
+        }
+        // en_us register: command cyan+bold, args gray, separator dark gray, countdown gold+bold
+        List<StyledTemplate.Run> reg = StyledTemplate.parse(i18n.colored("en_us", "unilogin.reminder.subtitle.register",
+                Map.of("seconds", "59")));
+        assertEquals("/register <password> <confirm> · 59s", StyledTemplate.plainText(reg));
+        StyledTemplate.Run cmd = reg.stream().filter(r -> r.text().contains("/register")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0x55FFFF), cmd.colorRgb());
+        assertTrue(cmd.bold());
+        StyledTemplate.Run args = reg.stream().filter(r -> r.text().contains("<password>")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0xAAAAAA), args.colorRgb());
+        assertFalse(args.bold());
+        StyledTemplate.Run sep = reg.stream().filter(r -> r.text().contains("·")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0x555555), sep.colorRgb());
+        StyledTemplate.Run secs = reg.stream().filter(r -> r.text().contains("59s")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0xFFAA00), secs.colorRgb());
+        assertTrue(secs.bold());
+        // en_us login: command cyan bold + gray args + gold bold seconds
+        List<StyledTemplate.Run> login = StyledTemplate.parse(i18n.colored("en_us", "unilogin.reminder.subtitle.login",
+                Map.of("seconds", "50")));
+        assertEquals("/login <password> · 50s", StyledTemplate.plainText(login));
+        StyledTemplate.Run lcmd = login.stream().filter(r -> r.text().contains("/login")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0x55FFFF), lcmd.colorRgb());
+        assertTrue(lcmd.bold());
+        StyledTemplate.Run lsecs = login.stream().filter(r -> r.text().contains("50s")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0xFFAA00), lsecs.colorRgb());
+        assertTrue(lsecs.bold());
     }
 }

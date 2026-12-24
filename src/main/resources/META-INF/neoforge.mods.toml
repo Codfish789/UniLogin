@@ -11,6 +11,10 @@ authors="${mod_authors}"
 description='''${mod_description}'''
 displayTest="IGNORE_ALL_VERSION"
 
+# UX_STANDARD §4 client-side ghost protection (client-only mixins; ignored on dedicated servers).
+[[mixins]]
+config="unilogin.client.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

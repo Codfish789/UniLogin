@@ -1154,7 +1154,9 @@ public final class AuthManager implements ApiBridge.Backend {
         String key = s.form == Protocol.FORM_REGISTER ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
         java.util.Map<String, String> params = new java.util.HashMap<>();
         params.put("seconds", Integer.toString(ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis())));
-        return McText.chat(i18n, s.locale, key, params);
+        // UX_STANDARD §3: real styled runs (command cyan bold, args gray, separator dark gray,
+        // countdown gold bold) - never legacy § literal codes in modern Text components.
+        return McText.styled(i18n, s.locale, key, params);
     }
 
     /** Sends the single short /logout line (CHAT compatible: + [Window login]; vanilla: + /login usage). */
