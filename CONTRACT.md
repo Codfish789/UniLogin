@@ -2,7 +2,7 @@
 
 - 分支：`1.21.11-Fabric`（orphan 独立分支，无共同历史；不与其他分支 merge/rebase）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0，含 406c08b 勘误）
-- 体验增补规范：`main@d44da74 docs/UX_STANDARD.md`（Post-Preview Delta；副本 `docs/UX_STANDARD.md`）；不改变 Spec/Protocol/Schema/API 版本，新增配置/界面/提醒/保护/隔离行为以其为准
+- 体验增补规范：main 最新 `docs/UX_STANDARD.md`（2026-12-25 默认 void + actionbar 版；副本 `docs/UX_STANDARD.md`）与 `docs/RETROFIT_CHECKLIST.md`（副本）；不改变 Spec/Protocol/Schema/API 版本，新增配置/界面/提醒/保护/隔离行为以其为准
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
@@ -21,5 +21,13 @@
 - 工具链：Gradle 9.9.4 wrapper（JDK 25 运行 Gradle）、Fabric Loom 1.20.2、Minecraft 1.21.11、Yarn `1.21.11+build.6`（v2）、Fabric Loader 0.20.1、Fabric API 0.141.7+1.21.11；编译 toolchain 21 / `--release 21`
 - 许可证：MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离：主契约（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0）无偏离；按 `docs/UX_STANDARD.md` 增补：`config.json → protocol` 新增 `isolationMode`（默认 `lockdown`；可选 `void`）、`chatReminderIntervalSeconds`（默认 10）、`chatReminderDisplay`（默认 `title`；可选 `chat`）；新增数据资源 `data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`（`unilogin:void` 空维度）；10 语种新增 4 个 title/subtitle 提醒 key（每语种 166 键）；wire 协议字节、Schema 表结构、API 签名不变。偏差/未验证项以 `docs/VERIFICATION.md` 为准
+- 最终候选（task-109 retrofit）：21,801,944 B，SHA-256 `18fe5168cc7c956273d47353f543c7fde4889f36044dddc37a09798ac27f8ddd`；13 suites / 85 tests
+- 契约偏离（均为 `docs/UX_STANDARD.md` 增补，不改变 wire/Schema/API）：
+  - `config.json → protocol`：`isolationMode` **默认 `void`**（显式 `lockdown` 保留；非法/缺失/非字符串→`void`+WARN；`safeSpawn`/`inventoryBackup` 同开回退 lockdown+WARN）、`chatReminderIntervalSeconds`（默认 10）、`chatReminderDisplay`（默认 `title`，可选 `chat`）；
+  - 提醒：`unilogin.reminder.actionbar` 新增（10 语种每语种 **167 keys**；subtitle 4 键文案去秒、只放命令；title 常驻彩色渐变；actionbar 灰标签/金粗数字、每秒倒计时 + 真实 `remainingAttempts` 3→2→1；认证/GUI/切 chat/interval=0/踢出先 ClearTitle+空 actionbar；`/logout` 重显；迟到 locale 三件套刷新）；
+  - 偏好数据资源 `data/unilogin/dimension/void.json` + `dimension_type/void.json`（`unilogin:void` 空维度，**纯 datapack JSON，无 Java 维度注册/原版维度/ModDimension**；1.21.11 新 `dimension_type` schema：`attributes`、`timelines:"#minecraft:in_end"`、`skybox:"end"`、`has_fixed_time`、`min_y:-64`/`height/logical_height:384`）；
+  - 默认 void 冻结：SPECTATOR + UUID 网格 y=100；`onMovePacket` 无 250ms 节流立即回锚、tick 每 tick `1e-4` 拉回、look-only 保留；客户端 `ClientPlayerEntityMixin`（1.21.11 `Input.tick()V` 之后 + HEAD + TAIL 清 `PlayerInput`/`movementVector`/velocity；`InputAccessor` 访问器）本地冻结；回锚/重连救援/`/logout`/`/login gui` 同 UX 标准；
+  - 安全设施：`IsolationSecurityPolicy`（pre-void S2C 60 类、C2S deny 50 / allow 12 = 真实 1.21.11 62 个 play C2S handler 反射核对、locked info 12 类）与 `LockedPacketFilter`；`ServerCommonNetworkHandlerMixin`（`send(Packet, ChannelFutureListener)` 出站过滤 + onPong/onResourcePackStatus/onCustomClickAction/onCookieResponse 拒绝）、`ServerLoginNetworkHandlerMixin.onHello` + `ServerConfigurationNetworkHandlerMixin.onReady` + `PlayerManagerMixin` 三层顶号拦截、`ServerPlayNetworkHandlerMixin` 全量 deny 守卫 + spectate 拦截；`/logout` 重锁主动清除 Team/Scoreboard(19 display slots)/BossBar/PlayerRemove(others)（清除包经 `isolationListSyncBypass` 放行，服务端状态不改），认证恢复 PlayerList/Team/Scoreboard/CommandBossBar；别名 `registerConfiguredAliases` 于 server started 注册；chat `/login` 三错踢与 ClearTitle/空 overlay 先于 Disconnect（`isolationVoidDisconnecting` 放行）；
+  - 行为与线程：`onDisconnect`/`onPreDisconnectRestore` 在非 server 线程时 `server.execute` 延后（1.21.11 Netty 行为；修复重复 restore 警告）；玩家背包恢复使用 `NbtWriteView`/`NbtReadView` + `StackWithSlot.CODEC`（1.21.11）；
+- 偏差/未验证项以 `docs/VERIFICATION.md` 为准（真实 1.21.11 客户端 GUI/视觉/本地移动锁/ghost、pending_restore 运行时 E2E、MySQL/PG 实机、TrueUUID/在线、跨加载器互连等仍 UNVERIFIED）
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
