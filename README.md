@@ -46,20 +46,19 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
-当前基线（task-64 修复后）：`./gradlew clean build` 通过 **34** 个自动化测试（9 个测试类，含
-`CommandFlowTest.thirdWrongChatLoginKicksWithTooManyAttemptsAndDisconnects`）；最终产物
-`UniLogin-1.0.0-1.21.1-Forge.jar`（21,618,287 B，SHA-256 `8ec466f6…`）；真实 Forge 1.21.1-52.1.22
-生产服启动、raw 协议 23/23、无客户端命令 26/26、title 24/24、chat 13/13、zero 3/3、void 22/22、
-防顶号/Tab 22/22 均通过；task-64 后重跑 raw **fail3 8/8**（第 3 次错密 KICK 25 帧
-`05554c474e00010500190000000000000000` + 断开）与 command **26/26** 不回归——详见
-[docs/VERIFICATION.md](docs/VERIFICATION.md)（§7 为当前最终状态）。
+当前基线（task-85 最新统一标准 retrofit 后）：`./gradlew clean build` 通过 **39** 个自动化测试（10 个测试类）；
+最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,640,400 B，SHA-256 `21506661…`，Java 21 / major 65）。
+真实 Forge 1.21.1-52.1.22 生产服 raw 实测：默认 void/actionbar/nohello/zh 迟到 locale **31/31**、
+显式 lockdown 6/6、迟到 locale 3/3、自定义别名启动注册 3/3、command **26/26**、fail3 **8/8**、
+full **23/23**、timeout 4/4、hardening 22/22（防顶号+Tab，含同名/大小写变体旧会话保留）——详见
+[docs/VERIFICATION.md](docs/VERIFICATION.md) **§8**（§7 为 task-64 历史记录）。
 
 > task-64 安全修复：聊天命令 `/login` 连续第 3 次错密此前因通用 terminal 分支提前 `closeSession`
 > 而不发 KICK/不断开；现于 terminal 分支前处理 `ERR_INVALID_PASSWORD && remainingAttempts==0`，
 > 清 title/离 void → KICK 25 `ERR_TOO_MANY_ATTEMPTS` → 断开本地化提示；前 2 次仍 3→2→1 + 轮换
 > Challenge，封禁 KICK 23/24 与 GUI 协议路径不变。
 
-## UX 标准（2026-12-24 增补）
+## UX 标准（2026-12-25 最新统一标准；`docs/UX_STANDARD.md` 原样副本）
 
 按 `main` 的 [docs/UX_STANDARD.md](docs/UX_STANDARD.md) 实现（不改协议/Schema/API 主契约）：
 
@@ -67,16 +66,31 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
   位于输入框下、主按钮上；倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满），Attempts 仅
   Login 表单显示服务端真实剩余次数；854×480（逻辑 427×240）自适应布局。
 - **聊天与提醒**：首次 guide 仅 1 条短消息；周期提醒默认每 10s（`protocol.chatReminderIntervalSeconds`），
-  `protocol.chatReminderDisplay` 默认 `title` —— 常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒
-  递减的彩色副标题倒计时；`chat` 为每 10s 单行短提醒；`0` 仅首次 guide。`/logout` 单条（GUI 模式直接重开
-  GUI 不叠加聊天行；兼容 CHAT 客户端带可点击 `[Window login]`）；认证成功一行绿色确认。
+  `protocol.chatReminderDisplay` 默认 `title` —— 常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + **仅命令提示**
+  的 subtitle（不再含秒数）+ **快捷栏上方 actionbar**（最小号标题）`Time left: Ns · Attempts left: N`：每秒只重发
+  actionbar（不重置 title fade），Attempts 为服务端真实 `remainingAttempts`（Register/Login 均显示，3→2→1，
+  错误后下一 tick 即时刷新）；迟到 `ClientSettings` 改语言立即整组重发 title+subtitle+actionbar（10 语种 167 键，
+  no-hello/无 Mod 同样生效）；认证/GUI/切 chat/interval=0/踢出/`/logout` 均清空或重显。`chat` 为每 10s 单行短提醒；
+  `0` 仅首次 guide。`/logout` 单条（GUI 模式直接重开 GUI 不叠加聊天行；兼容 CHAT 客户端带可点击 `[Window login]`）；
+  认证成功一行绿色确认。
 - **未登录保护**：客户端本地交互锁 + 弹窗守卫（`MinecraftMixin` / `MultiPlayerGameModeMixin`），服务端取消
   交互/破坏/放置后回发真实方块与背包（ghost 保护）；登录阶段拒绝同 UUID/同名/大小写变体新连接（旧会话
   不被踢），未登录 Tab 补全直接丢弃、认证后正常。
-- **隔离模式**：`protocol.isolationMode` 默认 `lockdown`；`void` 时未认证玩家切 SPECTATOR 进入纯数据空维度
-  `unilogin:void`（每 UUID 512 格分散、认证/登出/断线回传与重连兜底）。与 `safeSpawn`/`inventoryBackup`
-  同时启用时回退 lockdown + WARN。
-- 未验证项（真实客户端 GUI/ghost、跨加载器本轮互连等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §5。
+- **隔离模式（默认 void）**：`protocol.isolationMode` 默认 **`void`**（显式 `lockdown` 保留；缺失/非法→void+WARN）。
+  未认证玩家切 SPECTATOR 进入 **仅 datapack JSON 定义**的 `unilogin:void`（每 UUID 512 格分散）并**完全冻结**：
+  服务端位置包即时（1e-4）回锚 + 每 tick 强制拉回 + look-only 允许且保视角；客户端 Mod 通过
+  `MovementInputUpdateEvent` 在 Forge `Input.tick` 之后、`travel` 之前清零全部移动输入（WASD/空格/潜行/飞行），
+  tick 内清零速度/fall/sprint；未装 Mod 由服务端拉回。`/register` 回原锚点/原游戏模式并可动；`/logout` 重进 void
+  冻结；重连/崩溃遗留 void 兜底回 overworld。与 `safeSpawn`/`inventoryBackup` 同时启用时回退 lockdown+WARN。
+- **安全（task-76/81/82/85）**：锁定玩家 C2S 最小 allow-list（auth payload、聊天命令/聊天、KeepAlive、
+  TeleportConfirm、ClientSettings、Tab 守卫、chunk-batch ack）；`ServerboundTeleportToEntityPacket`（vanilla
+  spectate P0）及 41 个移动/交互/创造/查询/配方/命令方块/结构/载具等处理器在 HEAD 拒绝。join→void 前过滤
+  52 类世界数据包并在 `PlayerList.placeNewPlayer` HEAD 提前建会话（含 inline storage-completion 延迟修复）：
+  raw 实测进入 void 前 **0 overworld chunk / 0 spawn_entity / 0 position**，spectate 单发+30 连发 **0 泄漏**。
+  锁定期间其他玩家信息隐藏：`player_info` 仅自己、Team/Scoreboard/BossBar/其他聊天/Tab 头/进出服消息丢弃并
+  缓存，认证后整组重放+完整玩家列表，`/logout` 再把其他玩家从 Tab 移除并重新过滤；自定义配别名启动后注册。
+- 未验证项（真实客户端 GUI/actionbar 渲染与本地输入锁、跨加载器本轮互连、logout 后旧已显示 Team/Scoreboard/
+  BossBar 是否在客户端残留等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §8.5。
 
 ## 安装
 

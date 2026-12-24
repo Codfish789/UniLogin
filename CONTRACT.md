@@ -2,10 +2,16 @@
 
 - 分支：`1.21.1-Forge`（orphan 独立分支，无共同历史）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
-- 体验增补：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`）——新增
-  `protocol.chatReminderDisplay`（默认 `title`）、`protocol.isolationMode`（默认 `lockdown`），恢复
-  `protocol.chatReminderIntervalSeconds` 默认 10，新增 4 个提醒 i18n 键并调整 UX 文案/GUI/保护/隔离行为；
-  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §4/§5。
+- 体验增补：`docs/UX_STANDARD.md`（main 最新 2026-12-25 统一标准，原样副本 SHA-256
+  `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）——
+  `protocol.chatReminderDisplay` 默认 `title`、`protocol.isolationMode` **默认 `void`**（显式 `lockdown` 保留，
+  缺失/非法→`void`+WARN）、`chatReminderIntervalSeconds` 默认 10；10 语种 167 键（新增
+  `unilogin.reminder.actionbar`，subtitle 仅命令）；倒计时与真实剩余次数移至 actionbar，迟到 ClientSettings
+  整组刷新；默认 void 的 SPECTATOR 移动完全冻结（服务端即时回锚+每 tick+客户端输入锁，允许环顾）；
+  `unilogin:void` 仅 datapack JSON 维度（无 Java 注册/原版维度替代）；锁定玩家 C2S allow-list/deny、
+  pre-void outbound 过滤与早期会话（0 overworld chunk/spawn/position 泄漏）、其他玩家 player_info/Team/
+  Scoreboard/BossBar 隐藏与认证恢复/logout 再隐、防同名/大小写重复登录（旧会话保留）、配置别名启动后注册。
+  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §8。
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1

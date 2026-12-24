@@ -2,12 +2,12 @@
 
 - 记录日期：2026-12-24 至 2026-12-25（Asia/Shanghai）
 - 分支：`1.21.1-Forge`（orphan 独立历史；worktree `D:\Project\UniLogin-worktrees\1.21.1-Forge`）
-- 代码提交基线：`9ffaba25c25d29132e0c0088a478efa0648b19d4`（task-64 第三次错密修复；其上 `1577278` UX 修复、`3d292aa` docs）；本文件随后的 docs 提交为纯文档变更。**§1–§6 的 33 tests / `f2050265…` 为 task-64 前的历史状态；§7 为当前最终状态（34 tests / `8ec466f6…`）**
+- 代码提交基线：`7c7da6cd7a0f0fcecc5848c653d8087734b2dae4`（task-85 最新统一标准 retrofit；其上 `9ffaba2` task-64、`1577278`/`3d292aa` UX 历史）；本文件随后的 docs 提交为纯文档变更。**§1–§6 的 33 tests / `f2050265…` 为 task-64 前历史；§7 为 task-64 状态（34 tests / `8ec466f6…`）；§8 为当前最终状态（39 tests / `21506661…`）**
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 7 文件原样副本，未改）
-- 增补标准：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`，原样副本）
+- 增补标准：`docs/UX_STANDARD.md`（main 最新 2026-12-25 统一标准，原样副本，SHA-256 `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`
-  - 大小：**21,618,287 B**
-  - SHA-256：**`8ec466f66d26a0a4aa4e4648e001ef12a6afd94a514b2cc69f97d249e211d06e`**
+  - 大小：**21,640,400 B**
+  - SHA-256：**`21506661165ec379f363e54a583a3920affd006a55a9c47cfbd754aa9a33b60e`**
   - 唯一 Universal Jar；Java 21（class major **65**）；不含 `net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类
   - 仅 shade：`sqlite-jdbc 3.46.1.3`（不 relocate，保 JNI 原生加载）、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`（后五者 relocate 至 `io.github.codfish789.unilogin.libs.*`）
   - 含 `unilogin.mixins.json`（manifest `MixinConfigs`）、`data/unilogin/dimension/void.json`、`data/unilogin/dimension_type/void.json`、10 语种 i18n 资源
@@ -214,3 +214,99 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 
 - 1.21.1 生产服已优雅停止，25821/25822 无监听；证据在 `1211-forge-e2e\{results\task64,logs\task64,evidence-ux}` 与 `1211-forge-server\logs`。
 - 未改 main/其他分支/预览包；未打 tag；待 lead/verifier 复核。
+
+---
+
+## 8. task-85：最新统一标准 retrofit（actionbar、默认 void 硬冻结、安全与信息隐藏；2026-12-25 04:50，当前最终状态）
+
+> 本节覆盖 §1/§7 的旧默认（lockdown）、旧 subtitle 秒数、旧 34 tests 与旧 jar；当前最终为 **39 tests / 10 类 / `21506661…` / 默认 `void`**。UX 行为以 main 最新 `docs/UX_STANDARD.md` 为准；Protocol 1 线缆字节、Schema 1、API 1.0.0 未改，`docs/contracts/` 7 文件未动。
+
+### 8.1 提交、构建、产物
+
+- 代码提交：`7c7da6cd7a0f0fcecc5848c653d8087734b2dae4`（`feat(ux): actionbar, default void hard-freeze and locked packet security (task-85)`）；docs 提交随后。仅修改 `D:\Project\UniLogin-worktrees\1.21.1-Forge`。
+- 文档：`docs/UX_STANDARD.md` 更新为 main 最新原样副本（15KB+，SHA-256 `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）；README/CONTRACT 更新；`docs/contracts/` 未改。
+- 构建：`JAVA_HOME=C:\Program Files\Java\jdk-21.0.12.1 ./gradlew clean build --no-daemon --console=plain` → **BUILD SUCCESSFUL in 1m 19s**（日志 `impl-forge3\task85-clean-build-final.log`）。
+- **39 tests / 10 个测试类，0 failed / 0 errors**（34→39：UxPolicyTest +1（8）、新增 IsolationSecurityPolicyTest 4（4）；其余 UxConfigTest 4、I18nAndPasswordTest 4、ProtocolVectorsTest 3、AuthFlowTest 2、CommandFlowTest 5、PremiumFlowTest 4、StorageTest 4、ForgeBridgeProxyTest 1）。
+- 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`，**21,640,400 字节**，SHA-256 **`21506661165ec379f363e54a583a3920affd006a55a9c47cfbd754aa9a33b60e`**（2026-12-25 04:50:26），Java 21 / major 65；无 `net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类；含 `unilogin.mixins.json`（manifest `MixinConfigs`）、`unilogin:void` 纯数据 JSON、10 语种 167 键 i18n。
+- Mixin（`unilogin.mixins.json`）：common `mixins` 4 个（ServerLoginPacketListenerImplMixin、ServerGamePacketListenerImplMixin、**ServerCommonPacketListenerImplMixin 新**、**PlayerListMixin 新**）；client 2 个（MinecraftMixin、MultiPlayerGameModeMixin）。1.21.1 Forge 运行期为 Mojmap 方法名（`javap` 生产 jar 证实），Mixin 注解 official 名直接命中；新增 C2S handler 注入由 1.20.1 版双名清单适配为 1.21.1 实际 handler 集。
+
+### 8.2 实现
+
+**A. actionbar + i18n（task-69/71/85）**
+- 10 语种 166→**167** 键：新增 `unilogin.reminder.actionbar`（en `&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}`、zh_cn `&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}` 等 10 语种）；`reminder.subtitle.register/login` 改为仅命令提示、无秒数。
+- `ForgeBridge.titleActionbar` 发 `ClientboundSetActionBarTextPacket(Components.fromLegacy(...))`；`titleStart` 仍发 fade(0,1_000_000,0)+渐变 `[ Register ]`/`[ Login ]`+命令 subtitle，`AuthManager.startPersistentTitle` 随后发 actionbar；每秒 tick 仅重发 actionbar（`ReminderStyle.ACTIONBAR_REFRESH_MS=1000`）；`seconds` 或真实 `remainingAttempts` 变化时下一 tick 立即重发（3→2→1；Register/Login 均显示）；`titleClear` 同时 `ClearTitles(true)` + 空 `SetActionBarTextPacket`。auth/GUI/切 chat/interval=0/kick/`/logout` 均清空。
+- 迟到 `ClientSettings`：`ForgeEvents.onServerTick` 每 tick 调 `AuthManager.onLocaleUpdate`（原 1.21.1 路径）；locale 实际变化且 `titleShown && UNAUTHENTICATED && !GUI` 时立即 `startPersistentTitle` 整组重发（不重置 deadline/attempts/guide/Challenge）。不要求 `mode==UI_MODE_CHAT`（no-hello 客户端 `/logout` 后 mode 可为 0）；`display=chat`/interval=0/GUI/认证后不触发。
+- 与 1.20.1-Forge 同样发现并修复了“no-hello `/logout` 后 mode=0 导致迟到 locale 只刷新 actionbar”的边界（此处通过 tick 刷新路径统一去掉 mode 限制）。
+
+**B. 默认 `isolationMode=void` + 完全移动冻结**
+- `Config.defaults().protocol.isolationMode="void"`；ConfigLoader 缺失/非法→`void`+WARN；显式 `lockdown` 保留；`IsolationPolicy.normalizeMode` 仅显式 `lockdown` 为旧模式；`safeSpawn`/`inventoryBackup` 组合回退 lockdown（单测）。
+- 服务端：`ServerGamePacketListenerImplMixin.handleMovePlayer` → `ForgeIsolationGuard.handleLockedMove`：锁定玩家的位置包全部取消，位移 >`1e-4`（void）时 `connection.teleport(anchor, 当前 yaw/pitch)` 即时回锚（无 250ms 节流）；**look-only 包放行**给 vanilla 并同步 anchor rotation；每 tick `ForgeEvents.enforceVoidAnchor` 以 1e-4 阈值拉回（当前视角、不再用旧 anchor yaw/pitch），并清零速度/fall/onGround、关闭容器。`enforceLock`（显式 lockdown）亦保留当前视角。
+- 客户端 Mod：`ClientEvents.onMovementInput(MovementInputUpdateEvent)` 清零 `forwardImpulse/leftImpulse/up/down/left/right/jumping/shiftKeyDown`；`ClientTickEvent END` 清零速度/fall 并取消 sprinting；鼠标视角不动。**关键顺序**：1.21.1 Forge 生产字节码 `LocalPlayer.aiStep` 为 `Input.tick(ZF)V` → `ForgeHooksClient.onMovementInputUpdate(this, this.input)` → 后续移动/travel；事件在 Input 重新采样之后，故不会像 1.20.1 Fabric 旧 HEAD 注入那样被 KeyboardInput 覆盖（响应 lead 的 task-87 同源风险提醒）。真实 1.21.1 客户端仍未启动，见 §8.5。
+- `void` 行为：首次加入 SPECTATOR→`unilogin:void` 策略锚点；`/register` 回 overworld 原锚点/原模式可动；`/logout` 重进 void 同锚点冻结并重显 `[ Login ]`/actionbar 3；断线/崩溃兜底沿用 `setupAnchorAndRestore` rescue。`unilogin:void` 仍仅 `data/unilogin/dimension/void.json` + `dimension_type/void.json`，无 Java 注册/原版维度替代。
+- 调试发现真实竞态：`PlayerListMixin` 在 `placeNewPlayer` HEAD 建会话后，若 SQLite 查询在 server 线程 inline 完成，`finishJoin` 会在 vanilla 把玩家加入 playerList 之前执行 → `bridge.position()/dimension()` 返回 null，`enterVoidIfEnabled` 静默跳过而导致玩家留在主世界但 pre-void 过滤持续生效（首轮 dump 无 respawn/chunks）。修复：`RuntimeBridge.runLater`（ForgeBridge `server.execute`）；`onPlayerJoin` 完成回调若 `!bridge.isOnline(uuid)` 则推迟到下一 tick 再 `finishJoin`。复测首 join 正常进 void、0 overworld 泄漏。
+
+**C. 锁定玩家安全与信息隐藏（对齐 1.20.1-Fabric task-76/81/82）**
+- `core/isolation/IsolationSecurityPolicy`（1.21.1 Mojmap 名，反射单测）：`PRE_VOID_S2C_DROP` 50 类世界/实体/位置包；`LOCKED_INFO_S2C_DROP` 11 类（BossEvent、PlayerChat、CustomChatCompletions、PlayerCombatKill、TabList、DisguisedChat、SetDisplayObjective、SetObjective、SetScore、ResetScore、SetPlayerTeam）；`LOCKED_C2S_ALLOW` 9 个（AcceptTeleportation、KeepAlive、ClientInformation、CustomPayload、ChatCommand、ChatCommandSigned、Chat、CommandSuggestion、**ChunkBatchReceived**）；`LOCKED_C2S_DENY` 42 个（含 **ServerboundTeleportToEntityPacket** = P0 spectate；并使用 1.21.1 真实类名 `...TagQueryPacket`、ContainerSlotStateChanged、ConfigurationAcknowledged、DebugSampleSubscription 等）。
+- `ServerGamePacketListenerImplMixin`（1.21.1 handler 集）：`handleTeleportToEntityPacket`（spectate P0）HEAD 取消；`handleMovePlayer` 专用回锚；除 allow-list 外所有 1.21.1 play C2S handler HEAD 取消（玩家动作/使用/交互/容器/创造/查询/告示牌/命令方块/结构/拼图/载具/配方/进阶/聊天 ack/session/pong 等；1.21.1 已移至 common 的 ResourcePackResponse/Pong 不再有此 handler，故不注入）；交互类调用 `ForgeEvents.resyncBlock/resyncInventory`（改 public）回发真实方块+邻块+背包。
+- `ServerCommonPacketListenerImplMixin`（1.21.1 的 `send` 定义在公共父类）：对带 `ServerPlayer` 的 Play listener 的 `send(Packet)` 与 `send(Packet,PacketSendListener)` HEAD：
+  1. `shouldFilterPreVoidOutbound` 时丢弃 52 类（`ForgeLockedPacketFilter.shouldDropPreVoid`，与 policy 的 50 个类名 + `ClientboundBundlePacket` 整体等运行期 instanceof 对应；ChunkBatch Start/Finished 不在 drop 集）；
+  2. `shouldFilterLockedInfo`（整个锁定 void episode；非显式 lockdown/非认证/void 失败/closed 时关闭）：`ClientboundPlayerInfoUpdatePacket` 重写为仅 self 条目（无 self 则丢），原包入缓冲；`ClientboundPlayerInfoRemovePacket` 仅保留 self；`ClientboundSystemChatPacket` 的 join/leave translatable key（`multiplayer.player.joined` / `.left` / `.joined.renamed`）丢弃；11 类信息包丢弃并入缓冲。`listSyncBypass` 供 resync/hide 自身包绕过过滤。
+- 认证恢复：`AuthManager.applyOutcome` 成功路径（state=AUTHENTICATED 后）与 premium 自动建号成功路径调用 `bridge.onAuthInfoResync` → ForgeBridge 先按原顺序重放缓冲包（player_info 原始更新、Team、Scoreboard objective/display/score、BossBar 等），再发 `ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(当前在线玩家)` 保证 Tab 完整；`/logout`（`relockAfterLogout`）调用 `bridge.onRelockInfoHide` → 清空缓冲、向该玩家发 `ClientboundPlayerInfoRemovePacket(其他在线玩家)`；`onPlayerQuit` → 清缓冲。
+- 防重复登录：沿用既有 `ServerLoginPacketListenerImplMixin`（`verifyLoginAndFinishConnectionSetup` HEAD → `ForgeLoginGuard.rejectDuplicateLogin`，对同 UUID 或同名/大小写变体拒绝新连接并保留旧会话）；本轮 raw 复测：同名/大小写变体（primary 小写 `t85b…`）新连接被断、旧 B 仍在玩家列表且可继续交互；hardening 22/22 再次覆盖同名+大小写变体+localized 已被踢文本+旧会话未断。
+- 别名启动后注册：`ForgeEvents.onServerStarting` 在 `startServer` 后调用新增 `UniLoginCommands.registerConfiguredAliases(server)`；`register`/`registerSelf`/`registerAdmin` 改为幂等（跳过已存在 root），确保无论 RegisterCommandsEvent 在 runtime 加载前或后触发，配置的自定义别名（本轮 `login=lgn`、`register=regx`、`changepassword=cpw`、`unilogin=ulx`）都被注册；日志 `UniLogin registered configured command aliases after server start`。
+
+### 8.3 最终 jar（`21506661…`，21,640,400 B）真实 Forge 1.21.1-52.1.22 服 raw E2E
+
+全部在 `D:\Project\UniLogin-scratch\1211-forge-server`（官方 Forge 1.21.1-52.1.22 installer 服务器，JDK 21，离线模式 127.0.0.1:25821 / RCON 25822，mods 仅最终 jar）执行；raw 客户端为 `minecraft-protocol` 1.21.1（protocol 767），无客户端 Mod / 无 ClientHello。**关键结果均在 SHA-256 `21506661…` 的 jar 上运行**（该哈希为 build2 与最终 clean build 相同、可复现；clean build 后再次确认一致）。
+
+| 场景 | 结果 | 证据（`D:\Project\UniLogin-scratch\1211-forge-e2e\`） |
+| --- | --- | --- |
+| **primary**（默认 void；nohello join 0 泄漏、title/subtitle/actionbar 每秒倒计时、look-only、即时回锚、10 连发、spectate 单发+30 连发 0 泄漏、其他玩家信息隐藏、register 回原位/清提醒/恢复完整玩家列表+Team+Scoreboard+BossBar、认证后可移动、logout 重进/隐藏/重冻结、大小写重复登录） | **31/31 PASS** | `task85-results\task85-primary-2026-12-24T20-39-04-381Z.json`；`task85-evidence\task85-primary-2026-12-24T20-39-04-381Z.json` + `task85-primary-console.log` |
+| **显式 lockdown**（config + `/unilogin reload`；不传 void、overworld 可见、title/actionbar 正常、移动回锚保视角、register 原地+认证后可动、清 actionbar） | **6/6 PASS** | `task85-results\task85-lockdown-2026-12-24T20-40-59-169Z.json`；`task85-evidence\...` |
+| **迟到 ClientSettings zh_cn**（nohello；title+subtitle+actionbar 整组刷新，countdown 不回满、attempts 保持） | **3/3 PASS** | `task85-results\task85-locale-2026-12-24T20-45-03-391Z.json`；`task85-evidence\...` |
+| **自定义别名启动注册**（config `lgn/regx/cpw/ulx`；`/lgn` 无参 usage、`/regx` 注册、logout 后 `/lgn` 登录） | **3/3 PASS** | `task85-results\task85-alias-2026-12-24T20-48-42-558Z.json`；`task85-evidence\...`；服务端日志含 `registered configured command aliases after server start` |
+| raw command main（26 checks） | **26/26 PASS** | `task85-results\command-t85-main-main-2026-12-24T20-43-09-911Z.json` |
+| raw fail3（第 3 次聊天错密 KICK25；含 3→2→1+rotate） | **8/8 PASS** | `task85-results\command-t85-fail3-fail3-2026-12-24T20-43-28-900Z.json` |
+| raw full（GUI 协议 23 步） | **23/23 PASS** | `task85-results\t85-full-2026-12-24T20-43-38-269Z.json` |
+| authTimeout=10s timeout（KICK26） | **4/4 PASS** | `task85-results\command-t85-timeout-timeout-2026-12-24T20-45-27-678Z.json` |
+| 既有 hardening（防顶号+Tab；同名/大小写变体/旧会话保留/补全拦截） | **22/22 PASS** | `task85-results\hardening-forge-2026-12-24T20-43-49-224Z.json` |
+| 自动化测试 | **39/39 PASS**（10 类） | `build\test-results\test\TEST-*.xml` |
+
+> 证据总快照：`D:\Project\UniLogin-scratch\1211-forge-e2e\task85-evidence\`（全部结果 JSON、console 日志、clean-build 日志、server-latest 快照）。**总计 126 项 raw 检查全部 PASS**（31+6+3+3+26+8+23+4+22）。
+
+关键原始观测（最终 primary 31/31 记录）：
+- nohello A join：`respawns=[["unilogin:void","spectator"]]`，`chunks={"map_chunk":4}` 全为 `unilogin:void`，`chunkBeforeRespawn=0`、`spawns=0`、无进入 void 前 position（首 position 即锚点 `(425984.5,100,283136.5)`，rcon 同值）；首轮修复前曾出现 0 respawn/0 chunk 的 stuck 现象，由 `runLater` 修复后稳定。
+- title=`[ Register ]`，subtitle=`/register <password> <confirm>`（无 `\d+s`），actionbar=`Time left: 58s · Attempts left: 3`；tick 序列 `[58,57,56,55,54]`、attempts `[3,3,3,3,3]`。迟到 zh_cn：title=`[ 注册 ]`、subtitle=`/register <密码> <确认密码>`、actionbar=`剩余时间：57 秒 · 剩余次数：3`（前值 57，不回满；attempts=3）。
+- look-only：0 新 position；`sendMove(anchor+3, yaw37/pitch22.5)` 即时回锚（position 与锚点一致，yaw=37/pitch=22.5 保留）；10 连发回锚 **10/10**，延迟序列 `[2,21,48,81,108,140,167,201,232,267]ms`（无 250ms 节流）；rcon 服务端位置始终锚点、dimension void、gm=3。
+- spectate 单发：`chunks+0, spawns+0, respawns+0, positions+0, owChunks+0`，仍 void/spectator；40ms 间隔 30 连发后同样全 0，rcon 锚点/void/gm3。
+- 锁定信息：`player_info` 仅 A 自己 UUID（2 个 player_info 包，entries 均无 B）；`team/teams/scoreboard_objective/scoreboard_display_objective/scoreboard_score/boss_bar` 计数均为 0（尽管 B 在线且 RCON 创建了 team/scoreboard/bossbar 并向 A 添加了 bossbar viewer）；C 在 A 锁定期间 join/leave，A 未收到 joined/left 系统消息。
+- 认证恢复：`respawn` → overworld survival，rcon overworld gm0；`clear_titles`+空 actionbar；`player_info` 新包含 A、B、C（含 `createPlayerInitializing` 的完整列表）；缓冲重放后 `teams=1, scoreboard_objective=1, scoreboard_display_objective=1, scoreboard_score=3, boss_bar=2`；认证后移动 (+2,+1) 被服务端接受（重试容错后 rcon 改变、无回拉）。
+- `/logout`：重新 void spectator 同锚点；`player_remove` 含 B 的 UUID；post-logout `player_info` 仅 self；继续由 RCON 修改 bossbar/score/team 后未再送达（`player_info` 仍 self only、info 过滤重新启用）；重显 `[ Login ]` + `Time left … Attempts left: 3`；再次移动回锚并保持视角（yaw120/pitch-10）。
+- 重复登录：小写变体 `t85b…` 新客户端被断（未进入 Play），旧 B 未断且 `list` 仍含 B（`LEAK2 T85B…, T85A…`）；hardening 22/22 另验同名/大小写/localized alreadyOnline/旧会话仍可交互/Tab 拦截。
+- 显式 lockdown：无 void respawn，`chunksByDim={"minecraft:overworld":9}`；`[ Register ]`+英文 actionbar；移动回锚保视角（33/11）；`/register` 在锚点原地成功并可移动；清 actionbar。
+- timeout：`authTimeoutSeconds=10` reload 后 timeout 4/4（KICK26），随后恢复 60；RCON `unilogin reload` 的响应偶发超时但命令已生效（由行为 + server log `Configuration and language files reloaded.` 证明）。
+- 调试噪声（非产品回归，保留记录）：首轮 primary 30/31 因 A 加入前 `bossbar players @a` 不包含 A（无 bossbar 包可缓冲）→ 测试改为 A 锁定后再加入 viewer 后 31/31；首轮 lockdown 5/6 因把无 respawn 的 raw 客户端 `gm` 空值当作 survival 断言 → 改看 RCON gm0 后 6/6；首轮 alias 2/3 因 raw 客户端 NBT 列表字符串 flatten 缺陷 → 修复脚本后 3/3。
+
+### 8.4 对齐/偏差说明
+
+- 对齐 main 最新 `UX_STANDARD.md`：`isolationMode` 默认 `void`（显式 `lockdown` 保留；非法回退 void+WARN）；actionbar 为最小号标题（`Time left`+真实 `Attempts left`，Register/Login 均显示、3→2→1）；subtitle 仅命令无秒；10 语种 167 键；迟到 ClientSettings 三件套整组刷新；no-hello 同；void SPECTATOR 完全冻结（服务端即时+每 tick+look-only 保留视角；客户端输入锁）；`unilogin:void` 仅 datapack JSON。
+- security 对齐 Fabric task-76/81/82/85：P0 spectate 拦截、C2S allow-list/deny、pre-void 0 泄漏、其他玩家信息和 join/leave 隐藏、auth 恢复、logout 再隐（重移除其他玩家 + 再过滤）、防同名/大小写重复登录、别名启动后注册。
+- 与 Fabric 的实现差异：1.21.1 Forge 的 `send` 在 `ServerCommonPacketListenerImpl`（不在 ServerGamePacketListenerImpl），故新增 Common listener Mixin；1.21.1 `ServerboundClientInformationPacket` 在 common 包且不在 SGL handler 列表，locale 刷新走每 tick `ForgeEvents.onServerTick → onLocaleUpdate`（实测迟到 zh 在 ~0.5s 内三件套更新）；信息恢复采用**有界缓冲原包重放 + 完整玩家列表初始化**（替代直接遍历 Scoreboard/BossBar API），认证后重放 team/scoreboard objective/display/score/bossbar 实测齐全。
+- 契约偏差仅来自 UX 增补 + 新默认值/安全收包；Protocol 1 线缆字节、Schema 1、API 1.0.0 未改（ProtocolVectors/NetworkWire/AuthFlow 等单测通过；full 23/23、command 26/26、fail3 8/8、timeout 4/4 回归）。
+
+### 8.5 未验证 / 限制（task-85 如实声明）
+
+1. **真实 Forge 1.21.1 客户端未启动**（无 `runClient`/正式客户端，无截图）：GUI（眼睛/布局/Time/Attempts）、actionbar/title 实际屏幕渲染、客户端 `MovementInputUpdateEvent` 本地输入锁是否真产生 **按住 WASD/SPACE/SHIFT/疾跑 0 位移**、`MinecraftMixin`/`MultiPlayerGameModeMixin` 交互锁与弹窗守卫、ghost 画面均仅到源码/单测/编译打包级；raw 探针只证明服务端包（actionbar/title/position/respawn/player_info/bossbar 等）与 vanilla/no-Mod 行为。**关键排序已用生产字节码验证**：`LocalPlayer.aiStep` 中 `Input.tick → ForgeHooksClient.onMovementInputUpdate → travel`，事件在 Input 重新采样之后，理论上不会被 KeyboardInput 覆盖；但按 lead/task-87 提醒，仍必须标 **真实客户端本地 0 位移 UNVERIFIED**，需真实客户端复核。
+2. **跨加载器**：本轮未重跑 Fabric/NeoForge ↔ 1.21.1-Forge 互连；线缆字节未改且 full/command/fail3/timeout 通过，但跨端实测 UNVERIFIED；NeoForge 21.1 配置阶段协商限制沿用旧记录。
+3. **C2S 拒绝包逐包验证**：对 1.21.1 全部 play C2S 包建立 allow/deny 表并用反射单测确认每个类名真实存在；raw 实发验证了 spectate（P0 单发+30 连发）、移动包、look-only、聊天命令/注册/登出/登录、timeout、Tab（hardening）、重复登录；其余 40 个拒绝 handler 未逐一 raw 实发（源码 HEAD cancel + 单测策略表覆盖）。
+4. **其他玩家信息隐藏的边界**：raw 验证了锁定期间 player_info 仅 self、Team/Scoreboard/BossBar 新包被抑制并缓冲、join/leave 消息被抑制、认证后整组恢复、`/logout` 后 player_remove 移除其他玩家且 post-logout 仅 self；**`/logout` 时对客户端仍已显示的旧 Team/Scoreboard/BossBar 未主动发送 removal 清理**（与 Fabric 最终实现一致：只 hide players + 过滤后续更新；缓冲清空后重新累积）。旧显示是否在真实客户端残留**未验证**；真实客户端需复核。
+5. **stale-void 崩溃/重连**：本轮未重跑旧 raw43 的“崩溃遗留 void→重连救援”场景；early-join/runLater 变更后依赖 `setupAnchorAndRestore` rescue，仅代码级 + 正常 join/register/logout 已验。旧 raw40/raw43/旧 title/chat/zero 脚本（旧 subtitle/旧 lockdown 期望）未在本轮运行；其能力由 primary/locale/lockdown/command/full/fail3/timeout 覆盖。`display=chat` 与 `interval=0` 旧路径未在新 167 键下 raw 复跑（单测/旧记录保留）。
+6. **显式 lockdown + 信息过滤**：显式 lockdown 不启用 void 信息过滤（Fabric 语义，世界可见）；本轮 lockdown raw 只验无 void/可见/冻结/注册，未验锁定期间其他玩家信息隐藏（仅 void 模式启用）。
+7. 多 JDBC（MySQL/MariaDB/PostgreSQL）、真实 TrueUUID、online-mode/LAN、`pending_restore` 运行时、聊天安全签名等沿用 §5 未验清单；void+safeSpawn/inventoryBackup 组合仅单测回退 lockdown。
+8. 1.21.1 的 `ServerCommonPacketListenerImpl` `send` 过滤 + PlayerInfo 重写在离线 raw 客户端上验证；未测其他模组自定义 payload/其它 `send` 调用路径绕过；未测真实 Forge 客户端收到 `player_info` 局部重写后的 Tab 渲染。
+
+### 8.6 收尾状态
+
+- 本轮 1.21.1 服务器（`1211-forge-server`，默认 void 与自定义别名两次启动）均已 RCON `stop` 优雅停止、exit 0；25821/25822 无监听；无残留 java 进程。
+- 证据快照：`D:\Project\UniLogin-scratch\1211-forge-e2e\task85-evidence\`；原始：`1211-forge-e2e\task85-results\`、`1211-forge-e2e\{task85-*.js, task85-*-console.log}`、`impl-forge3\task85-clean-build-final.log`、`task85-build1.log`（build2 同哈希）。
+- 未打 tag；待 lead/verifier 独立复核。真实客户端本地输入锁/渲染保持 UNVERIFIED（需按 task-87 方式做真实客户端测试）。
