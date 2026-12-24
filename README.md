@@ -31,9 +31,9 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.18.2-Fabric.jar`（唯一交付 jar；`remapJar` 产出）。
-- 自动化测试：`./gradlew test`（纯 JVM JUnit 5，**80 tests**：密码/BCrypt-SHA256 KAT、协议向量、
+- 自动化测试：`./gradlew test`（纯 JVM JUnit 5，**81 tests**：密码/BCrypt-SHA256 KAT、协议向量、
   RSA/AES/nonce 防重放、SQLite WAL/写队列/并发/恢复状态机、配置、i18n、审计脱敏、API 签名、
-  title/actionbar 提醒策略、1.18.2 资源与打包不变量等）。
+  title/actionbar 提醒策略与迟到语言刷新、1.18.2 资源与打包不变量等）。
 - Fabric API、Minecraft 与 Fabric Loader 由运行环境提供，**不内嵌**；SQLite JDBC、MySQL/MariaDB/
   PostgreSQL/H2 驱动、HikariCP 与 BCrypt 等运行库全部 **flat** 内嵌进主 jar 根（`META-INF/jars`
   为空）。采用 flat 是因为 Fabric 嵌套 jar 在 Mod 自建工作线程上曾出现 `NoClassDefFoundError`。
@@ -83,7 +83,12 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
   无 title / 无 actionbar。**`interval=0`**：仅初始 1 条 guide，无周期提醒。`/unilogin reload` 立即
   应用显示/间隔/隔离模式的变化（在线的 CHAT 未认证会话按新设置切换，新会话直接生效）。
 - 所有提醒文案 10 语种（de_de/en_us/es_es/fr_fr/ja_jp/ko_kr/pt_br/ru_ru/zh_cn/zh_tw）齐全、key parity
-  一致；actionbar / subtitle 新 key 及占位符由 `I18nAuditApiTest` 逐语种校验。
+  一致；actionbar / subtitle 新 key 及占位符由 `I18nAuditApiTest` 逐语种校验，且非英文语种的
+  actionbar/subtitle 必须为真实翻译（不复用英文模板）。
+- **迟到 ClientSettings / 语言变化**：已在显示常驻提醒的未认证 CHAT 会话收到新的
+  `ClientSettings(locale)` 时，服务端按新语言**整组刷新 title + 命令副标题 + actionbar**（不是只刷新
+  actionbar），后续每秒 actionbar 与命令反馈/登出/登录文案也使用新语言；无 Mod/未发 ClientHello 的
+  vanilla 宽限路径同样如此。`display=chat` / `interval=0` / GUI 模式不会因语言变化产生 title/actionbar。
 
 ## 未认证隔离模式（`lockdown` / `void`）
 
