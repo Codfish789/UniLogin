@@ -421,6 +421,22 @@ public final class ConfigLoader {
         c.maxUsernameBytes = p.integer(protocol, "maxUsernameBytes", "protocol.maxUsernameBytes", 48, 16, 48);
         c.guiReopenCooldownMs = p.integer(protocol, "guiReopenCooldownMs", "protocol.guiReopenCooldownMs", 1000, 0, 10000);
         c.chatReminderIntervalSeconds = p.integer(protocol, "chatReminderIntervalSeconds", "protocol.chatReminderIntervalSeconds", 10, 0, 300);
+        // UX standard §1: case-insensitive + trimmed; invalid values fall back to the documented
+        // default and are reported through the invalid-key list (WARN; kept old value on reload).
+        String display = p.str(protocol, "chatReminderDisplay", "protocol.chatReminderDisplay", "title");
+        String normDisplay = display == null ? "title" : display.trim().toLowerCase(Locale.ROOT);
+        if (!"title".equals(normDisplay) && !"chat".equals(normDisplay)) {
+            p.bad("protocol.chatReminderDisplay");
+            normDisplay = "title";
+        }
+        c.chatReminderDisplay = normDisplay;
+        String isolation = p.str(protocol, "isolationMode", "protocol.isolationMode", "lockdown");
+        String normIsolation = isolation == null ? "lockdown" : isolation.trim().toLowerCase(Locale.ROOT);
+        if (!"lockdown".equals(normIsolation) && !"void".equals(normIsolation)) {
+            p.bad("protocol.isolationMode");
+            normIsolation = "lockdown";
+        }
+        c.isolationMode = normIsolation;
 
         // ---- threads
         JsonObject threads = p.obj(root, "threads", "threads");

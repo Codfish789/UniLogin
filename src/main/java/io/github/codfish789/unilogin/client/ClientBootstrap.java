@@ -3,6 +3,8 @@ package io.github.codfish789.unilogin.client;
 import io.github.codfish789.unilogin.core.AuthManager;
 import io.github.codfish789.unilogin.core.ConfigLoader;
 import io.github.codfish789.unilogin.core.I18n;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.protocol.Messages;
 import io.github.codfish789.unilogin.protocol.NetworkHandler;
 import io.github.codfish789.unilogin.protocol.Protocol;
@@ -44,6 +46,12 @@ public final class ClientBootstrap {
     static volatile int mode; // 0 unknown, 1 GUI, 2 CHAT
     static volatile int form = Protocol.FORM_LOGIN;
     static volatile long challengeDeadlineAt;
+    /** Overall auth deadline (server Challenge/ModeState/OpenGui snapshots may only pull it earlier). */
+    static volatile long authDeadlineAt;
+    /** Last real server-provided remaining attempts (0xFF = unknown/unlimited -> UI hides it). */
+    static volatile int remainingAttempts = 0xFF;
+    /** Set when a UniLogin Challenge was accepted for this connection; gates the local interaction lock. */
+    static volatile boolean authPending;
     static volatile long pendingSince;
     static volatile long pendingRequestId;
     static volatile int pendingAction;
@@ -113,6 +121,9 @@ public final class ClientBootstrap {
         mode = 0;
         form = Protocol.FORM_LOGIN;
         challengeDeadlineAt = 0;
+        authDeadlineAt = 0;
+        remainingAttempts = 0xFF;
+        authPending = false;
         pendingSince = 0;
         pendingRequestId = 0;
         pendingAction = 0;
@@ -127,7 +138,26 @@ public final class ClientBootstrap {
     static boolean canSubmit(long now) {
         Messages.Challenge c = challenge;
         return c != null && !authenticated && !kickPending && !incompatible && helloSent
-                && pendingRequestId == 0 && now < challengeDeadlineAt && now >= retryUntil && !awaitingChallenge;
+                && pendingRequestId == 0 && now < challengeDeadlineAt && now < authDeadlineAt
+                && now >= retryUntil && !awaitingChallenge;
+    }
+
+    /** Remaining whole seconds of the overall authentication deadline (clamped 1..3600; 0 if none). */
+    static int remainingSeconds() {
+        long dl = authDeadlineAt;
+        if (dl <= 0) {
+            return 0;
+        }
+        return ReminderStyle.remainingSeconds(dl, System.currentTimeMillis());
+    }
+
+    /**
+     * UX standard §4: true while local attack/block-breaking/use/place/entity interaction must be
+     * blocked (unauthenticated on a UniLogin server that accepted a Challenge). Exempt/auto-login/
+     * singleplayer/other-server sessions never accept a Challenge and are never locked.
+     */
+    public static boolean isInteractionLocked() {
+        return ClientViewPolicy.interactionLocked(authPending, authenticated, incompatible, kickPending);
     }
 
     static boolean isOpenAllowed() {
@@ -157,7 +187,7 @@ public final class ClientBootstrap {
         p.put("minutes", Long.toString(Math.max(1L, (r.banRemainingMs + 59_999L) / 60_000L)));
         p.put("attempts", Integer.toString(r.remainingAttempts));
         p.put("limit", "3");
-        p.put("seconds", Long.toString(Math.max(1L, (challengeDeadlineAt - now + 999L) / 1000L)));
+        p.put("seconds", Long.toString(Math.max(1L, (authDeadlineAt - now + 999L) / 1000L)));
         return p;
     }
 
@@ -212,6 +242,9 @@ public final class ClientBootstrap {
     private static void onAuthenticated() {
         authenticated = true;
         kickPending = false;
+        authPending = false;
+        authDeadlineAt = 0;
+        remainingAttempts = 0xFF;
         challenge = null;
         pendingRequestId = 0;
         pendingAction = 0;
@@ -226,6 +259,8 @@ public final class ClientBootstrap {
     private static void handleIncompatible(int serverVersion) {
         protocolCompatible = false;
         incompatible = true;
+        authPending = false;
+        authDeadlineAt = 0;
         mode = Protocol.MODE_CHAT;
         wantGui = false;
         closeAuthScreen();
@@ -300,7 +335,7 @@ public final class ClientBootstrap {
     }
 
     private static void handleChallenge(Messages.Challenge c) {
-        if (kickPending) {
+        if (kickPending || incompatible) {
             return;
         }
         boolean wasAuthenticated = authenticated;
@@ -309,9 +344,19 @@ public final class ClientBootstrap {
             mode = 0;
             wantGui = false;
             closeAuthScreen();
+            // New episode (REAUTH after /logout): the fresh Challenge carries the full timeout again.
+            authDeadlineAt = 0;
         }
         challenge = c;
-        challengeDeadlineAt = System.currentTimeMillis() + c.authTimeoutSeconds * 1000L;
+        long now = System.currentTimeMillis();
+        challengeDeadlineAt = now + Math.max(1, c.challengeTtlSeconds) * 1000L;
+        // Overall auth deadline: adopt on the first Challenge of an episode; rotated Challenges only
+        // carry the remaining auth seconds and can never extend/reset the countdown (UX standard §2/§3).
+        authDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(authDeadlineAt, now, c.authTimeoutSeconds);
+        remainingAttempts = c.remainingAttempts;
+        // A UniLogin Challenge is now in force: lock local world interaction until authentication
+        // succeeds (prevents client-side ghost holes/predicted blocks on protected servers).
+        authPending = true;
         pendingRequestId = 0;
         pendingAction = 0;
         pendingSince = 0;
@@ -327,6 +372,10 @@ public final class ClientBootstrap {
     }
 
     private static void handleModeState(Messages.ModeState m) {
+        if (!authenticated && !kickPending && !incompatible) {
+            authDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(authDeadlineAt, System.currentTimeMillis(),
+                    m.remainingAuthTimeoutSeconds);
+        }
         mode = m.mode;
         if (m.mode == Protocol.MODE_CHAT || m.guiOpen == 0) {
             wantGui = false;
@@ -344,6 +393,8 @@ public final class ClientBootstrap {
         if (mode != Protocol.MODE_GUI) {
             return;
         }
+        authDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(authDeadlineAt, System.currentTimeMillis(),
+                g.remainingAuthTimeoutSeconds);
         form = g.form;
         wantGui = true;
         openOrUpdateScreen();
@@ -384,6 +435,9 @@ public final class ClientBootstrap {
             onAuthenticated();
             return;
         }
+        if (r.remainingAttempts != 0xFF) {
+            remainingAttempts = r.remainingAttempts; // real server count (3 -> 2 -> 1 -> kick)
+        }
         int previousForm = form;
         if (r.code == Protocol.ERR_NOT_REGISTERED) {
             form = Protocol.FORM_REGISTER;
@@ -409,6 +463,9 @@ public final class ClientBootstrap {
 
     private static void handleKick(Messages.Kick k) {
         kickPending = true;
+        authPending = false;
+        authDeadlineAt = 0;
+        remainingAttempts = 0xFF;
         challenge = null;
         pendingRequestId = 0;
         pendingAction = 0;
@@ -454,7 +511,7 @@ public final class ClientBootstrap {
         p.put("minutes", "1");
         p.put("attempts", "0");
         p.put("limit", "3");
-        p.put("seconds", "1");
+        p.put("seconds", Integer.toString(Math.max(1, remainingSeconds())));
         return p;
     }
 

@@ -39,6 +39,10 @@ public final class Config {
     public int maxUsernameBytes = 48;
     public int guiReopenCooldownMs = 1000;
     public int chatReminderIntervalSeconds = 10;
+    /** UX standard §1: title (default) = persistent coloured title/subtitle; chat = one short chat line. */
+    public String chatReminderDisplay = "title";
+    /** UX standard §5: lockdown (default) = in-place protection; void = custom empty dimension isolation. */
+    public String isolationMode = "lockdown";
 
     // threads.*
     public int authPoolSize = 0;
@@ -202,7 +206,9 @@ public final class Config {
                 "maxInboundMessageBytes": 4096,
                 "maxUsernameBytes": 48,
                 "guiReopenCooldownMs": 1000,
-                "chatReminderIntervalSeconds": 10
+                "chatReminderIntervalSeconds": 10,
+                "chatReminderDisplay": "title",
+                "isolationMode": "lockdown"
               },
               "threads": {
                 "authPoolSize": 0,

@@ -4,7 +4,34 @@
       "handleAcceptedLogin": "m_10055_"
     },
     "io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin": {
-      "handleCustomCommandSuggestions": "m_7741_"
+      "handleCustomCommandSuggestions": "m_7741_",
+      "handlePlayerAction": "m_7502_",
+      "handleUseItemOn": "m_6371_",
+      "handleUseItem": "m_5760_",
+      "handleMovePlayer": "m_7185_",
+      "handleInteract": "m_6946_",
+      "handleContainerClick": "m_5914_",
+      "handleContainerButtonClick": "m_6557_",
+      "handleSetCreativeModeSlot": "m_5964_",
+      "handlePickItem": "m_7965_",
+      "handlePlayerCommand": "m_5681_",
+      "onDisconnect": "m_7026_"
+    },
+    "io/github/codfish789/unilogin/client/mixin/MinecraftMixin": {
+      "startAttack": "m_202354_",
+      "continueAttack": "m_91386_",
+      "startUseItem": "m_91277_"
+    },
+    "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin": {
+      "startDestroyBlock": "m_105269_",
+      "continueDestroyBlock": "m_105283_",
+      "destroyBlock": "m_105267_",
+      "stopDestroyBlock": "m_105276_",
+      "useItemOn": "m_233732_",
+      "useItem": "m_233721_",
+      "attack": "m_105223_",
+      "interact": "m_105226_",
+      "interactAt": "m_105230_"
     }
   },
   "data": {
@@ -13,7 +40,34 @@
         "handleAcceptedLogin": "m_10055_"
       },
       "io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin": {
-        "handleCustomCommandSuggestions": "m_7741_"
+        "handleCustomCommandSuggestions": "m_7741_",
+        "handlePlayerAction": "m_7502_",
+        "handleUseItemOn": "m_6371_",
+        "handleUseItem": "m_5760_",
+        "handleMovePlayer": "m_7185_",
+        "handleInteract": "m_6946_",
+        "handleContainerClick": "m_5914_",
+        "handleContainerButtonClick": "m_6557_",
+        "handleSetCreativeModeSlot": "m_5964_",
+        "handlePickItem": "m_7965_",
+        "handlePlayerCommand": "m_5681_",
+        "onDisconnect": "m_7026_"
+      },
+      "io/github/codfish789/unilogin/client/mixin/MinecraftMixin": {
+        "startAttack": "m_202354_",
+        "continueAttack": "m_91386_",
+        "startUseItem": "m_91277_"
+      },
+      "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin": {
+        "startDestroyBlock": "m_105269_",
+        "continueDestroyBlock": "m_105283_",
+        "destroyBlock": "m_105267_",
+        "stopDestroyBlock": "m_105276_",
+        "useItemOn": "m_233732_",
+        "useItem": "m_233721_",
+        "attack": "m_105223_",
+        "interact": "m_105226_",
+        "interactAt": "m_105230_"
       }
     }
   }

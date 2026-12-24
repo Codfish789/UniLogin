@@ -14,6 +14,8 @@ import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.loading.FMLLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixins;
@@ -40,16 +42,46 @@ public class UniLoginMod {
     }
 
     /**
-     * NeoForge 47.1.x bundles Mixin 0.8.5 but does not pick up per-mod mixin configs automatically;
-     * the mod registers its server-side mixin config while the constructor runs (before the login
-     * listener / packet listener classes load). A manifest {@code MixinConnector} is emitted too;
-     * duplicate registration is idempotent.
+     * Mixin config registration (Mixin 0.8.5 is bundled by NeoForge 47.1.106).
+     *
+     * <p><b>Server-only config:</b> {@code unilogin.mixins.json} declares its mixins in the
+     * {@code "server"} list (never the common {@code "mixins"} list) and is only registered on a
+     * dedicated server ({@code FMLLoader.getDist()}). On a physical client the already-loaded
+     * {@code ServerGamePacketListenerImpl}/{@code ServerLoginPacketListenerImpl} classes would
+     * otherwise trigger {@code MixinTargetAlreadyLoadedException} during launch (same fix as the
+     * Forge branch 7501443).</p>
+     *
+     * <p><b>Client-only config:</b> {@code unilogin.client.mixins.json} declares its mixins in the
+     * {@code "client"} list and is only registered on a physical client; it carries the local
+     * interaction-lock guards. A manifest {@code MixinConnector} is emitted too; duplicate
+     * registration is idempotent.</p>
      */
     private static void registerMixins() {
         try {
-            Mixins.addConfiguration("unilogin.mixins.json");
+            if (isDedicatedServer()) {
+                Mixins.addConfiguration("unilogin.mixins.json");
+            }
+            if (isPhysicalClient()) {
+                Mixins.addConfiguration("unilogin.client.mixins.json");
+            }
         } catch (Throwable t) {
             LOG.error("UniLogin: failed to register Mixin configuration ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    private static boolean isDedicatedServer() {
+        try {
+            return FMLLoader.getDist() == Dist.DEDICATED_SERVER;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isPhysicalClient() {
+        try {
+            return FMLLoader.getDist() == Dist.CLIENT;
+        } catch (Throwable t) {
+            return false;
         }
     }
 

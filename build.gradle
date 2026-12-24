@@ -135,7 +135,7 @@ tasks.named('jar').configure {
                 'UniLogin-Mod-Version'      : mod_version,
                 'UniLogin-Branch'           : '1.20.1-NeoForge',
                 'License'                   : 'MITNC-1.0',
-                'MixinConfigs'              : 'unilogin.mixins.json',
+                'MixinConfigs'              : 'unilogin.mixins.json,unilogin.client.mixins.json',
                 'MixinConnector'            : 'io.github.codfish789.unilogin.mixin.UniLoginMixinConnector'
         ])
     }
