@@ -38,7 +38,9 @@ import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundResetScorePacket;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
@@ -48,6 +50,7 @@ import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -3591,7 +3594,26 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    /** task-82: hide other players/meta again on /logout relock (void mode). */
+    /**
+     * task-82/100: actively clear the client's locked-player metadata model on /logout relock.
+     *
+     * <p>The locked-info outbound filter only suppresses NEW Team/Scoreboard/BossBar packets for a
+     * locked void player; metadata already delivered during the authenticated phase (sidebar,
+     * teams, scores, command boss bars, other players in Tab) would otherwise remain visible.
+     * This sends explicit clear packets while {@code isolationListSyncBypass} is set so they pass
+     * the filter, WITHOUT modifying server-side state (so auth resync restores everything):
+     * <ul>
+     *   <li>{@code ClientboundPlayerInfoRemovePacket} for every other online player;</li>
+     *   <li>every team: {@code ClientboundSetPlayerTeamPacket.createRemovePacket(team)};</li>
+     *   <li>every objective: one {@code ClientboundResetScorePacket(owner, objective)} per known
+     *       score entry, then {@code ClientboundSetObjectivePacket(objective, 1)} (remove);</li>
+     *   <li>all 19 {@code DisplaySlot} values: {@code ClientboundSetDisplayObjectivePacket(slot, null)};</li>
+     *   <li>every command boss bar whose viewer set contains this player:
+     *       {@code ClientboundBossEventPacket.createRemovePacket(bar.getId())} — server viewers are
+     *       kept, and the existing auth resync re-adds the bar.</li>
+     * </ul>
+     * Any new metadata packets while locked stay filtered; a later /login re-syncs the full state.
+     */
     public void hideOtherInfoOnRelock(Session s, ServerPlayer p) {
         if (p == null || !isVoidIsolationEnabled()) {
             return;
@@ -3620,20 +3642,38 @@ public final class AuthManager implements ApiBridge.Backend {
             }
             try {
                 net.minecraft.server.ServerScoreboard sb = srv.getScoreboard();
-                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
-                    p.connection.send(new ClientboundSetObjectivePacket(obj, 1));
-                }
                 for (PlayerTeam team : new java.util.ArrayList<>(sb.getPlayerTeams())) {
                     p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
                 }
-            } catch (Throwable ignored) {
-                // best effort
+                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                    // Explicit per-score removal first: ClientboundResetScorePacket(owner, objective)
+                    // clears every score entry known for the objective on the client.
+                    for (net.minecraft.world.scores.PlayerScoreEntry entry : new java.util.ArrayList<>(sb.listPlayerScores(obj))) {
+                        p.connection.send(new ClientboundResetScorePacket(entry.owner(), obj.getName()));
+                    }
+                    p.connection.send(new ClientboundSetObjectivePacket(obj, 1));
+                }
+                // Clear all 19 display slots (LIST, SIDEBAR, BELOW_NAME + 16 team-colour slots).
+                for (DisplaySlot slot : DisplaySlot.values()) {
+                    p.connection.send(new ClientboundSetDisplayObjectivePacket(slot, null));
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin: relock scoreboard clear failed ({})", t.getClass().getSimpleName());
             }
             try {
                 var bbm = srv.getCustomBossEvents();
                 if (bbm != null) {
                     for (CustomBossEvent bar : bbm.getEvents()) {
-                        p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                        if (bar == null) {
+                            continue;
+                        }
+                        // Remove only bars this player is actually a viewer of; leave server-side
+                        // viewer sets untouched so auth resync can re-add the bar.
+                        boolean viewer = bar.getPlayers().stream()
+                                .anyMatch(viewerPlayer -> viewerPlayer != null && viewerPlayer.getUUID().equals(p.getUUID()));
+                        if (viewer) {
+                            p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                        }
                     }
                 }
             } catch (Throwable ignored) {
