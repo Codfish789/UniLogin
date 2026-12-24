@@ -62,7 +62,7 @@ public final class UniLoginFabric implements ModInitializer {
             }
         });
 
-        // 1.20.4 chat signing: cancel before broadcast via the official Fabric event; never modify
+        // 1.21.11 chat signing: cancel before broadcast via the official Fabric event; never modify
         // the signed message (no chat-validation kick, no fabricated signatures).
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, params) -> {
             UniLoginServer cur = UniLoginServer.peek();
