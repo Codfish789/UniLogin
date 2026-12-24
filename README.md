@@ -32,14 +32,14 @@ IP 会话、审计日志、10 语种 i18n、管理员命令、公共只读 API�
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 .\gradlew.bat --no-daemon --offline clean build   # -> build/libs/UniLogin-1.0.0-1.17.1-Forge.jar（唯一产物）
-.\gradlew.bat --no-daemon test                    # 63 tests / 16 类（JUnit 5）
+.\gradlew.bat --no-daemon test                    # 65 tests / 16 类（JUnit 5）
 ```
 
-- `build/libs/` 只有 **一个** 文件：`UniLogin-1.0.0-1.17.1-Forge.jar`（21,626,865 B，SHA-256
-  `096c32af69c838fb10a951e83c65071697da134a354f9af10026637f372cbe46`，由代码提交 `c9adef6` 构建）。
+- `build/libs/` 只有 **一个** 文件：`UniLogin-1.0.0-1.17.1-Forge.jar`（21,630,040 B，SHA-256
+  `852c1df791a3ad6ad520d2ce0a0b6897dabe300b3f2e1f4108b506df585bbd31`，由代码提交 `64542ca` 构建）。
 - 构建把第三方 JDBC / BCrypt 依赖 relocated shade 进单个 Universal Jar（`sqlite-jdbc` 原包名保留 + native 库）；
   **不 shade** Minecraft / Forge 类；服务端与客户端安装同一个 jar。
-- 当前基线：`./gradlew --no-daemon --offline clean build` → **63 tests / 16 类，0 failed / 0 skipped**。
+- 当前基线：`./gradlew --no-daemon --offline clean build` → **65 tests / 16 类，0 failed / 0 skipped**。
 - 1.17.1 构建备注：ForgeGradle 5.1.77 的 `HackyJavaCompile` 在生成 mapped userdev 产物时固定使用 MC 1.17 的
   Java 16 工具链，且 `RunConfigGenerator` 会为 `runs {}` 克隆同样的 `_compileJava_*` 任务；本分支把
   `--release 17` 只施加于 `compileJava`/`compileTestJava`（不动 FG 内部任务），并省略 `runs {}` 块（真实服务端用
@@ -111,6 +111,13 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 - **P0-2 同名顶号**：`ServerLoginPacketListenerImplMixin` 在 `handleAcceptedLogin` HEAD 调用 `ForgeLoginGuard.rejectDuplicateLogin`
   （`AuthManager.preJoinReject`），在 vanilla `createPlayer` 之前拒绝新连接；实测同名、大小写变体、认证后重连均只拒绝新连接，
   旧会话连接/提醒/位置不受影响（服务端日志 `UniLogin refused duplicate connection before login success: ...`）。
+- **task-96（Fabric task-91 同步）`/logout` 重锁元数据清除**：重锁只阻止新包不够——已收到的 Team/Scoreboard(sidebar)/
+  BossBar 仍会残留。`relockAfterLogout` 现在主动向该玩家发 Team remove、score remove、objective remove、全部 19 个
+  display 槽置空、其可见命令 BossBar 的 remove（不移除 server 端 viewers），并发送其他在线玩家的 `REMOVE_PLAYER`
+  隐藏 Tab；清除包经 `META_BYPASS` 窗口放行。锁定期（含初始 locked/pre-void）5 类新元数据包全部丢弃；认证成功后
+  `restoreScoreboardAndBossBars` 重发 Team/objective/score/display/BossBar，`restorePlayerList` 恢复完整 Tab。
+  raw 有状态探针（B 改分/改色 → 锁定无新包 → login 恢复 → 二次 logout/login）**12/12 PASS**；详见
+  `docs/VERIFICATION.md` §9。
 
 ## 1.17.1 适配要点（相对 1.19.4 基线）
 
@@ -138,8 +145,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 - [CONTRACT.md](CONTRACT.md) — 本分支声明、契约基线与 UX/安全增补偏差
 - [docs/contracts/](docs/contracts/) — 冻结契约副本（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0；与 main@`406c08b` 逐字节一致）
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 统一 UX 标准副本（与 main 一致）
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录：构建、63 tests、真实 Forge 1.17.1 Dedicated Server、
-  raw 协议/UX/安全 E2E（115 checks）、datapack 证据、未验证项与限制
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录：构建、65 tests、真实 Forge 1.17.1 Dedicated Server、
+  raw 协议/UX/安全 E2E（127 checks）、datapack 证据、未验证项与限制
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
 
 ## 许可

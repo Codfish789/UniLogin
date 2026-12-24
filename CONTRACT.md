@@ -29,7 +29,7 @@
 | 协议通道 | `unilogin:auth`（wire = `[u8 type] \|\| appFrame`） |
 | 产物 | **仅** `build/libs/UniLogin-1.0.0-1.17.1-Forge.jar`（Universal：dedicated server + 可选客户端同一 jar） |
 
-最终产物：21,626,865 字节，SHA-256 `096c32af69c838fb10a951e83c65071697da134a354f9af10026637f372cbe46`（提交 `c9adef6` 的源码构建）。
+最终产物：21,630,040 字节，SHA-256 `852c1df791a3ad6ad520d2ce0a0b6897dabe300b3f2e1f4108b506df585bbd31`（提交 `64542ca` 的源码构建）。
 `build/devlibs/` 的不带 shade 中间产物不是交付物；`build/`、`run/` 等不入库（见 `.gitignore`）。
 
 ## 3. 继承契约的实现范围
@@ -93,6 +93,15 @@
   UUID/大小写不敏感同名的重复连接，旧会话保留；新连接收到本地化断开原因。
 - 上述机制与常量在 `IsolationSecurityPolicy`（纯 Java 表）、`LockedPacketFilter`（1.17.1 类字面量）、
   `IsolationSecurityPolicyTest`/`MixinWiringTest` 单测与 raw `security-1171.js`（21/21）中验证，证据见 VERIFICATION §5。
+- **task-96（Fabric task-91 同步）**：`/logout`/`/unregister` 重锁时主动清除客户端已收到的 Team / Scoreboard(sidebar) /
+  BossBar（Team remove、score remove、objective remove、19 个 display 槽置空、viewer 命令 BossBar remove，server 端
+  viewers/状态不变），并 `REMOVE_PLAYER` 隐藏他人 Tab；清除包经 `ForgeLoginGuard` 的 `META_BYPASS` 窗口放行。锁定/预隔离
+  期间 `ClientboundSetPlayerTeamPacket/SetObjectivePacket/SetDisplayObjectivePacket/SetScorePacket/BossEventPacket`
+  一律丢弃（初始 locked 无 meta）；认证成功 `restoreScoreboardAndBossBars` 重发 Team/displayed objective/scores/
+  BossBar，`restorePlayerList` 恢复完整 Tab；反复 logout→login 周期重复。`void` 模式生效，显式 `lockdown` 保持旧行为。
+  1.17.1 关键点：`ClientboundSetScorePacket` 构造器实参顺序为 `(Method, objectiveName, owner, score)`（与字段名顺序相反）。
+  单测 `ReminderFlowTest.relockClearsMetadataAndAuthResyncsAcrossRepeatedCycles`、`IsolationSecurityPolicyTest`；
+  raw 有状态 `meta-1171.js` 12/12（VERIFICATION §9）。
 
 ## 6. 未覆盖/限制
 
