@@ -2767,6 +2767,21 @@ public final class AuthManager implements ApiBackend {
         if (o.code == ResultCode.ERR_ALREADY_REGISTERED) {
             chat(s, "unilogin.chat.wait");
         }
+        // Chat-command path: the last allowed wrong password must end the connection the same way
+        // the GUI/protocol path does (KICK 25 ER_TOO_MANY_ATTEMPTS + disconnect). Handling it before
+        // the generic terminal branch is required because handleLoginFailure also marks the outcome
+        // terminal once remainingAttempts reaches zero; otherwise the session was merely closed and
+        // the client stayed connected with no kick frame.
+        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
+            clearTitle(s);
+            if (s.inVoid) {
+                leaveVoidIsolation(s, true);
+            }
+            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+            closeSession(s);
+            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+            return;
+        }
         if (terminal) {
             clearTitle(s);
             if (s.inVoid) {
@@ -2782,16 +2797,6 @@ public final class AuthManager implements ApiBackend {
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
             }
             closeSession(s);
-            return;
-        }
-        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
-            clearTitle(s);
-            if (s.inVoid) {
-                leaveVoidIsolation(s, true);
-            }
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
-            closeSession(s);
-            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
