@@ -11,7 +11,8 @@
 | 项 | 值 |
 | --- | --- |
 | 最终产物 | `build/libs/UniLogin-1.0.0-1.16.5-Forge.jar` |
-| 大小 / SHA-256 | **21,615,967 B** / **`c708d188b17621aaf2bb0d42e66f2bad00b0df294327200e67771c3712f3f05a`** |
+| 大小 / SHA-256 | **21,615,967 B** / **`3bb531b3ef57ab0d08194897e4c9e57759dec7abebf058c8a13e364ef5038f84`** |
+| E2E 证据构建 | `c708d188…`（同一源码/同一类条目；见 §2 可重现性说明）与最终 `3bb531b3…`（raw full/dup 直接重跑） |
 | 字节码 | Java 8，`javap -verbose` → `major version: 52` |
 | 依赖 | Forge `1.16.5-36.2.42`、official 1.16.5 映射、ForgeGradle 5.1.77、Gradle 7.6.4 wrapper、Shadow 7.1.2、Mixin 0.8.4（compileOnly） |
 | 构建 JDK | `C:\Program Files\Java\jdk1.8.0_503`（`java version "1.8.0_503"`） |
@@ -30,7 +31,14 @@
 
 结果：`BUILD SUCCESSFUL`，跳过 0，**49 tests / 14 test classes 全部 PASSED**；`build/libs/` 中仅有
 `UniLogin-1.0.0-1.16.5-Forge.jar` 一个文件（未 shade 的 dev jar 输出到 `build/devlibs/`）。
-最终 clean build 日志：`scratch\final-clean-build2.log`。
+最终 clean build 日志：`scratch\final-clean-build3.log`。
+
+**可重现性说明（实测）**：ForgeGradle 5 的 `reobfShadowJar` 每次构建都会以当前时间戳重写 ZIP 元数据，
+因此同一提交的多次 clean build 整体 SHA-256 不同（实测 `c708d188…`、`ef7eeea8…`、`978af269…`、
+`0a481864…`、`3bb531b3…`；均 21,615,967 B）。逐条目对比 `c708d188…` 与最终 `3bb531b3…`：
+`entries=3518`、顺序相同、**3518/3518 个条目的解压内容 SHA-256 全部相同（content_diff=0）**，仅 ZIP
+时间戳元数据不同；字节码与资源语义完全一致。文档以交付时 `build/libs` 的最终构建
+`3bb531b3…` 为准；E2E 证据构建 `c708d188…` 与其类条目逐一相同（并在 §5 标注）。
 
 产物检查（真实读取 jar）：
 
@@ -112,16 +120,21 @@ SQLite 实际数据（`scratch\dbcheck.py`，只读查询最终库）：
   `$unilogin$bcrypt-sha256$12$…`（BCrypt-SHA256，cost 12），**无明文**；
 - `pending_restore` 0 行（默认关闭）。
 
-## 5. 真实服务端 Raw E2E（全部针对最终 jar `c708d188…`）
+## 5. 真实服务端 Raw E2E
 
 > 客户端均为真实 TCP 登录到上述 Forge dedicated server 的 `minecraft-protocol` 1.16.5 客户端
-> （协议 754，非模拟 AppFrame 的桩）。raw 客户端不安装 UniLogin 客户端 Mod。
-> 所有场景均在最终 clean build 的 jar 上重跑；脚本在 `scratch\client\`。
+> （协议 754，非模拟 AppFrame 的桩）。raw 客户端不安装 UniLogin 客户端 Mod；脚本在 `scratch\client\`。
+>
+> **证据构建对应**：源码提交后最终重建 `3bb531b3…`（run8）上**直接重跑**：raw full 23/23
+> （`raw-full-final3.log`）、防顶号 4/4（`dup-final3.log`）。其余场景（command 26/26、void 17/17、
+> reminder、RCON）在 `c708d188…`（run7）上执行；该构建与最终 `3bb531b3…` 的 3518 个条目解压内容
+> 逐一 SHA-256 相同（§2）。两构建类内容一致，区别仅为 ZIP 时间戳。
 
 ### 5.1 加密协议全流程（raw full） — **23/23 PASS**
 
 脚本：`client\unilogin-e2e-1165.js`（由 1.20.1 raw 脚本适配 1.16.5：`version: '1.16.5'`、`chat`/`title`
-包名与 chat JSON flatten）。日志：`raw-full-final2.log`，结果 `results\final-raw-full-*.json`。
+包名与 chat JSON flatten）。日志：`raw-full-final2.log`（`c708d188…`）与 `raw-full-final3.log`（最终
+`3bb531b3…`，23/23 PASS），结果 `results\final-raw-full-*.json`、`results\final3-raw-full-*.json`。
 
 覆盖并实测通过：S2C Challenge（wire `01 554c474e 0001 01`，RSA 公钥 294 B、nonce、ttl/timeout/attempts/
 密码规则）→ C2S ClientHello（wire `11 554c474e 0001 11`）→ ModeState + OpenGui → C2S ModeSwitch(CHAT) →
@@ -309,14 +322,16 @@ node scratch\client\rcon-1165.js "unilogin reload"
 ```
 
 关键证据文件（`D:\Project\UniLogin-scratch\impl-1165-forge\`）：
-`final-clean-build2.log`、`server-1165-run7.log`、`raw-full-final2.log`、`raw-cmd-final2.log`、
-`dup-final.log`、`void-final.log`、`reminder-final.log`、`results\final-*.json`、
-`results\command-final-cmd-main-*.json`、`dbcheck.py`。
+`final-clean-build3.log`、`server-1165-run7.log`（`c708d188…`）、`server-1165-run8.log`（最终
+`3bb531b3…`，raw full/dup）、`raw-full-final2.log`、`raw-full-final3.log`、`raw-cmd-final2.log`、
+`dup-final3.log`、`void-final.log`、`reminder-final.log`、`results\final3-raw-full-*.json`、
+`results\final-raw-full-*.json`、`results\command-final-cmd-main-*.json`、`dbcheck.py`。
 
 ## 10. 结论
 
 - **构建**：真实 `./gradlew clean build`（JDK8）通过 49/49 测试，产出唯一 Universal Jar
-  `UniLogin-1.0.0-1.16.5-Forge.jar`（21,615,967 B，SHA-256 `c708d188…`，Java 8/major 52，无 MC/Forge shade）。
+  `UniLogin-1.0.0-1.16.5-Forge.jar`（21,615,967 B，最终构建 SHA-256 `3bb531b3…`，Java 8/major 52，
+  无 MC/Forge shade；多次构建类条目内容一致，整体 SHA 随 ZIP 时间戳变化，见 §2）。
 - **真实服务端**：Forge 1.16.5-36.2.42 dedicated server 成功启动；Mixin 0.8.4 connector/refmap 生效；
   日志脱敏、SQLite WAL、`unilogin:void` 数据维度、审计与正常停服均实测。
 - **核心协议 / 安全 / UX**：raw full 23/23、command main 26/26、防顶号 4/4、void 17/17、title/chat/0 提醒

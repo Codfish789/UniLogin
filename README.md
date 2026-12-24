@@ -43,10 +43,11 @@ shade 进该 Universal Jar（除 sqlite-jdbc 外均 relocate；sqlite native 包
 不 shade Minecraft / Forge / Mixin 运行时。
 
 当前基线：`./gradlew clean build`（JDK 8）通过 **49** 个自动化测试（14 个测试类）；最终产物
-`UniLogin-1.0.0-1.16.5-Forge.jar`（21,615,967 B，SHA-256 `c708d188…`，Java 8 / major 52）。
+`UniLogin-1.0.0-1.16.5-Forge.jar`（21,615,967 B，SHA-256 `3bb531b3…`，Java 8 / major 52）。
 真实 Forge 1.16.5-36.2.42 专用服务端 raw 协议 23/23、无客户端命令 26/26、重复登录拦截 4/4、
-`isolationMode=void` 17/17、`display=chat` + `interval=0` 提醒测试均通过（最终 jar 上重跑，详见
-[docs/VERIFICATION.md](docs/VERIFICATION.md)）。**真实 1.16.5 客户端 GUI/渲染未实机验证**，如实记录在
+`isolationMode=void` 17/17、`display=chat` + `interval=0` 提醒测试均通过（最终构建直接重跑 raw/dup；
+其余场景在与最终 jar 的 3518 个条目逐一 SHA-256 相同的 `c708d188…` 构建上通过；详见
+[docs/VERIFICATION.md](docs/VERIFICATION.md) §2/§5）。**真实 1.16.5 客户端 GUI/渲染未实机验证**，如实记录在
 `docs/VERIFICATION.md` §7。
 
 ## 1.16.5 适配要点
