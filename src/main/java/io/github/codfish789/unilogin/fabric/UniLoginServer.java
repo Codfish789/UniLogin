@@ -19,6 +19,7 @@ import io.github.codfish789.unilogin.core.api.ApiRuntime;
 import io.github.codfish789.unilogin.core.audit.AuditLog;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.db.Database;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -309,12 +310,59 @@ public final class UniLoginServer {
         if (player == null) {
             return;
         }
+        // task-43: restore gamemode + overworld/return position before any kick/timeout/shutdown
+        // disconnect so playerdata is never saved while the player is in the void dimension.
+        try {
+            AuthSession s = sessions.get(player.getUuid());
+            if (s != null) {
+                ProtectionManager.restoreFromVoid(s, player);
+            }
+        } catch (Throwable ignored) {
+            // best-effort; onPreDisconnectRestore/reconnect rescue provide further fallbacks
+        }
         try {
             String loc = localeFor(player);
             String raw = i18n.format(loc, key, args);
             player.networkHandler.disconnect(ChatFx.plain(raw));
         } catch (Throwable t) {
             LOG.debug("[UniLogin] disconnect failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-43: called from the HEAD of {@code ServerPlayNetworkHandler.onDisconnected}, before
+     * vanilla removes/saves the player, so a void-isolated player is returned to their anchor
+     * first (arbitrary client disconnect / network drop). Idempotent.
+     */
+    public void onPreDisconnectRestore(ServerPlayerEntity player) {
+        if (player == null) {
+            return;
+        }
+        try {
+            AuthSession s = sessions.get(player.getUuid());
+            if (s != null) {
+                ProtectionManager.restoreFromVoid(s, player);
+            }
+        } catch (Throwable ignored) {
+            // never let protection fault propagate into vanilla disconnect handling
+        }
+    }
+
+    /** task-43: true when new / relocked unauthenticated episodes should use void isolation. */
+    public boolean isVoidIsolationEnabled() {
+        return IsolationPolicy.voidUsable(config.protocol.isolationMode,
+                config.protection.safeSpawnEnabled, config.protection.inventoryBackupEnabled);
+    }
+
+    private void warnIsolationConfig() {
+        if (IsolationPolicy.normalizeMode(config.protocol.isolationMode).equals(IsolationPolicy.MODE_VOID)
+                && !isVoidIsolationEnabled()) {
+            warnOnce("isolation-void-conflict",
+                    "protocol.isolationMode=void is not supported together with protection.safeSpawn/inventoryBackup; using lockdown for those episodes");
+        }
+        if (isVoidIsolationEnabled()) {
+            LOG.info("[UniLogin] isolationMode=void: unauthenticated players are isolated in {} (spectator, per-player spots)",
+                    IsolationPolicy.VOID_DIMENSION);
         }
     }
 
@@ -423,6 +471,7 @@ public final class UniLoginServer {
             }
         }
         lastMaintenanceAt = System.currentTimeMillis();
+        warnIsolationConfig();
     }
 
     public void onServerStopping() {
@@ -667,6 +716,16 @@ public final class UniLoginServer {
     }
 
     public void onDisconnect(ServerPlayerEntity player) {
+        // task-43: best-effort restore before session state is dropped (also handled at the mixin
+        // HEAD of onDisconnected and in disconnect(), before vanilla saves/removes the player).
+        AuthSession existing = sessions.get(player.getUuid());
+        if (existing != null) {
+            try {
+                ProtectionManager.restoreFromVoid(existing, player);
+            } catch (Throwable ignored) {
+                // best-effort
+            }
+        }
         AuthSession s = sessions.remove(player.getUuid());
         if (s != null) {
             closeSession(s, "disconnect");
@@ -683,6 +742,9 @@ public final class UniLoginServer {
         s.reminderActive = false;
         s.titleShown = false;
         s.titleForm = -1;
+        s.isolationVoidActive = false;
+        s.isolationReturnDim = null;
+        s.isolationReturnGameMode = null;
         s.anchored = false;
         // In-memory recovery view only; the authoritative row remains in unilogin_pending_restore
         // unless a successful recovery already consumed it.
@@ -4224,6 +4286,7 @@ public final class UniLoginServer {
         i18n.reload(config, gameDir, s -> LOG.warn("[UniLogin] {}", s), s -> LOG.error("[UniLogin] {}", s));
         audit.reload(config.audit, gameDir);
         onReminderConfigChanged(); // task-40: switch/clear persistent title or chat schedule immediately
+        warnIsolationConfig(); // task-43: reload affects new / relocked episodes; existing sessions keep current isolation until then
         return lr;
     }
 

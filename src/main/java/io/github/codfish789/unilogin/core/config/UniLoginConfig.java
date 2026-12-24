@@ -107,10 +107,12 @@ public final class UniLoginConfig {
         public final int chatReminderIntervalSeconds;
         /** task-38: where periodic chat reminders are shown: "title" (default) or "chat". */
         public final String chatReminderDisplay;
+        /** task-43: unauthenticated isolation mode: "lockdown" (default) or "void". */
+        public final String isolationMode;
 
         Protocol(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds, int minSubmitIntervalMs,
                  int maxInFlightPerPlayer, int maxInboundMessageBytes, int maxUsernameBytes, int guiReopenCooldownMs,
-                 int chatReminderIntervalSeconds, String chatReminderDisplay) {
+                 int chatReminderIntervalSeconds, String chatReminderDisplay, String isolationMode) {
             this.challengeTtlMs = challengeTtlMs;
             this.noClientGraceTicks = noClientGraceTicks;
             this.authTimeoutSeconds = authTimeoutSeconds;
@@ -121,6 +123,7 @@ public final class UniLoginConfig {
             this.guiReopenCooldownMs = guiReopenCooldownMs;
             this.chatReminderIntervalSeconds = chatReminderIntervalSeconds;
             this.chatReminderDisplay = chatReminderDisplay;
+            this.isolationMode = isolationMode;
         }
     }
 
@@ -980,9 +983,26 @@ public final class UniLoginConfig {
                     }
                 }
             }
+            // task-43: unauthenticated isolation mode: "lockdown" (default) or "void"; case-insensitive/trim,
+            // invalid or non-string -> lockdown + WARN.
+            String isolationMode = "lockdown";
+            {
+                JsonObject isec = section("protocol", false);
+                JsonElement iEl = isec == null ? null : isec.get("isolationMode");
+                if (iEl != null && !iEl.isJsonNull()) {
+                    String rawMode = iEl.isJsonPrimitive() && iEl.getAsJsonPrimitive().isString()
+                            ? iEl.getAsString() : null;
+                    if (rawMode != null && io.github.codfish789.unilogin.core.isolation.IsolationPolicy.isValidMode(rawMode)) {
+                        isolationMode = io.github.codfish789.unilogin.core.isolation.IsolationPolicy.normalizeMode(rawMode);
+                    } else {
+                        warnings.add("protocol.isolationMode invalid (expected 'lockdown' or 'void'); using 'lockdown'");
+                        isolationMode = "lockdown";
+                    }
+                }
+            }
             Protocol protocol = new Protocol(challengeTtlMs, noClientGraceTicks, authTimeoutSeconds, minSubmitIntervalMs,
                     maxInFlight, maxInbound, maxUsernameBytes, guiReopenCooldownMs, chatReminderIntervalSeconds,
-                    chatReminderDisplay);
+                    chatReminderDisplay, isolationMode);
             JsonObject jProto = new JsonObject();
             jProto.addProperty("challengeTtlMs", challengeTtlMs);
             jProto.addProperty("noClientGraceTicks", noClientGraceTicks);
@@ -994,6 +1014,7 @@ public final class UniLoginConfig {
             jProto.addProperty("guiReopenCooldownMs", guiReopenCooldownMs);
             jProto.addProperty("chatReminderIntervalSeconds", chatReminderIntervalSeconds);
             jProto.addProperty("chatReminderDisplay", chatReminderDisplay);
+            jProto.addProperty("isolationMode", isolationMode);
             out.add("protocol", jProto);
 
             // ---------- threads

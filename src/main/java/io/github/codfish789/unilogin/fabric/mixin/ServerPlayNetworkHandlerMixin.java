@@ -25,6 +25,7 @@ import net.minecraft.network.packet.c2s.play.RenameItemC2SPacket;
 import net.minecraft.network.packet.c2s.play.SelectMerchantTradeC2SPacket;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -45,6 +46,22 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private boolean unilogin$locked() {
         UniLoginServer s = UniLoginServer.peek();
         return s != null && s.isLockedPlayer(player);
+    }
+
+    /**
+     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * player, so even an abrupt client disconnect never persists the void position/gamemode.
+     */
+    @Inject(method = "onDisconnected", at = @At("HEAD"))
+    private void unilogin$beforeDisconnected(Text reason, CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s != null) {
+                s.onPreDisconnectRestore(player);
+            }
+        } catch (Throwable ignored) {
+            // never let isolation cleanup fault propagate into vanilla disconnect handling
+        }
     }
 
     @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
