@@ -617,6 +617,101 @@ public final class UniLoginServer {
         }
     }
 
+    /**
+     * task-97 (sync with 1.20.1-Fabric task-91): when an authenticated player is relocked
+     * ({@code /logout}), the outbound filter only suppresses NEW Team/Scoreboard/BossBar packets —
+     * metadata already delivered to the client during the authenticated phase (sidebar, teams,
+     * command boss bars) would stay visible. Actively clear the client's metadata model while
+     * locked (server-side state is NOT modified, so auth resync restores everything):
+     *  - every team: {@code TeamS2CPacket.updateRemovedTeam(team)};
+     *  - every objective: an explicit {@code ScoreboardScoreResetS2CPacket(owner, objective)} per
+     *    known score entry, then {@code ScoreboardObjectiveUpdateS2CPacket(objective, REMOVE_MODE)};
+     *  - all 19 {@code ScoreboardDisplaySlot} values: {@code ScoreboardDisplayS2CPacket(slot, null)};
+     *  - every command boss bar this player is a viewer of: {@code BossBarS2CPacket.remove(uuid)}
+     *    (server-side viewers stay registered, so the existing auth resync re-adds the bar).
+     * 1.21.1 packet mapping: ScoreboardPlayerUpdateS2CPacket(REMOVE) → ScoreboardScoreResetS2CPacket;
+     * display slots are the ScoreboardDisplaySlot enum; Scoreboard.getScoreboardEntries(objective)
+     * replaces getAllPlayerScores. Runs under {@code isolationListSyncBypass} so the deliberate
+     * remove/clear packets pass the locked-info filter; any new metadata packets while locked stay
+     * filtered. No-op when void isolation is not effective (explicit lockdown).
+     */
+    public void clearScoreboardTeamBossBarForLocked(ServerPlayerEntity player) {
+        if (player == null || server == null || config == null || !isVoidIsolationEnabled()) {
+            return;
+        }
+        try {
+            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
+            if (id == null || server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null) {
+                return;
+            }
+            AuthSession s = sessions.get(player.getUuid());
+            boolean bypass = s != null && s.isolationListSyncBypass;
+            if (s != null) {
+                s.isolationListSyncBypass = true;
+            }
+            try {
+                ServerScoreboard sb = player.getServerWorld() == null ? null : player.getServerWorld().getScoreboard();
+                if (sb != null) {
+                    for (Team team : sb.getTeams()) {
+                        try {
+                            player.networkHandler.sendPacket(
+                                    net.minecraft.network.packet.s2c.play.TeamS2CPacket.updateRemovedTeam(team));
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    for (ScoreboardObjective objective : sb.getObjectives()) {
+                        try {
+                            for (net.minecraft.scoreboard.ScoreboardEntry entry : sb.getScoreboardEntries(objective)) {
+                                player.networkHandler.sendPacket(
+                                        new net.minecraft.network.packet.s2c.play.ScoreboardScoreResetS2CPacket(
+                                                entry.owner(), objective.getName()));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort score reset
+                        }
+                        try {
+                            player.networkHandler.sendPacket(
+                                    new net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket(
+                                            objective,
+                                            net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket.REMOVE_MODE));
+                        } catch (Throwable ignored) {
+                            // best-effort objective remove
+                        }
+                    }
+                    for (net.minecraft.scoreboard.ScoreboardDisplaySlot slot
+                            : net.minecraft.scoreboard.ScoreboardDisplaySlot.values()) {
+                        try {
+                            player.networkHandler.sendPacket(
+                                    new net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket(slot, null));
+                        } catch (Throwable ignored) {
+                            // best-effort display slot clear
+                        }
+                    }
+                }
+                BossBarManager bbm = server.getBossBarManager();
+                if (bbm != null) {
+                    for (var bar : bbm.getAll()) {
+                        try {
+                            if (bar != null && bar.getPlayers().contains(player)) {
+                                player.networkHandler.sendPacket(
+                                        net.minecraft.network.packet.s2c.play.BossBarS2CPacket.remove(bar.getUuid()));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per bar
+                        }
+                    }
+                }
+            } finally {
+                if (s != null) {
+                    s.isolationListSyncBypass = bypass;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] clear locked metadata failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
     /** task-82: true while the server is intentionally sending a player-list resync/hide packet. */
     public boolean isIsolationListSyncBypass(ServerPlayerEntity player) {
         if (player == null) {
@@ -4560,6 +4655,10 @@ public final class UniLoginServer {
         ProtectionManager.onRelock(s, player);
         // task-82: hide all other online players from the newly locked void player's Tab again.
         hideOtherPlayersInList(player);
+        // task-97 (sync with 1.20.1-Fabric task-91): actively clear Team/Scoreboard/BossBar metadata
+        // already present on the client from the authenticated phase (new locked metadata stays
+        // filtered; auth resync re-adds full PlayerList + Team + Scoreboard + BossBar).
+        clearScoreboardTeamBossBarForLocked(player);
         ApiRuntime.dispatch(new UniLoginLogoutEvent(now, s.playerId, s.username, reason));
         // Fresh episode needs a fresh RSA keypair; generate asynchronously, then challenge + (for a
         // compatible client) the REAUTH mode/open-gui sequence or chat guidance.
