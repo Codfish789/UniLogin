@@ -35,9 +35,9 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.18.2-Fabric.jar`（唯一交付 jar；`remapJar` 产出）。
-- 自动化测试：`./gradlew test`（纯 JVM JUnit 5，**82 tests**：密码/BCrypt-SHA256 KAT、协议向量、
+- 自动化测试：`./gradlew test`（纯 JVM JUnit 5，**87 tests**：密码/BCrypt-SHA256 KAT、协议向量、
   RSA/AES/nonce 防重放、SQLite WAL/写队列/并发/恢复状态机、配置默认 `isolationMode=void` 与回退、
-  isolation 冻结策略、i18n、审计脱敏、API 签名、title/actionbar 提醒与迟到语言刷新、1.18.2 资源/
+  isolation 冻结策略、**锁定 C2S deny / 信息隐藏策略表（`IsolationSecurityPolicyTest` 5 项）**、i18n、审计脱敏、API 签名、title/actionbar 提醒与迟到语言刷新、1.18.2 资源/
   打包不变量等）。
 - Fabric API、Minecraft 与 Fabric Loader 由运行环境提供，**不内嵌**；SQLite JDBC、MySQL/MariaDB/
   PostgreSQL/H2 驱动、HikariCP 与 BCrypt 等运行库全部 **flat** 内嵌进主 jar 根（`META-INF/jars`
@@ -132,6 +132,30 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
     进入后 109 个 chunk 全在 void 锚点邻域；`SpectatorTeleport` 单发与 30 连发 0 新数据、RCON 仍在
     void 锚点。说明：原版 `GameJoinS2CPacket` 仍由 vanilla 先行发出（含主世界维度名与 hashed seed，
     协议进入 Play 所必需；不含任何地形/实体/坐标）。
+  - **锁定期信息隐藏 / 认证恢复 / 登出主动清除**（task-99，与 1.20.1-Fabric 最终安全口径一致）：
+    - 锁定 void 时 **PlayerList/Player info 逐 entry 仅自己**（混合包改写为 self-only；1.18.2 无
+      `PlayerRemoveS2CPacket`，移除他人用 `PlayerListS2CPacket(Action.REMOVE_PLAYER)`）；**Team、Scoreboard
+      （objective/display/score）、BossBar、Tab header/footer、他人聊天、join/leave/死亡/系统消息全部隐藏**
+      （1.18.2 玩家聊天与系统消息共用 `GameMessageS2CPacket`：锁定时除 UniLogin 自己的 guide/错误/命令回执
+      外全部丢弃；UniLogin 自己的发送走 per-session bypass）；**初始 locked 0 他人 meta**（含 placeNewPlayer 之后
+      的 vanilla 首轮 sync）。实测：锁定中另一玩家改分/改队色/改 bossbar 颜色、加入/离开、公开发言 → A 收到 0 新
+      meta、0 foreign chat；`player_info` 仅 3 条 self entry。
+    - **认证成功**（命令 `/register` `/login`、GUI、自动路径）后重新下发完整 **PlayerList（所有在线玩家）+ Team +
+      Scoreboard objective/display/全部 scores + 该玩家为 viewer 的 CommandBossBar add**；认证后他人聊天重新可见。
+    - **`/logout` 主动清除**已下发的客户端 meta：所有 team `updateRemovedTeam`；所有 objective 的全部 score
+      `REMOVE` + objective `REMOVE_MODE`；**19 个 display slot 全部置空**；viewer 的 bossbar 逐个
+      `BossBarS2CPacket.remove(uuid)`（**不移除服务端 viewer 集合**）；从 Tab 移除其他在线玩家（仅他人，绝不自删）。
+      清除包经 bypass 放行；服务端 team/scoreboard/bossbar 状态**不变**（清后 RCON 验证仍在）→ 再登录可再次恢复；
+      **再 logout 再清、再登录再恢复**（raw 反复 3 轮实测）。
+  - **重复登录前置拦截**（task-99）：新增 `ServerLoginNetworkHandlerMixin` 在 `acceptPlayer` HEAD（**早于**
+    vanilla `PlayerManager.createPlayer` 的 duplicate_kick）调用 `rejectDuplicateLogin`：同名（忽略大小写）或同 UUID
+    已有在线会话时，仅拒绝**新连接**并发送本地化 `already online` 的 `LoginDisconnectS2CPacket`；旧会话（void 锁定
+    或已认证 overworld）完全保留、不被打断。正常重连（旧会话已离线）不误伤；保留原 `PlayerManager.onPlayerConnect`
+    HEAD 的二次守卫；dormant online-mode / LAN 不启用。
+  - **启动后命令别名**（task-99）：`onServerStarted` 后由 `FabricCommands.registerConfiguredAliases(server)` 对
+    dispatcher 幂等注册 `commands.aliases`（默认 `/l /reg /cp /ul`；此前可能在配置加载前的回调中漏注册）。
+    raw 实测：锁定中 `/l` usage 可回、`/reg` 首次注册成功、认证后 `/cp` 改密、`/ul help` 管理帮助；`/unilogin reload`
+    后的别名刷新逻辑保留。
 - **认证成功**（聊天 `/login`/`/register`、GUI 提交、自动路径）恢复原 gamemode 并传回原维度/原坐标，
   之后正常移动；`/login gui` 在虚空中打开 GUI，关闭未认证仍留虚空，成功后返回。
 - **回传兜底**：踢出/超时/断开前恢复 gamemode 与原位置，避免 playerdata 停在虚空；重连时若存档仍
@@ -141,7 +165,8 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
   回退 `lockdown` 并 WARN（默认两者关闭）。
 - **未验证边界**：真实 1.18.2 客户端的 void 画面（nonAir=0/entityCount=1/截图）、真实客户端按住
   W/A/S/D 的本地冻结、客户端 Mod 加载/refmap 未实机验证；`void` + safeSpawn/inventoryBackup 仅策略
-  单测；详见 `docs/VERIFICATION.md`。
+  单测；Tab/Team/Scoreboard/BossBar 隐藏与恢复的真实客户端 HUD 画面、`LoginDisconnect` UI、Tab header/footer
+  （原版无命令可触发，仅代码层丢弃且 auth 不重发 header）未实机/未 raw 触发；详见 `docs/VERIFICATION.md` §0.6。
 
 ### `lockdown`（显式可选的旧模式）
 

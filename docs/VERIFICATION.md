@@ -2,22 +2,195 @@
 
 > 本文件只记录**实际执行**的命令、结果与证据；未执行/未通过的项在 §6 如实标注，不把构建成功、静态检查或
 > raw 协议客户端当作真实 Minecraft 客户端 GUI/画面证明。测试账号均为一次性本地账号，测试数据库/日志只存在于
-> scratch，未入库；本文不记录任何密码、密钥或会话令牌。**证据绑定最终 jar 构建（§2）。**
+> scratch，未入库；本文不记录任何密码、密钥或会话令牌。**最终证据绑定 v5 jar（§0）；§1–§8 为 v4（task-77）历史记录。**
 >
 > - 分支：`1.18.2-Fabric`（orphan，独立历史，无共同父提交；根提交 `54f5ff7`，`git log --oneline` 可查全部后续提交）
 > - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 逐文件复制，未改）
 > - 统一 UX 基线：`docs/UX_STANDARD.md` 与 main 2026-12-25 新要求版逐字节一致
->   （sha256 `4F90AA80A5BA2F716102C50BA8E5B8E12609D48E25DBD68401D7BD9CCFA65EF0`）：
+>   （最终 sha256 `274A229FE500358704E8B6917C0B02C9885F11F512BCE395C4D2FF14114611AD`；v4 时为 `4F90AA80…`）：
 >   **默认 `void`、SPECTATOR、移动完全冻结（2b2t 等待服式）、仅 datapack 维度**；`chatReminderIntervalSeconds=10`、
 >   `chatReminderDisplay=title`；title 常驻渐变、subtitle 仅命令、actionbar 每秒倒计时+真实 attempts；迟到
 >   `ClientSettings` 语言变化整组刷新；`lockdown` 仅显式可选。
 > - 作者/提交者：Codfish789 <codfish@codfish.top>
-> - 交付产物：`build/libs/UniLogin-1.0.0-1.18.2-Fabric.jar`（Universal Jar，Java 17 / class major 61）
->   - 大小：**21,786,540 bytes**
->   - sha256：**`B46F95F4BBB6577E308D90E647350057913BC81F38E5ACB8C803EC1199C03A31`**
->   - 构建于 2026-12-25 03:14:48（Asia/Shanghai）；构建日志 `D:\Project\UniLogin-scratch\impl-1182-fabric\build-v4.log`
->   - 下游全部 raw/安全探针证据均针对此 jar（快照 `impl-1182-fabric\final-jar-b46f95f4.jar`，与 `build/libs` 产物逐字节相同）。
+> - 交付产物（最终，task-99 / v5）：`build/libs/UniLogin-1.0.0-1.18.2-Fabric.jar`（Universal Jar，Java 17 / class major 61）
+>   - 大小：**21,795,859 bytes**
+>   - sha256：**`D517D60B5FB1B4C23685F09BE5A8BA83CA925C54B732FB1BD8A4BD37FD341B76`**
+>   - 构建于 2026-12-25 06:03:22（Asia/Shanghai）；`clean build` 日志 `build-v5-final.log`（**87 tests**）
+>   - 快照 `impl-1182-fabric\final-jar-v5.jar` = `build/libs` = `server/mods`（sha 相同）；**§0 的全部最终证据均针对此 jar**。
+> - 历史（非最终）：v4（task-77）jar `B46F95F4…`（21,786,540 B，82 tests，145 项）；其证据见 §1–§8，已被 §0 取代。
 > - 证据根目录（scratch，**不在仓库内**）：`D:\Project\UniLogin-scratch\impl-1182-fabric\`
+
+---
+
+## 0. task-99 / v5 最终证据（锁定时全 meta 隐藏+恢复+登出清除、重复登录前置、启动后别名）
+
+> **本节为最终交付证据。** §1–§8 保留 v4（task-77：默认 void/完全冻结/datapack-only/spectate/join 泄漏）
+> 的完整历史记录，其产物/数字绑定旧 jar `B46F95F4…`（82 tests/145 项），**不再代表最终 jar**。
+
+### 0.1 构建、测试、产物
+
+- 命令：`D:\Project\UniLogin-worktrees\1.18.2-Fabric>gradlew.bat clean build --console=plain`（JDK 17.0.20.1）
+  → **BUILD SUCCESSFUL in 42s**（`build-v5-final.log`）；仅 2 条 `ReminderStyleTest` 旧别名 deprecation warning。
+- **87 tests / 0 failures / 0 errors / 0 skipped**，14 个测试类：原 82 + 新增 `IsolationSecurityPolicyTest` 5 项
+  （SpectatorTeleport/世界查询/交互/创造 C2S 必在 deny；allow-list 最小且与 deny 不相交；Team/Scoreboard/BossBar/
+  Header/GameMessage 信息隐藏；pre-void 世界/实体/位置数据 drop 且不误伤 GameJoin/Title/CustomPayload 等；
+  null/未知名称安全）。`Fabric1182ResourcesTest` 追加断言：common mixin 含 `ServerLoginNetworkHandlerMixin`，
+  client mixin 含 `ClientPlayerEntityMixin`（仍 5 项，总测试 87）。
+- **最终 jar**：21,795,859 B，sha256 **`D517D60B5FB1B4C23685F09BE5A8BA83CA925C54B732FB1BD8A4BD37FD341B76`**，
+  mtime 2026-12-25 06:03:22，major 61；`jar` 3725 entries；`net/minecraft/`=0、`net/fabricmc/fabric/`=0、
+  `net/fabricmc/loader/`=0、`META-INF/jars/`=0；含 `IsolationSecurityPolicy`、`IsolationPacketGuard`、
+  `ServerLoginNetworkHandlerMixin`、`ClientPlayerEntityMixin`。
+- 洁净重建（`clean build`）与代码修改后增量构建产生**同一 sha**；调试插桩曾用于定位 raw 探针的 vanilla 移动校验
+  误判，**已完全移除**后才做最终 clean build。
+- `docs/UX_STANDARD.md` 已同步 main 最新版（sha256 `274A229F…`，2026-12-25 04:22 的 `83dac79`）：相对 v4 副本
+  `4F90AA80…` 仅更新了 1.7.10 的 HUD/例外段落，**1.18.2 的默认 void/冻结/安全要求不变**；`docs/contracts/*`、
+  `FIRST_BATCH.md`、`LICENSE` 仍与 main 逐字节一致。
+- 源码变更（相对 v4 `aa80ac5`）：
+  - `core/isolation/IsolationSecurityPolicy.java`（新，纯策略表）+ 测试；
+  - `fabric/mixin/ServerLoginNetworkHandlerMixin.java`（新，`acceptPlayer` HEAD → `rejectDuplicateLogin`，早于
+    vanilla `PlayerManager.createPlayer`/duplicate_kick）；`unilogin.mixins.json` common 注册；
+  - `fabric/UniLoginServer.java`：`shouldFilterLockedInfo`；`resyncPlayerListAfterAuth`；
+    `resyncScoreboardAndBossBarsAfterAuth`；`clearScoreboardTeamBossBarForLocked`；`hideOtherPlayersInList`；
+    `begin/restore/runWithIsolationBypass`；`rejectDuplicateLogin`（1.18.2 用 `LoginDisconnectS2CPacket` 发本地化
+    原因）；`finalizeAuthSuccess` 末尾两次 resync；`relockAfterLogout` 中 hide+clear；`onServerStarted` 调用
+    `FabricCommands.registerConfiguredAliases(server)`；
+  - `fabric/mixin/ServerPlayNetworkHandlerMixin.java`：出站 `PlayerListS2CPacket` 逐 entry 改 self-only（1.18.2 无
+    PlayerRemoveS2CPacket，用 `Action.REMOVE_PLAYER`）；锁定时丢弃 `GameMessageS2CPacket`（1.18.2 玩家聊天与
+    join/leave/死亡/系统消息同包）及 Team/Scoreboard*/BossBar/PlayerListHeader —— UniLogin 自己的聊天/命令回执
+    通过 bypass 放行；清除/同步包同样 bypass；
+  - `fabric/FabricCommands.java`：`registerConfiguredAliases` 启动后幂等注册 `/l /reg /cp /ul`；命令回执
+    `sendFeedback` → bypass；`AuthSession.isolationListSyncBypass`。
+
+### 0.2 最终服务器与 fresh 状态
+
+- 最终服务端 scratch 目录清空旧世界/数据库/配置（旧物备份在 `impl-1182-fabric\v5-pre-final\`）后，以最终 jar 启动：
+  `server-v5-final-console.log`：`Done (30.472s)`（全新世界生成）；`[UniLogin] registered configured command aliases after server start`；
+  `isolationMode=void: unauthenticated players are isolated in unilogin:void (spectator, per-player spots)`。
+- **fresh config 实测**：`mode=void timeout=60 display=title interval=10`。
+- 强杀重启（`server-v5-final-after-crash.log`）：`Done (24.743s)`、别名注册、`isolationMode=void` 再次生效、
+  rescue 日志正常。
+- 最终服务端 PID 文件 `server.pid`；证据文件 `v5-*`（`v5-pre-final\` 为早先 D517 同 sha 首轮/调试运行，非最终区块）。
+
+### 0.3 最终 raw 有状态/回归：**13 组 177/177 PASS**（最终 jar `D517D60B…`）
+
+| # | 套件 | 结果 | 证据（`impl-1182-fabric\`） |
+| --- | --- | --- | --- |
+| 1 | **`meta-probe-99`**（task-99 有状态：初始 0 meta、鉴权恢复、登出主动清除、反复、dup、别名、rejoin） | **32/32 PASS** | `v5-meta-probe-run.log`、`v5-meta-probe-result.json` |
+| 2 | **`iso-probe-1182`**（默认 void/冻结/join 泄漏/spectate/NBT 查询；本次改用小步 far 校验） | **23/23 PASS** | `v5-raw-iso.log/.json`、`server-v5-final-console.log` |
+| 3 | `nohello`（默认 void，无 ClientHello，迟到 en↔zh 刷新） | **15/15 PASS** | `v5-raw-nohello.log/.json` |
+| 4 | `locale`（en→zh_cn→de_de 迟到 ClientSettings 整组刷新） | **13/13 PASS** | `v5-raw-locale.log/.json` |
+| 5 | `negative`（真实剩余尝试次数/错密踢出） | **7/7 PASS** | `v5-raw-negative.log/.json` |
+| 6 | `chat`（display=chat） | **7/7 PASS** | `v5-raw-chat.log/.json` |
+| 7 | `interval0`（interval=0 仅初始 guide） | **2/2 PASS** | `v5-raw-interval0.log/.json` |
+| 8 | `void`（默认 void 全流程/回原位/重锁） | **17/17 PASS** | `v5-raw-void.log/.json` |
+| 9 | `multi`（双玩家 void 隔离/间距/actionbar） | **8/8 PASS** | `v5-raw-multi.log/.json` |
+| 10 | `timeout`（authTimeout=10 夹具） | **5/5 PASS** | `v5-raw-timeout.log/.json` |
+| 11 | `lockdown`（**显式** `isolationMode=lockdown` 回归） | **35/35 PASS** | `v5-raw-lockdown.log/.json` |
+| 12 | `protect`（显式 lockdown 挖放 resync/认证/重锁） | **9/9 PASS** | `v5-raw-protect.log/.json` |
+| 13 | `reconnect`（save-all → 强杀 → 重启 → rescue/重进 void/回原位） | **4/4 PASS** | `v5-raw-reconnect.log/.json`、`v5-stale-void-playerdata.dat` |
+
+> 合计：32+23+15+13+7+7+2+17+8+5+35+9+4 = **177**。所有上述套件均在最终干净构建的 jar / fresh 最终服务器上执行。
+> (`protect` 的 9 项由 `SCENARIO_RESULT checksPass=9 checksFail=0` + `v5-raw-protect.json` 记录。)
+
+### 0.4 `meta-probe-99` 实测细节（最终运行，A=MpA0XC9, B=MpB0XC9, C=MpC0XC9, D=MpD0XC9；= `v5-meta-probe-run.log`）
+
+- **设置**：B 先 `/register` 并在 overworld；RCON 建立 `team ult0xc9`（B 加入/color red）、`scoreboard ul0xc9`
+  sidebar（B=7、离线 OtherMeta=9、A=3）、`bossbar ulb0xc9`（B 先为 viewer；A locked 时 `players @a` 加入 A/B）。
+- **初始 locked 0 他人 meta**：A（无 ClientHello，默认 void/SPECTATOR）join 至锁定稳定期：
+  `player_info` 3 包/3 entry **全部为 self**（`otherPlayerInfo=0`）；`teams=0 objectives=0 displays=0 scores=0
+  bossBars=0 headers=0`；聊天仅 1 条 UniLogin 自己的 guide；`chunksBeforeVoid=0 spawnsBeforeVoid=0 positionsBeforeVoid=0`，
+  void 内 `chunks=109`、`spawns=0`。→ `initial_locked_zero_other_player_meta`、
+  `initial_locked_self_only_player_info`、`initial_locked_no_foreign_chat_join_leave`、
+  `join_zero_overworld_leak_and_void_stable`、`C_join_leave_and_B_changes_hidden_from_locked_A` 全 PASS。
+- **锁定中变化 0 新 meta**：`bossbar set players @a`（把 A 加为 viewer）、C 以未认证加入并离开、B 发公开聊天
+  `META_PUBLIC_HELLO_FROM_B`、B 分数 7→11、team color→aqua、bossbar color→red：A 的 `teams/objectives/displays/
+  scores/bossBars/headers/other player_info` 增量全 0、无任何 foreign chat/join/leave（`foreign=[]`）。
+- **别名（锁定可用）**：A 发 `/l` → `Invalid arguments. Usage: /login <password> or /login gui`（`/l` alias 已注册且
+  锁定白名单放行；UniLogin 回执经 bypass 通过 GameMessage 过滤）。
+- **重复登录前置拦截**（在 A 锁定、B 已认证 overworld 时）：
+  4 次新连接 `MpA0XC9`（同名）、`mpa0xc9`（大小写变体）、`MpB0XC9`（已认证同名）、`mpb0xc9`：
+  **全部在登录阶段被拒**（`rej=true login=false`），客户端收到本地化
+  `This account is already online on another connection. This connection was refused.`；
+  `A.ended=false B.ended=false`；RCON：A 仍 `unilogin:void/gm3` 在原锚点、B 仍 `minecraft:overworld/gm0`；
+  `list` 仅 `MpB0XC9, MpA0XC9`；服务端日志 `rejected duplicate connection for ... before login (existing session kept)`。
+  → `duplicate_login_same_name_and_case_rejected_before_vanilla_kick`、`duplicate_login_keeps_old_locked_and_authenticated_sessions`、
+  `duplicate_login_reason_localized_already_online` PASS。
+- **认证恢复（`/reg` 别名）**：A `/reg` 成功回到 overworld 原锚点 `(3.5,57,6.5)` gm0；约 1.6s 内收到：
+  `player_info` ADD `[MpB0XC9, MpA0XC9]`（全部在线玩家）；team `ult0xc9` add；objective `ul0xc9`；
+  display slot 1 × `ul0xc9`；scores `MpA0XC9=3 / OtherMeta=9 / MpB0XC9=11`；BossBar **add**（uuid
+  `3e0b2637-…`，title `UL Boss`）；B 的公开聊天 `META_AFTER_AUTH_FROM_B` 重新可见；`/cp` 改密成功（"Password changed…"）；
+  `/ul help` 返回 `UniLogin commands: …`。→ `auth_resync_*`、`alias_cp_*`、`alias_ul_*` 全 PASS。
+- **`/logout` 主动清除**（A 从已认证 overworld 重进 void）：清除包全部到达并通过过滤：
+  - team `ult0xc9` **mode 1=remove**；
+  - objective `ul0xc9` **action 1=remove**；**19 个 display slot**（0..18）全部 `name=""` 置空（含 sidebar slot 1）；
+  - `scoreboard_score` **action 1=remove** 覆盖 objective 内全部 3 个 score（A/OtherMeta/B）；
+  - `boss_bar` **action 1=remove**（uuid 与 add 相同）；
+  - `player_info` **`remove_player`** 仅 B 的 UUID，`self=false`（A 自己保留）；
+  - A 状态 `unilogin:void/gm3` 回原 void 锚点。
+  - **服务端状态未改**：RCON 清后 `team list ult0xc9` 仍含 B；`scoreboard players get MpB0XC9 ul0xc9` 仍 `11 [UL Side]`；
+    `bossbar get ulb0xc9 players` 仍含 `MpB0XC9, MpA0XC9`。
+  → `logout_clears_*`、`logout_removes_*`、`logout_re_enters_void_spectator`、`server_meta_state_untouched_by_logout_clear` 全 PASS。
+- **logout 之后**：B 再公开聊天 / 改分（13）/ team color→yellow / bossbar color→green：A 新 meta 增量全 0、无 foreign chat
+  （`after_logout_new_foreign_meta_chat_filtered` PASS）。
+- **二次 login（`/l`，新密码）/ 二次 logout / 三次 login**：`/l` 成功回 overworld 并**再次收到**
+  PlayerList 全员 + team + objective + display + 3 scores + BossBar add；再次 `/logout` 再次收到全套 remove/clear
+  （含 19 display、3 score、BossBar remove、remove_player B）；第三次 `/l` 再次恢复全部 meta。
+  → `second_login_via_alias_l_restores_*`、`second_login_returns_overworld_and_chat_visible`、`second_logout_clears_again`、
+  `third_login_after_repeated_logout_restores_meta_again` PASS。
+- **新加入 D（锁定）与正常重连**：D 加入 locked：自 only PlayerList、0 其它 meta、0 foreign chat、pre-void leak 0/0/0；
+  D 断开待离线后再用同名连接 → 不被误判为重复登录，正常进入 void/gm3、rejoin pre-void leak 0/0/0、0 其它 meta。
+  → `D_locked_zero_meta_and_zero_prevoid_leak`、`normal_reconnect_after_offline_not_rejected_and_rejoin_zero_leak` PASS。
+
+### 0.5 `iso-probe`（最终）与回归要点
+
+- `iso-probe` 23/23：`beforeVoid chunks=0 spawns=0 positions=0`；void 后 109 chunks、0 spawns/entity/block/light；
+  single move snap **2ms** 回锚点并保留 `yaw=37,pitch=11`；10 连发 10/10、24 连续“W” 24/24 回拉（RCON 采样全在锚点）；
+  SpectatorTeleport 单发/30 连发 0 数据、RCON 保持 void；block/entity NBT 查询 0 响应；`/register` 回原 overworld
+  锚点 `(3.5,57,6.5)` gm0；认证后移动被接受（`(3.5,57.2,6.5)`，无回拉）；`/logout` 重冻、`/login` 回 logout 移动后位置；
+  void 中 title/subtitle/actionbar 正常。
+- **探针注记（非 Mod 缺陷）**：raw 探针若在认证后单包发送 ~1.5 格水平跳跃，1.18.2 原版移动校验（`moved wrongly`/
+  碰撞/最大位移）可能拒绝并 `requestTeleport` 回原位（带该包的 yaw/pitch）；真实客户端按 tick 发送小步长不会触发。
+  最终 iso-probe 改为发送 **0.2 格竖向小步**（<0.25 阈值、上方为空气）验证“认证后位置更新被接受、不再回拉”；
+  重跑 23/23 PASS。此现象与 Mod 的 void 冻结无关（`onMovePacket` 只对 locked 会话生效；登录后 locked=false）。
+  服务端未对正常移动做额外拦截。
+- 其余回归：`nohello 15/15`、`locale 13/13`（默认 void 下迟到语言整组刷新保持不变）、`negative 7/7`、`chat 7/7`、
+  `interval0 2/2`、`void 17/17`、`multi 8/8`、`timeout 5/5`、显式 `lockdown 35/35`、`protect 9/9`、`reconnect 4/4`
+  （V5Crash1：playerdata 687B→NBT 1102B 含 `unilogin:void` → 强杀 → 重启 rescue → 重进 void → `/register` 回 `(0.5,54,0.5)`）。
+
+### 0.6 task-99 未验证 / 限制（最终，如实）
+
+1. **真实 Minecraft 1.18.2 客户端全部 UNVERIFIED**（沿用 §6.1）：真实客户端 Tab/PlayerList 仅自己、Team/Scoreboard
+   sidebar/BossBar/他人聊天/join-leave 在锁定时**不可见**、auth 后恢复、`/logout` 后再次隐藏的**画面与 HUD 体验**；
+   真实客户端接收 `LoginDisconnectS2CPacket` 的 UI 表现；真实按键/刷新/语言/视觉。raw 探针只证明服务端发出的包与
+   探针还原的客户端模型（收到哪些包/entry）。
+2. **`PlayerListHeaderS2CPacket`（Tab header/footer）**：出站过滤代码层在锁定时丢弃（`shouldFilterLockedInfo` →
+   `PlayerListHeaderS2CPacket`），但 1.18.2 原版没有命令能产生该包，raw 无法触发/实测；同样 **auth resync 未包含
+   header/footer**（原版/本 Mod 不保存该状态；1.20.1 对齐实现亦未重发）。若插件在认证前下发了自定义 Tab header，
+   认证后不会自动补发 —— 已知限制。
+3. **重复登录**：raw 实测同名（同 UUID 路径）与大小写变体（不同离线 UUID、ignoreCase 名字路径）各 2 个身份（A 锁定、
+   B 已认证）共 4 次拦截；离线模式无法构造“不同名字但相同 UUID”的客户端（离线 UUID 由名字决定），该分支由同一
+   UUID/名字比较代码覆盖但未单独发包。合法重连（旧会话已离线）实测不误伤。
+4. **其它他人消息来源**：`GameMessageS2CPacket` 采用“锁定时全丢、仅 UniLogin 自己的发送走 bypass”的 allow-bypass 设计；
+   raw 实测了 B 普通聊天、C join/leave、B 改分/改队色/改 BossBar 颜色、C join 的 player_info；未逐一模拟第三方插件
+   literal 广播。UniLogin 的所有聊天（guide/error/usage/command feedback/reminder/admin reply）经 `chat()`/直接发送
+   包裹与 `FabricCommands.reply` bypass；回归套件（含 locale/negative/chat/interval0/timeout/lockdown）验证未被误伤。
+5. **auth 恢复/清除覆盖**：PlayerList、Team、Scoreboard objective/display/score、BossBar add/remove、19 display slots、
+   viewer bossbar remove、other-player PlayerList remove 已 raw 实测；不含 header/footer（见 2）。
+   1.18.2 `PlayerRemoveS2CPacket` 不存在，用 `PlayerListS2CPacket(Action.REMOVE_PLAYER)` 实现。
+6. **启动后别名**：`/l /reg /cp /ul` 在 fresh 最终服务端 raw 实测（`/l` usage 锁定可用；`/reg` 首次认证；`/cp` 改密；
+   `/ul help` 管理帮助）；`/logout`、`/login` 主命令及 reload 后 `refreshAliases` 回归由 void/lockdown 套件覆盖。
+   配置自定义别名文本未逐项变更测试（沿用配置/reload 单测与 v4 行为）；`/unilogin reload` 后新别名路径未在 v5 raw
+   重测（v4 单测/刷新逻辑保留）。
+7. **继承的未验证项**（§6.1–§6.9 仍适用）：真实客户端 GUI/画面、TrueUUID、MySQL/MariaDB/PostgreSQL 实机、
+   跨加载器 1.18.2-Forge 互连、online-mode/正版/LAN/代理、void+safeSpawn/inventoryBackup 组合实机、其余 7 语种 raw
+   语言切换、其余新增 C2S gate 未逐一 raw 发包（源码+编译+启动注入）、GameJoin 残余（overworld 名+hashed seed）、
+   真实客户端出站过滤影响。
+8. **构建**：`clean build` 与增量构建产同一 sha；若再次构建时间戳/工具链变化导致 sha 变化，需重绑证据。
+
+---
+
+> 以下 §1–§8 为 **v4 / task-77 历史证据**（jar B46F95F4…、82 tests、145 项），完整保留以供审计追溯；
+> 其中“最终/全部证据”等表述仅指 v4 当时。**最终交付以 §0 为准。**
 
 ---
 
@@ -304,7 +477,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
   迟到 locale 刷新及 task-77 retrofit/验证记录提交；工作区干净；`build/`、`.gradle/`、`run/`、`logs/`、DB、测试配置未入库。
 - `.gitignore`：`build/`、`.gradle/`、`run/`、`eclipse/`、`out/`、`bin/`、`*.db*`、`*.sqlite*`、`config/unilogin/`、`logs/`、
   `*.log`、`.idea/`、`*.iml`、`.vscode/`、`local.properties`、`*.pem`、`*.key`、`*.jks`、`*.p12`、`*.keystore`、`.env`。
-- 交付：`LICENSE`（与 main 相同）、`README.md`、`CONTRACT.md`、`docs/UX_STANDARD.md`（与 main 4F90AA… 相同）、`docs/contracts/*`、
+- 交付：`LICENSE`（与 main 相同）、`README.md`、`CONTRACT.md`、`docs/UX_STANDARD.md`（v4 时与 main 4F90AA… 相同；v5 已同步 main 274A229F…）、`docs/contracts/*`、
   `docs/acceptance/FIRST_BATCH.md`、`docs/VERIFICATION.md`、`.gitignore`、`gradle/wrapper/*`、`gradlew(.bat)`、
   `src/main/**`（1.18.2 适配 + actionbar/i18n + task-77 默认 void/冻结/安全）、`src/test/**`（82 tests）。
 - 远端：`git push -u origin 1.18.2-Fabric`（每里程碑提交并重试直到成功；文档提交后复核 `origin/1.18.2-Fabric` = 本地 HEAD）。

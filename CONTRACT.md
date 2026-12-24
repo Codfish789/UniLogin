@@ -59,6 +59,15 @@
     position、void respawn、锚点 ±32 chunk 的 chunk/light/center，其余继续丢弃（防 join→void 窗口泄漏与 Spectator
     Teleport 抓 chunk/坐标）。残留：vanilla `GameJoinS2CPacket`（overworld 维度名 + hashed seed）仍需先行以进入 Play，
     不含任何地形/实体/坐标，详见 `docs/VERIFICATION.md`。
+  - **task-99 锁定 meta / 重复登录 / 别名**：锁定 void 会话的 PlayerList 逐 entry 仅 self；Team、Scoreboard
+    （objective/display/score）、BossBar、Tab header/footer、他人聊天/join-leave/系统 `GameMessage` 锁定时不发送
+    （UniLogin 自己的消息/命令回执走 per-session bypass）；认证成功后 resync 完整 PlayerList + Team + Scoreboard +
+    viewer BossBar；`/logout` 主动清除已下发 meta（team/score remove、objective remove、19 display 槽置空、viewer
+    BossBar remove、他人从 Tab 移除），清除包 bypass 放行，**不改服务端状态**，可反复 auth→logout→auth。
+    `ServerLoginNetworkHandlerMixin` 在 `acceptPlayer` HEAD 早于 vanilla duplicate_kick 拦截同名(忽略大小写)/同 UUID
+    新连接（本地化 `already online` 的 `LoginDisconnectS2CPacket`），旧会话保留，正常重连不误伤。
+    `onServerStarted` 后幂等注册 `commands.aliases`（默认 `/l /reg /cp /ul`）。
+    `docs/VERIFICATION.md` §0 为 task-99/v5 最终证据（87 tests，13 组 177 项）；§1–§8 为 v4 历史。
 - **内嵌依赖**：运行库全部 flat 进主 jar 根（`META-INF/jars` 为空），不 shade Minecraft/Fabric API/Fabric Loader；
   Fabric API 0.77.0+1.18.2 由运行环境提供（46 个模块 + 聚合 jar）。
 - **未实现/未验证**：无 1.18.2 上游 TrueUUID（桥接反射解析为 no-signal，保守要求密码）；真实 1.18.2 客户端 GUI/本地

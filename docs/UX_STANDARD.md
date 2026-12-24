@@ -76,7 +76,7 @@
 - **Fabric 1.20.1**：本标准的参考实现（HEAD 见 `BATCH_STATUS.md`）。
 - **1.20.1 Forge / NeoForge**：同步 GUI/文案/提醒/时间次数/ghost 保护/隔离模式；Forge 真实客户端需处理 server-only Mixin 不能进通用配置；NeoForge 注意事件/网络差异。
 - **1.21.1 Forge / Fabric / NeoForge**：在既有可构建/已验证基础上补齐本标准；1.21.x Configuration 阶段/自定义载荷/数据包维度差异需实测；NeoForge 1.21.1 自定义载荷协商限制如实记录。
-- **1.7.10-Forge（RFG/GTNH/Java8）**：保留 GTNH 兼容；GUI/标题/提醒默认按本标准；`void` 默认隔离（自定义维度或等效空域：SPECTATOR + 位置完全冻结 + 看不到主世界/实体）在 1.7.10 的成本/风险单独评估，若暂不可行须明确标 UNVERIFIED/例外，**不得默认 lockdown 冒充 void**；能做的等效须实测“空无+冻结+回原位”并如实记录。
+- **1.7.10-Forge（RFG/GTNH/Java8）**：保留 GTNH 兼容；GUI/标题/提醒默认按本标准（1.7.10 无原生 actionbar 时用客户端 HUD 在快捷栏上方等效绘制；无 Mod/无 hello 保持单行 chat）；1.7.10 无 datapack 维度机制 → 按 §5.2 **不实现 void、不 Java 注册维度、不用原版维度/远坐标等效**；默认 lockdown、显式 void 单条 WARN fail-safe，README/VERIFICATION 如实标例外。真客户端需验 HUD 不与聊天末行重叠（actionbarY 取原生 actionbar 参考位，如 `scaledHeight-59`）、负坐标 resync、迟到 locale 三件套与安全项。
 - **1.6.4-Forge（无 UUID、Packet250、无 Netty）**：按该版本能力适配 GUI/提醒/隔离；主键/通道等旧契约不变；不可行项如实记录。
 - **1.12.2 及更早/其他版本**：先保证核心（协议/账号/命令/SQLite/安全/构建），再按本标准补齐 GUI/提醒/隔离/保护；不要只交脚手架。
 
