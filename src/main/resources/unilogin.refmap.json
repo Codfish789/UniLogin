@@ -1,0 +1,20 @@
+{
+  "mappings": {
+    "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
+      "processLoginStart": "func_147316_a"
+    },
+    "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
+      "processTabComplete": "func_195518_a"
+    }
+  },
+  "data": {
+    "searge": {
+      "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
+        "processLoginStart": "func_147316_a"
+      },
+      "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
+        "processTabComplete": "func_195518_a"
+      }
+    }
+  }
+}

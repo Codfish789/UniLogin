@@ -1,0 +1,594 @@
+package io.github.codfish789.unilogin.forge;
+
+import java.lang.reflect.Field;
+import java.util.Locale;
+
+import com.mojang.brigadier.ParseResults;
+
+import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.runtime.AuthManager;
+
+import net.minecraft.command.CommandSource;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.inventory.container.Container;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.server.SChangeBlockPacket;
+import net.minecraft.network.play.server.SSetSlotPacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ActionResultType;
+import net.minecraft.util.Direction;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.GameType;
+import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.server.ServerWorld;
+import net.minecraftforge.event.CommandEvent;
+import net.minecraftforge.event.ServerChatEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityMountEvent;
+import net.minecraftforge.event.entity.EntityTravelToDimensionEvent;
+import net.minecraftforge.event.entity.item.ItemTossEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.LivingSetAttackTargetEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.event.entity.player.PlayerContainerEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.player.PlayerSleepInBedEvent;
+import net.minecraftforge.event.world.BlockEvent;
+import net.minecraftforge.eventbus.api.Event;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.event.server.FMLServerStartingEvent;
+import net.minecraftforge.fml.event.server.FMLServerStoppingEvent;
+import net.minecraftforge.fml.server.ServerLifecycleHooks;
+
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
+
+/**
+ * All Forge 1.15.2 event hooks: lifecycle, commands, chat, protections and lock enforcement.
+ * 1.15.2 adaptation: commands register from {@code FMLServerStartingEvent#getCommandDispatcher}
+ * (no {@code RegisterCommandsEvent} yet), {@code DimensionType} names dimensions,
+ * {@code ServerWorld#getSpawnPoint}/{@code teleport}, {@code openContainer}/{@code container},
+ * {@code setGameType}/{@code interactionManager}, {@code Vec3d}/{@code setMotion}, and online/LAN
+ * checks use {@code isServerInOnlineMode}/{@code getPublic}/{@code getServerOwner}.
+ */
+public final class ForgeEvents {
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
+
+    public ForgeEvents() {
+    }
+
+    public static AuthManager rm() {
+        return UniLoginMod.runtime();
+    }
+
+    @SubscribeEvent
+    public void onServerStarting(FMLServerStartingEvent event) {
+        UniLoginMod.startServer(event.getServer());
+        // 1.15.2 has no RegisterCommandsEvent: register the UniLogin command tree directly on the
+        // dispatcher exposed by FMLServerStartingEvent, after the runtime config is loaded.
+        UniLoginCommands.register(event.getCommandDispatcher());
+    }
+
+    @SubscribeEvent
+    public void onServerStopping(FMLServerStoppingEvent event) {
+        UniLoginMod.stopServer();
+    }
+
+    @SubscribeEvent
+    public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        AuthManager rm = rm();
+        if (rm == null || !(event.getPlayer() instanceof ServerPlayerEntity)) {
+            return;
+        }
+        ServerPlayerEntity player = (ServerPlayerEntity) event.getPlayer();
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+        Config cfg = rm.config();
+        boolean onlineMode = server.isServerInOnlineMode();
+        String name = player.getScoreboardName();
+        boolean exempt = isExemptJoin(server, name, cfg);
+        boolean strong = false;
+        if (!exempt) {
+            if (onlineMode && cfg.auth.enableInOnlineMode) {
+                strong = true; // online-mode session already verified by Mojang
+            }
+            if (!strong) {
+                strong = TrueUuidBridge.isStrongPremium(player);
+            }
+        }
+        rm.onPlayerJoin(player.getUniqueID(), name, player.getUniqueID(), exempt, strong);
+    }
+
+    /**
+     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
+     * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
+     *
+     * <p>DedicatedServer.getPublic() is ALWAYS true in vanilla/Forge, so LAN checks must only
+     * apply to the integrated server (never use getPublic() alone to exempt dedicated players).</p>
+     */
+    public static boolean isExemptJoin(MinecraftServer server, String playerName, Config cfg) {
+        if (server == null || playerName == null || cfg == null) {
+            return false;
+        }
+        boolean onlineMode = server.isServerInOnlineMode();
+        if (onlineMode && !cfg.auth.enableInOnlineMode) {
+            return true; // online-mode dormancy
+        }
+        if (server.isDedicatedServer()) {
+            return false;
+        }
+        if (!server.getPublic()) {
+            return true; // plain singleplayer world
+        }
+        boolean exempt = !cfg.lan.authEnabled;
+        if (!exempt && cfg.lan.hostBypass) {
+            try {
+                String owner = server.getServerOwner();
+                if (owner != null && owner.equalsIgnoreCase(playerName)) {
+                    exempt = true; // LAN host bypass
+                }
+            } catch (Throwable ignored) {
+                // no host bypass if the singleplayer owner API is unavailable
+            }
+        }
+        return exempt;
+    }
+
+    @SubscribeEvent
+    public void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        AuthManager rm = rm();
+        if (rm != null && event.getPlayer() instanceof ServerPlayerEntity) {
+            rm.onPlayerQuit(event.getPlayer().getUniqueID());
+        }
+    }
+
+    @SubscribeEvent
+    public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        AuthManager rm = rm();
+        if (rm != null && event.getPlayer() instanceof ServerPlayerEntity) {
+            rm.onRespawn(event.getPlayer().getUniqueID());
+        }
+    }
+
+    /**
+     * 1.15.2 keeps the negotiated locale in a private field without a mapped getter; read it
+     * reflectively (dev name {@code language}, production SRG {@code field_71148_cg}).
+     */
+    private static String playerLanguage(ServerPlayerEntity player) {
+        try {
+            Field f = ServerPlayerEntity.class.getDeclaredField("language");
+            f.setAccessible(true);
+            Object v = f.get(player);
+            return v instanceof String ? (String) v : null;
+        } catch (Throwable ignored) {
+            // fall through to SRG name
+        }
+        try {
+            Field f = ServerPlayerEntity.class.getDeclaredField("field_71148_cg");
+            f.setAccessible(true);
+            Object v = f.get(player);
+            return v instanceof String ? (String) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    @SubscribeEvent
+    public void onServerTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        AuthManager rm = rm();
+        if (rm == null) {
+            return;
+        }
+        try {
+            rm.tick();
+        } catch (Throwable t) {
+            LOG.error("UniLogin tick failed: {}", t.getClass().getSimpleName());
+        }
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) {
+            return;
+        }
+        for (ServerPlayerEntity player : server.getPlayerList().getPlayers()) {
+            try {
+                String lang = playerLanguage(player);
+                if (lang != null) {
+                    rm.onLocaleUpdate(player.getUniqueID(), lang);
+                }
+                if (rm.isLocked(player.getUniqueID())) {
+                    enforceLock(player, rm);
+                }
+            } catch (Throwable t) {
+                LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ commands / chat
+
+    @SubscribeEvent
+    public void onServerChat(ServerChatEvent event) {
+        AuthManager rm = rm();
+        if (rm == null) {
+            return;
+        }
+        ServerPlayerEntity player = event.getPlayer();
+        if (player == null || !rm.isLocked(player.getUniqueID())) {
+            return;
+        }
+        // Plain chat only (commands go through CommandEvent); cancel the broadcast.
+        event.setCanceled(true);
+        String raw = event.getMessage();
+        if (raw == null || !raw.startsWith("/")) {
+            rm.sendLocalized(player.getUniqueID(), "unilogin.chat.missingSlash", "prefix", rm.prefix(player.getUniqueID()));
+        }
+    }
+
+    @SubscribeEvent
+    public void onCommand(CommandEvent event) {
+        AuthManager rm = rm();
+        if (rm == null) {
+            return;
+        }
+        ParseResults<CommandSource> parsed = event.getParseResults();
+        if (parsed == null) {
+            return;
+        }
+        CommandSource src = parsed.getContext().getSource();
+        if (!(src.getEntity() instanceof ServerPlayerEntity)) {
+            return;
+        }
+        ServerPlayerEntity player = (ServerPlayerEntity) src.getEntity();
+        if (!rm.isLocked(player.getUniqueID())) {
+            return;
+        }
+        String raw = parsed.getReader().getString();
+        if (raw == null) {
+            raw = "";
+        }
+        String s = raw;
+        int idx = 0;
+        while (idx < s.length() && Character.isWhitespace(s.charAt(idx))) {
+            idx++;
+        }
+        s = s.substring(idx);
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        String root;
+        String rest;
+        int sp = s.indexOf(' ');
+        if (sp < 0) {
+            root = s;
+            rest = "";
+        } else {
+            root = s.substring(0, sp);
+            rest = s.substring(sp + 1);
+        }
+        root = root.toLowerCase(Locale.ROOT);
+        if (root.indexOf(':') >= 0) {
+            root = root.substring(root.indexOf(':') + 1);
+        }
+        if (!preAuthAllowed(rm.config(), root, rest)) {
+            event.setCanceled(true);
+            rm.sendLocalized(player.getUniqueID(), "unilogin.error.command_not_allowed");
+        }
+    }
+
+    private static boolean preAuthAllowed(Config cfg, String root, String rest) {
+        Config.Commands cc = cfg.commands;
+        String[] loginRoots = {"login", "l", cc.aliases.login};
+        String[] registerRoots = {"register", "reg", cc.aliases.register};
+        for (String r : loginRoots) {
+            if (r != null && root.equals(r.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        for (String r : registerRoots) {
+            if (r != null && root.equals(r.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        for (String w : cc.preAuthWhitelist) {
+            if (w != null && root.equals(w.toLowerCase(Locale.ROOT))) {
+                return true;
+            }
+        }
+        if (("unilogin".equals(root) || "ul".equals(root)
+                || (cc.aliases.unilogin != null && root.equals(cc.aliases.unilogin.toLowerCase(Locale.ROOT))))) {
+            String r = rest == null ? "" : rest;
+            int i = 0;
+            while (i < r.length() && r.charAt(i) == ' ') {
+                i++;
+            }
+            return "gui".equals(r.substring(i));
+        }
+        return false;
+    }
+
+    // ------------------------------------------------------------------ lock enforcement
+
+    private static boolean locked(Entity entity) {
+        AuthManager rm = rm();
+        return rm != null && entity instanceof ServerPlayerEntity
+                && rm.isLocked(((ServerPlayerEntity) entity).getUniqueID());
+    }
+
+    private static void cancel(Event event) {
+        try {
+            event.setCanceled(true);
+        } catch (UnsupportedOperationException ignored) {
+            // event is not cancelable in this loader version
+        }
+    }
+
+    private static void enforceLock(ServerPlayerEntity p, AuthManager rm) {
+        double[] a = rm.anchor(p.getUniqueID());
+        if (a != null) {
+            String dim = rm.anchorDimension(p.getUniqueID());
+            String curDim = ForgeBridge.dimensionOf(p);
+            boolean wrongDim = dim != null && !dim.equals(curDim);
+            double dx = p.getPosX() - a[0];
+            double dy = p.getPosY() - a[1];
+            double dz = p.getPosZ() - a[2];
+            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08) {
+                ServerWorld target = p.getServerWorld();
+                if (wrongDim) {
+                    try {
+                        DimensionType type = DimensionType.byName(new ResourceLocation(dim));
+                        ServerWorld lvl = type == null || p.getServer() == null ? null : p.getServer().getWorld(type);
+                        if (lvl != null) {
+                            target = lvl;
+                        }
+                    } catch (Throwable ignored) {
+                        // malformed dimension id: keep current world anchor
+                    }
+                }
+                try {
+                    ForgeBridge.beginInternalTeleport();
+                    p.teleport(target, a[0], a[1], a[2], (float) a[3], (float) a[4]);
+                } catch (Throwable ignored) {
+                    // best effort; next tick retries
+                } finally {
+                    ForgeBridge.endInternalTeleport();
+                }
+            }
+        }
+        p.setMotion(Vec3d.ZERO);
+        p.fallDistance = 0.0F;
+        p.setAir(p.getMaxAir());
+        p.setFireTimer(0);
+        try {
+            p.getFoodStats().setFoodLevel(20);
+        } catch (Throwable ignored) {
+            // food API difference: not security relevant
+        }
+        if (p.openContainer != null && p.openContainer != p.container) {
+            p.closeContainer();
+        }
+        p.abilities.isFlying = false;
+    }
+
+    // ------------------------------------------------------------------ protection hooks
+
+    /**
+     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * real block state (target + neighbours) back to that client so client-side prediction never
+     * leaves a "ghost" hole/block. Uses the server's authoritative level state.
+     */
+    private static void resyncBlock(ServerPlayerEntity p, BlockPos pos) {
+        if (p == null || pos == null || p.connection == null || p.world == null) {
+            return;
+        }
+        try {
+            p.connection.sendPacket(new SChangeBlockPacket(p.world, pos));
+            for (Direction d : Direction.values()) {
+                p.connection.sendPacket(new SChangeBlockPacket(p.world,
+                        pos.offset(d)));
+            }
+        } catch (Throwable ignored) {
+            // connection closing
+        }
+    }
+
+    /** Re-sends the authoritative inventory/container slot contents after a cancelled action. */
+    private static void resyncInventory(ServerPlayerEntity p) {
+        if (p == null || p.connection == null) {
+            return;
+        }
+        try {
+            Container c = p.openContainer != null ? p.openContainer : p.container;
+            if (c == null) {
+                return;
+            }
+            for (int i = 0; i < c.inventorySlots.size(); i++) {
+                ItemStack stack = c.inventorySlots.get(i).getStack();
+                p.connection.sendPacket(new SSetSlotPacket(c.windowId, i, stack.copy()));
+            }
+        } catch (Throwable ignored) {
+            // connection closing
+        }
+    }
+
+    @SubscribeEvent
+    public void onInteract(PlayerInteractEvent event) {
+        PlayerEntity player = event.getPlayer();
+        if (player instanceof ServerPlayerEntity && locked(player)) {
+            ServerPlayerEntity p = (ServerPlayerEntity) player;
+            cancel(event);
+            try {
+                event.setCancellationResult(ActionResultType.FAIL);
+            } catch (Throwable ignored) {
+                // not all subclasses accept a result
+            }
+            BlockPos pos = event.getPos();
+            if (pos != null) {
+                resyncBlock(p, pos);
+            }
+            resyncInventory(p);
+        }
+    }
+
+    @SubscribeEvent
+    public void onAttack(AttackEntityEvent event) {
+        PlayerEntity player = event.getPlayer();
+        if (player instanceof ServerPlayerEntity && locked(player)) {
+            cancel(event);
+            resyncInventory((ServerPlayerEntity) player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingAttack(LivingAttackEvent event) {
+        if (event.getEntityLiving() instanceof ServerPlayerEntity && locked(event.getEntityLiving())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingHurt(LivingHurtEvent event) {
+        if (event.getEntityLiving() instanceof ServerPlayerEntity && locked(event.getEntityLiving())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingDamage(LivingDamageEvent event) {
+        if (event.getEntityLiving() instanceof ServerPlayerEntity && locked(event.getEntityLiving())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingUseItem(LivingEntityUseItemEvent.Start event) {
+        LivingEntity e = event.getEntityLiving();
+        if (e instanceof ServerPlayerEntity && locked(e)) {
+            cancel(event);
+            resyncInventory((ServerPlayerEntity) e);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLivingUseItemTick(LivingEntityUseItemEvent.Tick event) {
+        LivingEntity e = event.getEntityLiving();
+        if (e instanceof ServerPlayerEntity && locked(e)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onTarget(LivingSetAttackTargetEvent event) {
+        LivingEntity target = event.getTarget();
+        if (target instanceof ServerPlayerEntity && locked(target)) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onBreak(BlockEvent.BreakEvent event) {
+        PlayerEntity player = event.getPlayer();
+        if (player instanceof ServerPlayerEntity && locked(player)) {
+            ServerPlayerEntity p = (ServerPlayerEntity) player;
+            cancel(event);
+            resyncBlock(p, event.getPos());
+            resyncInventory(p);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlace(BlockEvent.EntityPlaceEvent event) {
+        Entity entity = event.getEntity();
+        if (entity instanceof ServerPlayerEntity && locked(entity)) {
+            ServerPlayerEntity p = (ServerPlayerEntity) entity;
+            cancel(event);
+            resyncBlock(p, event.getPos());
+            resyncInventory(p);
+        }
+    }
+
+    @SubscribeEvent
+    public void onToss(ItemTossEvent event) {
+        PlayerEntity player = event.getPlayer();
+        if (player instanceof ServerPlayerEntity && locked(player)) {
+            cancel(event);
+            resyncInventory((ServerPlayerEntity) player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPickup(EntityItemPickupEvent event) {
+        PlayerEntity player = event.getPlayer();
+        if (player instanceof ServerPlayerEntity && locked(player)) {
+            cancel(event);
+            resyncInventory((ServerPlayerEntity) player);
+        }
+    }
+
+    @SubscribeEvent
+    public void onContainerOpen(PlayerContainerEvent.Open event) {
+        PlayerEntity player = event.getPlayer();
+        if (player instanceof ServerPlayerEntity && locked(player)) {
+            final ServerPlayerEntity p = (ServerPlayerEntity) player;
+            cancel(event);
+            resyncInventory(p);
+            if (p.getServer() != null) {
+                p.getServer().execute(() -> {
+                    AuthManager rm = rm();
+                    if (rm != null && rm.isLocked(p.getUniqueID())) {
+                        p.closeContainer();
+                    }
+                });
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onMount(EntityMountEvent event) {
+        Entity mounting = event.getEntityMounting();
+        Entity mounted = event.getEntityBeingMounted();
+        if ((mounting instanceof ServerPlayerEntity && locked(mounting))
+                || (mounted instanceof ServerPlayerEntity && locked(mounted))) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onTravelDimension(EntityTravelToDimensionEvent event) {
+        // Internal isolation/return teleports must pass; only vanilla/portal/command travel is gated.
+        if (ForgeBridge.isInternalTeleport()) {
+            return;
+        }
+        if (event.getEntity() instanceof ServerPlayerEntity && locked(event.getEntity())) {
+            cancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onSleep(PlayerSleepInBedEvent event) {
+        PlayerEntity player = event.getPlayer();
+        if (player instanceof ServerPlayerEntity && locked(player)) {
+            try {
+                event.setResult(PlayerEntity.SleepResult.OTHER_PROBLEM);
+            } catch (Throwable ignored) {
+                // not fatal
+            }
+            cancel(event);
+        }
+    }
+}
