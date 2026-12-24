@@ -2,9 +2,9 @@
 
 > 分支：`1.20.1-NeoForge`（orphan，独立历史）  
 > 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0，含勘误 E-001…E-003）  
-> 记录时间：2026-12-23 至 2026-12-25（Asia/Shanghai）。§1–§10 为 2026-12-23 基线（jar `565B9100…`，84 tests）；§11 为 2026-12-24 加固增量；§12 为 2026-12-24 第一轮统一 UX 标准移植（`0288377`+`deca4e9`，109 tests，jar `27f57a8a…`）；**§13 为 2026-12-25 新标准 retrofit（actionbar、默认 void+硬冻结、安全防泄漏）与当前最终状态**（`218fb37` + `02ab7ed`，115 tests，jar `1531d768…`）。本文只记录**实际执行**的命令与结果；未执行项在 §6/§7/§11.4/§12.5/§13.5 明确列为未验证或限制，不虚报实机结果。
+> 记录时间：2026-12-23 至 2026-12-25（Asia/Shanghai）。§1–§10 为 2026-12-23 基线（jar `565B9100…`，84 tests）；§11 为 2026-12-24 加固增量；§12 为 2026-12-24 第一轮统一 UX 标准移植（`0288377`+`deca4e9`，109 tests，jar `27f57a8a…`）；§13 为 2026-12-25 新标准 retrofit（`218fb37`+`02ab7ed`，115 tests，jar `1531d768…`）；**§14 为 2026-12-25 `/logout` 重锁元数据清除（task-94，对齐 Fabric task-91）与当前最终状态**（`bcaa6f6`，115 tests，jar `5f238b36…`）。本文只记录**实际执行**的命令与结果；未执行项在 §6/§7/§11.4/§12.5/§13.5/§14.4 明确列为未验证或限制，不虚报实机结果。
 
-> **当前最终状态（§13，优先于 §1/§11/§12 的“最终”表述）**：`./gradlew clean build --offline` 12s、**115 tests / 0 failed**；最终 jar `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar`，**23,955,847 B，SHA-256 `1531d7681d4596bfc646c830a54f49f4b1c17d2d2c034613cf7827f60a8d8502`**（mtime 2026-12-25 04:31:28）。默认配置为 **`isolationMode=void`** + 常驻彩色 title / 纯命令 subtitle / actionbar 倒计时与真实 Attempts；未认证 void 移动硬冻结（服务端即时回锚无节流 + Forge `MovementInputUpdateEvent` 在 `Input.tick` 之后清零本地输入）；join→void 窗口 0 overworld chunk/entity/position 泄漏；`ServerboundTeleportToEntityPacket` 等全部危险 C2S 已拒绝（raw 验证 spectate 单发/30 连发 0 泄漏）。最终 jar 的 server E2E 在 clean-build `87ce4bce…`（server 代码与最终仅差客户端本地冻结方式）上全 PASS，最终 jar `1531d768…` 另做 join/spectate/hardening 复验（见 §13.3）；真实 dev 客户端启动/入服/void + 本地冻结事件触发有日志，held-key 位移未用机器人实测（§13.4/§13.5）。
+> **当前最终状态（§14，优先于 §1/§11/§12/§13 的“最终”表述）**：`./gradlew clean build --offline` 17s、**115 tests / 0 failed**；最终 jar `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar`，**23,960,778 B，SHA-256 `5f238b36387ebeb9c0a7299468112e18787ed8e0840662ed0d7fdc7c7ef90173`**（mtime 2026-12-25 05:14:29）。在 §13（默认 void/actionbar/硬冻结/防 spectate+join 泄漏）基础上，task-94 实现 locked-info 过滤 + `/logout` 主动清除 Team/Scoreboard(sidebar)/BossBar/他人 player-list + auth 后完整 resync；最终 jar 上实测 meta 21/21、ux2 join 32/32、spectate 8/8、hardening 28/28、raw 23/23、command 26/26 全 PASS（§14.2–§14.3）。
 
 ## 1. 结论摘要
 
@@ -414,3 +414,80 @@ powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario
 ```
 
 > runner 现对 scratch `server-neoforge` 启用本地 RCON（25697/临时密码，仅测试）；`ux2-e2e.js` 用 `audit-lib.js`（复制自 security-audit）读客户端包 + RCON 服务端真值；所有测试账号/密码均为一次性 scratch 数据，不入库。
+
+## 14. 2026-12-25 task-94：`/logout` 重锁主动清除 Team / Scoreboard / BossBar，对齐 Fabric task-91
+
+> 背景：`client-e2e` 真客户端在 1.20.1-Fabric 发现，`/logout` 重锁只移除他人 player list、过滤新包并不会清除客户端**已收到**的 Team/Scoreboard(sidebar)/BossBar 元数据；Fabric `bbc946f` 的 `clearScoreboardTeamBossBarForLocked` 已修复。本分支按同一模型补齐（并同时移植 Fabric task-82 的 locked-info 过滤 + auth resync，否则“初始 locked 无 meta / locked 时 B 改分改色无新包 / login 恢复”无法成立）。
+> 代码提交：`bcaa6f6` `fix(security): clear team/scoreboard/bossbar metadata on relock and filter locked info`（已 push）；文档随后提交。
+> **最终 clean build jar**：`build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar`，23,960,778 B，**SHA-256 `5f238b36387ebeb9c0a7299468112e18787ed8e0840662ed0d7fdc7c7ef90173`**（mtime 2026-12-25 05:14:29）；`BUILD SUCCESSFUL in 17s`，**115 tests / 0 failed**（`build-task94-final.log`）。
+
+### 14.1 实现（`AuthManager`、`Protection`、`LockedPacketFilter`、`ServerGamePacketListenerImplMixin`）
+
+- **locked-info 过滤（Fabric task-82）**：`AuthManager.shouldFilterLockedInfo(player)` 在 void 可用/维度加载、会话存在、未 CLOSED、未 `isolationVoidFailed`、状态 UNAUTHENTICATED/AUTHENTICATING 时为真（整个锁定 void 回合：pre-void 加入窗口 + void 内；显式 lockdown/EXEMPT/auth 后不启用）。`send(Packet)` HEAD：`lockedInfo = shouldFilterLockedInfo || shouldFilterPreVoidOutbound`（后者覆盖 session 创建前的构造器早 gate，故 `placeNewPlayer` 在 `PlayerLoggedInEvent` 前发出的 player-list / scoreboard / team / bossbar 也全部被处理——**初始 locked 无 meta**）。
+  - `ClientboundPlayerInfoUpdatePacket` 逐 entry 改为 **self-only**（混合 self+other 时取消原包并重发 `new ClientboundPlayerInfoUpdatePacket(EnumSet.copyOf(actions), List.of(player))`；仅 others 时整包取消）；`ClientboundPlayerInfoRemovePacket` 同理只保留 self。
+  - 丢弃 `LockedPacketFilter.LOCKED_INFO_DROP`：`ClientboundBossEventPacket`、`ClientboundPlayerChatPacket`、`ClientboundDisguisedChatPacket`、`ClientboundCustomChatCompletionsPacket`、`ClientboundPlayerCombatKillPacket`、`ClientboundTabListPacket`、`ClientboundSetDisplayObjectivePacket`、`ClientboundSetObjectivePacket`、`ClientboundSetScorePacket`、`ClientboundSetPlayerTeamPacket`。
+  - `LockedPacketFilter.isOtherPlayerJoinLeaveMessage`：`ClientboundSystemChatPacket` 的 `TranslatableContents` key 为 `multiplayer.player.joined/left/joined.renamed` 时丢弃（UniLogin 自己的 system chat 不受影响）。
+  - `Session.isolationListSyncBypass` + `isIsolationListSyncBypass`：仅服务端主动发送 hide/clear/resync 时绕过 locked-info 检查；其余时间新元数据仍被丢弃。
+- **`/logout` 主动清除（Fabric task-91 `clearScoreboardTeamBossBarForLocked`）**：`relockAfterLogout` 在 `protection.onLockStarted` 之后调用 `hideOtherPlayersInList(p)`（`ClientboundPlayerInfoRemovePacket(others)`）与 `clearScoreboardTeamBossBarForLocked(p)`（服务端状态不改、仅向该客户端发清除包；全程 bypass）：
+  - 所有 team：`ClientboundSetPlayerTeamPacket.createRemovePacket(team)`；
+  - 所有 objective：对 `scoreboard.getPlayerScores(obj)` 每个 `Score` 发 `new ClientboundSetScorePacket(ServerScoreboard.Method.REMOVE, obj.getName(), score.getOwner(), 0)`（**Mojmap 构造参数顺序 = method, objectiveName, owner, score**，已对照源码 `ClientboundSetScorePacket` 核对并修正），随后 `new ClientboundSetObjectivePacket(objective, 1)`；
+  - 全部 19 个 display slot：`new ClientboundSetDisplayObjectivePacket(slot, null)`；
+  - viewer 可见的 CommandBossBar（`server.getCustomBossEvents().getEvents()` 且 `bar.getPlayers().contains(player)`）：`ClientboundBossEventPacket.createRemovePacket(bar.getId())`——**不移除 server viewers/服务端状态**，auth 时 resync 重新 `createAddPacket` 恢复。
+- **auth 后恢复（Fabric task-82/94 resync）**：`finalizeAuthenticated` 与 `completeNonSubmitSuccess` 在 `protection.onAuthenticated` 后调用：
+  - `resyncPlayerListAfterAuth`：`ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(server.getPlayerList().getPlayers())`（全部在线玩家，Tab 恢复）；
+  - `resyncScoreboardAndBossBarsAfterAuth`：所有 team `createAddOrModifyPacket(team, true)`；每个 display slot 的去重 objective 用 `ServerScoreboard.getStartTrackingPackets(objective)`（含 objective create + display slot + 每个 score 的 CHANGE 包，等价 Fabric `createChangePackets`），只对已显示 objective 发一次；`CustomBossEvents.onPlayerConnect(player)` + 对每个 viewer 的 `CustomBossEvent` 显式 `ClientboundBossEventPacket.createAddPacket(bar)`（修复 onPlayerConnect 对已在 viewers 中的玩家 no-op 的情况）。
+- **状态**：`Session.isolationVoidFailed`（`Protection.enterVoidIsolation` 失败/维度缺失时 true，成功/reset 时 false）使 failed→lockdown 回退不启用 locked-info；`isolationListSyncBypass` 在 begin/cleanup/relock 重置；`/logout` 反复循环每次 hide+clear 再 auth resync，可重复。
+
+### 14.2 自动化测试
+
+`cd D:\Project\UniLogin-worktrees\1.20.1-NeoForge; $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; .\gradlew.bat clean build --offline` → `BUILD SUCCESSFUL in 17s`；**115 tests / 0 failed**（与 task-79 相同 115：本轮为 MC 依赖的元数据清除/重同步逻辑，由 raw 有状态 E2E 覆盖；纯策略表未变）。最终 jar 23,960,778 B / `5f238b36…`。
+
+### 14.3 最终 jar 上的 raw 有状态 E2E（真实 NeoForge 47.1.106 服 + raw 1.20.1 协议 763 + RCON 25697；无客户端 Mod）
+
+新探针：`hardening-e2e\client\meta-e2e.js`（在客户端按真实 `teams`/`scoreboard_objective`/`scoreboard_score`/`scoreboard_display_objective`/`boss_bar`/`player_info`/`player_remove`/`system_chat` 包维护 Team/Score/Objective/Sidebar/BossBar/PlayerList 模型，并用 RCON 在服务端制造状态变化）。`audit-lib` 负责 raw 协议与 RCON。
+
+| 套件 | 结果 | 证据目录（`hardening-e2e\logs\`） |
+| --- | --- | --- |
+| meta（有状态清除/resync 探针） | **21/21** | `t94f-meta-20261225-051443`（另 `t94-meta-2-20261225-051254` 21/21） |
+| ux2 `join`（默认 void/actionbar/zh/join 0 泄漏/冻结/register/logout/login） | **32/32** | `t94f-join-20261225-051549` |
+| ux2 `spectate`（P0 单发+30 连发 0 泄漏） | **8/8** | `t94f-spectate-20261225-051702` |
+| hardening（防顶号+Tab） | **28/28** | `t94f-hardening-20261225-051819` |
+| raw 协议 full | **23/23** | `runs\neoforge-20261225-051921` |
+| command main | **26/26** | `runs\neoforge-20261225-052025` |
+
+**meta 21/21 状态机实测**（A/B/C 均为 raw nohello 客户端；服务端先在 A 加入前用 RCON 建 `team red`、objective `kills`、`sidebar`、`bossbar uxbar`）：
+1. **初始 locked 无 meta**：A 加入后（void）+2.3s：team/scoreboard/bossbar 事件 **0**，模型全空，player list 仅 `[A]`；B/C 后续 locked 初始同样 0 meta、仅 self（B 加入时 A 已在线）。这正是 `placeNewPlayer` 在 session 创建前发出的 packet 被 `shouldFilterPreVoidOutbound` 早 gate + locked-info 路径拦下的结果。
+2. A locked 时 RCON `team join red A` / `scoreboard players set A kills 5` / `bossbar set uxbar players @a`：A 仍 0 元数据事件（B 加入后 locked 期间同理）。
+3. **A `/register` → auth resync**：收到 `team red`（`teams` mode 0，color=12=RED）、objective `kills`、sidebar slot 1=`kills`（`scoreboard_display_objective`）、score A=5（`scoreboard_score` action 0）、bossbar `Boss Bar`（color=2=RED，progress=0.4=40/100）、player list 为自己。
+4. B 加入（locked）→ 初始 0 meta/self-only；RCON 加 `team join red B`、`scoreboard players set B kills 9`、bossbar players @a → B `/register`：resync team red、objective、sidebar、scores A=5+B=9、bossbar、player list 含 A+B。
+5. **A `/logout` → 主动清除**：客户端模型变空——`teams` mode=1 remove(red)；`scoreboard_score` action=1 remove（objective=kills，owner=A/B）；`scoreboard_objective` action=1 remove(kills)；全部 19 个 `scoreboard_display_objective` 槽（position 0..18，name=""）→ sidebar null；`boss_bar` action=1 remove(bar UUID)；`player_remove` 含 B；player list 仅 A；`otherPlayers(A)=[]`。
+6. **locked 时 B 改分/改色无新包**：A locked 后 RCON `team modify red color blue`、`scoreboard players set B kills 20`、`scoreboard players set A kills 7`、`bossbar set uxbar color blue`、`bossbar set uxbar value 10` → 900ms 内 A 收到 **0 个元数据事件**，模型保持空。
+7. **locked 时 C 加入并认证**：A 收到 **0 个 player_info/player_remove 元数据事件**、0 条 join/leave 系统消息；A 的 player list 仍仅自己（C 自己的 locked 初始 0 meta；其 auth resync 正常拿到 team/objective）。
+8. **A `/login` → 恢复**：team red（color=9=BLUE）、objective `kills`、sidebar `kills`、scores B=20 & A=7、bossbar（color=1=BLUE，progress=0.1=10/100）、player list 含 A,B,C 三人；objective display text 存在。
+9. **二次 `/logout` → 再清空**（team remove / objective remove / bossbar remove 再次收到，模型空）→ **二次 `/login` → 再恢复**（同上最新状态，player list 3 人）→ 可重复。
+
+**回归**：ux2 join 32/32（默认 void、nohello actionbar/zh、join 0 chunk/entity/position 泄漏、look-only/即时回锚、register 原锚点、logout/login）；spectate 8/8（单发+30 连发 0 泄漏）；hardening 28/28；raw full 23/23；command main 26/26；全部通过 → 本轮 locked-info/元数据改动未破坏 §13 的安全/UX 基线。
+
+> 说明：首次 `t94-meta-1`（21 checks, 10 fail）是探针脚本假设问题：RCON 下 `scoreboard objectives add kills dummy Kills` 的 display name 需 JSON 组件（导致 objective 未创建），以及 team color 枚举（RED=12/BLUE=9）与 bossbar progress（0.4）期望写错；修正探针为 `scoreboard objectives add kills dummy` 等后 `t94-meta-2` 21/21。期间仅修正了一处实现错误：`ClientboundSetScorePacket` 构造参数顺序（源码确认为 method, objectiveName, owner, score）。
+
+### 14.4 未验证 / 限制（task-94）
+
+- 本探针是 **raw 状态机**验证（客户端模型来自真实包），**不是真实客户端视觉/截图**：真实 NeoForge 客户端 sidebar/team 颜色/bossbar 消失与恢复的画面未用 CUA/机器人断言（CUA 不可用；真实客户端视觉/按键位移限制同 §13.5）。
+- 测试了 1 个 team、1 个 sidebar objective（2 个 score 的 A/B）、1 个 command bossbar；多个 team/objective/score/bossbar、玩家离线 fake score owner、team prefix/suffix 格式等未逐一枚举（循环按集合遍历，逻辑同 Fabric task-91）。其他 mod 注册的非 CommandBossBar `ServerBossEvent` 未覆盖（只清 `CustomBossEvents`，与 Fabric 相同）。
+- `player_info` 仅验证初始 add 的 self-only 重写与 `player_remove` 对他人过滤；`update_game_mode`/`update_latency`/`update_display_name` 等纯 self 更新与 mixed action 未逐一 E2E。locked 期间“其他玩家离开”的 `player_remove` 过滤未单独时序验证（在 `LOCKED_INFO` 之外但同路径；C 加入验证了反向）。
+- locked 期间未测试 tab header（`ClientboundTabListPacket`）已有内容的主动清除（只过滤新包；Fabric task-91 同样不主动清 tab header）；other chat 的 `player_chat`/`disguised_chat`/`custom_chat_completions`/`player_combat_kill` 已加入 drop 集但未逐类发包 E2E（`system_chat` join/leave 与 player_info/team/scoreboard/bossbar 已实测）。
+- 显式 lockdown 下 locked-info 不过滤（Fabric 参考行为；metadata 仍可见），未变更；void 失败→lockdown 回退的 `isolationVoidFailed` 只代码路径，未 E2E（§13.5 既有边界）。生产 jar 客户端/真实客户端未复测（纯服务端变更；dev client smoke 见 §13.4 仍有效）。
+- 复用 §13.5 的其余未验项（真实客户端持键位移、安全边界等）。
+
+### 14.5 复现（task-94）
+
+```powershell
+$env:NODE_PATH='D:\Project\UniLogin-scratch\cross-e2e\client\node_modules'
+$h='D:\Project\UniLogin-scratch\hardening-e2e'; $jar='D:\Project\UniLogin-worktrees\1.20.1-NeoForge\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar'
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label t94f-meta -Scenario meta -ClientScript "$h\client\meta-e2e.js"
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label t94f-join -Scenario join -ClientScript "$h\client\ux2-e2e.js"
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label t94f-spectate -Scenario spectate -ClientScript "$h\client\ux2-e2e.js"
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label t94f-hardening -ClientScript "$h\client\hardening-e2e.js"
+powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario full -ClientScript 'D:\Project\UniLogin-scratch\cross-e2e\client\unilogin-e2e.js'
+powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario main -ClientScript 'D:\Project\UniLogin-scratch\cross-e2e\client\command-e2e.js'
+```

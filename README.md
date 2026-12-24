@@ -11,6 +11,10 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 subtitle 只保留命令；**默认 `isolationMode=void`**（仅 datapack JSON 维度的空世界、SPECTATOR 且
 移动完全冻结/只能环顾）；join→void 前过滤主世界 chunk/entity/position（0 泄漏）；拒绝
 `SpectatorTeleport` 等全部危险 C2S；详见 `docs/VERIFICATION.md` §13 与副本 `docs/UX_STANDARD.md`。
+**2026-12-25 task-94**：锁定 void 回合额外过滤/重写其他玩家信息（player list 仅自己、Team/Scoreboard/
+BossBar/他聊/加入离开消息/Death 消息/Tab 头）；`/logout` 重锁主动清除客户端已收到的 Team、
+Score/Objective/Sidebar 19 槽、viewer CommandBossBar 与其它玩家 player list；认证后完整 resync
+恢复（可反复 logout/login）；详见 `docs/VERIFICATION.md` §14。
 
 ## 版本四元组
 
