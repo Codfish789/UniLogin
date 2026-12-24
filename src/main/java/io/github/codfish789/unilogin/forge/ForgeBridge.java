@@ -6,10 +6,15 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
@@ -18,11 +23,25 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.ServerScoreboard;
+import net.minecraft.server.bossevents.CustomBossEvent;
+import net.minecraft.server.bossevents.CustomBossEvents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Score;
 import net.minecraft.world.level.Level;
 
 import org.slf4j.Logger;
@@ -455,6 +474,213 @@ public final class ForgeBridge implements RuntimeBridge {
             return new double[]{sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5, 0.0, 0.0};
         } catch (Throwable t) {
             return new double[]{0.5, 64.0, 0.5, 0.0, 0.0};
+        }
+    }
+
+    // ------------------------------------------------------------------ task-82/93 locked metadata
+
+    /**
+     * task-93: after authentication (state AUTHENTICATED, locked-info filter off) replay buffered
+     * other-player info packets, send a full player-list snapshot and resync the CURRENT server
+     * Team/Scoreboard/BossBar state. This restores metadata that was actively cleared on the
+     * previous /logout as well as state buffered while locked. Server state is never modified.
+     */
+    @Override
+    public void onAuthInfoResync(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            List<Packet<?>> buffered = ForgeIsolationGuard.drainInfo(playerId);
+            for (Packet<?> packet : buffered) {
+                try {
+                    p.connection.send(packet);
+                } catch (Throwable t) {
+                    LOG.debug("UniLogin info resync packet failed: {}", t.getClass().getSimpleName());
+                }
+            }
+            try {
+                List<ServerPlayer> online = new ArrayList<>(server.getPlayerList().getPlayers());
+                if (!online.isEmpty()) {
+                    p.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(online));
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin player-list resync failed: {}", t.getClass().getSimpleName());
+            }
+            resyncMetadataAfterAuth(p);
+        });
+    }
+
+    /**
+     * task-93: /logout relock - clear buffered info, remove every other online player from this
+     * player's Tab and actively clear the client-side Team/Scoreboard/BossBar model already shown
+     * from the authenticated phase. New updates stay filtered until the next authentication.
+     * Explicit lockdown is a no-op here (locked-info filtering only applies in void mode).
+     */
+    @Override
+    public void onRelockInfoHide(UUID playerId) {
+        runOnMain(() -> {
+            io.github.codfish789.unilogin.core.runtime.AuthManager rm = UniLoginMod.runtime();
+            if (rm == null || !rm.shouldFilterLockedInfo(playerId)) {
+                return;
+            }
+            ForgeIsolationGuard.clearInfo(playerId);
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            try {
+                List<UUID> others = new ArrayList<>();
+                for (ServerPlayer o : server.getPlayerList().getPlayers()) {
+                    if (o != null && !o.getUUID().equals(playerId)) {
+                        others.add(o.getUUID());
+                    }
+                }
+                if (!others.isEmpty()) {
+                    boolean bypass = rm.isListSyncBypass(playerId);
+                    rm.setListSyncBypass(playerId, true);
+                    try {
+                        p.connection.send(new ClientboundPlayerInfoRemovePacket(others));
+                    } finally {
+                        rm.setListSyncBypass(playerId, bypass);
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin hide-other-players on relock failed: {}", t.getClass().getSimpleName());
+            }
+            clearMetadataForLocked(p);
+        });
+    }
+
+    @Override
+    public void onInfoDisconnect(UUID playerId) {
+        ForgeIsolationGuard.clearInfo(playerId);
+    }
+
+    /** task-93: re-send current Team/Scoreboard/BossBar server state after auth (full restore). */
+    private void resyncMetadataAfterAuth(ServerPlayer p) {
+        if (p == null || p.connection == null || server == null) {
+            return;
+        }
+        try {
+            ServerScoreboard sb = server.getScoreboard();
+            if (sb != null) {
+                for (PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        p.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                Set<String> sent = new HashSet<>();
+                for (Objective objective : sb.getObjectives()) {
+                    if (objective == null || !sent.add(objective.getName())) {
+                        continue;
+                    }
+                    try {
+                        for (Packet<?> packet : sb.getStartTrackingPackets(objective)) {
+                            if (packet != null) {
+                                p.connection.send(packet);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per objective
+                    }
+                }
+                for (int slot = 0; slot < 19; slot++) {
+                    try {
+                        p.connection.send(new ClientboundSetDisplayObjectivePacket(slot, sb.getDisplayObjective(slot)));
+                    } catch (Throwable ignored) {
+                        // best-effort per slot
+                    }
+                }
+            }
+            CustomBossEvents bosses = server.getCustomBossEvents();
+            if (bosses != null) {
+                for (CustomBossEvent bar : bosses.getEvents()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(p)) {
+                            p.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin metadata resync after auth failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-93 (Fabric task-91 parity): actively clear Team/Scoreboard/BossBar metadata already on
+     * the client when relocking on /logout: team removes, score removes + objective removes for
+     * every objective, all 19 display slots cleared to null, and remove packets for every command
+     * boss bar this player is a viewer of (server viewers are NOT removed; auth resync re-adds).
+     * Runs under listSyncBypass so the locked info filter lets these deliberate clears through and
+     * does not buffer them; any new metadata updates while locked stay filtered.
+     */
+    private void clearMetadataForLocked(ServerPlayer p) {
+        if (p == null || p.connection == null || server == null) {
+            return;
+        }
+        io.github.codfish789.unilogin.core.runtime.AuthManager rm = UniLoginMod.runtime();
+        boolean bypass = rm != null && rm.isListSyncBypass(p.getUUID());
+        if (rm != null) {
+            rm.setListSyncBypass(p.getUUID(), true);
+        }
+        try {
+            ServerScoreboard sb = server.getScoreboard();
+            if (sb != null) {
+                for (PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (Objective objective : sb.getObjectives()) {
+                    try {
+                        for (Score score : sb.getPlayerScores(objective)) {
+                            p.connection.send(new ClientboundSetScorePacket(ServerScoreboard.Method.REMOVE,
+                                    score.getOwner(), objective.getName(), 0));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per score
+                    }
+                    try {
+                        p.connection.send(new ClientboundSetObjectivePacket(objective, ClientboundSetObjectivePacket.METHOD_REMOVE));
+                    } catch (Throwable ignored) {
+                        // best-effort per objective
+                    }
+                }
+                for (int slot = 0; slot < 19; slot++) {
+                    try {
+                        p.connection.send(new ClientboundSetDisplayObjectivePacket(slot, null));
+                    } catch (Throwable ignored) {
+                        // best-effort per slot
+                    }
+                }
+            }
+            CustomBossEvents bosses = server.getCustomBossEvents();
+            if (bosses != null) {
+                for (CustomBossEvent bar : bosses.getEvents()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(p)) {
+                            p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin locked metadata clear failed: {}", t.getClass().getSimpleName());
+        } finally {
+            if (rm != null) {
+                rm.setListSyncBypass(p.getUUID(), bypass);
+            }
         }
     }
 }

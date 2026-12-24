@@ -278,6 +278,7 @@ public final class AuthManager implements ApiBackend {
         public boolean inVoid;
         public boolean voidIsolationFailed;
         public boolean returningFromVoid;
+        public boolean listSyncBypass;
         public long lastCorrectionAt;
         public String returnDim;
         public double returnX;
@@ -452,6 +453,34 @@ public final class AuthManager implements ApiBackend {
         return IsolationPolicy.shouldFilterPreVoidOutbound(voidEffective(), bridge.voidDimensionLoaded(), true,
                 s.closed, s.inVoid, s.returningFromVoid, s.voidIsolationFailed, locked,
                 IsolationPolicy.isVoidDimension(playerDimension));
+    }
+
+    /**
+     * task-82/93: true for the whole locked void episode (pre-void + in void): other-player info
+     * channels (player-list entries, Team/Scoreboard/BossBar/other chat/Tab header/join-leave
+     * messages) are suppressed. False in explicit lockdown, after auth, when void failed, closed or
+     * exempt; bypassed while the server itself sends a resync/hide/clear packet.
+     */
+    public boolean shouldFilterLockedInfo(UUID playerId) {
+        Session s = sessions.get(playerId);
+        if (s == null || s.closed || s.exempt || s.voidIsolationFailed || s.returningFromVoid) {
+            return false;
+        }
+        boolean locked = s.state == AuthState.UNAUTHENTICATED || s.state == AuthState.AUTHENTICATING;
+        return locked && voidEffective() && bridge.voidDimensionLoaded();
+    }
+
+    /** task-82/93: true while the server intentionally sends a resync/hide/clear packet. */
+    public boolean isListSyncBypass(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && s.listSyncBypass;
+    }
+
+    public void setListSyncBypass(UUID playerId, boolean bypass) {
+        Session s = sessions.get(playerId);
+        if (s != null) {
+            s.listSyncBypass = bypass;
+        }
     }
 
     /** Called after a locked player respawns so the anchor follows the respawn point. */
@@ -939,6 +968,7 @@ public final class AuthManager implements ApiBackend {
                             s.attemptToken++;
                             s.inFlight = false;
                             s.state = AuthState.AUTHENTICATED;
+                            bridge.onAuthInfoResync(s.key);
                             s.remainingAttempts = 0xFF;
                             s.form = Protocol.FORM_LOGIN;
                             s.nonces.clear();
@@ -1408,6 +1438,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     public void onPlayerQuit(UUID playerId) {
+        bridge.onInfoDisconnect(playerId);
         Session s = sessions.remove(playerId);
         if (s != null) {
             if (s.titleActive) {
@@ -2738,6 +2769,9 @@ public final class AuthManager implements ApiBackend {
                 clearTitle(s);
                 leaveVoidOnAuth(s);
                 s.state = AuthState.AUTHENTICATED;
+                // task-93: state is AUTHENTICATED now (locked-info filter off); replay buffered info,
+                // full player list and current Team/Scoreboard/BossBar state (restores after logout clear).
+                bridge.onAuthInfoResync(s.key);
                 s.authSource = o.source;
                 s.remainingAttempts = 0xFF;
                 s.nonces.clear();
@@ -3341,6 +3375,9 @@ public final class AuthManager implements ApiBackend {
                 s.anchorSet = true;
             }
         }
+        // task-93: hide other players and actively clear the client-side Team/Scoreboard/BossBar
+        // model already delivered during the authenticated phase (new updates stay filtered).
+        bridge.onRelockInfoHide(s.key);
         // 2 = compatible GUI client: reopen GUI after Challenge; 3 = compatible chat / no client:
         // no additional guide line after /logout (single short logout line), reminders restart.
         s.pendingPostChallenge = guiRelock ? 2 : 3;

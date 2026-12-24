@@ -47,6 +47,20 @@ public interface RuntimeBridge {
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
+    // ---- task-93 locked-void other-player info resync/hide (default no-op for test bridges) ----
+
+    /** After auth in void mode: replay buffered info, full player list, and current Team/Scoreboard/BossBar state. */
+    default void onAuthInfoResync(UUID playerId) {
+    }
+
+    /** On /logout relock: hide other players, clear buffered info, and actively clear Team/Scoreboard/BossBar. */
+    default void onRelockInfoHide(UUID playerId) {
+    }
+
+    /** Drop any per-player buffered info at disconnect. */
+    default void onInfoDisconnect(UUID playerId) {
+    }
+
     // ---- UX_STANDARD title reminders (default no-op for test bridges) ----
 
     /** Shows the persistent gradient title (localized plain word) + command-only subtitle. */

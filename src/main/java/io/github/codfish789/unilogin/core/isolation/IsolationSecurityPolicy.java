@@ -82,6 +82,19 @@ public final class IsolationSecurityPolicy {
             "ServerboundChatCommandPacket", "ServerboundChatPacket",
             "ServerboundCommandSuggestionPacket");
 
+    /**
+     * task-82/93: other-player info channels dropped for the whole locked void episode (pre-void
+     * and while in void until auth): boss bars, other players' chat / chat suggestions / disguised
+     * chat / death messages, tab header/footer, scoreboard/objectives/scores/teams. Player-list and
+     * remove packets are filtered entry-by-entry to self in the mixin; join/leave system messages
+     * are suppressed via ForgeIsolationGuard.isJoinLeaveSystemMessage.
+     */
+    public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
+            "ClientboundBossEventPacket", "ClientboundPlayerChatPacket", "ClientboundCustomChatCompletionsPacket",
+            "ClientboundPlayerCombatKillPacket", "ClientboundTabListPacket", "ClientboundDisguisedChatPacket",
+            "ClientboundSetDisplayObjectivePacket", "ClientboundSetObjectivePacket",
+            "ClientboundSetScorePacket", "ClientboundSetPlayerTeamPacket");
+
     /** Handlers that must be denied for locked players (the complement of the allow-list). */
     public static final Set<String> LOCKED_C2S_DENY = Set.of(
             "ServerboundSeenAdvancementsPacket", "ServerboundPaddleBoatPacket",
@@ -114,5 +127,9 @@ public final class IsolationSecurityPolicy {
 
     public static boolean isLockedC2SAllowed(String packetSimpleName) {
         return packetSimpleName != null && LOCKED_C2S_ALLOW.contains(packetSimpleName);
+    }
+
+    public static boolean isLockedInfoDrop(String packetSimpleName) {
+        return packetSimpleName != null && LOCKED_INFO_S2C_DROP.contains(packetSimpleName);
     }
 }

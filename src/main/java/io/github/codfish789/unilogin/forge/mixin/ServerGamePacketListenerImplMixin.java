@@ -1,10 +1,17 @@
 package io.github.codfish789.unilogin.forge.mixin;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
+import io.github.codfish789.unilogin.forge.ForgeLockedPacketFilter;
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
 
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQuery;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.ServerboundChatAckPacket;
@@ -97,18 +104,82 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"send(Lnet/minecraft/network/protocol/Packet;)V", "m_9829_(Lnet/minecraft/network/protocol/Packet;)V"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$filterPreVoidOutbound(Packet<?> packet, CallbackInfo ci) {
-        ServerPlayer p = ((ServerGamePacketListenerImpl) (Object) this).player;
-        if (ForgeIsolationGuard.shouldFilterPreVoidOutbound(p, packet)) {
-            ci.cancel();
-        }
+        unilogin$filterOutbound(packet, ci);
     }
 
     @Inject(method = {"send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V", "m_243119_(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V"},
             at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$filterPreVoidOutboundWithListener(Packet<?> packet, PacketSendListener listener, CallbackInfo ci) {
-        ServerPlayer p = ((ServerGamePacketListenerImpl) (Object) this).player;
-        if (ForgeIsolationGuard.shouldFilterPreVoidOutbound(p, packet)) {
-            ci.cancel();
+        unilogin$filterOutbound(packet, ci);
+    }
+
+    /**
+     * task-82/93 outbound filter (1.20.1-Forge: send lives on ServerGamePacketListenerImpl):
+     * P1-2 pre-void world-data drop; for the whole locked void episode other-player info channels
+     * are dropped and buffered, player-list/remove packets are rewritten entry-by-entry to self,
+     * and join/leave system messages are suppressed. Deliberate resync/hide/clear packets sent by
+     * the server run under listSyncBypass and pass untouched.
+     */
+    private void unilogin$filterOutbound(Packet<?> packet, CallbackInfo ci) {
+        try {
+            ServerPlayer p = ((ServerGamePacketListenerImpl) (Object) this).player;
+            if (p == null || packet == null) {
+                return;
+            }
+            if (ForgeIsolationGuard.shouldFilterPreVoidOutbound(p, packet)) {
+                ci.cancel();
+                return;
+            }
+            if (ForgeIsolationGuard.shouldFilterLockedInfo(p)) {
+                UUID self = p.getUUID();
+                if (packet instanceof ClientboundPlayerInfoUpdatePacket pl) {
+                    boolean hasSelf = false;
+                    boolean hasOther = false;
+                    for (ClientboundPlayerInfoUpdatePacket.Entry e : pl.entries()) {
+                        if (self.equals(e.profileId())) {
+                            hasSelf = true;
+                        } else {
+                            hasOther = true;
+                        }
+                    }
+                    if (hasOther) {
+                        ci.cancel();
+                        ForgeIsolationGuard.captureInfo(self, pl);
+                        if (hasSelf) {
+                            ((ServerGamePacketListenerImpl) (Object) this).send(
+                                    new ClientboundPlayerInfoUpdatePacket(pl.actions(), List.of(p)));
+                        }
+                    }
+                    return;
+                }
+                if (packet instanceof ClientboundPlayerInfoRemovePacket pr) {
+                    List<UUID> keep = new ArrayList<>();
+                    for (UUID u : pr.profileIds()) {
+                        if (self.equals(u)) {
+                            keep.add(u);
+                        }
+                    }
+                    if (keep.size() != pr.profileIds().size()) {
+                        ci.cancel();
+                        ForgeIsolationGuard.captureInfo(self, pr);
+                        if (!keep.isEmpty()) {
+                            ((ServerGamePacketListenerImpl) (Object) this).send(new ClientboundPlayerInfoRemovePacket(keep));
+                        }
+                    }
+                    return;
+                }
+                if (ForgeIsolationGuard.isJoinLeaveSystemMessage(packet)) {
+                    ci.cancel();
+                    return;
+                }
+                if (ForgeLockedPacketFilter.shouldDropLockedInfo(packet)) {
+                    ci.cancel();
+                    ForgeIsolationGuard.captureInfo(self, packet);
+                    return;
+                }
+            }
+        } catch (Throwable t) {
+            // never let filtering fault propagate into vanilla networking
         }
     }
 

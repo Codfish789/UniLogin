@@ -1,12 +1,21 @@
 package io.github.codfish789.unilogin.forge;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
@@ -25,6 +34,10 @@ import org.slf4j.LoggerFactory;
  */
 public final class ForgeIsolationGuard {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final int MAX_BUFFERED_INFO = 512;
+
+    /** task-82/93: bounded per-player buffer of other-player info packets dropped while locked. */
+    private static final Map<UUID, Deque<Packet<?>>> INFO_BUFFER = new ConcurrentHashMap<>();
 
     private ForgeIsolationGuard() {
     }
@@ -48,6 +61,73 @@ public final class ForgeIsolationGuard {
         } catch (Throwable t) {
             // Fail-open for the filter only: a fault must never break the vanilla network pipeline.
             LOG.debug("UniLogin pre-void outbound filter fault: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** P2: true while other-player info packets must be filtered/rewritten for a locked void player. */
+    public static boolean shouldFilterLockedInfo(ServerPlayer player) {
+        try {
+            if (player == null) {
+                return false;
+            }
+            AuthManager rm = rm();
+            return rm != null && rm.shouldFilterLockedInfo(player.getUUID()) && !rm.isListSyncBypass(player.getUUID());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------ locked-info capture/replay
+
+    public static void captureInfo(UUID playerId, Packet<?> packet) {
+        if (playerId == null || packet == null) {
+            return;
+        }
+        try {
+            Deque<Packet<?>> q = INFO_BUFFER.computeIfAbsent(playerId, k -> new ArrayDeque<>());
+            synchronized (q) {
+                if (q.size() >= MAX_BUFFERED_INFO) {
+                    q.pollFirst();
+                }
+                q.addLast(packet);
+            }
+        } catch (Throwable ignored) {
+            // capture is best-effort; dropping the packet is authoritative
+        }
+    }
+
+    public static List<Packet<?>> drainInfo(UUID playerId) {
+        Deque<Packet<?>> q = INFO_BUFFER.remove(playerId);
+        if (q == null) {
+            return List.of();
+        }
+        synchronized (q) {
+            return new ArrayList<>(q);
+        }
+    }
+
+    public static void clearInfo(UUID playerId) {
+        if (playerId != null) {
+            INFO_BUFFER.remove(playerId);
+        }
+    }
+
+    /** task-82: vanilla "X joined/left the game" system messages must not leak names while locked. */
+    public static boolean isJoinLeaveSystemMessage(Packet<?> packet) {
+        try {
+            if (!(packet instanceof ClientboundSystemChatPacket chat)) {
+                return false;
+            }
+            Component content = chat.content();
+            if (content == null || !(content.getContents() instanceof TranslatableContents tc)) {
+                return false;
+            }
+            String key = tc.getKey();
+            return "multiplayer.player.joined".equals(key)
+                    || "multiplayer.player.left".equals(key)
+                    || "multiplayer.player.joined.renamed".equals(key);
+        } catch (Throwable ignored) {
             return false;
         }
     }

@@ -66,13 +66,32 @@ class IsolationSecurityPolicyTest {
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         all.addAll(IsolationSecurityPolicy.PRE_VOID_S2C_DROP);
+        all.addAll(IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP);
         int checked = 0;
         for (String name : all) {
             Class<?> c = packetClass(name);
             assertTrue(c != null && c.getSimpleName().equals(name), "not a real packet class: " + name);
             checked++;
         }
-        assertTrue(checked >= 100, "policy covers C2S allow/deny + pre-void S2C sets: " + checked);
+        assertTrue(checked >= 100, "policy covers C2S allow/deny + pre-void/info S2C sets: " + checked);
+    }
+
+    @Test
+    void lockedInfoFilterCoversBossBarTeamScoreboardOtherChatAndHeader() {
+        for (String drop : new String[]{"ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
+                "ClientboundSetObjectivePacket", "ClientboundSetDisplayObjectivePacket",
+                "ClientboundSetScorePacket", "ClientboundTabListPacket", "ClientboundPlayerChatPacket",
+                "ClientboundDisguisedChatPacket", "ClientboundCustomChatCompletionsPacket",
+                "ClientboundPlayerCombatKillPacket"}) {
+            assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(drop), "must drop while locked: " + drop);
+        }
+        // Own system chat + title/actionbar + gameplay/void packets must NOT be in the info drop set.
+        for (String keep : new String[]{"ClientboundSystemChatPacket", "ClientboundSetTitleTextPacket",
+                "ClientboundSetActionBarTextPacket", "ClientboundClearTitlesPacket",
+                "ClientboundLevelChunkWithLightPacket", "ClientboundPlayerPositionPacket",
+                "ClientboundCustomPayloadPacket"}) {
+            assertFalse(IsolationSecurityPolicy.isLockedInfoDrop(keep), "must keep during locked episode: " + keep);
+        }
     }
 
     @Test

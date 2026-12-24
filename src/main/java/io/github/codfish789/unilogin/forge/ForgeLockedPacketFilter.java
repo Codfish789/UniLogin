@@ -126,4 +126,27 @@ public final class ForgeLockedPacketFilter {
                 || packet instanceof ClientboundSetBorderWarningDistancePacket
                 || packet instanceof ClientboundLevelEventPacket;
     }
+
+    /**
+     * task-82/93: other-player info channels dropped for the whole locked void episode (pre-void and
+     * while in void until auth): boss bars, other players' chat/suggestions/disguised chat, death
+     * messages, tab header/footer, scoreboard/objectives/scores/teams. Player-list and remove
+     * packets are filtered entry-by-entry to self in the mixin; join/leave system messages are
+     * suppressed via ForgeIsolationGuard.isJoinLeaveSystemMessage.
+     */
+    public static boolean shouldDropLockedInfo(Packet<?> packet) {
+        if (packet == null) {
+            return false;
+        }
+        return packet instanceof net.minecraft.network.protocol.game.ClientboundBossEventPacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerChatPacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundCustomChatCompletionsPacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundTabListPacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundSetObjectivePacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundSetScorePacket
+                || packet instanceof net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+    }
 }
