@@ -1,0 +1,156 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'Fabric'
+        url = 'https://maven.fabricmc.net/'
+    }
+}
+
+configurations {
+    // Libraries that are embedded (jar-in-jar). They are on the compile/test classpath and are
+    // copied into META-INF/jars of the final jar, listed in fabric.mod.json "jars".
+    bundled {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+    implementation.extendsFrom bundled
+    testImplementation.extendsFrom bundled
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Fabric API and Minecraft are provided by the runtime environment and are never embedded.
+    bundled("org.xerial:sqlite-jdbc:${project.sqlite_version}") { transitive = false }
+    bundled("com.mysql:mysql-connector-j:${project.mysql_version}") { transitive = false }
+    bundled("org.mariadb.jdbc:mariadb-java-client:${project.mariadb_version}") { transitive = false }
+    bundled("org.postgresql:postgresql:${project.postgresql_version}") { transitive = false }
+    bundled("com.h2database:h2:${project.h2_version}") { transitive = false }
+    bundled("com.zaxxer:HikariCP:${project.hikari_version}") { transitive = false }
+    bundled("at.favre.lib:bcrypt:${project.bcrypt_version}") { transitive = false }
+    bundled("at.favre.lib:bytes:1.5.0") { transitive = false }
+
+    testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def bundledFiles = configurations.bundled.incoming.artifactView {
+    attributes {
+        attribute(Attribute.of('artifactType', String), 'jar')
+    }
+}.files
+
+// Fabric's nested-jar (JiJ) classes proved unreliable from mod-created worker threads (BCrypt
+// NoClassDefFoundError in auth-pool stage 2), so ALL bundled runtime libraries are flattened into
+// the main Universal Jar root. Each JDBC driver is registered explicitly (Class.forName / Hikari
+// driverClassName), so the driver service file is not needed.
+def flatLib = { File f -> true }
+
+processResources {
+    inputs.properties([
+        version: project.version,
+        minecraft_version: project.minecraft_version,
+        loader_version: project.loader_version,
+        fabric_version: project.fabric_version,
+        mod_id: project.mod_id
+    ])
+    filesMatching('fabric.mod.json') {
+        expand inputs.properties
+    }
+    doLast {
+        // Register embedded libraries in fabric.mod.json "jars" (Fabric jar-in-jar).
+        // sqlite-jdbc is flattened into the main jar root (not nested) so its JDBC driver and
+        // native SQLite library are discovered by the Fabric Knot class loader.
+        def modJson = new File(destinationDir, 'fabric.mod.json')
+        if (modJson.exists()) {
+            def parsed = new groovy.json.JsonSlurper().parse(modJson)
+            def jars = bundledFiles.findAll { f -> !flatLib(f) }.collect { f -> [file: "META-INF/jars/${f.name}"] }
+            parsed.jars = jars
+            modJson.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(parsed))
+        }
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+    options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked']
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    maxHeapSize = '1G'
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+    // Tests are pure JVM (JUnit) and need no display or running Minecraft.
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'unilogin.test', 'true'
+}
+
+jar {
+    archiveFileName = "${project.archives_base_name}.jar"
+    manifest {
+        attributes(
+            'Implementation-Title': 'UniLogin',
+            'Implementation-Version': project.version,
+            'Implementation-Vendor': 'Codfish789',
+            'UniLogin-Spec-Version': '1.0',
+            'UniLogin-Protocol-Version': '1',
+            'UniLogin-Schema-Version': '1',
+            'UniLogin-API-Version': '1.0.0',
+            'UniLogin-Minecraft-Version': project.minecraft_version,
+            'UniLogin-Mod-Loader': 'Fabric'
+        )
+    }
+    from('LICENSE') {
+        into 'META-INF'
+        rename { 'LICENSE-UniLogin' }
+    }
+    // Embedded runtime libraries. sqlite-jdbc is flattened into the jar root (classes + native
+    // libraries) because DriverManager/native resource lookup is unreliable inside nested jars on
+    // Fabric; the remaining libraries are nested under META-INF/jars.
+    from(bundledFiles.findAll { f -> !flatLib(f) }) {
+        into 'META-INF/jars'
+    }
+    from({ bundledFiles.findAll { f -> flatLib(f) }.collect { f -> zipTree(f) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'META-INF/services/java.sql.Driver'
+        exclude 'module-info.class'
+        exclude 'META-INF/versions/**/module-info.class'
+    }
+}
+
+// Loom's remapped jar is the single Universal Jar deliverable:
+// build/libs/UniLogin-1.0.0-1.21.11-Fabric.jar
+tasks.named('remapJar') {
+    archiveFileName = "${project.archives_base_name}.jar"
+}
+
+tasks.named('build') {
+    dependsOn 'check'
+}
