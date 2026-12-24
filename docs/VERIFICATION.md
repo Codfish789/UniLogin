@@ -1,9 +1,10 @@
 # UniLogin 1.20.1-Forge — 验证记录（VERIFICATION）
 
-本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6 明确列为未验证/限制。
-验证日期：2026-12-23 至 2026-12-24（Asia/Shanghai）。§1–§8 为 2026-12-23 基线记录（代码 `7657182`，jar `4e8be72b…`）；**§9 为 2026-12-24 的加固增量，也是当前最终状态**。
-当前最终代码提交：`a807563`（`fix(forge): reject duplicate logins pre-Play and block locked Tab completion`；已 push `origin/1.20.1-Forge`）；本文件随后以单独 `docs(verification)` 提交。
-当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,601,598` 字节，SHA-256 `de37f46b9061728c2b8c6bd157e83481fefa12b0537831aadf5e16a7e744243a`（2026-12-24 03:15:40）。
+本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6 与 §11.7 明确列为未验证/限制。
+验证日期：2026-12-23 至 2026-12-24（Asia/Shanghai）。§1–§8 为 2026-12-23 基线记录（代码 `7657182`，jar `4e8be72b…`）；§9 为 2026-12-24 03:15 的加固增量（代码 `a807563`，jar `de37f46b…`）；§10 为 cross-loader raw 修复（代码 `fd5d0aa`，jar `24f684f9…`）。
+**§11 为 2026-12-24 10:48 的 UX_STANDARD 移植与 task-46/52 收尾增量，是当前最终状态**（代码 `ef0aaf6`，clean build jar `5f125037…`，50 tests）；此前 §9/§10 的旧 jar 数字仅作历史证据。
+当前最终代码提交：`ef0aaf6`（`fix(forge): restore void travel and logout prefix for UX round`；其上 `f3415cb` 为 UX 主体移植；均 push 至 `origin/1.20.1-Forge`）；本文件随后以单独 `docs(verification)` 提交。
+当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,621,425` 字节，SHA-256 `5f125037fe5239790355ff5af586e9a18e614185feeef24b7bdb24b9bd9cbe93`（2026-12-24 10:48:14）。
 
 ## 1. 环境与产物
 
@@ -270,3 +271,74 @@ xforge4 关键时间线（来自 client-e2e）：`Player386 joined` → `Challen
 - 旧 §9.4 的其余限制仍有效（online-mode 正版 UUID 防顶号未实机、代理真实转发未实现 Fail-Closed、GUI 其他模组弹窗、真实 TrueUUID 模组等）。
 - 本节后不再有代码改动；任何后续改动应重新做 raw/command/hardening/client-e2e 四类回归。
 - 说明：scout 的 raw/command 客户端不发送 `minecraft:register`/FML 频道注册，因此其两次独立复跑只确认最终 jar 在 raw fallback 路径无回归与审计正常；P0 具体触发路径（registered-channel）以 client-e2e 真实 Fabric 客户端 xforge4 29/29、hardening 28/28 与合成 register 9/9 为证据（scout REPORT §10.13 标注为“impl 自测/未独立触发”）。
+
+---
+
+## 11. UX_STANDARD 移植与 task-46 / task-52 收尾（2026-12-24 10:48；当前最终状态）
+
+> 本节覆盖前文旧 jar 数字（`4e8be72b…` / `de37f46b…` / `24f684f9…` 均为历史证据）；当前最终产物以本节为准。
+
+### 11.1 提交与产物
+
+- 代码提交：`f3415cb`（`feat(ux): port unified UX standard to Forge 1.20.1 (AuthMe GUI, title/chat reminders, ghost resync, void isolation)`，31 文件 +3431/-121）+ `ef0aaf6`（`fix(forge): restore void travel and logout prefix for UX round`，5 文件未提交修复的审阅/提交）；本文件随后以 `docs(verification)` 提交。均已 push 至 `origin/1.20.1-Forge`。
+- 契约：`docs/contracts/` 7 文件与 main@`406c08b` 一致未改；新增 `docs/UX_STANDARD.md` 原样副本（main@`d44da74…`，文件 SHA-256 `0b846c6a68a57237c42b7d42eb0cdd1cbe05d06b5dda6acf9033a17e99007612`）。
+- 最终 clean build（`JAVA_HOME=JDK 17.0.20.1`，Gradle 8.1.1 wrapper，ForgeGradle 6.x，Forge 47.4.32）：`./gradlew clean build --no-daemon` → **BUILD SUCCESSFUL in 49s**（日志 `D:\Project\UniLogin-scratch\impl-forge3\clean-build-takeover.log`）。
+- 最终产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，**21,621,425 字节**，SHA-256 **`5f125037fe5239790355ff5af586e9a18e614185feeef24b7bdb24b9bd9cbe93`**（2026-12-24 10:48:14），Java 17 / major **61**；`META-INF/MANIFEST.MF` 含 `MixinConfigs: unilogin.mixins.json`；`net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类条目 **0**；含 `unilogin.mixins.json` 与 `data/unilogin/dimension/void.json`、`dimension_type/void.json`；sqlite-jdbc 不 relocate，其余驱动/BCrypt relocate，同前。
+- 自动化测试：**50 tests / 15 个测试类，0 failed / 0 errors**（`build/test-results/test/TEST-*.xml`，sum=50）：
+  - 既有保留/加固：I18nAndPasswordTest 4、ProtocolVectorsTest 3、AuthFlowTest 1、CommandFlowTest 4、PremiumFlowTest 4、StorageTest 4、ForgeBridgeProxyTest 1、LoginGuardTest 2、MixinWiringTest 4、NetworkWireTest 3；
+  - UX 新增：ClientViewPolicyTest 7、ReminderStyleTest 4、UxStandardConfigTest 4、IsolationPolicyTest 5（含 task-52 的 `allowLockedTravel` 用例）。
+- `git status` 干净（仅本 docs 提交）；未改动 main、其他分支或预览包。
+
+### 11.2 实现范围（UX_STANDARD）
+
+- **配置**（`core/config/Config.java`、`ConfigLoader.java`）：`protocol.chatReminderDisplay` 默认 `title`（`chat` 可选；非法值回退 `title` + WARN）、`protocol.isolationMode` 默认 `lockdown`（`void` 可选；非法值回退 `lockdown` + WARN）、`protocol.chatReminderIntervalSeconds` 默认 **10**（0–300；0 只保留首次 guide）；写入生成配置、缺键兼容旧配置、大小写/空白归一化、`/unilogin reload` 热重载（测试 `UxStandardConfigTest`）。
+- **GUI**（`client/UniLoginScreen.java`、`ClientState.java`、`ClientEvents.java`、`core/client/ClientViewPolicy.java`）：标题仅为表单名 Register / Login / Set Password；每密码框右侧 20×20 代码绘制眼睛图标按钮（独立切换明文/掩码、Show/Hide tooltip/无障碍名）；Time left 与 Attempts left 位于输入框下、主按钮上；倒计时按整体 `authDeadline` 单调 clamp（Challenge 轮换只可拉早、不回满）；Attempts 仅 LOGIN 表单且仅真实 `remainingAttempts`（0xFF/未知隐藏）；854×480（逻辑 427×240）自适应布局；Esc 不关闭。
+- **文案/提醒**（`AuthManager`、`ForgeBridge`、`core/client/ReminderStyle.java`、10 语种 i18n）：每语种 **166 键**（162 冻结键 + 4 个新 `unilogin.reminder.title.*` / `subtitle.*`），`{placeholder}` 集合逐语种一致；初始 guide 仅 1 条短消息（REGISTER 不提示 `/login`）；默认 title 模式为常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒递减的彩色副标题倒计时（`TitleFade(0,1000000,0)`，之后仅重发 Subtitle、不重发 title/fade）；`chat` 模式每 10s 一条单行短提醒（无 title）；`interval=0` 无 title/周期提醒；`/logout` 仅 1 条（GUI 模式直接重开 GUI 无聊天行；兼容 CHAT 带可点击 `[Window login]`；无客户端带 `/login` usage）；认证成功绿色一行确认；10s 提醒/`chat`/`0` 均由真实热 reload 切换验证。
+- **保护**（`ForgeEvents`、`MinecraftMixin`/`MultiPlayerGameModeMixin` 等）：客户端本地交互锁（攻击/破坏/使用/放置/实体交互在等待认证期间不预测；认证/豁免/无 Challenge 不锁）+ 弹窗守卫（未认证 GUI 打开期间其他 Screen 不能替换）；服务端取消交互/破坏/放置/丢弃/拾取/容器后回发真实方块状态（含上下邻块）与背包（`ClientboundBlockUpdatePacket` + `inventoryMenu.broadcastChanges()`）作 ghost 兜底。
+- **隔离**（`IsolationPolicy`、`AuthManager`、`ForgeBridge`、`ForgeEvents`、纯数据维度）：`lockdown` 保持原锁定保护；`void` 将未认证玩家（首次入服、`/logout` 重锁、REAUTH）保存锚点/原模式 → SPECTATOR → 传送到 `unilogin:void` 的确定性 UUID 网格点（512 格间隔、y=100、空 flat/the_void 维度），认证成功回原维度/位置/游戏模式；断线/kick 前回传；重连若 playerdata 仍在 void 则先救援回主世界安全出生点/原模式再进入正常流程；`void` 与 `safeSpawn`/`inventoryBackup` 同时启用时回退 `lockdown` + WARN（单测）。
+- **加固回归**：原防顶号（`ServerLoginPacketListenerImplMixin`/`ForgeLoginGuard`）与未登录 Tab 补全拦截（`ServerGamePacketListenerImplMixin`）保留并重测通过。
+
+### 11.3 task-52 审阅并提交的修复（均为真实缺陷/测试）
+
+1. `IsolationPolicy.allowLockedTravel(from,to)` + `ForgeEvents.onTravelDimension`：Forge 对 `ServerPlayer.teleportTo` 跨维度同样触发 `EntityTravelToDimensionEvent`，原逻辑把 UniLogin 自己的 overworld↔void 传送取消（玩家变 spectator 却滞留主世界）；现仅当起/止任一为 `unilogin:void` 时放行，其余传送门/维度移动仍封锁。`IsolationPolicyTest` 新增 5 组断言。
+2. `ForgeBridge.teleport`：传送后校验 `player.level()` 实际维度与目标一致，取消时不再虚假返回成功（调用方回退 lockdown 而不是误认已隔离）。
+3. `AuthManager` logout 行：`unilogin.chat.logout.success` 模板的 `{prefix}` 未被传入（字面泄漏），现显式注入本地化 prefix；raw40 的 `logout_single_short_line` / `logout_chat_still_single_line` 及全 E2E 的占位符断言通过。
+
+### 11.4 最终 jar（`5f125037…`，21,621,425 B）真实 E2E 复跑
+
+全部在真实 Forge 1.20.1-47.4.32 Dedicated Server（JDK 17，离线模式，独立 scratch 服务端目录/端口）上运行；每个 run 目录含 `server-stdout.log`、`server-latest.log`、`runner.log`/`summary.json`、`client-result.json`、审计/DB 快照。
+
+| 场景 | 结果 | 证据（`D:\Project\UniLogin-scratch\`） |
+| --- | --- | --- |
+| raw 协议 full 23 步（cross-e2e，端口 25665） | **23/23 PASS**（`steps=23 failed=0`） | `cross-e2e\logs\runs\forge-20261224-105458\`；摘要 `impl-forge3\takeover-full-console.log` |
+| 无客户端聊天命令 main（command-e2e，26 checks） | **26/26 PASS** | `cross-e2e\logs\runs\forge-20261224-105628\`；`impl-forge3\takeover-command-console.log` |
+| 常驻 title + 每秒倒计时 raw40（fixture `title`） | **24/24 PASS** | `impl-forge3\runs\takeover-title-20261224-104915\`（`results\raw40-result-…json`） |
+| `display=chat` raw38（fixture `chat`，`--expect=chat`） | **13/13 PASS** | `impl-forge3\runs\takeover-chat2-20261224-105458\` |
+| `interval=0` raw0（fixture `zero`） | **3/3 PASS** | `impl-forge3\runs\takeover-zero-20261224-105209\` |
+| `isolationMode=void` raw43（fixture `void`） | **22/22 PASS** | `impl-forge3\runs\takeover-void-20261224-105318\` |
+| 防顶号 + 未登录 Tab（新式 22 checks，fixture `default`） | **22/22 PASS** | `impl-forge3\runs\takeover-hardening22-20261224-105706\`（脚本 `impl-forge3\hardening-1201.js`，自 1.21.1 raw 检查适配 `version:1.20.1`） |
+| 既有加固回归（原 hardening-e2e，28 checks） | **28/28 PASS** | `hardening-e2e\logs\hardening-forge-takeover-20261224-105458\` |
+| 既有 discriminator/线缆与 mixin 守卫单测 | PASS（`NetworkWireTest` 3、`MixinWiringTest` 4、`LoginGuardTest` 2） | `build\test-results\test\`（50 tests 全过） |
+
+- 说明 1（脚本调用）：`takeover-chat` 首跑漏传 `--expect=chat`，raw38 以默认 title 断言校验 chat 配置，必然 10 项失败（非产品回归；`impl-forge3` 原 `final-chat` 带 `--expect=chat` 为 13/13）；补传参数后 `takeover-chat2` 13/13。上表只采用正确调用结果。
+- 说明 2（历史候选 jar）：`impl-forge3` 在候选 jar `faa6d20…`（21,621,425 B，10:34）上已有 full **23/23**（`cross-e2e\logs\runs\forge-20261224-103558`）、command **26/26**（`forge-20261224-103649`）、title **24/24**、chat **13/13**、zero **3/3**、void-fix **22/22** 记录；10:42 的 hardening 旧脚本 run 因 Node 模块瞬时解析失败未执行到客户端（`hardening-e2e\logs\hardening-forge-final-20261224-104201\` 无结果；稍后 `require('minecraft-protocol')` 正常），已在最终 jar 上重跑 28/28 + 22/22。
+- 说明 3：`raw43` 为 1.20.1 原脚本（`impl-forge3\raw43.js`，未改断言）；void-fix run 与最终 jar takeover run 均 22/22。`run-ux.ps1` 每次清空独立服务端 world/config/db/logs 并仅安装被测 jar；`run-e2e.ps1`/`run-forge.ps1` 同理（`cross-e2e\servers\forge`、`hardening-e2e\server-forge`）。
+- 说明 4：`takeover-full` 与 `takeover-command` 日志中 jar 行显示 `sha256=5f125037…`、`size=21621425`；`takeover-title/chat2/zero/void/hardening22` 的 jar 行同样为该哈希。
+
+### 11.5 UX_STANDARD 对齐与契约偏差
+
+- 偏差仅来自 main `docs/UX_STANDARD.md` 增补：新增 2 个配置键、`chatReminderIntervalSeconds` 默认 10、新增 4 个 i18n 键与 13 个文案值调整、GUI 重排、提醒/确认/保护/隔离行为；Protocol 1 线缆与向量、Schema 1 DDL、API 1.0.0 签名/语义未改（16 向量+11 负向、`AuthFlowTest`、`CommandFlowTest` 等全部通过）。
+- 对齐状态：配置/回退/热重载（实测 reload 切换 chat/zero/title 后 raw 通过）、10 语种 166 键（单测）、短 guide/单条 logout/绿字/三类提醒（raw40/raw38/raw0 + 单测）、防顶号/Tab（hardening 22 + 28）、void（raw43 22/22）、lockdown 默认回归（full/command/title/chat/zero 全部默认/lockdown 或指定 fixture）、客户端封锁/ghost（见 11.6 未验）。
+
+### 11.6 未验证 / 限制（本轮如实声明）
+
+1. **真实 Forge 1.20.1 客户端 GUI/ghost/弹窗/客户端 Mixin 实机**：本轮未启动真实 Forge 客户端；`UniLoginScreen` 新布局/眼睛图标/状态行/倒计时/弹窗守卫/客户端本地交互锁与 ghost resync 的真实客户端视觉与操作验收**未执行**（仅源码/单测/打包级）。`client-e2e` 的 29/29 真实客户端记录是 UX 标准合入**之前** jar `24f684f9…`（`fd5d0aa`）上的历史证据；UX 改动后未重跑。
+2. **跨加载器**：UX 改动后未重跑 Fabric 客户端→Forge（历史 29/29 仅旧 jar）、Forge 客户端→Fabric 从未实测；raw 协议字节未变（full 23/23，Challenge 前缀 `01554c474e000101`），但同版本三加载器实测互通仍按 UNVERIFIED 记录。
+3. **`void` 组合**：`void` 与 `safeSpawn`/`inventoryBackup` 同时启用仅单测回退 lockdown；未实机组合。`void` 的崩溃/强杀重连兜底由 raw43 的 abrupt-close/重连场景覆盖；真实进程 kill -9 未测。
+4. 其他沿用 §6/§9/§10：MySQL/MariaDB/PostgreSQL 未真机（SQLite/H2 已测）、代理真实转发未实现（非 NONE Fail-Closed）、TrueUUID 仅 mock、online-mode 正版 UUID 自动建号/防顶号未实机、`pending_restore`/`inventoryBackup` 运行时未实机、1.20.1 聊天安全签名实机未回归、其他模组弹窗/GTNH 等未测。
+5. 本轮 `hardening-1201.js` 为 1.21.1 通用 raw 检查的 1.20.1 适配版（仅 version 与 node_modules 路径）；既有 28-check 脚本原样重跑，两者均通过。
+
+### 11.7 收尾状态
+
+- 所有本轮启动的服务端均已通过 stdin `stop` 优雅停止（`UniLogin stopped`、exit 0），端口 25665/25689/25695 无监听；测试数据仅位于 scratch（`impl-forge3\runs\`、`cross-e2e\logs\runs\`、`hardening-e2e\logs\`）。
+- 最终 `git status` clean（docs 提交后）；不修改 main/其他分支；由 lead/verifier 复核后决定 tag。

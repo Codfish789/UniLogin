@@ -38,6 +38,32 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
+当前基线（UX 标准并入后）：`./gradlew clean build --no-daemon` 通过 **50** 个自动化测试（15 个测试类）；
+最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,621,425 B，SHA-256 `5f125037…`，Java 17 / major 61）。
+真实 Forge 1.20.1-47.4.32 服务端 raw 协议 23/23、无客户端命令 26/26、常驻 title 24/24、`display=chat`
+13/13、`interval=0` 3/3、`isolationMode=void` 22/22 等证据及未验证项见
+[docs/VERIFICATION.md](docs/VERIFICATION.md) §11。
+
+## UX 标准（2026-12-24 增补，`docs/UX_STANDARD.md` 原样副本）
+
+在不改变 Protocol 1 线上字节、Schema 1、API 1.0.0 的前提下，按 main 增补标准实现：
+
+- **配置**：`protocol.chatReminderDisplay`（默认 `title`，可 `chat`）、`protocol.isolationMode`（默认
+  `lockdown`，可 `void`）、`protocol.chatReminderIntervalSeconds` 默认 10（0 仅首次 guide）；非法值回退
+  默认 + WARN，生成配置并支持 `/unilogin reload` 热重载。
+- **GUI**：标题只显示表单名 Register / Login / Set Password；每个密码框独立 20×20 眼睛图标按钮；Time left
+  与 Attempts left 位于输入框下、主按钮上；倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满）；
+  Attempts 仅 LOGIN 表单显示真实剩余次数；854×480（逻辑 427×240）自适应布局。
+- **聊天/提醒**：首次 guide 仅 1 条短消息（REGISTER 表单不再提示 `/login`）；默认每 10s 的 title 模式为
+  常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒递减的彩色副标题倒计时（只重发 subtitle，不重置
+  fade）；`chat` 模式每 10s 单行短提醒；`0` 仅首次 guide。`/logout` 只 1 条（GUI 模式直接重开 GUI 且无聊天行、
+  CHAT 客户端带可点击 `[Window login]`、无客户端带 `/login` usage）；GUI/聊天认证成功一行绿色确认。
+- **未登录保护**：客户端本地交互锁 + 弹窗守卫（Mixin），服务端取消交互/破坏/放置后回发真实方块与背包
+  （ghost 保护）；登录阶段拒绝同 UUID/同名/大小写变体的新连接（旧会话不被踢）；未登录 Tab 补全直接丢弃。
+- **隔离**：`lockdown` 默认不变；`void` 将未认证玩家切 SPECTATOR 送入纯数据空维度 `unilogin:void`（每 UUID
+  512 格分散、认证/登出/断线回传与重连兜底）；与 `safeSpawn`/`inventoryBackup` 同时启用时回退 lockdown+WARN。
+- 真实 Forge 客户端 GUI/ghost/弹窗本轮仍未实测，详细未验项见 `docs/VERIFICATION.md` §11.7。
+
 ## 安装
 
 - **Dedicated Server**：把 `UniLogin-1.0.0-1.20.1-Forge.jar` 放入服务端 `mods/`，启动一次生成
@@ -59,8 +85,9 @@ BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装
 - [docs/contracts/SCHEMA.md](docs/contracts/SCHEMA.md) — 数据库 DDL、事务与恢复语义
 - [docs/contracts/API.md](docs/contracts/API.md) — 公共 Java API 与事件
 - [docs/contracts/I18N_KEYS.md](docs/contracts/I18N_KEYS.md) — 10 语种键表与渲染规则
+- [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 试玩反馈后的统一体验标准（增补，不改变主契约）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项（§11 为 UX 标准当前最终状态）
 
 ## 安全边界
 
