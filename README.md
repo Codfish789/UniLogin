@@ -109,6 +109,52 @@ Mod 还本地锁移动输入与 `tickMovement`）。`unilogin:void` **只通过�
   playerdata 的救援路径由单元测试与代码覆盖，未做真实崩溃实验；safeSpawn/inventoryBackup 组合仅验证
   回退策略与告警；验证证据与未验证项（含真客户端未实测范围）见 `docs/VERIFICATION.md`。
 
+## 安全加固（task-80，对齐 1.20.1-Fabric task-76 的 P0/P1 修复）
+
+> 背景：sec-auditor 在 1.20.1-Fabric 的同类 void 实现中发现两项缺陷，本分支同样存在并已修复：
+> ① 未拦截原版 `SpectatorTeleportC2SPacket`，未认证 void SPECTATOR 可 spectate 主世界实体并拉取
+> 大量 overworld chunk/实体坐标；② join→void 窗口内原版先发送 overworld chunk/实体/出生坐标。
+
+- **P0-1 C2S 全量审计 / allowlist-deny**：对锁定（未认证/认证中）玩家，`ServerPlayNetworkHandler`
+  的每个 C2S 处理器都在 HEAD 被守卫或拒绝（`IsolationSecurityPolicy.LOCKED_C2S_DENY` 39 项 +
+  `LOCKED_C2S_ALLOW` 6 项 = 1.17.1 全部 45 个 C2S 处理器；`Fabric1171AdaptationTest` 反射真实 1.17.1
+  处理器逐个核对，并检查 mixin 对每个非 allow 处理器都有 `@Inject`）。重点：
+  - **`SpectatorTeleportC2SPacket` → `onSpectatorTeleport` 直接取消**：未认证 void 玩家不能再 spectate
+    任何主世界实体；`onPlayerAbilities`（飞行/能力开关）同样拒绝。
+  - 新增拒绝：`UpdatePlayerAbilitiesC2SPacket`、`RecipeBookDataC2SPacket`、`RecipeCategoryOptionsC2SPacket`、
+    `AdvancementTabC2SPacket`、`UpdateCommandBlockC2SPacket`、`UpdateCommandBlockMinecartC2SPacket`、
+    `UpdateStructureBlockC2SPacket`、`UpdateJigsawC2SPacket`、`JigsawGeneratingC2SPacket`、
+    `BookUpdateC2SPacket`、`QueryBlockNbtC2SPacket`、`QueryEntityNbtC2SPacket`、`ResourcePackStatusC2SPacket`、
+    `BoatPaddleStateC2SPacket`、`PlayPongC2SPacket`、`HandSwingC2SPacket`、`CloseHandledScreenC2SPacket`、
+    `UpdateDifficultyC2SPacket`、`UpdateDifficultyLockC2SPacket`；原有移动/交互/容器/创造/Tab/
+    聊天命令白名单等守卫继续生效。
+  - 允许的最小集合（`LOCKED_C2S_ALLOW`）：`ChatMessageC2SPacket`（聊天/斜杠命令共用；经既有命令白名单守卫）、
+    `ClientSettingsC2SPacket`（语言/设置 → 迟到 locale 刷新）、`CustomPayloadC2SPacket`（`unilogin:auth`
+    鉴权通道）、`KeepAliveC2SPacket`、`RequestCommandCompletionsC2SPacket`（既有守卫返回空补全）、
+    `TeleportConfirmC2SPacket`（仅确认服务端传送 id）。
+- **P1-2 join→void 出站过滤**：`ServerPlayNetworkHandler#sendPacket(Packet, GenericFutureListener)`（1.17.1
+  `sendPacket(Packet)` 的唯一委派入口）在 HEAD 注入；当锁定玩家尚未进入 void（`isolationVoidActive=false`、
+  未失败回退、仍在非 void 维度）时，`LockedPacketFilter` 丢弃
+  `IsolationSecurityPolicy.PRE_VOID_S2C_DROP`（54 类：chunk/light/block/world event、全部实体/生成/销毁、
+  `PlayerPositionLook`/`PlayerSpawnPosition`/`LookAt`/`SetCameraEntity`、粒子/声音/地图/NBT 查询响应/
+  world border 等）。`GameJoin`、`PlayerRespawn`、`CustomPayload`（鉴权 Challenge）、`KeepAlive`、
+  聊天/Title/Subtitle/Overlay、`PlayerList`、命令树、配方、背包、能力、GameState、Difficulty 等白名单
+  放行。`ProtectionManager.enterVoidIsolation` 在 `changeGameMode(SPECTATOR)`/`teleport` **之前** 置
+  `isolationVoidActive=true`（锚点同步更新），使 void 的 Respawn/PositionLook/void chunk 正常下发；
+  进入 void 后过滤自动关闭；显式 lockdown、已认证/返回中、EXEMPT、关闭会话、void 世界缺失或进入失败
+  （`isolationVoidFailed=true` 回退 lockdown）均不过滤。认证成功回到主世界后 overworld chunk 会重新
+  下发（raw 实测 121 个），真实客户端不会出现空地形。
+- **raw 安全探针（`audit-sec1171.js`，23→26 项）**：默认 void，新玩家 join 与已注册玩家 rejoin 均实测
+  `preChunks=0 / preLights=0 / preSpawns=0 / prePositions=0 / preCenters=0`（进入 void 后 81 个 void
+  chunk、0 实体、仅 void 坐标）；对 overworld 的已认证目标 B 单发 + 30 连发 `spectate`：`0 new chunk /
+  0 spawn / 0 respawn / 0 position / 0 camera`，RCON 3 次采样均仍在 `unilogin:void` 固定 spot、gamemode 3；
+  另发 abilities/NBT 查询/arm swing/close/advancement/recipe/resource-pack/pong 等被拒且无 NBT 响应；
+  **正对照**：同一 `spectate` 包在 A 已认证且 RCON 切 spectator 后成功把 A 传送到 B（证明包与 UUID
+  有效，仅锁定状态拒绝）。/register 与 /login 回原位可动、`/logout` 重进冻结、title/actionbar/i18n/
+  迟到 locale、显式 lockdown/ghost、fail3 等全部回归通过。
+- **残余说明**：`CustomPayloadC2SPacket` 对锁定玩家放行，以便 `unilogin:auth` 鉴权与 Fabric 通道注册；
+  其他 Mod 自定义通道的处理器不属于原版世界数据面，其安全性由对应 Mod 负责。
+
 ## 登录提醒与显示位置（actionbar 口径）
 
 成功连接后首次聊天指引（含 `[Window login]` 可点击按钮）仍只发送一次。CHAT 模式未认证期间，

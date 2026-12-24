@@ -105,4 +105,20 @@ public final class IsolationPolicy {
         }
         return d;
     }
+
+    /**
+     * task-80 (aligned with 1.20.1-Fabric task-76): gating for the pre-void outbound world-data
+     * filter (P1-2). True only while void isolation is effectively usable (configured AND void
+     * world loaded AND not fallen back), the session exists and is a live unauthenticated locked
+     * session, the player has NOT yet entered void, and the player is currently in a non-void
+     * world. In every other case (explicit lockdown, authenticated/returning, already in void,
+     * exempt, closed, void missing -> lockdown fallback) outbound packets are untouched.
+     */
+    public static boolean shouldFilterPreVoidOutbound(boolean voidUsable, boolean voidWorldLoaded,
+                                                      boolean sessionPresent, boolean closed,
+                                                      boolean isolationVoidActive, boolean isolationVoidFailed,
+                                                      boolean unauthenticatedLocked, boolean playerInVoidDimension) {
+        return voidUsable && voidWorldLoaded && sessionPresent && !closed && !isolationVoidActive
+                && !isolationVoidFailed && unauthenticatedLocked && !playerInVoidDimension;
+    }
 }

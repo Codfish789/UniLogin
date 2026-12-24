@@ -98,4 +98,26 @@ class IsolationPolicyTest {
         assertFalse(IsolationPolicy.isVoidDimension("minecraft:overworld"));
         assertFalse(IsolationPolicy.isVoidDimension(null));
     }
+
+    @Test
+    void preVoidOutboundFilterOnlyArmsForLockedPlayerBeforeVoidEntry() {
+        // void usable + void world loaded + live session + unauthenticated in overworld, not yet in void
+        assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, false),
+                "default void join window must filter overworld data");
+        // once isolationVoidActive is set (void entry), filter is off -> void data flows
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, true, false, true, false));
+        // void dimension missing -> lockdown fallback, no filtering
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, false, true, false, false, false, true, false));
+        // void not usable (explicit lockdown or conflicting protection) -> no filtering
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(false, true, true, false, false, false, true, false));
+        // no session / closed session -> no filtering
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, false, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, true, false, false, true, false));
+        // void entry failed -> lockdown fallback, stop filtering
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, true, true, false));
+        // authenticated / exempt / returning player -> never filtered
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, false));
+        // already physically in the void dimension -> never filtered
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, true));
+    }
 }

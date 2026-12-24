@@ -361,6 +361,39 @@ public final class UniLoginServer {
                 config.protection.safeSpawnEnabled, config.protection.inventoryBackupEnabled);
     }
 
+    /**
+     * task-80 P1-2: true while this locked player's pre-void outbound world data must be dropped
+     * (join window before {@code isolationVoidActive=true}). Never filters explicit lockdown,
+     * authenticated/returning players, players already in the void, exempt sessions, closed
+     * sessions, or when the void dimension is missing / void entry failed (lockdown fallback).
+     * Called from the sendPacket mixin on the server thread for every outbound packet.
+     */
+    public boolean shouldFilterPreVoidOutbound(ServerPlayerEntity player) {
+        if (player == null || config == null || server == null || !isVoidIsolationEnabled()) {
+            return false;
+        }
+        AuthSession s = sessions.get(player.getUuid());
+        if (s == null) {
+            return false;
+        }
+        boolean voidLoaded = false;
+        try {
+            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
+            voidLoaded = id != null && server.getWorld(RegistryKey.of(Registry.WORLD_KEY, id)) != null;
+        } catch (Throwable ignored) {
+            // treat as unavailable -> no filter (lockdown fallback)
+        }
+        boolean locked = s.state == AuthState.UNAUTHENTICATED || s.state == AuthState.AUTHENTICATING;
+        boolean inVoidDim;
+        try {
+            inVoidDim = IsolationPolicy.isVoidDimension(player.getServerWorld().getRegistryKey().getValue().toString());
+        } catch (Throwable t) {
+            inVoidDim = false;
+        }
+        return IsolationPolicy.shouldFilterPreVoidOutbound(true, voidLoaded, true, s.closed,
+                s.isolationVoidActive, s.isolationVoidFailed, locked, inVoidDim);
+    }
+
     private void warnIsolationConfig() {
         if (IsolationPolicy.normalizeMode(config.protocol.isolationMode).equals(IsolationPolicy.MODE_VOID)
                 && !isVoidIsolationEnabled()) {
@@ -752,6 +785,7 @@ public final class UniLoginServer {
         s.titleSeconds = -1;
         s.titleAttempts = -1;
         s.isolationVoidActive = false;
+        s.isolationVoidFailed = false;
         s.isolationReturnDim = null;
         s.isolationReturnGameMode = null;
         s.anchored = false;

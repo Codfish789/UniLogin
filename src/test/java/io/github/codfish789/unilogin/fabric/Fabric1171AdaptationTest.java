@@ -1,5 +1,7 @@
 package io.github.codfish789.unilogin.fabric;
 
+import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
+import io.netty.util.concurrent.GenericFutureListener;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -11,7 +13,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -166,7 +172,12 @@ class Fabric1171AdaptationTest {
                 "\"tickMovement\"", "\"tick\"",
                 "\"attackBlock\"", "\"updateBlockBreakingProgress\"", "\"breakBlock\"",
                 "\"interactBlock\"", "\"interactItem\"", "\"attackEntity\"", "\"interactEntity\"",
-                "\"interactEntityAtLocation\"", "\"onPlayerConnect\"", "\"damage\""}) {
+                "\"interactEntityAtLocation\"", "\"onPlayerConnect\"", "\"damage\"",
+                "\"onSpectatorTeleport\"", "\"onPlayerAbilities\"", "\"onStructureBlockUpdate\"",
+                "\"onJigsawUpdate\"", "\"onJigsawGenerating\"", "\"onPong\"", "\"onHandSwing\"",
+                "\"onCloseHandledScreen\"", "\"onQueryBlockNbt\"", "\"onQueryEntityNbt\"",
+                "\"onResourcePackStatus\"", "\"onUpdateDifficulty\"", "\"onUpdateDifficultyLock\"",
+                "\"sendPacket(Lnet/minecraft/network/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V\""}) {
             assertTrue(refmap.contains(target), "refmap is missing resolved 1.17.1 target " + target);
         }
         assertTrue(refmap.contains("ClientPlayerEntityMixin"), "movement-freeze mixin is in the 1.17.1 refmap");
@@ -394,5 +405,93 @@ class Fabric1171AdaptationTest {
         assertTrue(ux.contains("actionbar"), "UX addendum carries the actionbar clarification");
         assertTrue(ux.contains("ClientSettings"), "UX addendum carries the late-locale refresh requirement");
         assertTrue(Modifier.isPublic(UniLoginServer.class.getModifiers()) && Modifier.isFinal(UniLoginServer.class.getModifiers()));
+    }
+
+    /**
+     * task-80 (aligned with 1.20.1-Fabric task-76): proves the P0 SpectatorTeleport / C2S deny audit
+     * and the P1 pre-void outbound filter are complete against the real 1.17.1 packet/handler shape.
+     */
+    @Test
+    void securityHardeningCoversSpectatorTeleportEveryC2SHandlerAndPreVoidS2CPackets() throws Exception {
+        // ---------- P0-1: SpectatorTeleport + classification of every real 1.17.1 C2S handler
+        Class<?> handler = mc("net.minecraft.server.network.ServerPlayNetworkHandler");
+        Map<String, String> packetToHandler = new TreeMap<>();
+        for (Method m : handler.getDeclaredMethods()) {
+            if (!m.getName().startsWith("on") || m.getParameterCount() != 1) {
+                continue;
+            }
+            Class<?> p = m.getParameterTypes()[0];
+            if (!p.getSimpleName().endsWith("C2SPacket")) {
+                continue;
+            }
+            packetToHandler.putIfAbsent(p.getSimpleName(), m.getName());
+        }
+        Set<String> classified = new TreeSet<>(IsolationSecurityPolicy.LOCKED_C2S_DENY);
+        classified.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
+        assertEquals(classified, new TreeSet<>(packetToHandler.keySet()),
+                "every 1.17.1 C2S handler packet must be either denied/guarded or explicitly allow-listed");
+        assertEquals(45, packetToHandler.size(), "1.17.1 ServerPlayNetworkHandler C2S handler count");
+        assertTrue(packetToHandler.containsKey("SpectatorTeleportC2SPacket"), "1.17.1 SpectatorTeleportC2SPacket handler exists");
+        assertEquals("onSpectatorTeleport", packetToHandler.get("SpectatorTeleportC2SPacket"));
+        assertTrue(IsolationSecurityPolicy.isLockedC2SDenied("SpectatorTeleportC2SPacket"), "P0: spectate denied for locked players");
+        assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("SpectatorTeleportC2SPacket"));
+        assertTrue(IsolationSecurityPolicy.isLockedC2SDenied("UpdatePlayerAbilitiesC2SPacket"), "abilities packet denied");
+        declared(handler, "onSpectatorTeleport", mc("net.minecraft.network.packet.c2s.play.SpectatorTeleportC2SPacket"));
+        declared(handler, "onPlayerAbilities", mc("net.minecraft.network.packet.c2s.play.UpdatePlayerAbilitiesC2SPacket"));
+        // Every non-allow-listed handler must have an @Inject at HEAD in the mixin (existing guard or new deny).
+        String mixinSrc = read("src/main/java/io/github/codfish789/unilogin/fabric/mixin/ServerPlayNetworkHandlerMixin.java");
+        for (Map.Entry<String, String> e : packetToHandler.entrySet()) {
+            if (IsolationSecurityPolicy.LOCKED_C2S_ALLOW.contains(e.getKey())) {
+                continue;
+            }
+            assertTrue(mixinSrc.contains("@Inject(method = \"" + e.getValue() + "\""),
+                    "ServerPlayNetworkHandlerMixin lacks @Inject for locked handler " + e.getValue()
+                            + " (" + e.getKey() + ")");
+        }
+        // The outbound filter must hook the 1.17.1 funnel: sendPacket(Packet, GenericFutureListener)
+        // (the one-argument sendPacket(Packet) delegates to it).
+        declared(handler, "sendPacket", mc("net.minecraft.network.Packet"), GenericFutureListener.class);
+        assertTrue(mixinSrc.contains("sendPacket(Lnet/minecraft/network/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V"),
+                "outbound pre-void filter must be injected into the 1.17.1 sendPacket funnel");
+        String refmap = read(REFMAP);
+        assertTrue(refmap.contains("\"sendPacket(Lnet/minecraft/network/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V\""), "refmap resolves the sendPacket injection");
+        assertTrue(refmap.contains("\"onSpectatorTeleport\""), "refmap resolves the spectate deny injection");
+
+        // ---------- P1-2: pre-void S2C drop table vs real 1.17.1 packet classes and runtime filter
+        for (String n : IsolationSecurityPolicy.PRE_VOID_S2C_DROP) {
+            Class<?> c = mc("net.minecraft.network.packet.s2c.play." + n);
+            assertEquals(n, c.getSimpleName(), "policy entry must be a real 1.17.1 S2C packet class: " + n);
+        }
+        assertEquals(new TreeSet<>(IsolationSecurityPolicy.PRE_VOID_S2C_DROP),
+                new TreeSet<>(LockedPacketFilter.preVoidDropSimpleNames()),
+                "runtime LockedPacketFilter must mirror IsolationSecurityPolicy.PRE_VOID_S2C_DROP exactly");
+        assertEquals(IsolationSecurityPolicy.PRE_VOID_S2C_DROP.size(), LockedPacketFilter.preVoidDropClassCount());
+        assertTrue(IsolationSecurityPolicy.PRE_VOID_S2C_DROP.size() >= 50, "broad pre-void world-data drop set");
+        // Runtime predicate sanity with real 1.17.1 packets.
+        assertTrue(LockedPacketFilter.shouldDropPreVoid(new net.minecraft.network.packet.s2c.play.PlayerSpawnPositionS2CPacket(
+                new net.minecraft.util.math.BlockPos(0, 64, 0), 0f)), "spawn position is world data -> dropped pre-void");
+        assertFalse(LockedPacketFilter.shouldDropPreVoid(new net.minecraft.network.packet.s2c.play.TitleS2CPacket(
+                new net.minecraft.text.LiteralText("x"))), "title passes pre-void");
+        assertFalse(LockedPacketFilter.shouldDropPreVoid(new net.minecraft.network.packet.s2c.play.OverlayMessageS2CPacket(
+                new net.minecraft.text.LiteralText("x"))), "actionbar passes pre-void");
+        assertFalse(LockedPacketFilter.shouldDropPreVoid(new net.minecraft.network.packet.s2c.play.CustomPayloadS2CPacket(
+                new net.minecraft.util.Identifier("unilogin", "auth"),
+                net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create())), "auth CustomPayload passes pre-void");
+        assertFalse(LockedPacketFilter.shouldDropPreVoid(null));
+        for (String keep : new String[]{"GameJoinS2CPacket", "PlayerRespawnS2CPacket", "KeepAliveS2CPacket",
+                "TitleS2CPacket", "SubtitleS2CPacket", "TitleFadeS2CPacket", "ClearTitleS2CPacket",
+                "OverlayMessageS2CPacket", "GameMessageS2CPacket", "CommandTreeS2CPacket",
+                "SynchronizeRecipesS2CPacket", "InventoryS2CPacket", "PlayerAbilitiesS2CPacket",
+                "GameStateChangeS2CPacket", "DifficultyS2CPacket"}) {
+            assertFalse(IsolationSecurityPolicy.PRE_VOID_S2C_DROP.contains(keep), "pre-void drop set must keep " + keep);
+        }
+        // The outbound filter policy gating and the void entry ordering are pinned in source as well:
+        // enterVoidIsolation must set isolationVoidActive BEFORE changeGameMode/teleport so the void
+        // respawn/position/chunk packets are not dropped by the pre-void filter.
+        String protection = read("src/main/java/io/github/codfish789/unilogin/fabric/ProtectionManager.java");
+        int active = protection.indexOf("s.isolationVoidActive = true;");
+        int change = protection.indexOf("player.changeGameMode(GameMode.SPECTATOR);", active);
+        assertTrue(active > 0 && change > active, "isolationVoidActive must be set before changeGameMode(SPECTATOR)");
+        assertTrue(protection.contains("s.isolationVoidFailed = true;"), "void entry failure marks lockdown fallback");
     }
 }

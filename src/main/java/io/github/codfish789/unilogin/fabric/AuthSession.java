@@ -40,6 +40,8 @@ final class AuthSession {
     double isolationReturnX, isolationReturnY, isolationReturnZ;
     float isolationReturnYaw, isolationReturnPitch;
     net.minecraft.world.GameMode isolationReturnGameMode;
+    /** task-80: void entry failed (missing world / teleport error) -> lockdown fallback, stop pre-void filtering. */
+    boolean isolationVoidFailed;
 
     int mode; // 0 unknown, 1 GUI, 2 CHAT
     int violations;
