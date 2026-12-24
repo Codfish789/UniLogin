@@ -5,7 +5,7 @@
 > 分支：`1.21.1-Fabric`（orphan，独立历史，无共同父提交）
 > 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 逐文件副本）
 > 体验增补规范：`docs/UX_STANDARD.md`（分支内副本，逐字节复制自 `main@0dc4501`；2026-12-25 最新标准：actionbar + 默认 `void` 冻结 + 安全加固）
-> 最终代码提交：task-84 retrofit（`feat(ux): retrofit ...` 之后的修复提交；本记录与实现同批提交；前序：`277b398` 初版 retrofit、`9ec7743` 上一轮最终、`58c21be`/`4ff245f`/`dacddf2`）
+> 最终代码提交：`7f0fbb5`（1.21.1 安全/顶号/kick 顺序修复；工作树即本记录 83-test 构建 `4913e5c6…` 的来源）；本记录提交：`13f2c7f`；前序：`277b398` 初版 retrofit、`9ec7743` 上一轮最终、`58c21be`/`4ff245f`/`dacddf2`
 > 作者/提交者：`Codfish789 <codfish@codfish.top>`
 > 产物：`build/libs/UniLogin-1.0.0-1.21.1-Fabric.jar`（唯一 Universal Jar，Java 21 / class major 65）
 
