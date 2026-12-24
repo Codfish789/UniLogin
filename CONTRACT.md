@@ -2,9 +2,12 @@
 
 - 分支：`1.16.5-Forge`（orphan 独立分支，无共同历史）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
-- 体验增补：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`）——新增
-  `protocol.chatReminderDisplay`（默认 `title`）、`protocol.isolationMode`（默认 `lockdown`），恢复
-  `protocol.chatReminderIntervalSeconds` 默认 10，新增提醒 i18n 键并调整 UX 文案/GUI/保护/隔离行为；
+- 体验增补：`docs/UX_STANDARD.md`（`main@83dac7916630ef435ef5d2523aa704c617ced0c1`；文件 blob
+  `2895d87d…` 与 main HEAD 一致，含 2026-12-25 最新要求）——`protocol.chatReminderDisplay`（默认
+  `title`）、`protocol.isolationMode`（默认 **`void`**；显式 `lockdown` 为可选旧模式）、
+  `protocol.chatReminderIntervalSeconds` 默认 10；actionbar（独立 i18n key，10 语种 167 keys）显示
+  倒计时 + 真实剩余次数，subtitle 仅命令提示；`void` 空维度 + SPECTATOR + 完全冻结/回锚 + 禁止离开；
+  `/logout` 等重锁及认证恢复时的有状态元数据（Tab/Team/计分板/BossBar/header）隐藏与重同步。
   Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。
 - Spec Version：1.0
 - Protocol Version：1

@@ -1,341 +1,246 @@
-# UniLogin 1.16.5-Forge — 验证记录（真实执行证据）
+# UniLogin 1.16.5-Forge — 验证记录（真实执行证据，2026-12-25 retrofit）
 
-> 分支：`1.16.5-Forge`（orphan）；验证日期：2026-12-24（Asia/Shanghai）。
-> 契约基线：`main@406c08b`（`docs/contracts/`）+ `docs/UX_STANDARD.md`（`main@d44da74`）。
-> 本文件只记录**实际执行**过的命令与结果；未执行项在 §7 明确标为 UNVERIFIED，不把静态/单测说成实机通过。
-> 所有证据（日志、raw 客户端输出、截图目录等）保存在工作树之外的 scratch：
-> `D:\Project\UniLogin-scratch\impl-1165-forge\`，不随仓库提交。
+> 分支：`1.16.5-Forge`（orphan）；验证日期：2026-12-25（Asia/Shanghai）。
+> 契约基线：`main@406c08b`（`docs/contracts/`，Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0）
+> + 最新体验标准 `docs/UX_STANDARD.md`（`main@83dac791…`，文件 blob `2895d87d…` 与 main HEAD 一致；
+> 含 2026-12-25 默认 `void`、actionbar/167 keys、meta 清理等要求）。
+> 本文件只记录**实际执行**过的命令与结果；未执行项在 §8 明确标为 UNVERIFIED。
+> 旧版（task-50）验证记录已被本次 retrofit 标准取代，历史日志仍在 scratch 中，不再作为当前验收依据。
+> 证据目录（不随仓库提交）：`D:\Project\UniLogin-scratch\impl-1165-forge\`（下称 `scratch\`）。
 
 ## 1. 验证对象与环境
 
 | 项 | 值 |
 | --- | --- |
-| 最终产物 | `build/libs/UniLogin-1.0.0-1.16.5-Forge.jar` |
-| 大小 / SHA-256 | **21,615,967 B** / **`3bb531b3ef57ab0d08194897e4c9e57759dec7abebf058c8a13e364ef5038f84`** |
-| E2E 证据构建 | `c708d188…`（同一源码/同一类条目；见 §2 可重现性说明）与最终 `3bb531b3…`（raw full/dup 直接重跑） |
+| 最终产物 | `build/libs/UniLogin-1.0.0-1.16.5-Forge.jar`（唯一产物） |
+| 大小 / SHA-256 | **21,636,526 B** / **`7d2adee158e7fae9d49b11482076b99baf4a81edc87c5a65d7ccb90edfbae784`** |
 | 字节码 | Java 8，`javap -verbose` → `major version: 52` |
-| 依赖 | Forge `1.16.5-36.2.42`、official 1.16.5 映射、ForgeGradle 5.1.77、Gradle 7.6.4 wrapper、Shadow 7.1.2、Mixin 0.8.4（compileOnly） |
-| 构建 JDK | `C:\Program Files\Java\jdk1.8.0_503`（`java version "1.8.0_503"`） |
-| 服务端 | 官方 Forge 1.16.5-36.2.42 installer 安装的真实 dedicated server（`server-1165/`），未用 dev `runServer` 冒充 |
-| 服务端环境 | Windows 11；`online-mode=false`；端口 `127.0.0.1:25575`，RCON `127.0.0.1:25576`；全新世界 |
-| Raw 客户端 | Node v24.21.0 + `minecraft-protocol` 1.68.0，`version: '1.16.5'`（protocol 754），`auth: 'offline'` |
-| 数据库检查 | Python 3.15.2 标准库 `sqlite3`（只读） |
+| 清单 | `entries=3525`、`net/minecraft/* = 0`、`net/minecraftforge/* = 0`；含 `data/unilogin/dimension/void.json`、`unilogin.mixins.json`、`unilogin.client.mixins.json`、`unilogin.refmap.json` |
+| 构建 | `./gradlew clean build`，JDK `C:\Program Files\Java\jdk1.8.0_503`（1.8.0_503）；Gradle 7.6.4 wrapper、ForgeGradle 5.1.77、Forge `1.16.5-36.2.42`、official 1.16.5、Shadow 7.1.2、Mixin 0.8.4（compileOnly） |
+| 服务端 | 官方 Forge 1.16.5-36.2.42 installer 安装的真实 dedicated server（`scratch\server-1165\`）；`online-mode=false`；端口 `127.0.0.1:25590`，RCON `127.0.0.1:25591`（密码测试用 `unilogin-e2e-rcon`，仅 scratch 配置） |
+| Raw 客户端 | Node v24.21.0 + `minecraft-protocol` 1.68.0（`version: '1.16.5'`，protocol 754，`auth: 'offline'`）；扫描所有 S2C/C2S 包做断言 |
+| E2E 工具 | 复用同版本 **1.16.5-Fabric task-107 retrofit raw harness**（`retrofit-1165-e2e.js` / `retrofit-1165-lib.js` / `retrofit-1165-phases-a.js` / `-b.js`，protocol 754；脚本未改，仅传 `--phase/--port 25590/--rconPort 25591/--cfgPath/--user/--out`）。副本归档于 `scratch\retrofit-harness\`；源目录 `D:\Project\UniLogin-scratch\1165fabric-e2e\`。另跑本分支旧 raw 回归脚本（`scratch\client\unilogin-e2e-1165.js`、`command-e2e-1165.js`）。 |
+| 会话语言/模式 | 默认配置（fresh generation）：`isolationMode=void`、`chatReminderDisplay=title`、`chatReminderIntervalSeconds=10`、`authTimeoutSeconds=60`；需要时用 `/unilogin reload` 改配置（`authTimeoutSeconds=10`、`lockdown`、`display=chat`、`interval=0`）。 |
 
-## 2. 构建与产物验证
-
-实际执行（`JAVA_HOME=jdk1.8.0_503`）：
+## 2. 构建、产物与可重现性（实际执行）
 
 ```
-./gradlew clean build
+JAVA_HOME=jdk1.8.0_503 ./gradlew clean build
 ```
 
-结果：`BUILD SUCCESSFUL`，跳过 0，**49 tests / 14 test classes 全部 PASSED**；`build/libs/` 中仅有
-`UniLogin-1.0.0-1.16.5-Forge.jar` 一个文件（未 shade 的 dev jar 输出到 `build/devlibs/`）。
-最终 clean build 日志：`scratch\final-clean-build3.log`。
+- 结果：`BUILD SUCCESSFUL`；**70 tests / 17 test classes，全部 PASSED，0 failed / 0 skipped**；
+  日志：`scratch\rt-final3-clean-build.log`。
+- `build/libs/` 仅有 `UniLogin-1.0.0-1.16.5-Forge.jar`；无 dev/unshaded jar 混入。
+- 最终产物 SHA 如 §1。用于同轮 E2E 的前一构建 `ffbd7411…`（同大小 21,636,526 B）与最终产物逐条目
+  比对：`entries=3525`、顺序一致、**3525/3525 解压内容 SHA-256 完全一致（content_diff=0）**
+  （`scratch\cmpjars.py`；ForgeGradle reobf 每次以当前时间戳重写 ZIP 元数据，整体 SHA 变化只来自
+  时间戳）。**下列 §4/§5 的整套 E2E 与旧 raw 回归均在最终产物 `7d2adee1…` 上直接重跑通过**
+  （`scratch\rt-art-*`、`scratch\rt-artifact-summary.txt`）。
+- 产物检查：`shaded_mc_entries=0`；清单含 `MixinConfigs: unilogin.mixins.json`、
+  `MixinConnector: …UniLoginMixinConnector`；`data/unilogin/dimension/void.json` / client mixin 配置 /
+  refmap 均在 jar 中；`javap -verbose UniLoginMod` → `major version: 52`。
+- 工作树干净（产物/日志/DB 不入库）；测试使用一次性账号与 scratch 数据库。
 
-**可重现性说明（实测）**：ForgeGradle 5 的 `reobfShadowJar` 每次构建都会以当前时间戳重写 ZIP 元数据，
-因此同一提交的多次 clean build 整体 SHA-256 不同（实测 `c708d188…`、`ef7eeea8…`、`978af269…`、
-`0a481864…`、`3bb531b3…`；均 21,615,967 B）。逐条目对比 `c708d188…` 与最终 `3bb531b3…`：
-`entries=3518`、顺序相同、**3518/3518 个条目的解压内容 SHA-256 全部相同（content_diff=0）**，仅 ZIP
-时间戳元数据不同；字节码与资源语义完全一致。文档以交付时 `build/libs` 的最终构建
-`3bb531b3…` 为准；E2E 证据构建 `c708d188…` 与其类条目逐一相同（并在 §5 标注）。
+## 3. 自动化测试（70/70 PASSED）
 
-产物检查（真实读取 jar）：
-
-- `entries=3518`；`net/minecraft/*` = 0、`net/minecraftforge/*` = 0（**未 shade MC/Forge**）；
-- 包含 `META-INF/mods.toml`、`unilogin.mixins.json`、`unilogin.refmap.json`、`data/unilogin/dimension/void.json`；
-- 包含 `org/sqlite/native/Windows/x86_64/sqlitejdbc.dll`（sqlite-jdbc 正确嵌入；未 relocate）；
-- `javap -verbose io.github.codfish789.unilogin.UniLoginMod` → `major version: 52`；
-- reobf 生效：`javap -c ForgeBridge` 中 Minecraft 引用为 SRG 名（如 `func_184103_al`、
-  `field_240973_b_`，而非 official 名），说明 `reobfShadowJar` 正常；
-- manifest 含 `MixinConfigs: unilogin.mixins.json`、`MixinConnector: ...UniLoginMixinConnector` 及
-  `UniLogin-Spec/Protocol/Schema/API-Version` 元数据。
-- `.gitignore` 排除 `build/`、`.gradle/`、`run/`、`config/unilogin/`、`logs/`、`*.db*`、`*.sqlite*` 等；
-  `git status` 干净，产物与日志不入库。
-
-## 3. 自动化测试（49/49 PASSED）
-
-`./gradlew test` 结果（`build/test-results/test/*.xml`）：
+`build/test-results/test/*.xml` 统计：
 
 | 测试类 | 数量 | 覆盖要点 |
 | --- | --- | --- |
-| `ProtocolVectorsTest` | 3 | 对 `docs/contracts/protocol-vectors.json` 的确定性向量复算（握手帧、AuthSubmit 混合加密、AuthResult/Kick 等）；与 1.20.1 同协议字节 |
-| `I18nAndPasswordTest` | 4 | 10 语种 key parity、占位符、白名单/长度、BCrypt-SHA256 KAT/格式 |
-| `UxStandardConfigTest` | 4 | 新配置键默认值（`chatReminderIntervalSeconds=10`、`chatReminderDisplay=title`、`isolationMode=lockdown`）、非法值回退+WARN、reload |
-| `ClientViewPolicyTest` | 7 | GUI 文案/Attempts 显示、倒计时单调拉早、logout 呈现、ghost 本地锁策略 |
-| `ReminderStyleTest` | 4 | title 常驻时长/每秒刷新节奏、渐变 RGB、倒计时取整 |
-| `IsolationPolicyTest` | 4 | lockdown/void 解析/回退、safeSpawn/inventoryBackup 回退、void 坐标确定性、stale 回传维度净化 |
-| `AuthFlowTest` | 1 | 完整注册/登录/错密/轮换 Challenge/审计（真实 SQLite） |
-| `CommandFlowTest` | 4 | 玩家上下文命令全流程、管理员命令权限、别名、reload、单 IP 注册限制等 |
-| `LoginGuardTest` | 2 | 防顶号 `preJoinReject`、旧会话不被踢、审计记录 |
-| `PremiumFlowTest` | 4 | TrueUUID SPI/保守默认、冲突与绑定迁移 |
-| `StorageTest` | 4 | SQLite WAL/事务/持久化/账号与失败窗口/首密码绑定/purge、H2 后端 |
-| `ForgeBridgeProxyTest` | 1 | 未实现 proxy.mode 时 IP 永不 confirm（Fail-Closed） |
-| `NetworkWireTest` | 3 | `[type u8] || appFrame` 信封；S2C/C2S 仅 raw payload（防 1.16.5 IndexedMessageCodec class→index 0x13 覆盖 bug） |
-| `MixinWiringTest` | 4 | mixin/refmap 资源与注解目标（`handleHello`→`func_147316_a`、`handleCustomCommandSuggestions`→`func_195518_a`）、dedicated-server only、guard 空安全 |
-| **合计** | **49** | 14 类，0 failed / 0 error / 0 skipped |
+| `core.client.ClientViewPolicyTest` | 7 | 初始 guide 单条/无 `/login` 误导、`/logout` 单行/GUI 无行、chat/title 策略 |
+| `core.client.ReminderStyleTest` | 5 | 167-key 标准、actionbar 文案（en/zh exact）、秒/次数投影、间隔/guard |
+| `core.config.UxStandardConfigTest` | 4 | 新默认（`void`/`title`/10）、生成配置 round-trip、trim/case/非法值回退 `void`+WARN、missing keys 默认、reload |
+| `core.I18nAndPasswordTest` | 5 | 10 语种 **167 keys parity**、占位符、actionbar 独立 key、subtitle 去秒数、密码 KAT/字符集 |
+| `core.isolation.IsolationPolicyTest` | 6 | 默认 void 解析/回退、`effectiveMode`/`voidUsable`（`safeSpawn`/`inventoryBackup` 同开→lockdown fallback）、locked/session 旅行策略、void spot |
+| `core.isolation.IsolationSecurityPolicyTest` | 7 | 反射枚举**真实 1.16.5 包类**：pre-void S2C drop 表、locked meta/chat/C2S deny-by-default allowlist |
+| `core.protocol.ProtocolVectorsTest` | 3 | 冻结协议向量（main）逐字节 |
+| `core.runtime.AuthFlowTest` | 1 | 认证/挑战/错误次数状态机 |
+| `core.runtime.CommandFlowTest` | 4 | 命令权限、register/login/logout、admin 命令、replySink |
+| `core.runtime.LoginGuardTest` | 2 | 防顶号/大小写变体/在线保护 |
+| `core.runtime.PremiumFlowTest` | 4 | online-mode 休眠/启用、premium 流程 |
+| `core.runtime.ReminderFlowTest` | 5 | 默认 void 场景下 title 常驻 + 命令 subtitle + 每秒仅 actionbar（标题/副标题不重发）、迟到 locale 三件套、GUI 清除、no-hello 宽限、聊天模式 |
+| `core.storage.StorageTest` | 4 | SQLite/存储/事务/密码哈希 |
+| `forge.ForgeBridgeProxyTest` | 1 | proxy 未实现默认 fail-closed |
+| `forge.LockedInfoFilterTest` | 3 | 1.16.5 包分类：meta/header/scoreboard/bossbar/combat/chat 过滤（CHAT 与 SYSTEM join/death） |
+| `forge.mixin.MixinWiringTest` | 6 | server/client mixin 配置与 refmap（含 2 参 `send`、`handleMovePlayer`、`channelRead0`、`InputMixin tick`）、HEAD cancel 目标类、dedicated/client 注册分支、client mixin 仅客户端、guard null 惰性 |
+| `forge.NetworkWireTest` | 3 | Forge 1.16.5 `unilogin:auth` 原始载荷收发 |
 
-说明：原始 1.20.1 套件中 Java 11 API（`Files.readString`/`Path.of`/`String.repeat`/`Optional.orElseThrow()` 等）
-已用 `testutil/J8.java` 等价替换，断言一条未删；`48`/`49` 的差异为未移植的 1.20.1 专有测试，不是删除失败断言。
+合计 **70**（17 类）。
 
-## 4. 真实 Dedicated Server 启动（Forge 1.16.5-36.2.42）
+## 4. 真实服务端 Retrofit raw E2E（13 phases / 136 steps，全部 PASS）
 
-安装（scratch，未入库）：
+在真实 1.16.5-36.2.42 专用服务端 + 最终 jar（`7d2adee1…`）上运行；汇总
+`scratch\rt-artifact-summary.txt`，逐 phase 日志 `scratch\rt-art-<phase>.log`、结果
+`scratch\rt-art-res-<phase>.json`，所有 PASS 细节另存 `scratch\rt-artifact-pass-details.txt`。
 
-```
-java -jar forge-1.16.5-36.2.42-installer.jar --installServer server-1165
-# -> The server installed successfully
-```
-
-安装 `mods/UniLogin-1.0.0-1.16.5-Forge.jar`（最终 SHA `c708d188…`）；`eula=true`；`online-mode=false`；
-`server-port=25575`，`enable-rcon=true`，`rcon.port=25576`；JDK 8 启动 `forge-1.16.5-36.2.42.jar nogui`。
-
-最终启动日志（`scratch\server-1165-run7.log`，11:25:20–11:25:40）：
-
-```
-[mixin/]: SpongePowered MIXIN Subsystem Version=0.8.4 ... Env=SERVER
-[mixin/]: Successfully loaded Mixin Connector [io.github.codfish789.unilogin.forge.mixin.UniLoginMixinConnector]
-[UniLogin/]: UniLogin log redaction filter installed on 8 appender(s)
-[minecraft/DedicatedServer]: Done (5.753s)! For help, type "help"
-[UniLogin/]: UniLogin 1.0.0 started: storage=SQLITE status=OK
-```
-
-- 未出现任何 Mixin apply/refmap 错误（早期的 `@Shadow gameProfile` 失败已改为 `handleHello` HEAD 注入，
-  见 §8）。
-- 启动时的 `config/unilogin/config.json` 默认值实测：`chatReminderIntervalSeconds=10`、
-  `chatReminderDisplay=title`、`isolationMode=lockdown`、`authTimeoutSeconds=60`。
-- 自定义维度加载实测：启动/停服日志出现
-  `Saving chunks for level 'ServerLevel[world]'/unilogin:void` → `unilogin:void` 维度由
-  `data/unilogin/dimension/void.json` 自动加载（1.16.5 `dimension` 数据包 codec）。
-- 正常停服（RCON `stop`，11:29:24–25）：`UniLogin stopped`、保存主世界/下界/末地/`unilogin:void`、
-  `All chunks are saved`、RCON 停止；停服后 `unilogin.db-wal` / `-shm` 消失（WAL checkpoint 完成），
-  仅余 `unilogin.db`（77,824 B）与 config。
-- 日志脱敏：`unilogin-audit.log` 与 latest/debug 日志中未出现任何测试密码；审计记录不含
-  hash/salt/token。
-
-SQLite 实际数据（`scratch\dbcheck.py`，只读查询最终库）：
-
-- 表：`unilogin_accounts`、`unilogin_ip_bans`、`unilogin_meta`、`unilogin_pending_restore`（+ `sqlite_sequence`）；
-- 12 个测试账号（全部 `OFFLINE`、`uuid IS NULL`）；`password_hash` 均为 80 字符
-  `$unilogin$bcrypt-sha256$12$…`（BCrypt-SHA256，cost 12），**无明文**；
-- `pending_restore` 0 行（默认关闭）。
-
-## 5. 真实服务端 Raw E2E
-
-> 客户端均为真实 TCP 登录到上述 Forge dedicated server 的 `minecraft-protocol` 1.16.5 客户端
-> （协议 754，非模拟 AppFrame 的桩）。raw 客户端不安装 UniLogin 客户端 Mod；脚本在 `scratch\client\`。
->
-> **证据构建对应**：源码提交后最终重建 `3bb531b3…`（run8）上**直接重跑**：raw full 23/23
-> （`raw-full-final3.log`）、防顶号 4/4（`dup-final3.log`）。其余场景（command 26/26、void 17/17、
-> reminder、RCON）在 `c708d188…`（run7）上执行；该构建与最终 `3bb531b3…` 的 3518 个条目解压内容
-> 逐一 SHA-256 相同（§2）。两构建类内容一致，区别仅为 ZIP 时间戳。
-
-### 5.1 加密协议全流程（raw full） — **23/23 PASS**
-
-脚本：`client\unilogin-e2e-1165.js`（由 1.20.1 raw 脚本适配 1.16.5：`version: '1.16.5'`、`chat`/`title`
-包名与 chat JSON flatten）。日志：`raw-full-final2.log`（`c708d188…`）与 `raw-full-final3.log`（最终
-`3bb531b3…`，23/23 PASS），结果 `results\final-raw-full-*.json`、`results\final3-raw-full-*.json`。
-
-覆盖并实测通过：S2C Challenge（wire `01 554c474e 0001 01`，RSA 公钥 294 B、nonce、ttl/timeout/attempts/
-密码规则）→ C2S ClientHello（wire `11 554c474e 0001 11`）→ ModeState + OpenGui → C2S ModeSwitch(CHAT) →
-AuthSubmit LOGIN（未知账号 → `ERR_NOT_REGISTERED(2)` + 轮换 Challenge）→ REGISTER → LOGIN → 新连接 LOGIN →
-错误密码 → `ERR_INVALID_PASSWORD(1)` + `remainingAttempts=2` + 新 Challenge → 正确密码 → OK。
-日志中可见 `title TIMES(0,1000000,0)`、`title TITLE "[ Login ]"`、`title SUBTITLE "/login <password> · 60s"`
-与轮换后 `· 59s`、认证后 `title CLEAR`、绿色 `[UniLogin] Login successful. Welcome back!`。
-`AuthResult`/`Kick`/`Error` 长度与字段在脚本内逐字节断言。
-
-### 5.2 无客户端/纯原版聊天命令路径（command main） — **26/26 PASS**
-
-脚本：`client\command-e2e-1165.js`（不发送 ClientHello，不回答 Challenge，只发真实 `chat` 命令包）。
-日志：`raw-cmd-final2.log`，结果 `results\command-final-cmd-main-*.json`。实测：
-
-- 宽限后收到 1 条短 guide `[UniLogin] Not registered. Use /register <password> <confirm>`（未注册仅 `/register`），
-  且不会每 tick 重发；
-- 未认证 `/logout`、`/changepassword`、`/unregister`、`/unilogin info` 均被拦截（非“已登出/成功”），
-  返回 `You cannot use this command before logging in.` 等本地化拒绝；
-- `/register` 确认密码不一致被拒；正确 `/register` 自动登录成功；`/logout` 单条
-  `[UniLogin] Logged out. /login <password> or /login gui`（`{prefix}` 已替换；见 §8 修复）；
-- 错误密码 `/login` → `Incorrect password`；正确 `/login` → `Login successful`；
-- `/changepassword <old> <new>` 成功；`/logout` 后旧密码失败、新密码成功；
-- `/unregister` 默认禁用 → 拒绝且账号保留；已登录时 `/login`/`/register` 正确提示 already；
-- `/unilogin help` 返回帮助；非 OP `/unilogin info` 返回无权限；
-- 全部反馈无未替换占位符（26 项含该项）。
-
-### 5.3 防顶号 / 同名重复登录（Mixin `handleHello` 实际生效） — **4/4 PASS**
-
-脚本：`client\probe-dup.js`；日志 `dup-final.log`。同一用户名：A 登录到 Play 后，B 登录被服务端在登录阶段
-断开并收到 `This account is already online on another connection. This connection was refused.`；
-B 未到达 Play（`loggedIn=false`）；A 保持在线未被踢。服务端日志同时出现
-`UniLogin refused duplicate connection before login success: …`，审计记录 `ALREADY_ONLINE`。
-
-### 5.4 `isolationMode=void`（空维度隔离） — **17/17 PASS**
-
-脚本：`client\void-probe.js`；日志 `void-final.log`；结果 `void-probe-result.json`。经 RCON `unilogin reload`
-把 `protocol.isolationMode` 改为 `void` 后，raw 客户端登录并等待 2.5s，用 RCON `data get entity` 读取服务端
-真值（同时捕获 title/chat 包）：
-
-- 锁定玩家：`Dimension="unilogin:void"`、`Pos=[x, 100.0, z]`（UUID 确定性网格点，512 格分散）、
-  `playerGameType=3`（SPECTATOR）；
-- 在 void 中：`title TITLE "[ Register ]"` 与 `SUBTITLE "/register <password> <confirm> · 58s"` 正常显示；
-- `/register` 成功 → `Dimension="minecraft:overworld"`、回到原位置（约 `192.5,73,-201.5`）、
-  `playerGameType=0`、`CLEAR` title；注册确认绿色单行；
-- `/logout` → 回复单行且 `{prefix}` 已替换；重新进入 `unilogin:void` / SPECTATOR；`[ Login ]` title 显示；
-- `/login` → 回主世界原位 / SURVIVAL；
-- 测试末尾恢复 `lockdown` 并 reload。
-- 真实服务端启动/停服日志确认 `unilogin:void` 世界存在且可保存。
-
-### 5.5 提醒显示模式（chat / interval=0） — **PASS**
-
-脚本：`client\reminder-probe.js`；日志 `reminder-final.log`。raw 客户端不回答 Challenge（无客户端路径）：
-
-- `chatReminderDisplay=chat`（interval 10）：1.99s 收到初始 guide；11.99s 收到单行短提醒
-  `[UniLogin] /register <password> <confirm> (48s)`；**title 包数 = 0**。
-- `chatReminderDisplay=title` + `chatReminderIntervalSeconds=0`：仅 1 条初始 guide；**无任何 title/reminder**。
-- 测后恢复 `title`/`10`/`lockdown` 并 reload。
-
-### 5.6 RCON / 控制台管理员命令 — 同步回复 PASS；异步回复受限（见 §7）
-
-- `unilogin help` → 返回完整帮助文本（RCON 收到）；
-- `unilogin reload` → 返回 `Configuration and language files reloaded.`，且配置变更实际生效（§5.4/5.5 的
-  RCON reload 后新会话行为改变）；
-- `unilogin register/info/unregister` 实际执行成功（审计 `ADMIN_CMD`/`REGISTER` 记录、DB 变化与
-  `info` 审计 detail 可证），但 **1.16.5 原版 RCON 不会把异步产生的回复随响应包返回**（见 §7）。这是
-  原版 RCON 在 `performCommand` 返回后立即读取缓冲的机制限制；同步回复（help/reload/参数错误/无权限）
-  经 `Actor.replySink` 已可见。
-
-## 6. UX 标准逐项对照
-
-| UX_STANDARD 项 | 本分支实现 | 验证级别 / 证据 |
+| phase | steps | 实际断言结果（摘要） |
 | --- | --- | --- |
-| 新配置 3 键 + 非法回退 + reload | `Config`/`ConfigLoader` 已含；`UxStandardConfigTest`；真实 config 默认值读取；`/unilogin reload` 实测 | 单测 + 真实服务端实测 |
-| AuthMe GUI（标题 Register/Login、眼睛按钮、Time/Attempts 位置、真实 deadline/attempts、854×480） | `client\UniLoginScreen.java` 1.16.5 `Screen`/`TextFieldWidget`/`Button` 重写；`ClientViewPolicy`/`ReminderStyle` 策略单测 | 编译通过 + 策略单测；**真实 1.16.5 客户端未实机验证**（§7） |
-| 默认 10s title 常驻彩色 `[ Register ]`/`[ Login ]` + 每秒副标题倒计时 | `ForgeBridge.reminderTitle/reminderSubtitle/clearReminderTitle` 用原生 `STitlePacket`（TIMES 0/1000000/0、TITLE RGB 渐变 `Color.fromRgb`、SUBTITLE、CLEAR）；`AuthManager` 20 tick 刷新副标题 | 真实服务端 raw 捕获 TIMES/TITLE/SUBTITLE/CLEAR 与逐秒秒数；**渲染颜色视觉未实机验证** |
-| `display=chat` 10s 单行短提醒；`interval=0` 仅 guide | `AuthManager` + `ReminderStyle`；`reminder-probe` 实测 | 真实服务端 raw 实测 PASS |
-| 短 guide、未注册仅 `/register`、logout 单条、GUI 绿字 | 已移植 1.20.1 UX 文案与 `I18n`；`command-e2e` 26 项实测 | 真实服务端命令路径实测 |
-| 客户端本地封锁 + 服务端 cancel/BlockUpdate resync ghost 保护 | 客户端 `ClientEvents`（1.16.5 `InputEvent.ClickInputEvent`/`PlayerInteractEvent`/`AttackEntityEvent`）；服务端 `ForgeEvents` 覆盖事件 + `SChangeBlockPacket`(目标+六邻) / `SSetSlotPacket` 全槽回发 + tick 守卫；`ClientViewPolicyTest` 策略测试 | 编译 + 策略单测 + 真实服务端可加载；**真实客户端 ghost 行为未实测**（§7） |
-| 防顶号/同名 + Tab 补全拦截 | `ServerLoginPacketListenerImplMixin`（`handleHello` HEAD，`preJoinReject`）+ `ServerGamePacketListenerImplMixin`（`handleCustomCommandSuggestions` HEAD 丢弃） | 防顶号真实服务端 4/4 实测；Tab 补全仅 wiring 测试 + mixin 成功加载（**未发真实 Tab 补全包验证**） |
-| `isolationMode=lockdown` 默认 / `void` 可选 | `IsolationPolicy` + `AuthManager` 状态机 + `ForgeBridge` 维度切换 + 1.16.5 空维度 JSON；与 safeSpawn/inventoryBackup 冲突回退 lockdown | 真实服务端 void 17/17 实测（RCON 实体真值）；lockdown 为全部其它真实测试的默认模式；stale 重连仅单测 |
-| 10 语种 / key parity | `assets/unilogin/i18n/*.json` 10 个 + `I18nAndPasswordTest` | 单测 |
+| `actionbar` | 19/19 | 默认 void + CHAT + hello：`[ Register ]` 彩色渐变大标题；subtitle 仅命令无秒数；actionbar `Time left: 60s · Attempts left: 3`；每秒仅 actionbar 递减（59→58），title/subtitle 不重发；迟到 `ClientSettings zh_cn` → title/subtitle/actionbar 三件套整体刷新（`剩余时间：59 秒 · 剩余次数：3`，不重置倒计时、不重发 guide）；zh 继续递减；切回 en 再刷新；`/register` chat 仅一行绿色成功；成功清 title + 空 actionbar；认证后无 title/subtitle/actionbar；`/logout` 仅一行 `Logged out. [Window login]` 并重显 `[ Login ]`+subtitle+actionbar 3；`/login gui` 打开 form 1 且清 title/actionbar；AuthSubmit OK（RSA-OAEP-SHA-256+AES-128-GCM，authMethod=PASSWORD）；成功一行绿色确认。 |
+| `nohello` | 7/7 | 无 ClientHello 纯原版路径：宽限后单条 `/register` guide（不早于 1.5s）；vanilla 包得到 title+命令 subtitle+actionbar；迟到 zh settings 刷新三件套且无重复 guide；zh 注册成功行；`/logout` 仅一条本地化 logout 行（含 `/login <密码>` usage，无可点击按钮）；登出后重显 zh 登录 title/actionbar。 |
+| `fail3` | 12/12 | chat `/login` 三次错密：Challenge/actionbar 真实次数 3→2→1 并即时刷新（不重置倒计时）；每次错密 Challenge 轮换；第 3 次：ClearTitle+空 actionbar → S2C KICK(25) → 本地化 disconnect（`Too many failed password attempts. Connection closed.`），随后连接关闭。 |
+| `fail3nohello` | 12/12 | 无 hello 三错：actionbar 3→2→1 同上；第 3 次 ClearTitle+空 actionbar 后**不发**自定义 KICK 帧，仅本地化 disconnect 并断开（vanilla 兼容）。 |
+| `defaultvoid` | 23/23 | 默认 void join 128ms 进 `unilogin:void` SPECTATOR；title/subtitle/actionbar 在 void 正常；RCON 真值 `Dimension=unilogin:void`、`playerGameType=3`、确定性 UUID void 点；pre-void 窗口 0 chunk/0 light/0 spawn/0 position；全部 81 个 chunk 均为 void 区域；位置包均在锚点；locked 无 overworld spawn_position / world_border / 其他玩家；无 join/leave/他人 chat；look-only 包更新 yaw/pitch=37.5/-12.5；位置改动 **5ms** 内拉回锚点（无 250ms 节流）且保留新 look；4 连发快速位置包全部拉回；void 内 `/tp` 与 `/execute in overworld run tp` 下一 tick 拉回 void 锚点；`/register` 后回主世界原锚点 survival；认证后服务端接受移动（`x -216.5 → -216.25`）；`/logout` 单行后重进 void SPECTATOR 锚点并再次冻结；`/login gui` 打开 GUI 时仍在 void；`/login` 回主世界移动后的位置 survival。 |
+| `lockdown` | 12/12 | 显式 `isolationMode=lockdown` 回归：仍在主世界 survival（不传送 void），title/actionbar 正常；ghost guard（锁定时 dig/place/use 取消，RCON 真值 stone/air 不变，回发 BlockUpdate/inventory 同步，无 kick）；认证后正对照：creative 挖掘/放置生效并持久；`/logout` 仍留主世界、重显 Login title/actionbar、单行；重新锚定并拉回移动；再 `/login` 成功。 |
+| `chat` | 6/6 | `display=chat` + interval 10：初始单条 guide；~10s 单行 `… (/register … (50s))` 倒计时递减并再次提醒；**全程 0 title/subtitle/actionbar 包**；注册仍成功。 |
+| `zero` | 3/3 | interval=0：仍发初始单条 guide；随后无 title/actionbar、无周期 chat（`titles=0 chats=1`）；注册成功。 |
+| `timeout` | 5/5 | `authTimeoutSeconds=10`：初始 title/actionbar `10s`；10.4s 时 ClearTitle+空 actionbar → KICK(26) → 本地化 `Login timed out (10s)…` 断开（不提前）。 |
+| `alias` | 6/6 | 别名在启动后可用：未认证 `/ul help` 被命令白名单拦；`/reg` 注册；`/l` 登录；`/cp` 改密；`/l` 用新密码登录；认证后 `/ul help` 返回帮助。 |
+| `dup` | 7/7 | A 已认证时同名新连接被本地化 already-online 拒绝、旧会话保留（RCON list 仍 1 人）；A 在 void 锁定时同名/大小写变体拒绝且旧会话保留；A 仍可登录；A 再认证后重复连接仍被拒。 |
+| `spectate` | 5/5 | B 在主世界已认证；A 锁在 void SPECTATOR；A 发 6 次 spectate(B) 后 RCON 真值仍在自己的 void 锚点；无 overworld position/chunk/spawn 泄漏。 |
+| `meta` | 19/19 | 有状态元数据：B 已认证，服务端建 team/objective(sidebar 7)/score/bossbar；A 锁 void 时初始 meta 全空（player_info 仅 self、0 team/scoreboard/bossbar/header）；锁定时他人 chat 被隐藏；把 bossbar viewers 设 @a、改 score 均不泄漏；`/register` 后 PlayerList/Team/Scoreboard(sidebar score 9)/BossBar 全部重同步；认证后看到他人 chat 与实时 score 11；`/logout` 仅单行并主动清除 Team remove+objective remove+19 display clear+score remove+bossbar remove+PlayerList remove；重锁后新 chat/score/team 更新再次被抑制；`/login` 后完整恢复（score 13、team 颜色变 red=12）；第二轮 `/logout`→`/login` 再次清除/恢复。 |
 
-## 7. 未验证项 / 已知限制（UNVERIFIED）
+**补充证据（已注册玩家重连 pre-void 泄漏探针，5/5 PASS）**：同 UUID 新连接（已注册、未认证）在
+`sendHelloChat` 后 111ms 收到 `unilogin:void` SPECTATOR respawn；void respawn 之前
+`chunk=0 light=0 spawn=0 position=0 spawnPos=0 border=0`、`others=0`；显示 `[ Login ]` +
+`Time left: 60s · Attempts left: 3`；RCON 真值 void/SPECTATOR/确定性 spot、全部 chunk 为 void 区域；
+`/login` 后回 `minecraft:overworld` survival。日志 `scratch\rt-reconnect-leak.log`，脚本
+`scratch\rt-reconnect-leak.js`（`RESULT registered-reconnect PASS steps=5 failed=0`）。
 
-以下项目**没有**在真实 1.16.5 客户端或真实环境跑过，不得据此宣称通过：
+**补充证据（强杀后 stale-void 重连救援，3/3 PASS）**：用户 `/register` 后 `/logout` 留在
+`unilogin:void`（RCON `dim=unilogin:void, gm=3`）→ RCON `save-all` 后 playerdata `.dat` 实测含
+`Dimension unilogin:void`（副本 `scratch\rt-crash-stale-playerdata.dat`）→ `Stop-Process -Force`
+强杀服务端（PID 27916）→ 重启后同 UUID 重连：`unilogin:void` SPECTATOR 确定性锚点、显示
+`[ Login ]` + `Time left: 60s · Attempts left: 3` → `/login` 后回 `minecraft:overworld` survival
+（`[-223.5, 67.0, -63.5]`，世界出生点附近；不永久困在 void）。日志 `scratch\rt-crash-stage1.log`、
+`scratch\rt-crash-stage2.log`、`scratch\rt-crash-playerdata-stale.txt`，
+`RESULT stale-void-rescue PASS steps=3 failed=0`。
 
-1. **真实 Minecraft 1.16.5 客户端未启动**：GUI 的视觉布局（标题 Register/Login、无 UniLogin 大标题、
-   眼睛绘制/tooltip、Time/Attempts 位置、854×480 自适应、REAUTH GUI）、密码框独立显隐、`[Window login]`
-   可点击、回车/Tab/Esc 行为、客户端本地封锁、真实 ghost 预测/回滚与重连无 ghost 均 **UNVERIFIED**。
-   本轮仅验证：1.16.5 `Screen` 代码在 JDK8/Forge 1.16.5 依赖下编译、纯 Java 策略单测、真实服务端发送的
-   title/subtitle/chat 文本包。
-2. **title 彩色视觉**：raw 抓到 TITLE/SUBTITLE 包与文本（`[ Register ]` 等），1.16.5 `Color.fromRgb` 会
-   序列化为 `#RRGGBB`；但未在真实 1.16.5 客户端截图确认渐变/字号/不裁切。
-3. **Tab 补全拦截**：Mixin 已成功加载并注入（无 apply 错误），`MixinWiringTest` 校验目标/refmap；未用
-   raw 客户端发送 `tab_complete` 包做运行时验证（仅静态 + 启动加载）。 
-4. **RCON 异步管理员命令回复**：如 §5.6 所述，1.16.5 原版 RCON 在命令返回后立即取缓冲，异步执行的
-   `unilogin register/info/unregister` 等回复不会随响应返回（命令本身与审计/DB 生效）。`unilogin help`、
-   `unilogin reload` 及同步校验错误已实测可见。未将此限制虚报为已解决。
-5. **3 次错密踢出 / authTimeout 踢出**：core 单测覆盖（`CommandFlowTest`/`AuthFlowTest` 等）；1.16.5 真实
-   服务端命令 main 场景未跑 `fail3` 与 60s 超时（节省时间），raw full 只验证了第 1 次错密 `remaining=2`。
-6. **stale-void 重连兜底**（崩服/强杀后 `playerdata` 留在 `unilogin:void` → 回主世界出生点再隔离）：
-   由 `IsolationPolicy`/`AuthManager` 单测覆盖 + `onPlayerQuit` 正常断开路径存在；未做真实“杀服→重连”E2E。
-7. **在线模式（online-mode=true）/ TrueUUID 真上游 / 代理（Bungee/Velocity）**：未联调；代理模式按
-   Fail-Closed 禁用 IP 功能；TrueUUID 仅反射/单测桩；online-mode 需真实正版会话，未测。
-8. **MySQL / MariaDB / PostgreSQL 真实连接**：代码路径与 DDL 已随分支携带，只测了 SQLite（真实服务端
-   与单测）和 H2（单测）；其余 JDBC 后端 **UNVERIFIED**。
-9. **safeSpawn / inventoryBackup / pending_restore 与 void 的组合**：默认关闭；策略回退 lockdown 有单测，
-   组合未实机测。
-10. **聊天明文命令日志脱敏的对抗性验证**：LogRedaction 安装（8 appenders）与单测逻辑已验证；未用真实
-    带密码的 `/login` 命令检查 `latest.log` 逐字节（命令脚本屏蔽了密码输出；真实服务端日志抽查未见测试
-    密码）。
-11. **自动从旧 bcrypt 升级**、**管理员 purge/migrate/binduuid 的真实服务端副作用**：由 core 单测覆盖，
-    未在 1.16.5 真服逐项操作。
-12. **1.6.4/1.7.10/1.8.9/1.12.2/1.20.1/1.21.1 跨版本互通**：按契约不承诺；本分支只使用 Protocol 1 字节。
+**补充证据（fresh 默认配置自动生成）**：删除 `server-1165\config` 重启真实服务端后重新生成
+`config/unilogin/config.json`，实测 `"isolationMode": "void"`、`"chatReminderDisplay": "title"`、
+`"chatReminderIntervalSeconds": 10`、`"authTimeoutSeconds": 60`
+（`scratch\rt-artifact-default-config.json` / `-evidence.txt`）。随后 raw 无 hello 新玩家连接：
+128ms 级进入 `unilogin:void` SPECTATOR，显示 `[ Register ]` + `/register <password> <confirm>` +
+`Time left: 58s · Attempts left: 3`（`scratch\rt-default-check.log`，PASS）。
 
-## 8. 1.16.5 特有适配 / 与冻结基线及 1.20.1 参考实现的偏离
+## 5. 旧 raw 回归（最终 jar 直接重跑，全部 PASS）
 
-均为实现级适配或 UX 增补；**未改变** Protocol 1 线缆字节、Schema 1 DDL、API 1.0.0 签名或配置默认值：
+- `unilogin-e2e-1165.js --scenario full --preferred 0`：**23/23 PASS**（注册/登出/错误密码/登录/
+  改密/重复登录等 23 项）；日志 `scratch\rt-art-legacy-full.log`，结果
+  `scratch\results\rt-artifact-legacy-full-2026-12-24T23-32-28-300Z.json`。
+- `command-e2e-1165.js --scenario main`：**26/26 PASS**（26 条命令/权限/改密/重复连接检查）；
+  日志 `scratch\rt-art-legacy-cmd.log`，结果
+  `scratch\results\command-rt-artifact-legacy-cmd-main-2026-12-24T23-32-38-591Z.json`。
+- （以上两脚本沿用旧断言模型，但均为流程/命令行为检查；在默认 void 下同样通过。）
 
-1. **工具链**：Gradle 7.6.4 + ForgeGradle 5.1.77 + JDK8 + official 1.16.5（1.20.1 为 Gradle 8.1.1/FG6/JDK17）。
-   构建脚本改用 `buildscript` classpath 引入 FG5；`copyIdeResources` 移除（FG5 无此属性）。
-2. **Java 8 化**：`IsolationPolicy.VoidSpot` 由 `record` 改为带 `x()/y()/z()` 访问器的 final 类（行为/单测一致）；
-   主代码 `Path.of`→`Paths.get`、Gson `JsonParser.parseString`→`new JsonParser().parse`（1.16.5 自带 Gson 2.8.x）、
-   Forge 1.16.5 `Style.setObfuscated/setStrikethrough`；测试用 `testutil/J8.java` 适配 Java 11 便捷 API。
-3. **日志**：Forge 1.16.5 dedicated server 不带 SLF4J API（首启 `NoClassDefFoundError: org/slf4j/LoggerFactory`），
-   全部日志改用 Log4j2 API；LogRedaction 仍基于 log4j2 core，实测安装 8 appenders。
-4. **Mixin**：Forge 36.2.42 运行时自带 Mixin 0.8.4。`UniLoginMixinConnector`（manifest）+ 构造器
-   `Mixins.addConfiguration` 均仅 dedicated server 注册；`unilogin.mixins.json` 的 `mixins` 为空、
-   mixin 在 `server` 列表（`compatibilityLevel: JAVA_8`，`refmap: unilogin.refmap.json`）。
-   - 防顶号改注入 **`ServerLoginNetHandler.handleHello(CLoginStartPacket)` HEAD**（`func_147316_a`），
-     从包参数取 `GameProfile`。原因：初版按 1.20.1 注入 `handleAcceptedLogin` + `@Shadow gameProfile`，
-     真实服务端首连即崩（`@Shadow field gameProfile was not located ... Using refmap`，Mixin 0.8.4 手工
-     refmap 未解析该 shadow field）。`handleHello` 更早、无需私有字段；实测同名重复登录被拒且旧会话不踢
-     （§5.3）。这是相对 1.20.1 实现细节的刻意差异，安全语义等价。
-   - Tab 补全：`ServerPlayNetHandler.handleCustomCommandSuggestions(CTabCompletePacket)`（`func_195518_a`）。
-5. **网络**：SimpleChannel + 原生 raw `SCustomPayloadPlayPacket`/`CCustomPayloadPacket`；屏蔽
-   `IndexedMessageCodec` 的 class→index 冲突（`NetworkWireTest` 静态断言）；不 shade Mixin。
-6. **Forge 事件映射**：1.16.5 使用 `PlayerEvent.getPlayer()`/`LivingEvent.getEntityLiving()`、
-   `BlockEvent` 在 `net.minecraftforge.event.world`、`PlayerInteractEvent.setCancellationResult(ActionResultType)`、
-   生命周期为 `FMLServerStartingEvent/FMLServerStoppingEvent`、`EventBus 4.0.0` 只接受监听器实例
-   （`register(new ForgeEvents())`，非 `register(Class)`）。
-7. **客户端事件**：1.16.5 无 `RegisterKeyMappingsEvent`/`InteractionKeyMappingTriggered`；改用
-   `FMLClientSetupEvent`+`ClientRegistry.registerKeyBinding` 与 `InputEvent.ClickInputEvent`。
-8. **空维度数据**：1.16.5 格式为 `data/unilogin/dimension/void.json`：
-   `type=minecraft:overworld`、`generator.type=minecraft:flat`、`settings.biome=minecraft:the_void`、
-   `layers=[]`、`lakes/features=false`、`structures.structures={}`（1.16.5 `DimensionStructuresSettings` 结构）。
-   无 `dimension_type` 自定义文件（1.16.5 仅内置 dimension type）。`isolate` 行为同 UX；`ForgeBridge.teleport`
-   对跨维度使用内部重入标志绕过 `EntityTravelToDimensionEvent` 的自取消（`teleportTo` 在 1.16.5 也触发该
-   事件），并在移动后校验实际维度（未完成则返回 false，调用方回退 lockdown）。
-9. **命令**：1.16.5 聊天命令统一走 `CommandEvent`（`ParseResults<CommandSource>`），未认证玩家白名单
-   逻辑相同；`ServerChatEvent` 只处理非命令聊天。RCON/控制台/命令块源无法直接取 `ICommandSource`
-   （1.16.5 无公开 getter）：通过 `textName ∈ {"Server","Rcon"}` **且** `entity==null` **且**
-   `level==overworld` **且** 位置==主世界共享出生点角点 判定 console-like（命令块为中心坐标/可自定义名，
-   因此被拒）。同步回复经新增的 `Actor.replySink` → `CommandSource.sendSuccess` 回传（`help`/`reload` 实测）。
-   `AuthManager.Actor` 增加可选 `replySink` 字段（5 参旧构造器保留，API 公共签名未变）。
-10. **`/logout` 前缀修复**：参考 1.20.1-Forge 后续修复（`ef0aaf6`）把 `unilogin.chat.logout.success` 的
-    `prefix` 占位符补上；真实服务端 command E2E 从 25/26 变 26/26。
-11. **i18n**：10 语种资源与 1.20.1 参考同键（含 UX 新增 title/subtitle/reminder 键）；`I18n` 对 Gson 2.8
-    使用实例 parser；按键文件原样从参考分支移植。
-12. **`name`/`format` 细节**：`STitlePacket.Type.CLEAR` 清 title；`reminderTitle` 发送 TIMES → TITLE →
-    SUBTITLE；`reminderSubtitle` 只发 SUBTITLE（不重发 TITLE/TIMES），与 1.20.1 语义一致。
-13. **`data/unilogin/dimension/void.json` 之外未添加 `dimension_type`**；1.16.5 `pack_format=6`；
-    `mods.toml` 移除 1.20.1 才支持的 `displayTest`。
-14. **未移植**：1.20.1 的 `ServerGamePacketListenerImplMixin` 只做 Tab 补全，1.16.5 同；1.20.1 对
-    `ServerLoginPacketListenerImplMixin` 用 `@Shadow` 的差异见上。1.20.1 的额外测试（如
-    `UxPolicyTest` 中部分 1.20.1 专有项）未逐一移植（用 1.16.5 等价/更多测试覆盖）。
+## 6. 安全相关实现要点与实测
 
-## 9. 复现步骤（scratch 全路径）
+- **默认 `void`（数据包维度）**：`data/unilogin/dimension/void.json` 定义 `type=minecraft:overworld`
+  + flat generator（biome `minecraft:the_void`、`layers: []`、空 structures）；1.16.5 不加载
+  `dimension_type` JSON，故**不复制** 1.17.1 的该文件；Java 侧不注册维度。真实服务端加载并进入
+  `unilogin:void`（§4 defaultvoid、§6 默认配置证据）。
+- **冻结**：`ServerGamePacketListenerImplMixin` 在 `handleMovePlayer(CPlayerPacket)` HEAD 拦截位置包并
+  立即拉回锚点，允许 look-only 包（更新 yaw/pitch）；`ForgeEvents.enforceLock` 每 tick 拉回（容差
+  1e-4）、清零 velocity (`hasImpulse=false`)、onGround；`EntityTravelToDimensionEvent` 禁止非 UniLogin
+  发起的跨维（含 portal/命令进入 void）；客户端 `InputMixin`（仅客户端配置）TAIL 清零
+  `MovementInputFromOptions` 输入，`ClientEvents` tick 再清速度（真客户端未验，见 §8）。
+- **C2S / S2C 过滤**：
+  - `ConnectionMixin` 在 `NetworkManager.channelRead0` HEAD 对 locked/pre-void 玩家采用
+    deny-by-default C2S allowlist（保留移动 look/位置、keepalive、teleport confirm、聊天、
+    custom payload、client settings 等；其余丢弃），防未认证玩家交互/背包/命令/补全等。
+  - `ServerGamePacketListenerImplMixin` 同时挂 `send(IPacket)` 与 `send(IPacket, GenericFutureListener)`
+    两个重载：pre-void 丢弃世界数据（chunk/light/entity/position/world event/...，`PRE_VOID_S2C_DROP`
+    表经单测枚举真实 1.16.5 包类校验）；void/locked 丢弃新 Team/Scoreboard/BossBar/display/score/
+    header-footer/combat-death、他人 PlayerInfo、world spawn/border 状态、他人 chat（CHAT 类型）与
+    join/leave/death SYSTEM 消息；主动清除/重同步由 `META_BYPASS` 放行。实测 §4 defaultvoid/meta/spectate。
+  - 1.16.5 专用服务端运行时 SRG jar 缺少仅客户端使用的 getter（`SPlayerListItemPacket.getEntries/
+    getAction`、`SChatPacket.getMessage/getSender`、`TranslationTextComponent.getKey`）：代码不调用
+    这些 getter（PlayerInfo 整包丢弃并按 `ServerPlayerEntity` 重建 self-only `ADD_PLAYER`；chat 以
+    `getType()` + 反射 SRG 字段 `field_179842_b`/`field_148919_a`/`field_150276_d` 分类）。修复后
+    服务端日志无 `NoSuchMethodError`/outbound guard warning，meta/chat 检查通过。
+  - 显式 `lockdown`：沿用旧地保护（交互/移动/ghost 拦截），不启用 void 的 Tab/chat/meta 隐藏
+    （旧模式可看地图），实测 §4 lockdown。
+- **联合状态**：`/logout` 主动发 Team remove / objective remove / 19 个 display clear / score remove /
+  bossbar remove / PlayerList remove（§4 meta，`teamRemove=1 objRemove=1 dispClear=19 scoreRemove=1
+  barRemove=1 infoRemove=1`）；认证成功恢复 PlayerList、Team、Scoreboard(sidebar+score)、CommandBossBar。
+- **重锁/终止顺序**：`/logout` 等重锁先发新 Challenge，再启动 Login title/actionbar（避免旧
+  Challenge 与首个错密竞争；`/logout` 仅单行，无额外 guide）；第 3 次错密/超时按 ClearTitle+空
+  actionbar →（hello 时）KICK(25/26) → 本地化 disconnect；**无 hello** 不发 KICK 帧。终止断开延迟
+  150ms（`ForgeBridge` pending-disconnect drain，由后续 tick 冲刷）以避免跨维回传的 `teleport_confirm`
+  TCP 竞态导致 RST 丢弃 disconnect 包（实测 timeout/fail3nohello 稳定）；关服时 flush。
+- **防顶号**：`ServerLoginPacketListenerImplMixin` 在 `ServerLoginNetHandler.handleHello` HEAD 调
+  `ForgeLoginGuard.rejectDuplicateLogin`（`PlayerEntity.createPlayerUUID` 兼容离线 UUID），实测 §4 dup/spec。
 
-```powershell
-# 构建（JDK 8）
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk1.8.0_503'
-& 'D:\Project\UniLogin-worktrees\1.16.5-Forge\gradlew.bat' -p 'D:\Project\UniLogin-worktrees\1.16.5-Forge' --console=plain clean build
+## 7. 与基线/参考实现的偏离与 1.16.5 适配
 
-# 服务端（已安装于 scratch，安装步骤见 §4）
-# java -jar server-1165\forge-1.16.5-36.2.42.jar nogui   （放入 mods\UniLogin-1.0.0-1.16.5-Forge.jar，eula=true）
-# Raw E2E（服务端运行在 127.0.0.1:25575，RCON 25576）
-node scratch\client\unilogin-e2e-1165.js --port 25575 --user <unique> --password <test-pw> --scenario full --preferred 0 --label final-raw-full
-node scratch\client\command-e2e-1165.js   --port 25575 --user <unique> --scenario main --label final-cmd-main
-node scratch\client\probe-dup.js
-node scratch\client\void-probe.js
-node scratch\client\reminder-probe.js
-node scratch\client\rcon-1165.js "unilogin help"
-node scratch\client\rcon-1165.js "unilogin reload"
-```
+1. 维度：仅单文件 `data/unilogin/dimension/void.json`（1.16.5 datapack 机制；无 `dimension_type` JSON），
+   未在 Java 注册维度。
+2. 登录防顶号：挂 `handleHello(CLoginStartPacket)`（而非 1.17.1 的 `handleAcceptedLogin + @Shadow`）。
+3. 出站/冻结 Mixin：1.16.5 的 `ServerPlayNetHandler.send(IPacket)` / `send(IPacket, listener)`、
+   `handleMovePlayer(CPlayerPacket)`、`handleCustomCommandSuggestions`、`NetworkManager.channelRead0`；
+   refmap 为 1.16.5 SRG（`func_147359_a` / `func_211148_a` / `func_147347_a` / `func_195518_a` /
+   `func_147316_a` / `func_225607_a_`）。
+4. Actionbar：1.16.5 原生 `STitlePacket(Type.ACTIONBAR)`（title action=2；overlay message），清空用
+   `STitlePacket(CLEAR)` + 空 ACTIONBAR；客户端 `handleSetTitles` → `setOverlayMessage`。
+   167 keys（10 语种）；en `Time left: Ns · Attempts left: N`、zh `剩余时间：N 秒 · 剩余次数：N`；
+   `subtitle` 仅命令；每秒仅重发 actionbar；locale 变化由 `startPersistentTitle` 整套重发；
+   认证成功/GUI/interval=0/chat 模式/断开清 title+空 actionbar。
+5. 1.16.5 运行时 jar 缺少客户端 getter（见 §6），分类/self-only 重发采用反射/重建方式实现；与
+   1.17.1/1.20.1 参考实现代码路径不同，但 raw 行为对齐 harness 断言。
+6. 1.16.5 `SChatPacket` 的玩家聊天固定为 `ChatType.CHAT`，UniLogin/SYSTEM 文本为 `ChatType.SYSTEM`；
+   故锁定时 CHAT 全丢弃、SYSTEM 仅按 `TranslationTextComponent` key 丢弃 join/leave/death，
+   `GAME_INFO`/普通 SYSTEM 保留（本地化反馈不误伤）。
+7. `Actor.replySink` / `sendActor` 为本分支保留的 RCON/console 同步回复通道（1.17.1 参考也有）；
+   RCON 对异步 DB 类命令无法回包属 1.16.5 原版限制（§8）。
+8. terminal disconnect 的 150ms drain（见 §6）是 1.16.5 本分支对真实服务端 TCP 竞态的稳健性修复；
+   `ReplySink`/drain 不改变协议字节。
+9. 既有 1.16.5 适配：Log4j2、single JSON void、原始 `SCustomPayloadPlayPacket`/`CCustomPayloadPacket`
+   收发、1.16.5 包名表；客户端输入锁使用独立 `unilogin.client.mixins.json`（物理客户端才注册），
+   专用服务端只注册 `unilogin.mixins.json`（server-only）。
+10. 协议向量 / Schema / API / 配置键值语义与冻结基线一致；新增的只是 UX 增补允许的键
+    （`chatReminderIntervalSeconds`/`chatReminderDisplay`/`isolationMode` 默认 void）与 167 i18n keys。
 
-关键证据文件（`D:\Project\UniLogin-scratch\impl-1165-forge\`）：
-`final-clean-build3.log`、`server-1165-run7.log`（`c708d188…`）、`server-1165-run8.log`（最终
-`3bb531b3…`，raw full/dup）、`raw-full-final2.log`、`raw-full-final3.log`、`raw-cmd-final2.log`、
-`dup-final3.log`、`void-final.log`、`reminder-final.log`、`results\final3-raw-full-*.json`、
-`results\final-raw-full-*.json`、`results\command-final-cmd-main-*.json`、`dbcheck.py`。
+## 8. UNVERIFIED / 未验证项与限制
 
-## 10. 结论
+**本轮没有启动真实 1.16.5 客户端**（仅真实专用服务端 + protocol-754 raw 客户端 + 单测/静态反射）。以下
+均**未实机验证**（不得声称通过）：
 
-- **构建**：真实 `./gradlew clean build`（JDK8）通过 49/49 测试，产出唯一 Universal Jar
-  `UniLogin-1.0.0-1.16.5-Forge.jar`（21,615,967 B，最终构建 SHA-256 `3bb531b3…`，Java 8/major 52，
-  无 MC/Forge shade；多次构建类条目内容一致，整体 SHA 随 ZIP 时间戳变化，见 §2）。
-- **真实服务端**：Forge 1.16.5-36.2.42 dedicated server 成功启动；Mixin 0.8.4 connector/refmap 生效；
-  日志脱敏、SQLite WAL、`unilogin:void` 数据维度、审计与正常停服均实测。
-- **核心协议 / 安全 / UX**：raw full 23/23、command main 26/26、防顶号 4/4、void 17/17、title/chat/0 提醒
-  均真实执行通过；BCrypt-SHA256 存储、无明文、无未替换占位符在真实服务端确认。
-- **未验证项**：真实 1.16.5 客户端 GUI/渲染/ghost、Tab 补全运行时、RCON 异步回包、在线模式/TrueUUID/
-  代理/非 SQLite 后端、3 次错密与 authTimeout 真服场景、stale void 崩溃恢复等，均已在 §7 明确列出
-  UNVERIFIED；不宣称通过。
+- 真实客户端 GUI 渲染/交互：标题 `[ Register ]`/`[ Login ]` 彩色渐变由客户端 title 包渲染的观感、
+  actionbar overlay 实际显示、眼睛按钮 20×20 绘制/Show-Hide tooltip/明文切换、854×480 布局、
+  Esc/Enter/Tab、clickable `[Window login]` 真实点击、客户端 Mod 载入与 `unilogin.client.mixins.json`
+  注入、客户端本地封锁（ClickInput/InputMixin 清输入、真实持键位移 maxDev=0.00）、真实 ghost 预测。
+- 真实客户端 Tab/记分板/BossBar/header 的渲染观感、玩家实体是否互不可见；spectate 被拒仅 raw 包与
+  服务端真值验证（未做真实客户端画面）。
+- 真实客户端上的 look 环顾手感（raw 验证 yaw/pitch 更新）；真实客户端移动/回锚渲染时序。
+- `online-mode=true` 真实 Mojang 认证、premium auto-login、`auth.enableInOnlineMode` 与正版 UUID 链路；
+  TrueUUID/其他反向代理（本分支 proxy 仅 fail-closed 单测）；MySQL/MariaDB/PostgreSQL/H2 等非
+  SQLite 实际连接（仅单测/编译覆盖）；RCON/console 对异步 DB 管理命令的回复（1.16.5 原版 RCON
+  同步限制，仅同步帮助/reload 等可见）。
+- 死亡/重生/末影珍珠/骑乘/鞘翅等移动边界（服务端 tick 拉回与 travel 拦截机制在 §4 部分覆盖，未逐项
+  实测）；`safeSpawn`/`inventoryBackup` 与 `void` 同时启用回退 lockdown 仅单测覆盖，未实机跑组合；
+  真实玩家 `/logout` 与 `/login gui` 的视觉效果（raw 包级已验）。（强杀后 stale-void 重连救援已由
+  raw+RCON+真实服务端强杀验证，见 §4 补充证据；但真实客户端崩溃重连画面未验。）
+- 真实 `display=chat` 的聊天观感与可点击按钮（raw 包级已验）。
+- 多真实客户端同时在线、大数据量 chunk 流、超时边界以外的网络抖动/丢包。
+
+**已补强的可靠性注意**：终止踢出（三错/超时）使用 150ms drain；若未来改动这些路径，需保留
+ClearTitle/空 actionbar → KICK → disconnect 的顺序，并在负载下重跑 `fail3`/`fail3nohello`/`timeout`。
+（开发过程中曾在并行的 `clean build` 高负载下观察到 timeout/fail3nohello 的 vanilla disconnect 包被
+TCP RST 丢弃一次；加入 150ms drain 后在负载下与独立运行均连续通过，见 §4 最终套件。）
+
+**继承自参考实现的非阻塞残余（未在本次 scope 修复）**：AuthSubmit 越界 action（3/99/255）仅 WARN +
+新 Challenge 的小偏差（RT-06）；DB/WAL/审计/config 继承父目录 ACL（RT-07，部署环境配置）；初始
+`SJoinGamePacket` 仍可能携带 `minecraft:overworld` 维度名（无坐标/世界/实体数据，且随后被 void respawn
+覆盖）；非 `CustomServerBossInfoManager` 管理的自定义 `ServerBossBar` 不在重同步范围；显式 `lockdown`
+不隐藏 Tab/信息（旧模式设计）。
+
+## 9. 证据索引与复跑命令
+
+- 产物/构建：`scratch\rt-final3-clean-build.log`、`scratch\rt-artifact-default-config.json`、
+  `scratch\rt-artifact-default-config-evidence.txt`、`scratch\rt-default-check.log`、
+  `scratch\cmpjars.py`。
+- 额外安全/救援探针：`scratch\rt-reconnect-leak.log`（已注册重连 5/5）、`scratch\rt-crash-stage2.log`
+  与 `scratch\rt-crash-stage1.log`、`scratch\rt-crash-playerdata-stale.txt`、
+  `scratch\rt-crash-stale-playerdata.dat`（stale-void 重连救援 3/3）。
+- 套件汇总/日志：`scratch\rt-artifact-summary.txt`、`scratch\rt-art-<phase>.log`、
+  `scratch\rt-art-res-<phase>.json`、`scratch\rt-artifact-pass-details.txt`。
+- 旧 raw 回归：`scratch\rt-art-legacy-full.log`、`scratch\rt-art-legacy-cmd.log`、
+  `scratch\results\rt-artifact-legacy-full-*.json`、`scratch\results\command-rt-artifact-legacy-cmd-main-*.json`。
+- 套件复跑（服务端在 `127.0.0.1:25590` / RCON `25591`，配置 `scratch\server-1165\config\unilogin\config.json`）：
+  ```
+  node scratch\retrofit-harness\retrofit-1165-e2e.js --phase <phase> --port 25590 --rconPort 25591 \
+       --cfgPath D:/Project/UniLogin-scratch/impl-1165-forge/server-1165/config/unilogin/config.json \
+       --user <suffix> --out scratch\rt-art-res-<phase>.json
+  ```
+  `phase` ∈ `actionbar nohello fail3 fail3nohello defaultvoid lockdown chat zero timeout alias dup spectate meta`。
+- 服务端启停：`scratch\restart-rt.ps1`（复制当前 `build\libs\UniLogin-1.0.0-1.16.5-Forge.jar` 到 scratch
+  服务端并重启）；RCON 停止 `node scratch\client\rt-rcon.js stop`。

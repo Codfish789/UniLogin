@@ -42,13 +42,15 @@ Shadow 7.1.2、Mixin 0.8.4（仅编译期，运行时由 Forge 自带）。首�
 shade 进该 Universal Jar（除 sqlite-jdbc 外均 relocate；sqlite native 包名不可重定位）。
 不 shade Minecraft / Forge / Mixin 运行时。
 
-当前基线：`./gradlew clean build`（JDK 8）通过 **49** 个自动化测试（14 个测试类）；最终产物
-`UniLogin-1.0.0-1.16.5-Forge.jar`（21,615,967 B，SHA-256 `3bb531b3…`，Java 8 / major 52）。
-真实 Forge 1.16.5-36.2.42 专用服务端 raw 协议 23/23、无客户端命令 26/26、重复登录拦截 4/4、
-`isolationMode=void` 17/17、`display=chat` + `interval=0` 提醒测试均通过（最终构建直接重跑 raw/dup；
-其余场景在与最终 jar 的 3518 个条目逐一 SHA-256 相同的 `c708d188…` 构建上通过；详见
-[docs/VERIFICATION.md](docs/VERIFICATION.md) §2/§5）。**真实 1.16.5 客户端 GUI/渲染未实机验证**，如实记录在
-`docs/VERIFICATION.md` §7。
+当前基线：`./gradlew clean build`（JDK 8）通过 **70** 个自动化测试（17 个测试类）；最终产物
+`UniLogin-1.0.0-1.16.5-Forge.jar`（21,636,526 B，SHA-256 `7d2adee1…`，Java 8 / major 52，3525 个条目，
+未 shade MC/Forge）。在最终产物上真实 Forge 1.16.5-36.2.42 专用服务端通过：1.16.5 retrofit raw E2E
+**13 phases / 136 步全 PASS**（actionbar/i18n 19、nohello 7、fail3 12、fail3nohello 12、defaultvoid 23、
+lockdown 12、chat 6、zero 3、timeout 5、alias 6、dup 7、spectate 5、meta 19）、旧 raw full **23/23**、
+旧 command **26/26**；另通过已注册重连 pre-void 0 泄漏探针 5/5、强杀后 stale-void 重连救援 3/3；
+fresh 默认配置生成实测 `isolationMode=void` 并经 raw 验证默认进入 void。
+**真实 1.16.5 客户端 GUI/渲染/持键位移等未实机验证**，如实记录在
+[docs/VERIFICATION.md](docs/VERIFICATION.md) §8。
 
 ## 1.16.5 适配要点
 
@@ -65,66 +67,84 @@ shade 进该 Universal Jar（除 sqlite-jdbc 外均 relocate；sqlite native 包
 - **维度数据**：1.16.5 自定义维度使用 `data/unilogin/dimension/void.json`（`minecraft:overworld`
   dimension type + `minecraft:flat` generator + `minecraft:the_void` 生物群系 + 空 layers + 空 structures）。
   真实服务端启动/保存日志确认加载 `unilogin:void`。
-- **Mixin 0.8.4**：仅服务端、且只在 dedicated server 注册 `unilogin.mixins.json`（manifest
-  `MixinConnector` + `MixinConfigs`，连接器 `UniLoginMixinConnector`）：
-  - `ServerLoginPacketListenerImplMixin` → 1.16.5 `ServerLoginNetHandler.handleHello` HEAD（登录阶段
-    最早可用钩子，直接取 `CLoginStartPacket.getGameProfile()`，无需 `@Shadow`），执行防顶号/防同名
-    重复登录检查；
-  - `ServerGamePacketListenerImplMixin` → `ServerPlayNetHandler.handleCustomCommandSuggestions` HEAD，
-    未认证玩家丢弃 Tab 补全请求。
-  refmap 使用 1.16.5 SRG 名（`func_147316_a` / `func_195518_a`）。
+- **Mixin 0.8.4**：dedicated server 只注册 server-only `unilogin.mixins.json`（manifest
+  `MixinConnector` + `MixinConfigs`，连接器 `UniLoginMixinConnector`，refmap 为 1.16.5 SRG 名）；
+  物理客户端注册独立 `unilogin.client.mixins.json`（JAVA_8，仅客户端 `InputMixin`，不进入通用/服务端配置）：
+  - `ServerLoginPacketListenerImplMixin` → `ServerLoginNetHandler.handleHello` HEAD（登录阶段最早可用钩子，
+    直接取 `CLoginStartPacket.getGameProfile()`，无需 `@Shadow`）执行防顶号/同名/大小写变体检查；
+  - `ServerGamePacketListenerImplMixin` → `ServerPlayNetHandler.send(IPacket)` 与
+    `send(IPacket, GenericFutureListener)` 两个重载 HEAD（出站 pre-void/locked 过滤与主动清除）、
+    `handleCustomCommandSuggestions` HEAD（未认证 Tab 拒绝）、`handleMovePlayer(CPlayerPacket)` HEAD
+    （void 位置包即时回锚、look-only 放行）、`<init>` RETURN（标记 pre-void join 窗口）；
+  - `ConnectionMixin` → `NetworkManager.channelRead0` HEAD：locked/pre-void 玩家 C2S deny-by-default
+    allowlist（禁止交互/背包/命令/补全等，仅保留必要移动 look/keepalive/teleport confirm/chat/payload/设置）；
+  - 客户端 `InputMixin` → `MovementInputFromOptions.tick(boolean)` TAIL：清零 `MovementInput` 字段。
+  refmap 关键 SRG：`func_147316_a` / `func_147359_a` / `func_211148_a` / `func_195518_a` /
+  `func_147347_a` / `func_225607_a_`。
 - **保护**：服务端 Forge 事件覆盖 `PlayerInteractEvent`（含左右键/实体/物品）、`BlockEvent.BreakEvent`/
   `EntityPlaceEvent`、`AttackEntityEvent`、`LivingAttack/Hurt/Damage`、`LivingEntityUseItemEvent`、
   `LivingSetAttackTargetEvent`、`ItemTossEvent`、`EntityItemPickupEvent`、`PlayerContainerEvent.Open`、
   `EntityMountEvent`、`EntityTravelToDimensionEvent`、`PlayerSleepInBedEvent`、`ServerChatEvent`、
   `CommandEvent`、`PlayerTickEvent` 等；取消交互后回发真实方块（`SChangeBlockPacket` 目标 + 六邻）与
   容器槽位（`SSetSlotPacket`），消除 ghost 预测。移动/掉落/食物/容器由 tick 守卫拉回锚点并关闭容器。
-  客户端本地封锁使用 `InputEvent.ClickInputEvent` + `PlayerInteractEvent` + `AttackEntityEvent`
-  （1.16.5 Forge 客户端事件，无需客户端 Mixin）。
+  `void` 下 tick 硬冻结（位置包即时拉回、零速度、look 保留、跨维 travel 拦截）；锁定玩家 spectate 被拒；
+  `lockHideMetadata` 在重锁时主动清 Team/Scoreboard/BossBar/header/他人 PlayerList，认证成功后
+  `restorePlayerList` + `restoreScoreboardAndBossBars` 重同步（实测 meta 19/19）。
+  客户端本地封锁使用 `InputEvent.ClickInputEvent` + `PlayerInteractEvent` + `AttackEntityEvent` 与
+  客户端 `InputMixin`（仅客户端配置）。
 - **命令**：1.16.5 的聊天命令统一经 `CommandEvent`（`ParseResults<CommandSource>`）拦截，未认证玩家
   仅允许 `/login` `/register` 与 `/unilogin gui`、配置的 pre-auth 白名单；聊天（非命令）经
-  `ServerChatEvent` 取消。控制台/RCON 管理员命令回复通过真实 `CommandSource.sendSuccess` 回传，RCON 实测
-  可见 `unilogin help` / `unilogin reload` 输出。
-- **提醒**：1.16.5 原生 `STitlePacket`（TIMES / TITLE / SUBTITLE / CLEAR）实现常驻彩色 `[ Register ]` /
-  `[ Login ]` + 每秒副标题倒计时（raw 实测 `SUBTITLE "/login <password> · 59s"` 逐秒更新、认证后 `CLEAR`）；
-  `chat` 模式每 10s 单行短提醒；`interval=0` 仅首条 guide。
+  `ServerChatEvent` 取消。控制台/RCON 管理员命令回复经 `Actor.replySink`/`CommandSource.sendSuccess`
+  回传，RCON 实测可见 `unilogin help` / `unilogin reload` 输出（异步 DB 类命令的 RCON 回包受 1.16.5
+  原版同步 RCON 限制，见 VERIFICATION §8）。
+- **提醒**：默认 `display=title`：常驻彩色 `[ Register ]` / `[ Login ]` 大标题 + **仅命令**的 subtitle +
+  每秒刷新一次的 **actionbar**（`STitlePacket(Type.ACTIONBAR)`，快捷栏上方 overlay message）：
+  en `Time left: Ns · Attempts left: N` / zh `剩余时间：N 秒 · 剩余次数：N`（真实 attempts 3→2→1）。
+  每秒只重发 actionbar（title/subtitle 不重发）；迟到/切换 locale 整套刷新 title+subtitle+actionbar；
+  认证成功、打开 GUI、`/logout`（GUI 重开）、`interval=0`、断开时清 title + 空 actionbar。
+  `chat` 模式每 10s 单行短提醒（带剩余秒）；`interval=0` 仅首条 guide；10 语种 **167 keys** parity。
 
-## UX 标准（2026-12-24 增补，`docs/UX_STANDARD.md` 原样副本）
+## UX 标准（2026-12-25 最新增补，`docs/UX_STANDARD.md` 与 main HEAD 一致）
 
-在不改变 Protocol 1 线上字节、Schema 1、API 1.0.0 的前提下，按 main 增补标准实现：
+在不改变 Protocol 1 线上字节、Schema 1、API 1.0.0 的前提下，按 `main@83dac791…` 增补标准实现：
 
 - **配置**：`protocol.chatReminderDisplay`（默认 `title`，可 `chat`）、`protocol.isolationMode`（默认
-  `lockdown`，可 `void`）、`protocol.chatReminderIntervalSeconds` 默认 10（0 仅首次 guide）；非法值回退
-  默认 + WARN，生成配置并支持 `/unilogin reload` 热重载。
+  **`void`**，显式 `lockdown` 可选用旧模式；非法值回退 `void` + WARN）、
+  `protocol.chatReminderIntervalSeconds` 默认 10（0 仅首次 guide）；生成配置并支持 `/unilogin reload`
+  热重载；`safeSpawn`/`inventoryBackup` 同时启用时 void 回退 lockdown + WARN。
 - **GUI**：标题只显示表单名 Register / Login（无 UniLogin 大标题、无 first-time 副标题）；每个密码框
   右侧独立 20×20 代码绘制眼睛按钮（tooltip）；Time left 与 Attempts left 位于输入框下、主按钮上；
   倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满）；Attempts 仅 LOGIN 表单显示真实剩余
   次数；854×480（逻辑 427×240）自适应布局；Esc 不关闭、回车提交、Tab 切换密码框。
-- **聊天/提醒**：首次 guide 仅 1 条短消息（REGISTER 表单不再提示 `/login`）；默认每 10s 的 title 模式为
-  常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒递减的彩色副标题倒计时；`chat` 模式每 10s
-  单行短提醒；`0` 仅首次 guide。`/logout` 只 1 条（CHAT 客户端带可点击 `[Window login]`，无客户端带
-  `/login` usage；GUI 模式直接重开 GUI 且无聊天行）；认证成功一行绿色确认。
-- **未登录保护**：客户端本地交互锁（ClickInputEvent 等）；服务端取消交互/破坏/放置后回发真实方块与
-  背包（ghost 保护）；登录阶段拒绝同 UUID/同名/大小写变体的新连接（旧会话不被踢，真实服务端实测）；
-  未登录 Tab 补全在 Mixin 层丢弃。
-- **隔离**：`lockdown` 默认不变；`void` 将未认证玩家切 SPECTATOR 送入纯数据空维度 `unilogin:void`
-  （每 UUID 512 格分散、认证/登出回传与游戏模式恢复；`safeSpawn`/`inventoryBackup` 同时启用时回退
-  lockdown+WARN）。真实服务端 RCON 实体数据实测：锁定玩家位于 `unilogin:void` / `playerGameType=3`；
-  `/register`、`/logout`、`/login` 往返与 title 行为均通过。
-- 真实 1.16.5 客户端 GUI/ghost/弹窗/眼睛按钮与渲染未实机验证，详细未验项见 `docs/VERIFICATION.md` §7。
+  （GUI 布局/渲染真实客户端未实机验证。）
+- **聊天/提醒**：初始 guide 始终 1 条短消息（REGISTER 表单不提示 `/login`）；默认 `title` 模式为
+  常驻彩色渐变大标题 + 命令提示 subtitle + 每秒刷新 actionbar 倒计时与真实剩余次数；
+  `chat` 模式每 10s 单行短提醒；`0` 仅首次 guide。`/logout` 仅 1 条（CHAT 客户端带可点击
+  `[Window login]`，无 hello 纯原版带 `/login` usage；GUI 模式直接重开 GUI 无聊天行）；
+  重锁时先发新 Challenge 再启动 Login 提醒；认证成功一行绿色确认。
+- **未登录保护**：默认 void（空维度 `unilogin:void` + SPECTATOR + 位置/输入完全冻结 + 服务端即时回锚，
+  仅允许 look 环顾；不能离开 void/交互）；锁定期间不泄漏世界数据、他人 chat/join-leave、Tab 他人、
+  Team/Scoreboard/BossBar/header；重锁主动清除、认证重同步；服务端 C2S deny-by-default allowlist +
+  ghost 方块/背包回发；客户端本地输入/交互锁；防顶号/同名/大小写变体；未登录 Tab 补全 Mixin 丢弃。
+- **隔离**：`void` 为默认且仅由数据包维度 `data/unilogin/dimension/void.json` 定义（不 Java 注册维度）；
+  显式 `lockdown` 保留旧地保护（可见地图/Tab，不启用 void 隐藏），实测回归无退化；强杀服务端遗留
+  void playerdata 的重连救援经 raw+RCON 实测回主世界出生点、不困 void。
+- 真实 1.16.5 客户端 GUI/ghost/弹窗/眼睛按钮/持键位移/渲染未实机验证，详细未验项见
+  `docs/VERIFICATION.md` §8。
 
 ## 安装
 
 - **Dedicated Server**：把 `UniLogin-1.0.0-1.16.5-Forge.jar` 放入服务端 `mods/`，启动一次生成
   `config/unilogin/config.json`（默认值见契约 `RUNTIME.md`）与 SQLite 数据库
-  `config/unilogin/unilogin.db`。默认 `online-mode=false` 时所有玩家进入后即被锁定，按聊天指引
-  `/register <密码> <确认密码>`、`/login <密码>` 完成认证。`online-mode=true` 默认自动休眠
-  （不启用认证）；可用 `auth.enableInOnlineMode` 强制启用。
+  `config/unilogin/unilogin.db`。默认 `online-mode=false` 时所有未认证玩家进入 `unilogin:void`
+  （SPECTATOR、位置冻结、不能离开），按 title/subtitle/actionbar 与聊天指引 `/register <密码> <确认密码>`、
+  `/login <密码>` 完成认证后回主世界原锚点。`online-mode=true` 默认自动休眠（不启用认证）；可用
+  `auth.enableInOnlineMode` 强制启用。
 - **Client（可选）**：同一 jar 放入客户端 `mods/`。安装后默认进入 GUI 登录/注册界面；可点击
   “Switch to chat commands” 或输入 `/login gui` 在 GUI 与聊天模式间切换。GUI 不保存任何凭据；
   `config/unilogin/client.json` 只保存 `lastUiMode` 与可选 `keybind`（默认 `NONE`）。
-- **纯原版客户端**：不需要安装任何东西；宽限后服务端发送本地化聊天指引与可点击按钮，title 模式
-  下发原生 title/subtitle。
+- **纯原版客户端**：不需要安装任何东西；宽限后服务端发送本地化聊天指引与可点击按钮，`title` 模式
+  下发原生 title/subtitle/actionbar（overlay message）；/logout 等只发本地化单行与 disconnect。
 - **反向代理**：`proxy.mode != NONE` 在 1.16.5 分支未实现，默认 Fail-Closed（禁用 IP 封禁/会话/单 IP
   注册限制，不信任 socket 地址）；详见 `RUNTIME.md` 与 `ForgeBridge`。
 
