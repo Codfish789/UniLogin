@@ -5,6 +5,8 @@ import io.github.codfish789.unilogin.fabric.UniLoginServer;
 import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GenericFutureListener;
 import net.minecraft.network.Packet;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
 import net.minecraft.network.packet.c2s.play.AdvancementTabC2SPacket;
 import net.minecraft.network.packet.c2s.play.BoatPaddleStateC2SPacket;
 import net.minecraft.network.packet.c2s.play.BookUpdateC2SPacket;
@@ -56,6 +58,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
+import java.util.UUID;
+
 /**
  * Server-side network guards for unauthenticated players. Packet-level interception (movement,
  * world interaction, containers, inventory, command whitelist, suggestions) plus tick-based
@@ -82,24 +87,74 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-80 P1-2: suppress world-data / entity / position / block / particle / sound / map /
-     * world-border S2C packets for a locked player until they have entered unilogin:void. The
-     * two-argument {@code sendPacket(Packet, GenericFutureListener)} is the single funnel of
-     * 1.17.1's {@code sendPacket(Packet)}; it is cancelled for packets in
-     * {@link LockedPacketFilter#shouldDropPreVoid(Packet)}. Login, respawn, custom payload,
-     * keep-alive, chat, title/subtitle/actionbar, inventory and command tree packets are not in the
-     * drop set. Once {@code isolationVoidActive} is set (before the void teleport packets are sent)
-     * this filter is off, so void world data arrives normally.
+     * task-80/95 outbound isolation filter (all locked void episodes). The two-argument
+     * {@code sendPacket(Packet, GenericFutureListener)} is the single funnel of 1.17.1's
+     * {@code sendPacket(Packet)}:
+     * <ul>
+     *   <li>task-95/82: other-player info channels (Team/BossBar/Scoreboard/death message/tab header,
+     *       plus other-player chat and vanilla join/leave system messages via
+     *       {@link LockedPacketFilter#shouldDropLockedGameMessage}) are dropped for the whole
+     *       locked episode; {@code PlayerListS2CPacket} is rewritten entry-by-entry to SELF only
+     *       (mixed self+others -> self-only; others-only -> dropped; self-only -> allowed).
+     *       Deliberate server-side resync/hide/clear packets set {@code isolationListSyncBypass}.</li>
+     *   <li>task-80 P1-2: suppress world-data / entity / position / block / particle / sound / map /
+     *       world-border S2C packets for a locked player until they have entered unilogin:void
+     *       ({@link LockedPacketFilter#shouldDropPreVoid}); once {@code isolationVoidActive} is set
+     *       (before the void teleport packets are sent) this part is off, so void world data arrives
+     *       normally. Login, respawn, custom payload, keep-alive, chat, title/subtitle/actionbar,
+     *       inventory and command tree packets are not in the drop set.</li>
+     * </ul>
      */
     @Inject(method = "sendPacket(Lnet/minecraft/network/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V",
             at = @At("HEAD"), cancellable = true)
-    private void unilogin$filterPreVoidOutbound(Packet<?> packet,
-                                                 GenericFutureListener<? extends Future<? super Void>> listener,
-                                                 CallbackInfo ci) {
+    private void unilogin$filterLockedOutbound(Packet<?> packet,
+                                               GenericFutureListener<? extends Future<? super Void>> listener,
+                                               CallbackInfo ci) {
         try {
             UniLoginServer s = UniLoginServer.peek();
-            if (s != null && s.shouldFilterPreVoidOutbound(player) && LockedPacketFilter.shouldDropPreVoid(packet)) {
+            if (s == null || player == null || packet == null) {
+                return;
+            }
+            if (s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
+                if (packet instanceof PlayerListS2CPacket pl) {
+                    UUID self = player.getUuid();
+                    boolean hasSelf = false;
+                    boolean hasOther = false;
+                    for (PlayerListS2CPacket.Entry e : pl.getEntries()) {
+                        if (e != null && e.getProfile() != null && self.equals(e.getProfile().getId())) {
+                            hasSelf = true;
+                        } else {
+                            hasOther = true;
+                        }
+                    }
+                    if (hasOther) {
+                        ci.cancel();
+                        if (hasSelf) {
+                            try {
+                                // 1.17.1 has a single PlayerListS2CPacket with an Action enum; send just
+                                // the self entry of the same action (ADD/UPDATE_*/REMOVE_PLAYER).
+                                ((ServerPlayNetworkHandler) (Object) this).sendPacket(
+                                        new PlayerListS2CPacket(pl.getAction(), List.of(player)));
+                            } catch (Throwable ignored) {
+                                // self-only list is best effort; other entries were already cancelled
+                            }
+                        }
+                    }
+                    return;
+                }
+                if (packet instanceof GameMessageS2CPacket gm
+                        && LockedPacketFilter.shouldDropLockedGameMessage(gm, player.getUuid())) {
+                    ci.cancel();
+                    return;
+                }
+                if (LockedPacketFilter.shouldDropLockedInfo(packet)) {
+                    ci.cancel();
+                    return;
+                }
+            }
+            if (s.shouldFilterPreVoidOutbound(player) && LockedPacketFilter.shouldDropPreVoid(packet)) {
                 ci.cancel();
+                return;
             }
         } catch (Throwable ignored) {
             // never let filtering fault propagate into vanilla networking

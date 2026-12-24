@@ -42,6 +42,12 @@ final class AuthSession {
     net.minecraft.world.GameMode isolationReturnGameMode;
     /** task-80: void entry failed (missing world / teleport error) -> lockdown fallback, stop pre-void filtering. */
     boolean isolationVoidFailed;
+    /**
+     * task-95: true only while the server itself deliberately sends a locked player-list resync/hide
+     * or the Team/Scoreboard/BossBar clear packets (so they pass the locked-info filter); reset in
+     * closeSession. Never set by client input.
+     */
+    boolean isolationListSyncBypass;
 
     int mode; // 0 unknown, 1 GUI, 2 CHAT
     int violations;

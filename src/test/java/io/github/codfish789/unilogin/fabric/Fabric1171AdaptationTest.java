@@ -494,4 +494,120 @@ class Fabric1171AdaptationTest {
         assertTrue(active > 0 && change > active, "isolationVoidActive must be set before changeGameMode(SPECTATOR)");
         assertTrue(protection.contains("s.isolationVoidFailed = true;"), "void entry failure marks lockdown fallback");
     }
+
+    /**
+     * task-95 (aligned with 1.20.1-Fabric task-82/91): proves the locked-info filter (other-player
+     * Team/Scoreboard/BossBar/chat/player-list), the active relock clear packets, the auth resync
+     * and their 1.17.1 packet APIs exist with the exact shapes used by the implementation.
+     */
+    @Test
+    void task95LockedMetadataFilterClearAndResyncApisExistIn1171() throws Exception {
+        // ---------- locked-info drop table vs real 1.17.1 S2C classes / runtime filter
+        for (String n : IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP) {
+            Class<?> c = mc("net.minecraft.network.packet.s2c.play." + n);
+            assertEquals(n, c.getSimpleName(), "locked-info policy entry must be a real 1.17.1 S2C class: " + n);
+        }
+        assertEquals(new TreeSet<>(IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP),
+                new TreeSet<>(LockedPacketFilter.lockedInfoDropSimpleNames()),
+                "runtime LockedPacketFilter LOCKED_INFO_DROP must mirror the policy set");
+        assertEquals(IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP.size(), LockedPacketFilter.lockedInfoDropClassCount());
+        assertTrue(LockedPacketFilter.shouldDropLockedInfo(new net.minecraft.network.packet.s2c.play.PlayerListHeaderS2CPacket(
+                new net.minecraft.text.LiteralText("h"), new net.minecraft.text.LiteralText("f"))), "tab header/footer dropped while locked");
+        assertFalse(LockedPacketFilter.shouldDropLockedInfo(new net.minecraft.network.packet.s2c.play.TitleS2CPacket(
+                new net.minecraft.text.LiteralText("x"))), "title still passes locked filter");
+        assertFalse(LockedPacketFilter.shouldDropLockedInfo(null));
+        // selective 1.17.1 GameMessageS2CPacket filter: other-player chat/join-leave dropped, own feedback kept
+        java.util.UUID zero = new java.util.UUID(0L, 0L);
+        assertTrue(LockedPacketFilter.shouldDropLockedGameMessage(new net.minecraft.network.packet.s2c.play.GameMessageS2CPacket(
+                new net.minecraft.text.LiteralText("hi from Bob"), net.minecraft.network.MessageType.CHAT,
+                java.util.UUID.randomUUID()), java.util.UUID.randomUUID()), "other-player chat must be dropped while locked");
+        assertFalse(LockedPacketFilter.shouldDropLockedGameMessage(new net.minecraft.network.packet.s2c.play.GameMessageS2CPacket(
+                new net.minecraft.text.LiteralText("[UniLogin] Not registered. Use /register <password> <confirm>"),
+                net.minecraft.network.MessageType.CHAT, zero), java.util.UUID.randomUUID()), "UniLogin zero-sender feedback must pass");
+        assertTrue(LockedPacketFilter.shouldDropLockedGameMessage(new net.minecraft.network.packet.s2c.play.GameMessageS2CPacket(
+                new net.minecraft.text.TranslatableText("multiplayer.player.joined", "Bob"),
+                net.minecraft.network.MessageType.SYSTEM, zero), java.util.UUID.randomUUID()), "vanilla join broadcast dropped while locked");
+        assertFalse(LockedPacketFilter.shouldDropLockedGameMessage(new net.minecraft.network.packet.s2c.play.GameMessageS2CPacket(
+                new net.minecraft.text.LiteralText("Incorrect password."), net.minecraft.network.MessageType.CHAT, zero),
+                java.util.UUID.randomUUID()), "error feedback must pass");
+        assertFalse(LockedPacketFilter.shouldDropLockedGameMessage(null, java.util.UUID.randomUUID()));
+        // ---------- 1.17.1 APIs used by clear / hide / resync (reflection against real classes)
+        Class<?> teamPacket = mc("net.minecraft.network.packet.s2c.play.TeamS2CPacket");
+        assertEquals(teamPacket, declared(teamPacket, "updateRemovedTeam", mc("net.minecraft.scoreboard.Team")).getReturnType());
+        assertEquals(teamPacket, declared(teamPacket, "updateTeam", mc("net.minecraft.scoreboard.Team"), boolean.class).getReturnType());
+        Class<?> objPacket = mc("net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket");
+        assertEquals(int.class, objPacket.getField("REMOVE_MODE").getType());
+        assertNotNull(objPacket.getConstructor(mc("net.minecraft.scoreboard.ScoreboardObjective"), int.class));
+        Class<?> spuPacket = mc("net.minecraft.network.packet.s2c.play.ScoreboardPlayerUpdateS2CPacket");
+        assertNotNull(spuPacket.getConstructor(mc("net.minecraft.scoreboard.ServerScoreboard$UpdateMode"), String.class, String.class, int.class));
+        assertNotNull(mc("net.minecraft.scoreboard.ServerScoreboard$UpdateMode").getField("REMOVE"));
+        Class<?> dispPacket = mc("net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket");
+        assertNotNull(dispPacket.getConstructor(int.class, mc("net.minecraft.scoreboard.ScoreboardObjective")));
+        Class<?> barPacket = mc("net.minecraft.network.packet.s2c.play.BossBarS2CPacket");
+        assertNotNull(barPacket.getMethod("add", mc("net.minecraft.entity.boss.BossBar")));
+        assertNotNull(barPacket.getMethod("remove", java.util.UUID.class));
+        assertNotNull(mc("net.minecraft.entity.boss.ServerBossBar").getMethod("getPlayers"));
+        assertNotNull(mc("net.minecraft.entity.boss.BossBarManager").getMethod("getAll"));
+        assertNotNull(mc("net.minecraft.server.MinecraftServer").getMethod("getBossBarManager"));
+        // 1.17.1 player list: single PlayerListS2CPacket(Action, Collection<ServerPlayerEntity>) (no PlayerRemoveS2CPacket)
+        Class<?> plPacket = mc("net.minecraft.network.packet.s2c.play.PlayerListS2CPacket");
+        Class<?> plAction = mc("net.minecraft.network.packet.s2c.play.PlayerListS2CPacket$Action");
+        assertNotNull(plAction.getField("ADD_PLAYER"));
+        assertNotNull(plAction.getField("REMOVE_PLAYER"));
+        assertNotNull(plPacket.getConstructor(plAction, java.util.Collection.class));
+        assertNotNull(mc("net.minecraft.network.packet.s2c.play.PlayerListS2CPacket$Entry").getMethod("getProfile"));
+        assertNotNull(plPacket.getMethod("getEntries"));
+        // scoreboard surface
+        Class<?> sb = mc("net.minecraft.scoreboard.Scoreboard");
+        assertNotNull(sb.getMethod("getTeams"));
+        assertNotNull(sb.getMethod("getObjectives"));
+        assertNotNull(sb.getMethod("getAllPlayerScores", mc("net.minecraft.scoreboard.ScoreboardObjective")));
+        assertNotNull(sb.getMethod("getObjectiveForSlot", int.class));
+        assertNotNull(sb.getMethod("setObjectiveSlot", int.class, mc("net.minecraft.scoreboard.ScoreboardObjective")));
+        assertNotNull(mc("net.minecraft.scoreboard.ServerScoreboard").getMethod("createChangePackets", mc("net.minecraft.scoreboard.ScoreboardObjective")));
+        java.lang.reflect.Field slotCount = sb.getField("DISPLAY_SLOT_COUNT");
+        assertEquals(19, slotCount.getInt(null), "all 19 scoreboard display slots must be cleared on relock");
+        // GameMessage/TranslatableText shape used by the selective filter
+        Class<?> gm = mc("net.minecraft.network.packet.s2c.play.GameMessageS2CPacket");
+        assertNotNull(gm.getMethod("getLocation"));
+        assertNotNull(gm.getMethod("getSender"));
+        assertNotNull(mc("net.minecraft.text.TranslatableText").getMethod("getKey"));
+        // ---------- source pins: relock clear + auth resync ordering and bypass
+        String serverSrc = read("src/main/java/io/github/codfish789/unilogin/fabric/UniLoginServer.java");
+        String mixinSrc = read("src/main/java/io/github/codfish789/unilogin/fabric/mixin/ServerPlayNetworkHandlerMixin.java");
+        for (String needed : new String[]{"clearScoreboardTeamBossBarForLocked", "hideOtherPlayersInList",
+                "resyncPlayerListAfterAuth", "resyncScoreboardAndBossBarsAfterAuth", "shouldFilterLockedInfo",
+                "isIsolationListSyncBypass", "isolationListSyncBypass = false"}) {
+            assertTrue(serverSrc.contains(needed), "UniLoginServer missing task-95 piece: " + needed);
+        }
+        int relock = serverSrc.indexOf("private void relockAfterLogout(");
+        int onRelock = serverSrc.indexOf("ProtectionManager.onRelock(s, player);", relock);
+        int hide = serverSrc.indexOf("hideOtherPlayersInList(player);", onRelock);
+        int clear = serverSrc.indexOf("clearScoreboardTeamBossBarForLocked(player);", hide);
+        assertTrue(relock > 0 && onRelock > relock && hide > onRelock && clear > hide,
+                "relockAfterLogout must call hideOtherPlayersInList + clearScoreboardTeamBossBarForLocked after onRelock");
+        int fin = serverSrc.indexOf("private void finalizeAuthSuccess(");
+        int unlock = serverSrc.indexOf("ProtectionManager.onUnlock(s, player);", fin);
+        int plResync = serverSrc.indexOf("resyncPlayerListAfterAuth(player);", unlock);
+        int sbResync = serverSrc.indexOf("resyncScoreboardAndBossBarsAfterAuth(player);", plResync);
+        assertTrue(fin > 0 && unlock > fin && plResync > unlock && sbResync > plResync,
+                "finalizeAuthSuccess must resync player list + scoreboard/bossbars after onUnlock");
+        // clear packets must be sent under isolationListSyncBypass and include every removal kind
+        int clearM = serverSrc.indexOf("public void clearScoreboardTeamBossBarForLocked(");
+        int clearEnd = serverSrc.indexOf("public void hideOtherPlayersInList(", clearM);
+        String clearBody = serverSrc.substring(clearM, clearEnd);
+        for (String op : new String[]{"isolationListSyncBypass = true", "TeamS2CPacket.updateRemovedTeam(team)",
+                "ScoreboardPlayerUpdateS2CPacket", "ServerScoreboard.UpdateMode.REMOVE",
+                "ScoreboardObjectiveUpdateS2CPacket", "REMOVE_MODE", "ScoreboardDisplayS2CPacket",
+                "BossBarS2CPacket.remove(bar.getUuid())", "DISPLAY_SLOT_COUNT"}) {
+            assertTrue(clearBody.contains(op), "clearScoreboardTeamBossBarForLocked missing: " + op);
+        }
+        assertTrue(mixinSrc.contains("unilogin$filterLockedOutbound"), "mixin must filter locked info + pre-void together");
+        for (String op : new String[]{"shouldFilterLockedInfo(player)", "isIsolationListSyncBypass(player)",
+                "shouldDropLockedGameMessage(gm, player.getUuid())", "shouldDropLockedInfo(packet)",
+                "PlayerListS2CPacket", "new PlayerListS2CPacket(pl.getAction(), List.of(player))",
+                "shouldFilterPreVoidOutbound(player)"}) {
+            assertTrue(mixinSrc.contains(op), "sendPacket filter missing: " + op);
+        }
+    }
 }

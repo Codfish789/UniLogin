@@ -105,9 +105,10 @@ Mod 还本地锁移动输入与 `tickMovement`）。`unilogin:void` **只通过�
 - **与 `protection.safeSpawn` / `protection.inventoryBackup` 不兼容**：这两个选项自行管理锚点/传送；
   同时开启时 `void` 自动回退为 `lockdown` 并 WARN（默认两者关闭，不影响默认路径）。不涉及数据库
   schema/审计枚举变更。
-- **已知边界**：`Tab` 玩家列表仍显示在线名字（虚空位置互不可见，但列表不隐藏）；kill -9 崩溃遗留虚空
-  playerdata 的救援路径由单元测试与代码覆盖，未做真实崩溃实验；safeSpawn/inventoryBackup 组合仅验证
-  回退策略与告警；验证证据与未验证项（含真客户端未实测范围）见 `docs/VERIFICATION.md`。
+- **已知边界**：锁定 void 时 Tab 仅显示自己（其他玩家的 player_info 被逐条重写/移除，认证后恢复）；
+  显式 `lockdown` 保留旧行为不隐藏；kill -9 崩溃遗留虚空 playerdata 的救援路径由单元测试与代码覆盖，
+  未做真实崩溃实验；safeSpawn/inventoryBackup 组合仅验证回退策略与告警；验证证据与未验证项
+  （含真客户端未实测范围）见 `docs/VERIFICATION.md`。
 
 ## 安全加固（task-80，对齐 1.20.1-Fabric task-76 的 P0/P1 修复）
 
@@ -154,6 +155,46 @@ Mod 还本地锁移动输入与 `tickMovement`）。`unilogin:void` **只通过�
   迟到 locale、显式 lockdown/ghost、fail3 等全部回归通过。
 - **残余说明**：`CustomPayloadC2SPacket` 对锁定玩家放行，以便 `unilogin:auth` 鉴权与 Fabric 通道注册；
   其他 Mod 自定义通道的处理器不属于原版世界数据面，其安全性由对应 Mod 负责。
+
+### task-95 重锁元数据清除 + 锁定他人信息过滤 + 认证 resync（对齐 1.20.1-Fabric task-91 `bbc946f`）
+
+> 背景：`client-e2e` 真客户端发现 `/logout` 重锁只移除 player list / 过滤新包，**不会清除客户端已收到的
+> Team / Scoreboard(sidebar) / BossBar**（残留可见）。1.17.1 同样需要主动清除并补齐锁定他人信息过滤与
+> 认证恢复：
+
+- **锁定 void 全程过滤其他玩家信息**（`IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP` 7 类）：
+  `BossBarS2CPacket`、`DeathMessageS2CPacket`、`PlayerListHeaderS2CPacket`、`ScoreboardDisplayS2CPacket`、
+  `ScoreboardObjectiveUpdateS2CPacket`、`ScoreboardPlayerUpdateS2CPacket`、`TeamS2CPacket`。
+  - `PlayerListS2CPacket` 逐条重写为**仅自己**（ADD/UPDATE/REMOVE 同 Action；含他人条目则取消并按需重发
+    自己条目）；1.17.1 无 `PlayerRemoveS2CPacket`，`/logout` 时用
+    `PlayerListS2CPacket(Action.REMOVE_PLAYER, others)` 显式移除已见其他玩家（旧版 `hideOtherPlayersInList` 语义）。
+  - 1.17.1 无独立的 clientbound `ChatMessageS2CPacket`/`ProfilelessChatMessageS2CPacket`：`GameMessageS2CPacket`
+    按内容选择性过滤——`MessageType.CHAT` 且发送者 UUID 非零（他人聊天/`/me`）丢弃；`MessageType.SYSTEM` 的
+    `multiplayer.player.joined`/`.left`/`.joined.renamed` 可翻译系统消息（他人进退服）丢弃；**保留零 sender
+    的 CHAT**（UniLogin 自己的 guide/错误/绿字/logout 提示）与 `GAME_INFO`；显式 lockdown 不启用本过滤。
+  - 仅在默认 `void` 生效（void 维度已加载、会话存活、未失败、状态 UNAUTHENTICATED/AUTHENTICATING）；过滤在
+    `sendPacket(Packet, GenericFutureListener)` 漏斗内与 task-80 pre-void 过滤串联；服务端主动清除/隐藏/恢复时
+    用 `AuthSession.isolationListSyncBypass`（try/finally）放行。
+- **`/logout` 重锁主动清除**（`clearScoreboardTeamBossBarForLocked`，`relockAfterLogout` 中 `onRelock` →
+  `hideOtherPlayersInList` → clear 后调用）：
+  1. 所有 Team → `TeamS2CPacket.updateRemovedTeam(team)`；
+  2. 每个 Objective 的每个 score → `ScoreboardPlayerUpdateS2CPacket(ServerScoreboard.UpdateMode.REMOVE,
+     objective.getName(), score.getPlayerName(), 0)`（**1.17.1 构造器 String 顺序为 objectiveName 先、
+     playerName 后，与 1.20.1 相反**；否则 remove 包字段互换），随后
+     `ScoreboardObjectiveUpdateS2CPacket(objective, REMOVE_MODE)`；
+  3. 全部 **19** 个 display 槽（`Scoreboard.DISPLAY_SLOT_COUNT`）→ `ScoreboardDisplayS2CPacket(slot, null)`；
+  4. `server.getBossBarManager().getAll()` 中该玩家为 viewer 的每个 `CommandBossBar` →
+     `BossBarS2CPacket.remove(bar.getUuid())`（精确 UUID；**不移除服务端 viewers / 不改 Team/Scoreboard 状态**）。
+- **认证成功恢复**（`finalizeAuthSuccess` 在 `ProtectionManager.onUnlock` 后）：`resyncPlayerListAfterAuth`
+  （`PlayerListS2CPacket(Action.ADD_PLAYER, online)` 全体在线玩家）+ `resyncScoreboardAndBossBarsAfterAuth`
+  （所有 Team `updateTeam(team,true)`；每个被显示槽引用的 Objective 去重后 `createChangePackets`；
+  该玩家为 viewer 的 BossBar 显式 `BossBarS2CPacket.add(bar)`，因 `CommandBossBar.onPlayerConnect` 对已在
+  viewers 的玩家是 no-op）。反复 `/logout` → 再清，`/login` → 再恢复均成立（raw95 两轮）。
+- **证据**：`raw95-1171.js` **21/21 PASS**（初始 locked 无 Team/Scoreboard/BossBar、仅自己可见；锁定中新建
+  metadata/改分/改色/他人聊天 0 新包；logout 收到 Team remove / objective remove / score remove（item=目标
+  玩家、obj=目标 objective、action=1）/ 19 slot 清空 / 精确 bar remove / player_info remove B + 模型清空；
+  login 恢复含当前 score 9；二次 logout/login 再清再恢复）；`Fabric1171AdaptationTest` 12 项 + 
+  `IsolationSecurityPolicyTest` 3 项守护 API/表/源码顺序。
 
 ## 登录提醒与显示位置（actionbar 口径）
 

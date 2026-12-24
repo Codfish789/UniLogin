@@ -106,4 +106,34 @@ class IsolationSecurityPolicyTest {
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("SomeFutureC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SDenied("SomeFutureC2SPacket"));
     }
+
+    @Test
+    void lockedInfoDropCoversOtherPlayerMetadataButNotOwnChatOrPlayerList() {
+        String[] mustDrop = {
+                "BossBarS2CPacket", "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket",
+                "ScoreboardDisplayS2CPacket", "ScoreboardObjectiveUpdateS2CPacket",
+                "ScoreboardPlayerUpdateS2CPacket", "TeamS2CPacket"
+        };
+        for (String n : mustDrop) {
+            assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(n), "locked void player must not receive " + n);
+        }
+        assertEquals(7, IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP.size(), "1.17.1 locked-info drop set");
+        // 1.17.1 has no clientbound ChatMessageS2CPacket / ProfilelessChatMessageS2CPacket /
+        // ChatSuggestionsS2CPacket; GameMessageS2CPacket is filtered selectively (other-player chat
+        // and vanilla join/leave only) so UniLogin's own zero-sender feedback still passes, and the
+        // player list is rewritten entry-by-entry to self in the runtime mixin (never blanket dropped).
+        for (String keep : new String[]{"GameMessageS2CPacket", "PlayerListS2CPacket", "TitleS2CPacket",
+                "SubtitleS2CPacket", "TitleFadeS2CPacket", "ClearTitleS2CPacket", "OverlayMessageS2CPacket",
+                "KeepAliveS2CPacket", "CustomPayloadS2CPacket", "GameJoinS2CPacket", "PlayerRespawnS2CPacket",
+                "ChatMessageC2SPacket", "CommandSuggestionsS2CPacket", "PlayerAbilitiesS2CPacket"}) {
+            assertFalse(IsolationSecurityPolicy.isLockedInfoDrop(keep), "must not be blanket-dropped while locked: " + keep);
+        }
+        assertFalse(IsolationSecurityPolicy.isLockedInfoDrop(null));
+        assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("UnknownS2CPacket"));
+        // the locked-info set is independent from the pre-void world-data set and the C2S sets
+        for (String n : IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP) {
+            assertFalse(IsolationSecurityPolicy.isLockedC2SDenied(n), n);
+            assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed(n), n);
+        }
+    }
 }

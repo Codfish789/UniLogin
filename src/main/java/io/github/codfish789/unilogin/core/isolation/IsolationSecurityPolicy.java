@@ -105,6 +105,24 @@ public final class IsolationSecurityPolicy {
             "KeepAliveC2SPacket", "RequestCommandCompletionsC2SPacket",
             "TeleportConfirmC2SPacket");
 
+    /**
+     * task-95 (aligned with 1.20.1-Fabric task-82/91): other-player / other-entity information
+     * channels that must be dropped for a locked void player for the WHOLE locked episode
+     * (pre-void join window AND inside unilogin:void), until authentication. Boss bars, other
+     * players' death messages, tab header/footer, scoreboard objectives/scores/displays and teams
+     * must not leak names/UUIDs/scores to a locked void spectator. Player list / removal packets
+     * are handled entry-by-entry in the runtime mixin (self entry only). 1.17.1 has no separate
+     * clientbound ChatMessageS2CPacket / ProfilelessChatMessageS2CPacket / ChatSuggestionsS2CPacket:
+     * other-player chat and vanilla join/leave system messages arrive as {@code GameMessageS2CPacket}
+     * and are filtered selectively at runtime (sender UUID != zero for CHAT; translatable
+     * multiplayer.player.joined/left keys for SYSTEM) while UniLogin's own chat feedback
+     * (zero-sender CHAT messages) and actionbar/GAME_INFO messages keep passing.
+     */
+    public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
+            "BossBarS2CPacket", "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket",
+            "ScoreboardDisplayS2CPacket", "ScoreboardObjectiveUpdateS2CPacket",
+            "ScoreboardPlayerUpdateS2CPacket", "TeamS2CPacket");
+
     public static boolean isPreVoidS2CDrop(String packetSimpleName) {
         return packetSimpleName != null && PRE_VOID_S2C_DROP.contains(packetSimpleName);
     }
@@ -115,5 +133,9 @@ public final class IsolationSecurityPolicy {
 
     public static boolean isLockedC2SAllowed(String packetSimpleName) {
         return packetSimpleName != null && LOCKED_C2S_ALLOW.contains(packetSimpleName);
+    }
+
+    public static boolean isLockedInfoDrop(String packetSimpleName) {
+        return packetSimpleName != null && LOCKED_INFO_S2C_DROP.contains(packetSimpleName);
     }
 }

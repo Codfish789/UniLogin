@@ -1,6 +1,8 @@
 package io.github.codfish789.unilogin.fabric;
 
 import net.minecraft.network.Packet;
+import net.minecraft.network.MessageType;
+import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockBreakingProgressS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockEventS2CPacket;
@@ -25,6 +27,7 @@ import net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntityTrackerUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.ExplosionS2CPacket;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.ExperienceOrbSpawnS2CPacket;
 import net.minecraft.network.packet.s2c.play.ItemPickupAnimationS2CPacket;
 import net.minecraft.network.packet.s2c.play.LightUpdateS2CPacket;
@@ -39,12 +42,17 @@ import net.minecraft.network.packet.s2c.play.PlaySoundFromEntityS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlaySoundIdS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListHeaderS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerSpawnPositionS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerSpawnS2CPacket;
 import net.minecraft.network.packet.s2c.play.RemoveEntityStatusEffectS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardPlayerUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
 import net.minecraft.network.packet.s2c.play.SignEditorOpenS2CPacket;
 import net.minecraft.network.packet.s2c.play.StopSoundS2CPacket;
+import net.minecraft.network.packet.s2c.play.TeamS2CPacket;
 import net.minecraft.network.packet.s2c.play.UnloadChunkS2CPacket;
 import net.minecraft.network.packet.s2c.play.VehicleMoveS2CPacket;
 import net.minecraft.network.packet.s2c.play.VibrationS2CPacket;
@@ -55,8 +63,11 @@ import net.minecraft.network.packet.s2c.play.WorldBorderSizeChangedS2CPacket;
 import net.minecraft.network.packet.s2c.play.WorldBorderWarningBlocksChangedS2CPacket;
 import net.minecraft.network.packet.s2c.play.WorldBorderWarningTimeChangedS2CPacket;
 import net.minecraft.network.packet.s2c.play.WorldEventS2CPacket;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableText;
 
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * task-80 P1-2 runtime filter (1.17.1): suppresses world-data / entity / position / block /
@@ -118,6 +129,80 @@ public final class LockedPacketFilter {
     public static Set<String> preVoidDropSimpleNames() {
         Set<String> out = new java.util.HashSet<>();
         for (Class<?> c : PRE_VOID_DROP) {
+            out.add(c.getSimpleName());
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ task-95 locked-info filter
+
+    private static final UUID ZERO_UUID = new UUID(0L, 0L);
+
+    /**
+     * Other-player information channels dropped for the entire locked void episode (pre-void join
+     * window and in void, until authentication). Mirrors
+     * {@link io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy#LOCKED_INFO_S2C_DROP}.
+     * Player list / removal packets are rewritten entry-by-entry to the player's self in the mixin;
+     * {@code GameMessageS2CPacket} is filtered selectively by
+     * {@link #shouldDropLockedGameMessage(GameMessageS2CPacket, UUID)} so UniLogin's own chat
+     * feedback (zero-sender CHAT messages) keeps passing.
+     */
+    private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
+            BossBarS2CPacket.class, DeathMessageS2CPacket.class, PlayerListHeaderS2CPacket.class,
+            ScoreboardDisplayS2CPacket.class, ScoreboardObjectiveUpdateS2CPacket.class,
+            ScoreboardPlayerUpdateS2CPacket.class, TeamS2CPacket.class);
+
+    /** task-95: true when this other-player info packet must be dropped for a locked void player. */
+    public static boolean shouldDropLockedInfo(Packet<?> packet) {
+        return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
+    }
+
+    /**
+     * task-95 selective 1.17.1 chat filter (there is no separate clientbound player-chat packet):
+     * <ul>
+     *   <li>{@code MessageType.CHAT} with a non-zero sender UUID = other players' chat (or /me) →
+     *       drop; {@code MessageType.CHAT} with the zero UUID = server/UniLogin feedback (guide,
+     *       errors, success confirmations, logout line) → keep;</li>
+     *   <li>{@code MessageType.SYSTEM} translatable {@code multiplayer.player.joined} /
+     *       {@code multiplayer.player.left} / {@code multiplayer.player.joined.renamed} → drop so
+     *       other players' names do not leak through join/leave broadcasts; other system messages
+     *       and {@code GAME_INFO} (actionbar-class) → keep.</li>
+     * </ul>
+     */
+    public static boolean shouldDropLockedGameMessage(GameMessageS2CPacket packet, UUID selfUuid) {
+        try {
+            if (packet == null) {
+                return false;
+            }
+            MessageType location = packet.getLocation();
+            if (location == MessageType.CHAT) {
+                UUID sender = packet.getSender();
+                return sender != null && !ZERO_UUID.equals(sender);
+            }
+            if (location == MessageType.SYSTEM) {
+                Text message = packet.getMessage();
+                if (message instanceof TranslatableText) {
+                    String key = ((TranslatableText) message).getKey();
+                    return "multiplayer.player.joined".equals(key)
+                            || "multiplayer.player.left".equals(key)
+                            || "multiplayer.player.joined.renamed".equals(key);
+                }
+            }
+        } catch (Throwable ignored) {
+            // best-effort classification: never drop if uncertain
+        }
+        return false;
+    }
+
+    /** exposed for diagnostics/tests (number of dropped other-player info classes). */
+    public static int lockedInfoDropClassCount() {
+        return LOCKED_INFO_DROP.size();
+    }
+
+    /** exposed for tests: simple names of the runtime locked-info drop classes. */
+    public static Set<String> lockedInfoDropSimpleNames() {
+        Set<String> out = new java.util.HashSet<>();
+        for (Class<?> c : LOCKED_INFO_DROP) {
             out.add(c.getSimpleName());
         }
         return out;
