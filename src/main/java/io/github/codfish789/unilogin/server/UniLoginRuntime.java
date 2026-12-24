@@ -2149,6 +2149,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 if (out.migrated) {
                     auditMigration(s, out.oldSource == null ? AuthSource.OFFLINE : out.oldSource, out.source);
                 }
+                // UX_STANDARD 2/3 follow-up: GUI (AuthSubmit) success gives the same single
+                // green chat confirmation as the chat-command path; only on real success
+                // (errors and kicks never reach here), never on silent GUI /logout/REAUTH.
+                sendChat(s, submitSuccessChatKey(action, out.newAccount), prefixPh(s));
             } else {
                 // registered but not auto-logged-in
                 s.state = AuthState.UNAUTHENTICATED;
@@ -2237,6 +2241,19 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 finishRetryable(s, action, rid, out.code, 0, null, 0);
             }
         }
+    }
+
+    /**
+     * Confirmation message key for a successful GUI (AuthSubmit) registration/login,
+     * mirroring the chat-command feedback: login -> login.success; new account ->
+     * register.success; first-time password bind on an existing premium account ->
+     * bindpassword.success. All values are single green lines with {prefix}.
+     */
+    static String submitSuccessChatKey(final int action, final boolean newAccount) {
+        if (action == Frames.ACTION_REGISTER) {
+            return newAccount ? "unilogin.chat.register.success" : "unilogin.chat.bindpassword.success";
+        }
+        return "unilogin.chat.login.success";
     }
 
     private int retryAfter(AuthSession s, long now) {

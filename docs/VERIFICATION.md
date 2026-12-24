@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。当前产物与证据以下文修订 6 / §11 为准
+- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。当前产物与证据以下文修订 7 / §11（含 §11.6）为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -14,11 +14,11 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build --console=plain
 ```
 
-结果（2026-12-24 09:15，修订 6 后）：`BUILD SUCCESSFUL in 39s`（含 57 tests）；`build/libs/` 只有：
+结果（2026-12-24 10:38，修订 7 后）：`BUILD SUCCESSFUL in 56s`（含 58 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,617,236 B | `c788772ade706eef91335fa95907b870ba6d8b5c359d092113a75df7048538c4` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,617,346 B | `fab2561563e143c4faec160fe988eb11d6897adf16ce616f90279a041aaa0809` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
@@ -32,7 +32,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat test --console=plain
 ```
 
-结果：`BUILD SUCCESSFUL`，**57 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
+结果：`BUILD SUCCESSFUL`，**58 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -43,6 +43,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 | `I18nAndConfigTest` | 6 | 10 内置语种存在、本组关键键均有且占位符集合与 en_us 一致、非英文确有翻译（zh/ja/de 抽查）；locale 归一化（`zh-CN`→`zh_cn`）、未知 locale 回退、缺键回退（`I18n.raw` key-wise fallback，本次测试发现并修复）、`[[label|/login gui]]` 可点击渲染与 hover、`guiButton` 为空时无裸占位、用户输入 `&`/`[[...]]` 不解析为格式/按钮、未知占位符保留、自定义覆写/新增 locale、title ≤128B；默认配置生成且 = 契约默认（120s/750ms/40ticks/30s/cost12/6–64/账号封禁开/IP 关/IP 会话关/3 单 IP/SQLITE 等）；非法值逐键回退、整对非法回退 6/64、未知键忽略、reload 原子应用热键、`storage.type` 在 reload 不生效并列入 `restartRequired`、损坏 JSON 保留旧配置且不回显值、不覆盖用户文件、`configVersion!=1` 回退默认；**不支持的 protection.inventoryBackup/safeSpawn/blindness 开启被拒绝**（回退 false + invalidKeys，不篡改用户文件） |；**修订 6 新增 `uxStandardConfigKeysNormaliseAndInvalidFallback`**（`chatReminderDisplay`/`isolationMode` 默认 title/lockdown；大小写+trim 归一化；reload 非法值保留旧值并报 invalidKeys；fresh 非法回退默认）以及 4 个 `unilogin.reminder.*` 键的 10 语种对齐、`guide.register` 不含 `/login`、logout 带可点击 `[Window login]` 断言
 | `ApiTest` | 4 | 未初始化为异常/`getApiVersion` 可调；查询语义（在线/离线 UUID、大小写归一、`isRegistered` 主线程守卫、async）；监听器幂等/顺序/异常隔离；PreAuth 取消不可撤销且后续监听器不再调用；SPI id 校验/注册/注销/状态 `isPremium/isOffline` |
 | `AuthSessionPrecheckTest` | 4 | **P0 回归**：新会话 authDeadline=0 且 precheck 未完成时下一 tick **不踢**；入服同步设 authDeadline=now+120s、graceDeadline=now+2000ms；precheck pending 时到入服 120s 仍正常 timeout；precheckDone 后 tick 正常/到期 timeout；exempt/AUTHENTICATED/closed 跳过、失败（closed）会话不 usable；`accountIdIsBoundAfterRegisterOrLoginOutcome`（新注册/登录后 `bindAccount` 回写 id，0 不清除已知 id） |
+| `UxFlowPolicyTest` | 1 | **修订 7 新增**：GUI（AuthSubmit）成功确认 key 选择策略纯函数（`submitSuccessChatKey`）：LOGIN→`login.success`、REGISTER 新账号→`register.success`、既有正版账号首次设密→`bindpassword.success`（与聊天命令成功路径同 key） |
 
 补充说明：`loginSuccessPasswordUpgradeAndRename` 等测试曾断言错误（session_epoch 计数写错一次、初始测试预期被修正），最终代码行为与 SCHEMA 一致；无跳过/删除的守门断言。`ProtocolVectorsTest` 使用向量文件中的测试私钥（test-only，非生产）；`AuthSubmit` 完整 wire 与 `wireHex` 逐字节一致。
 
@@ -237,9 +238,22 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - 被封锁的本地预测/发包入口（全部 `if (locked()) return/...` 否则 `super`）：`clickBlock`、`onPlayerDamageBlock`（左键挖）、`onPlayerRightClick`、`sendUseItem`（右键放/用）、`attackEntity`（攻击）、`interactWithEntitySendPacket`（交互实体）、`windowClick`（容器槽位 C0E）、`sendEnchantPacket`、`sendSlotPacket`、`sendPacketDropItem`、`onStoppedUsingItem`。因此未认证时客户端不改变本地世界/不发 C02/C07/C08/C0E 等预测包；聊天命令（`/register` 等）不受影响。
 - 服务端 `InboundGuard` 原有锁定期丢弃 C07/C08/C02/C0E/…；**新增**：丢弃 `C07PacketPlayerDigging`（`func_149505_c/d/e`）或 `C08PacketPlayerBlockPlacement`（`func_149576_c/func_149571_d/func_149570_e`）且坐标 ≥0 时，捕获 (x,y,z)，经 `rt.runOnMain` 投递到主线程 `UniLoginRuntime.resyncBlock(uuid,x,y,z)`：若区块已加载，向该玩家发送 `S23PacketBlockChange(x,y,z, p.worldObj)` 的真实方块+元数据（原有 `S23PacketBlockChange(x,y,z,World)` 构造器），纠正任何残余客户端预测 ghost；发送失败仅 WARN。
 - 既有服务端保护（anchor 拉回/清零 motion/fallDistance/fire/health/food/air、closeScreen、事件层取消、InboundGuard 丢弃全部播放包、聊天仅允许白名单命令、`onInboundChat` 限制）全部保留；与 §10 A 的 `FoodStats.addStats` 修复并存。`verifyRuntimeApi` 仍校验 12 个保护方法（smoke 日志 `self-check passed`）。
-- 本地验证（最终 jar）：clean build + Java8 dedicated smoke（`impl-legacy-smoke\server-java8-ux-final.log`：Done 1.170s、self-check passed、runtime ready、WAL checkpoint、runtime stopped、无异常；启动读取生成配置 `chatReminderIntervalSeconds=10/chatReminderDisplay=title/isolationMode=lockdown`）；真实客户端 ghost/方块真值/正对照由 legacy-client 实测，待其报告后补记结果。
+- 本地验证（修订 7 最终 jar）：clean build + Java8 dedicated smoke（`impl-legacy-smoke\server-java8-ux-final2.log`：Done 1.032s、self-check passed、runtime ready、WAL checkpoint、runtime stopped、无异常；启动读取生成配置 `chatReminderIntervalSeconds=10/chatReminderDisplay=title/isolationMode=lockdown`）；真实客户端 ghost/方块真值/正对照由 legacy-client 实测，待其报告后补记结果。
 
 ### 11.5 `isolationMode=void`：**未实现 / UNVERIFIED**（不是已通过）
 - 配置键已按 §11.1 接受/校验/持久化；`UniLoginRuntime.refreshIsolationMode(cfg)` 若 `isolationMode=void`：**ERROR 日志明确说明 1.7.10 未实现，fail-safe 保持 lockdown 行为**（不传送到任何新维度、不切 spectator、不修改玩家数据），默认 `lockdown` 行为与 GTNH/既有真实客户端流程不变。
 - 未实现内容（如实列出）：自定义空维度/`WorldProvider`、`unilogin:void` 专属区域、spectator/飞行切换、保存/恢复锚点与 gamemode、认证回原位、超时/踢出/崩溃重连兜底、多玩家隔离等。因此本分支**未验证** §5.2 的任何 void 验收项；`lockdown`（§5.1）保持当前已验证行为。若后续需要 void，将单独实现并实测后更新本节，不在此宣称通过。
 - 其余偏差/未验证：`gui.title.setPassword` 未接入独立 Set Password 表单；title HUD 通过 `RenderGameOverlayEvent.Post(ALL)` 客户端覆盖层实现（1.7.10 无原生 Title 包）+ 复用 `OpenGui` 作为 CHAT 模式 form hint（仅本分支客户端识别）；HUD 未做主动 `ClearTitle`（依赖状态清除）；不验证 GUI 眼睛图标在非默认字体/资源包下的像素级外观；`/unregister`（默认 disabled）、Disconnect/Show password 按钮（Show password 已移除）、真实客户端对眼睛/hover/布局/`Attempts left` 3→2→1 与第 3 次踢出/HUD 截图/ghost 真值/正对照、GTNH 完整栈、Java17/21/25、TrueUUID 实机、远程 DB 等仍待 legacy-client/verifier 实测与确认。
+
+### 11.6 修订 7（2026-12-24 10:38）：GUI 成功确认一行绿字（真实客户端复测唯一偏差补丁）
+
+- **背景**：legacy-client 用 `c788772a…`（`684bf56`）完成 1.7.10 真实客户端新 UX 全项 PASS（GUI 标题/眼睛按钮/Time+Attempts 位置与真实 3→2→1→第 3 次踢、默认 title HUD 彩色常驻+每秒递减、display=chat 10s 单行、interval=0 仅 guide、`/logout` 语义、未认证 ghost 真值无预测+认证后挖掘持久、旧 Run6/Run7 回归、854×480）。唯一偏差：UX_STANDARD §2 要求“注册/登录成功发一行绿色确认”，而 GUI（AuthSubmit）路径成功后没有聊天行（聊天命令路径已有）。
+- **修复（`UniLoginRuntime`）**：新增纯函数 `submitSuccessChatKey(action, newAccount)`：
+  - `ACTION_LOGIN` → `unilogin.chat.login.success`（`Login successful. Welcome back!`，绿 `&a`，单行）
+  - `ACTION_REGISTER` 且 `out.newAccount` → `unilogin.chat.register.success`（`Registration successful. You are now logged in.`）
+  - `ACTION_REGISTER` 且既有正版账号首次设密（`!newAccount`）→ `unilogin.chat.bindpassword.success`（与聊天命令 `register` 相同语义）
+  - 在 `applySubmitOutcome` 的 `out.code == OK && out.method != null` 分支、`finalizeSuccess(...)`/审计之后调用 `sendChat(s, submitSuccessChatKey(...), prefixPh(s))`。
+- **边界**：只在真实成功（`OK` 且已完成认证/绑定）分支发送一次；所有失败/策略错/封禁/踢出、`register.successLoginRequired`（非自动登录，已有绿字提示）、自动登录（action=0）、`/logout`（GUI 静默重开 / CHAT 单条 logout）、REAUTH 均不走此分支，不误发、不刷屏；聊天命令路径文案不变（`applyCommandLoginOutcome`/`applyCommandRegisterOutcome` 原有）。GUI 认证成功后仍关闭 GUI（`finalizeSuccess` 置 `s.guiOpen=false`，客户端收到 AuthResult OK 后关闭）再收到该聊天行。
+- **测试**：新增 `UxFlowPolicyTest.guiSubmitSuccessSelectsMatchingGreenChatConfirmation`（4 个 key 选择断言）；`I18nAndConfigTest` 将 `chat.login.success`/`chat.register.success`/`chat.bindpassword.success` 纳入 10 语种 key/占位符 parity，并断言均含 `&a`、单行、无按钮。**58 tests / 0 fail**（Api 4 + BCrypt 9 + Policy 12 + Storage 15 + I18nAndConfig 6 + ProtocolVectors 7 + AuthSessionPrecheck 4 + UxFlowPolicy 1）。
+- **构建**：`./gradlew clean build` → `BUILD SUCCESSFUL in 56s`；jar `UniLogin-1.0.0-1.7.10-Forge.jar` **27,617,346 B**，SHA-256 **`fab2561563e143c4faec160fe988eb11d6897adf16ce616f90279a041aaa0809`**，7058 entries，major 52；Java8 dedicated smoke `impl-legacy-smoke\server-java8-ux-final2.log`：Done 1.032s、`runtime API self-check passed`、runtime ready、WAL checkpoint、runtime stopped。
+- **真实客户端聚焦回归**：由 legacy-client 用本 SHA 对 GUI 注册/登录成功（以及旧 success 文案/静默 logout/错密不误发、chat 命令成功、REAUTH、无 tick error）复测，结果以 legacy-client 报告为准（待补记）。

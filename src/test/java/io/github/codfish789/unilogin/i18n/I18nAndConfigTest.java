@@ -41,6 +41,7 @@ public class I18nAndConfigTest {
                 "unilogin.cmd.usage.login", "unilogin.gui.title", "unilogin.gui.button.login",
                 "unilogin.reminder.title.register", "unilogin.reminder.title.login",
                 "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login",
+                "unilogin.chat.login.success", "unilogin.chat.register.success", "unilogin.chat.bindpassword.success",
                 "unilogin.error.invalid_password", "unilogin.error.restore_failed"}) {
             enKeys.add(k);
             assertNotNull("en_us missing " + k, i18n.raw("en_us", k));
@@ -111,6 +112,18 @@ public class I18nAndConfigTest {
         }
         assertTrue("logout must include clickable [Window login]", winBtn);
         assertFalse(logout.plain().contains("[["));
+        // GUI (AuthSubmit) success confirmation uses the same green single-line values as
+        // the chat-command path; assert style + one line for all three.
+        for (String key : new String[]{"unilogin.chat.login.success", "unilogin.chat.register.success",
+                "unilogin.chat.bindpassword.success"}) {
+            String raw = i18n.raw("en_us", key);
+            assertNotNull(key, raw);
+            assertTrue(key + " must be green (&a)", raw.contains("&a"));
+            String plain = i18n.plain("en_us", key, java.util.Collections.<String, String>emptyMap());
+            assertFalse(key + " must be a single line", plain.contains("\n"));
+            assertFalse(key + " must not carry a button", plain.contains("[Window login]"));
+            assertEquals(key + " plain", 1, plain.split("\n").length);
+        }
 
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("prefix", i18n.raw("en_us", "unilogin.chat.prefix"));
