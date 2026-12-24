@@ -25,6 +25,7 @@ import io.github.codfish789.unilogin.core.password.PasswordHasher;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
+import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.storage.Account;
 import io.github.codfish789.unilogin.core.storage.Storage;
 
@@ -324,6 +325,66 @@ class CommandFlowTest {
         }
         for (String c : bridge.chats) {
             assertFalse(c.contains(password) || c.contains(newPassword), "chat feedback never echoes passwords");
+        }
+    }
+
+    /**
+     * task-64 regression: the third wrong password on the vanilla chat-command path must end the
+     * connection with KICK(25 ERR_TOO_MANY_ATTEMPTS) + one localized disconnect. Before the fix
+     * handleLoginFailure marked the outcome terminal while remainingAttempts hit zero, so the
+     * generic terminal branch closed the session before the ERR_INVALID_PASSWORD branch and the
+     * client stayed connected with no KICK frame. The first two failures still only send the
+     * localized error and rotate the Challenge (remaining 3→2→1); no ban KICK 23/24 is emitted
+     * because the default account-ban threshold (5) is above maxFailuresPerConnection (3).
+     */
+    @Test
+    void thirdWrongChatLoginKicksWithTooManyAttemptsAndDisconnects() throws Exception {
+        start(build("", true, false), name);
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
+        sayHelloChat();
+        Thread.sleep(820);
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        assertPrefixed("Registration successful");
+
+        int postReg = bridge.sent.size();
+        bridge.chats.clear();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
+                && !frames(Protocol.S2C_AUTH_CHALLENGE, postReg).isEmpty(), 10000);
+
+        // Wrong #1 and #2: localized failure only; still connected, no KICK frame, attempts decrement.
+        for (int i = 1; i <= 2; i++) {
+            Thread.sleep(820);
+            bridge.chats.clear();
+            manager.handleSelfCommand(uuid, "login", "WrongPass!2345");
+            pumpUntil(() -> chatContains("Incorrect password"), 15000);
+            assertTrue(frames(Protocol.S2C_KICK, 0).isEmpty(), "no KICK before the third failure");
+            assertTrue(bridge.disconnects.isEmpty(), "no disconnect before the third failure");
+            assertEquals(AuthState.UNAUTHENTICATED, manager.getAuthState(uuid));
+            Thread.sleep(60);
+            pumpFor(120);
+        }
+
+        // Wrong #3: KICK(25 ERR_TOO_MANY_ATTEMPTS) frame + exactly one disconnect, session closed.
+        Thread.sleep(820);
+        bridge.chats.clear();
+        int kickBefore = frames(Protocol.S2C_KICK, 0).size();
+        manager.handleSelfCommand(uuid, "login", "WrongPass!2345");
+        pumpUntil(() -> frames(Protocol.S2C_KICK, 0).size() > kickBefore && !bridge.disconnects.isEmpty(), 15000);
+        assertTrue(chatContains("Incorrect password"), "third wrong /login still reports the localized failure");
+        List<AuthFlowTest.Sent> kicks = frames(Protocol.S2C_KICK, 0);
+        Messages.Kick kick = ProtocolCodec.parseKick(kicks.get(kicks.size() - 1).frame);
+        assertEquals(ResultCode.ERR_TOO_MANY_ATTEMPTS, kick.reason, "third wrong /login must emit KICK reason 25");
+        assertEquals(1, bridge.disconnects.size(), "third wrong /login must disconnect the player exactly once");
+        assertTrue(I18n.stripFormatting(bridge.disconnects.get(0)).contains("Too many"),
+                "disconnect reason must be the localized too-many-attempts message: " + bridge.disconnects.get(0));
+        assertFalse(manager.isAuthenticated(uuid), "locked player stays unauthenticated");
+        assertEquals(AuthState.UNAUTHENTICATED, manager.getAuthState(uuid));
+        for (String c : bridge.chats) {
+            assertFalse(c.contains("WrongPass!2345"), "chat feedback must never echo the attempted password");
         }
     }
 
