@@ -90,6 +90,11 @@ jar {
 
 jar.finalizedBy('reobfJar')
 
+// Keep build/libs to the single contract-named Universal Jar.
+sourceJar {
+    destinationDir = file("$buildDir/devlibs")
+}
+
 tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'
     options.compilerArgs += ['-Xmaxerrs', '600']

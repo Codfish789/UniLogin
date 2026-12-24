@@ -29,7 +29,7 @@ public final class UniLoginPreAuthEvent extends UniLoginEvent {
         this.registrationAttempt = registrationAttempt;
     }
 
-    /** Final GameProfile UUID of the player (never null on 1.7.10+). */
+    /** Final GameProfile UUID of the player (never null on 1.8.9+). */
     public UUID getPlayerId() {
         return playerId;
     }

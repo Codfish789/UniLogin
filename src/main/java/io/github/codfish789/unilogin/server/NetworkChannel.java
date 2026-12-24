@@ -16,7 +16,7 @@ import net.minecraft.network.play.server.S3FPacketCustomPayload;
 import java.util.UUID;
 
 /**
- * 1.7.10 FML transport: channel {@code unilogin:auth}, payload = full wire frame
+ * 1.8.9 FML transport: channel {@code unilogin:auth}, payload = full wire frame
  * ({@code [messageType u8] || appFrame}). We use the event-driven channel and construct
  * {@link FMLProxyPacket} ourselves so the wire bytes are under our full control and can
  * be asserted against protocol-vectors.json.

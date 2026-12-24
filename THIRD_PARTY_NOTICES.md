@@ -2,7 +2,7 @@
 
 UniLogin itself is licensed under MITNC-1.0 (see `LICENSE`). The Universal Jar
 embeds the following third-party libraries, unmodified, to remain self-contained
-on Minecraft 1.7.10 / Java 8:
+on Minecraft 1.8.9 / Java 8 (Forge 11.15.x):
 
 | Library | Version | Licence | Project |
 | --- | --- | --- | --- |

@@ -22,6 +22,7 @@ import io.github.codfish789.unilogin.core.ApiRegistry;
 import io.github.codfish789.unilogin.core.BCryptSha256;
 import io.github.codfish789.unilogin.core.FailureWindow;
 import io.github.codfish789.unilogin.core.PasswordPolicy;
+import io.github.codfish789.unilogin.core.ReminderStyle;
 import io.github.codfish789.unilogin.db.Records;
 import io.github.codfish789.unilogin.db.Storage;
 import io.github.codfish789.unilogin.db.StorageException;
@@ -31,6 +32,7 @@ import io.github.codfish789.unilogin.protocol.Frames;
 import io.github.codfish789.unilogin.protocol.ResultCode;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.play.server.S45PacketTitle;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatStyle;
@@ -256,14 +258,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     /**
-     * isolationMode=void (custom empty dimension) is NOT implemented on 1.7.10-Forge (see
+     * isolationMode=void (custom empty dimension) is NOT implemented on 1.8.9-Forge (see
      * VERIFICATION). The option is accepted by config validation for forward compatibility,
      * but the runtime keeps the fully-tested lockdown behaviour and logs an explicit ERROR so
      * operators are never silently misled.
      */
     private void refreshIsolationMode(UniLoginConfig c) {
         if ("void".equals(c.protocol.isolationMode)) {
-            LOG.error("UniLogin: protocol.isolationMode=void is not implemented on 1.7.10-Forge; "
+            LOG.error("UniLogin: protocol.isolationMode=void is not implemented on 1.8.9-Forge; "
                     + "running lockdown instead (fail-safe default; see docs/VERIFICATION.md)");
         }
     }
@@ -273,13 +275,13 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         boolean unsupported = c.proxy.mode != null && !"NONE".equals(c.proxy.mode);
         proxyModeUnsupported = unsupported;
         if (unsupported) {
-            LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.7.10 build; running with NONE semantics "
+            LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.8.9 build; running with NONE semantics "
                     + "and disabling all IP-dimension features (fail-closed)", c.proxy.mode);
         }
     }
 
     /**
-     * Startup self-check for Minecraft 1.7.10 runtime methods used on the hot protection
+     * Startup self-check for Minecraft 1.8.9 runtime methods used on the hot protection
      * path. RFG compiles against MCP names and reobfuscates to SRG; if a name/descriptor
      * does not exist in the actual Forge runtime we must know at boot (a missing method
      * previously surfaced only as a per-tick NoSuchMethodError). Logs the exact missing
@@ -1307,6 +1309,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         sendChallenge(s);
         if (s.uiMode == AuthSession.MODE_GUI && s.hello) {
             UniLoginConfig cfg = config();
+            clearTitle(s);
             s.lastGuiOpenAt = System.currentTimeMillis();
             s.guiOpen = true;
             sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, true,
@@ -1422,7 +1425,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             s.hello = false;
             sendWire(s.uuid, Frames.toWire(new Frames.ErrorMessage(ResultCode.ERR_PROTOCOL_VERSION, 1, 0)));
             sendGuide(s, "unilogin.chat.protocolMismatch", "unilogin.chat.guide.chatMode");
-            s.reminderNextAt = System.currentTimeMillis() + config().protocol.chatReminderIntervalSeconds * 1000L;
+            long now = System.currentTimeMillis();
+            scheduleReminders(s, now);
             return;
         }
         if (e.code == ResultCode.ERR_BAD_REQUEST && e.messageType == Frames.C2S_AUTH_SUBMIT) {
@@ -1488,6 +1492,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 return;
             }
             s.lastGuiOpenAt = now;
+            clearTitle(s);
             sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, true,
                     hello.preferredUiMode == 0 ? Frames.REASON_SERVER_DEFAULT : Frames.REASON_CLIENT_HELLO,
                     remaining)));
@@ -1497,8 +1502,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                     hello.preferredUiMode == 0 ? Frames.REASON_SERVER_DEFAULT : Frames.REASON_CLIENT_HELLO,
                     remaining)));
             sendGuide(s, null, "unilogin.chat.guide.chatMode");
-            sendTitleHint(s);
-            s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
+            scheduleReminders(s, now);
         }
     }
 
@@ -1515,10 +1519,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
                     Frames.REASON_CLIENT_MODE_SWITCH, (int) s.remainingSeconds(now))));
             sendGuide(s, null, "unilogin.chat.guide.chatMode");
-            sendTitleHint(s);
-            s.reminderNextAt = now + config().protocol.chatReminderIntervalSeconds * 1000L;
+            scheduleReminders(s, now);
         } else {
             UniLoginConfig cfg = config();
+            clearTitle(s);
             boolean cooling = now < s.lastGuiOpenAt + cfg.protocol.guiReopenCooldownMs;
             s.uiMode = AuthSession.MODE_GUI;
             if (cooling || s.keyPair == null) {
@@ -2159,6 +2163,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 rotateAndSendChallenge(s);
                 sendChat(s, "unilogin.chat.register.successLoginRequired", null);
                 if (s.uiMode == AuthSession.MODE_GUI && s.hello) {
+                    clearTitle(s);
                     sendWire(s.uuid, Frames.toWire(new Frames.OpenGui(Frames.FORM_LOGIN,
                             (int) s.remainingSeconds(now), Frames.REASON_INITIAL)));
                 }
@@ -2262,6 +2267,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.nonceLedgerCurrent = null;
         s.keyPair = null;
         s.guiOpen = false;
+        clearTitle(s);
         long now = System.currentTimeMillis();
         if (action != 0) {
             sendAuthResult(s, action, rid, ResultCode.OK, 0, 0, wireMethod);
@@ -2310,13 +2316,21 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 && now >= s.graceDeadline && s.keyPair != null) {
             s.uiMode = AuthSession.MODE_CHAT;
             sendGuide(s, null, "unilogin.chat.guide.chatMode");
-            s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
+            scheduleReminders(s, now);
         }
-        // 4. chat reminder
-        if (s.uiMode == AuthSession.MODE_CHAT && !s.inFlight && now >= s.reminderNextAt
-                && cfg.protocol.chatReminderIntervalSeconds > 0 && !titleHudActive(s, cfg)) {
-            sendReminder(s, now);
-            s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
+        // 4. chat reminder / persistent native title + per-second countdown (UX_STANDARD 3)
+        if (s.uiMode == AuthSession.MODE_CHAT && s.state == AuthState.UNAUTHENTICATED) {
+            if (persistentTitleEnabled(cfg)) {
+                if (!s.titleShown) {
+                    sendTitleHint(s);
+                } else if (now >= s.reminderNextAt) {
+                    refreshTitleSubtitle(s);
+                }
+            } else if (!s.inFlight && now >= s.reminderNextAt
+                    && cfg.protocol.chatReminderIntervalSeconds > 0) {
+                sendReminder(s, now);
+                s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
+            }
         }
         // 5. protection enforcement (defence in depth on top of packet/event blocking)
         enforceProtection(p, s, cfg);
@@ -2357,7 +2371,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             p.setHealth(p.getMaxHealth());
         }
         if (cfg.protection.hungerLock) {
-            // 1.7.10 runtime FoodStats has NO setFoodLevel/setFoodSaturationLevel
+            // 1.8.9 runtime FoodStats: addStats keeps hunger topped up while locked
             // (func_75114_a / func_75119_b are absent from the shipped Forge server jar;
             // confirmed by verifyRuntimeApi -> previous NoSuchMethodError every tick).
             // addStats(int,float) == func_75122_a exists: min(20+food,20)=20 and
@@ -2409,30 +2423,151 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     /**
-     * UX_STANDARD 3 title mode: 1.7.10 has no native title packet, so title reminders are
-     * rendered by our optional client HUD overlay using the last Challenge + form hint.
-     * "Active" only for a compatible client when display=title and interval&gt;0; vanilla
-     * clients (no hello) degrade to the chat reminder fallback.
+     * UX_STANDARD 3 native title mode for 1.8.9: {@code S45PacketTitle} packets are sent by
+     * the server to every CHAT-mode unauthenticated player (modded or pure vanilla) - no
+     * custom client overlay and no extra protocol frame is needed. The big title
+     * {@code [ Register ]} / {@code [ Login ]} uses coloured brackets plus a per-character
+     * teal-cyan-blue-violet palette gradient (bold); the subtitle is the multi-coloured
+     * command hint with the remaining seconds. Refreshes re-send only SUBTITLE (no fade
+     * reset), so the title stays visible until cleared.
      */
-    private boolean titleHudActive(AuthSession s, UniLoginConfig cfg) {
-        return "title".equals(cfg.protocol.chatReminderDisplay) && s.hello && s.clientCompatible
-                && cfg.protocol.chatReminderIntervalSeconds > 0;
+    private boolean persistentTitleEnabled(UniLoginConfig cfg) {
+        return ReminderStyle.persistentTitleEnabled(cfg.protocol.chatReminderDisplay,
+                cfg.protocol.chatReminderIntervalSeconds);
+    }
+
+    /** Schedule periodic reminders for a CHAT-mode session: persistent title (1s refresh) or chat interval. */
+    private void scheduleReminders(AuthSession s, long now) {
+        UniLoginConfig cfg = config();
+        s.reminderNextAt = now + Math.max(1, cfg.protocol.chatReminderIntervalSeconds) * 1000L;
+        if (persistentTitleEnabled(cfg)) {
+            sendTitleHint(s);
+        }
+    }
+
+    private ChatComponentText styledReminderText(String text, String colorName, boolean bold) {
+        ChatComponentText t = new ChatComponentText(text);
+        ChatStyle st = new ChatStyle();
+        if (colorName != null) {
+            EnumChatFormatting f = colorOf(colorName);
+            if (f != null) {
+                st.setColor(f);
+            }
+        }
+        if (bold) {
+            st.setBold(Boolean.TRUE);
+        }
+        t.setChatStyle(st);
+        return t;
+    }
+
+    /** Big persistent title: ASCII brackets + localized word with a per-character palette gradient, bold. */
+    private IChatComponent reminderTitleComponent(AuthSession s) {
+        boolean register = s.form == Frames.FORM_REGISTER;
+        String locale = effectiveLocale(s);
+        String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
+        String word = I18n.stripFormatting(i18n.plain(locale, key, Collections.<String, String>emptyMap())).trim();
+        if (word.isEmpty()) {
+            word = register ? "Register" : "Login";
+        }
+        ChatComponentText root = new ChatComponentText("");
+        root.appendSibling(styledReminderText("[", ReminderStyle.TITLE_OPEN_BRACKET_COLOR, true));
+        root.appendSibling(styledReminderText(" ", null, false));
+        int[] cps = word.codePoints().toArray();
+        for (int i = 0; i < cps.length; i++) {
+            root.appendSibling(styledReminderText(new String(Character.toChars(cps[i])),
+                    ReminderStyle.titleColorName(i, cps.length), true));
+        }
+        root.appendSibling(styledReminderText(" ", null, false));
+        root.appendSibling(styledReminderText("]", ReminderStyle.TITLE_CLOSE_BRACKET_COLOR, true));
+        return root;
+    }
+
+    /** Multi-coloured compact subtitle: command/args/countdown styled by the localized reminder key. */
+    private IChatComponent reminderSubtitleComponent(AuthSession s, long now) {
+        boolean register = s.form == Frames.FORM_REGISTER;
+        String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
+        Map<String, String> ph = new HashMap<String, String>();
+        ph.put("seconds", Integer.toString(ReminderStyle.remainingSeconds(s.authDeadline, now)));
+        return toComponent(i18n.render(effectiveLocale(s), key, ph));
     }
 
     /**
-     * Subtle 1.7.10 compatibility hint: in CHAT mode, when the title HUD is active, send the
-     * existing S2C_OPEN_GUI frame with the authoritative form and remaining seconds. Our
-     * client records it as a HUD hint and does NOT open a GUI while mode==CHAT (wire layout
-     * unchanged; documented as a UX delta in VERIFICATION).
+     * Start/resume the persistent native title: TIMES(0, huge stay, 0) + TITLE + SUBTITLE.
+     * Called on joining CHAT mode, switching GUI-&gt;CHAT, /logout in CHAT mode, protocol
+     * fallback, config reload and as a tick self-heal. Never applies to GUI, authenticated
+     * or exempt sessions, display=chat, or interval=0.
      */
     private void sendTitleHint(AuthSession s) {
         UniLoginConfig cfg = config();
-        if (!titleHudActive(s, cfg)) {
+        if (s == null || s.closed || s.state != AuthState.UNAUTHENTICATED
+                || s.uiMode != AuthSession.MODE_CHAT || !persistentTitleEnabled(cfg)) {
+            return;
+        }
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
             return;
         }
         long now = System.currentTimeMillis();
-        sendWire(s.uuid, Frames.toWire(new Frames.OpenGui(s.form, (int) s.remainingSeconds(now),
-                Frames.REASON_INITIAL)));
+        try {
+            p.playerNetServerHandler.sendPacket(new S45PacketTitle(ReminderStyle.TITLE_FADE_IN_TICKS,
+                    ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS));
+            p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.TITLE,
+                    reminderTitleComponent(s)));
+            p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.SUBTITLE,
+                    reminderSubtitleComponent(s, now)));
+            s.titleShown = true;
+            s.titleForm = s.form;
+            s.reminderNextAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: failed to send title reminder ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Per-second countdown refresh: only SUBTITLE is re-sent, so the vanilla 1.8.9 client
+     * keeps the title and its huge stay timer (no blank gap, no fade reset). If the form
+     * changed (Register -&gt; Login) the big title is rebuilt once before the subtitle.
+     */
+    private void refreshTitleSubtitle(AuthSession s) {
+        if (s == null || s.closed || !s.titleShown || s.state != AuthState.UNAUTHENTICATED
+                || s.uiMode != AuthSession.MODE_CHAT) {
+            return;
+        }
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        try {
+            if (s.titleForm != s.form) {
+                p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.TITLE,
+                        reminderTitleComponent(s)));
+                s.titleForm = s.form;
+            }
+            p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.SUBTITLE,
+                    reminderSubtitleComponent(s, now)));
+            s.reminderNextAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: failed to refresh title countdown ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Clear title+subtitle on auth success, GUI open, switch to GUI, kick, logout-to-GUI or reload. */
+    private void clearTitle(AuthSession s) {
+        if (s == null || !s.titleShown) {
+            return;
+        }
+        s.titleShown = false;
+        s.titleForm = -1;
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p != null && p.playerNetServerHandler != null) {
+            try {
+                p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.CLEAR, null));
+            } catch (RuntimeException e) {
+                LOG.warn("UniLogin: failed to clear title ({})", e.getClass().getSimpleName());
+            }
+        }
     }
 
     // ==================================================================
@@ -2943,6 +3078,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         final int priorUiMode = s.uiMode;
         final boolean priorHello = s.hello;
         s.attemptToken++;
+        clearTitle(s);
         // Fail-safe: memory state becomes unauthenticated immediately, even if DB fails.
         s.state = AuthState.UNAUTHENTICATED;
         s.inFlight = false;
@@ -3015,7 +3151,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                                                     ss.guiOpen = false;
                                                     sendWire(ss.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
                                                             Frames.REASON_REAUTH, (int) ss.remainingSeconds(n))));
-                                                    sendTitleHint(ss);
+                                                    scheduleReminders(ss, n);
                                                 }
                                             }
                                         }
@@ -3311,6 +3447,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         s.uiMode = AuthSession.MODE_GUI;
+        clearTitle(s);
         s.guiOpen = true;
         s.lastGuiOpenAt = now;
         sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, true, Frames.REASON_COMMAND,
@@ -4067,15 +4204,30 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         UniLoginConfig cfg = config();
         long now = System.currentTimeMillis();
         for (AuthSession s : sessions.values()) {
-            if (s == null || s.closed || s.state != AuthState.UNAUTHENTICATED
-                    || s.uiMode != AuthSession.MODE_CHAT || !s.hello || !s.clientCompatible) {
+            if (s == null || s.closed) {
+                continue;
+            }
+            boolean eligible = s.state == AuthState.UNAUTHENTICATED && s.uiMode == AuthSession.MODE_CHAT;
+            if (!eligible) {
+                clearTitle(s);
                 continue;
             }
             try {
-                sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
-                        Frames.REASON_SERVER_DEFAULT, (int) s.remainingSeconds(now))));
-                sendTitleHint(s);
-                s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
+                if (s.hello && s.clientCompatible) {
+                    sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
+                            Frames.REASON_SERVER_DEFAULT, (int) s.remainingSeconds(now))));
+                }
+                if (persistentTitleEnabled(cfg)) {
+                    if (s.titleShown && s.titleForm == s.form) {
+                        refreshTitleSubtitle(s);
+                    } else {
+                        clearTitle(s);
+                        sendTitleHint(s);
+                    }
+                } else {
+                    clearTitle(s);
+                    s.reminderNextAt = now + Math.max(1, cfg.protocol.chatReminderIntervalSeconds) * 1000L;
+                }
             } catch (RuntimeException ignored) {
                 // a single session failure must not abort reload
             }
@@ -4387,6 +4539,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     private void kick(UUID uuid, String codeName, String i18nKey, long banMs) {
         AuthSession s = sessions.get(uuid);
         if (s != null) {
+            clearTitle(s);
             s.closed = true;
             s.state = AuthState.UNAUTHENTICATED;
             s.inFlight = false;
@@ -4680,7 +4833,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 LOG.debug("UniLogin PremiumVerifier {} failed ({})", v.getClass().getName(), t.getClass().getSimpleName());
             }
         }
-        // TrueUUID reflection soft integration (no compile dependency; 1.7.10 upstream has no build)
+        // TrueUUID reflection soft integration (no compile dependency; 1.8.9 upstream has no build)
         try {
             Class<?> api = Class.forName("cn.alini.trueuuid.api.TrueuuidApi");
             java.lang.reflect.Method getStatus = null;

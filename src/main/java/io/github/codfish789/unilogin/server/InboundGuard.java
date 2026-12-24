@@ -31,7 +31,7 @@ import java.util.UUID;
  *   <li>Locked players: chat packets never reach vanilla (so passwords/commands never hit
  *       {@code latest.log} or chat); UniLogin commands are routed to our command handler;
  *       inventory/container/use/dig/entity/animation/held-item/abilities packets are dropped.</li>
- *   <li>Client settings: refreshes the player's locale immediately (fixes the 1.7.10
+ *   <li>Client settings: refreshes the player's locale immediately (fixes the legacy
  *       ClientSettings-late race without waiting for vanilla processing).</li>
  *   <li>Authenticated players: only UniLogin root commands are intercepted (log redaction);
  *       all other packets pass through untouched.</li>

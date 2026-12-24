@@ -58,6 +58,10 @@ final class AuthSession {
     long challengeExpiresAt;
     long graceDeadline;
     long reminderNextAt;
+    /** 1.8.9 native persistent title reminder: whether TITLE/SUBTITLE are currently shown. */
+    boolean titleShown;
+    /** Form for which the current persistent title was built (to refresh Register->Login changes). */
+    int titleForm = -1;
     long lastAcceptedAt;
     long lastGuiOpenAt;
     long lastGuiModeAt;
