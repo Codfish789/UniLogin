@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build
 ```
 
-`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 56 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 57 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -79,6 +79,17 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - 存储并发：SQLite 单写线程（`BEGIN IMMEDIATE`）+ 1–4 个只读连接池（`PRAGMA query_only=ON`、`busy_timeout`、WAL 读）与有界读执行器；所有公开读查询走只读池，停服先排空/关闭只读池再排空写队列、`wal_checkpoint(TRUNCATE)`、关写连接。
 - 本构建**不支持** `protection.inventoryBackup.enabled`、`protection.safeSpawn.enabled`、`protection.blindness.enabled`：开启会在启动/重载校验中被明确拒绝（记 ERROR、回退 false、列入 invalidKeys），不会被静默忽略；`proxy.mode` 非 `NONE` 时按契约回退 NONE 语义并禁用全部 IP 维度功能（ERROR）。SQLite 写事务使用 `BEGIN IMMEDIATE`（`transaction_mode=IMMEDIATE`）。
 - 审计：独立 JSONL `logs/unilogin-audit.log`（异步单线程、flush、DAILY/SIZE/NONE 轮转、保留份数）。Netty 入站层先于原版处理聊天命令，故 `/login` 等密码命令不会进入原版 `issued server command:` 日志；登录命令不转发聊天。边界见 VERIFICATION。
+
+## 统一 UX 标准（2026-12-24 增补）
+
+依据 `main` 的 `docs/UX_STANDARD.md`（副本 [docs/UX_STANDARD.md](docs/UX_STANDARD.md)；Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 主契约不变）：
+
+- **配置**：`protocol.chatReminderIntervalSeconds`（默认 **10**；0 关闭周期提醒）、`protocol.chatReminderDisplay`（默认 **`title`**，可选 `chat`；trim/大小写不敏感，非法回退并报 invalid key）、`protocol.isolationMode`（默认 **`lockdown`**，可选 `void`，见下）。
+- **GUI**：标题仅 `Register` / `Login`（无 UniLogin 品牌、无 first-time 副标题）；每个密码框右侧独立 20×20 眼睛图标按钮（代码绘制、悬停 tooltip、分别切换明文/掩码）；`Time left` 与（仅 Login）`Attempts left` 移到输入框下方、主按钮上方；倒计时来自服务端真实 `authDeadline` 剩余秒（Challenge 轮换不回满）；Attempts 来自服务端真实 `remainingAttempts`（错密 3→2→1，本地校验不扣）；紧凑布局兼容 854×480（逻辑 427×240）；内联错误可换行；Esc 仍忽略；保留防弹窗守卫与 tick 重开。
+- **聊天/提醒**：短文案；Register 表单只有 `/register` 指引（不提示 `/login`）；`/logout` GUI 模式静默重开 Login GUI、CHAT 模式仅一条 `Logged out. [Window login]`（可点击 `/login gui`）；默认 `title` 模式下 **1.7.10 无原生 Title 包 → 客户端 HUD 覆盖层**（`client/ClientHudOverlay`，`RenderGameOverlayEvent.Post(ALL)`）常驻彩色 `[ Register ]`/`[ Login ]` 大标题（金色括号 + 逐字 teal→cyan→indigo→violet 渐变加粗）与多色副标题（命令 + 每秒递减倒计时），认证/GUI 打开/切 GUI/踢出/断开清除；服务端复用既有 `OpenGui(form, remaining)` 在 CHAT 模式作 form 提示（线缆格式未变、本客户端在 CHAT 不打开 GUI）。`chat` 模式每 10s 单行聊天提醒、无 HUD；`interval=0` 仅初始 guide；无客户端/不兼容客户端在 `title` 模式下回退 10s 聊天提醒。
+- **未认证保护**：客户端 `UniLoginPlayerController` 在收到 Challenge 至认证成功期间本地封锁挖/放/使用/攻击/实体交互/窗口点击等预测与发包；服务端 `InboundGuard` 丢弃并拦截全部操作，对被丢弃的 C07/C08 回发真实 `S23PacketBlockChange`（`resyncBlock`）消除 ghost 方块/坑；认证后自动解锁，免验证/自动登录无 Challenge 不误锁；既有 anchor/health/motion/事件/命令白名单保护保留。
+- **隔离**：默认 `lockdown`（当前行为，完全保留）。`isolationMode=void`（自定义空维度）**本阶段未实现**：配置值被接受但启动时 ERROR 并 fail-safe 运行 lockdown，`void` 验收项全部 **UNVERIFIED**（详见 `docs/VERIFICATION.md` §11.5）。
+- 详细实现、根因、测试与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11。
 
 ## 文档
 

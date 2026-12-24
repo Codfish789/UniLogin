@@ -27,3 +27,8 @@
 - 传输：`NetworkRegistry.newEventDrivenChannel("unilogin:auth")` + `FMLProxyPacket` / `S3FPacketCustomPayload`；`wire = messageType || "ULGN" || 0001 || messageType || fields`，与 `protocol-vectors.json` 的 `wireHex` 同构（编解码单测逐字节校验）。
 - 客户端（可选，`io.github.codfish789.unilogin.client.*`，仅经 `@SidedProxy` 在物理客户端加载）：`ClientRuntime`（Challenge/Hello/ModeSwitch/AuthSubmit/AuthResult/KICK/ERROR 状态机、client.json 仅 `configVersion/lastUiMode/keybind`、本地预检与清零）、`GuiUniLogin`（模态 GUI、Tab/Enter、密码掩码切换、内联错误、倒计时、切换聊天/断开按钮、Esc 不关闭、防弹窗）、`ClientEvents`。
 - Universal Jar：dedicated server 只加载 `server`/`common`/`api`/核心类；客户端类仅由 `@SidedProxy` 在客户端引用（已验证 dedicated server 加载成功，无客户端类异常）。
+
+## UX 标准增补（2026-12-24）
+
+- 依据：`main` 的 `docs/UX_STANDARD.md`（副本 `docs/UX_STANDARD.md`），在冻结契约基线 `406c08b` 之上增补 `protocol.chatReminderIntervalSeconds`（默认 10）、`protocol.chatReminderDisplay`（默认 `title` / 可选 `chat`）、`protocol.isolationMode`（默认 `lockdown` / 可选 `void`）；不改变 Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 的线缆帧布局、库表主契约与 API 版本。
+- 1.7.10 适配注记（已在 `docs/VERIFICATION.md` §11 详列）：title 提醒以客户端 HUD 覆盖层（`client/ClientHudOverlay`）+ 既有 `OpenGui` 在 CHAT 模式的 form 提示实现（不新增协议消息/不改线缆）；`isolationMode=void` 未实现，配置被接受但 fail-safe 保持 `lockdown`（void 验收项 UNVERIFIED）；GUI 不提供独立 `Set Password` 表单（`gui.title.setPassword` 仅保留 10 语种键）；其余 UX 标准核心（AuthMe 风 GUI/眼睛按钮/真实倒计时与次数、短文案与单行 logout、title/chat/0 提醒、未认证客户端本地封锁 + 服务端 block resync）已实现，实测状态见 §11 与 legacy-client 复测记录。
