@@ -1,0 +1,127 @@
+{
+  "label": "final-ux",
+  "host": "127.0.0.1",
+  "port": 25589,
+  "user": "FNUX189B",
+  "runId": "2026-12-24T02-21-56-980Z",
+  "steps": [
+    {
+      "name": "A: Challenge on real 1.8.9 FML channel unilogin:auth",
+      "pass": true,
+      "detail": "wireLen=370 nonce=304f3e036160daa1bdaf308627f8565c defaultUiMode=1 timeout=120 attempts=3 pw=6..64"
+    },
+    {
+      "name": "A: ClientHello preferred CHAT => ModeState(CHAT, guiOpen=0)",
+      "pass": true,
+      "detail": "mode=2 guiOpen=0 reason=1 remaining=119"
+    },
+    {
+      "name": "A: initial chat guide is ONE short /register-only line",
+      "pass": true,
+      "detail": "text=\"[UniLogin] Not registered. Use /register <password> <confirm>\" count=1"
+    },
+    {
+      "name": "A: S45PacketTitle TIMES(0, 1000000, 0) = persistent timer",
+      "pass": true,
+      "detail": "fadeIn=0 stay=1000000 fadeOut=0"
+    },
+    {
+      "name": "A: big title \"[ Register ]\" bold with teal-cyan-blue-violet colour palette",
+      "pass": true,
+      "detail": "plain=\"[ Register ]\" colors=[\"color\":\"dark_aqua\", \"color\":\"aqua\", \"color\":\"blue\", \"color\":\"light_purple\"] raw={\"extra\":[{\"bold\":true,\"color\":\"aqua\",\"text\":\"[\"},\" \",{\"bold\":true,\"color\":\"dark_aqua\",\"text\":\"R\"},{\"bold\":true,\"color\":\"dark_aqua\",\"text\":\"e\"},{\"bold\":true,\"color\":\"aqua\",\"text\":\"g\"},{\"bold\":true,\"color\":\"aqua\",\"text\":\"i\"},{\"bold\":true,\"color\":\"blue\",\"text\":\""
+    },
+    {
+      "name": "A: subtitle has /register command + gold countdown, multi-coloured",
+      "pass": true,
+      "detail": "plain=\"/register <password> <confirm> · 119s\" secs=119"
+    },
+    {
+      "name": "A: subtitle countdown decreases every second (SUBTITLE-only refresh)",
+      "pass": true,
+      "detail": "seconds 119 -> 117, subtitlePackets=3"
+    },
+    {
+      "name": "A: title stays shown across refreshes (no TITLE/TIMES re-send, no chat reminder)",
+      "pass": true,
+      "detail": "TITLE=1 TIMES=1 chats=1"
+    },
+    {
+      "name": "A: locked block_dig dropped + S23PacketBlockChange resync for the same block",
+      "pass": true,
+      "detail": "pos={\"x\":204,\"y\":71,\"z\":251} blockState=32"
+    },
+    {
+      "name": "A: vanilla /register -> one green success confirmation",
+      "pass": true,
+      "detail": "text=\"[UniLogin] Registration successful. You are now logged in.\""
+    },
+    {
+      "name": "A: auth success CLEARs title and stops all reminders",
+      "pass": true,
+      "detail": "chatsAdded=0 titlesAdded=0"
+    },
+    {
+      "name": "A: /changepassword -> success line",
+      "pass": true,
+      "detail": "text=\"[UniLogin] Password changed. All previous sessions have been revoked.\""
+    },
+    {
+      "name": "A: CHAT /logout -> exactly ONE short line \"Logged out. [Window login]\"",
+      "pass": true,
+      "detail": "lines=[\"[UniLogin] Logged out. [Window login]\"]"
+    },
+    {
+      "name": "A: /logout restarts persistent coloured [ Login ] title + /login countdown subtitle",
+      "pass": true,
+      "detail": "title=\"[ Login ]\" subtitle=\"/login <password> · 120s\""
+    },
+    {
+      "name": "A: after /logout no periodic chat reminder; subtitle refreshes in place",
+      "pass": true,
+      "detail": "newChats=0 newSubtitles=2"
+    },
+    {
+      "name": "A: /login with new password after change -> one green success line",
+      "pass": true,
+      "detail": "text=\"[UniLogin] Login successful. Welcome back!\""
+    },
+    {
+      "name": "A: title CLEAR after /login success",
+      "pass": true,
+      "detail": "CLEAR observed"
+    },
+    {
+      "name": "B: wrong password attempt 1 -> ERR_INVALID_PASSWORD, remaining=2",
+      "pass": true,
+      "detail": "action=1 code=1 remaining=2 retryAfterMs=401"
+    },
+    {
+      "name": "B: wrong password attempt 2 -> ERR_INVALID_PASSWORD, remaining=1",
+      "pass": true,
+      "detail": "action=1 code=1 remaining=1 retryAfterMs=400"
+    },
+    {
+      "name": "B: wrong password attempt 3 -> ERR_INVALID_PASSWORD, remaining=0",
+      "pass": true,
+      "detail": "action=1 code=1 remaining=0 retryAfterMs=0"
+    },
+    {
+      "name": "B: 3rd wrong password -> Kick frame ERR_TOO_MANY_ATTEMPTS(25)",
+      "pass": true,
+      "detail": "reason=25 wireLen=18"
+    },
+    {
+      "name": "B: connection closed after kick (no silent ghost session)",
+      "pass": true,
+      "detail": "kick_disconnect=1 closed=true"
+    },
+    {
+      "name": "B: server attempt countdown 3 -> 2 -> 1 -> 0",
+      "pass": true,
+      "detail": "remaining=[2,1,0]"
+    }
+  ],
+  "pass": true,
+  "jarSha256": "",
+  "failedSteps": []
+}

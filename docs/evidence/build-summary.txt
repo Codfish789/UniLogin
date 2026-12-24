@@ -1,0 +1,14 @@
+﻿UniLogin 1.8.9-Forge final verification build (2026-12-24)
+============================================================
+Command (from D:\Project\UniLogin-worktrees\1.8.9-Forge):
+  $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'
+  .\gradlew.bat --no-daemon clean build --console=plain
+Result: BUILD SUCCESSFUL
+Test summary: 61 tests, 0 failures/errors
+Artifact (only file in build/libs):
+  UniLogin-1.0.0-1.8.9-Forge.jar   27745627 bytes
+SHA-256:
+  3e7ba870fd8de7a23ea01a3679e59b23fe19036a89d70784a468e58c52b3859e
+Bytecode: major version 52 (Java 8)
+Gradle: 4.9 | ForgeGradle: 2.1-SNAPSHOT (2.1.3-g6a7c715) | Forge: 1.8.9-11.15.1.2318-1.8.9 | MCP: stable_22
+Evidence run: this exact final jar (SHA-256 above) was copied into the dedicated server mods/ and produced docs/evidence/raw-e2e-189-baseline.json (20/20 PASS) and raw-e2e-189-ux.json (23/23 PASS); server-shutdown-excerpt.txt records the RCON stop.
