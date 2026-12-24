@@ -5,7 +5,10 @@
   "compatibilityLevel": "JAVA_8",
   "mixins": [
     "ClientSettingsC2SPacketAccessor",
+    "GameMessageS2CPacketAccessor",
+    "PlayerListS2CPacketAccessor",
     "PlayerManagerMixin",
+    "ServerLoginNetworkHandlerMixin",
     "ServerPlayNetworkHandlerMixin"
   ],
   "client": [],

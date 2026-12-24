@@ -67,6 +67,39 @@ final class FabricCommands {
         return UniLoginServer.peek();
     }
 
+    /**
+     * task-81 P2: CommandRegistrationCallback runs before onServerStarting, when
+     * UniLoginServer.peek()/config is still null, so configured aliases were skipped. Re-run the
+     * alias registration once the server has started and the config/server are available; existing
+     * roots are not overwritten (idempotent) and reload alias refresh keeps working as before.
+     */
+    static void registerConfiguredAliases(net.minecraft.server.MinecraftServer ms) {
+        try {
+            UniLoginServer s = srv();
+            if (s == null || s.config == null || ms == null) {
+                return;
+            }
+            CommandDispatcher<ServerCommandSource> dispatcher = ms.getCommandManager().getDispatcher();
+            boolean added = false;
+            for (String cmd : new String[]{"login", "register", "changepassword", "logout", "unregister", "unilogin"}) {
+                String alias = s.config.commands.aliases.get(cmd);
+                if (alias == null || alias.isEmpty()) {
+                    continue;
+                }
+                if (dispatcher.getRoot().getChild(alias) == null) {
+                    dispatcher.register(buildAlias(alias, cmd));
+                    added = true;
+                }
+            }
+            if (added) {
+                UniLoginFabric.LOGGER.info("[UniLogin] registered configured command aliases after server start");
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] command alias registration after start failed ({}); aliases may require a restart",
+                    t.getClass().getSimpleName());
+        }
+    }
+
     static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
         registerRoots(dispatcher, "login", "login");
         registerRoots(dispatcher, "register", "register");

@@ -1,6 +1,6 @@
 # UniLogin — Minecraft 1.16.5 · Fabric
 
-UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：未认证玩家进入服务器后立即被锁定（默认 `lockdown`，可选 `void` 空维度隔离），只能通过聊天命令（纯原版玩家可用）或可选客户端 GUI 完成注册/登录；密码只以 BCrypt-SHA256 哈希保存在服务端，传输提交使用一次性 nonce + RSA-2048 OAEP-SHA-256 + AES-128-GCM。本分支产出 **Universal Jar**（dedicated server 与可选客户端共用同一份 jar）。
+UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：未认证玩家进入服务器后立即被锁定，默认隔离为 **`void`** —— 传送到纯 datapack 空维度 `unilogin:void`、SPECTATOR 且**完全不能移动**（2b2t 等待服式；显式 `lockdown` 仍可选），只能通过聊天命令（纯原版玩家可用）或可选客户端 GUI 完成注册/登录；密码只以 BCrypt-SHA256 哈希保存在服务端，传输提交使用一次性 nonce + RSA-2048 OAEP-SHA-256 + AES-128-GCM。本分支产出 **Universal Jar**（dedicated server 与可选客户端共用同一份 jar）。
 
 ## 版本
 
@@ -26,7 +26,7 @@ set JAVA_HOME=C:\Program Files\Java\jdk-17.0.20.1
 JAVA_HOME=/path/to/jdk-17 ./gradlew clean build
 ```
 
-- 产物仅 `build/libs/UniLogin-1.0.0-1.16.5-Fabric.jar`；`./gradlew test` 运行纯 JVM JUnit 5 测试（密码/BCrypt-SHA256 KAT、协议向量、RSA/AES-GCM、nonce 防重放、SQLite WAL/写队列/恢复、配置、i18n、隔离策略、`ChatFx` 1.16.5 回归等）。
+- 产物仅 `build/libs/UniLogin-1.0.0-1.16.5-Fabric.jar`；`./gradlew test` 运行 15 个套件 / **90 tests** 的纯 JVM JUnit 5 测试（密码/BCrypt-SHA256 KAT、协议向量、RSA/AES-GCM、nonce 防重放、SQLite WAL/写队列/恢复、配置、i18n 167 keys、隔离策略、**task-107 安全策略/反射核对**：45 个 C2S handler allow/deny、46+8 个 S2C 类、Mixin `@Inject` 覆盖、`ChatFx` 1.16.5 回归等）。
 - 首次构建需访问 Maven Central 与 `https://maven.fabricmc.net/`（可用代理，例如 `-Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7897` 写入 `~/.gradle/gradle.properties`）。
 - Minecraft/Fabric API/Fabric Loader 由运行环境提供；SQLite JDBC、MySQL/MariaDB/PostgreSQL/H2 驱动、HikariCP、BCrypt 以**扁平化**方式打入主 jar 根目录（1.16.5 Fabric Loader 对普通线程的嵌套 jar 类加载不可靠；这也是为什么 jar 较大）并在 `docs/VERIFICATION.md` 中记录。
 - 目标 Java 8：源码避免 Java 9+ 语法/API（`J8` 兼容辅助类）；Gradle 以 JDK 17 运行、`--release 8` 编译。实测服务器以 JDK 17 运行通过；Java 8 运行时未单独实测（见 VERIFICATION）。
@@ -47,15 +47,16 @@ JAVA_HOME=/path/to/jdk-17 ./gradlew clean build
 - **管理员**：`/unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge|gui|help`（OP4；`help` 公开，管理子命令需要权限），别名 `l/reg/cp/ul`；审计 JSONL 脱敏，认证命令日志抑制。
 - **10 语种**：`en_us`、`zh_cn`、`zh_tw`、`ja_jp`、`ko_kr`、`de_de`、`es_es`、`fr_fr`、`pt_br`、`ru_ru`（服务端 `assets/unilogin/i18n/` 与客户端 `assets/unilogin/lang/`，key parity 测试）；玩家客户端语言经 `ClientSettingsC2SPacket` 读取。
 
-### 统一 UX 标准（本分支已实现）
+### 统一 UX 标准（本分支已实现；2026-12-25 retrofit task-107）
 
 - **登录 GUI**（可选客户端）：标题仅为 Register / Login；无产品大标题/旧副标题；每个密码框右侧独立眼睛图标按钮（代码绘制，无文字，tooltip/无障碍名保留 Show/Hide password）；Time left 与 Attempts left 位于输入框下、主按钮上；倒计时按真实 `authDeadline`（Challenge 轮换不重置）；`Attempts left` 仅 Login 表单且来自服务端真实剩余次数；本地校验不扣次数；854×480 小窗自适应；Esc 不可关闭；GUI 模式 `/logout` 直接重开 GUI。
-- **提醒**：默认 `chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`。初始 guide 始终仅 1 条短聊天消息（未注册只提 `/register`；已注册提 `/login` + 可点击 `[Window login]`）；`title` 模式显示常驻彩色 `[ Register ]`/`[ Login ]`（逐字 teal→violet 渐变 + 强调色方括号）+ 副标题命令/每秒倒计时（`· 49s`），认证/打开 GUI/断开/切 `chat`/interval=0 时清除；`chat` 模式每 10 秒一条单行短提醒、无 title；`interval=0` 仅初始 guide。`/logout` CHAT 模式仅一条 `Logged out. [Window login]`；成功确认一行绿字。
-- **未认证保护**：客户端本地封锁（`MinecraftClientMixin`、`ClientPlayerInteractionManagerMixin`，不预测挖/放/攻击/使用/交互）；服务端取消 `PlayerAction`/`Interact`/容器/创造物品/命令/补全/聊天等并回发 `BlockUpdateS2CPacket` 与背包同步（ghost 保护）；移动包取消 + tick 拉回/归零速度/火/氧气/饥饿/仇恨/载具/容器；认证后解锁。1.16.5 无签名聊天，聊天与命令共用 `onGameMessage`，在 HEAD 取消（不改写消息）。
-- **两种隔离**（`protocol.isolationMode`，默认 `lockdown`）：
-  - `lockdown`：留在主世界原位置，可见地图，按上一条保护；
-  - `void`：自定义空维度 `unilogin:void`（1.16.5 纯数据 JSON：`data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`，`minecraft:flat` + `minecraft:the_void` + 空 layers + 空 structures），未认证玩家保存返回锚点/原 gamemode 后切 **SPECTATOR** 并传送到按 UUID 分散（512 格）的虚空点，标题/聊天/命令照常；认证成功（命令/AuthSubmit）恢复原 gamemode 并回到原维度/位置；`/logout` 重新进入 void；`/login gui` 时仍在 void，成功后返回；超时/踢出/断开前恢复原位，重连若发现 playerdata 落在 void 则先回主世界安全出生点；与 `pending_restore`/`safeSpawn`/`inventoryBackup` 的组合未实测（默认关闭）。
-- 其它配置键、默认值与语义以 `docs/contracts/RUNTIME.md` 与 `docs/UX_STANDARD.md` 为准；生成配置含 `chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`、`isolationMode="lockdown"`。
+- **提醒（actionbar / i18n）**：默认 `chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`。初始 guide 始终仅 1 条短聊天消息（未注册只提 `/register`；已注册提 `/login` + 可点击 `[Window login]`；无 hello 玩家为单行 `/login` 用法提示）。`title` 模式：常驻彩色 `[ Register ]`/`[ Login ]` + 副标题**只放命令**（`/register <password> <confirm>` / `/login <password>`，10 语种无秒数）+ 快捷栏上方 **actionbar** 显示 `Time left: {seconds}s · Attempts left: {attempts}`（独立 key `unilogin.reminder.actionbar`，10 语种 **167 keys parity**；标签灰、数字金 bold、中点深灰；每秒递减；Attempts 为服务端真实 `remainingAttempts` 3→2→1 并在错密后即时刷新）；认证成功/打开 GUI/`/login gui`/切 `chat`/interval=0/踢出断开时 `ClearTitles` + 空 actionbar（踢出前先 Clear+空 actionbar，再 Kick/Disconnect；`isolationVoidDisconnecting` drain 窗口放行）；迟到或切换 `ClientSettings` locale 时即时重发 title+subtitle+actionbar 三件套（不重置 deadline/attempts、不重复 guide；`hello` 与 no-hello 路径都生效）；`chat` 模式每 10 秒一条单行短提醒、无 title；`interval=0` 仅初始 guide。`/logout` CHAT 模式仅一条 `Logged out. [Window login]`；成功确认一行绿字。1.16.5 无 `OverlayMessageS2CPacket`，actionbar 用 `TitleS2CPacket(Action.ACTIONBAR, Text)`，清空用 `Clear` + 空 actionbar。
+- **未认证保护**：客户端本地移动锁（新增 `ClientPlayerEntityMixin`：`tickMovement` 的 HEAD + `Input.tick(Z)V` AFTER + TAIL 三处清输入/速度/潜行/疾跑，保留鼠标视角与 GUI/聊天键盘）+ 既有 `MinecraftClientMixin`/`ClientPlayerInteractionManagerMixin`；服务端取消 `PlayerAction`/`Interact`/容器/创造物品/命令/补全/聊天等并回发 `BlockUpdateS2CPacket` 与背包同步（ghost 保护）；tick 拉回 + 火/氧气/饥饿/仇恨/载具/容器；认证后解锁。1.16.5 无签名聊天，聊天与命令共用 `onGameMessage`，在 HEAD 取消（不改写消息）。
+- **两种隔离**（`protocol.isolationMode`，默认 **`void`**；缺失/非法回退 `void`+WARN；显式 `lockdown` 可选；`safeSpawn`/`inventoryBackup` 与 void 同开时回退 lockdown+WARN，默认关闭）：
+  - `lockdown`：留在主世界原位置，可见地图，按上一条保护（显式可选旧模式）；
+  - `void`（默认，2b2t 等待服式）：纯 datapack `unilogin:void`（`data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`，`minecraft:flat` + `minecraft:the_void` + 空 layers + 空 structures；无 Java 维度注册）；未认证/未注册/`/logout` 重锁玩家保存返回锚点/原 gamemode 后切 **SPECTATOR** 并传送到按 UUID 分散（512 格）的虚空点；**移动完全冻结**：服务端 `onMovePacket` 无 250ms 节流，任何位置包立即 `requestTeleport` 回 anchor，tick 每 tick 以 `1e-4` 检查并把 `/tp`/`/execute` 跨维等立即拉回（清速度/fall/onGround）；look-only 包放行且锚点朝向同步（拉回不重置视角）；`ClientPlayerEntityMixin` 清键盘输入；认证成功回原世界原位/原 gamemode 后可正常移动；`/logout` 再入 void 再冻结；`/login gui` 期间仍在 void 固定；超时/踢出/断开先发本地化 Disconnect，再服务端恢复原位（playerdata 不落 void）。
+- **安全修复（task-76/81/82/91）**：① **C2S 最小 allowlist**：6 个允许（聊天/命令、ClientSettings、CustomPayload、KeepAlive、命令补全、TeleportConfirm），其余 **39 个 1.16.5 Play handler 全部 HEAD cancel**（含 `onSpectatorTeleport`）；`IsolationSecurityReflectionTest` 反射真实 handler 并核对清单与 `@Inject` 存在。② **join 窗口**：pre-void 出站过滤 46 类世界数据，使新玩家与已注册重连在 void respawn 前 **0 overworld chunk/light/spawn_entity/position**；void 全程隐藏其他玩家 PlayerList（仅自己）、Team/Scoreboard/BossBar/Tab header-footer、其他玩家聊天/join-leave/death；1.16.5 晚到的 overworld `spawn_position`/`world_border` 在锁定期间一并丢弃、认证后重发（`LockedPacketFilter` + `GameMessageS2CPacketAccessor`/`PlayerListS2CPacketAccessor` 字段访问）。③ **同名顶号**：`ServerLoginNetworkHandler.acceptPlayer` HEAD 前置拒绝同名（大小写不敏感）/同 UUID 新连接，旧会话保留，新连接收到**登录阶段**本地化 `alreadyOnline` 文本；正常重连不误伤。④ **别名**：在 `onServerStarted` 后补注册 `/l /reg /cp /ul`（locked/auth 均正确受 gate/权限）。⑤ **元数据隐藏/恢复/清除**：认证成功（`/register`、`/login`、GUI、AuthSubmit）恢复完整 PlayerList + Team（`TeamS2CPacket(team, 0)`）+ Scoreboard（`createChangePackets`：objective/display/score）+ viewer BossBar（直接 `BossBarS2CPacket(ADD, bar)`，不依赖对已在线玩家 no-op 的 `BossBarManager.onPlayerConnect`）+ spawn_position/world_border；`/logout` 重锁**主动清除**客户端已收到的 Team（remove）、Scoreboard（score remove + objective remove + 19 display slot 置空）、viewer BossBar（REMOVE）并 `PlayerList(REMOVE_PLAYER, others)`，服务端状态保留，再 `/login` 恢复。
+- 其它配置键、默认值与语义以 `docs/contracts/RUNTIME.md` 与 `docs/UX_STANDARD.md`（本分支副本与 main 最新逐字节一致）为准；生成配置含 `chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`、`isolationMode="void"`。
 
 ## 命令
 
@@ -74,13 +75,17 @@ JAVA_HOME=/path/to/jdk-17 ./gradlew clean build
 ## 1.16.5 适配说明（重要）
 
 1. **Fabric 网络**：1.16.5 无 payload codec；使用 `ServerPlayNetworking`/`ClientPlayNetworking` 收发原始 `PacketByteBuf`（内容即统一 wire 字节）。
-2. **Fabric API 模块化**：见上“安装”；`fabric.mod.json` 依赖 `"fabric": "*"`（1.16.5 的 Fabric API 核心 mod id），不声明 `fabric-api`。
-3. **1.16.5 dedicated server 精简类导致的映射差异**（已修复并由字节码链接审计验证）：
+2. **Fabric API 模块化**：见上“安装”；`fabric.mod.json` 依赖 `"fabric": "*"`（1.16.5 的 Fabric API 核心 mod id），不声明 `fabric-api`。Fabric 的 `ServerPlayConnectionEvents.JOIN` 在 `PlayerManager.onPlayerConnect` 早期触发，会话建立后覆盖 join 全窗口；`onServerStarted` 时补注册配置别名。
+3. **1.16.5 dedicated server 精简类导致的映射差异**（已修复并审计/实测）：
    - `Formatting.byCode(char)` 与 `Style.withUnderline(Boolean)` 是 client-only 方法，专用服务端 jar 中不存在 → `ChatFx` 使用本地 `&` 色码表，下划线用 `Style.withFormatting(Formatting.UNDERLINE)`；
    - `HungerManager.setSaturationLevel(float)` 在专用服务端 jar 中缺失 → 保护 tick 保持饱食度 20（不强制饱和值），仍防饥饿伤害；
-   - 其余所有 `net.minecraft` 引用均在专用服务端 intermediary jar 中解析通过（`e2e/audit_server_links.py`）。
-4. **void 维度**：1.16.5 使用 `dimension` + `dimension_type` 数据 JSON；flat `settings` 必须包含 `"structures": {"structures": {}}`，否则日志报 `WorldGenSettings: No key structures` 且维度不加载。本分支已实测 `unilogin:void` 加载（RCON `execute in unilogin:void`、`setblock`、真实玩家 SPECTATOR 传送）。
-5. **未验证项**：本轮未运行真实 Minecraft 1.16.5 客户端（GUI 视觉/眼睛按钮/本地 ghost 封锁/小窗仅经编译、静态审计与单元测试；raw 客户端验证了协议/命令/title/chat/void）。详见 `docs/VERIFICATION.md`。
+   - **task-107 新发现**：专用服务端 jar 还缺少只有客户端处理器使用的 getter —— `GameMessageS2CPacket.getMessage()/getLocation()/getSender()`、`PlayerListS2CPacket.getEntries()/getAction()`（合并 named jar 有，所以能编译、单测也过；生产 remapped jar 调用会抛 `NoSuchMethodError`，被过滤器 catch 吞掉后导致他人聊天/PlayerList 泄漏）。新增 `GameMessageS2CPacketAccessor`、`PlayerListS2CPacketAccessor` Mixin 直接读服务端存在的字段（`message/location/sender`、`action/entries`），单测运行时回退命名 getter；`IsolationSecurityReflectionTest` 断言这些字段存在。
+   - `ClientConnection.disconnect(Text)` 在 **login 阶段**发送的是 play 的 `DisconnectS2CPacket`（登录客户端收不到有效本地化文本）；重复登录拒绝改用 `ServerLoginNetworkHandler.disconnect(Text)`（先发 `LoginDisconnectS2CPacket` 再关连接）。
+   - 1.16.5 `ServerPlayNetworkHandler.tick()` 的 “floating too long” 反飞检查使用 `onPlayerMove` 时缓存的 `floating` 标志；锁定玩家移动包被 HEAD cancel 后不会重算，若锁定前/移动至空中该标志为 true（如 `/logout` 时跳起、或 raw 位置包越过空气），约 4 秒后即使在 SPECTATOR void 也会被 `multiplayer.disconnect.flying` 踢。`ServerPlayNetworkHandlerMixin.tick()` HEAD 在锁定期间清 `floating/floatingTicks`（认证后恢复 vanilla 行为）。
+   - **踢出顺序**：`disconnect()` 先发本地化 Disconnect 文本，再服务端恢复 gamemode/位置。若先 restore，会发送 Respawn/PositionLook，客户端的 `TeleportConfirm` 与关闭中的连接竞争会造成 `ECONNRESET` 吞掉本地化踢出原因（no-hello `/login` 第 3 次错密 raw 实测）；PlayerData 仍在移除前恢复，不落 void。
+   - 最终 jar 的字节码审计（`e2e/audit_bytecode_links.py`，合并 client+server intermediary）：**143 own classes / 122 MC owners / 0 missing**；`e2e/audit_server_links.py` 中未解析 owner 仅为 8 个 client-only 类（`ClientPlayerEntity`/`MinecraftClient` 等，专用服务端本就没有，属预期），服务端路径无 missing。
+4. **void 维度**：1.16.5 使用 `dimension` + `dimension_type` 数据 JSON；flat `settings` 必须包含 `"structures": {"structures": {}}`，否则日志报 `WorldGenSettings: No key structures` 且维度不加载。本分支已实测 `unilogin:void` 加载（RCON、真实玩家 SPECTATOR 传送、UUID 固定点坐标与 17³ 空域）。
+5. **未验证项**：本轮未运行真实 Minecraft 1.16.5 客户端（GUI 视觉/眼睛按钮/10 语种渲染/本地键盘冻结 `Input.tick` AFTER `maxDev=0.00`/真实客户端 `/logout` 清除视觉仅经编译、Mixin AP 零警告、字节码目标核对与 raw 服务端 clamp；raw 客户端验证了协议/命令/actionbar/title/chat/void 冻结/安全/有状态 meta）。详见 `docs/VERIFICATION.md`。
 
 ## 许可与作者
 

@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,8 +36,8 @@ class ConfigAndUtilTest {
         // task-38: reminders restored (default 10s; 0 still disables repeats manually); display defaults to title.
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
-        // task-43: unauthenticated isolation defaults to the existing lockdown behaviour.
-        assertEquals("lockdown", c.protocol.isolationMode);
+        // task-43/73: unauthenticated isolation defaults to void (2b2t-style waiting room) since task-73.
+        assertEquals("void", c.protocol.isolationMode);
         assertEquals(0, c.threads.authPoolSize);
         assertEquals(256, c.threads.authQueueCapacity);
         assertEquals(0, c.threads.cryptoPoolSize);
@@ -199,10 +198,17 @@ class ConfigAndUtilTest {
     }
 
     @Test
-    void isolationModeIsParsedWrittenAndFallsBackToLockdown() throws Exception {
+    void isolationModeDefaultsToVoidAndParsesExplicitLockdown() throws Exception {
+        // task-73: default is void; explicit lockdown remains a supported legacy mode.
         UniLoginConfig defaults = UniLoginConfig.defaults();
-        assertEquals("lockdown", defaults.protocol.isolationMode);
-        assertEquals("lockdown", defaults.json().getAsJsonObject("protocol").get("isolationMode").getAsString());
+        assertEquals("void", defaults.protocol.isolationMode);
+        assertEquals("void", defaults.json().getAsJsonObject("protocol").get("isolationMode").getAsString());
+
+        // missing key / empty protocol section -> default void (no warning)
+        UniLoginConfig.LoadResult missing = UniLoginConfig.load(
+                writeTemp("{\"configVersion\":1}"), null, false);
+        assertEquals("void", missing.config.protocol.isolationMode, "missing key defaults to void");
+        assertFalse(missing.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")), "missing key is not invalid: " + missing.warnings);
 
         UniLoginConfig.LoadResult v = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"void\"}}"), null, false);
@@ -215,20 +221,28 @@ class ConfigAndUtilTest {
 
         UniLoginConfig.LoadResult lockdown = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"LOCKDOWN\"}}"), null, false);
-        assertEquals("lockdown", lockdown.config.protocol.isolationMode);
+        assertEquals("lockdown", lockdown.config.protocol.isolationMode, "explicit lockdown still supported");
+        assertTrue(lockdown.config.toPrettyJson().contains("\"isolationMode\": \"lockdown\""));
+        assertFalse(lockdown.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")), "explicit lockdown is valid: " + lockdown.warnings);
+
+        UniLoginConfig.LoadResult lockdownTrim = UniLoginConfig.load(
+                writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"  lockdown  \"}}"), null, false);
+        assertEquals("lockdown", lockdownTrim.config.protocol.isolationMode);
 
         UniLoginConfig.LoadResult invalid = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"banner\"}}"), null, false);
-        assertEquals("lockdown", invalid.config.protocol.isolationMode, "invalid -> lockdown fallback");
+        assertEquals("void", invalid.config.protocol.isolationMode, "invalid -> void fallback (task-73)");
         assertTrue(invalid.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")), "invalid mode warned: " + invalid.warnings);
         assertFalse(invalid.warnings.toString().contains("banner"), "warnings never echo config values");
+        assertTrue(invalid.warnings.stream().anyMatch(w -> w.contains("void")), "warning names the void fallback: " + invalid.warnings);
 
         UniLoginConfig.LoadResult nonString = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":1}}"), null, false);
-        assertEquals("lockdown", nonString.config.protocol.isolationMode);
+        assertEquals("void", nonString.config.protocol.isolationMode, "non-string -> void fallback");
         assertTrue(nonString.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")));
 
-        // reload: a new isolation mode applies for new / relocked episodes (config value switches)
+        // reload: an explicit mode switch applies for new / relocked episodes (void -> lockdown),
+        // and an invalid value falls back to void with a warning.
         Path f = writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"void\"}}");
         UniLoginConfig base = UniLoginConfig.load(f, null, false).config;
         assertEquals("void", base.protocol.isolationMode);
@@ -236,6 +250,11 @@ class ConfigAndUtilTest {
         UniLoginConfig.LoadResult reload = UniLoginConfig.load(f, base, true);
         assertFalse(reload.fatal);
         assertEquals("lockdown", reload.config.protocol.isolationMode);
+        io.github.codfish789.unilogin.core.util.J8.writeString(f, "{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"nonsense\"}}", StandardCharsets.UTF_8);
+        UniLoginConfig.LoadResult reload2 = UniLoginConfig.load(f, reload.config, true);
+        assertFalse(reload2.fatal);
+        assertEquals("void", reload2.config.protocol.isolationMode, "reload invalid -> void");
+        assertTrue(reload2.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")));
     }
 
     @Test
@@ -333,14 +352,14 @@ class ConfigAndUtilTest {
     @Test
     void aliasConflictResolution() {
         assertEquals("", UniLoginConfig.resolveAliases(io.github.codfish789.unilogin.core.util.J8.map("login", "gui", "unilogin", "ul"), new java.util.ArrayList<>()).get("login"));
-        Map<String, String> dup = UniLoginConfig.resolveAliases(io.github.codfish789.unilogin.core.util.J8.map("login", "x", "register", "x", "unilogin", "ul"), new java.util.ArrayList<>());
+        java.util.Map<String, String> dup = UniLoginConfig.resolveAliases(io.github.codfish789.unilogin.core.util.J8.map("login", "x", "register", "x", "unilogin", "ul"), new java.util.ArrayList<>());
         assertEquals("", dup.get("login"));
         assertEquals("", dup.get("register"));
         assertEquals("ul", dup.get("unilogin"));
-        Map<String, String> root = UniLoginConfig.resolveAliases(io.github.codfish789.unilogin.core.util.J8.map("login", "register", "register", "reg"), new java.util.ArrayList<>());
+        java.util.Map<String, String> root = UniLoginConfig.resolveAliases(io.github.codfish789.unilogin.core.util.J8.map("login", "register", "register", "reg"), new java.util.ArrayList<>());
         assertEquals("", root.get("login"));
         assertEquals("reg", root.get("register"));
-        Map<String, String> ok = UniLoginConfig.resolveAliases(io.github.codfish789.unilogin.core.util.J8.map("login", "l2", "register", ""), new java.util.ArrayList<>());
+        java.util.Map<String, String> ok = UniLoginConfig.resolveAliases(io.github.codfish789.unilogin.core.util.J8.map("login", "l2", "register", ""), new java.util.ArrayList<>());
         assertEquals("l2", ok.get("login"));
         assertEquals("", ok.get("register"));
     }
