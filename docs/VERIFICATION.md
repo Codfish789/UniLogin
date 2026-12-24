@@ -249,3 +249,64 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
 4. **GUI/实机视觉**：actionbar 真实客户端渲染位置/颜色（视觉）、GUI `Attempts left` 只读 Login、眼睛按钮/854×480 布局/点击等仍沿用 task-49 的未验证清单（§6）；本轮只做 raw 抓包与单测，未做 GUI 自动化/截图。
 5. **崩溃强杀 stale void**：本轮 `recover` 仍是正常断开回传后重连（4/4）；真正 kill -9 遗留 playerdata 的 stale 场景仍未实测（`recoverFromVoidOnJoin` 逻辑未改）。
 6. **兼容性/其他**：真实 TrueUUID/GUI 客户端、MySQL/MariaDB/PostgreSQL 真库、同版本 Forge/Fabric 互连验证未在本轮重跑；NeoForge 21.1 raw 客户端无 `unilogin:auth` Challenge 的协商限制仍在（command 场景 25/26 即该预期项）；`chat`/`interval=0` 的 raw 场景未在最终 jar 重跑（源码与 task-49 相同、仅默认 isolation 值变 void；相关单测保持）。
+
+
+## 10. task-100 有状态元数据安全验证/补齐（locked → auth → logout 主动清除 → locked 更新 0 包 → C 加入不可见 → login 恢复 → 反复）
+
+> 基线：task-86 HEAD `dafec56`（jar `0024925F…`，111 tests）。本轮补齐 `hideOtherInfoOnRelock` 的 per-score reset 与 19 display slot 置空、viewer-only CommandBossBar remove；
+> 新增 `RelockMetadataWiringTest` 2 项 → **113 tests**；新增 raw 有状态探针 `meta-1211-neoforge.js`（31 项）。
+> 最终 clean build：`gradlew.bat clean build` → BUILD SUCCESSFUL（`t100-clean-build.log`）。
+> **最终 jar：23,854,910 B，4,909 entries，SHA-256 `E8FF0AD4F2D92C5BE9762DFE9C136F314006850A845F7961F015181A66FF895B`，class major 65。**
+> 验证服：官方 NeoForge 21.1.268 专用服（`server/neoforge`，25801/RCON 25802，离线，默认 `isolationMode=void`）。
+
+### 10.1 代码补齐（对照 1.21.1-Fabric task-97 / 1.20.1-NeoForge task-94）
+
+- 原 `hideOtherInfoOnRelock` 只做 `PlayerInfoRemove(others)`、Team remove、Objective remove、全量 BossBar remove。本轮补齐：
+  * **每分 reset**：`ServerScoreboard.listPlayerScores(obj)` → 对每个 `PlayerScoreEntry` 发 `ClientboundResetScorePacket(entry.owner(), obj.getName())`，再发 `ClientboundSetObjectivePacket(obj, 1)`；
+  * **19 个 display slot 置空**：`DisplaySlot.values()`（LIST + SIDEBAR + BELOW_NAME + 16 个 team 色 = **19**）→ `ClientboundSetDisplayObjectivePacket(slot, null)`；
+  * **viewer-only CommandBossBar remove**：仅 `CustomBossEvent#getPlayers()`（1.21.1 返回 `Collection<ServerPlayer>`，按 UUID 命中本玩家）才发 `createRemovePacket(bar.getId())`，不再对无关 bar 发 remove；服务端 viewer 集合不变；
+  * Team remove、`PlayerInfoRemove(others)`、bypass 窗口（`isolationListSyncBypass=true` 让主动 clear 包通过，而 locked 期间新元数据仍被过滤）保持。
+- 认证 resync 路径已完整（`resyncVisibilityAfterAuth`）：`ClientboundPlayerInfoUpdatePacket(EnumSet.allOf(Action), getPlayers())`、每个 objective 的 `getStartTrackingPackets`（objective+display+score）、每个 team 的 `createAddOrModifyPacket(team, true)`（含成员）、每个 viewer 的 `ClientboundBossEventPacket.createAddPacket(bar)`。
+- `RelockMetadataWiringTest`（2）：字节码级检查 clear/resync 调用与策略表覆盖（`ClientboundResetScorePacket`/`ClientboundSetDisplayObjectivePacket`/`ClientboundBossEventPacket`/`createRemovePacket`/`listPlayerScores`/`DisplaySlot`/`getStartTrackingPackets`/`createAddPacket`/`getUUID` 等），防止将来误删。
+- **113/113 passed（13 类）**：新增 `RelockMetadataWiringTest` 2；其余 111 全部保持通过（`build/test-results/test/TEST-*.xml`）。
+
+### 10.2 新 raw 有状态探针 `meta-1211-neoforge.js`（最终 jar：**31/31 PASS**）
+
+探针维护从真实 S2C 包解码的**客户端侧元数据模型**（teams / objectives / scores / 19 display slots / boss bars / player list），用 RCON 改服务端状态；不是简单计数。
+证据：`results/meta-2026-12-24T21-45-28-904Z.json`、`client-logs/meta-2026-12-24T21-45-28-904Z.log`、`client-logs/t100-final-meta-console.log`
+（同源码首轮 `results/meta-2026-12-24T21-38-24-559Z.json` 亦 31/31）。
+
+场景与实测结果：
+
+1. **locked 初始**（默认 void，含 `placeNewPlayer` 早 gate）：A 未收到任何 Team/Scoreboard/BossBar 包（仅 self `player_info`）；模型空；玩家列表仅 A。
+2. **locked 时服务端建元数据**：team（B 加入、red=12）、objective、sidebar display、B 分=7、viewer CommandBossBar（`players @a`，title "Audit Bar"、red=2、progress 0.4）及非 viewer bar（仅 B）→ A 仍 0 包、模型空。
+3. **C 在 A locked 时加入并 `/register`**：A 收到 0 meta 包、0 foreign `player_info`/`player_remove`、0 join/leave 聊天，模型仍只有 A；C 自己 locked 初始视图 0 meta / 仅自己；C auth 后自己的 resync 正常（team/obj/display/score/player list A,B,C），A 仍 0 包。
+4. **A `/register`（auth1）**：收到 `player_info`、teams add（mode 0，formatting 12，成员 B）、objective add、display[1]=OBJ、score B=7、boss_bar add（viewer bar：title "Audit Bar"、red=2、health 0.4）；**非 viewer bar 未下发**；玩家列表 A,B,C。
+5. **A `/logout`（clear1）**：收到 Team remove（mode 1，含服务端既有 team）、**每已知 score 的 `reset_score`**（含 B/OBJ）、Objective remove（action 1）、**19 个 display 槽全部置空（positions 0..18，name=''，count=19）**、**仅 viewer bar UUID 的 BossBar remove（非 viewer bar 无 remove）**、`player_remove` 仅 B、C（2 个 UUID，不含自己）；随后**客户端模型完全为空**（teams/objectives/scores/bars 空、19 display 皆 null、玩家列表仅 A）。
+6. **服务端状态未被清除**（RCON 实测）：`bossbar get <bar> players` → "has 2 player(s) currently online: A, B"（A 仍 viewer）；other bar → B only；`bossbar list` 两 bar 均在；`scoreboard players get B OBJ` = 7；`team list` 团队仍在。
+7. **locked 更新 0 包**：B/C 改分（B=9、C=3）、team 改蓝、team 加 C、objective 改 displayname "Changed Objective"、bossbar 改蓝 + value 10 → A **0 新 meta 包**、模型仍空。
+8. **A `/login`（restore2）**：恢复为**更新后**状态：team formatting 9（blue，≠12）、成员 B+C；objective displayText "Changed Objective"；display[1]=OBJ；score B=9/C=3；viewer bossbar color 1（blue，≠2）、health 0.1；非 viewer bar 仍无；玩家列表 A,B,C。
+9. **第二次 `/logout` → 同样全清（19 display clear + 全部 clear 包 + 模型空）→ 第二次 `/login` → 再次恢复更新后的全量状态**。
+10. **第三次 `/logout` → 再清 → ~4s 反复改分/改色/改 bossbar：0 新 meta 包、模型保持空**。
+
+### 10.3 回归（同源码构建；最终 jar 复跑 meta/sec）
+
+| 场景 | 结果 | 证据 |
+| --- | --- | --- |
+| meta 有状态（最终 jar） | **31/31 PASS** | `results/meta-2026-12-24T21-45-28-904Z.json`、`client-logs/t100-final-meta-console.log` |
+| security 17（最终 jar） | **17/17 PASS** | `results/sec-2026-12-24T21-46-11-750Z.json`、`client-logs/t100-final-sec-console.log` |
+| title / locale | **18/18 / 8/8 PASS** | `results/ux-title-2026-12-24T21-41-12-373Z.json`、`results/ux-locale-2026-12-24T21-41-32-502Z.json` |
+| void / recover | **11/11 / 4/4 PASS** | `results/ux-void-2026-12-24T21-41-42-027Z.json`、`results/ux-recover-2026-12-24T21-41-54-941Z.json` |
+| lockdown（显式；config 切 lockdown 重启后测，随后恢复 void） | **5/5 PASS** | `results/ux-lockdown-2026-12-24T21-43-52-854Z.json`、`server-logs/t100-lockdown.log` |
+| command main | **25/26**（唯一 fail = 预期 Neoforge 协商：raw 收不到 `unilogin:auth` Challenge） | `results/command-t100-main-2026-12-24T21-39-54-453Z.json` |
+| command fail3 | **7/8**（唯一 fail = 预期：raw 收不到自定义 KICK(25) 帧；"3 次错密后断开" 检查 PASS，disconnect reason = "Too many failed password attempts. Connection closed."；前 3 次 wrong 响应 PASS） | `results/command-t100-fail3-2026-12-24T21-40-23-341Z.json` |
+| full（raw `unilogin:auth` 全协议） | **raw NeoForge 21.1 不可用**：watchdog timeout / 0 checks（无 Challenge；client 发 `neoforge:register` 后 server 出现 `ServerboundSelectKnownPacks` 配置期错误，见 §6.1 已知协商限制，非本轮回归；custom-payload 全协议在 NeoForge raw 仍 **UNVERIFIED**） | `results/t100-2026-12-24T21-42-07-818Z.json`、`client-logs/t100-full.log` |
+| server 启动（最终 jar） | Done；`isolationMode=void effective`；`handler table verification: ok`；`command aliases synced`；无 Mixin apply 失败 | `server-logs/t100-final-e2e.log` |
+
+### 10.4 未验证项与限制（task-100）
+
+1. **真实 1.21.1 客户端仍 UNVERIFIED**：本地移动冻结（`KeyboardInputMixin` TAIL / `LocalPlayerMixin`）、GUI 视觉、display 槽/Team/BossBar 在真实客户端的呈现等仅协议/单测/`runClient` 主菜单；本轮无真实客户端进服/持键/截图（沿用 §9.5）。
+2. **有状态探针是协议层客户端模型**（解码 S2C 后按原版语义更新），不是原版 `ClientPacketListener` 实例；真实客户端在 `ClientboundRespawnPacket`（维度切换）时是否另外 reset scoreboard/team/bossbar 未实机观测（即使原版另有清理，本实现也显式发全部 clear 包）。
+3. **Tab header**：`ClientboundTabListPacket` 在 locked-info 过滤中被丢弃（锁定期新 header 不下发），但 `/logout` 不主动发送空 header 清除——若认证期已设置 header，重锁后客户端可能保留旧 header 直到下次 header 更新；任务允许“可过滤但不必强清”，记录为限制（未 raw 断言 retained header）。
+4. **逐包 C2S deny**、server-only Mixin 仅专用服、stale void 强杀、TrueUUID/真库/跨加载器本轮未重跑（沿用 §9.5）。
+5. `command main` / `fail3` 的 custom-payload 期望项在 raw NeoForge 上无法通过（协商限制）；本轮确认 server 侧 3 次错密断开行为正确、仅自定义 KICK 帧不可达（chat 路径回归 25/26、7/8）。

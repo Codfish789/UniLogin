@@ -20,7 +20,7 @@
 - 契约副本：`docs/contracts/`（CONTRACT/PROTOCOL/SCHEMA/API/RUNTIME/I18N_KEYS/protocol-vectors.json，文件级复制自 main 基线，未改写）
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离/增补：UX_STANDARD.md 增补配置（`chatReminderIntervalSeconds`=10、`chatReminderDisplay`=title、`isolationMode`=void 默认；缺失/非法→void，显式 lockdown 保留）、actionbar 提醒（167 键 i18n）与迟到语种刷新、client-only ghost/移动输入 Mixin、server-only 安全过滤 Mixin（C2S allow/deny、pre-void outbound、重复登录、可见性重同步）、void 纯数据包维度与硬冻结；NeoForge 21.1 网络协商限制与未验证项见 `docs/VERIFICATION.md`
+- 契约偏离/增补：UX_STANDARD.md 增补配置（`chatReminderIntervalSeconds`=10、`chatReminderDisplay`=title、`isolationMode`=void 默认；缺失/非法→void，显式 lockdown 保留）、actionbar 提醒（167 键 i18n）与迟到语种刷新、client-only ghost/移动输入 Mixin、server-only 安全过滤 Mixin（C2S allow/deny、pre-void outbound、重复登录、可见性重同步）、void 纯数据包维度与硬冻结、重锁元数据主动清除（Team/每分 reset/Objective/19 display slot 置空/viewer-only CommandBossBar remove/PlayerInfoRemove(others)）与有状态 raw 探针（31 项，113 tests）；NeoForge 21.1 网络协商限制与未验证项见 `docs/VERIFICATION.md`
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。

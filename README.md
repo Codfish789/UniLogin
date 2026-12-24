@@ -75,6 +75,12 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
   join→void 前 S2C 过滤（chunk/light/position/block/entity/sound/border 等，0 泄漏）；`player_info` 仅自己条目、
   team/scoreboard/bossbar/tab-header/他人聊天隐藏，认证后 resync、`/logout` 再隐；登录验证阶段（先于 vanilla
   `disconnectAllPlayersWithProfile`）拒绝同名/大小写变体/同 UUID 重复登录且保留旧会话；`/login`、`/register` 等别名启动时注册。
+- **重锁元数据主动清除（task-100，对齐 1.20.1-Fabric/NeoForge task-91/94/97）**：`/logout` 重锁时在 filter bypass 窗口内主动清空客户端元数据模型：
+  `PlayerInfoRemove(others)`；每个 Team `createRemovePacket`；每个 Objective 先对 `listPlayerScores` 中每个已知条目发
+  `ClientboundResetScorePacket(owner, objective)` 再 `ClientboundSetObjectivePacket(obj, 1)`；全部 19 个 `DisplaySlot` 发
+  `ClientboundSetDisplayObjectivePacket(slot, null)`；仅对本玩家可见（viewer）的 CommandBossBar 发 remove（服务端 viewer 集合不变，auth resync 可重加）。
+  认证成功 resync 恢复 PlayerList + Team(含成员) + Objective + sidebar + 分数 + BossBar 属性；locked 期间 B 改分/改色/改 objective 名/新玩家加入均 0 新包；
+  二次/三次 `/logout`→`/login` 反复验证。新增有状态 raw 探针 `meta-1211-neoforge.js`（客户端模型跟踪，31 项）。
 - **void 隔离**：`data/unilogin/dimension/void.json` + `dimension_type/void.json` 纯数据包空维度（flat + `minecraft:the_void` +
   `layers: []`；无 Java 维度注册）；未认证玩家切 SPECTATOR、按 UUID 分布到 ≥512 格间隔的专属 void 坐标；
   服务端硬冻结（`handleMovePlayer` 取消带位置的包并立即 `teleport` 回锚点，无 250ms 节流；每 tick 兜底；仅 look 包放行）
