@@ -38,37 +38,49 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（UX 标准 + task-64 修复后）：`./gradlew clean build --no-daemon` 通过 **51** 个自动化测试（14 个测试类）；
-最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,621,430 B，SHA-256 `1e4e70fe…`，Java 17 / major 61）。
-真实 Forge 1.20.1-47.4.32 服务端 raw 协议 23/23、无客户端命令 26/26、常驻 title 24/24、`display=chat`
-13/13、`interval=0` 3/3、`isolationMode=void` 22/22 等证据（§11）；task-64 后重跑 raw **fail3 8/8**
-（聊天 `/login` 第 3 次错密 KICK 25 帧 `05554c474e00010500190000000000000000` + 断开，前 2 次
-3→2→1 + Challenge 轮换）与 command **26/26** 不回归（§12），未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11.6/§12.5。
+当前基线（task-78 最新统一标准 retrofit 后）：`./gradlew clean build --no-daemon` 通过 **60** 个自动化测试
+（15 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,636,451 B，SHA-256 `1a8db4df…`，
+Java 17 / major 61）。真实 Forge 1.20.1-47.4.32 服务端 raw 协议 full 23/23、无客户端命令 26/26、
+聊天错密 fail3 8/8、默认 void/nohello/actionbar/i18n/zh/迟到 ClientSettings、移动硬冻结、
+spectate 单发+连发 0 泄漏、join 0 overworld chunk/entity/position、register 回原位、logout 重进、
+显式 lockdown 回归等证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§13**。
+历史任务证据：§11（UX 移植）、§12（task-64 第 3 次错密 KICK 25，保留 8/8 与 command 26/26 复跑）。
 
 > task-64 安全修复：聊天命令 `/login` 连续第 3 次错密此前因通用 terminal 分支提前 `closeSession`
 > 而不发 KICK/不断开；现于 terminal 分支前处理 `ERR_INVALID_PASSWORD && remainingAttempts==0`，
 > 清 title/离 void → KICK 25 `ERR_TOO_MANY_ATTEMPTS` → 断开本地化提示；前 2 次仍 3→2→1 + 轮换
 > Challenge，封禁 KICK 23/24 与 GUI 协议路径不变。
 
-## UX 标准（2026-12-24 增补，`docs/UX_STANDARD.md` 原样副本）
+## UX 标准（2026-12-25 最新统一标准，`docs/UX_STANDARD.md` 原样副本）
 
 在不改变 Protocol 1 线上字节、Schema 1、API 1.0.0 的前提下，按 main 增补标准实现：
 
 - **配置**：`protocol.chatReminderDisplay`（默认 `title`，可 `chat`）、`protocol.isolationMode`（默认
-  `lockdown`，可 `void`）、`protocol.chatReminderIntervalSeconds` 默认 10（0 仅首次 guide）；非法值回退
-  默认 + WARN，生成配置并支持 `/unilogin reload` 热重载。
+  **`void`**，显式 `lockdown` 保留旧模式；非法值回退 `void` + WARN）、
+  `protocol.chatReminderIntervalSeconds` 默认 10（0 仅首次 guide）；生成配置并支持 `/unilogin reload` 热重载。
 - **GUI**：标题只显示表单名 Register / Login / Set Password；每个密码框独立 20×20 眼睛图标按钮；Time left
   与 Attempts left 位于输入框下、主按钮上；倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满）；
   Attempts 仅 LOGIN 表单显示真实剩余次数；854×480（逻辑 427×240）自适应布局。
 - **聊天/提醒**：首次 guide 仅 1 条短消息（REGISTER 表单不再提示 `/login`）；默认每 10s 的 title 模式为
-  常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒递减的彩色副标题倒计时（只重发 subtitle，不重置
-  fade）；`chat` 模式每 10s 单行短提醒；`0` 仅首次 guide。`/logout` 只 1 条（GUI 模式直接重开 GUI 且无聊天行、
-  CHAT 客户端带可点击 `[Window login]`、无客户端带 `/login` usage）；GUI/聊天认证成功一行绿色确认。
+  常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + **仅命令提示**的 subtitle（不再含秒数）+ **快捷栏上方
+  actionbar**（最小号标题）`Time left: Ns · Attempts left: N`：每秒只重发 actionbar（不重置 title fade），
+  Attempts 用服务端真实 `remainingAttempts`（3→2→1，Register/Login 均显示，错误后下一 tick 即时刷新）。
+  迟到 ClientSettings 改语言立即整组重发 title+subtitle+actionbar（zh_cn 等 10 语种，167 键）；no-hello/无 Mod
+  同样收到；认证/GUI/切 chat/interval=0/踢出/`/logout` 均按标准清空或重显。`chat` 模式每 10s 单行短提醒；
+  `0` 仅首次 guide。
 - **未登录保护**：客户端本地交互锁 + 弹窗守卫（Mixin），服务端取消交互/破坏/放置后回发真实方块与背包
   （ghost 保护）；登录阶段拒绝同 UUID/同名/大小写变体的新连接（旧会话不被踢）；未登录 Tab 补全直接丢弃。
-- **隔离**：`lockdown` 默认不变；`void` 将未认证玩家切 SPECTATOR 送入纯数据空维度 `unilogin:void`（每 UUID
-  512 格分散、认证/登出/断线回传与重连兜底）；与 `safeSpawn`/`inventoryBackup` 同时启用时回退 lockdown+WARN。
-- 真实 Forge 客户端 GUI/ghost/弹窗本轮仍未实测，详细未验项见 `docs/VERIFICATION.md` §11.7。
+- **隔离（默认 void）**：未登录/未注册玩家切 SPECTATOR 送入仅 datapack JSON 定义的空维度 `unilogin:void`
+  （每 UUID 512 格分散），位置**完全冻结**：服务端位置包即时（1e-4）回锚、每 tick 强制拉回、look-only 可转且
+  不丢视角；客户端 Mod 本地清空 WASD/跳跃/潜行/飞行输入与速度；vanilla/无 Mod 同样被服务端拉回。
+  `/register`/`/login` 回原位原游戏模式并可正常移动；`/logout` 重进 void 固定；重连/崩溃兜底回 overworld。
+  与 `safeSpawn`/`inventoryBackup` 同时启用时回退 lockdown+WARN；显式 `lockdown` 保留（可见世界、冻结）。
+- **安全（task-78）**：锁定玩家 C2S 最小 allow-list（认证 custom payload、聊天命令/聊天、KeepAlive、
+  TeleportConfirm、ClientSettings、Tab 守卫）；**spectate/teleport-to-entity、全部移动/交互/容器/创造/查询/
+  配方/告示牌/命令方块/结构/拼图/载具/进阶/资源包/pong 等包在 HEAD 拒绝**（`ServerboundTeleportToEntityPacket`
+  P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2C 并在 `PlayerList.placeNewPlayer` HEAD 提前建会话：
+  raw 实测进入 void 前 **0 overworld chunk / 0 entity / 0 position**；spectate 单发+30 连发 **0 泄漏**。
+- 真实 Forge 客户端 GUI/ghost/弹窗本轮仍未实测，详细未验项见 `docs/VERIFICATION.md` §13.6。
 
 ## 安装
 
@@ -93,7 +105,7 @@ BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装
 - [docs/contracts/I18N_KEYS.md](docs/contracts/I18N_KEYS.md) — 10 语种键表与渲染规则
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 试玩反馈后的统一体验标准（增补，不改变主契约）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项（§11 为 UX 标准当前最终状态）
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项（§13 为 task-78 当前最终状态）
 
 ## 安全边界
 

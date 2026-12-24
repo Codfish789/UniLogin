@@ -2,10 +2,15 @@
 
 - 分支：`1.20.1-Forge`（orphan 独立分支，无共同历史）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
-- 体验增补：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`）——新增
-  `protocol.chatReminderDisplay`（默认 `title`）、`protocol.isolationMode`（默认 `lockdown`），恢复
-  `protocol.chatReminderIntervalSeconds` 默认 10，新增 4 个提醒 i18n 键并调整 UX 文案/GUI/保护/隔离行为；
-  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §11。
+- 体验增补：`docs/UX_STANDARD.md`（main 最新 2026-12-25 统一标准，`main@02e2c49`；原样副本 SHA-256
+  `4f90aa80a5ba2f716102c50ba8e5b8e12609d48e25dbd68401d7bd9ccfa65ef0`）——
+  `protocol.chatReminderDisplay` 默认 `title`、`protocol.isolationMode` **默认 `void`**（显式 `lockdown` 保留，
+  非法回退 `void`+WARN）、`chatReminderIntervalSeconds` 默认 10；10 语种 167 键（新增
+  `unilogin.reminder.actionbar`，subtitle 仅命令）；倒计时+真实剩余次数移至 actionbar，迟到 ClientSettings
+  整组刷新；默认 void 的 SPECTATOR 移动完全冻结（服务端即时回锚+每 tick+客户端输入锁，look-only 允许）；
+  `unilogin:void` 仅为 datapack JSON 维度（无 Java 注册/原版维度替代）；锁定玩家 C2S 最小 allow-list +
+  全部移动/交互/创造/查询/spectate 包拒绝 + join→void 前 outbound 世界数据过滤（0 泄漏）。
+  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §13。
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
