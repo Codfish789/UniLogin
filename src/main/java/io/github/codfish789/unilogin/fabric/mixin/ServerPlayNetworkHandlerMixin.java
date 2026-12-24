@@ -1,6 +1,18 @@
 package io.github.codfish789.unilogin.fabric.mixin;
 
+import io.github.codfish789.unilogin.fabric.LockedPacketFilter;
 import io.github.codfish789.unilogin.fabric.UniLoginServer;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerRemoveS2CPacket;
+import net.minecraft.server.network.ServerPlayNetworkHandler;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import net.minecraft.network.packet.c2s.play.AdvancementTabC2SPacket;
+import net.minecraft.network.packet.c2s.play.BoatPaddleStateC2SPacket;
+import net.minecraft.network.packet.c2s.play.BookUpdateC2SPacket;
 import net.minecraft.network.packet.c2s.play.ButtonClickC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientSettingsC2SPacket;
@@ -8,7 +20,26 @@ import net.minecraft.network.packet.c2s.play.ClientStatusC2SPacket;
 import net.minecraft.network.packet.c2s.play.CommandExecutionC2SPacket;
 import net.minecraft.network.packet.c2s.play.CraftRequestC2SPacket;
 import net.minecraft.network.packet.c2s.play.CreativeInventoryActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.CloseHandledScreenC2SPacket;
+import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket;
+import net.minecraft.network.packet.c2s.play.JigsawGeneratingC2SPacket;
+import net.minecraft.network.packet.c2s.play.MessageAcknowledgmentC2SPacket;
 import net.minecraft.network.packet.c2s.play.PickFromInventoryC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayPongC2SPacket;
+import net.minecraft.network.packet.c2s.play.QueryBlockNbtC2SPacket;
+import net.minecraft.network.packet.c2s.play.QueryEntityNbtC2SPacket;
+import net.minecraft.network.packet.c2s.play.RecipeBookDataC2SPacket;
+import net.minecraft.network.packet.c2s.play.RecipeCategoryOptionsC2SPacket;
+import net.minecraft.network.packet.c2s.play.ResourcePackStatusC2SPacket;
+import net.minecraft.network.packet.c2s.play.SpectatorTeleportC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateCommandBlockC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateCommandBlockMinecartC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateDifficultyC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateDifficultyLockC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateJigsawC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdatePlayerAbilitiesC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateStructureBlockC2SPacket;
+import net.minecraft.network.packet.c2s.play.PlayerSessionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInputC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
@@ -46,6 +77,79 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private boolean unilogin$locked() {
         UniLoginServer s = UniLoginServer.peek();
         return s != null && s.isLockedPlayer(player);
+    }
+
+    /**
+     * task-76/82 outbound isolation filter (all locked void episodes):
+     *  - PlayerListS2CPacket / PlayerRemoveS2CPacket are rewritten entry-by-entry to SELF only
+     *    (mixed self+others -> self-only packet; others-only -> dropped; self-only -> allowed).
+     *  - other-player info channels (Team/BossBar/Scoreboard/other chat/chat suggestions/tab header/
+     *    death messages) and vanilla join/leave system messages are dropped while locked.
+     *  - during the pre-void join window, world-data/entity/block/particle/sound/map/world-border/
+     *    position packets are dropped (task-76 P1-2); once isolationVoidActive is set (before the
+     *    void teleport packets) the pre-void filter is off and void chunks/position arrive.
+     *  - authentication re-sends the full player list and disables these filters; /logout hides
+     *    other players again.
+     */
+    @Inject(method = "sendPacket(Lnet/minecraft/network/packet/Packet;)V", at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterLockedOutbound(Packet<?> packet, CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s == null || player == null || packet == null) {
+                return;
+            }
+            if (s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
+                if (packet instanceof PlayerListS2CPacket pl) {
+                    UUID self = player.getUuid();
+                    boolean hasSelf = false;
+                    boolean hasOther = false;
+                    for (PlayerListS2CPacket.Entry e : pl.getEntries()) {
+                        if (self.equals(e.profileId())) {
+                            hasSelf = true;
+                        } else {
+                            hasOther = true;
+                        }
+                    }
+                    if (hasOther) {
+                        ci.cancel();
+                        if (hasSelf) {
+                            PlayerListS2CPacket selfOnly = new PlayerListS2CPacket(pl.getActions(), List.of(player));
+                            ((ServerPlayNetworkHandler) (Object) this).sendPacket(selfOnly);
+                        }
+                    }
+                    return;
+                }
+                if (packet instanceof PlayerRemoveS2CPacket pr) {
+                    UUID self = player.getUuid();
+                    List<UUID> keep = new ArrayList<>();
+                    for (UUID u : pr.profileIds()) {
+                        if (self.equals(u)) {
+                            keep.add(u);
+                        }
+                    }
+                    if (keep.size() != pr.profileIds().size()) {
+                        ci.cancel();
+                        if (!keep.isEmpty()) {
+                            ((ServerPlayNetworkHandler) (Object) this).sendPacket(new PlayerRemoveS2CPacket(keep));
+                        }
+                    }
+                    return;
+                }
+                if (packet instanceof GameMessageS2CPacket gm && LockedPacketFilter.isOtherPlayerJoinLeaveMessage(gm)) {
+                    ci.cancel();
+                    return;
+                }
+                if (LockedPacketFilter.shouldDropLockedInfo(packet)) {
+                    ci.cancel();
+                    return;
+                }
+            }
+            if (s.shouldFilterPreVoidOutbound(player) && LockedPacketFilter.shouldDropPreVoid(packet)) {
+                ci.cancel();
+            }
+        } catch (Throwable ignored) {
+            // never let filtering fault propagate into vanilla networking
+        }
     }
 
     /**
@@ -285,5 +389,120 @@ public abstract class ServerPlayNetworkHandlerMixin {
         if (unilogin$locked()) {
             ci.cancel();
         }
+    }
+
+    // ------------------------------------------------------------------ task-76 P0-1: deny-by-default audit
+
+    /** P0-1: vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
+    @Inject(method = "onSpectatorTeleport", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onSpectatorTeleport(SpectatorTeleportC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(method = "onUpdatePlayerAbilities", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdatePlayerAbilities(UpdatePlayerAbilitiesC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onRecipeBookData", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onRecipeBookData(RecipeBookDataC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onRecipeCategoryOptions", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onRecipeCategoryOptions(RecipeCategoryOptionsC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onAdvancementTab", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onAdvancementTab(AdvancementTabC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onUpdateCommandBlock", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateCommandBlock(UpdateCommandBlockC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onUpdateCommandBlockMinecart", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateCommandBlockMinecart(UpdateCommandBlockMinecartC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onUpdateStructureBlock", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateStructureBlock(UpdateStructureBlockC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onUpdateJigsaw", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateJigsaw(UpdateJigsawC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onJigsawGenerating", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onJigsawGenerating(JigsawGeneratingC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onBookUpdate", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onBookUpdate(BookUpdateC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onQueryEntityNbt", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onQueryEntityNbt(QueryEntityNbtC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onQueryBlockNbt", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onQueryBlockNbt(QueryBlockNbtC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onResourcePackStatus", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onResourcePackStatus(ResourcePackStatusC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onBoatPaddleState", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onBoatPaddleState(BoatPaddleStateC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onPong", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onPong(PlayPongC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onMessageAcknowledgment", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onMessageAcknowledgment(MessageAcknowledgmentC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onHandSwing", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onHandSwing(HandSwingC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onCloseHandledScreen", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onCloseHandledScreen(CloseHandledScreenC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onUpdateDifficulty", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateDifficulty(UpdateDifficultyC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onUpdateDifficultyLock", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateDifficultyLock(UpdateDifficultyLockC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
+    }
+
+    @Inject(method = "onPlayerSession", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onPlayerSession(PlayerSessionC2SPacket packet, CallbackInfo ci) {
+        if (unilogin$locked()) ci.cancel();
     }
 }

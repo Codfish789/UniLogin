@@ -119,4 +119,20 @@ class IsolationPolicyTest {
         assertFalse(IsolationPolicy.isVoidDimension("minecraft:overworld"));
         assertFalse(IsolationPolicy.isVoidDimension(null));
     }
+
+    @Test
+    void preVoidOutboundFilterOnlyAppliesToUnenteredLockedVoidSessions() {
+        // task-76 P1-2: filter world data only for a live, unauthenticated locked session that is
+        // not yet in void, while void is usable+loaded and entry has not failed; every other state
+        // passes through untouched.
+        assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(false, true, true, false, false, false, true, false), "explicit lockdown / void unavailable");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, false, true, false, false, false, true, false), "void world missing");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, false, false, false, false, true, false), "no session yet / exempt");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, true, false, false, true, false), "closed session");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, true, false, true, false), "already entered void -> allow world packets");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, true, true, false), "void entry failed -> lockdown fallback");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, false), "authenticated -> never filter");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, true), "already in void dimension -> allow void data");
+    }
 }
