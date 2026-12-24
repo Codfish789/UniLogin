@@ -2,7 +2,7 @@
 
 - 分支：`1.20.4-Fabric`（orphan 独立分支，无共同历史；不与其他分支 merge/rebase）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0，含 406c08b 勘误）
-- 体验增补规范：`main@d44da74 docs/UX_STANDARD.md`（Post-Preview Delta；副本 `docs/UX_STANDARD.md`）；不改变 Spec/Protocol/Schema/API 版本，新增配置/界面/提醒/保护/隔离行为以其为准
+- 体验增补规范：`main@83dac79 docs/UX_STANDARD.md`（Post-Preview Delta，含 2026-12-25 actionbar/i18n、默认 void+完全冻结、纯 datapack、安全要求；副本 `docs/UX_STANDARD.md`）；`docs/RETROFIT_CHECKLIST.md` 同源副本。不改变 Spec/Protocol/Schema/API 版本，新增配置/界面/提醒/保护/隔离/安全行为以其为准
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
@@ -21,5 +21,10 @@
 - 工具链：Gradle 8.8 wrapper、Fabric Loom 1.7.4、Minecraft 1.20.4、Yarn `1.20.4+build.3`（v2）、Fabric Loader 0.16.14、Fabric API 0.97.3+1.20.4
 - 许可证：MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离：主契约（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0）无偏离；按 `docs/UX_STANDARD.md` 增补：`config.json → protocol` 新增 `isolationMode`（默认 `lockdown`；可选 `void`）、`chatReminderIntervalSeconds`（默认 10）、`chatReminderDisplay`（默认 `title`；可选 `chat`）；新增数据资源 `data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`（`unilogin:void` 空维度）；10 语种新增 4 个 title/subtitle 提醒 key（每语种 166 键）；wire 协议字节、Schema 表结构、API 签名不变。偏差/未验证项以 `docs/VERIFICATION.md` 为准
+- 契约偏离：主契约（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0）无偏离；按 `docs/UX_STANDARD.md` / `docs/RETROFIT_CHECKLIST.md` 增补：
+  - `config.json → protocol`：`isolationMode`（默认 `void`；缺失/非法/非字符串→`void`+WARN；显式 `lockdown` 保留）、`chatReminderIntervalSeconds`（默认 10）、`chatReminderDisplay`（默认 `title`；可选 `chat`）；
+  - 数据资源：`data/unilogin/{dimension,dimension_type}/void.json`（纯 datapack `unilogin:void` 空维度，无 Java 维度注册/无原版维度替代）；
+  - 提醒：subtitle 仅命令（10 语种去秒）；新增 `unilogin.reminder.actionbar`（10 语种 167 键，`{seconds}`/`{attempts}`，灰标签/金粗数字）；actionbar 通过 `OverlayMessageS2CPacket` 每秒刷新 + 值变即时刷新；迟到 `ClientOptionsC2SPacket` 触发 title+subtitle+actionbar 三件套刷新；
+  - 隔离/安全：默认 void + SPECTATOR + 位置完全冻结（服务端无 250ms 节流、tick 每 tick、look 保留；客户端 `ClientPlayerEntityMixin` 在 `Input.tick` AFTER+TAIL 清输入）；C2S 43 deny + 8 allow（1.20.4 真实包清单；`ServerPlayNetworkHandlerMixin`/`ServerCommonNetworkHandlerMixin`）；join→void 前 outbound 过滤 50 类；`ServerLoginNetworkHandlerMixin.tickVerify` 前置拒重（同名/大小写，旧会话保留）；`clearScoreboardTeamBossBarForLocked`（logout 主动清除 Team/Scoreboard/BossBar）；`ServerCommonNetworkHandlerMixin` 承载出站过滤（1.20.4 `sendPacket` 在 common handler）；Fabric `DISCONNECT` 回主线程（修复 Netty 线程 restoreFromVoid 崩溃）；别名启动后注册；
+  - wire 协议字节、Schema 表结构、API 签名不变。偏差/未验证项以 `docs/VERIFICATION.md` 为准
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）

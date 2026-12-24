@@ -49,10 +49,25 @@ public final class UniLoginFabric implements ModInitializer {
                 cur.onJoin(handler.player);
             }
         });
+        // task-89: Fabric fires DISCONNECT from the Netty event loop on abrupt client drops; the
+        // handler mutates server world/session state (void restore, session close), so marshal it
+        // onto the server thread (the vanilla onDisconnected HEAD hook runs on the server thread
+        // too and provides the pre-removal restore).
         ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> {
             UniLoginServer cur = UniLoginServer.peek();
-            if (cur != null) {
-                cur.onDisconnect(handler.player);
+            if (cur == null) {
+                return;
+            }
+            Runnable task = () -> {
+                UniLoginServer again = UniLoginServer.peek();
+                if (again != null) {
+                    again.onDisconnect(handler.player);
+                }
+            };
+            if (s != null && !s.isOnThread()) {
+                s.execute(task);
+            } else {
+                task.run();
             }
         });
         ServerTickEvents.END_SERVER_TICK.register(ms -> {
