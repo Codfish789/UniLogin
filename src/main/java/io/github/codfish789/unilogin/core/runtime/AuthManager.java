@@ -418,7 +418,11 @@ public final class AuthManager implements ApiBackend {
 
     /** task-76: mark a freshly constructed player connection as pre-void (only in effective void mode). */
     public void markPreVoidPending(UUID playerId) {
-        if (playerId != null && voidEffective()) {
+        // Only the very first play connection of a join (created before PlayerLoggedInEvent, i.e.
+        // no session yet) is a pre-void window. A ServerGamePacketListenerImpl may also be created
+        // again on dimension changes / respawns of an existing session; marking those would keep
+        // filtering an already authenticated player's packets.
+        if (playerId != null && voidEffective() && !sessions.containsKey(playerId)) {
             preVoidPending.add(playerId);
         }
     }
@@ -454,7 +458,11 @@ public final class AuthManager implements ApiBackend {
 
     /** task-76 P0-1: true for a locked player or one still in the pre-session join window. */
     public boolean isLockedOrPreVoid(UUID playerId) {
-        return isLocked(playerId) || (playerId != null && preVoidPending.contains(playerId));
+        if (isLocked(playerId)) {
+            return true;
+        }
+        // Also cleans up a stale pending mark (e.g. listener recreated on dimension change).
+        return shouldFilterPreVoidOutbound(playerId);
     }
 
     /**
@@ -2763,8 +2771,11 @@ public final class AuthManager implements ApiBackend {
                 o.terminal = true;
             } else {
                 clearTitle(s);
-                leaveVoidOnAuth(s);
                 s.state = AuthState.AUTHENTICATED;
+                // State first, then the return teleport: a new packet listener created by the
+                // dimension change must not be re-marked as a pre-void join, and the outbound
+                // filter must already be off for the return respawn/position packets.
+                leaveVoidOnAuth(s);
                 // task-76: restore the full player-info / Tab list (filtered to self-only while locked).
                 bridge.restorePlayerList(s.key);
                 s.authSource = o.source;
