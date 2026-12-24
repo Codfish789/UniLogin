@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 .\gradlew.bat --no-daemon clean build
 ```
 
-`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,745,739 字节，SHA-256 `17d053055611e6e7683bc9b4ce57533bab9483dddd7ef5dad12abf7a309177f4`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **64** 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,774,311 字节，SHA-256 `70425cd9249b167fa7d581a52684db3fdb18a9ca29ef2783ddc7d460d077f8e5`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **78** 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -76,12 +76,13 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 依据 `main` 的 `docs/UX_STANDARD.md`（副本 [docs/UX_STANDARD.md](docs/UX_STANDARD.md)；Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 主契约不变）：
 
 - **配置**：`protocol.chatReminderIntervalSeconds`（默认 **10**；0 仅保留初始 guide）、`protocol.chatReminderDisplay`（默认 **`title`**，可选 `chat`；trim/大小写不敏感，非法回退 `title` 并 WARN）、`protocol.isolationMode`（默认 **`lockdown`**，见下）。已写入生成配置并参与 reload（在线 CHAT 会话立即应用）。
-- **原生 Title 提醒（1.8.9 特性）**：`display=title` 且 interval>0 时，服务端对所有 CHAT 模式未认证玩家（含纯原版/无 Mod）直接发送 1.8.9 原生 `S45PacketTitle`：`TIMES(0, 1_000_000, 0)` + 大标题 `[ Register ]` / `[ Login ]`（青色/紫色括号 + 逐字 teal→cyan→blue→violet 色板渐变，加粗）+ 多色副标题（`/register <password> <confirm> · 119s` 或 `/login <password> · 119s`，倒计时金色加粗）。之后**每秒只重发 SUBTITLE** 更新倒计时（不重置标题计时/无空档）；认证成功、打开 GUI、切 GUI、`/logout` 进 GUI、踢出、断开、reload 切 `chat`/0 时 `CLEAR`。`display=chat` 每 10s 一条单行短提醒、无 title；`interval=0` 仅初始 1 条 guide。
+- **提醒 UX（2026-12-25 retrofit，最终设计）**：主标题常驻彩色渐变 `[ Register ]`/`[ Login ]`；**subtitle 只放命令**（`/register <password> <confirm>`、`/login <password>`，10 语种无秒）；**原生 actionbar**（1.8.9 `S02PacketChat(component,(byte)2)`，快捷栏上方）显示 `Time left: Ns · Attempts left: N`（zh：`剩余时间：N 秒 · 剩余次数：N`），每秒递减、Attempts 来自服务端真实 `remainingAttempts` 3→2→1、chat `/login` 错密即时刷新。10 语种 **167 keys** parity（新增 `unilogin.reminder.actionbar`）。迟到 C15/ClientSettings 立即以新 locale 重发 **title+subtitle+actionbar 三件套**（不重置 deadline/attempts、不重复 guide、不 clear）；**no-Mod/no-hello** 宽限后同样收到原生 title/actionbar；认证/GUI/切 chat/interval=0/踢出先 `CLEAR`+空 actionbar 再断开，`/logout` 重显 `[ Login ]`+倒计时/Attempts 3；`display=chat` 仍为 10s 单行、`interval=0` 仅 guide。
 - **聊天**：初始 guide 始终 1 条短消息；未注册只提示 `/register`（不提示 `/login`）；已注册提示 `/login <password>` + 可点击 `[Window login]`；CHAT 模式 `/logout` 仅一条 `Logged out. [Window login]`；GUI 模式 `/logout` 直接重开 GUI、无聊天行；认证成功/注册成功一行绿色确认。
 - **GUI 成功确认（2026-12-25 补丁，1.7.10 裁决 `c19aaa1`/`fab25615`）**：GUI 表单 AuthSubmit 成功（`out.code==OK && out.method!=null`）在 AuthResult/`finalizeSuccess`/审计后也恰发 **1 行**绿色确认：新账号注册→`unilogin.chat.register.success`、既有正版首次设密→`unilogin.chat.bindpassword.success`、登录→`unilogin.chat.login.success`（均含 `{prefix}`）。错密/第 3 次踢出/封禁、非自动登录提示（只发 `register.successLoginRequired`）、REAUTH action 0、GUI 静默 `/logout` 与聊天命令路径均不误发/不重复。`UxFlowPolicyTest`（3 项纯逻辑）+ `I18nAndConfigTest` 三键 10 语种/绿色/单行断言；raw `submit-chat` 9/9、baseline 20/20、UX 23/23 已对最终 jar 复测（见 `docs/VERIFICATION.md` §5.3、§10）。
 - **GUI（客户端可选 Mod）**：标题仅 `Register` / `Login`（无 UniLogin 品牌、无 first-time 副标题）；每个密码框右侧独立 20×20 代码绘制眼睛按钮（各自切换明文/掩码、悬停 tooltip）；`Time left` 与仅 Login 的 `Attempts left` 移到输入框下方、主按钮上方；倒计时来自服务端真实 `authDeadline`（Challenge 轮换不回满）；Attempts 来自服务端真实 `remainingAttempts`（3→2→1→0，本地校验不扣）；854×480 小窗布局；Esc 不关闭；保留防弹窗守卫与 tick 重开。
 - **未认证保护**：客户端 `UniLoginPlayerController`（适配 1.8.9 `BlockPos`/`EnumFacing`/`EntityPlayerSP`/`WorldClient` 签名）在收到 Challenge 至认证成功期间本地封锁挖/放/使用/攻击/实体交互/窗口点击等预测与发包；服务端 `InboundGuard` 在 Netty 层丢弃操作包，对被丢弃的 C07/C08 回发 `S23PacketBlockChange`（`resyncBlock`）消除 ghost 方块/坑；认证后解锁；无 Challenge 的免验证/自动登录会话不误锁。
-- **隔离**：默认 `lockdown`（玩家留在主世界原地，可见地图、一切操作被拦截，认证后解锁）。`isolationMode=void`（自定义空维度）**本阶段未实现**：配置值可被解析但启动/重载时 ERROR 并 fail-safe 运行 `lockdown`，`void` 验收项全部 UNVERIFIED（见 `docs/VERIFICATION.md` §7）。
+- **元数据隐私/安全（retrofit）**：锁定玩家 C2S **deny-by-default allowlist**（仅 KeepAlive、Chat 路由、移动(锚点拉回)、ClientSettings、CustomPayload/FMLProxyPacket；C18 spectate、C02/C07/C08、C09–C14、创造/窗口等全部丢弃；C07/C08 回 `S23PacketBlockChange` resync，负坐标亦 resync）。锁定期间 outbound 过滤：Tab **仅自己**、Team/Scoreboard(sidebar)/display/Tab header-footer、他人聊天/join-leave/死亡消息全部不可见（初始 0 meta）；认证后主动恢复 PlayerList+Team+Scoreboard(score/display)；`/logout` 单条后**主动清除** Team/Objective/Score/display/PlayerRemove(others) 并再次隐藏，`/l` 登录再恢复。登录阶段 coremod 拦截同名/大小写重复连接并保留旧会话；别名 `/l /reg /cp /ul` 启动注册；chat `/login` 三错 `KICK25`+本地化 disconnect，断开前先清 title+actionbar。
+- **隔离（1.8.9 例外）**：1.8.9 无 datapack 自定义维度机制 → **不实现 void、不 Java 注册维度、不用原版维度/远坐标等效**；默认 `lockdown`；显式 `protocol.isolationMode=void` 记**单条 WARN** 并 fail-safe 运行 lockdown（真实启动 WARN 计数=1，见 `docs/evidence/void-warn-excerpt.txt`）；`void` 全部验收项 UNVERIFIED。
 - 与冻结基线的偏差、实测与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
 ## 安全说明

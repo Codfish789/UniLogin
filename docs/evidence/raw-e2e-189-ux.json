@@ -2,18 +2,18 @@
   "label": "final-ux",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "FNUX189D",
-  "runId": "2026-12-24T17-05-31-400Z",
+  "user": "FINUX01",
+  "runId": "2026-12-24T23-28-40-975Z",
   "steps": [
     {
       "name": "A: Challenge on real 1.8.9 FML channel unilogin:auth",
       "pass": true,
-      "detail": "wireLen=370 nonce=e8dcd51910ef9f8f734ed5f949014cb5 defaultUiMode=1 timeout=120 attempts=3 pw=6..64"
+      "detail": "wireLen=370 nonce=93074076e1f4fa9e280203a37228edae timeout=120 attempts=3"
     },
     {
       "name": "A: ClientHello preferred CHAT => ModeState(CHAT, guiOpen=0)",
       "pass": true,
-      "detail": "mode=2 guiOpen=0 reason=1 remaining=119"
+      "detail": "mode=2 guiOpen=0 remaining=119"
     },
     {
       "name": "A: initial chat guide is ONE short /register-only line",
@@ -28,27 +28,37 @@
     {
       "name": "A: big title \"[ Register ]\" bold with teal-cyan-blue-violet colour palette",
       "pass": true,
-      "detail": "plain=\"[ Register ]\" colors=[\"color\":\"dark_aqua\", \"color\":\"aqua\", \"color\":\"blue\", \"color\":\"light_purple\"] raw={\"extra\":[{\"bold\":true,\"color\":\"aqua\",\"text\":\"[\"},\" \",{\"bold\":true,\"color\":\"dark_aqua\",\"text\":\"R\"},{\"bold\":true,\"color\":\"dark_aqua\",\"text\":\"e\"},{\"bold\":true,\"color\":\"aqua\",\"text\":\"g\"},{\"bold\":true,\"color\":\"aqua\",\"text\":\"i\"},{\"bold\":true,\"color\":\"blue\",\"text\":\""
+      "detail": "plain=\"[ Register ]\" colors=[\"color\":\"dark_aqua\", \"color\":\"aqua\", \"color\":\"blue\", \"color\":\"light_purple\"]"
     },
     {
-      "name": "A: subtitle has /register command + gold countdown, multi-coloured",
+      "name": "A: subtitle is COMMAND-ONLY (no seconds/attempts)",
       "pass": true,
-      "detail": "plain=\"/register <password> <confirm> · 119s\" secs=119"
+      "detail": "plain=\"/register <password> <confirm>\""
     },
     {
-      "name": "A: subtitle countdown decreases every second (SUBTITLE-only refresh)",
+      "name": "A: action bar (S02 pos=2) shows \"Time left: Ns · Attempts left: 3\" gray/gold",
       "pass": true,
-      "detail": "seconds 119 -> 117, subtitlePackets=3"
+      "detail": "text=\"Time left: 119s · Attempts left: 3\" parsed={\"seconds\":119,\"attempts\":3}"
     },
     {
-      "name": "A: title stays shown across refreshes (no TITLE/TIMES re-send, no chat reminder)",
+      "name": "A: actionbar countdown decreases every second (Attempts stays 3)",
       "pass": true,
-      "detail": "TITLE=1 TIMES=1 chats=1"
+      "detail": "seconds 119 -> 117, actionbars=3"
+    },
+    {
+      "name": "A: title/subtitle stay shown across refreshes (TITLE/TIMES/SUBTITLE each sent once)",
+      "pass": true,
+      "detail": "TITLE=1 TIMES=1 SUBTITLE=1"
+    },
+    {
+      "name": "A: no periodic chat reminder in title mode (chat stays at 1 guide)",
+      "pass": true,
+      "detail": "chats=1"
     },
     {
       "name": "A: locked block_dig dropped + S23PacketBlockChange resync for the same block",
       "pass": true,
-      "detail": "pos={\"x\":191,\"y\":63,\"z\":251} blockState=32"
+      "detail": "pos={\"x\":-13,\"y\":74,\"z\":-12} blockState=296"
     },
     {
       "name": "A: vanilla /register -> one green success confirmation",
@@ -56,9 +66,9 @@
       "detail": "text=\"[UniLogin] Registration successful. You are now logged in.\""
     },
     {
-      "name": "A: auth success CLEARs title and stops all reminders",
+      "name": "A: auth success CLEARs title + empty actionbar and stops all reminders",
       "pass": true,
-      "detail": "chatsAdded=0 titlesAdded=0"
+      "detail": "chatsAdded=0 titlesAdded=0 actionbarsAdded=0"
     },
     {
       "name": "A: /changepassword -> success line",
@@ -71,14 +81,14 @@
       "detail": "lines=[\"[UniLogin] Logged out. [Window login]\"]"
     },
     {
-      "name": "A: /logout restarts persistent coloured [ Login ] title + /login countdown subtitle",
+      "name": "A: /logout restarts persistent [ Login ] title + COMMAND-ONLY /login subtitle",
       "pass": true,
-      "detail": "title=\"[ Login ]\" subtitle=\"/login <password> · 120s\""
+      "detail": "title=\"[ Login ]\" subtitle=\"/login <password>\""
     },
     {
-      "name": "A: after /logout no periodic chat reminder; subtitle refreshes in place",
+      "name": "A: after /logout no chat reminder; actionbar refreshes with attempts 3 + countdown",
       "pass": true,
-      "detail": "newChats=0 newSubtitles=2"
+      "detail": "newChats=0 newBars=2"
     },
     {
       "name": "A: /login with new password after change -> one green success line",
@@ -86,19 +96,19 @@
       "detail": "text=\"[UniLogin] Login successful. Welcome back!\""
     },
     {
-      "name": "A: title CLEAR after /login success",
+      "name": "A: title CLEAR + empty actionbar after /login, no reminders afterwards",
       "pass": true,
-      "detail": "CLEAR observed"
+      "detail": "chatsAdded=0 barsAdded=0"
     },
     {
       "name": "B: wrong password attempt 1 -> ERR_INVALID_PASSWORD, remaining=2",
       "pass": true,
-      "detail": "action=1 code=1 remaining=2 retryAfterMs=451"
+      "detail": "action=1 code=1 remaining=2 retryAfterMs=42"
     },
     {
       "name": "B: wrong password attempt 2 -> ERR_INVALID_PASSWORD, remaining=1",
       "pass": true,
-      "detail": "action=1 code=1 remaining=1 retryAfterMs=451"
+      "detail": "action=1 code=1 remaining=1 retryAfterMs=404"
     },
     {
       "name": "B: wrong password attempt 3 -> ERR_INVALID_PASSWORD, remaining=0",
@@ -111,17 +121,21 @@
       "detail": "reason=25 wireLen=18"
     },
     {
-      "name": "B: connection closed after kick (no silent ghost session)",
+      "name": "B: connection closed after kick",
       "pass": true,
       "detail": "kick_disconnect=1 closed=true"
     },
     {
+      "name": "B: kick first CLEARs title + sends empty actionbar",
+      "pass": true,
+      "detail": "CLEAR=true emptyActionbar=true"
+    },
+    {
       "name": "B: server attempt countdown 3 -> 2 -> 1 -> 0",
       "pass": true,
-      "detail": "remaining=[2,1,0]"
+      "detail": "actionbars observed for attempts=[2,1] remaining=[2,1,0]"
     }
   ],
   "pass": true,
-  "jarSha256": "",
   "failedSteps": []
 }

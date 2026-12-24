@@ -1,9 +1,9 @@
 {
-  "label": "submit-chat-final",
+  "label": "final-submit-chat",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "GUI189B",
-  "runId": "2026-12-24T17-05-00-408Z",
+  "user": "FINGUI01",
+  "runId": "2026-12-24T23-29-33-576Z",
   "steps": [
     {
       "name": "A: GUI mode negotiated (ModeState GUI guiOpen=1 + OpenGui)",

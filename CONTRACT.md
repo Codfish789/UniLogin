@@ -34,16 +34,17 @@
 - 依据：`main` 的 `docs/UX_STANDARD.md`（副本 `docs/UX_STANDARD.md`）。
 - 新增配置键（线缆与表结构不变）：`protocol.chatReminderIntervalSeconds`（默认 **10**；0–300）、`protocol.chatReminderDisplay`（默认 **`title`**；`title|chat`，trim/大小写不敏感，非法回退 `title` + WARN 并列入 invalidKeys）、`protocol.isolationMode`（默认 **`lockdown`**；`lockdown|void`，非法回退 `lockdown` + WARN）。写入生成的 `config.json`，`/unilogin reload` 立即作用于在线 CHAT 会话。
 - 与 1.7.10 实现的已知差异（属于版本适配，不修改契约）：
-  - 1.8.9 使用原生 `S45PacketTitle` 实现常驻彩色标题与每秒副标题倒计时（1.7.10 用客户端 HUD 覆盖层）；因此 CHAT 模式不再发送 `S2C_OPEN_GUI` 作为 HUD 提示，`ClientRuntime` 也不再把 CHAT 模式 `OpenGui` 当提示。
-  - `protocol.isolationMode=void`（自定义空维度）**未实现**：启动/重载时 ERROR，并按 fail-safe 保持 `lockdown`（不假装已启用）。`void` 全部验收项 UNVERIFIED；`lockdown` 默认行为已按 UX 标准验证（raw E2E + 现有内容保护）。
+- **提醒 UX（2026-12-25 retrofit）**：主标题常驻彩色渐变；**subtitle 只放命令**（10 语种无秒）；**actionbar 为原生 1.8.9 `S02PacketChat(component,(byte)2)`**（快捷栏上方）`Time left: Ns · Attempts left: N`（zh `剩余时间：N 秒 · 剩余次数：N`），每秒递减、真实 attempts 3→2→1、chat 错密即时刷新；10 语种 **167 keys** parity（`unilogin.reminder.actionbar`）；迟到 C15 locale 重发 title+subtitle+actionbar 三件套（不重置 deadline/attempts）；no-hello/no-Mod 同样收到原生 trio；auth/GUI/切 chat/interval=0/踢出先 CLEAR+空 actionbar 再断开；`display=chat` 10s 单行/`interval=0` 仅 guide。因此不再使用 1.7.10 的客户端 HUD 覆盖层，也不在 CHAT 模式复用 `OpenGui` 作为 HUD 提示。
+- **隔离（1.8.9 例外）**：1.8.9 无 datapack 自定义维度机制 → **不实现 void、不 Java 注册维度、不用原版维度/远坐标等效**；默认 `lockdown`；显式 `void` 单条 WARN + fail-safe lockdown（真实启动验证 WARN=1）；void 全部验收项 UNVERIFIED。
   - `protection.inventoryBackup/safeSpawn/blindness` 仍不支持：开启会被配置校验拒绝并回退 false + ERROR。
   - `proxy.mode` 非 `NONE`（Bungee/Velocity）不考虑实现：fail-closed 回退 NONE 语义并禁用 IP 维度功能 + ERROR。
   - 未提供独立的 `Set Password` 表单（`gui.title.setPassword` 键保留，10 语种齐全）。
 - 其余 UX 核心（AuthMe 风 GUI/眼睛按钮/真实倒计时与次数、短文案与单行 logout、title/chat/0 提醒、未认证客户端本地封锁 + 服务端 block resync）已从 1.7.10 基线移植并适配 1.8.9；实测与未实测项见 `docs/VERIFICATION.md`。
+- **安全/元数据（2026-12-25 retrofit）**：锁定玩家 C2S deny-by-default allowlist（KeepAlive/Chat 路由/移动锚点/ClientSettings/CustomPayload/FMLProxyPacket；C18 spectate、C02、C07/C08、C09–C14、创造/窗口等丢弃；C07/C08→S23 resync 含负坐标与 C08 邻近落点）；locked 期间 outbound 过滤 Tab 仅自己 + Team/Scoreboard/display/Tab header-footer + 他人聊天/join-leave/death 隐藏（初始 0 meta）；认证恢复 PlayerList+Team+Scoreboard；`/logout` 主动清除 Team/Score/Objective/display/PlayerRemove(others) 后再隐藏、`/l` 再恢复；登录阶段 coremod 钩子 `ServerConfigurationManager.allowUserToConnect` 对同名/大小写/同 UUID 在线旧会话拒绝新连接且保留旧会话（正常重连/离开后重连不受影响）；别名 `/l /reg /cp /ul` 启动注册；chat `/login` 三错 KICK25+本地化 disconnect，断开前 CLEAR+空 actionbar；`/login gui`、认证、interval=0 等清提醒。
 - **2026-12-25 补丁（task-48 恢复）**：按 1.7.10 裁决 `c19aaa1`/`fab25615`，GUI 表单 AuthSubmit 成功（`out.code==OK && out.method!=null`）在 `finalizeSuccess`/审计后恰发 1 行绿色确认：新账号→`unilogin.chat.register.success`、既有正版首次设密→`unilogin.chat.bindpassword.success`、登录→`unilogin.chat.login.success`；纯逻辑 `submitSuccessChatKey(action,newAccount)` + `UxFlowPolicyTest` + `I18nAndConfigTest`（3 键 10 语种/绿色/单行/`{prefix}`），错密/踢出/封禁/非自动登录提示/REAUTH action 0/GUI 静默 logout/聊天命令路径不误发不重复。附带修复 `InboundGuard` resync 曾以 `bx,bz>=0` 误过滤负 X/Z 坐标（1.8.9 世界合法负坐标；现仅校验哨兵与 Y 范围，加载判定交给 `isBlockLoaded`）。不改线缆/表结构/客户端/配置默认值；最终 jar 与证据见 `docs/VERIFICATION.md` §5.3、§10。
 
 ## 已知未验证/限制（详见 docs/VERIFICATION.md）
 
-- **真实 Minecraft 1.8.9 客户端**：本分支自身只完成编译/适配/单测/真实 dedicated server + vanilla-style raw 客户端协议 E2E；据 lead 转述 `client-e2e` 已用真实 Java 8 1.8.9 客户端完成 7 组 95/95 PASS（补丁前 jar）并反馈 GUI 成功绿字缺陷，本补丁已补；补丁后 GUI 注册/登录 `newChats=1` 的最小真客户端复测由 `client-e2e` 执行并由 lead 记录（证据不在本分支 `docs/evidence/`）。
+- **真实 Minecraft 1.8.9 客户端**：本分支自身只完成编译/适配/单测/真实 dedicated server + vanilla-style raw 客户端协议 E2E（78 tests、101 raw 检查）。据 lead 转述，`client-e2e` 真客户端 95/95 基线（补丁前）与 GUI 成功绿字补丁的最小复测由 lead/client-e2e 记录；2026-12-25 retrofit 的 actionbar/i18n/no-hello/meta 清除/dup 真客户端回归由 `legacy-client` 执行并由 lead 记录，证据不在本分支 `docs/evidence/`，本分支如实标 UNVERIFIED。
 - 多 JDBC：SQLite/H2 已由单测实测；MySQL/MariaDB/PostgreSQL 仅编译与代码路径，未连接真实数据库。代理转发（Bungee/Velocity）未实现（fail-closed）；LAN/online-mode 默认不启用；TrueUUID 软集成未在真 TrueUUID 环境实测。
 - 其余未验证项见 `docs/VERIFICATION.md` §7。

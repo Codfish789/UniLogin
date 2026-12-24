@@ -1,0 +1,3 @@
+﻿[07:31:58] [Server thread/INFO]: Done (2.620s)! For help, type "help" or "?"
+[07:31:59] [Server thread/WARN] [UniLogin]: UniLogin: protocol.isolationMode=void is not supported on 1.8.9-Forge (no datapack/custom-dimension mechanism; no Java dimension or vanilla-dimension substitute is used) �� falling back to lockdown (fail-safe; see docs/VERIFICATION.md)
+[07:31:59] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 server runtime ready
