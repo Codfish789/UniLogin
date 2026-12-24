@@ -154,3 +154,9 @@
 - **问题**：`ClientPlayerEntityMixin` HEAD 清 input/velocity 被 1.20.1 `ClientPlayerEntity.tickMovement()` 后段 `Input.tick(ZF)V`（KeyboardInput.tick 按仍按住的键重填 movementForward/Sideways/jumping/sneaking）覆盖；真客户端按住 W/A/S/D/SPACE/SHIFT/疾跑/飞行 1–2s 出现 0.10–0.36 格客户端预测漂移（服务端 RCON 始终锚点、clamp 正常）。
 - **修复（`f3976b5`；jar `0aa3fa81…`）**：保留 HEAD 清除，新增 `@Inject(tickMovement, @At(value="INVOKE", target="Lnet/minecraft/client/input/Input;tick(ZF)V", shift=AFTER))` 立即清空全部 input 按键/movement + velocity/fall + 取消潜行/疾跑，并 `tickMovement` TAIL 再清；refmap 核对（Input.tick→class_744.method_3129(ZF)V；tickMovement→class_746.method_6007()V）；未改其他客户端 mixin/服务端。
 - **真客户端 p8-void-freeze：47/47 PASS**：9 项输入（W 2s、S、A、D、SPACE 1.5s、SHIFT、W+SPACE 飞行、+SPRINT、+SHIFT）maxDev=0.00/finalDev=0.00；`/logout` 后 W 2s maxDev=0.00；look yaw65/pitch−22 保持、posDev=0.00；`/register` 回原位/清空/绿字/可动；`/login gui`、错密 2→1 等 PASS。raw73 新 jar `fabric-20261225-040942` 16/16。
+
+### 8.8 task-91 重锁清理社交元数据（2026-12-25，client-e2e p8-tab 实测；用户确认设计）
+
+- **问题**：`/logout` 重锁后 Tab 他人已移除（task-82），但认证期间客户端已收到的 sidebar/team/bossbar 仍保留（`0aa3fa81` p8-tab：`sidebar=t74`、`bossBars=1`、`team=present/BTeam=present` 3 FAIL）。
+- **修复（`bbc946f`；jar `0b01bf92…`）**：`relockAfterLogout` 调 `clearScoreboardTeamBossBarForLocked`（`isolationListSyncBypass`）：Team `updateRemovedTeam`；每个 objective 的 `ScoreboardPlayerUpdate(REMOVE)` + `ScoreboardObjectiveUpdate(REMOVE_MODE)` + 19 槽 `ScoreboardDisplayS2CPacket(slot,null)`；viewer 命令 BossBar `BossBarS2CPacket.remove(uuid)`（server viewers 保留，auth 直发 `BossBarS2CPacket.add` 恢复）；初始 locked 仍无 meta、锁定后新包仍过滤、显式 lockdown 不变；反复 logout/login 清/恢复。
+- **验证**：raw91 有状态 7/7（`fabric-20261224204425-task91`：locked 0 meta→auth add→logout remove/clear→locked 新 meta 被过滤→login restore→再 logout clear→再 login restore）；真客户端 **p8-tab 19/19 PASS**（`0b01bf92`，sidebar null/bossBars=0/team absent）、p8-void-freeze 47/47；最终 jar raw82 8/8、raw69 28/28、raw69-zh 27/27、raw73 16/16、raw76 17/17、raw81 16/16；82 tests 不变。

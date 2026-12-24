@@ -82,6 +82,7 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
   - **命令别名**：`/l`、`/reg`、`/cp`、`/ul` 等在服务器启动后补注册（修复回调早于配置加载导致别名缺失）；锁定态仍按既有命令白名单/权限拦截。
   - **他人信息**：锁定 void 玩家 Tab 仅自己（`PlayerList`/`PlayerRemove` 逐条重写为仅自己；他人 ADD/UPDATE/REMOVE/延迟/显示名全部丢弃）；同时屏蔽 Team、BossBar、Scoreboard、其他玩家聊天/聊天建议、死亡消息、Tab 页眉页脚及“X joined/left the game”系统消息。认证成功后（`/register`、`/login`、GUI、自动登录）重新下发完整玩家列表、当前 Team、已显示 Scoreboard 目标/分数/显示槽与命令 BossBar（直接重发 `BossBarS2CPacket.add`，修复 `onPlayerConnect` 对已在 viewers 集合的玩家 no-op）；`/logout` 重新隐藏并从 Tab 移除他人，再登录再恢复。
   - **独立安全审计（sec-auditor，最终 jar `dcb59d79…`）**：t76 18/18、t81 8/8、t82 5/5、t82chat 与显式 lockdown 回归 4/4 全部 PASS；结论见 `security-audit\REPORT.md`（scratch）。
+  - **重锁清理（task-91）**：`/logout`（或任何认证→锁定）时，除从 Tab 移除他人外，服务端主动下发清理包：移除全部 Team、每个 Scoreboard objective 的分数/目标、19 个显示槽置空、对当前 viewer 的命令 BossBar 发 remove；客户端不再残留认证期间的 sidebar/team/bossbar。清除包走专用 bypass 放行，锁定后的新 Team/Scoreboard/BossBar 包仍被过滤；初始锁定仍无这些 meta；`/register`、`/login`、GUI、自动登录后全量恢复（含 Team/Scoreboard/命令 BossBar / 完整 PlayerList）；反复 logout/login 均清除/恢复。真客户端 p8-tab 19/19、raw91 有状态 7/7（`impl-fabric\task91-e2e`）。
   - **边界**：外部模组通过自定义 `ServerBossBar` 而非 `BossBarManager` 管理的 BossBar 不在此重发范围（命令 BossBar 已覆盖）；非加入/离开类的服务器自定义系统公告（GameMessage）不逐条过滤；显式 `lockdown` 模式保持可见地图/Tab（不套用 void 的隐藏）。详见 VERIFICATION §4.15。
 - **已知边界**：`Tab` 玩家列表仍显示在线名字（虚空位置互不可见，但列表不隐藏）；外部控制台/RCON 强制传送在 void 中由下一 tick 拉回（≤1 tick），玩家命令 `/tp` 被白名单拒绝；未做末影珍珠/传送门的 raw 专项注入（锁定保护本身阻断物品使用/交互，外部传送走每 tick 拉回）；真客户端移动冻结/鼠标视角/actionbar 视觉由 client-e2e 复验（见 `docs/VERIFICATION.md` §4.14）；非 en_us 真客户端未逐语种目检。实测证据见 `docs/VERIFICATION.md` §4.11–§4.14。
 
