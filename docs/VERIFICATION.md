@@ -14,11 +14,11 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build --console=plain
 ```
 
-结果（2026-12-24 09:09，修订 6 后）：`BUILD SUCCESSFUL in 29s`（含 57 tests）；`build/libs/` 只有：
+结果（2026-12-24 09:15，修订 6 后）：`BUILD SUCCESSFUL in 39s`（含 57 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,616,719 B | `f8f228a78b6f2930ee8e6920a41d2dfdec2479ab110cbd534d399d5c3f58ec65` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,616,736 B | `c788772ade706eef91335fa95907b870ba6d8b5c359d092113a75df7048538c4` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
@@ -204,7 +204,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 | `chatReminderDisplay` | `title` | `title` / `chat`（trim + 大小写不敏感，归一化小写存储）。非法值：回退上一生效值（reload）或默认 `title`（首次加载），加入 `invalidKeys` + WARN。 |
 | `isolationMode` | `lockdown` | `lockdown` / `void`（trim + 大小写不敏感）。非法值同上回退。**`void` 本阶段未实现**，见 §11.5。 |
 
-- `UniLoginConfig.Protocol` 新增字段；`ConfigManager.validate` 逐键归一化/回退；生成配置含 `"chatReminderIntervalSeconds": 10, "chatReminderDisplay": "title", "isolationMode": "lockdown"`（本地 Java8 smoke 实读 `server-java8-ux-core.log` 同目录 config）。
+- `UniLoginConfig.Protocol` 新增字段；`ConfigManager.validate` 逐键归一化/回退；生成配置含 `"chatReminderIntervalSeconds": 10, "chatReminderDisplay": "title", "isolationMode": "lockdown"`（本地 Java8 smoke 实读 `server-java8-ux-final.log` 同目录 config）。
 - 测试 `I18nAndConfigTest.uxStandardConfigKeysNormaliseAndInvalidFallback`：默认；`"  ChAt "`→`chat`、`" VOID "`→`void`；reload 非法 `bogus`/`teleport` 保留旧值 `chat`/`void` 并报 invalidKeys；fresh 非法回退 `title`/`lockdown`。
 
 ### 11.2 登录 GUI（`client/GuiUniLogin.java` 重写）
@@ -229,14 +229,15 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
   - 客户端 `client/ClientHudOverlay` 订阅 `RenderGameOverlayEvent.Post`（`ElementType.ALL`）：`shouldShowHud(mc)` = `hudEnabled && mode==UI_CHAT && challenge!=null && !authenticated && !kickPending && !incompatible && mc.thePlayer!=null && mc.theWorld!=null && mc.currentScreen==null`。绘制：半透明暗带 + 居中大局 `[ Register ]` 或 `[ Login ]`（方括号 `#FFD166`，单词逐字渐变 `2DD4BF→22D3EE→38BDF8→60A5FA→818CF8→A78BFA→C084FC`，`§l` 加粗，2× scale，带阴影；标题词取 `unilogin.reminder.title.*`，不使用 "UniLogin"）；下方副标题取 `unilogin.reminder.subtitle.*`（`§b§l/register§r §7<password> <confirm>§8 · §6§l{seconds}s` / `/login` 版），**每秒递减**（同 GUI 的 `remainingSeconds()`）。
   - 清除：认证成功 `markAuthenticated`、`handleChallenge(wasAuthenticated)` 重锁、`markIncompatible`、`KICK`、断开 `disconnect`、`ModeState(guiOpen=0/CHAT)`、切 GUI/`switchToChat`、`resetForNewSession` 均置 `hudEnabled=false`/清状态；`interval=0` 时服务端不发 hint，HUD 不显示、也无周期 chat；`display=chat` 不走 HUD。
   - 回退：无客户端/无 hello/不兼容（`titleHudActive=false`）时，周期提醒仍走 chat（每 `interval` 秒一条短 `reminder`/`reminderRegister`）；`display=chat` 对所有客户端均为每 10s 单行 chat、无 HUD；初始 guide 始终 1 条。
-- 配置 `reload`：`rebuildAliases/config/reload` 后 `refreshIsolationMode` 亦记录状态；提醒 display/interval 在下一周期/新会话生效（客户端 HUD 依赖新 hint；若重载后关闭 title 但客户端仍保留旧 hudEnabled，将在下一次 ModeState/认证/断开清除；未做主动 ClearTitle 包，记为边界/未验证项）。
+- 配置 `reload`：`adminReload` 成功后调用 `refreshReminderHudOnReload()`（修订 6 最终）：对锁定的 CHAT 会话立即重发 `ModeState(CHAT,false,SERVER_DEFAULT,remaining)` 清掉旧 HUD，再按新配置 `sendTitleHint`（仅 title+interval>0 时重新常驻）并重置 `reminderNextAt` → `chatReminderDisplay`/`chatReminderIntervalSeconds` 的 reload 即时生效（会话级文案随 `rebuildLanguage` 重载）；GUI/已认证/免验证会话不受影响。`rebuildAliases/config/reload` 后 `refreshIsolationMode` 亦记录状态；其他提醒边界（客户端 HUD 状态依赖服务端状态消息，不依赖本地配置）见 §11.3。
 
 ### 11.4 未认证保护（客户端本地封锁 + 服务端 cancel/回发真值）
 - 客户端新 `client/UniLoginPlayerController extends PlayerControllerMP`：`ensureInstalled(mc)` 每 client tick 确保替换 `mc.playerController`（保留 `mc.getNetHandler()`；失败 WARN 不崩）；`locked() = ClientRuntime.isLocallyLocked()` = `challenge != null && !authenticated && !kickPending && !incompatible`（收到 Challenge 后至认证成功/踢出/断开；免验证/自动登录无 Challenge 不锁；认证后及断开即解锁）。
+- `ensureInstalled` 创建替换控制器时从 `mc.theWorld.getWorldInfo().getGameType()` 调 `setGameType` 继承当前游戏模式（创造/冒险判定不丢；NetHandlerPlayClient 在 handleJoinGame 新建原控制器后立即 setGameType，若我们晚一 tick 替换必须自行继承）。
 - 被封锁的本地预测/发包入口（全部 `if (locked()) return/...` 否则 `super`）：`clickBlock`、`onPlayerDamageBlock`（左键挖）、`onPlayerRightClick`、`sendUseItem`（右键放/用）、`attackEntity`（攻击）、`interactWithEntitySendPacket`（交互实体）、`windowClick`（容器槽位 C0E）、`sendEnchantPacket`、`sendSlotPacket`、`sendPacketDropItem`、`onStoppedUsingItem`。因此未认证时客户端不改变本地世界/不发 C02/C07/C08/C0E 等预测包；聊天命令（`/register` 等）不受影响。
 - 服务端 `InboundGuard` 原有锁定期丢弃 C07/C08/C02/C0E/…；**新增**：丢弃 `C07PacketPlayerDigging`（`func_149505_c/d/e`）或 `C08PacketPlayerBlockPlacement`（`func_149576_c/func_149571_d/func_149570_e`）且坐标 ≥0 时，捕获 (x,y,z)，经 `rt.runOnMain` 投递到主线程 `UniLoginRuntime.resyncBlock(uuid,x,y,z)`：若区块已加载，向该玩家发送 `S23PacketBlockChange(x,y,z, p.worldObj)` 的真实方块+元数据（原有 `S23PacketBlockChange(x,y,z,World)` 构造器），纠正任何残余客户端预测 ghost；发送失败仅 WARN。
 - 既有服务端保护（anchor 拉回/清零 motion/fallDistance/fire/health/food/air、closeScreen、事件层取消、InboundGuard 丢弃全部播放包、聊天仅允许白名单命令、`onInboundChat` 限制）全部保留；与 §10 A 的 `FoodStats.addStats` 修复并存。`verifyRuntimeApi` 仍校验 12 个保护方法（smoke 日志 `self-check passed`）。
-- 本地验证：clean build + Java8 dedicated smoke（`impl-legacy-smoke\server-java8-ux-core.log`：Done 0.617s、self-check passed、runtime ready、WAL checkpoint、runtime stopped、无异常）；真实客户端 ghost/方块真值/正对照由 legacy-client 实测，待其报告后补记结果。
+- 本地验证（最终 jar）：clean build + Java8 dedicated smoke（`impl-legacy-smoke\server-java8-ux-final.log`：Done 1.170s、self-check passed、runtime ready、WAL checkpoint、runtime stopped、无异常；启动读取生成配置 `chatReminderIntervalSeconds=10/chatReminderDisplay=title/isolationMode=lockdown`）；真实客户端 ghost/方块真值/正对照由 legacy-client 实测，待其报告后补记结果。
 
 ### 11.5 `isolationMode=void`：**未实现 / UNVERIFIED**（不是已通过）
 - 配置键已按 §11.1 接受/校验/持久化；`UniLoginRuntime.refreshIsolationMode(cfg)` 若 `isolationMode=void`：**ERROR 日志明确说明 1.7.10 未实现，fail-safe 保持 lockdown 行为**（不传送到任何新维度、不切 spectator、不修改玩家数据），默认 `lockdown` 行为与 GTNH/既有真实客户端流程不变。
