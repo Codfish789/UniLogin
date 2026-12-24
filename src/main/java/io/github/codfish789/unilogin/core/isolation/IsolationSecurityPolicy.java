@@ -100,13 +100,16 @@ public final class IsolationSecurityPolicy {
      *       broadcast; a locked player gets the login guidance/error only).</li>
      *   <li>{@code ServerboundCommandSuggestionPacket}: existing guard drops the completion request
      *       at HEAD (no command/player name exposure).</li>
+     *   <li>{@code ServerboundChunkBatchReceivedPacket}: 1.20.2+ chunk-batch flow-control ACK. It
+     *       carries only a chunk count (no world data); without it the server's void chunk quota
+     *       stalls after the first batch, leaving a locked spectator without terrain.</li>
      * </ul>
      */
     public static final Set<String> LOCKED_C2S_ALLOW = Set.of(
             "ServerboundAcceptTeleportationPacket", "ServerboundKeepAlivePacket",
             "ServerboundClientInformationPacket", "ServerboundCustomPayloadPacket",
             "ServerboundChatCommandPacket", "ServerboundChatPacket",
-            "ServerboundCommandSuggestionPacket");
+            "ServerboundCommandSuggestionPacket", "ServerboundChunkBatchReceivedPacket");
 
     public static boolean isPreVoidS2CDrop(String packetSimpleName) {
         return packetSimpleName != null && PRE_VOID_S2C_DROP.contains(packetSimpleName);

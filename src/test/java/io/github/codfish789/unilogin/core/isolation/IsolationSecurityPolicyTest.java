@@ -71,6 +71,8 @@ final class IsolationSecurityPolicyTest {
             }
         }
         assertTrue(handlerPackets.size() >= 35, "1.20.4 has 35+ serverbound play handlers: " + handlerPackets.size());
+        assertTrue(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundChunkBatchReceivedPacket"),
+                "1.20.2+ chunk-batch flow-control ACK must pass or void chunk streaming stalls");
         for (String n : IsolationSecurityPolicy.LOCKED_C2S_ALLOW) {
             assertNotNull(findPacket(n), "allow-listed class missing in 1.20.4: " + n);
             assertTrue(handlerPackets.contains(n), "allow-listed class has no ServerGamePacketListenerImpl handler: " + n);
