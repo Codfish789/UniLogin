@@ -2767,6 +2767,23 @@ public final class AuthManager implements ApiBackend {
         if (o.code == ResultCode.ERR_ALREADY_REGISTERED) {
             chat(s, "unilogin.chat.wait");
         }
+        // Chat-command path: the last allowed wrong password must end the connection the same way
+        // the GUI/protocol path does (KICK 25 ERR_TOO_MANY_ATTEMPTS + disconnect). handleLoginFailure
+        // also marks the outcome terminal once remainingAttempts reaches zero, so this case must be
+        // handled BEFORE the generic terminal branch; otherwise that branch closes the session
+        // without ever sending KICK 25 and the client stays connected (raw fail3 regression).
+        // Account/IP temporary bans produced by the same failure keep their own KICK 23/24 path in
+        // the generic terminal block below (their o.code is not ERR_INVALID_PASSWORD).
+        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
+            clearTitle(s);
+            if (s.inVoid) {
+                leaveVoidIsolation(s, true);
+            }
+            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+            closeSession(s);
+            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+            return;
+        }
         if (terminal) {
             clearTitle(s);
             if (s.inVoid) {
@@ -2782,16 +2799,6 @@ public final class AuthManager implements ApiBackend {
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
             }
             closeSession(s);
-            return;
-        }
-        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
-            clearTitle(s);
-            if (s.inVoid) {
-                leaveVoidIsolation(s, true);
-            }
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
-            closeSession(s);
-            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
