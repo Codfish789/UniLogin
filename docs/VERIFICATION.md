@@ -177,3 +177,75 @@ cd D:\Project\UniLogin-worktrees\1.21.1-NeoForge
 $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
 .\gradlew.bat runClient
 ```
+
+## 9. task-86 最终验收（actionbar/i18n、默认 void + 硬冻结、安全过滤；最终 jar）
+
+> 基线：task-49 提交 `1ddded7`（103 tests，jar SHA `09677D5A…`）。本轮从该基线增量实现；最终提交以 `git log -1` 为准。
+> 最终 clean build：`gradlew.bat clean build` → **BUILD SUCCESSFUL**（`t86-clean-build.log`）。
+> 最终 jar：`build/libs/UniLogin-1.0.0-1.21.1-NeoForge.jar`，**23,854,517 B，4,909 entries**，
+> **SHA-256 `0024925FA34CA515EA06E9585390076012E566B8FD5FC8243E7C233AFF189D55`**，class major 65。
+> 验证服：官方 NeoForge 21.1.268 安装版（`scratch/impl-1211-neoforge/server/neoforge`，MC 1.21.1，port 25801/RCON 25802，离线模式，eula 已同意）。
+
+### 9.1 自动化测试（最终源码 `clean build`）
+
+**111/111 passed（12 类，0 failed / 0 skipped）**：
+
+| 测试类 | 数量 | 说明 |
+| --- | ---: | --- |
+| `ApiContractTest` / `AuditLogTest` / `AuthLogicFlowTest` / `CryptoKatTest` / `DeadlinePolicyTest` / `PasswordHasherTest` / `ProtocolVectorTest` / `StorageTest` | 7/6/15/12/3/7/13/10 | 既有契约/加密/流程/存储测试保持通过 |
+| `ConfigI18nTest` | 11 | 10 语种 **167 键**完备/占位符一致（新增 `unilogin.reminder.actionbar`；subtitle 去 `{seconds}`） |
+| `UxStandardTest` | 17 | 默认值改为 `isolationMode=void`（缺失/非法→void、显式 `lockdown` 保留、safeSpawn/inventoryBackup 冲突→lockdown）；subtitle 仅命令；actionbar 10 语种真实 Style 彩色 runs（标签灰/数字金 bold）；`ReminderStyle` attempts/refresh/1s 策略；移动冻结 `movedBeyond`/`movementFrozen` |
+| `IsolationSecurityPolicyTest`（新） | 4 | C2S allow/deny 表不相交且覆盖危险 handler（含 `handleTeleportToEntityPacket`）；缺失/未列入 handler 检测；pre-void 出站表含 chunk/light/block/entity/position/spawn 且不丢 login/respawn/title/actionbar/chat；locked-info 表含 team/scoreboard/bossbar/tab/chat |
+| `MixinWiringTest` | 6 | 原 4 项更新为 4 个 client Mixin；新增 server-only 配置 wiring（`server.PlayerListMixin`、`server.ServerLoginPacketListenerImplMixin`、`server.ServerCommonPacketListenerImplMixin`、`server.ServerGamePacketListenerImplMixin`；无 `client`/common 列表；mods.toml 注册两个 `[[mixins]]`）；`KeyboardInputMixin` 在 `tick` **TAIL** 清零 8 字段、`LocalPlayerMixin` 在 `aiStep` 清零速度/冲刺 |
+| 合计 | **111** | `build/test-results/test/TEST-*.xml`；`t86-clean-build.log` |
+
+### 9.2 真实 Dedicated Server 启动（最终 jar）
+
+`server-logs/t86-final-e2e.log`：`Done (2.023s)`；`isolationMode=void effective: ... (SPECTATOR, hard-frozen movement, per-player spots)`（首次删配置后生成默认 `config.json` 的启动日志见 `t86-run2.log`：未显式配置即 `void`）；
+`locked C2S allow/deny handler table verification: ok (...)`（通过反射校验真实 1.21.1 `ServerGamePacketListenerImpl`/`ServerCommonPacketListenerImpl` handler 名）；
+`command aliases synced at server start`；无 ERROR/FATAL、无 Mixin apply 失败。真实 mixin 日志（`-Dmixin.debug.verbose=true`，`t86-run3.log`）确认
+`Mixing server.PlayerListMixin`、`Mixing server.ServerGamePacketListenerImplMixin`、`Mixing server.ServerCommonPacketListenerImplMixin` 注入成功。
+
+### 9.3 raw E2E（最终 jar；minecraft-protocol 1.68.0 / 1.21.1 protocol 767，无 ClientHello/无 Mod 的纯原版命令路径）
+
+| 场景 | 结果 | 证据（results/client-logs） |
+| --- | --- | --- |
+| `title`（默认 void；title+subtitle+actionbar/attempts/late） | **18/18 PASS** | `results/ux-title-2026-12-24T20-48-51-371Z.json`、`client-logs/t86-final-title.log` |
+| `locale`（迟到 ClientSettings zh_CN 整组刷新） | **8/8 PASS** | `results/ux-locale-2026-12-24T20-49-12-659Z.json`、`client-logs/t86-final-locale.log` |
+| `void`（默认 void 流程/回原位/再锁） | **11/11 PASS** | `results/ux-void-2026-12-24T20-49-21-300Z.json`、`client-logs/t86-final-void.log` |
+| `recover`（正常断开重连/stale void 恢复） | **4/4 PASS** | `results/ux-recover-2026-12-24T20-49-34-008Z.json`、`client-logs/t86-final-recover.log` |
+| `command main`（纯原版命令全流程） | **25/26**（唯一 fail = 预期：NeoForge 21.1 协商限制，raw 客户端收不到 `unilogin:auth` Challenge；§6.1 同） | `results/command-t86-final-main-2026-12-24T20-49-47-587Z.json`、`client-logs/t86-final-command.log` |
+| `sec`（安全套件，17 项） | **17/17 PASS** | `results/sec-2026-12-24T20-50-18-720Z.json`、`client-logs/t86-final-sec-console.log` |
+| `lockdown`（显式 `isolationMode=lockdown`） | **5/5 PASS** | `results/ux-lockdown-2026-12-24T20-45-33-193Z.json`、`client-logs/t86-lockdown.log`、`server-logs/t86-run6-lockdown.log`（同一最终源码的构建；之后仅 clean 重建） |
+
+关键断言摘要：
+
+- **actionbar + i18n（task-69/71）**：默认 `title` 模式 raw 抓包：`set_title_text` = `[ Register ]`；`set_title_subtitle` = `/register <password> <confirm>`（**仅命令、无秒数、无 §/& 字面**）；`action_bar` 首包 `Time left: 58s · Attempts left: 3`（无 §/&，标签灰 0xAAAAAA / 数字金 bold 0xFFAA00 在单测逐语种断言），随后每秒 `58s→53s…` 递减、间隔 ~1000ms；注册成功发 `clear_titles`+空 actionbar；CHAT `/logout` 后恢复 `[ Login ]` + actionbar attempts 3；故意错密后 **1.8s 内** actionbar 出现 `Attempts left: 2`（3→2 immediate），再 `/login` 成功；初始 guide 仅单条 `/register`、无周期聊天；`chat`/`interval=0` 逻辑未动（既有测试保持）。
+- **迟到 ClientSettings**：`settings {locale:'zh_CN'}` 后 2.5s 内重发本地化 title（`注册`）、仅命令本地化 subtitle、本地化 actionbar（含 `秒`/次数），倒计时继续递减不回满；随后 `/register` 成功（中文成功行）。
+- **默认 void + 硬冻结**：不写 `isolationMode` 时日志 `isolationMode=void effective`；join 后 `respawn` = `unilogin:void` / `spectator`；raw 发送 `position` (+8,+1,-6) 后 700ms RCON 查询仍在锚点（误差 <0.05）；发送 `look` yaw=123/pitch=12 后旋转更新为 `[123.0f, 12.0f]` 且位置不变（仅转视角放行）；每 tick 兜底 `enforceVoid` 改为 `movedBeyond(eps)` 立即 `teleportTo` 保留当前 yaw/pitch；`VOID_MOVE_EPSILON=1e-4`。
+- **替代默认 lockdown 回归**：显式 `isolationMode=lockdown` 启动 → 玩家留在 overworld/survival（无 void respawn）、title/actionbar 正常、`/register` 原地成功（5/5）。
+- **纯 datapack**：`unilogin:void` 仅 `data/unilogin/dimension/void.json` + `dimension_type/void.json`（flat + `minecraft:the_void` + `layers: []`）；无任何 Java 维度注册代码；测试/构建/服务器均从资源包加载（本轮未改数据文件）。
+- **安全（task-76/81/82，`sec` 17/17）**：
+  1. **join→void 0 泄漏**：A 加入后到 void respawn 前抓到的包仅 `custom_payload, login(overworld/survival), difficulty, abilities, held_item_slot, declare_commands, unlock_recipes, server_data, player_info(仅自己), update_time, game_state_change, set_ticking_state, step_tick, window_items, ...`；无 `map_chunk/update_light/unload_chunk/spawn_position/position/block_*/entity_*` 等（由 `ServerCommonPacketListenerImplMixin` 在 play `send` 入口按 `shouldFilterPreVoidOutbound` 丢弃，void 进入前 `preVoidJoin` 标记清除后放行）。
+  2. **锁定期元数据隐藏**：`player_info` 仅 A 自己（无 B）；`teams/scoreboard_objective/scoreboard_display_objective/scoreboard_score/boss_bar/playerlist_header` 计数均为 0（RCON 为 B 建 team/score/display、bossbar 且 `bossbar set audit:bar players @a` 把 A 加为观众也被过滤）。
+  3. **spectate 拒绝**：raw 发 `spectate {target: B uuid}` 后 A 仍在 `unilogin:void`、无 respawn、连接不断（`handleTeleportToEntityPacket` 在 deny 表，由 `ServerGamePacketListenerImplMixin` HEAD 取消；其余 deny（交互/容器/创造/查询/能力/难度/命令块/补全等）由同一注入数组按表取消，反射启动校验 `ok`；raw 逐个发送未全做，见 §9.5）。
+  4. **重复登录**：同名重复连接与大小写变体（`SecA…` → `seca…`）均被新连接 `end` 拒绝，旧 A 仍在线（`list` 仅一条 A）、仍可 `/login` 成功；`ServerLoginPacketListenerImplMixin` 在 `verifyLoginAndFinishConnectionSetup` HEAD 先于 vanilla `disconnectAllPlayersWithProfile` 拒绝（真实 1.21.1 会在登录阶段先踢旧会话——本轮实测发现并修复），`PlayerListMixin` 为第二道防线。
+  5. **认证 resync**：A `/register` 成功后 `player_info` 恢复 A+B；`teams/scoreboard_objective/scoreboard_display_objective/scoreboard_score/boss_bar` 全恢复（`resyncVisibilityAfterAuth` 在 `finalizeAuthenticated` 与 `completeNonSubmitSuccess` 调用；1.21.1 `CustomBossEvent.getPlayers()` 返回 `ServerPlayer` 集合，已按 UUID 匹配观众，实测修复 bossbar 未重发）。
+  6. **`/logout` 再隐**：A `/logout` 回 `unilogin:void`；收到 `player_remove`（B 的 UUID）、`teams`/`scoreboard_objective`/`boss_bar` 移除包；无 B 的 `player_info` 条目；此后旧会话 `/login` 仍成功。
+  7. **别名启动时注册**：`server_start` 后 `command aliases synced at server start`；raw `/l <password>` 被解析为 `/login`（响应走登录校验/未注册提示，而非 unknown command）；`/login`、`/register`、`/logout` 命令正常。修复前别名在 `RegisterCommandsEvent` 阶段因配置未加载而用默认空别名，`ServerStartedEvent` 增补 `syncAliases`。
+- **已知真实异常/修复记录**：① 出站 Mixin 描述符最初写成 `net/minecraft/network/protocol/PacketSendListener` → 真实服 FATAL `InvalidInjectionException`；1.21.1 实为 `net/minecraft/network/PacketSendListener`，修正后启动正常（`t86-run2.log` 记录失败、`t86-run3.log` 成功）。② 1.21.1 原版在 login 阶段 `disconnectAllPlayersWithProfile` 先踢旧会话（`placeNewPlayer` 之前），故增加 `ServerLoginPacketListenerImplMixin`；`placeNewPlayer` HEAD 的 `PlayerListMixin` 对同 UUID 已太晚（`t86-sec3` 实测旧会话被踢）。③ `CustomBossEvent#getPlayers()` 为 `Collection<ServerPlayer>`，初版与 `getScoreboardName()` 比较导致 resync 不发 bossbar；按 UUID 比较后 `sec` 17/17。
+- **真实 NeoForge 1.21.1 客户端 `runClient`**：`gradlew.bat runClient` 到达主菜单（`Setting user: Dev`、`UniLogin client 1.0.0 initialized (GUI + chat-command fallback)`、`Sound engine started`，`runclient-t86.log`）。verbose 启动日志 `runclient-t86-verbose.log` 确认 `Preparing unilogin.client.mixins.json (4)` → `Mixing client.MinecraftMixin ... into net.minecraft.client.Minecraft`、`Mixing client.LocalPlayerMixin ... into net.minecraft.client.player.LocalPlayer`；同时 `Preparing unilogin.server.mixins.json (4)` 出现在物理客户端但**无任何 `Mixing server.*`**（server-only 列表被跳过，未发生 MixinTargetAlreadyLoaded/apply 失败）；`client.KeyboardInputMixin` 目标类在仅主菜单启动时尚未加载（无 Mixing 行）、`MultiPlayerGameModeMixin` 同 task-49（进世界才加载）→ 进服后的应用与效果仍 **UNVERIFIED**。**未连接世界做按键/实操**。
+
+### 9.4 文档/提交
+
+- `README.md`、`CONTRACT.md` 增补默认 void、actionbar/167 键、硬冻结与安全过滤说明；`docs/VERIFICATION.md` 增加本节。
+- 提交：见 `git log`（本轮提交在 task-49 `1ddded7` 之后）；未推送前以 `git show --stat HEAD` 为准；推送后 `origin/1.21.1-NeoForge` 指向最终 HEAD。
+
+### 9.5 未验证项与限制（如实）
+
+1. **真实客户端本地移动冻结（task-73 客户端部分）**：`KeyboardInputMixin`（`KeyboardInput.tick` **TAIL**——在 `KeyboardInput` 按当前按键重算 `forwardImpulse/leftImpulse/jumping/shiftKeyDown/up/down/left/right` 之后清零）与 `LocalPlayerMixin`（`aiStep` HEAD/TAIL 清零 `deltaMovement`/`sprinting`）已编译、字节码 wiring 测试通过；但**未在真实客户端按住 W/A/S/D/空格/Shift 做位移观测**（raw minecraft-protocol 客户端无本地预测，不能验证；`runClient` 仅到主菜单）。Fabric 复测发现“`tickMovement` HEAD 清零会被后续 `Input.tick` 重新填充”的坑已在设计上规避（挂在 `tick` TAIL 而非 HEAD），仍需实机确认。服务端侧冻结（`handleMovePlayer` 立即 snapping + 每 tick）已 raw + RCON 验证。
+2. **C2S deny 的逐包 raw 覆盖**：raw 实测 `spectate` 拒绝、look-only 放行、带位置移动立刻回锚；其余 deny handler（`handlePlayerAction`/`handleUseItemOn`/`handleUseItem`/`handleInteract`/`handleContainerClick`/`handleSetCreativeModeSlot`/`handleSetCommandBlock`/`handleEntityTagQuery`/`handlePlayerAbilities`/`handleCustomCommandSuggestions`/`handleChatSessionUpdate` 等）由同一 `@Inject` 数组 + 纯策略表 + 启动反射校验（`handler table verification: ok`）覆盖，**未逐包 raw 发送验证其服务端效果**（客户端 ghost/移动锁为第一层，服务端为第二层）。`verifyServerHandlers` 的 informational 未列入项为 `handleCookieResponse/handleResourcePackResponse/handleMessageDecodeFailure` 与 Mixin 生成的 `handler$…` 方法（不影响 deny 表）。
+3. **server-only Mixin 集成服务器边界**：安全 Mixin 放在 `unilogin.server.mixins.json` 的 `"server"` 列表（避免物理客户端 `MixinTargetAlreadyLoaded`）；**仅专用服务器生效**，物理客户端内置服务器/LAN 托管不加载这些安全 Mixin（客户端 ghost/移动输入锁仍生效；`PlayerList`/`ServerLogin`/C2S/出站过滤在该场景不生效）。本次 E2E 全部为专用服务器（官方 NeoForge 安装）。
+4. **GUI/实机视觉**：actionbar 真实客户端渲染位置/颜色（视觉）、GUI `Attempts left` 只读 Login、眼睛按钮/854×480 布局/点击等仍沿用 task-49 的未验证清单（§6）；本轮只做 raw 抓包与单测，未做 GUI 自动化/截图。
+5. **崩溃强杀 stale void**：本轮 `recover` 仍是正常断开回传后重连（4/4）；真正 kill -9 遗留 playerdata 的 stale 场景仍未实测（`recoverFromVoidOnJoin` 逻辑未改）。
+6. **兼容性/其他**：真实 TrueUUID/GUI 客户端、MySQL/MariaDB/PostgreSQL 真库、同版本 Forge/Fabric 互连验证未在本轮重跑；NeoForge 21.1 raw 客户端无 `unilogin:auth` Challenge 的协商限制仍在（command 场景 25/26 即该预期项）；`chat`/`interval=0` 的 raw 场景未在最终 jar 重跑（源码与 task-49 相同、仅默认 isolation 值变 void；相关单测保持）。
