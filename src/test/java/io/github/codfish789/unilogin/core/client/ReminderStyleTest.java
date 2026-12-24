@@ -104,4 +104,18 @@ class ReminderStyleTest {
         assertEquals(60, ReminderStyle.remainingSeconds(60_000L, 0L));
         assertEquals(59, ReminderStyle.remainingSeconds(60_000L, 1_000L));
     }
+
+    @Test
+    void localeChangeRefreshesOnlyActiveUnauthenticatedChatTitle() {
+        // task-71: late ClientSettings refreshes title+subtitle+actionbar only for an active
+        // persistent-title CHAT episode of an unauthenticated player in title display mode.
+        assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true), "same locale -> no resend");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, false, true, true, true, true), "authenticated -> never");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, false, true, true, true), "GUI mode -> never");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, false, true, true), "title not shown -> never start one");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, false, true), "display=chat -> no title/actionbar");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, false), "interval=0 -> no title/actionbar");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, false, false, false, false), "chat-display + GUI/inactive");
+    }
 }

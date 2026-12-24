@@ -3627,15 +3627,51 @@ public final class UniLoginServer {
         return false;
     }
 
+    /**
+     * task-71 i18n: ClientSettings may arrive late (no-mod/vanilla clients, or after a language
+     * change). If the effective display locale actually changes while an unauthenticated CHAT
+     * persistent title is active (title mode, interval &gt; 0), immediately rebuild the persistent
+     * title + command subtitle + actionbar in the new locale. Countdown deadline and real
+     * remainingAttempts are untouched, and no chat guide is re-sent. GUI / authenticated /
+     * display=chat / interval=0 sessions are never sent a title/actionbar here.
+     * Runs on the server thread from the onClientSettings hook.
+     */
     public void onClientLocale(ServerPlayerEntity player, String language) {
+        if (player == null) {
+            return;
+        }
         AuthSession s = sessions.get(player.getUuid());
-        if (s == null || language == null) {
+        if (s == null || s.closed || language == null) {
             return;
         }
         String norm = I18n.normalizeLocale(language);
-        if (!norm.isEmpty() && norm.length() <= 32) {
-            s.clientLocale = norm;
+        if (norm.isEmpty() || norm.length() > 32 || norm.equals(s.clientLocale)) {
+            return;
         }
+        String beforeLocale = localeFor(player);
+        s.clientLocale = norm;
+        if (sessions.get(player.getUuid()) != s || s.closed) {
+            return;
+        }
+        String afterLocale = localeFor(player);
+        boolean displayLocaleChanged = !beforeLocale.equals(afterLocale);
+        if (!displayLocaleChanged) {
+            return;
+        }
+        int reminderInterval = config.protocol.chatReminderIntervalSeconds;
+        boolean persistent = ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval);
+        boolean reminderOn = ClientViewPolicy.reminderEnabled(reminderInterval);
+        boolean refresh = ReminderStyle.refreshTitleOnLocaleChange(displayLocaleChanged,
+                s.state == AuthState.UNAUTHENTICATED, s.mode == ProtocolConstants.UI_CHAT,
+                s.titleShown, persistent, reminderOn);
+        if (!refresh) {
+            return;
+        }
+        // Re-send title+subtitle+actionbar only: same authDeadline / remainingAttempts, no guide,
+        // no chat reminder, no reset of attempts or countdown.
+        sendPersistentTitleStart(s, player);
+        LOG.debug("[UniLogin] locale {} -> {}; refreshed persistent title/subtitle/actionbar for {}",
+                beforeLocale, afterLocale, s.username);
     }
 
     /** Returns true when the command may run; blocks non-whitelisted commands for locked players. */

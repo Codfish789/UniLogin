@@ -28,6 +28,19 @@ public final class ReminderStyle {
         return remainingAttempts < 0 || remainingAttempts > 254 ? 0 : remainingAttempts;
     }
 
+    /**
+     * task-71: whether a client locale change must immediately re-send title + subtitle + actionbar.
+     * Only an active persistent-title CHAT episode of an unauthenticated player in title display
+     * mode with reminders enabled is refreshed; GUI, authenticated, chat-display and interval=0
+     * sessions must never receive a title/actionbar from a late ClientSettings packet.
+     */
+    public static boolean refreshTitleOnLocaleChange(boolean displayLocaleChanged, boolean unauthenticated,
+                                                     boolean chatMode, boolean titleShown,
+                                                     boolean persistentTitleEnabled, boolean reminderEnabled) {
+        return displayLocaleChanged && unauthenticated && chatMode && titleShown
+                && persistentTitleEnabled && reminderEnabled;
+    }
+
     /** Title decoration brackets (ASCII only, always present in the default font). */
     public static final int TITLE_OPEN_BRACKET_RGB = 0x38BDF8; // sky
     public static final int TITLE_CLOSE_BRACKET_RGB = 0xA78BFA; // violet

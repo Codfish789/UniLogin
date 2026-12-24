@@ -75,6 +75,64 @@ class I18nAuditApiTest {
     }
 
     @Test
+    void actionbarTemplatesAreLocalizedAcrossAllTenLocales() {
+        // task-71 i18n: every locale must carry both numeric placeholders in gold+bold, gray labels,
+        // the dark-gray middle dot and NO hardcoded English label words (en_us is the only English one).
+        I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
+        assertEquals(10, I18n.BUILTIN_LOCALES.size());
+        String enBar = i18n.builtinDictionary("en_us").get("unilogin.reminder.actionbar");
+        assertEquals("&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}", enBar);
+        Pattern englishLabel = Pattern.compile("(?i)\\b(time|left|attempt|attempts|second|seconds)\\b");
+        int localized = 0;
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            Map<String, String> dict = i18n.builtinDictionary(loc);
+            String bar = dict.get("unilogin.reminder.actionbar");
+            assertNotNull(bar, loc + " missing actionbar");
+            assertEquals(Set.of("seconds", "attempts"), placeholders(bar), loc + " actionbar placeholders");
+            assertTrue(bar.contains("&6&l{seconds}"), loc + " seconds must be gold+bold: " + bar);
+            assertTrue(bar.contains("&6&l{attempts}"), loc + " attempts must be gold+bold: " + bar);
+            assertTrue(bar.contains("&7"), loc + " labels must be gray: " + bar);
+            assertTrue(bar.contains("&8·"), loc + " separator must be dark gray: " + bar);
+            assertEquals(2, bar.split("&6&l", -1).length - 1, loc + " exactly two gold-bold numbers: " + bar);
+            assertFalse(bar.contains("&b&l"), loc + " actionbar is not the command subtitle: " + bar);
+            assertFalse(bar.contains("&a"), loc + " no accidental command green: " + bar);
+            assertFalse(bar.contains("UniLogin"), loc + " no product prefix: " + bar);
+            assertFalse(bar.contains("{prefix}"), loc + " no prefix placeholder: " + bar);
+            String plain = bar.replaceAll("&[0-9a-fA-Fk-oK-OrR]", " ")
+                    .replace("{seconds}", " ").replace("{attempts}", " ");
+            if ("en_us".equals(loc)) {
+                assertTrue(plain.contains("Time left") && plain.contains("Attempts left"), "en labels: " + plain);
+            } else {
+                localized++;
+                assertNotEquals(enBar, bar, loc + " must not reuse the English actionbar template");
+                Matcher m = englishLabel.matcher(plain);
+                boolean hasEnglish = m.find();
+                String hit = hasEnglish ? m.group() : "";
+                assertFalse(hasEnglish, loc + " actionbar has hardcoded English label '" + hit + "': " + bar);
+                assertFalse(Pattern.compile("(?i)time left|attempts left").matcher(bar).find(), loc + " English phrase: " + bar);
+            }
+            // the command subtitle is localized too: non-en locales must not keep English password/confirm words
+            String subR = dict.get("unilogin.reminder.subtitle.register");
+            String subL = dict.get("unilogin.reminder.subtitle.login");
+            assertNotNull(subR);
+            assertNotNull(subL);
+            assertTrue(subR.contains("&b&l/register&r &7") && subL.contains("&b&l/login&r &7"), loc + " localized command/args style");
+            if (!"en_us".equals(loc)) {
+                assertFalse(Pattern.compile("(?i)\\b(password|confirm)\\b").matcher(subR + " " + subL).find(),
+                        loc + " subtitle keeps English placeholder words: " + subR + " / " + subL);
+            }
+        }
+        assertEquals(9, localized, "9 non-English actionbar templates localized");
+        // user-visible Chinese actionbar wording (task-69/71): 剩余时间：N 秒 · 剩余次数：N
+        String zh = i18n.builtinDictionary("zh_cn").get("unilogin.reminder.actionbar");
+        assertEquals("&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}", zh);
+        assertEquals("&b&l/register&r &7<密码> <确认密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b&l/login&r &7<密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.login"));
+        assertEquals("注册", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.title.register"));
+        assertEquals("登录", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.title.login"));
+    }
+
+    @Test
     void allTenLocalesCoverContractCatalogAndPlaceholders() throws Exception {
         Map<String, String> en = parseEnCatalog();
         assertEquals(162, en.size(), "contract catalog key count");
