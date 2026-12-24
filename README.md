@@ -36,7 +36,7 @@ Fabric / 其他加载器分支共享同一套 Protocol 1 线上字节、`schemaV
 ```bash
 export JAVA_HOME="C:/Program Files/Java/jdk-17.0.20.1"   # Windows Git Bash / PowerShell: $env:JAVA_HOME=...
 ./gradlew clean build          # -> build/libs/UniLogin-1.0.0-1.20.4-Forge.jar（唯一 Universal Jar）
-./gradlew test                 # 33 个自动化测试（协议向量、BCrypt KAT、配置、存储、i18n、UX 策略……）
+./gradlew test                 # 39 个自动化测试（协议向量、BCrypt KAT、配置、存储、i18n、UX/安全策略……）
 ./gradlew runServer            # 开发环境专用服务端（可选）
 ./gradlew runClient            # 开发环境客户端（可选）
 ```
@@ -50,13 +50,17 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
 `DefaultToolchainSpec` / `ProjectScopeServices has been closed` 失败；改用 Gradle 8.8 后同一
 ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-当前基线（2026-12-24 最终 `clean build`，提交 `e6355c6`）：**36 个自动化测试（10 个测试类）全部通过**；
-产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,623,788 B**，SHA-256 `ff00ef94870ffc5db947ca3c4ca9bfadfcf4ea5ecb9de60a8a213c57a2d842b4`。
-真实 Forge 1.20.4-49.2.13 专用服务端上：raw 协议 full **23/23**、无客户端命令 **26/26**
-（含第 3 次错密 KICK 25 的 fail3 **8/8**）、常驻彩色 title/每秒倒计时 **24/24**、`display=chat` **13/13**、
-`interval=0` **3/3**、`isolationMode=void` **22/22**、防顶号 + 未认证 Tab 封锁 **22/22**。
-**未验证**：真实 Minecraft 1.20.4 客户端 GUI / 客户端本地 ghost 拦截 / void 视觉截图、跨加载器实机互连、
-真实 TrueUUID/MySQL/MariaDB/PostgreSQL/代理链路——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §7。
+当前基线（**2026-12-25 task-90 retrofit 最终 `clean build`**，代码 `ddcfa57`）：**39 个自动化测试（11 个测试类）全部通过**；
+产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,644,054 B**，SHA-256 `50a1e8f3670116c0e355f19a391afb559d54ef153a772d8402614ef730189ade`。
+真实 Forge 1.20.4-49.2.13 专用服务端上（最终 jar）：raw 协议 full **23/23**、无客户端命令 **26/26**、
+retrofit 验收 **raw89-ux 30/30**（默认 void、actionbar 每秒递减+真实 Attempts 3→2→1、立即回拉/look-only、无 hello、
+register/logout/重连）、**raw89-i18n 11/11**（zh/迟到 ClientSettings/ClientHello）、**raw89-sec 15/15**
+（join 0 泄漏、spectate 拒绝、同名顶号、player_info 仅自己）、**raw89-meta 9/9**（Team/Scoreboard/BossBar 隐藏+
+认证恢复+logout 主动清除）、**raw89-alias 6/6**、**raw89-lockdown 9/9**（显式 lockdown 回归）、`display=chat` **13/13**、
+`interval=0` **3/3**。证据见 `docs/evidence/` 与 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+**未验证**：真实 Minecraft 1.20.4 客户端 GUI / 客户端本地移动冻结 `maxDev=0.00` / void 视觉截图 / 真实客户端
+metadata 渲染、跨加载器实机互连、raw timeout、真实 TrueUUID/MySQL/MariaDB/PostgreSQL/代理链路——详见
+[docs/VERIFICATION.md](docs/VERIFICATION.md) §6。
 
 ## 1.20.4 / Forge 49 适配要点
 
@@ -67,11 +71,15 @@ ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIF
   可正常登录并在宽限期后收到聊天指引。payload body 为 `[messageType u8] || appFrame`，
   无额外 wrapper 或长度前缀，与 `protocol-vectors.json` 和同版本 Fabric/NeoForge 约定一致。
 - **Mixin**：Forge 49.2.13 运行时自带 Mixin 0.8.5；`unilogin.mixins.json` 将
-  `ServerLoginPacketListenerImplMixin` / `ServerGamePacketListenerImplMixin` 放在 `"server"` 列表，
+  `ServerLoginPacketListenerImplMixin` / `ServerGamePacketListenerImplMixin` /
+  `ServerCommonPacketListenerImplMixin` / `PlayerListMixin` 放在 `"server"` 列表，
   将 `MinecraftMixin` / `MultiPlayerGameModeMixin` 放在 `"client"` 列表；客户端不会加载服务端
   Mixin（`ServerGamePacketListenerImpl` 在客户端已加载，避免 `MixinTargetAlreadyLoadedException`）。
   jar 通过 manifest `MixinConfigs` 加载，并在 `UniLoginMod` 构造函数中显式
-  `Mixins.addConfiguration(...)`（幂等）。
+  `Mixins.addConfiguration(...)`（幂等）。2026-12-25 新增的 server Mixin 目标使用
+  official+SRG 双名（`remap=false`，SRG 由 1.20.4 TSRG 核对）：`placeNewPlayer` `m_11261_`、
+  `shouldHandleMessage` `m_294638_`、`handleMovePlayer` `m_7185_`、`handleClientInformation` `m_9844_`、
+  `handleTeleportToEntityPacket` `m_6936_`、`send` `m_141995_`/`m_295553_`；既有 Mixin 仍走 `unilogin.refmap.json`。
 - **实体/世界 API**：`ResourceLocation` 使用 1.20.4 的 `new ResourceLocation(ns, path)`；
   共享出生点通过 `ServerLevel.getSharedSpawnPos()` + 高度图求安全 y；
   `ServerPlayer.teleportTo(ServerLevel, x, y, z, Set<RelativeMovement>, yaw, pitch)`。
@@ -79,24 +87,35 @@ ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIF
   UniLogin 的频道与自定义载荷只在 Play 阶段收发（同 1.21.1 方案），不影响 1.20.2+ 的
   configuration 流程；纯原版/无 Mod 的 1.20.4 客户端可正常进入并走聊天命令路径。
 
-## UX 标准（2026-12-24 增补）
+## UX / 安全 retrofit（2026-12-25，task-90）
 
-按 `main` 的 [docs/UX_STANDARD.md](docs/UX_STANDARD.md) 实现（不改协议/Schema/API 主契约）：
+按 `main` 的 [docs/UX_STANDARD.md](docs/UX_STANDARD.md) 与 `docs/RETROFIT_CHECKLIST.md` 实现（不改协议/Schema/API 主契约）：
 
-- **GUI**：标题只显示表单名 Register / Login；每个密码框独立 20×20 眼睛图标按钮；Time left / Attempts left
-  位于输入框下、主按钮上；倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满），Attempts 仅
-  Login 表单显示服务端真实剩余次数；854×480（逻辑 427×240）自适应布局。
-- **聊天与提醒**：首次 guide 仅 1 条短消息；周期提醒默认每 10s（`protocol.chatReminderIntervalSeconds`），
-  `protocol.chatReminderDisplay` 默认 `title` —— 常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒
-  递减的彩色副标题倒计时；`chat` 为每 10s 单行短提醒；`0` 仅首次 guide。`/logout` 单条（GUI 模式直接重开
-  GUI 不叠加聊天行；兼容 CHAT 客户端带可点击 `[Window login]`）；认证成功一行绿色确认。
-- **未登录保护**：客户端本地交互锁 + 弹窗守卫（`MinecraftMixin` / `MultiPlayerGameModeMixin`），服务端取消
-  交互/破坏/放置后回发真实方块与背包（ghost 保护）；登录阶段拒绝同 UUID/同名/大小写变体新连接（旧会话
-  不被踢），未登录 Tab 补全直接丢弃、认证后正常。
-- **隔离模式**：`protocol.isolationMode` 默认 `lockdown`；`void` 时未认证玩家切 SPECTATOR 进入纯数据空维度
-  `unilogin:void`（每 UUID 512 格分散、认证/登出/断线回传与重连兜底）。与 `safeSpawn`/`inventoryBackup`
-  同时启用时回退 lockdown + WARN。
-- 未验证项（真实客户端 GUI/ghost、跨加载器互连等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+- **GUI（客户端可选）**：标题只显示表单名 Register / Login；每个密码框独立 20×20 眼睛图标按钮；Time left /
+  Attempts left 位于输入框下、主按钮上；倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满），
+  Attempts 仅 Login 表单显示服务端真实剩余次数；854×480（逻辑 427×240）自适应布局。**仅编译/策略单测，
+  未真实 1.20.4 客户端截图验证**。
+- **title + subtitle + actionbar**：默认 `display=title` 常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题；
+  **subtitle 只放命令**（`/register <password> <confirm>` / `/login <password>`，10 语种无秒数）；**最小号标题 =
+  actionbar（`ClientboundSetActionBarTextPacket`）** 每秒显示 `Time left: {seconds}s · Attempts left: {attempts}`
+  （标签灰/数字金 bold/圆点深灰；zh_cn `剩余时间：{seconds} 秒 · 剩余次数：{attempts}`）。Attempts 为服务端真实
+  `remainingAttempts`（3→2→1，错密立即刷新）；`hello` 与无 ClientHello 的 vanilla 路径同样显示。认证成功/GUI/
+  `/login gui`/切 chat/interval=0/踢出→`ClearTitles` + 空 actionbar；`/logout` 单条后重显 Login 三件套。
+  迟到 ClientSettings 或 ClientHello `zh_cn` 刷新整组三件套（不改 deadline/attempts、不重复 guide）。
+  `display=chat` 仍为 10s 单行 chat；`interval=0` 仅首次 guide。
+- **默认 void + 硬冻结**：`protocol.isolationMode` 默认 **`void`**（缺失/非法→void+WARN；显式 `lockdown` 保留）。
+  `unilogin:void` 纯 datapack JSON，SPECTATOR 固定点（每 UUID 512 格）；未认证期间移动完全冻结：服务端任意位置包
+  立即回锚（1e-4，无 250ms 节流；tick 每 tick 再拉回），look-only 放行并同步锚点视角；客户端通过
+  `MovementInputUpdateEvent`（KeyboardInput.tick 之后）与速度清零本地冻结；`/register`/`/login` 回原世界锚点与
+  模式，`/logout` 重进 void，断线重连救援/兜底。
+- **安全**：join 在 `PlayerList.placeNewPlayer` HEAD 提前建会话 + 出站 pre-void 过滤（0 overworld chunk/实体/位置）；
+  锁定玩家 C2S 中央 allow-list（认证载荷/聊天命令/聊天/补全/Tab 设置/KeepAlive/TeleportAck/ChunkBatchAck），
+  其余全部拒绝并回发方块/背包含 ghost 保护；原版 spectate 包显式拒绝；同 UUID/同名/大小写变体在创建玩家前拒绝
+  （旧会话保留）；锁定期 player_info 仅自己、Team/Scoreboard/BossBar/他人聊天/Tab 隐藏，认证后完整恢复
+  （Command BossBar 直接 add），`/logout` 主动清除；配置别名在服务端启动后补注册；所有踢出先 ClearTitles+空
+  actionbar 再断开（`S2C_KICK` 应用帧仅发 ClientHello 客户端，vanilla 受本地化 disconnect）。
+- 未验证项（真实客户端屏幕/本地冻结 `maxDev=0.00`、void 视觉、metadata 渲染、跨加载器互连、raw timeout、
+  真实 TrueUUID/JDBC/代理等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §6。
 
 ## 安装
 

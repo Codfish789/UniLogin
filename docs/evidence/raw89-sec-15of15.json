@@ -1,0 +1,89 @@
+{
+  "runId": "2026-12-24T22-07-31-778Z",
+  "users": {
+    "A": "S89A51778",
+    "B": "S89B51778",
+    "D": "S89Dup51778",
+    "variant": "s89dup51778"
+  },
+  "pass": true,
+  "checksPass": 15,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "join_pre_void_zero_worlddata",
+      "pass": true,
+      "detail": "{\"preWorld\":[],\"prePos\":0,\"preRespawn\":0,\"preMap\":0,\"preSpawn\":0}"
+    },
+    {
+      "name": "join_void_chunks_and_position_delivered",
+      "pass": true,
+      "detail": "{\"voidChunks\":201,\"voidPos\":[[320512.5,100,30720.5]]}"
+    },
+    {
+      "name": "join_void_title_actionbar_present",
+      "pass": true,
+      "detail": "{\"title\":\"[ Register ]\",\"bar\":\"Time left: 58s · Attempts left: 3\"}"
+    },
+    {
+      "name": "target_b_authenticated_overworld",
+      "pass": true,
+      "detail": "[{\"t\":1798150054890,\"dim\":\"unilogin:void\",\"gamemode\":3},{\"t\":1798150055853,\"dim\":\"minecraft:overworld\",\"gamemode\":0}]"
+    },
+    {
+      "name": "spectate_c2s_zero_overworld_leak",
+      "pass": true,
+      "detail": "{\"overChunksAfter\":0,\"chunksAfter\":0,\"chunksBefore\":201,\"spawnsAfter\":0,\"posAfter\":0,\"respAfter\":0,\"worldAfter\":[]}"
+    },
+    {
+      "name": "spectate_denied_stays_void_anchor_alive",
+      "pass": true,
+      "detail": "{\"ended\":false,\"disconnects\":[],\"lastPos\":{\"t\":1798150052242,\"x\":320512.5,\"y\":100,\"z\":30720.5},\"respawns\":[{\"t\":1798150052146,\"dim\":\"unilogin:void\",\"gamemode\":3}]}"
+    },
+    {
+      "name": "locked_a_never_sees_b_player_info",
+      "pass": true,
+      "detail": "{\"infos\":[\"S89A51778\",\"f6074846-ef5d-318c-822b-d850f1bcd7fe\"],\"bUuid\":\"d953b52d-ab8e-36de-a385-da8a2c9459ea\"}"
+    },
+    {
+      "name": "locked_a_no_b_chat_or_meta",
+      "pass": true,
+      "detail": "{\"chats\":[\"[UniLogin] Not registered. Use /register <password> <confirm>\"],\"teams\":0,\"objs\":0,\"displays\":0,\"scores\":0,\"bars\":0}"
+    },
+    {
+      "name": "dup_exact_name_new_connection_rejected",
+      "pass": true,
+      "detail": "{\"joined\":false,\"disconnects\":[{\"t\":1798150060533,\"state\":\"login\",\"reason\":\"{\\\"text\\\":\\\"\\\",\\\"extra\\\":[\\\"This account is already online on another connection. This connection was refused.\\\"]}\"}],\"ended\":true}"
+    },
+    {
+      "name": "dup_exact_name_old_session_kept",
+      "pass": true,
+      "detail": "{\"oldEnded\":false,\"oldDisconnects\":[]}"
+    },
+    {
+      "name": "dup_old_session_still_can_register",
+      "pass": true,
+      "detail": "[\"[UniLogin] Registration successful. You are now logged in.\"]"
+    },
+    {
+      "name": "dup_case_variant_new_connection_rejected",
+      "pass": true,
+      "detail": "{\"joined\":false,\"disconnects\":[{\"t\":1798150061186,\"state\":\"login\",\"reason\":\"{\\\"text\\\":\\\"\\\",\\\"extra\\\":[\\\"This account is already online on another connection. This connection was refused.\\\"]}\"}],\"ended\":true}"
+    },
+    {
+      "name": "dup_case_variant_old_session_kept_and_usable",
+      "pass": true,
+      "detail": "{\"oldEnded\":false,\"oldDisconnects\":[]}"
+    },
+    {
+      "name": "dup_reject_message_localized_already_online",
+      "pass": true,
+      "detail": "{\"reason\":\"{\\\"text\\\":\\\"\\\",\\\"extra\\\":[\\\"This account is already online on another connection. This connection was refused.\\\"]}\"}"
+    },
+    {
+      "name": "normal_reconnect_after_old_leaves_allowed",
+      "pass": true,
+      "detail": "{\"joined\":true,\"disconnects\":[],\"respawns\":[{\"t\":1798150063076,\"dim\":\"unilogin:void\",\"gamemode\":3}]}"
+    }
+  ]
+}

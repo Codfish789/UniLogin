@@ -1,0 +1,39 @@
+{
+  "runId": "2026-12-24T22-06-04-100Z",
+  "user": "T89L64099",
+  "pass": true,
+  "checksPass": 6,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "alias_reg_registers",
+      "pass": true,
+      "detail": "[\"[UniLogin] Registration successful. You are now logged in.\"]"
+    },
+    {
+      "name": "alias_ul_help_works",
+      "pass": true,
+      "detail": "[\"UniLogin commands: /login <password>, /register <password> <confirm>, /logout, /changepassword <old> <new>, /unilogin gui; admins: /unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge\"]"
+    },
+    {
+      "name": "alias_cp_changepassword_works",
+      "pass": true,
+      "detail": "[\"[UniLogin] Password changed. All previous sessions have been revoked.\"]"
+    },
+    {
+      "name": "logout_root_still_works",
+      "pass": true,
+      "detail": "[\"[UniLogin] Logged out. /login <password> or /login gui\"]"
+    },
+    {
+      "name": "alias_l_login_with_new_password",
+      "pass": true,
+      "detail": "[\"[UniLogin] Login successful. Welcome back!\"]"
+    },
+    {
+      "name": "alias_l_gate_rejects_wrong_password",
+      "pass": true,
+      "detail": "[\"Incorrect password.\"]"
+    }
+  ]
+}

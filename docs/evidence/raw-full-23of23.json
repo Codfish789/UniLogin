@@ -1,16 +1,16 @@
 {
-  "label": "forge-1204-clean",
+  "label": "final-rawfull",
   "host": "127.0.0.1",
   "port": 25904,
-  "user": "FF111612",
+  "user": "FF4060409",
   "scenario": "full",
-  "runId": "2026-12-24T03-16-12-615Z",
+  "runId": "2026-12-24T22-04-13-846Z",
   "node": "v24.21.0",
   "steps": [
     {
       "name": "S2C_AUTH_CHALLENGE(0x01) received & validated",
       "pass": true,
-      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=837fd57bfaa8d1580104e3dfe87f377a ttl=30s authTimeout=60s remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
+      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=9537536e61bb9a2a438b78ec70c9b23b ttl=30s authTimeout=59s remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
     },
     {
       "name": "Challenge wire prefix matches vector s2c_auth_challenge prefix",
@@ -25,12 +25,12 @@
     {
       "name": "S2C_MODE_STATE(0x02) after ClientHello",
       "pass": true,
-      "detail": "wireLen=13 mode=1 guiOpen=1 reason=4 remainingAuthTimeoutSeconds=60"
+      "detail": "wireLen=13 mode=1 guiOpen=1 reason=4 remainingAuthTimeoutSeconds=59"
     },
     {
       "name": "S2C_OPEN_GUI(0x03) after GUI ModeState",
       "pass": true,
-      "detail": "wireLen=12 form=2 remainingAuthTimeoutSeconds=60 reason=0"
+      "detail": "wireLen=12 form=2 remainingAuthTimeoutSeconds=59 reason=0"
     },
     {
       "name": "C2S_MODE_SWITCH(0x12 CHAT) wire",
@@ -40,17 +40,17 @@
     {
       "name": "MODE_STATE(CHAT) after ModeSwitch",
       "pass": true,
-      "detail": "wireLen=13 mode=2 guiOpen=0 reason=2 remainingAuthTimeoutSeconds=60"
+      "detail": "wireLen=13 mode=2 guiOpen=0 reason=2 remainingAuthTimeoutSeconds=59"
     },
     {
       "name": "A: LOGIN unknown account => ERR_NOT_REGISTERED(2)",
       "pass": true,
-      "detail": "action=1 code=2(ERR_NOT_REGISTERED) remainingAttempts=3 retryAfterMs=0 banRemainingMs=0 authMethod=0 requestId=0xb75ba5ecc4e7f47b"
+      "detail": "action=1 code=2(ERR_NOT_REGISTERED) remainingAttempts=3 retryAfterMs=0 banRemainingMs=0 authMethod=0 requestId=0x18455f31f134e10f"
     },
     {
       "name": "ROT: new S2C_AUTH_CHALLENGE with fresh nonce",
       "pass": true,
-      "detail": "oldNonce=837fd57bfaa8d1580104e3dfe87f377a newNonce=fb7d31d17cfb47b02e7305eb3d8e3c3a wireLen=370"
+      "detail": "oldNonce=9537536e61bb9a2a438b78ec70c9b23b newNonce=6ad9eb34b22b80ebcc44176d58f6ef23 wireLen=370"
     },
     {
       "name": "A: REGISTER => OK authenticated (action=2, authMethod∈1..4, remainingAttempts=0xFF)",
@@ -60,7 +60,7 @@
     {
       "name": "S2C_AUTH_CHALLENGE(0x01) received & validated",
       "pass": true,
-      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=3a658ad66a379678b45b4b65f4127fbb ttl=30s authTimeout=60s remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
+      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=5ce99860af39f0c64f67146ffcf7e5b1 ttl=30s authTimeout=60s remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
     },
     {
       "name": "Challenge wire prefix matches vector s2c_auth_challenge prefix",
@@ -80,12 +80,12 @@
     {
       "name": "B: LOGIN registered account => OK (authMethod=PASSWORD)",
       "pass": true,
-      "detail": "action=1 code=0(OK) remainingAttempts=255 retryAfterMs=0 banRemainingMs=0 authMethod=1 requestId=0x33b71e06898cdc97"
+      "detail": "action=1 code=0(OK) remainingAttempts=255 retryAfterMs=0 banRemainingMs=0 authMethod=1 requestId=0xd2d890e581d72a56"
     },
     {
       "name": "S2C_AUTH_CHALLENGE(0x01) received & validated",
       "pass": true,
-      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=6f5c9f0026f739dd744b0dc3aa2d2643 ttl=30s authTimeout=60s remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
+      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=3c138b821747926846c46cdcc9d8dc15 ttl=30s authTimeout=60s remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
     },
     {
       "name": "Challenge wire prefix matches vector s2c_auth_challenge prefix",
@@ -105,7 +105,7 @@
     {
       "name": "C: wrong password => ERR_INVALID_PASSWORD(1)",
       "pass": true,
-      "detail": "action=1 code=1(ERR_INVALID_PASSWORD) remainingAttempts=2 retryAfterMs=0 banRemainingMs=0 authMethod=0 requestId=0xbb9008fe2ddfbaf4"
+      "detail": "action=1 code=1(ERR_INVALID_PASSWORD) remainingAttempts=2 retryAfterMs=0 banRemainingMs=0 authMethod=0 requestId=0x813f3654f40133d6"
     },
     {
       "name": "C: failure result remainingAttempts decreased (0..254)",
@@ -115,20 +115,20 @@
     {
       "name": "ROT: new S2C_AUTH_CHALLENGE with fresh nonce",
       "pass": true,
-      "detail": "oldNonce=6f5c9f0026f739dd744b0dc3aa2d2643 newNonce=56b117cfdc6c0a3a0697356fa39fcb6c wireLen=370"
+      "detail": "oldNonce=3c138b821747926846c46cdcc9d8dc15 newNonce=e7c45db9e2bbd8cabd96baf2f642d52e wireLen=370"
     },
     {
       "name": "C: correct password after 1 failure => OK",
       "pass": true,
-      "detail": "action=1 code=0(OK) remainingAttempts=255 retryAfterMs=0 banRemainingMs=0 authMethod=1 requestId=0x1a5e674830e2726e"
+      "detail": "action=1 code=0(OK) remainingAttempts=255 retryAfterMs=0 banRemainingMs=0 authMethod=1 requestId=0xc48603ba66e4aeb3"
     }
   ],
   "pass": true,
   "firstChallenge": {
     "wireLen": 370,
     "appLen": 369,
-    "nonce": "837fd57bfaa8d1580104e3dfe87f377a",
-    "wireHex": "01554c474e000101837fd57bfaa8d1580104e3dfe87f377a012630820122300d06092a864886f70d"
+    "nonce": "9537536e61bb9a2a438b78ec70c9b23b",
+    "wireHex": "01554c474e0001019537536e61bb9a2a438b78ec70c9b23b012630820122300d06092a864886f70d"
   },
   "registered": true,
   "loginOk": true,

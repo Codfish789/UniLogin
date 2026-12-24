@@ -1,0 +1,60 @@
+{
+  "runId": "2026-12-24T22-05-44-644Z",
+  "users": {
+    "A": "T91A44644",
+    "B": "T91B44644"
+  },
+  "team": "t91team44644",
+  "obj": "t91obj44644",
+  "bar": "t91bar44644",
+  "pass": true,
+  "checksPass": 9,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "b_authenticated_overworld",
+      "pass": true,
+      "detail": "[{\"t\":1798149946167,\"dim\":\"unilogin:void\",\"gamemode\":3},{\"t\":1798149948097,\"dim\":\"minecraft:overworld\",\"gamemode\":0}]"
+    },
+    {
+      "name": "locked_initial_no_meta_packets",
+      "pass": true,
+      "detail": "{\"teams\":[],\"objs\":[],\"displays\":[],\"scores\":[],\"bars\":[],\"otherInfos\":[]}"
+    },
+    {
+      "name": "locked_a_no_b_chat_or_join",
+      "pass": true,
+      "detail": "[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "locked_bossbar_add_filtered_after_becoming_viewer",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "auth1_register_restores_team_scoreboard_bossbar",
+      "pass": true,
+      "detail": "{\"teams\":[[\"t91team44644\",0]],\"objs\":[[\"t91obj44644\",0]],\"displays\":[[1,\"t91obj44644\"],[1,\"t91obj44644\"]],\"scores\":[[\"t91obj44644\",42]],\"bars\":[[\"eb5a8f29-fc85-4f5f-9e1e-f37a57aaeac4\",0]],\"bInInfo\":true}"
+    },
+    {
+      "name": "logout_actively_clears_team_objective_display_score_bossbar",
+      "pass": true,
+      "detail": "{\"teams\":[[\"t91team44644\",1]],\"objs\":[[\"t91obj44644\",1]],\"displays\":[[0,\"\"],[1,\"\"],[2,\"\"],[3,\"\"],[4,\"\"],[5,\"\"],[6,\"\"],[7,\"\"],[8,\"\"],[9,\"\"],[10,\"\"],[11,\"\"],[12,\"\"],[13,\"\"],[14,\"\"],[15,\"\"],[16,\"\"],[17,\"\"],[18,\"\"]],\"resets\":[[\"T91B44644\",\"t91obj44644\"]],\"bars\":[[\"eb5a8f29-fc85-4f5f-9e1e-f37a57aaeac4\",1]],\"removes\":[1],\"barUuid\":\"eb5a8f29-fc85-4f5f-9e1e-f37a57aaeac4\"}"
+    },
+    {
+      "name": "locked_after_logout_new_metadata_stays_filtered",
+      "pass": true,
+      "detail": "{\"teams\":[],\"objs\":0,\"displays\":0,\"scores\":0,\"bars\":0}"
+    },
+    {
+      "name": "login_restores_team_scoreboard_bossbar_again",
+      "pass": true,
+      "detail": "{\"teams\":[[\"t91team44644\",0]],\"objs\":[[\"t91obj44644\",0]],\"displays\":[[1,\"t91obj44644\"],[1,\"t91obj44644\"]],\"scores\":[[\"t91obj44644\",77]],\"bars\":[[\"eb5a8f29-fc85-4f5f-9e1e-f37a57aaeac4\",0]]}"
+    },
+    {
+      "name": "second_logout_clears_again",
+      "pass": true,
+      "detail": "{\"teams\":[[\"t91team44644\",1]],\"objs\":[[\"t91obj44644\",1]],\"displays\":[[0,\"\"],[1,\"\"],[2,\"\"],[3,\"\"],[4,\"\"],[5,\"\"],[6,\"\"],[7,\"\"],[8,\"\"],[9,\"\"],[10,\"\"],[11,\"\"],[12,\"\"],[13,\"\"],[14,\"\"],[15,\"\"],[16,\"\"],[17,\"\"],[18,\"\"]],\"resets\":1,\"bars\":[[\"eb5a8f29-fc85-4f5f-9e1e-f37a57aaeac4\",1]]}"
+    }
+  ]
+}

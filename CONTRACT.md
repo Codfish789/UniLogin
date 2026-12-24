@@ -1,11 +1,21 @@
 # UniLogin 分支契约声明 — 1.20.4-Forge
 
 - 分支：`1.20.4-Forge`（orphan 独立分支，无共同历史；由 `main` 的文档与 1.21.1/1.20.1-Forge 源码文件级适配）
-- 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
-- 体验增补：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`）——新增
-  `protocol.chatReminderDisplay`（默认 `title`）、`protocol.isolationMode`（默认 `lockdown`），恢复
-  `protocol.chatReminderIntervalSeconds` 默认 10，新增 4 个提醒 i18n 键并调整 UX 文案/GUI/保护/隔离行为；
-  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md`。
+- 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0；7 文件原样副本，哈希与 main 一致）
+- 体验增补：`docs/UX_STANDARD.md`（已同步 main 最新，2026-12-25：actionbar 口径、默认 void+完全冻结）；
+  执行 `main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）
+  - `protocol.chatReminderDisplay` 默认 `title`；`protocol.chatReminderIntervalSeconds` 默认 10（0–300）；
+    `protocol.isolationMode` 默认 **`void`**（缺失/非法→void+WARN；显式 `lockdown` 保留；`safeSpawn`/`inventoryBackup`
+    同开回退 lockdown）
+  - i18n **167 键**（新增 `unilogin.reminder.actionbar` 10 语种；subtitle 仅命令、去掉秒）；title 常驻彩色渐变；
+    actionbar `Time left / Attempts left`（真实 attempts 3→2→1）；迟到 ClientSettings/ClientHello locale 三件套刷新
+  - 纯 datapack `unilogin:void`（`data/unilogin/dimension/void.json`、`dimension_type/void.json`）+ SPECTATOR + 硬冻结
+    （服务端立即回锚/每 tick/look-only；客户端 `MovementInputUpdateEvent` 本地锁）+ 回传/重连兜底
+  - 安全：`placeNewPlayer` HEAD 提前建会话 + 出站 pre-void 过滤；C2S 中央 allow-list（8 项，含 ChunkBatch ACK）
+    + spectate 显式拒绝 + 交互 ghost resync；同名顶号前置；锁定期 player_info 仅自己、Team/Scoreboard/BossBar/
+    聊天/Tab 隐藏与认证恢复、`/logout` 主动清除；别名启动后注册；踢出先 ClearTitles+空 actionbar；
+    `S2C_KICK` 应用帧仅发 ClientHello 客户端（vanilla 走本地化 disconnect）
+  - Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md`。
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
@@ -22,22 +32,27 @@
   无额外 wrapper/长度前缀，与同 MC 版本 Fabric/NeoForge 1.20.4 的 payload body 逐字节一致
 - 字节码目标：Java 17（class major 61）
 - Minecraft / 加载器：1.20.4 / Forge 49.2.13（ForgeGradle 6.0.54，official 1.20.4 mappings，Gradle 8.8 wrapper）
-- 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一 Universal Jar）
+- 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一 Universal Jar；
+  最终 2026-12-25 clean build：**21,644,054 B**，SHA-256 `50a1e8f3670116c0e355f19a391afb559d54ef153a772d8402614ef730189ade`，
+  **39 tests** PASS）
 - 许可证：MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 &lt;codfish@codfish.top&gt;
 - 契约偏离：无（如有，必须逐条列出 lead 批准的修订编号与影响；未批准偏离禁止合入）
-- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）与 `docs/evidence/`
 
-## 与冻结基线的已知增补/差异（均来自 UX_STANDARD，非契约修订）
+## 与冻结基线的已知增补/差异（均来自 UX_STANDARD / RETROFIT_CHECKLIST，非契约修订）
 
-1. 新增 `protocol.chatReminderDisplay`（默认 `title`）、`protocol.isolationMode`（默认 `lockdown`）；
-   `protocol.chatReminderIntervalSeconds` 默认恢复为 10（0–300，0 仅关闭周期提醒）。
-2. 新增 4 个 i18n 键（`unilogin.reminder.title.{register,login}` / `unilogin.reminder.subtitle.{register,login}`），
-   10 语种 166 键齐平；部分 UX 文案按标准调整。
-3. 新增两个客户端 Mixin（`MinecraftMixin`、`MultiPlayerGameModeMixin`，仅客户端）做本地交互封锁与弹窗守卫；
-   服务端保留取消 + 方块/背包 resync 纵深。Mixin 配置拆分 `"server"` / `"client"` 列表。
-4. `void` 隔离模式新增纯数据空维度资源 `data/unilogin/dimension/void.json` +
-   `data/unilogin/dimension_type/void.json`。
-5. 1.20.4 特有的工具链适配：ForgeGradle 6.0.54 + Gradle 8.8（8.1.1 在 1.20.4 MCP 的
-   `ExecuteFunction` 阶段触发 `ProjectScopeServices has been closed`，见 `docs/VERIFICATION.md`）；
-   Forge 49 使用 `ChannelBuilder`/`EventNetworkChannel`/`CustomPayloadEvent`（非 1.20.1 的 `SimpleChannel`）。
+1. `protocol` 新增/调整：`chatReminderDisplay`（默认 `title`）、`chatReminderIntervalSeconds`（默认 10）、
+   `isolationMode`（默认 **void**，显式 lockdown 可选）；写入生成配置、参与 reload。
+2. i18n 10 语种 **167 键** parity：新增 `unilogin.reminder.actionbar`，subtitle 改为仅命令（去秒）；
+   title 字面量去掉 `- UniLogin` 等 UX 文案调整。
+3. Mixin：`unilogin.mixins.json` 拆分 `"server"`（登录/包守卫/出站过滤/提前 join：`ServerLoginPacketListenerImplMixin`、
+   `ServerGamePacketListenerImplMixin`、`ServerCommonPacketListenerImplMixin`、`PlayerListMixin`）与
+   `"client"`（`MinecraftMixin`、`MultiPlayerGameModeMixin`）；既有 named 目标用 `unilogin.refmap.json`，
+   新增 server 目标用 official+SRG 双名 `remap=false`（1.20.4 TSRG 核对）。
+4. `void` 隔离继续使用纯 datapack 空维度 `data/unilogin/dimension/void.json` + `dimension_type/void.json`；
+   无 Java 维度注册/原版维度替代。
+5. 2026-12-25 安全增补：出站 pre-void/metadata 过滤、C2S allow-list、spectate 拒绝、ghost resync、提前 join、
+   同名顶号前置、metadata 隐藏/恢复/主动清除、别名补注册、踢出清 HUD。
+6. 2026-12-24 工具链适配：Gradle 8.8（8.1.1 在 1.20.4 MCP `ExecuteFunction` 失败）；Forge 49 SRG runtime →
+   refmap；Forge 49 `ChannelBuilder`/`EventNetworkChannel`；1.20.4 `ResourceLocation`/`getSharedSpawnPos` 等 API。

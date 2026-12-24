@@ -1,0 +1,54 @@
+{
+  "runId": "2026-12-24T22-07-57-087Z",
+  "user": "T89K77087",
+  "pass": true,
+  "checksPass": 9,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "lockdown_no_void_respawn",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "lockdown_stays_overworld_y_below_50",
+      "pass": true,
+      "detail": "{\"x\":10.5,\"y\":71,\"z\":75.5}"
+    },
+    {
+      "name": "lockdown_guide_title_actionbar",
+      "pass": true,
+      "detail": "{\"guide\":[\"[UniLogin] Not registered. Use /register <password> <confirm>\"],\"title\":\"[ Register ]\",\"bar\":\"Time left: 58s · Attempts left: 3\"}"
+    },
+    {
+      "name": "lockdown_movement_snapped_back",
+      "pass": true,
+      "detail": "[[10.5,71,75.5]]"
+    },
+    {
+      "name": "lockdown_look_allowed",
+      "pass": true,
+      "detail": "positions=2 before=2"
+    },
+    {
+      "name": "lockdown_register_clear_green",
+      "pass": true,
+      "detail": "[UniLogin] Registration successful. You are now logged in."
+    },
+    {
+      "name": "lockdown_movement_allowed_after_auth",
+      "pass": true,
+      "detail": "extraPos=0"
+    },
+    {
+      "name": "lockdown_logout_stays_overworld",
+      "pass": true,
+      "detail": "{\"respawns\":[],\"titles\":[\"[ Register ]\",\"[ Login ]\"]}"
+    },
+    {
+      "name": "lockdown_login_after_logout",
+      "pass": true,
+      "detail": "[{\"t\":1798150085589,\"text\":\"[UniLogin] Login successful. Welcome back!\"}]"
+    }
+  ]
+}
