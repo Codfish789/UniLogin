@@ -60,9 +60,6 @@
       "attack": "m_105223_",
       "interact": "m_105226_",
       "interactAt": "m_105230_"
-    },
-    "io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin": {
-      "aiStep": "m_8107_"
     }
   },
   "data": {
@@ -127,9 +124,6 @@
         "attack": "m_105223_",
         "interact": "m_105226_",
         "interactAt": "m_105230_"
-      },
-      "io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin": {
-        "aiStep": "m_8107_"
       }
     }
   }

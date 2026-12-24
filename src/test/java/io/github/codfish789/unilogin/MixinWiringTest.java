@@ -72,9 +72,8 @@ class MixinWiringTest {
         assertEquals(1, client.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
         assertEquals(0, client.get("mixins") == null ? 0 : client.getAsJsonArray("mixins").size());
         String clientList = client.getAsJsonArray("client").toString();
-        assertTrue(clientList.contains("LocalPlayerMixin"), "task-79 local movement freeze mixin");
         assertTrue(clientList.contains("MultiPlayerGameModeMixin"), "local interaction lock mixin");
-        assertEquals(2, client.getAsJsonArray("client").size());
+        assertEquals(1, client.getAsJsonArray("client").size());
         assertFalse(clientList.contains("Server"), "client config must not reference server mixins");
         assertFalse(clientList.contains("MinecraftMixin"), "Minecraft is already loaded when the client mixin config is prepared");
     }
@@ -118,9 +117,6 @@ class MixinWiringTest {
         assertTrue(ref.getAsJsonObject("mappings")
                 .getAsJsonObject("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin")
                 .size() >= 44, "refmap must map every compiled server guard target");
-        assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin", new String[][]{
-                {"aiStep", "m_8107_"}
-        });
         assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin", new String[][]{
                 {"startDestroyBlock", "m_105269_"},
                 {"continueDestroyBlock", "m_105283_"},
@@ -169,11 +165,6 @@ class MixinWiringTest {
         }
         assertFalse(gameMode.contains("net/minecraft/server/"), "no server classes in client mixin");
 
-        String localPlayer = classAscii("/io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin.class");
-        assertTrue(localPlayer.contains("net/minecraft/client/player/LocalPlayer"), "client target LocalPlayer");
-        assertTrue(localPlayer.contains("aiStep"), "LocalPlayer.aiStep target method");
-        assertTrue(localPlayer.contains("ClientBootstrap"), "uses the shared authPending interaction lock");
-        assertFalse(localPlayer.contains("net/minecraft/server/"), "no server classes in client mixin");
 
         String connector = classAscii("/io/github/codfish789/unilogin/mixin/UniLoginMixinConnector.class");
         assertTrue(connector.contains("org/spongepowered/asm/mixin/connect/IMixinConnector"), "connector interface");

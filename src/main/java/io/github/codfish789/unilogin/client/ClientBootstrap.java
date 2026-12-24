@@ -10,8 +10,11 @@ import io.github.codfish789.unilogin.protocol.NetworkHandler;
 import io.github.codfish789.unilogin.protocol.Protocol;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.Input;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -29,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Loaded only on the physical client (DistExecutor from the mod entry).
  */
 public final class ClientBootstrap {
+    private static final AtomicBoolean MOVEMENT_FREEZE_LOGGED = new AtomicBoolean(false);
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin-Client");
     public static final String CLIENT_MOD_VERSION = "1.0.0";
 
@@ -518,6 +522,47 @@ public final class ClientBootstrap {
     // ------------------------------------------------------------------ events
 
     public static final class Events {
+        /**
+         * task-79 local movement freeze (2b2t-style void waiting room). Forge fires this event in
+         * {@code LocalPlayer.aiStep()} AFTER {@code this.input.tick(...)} (the KeyboardInput refill
+         * point) and before {@code travel()/super.aiStep()} consumes the input. Zeroing the input
+         * here — unlike a HEAD-of-aiStep clear, which KeyboardInput.tick would overwrite — makes
+         * W/A/S/D, space/jump, shift/sneak, sprint and spectator flight produce zero local
+         * displacement. Mouse look is handled outside aiStep and stays responsive; GUI/chat input
+         * is untouched. Authenticated/exempt/singleplayer/other-server sessions are never locked.
+         * The server still snaps any position-changing packet immediately every tick.
+         */
+        @SubscribeEvent
+        public void onMovementInput(MovementInputUpdateEvent event) {
+            try {
+                if (!ClientBootstrap.isInteractionLocked()) {
+                    MOVEMENT_FREEZE_LOGGED.set(false);
+                    return;
+                }
+                if (MOVEMENT_FREEZE_LOGGED.compareAndSet(false, true)) {
+                    LOG.info("UniLogin client: local movement freeze active (input cleared after Input.tick)");
+                }
+                Input in = event.getInput();
+                if (in != null) {
+                    in.leftImpulse = 0.0f;
+                    in.forwardImpulse = 0.0f;
+                    in.up = false;
+                    in.down = false;
+                    in.left = false;
+                    in.right = false;
+                    in.jumping = false;
+                    in.shiftKeyDown = false;
+                }
+                if (event.getEntity() instanceof LocalPlayer lp) {
+                    lp.setDeltaMovement(0.0, 0.0, 0.0);
+                    lp.resetFallDistance();
+                    lp.setSprinting(false);
+                }
+            } catch (Throwable ignored) {
+                // best effort; the server snap/tick enforcement is authoritative
+            }
+        }
+
         @SubscribeEvent
         public void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) {
