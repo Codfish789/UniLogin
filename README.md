@@ -55,11 +55,15 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
   `Time left` 按认证总时限（Challenge 轮换不重置）每秒递减；`Attempts left` 仅 Login 表单显示服务端真实次数；
   854×480 紧凑布局；成功一行绿色确认；`/logout` GUI 模式直接重开 Login GUI、CHAT 模式单条 `Logged out. [Window login]`。
 - **提醒**：默认 `title` 模式发送 `fade(0,1000000,0)` 常驻彩色 `[ Register ]`/`[ Login ]` 大标题（渐变）+
-  多色副标题（命令提示 + 每秒倒计时）；进入/切 CHAT 显示，认证/GUI/断开清除；`chat` 模式每 10 秒一条单行短提醒；
-  `interval=0` 仅初始 1 条短 guide。10 语种（166 键）。
+  真实 `Style`/`TextColor` 多色副标题（命令青 bold、参数灰、`·` 深灰、倒计时金 bold，无 legacy `§` 字面）与每秒倒计时；
+  进入/切 CHAT 显示，认证/GUI/断开清除；`chat` 模式每 10 秒一条单行短提醒；`interval=0` 仅初始 1 条短 guide。10 语种（166 键）。
 - **未认证保护**：服务端事件 + 每 tick 锚点/容器/伤害/交互全维度锁定；取消破坏/左右键交互后向客户端回发真实方块状态
-  （`ClientboundBlockUpdatePacket`，ghost 缓解）。本分支未引入 Mixin：客户端本地预测封锁/同一 tick 背包点击/Tab 补全
-  未在包层拦截（如实见 `docs/VERIFICATION.md` §6）。
+  （`ClientboundBlockUpdatePacket`，服务端 ghost 缓解）。**客户端本地 ghost 封锁**由 client-only Mixin 实现
+  （`unilogin.client.mixins.json` → `MinecraftMixin` 取消 `startAttack`/`startUseItem`/`continueAttack`；
+  `MultiPlayerGameModeMixin` 短路 `startDestroyBlock`/`continueDestroyBlock`/`destroyBlock`/`stopDestroyBlock`/
+  `useItemOn`/`useItem`/`attack`/`interact`/`interactAt`），仅在已接受 Challenge 且未认证时锁（豁免/自动登录/其他服务器不锁）；
+  认证后解锁。`runClient` 已确认 `MinecraftMixin` 注入并到达主菜单；连接后的实机 ghost 行为、同一 tick 背包点击与 Tab 补全
+  仍未实机验证（如实见 `docs/VERIFICATION.md` §6）。
 - **void 隔离**：`data/unilogin/dimension/void.json` + `dimension_type/void.json` 空维度（flat + `minecraft:the_void` +
   `layers: []`）；未认证玩家切 SPECTATOR、按 UUID 分布到 ≥512 格间隔的专属 void 坐标；认证成功或 `/logout`→`/login`
   恢复原 gamemode 并回原位置；断开/超时回传；重连检测 stale void 先回主世界出生点。
