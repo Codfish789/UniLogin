@@ -85,10 +85,58 @@ public final class ForgeEvents {
         if (rm == null || !(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        // task-78: PlayerListMixin created a filter-only placeholder at the very start of
+        // placeNewPlayer so the pre-void outbound filter drops the login-world chunk/entity/
+        // position burst. 1.19.4 Forge promotes that placeholder here (player is now in the
+        // PlayerList and has a connection) so the full join can run. A real session existing here
+        // means the early-join flow already completed; do not re-join.
+        if (rm.hasSession(player.getUUID()) && !rm.hasPendingEarlyJoin(player.getUUID())) {
+            return;
+        }
         MinecraftServer server = player.getServer();
         if (server == null) {
             return;
         }
+        joinSession(rm, server, player);
+    }
+
+    /**
+     * task-78 P1-2: called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
+     * Login packet's overworld chunks / entities / position. On 1.19.4 the playerdata load runs
+     * before the play connection exists and before {@code players.add}, so a full session created
+     * here cannot teleport (bridge.player() is still null). This hook therefore installs only a
+     * filter-only placeholder ({@code AuthManager.onPlayerEarlyJoin}) that keeps the outbound
+     * pre-void and locked-info filters active for the whole join window (0 overworld chunk / entity
+     * / position packets); {@code PlayerLoggedInEvent} then promotes it through the regular
+     * {@link #joinSession} path once the player is in the PlayerList with a live connection.
+     * Exempt (online-mode dormant / LAN) joins are left untouched.
+     */
+    public static void prepareEarlyJoin(ServerPlayer player) {
+        try {
+            AuthManager rm = rm();
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (rm == null || server == null || player == null || player.getUUID() == null) {
+                return;
+            }
+            if (rm.hasSession(player.getUUID())) {
+                return;
+            }
+            Config cfg = rm.config();
+            if (isExemptJoin(server, player.getScoreboardName(), cfg)) {
+                return; // auth dormant / LAN exempt: never drop world data for this player
+            }
+            // 1.19.4 Forge placeNewPlayer runs the player-data load BEFORE the connection exists
+            // and before players.add: creating the full session here would run the void teleport
+            // while bridge.player() is still null (fallback to lockdown). Install only the
+            // filter-only placeholder; PlayerLoggedInEvent promotes it (see onPlayerLoggedIn).
+            rm.onPlayerEarlyJoin(player.getUUID(), player.getScoreboardName());
+        } catch (Throwable t) {
+            // Never break vanilla placeNewPlayer; the PlayerLoggedInEvent path still runs.
+            LOG.error("UniLogin early join preparation failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    private static void joinSession(AuthManager rm, MinecraftServer server, ServerPlayer player) {
         Config cfg = rm.config();
         boolean onlineMode = server.usesAuthentication();
         boolean exempt = isExemptJoin(server, player.getScoreboardName(), cfg);
@@ -178,7 +226,12 @@ public final class ForgeEvents {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             try {
                 String lang = player.getLanguage();
-                if (lang != null) {
+                // 1.19.4 Forge: hello clients' locale is authoritative (ClientHello.locale). The
+                // tick poll of the vanilla settings language would override it with the client's
+                // default en_US right after hello and flash the reminder group to English; late
+                // explicit ClientSettings changes for hello clients are delivered immediately by
+                // the handleClientInformation mixin hook instead.
+                if (lang != null && !rm.usesClientHelloLocale(player.getUUID())) {
                     rm.onLocaleUpdate(player.getUUID(), lang);
                 }
                 if (rm.isLocked(player.getUUID())) {
@@ -308,6 +361,7 @@ public final class ForgeEvents {
 
     private static void enforceLock(ServerPlayer p, AuthManager rm) {
         double[] a = rm.anchor(p.getUUID());
+        boolean voidLocked = rm.isVoidLocked(p.getUUID());
         if (a != null) {
             String dim = rm.anchorDimension(p.getUUID());
             String curDim = p.getLevel().dimension().location().toString();
@@ -315,7 +369,19 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08) {
+            // task-78: never reset the player's camera; look-only packets stay allowed and the
+            // snap-back / pull-back carries the player's CURRENT yaw/pitch.
+            float lookYaw = p.getYRot();
+            float lookPitch = p.getXRot();
+            boolean voidMoved = wrongDim || IsolationPolicy.movedBeyond(dx, dy, dz, 0.0, 0.0, 0.0,
+                    IsolationPolicy.VOID_MOVE_EPSILON);
+            boolean lockdownMoved = wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08;
+            if (voidLocked ? voidMoved : lockdownMoved) {
+                if (voidLocked) {
+                    // Hard freeze: no 250ms throttle, every drift/wrong dimension is pulled back this
+                    // tick with the current look. Look-only packets do not reach here (position same).
+                    rm.onLookPacket(p.getUUID(), lookYaw, lookPitch);
+                }
                 ServerLevel target = (ServerLevel) p.getLevel();
                 if (wrongDim) {
                     ResourceLocation rl = ResourceLocation.tryParse(dim);
@@ -328,11 +394,12 @@ public final class ForgeEvents {
                     }
                 }
                 p.teleportTo(target, a[0], a[1], a[2], Collections.<net.minecraft.world.entity.RelativeMovement>emptySet(),
-                        (float) a[3], (float) a[4]);
+                        lookYaw, lookPitch);
             }
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0F;
+        p.setOnGround(true);
         p.setAirSupply(p.getMaxAirSupply());
         p.setRemainingFireTicks(0);
         p.getFoodData().setFoodLevel(20);
@@ -351,7 +418,7 @@ public final class ForgeEvents {
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Uses the server's authoritative level state.
      */
-    private static void resyncBlock(ServerPlayer p, BlockPos pos) {
+    public static void resyncBlock(ServerPlayer p, BlockPos pos) {
         if (p == null || pos == null || p.connection == null || p.getLevel() == null) {
             return;
         }
@@ -366,7 +433,7 @@ public final class ForgeEvents {
     }
 
     /** Re-sends the authoritative inventory/menu contents after a cancelled use/attack/toss. */
-    private static void resyncInventory(ServerPlayer p) {
+    public static void resyncInventory(ServerPlayer p) {
         if (p == null || p.connection == null) {
             return;
         }

@@ -222,6 +222,8 @@ public final class AuthManager implements ApiBackend {
         public volatile AuthState state = AuthState.UNAUTHENTICATED;
         public volatile AuthSource authSource = AuthSource.UNKNOWN;
         public volatile boolean loaded;
+        /** 1.19.4: filter-only session created at placeNewPlayer HEAD; promoted by onPlayerJoin. */
+        public boolean earlyPlaceholder;
         public boolean exempt;
         public boolean hello;
         public boolean clientCompatible;
@@ -271,8 +273,15 @@ public final class AuthManager implements ApiBackend {
         public long nextReminderAt;
         public boolean titleActive;
         public long nextTitleRefreshAt;
+        // task-78: last actionbar values (per-second countdown + real attempts), -1 = none yet
+        public int titleSeconds = -1;
+        public int titleAttempts = -1;
         // UX_STANDARD void isolation state (return anchor + original game mode)
         public boolean inVoid;
+        public boolean voidIsolationFailed;
+        public boolean returningFromVoid;
+        public boolean listSyncBypass;
+        public long lastCorrectionAt;
         public String returnDim;
         public double returnX;
         public double returnY;
@@ -396,6 +405,58 @@ public final class AuthManager implements ApiBackend {
         return s != null && !s.exempt && !s.closed && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
     }
 
+    /** task-78: true when a live session for this UUID already exists (early join prepared it). */
+    public boolean hasSession(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.closed;
+    }
+
+    /**
+     * true when only a pre-void filter placeholder exists for this connection (1.19.4 Forge: the
+     * placeholder is created at {@code PlayerList.placeNewPlayer} HEAD and promoted by
+     * {@link #onPlayerJoin} from {@code PlayerLoggedInEvent}, once the player is in the PlayerList
+     * and its connection exists).
+     */
+    public boolean hasPendingEarlyJoin(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.closed && s.earlyPlaceholder;
+    }
+
+    /**
+     * 1.19.4 Forge P1-2: filter-only placeholder installed before vanilla sends the Login packet's
+     * overworld chunks/entities/positions. It makes the pre-void outbound and locked-info filters
+     * active for the whole join window; the full join (storage lookup, void teleport, Challenge,
+     * guide) runs from {@code PlayerLoggedInEvent} when the player is really online. The placeholder
+     * is removed/replaced by {@link #onPlayerJoin} (promotion); it is not a usable auth session.
+     */
+    public void onPlayerEarlyJoin(UUID playerId, String name) {
+        if (stopping || playerId == null || name == null) {
+            return;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (name.isEmpty() || name.length() > 16 || lower.length() > 32 || hasControl(name)) {
+            return;
+        }
+        Session existing = sessions.get(playerId);
+        if (existing != null && !existing.closed) {
+            return;
+        }
+        for (Session other : sessions.values()) {
+            if (!other.key.equals(playerId) && other.usernameLower.equals(lower)) {
+                return; // duplicate name: the normal login/join guard rejects this connection
+            }
+        }
+        Session s = new Session(playerId, name, playerId.toString(), offlineUuid(name), true);
+        s.epoch = 1;
+        s.joinedAt = now();
+        s.lastActivityAt = s.joinedAt;
+        s.state = AuthState.UNAUTHENTICATED;
+        s.clientCompatible = false;
+        s.remainingAttempts = Math.max(1, config.auth.maxFailuresPerConnection);
+        s.earlyPlaceholder = true;
+        sessions.put(playerId, s);
+    }
+
     public double[] anchor(UUID playerId) {
         Session s = sessions.get(playerId);
         if (s == null || !s.anchorSet) {
@@ -407,6 +468,67 @@ public final class AuthManager implements ApiBackend {
     public String anchorDimension(UUID playerId) {
         Session s = sessions.get(playerId);
         return s == null ? null : s.anchorDim;
+    }
+
+    /** task-78: true while a locked session is void-isolated (hard movement freeze applies). */
+    public boolean isVoidLocked(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.closed && !s.exempt && s.inVoid
+                && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+    }
+
+    /** task-78: look-only packets stay allowed; keep the anchor rotation in sync with the camera. */
+    public void onLookPacket(UUID playerId, float yaw, float pitch) {
+        Session s = sessions.get(playerId);
+        if (s != null && s.anchorSet && Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            s.anchorYaw = yaw;
+            s.anchorPitch = pitch;
+        }
+    }
+
+    /**
+     * task-78 P1-2: whether outbound world-data packets must be suppressed for this player because
+     * they are locked and still in the pre-void join window. False for authenticated/exempt/closed
+     * sessions, explicit lockdown, already-in-void, returning from void, or when the void dimension
+     * is unavailable (the failed fallback is plain lockdown and must deliver world data).
+     */
+    public boolean shouldFilterPreVoidOutbound(UUID playerId, String playerDimension) {
+        Session s = sessions.get(playerId);
+        if (s == null) {
+            return false;
+        }
+        boolean locked = !s.exempt && !s.closed && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+        return IsolationPolicy.shouldFilterPreVoidOutbound(voidEffective(), bridge.voidDimensionLoaded(), true,
+                s.closed, s.inVoid, s.returningFromVoid, s.voidIsolationFailed, locked,
+                IsolationPolicy.isVoidDimension(playerDimension));
+    }
+
+    /**
+     * task-82/93: true for the whole locked void episode (pre-void + in void): other-player info
+     * channels (player-list entries, Team/Scoreboard/BossBar/other chat/Tab header/join-leave
+     * messages) are suppressed. False in explicit lockdown, after auth, when void failed, closed or
+     * exempt; bypassed while the server itself sends a resync/hide/clear packet.
+     */
+    public boolean shouldFilterLockedInfo(UUID playerId) {
+        Session s = sessions.get(playerId);
+        if (s == null || s.closed || s.exempt || s.voidIsolationFailed || s.returningFromVoid) {
+            return false;
+        }
+        boolean locked = s.state == AuthState.UNAUTHENTICATED || s.state == AuthState.AUTHENTICATING;
+        return locked && voidEffective() && bridge.voidDimensionLoaded();
+    }
+
+    /** task-82/93: true while the server intentionally sends a resync/hide/clear packet. */
+    public boolean isListSyncBypass(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && s.listSyncBypass;
+    }
+
+    public void setListSyncBypass(UUID playerId, boolean bypass) {
+        Session s = sessions.get(playerId);
+        if (s != null) {
+            s.listSyncBypass = bypass;
+        }
     }
 
     /** Called after a locked player respawns so the anchor follows the respawn point. */
@@ -655,9 +777,15 @@ public final class AuthManager implements ApiBackend {
         }
         Session existingKey = sessions.get(playerId);
         if (existingKey != null && !exempt) {
-            // Same UUID already locked/online: never kick the existing connection.
-            bridge.disconnect(playerId, i18n.text(locale(null), "unilogin.kick.alreadyOnline"));
-            return;
+            if (existingKey.earlyPlaceholder && !existingKey.closed) {
+                // 1.19.4 Forge: promote the pre-void filter placeholder created at placeNewPlayer
+                // HEAD into the real session (player is now in the PlayerList with a connection).
+                sessions.remove(playerId, existingKey);
+            } else {
+                // Same UUID already locked/online: never kick the existing connection.
+                bridge.disconnect(playerId, i18n.text(locale(null), "unilogin.kick.alreadyOnline"));
+                return;
+            }
         }
         for (Session other : sessions.values()) {
             if (other.key.equals(playerId)) {
@@ -894,6 +1022,7 @@ public final class AuthManager implements ApiBackend {
                             s.attemptToken++;
                             s.inFlight = false;
                             s.state = AuthState.AUTHENTICATED;
+                            bridge.onAuthInfoResync(s.key);
                             s.remainingAttempts = 0xFF;
                             s.form = Protocol.FORM_LOGIN;
                             s.nonces.clear();
@@ -1363,6 +1492,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     public void onPlayerQuit(UUID playerId) {
+        bridge.onInfoDisconnect(playerId);
         Session s = sessions.remove(playerId);
         if (s != null) {
             if (s.titleActive) {
@@ -1388,9 +1518,43 @@ public final class AuthManager implements ApiBackend {
 
     public void onLocaleUpdate(UUID playerId, String locale) {
         Session s = sessions.get(playerId);
-        if (s != null && locale != null) {
-            s.clientLocale = I18n.normalize(locale);
+        if (s == null || locale == null) {
+            return;
         }
+        String normalized = I18n.normalize(locale);
+        boolean changed = !normalized.equals(s.clientLocale);
+        s.clientLocale = normalized;
+        if (!changed || !config.language.useClientLocale || s.closed || s.exempt || s.incompatible) {
+            return;
+        }
+        // task-71/task-78: late ClientSettings locale change refreshes the whole reminder group
+        // (title + subtitle + actionbar) immediately in the new locale, without touching the
+        // authDeadline, remainingAttempts, guide or Challenge. Never for GUI/chat-display/interval=0.
+        // titleActive means a persistent-title reminder episode is live; for no-hello/vanilla CHAT
+        // clients after /logout the session mode may still be the unknown default (0), NOT
+        // UI_MODE_CHAT(2), so do not require mode==CHAT here. GUI episodes never have titleActive.
+        if (s.state != AuthState.UNAUTHENTICATED || !s.titleActive || s.incompatible
+                || (s.hello && s.clientCompatible && s.mode == Protocol.UI_MODE_GUI)) {
+            return;
+        }
+        int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+        boolean persistent = ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval);
+        if (ReminderStyle.refreshTitleOnLocaleChange(true, true, true, s.titleActive, persistent, interval > 0)) {
+            startPersistentTitle(s, now());
+        }
+    }
+
+    /**
+     * task-71/raw69-zh (1.19.4 Forge): a compatible UniLogin client sent ClientHello with its locale,
+     * which is authoritative for that session. The server-tick poll of {@code ServerPlayer
+     * .getLanguage()} must not override it with the vanilla ClientSettings default (a raw/offline
+     * hello client auto-sends en_US settings after login, which used to flash the whole reminder
+     * group to English). Late ClientSettings changes still refresh through the dedicated
+     * {@code handleClientInformation} hook (ForgeIsolationGuard.onClientSettings → onLocaleUpdate).
+     */
+    public boolean usesClientHelloLocale(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.closed && s.hello && s.clientCompatible && !s.incompatible;
     }
 
     public void tick() {
@@ -1410,6 +1574,9 @@ public final class AuthManager implements ApiBackend {
     private void tickSession(Session s, long now) {
         if (s==null || s.exempt || s.closed || s.state == AuthState.EXEMPT) {
             return;
+        }
+        if (s.earlyPlaceholder) {
+            return; // filter-only placeholder; the real join starts from PlayerLoggedInEvent
         }
         if (s.state == AuthState.AUTHENTICATED) {
             if (s.titleActive) {
@@ -1484,8 +1651,12 @@ public final class AuthManager implements ApiBackend {
             }
             if (!s.titleActive) {
                 startPersistentTitle(s, now);
-            } else if (now >= s.nextTitleRefreshAt) {
-                refreshTitleSubtitle(s, now);
+            } else {
+                int sec = remainingSeconds(s);
+                int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
+                if (now >= s.nextTitleRefreshAt || sec != s.titleSeconds || attempts != s.titleAttempts) {
+                    refreshTitleActionbar(s, now, sec, attempts);
+                }
             }
         } else if (now >= s.nextReminderAt && s.state == AuthState.UNAUTHENTICATED) {
             s.nextReminderAt = now + interval * 1000L;
@@ -1572,7 +1743,8 @@ public final class AuthManager implements ApiBackend {
             if (!s.titleActive) {
                 startPersistentTitle(s, now);
             } else {
-                refreshTitleSubtitle(s, now);
+                refreshTitleActionbar(s, now, remainingSeconds(s),
+                        ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts));
             }
         } else {
             s.nextReminderAt = now + interval * 1000L;
@@ -1590,8 +1762,12 @@ public final class AuthManager implements ApiBackend {
     }
 
     private String reminderSubtitle(Session s, String loc, boolean register) {
-        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login",
-                "seconds", remainingSeconds(s));
+        // task-78: subtitle is the command hint ONLY; the countdown + attempts live in the actionbar.
+        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login");
+    }
+
+    private String reminderActionbar(Session s, String loc, int seconds, int attempts) {
+        return i18n.text(loc, "unilogin.reminder.actionbar", "seconds", seconds, "attempts", attempts);
     }
 
     private void startPersistentTitle(Session s, long now) {
@@ -1601,22 +1777,33 @@ public final class AuthManager implements ApiBackend {
         String loc = locale(s);
         boolean register = s.form == Protocol.FORM_REGISTER;
         String plainTitle = i18n.plain(loc, register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login");
+        int sec = remainingSeconds(s);
+        int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
         bridge.reminderTitle(s.key, plainTitle, reminderSubtitle(s, loc, register));
+        bridge.reminderActionbar(s.key, reminderActionbar(s, loc, sec, attempts));
         s.titleActive = true;
-        s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleSeconds = sec;
+        s.titleAttempts = attempts;
+        s.nextTitleRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    private void refreshTitleSubtitle(Session s, long now) {
-        String loc = locale(s);
-        boolean register = s.form == Protocol.FORM_REGISTER;
-        bridge.reminderSubtitle(s.key, reminderSubtitle(s, loc, register));
-        s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+    /** task-78: only the actionbar (overlay) is re-sent every second; title/subtitle stay visible. */
+    private void refreshTitleActionbar(Session s, long now, int seconds, int attempts) {
+        if (s.incompatible) {
+            return;
+        }
+        bridge.reminderActionbar(s.key, reminderActionbar(s, locale(s), seconds, attempts));
+        s.titleSeconds = seconds;
+        s.titleAttempts = attempts;
+        s.nextTitleRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
     private void clearTitle(Session s) {
         if (s.titleActive) {
             bridge.clearReminderTitle(s.key);
             s.titleActive = false;
+            s.titleSeconds = -1;
+            s.titleAttempts = -1;
         }
     }
 
@@ -1657,9 +1844,19 @@ public final class AuthManager implements ApiBackend {
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.key);
             if (IsolationPolicy.isVoidDimension(curDim)) {
                 s.inVoid = true;
+                s.voidIsolationFailed = false;
+                s.returningFromVoid = false;
                 s.returnDim = IsolationPolicy.OVERWORLD_DIMENSION;
-                s.returnAnchorSet = false;
+                // Stale playerdata / crash left the player in void: authenticate back to the
+                // overworld shared spawn in SURVIVAL (never remain in the void dimension).
+                double[] sp = bridge.overworldSpawn(s.key);
+                s.returnX = sp[0];
+                s.returnY = sp[1];
+                s.returnZ = sp[2];
+                s.returnYaw = (float) sp[3];
+                s.returnPitch = (float) sp[4];
                 s.returnGameMode = 0;
+                s.returnAnchorSet = true;
                 s.anchorDim = IsolationPolicy.VOID_DIMENSION;
                 s.anchorX = spot.x();
                 s.anchorY = spot.y();
@@ -1679,14 +1876,10 @@ public final class AuthManager implements ApiBackend {
             s.returnPitch = pos != null && pos.length >= 5 ? (float) pos[4] : 0f;
             s.returnGameMode = gm;
             s.returnAnchorSet = true;
-            bridge.setGameMode(s.key, 3); // SPECTATOR: cannot break/place/interact or take damage
-            boolean tp = bridge.teleport(s.key, IsolationPolicy.VOID_DIMENSION, spot.x(), spot.y(), spot.z(), 0f, 0f);
-            if (!tp) {
-                bridge.setGameMode(s.key, gm);
-                s.returnAnchorSet = false;
-                return false;
-            }
-            bridge.setGameMode(s.key, 3);
+            s.voidIsolationFailed = false;
+            s.returningFromVoid = false;
+            // task-78 P1-2: stop the pre-void outbound filter BEFORE the game-mode change and
+            // dimension teleport, so Respawn/PositionLook/void chunks are delivered normally.
             s.inVoid = true;
             s.anchorDim = IsolationPolicy.VOID_DIMENSION;
             s.anchorX = spot.x();
@@ -1695,6 +1888,16 @@ public final class AuthManager implements ApiBackend {
             s.anchorYaw = 0f;
             s.anchorPitch = 0f;
             s.anchorSet = true;
+            bridge.setGameMode(s.key, 3); // SPECTATOR: cannot break/place/interact or take damage
+            boolean tp = bridge.teleport(s.key, IsolationPolicy.VOID_DIMENSION, spot.x(), spot.y(), spot.z(), 0f, 0f);
+            if (!tp) {
+                s.inVoid = false;
+                s.voidIsolationFailed = true;
+                bridge.setGameMode(s.key, gm);
+                s.returnAnchorSet = false;
+                return false;
+            }
+            bridge.setGameMode(s.key, 3);
             return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin enter void isolation failed: {}", t.getClass().getSimpleName());
@@ -1711,7 +1914,9 @@ public final class AuthManager implements ApiBackend {
         if (!s.inVoid) {
             return true;
         }
+        // task-78 P1-2: the pre-void filter must stay off while the return teleport/chunks are sent.
         s.inVoid = false;
+        s.returningFromVoid = true;
         boolean ok = true;
         try {
             int gm = s.returnAnchorSet ? s.returnGameMode : 0;
@@ -1729,6 +1934,8 @@ public final class AuthManager implements ApiBackend {
         } catch (Throwable t) {
             LOG.warn("UniLogin leave void isolation failed: {}", t.getClass().getSimpleName());
             ok = false;
+        } finally {
+            s.returningFromVoid = false;
         }
         return ok;
     }
@@ -1785,6 +1992,9 @@ public final class AuthManager implements ApiBackend {
     public void handleClientFrame(UUID playerId, int index, byte[] appFrame) {
         Session s = sessions.get(playerId);
         if (s == null || appFrame == null || s.closed) {
+            return;
+        }
+        if (s.earlyPlaceholder) {
             return;
         }
         if (s.exempt || s.state == AuthState.EXEMPT) {
@@ -2632,6 +2842,9 @@ public final class AuthManager implements ApiBackend {
                 clearTitle(s);
                 leaveVoidOnAuth(s);
                 s.state = AuthState.AUTHENTICATED;
+                // task-93: state is AUTHENTICATED now (locked-info filter off); replay buffered info,
+                // full player list and current Team/Scoreboard/BossBar state (restores after logout clear).
+                bridge.onAuthInfoResync(s.key);
                 s.authSource = o.source;
                 s.remainingAttempts = 0xFF;
                 s.nonces.clear();
@@ -2768,10 +2981,12 @@ public final class AuthManager implements ApiBackend {
             chat(s, "unilogin.chat.wait");
         }
         // Chat-command path: the last allowed wrong password must end the connection the same way
-        // the GUI/protocol path does (KICK 25 ER_TOO_MANY_ATTEMPTS + disconnect). Handling it before
-        // the generic terminal branch is required because handleLoginFailure also marks the outcome
-        // terminal once remainingAttempts reaches zero; otherwise the session was merely closed and
-        // the client stayed connected with no kick frame.
+        // the GUI/protocol path does (KICK 25 ERR_TOO_MANY_ATTEMPTS + disconnect). handleLoginFailure
+        // also marks the outcome terminal once remainingAttempts reaches zero, so this case must be
+        // handled BEFORE the generic terminal branch; otherwise that branch closes the session
+        // without ever sending KICK 25 and the client stays connected (raw fail3 regression).
+        // Account/IP temporary bans produced by the same failure keep their own KICK 23/24 path in
+        // the generic terminal block below (their o.code is not ERR_INVALID_PASSWORD).
         if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
             clearTitle(s);
             if (s.inVoid) {
@@ -2886,7 +3101,7 @@ public final class AuthManager implements ApiBackend {
 
     public void handleSelfCommand(UUID playerId, String root, String args) {
         Session s = sessions.get(playerId);
-        if (s == null || s.state == AuthState.EXEMPT) {
+        if (s == null || s.state == AuthState.EXEMPT || s.earlyPlaceholder) {
             return;
         }
         String r = root == null ? "" : root.toLowerCase(Locale.ROOT);
@@ -3203,6 +3418,10 @@ public final class AuthManager implements ApiBackend {
 
     /** Re-enters a fresh unauthenticated episode in place (no inventory backup/safe spawn). */
     private void relockAfterLogout(Session s, LogoutReason reason, boolean newKeyRequired) {
+        // 1.19.4 Forge: the first re-entry into void can synchronously load the void spot's chunk
+        // (~1-2s). Chat-reminder spacing must be measured from the /logout event itself, not from
+        // after the teleport, or display=chat reminders would arrive later than the 10s interval.
+        long relockAt = now();
         s.epoch++;
         s.attemptToken++;
         s.authOpToken++;
@@ -3218,6 +3437,14 @@ public final class AuthManager implements ApiBackend {
         if (guiRelock) {
             clearTitle(s);
         }
+        // task-93: hide other players and actively clear the client-side Team/Scoreboard/BossBar
+        // model already delivered during the authenticated phase (new updates stay filtered).
+        // 1.19.4 Forge: send these clears BEFORE entering void. The first void re-entry can
+        // synchronously load the void spot's chunk (~1-2s); sending the clears after the teleport
+        // delayed them past a client's lock-screen transition (raw91 stateful check failed when the
+        // chunk was cold, then passed on the second logout). The bypass lets the clears pass the
+        // pre-void + locked-info filters; the filter stays active for everything afterwards.
+        bridge.onRelockInfoHide(s.key);
         // UX_STANDARD §5.2: /logout and /unregister of an authenticated player re-enter void when
         // configured; the current position/game mode becomes the new return anchor. Lockdown keeps
         // its current-position anchor (do not trigger pending restore or teleport on /logout).
@@ -3246,9 +3473,9 @@ public final class AuthManager implements ApiBackend {
             long now = now();
             int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
             s.chatGuided = true;
-            s.lastGuidanceAt = now;
-            s.lastReminderAt = now;
-            s.nextReminderAt = now + interval * 1000L;
+            s.lastGuidanceAt = relockAt;
+            s.lastReminderAt = relockAt;
+            s.nextReminderAt = relockAt + interval * 1000L;
             s.reminderActive = interval > 0;
             if (ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
                 startPersistentTitle(s, now);

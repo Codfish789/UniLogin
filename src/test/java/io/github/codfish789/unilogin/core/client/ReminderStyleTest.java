@@ -74,6 +74,30 @@ class ReminderStyleTest {
     }
 
     @Test
+    void actionbarCarriesCountdownAndRealAttemptsWithLateLocaleRefreshPolicy() {
+        // task-78: actionbar refreshes every second, independent of title fade/stay.
+        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS);
+        assertEquals(20, ReminderStyle.SUBTITLE_REFRESH_TICKS);
+        // real remaining attempts 3->2->1 (both Register and Login forms); unknown 0xFF/out-of-range -> 0
+        assertEquals(3, ReminderStyle.remainingAttemptsForDisplay(3));
+        assertEquals(2, ReminderStyle.remainingAttemptsForDisplay(2));
+        assertEquals(1, ReminderStyle.remainingAttemptsForDisplay(1));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(0));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(0xFF));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(-1));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(255));
+        assertEquals(254, ReminderStyle.remainingAttemptsForDisplay(254));
+        // late ClientSettings refresh: only active title-mode CHAT, unauthenticated, persistent + enabled
+        assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true), "no locale change");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, false, true, true, true, true), "authenticated");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, false, true, true, true), "GUI mode");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, false, true, true), "title not shown");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, false, true), "display=chat");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, false), "interval=0");
+    }
+
+    @Test
     void timingConstantsDescribePersistentPerSecondReminder() {
         assertTrue(ReminderStyle.TITLE_STAY_TICKS >= 1_000_000, "stay is long enough for any auth timeout (max 600s)");
         assertEquals(0, ReminderStyle.TITLE_STAY_TICKS % 20);
@@ -83,6 +107,8 @@ class ReminderStyleTest {
         assertEquals(1000L, ReminderStyle.SUBTITLE_REFRESH_MS, "subtitle countdown refreshes every second");
         assertEquals(ReminderStyle.SUBTITLE_REFRESH_TICKS * 50L, ReminderStyle.SUBTITLE_REFRESH_MS,
                 "20 ticks at vanilla 20 tps = 1 second");
+        assertEquals(ReminderStyle.ACTIONBAR_REFRESH_MS, ReminderStyle.SUBTITLE_REFRESH_MS,
+                "actionbar countdown refreshes every second");
         assertTrue(ReminderStyle.TITLE_STAY_TICKS * 50L > 600_000L, "persists longer than max auth timeout");
     }
 }

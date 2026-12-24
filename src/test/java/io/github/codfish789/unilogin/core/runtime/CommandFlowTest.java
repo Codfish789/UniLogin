@@ -326,6 +326,15 @@ class CommandFlowTest {
         }
     }
 
+    /**
+     * task-64 regression: the third wrong password on the vanilla chat-command path must end the
+     * connection with KICK(25 ERR_TOO_MANY_ATTEMPTS) + one localized disconnect. Before the fix
+     * handleLoginFailure marked the outcome terminal while remainingAttempts hit zero, so the
+     * generic terminal branch closed the session before the ERR_INVALID_PASSWORD branch and the
+     * client stayed connected with no KICK frame. The first two failures still only send the
+     * localized error and rotate the Challenge (remaining 3→2→1); no ban KICK 23/24 is emitted
+     * because the default account-ban threshold (5) is above maxFailuresPerConnection (3).
+     */
     @Test
     void thirdWrongChatLoginKicksWithTooManyAttemptsAndDisconnects() throws Exception {
         start(build("", true, false), name);
@@ -375,6 +384,136 @@ class CommandFlowTest {
         for (String c : bridge.chats) {
             assertFalse(c.contains("WrongPass!2345"), "chat feedback must never echo the attempted password");
         }
+    }
+
+    @Test
+    void noHelloLogoutLateLocaleRefreshesWholeReminderGroup() throws Exception {
+        start(build("", true, false), name);
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
+        // no ClientHello at all: drive the grace timer until the vanilla guide + persistent title start.
+        pumpUntil(() -> {
+            manager.tick();
+            return bridge.chats.stream().anyMatch(c -> c.contains("Not registered"));
+        }, 8000);
+        pumpUntil(() -> !bridge.actionbars.isEmpty(), 4000);
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        int postReg = bridge.sent.size();
+        bridge.actionbars.clear();
+        bridge.reminderTitles.clear();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
+                && !frames(Protocol.S2C_AUTH_CHALLENGE, postReg).isEmpty()
+                && !bridge.actionbars.isEmpty(), 10000);
+        // For no-hello/vanilla clients relockAfterLogout resets mode to 0 (unknown) rather than
+        // UI_MODE_CHAT(2); a late locale change must still refresh title+subtitle+actionbar.
+        int titlesBefore = bridge.reminderTitles.size();
+        int barsBefore = bridge.actionbars.size();
+        manager.onLocaleUpdate(uuid, "zh_cn");
+        assertTrue(bridge.reminderTitles.size() > titlesBefore, "no-hello login title refreshed on late locale");
+        String zhTitle = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
+        assertTrue(zhTitle.startsWith("登录|") && zhTitle.contains("/login"), "zh login title+command subtitle: " + zhTitle);
+        String zhBar = I18n.stripFormatting(bridge.actionbars.get(bridge.actionbars.size() - 1));
+        assertTrue(zhBar.contains("剩余时间") && zhBar.contains("剩余次数：3"), "zh actionbar: " + zhBar);
+        assertTrue(bridge.actionbars.size() > barsBefore);
+    }
+
+    @Test
+    void actionbarShowsCountdownRealAttemptsAndRefreshesOnLateLocale() throws Exception {
+        start(build("", true, false), name);
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
+        sayHelloChat();
+        pumpUntil(() -> !bridge.actionbars.isEmpty(), 8000);
+        String first = I18n.stripFormatting(bridge.actionbars.get(bridge.actionbars.size() - 1));
+        assertTrue(first.contains("Time left:") && first.contains("Attempts left: 3"),
+                "actionbar shows countdown + real initial attempts: " + first);
+        String titleGroup = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
+        assertTrue(titleGroup.startsWith("Register|"), "title shows Register: " + titleGroup);
+        String subtitle = titleGroup.substring(titleGroup.indexOf('|') + 1);
+        assertTrue(subtitle.contains("/register"), "subtitle is the command hint: " + subtitle);
+        assertFalse(subtitle.matches("(?s).*\\d+s.*"), "subtitle no longer carries the countdown: " + subtitle);
+
+        // Register, logout and verify the new Login episode restarts the actionbar at 3 attempts.
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        assertPrefixed("Registration successful");
+        int afterReg = bridge.sent.size();
+        bridge.actionbars.clear();
+        bridge.reminderTitles.clear();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
+                && !frames(Protocol.S2C_AUTH_CHALLENGE, afterReg).isEmpty()
+                && !bridge.actionbars.isEmpty(), 10000);
+        String loginStart = bridge.actionbars.get(bridge.actionbars.size() - 1);
+        assertTrue(I18n.stripFormatting(loginStart).contains("Attempts left: 3"),
+                "logout starts a fresh 3-attempt episode: " + loginStart);
+        assertTrue(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("Login|"),
+                "logout re-shows the Login title: " + bridge.reminderTitles);
+        int secBefore = actionbarSeconds(loginStart);
+
+        // The actionbar refreshes every second without re-sending title/fade: only the overlay ticks down.
+        Thread.sleep(1100);
+        manager.tick();
+        pumpUntil(() -> bridge.actionbars.size() >= 2, 5000);
+        int secAfter = actionbarSeconds(bridge.actionbars.get(bridge.actionbars.size() - 1));
+        assertTrue(secAfter < secBefore, "countdown ticks down every second: " + secBefore + " -> " + secAfter);
+        int titlesAtTick = bridge.reminderTitles.size();
+        Thread.sleep(1100);
+        manager.tick();
+        pumpUntil(() -> bridge.actionbars.size() >= 3, 5000);
+        assertEquals(titlesAtTick, bridge.reminderTitles.size(), "per-second refresh must not reset the title fade");
+
+        // Wrong #1 and #2: real remainingAttempts 3 -> 2 -> 1, refreshed immediately on the actionbar.
+        for (int i = 1; i <= 2; i++) {
+            Thread.sleep(820);
+            int before = bridge.actionbars.size();
+            String expected = "Attempts left: " + (3 - i);
+            manager.handleSelfCommand(uuid, "login", "WrongPass!2345");
+            pumpUntil(() -> {
+                manager.tick();
+                return bridge.actionbars.subList(Math.min(before, bridge.actionbars.size()), bridge.actionbars.size())
+                        .stream().anyMatch(a -> I18n.stripFormatting(a).contains(expected));
+            }, 8000);
+            assertTrue(I18n.stripFormatting(bridge.actionbars.get(bridge.actionbars.size() - 1)).contains(expected),
+                    "actionbar shows real remaining attempts: " + expected);
+        }
+
+        // Late ClientSettings locale change: resend title+subtitle+actionbar in zh_cn, same attempts (1).
+        int titlesBeforeLocale = bridge.reminderTitles.size();
+        manager.onLocaleUpdate(uuid, "zh_cn");
+        assertTrue(bridge.reminderTitles.size() > titlesBeforeLocale, "late locale change refreshes the title group");
+        String zhTitle = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
+        assertTrue(zhTitle.startsWith("登录|") && zhTitle.contains("/login"), "zh title+command subtitle: " + zhTitle);
+        String zhBar = I18n.stripFormatting(bridge.actionbars.get(bridge.actionbars.size() - 1));
+        assertTrue(zhBar.contains("剩余时间") && zhBar.contains("剩余次数：1"),
+                "zh actionbar keeps the real attempts: " + zhBar);
+
+        // Third wrong /login: KICK(25) + disconnect and the actionbar is cleared.
+        Thread.sleep(820);
+        bridge.actionbars.clear();
+        bridge.clearedReminders.clear();
+        manager.handleSelfCommand(uuid, "login", "WrongPass!2345");
+        pumpUntil(() -> !bridge.disconnects.isEmpty() && !bridge.clearedReminders.isEmpty(), 8000);
+        assertTrue(frames(Protocol.S2C_KICK, 0).stream().anyMatch(f -> {
+            try {
+                return ProtocolCodec.parseKick(f.frame).reason == ResultCode.ERR_TOO_MANY_ATTEMPTS;
+            } catch (Exception e) {
+                return false;
+            }
+        }), "third wrong login still emits KICK 25");
+        assertTrue(bridge.actionbars.contains("<clear>"), "the actionbar is cleared on kick/logout");
+    }
+
+    private static int actionbarSeconds(String actionbar) {
+        String plain = I18n.stripFormatting(actionbar);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:Time left:|剩余时间：)\\s*(\\d+)")
+                .matcher(plain);
+        assertTrue(m.find(), "actionbar has a seconds value: " + actionbar);
+        return Integer.parseInt(m.group(1));
     }
 
     @Test
@@ -519,5 +658,62 @@ class CommandFlowTest {
         pumpUntil(() -> chatContains("too many") || chatContains("maximum") || chatContains("limit"), 15000);
         assertFalse(manager.isAuthenticated(u5));
         assertTrue(Storage.now(storage.findByName("loopuser4")).isEmpty());
+    }
+
+    /**
+     * 1.19.4 Forge: PlayerList.placeNewPlayer runs the playerdata load before the connection
+     * exists and before players.add, so the full join cannot teleport to void there. The early
+     * hook creates only a filter-only placeholder (pre-void + locked-info filters active); the
+     * PlayerLoggedInEvent path promotes it via onPlayerJoin once the player is really online.
+     */
+    @Test
+    void earlyPlaceholderFiltersJoinWindowThenPromotesOnPlayerJoin() throws Exception {
+        start(build("", true, false), name);
+        manager.onPlayerEarlyJoin(uuid, name);
+        assertTrue(manager.hasSession(uuid), "placeholder session exists");
+        assertTrue(manager.hasPendingEarlyJoin(uuid), "placeholder flagged as pending early join");
+        assertTrue(manager.isLocked(uuid), "placeholder counts as locked for outbound filters");
+        assertTrue(manager.shouldFilterPreVoidOutbound(uuid, "minecraft:overworld"),
+                "pre-void filter active during the join window");
+        assertTrue(manager.shouldFilterLockedInfo(uuid), "locked-info filter active during the join window");
+        // The placeholder is not a usable auth session: ClientHello must not produce ModeState.
+        int before = bridge.sent.size();
+        manager.handleClientFrame(uuid, Protocol.C2S_CLIENT_HELLO,
+                ProtocolCodec.clientHello("en_us", Protocol.UI_MODE_CHAT, "1.0.0"));
+        pumpFor(80);
+        assertTrue(frames(Protocol.S2C_MODE_STATE, before).isEmpty(), "placeholder must ignore auth frames");
+        // PlayerLoggedInEvent promotes the placeholder: no alreadyOnline kick, real session + void.
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !manager.hasPendingEarlyJoin(uuid) && manager.isVoidLocked(uuid), 15000);
+        assertTrue(bridge.disconnects.isEmpty(), "promotion must not disconnect the joining player");
+        assertTrue(manager.hasSession(uuid));
+        assertEquals(AuthState.UNAUTHENTICATED, manager.getAuthState(uuid));
+        assertFalse(manager.shouldFilterPreVoidOutbound(uuid, "unilogin:void"),
+                "once inside void the pre-void filter is off (void chunks/position flow normally)");
+        assertTrue(manager.shouldFilterLockedInfo(uuid), "locked-info filter stays active inside void");
+        assertFalse(manager.hasPendingEarlyJoin(uuid), "placeholder flag cleared after promotion");
+    }
+
+    /**
+     * 1.19.4 Forge raw69-zh: a hello client's ClientHello locale is authoritative; the per-tick
+     * vanilla settings poll (player.getLanguage(), default en_US) must not override it and flash
+     * the reminders into English. No-hello sessions keep following vanilla ClientSettings.
+     */
+    @Test
+    void clientHelloLocaleIsAuthoritativeForTheServerTickPoll() throws Exception {
+        start(build("", true, false), name);
+        assertFalse(manager.usesClientHelloLocale(uuid), "no session yet");
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
+        assertFalse(manager.usesClientHelloLocale(uuid), "no-hello session follows vanilla ClientSettings");
+        manager.handleClientFrame(uuid, Protocol.C2S_CLIENT_HELLO,
+                ProtocolCodec.clientHello("zh_cn", Protocol.UI_MODE_CHAT, "1.0.0"));
+        pumpUntil(() -> manager.usesClientHelloLocale(uuid), 5000);
+        assertTrue(manager.usesClientHelloLocale(uuid), "compatible hello client uses its ClientHello locale");
+        // A late explicit ClientSettings change still refreshes (supported by the mixin hook), the
+        // flag only tells the tick poll not to feed the stale vanilla default every tick.
+        manager.onLocaleUpdate(uuid, "en_us");
+        assertTrue(manager.usesClientHelloLocale(uuid), "hello session stays hello-authoritative");
     }
 }

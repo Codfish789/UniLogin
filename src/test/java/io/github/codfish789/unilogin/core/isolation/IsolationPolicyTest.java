@@ -12,15 +12,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class IsolationPolicyTest {
 
     @Test
-    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToLockdown() {
+    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToVoid() {
         assertEquals("void", IsolationPolicy.normalizeMode("void"));
         assertEquals("void", IsolationPolicy.normalizeMode(" VOID "));
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(""));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("banner"), "invalid -> lockdown fallback");
+        assertEquals("void", IsolationPolicy.normalizeMode(""));
+        assertEquals("void", IsolationPolicy.normalizeMode(null));
+        assertEquals("void", IsolationPolicy.normalizeMode("banner"), "invalid -> void default");
         assertTrue(IsolationPolicy.isValidMode("void"));
         assertTrue(IsolationPolicy.isValidMode("LOCKDOWN"));
         assertFalse(IsolationPolicy.isValidMode("banner"));
@@ -30,15 +30,14 @@ class IsolationPolicyTest {
 
     @Test
     void strictProtectionOptionsFallBackToLockdown() {
-        // default: lockdown
         assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false));
-        // void only when configured and both anchor/teleport-owning protection options are off
+        // void (default) only when both anchor/teleport-owning protection options are off
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("void", IsolationPolicy.effectiveMode(" VOID ", false, false));
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, true));
-        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false), "invalid -> void default");
         assertTrue(IsolationPolicy.voidUsable("void", false, false));
         assertFalse(IsolationPolicy.voidUsable("void", true, false));
         assertFalse(IsolationPolicy.voidUsable("lockdown", false, false));
@@ -104,5 +103,38 @@ class IsolationPolicyTest {
         assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", "minecraft:the_end"));
         assertFalse(IsolationPolicy.allowLockedTravel(null, "minecraft:the_nether"));
         assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", null));
+    }
+
+    @Test
+    void voidMovementIsHardFrozenAndMovedBeyondUsesTinyEpsilon() {
+        assertTrue(IsolationPolicy.movementFrozen(true, true));
+        assertFalse(IsolationPolicy.movementFrozen(false, true), "not anchored yet");
+        assertFalse(IsolationPolicy.movementFrozen(true, false), "explicit lockdown keeps legacy behaviour");
+        assertFalse(IsolationPolicy.movedBeyond(10.0, 100.0, 10.0, 10.0, 100.0, 10.0, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertTrue(IsolationPolicy.movedBeyond(10.001, 100.0, 10.0, 10.0, 100.0, 10.0, IsolationPolicy.VOID_MOVE_EPSILON),
+                "any movement beyond 1e-4 is snapped immediately");
+        assertTrue(IsolationPolicy.movedBeyond(10.0, 99.99, 10.0, 10.0, 100.0, 10.0, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertFalse(IsolationPolicy.movedBeyond(10.0, 100.0, 10.00005, 10.0, 100.0, 10.0, IsolationPolicy.VOID_MOVE_EPSILON));
+    }
+
+    @Test
+    void preVoidOutboundFilterGateOnlyWhileLockedOutsideVoidWithUsableVoid() {
+        // usable void + loaded + session present + open + locked + still in a non-void world -> filter
+        assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, true, false));
+        // explicit lockdown / void fallback / missing void world -> never filter (world must render)
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(false, true, true, false, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, false, true, false, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, true, false),
+                "void failed -> lockdown fallback, filter off");
+        // already in void: filter off so void chunks/position/entities arrive normally
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, true, false, false, true, true));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, true, false, true, false),
+                "returning from void: filter off for the return teleport");
+        // authenticated / exempt / closed / no session -> filter off
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, false, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, true, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, false, false, false, false, false, true, false));
+        // player already physically in the void dimension -> filter off
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, true, true));
     }
 }

@@ -55,6 +55,9 @@ class AuthFlowTest {
         final List<Sent> sent = new CopyOnWriteArrayList<>();
         final List<String> chats = new CopyOnWriteArrayList<>();
         final List<String> disconnects = new CopyOnWriteArrayList<>();
+        final List<String> reminderTitles = new CopyOnWriteArrayList<>();
+        final List<String> actionbars = new CopyOnWriteArrayList<>();
+        final List<String> clearedReminders = new CopyOnWriteArrayList<>();
         final ConcurrentLinkedQueue<Runnable> main = new ConcurrentLinkedQueue<>();
         final UUID uuid;
         final String name;
@@ -83,6 +86,22 @@ class AuthFlowTest {
 
         public void disconnect(UUID playerId, String legacyText) {
             disconnects.add(legacyText);
+        }
+
+        @Override
+        public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
+            reminderTitles.add(plainTitle + "|" + subtitleLegacy);
+        }
+
+        @Override
+        public void reminderActionbar(UUID playerId, String actionbarLegacy) {
+            actionbars.add(actionbarLegacy);
+        }
+
+        @Override
+        public void clearReminderTitle(UUID playerId) {
+            clearedReminders.add(playerId + "|clear");
+            actionbars.add("<clear>");
         }
 
         public boolean isOnline(UUID playerId) {
