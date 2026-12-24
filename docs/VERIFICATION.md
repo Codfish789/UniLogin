@@ -4,7 +4,7 @@
 > raw 协议客户端当作真实 Minecraft 客户端 GUI 证明。测试账号均为一次性本地账号，测试数据库/日志只存在于
 > scratch，未入库；本文不记录任何密码、密钥或会话令牌。
 >
-> - 分支：`1.18.2-Fabric`（orphan，独立历史，无共同父提交；`54f5ff7` → `35ffdcf` → `ce40b58` → `8f8b443`）
+> - 分支：`1.18.2-Fabric`（orphan，独立历史，无共同父提交；根提交 `54f5ff7`，`git log --oneline` 可查全部后续提交）
 > - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 逐文件复制，未改）
 > - 统一 UX 基线：`docs/UX_STANDARD.md` 与 main 2026-12-25 更新版逐字节一致
 >   （sha256 `80FFC1E5B1B0658C9E83A4FA63A0CF9081C2DEC0D5D3FAAA53A23FFBB41A6457`）；其中
@@ -352,7 +352,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
 
 交付/仓库核对（本记录提交前）：
 
-- `git rev-list --count HEAD` = 4（`54f5ff7` bootstrap、`35ffdcf` actionbar UX、`ce40b58` 验证记录、`8f8b443` timeout 补充证据）；根提交即 orphan，无 main/其他
+- `git rev-list --max-parents=0 HEAD` 唯一根提交 = `54f5ff7cbe81b9da6e9ca31c27f069b8ec0ca8f1`（bootstrap）；`git log --oneline`
+  显示 `54f5ff7` bootstrap、`35ffdcf` actionbar UX 以及后续验证记录提交；根提交无父提交 → 真 orphan，无 main/其他
   分支共同父提交；工作区干净；`build/`、`.gradle/`、`run/`、`logs/`、DB、测试配置未入库。
 - `.gitignore`：`build/`、`.gradle/`、`run/`、`eclipse/`、`out/`、`bin/`、`*.db*`、`*.sqlite*`、`config/unilogin/`、`logs/`、
   `*.log`、`.idea/`、`*.iml`、`.vscode/`、`local.properties`、`*.pem`、`*.key`、`*.jks`、`*.p12`、`*.keystore`、`.env`。
