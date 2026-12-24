@@ -12,15 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class IsolationPolicyTest {
 
     @Test
-    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToLockdown() {
+    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToVoid() {
         assertEquals("void", IsolationPolicy.normalizeMode("void"));
         assertEquals("void", IsolationPolicy.normalizeMode(" VOID "));
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(""));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("banner"), "invalid -> lockdown fallback");
+        // P0 2026-12-25: void is the default; only an explicit "lockdown" opts out.
+        assertEquals("void", IsolationPolicy.normalizeMode(""), "empty -> void default");
+        assertEquals("void", IsolationPolicy.normalizeMode(null), "missing -> void default");
+        assertEquals("void", IsolationPolicy.normalizeMode("banner"), "invalid -> void default");
         assertTrue(IsolationPolicy.isValidMode("void"));
         assertTrue(IsolationPolicy.isValidMode("LOCKDOWN"));
         assertFalse(IsolationPolicy.isValidMode("banner"));
@@ -30,15 +31,21 @@ class IsolationPolicyTest {
 
     @Test
     void strictProtectionOptionsFallBackToLockdown() {
-        // default: lockdown
+        // P0 2026-12-25: default (null / missing / invalid) is void; lockdown is explicit only.
+        assertEquals("void", IsolationPolicy.effectiveMode(null, false, false), "default is void");
+        assertEquals("void", IsolationPolicy.effectiveMode("", false, false), "missing value is void");
+        assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false), "invalid falls back to void default");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false));
-        // void only when configured and both anchor/teleport-owning protection options are off
+        assertEquals("lockdown", IsolationPolicy.effectiveMode(" LOCKDOWN ", false, false), "explicit lockdown honoured");
+        // void (default or explicit) only when both anchor/teleport-owning protection options are off
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("void", IsolationPolicy.effectiveMode(" VOID ", false, false));
+        assertEquals("lockdown", IsolationPolicy.effectiveMode(null, true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, true));
-        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", false, false));
+        assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", true, true), "explicit lockdown stays lockdown");
+        assertTrue(IsolationPolicy.voidUsable(null, false, false), "default effective mode is void");
         assertTrue(IsolationPolicy.voidUsable("void", false, false));
         assertFalse(IsolationPolicy.voidUsable("void", true, false));
         assertFalse(IsolationPolicy.voidUsable("lockdown", false, false));

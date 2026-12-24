@@ -34,7 +34,7 @@ class ProtocolVectorsTest {
     static void load() throws Exception {
         Path p = Path.of("docs/contracts/protocol-vectors.json");
         assertTrue(Files.exists(p), "protocol-vectors.json must exist: " + p.toAbsolutePath());
-        root = JsonParser.parseString(Files.readString(p, StandardCharsets.UTF_8)).getAsJsonObject();
+        root = new JsonParser().parse(Files.readString(p, StandardCharsets.UTF_8)).getAsJsonObject();
         JsonArray arr = root.getAsJsonArray("vectors");
         for (JsonElement e : arr) {
             JsonObject o = e.getAsJsonObject();

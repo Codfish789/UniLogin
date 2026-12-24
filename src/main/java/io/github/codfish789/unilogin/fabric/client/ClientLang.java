@@ -36,7 +36,7 @@ final class ClientLang {
         String res = "/assets/unilogin/lang/" + locale + ".json";
         try (InputStream in = ClientLang.class.getResourceAsStream(res)) {
             if (in != null) {
-                JsonObject obj = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject obj = new JsonParser().parse(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
                 for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
                     if (e.getValue().isJsonPrimitive() && e.getValue().getAsJsonPrimitive().isString()) {
                         map.put(e.getKey(), e.getValue().getAsString());

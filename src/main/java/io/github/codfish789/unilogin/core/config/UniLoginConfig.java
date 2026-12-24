@@ -72,7 +72,7 @@ public final class UniLoginConfig {
     }
 
     public JsonObject json() {
-        return normalized.deepCopy();
+        return io.github.codfish789.unilogin.core.util.J8.deepCopy(normalized);
     }
 
     public String toPrettyJson() {
@@ -107,7 +107,7 @@ public final class UniLoginConfig {
         public final int chatReminderIntervalSeconds;
         /** task-38: where periodic chat reminders are shown: "title" (default) or "chat". */
         public final String chatReminderDisplay;
-        /** task-43: unauthenticated isolation mode: "lockdown" (default) or "void". */
+        /** task-43 / P0 2026-12-25: unauthenticated isolation mode: "void" (default) or explicit "lockdown". */
         public final String isolationMode;
 
         Protocol(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds, int minSubmitIntervalMs,
@@ -537,7 +537,7 @@ public final class UniLoginConfig {
             if (text.startsWith("\uFEFF")) {
                 text = text.substring(1);
             }
-            JsonElement parsed = JsonParser.parseString(text);
+            JsonElement parsed = new JsonParser().parse(text);
             if (parsed == null || !parsed.isJsonObject()) {
                 throw new IllegalArgumentException("root is not an object");
             }
@@ -567,7 +567,7 @@ public final class UniLoginConfig {
             warnings.add("configVersion missing; assuming 1");
         }
         // Unknown keys -> warnings (ignored).
-        for (String k : root.keySet()) {
+        for (String k : io.github.codfish789.unilogin.core.util.J8.keys(root)) {
             if (!(k.startsWith("_")) && !java.util.Arrays.asList(ROOT_KEYS).contains(k)) {
                 warnings.add("unknown config key ignored: " + k);
             }
@@ -837,7 +837,7 @@ public final class UniLoginConfig {
 
         private static JsonArray oldArray(JsonObject old, String full) {
             JsonElement e = lookup(old, full);
-            return e != null && e.isJsonArray() ? e.getAsJsonArray().deepCopy() : new JsonArray();
+            return e != null && e.isJsonArray() ? io.github.codfish789.unilogin.core.util.J8.deepCopy(e.getAsJsonArray()) : new JsonArray();
         }
 
         private static JsonObject put(JsonObject parent, String key, JsonObject child) {
@@ -848,14 +848,14 @@ public final class UniLoginConfig {
         private static void copyStorage(JsonObject out, JsonObject old) {
             // On reload, all storage.* values stay at their previous values.
             String[] secs = {"sqlite", "h2", "jdbc", "pool", "writeQueue", "reconnect"};
-            for (String k : old.keySet()) {
+            for (String k : io.github.codfish789.unilogin.core.util.J8.keys(old)) {
                 if (k.equals("sqlite") || k.equals("h2") || k.equals("jdbc") || k.equals("pool")
                         || k.equals("writeQueue") || k.equals("reconnect")) {
                     if (old.get(k).isJsonObject()) {
-                        out.add(k, old.getAsJsonObject(k).deepCopy());
+                        out.add(k, io.github.codfish789.unilogin.core.util.J8.deepCopy(old.getAsJsonObject(k)));
                     }
                 } else if (old.has(k)) {
-                    out.add(k, old.get(k).deepCopy());
+                    out.add(k, io.github.codfish789.unilogin.core.util.J8.deepCopy(old.get(k)));
                 }
             }
         }
@@ -888,7 +888,7 @@ public final class UniLoginConfig {
         }
 
         private static void collectLeaves(JsonObject obj, String prefix, Set<String> keys, Map<String, String> dummy) {
-            for (String k : obj.keySet()) {
+            for (String k : io.github.codfish789.unilogin.core.util.J8.keys(obj)) {
                 String path = prefix + "." + k;
                 JsonElement v = obj.get(k);
                 if (v.isJsonObject()) {
@@ -900,7 +900,7 @@ public final class UniLoginConfig {
         }
 
         private static void collectLeafValues(JsonObject obj, String prefix, Map<String, String> leaves) {
-            for (String k : obj.keySet()) {
+            for (String k : io.github.codfish789.unilogin.core.util.J8.keys(obj)) {
                 String path = prefix + "." + k;
                 JsonElement v = obj.get(k);
                 if (v.isJsonObject()) {
@@ -983,9 +983,9 @@ public final class UniLoginConfig {
                     }
                 }
             }
-            // task-43: unauthenticated isolation mode: "lockdown" (default) or "void"; case-insensitive/trim,
-            // invalid or non-string -> lockdown + WARN.
-            String isolationMode = "lockdown";
+            // task-43 / P0 2026-12-25: unauthenticated isolation mode: "void" (default) or explicit
+            // "lockdown"; case-insensitive/trim, missing/invalid/non-string -> void default + WARN.
+            String isolationMode = "void";
             {
                 JsonObject isec = section("protocol", false);
                 JsonElement iEl = isec == null ? null : isec.get("isolationMode");
@@ -995,8 +995,8 @@ public final class UniLoginConfig {
                     if (rawMode != null && io.github.codfish789.unilogin.core.isolation.IsolationPolicy.isValidMode(rawMode)) {
                         isolationMode = io.github.codfish789.unilogin.core.isolation.IsolationPolicy.normalizeMode(rawMode);
                     } else {
-                        warnings.add("protocol.isolationMode invalid (expected 'lockdown' or 'void'); using 'lockdown'");
-                        isolationMode = "lockdown";
+                        warnings.add("protocol.isolationMode invalid (expected 'void' or 'lockdown'); using 'void'");
+                        isolationMode = "void";
                     }
                 }
             }
@@ -1311,7 +1311,7 @@ public final class UniLoginConfig {
 
             // ---------- storage (all restart-required; on reload keep old values)
             if (reload && old != null && old.has("storage")) {
-                JsonObject jStorage = old.getAsJsonObject("storage").deepCopy();
+                JsonObject jStorage = io.github.codfish789.unilogin.core.util.J8.deepCopy(old.getAsJsonObject("storage"));
                 // Compute what the new file would have been to report restartRequired key names.
                 out.add("storage", jStorage);
                 JsonObject fresh = new JsonObject();

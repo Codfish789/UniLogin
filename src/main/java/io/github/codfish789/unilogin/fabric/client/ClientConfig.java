@@ -39,7 +39,7 @@ final class ClientConfig {
         }
         try {
             String text = Files.readString(f, StandardCharsets.UTF_8);
-            JsonObject o = JsonParser.parseString(text).getAsJsonObject();
+            JsonObject o = new JsonParser().parse(text).getAsJsonObject();
             String m = o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive() ? o.get("lastUiMode").getAsString() : null;
             if (MODE_GUI.equals(m) || MODE_CHAT.equals(m)) {
                 lastUiMode = m;

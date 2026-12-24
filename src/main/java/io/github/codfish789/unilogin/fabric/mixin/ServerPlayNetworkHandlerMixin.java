@@ -5,7 +5,7 @@ import net.minecraft.network.packet.c2s.play.ButtonClickC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientSettingsC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientStatusC2SPacket;
-import net.minecraft.network.packet.c2s.play.CommandExecutionC2SPacket;
+import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.network.packet.c2s.play.CraftRequestC2SPacket;
 import net.minecraft.network.packet.c2s.play.CreativeInventoryActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PickFromInventoryC2SPacket;
@@ -34,9 +34,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Server-side network guards for unauthenticated players. Packet-level interception (movement,
- * world interaction, containers, com invent ory, command whitelist, suggestions) plus tick-based
- * pull-back in {@code ProtectionManager}. Chat itself is cancelled through the official Fabric
- * {@code ServerMessageEvents.ALLOW_CHAT_MESSAGE} event (never by rewriting signed messages).
+ * world interaction, containers, inventory, command whitelist, suggestions) plus tick-based
+ * pull-back in {@code ProtectionManager}. Minecraft 1.17.1 has no signed chat and no Fabric message
+ * event: both plain chat and slash commands arrive through {@code onGameMessage}; locked plain chat
+ * is cancelled, only whitelisted commands reach the dispatcher.
  */
 @Mixin(ServerPlayNetworkHandler.class)
 public abstract class ServerPlayNetworkHandlerMixin {
@@ -75,16 +76,44 @@ public abstract class ServerPlayNetworkHandlerMixin {
                 s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
                         packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
             }
+            // P0 2026-12-25: rotation-only packets (looking around) are allowed to reach vanilla; any
+            // packet that changes the position is cancelled and answered by onMovePacket (immediate
+            // pull-back in void isolation, anchored pull-back in lockdown).
+            if (packet.changesPosition()) {
+                ci.cancel();
+            }
         } catch (Throwable ignored) {
-            // never let protection fault propagate into vanilla networking
+            // never let protection fault propagate into vanilla networking; fail closed for moves
+            if (packet.changesPosition()) {
+                ci.cancel();
+            }
         }
-        ci.cancel();
     }
 
-    @Inject(method = "onCommandExecution", at = @At("HEAD"), cancellable = true)
-    private void unilogin$onCommandExecution(CommandExecutionC2SPacket packet, CallbackInfo ci) {
+    /**
+     * Minecraft 1.17.1 has no signed chat and delivers both plain chat and slash commands through
+     * {@code onGameMessage(ChatMessageC2SPacket)} (Yarn renamed it to {@code onChatMessage} only in
+     * 1.19; there is no CommandExecutionC2SPacket and no Fabric message event in 0.46.1+1.17). A
+     * locked player's plain chat is cancelled and answered, and only whitelisted commands
+     * (login/register, /unilogin gui, configured pre-auth whitelist) reach the command dispatcher.
+     * Authenticated players are never touched.
+     */
+    @Inject(method = "onGameMessage", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onGameMessage(ChatMessageC2SPacket packet, CallbackInfo ci) {
         UniLoginServer s = UniLoginServer.peek();
-        if (s != null && s.isLockedPlayer(player) && !s.onCommandExecution(player, packet.command())) {
+        if (s == null || !s.isLockedPlayer(player)) {
+            return;
+        }
+        String message = packet.getChatMessage();
+        if (message == null) {
+            ci.cancel();
+            return;
+        }
+        if (message.startsWith("/")) {
+            if (!s.onCommandExecution(player, message)) {
+                ci.cancel();
+            }
+        } else if (!s.onChatMessage(player, message)) {
             ci.cancel();
         }
     }
@@ -103,7 +132,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         UniLoginServer s = UniLoginServer.peek();
         if (s != null) {
             try {
-                s.onClientLocale(player, packet.language());
+                s.onClientLocale(player, packet.getLanguage());
             } catch (Throwable ignored) {
                 // locale refresh is best-effort
             }
@@ -222,7 +251,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    @Inject(method = "onUpdateSign", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "onSignUpdate", at = @At("HEAD"), cancellable = true)
     private void unilogin$onUpdateSign(UpdateSignC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
@@ -243,7 +272,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    @Inject(method = "onSelectMerchantTrade", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "onMerchantTradeSelect", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSelectTrade(SelectMerchantTradeC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();

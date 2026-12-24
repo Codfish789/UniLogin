@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.fabric;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -183,15 +184,28 @@ final class FabricCommands {
 
     // ------------------------------------------------------------------ helpers
 
+
+    /** Minecraft 1.18.2: CommandSource#getPlayer() declares a checked CommandSyntaxException. */
+    private static ServerPlayerEntity localPlayer(ServerCommandSource source) {
+        if (source == null) {
+            return null;
+        }
+        try {
+            return source.getPlayer();
+        } catch (CommandSyntaxException e) {
+            return null;
+        }
+    }
+
     private static int reply(ServerCommandSource source, String key, Map<String, ?> args) {
         UniLoginServer s = srv();
         if (s == null || s.i18n == null) {
             return 0;
         }
-        String loc = source.getPlayer() != null ? s.localeFor(source.getPlayer()) : s.i18n.defaultLocale();
+        ServerPlayerEntity sp = localPlayer(source);
+        String loc = sp != null ? s.localeFor(sp) : s.i18n.defaultLocale();
         Text t = ChatFx.render(s.i18n.format(loc, key, args), s.i18n, loc);
         try {
-            // 1.19.4 CommandSource.sendFeedback takes a plain Text (the Supplier overload is 1.20+).
             source.sendFeedback(t, false);
         } catch (Throwable ignored) {
             // ignore
@@ -202,7 +216,8 @@ final class FabricCommands {
     private static int usage(CommandContext<ServerCommandSource> ctx, String usageKey) {
         UniLoginServer s = srv();
         Map<String, Object> args = new LinkedHashMap<>();
-        String loc = ctx.getSource().getPlayer() != null ? s.localeFor(ctx.getSource().getPlayer()) : s.i18n.defaultLocale();
+        ServerPlayerEntity sp = localPlayer(ctx.getSource());
+        String loc = sp != null ? s.localeFor(sp) : s.i18n.defaultLocale();
         args.put("usage", I18n.stripColors(s.i18n.format(loc, usageKey, Map.of())));
         return reply(ctx.getSource(), "unilogin.error.usage", args);
     }
@@ -227,7 +242,7 @@ final class FabricCommands {
     }
 
     private static ServerPlayerEntity requirePlayer(CommandContext<ServerCommandSource> ctx) {
-        ServerPlayerEntity p = ctx.getSource().getPlayer();
+        ServerPlayerEntity p = localPlayer(ctx.getSource());
         if (p == null) {
             reply(ctx.getSource(), "unilogin.error.player_only", Map.of());
             return null;
@@ -360,7 +375,7 @@ final class FabricCommands {
             return 0;
         }
         ServerCommandSource source = ctx.getSource();
-        ServerPlayerEntity p = source.getPlayer();
+        ServerPlayerEntity p = localPlayer(source);
         Actor actor = new Actor(source, p);
         String args = rawArgs == null ? "" : rawArgs.trim();
         String[] t = tokens(args);
@@ -434,7 +449,8 @@ final class FabricCommands {
 
     private static String arg(ServerCommandSource source, String key) {
         UniLoginServer s = srv();
-        String loc = source.getPlayer() != null ? s.localeFor(source.getPlayer()) : s.i18n.defaultLocale();
+        ServerPlayerEntity sp = localPlayer(source);
+        String loc = sp != null ? s.localeFor(sp) : s.i18n.defaultLocale();
         return I18n.stripColors(s.i18n.format(loc, key, Map.of()));
     }
 

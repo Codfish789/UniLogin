@@ -36,8 +36,8 @@ class ConfigAndUtilTest {
         // task-38: reminders restored (default 10s; 0 still disables repeats manually); display defaults to title.
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
-        // task-43: unauthenticated isolation defaults to the existing lockdown behaviour.
-        assertEquals("lockdown", c.protocol.isolationMode);
+        // P0 2026-12-25: unauthenticated isolation defaults to the empty void (2b2t-style wait lobby).
+        assertEquals("void", c.protocol.isolationMode);
         assertEquals(0, c.threads.authPoolSize);
         assertEquals(256, c.threads.authQueueCapacity);
         assertEquals(0, c.threads.cryptoPoolSize);
@@ -198,10 +198,10 @@ class ConfigAndUtilTest {
     }
 
     @Test
-    void isolationModeIsParsedWrittenAndFallsBackToLockdown() throws Exception {
+    void isolationModeIsParsedWrittenAndDefaultsToVoid() throws Exception {
         UniLoginConfig defaults = UniLoginConfig.defaults();
-        assertEquals("lockdown", defaults.protocol.isolationMode);
-        assertEquals("lockdown", defaults.json().getAsJsonObject("protocol").get("isolationMode").getAsString());
+        assertEquals("void", defaults.protocol.isolationMode);
+        assertEquals("void", defaults.json().getAsJsonObject("protocol").get("isolationMode").getAsString());
 
         UniLoginConfig.LoadResult v = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"void\"}}"), null, false);
@@ -218,23 +218,28 @@ class ConfigAndUtilTest {
 
         UniLoginConfig.LoadResult invalid = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"banner\"}}"), null, false);
-        assertEquals("lockdown", invalid.config.protocol.isolationMode, "invalid -> lockdown fallback");
+        assertEquals("void", invalid.config.protocol.isolationMode, "invalid -> void default fallback");
         assertTrue(invalid.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")), "invalid mode warned: " + invalid.warnings);
         assertFalse(invalid.warnings.toString().contains("banner"), "warnings never echo config values");
 
         UniLoginConfig.LoadResult nonString = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":1}}"), null, false);
-        assertEquals("lockdown", nonString.config.protocol.isolationMode);
+        assertEquals("void", nonString.config.protocol.isolationMode);
         assertTrue(nonString.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")));
 
+        // missing value -> void default (fresh/partial configs)
+        UniLoginConfig.LoadResult missing = UniLoginConfig.load(
+                writeTemp("{\"configVersion\":1,\"protocol\":{}}"), null, false);
+        assertEquals("void", missing.config.protocol.isolationMode, "missing isolationMode -> void default");
+
         // reload: a new isolation mode applies for new / relocked episodes (config value switches)
-        Path f = writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"void\"}}");
+        Path f = writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"lockdown\"}}");
         UniLoginConfig base = UniLoginConfig.load(f, null, false).config;
-        assertEquals("void", base.protocol.isolationMode);
-        Files.writeString(f, "{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"lockdown\"}}", StandardCharsets.UTF_8);
+        assertEquals("lockdown", base.protocol.isolationMode);
+        Files.writeString(f, "{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"void\"}}", StandardCharsets.UTF_8);
         UniLoginConfig.LoadResult reload = UniLoginConfig.load(f, base, true);
         assertFalse(reload.fatal);
-        assertEquals("lockdown", reload.config.protocol.isolationMode);
+        assertEquals("void", reload.config.protocol.isolationMode);
     }
 
     @Test
@@ -243,7 +248,7 @@ class ConfigAndUtilTest {
         UniLoginConfig.LoadResult r = UniLoginConfig.load(f, null, false);
         assertTrue(r.wroteDefaultFile);
         assertTrue(Files.exists(f));
-        JsonObject written = JsonParser.parseString(Files.readString(f)).getAsJsonObject();
+        JsonObject written = new JsonParser().parse(Files.readString(f)).getAsJsonObject();
         assertEquals(UniLoginConfig.defaults().json(), written);
         assertFalse(written.has("_comment"));
         // reloading the generated file yields identical normalized JSON

@@ -591,7 +591,7 @@ public final class ClientAuthState {
         }
         try {
             if (client.getNetworkHandler() != null) {
-                client.getNetworkHandler().getConnection().disconnect(net.minecraft.text.Text.literal(ClientLang.t("unilogin.gui.button.disconnect")));
+                client.getNetworkHandler().getConnection().disconnect(new net.minecraft.text.LiteralText(ClientLang.t("unilogin.gui.button.disconnect")));
             } else {
                 client.disconnect();
             }

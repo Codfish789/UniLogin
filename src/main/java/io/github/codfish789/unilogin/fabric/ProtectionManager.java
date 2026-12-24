@@ -3,8 +3,8 @@ package io.github.codfish789.unilogin.fabric;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.registry.Registry;
+import net.minecraft.util.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -28,7 +28,7 @@ public final class ProtectionManager {
             return;
         }
         s.anchored = true;
-        s.anchorDimension = player.getWorld().getRegistryKey().getValue().toString();
+        s.anchorDimension = player.getServerWorld().getRegistryKey().getValue().toString();
         s.anchorX = player.getX();
         s.anchorY = player.getY();
         s.anchorZ = player.getZ();
@@ -57,21 +57,21 @@ public final class ProtectionManager {
         }
         // task-43: stale void playerdata (crash / forced disconnect): return to the overworld safe
         // spawn + default gamemode first; then continue with the normal flow (which may re-enter void).
-        String curDim = player.getWorld().getRegistryKey().getValue().toString();
+        String curDim = player.getServerWorld().getRegistryKey().getValue().toString();
         boolean joinedInVoid = IsolationPolicy.isVoidDimension(curDim);
         if (joinedInVoid) {
             rescueFromVoid(s, player);
-            curDim = player.getWorld().getRegistryKey().getValue().toString();
+            curDim = player.getServerWorld().getRegistryKey().getValue().toString();
             joinedInVoid = IsolationPolicy.isVoidDimension(curDim);
         }
-        // task-43: void isolation mode (default lockdown keeps the normal anchor below).
+        // task-43 / P0 2026-12-25: void isolation is the default (explicit lockdown keeps the normal anchor below).
         if (!joinedInVoid && voidIsolationEffective()) {
             if (enterVoidIsolation(s, player, true)) {
                 return;
             }
             // void dimension unavailable -> fall through to the lockdown anchor (enter warned once)
         }
-        s.anchorDimension = player.getWorld().getRegistryKey().getValue().toString();
+        s.anchorDimension = player.getServerWorld().getRegistryKey().getValue().toString();
         s.anchorX = player.getX();
         s.anchorY = player.getY();
         s.anchorZ = player.getZ();
@@ -123,7 +123,7 @@ public final class ProtectionManager {
             return null;
         }
         Identifier id = Identifier.tryParse(VOID_DIM);
-        return id == null ? null : player.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+        return id == null ? null : player.getServer().getWorld(RegistryKey.of(Registry.WORLD_KEY, id));
     }
 
     private static void resetSavedAbilities(AuthSession s, ServerPlayerEntity player) {
@@ -208,7 +208,7 @@ public final class ProtectionManager {
         }
         try {
             if (saveCurrent) {
-                String dim = player.getWorld().getRegistryKey().getValue().toString();
+                String dim = player.getServerWorld().getRegistryKey().getValue().toString();
                 if (IsolationPolicy.isVoidDimension(dim)) {
                     // Never save the void as a return point; fall back to the overworld safe spawn.
                     if (!rescueFromVoid(s, player)) {
@@ -269,7 +269,7 @@ public final class ProtectionManager {
         try {
             String dim = IsolationPolicy.returnDimension(s.isolationReturnDim);
             Identifier id = Identifier.tryParse(dim);
-            var key = RegistryKey.of(RegistryKeys.WORLD, id);
+            var key = RegistryKey.of(Registry.WORLD_KEY, id);
             ServerWorld back = player.getServer() == null ? null : player.getServer().getWorld(key);
             double x = s.isolationReturnX;
             double y = s.isolationReturnY;
@@ -294,7 +294,10 @@ public final class ProtectionManager {
             GameMode gm = s.isolationReturnGameMode == null
                     ? defaultNonSpectatorGameMode(player) : s.isolationReturnGameMode;
             player.changeGameMode(gm);
-            boolean ok = player.teleport(back, x, y, z, java.util.Set.of(), yaw, pitch);
+            // Minecraft 1.18.2: ServerPlayerEntity#teleport(ServerWorld, x, y, z, yaw, pitch) returns
+            // void and reports no failure flag; verify arrival from the player's new world.
+            player.teleport(back, x, y, z, yaw, pitch);
+            boolean ok = player.getServerWorld() == back;
             if (!ok) {
                 double[] spot = overworldSpawnSpot(player);
                 if (spot != null && player.getServer() != null && player.getServer().getOverworld() != null) {
@@ -362,26 +365,44 @@ public final class ProtectionManager {
     }
 
     private static void enforce(AuthSession s, ServerPlayerEntity p, long now) {
-        String dim = p.getWorld().getRegistryKey().getValue().toString();
+        String dim = p.getServerWorld().getRegistryKey().getValue().toString();
         boolean wrongDimension = !dim.equals(s.anchorDimension);
+        // P0 2026-12-25: while void isolation is active the player is completely frozen: any position
+        // deviation or dimension escape is corrected on the very same tick (no 250 ms throttle) and
+        // the view direction is preserved (looking around is allowed, moving is not).
+        boolean voidFrozen = s.isolationVoidActive;
+        if (voidFrozen && p.interactionManager.getGameMode() != GameMode.SPECTATOR) {
+            try {
+                p.changeGameMode(GameMode.SPECTATOR);
+            } catch (Throwable ignored) {
+                // gamemode is re-checked next tick
+            }
+        }
         double dx = p.getX() - s.anchorX;
         double dy = p.getY() - s.anchorY;
         double dz = p.getZ() - s.anchorZ;
-        boolean moved = wrongDimension || Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05 || Math.abs(dz) > 0.05;
+        double eps = voidFrozen ? 0.001 : 0.05;
+        boolean moved = wrongDimension || Math.abs(dx) > eps || Math.abs(dy) > eps || Math.abs(dz) > eps;
         if (moved) {
+            float yaw = voidFrozen ? p.getYaw() : s.anchorYaw;
+            float pitch = voidFrozen ? p.getPitch() : s.anchorPitch;
+            if (voidFrozen) {
+                // one tick is enough for a portal/respawn/plugin teleport; pull the player straight back.
+                s.lastCorrectionAt = now;
+            }
             if (wrongDimension) {
                 Identifier id = Identifier.tryParse(s.anchorDimension);
-                ServerWorld target = id == null ? null : p.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+                ServerWorld target = id == null ? null : p.getServer().getWorld(RegistryKey.of(Registry.WORLD_KEY, id));
                 if (target != null) {
-                    p.teleport(target, s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                    p.teleport(target, s.anchorX, s.anchorY, s.anchorZ, yaw, pitch);
                 } else {
-                    p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                    p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, yaw, pitch);
                 }
-            } else if (now - s.lastCorrectionAt >= 250) {
+            } else if (voidFrozen || now - s.lastCorrectionAt >= 250) {
                 s.lastCorrectionAt = now;
-                p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, yaw, pitch);
                 try {
-                    p.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                    p.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, yaw, pitch);
                 } catch (Throwable ignored) {
                     // position will be re-synced next tick
                 }

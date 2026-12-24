@@ -73,7 +73,7 @@ public final class I18n {
                     out.put(loc, Map.of());
                     continue;
                 }
-                JsonObject obj = JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject obj = new JsonParser().parse(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
                 Map<String, String> map = new LinkedHashMap<>();
                 for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
                     if (e.getValue().isJsonPrimitive() && e.getValue().getAsJsonPrimitive().isString()) {
@@ -109,7 +109,7 @@ public final class I18n {
                         continue;
                     }
                     try {
-                        JsonObject obj = JsonParser.parseString(Files.readString(p, StandardCharsets.UTF_8)).getAsJsonObject();
+                        JsonObject obj = new JsonParser().parse(Files.readString(p, StandardCharsets.UTF_8)).getAsJsonObject();
                         Map<String, String> target = dicts.computeIfAbsent(loc, k -> new LinkedHashMap<>());
                         for (Map.Entry<String, JsonElement> e : obj.entrySet()) {
                             JsonElement v = e.getValue();

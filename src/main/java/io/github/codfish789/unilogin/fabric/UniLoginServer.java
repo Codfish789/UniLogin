@@ -47,17 +47,19 @@ import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.ClearTitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.OverlayMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
+import net.minecraft.util.registry.Registry;
+import net.minecraft.util.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Style;
+import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 import net.minecraft.text.TextColor;
 import net.minecraft.util.Identifier;
@@ -93,7 +95,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Server runtime for the Fabric 1.19.4 branch: config/i18n/storage/audit lifecycle, per-connection
+ * Server runtime for the Fabric 1.18.2 branch: config/i18n/storage/audit lifecycle, per-connection
  * protocol state machine (PROTOCOL v1), chat command authentication, admin operations and API
  * backend. All mutable session state is touched on the server main thread; crypto/BCrypt/JDBC work
  * runs on bounded pools and results are posted back with {@code server.execute}.
@@ -315,6 +317,9 @@ public final class UniLoginServer {
         try {
             AuthSession s = sessions.get(player.getUuid());
             if (s != null) {
+                // UX standard 2026-12-25: kicks/timeouts/other disconnects clear the persistent
+                // title and the actionbar (empty overlay) before the connection goes away.
+                clearTitle(s, player);
                 ProtectionManager.restoreFromVoid(s, player);
             }
         } catch (Throwable ignored) {
@@ -341,6 +346,8 @@ public final class UniLoginServer {
         try {
             AuthSession s = sessions.get(player.getUuid());
             if (s != null) {
+                // Best-effort clear for abrupt disconnects before vanilla removes the player.
+                clearTitle(s, player);
                 ProtectionManager.restoreFromVoid(s, player);
             }
         } catch (Throwable ignored) {
@@ -427,7 +434,7 @@ public final class UniLoginServer {
         ApiRuntime.install(new Backend());
         loadSpiVerifiers();
         initialized = true;
-        LOG.info("[UniLogin] Fabric 1.19.4 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
+        LOG.info("[UniLogin] Fabric 1.18.2 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
                 config.storage.type, storageOk ? "ready" : "FAIL-CLOSED");
     }
 
@@ -742,6 +749,8 @@ public final class UniLoginServer {
         s.reminderActive = false;
         s.titleShown = false;
         s.titleForm = -1;
+        s.titleSeconds = -1;
+        s.titleAttempts = -1;
         s.isolationVoidActive = false;
         s.isolationReturnDim = null;
         s.isolationReturnGameMode = null;
@@ -1074,6 +1083,8 @@ public final class UniLoginServer {
         s.reminderActive = false;
         s.titleShown = false;
         s.titleForm = -1;
+        s.titleSeconds = -1;
+        s.titleAttempts = -1;
         sendChallenge(s);
     }
 
@@ -1138,7 +1149,7 @@ public final class UniLoginServer {
                 return "deserialize_failed";
             }
             // Note: NbtCompound.getList(key, type) expects the list's *held* element type
-            // (COMPOUND_TYPE here); passing LIST_TYPE silently returns an empty list.
+            // (COMPOUND_TYPE here); passing LIST_TYPE silently returns an empty list in modern NBT.
             NbtElement invTag = root.get("inventory");
             if (!(invTag instanceof NbtList invList)
                     || (!invList.isEmpty() && invList.getHeldType() != NbtElement.COMPOUND_TYPE)) {
@@ -1176,7 +1187,7 @@ public final class UniLoginServer {
         final boolean safe = config.protection.safeSpawnEnabled;
         final long now = System.currentTimeMillis();
         final String dim = s.anchorDimension != null ? s.anchorDimension
-                : player.getWorld().getRegistryKey().getValue().toString();
+                : player.getServerWorld().getRegistryKey().getValue().toString();
         final double ax = s.anchorX;
         final double ay = s.anchorY;
         final double az = s.anchorZ;
@@ -1318,8 +1329,8 @@ public final class UniLoginServer {
             double x = sp.getX() + 0.5;
             double yy = y;
             double z = sp.getZ() + 0.5;
-            boolean ok = player.teleport(overworld, x, yy, z, Set.of(), 0f, 0f);
-            if (!ok) {
+            player.teleport(overworld, x, yy, z, 0f, 0f);
+            if (player.getServerWorld() != overworld) {
                 return false;
             }
             player.setVelocity(0.0, 0.0, 0.0);
@@ -1404,7 +1415,7 @@ public final class UniLoginServer {
                     if (id == null) {
                         err = "dimension_invalid";
                     } else {
-                        target = server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+                        target = server.getWorld(RegistryKey.of(Registry.WORLD_KEY, id));
                         if (target == null) {
                             err = "dimension_missing";
                         }
@@ -1436,8 +1447,8 @@ public final class UniLoginServer {
                     player.playerScreenHandler.syncState();
                     player.playerScreenHandler.sendContentUpdates();
                 }
-                boolean tp = player.teleport(target, row.posX, row.posY, row.posZ, Set.of(), row.yaw, row.pitch);
-                if (!tp) {
+                player.teleport(target, row.posX, row.posY, row.posZ, row.yaw, row.pitch);
+                if (player.getServerWorld() != target) {
                     err = "teleport_failed";
                 }
             } catch (Throwable t) {
@@ -1746,9 +1757,10 @@ public final class UniLoginServer {
     /**
      * Periodic reminder for a CHAT-mode, unauthenticated player (task-38, default every 10s).
      * {@code protocol.chatReminderDisplay} selects where it is shown: {@code title} (default) sends
-     * a short title + subtitle + fade packet trio; {@code chat} sends the existing short one-line
-     * chat reminder. GUI mode / authenticated players never receive periodic reminders. The first
-     * guide is always a single chat message sent immediately by {@link #sendChatGuide}.
+     * a persistent title + command-only subtitle + a per-second actionbar (overlay) countdown;
+     * {@code chat} sends the existing short one-line chat reminder. GUI mode / authenticated
+     * players never receive periodic reminders. The first guide is always a single chat message
+     * sent immediately by {@link #sendChatGuide}.
      */
     private Map<String, Object> reminderSecondsArgs(AuthSession s) {
         Map<String, Object> args = new LinkedHashMap<>();
@@ -1769,33 +1781,50 @@ public final class UniLoginServer {
         if (word.isEmpty()) {
             word = register ? "Register" : "Login";
         }
-        MutableText out = Text.empty();
-        out.append(Text.literal("[").setStyle(Style.EMPTY
+        MutableText out = new LiteralText("");
+        out.append(new LiteralText("[").setStyle(Style.EMPTY
                 .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
-        out.append(Text.literal(" "));
+        out.append(new LiteralText(" "));
         int[] cps = word.codePoints().toArray();
         for (int i = 0; i < cps.length; i++) {
             int rgb = ReminderStyle.gradientRgb(i, cps.length);
-            out.append(Text.literal(new String(Character.toChars(cps[i])))
+            out.append(new LiteralText(new String(Character.toChars(cps[i])))
                     .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
         }
-        out.append(Text.literal(" "));
-        out.append(Text.literal("]").setStyle(Style.EMPTY
+        out.append(new LiteralText(" "));
+        out.append(new LiteralText("]").setStyle(Style.EMPTY
                 .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
         return out;
     }
 
-    /** task-40 subtitle: coloured & compact countdown line (command cyan bold, args gray, gold bold seconds). */
+    /**
+     * Subtitle: command hint only (cyan bold command, gray arguments) — no countdown/attempts here
+     * per the 2026-12-25 UX clarification. The countdown lives in the actionbar overlay.
+     */
     private Text reminderSubtitleComponent(AuthSession s, ServerPlayerEntity p) {
         boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
         String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
-        return text(p, key, Map.of("seconds", remainingAuthSeconds(s)));
+        return text(p, key, Map.of());
     }
 
     /**
-     * Start (or restart) the persistent title: fade(0, 1_000_000, 0) + styled Title + styled Subtitle.
-     * Later updates only resend {@link SubtitleS2CPacket}; the client keeps the title and its huge
-     * stay timer, so the reminder never disappears between updates.
+     * Actionbar / overlay message (the "smallest title"): gray localized labels with gold bold
+     * numbers, {@code Time left: <n>s · Attempts left: <n>}. Register and Login both show the
+     * server-authoritative remaining attempts (3 at start; decremented after each wrong password;
+     * cleared by {@link #clearTitle} on auth/GUI/chat-switch/interval=0/disconnect/kick).
+     */
+    private Text reminderActionbarComponent(AuthSession s, ServerPlayerEntity p, int seconds, int attempts) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("seconds", seconds);
+        args.put("attempts", attempts);
+        return text(p, "unilogin.reminder.actionbar", args);
+    }
+
+    /**
+     * Start (or restart) the persistent reminder: fade(0, 1_000_000, 0) + styled Title + command-only
+     * Subtitle + the actionbar overlay. Later updates only resend {@link OverlayMessageS2CPacket};
+     * the title stays visible for its huge stay timer and the static subtitle stays until cleared,
+     * so neither the countdown update nor a title-fade reset can make the title blink.
      */
     private void sendPersistentTitleStart(AuthSession s, ServerPlayerEntity p) {
         if (p == null || s.closed) {
@@ -1803,42 +1832,60 @@ public final class UniLoginServer {
         }
         long now = System.currentTimeMillis();
         boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
+        int sec = remainingAuthSeconds(s);
+        int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
         try {
             p.networkHandler.sendPacket(new TitleFadeS2CPacket(ReminderStyle.TITLE_FADE_IN_TICKS,
                     ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS));
             p.networkHandler.sendPacket(new TitleS2CPacket(reminderTitleComponent(p, register)));
             p.networkHandler.sendPacket(new SubtitleS2CPacket(reminderSubtitleComponent(s, p)));
+            p.networkHandler.sendPacket(new OverlayMessageS2CPacket(reminderActionbarComponent(s, p, sec, attempts)));
         } catch (Throwable t) {
             LOG.debug("[UniLogin] persistent title send failed: {}", t.getClass().getSimpleName());
         }
         s.titleShown = true;
         s.titleForm = s.currentForm;
-        s.nextReminderAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleSeconds = sec;
+        s.titleAttempts = attempts;
+        s.nextReminderAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** Per-second countdown refresh: only SubtitleS2CPacket (title remains visible; no fade/timer reset). */
-    private void sendTitleSubtitleRefresh(AuthSession s, ServerPlayerEntity p) {
+    /**
+     * Per-second refresh: resend only the actionbar overlay with the new countdown/attempts. The
+     * title, its fade and the static command subtitle are untouched (no fade/timer reset, no blink).
+     * Also called immediately when the displayed seconds or real remaining attempts change.
+     */
+    private void sendTitleActionbarRefresh(AuthSession s, ServerPlayerEntity p, int seconds, int attempts) {
         if (p == null || s.closed) {
             return;
         }
         try {
-            p.networkHandler.sendPacket(new SubtitleS2CPacket(reminderSubtitleComponent(s, p)));
+            p.networkHandler.sendPacket(new OverlayMessageS2CPacket(reminderActionbarComponent(s, p, seconds, attempts)));
         } catch (Throwable t) {
-            LOG.debug("[UniLogin] subtitle refresh failed: {}", t.getClass().getSimpleName());
+            LOG.debug("[UniLogin] actionbar refresh failed: {}", t.getClass().getSimpleName());
         }
         s.titleShown = true;
         s.titleForm = s.currentForm;
-        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleSeconds = seconds;
+        s.titleAttempts = attempts;
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** Clear title+subtitle on the client (auth success, GUI open, logout-to-chat/interval0, disconnect). */
+    /**
+     * Clear title + subtitle and the actionbar overlay (empty overlay message) on the client:
+     * auth success, GUI open / switch to GUI, chat-switch to chat display, interval=0, disconnect,
+     * kick/timeout and {@code /logout} (followed by a fresh start when it re-locks in title mode).
+     */
     private void clearTitle(AuthSession s, ServerPlayerEntity p) {
         boolean wasShown = s.titleShown;
         s.titleShown = false;
         s.titleForm = -1;
+        s.titleSeconds = -1;
+        s.titleAttempts = -1;
         if (wasShown && p != null) {
             try {
                 p.networkHandler.sendPacket(new ClearTitleS2CPacket(true));
+                p.networkHandler.sendPacket(new OverlayMessageS2CPacket(new LiteralText("")));
             } catch (Throwable t) {
                 LOG.debug("[UniLogin] clear title failed: {}", t.getClass().getSimpleName());
             }
@@ -3348,13 +3395,20 @@ public final class UniLoginServer {
                 if (!reminderOn) {
                     clearTitle(s, playerOf(s));
                 } else if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval)) {
-                    // task-40: persistent title + per-second subtitle countdown while CHAT & unauthenticated.
+                    // task-40/UX 2026-12-25: persistent title + command-only subtitle + per-second
+                    // actionbar (overlay) countdown/attempts while CHAT & unauthenticated. This also
+                    // runs for no-hello/vanilla sessions (s.hello=false) once the grace guide set CHAT.
                     if (s.mode == ProtocolConstants.UI_CHAT) {
                         ServerPlayerEntity rp = playerOf(s);
                         if (!s.titleShown || s.titleForm != s.currentForm) {
                             sendPersistentTitleStart(s, rp);
-                        } else if (now >= s.nextReminderAt) {
-                            sendTitleSubtitleRefresh(s, rp);
+                        } else {
+                            int sec = remainingAuthSeconds(s);
+                            int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
+                            boolean changed = sec != s.titleSeconds || attempts != s.titleAttempts;
+                            if (changed || now >= s.nextReminderAt) {
+                                sendTitleActionbarRefresh(s, rp, sec, attempts);
+                            }
                         }
                     } else if (s.titleShown) {
                         clearTitle(s, playerOf(s));
@@ -3426,18 +3480,32 @@ public final class UniLoginServer {
         if (s == null || s.closed || !s.anchored) {
             return;
         }
+        boolean moved = Math.abs(x - s.anchorX) > 0.001 || Math.abs(y - s.anchorY) > 0.001
+                || Math.abs(z - s.anchorZ) > 0.001;
+        if (!moved) {
+            return;
+        }
+        if (s.isolationVoidActive) {
+            // P0 2026-12-25: void isolation is a total movement freeze. Every position-changing packet
+            // is corrected IMMEDIATELY (no 250 ms throttle) and the current view direction is echoed
+            // back so looking around stays possible while movement/teleport packets have no effect.
+            s.lastCorrectionAt = System.currentTimeMillis();
+            try {
+                player.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, yaw, pitch);
+            } catch (Throwable ignored) {
+                // tick enforcement retries on the very same tick
+            }
+            return;
+        }
         long now = System.currentTimeMillis();
         if (now - s.lastCorrectionAt < 250) {
             return;
         }
-        boolean moved = Math.abs(x - s.anchorX) > 0.001 || Math.abs(y - s.anchorY) > 0.001 || Math.abs(z - s.anchorZ) > 0.001;
-        if (moved) {
-            s.lastCorrectionAt = now;
-            try {
-                player.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
-            } catch (Throwable ignored) {
-                // tick enforcement will retry
-            }
+        s.lastCorrectionAt = now;
+        try {
+            player.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+        } catch (Throwable ignored) {
+            // tick enforcement will retry
         }
     }
 
@@ -3498,9 +3566,7 @@ public final class UniLoginServer {
             return;
         }
         try {
-            // 1.19.4 has no ServerPlayerEntity#getServerWorld(); ServerPlayerEntity#getWorld()
-            // already carries the ServerWorld type on this version.
-            ServerWorld world = player.getWorld();
+            ServerWorld world = player.getServerWorld();
             if (world == null) {
                 return;
             }
@@ -3585,14 +3651,41 @@ public final class UniLoginServer {
     }
 
     public void onClientLocale(ServerPlayerEntity player, String language) {
+        if (player == null) {
+            return;
+        }
         AuthSession s = sessions.get(player.getUuid());
-        if (s == null || language == null) {
+        if (s == null || s.closed || language == null) {
             return;
         }
         String norm = I18n.normalizeLocale(language);
-        if (!norm.isEmpty() && norm.length() <= 32) {
-            s.clientLocale = norm;
+        if (norm.isEmpty() || norm.length() > 32 || norm.equals(s.clientLocale)) {
+            return;
         }
+        String beforeLocale = localeFor(player);
+        s.clientLocale = norm;
+        if (sessions.get(player.getUuid()) != s || s.closed) {
+            return;
+        }
+        String afterLocale = localeFor(player);
+        boolean displayLocaleChanged = !beforeLocale.equals(afterLocale);
+        if (!displayLocaleChanged) {
+            return;
+        }
+        int reminderInterval = config.protocol.chatReminderIntervalSeconds;
+        boolean persistent = ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval);
+        boolean reminderOn = ClientViewPolicy.reminderEnabled(reminderInterval);
+        boolean refresh = ReminderStyle.refreshTitleOnLocaleChange(displayLocaleChanged,
+                s.state == AuthState.UNAUTHENTICATED, s.mode == ProtocolConstants.UI_CHAT,
+                s.titleShown, persistent, reminderOn);
+        if (!refresh) {
+            return;
+        }
+        // Re-send title+subtitle+actionbar only: same authDeadline / remainingAttempts, no guide,
+        // no chat reminder, no reset of attempts or countdown.
+        sendPersistentTitleStart(s, player);
+        LOG.debug("[UniLogin] locale {} -> {}; refreshed persistent title/subtitle/actionbar for {}",
+                beforeLocale, afterLocale, s.username);
     }
 
     /** Returns true when the command may run; blocks non-whitelisted commands for locked players. */

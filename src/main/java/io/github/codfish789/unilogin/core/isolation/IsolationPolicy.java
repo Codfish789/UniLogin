@@ -7,10 +7,11 @@ import java.util.UUID;
  * Pure policy for task-43 unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code lockdown} (default): the existing in-place protection (player stays where they are,
+ *   <li>{@code void} (default, user P0 2026-12-25): unauthenticated players are moved to the custom
+ *       empty dimension {@code unilogin:void} (spectator, no terrain, per-player spread spot) and
+ *       completely frozen there (no movement at all) until auth succeeds.</li>
+ *   <li>{@code lockdown} (explicit opt-in): the in-place protection (player stays where they are,
  *       interactions/movement are blocked, world is visible).</li>
- *   <li>{@code void}: unauthenticated players are moved to the custom empty dimension
- *       {@code unilogin:void} (spectator, no terrain, per-player spread spot) until auth succeeds.</li>
  * </ul>
  *
  * The strict runtime protection options ({@code protection.safeSpawn} / {@code inventoryBackup})
@@ -37,9 +38,9 @@ public final class IsolationPolicy {
     public record VoidSpot(double x, double y, double z) {
     }
 
-    /** case-insensitive/trim; anything other than "void" normalizes to lockdown. */
+    /** case-insensitive/trim; only explicit "lockdown" opts out, everything else normalizes to the void default. */
     public static String normalizeMode(String raw) {
-        return raw != null && MODE_VOID.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_VOID : MODE_LOCKDOWN;
+        return raw != null && MODE_LOCKDOWN.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_LOCKDOWN : MODE_VOID;
     }
 
     /** true only for an explicit valid mode value (used to warn on invalid config values). */

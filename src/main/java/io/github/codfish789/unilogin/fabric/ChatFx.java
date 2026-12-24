@@ -5,6 +5,7 @@ import net.minecraft.text.ClickEvent;
 import net.minecraft.text.HoverEvent;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Style;
+import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
@@ -47,7 +48,7 @@ public final class ChatFx {
 
     /** Renders a formatted I18n template into a Text component (colours + safe click buttons). */
     public static MutableText render(String template, I18n i18n, String locale) {
-        MutableText root = Text.empty();
+        MutableText root = new LiteralText("");
         StringBuilder plain = new StringBuilder();
         Formatting color = null;
         boolean bold = false;
@@ -93,7 +94,7 @@ public final class ChatFx {
                         String hint = I18n.stripColors(i18n.format(locale, "unilogin.chat.clickHint",
                                 Map.of("command", safe)));
                         Style style = labelText.getStyle().withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, safe))
-                                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.literal(hint)));
+                                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new LiteralText(hint)));
                         root.append(labelText.setStyle(style));
                         i = close + 2;
                         continue;
@@ -109,7 +110,7 @@ public final class ChatFx {
 
     private static MutableText renderLabel(String label, Formatting color, boolean bold, boolean italic,
                                            boolean underline, boolean strike) {
-        MutableText out = Text.empty();
+        MutableText out = new LiteralText("");
         StringBuilder plain = new StringBuilder();
         Formatting c = color;
         boolean b = bold, it = italic, u = underline, s = strike;
@@ -166,7 +167,7 @@ public final class ChatFx {
         if (strike) {
             style = style.withStrikethrough(true);
         }
-        root.append(Text.literal(plain.toString()).setStyle(style));
+        root.append(new LiteralText(plain.toString()).setStyle(style));
         plain.setLength(0);
     }
 
@@ -177,6 +178,6 @@ public final class ChatFx {
 
     /** Plain-text (colour-stripped, no click) component for kick/disconnect messages. */
     public static Text plain(String raw) {
-        return Text.literal(I18n.stripColors(raw));
+        return new LiteralText(I18n.stripColors(raw));
     }
 }

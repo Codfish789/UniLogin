@@ -11,7 +11,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Client-side guards:
@@ -45,9 +44,9 @@ public abstract class MinecraftClientMixin {
 
     /** Left click / attack key press: no local entity attack or block-break start while pending auth. */
     @Inject(method = "doAttack", at = @At("HEAD"), cancellable = true)
-    private void unilogin$guardDoAttack(CallbackInfoReturnable<Boolean> cir) {
+    private void unilogin$guardDoAttack(CallbackInfo ci) {
         if (ClientAuthState.isInteractionLocked()) {
-            cir.setReturnValue(false);
+            ci.cancel();
         }
     }
 

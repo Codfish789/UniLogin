@@ -1,8 +1,7 @@
 package io.github.codfish789.unilogin.fabric;
 
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.command.v1.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
@@ -11,7 +10,6 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.item.ItemStack;
@@ -34,7 +32,7 @@ public final class UniLoginFabric implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        LOGGER.info("[UniLogin] Fabric 1.19.4 bootstrap (Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0)");
+        LOGGER.info("[UniLogin] Fabric 1.18.2 bootstrap (Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0)");
         UniLoginServer server = new UniLoginServer();
 
         ServerLifecycleEvents.SERVER_STARTING.register(server::onServerStarting);
@@ -61,16 +59,10 @@ public final class UniLoginFabric implements ModInitializer {
             }
         });
 
-        // 1.19.4 chat signing (introduced in 1.19.1): cancel before broadcast via the official
-        // Fabric event; never modify the signed message (no chat-validation kick, no fabricated
-        // signatures). The event runs inside the vanilla signed-chat handling path.
-        ServerMessageEvents.ALLOW_CHAT_MESSAGE.register((message, sender, params) -> {
-            UniLoginServer cur = UniLoginServer.peek();
-            return cur == null || cur.onChatMessage(sender, message.getContent().getString());
-        });
-
-        // Damage immunity for locked players (all sources).
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> ProtectionManager.allowDamage(entity));
+        // 1.18.2 has no signed chat and Fabric API 0.77.0+1.18.2 has no message/entity-damage
+        // events: chat and command gating happen in ServerPlayNetworkHandlerMixin (onChatMessage,
+        // which carries both plain chat and slash commands in this version) and damage immunity for
+        // locked players is enforced by ServerPlayerEntityMixin (damage HEAD).
 
         // Interaction guards (event layer; packet-level mixin + tick enforcement provide defence in depth).
         // task-36: when a locked interaction reaches this layer, also resync the affected block/inventory
@@ -161,7 +153,7 @@ public final class UniLoginFabric implements ModInitializer {
             return true;
         });
 
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> FabricCommands.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> FabricCommands.register(dispatcher));
 
         // Raw CustomPayload channel: wire = [discriminator u8 = messageType] || appFrame.
         ServerPlayNetworking.registerGlobalReceiver(UniLoginServer.CHANNEL, (minecraftServer, player, handler, buf, responseSender) -> {
