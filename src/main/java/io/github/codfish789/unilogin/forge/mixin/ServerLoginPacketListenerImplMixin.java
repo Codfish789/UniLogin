@@ -1,0 +1,46 @@
+package io.github.codfish789.unilogin.forge.mixin;
+
+import com.mojang.authlib.GameProfile;
+
+import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
+
+import net.minecraft.network.login.ServerLoginNetHandler;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Anti-impersonation at the earliest stable login hook: {@code handleAcceptedLogin} HEAD, before
+ * login success is sent and before {@code PlayerList.getPlayerForLogin} kicks players that share
+ * the incoming UUID. Intercepting after that point would be too late: the existing authenticated
+ * player would already be disconnected.
+ *
+ * <p>On refusal the Mixin cancels the method after the login listener has sent a localized
+ * vanilla disconnect to the NEW connection only; the old session, its connection and player list
+ * entry are never touched.</p>
+ */
+@Mixin(ServerLoginNetHandler.class)
+public abstract class ServerLoginPacketListenerImplMixin {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+
+    @Shadow
+    private GameProfile gameProfile;
+
+    @Inject(method = "handleAcceptedLogin", at = @At("HEAD"), cancellable = true)
+    private void unilogin$rejectDuplicateLogin(CallbackInfo ci) {
+        try {
+            ServerLoginNetHandler self = (ServerLoginNetHandler) (Object) this;
+            if (ForgeLoginGuard.rejectDuplicateLogin(self, this.gameProfile)) {
+                ci.cancel();
+            }
+        } catch (Throwable t) {
+            // ForgeLoginGuard already logs; never let a guard fault break vanilla login.
+            LOG.error("UniLogin login guard mixin failed: {}", t.getClass().getName());
+        }
+    }
+}
