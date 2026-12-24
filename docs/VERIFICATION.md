@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。**修订 7 补丁已由真实 1.7.10 客户端聚焦回归全项 PASS（legacy-client，2026-12-24 10:38–10:59 CST，`REPORT-FOLLOWUP-fab25615.md`）：GUI 注册/登录成功恰 1 行绿字、无绿字路径正确、聊天命令不重复、UXGUI 32 步 + UXCHAT 12 步 + protect 11 步 `checkFail=0`、tick error 0；task-45 完成。** 当前产物与证据以下文修订 7 / §11（含 §11.6）为准
+- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。**修订 7 补丁已由真实 1.7.10 客户端聚焦回归全项 PASS（legacy-client，2026-12-24 10:38–10:59 CST，`REPORT-FOLLOWUP-fab25615.md`）：GUI 注册/登录成功恰 1 行绿字、无绿字路径正确、聊天命令不重复、UXGUI 32 步 + UXCHAT 12 步 + protect 11 步 `checkFail=0`、tick error 0；task-45 完成。** **修订 8（2026-12-25 03:50）：task-83 安全/标准补丁 —— 负坐标 resync 旧 bug 修复（`shouldResyncBlock` 仅哨兵+Y 范围）；HUD actionbar retrofit（subtitle 仅命令+去秒、快捷栏上方 `Time left: Ns · Attempts left: N` 每秒/真实 attempts、167 键 10 语种 parity、迟到 C15 locale 刷新）；`isolationMode=void` 单条 WARN + fail-safe lockdown（不 Java 注册维度/不用原版维度等效、默认 lockdown、文档明示例外）；安全自查并修：guard 安装失败改 fail-closed、锁定玩家强制下坐骑、chat `/login` 错密轮换 Challenge 以同步真实 attempts；详见 §12**。当前产物与证据以下文修订 8 / §12 为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -15,15 +15,16 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 ```
 
 - **最终状态（2026-12-24 10:59）**：task-45（统一 UX 标准 + GUI 成功绿字补丁）已由真实 Java8 Forge 1.7.10 客户端全项回归 PASS（§11.6；证据 `client-e2e-legacy\REPORT-FOLLOWUP-fab25615.md`、`logs\ux2-run14/15/16-*`、`screenshots\ux2-run14-gui-green`(22 张)/`ux2-run15-chat-green`(9 张)/`ux2-run16-protect-green`(4 张)、`artifacts\UniLogin-1.0.0-1.7.10-Forge-fab25615.jar`）；**task-45 completed**。构建/测试/jar 以下表为准。
-结果（2026-12-24 10:38，修订 7 后）：`BUILD SUCCESSFUL in 56s`（含 58 tests）；`build/libs/` 只有：
+- **修订 8 最终状态（2026-12-25 03:50）**：task-83 已推送（负坐标 resync 修复、actionbar/HUD/i18n/late-locale、void 单条 WARN fail-safe、安全自查修复）；真实 Java8 dedicated smoke 两轮通过（默认配置 + `isolationMode=void` 单条 WARN）；真实客户端新轮（负坐标 ghost、actionbar/subtitle/late-locale）待 legacy-client 复测，见 §12.6。
+结果（2026-12-25 03:48，修订 8 后）：`BUILD SUCCESSFUL in 41s`（含 65 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,617,346 B | `fab2561563e143c4faec160fe988eb11d6897adf16ce616f90279a041aaa0809` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,620,922 B | `392648fb042ddc6206c84506821f66f7aedd81775c6ddd7ce8202b2623cc3bbd` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
-- jar 共 7058 entries（修订 6 核对；新增 `client/ClientHudOverlay.class`、`client/UniLoginPlayerController.class`，i18n 键 166、.lang 同步）；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
+- jar 共 7060 entries（修订 8 核对；新增 `client/ReminderText.class`，i18n 键 167、.lang 同步）；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
 - 未提交任何 `build/`、`.gradle/`、`run/`、`*.db`、`logs/`、`config/unilogin/` 或凭据；`.gitignore` 覆盖并要求项。
 - 注：`build/devlibs/UniLogin-1.0.0-1.7.10-Forge-dev.jar` 是不交付的未 reobf 开发 jar，被 `build/` 忽略且不在 `build/libs/`。
 
@@ -33,7 +34,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat test --console=plain
 ```
 
-结果：`BUILD SUCCESSFUL`，**58 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
+结果：`BUILD SUCCESSFUL`，**65 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -41,10 +42,12 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 | `PasswordPolicyTest` | 12 | 6/64/128 边界、不出现在白名单的单个 ASCII 全部拒绝 + 引号/斜杠/反斜杠/空格/控制符/§/括号/分隔符/中文/Emoji/零宽、75 字符全接受、不 trim、忽略大小写同用户名、弱口令大小写、LOGIN 不做策略校验（lead 裁定）、配置白名单校验、输入不被修改 |
 | `ProtocolVectorsTest` | 7 | 读取 `docs/contracts/protocol-vectors.json`：16 个向量 `wireHex`/`appFrameHex` 双口径逐字节往返一致、所有字段解码核对；RSA 公钥 DER/模数/指数/KAT；显式 OAEP-SHA-256/MGF1-SHA-256 解出 16B key；默认 MGF1-SHA-1 必须失败；AES-128-GCM KAT、AAD/密文/tag/IV/密钥篡改全部拒绝；AuthSubmit 355B 全帧解密为 KAT 明文（TestUser/TestPass_123!@#）；畸形帧（ctLen/rsaLen）→ `ERR_BAD_REQUEST` 且可读 clear requestId；未注册 discriminator 静默忽略；type/magic/version/trailing/truncated/oversize 行为 |
 | `StorageTest` | 15 | 新库建 4 表并写 `schema_version=1`、重开幂等；用户名唯一（大小写）与 IP 注册限额/白名单；登录成功需 hash 复核 + 自动升级写入 + 改名 + 会话 epoch；失败窗口 5 次/10min 封禁 15min、到期惰性复位、窗口滚动；IP 维度独立计数/封禁（启用时）、成功登录不清 IP 计数；封禁账号拒绝登录（带剩余毫秒）；IP 会话字段签发/清空；UUID 绑定唯一/幂等/已绑定冲突；pending_restore 不覆盖已有行、account_id 回填、备份字节往返；purge 排除在线/生效封禁、清理关联恢复行、unregister 保留恢复行；过期 ip_bans 维护；H2 后端同 schema 建库/读写/重开；未纳管库/未来版本/非法版本 Fail-Closed 且不修改数据库；关闭后拒绝操作；DDL 拆分器引号/注释；`sqliteUrl` 使用 `transaction_mode=IMMEDIATE`；**只读池连接拒绝 INSERT 与 DELETE（`PRAGMA query_only=ON`）**；**并发读写**：4 写线程×15 次注册+失败计数（共 60）与 6 读线程×40 轮×3 查询并行于 4 连接只读池+单写线程，无 SQLITE_BUSY/超时，最终 `failedAttempts=60`，close→reopen 后数据保留 |
-| `I18nAndConfigTest` | 6 | 10 内置语种存在、本组关键键均有且占位符集合与 en_us 一致、非英文确有翻译（zh/ja/de 抽查）；locale 归一化（`zh-CN`→`zh_cn`）、未知 locale 回退、缺键回退（`I18n.raw` key-wise fallback，本次测试发现并修复）、`[[label|/login gui]]` 可点击渲染与 hover、`guiButton` 为空时无裸占位、用户输入 `&`/`[[...]]` 不解析为格式/按钮、未知占位符保留、自定义覆写/新增 locale、title ≤128B；默认配置生成且 = 契约默认（120s/750ms/40ticks/30s/cost12/6–64/账号封禁开/IP 关/IP 会话关/3 单 IP/SQLITE 等）；非法值逐键回退、整对非法回退 6/64、未知键忽略、reload 原子应用热键、`storage.type` 在 reload 不生效并列入 `restartRequired`、损坏 JSON 保留旧配置且不回显值、不覆盖用户文件、`configVersion!=1` 回退默认；**不支持的 protection.inventoryBackup/safeSpawn/blindness 开启被拒绝**（回退 false + invalidKeys，不篡改用户文件） |；**修订 6 新增 `uxStandardConfigKeysNormaliseAndInvalidFallback`**（`chatReminderDisplay`/`isolationMode` 默认 title/lockdown；大小写+trim 归一化；reload 非法值保留旧值并报 invalidKeys；fresh 非法回退默认）以及 4 个 `unilogin.reminder.*` 键的 10 语种对齐、`guide.register` 不含 `/login`、logout 带可点击 `[Window login]` 断言
+| `I18nAndConfigTest` | 7 | 10 内置语种存在、本组关键键均有且占位符集合与 en_us 一致、非英文确有翻译（zh/ja/de 抽查）；locale 归一化（`zh-CN`→`zh_cn`）、未知 locale 回退、缺键回退（`I18n.raw` key-wise fallback，本次测试发现并修复）、`[[label|/login gui]]` 可点击渲染与 hover、`guiButton` 为空时无裸占位、用户输入 `&`/`[[...]]` 不解析为格式/按钮、未知占位符保留、自定义覆写/新增 locale、title ≤128B；默认配置生成且 = 契约默认（120s/750ms/40ticks/30s/cost12/6–64/账号封禁开/IP 关/IP 会话关/3 单 IP/SQLITE 等）；非法值逐键回退、整对非法回退 6/64、未知键忽略、reload 原子应用热键、`storage.type` 在 reload 不生效并列入 `restartRequired`、损坏 JSON 保留旧配置且不回显值、不覆盖用户文件、`configVersion!=1` 回退默认；**不支持的 protection.inventoryBackup/safeSpawn/blindness 开启被拒绝**（回退 false + invalidKeys，不篡改用户文件） |；**修订 6 新增 `uxStandardConfigKeysNormaliseAndInvalidFallback`**（`chatReminderDisplay`/`isolationMode` 默认 title/lockdown；大小写+trim 归一化；reload 非法值保留旧值并报 invalidKeys；fresh 非法回退默认）以及 4 个 `unilogin.reminder.*` 键的 10 语种对齐、`guide.register` 不含 `/login`、logout 带可点击 `[Window login]` 断言；**修订 8** 新增 `allTenLocalesShare167KeyParityWithActionbarAndSecondlessSubtitles`：10 语种 key 集完全一致且为 167 键、`unilogin.reminder.actionbar` 存在且均含 `{seconds}`/`{attempts}`/`&7`/`&6&l`/`&8`、subtitle 全部无 `{seconds}`/`{attempts}`；en_us/zh_cn 精确文本 + `ReminderText.format` 渲染（`§7剩余时间：§6§l117 秒 §8· §7剩余次数：§6§l3`）；`.lang` 含 actionbar 键且 subtitle 无秒数
 | `ApiTest` | 4 | 未初始化为异常/`getApiVersion` 可调；查询语义（在线/离线 UUID、大小写归一、`isRegistered` 主线程守卫、async）；监听器幂等/顺序/异常隔离；PreAuth 取消不可撤销且后续监听器不再调用；SPI id 校验/注册/注销/状态 `isPremium/isOffline` |
 | `AuthSessionPrecheckTest` | 4 | **P0 回归**：新会话 authDeadline=0 且 precheck 未完成时下一 tick **不踢**；入服同步设 authDeadline=now+120s、graceDeadline=now+2000ms；precheck pending 时到入服 120s 仍正常 timeout；precheckDone 后 tick 正常/到期 timeout；exempt/AUTHENTICATED/closed 跳过、失败（closed）会话不 usable；`accountIdIsBoundAfterRegisterOrLoginOutcome`（新注册/登录后 `bindAccount` 回写 id，0 不清除已知 id） |
-| `UxFlowPolicyTest` | 1 | **修订 7 新增**：GUI（AuthSubmit）成功确认 key 选择策略纯函数（`submitSuccessChatKey`）：LOGIN→`login.success`、REGISTER 新账号→`register.success`、既有正版账号首次设密→`bindpassword.success`（与聊天命令成功路径同 key） |
+| `UxFlowPolicyTest` | 2 | **修订 7**：GUI（AuthSubmit）成功确认 key 选择策略纯函数（`submitSuccessChatKey`）：LOGIN→`login.success`、REGISTER 新账号→`register.success`、既有正版账号首次设密→`bindpassword.success`（与聊天命令成功路径同 key）；**修订 8 新增** `lateLocaleRefreshAppliesOnlyToLockedChatAfterPrecheck`（迟到 C15 locale 仅对 precheckDone+未认证+CHAT 生效） |
+| `ResyncFilterTest` | 2 | **修订 8 新增（负坐标 resync 回归）**：`InboundGuard.shouldResyncBlock` 对负 X/Z（`-15,64,-107`、`-1,0,-1`、`-30000000,255,-29999999`、`-7,0,-9` 等）与正坐标均返回 true；哨兵 `Integer.MIN_VALUE`、C08 物品使用 `(-1,-1,-1)`、`y<0`、`y>=256` 返回 false；`y=0/255` 边界 true |
+| `ReminderTextTest` | 3 | **修订 8 新增（actionbar 纯策略）**：`actionbarY(240)=206`/`actionbarY(360)=326` 位于快捷栏（22px）上方、下限 8；`attemptsForDisplay` 真实 3→3/2→2/1→1、0→0、`0xFF`/负值/255→0、254→254；`format` 填 `{seconds}`/`{attempts}` 并转 `&`→`§`（en/zh 模板、负数钳 0、null 空）；subtitle 无 seconds/attempts 占位符 |
 
 **修订 7 最终状态**：58 tests / 0 fail；真实 1.7.10 客户端聚焦回归全项 PASS（UXGUI 32 步、UXCHAT 12 步、protect 11 步、tick error 0；GUI 成功绿字恰 1 行、无绿字路径正确、聊天命令不重复）——详见 §11.6；task-45 completed。
 
@@ -221,6 +224,8 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - 未包含独立 `Set Password` 表单：1.7.10 协议与现有流程只在 Register/Login 两表单间切换；首次设密/改密走注册或聊天 `/changepassword`；`gui.title.setPassword` 仅保留 10 语种键。记为偏差。
 
 ### 11.3 聊天、`/logout` 与 10s 提醒（title HUD / chat / 0）
+
+> **修订 8 / task-83 新口径覆盖本节**：按 2026-12-25 用户澄清，subtitle 仅保留命令提示（10 语种去秒数），倒计时与真实剩余次数改到快捷栏上方 actionbar（客户端 HUD 绘制）；详见 **§12.2**。本节保留修订 6 历史记录。
 - 10 语种 i18n：`assets/unilogin/i18n/*.json` 与 Fabric 1.20.1 参考同步 13 个改值（短文案）并新增 4 键 `unilogin.reminder.title.register/login`、`unilogin.reminder.subtitle.register/login`；总键 166。`.lang`（10 个）由更新后 i18n 的 `gui.*`/`error.*`/`reminder.*` 重新生成（客户端 HUD/GUI `StatCollector` 读取）。
 - 短文案：`guide.register` = `{prefix}&eNot registered. Use &a/register <password> <confirm>`（**不含 `/login`**）；`guide.login`/`guide.chatMode` = `{prefix}&ePlease log in: &a/login <password>&e. {guiButton}`；`chat.button.gui` = `&b[[[Window login]|/login gui]]&r`；`chat.logout.success` = `{prefix}&aLogged out. {guiButton}`；`button.switchToChat` = `Switch to chat commands`；`register.chatMode` 等既有成功文案保留（绿字单行）。`I18n.substitute` 受信 `{prefix}` 不转义（§10 D）仍保留。
 - `sendChat` 现在对含 `{guiButton}` 的消息自动填受信按钮（`s.hello && s.clientCompatible` 时）；`sendGuide` 按 `s.form` 分派：Register → `guide.register`（无论初入/切聊天/grace），Login → `guide.login`（/ 替换 chatMode 短文案）。
@@ -244,7 +249,8 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - 本地验证（修订 7 最终 jar）：clean build + Java8 dedicated smoke（`impl-legacy-smoke\server-java8-ux-final2.log`：Done 1.032s、self-check passed、runtime ready、WAL checkpoint、runtime stopped、无异常；启动读取生成配置 `chatReminderIntervalSeconds=10/chatReminderDisplay=title/isolationMode=lockdown`）；真实客户端 ghost/方块真值/正对照由 legacy-client 实测，待其报告后补记结果。
 
 ### 11.5 `isolationMode=void`：**未实现 / UNVERIFIED**（不是已通过）
-- 配置键已按 §11.1 接受/校验/持久化；`UniLoginRuntime.refreshIsolationMode(cfg)` 若 `isolationMode=void`：**ERROR 日志明确说明 1.7.10 未实现，fail-safe 保持 lockdown 行为**（不传送到任何新维度、不切 spectator、不修改玩家数据），默认 `lockdown` 行为与 GTNH/既有真实客户端流程不变。
+> **修订 8 / task-83 更新**：显式 `void` 的日志由 ERROR 改为**单条 WARN**（同一 void 配置周期仅 1 次），仍 fail-safe lockdown；不 Java 注册维度、不用原版维度等效；默认保持 `lockdown` 并作为 1.7.10 无数据包维度机制的文档化例外；详见 **§12.4**（§12.4 覆盖本条旧 ERROR 描述）。
+- 配置键已按 §11.1 接受/校验/持久化；`UniLoginRuntime.refreshIsolationMode(cfg)` 若 `isolationMode=void`：ERROR（修订 8 起为单条 WARN）说明 1.7.10 未实现，fail-safe 保持 lockdown 行为（不传送到任何新维度、不切 spectator、不修改玩家数据），默认 `lockdown` 行为与 GTNH/既有真实客户端流程不变。
 - 未实现内容（如实列出）：自定义空维度/`WorldProvider`、`unilogin:void` 专属区域、spectator/飞行切换、保存/恢复锚点与 gamemode、认证回原位、超时/踢出/崩溃重连兜底、多玩家隔离等。因此本分支**未验证** §5.2 的任何 void 验收项；`lockdown`（§5.1）保持当前已验证行为。若后续需要 void，将单独实现并实测后更新本节，不在此宣称通过。
 - 其余偏差/未验证：`gui.title.setPassword` 未接入独立 Set Password 表单；title HUD 通过 `RenderGameOverlayEvent.Post(ALL)` 客户端覆盖层实现（1.7.10 无原生 Title 包）+ 复用 `OpenGui` 作为 CHAT 模式 form hint（仅本分支客户端识别）；HUD 未做主动 `ClearTitle`（依赖状态清除）；不验证 GUI 眼睛图标在非默认字体/资源包下的像素级外观；`/unregister`（默认 disabled）、Disconnect/Show password 按钮（Show password 已移除）、真实客户端对眼睛/hover/布局/`Attempts left` 3→2→1 与第 3 次踢出/HUD 截图/ghost 真值/正对照、GTNH 完整栈、Java17/21/25、TrueUUID 实机、远程 DB 等仍待 legacy-client/verifier 实测与确认。
 
@@ -268,3 +274,70 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
   - ⑤ 关键回归：Run14 UXGUI 32 步 `checkFail=0`（眼睛 20×20 独立切换、Time/Attempts 位置、Attempts 3→2→1、倒计时 119→118→117 不重置、Esc/弹窗、错密红字、HUD 118→115s、聊天/切模式全流程）；Run15 UXCHAT 12 步全过（HUD Register 120→117s、logout 后 HUD Login、changepassword、新密码登录）；Run16 protect 11 步全过（未认证挖/放/攻击/交互全无效且 client==RCON 无 ghost；认证后挖/放 client 与 RCON 一致；`save-all`+重启后 `(656,3,325)=air`、`(656,4,326)=dirt`、`(656,3,326)=grass` 持久）；各轮 tick error / NoSuchMethodError = 0。
   - 工具注记（非产品问题）：Run14/Run15 各一次新起服后首连卡 `GuiConnecting` ~20s（服务端无登录记录），立即重试即正常；一次 harness 断言笔误把 `Welcome back!` 写成 `Welcome back.` 已修正重跑（已归档）。
   - **结论：lead 裁决的唯一偏差 a) 已修复并实测 PASS；task-45 完成**。已知非阻塞偏差（`Set Password` 独立表单、eye hover 未可视验证、`/unregister` 等）按原记录保留。
+
+## 12. 修订 8（2026-12-25 03:50）：task-83 安全/标准补丁（负坐标 resync、actionbar/i18n、void 口径、安全自查）
+
+依据 main `docs/UX_STANDARD.md`（2026-12-25 02:49 更新：actionbar 口径 + 默认 void 说明；副本已同步 `docs/UX_STANDARD.md`）与 `D:\Project\UniLogin-scratch\security-audit\REPORT.md`（P2-3）。**本轮产品代码变更均在 `1.7.10-Forge`；未动 main/其他分支。真实客户端新轮（负坐标 ghost/actionbar/late-locale）由 legacy-client 复测，结果待补记；本节只写本轮已实际执行的构建/测试/Java8 服务端证据与明确 UNVERIFIED 项。**
+
+### 12.1 负坐标 resync 旧 bug 修复（安全/防 ghost，P2-3）
+- **Bug**：`server/InboundGuard.java` 锁定玩家丢包分支用 `if (bx != Integer.MIN_VALUE && bx >= 0 && by >= 0 && bz >= 0)` 过滤；X/Z 为负（常见出生点/负坐标区域）时被丢弃的 C07/C08 不会回发 `S23PacketBlockChange`，客户端预测的 ghost 坑/幽灵方块不被纠正（服务端仍丢弃操作，不是操作绕过）。
+- **修复**：新增包可见纯函数 `InboundGuard.shouldResyncBlock(int x, int y, int z) = x != Integer.MIN_VALUE && y >= 0 && y < 256`（仅哨兵 + 1.7.10 世界高度范围；X/Z 任意负值正常回发，C08 物品使用 `(-1,-1,-1)` 因 Y 越界跳过）；调用点改为 `if (shouldResyncBlock(bx, by, bz))`，主线程 `UniLoginRuntime.resyncBlock(uuid,x,y,z)` 仍检查 `worldObj.blockExists` 并发送真实 `S23PacketBlockChange(x,y,z,world)`（`blockExists`/chunk 计算对负坐标一视同仁）。注释明确旧过滤 bug 与 1.8.9 修法一致。
+- **其它保护路径排查**：全仓搜索坐标 `>=0` 过滤，唯一命中即 `InboundGuard.java:100`（已修）；`resyncBlock`/`UniLoginRuntime`/`ForgeEvents`/`UniLoginPlayerController` 无同类过滤；1.12.2 等用 `BlockPos`、无此问题（security-audit 报告同结论）。
+- **测试**：新增 `ResyncFilterTest`（2 tests，见 §2）覆盖负 X/Z、正坐标、哨兵、C08 (-1,-1,-1)、Y 0/255/越界边界。
+- **真实客户端负 X/Z ghost 场景**：本轮未运行（legacy-client 未唤醒），**UNVERIFIED real-client**；静态 + 单测已验，建议下轮 legacy-client 在负 X/Z（如 `x<0,z<0`）未认证挖/放并对照 RCON/存档真值复测。
+
+### 12.2 HUD actionbar retrofit（2026-12-25 UX 口径）与 10 语种 167 键
+- **i18n（167 键，10 语种 parity）**：从 Fabric 1.20.1 参考同步 10 语种：
+  - `unilogin.reminder.subtitle.register` = `&b&l/register&r &7<password> <confirm>`（zh_cn `&b&l/register&r &7<密码> <确认密码>`，其余 8 语种对应本地化命令参数）；`subtitle.login` = `&b&l/login&r &7<password>`（zh_cn `&b&l/login&r &7<密码>`）——**全部去掉 `{seconds}`**，subtitle 只保留命令提示。
+  - **新增** `unilogin.reminder.actionbar`：en_us `&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}`；zh_cn `&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}`（de/es/fr/ja/ko/pt_br/ru/zh_tw 均来自参考本地化；标签灰 `&7`、分隔 `&8`、数字金+粗 `&6&l`）。总键数 166→**167**；10 个 `.lang` 由同步后的 i18n 重新生成（含 `unilogin.reminder.actionbar=`，`gui.*`/`error.*`/`reminder.*`）。
+  - 测试：`I18nAndConfigTest.allTenLocalesShare167KeyParityWithActionbarAndSecondlessSubtitles` 验证 10 语种 key 集完全一致且为 167、actionbar 占位符/样式标记、subtitle 无 seconds/attempts、en_us/zh_cn 精确文本、`ReminderText.format` 结果、`.lang` 含 actionbar 且 subtitle 无秒数。
+- **客户端 HUD（`client/ClientHudOverlay` + 新纯策略 `client/ReminderText`）**：1.7.10 无原生 Title/Actionbar 包（S45 是 1.8+）→ 仍由 `RenderGameOverlayEvent.Post(ALL)` 覆盖层绘制（`shouldShowHud` 不变：CHAT+未认证+hudEnabled+无其它 GuiScreen；不清鼠标视角——纯绘制）：
+  - 大标题：常驻彩色 `[ Register ]`/`[ Login ]`（金色括号 + 逐字 teal→cyan→blue→indigo→violet 渐变加粗）不变；
+  - 副标题：`tr("unilogin.reminder.subtitle.register/login")` **只显示命令**（不再传 seconds）；
+  - **actionbar**：在快捷栏正上方绘制 `Time left: Ns · Attempts left: N`（本地化模板 `unilogin.reminder.actionbar`；`ReminderText.actionbarY(sh)=max(8, sh-22-12)`：427×240 时 y=206、640×360 时 y=326；居中带阴影 + 半透明暗条），**每帧重算**：`remaining=ClientRuntime.remainingSeconds()`（`challengeAt` + `Challenge.authTimeoutSeconds`，每秒递减；TTL 轮换不重置）、`attempts=ReminderText.attemptsForDisplay(ch.remainingAttempts)`（真实服务端值 `3→2→1`；`0xFF`/越界→0 隐藏语义）。Register/Login 两表单均显示（与 Fabric 参考一致：`Attempts left` 取服务端真实值；GUI 表单内仍仅 Login 显示 attempts，互不冲突）。
+  - 清空/重显：认证成功（`challenge=null`/`hudEnabled=false`）、打开/切回 GUI、切 chat、`interval=0`、KICK、断开 → `shouldShowHud=false`，title/subtitle/actionbar 全部一起消失；`/logout` CHAT 重锁 → `Challenge`+`ModeState(CHAT)`+`sendTitleHint` 重新 `hudEnabled=true` → 三件套重显（Login 表单 + 新倒计时 + 真实 attempts）；GUI `/logout` 仍静默重开 GUI 无 HUD。`adminReload` 的 `refreshReminderHudOnReload` 仍即时清/重开。
+- **服务端真实 attempts 同步**：
+  - GUI 路径：错密由 `finishRetryable→rotateAndSendChallenge` 重发带更新 `remainingAttempts` 的 Challenge（既有行为，真实客户端 3→2→1→第 3 次踢已验证）。
+  - **CHAT `/login` 路径（本轮补）**：`applyCommandLoginOutcome` 在 `ERR_INVALID_PASSWORD` 非终局分支递减 `s.remainingAttempts`、回错误聊天行后新增 `rotateAndSendChallenge(s)`：客户端收到新 Challenge（`authTimeoutSeconds` 由 `sendChallenge` 用 `remainingSeconds(now)` 计算，倒计时连续不重置），HUD actionbar 立刻显示新 attempts（3→2→1）；第 3 次错密仍 `sendWire(Kick ERR_TOO_MANY_ATTEMPTS)`+`kick`，不发新 Challenge，HUD 随 KICK 清空。`rotateAndSendChallenge` 复用现有 keyPair/nonce（不重新生成 RSA），仅更新 nonce/expiry 并发送。
+- **无 Mod / 无 hello / 不兼容路径（如实说明）**：`titleHudActive(s,cfg)` 要求 `s.hello && s.clientCompatible`；1.7.10 无原生 actionbar/title 包，因此无 Mod 玩家**无法**显示 actionbar/title——服务端保持 **每 10s 一条单行短 chat 提醒**（`unilogin.chat.guide.reminder`/`reminderRegister`，含 `{seconds}`；`display=chat` 同样；`interval=0` 仅初始 guide），无 title/subtitle/actionbar。这是 1.7.10 版本能力限制，不宣称无 Mod 路径有 actionbar；有 Mod 客户端三件套 + GUI 正常。
+- **真实客户端回归**：actionbar/subtitle/late-locale/chat `/login` 三错 HUD 的本轮真客户端证据待 legacy-client 新轮；此前 task-45 的 116/116（GUI/眼睛/绿字/title HUD/防 ghost 等）为基线，本轮未改动 GUI 与本地封锁逻辑。
+
+### 12.3 迟到 ClientSettings / locale 刷新（1.7.10 实测路径）
+- **客户端本地化**：1.7.10 `GuiLanguage` 选择语言后调用 `mc.refreshResources()` → `LanguageManager` 重载 `.lang`；`ClientRuntime.tr` 每帧 `StatCollector.translateToLocal` 读取当前语言（缺失回退英文）。HUD 的 title/subtitle/actionbar 与 GUI 每次绘制重新取词，因此客户端语言切换后**无需服务端重发**即自动以新语言重画三件套。
+- **C15 链路**：客户端 `GuiLanguage`/`GameSettings.saveOptions→sendSettingsToServer()` 发送 `C15PacketClientSettings(language,...)` → `InboundGuard.channelRead` 在锁定判断前读出首个 String 字段并调用 `rt.onClientLocale(uuid, lang)`（即使未认证也到达）。
+- **服务端处理（本轮增强）**：`onClientLocale` 规范化 locale；若变化则写 `s.locale`，并 `runOnMain`：`localeRefreshApplies(precheckDone, UNAUTHENTICATED, MODE_CHAT)`（纯函数，测试覆盖）为真时 —— 重置 `s.reminderNextAt`（新周期按 `chatReminderIntervalSeconds`）并调用 `sendTitleHint(target)`（title 模式且 hello+compatible+interval>0 时重发既有 `OpenGui(form, remaining)` form hint）→ 客户端重新 `hudEnabled=true`/按当前本地 `.lang` 重画 title/subtitle/actionbar；**不**改 `s.authDeadline`/`challengeAt`/`s.remainingAttempts`、**不**重发初始 guide/不额外发 chat 行、不重置倒计时与次数。GUI/已认证/免验证/precheck 未完成会话不触发。无 Mod / chat display 路径下一次周期 chat 提醒使用新 `s.locale`。
+- **测试**：`UxFlowPolicyTest.lateLocaleRefreshAppliesOnlyToLockedChatAfterPrecheck`；i18n 10 语种同步。真实客户端语言切换/迟到 C15 的实机行为本轮未跑（**UNVERIFIED real-client**；客户端 `.lang` 每条绘制实时取词、C15 路径静态核对 + 纯策略测试）。
+
+### 12.4 隔离口径（`isolationMode`）：1.7.10 无数据包维度 → 不实现 void
+- **默认 `lockdown`**（保持不变；1.7.10 是 pre-datapack 版本，无 `data/<ns>/dimension` 维度机制；主 `UX_STANDARD.md` 的“支持 datapack 的版本默认 void”不适用于本分支，按其 §6 与 task-83 作为**文档化例外**；不冒充默认 void）。
+- **不实现 void**：不在服务端 Java 注册任何维度（无 `WorldProvider`/`DimensionType`/`DimensionManager.registerProviderType`/`WorldServer` 新建等），**不用原版维度/末地/下界/远坐标/高空冻结**冒充 `unilogin:void`；无 `unilogin:void` 数据/资源。显式 `protocol.isolationMode=void`：配置校验接受并持久化，`UniLoginRuntime.refreshIsolationMode` **单条 WARN**（`UniLogin: protocol.isolationMode=void is not supported on 1.7.10-Forge (no datapack/custom-dimension mechanism; no Java dimension or vanilla-dimension substitute is used) — falling back to lockdown (fail-safe; see docs/VERIFICATION.md)`），同一 void 配置周期只告警一次（reload 保持 void 不重复；切走再切回重新告警）；行为 fail-safe 保持 `lockdown`（不传送/不切 spectator/不改玩家数据/不改 gamemode）。`void` 全部验收项 **UNVERIFIED / NOT IMPLEMENTED**，不宣称通过。
+- **实测**：Java8 dedicated server 默认配置 smoke：config `isolationMode=lockdown`，正常启动（`server-java8-t83-default.log`）；将同一 config 改 `"isolationMode": "void"` 重启：日志恰 **1 条 WARN**（`03:49:45 [Server thread/WARN] [UniLogin]: ... falling back to lockdown ...`）、0 条 ERROR、`runtime stopped` 正常（`server-java8-t83-void.log`；`Select-String 'isolationMode=void'` count=1）。
+
+### 12.5 安全自查（task-83 第 4 项；1.7.10 实查/修复/不能修如实标）
+| 项目 | 检查结论与本轮动作 | 证据/状态 |
+| --- | --- | --- |
+| 未认证命令 | `InboundGuard` 锁定时消费 C01 → `onInboundChat`：非 `/` 丢弃；仅 `login`/`register`/`unilogin`（canonical 含已配置别名，另有默认空 `commands.preAuthWhitelist`）可进入；其余回 `command_not_allowed` 且日志无原文。`/unilogin` 未认证仅 `gui` 可用；`isAdmin` 对非 AUTHENTICATED/EXEMPT 返回 false → 管理员子命令拒绝。Forge `CommandEvent` fallback 对 locked/own 根 `setCanceled(true)`。 | 代码核对（`onInboundChat`/`cmdUnilogin`/`isAdmin`/`ForgeEvents.onCommand`）；既有真实客户端流程回归；未新增自动化单测（需 MC 运行时）→ 静态 PASS |
+| 未认证聊天 | 非命令聊天丢弃并回 `missingSlash`；不广播、不进 vanilla 日志；`ServerChatEvent` fallback 取消。 | 代码核对 + 既有真实客户端 Run6/7；PASS |
+| 容器/背包/交互 | 锁定期 C02/C07/C08/C09/C0A/C0B/C0C/C0E/C0F/C10/C11/C12/C13 全部丢弃；`enforceProtection` 每 tick `closeScreen` 非背包容器；客户端 `UniLoginPlayerController` 本地封锁 `windowClick/sendSlotPacket/sendEnchantPacket/sendPacketDropItem/...`。**本轮加固**：`installInboundGuard` 失败（找不到 channel/反射失败）时不再降级运行，改为 `precheckDone=true` + `kick(ERR_SERVER_BUSY)` **fail-closed**（避免 guard 缺失时容器/动画等原版包穿透；原 Forge 事件 fallback 仅保留作不可达兜底）。 | 代码核对 + 编译；guard 安装失败路径无实机注入测试 → fail-closed 逻辑静态核对；既有真实客户端 protect 11/11 基线 |
+| 攻击/受伤/仇恨/物品 | Forge 事件取消 + anchor/health/food/air/fire 归位 + 客户端本地封锁；`EntityItemPickup` 取消（既有）。 | 既有真实客户端 protect 11/11；未改动 |
+| 骑乘/传送 | **本轮修复骑乘**：`enforceProtection` 顶部若 `p.ridingEntity != null` → `p.mountEntity(null)`（玩家 `/logout` 时若在坐骑/船/矿车上先下坐骑，避免被载具 AI/动量带离锚点）；C02 丢弃使锁定期无法新上坐骑/交互实体。传送：`/tp` 等根不在白名单；`EnderTeleport` 事件取消；portal/维度变化由 anchor 拉回（`travelToDimension(anchorDim)` + `setPlayerLocation`）。 | 代码核对（`mountEntity` 为 1.7.10 真实 API）；骑乘下坐骑未真客户端实测 → UNVERIFIED real-client |
+| spectate | 1.7.10 无 spectator 游戏模式/观战包 → **N/A**。 | 版本事实 |
+| 防顶号（同名重复） | 1.7.10 vanilla `ServerConfigurationManager.createPlayerForUser` 对同 UUID 旧连接 `kickPlayerFromServer("You logged in from another location")`（MCP 源 L408-430）；本 runtime `onPlayerJoin` 对同 lowercase name 不同 UUID 的新连接 `kickVanilla(alreadyOnline)` + 审计；同 UUID 旧 session 被 `removeSession` 清理。 | 源码核对（vanilla + runtime L571-582）；未做真实双开客户端实测 → 静态 PASS/UNVERIFIED real-client |
+| player_info/Tab | 1.7.10 无 `player_info` 包；vanilla S38 `PlayerListItem` 仍向客户端/他人显示在线玩家名/UUID/ping，**未做 Tab 隐藏**（lockdown 下玩家本就在主世界可见，且不泄露坐标/血量/IP/密码/哈希；void 未实现故无 void-Tab 例外）。 | **KNOWN LIMITATION（未修）**；不宣称 Tab 隔离 |
+| 凭据/日志/审计/DB | 密码仅服务端内存 char/byte 处理、DB 只存 BCrypt-SHA256；runtime 从不记录明文/哈希/盐/密钥/nonce；玩家 UniLogin 命令/聊天由 guard 消费不走 vanilla 日志；1.7.10 vanilla dedicated 无 `issued server command` 日志、RCON 仅记录连接地址（`RConThreadClient` L43）→ 控制台/RCON `/unilogin register <player> <password>` 参数不被原版日志记录；审计字段仅安全元数据（`detail` 无密码）。既有真实客户端 grep stdout/audit 无测试密码；本轮新增日志（void WARN/guard WARN）不含凭据。 | 代码核对 + 既有实测；审计文件级自动化测试仍缺（见 §6） |
+| 负坐标 resync | 已修（§12.1）；`shouldResyncBlock` 单测 2 项。 | 单测 PASS；真实客户端负 X/Z ghost **UNVERIFIED** |
+| chat `/login` 三错踢 | `cmdLogin→applyCommandLoginOutcome`：错密 `remaining=max(0,remaining-1)`；≤0 发 `Kick(ERR_TOO_MANY_ATTEMPTS)`+`kick`；中间失败本轮新增 `rotateAndSendChallenge` 以同步 HUD 真实 attempts。 | 代码核对；GUI 三错踢已真实客户端 PASS（§11.6）；**chat `/login` 三错踢本轮未真客户端复测** → UNVERIFIED real-client |
+| nonce/replay | 每连接一次性 nonce（`ByteKey` 16B）原子消费、超时/取代即失效、`nonceLedgerCurrent` + AAD `requestId` 绑定、单 in-flight 锁、Challenge TTL 轮换；未改动。 | 依赖既有 `ProtocolVectorsTest`/`AuthSessionPrecheckTest` 与历史 verifier/真实客户端；本轮未重跑协议专项 → 沿用 |
+| 限流/DoS | `minSubmitIntervalMs` 冷却、单 in-flight、`authPool`/`cryptoPool` 有界 AbortPolicy；`authPool` 拒绝：precheck→kick、`submitAuth`→全部 in-flight 以 ERR_SERVER_BUSY 拒绝；`cryptoPool` 4 处：precheck keygen 与 `sendChallengeAfterKey` catch→kick ERR_SERVER_BUSY、AuthSubmit 解密 catch→清 inFlight+ERR_SERVER_BUSY、`doLogout`/REAUTH 处 catch→保留既有超时踢（注释）；本轮 `onClientLocale` 仅 `runOnMain` 轻量。 | 代码核对；无压测（既有边界）→ 静态 PASS |
+| void 例外回退 | 显式 void 单条 WARN + fail-safe lockdown，不注册 Java 维度/不用原版维度；见 §12.4。 | 实机 smoke 日志验证（1 WARN/0 ERROR） |
+
+**本轮安全修复小结**：①负坐标 resync；②`installInboundGuard` 失败 fail-closed；③锁定玩家下坐骑；④chat `/login` 错密轮换 Challenge 同步真实 attempts（连带 actionbar 正确性）。**不能修/未覆盖**：Tab/player list 未隐藏（1.7.10 vanilla 限制/未实现出站过滤）；无 Mod 路径无 actionbar/title（版本能力）；安全审计中未修项与 §6 既有未验证项保持不变。
+
+### 12.6 验证（本轮实际执行）与未验证
+- **构建/测试**：`./gradlew clean build` → `BUILD SUCCESSFUL in 41s`，**65 tests / 0 failures / 0 skipped**：Api 4 + BCrypt 9 + Policy 12 + Storage 15 + I18nAndConfig 7 + ProtocolVectors 7 + AuthSessionPrecheck 4 + UxFlowPolicy 2 + ResyncFilter 2 + ReminderText 3。
+- **产物**：`build/libs/UniLogin-1.0.0-1.7.10-Forge.jar` **27,620,922 B**，SHA-256 **`392648fb042ddc6206c84506821f66f7aedd81775c6ddd7ce8202b2623cc3bbd`**，7060 entries，major 52，`build/libs/` 唯一文件。
+- **Java8 dedicated smoke（隔离副本，真实 Forge 1.7.10 server）**：
+  - 默认配置：`impl-legacy-smoke\server-java8-t83-default.log` — Done 0.883s、`runtime API self-check passed (12 protection methods resolved)`、runtime initialized（0 invalid）、runtime ready、WAL checkpoint、runtime stopped。
+  - `isolationMode=void`：`impl-legacy-smoke\server-java8-t83-void.log` — Done 0.781s、**单条 WARN**（见 §12.4）、runtime initialized/stopped 正常、无 ERROR。
+- **真实客户端新轮（legacy-client）**：本轮未运行（本轮槽位未唤醒 legacy-client，由 lead 排期）；下列为 **UNVERIFIED real-client**：负 X/Z 未认证挖/放 ghost 真值对照、actionbar 在快捷栏上方截图/每秒递减/真实 3→2→1（含 chat `/login` 三错）、subtitle 仅命令、迟到 ClientSettings/语言切换三件套刷新、骑乘下坐骑、chat `/login` 三错踢、双开防顶号实机。既有基线：task-45 真实客户端 116/116（`REPORT-FOLLOWUP-fab25615.md`）覆盖 GUI/eyes/绿字/title HUD/防 ghosts（正坐标）/旧流程，本轮未改这些逻辑。待 legacy-client 报告后补记结果。
+- **其它未验证/已知限制**：`Set Password` 独立表单未实现（沿用 §11）；Tab/player_info 未隐藏；无 Mod 路径无 actionbar/title（10s chat 回退，能力限制）；真实客户端迟到 locale 与负坐标 ghost 场景未跑；GTNH 完整栈、Java17/21/25、TrueUUID 实机、远程 DB 等 §6 未验项不变。

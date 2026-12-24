@@ -356,6 +356,81 @@ public class I18nAndConfigTest {
         assertTrue(read(f).contains("\"enabled\":true"));
     }
 
+    @Test
+    public void allTenLocalesShare167KeyParityWithActionbarAndSecondlessSubtitles() throws Exception {
+        Map<String, String> en = loadLocale("en_us");
+        String actionKey = "unilogin.reminder.actionbar";
+        assertEquals(167, en.size());
+        assertTrue(en.containsKey(actionKey));
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            Map<String, String> m = loadLocale(loc);
+            assertEquals("key parity " + loc, en.keySet(), m.keySet());
+            assertEquals("key count " + loc, 167, m.size());
+            String ab = m.get(actionKey);
+            assertNotNull(loc + " actionbar", ab);
+            assertTrue(loc + " actionbar needs {seconds}", ab.contains("{seconds}"));
+            assertTrue(loc + " actionbar needs {attempts}", ab.contains("{attempts}"));
+            assertTrue(loc + " actionbar labels grey", ab.contains("&7"));
+            assertTrue(loc + " actionbar numbers gold bold", ab.contains("&6&l"));
+            assertTrue(loc + " actionbar separator", ab.contains("&8"));
+            String sr = m.get("unilogin.reminder.subtitle.register");
+            String sl = m.get("unilogin.reminder.subtitle.login");
+            assertNotNull(loc + " register subtitle", sr);
+            assertNotNull(loc + " login subtitle", sl);
+            assertFalse(loc + " register subtitle must be command-only (no seconds)", sr.contains("{seconds}"));
+            assertFalse(loc + " login subtitle must be command-only (no seconds)", sl.contains("{seconds}"));
+            assertFalse(loc + " register subtitle must be command-only (no attempts)", sr.contains("{attempts}"));
+            assertFalse(loc + " login subtitle must be command-only (no attempts)", sl.contains("{attempts}"));
+        }
+        // en_us / zh_cn exact texts (task-83 acceptance): actionbar + command-only subtitles
+        assertEquals("&7Time left: &6&l{seconds}s &8\u00b7 &7Attempts left: &6&l{attempts}", en.get(actionKey));
+        assertEquals("&b&l/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b&l/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
+        Map<String, String> zh = loadLocale("zh_cn");
+        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6&l{seconds} \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6&l{attempts}", zh.get(actionKey));
+        assertEquals("&b&l/register&r &7<\u5bc6\u7801> <\u786e\u8ba4\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.register"));
+        assertEquals("\u00a77Time left: \u00a76\u00a7l117s \u00a78\u00b7 \u00a77Attempts left: \u00a76\u00a7l3",
+                io.github.codfish789.unilogin.client.ReminderText.format(en.get(actionKey), 117, 3));
+        assertEquals("\u00a77\u5269\u4f59\u65f6\u95f4\uff1a\u00a76\u00a7l117 \u79d2 \u00a78\u00b7 \u00a77\u5269\u4f59\u6b21\u6570\uff1a\u00a76\u00a7l3",
+                io.github.codfish789.unilogin.client.ReminderText.format(zh.get(actionKey), 117, 3));
+        // the 1.7.10 client .lang resources must carry the new reminder keys too
+        for (String[] pair : new String[][]{{"en_US", "Time left:"}, {"zh_CN", "\u5269\u4f59\u65f6\u95f4"}}) {
+            String lang = loadResourceText("/assets/unilogin/lang/" + pair[0] + ".lang");
+            assertTrue(pair[0] + " .lang must contain actionbar key", lang.contains("unilogin.reminder.actionbar="));
+            assertTrue(pair[0] + " .lang actionbar text", lang.contains(pair[1]));
+            assertTrue(pair[0] + " .lang command-only subtitle", lang.contains("unilogin.reminder.subtitle.login="));
+            int idx = lang.indexOf("unilogin.reminder.subtitle.login=");
+            String line = lang.substring(idx, lang.indexOf('\n', idx) < 0 ? lang.length() : lang.indexOf('\n', idx));
+            assertFalse(pair[0] + " .lang subtitle must not contain seconds", line.contains("{seconds}"));
+        }
+    }
+
+    private static Map<String, String> loadLocale(String loc) throws Exception {
+        String text = loadResourceText("/assets/unilogin/i18n/" + loc + ".json");
+        com.google.gson.JsonObject o = new com.google.gson.JsonParser().parse(text).getAsJsonObject();
+        Map<String, String> m = new HashMap<String, String>();
+        for (Map.Entry<String, com.google.gson.JsonElement> e : o.entrySet()) {
+            m.put(e.getKey(), e.getValue().getAsString());
+        }
+        return m;
+    }
+
+    private static String loadResourceText(String path) throws Exception {
+        java.io.InputStream in = I18nAndConfigTest.class.getResourceAsStream(path);
+        assertNotNull("missing test resource " + path, in);
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            in.close();
+        }
+    }
+
     private static void write(File dir, String name, String content) throws Exception {
         OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(new File(dir, name)), StandardCharsets.UTF_8);
         try {

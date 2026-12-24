@@ -4,6 +4,8 @@ import io.github.codfish789.unilogin.protocol.Frames;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 /**
  * task-45 follow-up regression: GUI (AuthSubmit) success must emit the same single green
@@ -27,5 +29,15 @@ public class UxFlowPolicyTest {
         // distinct from retry/notice keys so failures or prompts can never show them.
         assertEquals("unilogin.chat.register.successLoginRequired",
                 "unilogin.chat.register.success" + "LoginRequired");
+    }
+
+    @Test
+    public void lateLocaleRefreshAppliesOnlyToLockedChatAfterPrecheck() {
+        // task-83: C15 locale refresh re-arms/redraws the HUD hint only for a locked CHAT
+        // session whose precheck has completed; GUI/authenticated/precheck-pending are no-ops.
+        assertTrue(UniLoginRuntime.localeRefreshApplies(true, true, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(false, true, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(true, false, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(true, true, false));
     }
 }

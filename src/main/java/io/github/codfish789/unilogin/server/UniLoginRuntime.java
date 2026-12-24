@@ -96,6 +96,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     private volatile int storageRetryDelayMs;
     private volatile boolean shuttingDown;
     private volatile boolean proxyModeUnsupported;
+    /** task-83: one WARN per void-requested episode (reload away and back warns again). */
+    private volatile boolean isolationVoidWarned;
     private volatile boolean ready;
     private volatile String serverThreadName = "Server thread";
     private long tickCount;
@@ -262,9 +264,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
      * operators are never silently misled.
      */
     private void refreshIsolationMode(UniLoginConfig c) {
-        if ("void".equals(c.protocol.isolationMode)) {
-            LOG.error("UniLogin: protocol.isolationMode=void is not implemented on 1.7.10-Forge; "
-                    + "running lockdown instead (fail-safe default; see docs/VERIFICATION.md)");
+        boolean voidRequested = "void".equals(c.protocol.isolationMode);
+        if (voidRequested) {
+            if (!isolationVoidWarned) {
+                isolationVoidWarned = true;
+                LOG.warn("UniLogin: protocol.isolationMode=void is not supported on 1.7.10-Forge "
+                        + "(no datapack/custom-dimension mechanism; no Java dimension or vanilla-dimension "
+                        + "substitute is used) — falling back to lockdown (fail-safe; see docs/VERIFICATION.md)");
+            }
+        } else {
+            isolationVoidWarned = false;
         }
     }
 
@@ -600,7 +609,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
-        installInboundGuard(player, uuid);
+        if (!installInboundGuard(player, uuid)) {
+            // Fail closed (security self-check task-83): without the Netty inbound guard the
+            // unauthenticated player would still be partly served by vanilla packet handling
+            // (container clicks, animations, slot packets, ...). Never run a partially
+            // protected session; disconnect instead of relying on the Forge-event fallback.
+            s.precheckDone = true;
+            kick(s.uuid, "ERR_SERVER_BUSY", "unilogin.kick.internalError", 0);
+            return;
+        }
         final boolean online = onlineMode;
         try {
             authPool.execute(new Runnable() {
@@ -710,7 +727,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
      * inventory/container/interaction/movement-control packets while the player is locked.
      * If installation fails, Forge bus fallback handlers remain active (documented limit).
      */
-    private void installInboundGuard(EntityPlayerMP player, UUID uuid) {
+    private boolean installInboundGuard(EntityPlayerMP player, UUID uuid) {
+        if (guardInstalled.contains(uuid)) {
+            return true;
+        }
         try {
             Object nm = player.playerNetServerHandler.netManager;
             java.lang.reflect.Field channelField = null;
@@ -721,19 +741,24 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 }
             }
             if (channelField == null) {
-                LOG.error("UniLogin: could not locate Netty channel for inbound guard; Forge-event fallback only");
-                return;
+                LOG.error("UniLogin: could not locate Netty channel for inbound guard; refusing to run a partially protected session (fail-closed)");
+                return false;
             }
             channelField.setAccessible(true);
             io.netty.channel.Channel ch = (io.netty.channel.Channel) channelField.get(nm);
-            if (ch == null || ch.pipeline().get("unilogin_guard") != null) {
-                return;
+            if (ch == null) {
+                LOG.error("UniLogin: Netty channel unavailable for inbound guard; refusing to run a partially protected session (fail-closed)");
+                return false;
             }
-            ch.pipeline().addBefore("packet_handler", "unilogin_guard", new InboundGuard(uuid));
+            if (ch.pipeline().get("unilogin_guard") == null) {
+                ch.pipeline().addBefore("packet_handler", "unilogin_guard", new InboundGuard(uuid));
+            }
             guardInstalled.add(uuid);
+            return true;
         } catch (Throwable t) {
-            LOG.error("UniLogin: inbound packet guard unavailable ({}); using Forge-event fallback",
+            LOG.error("UniLogin: inbound packet guard unavailable ({}); refusing to run a partially protected session (fail-closed)",
                     t.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -2340,6 +2365,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
+        // Security self-check: a player who was riding a horse/minecart/boat when re-locked
+        // (/logout) must not be carried around by the vehicle's AI/momentum; dismount first.
+        // C02 interact packets are already dropped while locked, so no new mount can start.
+        if (p.ridingEntity != null) {
+            try {
+                p.mountEntity(null);
+            } catch (RuntimeException ignored) {
+                // best-effort; anchor pull-back below still applies
+            }
+        }
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
@@ -2538,15 +2573,51 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return true;
     }
 
-    /** Called from C15PacketClientSettings on the netty thread: refresh player locale. */
+    /**
+     * Called from C15PacketClientSettings on the netty thread: refresh the player locale.
+     *
+     * <p>task-83 late ClientSettings/locale refresh (1.7.10): the title/subtitle/actionbar
+     * are drawn by our client HUD from the local .lang every frame, so the client-side text
+     * follows the player's own language immediately. Server-side we (1) update s.locale for
+     * future chat messages/reminders, (2) restart the chat reminder period from now in the
+     * new locale, and (3) on the main thread re-send the CHAT form hint so the client HUD is
+     * re-armed/redrawn in the new locale. The auth deadline and remainingAttempts are not
+     * touched; no guide or chat reminder is sent again.</p>
+     */
     public void onClientLocale(UUID uuid, String language) {
-        AuthSession s = sessions.get(uuid);
-        if (s != null && language != null) {
-            String loc = I18n.normalizeLocale(language);
-            if (loc != null) {
-                s.locale = loc;
-            }
+        final AuthSession s = sessions.get(uuid);
+        if (s == null || s.closed || language == null) {
+            return;
         }
+        String loc = I18n.normalizeLocale(language);
+        if (loc == null || loc.equals(s.locale)) {
+            return;
+        }
+        s.locale = loc;
+        final AuthSession target = s;
+        runOnMain(new Runnable() {
+            @Override
+            public void run() {
+                if (target.closed || sessions.get(target.uuid) != target) {
+                    return;
+                }
+                if (!localeRefreshApplies(target.precheckDone, target.state == AuthState.UNAUTHENTICATED,
+                        target.uiMode == AuthSession.MODE_CHAT)) {
+                    return;
+                }
+                UniLoginConfig cfg = config();
+                if (cfg.protocol.chatReminderIntervalSeconds > 0) {
+                    target.reminderNextAt = System.currentTimeMillis()
+                            + cfg.protocol.chatReminderIntervalSeconds * 1000L;
+                }
+                sendTitleHint(target);
+            }
+        });
+    }
+
+    /** Pure policy for task-83 late-locale HUD refresh (unauthenticated CHAT only). */
+    static boolean localeRefreshApplies(boolean precheckDone, boolean unauthenticated, boolean chatMode) {
+        return precheckDone && unauthenticated && chatMode;
     }
 
     /** True when the command root is one of UniLogin's roots or configured aliases. */
@@ -2802,6 +2873,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             s.state = AuthState.UNAUTHENTICATED;
             Map<String, String> ph = maxPh(config());
             reply(cs, "unilogin.error.invalid_password", ph);
+            // task-83 actionbar: the CHAT path decrements the same real remainingAttempts,
+            // so rotate the Challenge with the updated count (and the unchanged authDeadline
+            // remaining second). The client HUD then shows 3 -> 2 -> 1 -> kick; the countdown
+            // stays continuous because sendChallenge uses the remaining auth window.
+            rotateAndSendChallenge(s);
             return;
         }
         if (out.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || out.code == ResultCode.ERR_IP_TEMP_BANNED) {

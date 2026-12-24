@@ -97,7 +97,7 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                     } catch (Throwable ignored) {
                         bx = Integer.MIN_VALUE;
                     }
-                    if (bx != Integer.MIN_VALUE && bx >= 0 && by >= 0 && bz >= 0) {
+                    if (shouldResyncBlock(bx, by, bz)) {
                         final int fx = bx;
                         final int fy = by;
                         final int fz = bz;
@@ -115,6 +115,20 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
             }
         }
         ctx.fireChannelRead(msg);
+    }
+
+    /**
+     * Whether a dropped C07/C08 carries block coordinates that must be resynced.
+     *
+     * <p>Only X == Integer.MIN_VALUE is the "could not parse / not a block" sentinel.
+     * Negative X/Z are perfectly valid world coordinates (e.g. spawns at x=-15, z=-107):
+     * the previous {@code bx >= 0 && by >= 0 && bz >= 0} filter silently skipped the
+     * block-change resync for them, leaving client-side ghost holes/blocks after a locked
+     * dig/place was rejected (sec-auditor P2-3). Y is the only dimension with a fixed
+     * 1.7.10 range (0..255); C08 item use uses (-1,-1,-1), which fails the Y check.</p>
+     */
+    static boolean shouldResyncBlock(int x, int y, int z) {
+        return x != Integer.MIN_VALUE && y >= 0 && y < 256;
     }
 
     private static boolean isBlockedWhileLocked(Object msg) {

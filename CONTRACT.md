@@ -32,3 +32,10 @@
 
 - 依据：`main` 的 `docs/UX_STANDARD.md`（副本 `docs/UX_STANDARD.md`），在冻结契约基线 `406c08b` 之上增补 `protocol.chatReminderIntervalSeconds`（默认 10）、`protocol.chatReminderDisplay`（默认 `title` / 可选 `chat`）、`protocol.isolationMode`（默认 `lockdown` / 可选 `void`）；不改变 Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 的线缆帧布局、库表主契约与 API 版本。
 - 1.7.10 适配注记（已在 `docs/VERIFICATION.md` §11 详列）：title 提醒以客户端 HUD 覆盖层（`client/ClientHudOverlay`）+ 既有 `OpenGui` 在 CHAT 模式的 form 提示实现（不新增协议消息/不改线缆）；`isolationMode=void` 未实现，配置被接受但 fail-safe 保持 `lockdown`（void 验收项 UNVERIFIED）；GUI 不提供独立 `Set Password` 表单（`gui.title.setPassword` 仅保留 10 语种键）；其余 UX 标准核心（AuthMe 风 GUI/眼睛按钮/真实倒计时与次数、GUI 成功一行绿色确认、短文案与单行 logout、title/chat/0 提醒、未认证客户端本地封锁 + 服务端 block resync）已实现，实测状态见 §11 与 legacy-client 复测记录。
+
+## task-83 安全/标准补丁（2026-12-25）
+
+- **负坐标 resync**：`InboundGuard.shouldResyncBlock` 只排除 `Integer.MIN_VALUE` 哨兵与 Y 不在 0..255；负 X/Z 正常回发 `S23PacketBlockChange`（修旧 `bx>=0&&by>=0&&bz>=0` 过滤）；单测 `ResyncFilterTest`。
+- **HUD actionbar retrofit（UX_STANDARD 2026-12-25 口径）**：`unilogin.reminder.subtitle.*` 仅命令（10 语种去秒数）；新增 `unilogin.reminder.actionbar`（167 键 10 语种 parity）；`ClientHudOverlay` 在快捷栏上方绘制每帧/每秒刷新的 `Time left: Ns · Attempts left: N`（真实 `remainingAttempts`，chat `/login` 错密亦轮换 Challenge）；迟到 C15 locale 由 `onClientLocale` 更新 locale/重置提醒周期/重发 form hint，客户端每帧按本地 `.lang` 重取词。
+- **隔离例外**：1.7.10 无 datapack 维度机制 → 不实现 void、不 Java 注册维度/不用原版维度等效；默认 `lockdown`；显式 `void` → 单条 WARN + fail-safe lockdown（文档化例外，不冒充默认 void）。
+- **安全自查**：guard 安装失败 fail-closed；锁定玩家下坐骑；Tab/player_info 未隐藏列为已知限制；详细矩阵见 `docs/VERIFICATION.md` §12.5。Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 线缆与库表主契约未变。

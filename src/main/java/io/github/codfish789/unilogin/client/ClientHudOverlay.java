@@ -15,10 +15,13 @@ import org.lwjgl.opengl.GL11;
  * the server hints our optional client (OpenGui as form hint in CHAT mode) and this overlay
  * renders a persistent, centred, coloured title while the player is unauthenticated in chat
  * mode: big {@code [ Register ]} / {@code [ Login ]} with coloured brackets and a
- * teal→cyan→indigo→violet per-character gradient (bold), plus a multi-coloured subtitle
- * with the command and a per-second countdown. It is drawn after the hotbar/chat overlays
- * and disappears on authentication, GUI open, switching to GUI, kick, disconnect or when
- * the server does not send the hint (interval=0 or display=chat).</p>
+ * teal→cyan→indigo→violet per-character gradient (bold), a command-only subtitle, and the
+ * task-83 actionbar above the hotbar: {@code Time left: Ns · Attempts left: N} (real
+ * server remainingAttempts, refreshed every second; labels grey, numbers gold bold). The
+ * actionbar is drawn as an overlay so mouse look is untouched. It is drawn after the
+ * hotbar/chat overlays and disappears on authentication, GUI open, switching to GUI, kick,
+ * disconnect or when the server does not send the hint (interval=0 or display=chat);
+ * /logout to CHAT re-arms it via the server's form hint.</p>
  */
 public final class ClientHudOverlay {
 
@@ -57,12 +60,20 @@ public final class ClientHudOverlay {
             word = register ? "Register" : "Login";
         }
         int remaining = ClientRuntime.remainingSeconds();
+        // task-83: subtitle is command hint only (no seconds; the countdown+attempts live in
+        // the actionbar above the hotbar, like the native 1.20.1 reference).
         String subtitle = ClientRuntime.tr(
-                register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login",
-                "seconds", Integer.toString(remaining));
-        if (subtitle == null || subtitle.startsWith("unilogin.")) {
-            subtitle = (register ? "/register <password> <confirm>" : "/login <password>")
-                    + " \u00b7 " + remaining + "s";
+                register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login");
+        if (subtitle == null || subtitle.isEmpty() || subtitle.startsWith("unilogin.")) {
+            subtitle = register ? "\u00a7b\u00a7l/register\u00a7r \u00a77<password> <confirm>"
+                    : "\u00a7b\u00a7l/login\u00a7r \u00a77<password>";
+        }
+        int attempts = ReminderText.attemptsForDisplay(ch.remainingAttempts);
+        String actionbar = ClientRuntime.tr("unilogin.reminder.actionbar",
+                "seconds", Integer.toString(remaining), "attempts", Integer.toString(attempts));
+        if (actionbar == null || actionbar.isEmpty() || actionbar.startsWith("unilogin.")) {
+            actionbar = ReminderText.format("&7Time left: &6&l{seconds}s &8\u00b7 &7Attempts left: &6&l{attempts}",
+                    remaining, attempts);
         }
 
         int sw = res.getScaledWidth();
@@ -102,5 +113,15 @@ public final class ClientHudOverlay {
         GL11.glPopMatrix();
 
         mc.fontRenderer.drawStringWithShadow(subtitle, subX, subY, 0xFFFFFF);
+
+        // task-83 actionbar: the "smallest title" directly above the hotbar. Labels are grey
+        // and numbers gold+bold (baked into the localized template); it updates every frame
+        // from the real auth deadline and the real server remainingAttempts (3 -> 2 -> 1).
+        int actionY = ReminderText.actionbarY(sh);
+        int actionW = mc.fontRenderer.getStringWidth(actionbar);
+        int actionX = (sw - actionW) / 2;
+        Gui.drawRect(Math.max(2, actionX - 4), actionY - 2, Math.min(sw - 2, actionX + actionW + 4),
+                actionY + 10, 0x55000000);
+        mc.fontRenderer.drawStringWithShadow(actionbar, actionX, actionY, 0xFFFFFF);
     }
 }
