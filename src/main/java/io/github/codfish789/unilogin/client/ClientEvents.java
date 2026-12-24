@@ -5,7 +5,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.codfish789.unilogin.UniLoginMod;
 
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.Input;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -51,6 +55,14 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
+            // task-85: client-side local movement freeze while locked: no residual velocity/fall/
+            // sprint. Input fields are cleared in onMovementInput (after Input.tick, see below).
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null && ClientState.isInteractionLocked()) {
+                mc.player.setDeltaMovement(Vec3.ZERO);
+                mc.player.fallDistance = 0.0F;
+                mc.player.setSprinting(false);
+            }
             if (guiKey != null) {
                 while (guiKey.consumeClick()) {
                     ClientState.requestGuiByKey();
@@ -58,6 +70,37 @@ public final class ClientEvents {
             }
         } catch (Throwable ignored) {
             // never break the client tick loop
+        }
+    }
+
+    /**
+     * task-73/85 local movement input freeze for locked sessions (W/A/S/D, space/jump, sneak/shift,
+     * sprint, spectator/creative flight up/down). CRITICAL ORDERING: Forge 1.21.1 invokes
+     * {@code ForgeHooksClient.onMovementInputUpdate(this, this.input)} in {@code LocalPlayer.aiStep}
+     * immediately AFTER {@code Input.tick(...)} (which re-samples held key bindings) and BEFORE
+     * the movement/travel code consumes the input. Clearing here therefore cannot be overwritten
+     * by Input.tick, so held keys produce no client-side displacement; mouse look is untouched.
+     */
+    @SubscribeEvent
+    public static void onMovementInput(MovementInputUpdateEvent event) {
+        if (!ClientState.isInteractionLocked()) {
+            return;
+        }
+        try {
+            Input in = event.getInput();
+            if (in == null) {
+                return;
+            }
+            in.leftImpulse = 0.0F;
+            in.forwardImpulse = 0.0F;
+            in.up = false;
+            in.down = false;
+            in.left = false;
+            in.right = false;
+            in.jumping = false;
+            in.shiftKeyDown = false;
+        } catch (Throwable ignored) {
+            // best-effort; the server still snaps every position-changing packet back immediately
         }
     }
 }

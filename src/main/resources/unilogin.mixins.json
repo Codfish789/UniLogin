@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "ServerLoginPacketListenerImplMixin",
-    "ServerGamePacketListenerImplMixin"
+    "ServerGamePacketListenerImplMixin",
+    "ServerCommonPacketListenerImplMixin",
+    "PlayerListMixin"
   ],
   "client": [
     "MinecraftMixin",

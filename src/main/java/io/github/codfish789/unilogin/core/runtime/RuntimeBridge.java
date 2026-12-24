@@ -11,6 +11,11 @@ public interface RuntimeBridge {
 
     void runOnMain(Runnable task);
 
+    /** Schedule onto the server main thread for a later tick (never inline). */
+    default void runLater(Runnable task) {
+        runOnMain(task);
+    }
+
     /** Sends [discriminator][appFrame] to the player; no-op if offline. */
     void sendFrame(UUID playerId, int messageType, byte[] appFrame);
 
@@ -63,8 +68,32 @@ public interface RuntimeBridge {
     default void titleSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** Clears title + subtitle on the client. */
+    /** task-85: shows/refreshes the actionbar (overlay message, smallest title) above the hotbar. */
+    default void titleActionbar(UUID playerId, String actionbarLegacy) {
+    }
+
+    /** Clears title + subtitle AND the actionbar (empty overlay) on the client. */
     default void titleClear(UUID playerId) {
+    }
+
+    /** True when the datapack dimension {@code unilogin:void} is loaded on this server. */
+    default boolean voidDimensionLoaded() {
+        return true;
+    }
+
+    /**
+     * task-82: after successful authentication in void mode, re-send the player list and the
+     * team/scoreboard/bossbar state that was suppressed (or buffered) while locked.
+     */
+    default void onAuthInfoResync(UUID playerId) {
+    }
+
+    /** task-82: on /logout (re-lock) hide other online players and clear any buffered info. */
+    default void onRelockInfoHide(UUID playerId) {
+    }
+
+    /** Drop any per-player buffered other-player information at disconnect. */
+    default void onInfoDisconnect(UUID playerId) {
     }
 
     // ------------------------------------------------------------------ UX_STANDARD §5 isolation

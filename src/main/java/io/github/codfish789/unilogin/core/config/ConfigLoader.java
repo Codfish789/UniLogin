@@ -394,7 +394,7 @@ public final class ConfigLoader {
         // protocol
         JsonObject po = object(root, "protocol", ctx, "protocol");
         // UX_STANDARD §1: chatReminderDisplay (title|chat, default title) and isolationMode
-        // (lockdown|void, default lockdown). Invalid explicit values fall back to the default and
+        // (void default | explicit lockdown). Invalid explicit values fall back to the default and
         // emit a WARN; missing keys keep the previous/default value.
         String chatReminderDisplay = base.protocol.chatReminderDisplay;
         String isolationMode = base.protocol.isolationMode;
@@ -418,8 +418,8 @@ public final class ConfigLoader {
             if ("lockdown".equals(norm) || "void".equals(norm)) {
                 isolationMode = norm;
             } else {
-                ctx.warn("protocol.isolationMode: invalid value; using lockdown");
-                isolationMode = "lockdown";
+                ctx.warn("protocol.isolationMode: invalid value; using void");
+                isolationMode = "void";
             }
         }
         Config.ProtocolCfg proto = new Config.ProtocolCfg(

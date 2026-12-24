@@ -6,10 +6,13 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -25,7 +28,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
@@ -72,6 +79,16 @@ public final class ForgeBridge implements RuntimeBridge {
             return;
         }
         if (s.isSameThread()) {
+            task.run();
+        } else {
+            s.execute(task);
+        }
+    }
+
+    @Override
+    public void runLater(Runnable task) {
+        MinecraftServer s = server;
+        if (s == null) {
             task.run();
         } else {
             s.execute(task);
@@ -373,6 +390,26 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    /**
+     * task-85: actionbar (overlay message, the smallest title above the hotbar) carries
+     * "Time left: Ns · Attempts left: N"; works for CHAT clients and vanilla/no-mod players alike.
+     */
+    @Override
+    public void titleActionbar(UUID playerId, String actionbarLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new ClientboundSetActionBarTextPacket(
+                        Components.fromLegacy(actionbarLegacy == null ? "" : actionbarLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin actionbar send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
     @Override
     public void titleClear(UUID playerId) {
         runOnMain(() -> {
@@ -382,10 +419,96 @@ public final class ForgeBridge implements RuntimeBridge {
             }
             try {
                 p.connection.send(new ClientboundClearTitlesPacket(true));
+                // task-85: clearing the reminder must also clear the actionbar (empty overlay).
+                p.connection.send(new ClientboundSetActionBarTextPacket(Component.empty()));
             } catch (Throwable t) {
                 LOG.debug("UniLogin title clear failed: {}", t.getClass().getSimpleName());
             }
         });
+    }
+
+    @Override
+    public boolean voidDimensionLoaded() {
+        return voidLevel() != null;
+    }
+
+    // ------------------------------------------------------------------ task-82/85 locked info
+
+    /**
+     * task-85: after authentication the locked-info filter is off (state AUTHENTICATED). Replay all
+     * buffered other-player info packets in original order (player-list add/remove/update, teams,
+     * scoreboard objectives/scores, boss bars, tab header, chat/death messages), then send a full
+     * current player-list snapshot so every online player appears in Tab again.
+     */
+    @Override
+    public void onAuthInfoResync(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            List<Packet<?>> buffered = ForgeIsolationGuard.drainInfo(playerId);
+            for (Packet<?> packet : buffered) {
+                try {
+                    p.connection.send(packet);
+                } catch (Throwable t) {
+                    LOG.debug("UniLogin info resync packet failed: {}", t.getClass().getSimpleName());
+                }
+            }
+            try {
+                List<ServerPlayer> online = new ArrayList<>(server.getPlayerList().getPlayers());
+                if (!online.isEmpty()) {
+                    p.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(online));
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin player-list resync failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /**
+     * task-85: /logout re-lock - clear the buffered info and remove every other online player from
+     * this player's Tab. Subsequent other-player info packets are dropped by the outbound filter
+     * again until the next authentication.
+     */
+    @Override
+    public void onRelockInfoHide(UUID playerId) {
+        runOnMain(() -> {
+            ForgeIsolationGuard.clearInfo(playerId);
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            io.github.codfish789.unilogin.core.runtime.AuthManager rm = UniLoginMod.runtime();
+            try {
+                List<UUID> others = new ArrayList<>();
+                for (ServerPlayer o : server.getPlayerList().getPlayers()) {
+                    if (o != null && !o.getUUID().equals(playerId)) {
+                        others.add(o.getUUID());
+                    }
+                }
+                if (!others.isEmpty()) {
+                    boolean bypass = rm != null && rm.isListSyncBypass(playerId);
+                    if (rm != null) {
+                        rm.setListSyncBypass(playerId, true);
+                    }
+                    try {
+                        p.connection.send(new ClientboundPlayerInfoRemovePacket(others));
+                    } finally {
+                        if (rm != null) {
+                            rm.setListSyncBypass(playerId, bypass);
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin hide-other-players on relock failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void onInfoDisconnect(UUID playerId) {
+        ForgeIsolationGuard.clearInfo(playerId);
     }
 
     // ------------------------------------------------------------------ UX_STANDARD §5 isolation

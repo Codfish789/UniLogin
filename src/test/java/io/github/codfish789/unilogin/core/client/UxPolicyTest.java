@@ -108,8 +108,8 @@ class UxPolicyTest {
 
     @Test
     void isolationPolicyModesAndSpots() {
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("moon"));
+        assertEquals("void", IsolationPolicy.normalizeMode(null));
+        assertEquals("void", IsolationPolicy.normalizeMode("moon"));
         assertEquals("void", IsolationPolicy.normalizeMode("  VOID "));
         assertTrue(IsolationPolicy.isValidMode("Lockdown"));
         // isValidMode trims: explicit valid values only
@@ -141,5 +141,26 @@ class UxPolicyTest {
         assertEquals("minecraft:the_nether", IsolationPolicy.returnDimension("minecraft:the_nether"));
         assertTrue(IsolationPolicy.isVoidDimension("unilogin:void"));
         assertFalse(IsolationPolicy.isVoidDimension("minecraft:overworld"));
+    }
+
+    @Test
+    void voidHardFreezeAndPreVoidFilterPolicy() {
+        assertTrue(IsolationPolicy.movementFrozen(true, true));
+        assertFalse(IsolationPolicy.movementFrozen(false, true));
+        assertFalse(IsolationPolicy.movementFrozen(true, false));
+        assertFalse(IsolationPolicy.movedBeyond(10.0, 100.0, 10.0, 10.0, 100.0, 10.0, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertTrue(IsolationPolicy.movedBeyond(10.001, 100.0, 10.0, 10.0, 100.0, 10.0, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertTrue(IsolationPolicy.movedBeyond(10.0, 99.99, 10.0, 10.0, 100.0, 10.0, IsolationPolicy.VOID_MOVE_EPSILON));
+        // pre-void filter: usable void + loaded + locked + not in void + still in overworld -> filter
+        assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, true, false));
+        // explicit lockdown / missing void / failed void / in void / returning / auth / closed -> no filter
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(false, true, true, false, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, false, true, false, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, true, false, false, true, true));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, true, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, false, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, true, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, false, false, false, false, false, true, false));
     }
 }

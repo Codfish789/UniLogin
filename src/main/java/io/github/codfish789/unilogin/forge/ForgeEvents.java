@@ -66,6 +66,8 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
         UniLoginMod.startServer(event.getServer());
+        // task-81/85: custom command aliases must be registered once the runtime/config exist.
+        UniLoginCommands.registerConfiguredAliases(event.getServer());
     }
 
     @SubscribeEvent
@@ -86,6 +88,12 @@ public final class ForgeEvents {
         }
         MinecraftServer server = player.getServer();
         if (server == null) {
+            return;
+        }
+        // task-85: PlayerListMixin prepared the locked session at the very start of
+        // placeNewPlayer (before overworld chunks are sent) so the pre-void outbound filter could
+        // drop them. A session existing here means it was prepared early; do not re-join.
+        if (rm.hasSession(player.getUUID())) {
             return;
         }
         Config cfg = rm.config();
@@ -123,6 +131,61 @@ public final class ForgeEvents {
             }
         }
         rm.onPlayerJoin(player.getUUID(), player.getScoreboardName(), player.getUUID(), exempt, strong);
+    }
+
+    /**
+     * task-85 P1-2: called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
+     * Login packet's overworld chunks/entities/position. Creating the locked session here makes the
+     * pre-void outbound filter active for the whole join window (0 overworld chunk/entity/position
+     * packets) until the player is moved into {@code unilogin:void}. PlayerLoggedInEvent remains a
+     * fallback and skips when the early session exists.
+     */
+    public static void prepareEarlyJoin(ServerPlayer player) {
+        try {
+            AuthManager rm = rm();
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (rm == null || server == null || player == null || player.getUUID() == null) {
+                return;
+            }
+            if (rm.hasSession(player.getUUID())) {
+                return;
+            }
+            Config cfg = rm.config();
+            boolean onlineMode = server.usesAuthentication();
+            boolean exempt;
+            if (onlineMode && !cfg.auth.enableInOnlineMode) {
+                exempt = true;
+            } else if (server.isDedicatedServer()) {
+                exempt = false;
+            } else if (!server.isPublished()) {
+                exempt = true;
+            } else {
+                exempt = !cfg.lan.authEnabled;
+                if (!exempt && cfg.lan.hostBypass) {
+                    try {
+                        com.mojang.authlib.GameProfile owner = server.getSingleplayerProfile();
+                        if (owner != null && owner.getName() != null
+                                && owner.getName().equalsIgnoreCase(player.getScoreboardName())) {
+                            exempt = true;
+                        }
+                    } catch (Throwable ignored) {
+                        // no host bypass
+                    }
+                }
+            }
+            boolean strong = false;
+            if (!exempt) {
+                if (onlineMode && cfg.auth.enableInOnlineMode) {
+                    strong = true;
+                }
+                if (!strong) {
+                    strong = TrueUuidBridge.isStrongPremium(player);
+                }
+            }
+            rm.onPlayerJoin(player.getUUID(), player.getScoreboardName(), player.getUUID(), exempt, strong);
+        } catch (Throwable t) {
+            LOG.error("UniLogin early join preparation failed: {}", t.getClass().getSimpleName());
+        }
     }
 
     @SubscribeEvent
@@ -304,7 +367,7 @@ public final class ForgeEvents {
      * interaction, so vanilla/no-mod clients never keep a predicted ghost hole/block or ghost item.
      * Safe to call on the server thread; scheduled one tick after the cancelled event.
      */
-    private static void resyncBlock(ServerPlayer p, BlockPos pos) {
+    public static void resyncBlock(ServerPlayer p, BlockPos pos) {
         if (p == null || p.connection == null || pos == null) {
             return;
         }
@@ -323,7 +386,7 @@ public final class ForgeEvents {
         resyncInventory(p);
     }
 
-    private static void resyncInventory(ServerPlayer p) {
+    public static void resyncInventory(ServerPlayer p) {
         if (p == null || p.connection == null) {
             return;
         }
@@ -364,7 +427,12 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.5) {
+            // task-85: hard freeze, every tick, no throttle; never reset the player's camera.
+            float lookYaw = p.getYRot();
+            float lookPitch = p.getXRot();
+            if (wrongDim || IsolationPolicy.movedBeyond(dx, dy, dz, 0.0, 0.0, 0.0,
+                    IsolationPolicy.VOID_MOVE_EPSILON)) {
+                rm.onLookPacket(p.getUUID(), lookYaw, lookPitch);
                 ServerLevel target = (ServerLevel) p.level();
                 if (wrongDim) {
                     ResourceLocation rl = ResourceLocation.tryParse(dim);
@@ -378,11 +446,12 @@ public final class ForgeEvents {
                 }
                 p.teleportTo(target, a[0], a[1], a[2],
                         Collections.<net.minecraft.world.entity.RelativeMovement>emptySet(),
-                        (float) a[3], (float) a[4]);
+                        lookYaw, lookPitch);
             }
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0F;
+        p.setOnGround(true);
         if (p.containerMenu != p.inventoryMenu) {
             p.closeContainer();
         }
@@ -397,7 +466,10 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
+            float lookYaw = p.getYRot();
+            float lookPitch = p.getXRot();
             if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08) {
+                rm.onLookPacket(p.getUUID(), lookYaw, lookPitch);
                 ServerLevel target = (ServerLevel) p.level();
                 if (wrongDim) {
                     ResourceLocation rl = ResourceLocation.tryParse(dim);
@@ -410,11 +482,12 @@ public final class ForgeEvents {
                     }
                 }
                 p.teleportTo(target, a[0], a[1], a[2], Collections.<net.minecraft.world.entity.RelativeMovement>emptySet(),
-                        (float) a[3], (float) a[4]);
+                        lookYaw, lookPitch);
             }
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0F;
+        p.setOnGround(true);
         p.setAirSupply(p.getMaxAirSupply());
         p.setRemainingFireTicks(0);
         p.getFoodData().setFoodLevel(20);

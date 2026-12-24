@@ -163,6 +163,7 @@
   "unilogin.error.password_charset": "비밀번호에 허용되지 않는 문자가 있습니다. 허용: 영문자, 숫자 및 _ . - ! @ # % ^ & * + = ?",
   "unilogin.reminder.title.register": "가입",
   "unilogin.reminder.title.login": "로그인",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<비밀번호> <확인>&8 · &6&l{seconds}초",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<비밀번호>&8 · &6&l{seconds}초"
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<비밀번호> <확인>",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<비밀번호>",
+  "unilogin.reminder.actionbar": "&7남은 시간: &6&l{seconds}초 &8· &7남은 시도: &6&l{attempts}"
 }
