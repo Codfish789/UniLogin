@@ -85,6 +85,7 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 - **`protocol.chatReminderIntervalSeconds: 0`**：完全关闭周期提醒（首次聊天指引仍发送；不显示 title/subtitle/actionbar）。
 - `protocol.chatReminderDisplay` 大小写不敏感（`title`/`chat`，非法值回退 `title` 并记录 WARN），写入生成的 `config.json`；`/unilogin reload` 后立即按新显示/间隔生效（清 title/actionbar 或开始常驻 title+actionbar / chat 周期）。
 - 10 语种 i18n：`unilogin.reminder.subtitle.register/login`（纯命令提示，无占位符）与 `unilogin.reminder.actionbar`（`{seconds}`、`{attempts}`）每语种齐全；标题/副标题/actionbar 使用 ASCII 与既有 `·`，无缺字风险。854x480（427 逻辑宽）下 title 约 272px、subtitle 约 388–402px、actionbar 更短，均在屏内不裁切（真客户端实测见 `docs/VERIFICATION.md` §4.10/§4.12；task-69 的 actionbar/新 subtitle 真客户端截图待 task-70 回填）。
+- **i18n 兼容（task-71）**：客户端 `ClientSettings` 的语言（locale）可能晚到（无 Mod/vanilla 常见），或在运行中切换语言。若**有效显示 locale 确实变化**且当前是未认证 + CHAT + 常驻 title 已激活（`display=title`、`interval>0`），服务端会立即按新 locale 重发 **title + subtitle + actionbar**（不重复 chat guide、不改 `authDeadline`/真实 `remainingAttempts`、不 clear；每秒 actionbar 继续）。若 locale 在首次 title 前到达则首次即用该语言；`ClientHello` 带 `locale=zh_cn` 时初始即中文。GUI / 已认证 / `display=chat` / `interval=0` / title 未激活时收到 locale 变化不会误发 title/actionbar。
 - 旧 jar（≤ `d89513dc`）把倒计时放在 subtitle；task-69 起按用户澄清迁移到 actionbar，证据与旧证据边界见 `docs/VERIFICATION.md` §4.12。
 
 ## 契约与文档

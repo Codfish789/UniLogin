@@ -108,3 +108,16 @@
 - 真客户端视觉/布局/非 en_us 未在本分支 raw 中实测（raw 仅验证协议包与文本/样式 JSON）；actionbar 宽度与像素布局由 task-70 真客户端回填。
 - `OverlayMessageS2CPacket` 为 1.20.1 原版 actionbar 包；无 Mod/vanilla 客户端显示为快捷栏上方文字（不依赖客户端 Mod）；1.20.1 `display=chat` 不发送 actionbar/title（与旧 `display=chat` 行为一致，每 10s 仅一条含秒数 chat）。
 - 旧 jar（≤ `d89513dc`）的 subtitle 秒数/task-40/41/44 证据保留为历史；task-69 起现行口径以本节与 VERIFICATION §4.12 为准。
+
+### 8.4 task-71 i18n 兼容加固（2026-12-25；用户提醒“记得兼容 i18n”）
+
+- **问题**：`onClientLocale` 原先只更新 `s.clientLocale`；迟到 `ClientSettings`（无 Mod/vanilla 常见）时每秒 actionbar 会用新语言，但已显示的 title/subtitle 仍是旧语言 → 中英混杂。
+- **修复（代码提交 `fd4edbd`；jar `8a9e03db3bb26e229fe2be4ba23df4800fb8ed13ec84dfb1fa8608dbaff593b4`；77 tests）**：`onClientLocale` 计算**有效显示 locale**（`localeFor`，未支持语言回退 default；规范化相同/有效显示未变直接返回），仅当 `ReminderStyle.refreshTitleOnLocaleChange(...)` 为真时立即 `sendPersistentTitleStart` 重发 title+subtitle+actionbar：要求 `UNAUTHENTICATED && UI_CHAT && titleShown && persistentTitleEnabled(display, interval) && reminderEnabled(interval)`。重发不重复 guide、不调用 clear、不改 `authDeadline`/`remainingAttempts`（倒计时/实际次数延续；错密后切语言仍显示实际 2→1）；GUI/已认证/`display=chat`/`interval=0` 不误发。locale 在首次 title 前到 → 首次即新语言；`handleClientHello` 已先设 locale 再 guide/title → `hello=true` + locale=zh_cn 首个 title 即中文。纯策略 +2 tests：`ReminderStyleTest`（gating 真值表）、`I18nAuditApiTest.actionbarTemplatesAreLocalizedAcrossAllTenLocales`（10 语种 `{seconds}`/`{attempts}`/`&6&l` 数字×2/灰标签/深灰 `·`、非英文无硬编码英文标签、subtitle 非英文无 password/confirm 英文词、zh 精确 `剩余时间：{seconds} 秒 · 剩余次数：{attempts}`/`[ 注册 ]`/`[ 登录 ]`）。
+- **raw69-zh `fabric-20261225-022444`：27/27 PASS**（`task71-e2e/raw69-zh.js`；no-ClientHello 默认英文 → 晚到 `ClientSettings zh_cn`）：
+  - 英文默认：`[ Register ]` / `/register <password> <confirm>` / `Time left: 57s · Attempts left: 3`、guide 1。
+  - 晚到 zh_cn：**4ms** 内同步 `[ 注册 ]`（4 色渐变、无替换字符）、`/register <密码> <确认密码>`、`剩余时间：57 秒 · 剩余次数：3`（灰标签/金 bold 数字/深灰 `·`）；无重复 guide（仍 1）、无 clear、秒数 57 接续不重置；随后每秒 `剩余时间：57→56→55→54 秒`、剩余次数 3。
+  - zh_cn→en_us：**3ms** 内 `[ Register ]` / `/register <password> <confirm>` / `Time left: 54s`（秒数 54 接续）；继续每秒递减，全程仅 1 guide。
+  - `/register` 清空+绿字；`/logout` 单条 + `[ Login ]`/`/login <password>`/`Time left: 60s · Attempts left: 3`；晚到 zh_cn：**2ms** 内 `[ 登录 ]`/`/login <密码>`/`剩余时间：58 秒 · 剩余次数：3`，guide 仍 3 条（仅 guide+绿字+logout，不重复）；错密 → **201ms** 后 `剩余次数：2`（title/subtitle 保持中文）；再切 en_us → **3ms** 内 `[ Login ]`/`/login <password>`/`Time left: 54s · Attempts left: 2`（**真实次数 2 保留，未重置为 3**）；`/login` 清空+绿字，之后无残留。
+  - `hello=true + ClientHello locale=zh_cn + CHAT` 新连接：**首个** title 即 `[ 登录 ]`（4 色）、subtitle `/login <密码>`、actionbar `剩余时间：60 秒 · 剩余次数：3`，全程只有中文（无英文闪现）；6 次更新 60→55 秒；guide 1 条（中文）；`/login` → Clear+空 Overlay+中文绿字，之后无残留。
+- **回归（同 jar `8a9e03db…`）**：raw69 en `fabric-20261225-022728` **28/28**；raw69-zero（含晚到 zh_cn/en_us 不误发，`interval=0`）`fabric-20261224182654-zero69` **7/7**；raw full `fabric-20261225-022855` **23/23**；command `fabric-20261225-022932` **26/26**；raw43 void `fabric-20261224183012-void` **22/22**；raw38 chat `fabric-20261224183046-chatdisplay` **13/13**。
+- **边界**：10 语种只做模板/占位符/样式/无硬编码英文的自动化断言（非母语人工校对）；raw 验证协议层文本与颜色 JSON；真客户端 actionbar/subtitle 的本地化视觉（中文渲染宽度、切语言体验、GUI/display=chat/interval=0 晚到 locale 不误发）由 client-e2e task-70+ 复验（本记录留待回填）。
