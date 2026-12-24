@@ -148,3 +148,9 @@
 - **P2 他人信息**：`shouldFilterLockedInfo` 覆盖整个 locked 周期；PlayerList/PlayerRemove 重写为 self-only；Team/BossBar/Scoreboard/其他 chat/chat suggestions/death/header/join-leave 系统消息丢弃；auth 后 `finalizeAuthSuccess` 重发全量 PlayerList + TeamS2C + 显示槽 Scoreboard change packets + 命令 BossBar（直发 `BossBarS2CPacket.add`，修复 `onPlayerConnect` no-op）；`/logout` 移除他人并重隐；再 login 再恢复；raw82 8/8，sec-auditor t82 待最终 jar 复测。
 - **独立安全审计（sec-auditor，最终 jar `dcb59d79…`）**：t76 18/18、t81 8/8、t82 5/5（BossBar auth 恢复 1）、t82chat PASS、lockdown 回归 4/4 全部 PASS；`security-audit\REPORT.md` §0/§1/§2.4/§9。
 - **踢出/超时**：`isolationVoidDisconnecting` 在 `disconnect()`/`onDisconnected`/`onDisconnect` 期间关闭过滤，clearTitle 先于 restore，确保 ClearTitle/Overlay/Respawn/position/Kick 全交付，raw69 28/28。
+
+### 8.7 task-87 真客户端移动冻结修复（2026-12-25，client-e2e 实测）
+
+- **问题**：`ClientPlayerEntityMixin` HEAD 清 input/velocity 被 1.20.1 `ClientPlayerEntity.tickMovement()` 后段 `Input.tick(ZF)V`（KeyboardInput.tick 按仍按住的键重填 movementForward/Sideways/jumping/sneaking）覆盖；真客户端按住 W/A/S/D/SPACE/SHIFT/疾跑/飞行 1–2s 出现 0.10–0.36 格客户端预测漂移（服务端 RCON 始终锚点、clamp 正常）。
+- **修复（`f3976b5`；jar `0aa3fa81…`）**：保留 HEAD 清除，新增 `@Inject(tickMovement, @At(value="INVOKE", target="Lnet/minecraft/client/input/Input;tick(ZF)V", shift=AFTER))` 立即清空全部 input 按键/movement + velocity/fall + 取消潜行/疾跑，并 `tickMovement` TAIL 再清；refmap 核对（Input.tick→class_744.method_3129(ZF)V；tickMovement→class_746.method_6007()V）；未改其他客户端 mixin/服务端。
+- **真客户端 p8-void-freeze：47/47 PASS**：9 项输入（W 2s、S、A、D、SPACE 1.5s、SHIFT、W+SPACE 飞行、+SPRINT、+SHIFT）maxDev=0.00/finalDev=0.00；`/logout` 后 W 2s maxDev=0.00；look yaw65/pitch−22 保持、posDev=0.00；`/register` 回原位/清空/绿字/可动；`/login gui`、错密 2→1 等 PASS。raw73 新 jar `fabric-20261225-040942` 16/16。
