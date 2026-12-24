@@ -16,6 +16,10 @@
 | `build/libs/` 文件数 | 1（仅上述 Jar；无 `-dev`/sources 等附带 jar） |
 | 来源 | `./gradlew build`（clean 后重建，无手工后处理；见 §2/§3.1） |
 
+> **交付/验证对象只认最终 Jar `8f13773c…`（27,614,869B）**。修复前候选 `879ab47f…` 存在
+> §3.2 的 Forge 不可取消事件崩溃（P0），**已废弃、不得用于部署或复验**；本文档中仅作为迭代历史
+> 与崩溃发现背景保留。raw E2E、提醒模式与最终服务端复跑均使用 `8f13773c…`。
+
 Jar 结构核对（真实命令，结果摘要）：
 
 - `jar tf UniLogin-1.0.0-1.12.2-Forge.jar`：7,059 entries；**无** `net/minecraft/`、
@@ -89,7 +93,8 @@ BUILD SUCCESSFUL in 42s
 java -Xms512M -Xmx1536M -Dfile.encoding=UTF-8 -jar forge-1.12.2-14.23.5.2860.jar nogui
 ```
 
-实际日志（`server-stdout.log`，两次运行：首次全新 DB + 最终 Jar 持久化/void 回退复跑）：
+实际日志（`server-stdout.log`；前两轮候选 `879ab47f…`：全新 DB + 持久化/void 回退复跑；
+最终 Jar `8f13773c…` 的复跑与 raw E2E 见 §3.1/§3.2）：
 
 ```
 [FML]: Forge Mod Loader version 14.23.5.2860 for Minecraft 1.12.2 loading
