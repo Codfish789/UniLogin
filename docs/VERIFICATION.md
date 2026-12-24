@@ -18,7 +18,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,616,736 B | `c788772ade706eef91335fa95907b870ba6d8b5c359d092113a75df7048538c4` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,617,236 B | `c788772ade706eef91335fa95907b870ba6d8b5c359d092113a75df7048538c4` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
