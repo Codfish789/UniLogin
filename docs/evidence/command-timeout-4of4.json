@@ -1,9 +1,9 @@
 {
-  "label": "neo1204-timeout",
+  "label": "final-timeout",
   "scenario": "timeout",
   "host": "127.0.0.1",
   "port": 25924,
-  "user": "CMMY1SIWR8",
+  "user": "CMMY25P5NA",
   "node": "v24.21.0",
   "pass": true,
   "checks": [
@@ -15,7 +15,7 @@
     {
       "name": "timeout: connection closed / kicked after timeout",
       "pass": true,
-      "detail": "disconnected=true reason={\"type\":\"string\",\"value\":\"Login timed out (10s). Please reconnect and log in.\"} elapsedSinceLogin=9992ms"
+      "detail": "disconnected=true reason={\"type\":\"string\",\"value\":\"Login timed out (10s). Please reconnect and log in.\"} elapsedSinceLogin=9679ms"
     },
     {
       "name": "timeout: disconnect reason mentions timeout",
@@ -30,7 +30,7 @@
   ],
   "transcript": [
     {
-      "t": 1798130587611,
+      "t": 1798152716897,
       "seq": 1,
       "text": "[UniLogin]Not registered. Use /register <password> <confirm>",
       "raw": {
@@ -111,17 +111,17 @@
   ],
   "frames": [
     {
-      "t": 1798130587538,
+      "t": 1798152716885,
       "type": 1,
-      "wireHex": "01554c474e000101d24b8d116cfef21474d575f2329c5432012630820122300d06092a864886f70d01010105000382010f003082010a0282010100a74755781ed7590a282242265b38cc1a190ef6d8a37ea3901b9f5abbc83b6129f0e17209bf1904f69d4a24e60010201147614cd25c6a4adbecad87ad9c09a6ee3464efc446fa03132b5ecb95aa9ddf0b06211ad1cc7d6bd2fab5d2fb325160e6410d3731cef9f2c6dfbda4582351418030d47c5bc0936472447ac72bd1f2f4f59e798e5125bf8a2237d38446572a9848870f46fd5a61b7307d106942ff4484711980c5a589318e72b9c456e2039463baf2042aaa74e5ab9a923b7175188e056f3aece027c3b5a635e726ab1a84480855971ef4368e24f95b4a9de6a0317bb5c16ae6be3ac7b4c051ae388cce32f3195bcbf22e0a22d25ecb5256a9b65137651b020301000101000a000a030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e0001015aaa651b1250e5f82700f1c93715ad2c012630820122300d06092a864886f70d01010105000382010f003082010a0282010100bc72ec481b28cd93a997604b2fe02df3aef822b2310220a6c743bcf8b8bc24e4a77e88fd7e1c2b08edcf25bd1ccdb07fb15b1691b98ba412c608b9e142864264eac11591d29afdba5eaab44f20c42fe294cd16ebb88119291a2123486faaafa344c8db993475cd17287c5442a68421d9aa4b766819be3ae1e53c2f4f662fe23078b3eb937afc091b3b2f83f5ecf8a6b21a646e8d4178fdb133b8ca718a2f467c136d798d0ee553bb7d147d342120bcddc492e8ad693d5b432629091e5875215196663659de49bb2d4094b0944efdc2f96090e2ec2d64ed2e32d21239253b52dae84f1f3a1f2f7e654f64dfdb03a8602f2425f229b6b000b0524a41726ab9fb6f020301000101000a000a030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798130587610,
+      "t": 1798152716889,
       "type": 2,
       "wireHex": "02554c474e000102020001000a"
     },
     {
-      "t": 1798130597445,
+      "t": 1798152725996,
       "type": 5,
       "wireHex": "05554c474e000105001a0000000000000000"
     }
@@ -129,7 +129,7 @@
   "failedChecks": [],
   "events": [
     {
-      "t": 1798130597446,
+      "t": 1798152726044,
       "kind": "kick_disconnect",
       "reason": {
         "type": "string",
@@ -137,7 +137,7 @@
       }
     },
     {
-      "t": 1798130597446,
+      "t": 1798152726045,
       "kind": "kick_disconnect_event",
       "reason": {
         "type": "string",
@@ -145,13 +145,13 @@
       }
     },
     {
-      "t": 1798130597447,
+      "t": 1798152726047,
       "kind": "end",
       "reason": "socketClosed"
     }
   ],
   "kickFrame": {
-    "t": 1798130597445,
+    "t": 1798152725997,
     "reason": 26,
     "wireHex": "05554c474e000105001a0000000000000000"
   },
@@ -159,5 +159,5 @@
     "type": "string",
     "value": "Login timed out (10s). Please reconnect and log in."
   },
-  "elapsedMs": 10400
+  "elapsedMs": 10083
 }

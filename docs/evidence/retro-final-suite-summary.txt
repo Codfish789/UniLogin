@@ -1,0 +1,20 @@
+﻿final retrofit suite 2026-12-25T06:46:12.8327753+08:00
+[06:46:39] server: [06:46:39] [Server thread/INFO] [UniLogin/]: UniLogin: server core started (protocolVersion=1, apiVersion=1.0.0, modVersion=1.0.0, backend=SQLITE, schemaVersion=1)
+[06:47:02] raw73-default-void-freeze exit=0 :: [2026-12-24T22:47:01.728Z] SCENARIO_RESULT raw73 checksPass=16 checksFail=0 failures=[]
+[06:47:34] raw76-join-spectate-leak exit=0 :: [2026-12-24T22:47:33.898Z] SCENARIO_RESULT raw76 checksPass=17 checksFail=0 failures=[]
+[06:48:25] raw69-actionbar-title-attempts exit=0 :: [2026-12-24T22:48:25.296Z] SCENARIO_RESULT raw69 checksPass=28 checksFail=0 failures=[]
+[06:49:03] raw69-zh-late-locale-nohello exit=0 :: [2026-12-24T22:49:01.968Z] SCENARIO_RESULT raw69-zh checksPass=27 checksFail=0 failures=[]
+[06:49:49] raw81-dup-alias exit=0 :: [2026-12-24T22:49:48.753Z] SCENARIO_RESULT raw81 checksPass=16 checksFail=0 failures=[]
+[06:50:12] raw82-stateful-meta exit=0 :: [2026-12-24T22:50:11.760Z] SCENARIO_RESULT raw82 checksPass=8 checksFail=0 failures=[]
+[06:50:44] raw97-logout-metadata-clear exit=0 :: [2026-12-24T22:50:44.198Z] SCENARIO_RESULT raw97 checksPass=10 checksFail=0 failures=[]
+[06:50:54] ghost-resync exit=0 :: [2026-12-24T22:50:53.776Z] SCENARIO_RESULT ghost checksPass=5 checksFail=0 failures=[]
+[06:51:05] raw-full-23 exit=0 :: [2026-12-24T22:51:04.826Z] === RESULT label=final-full PASS steps=23 failed=0 resultFile=D:\Project\UniLogin-scratch\impl-1204-neoforge\results\final-full-2026-12-24T22-50-55-186Z.json logFile=D:\Project\UniLogin-scratch\impl-1204-neoforge\logs\client-final-full-2026-12-24T22-50-55-186Z.log
+[06:51:21] cmd-main-26 exit=0 :: [2026-12-24T22:51:20.832Z] === RESULT label=final-cmdmain scenario=main PASS checks=26 failed=0 user=CMMY25O4C9 resultFile=D:\Project\UniLogin-scratch\impl-1204-neoforge\results\command-final-cmdmain-main-2026-12-24T22-51-05-337Z.json
+[06:51:28] cmd-fail3-8 exit=0 :: [2026-12-24T22:51:28.107Z] === RESULT label=final-fail3 scenario=fail3 PASS checks=8 failed=0 user=CMMY25OGZ0 resultFile=D:\Project\UniLogin-scratch\impl-1204-neoforge\results\command-final-fail3-fail3-2026-12-24T22-51-21-708Z.json
+[06:51:46] hardening-22 exit=0 :: [2026-12-24T22:51:45.413Z] SCENARIO_RESULT hardening checksPass=22 checksFail=0 failures=[]
+[06:52:06] cmd-timeout-4 exit=0 :: [2026-12-24T22:52:06.499Z] === RESULT label=final-timeout scenario=timeout PASS checks=4 failed=0 user=CMMY25P5NA resultFile=D:\Project\UniLogin-scratch\impl-1204-neoforge\results\command-final-timeout-timeout-2026-12-24T22-51-53-686Z.json
+[06:52:59] raw38-chat-display-13 exit=0 :: [2026-12-24T22:52:59.464Z] SCENARIO_RESULT raw38-chat checksPass=13 checksFail=0 failures=[]
+[06:53:17] raw-interval0-4 exit=0 :: [2026-12-24T22:53:17.340Z] SCENARIO_RESULT raw0 checksPass=4 checksFail=0 failures=[]
+[06:53:33] lockdown-probe-9 exit=0 :: [2026-12-24T22:53:33.235Z] SCENARIO_RESULT lockdown checksPass=9 checksFail=0 failures=[]
+[06:53:36] SUITE_DONE
+ALL SUITES (final jar): raw73 16/16, raw76 17/17, raw69 28/28, raw69-zh 27/27, raw81 16/16, raw82 8/8, raw97 10/10, ghost 5/5, full 23/23, cmd-main 26/26, fail3 8/8, hardening 22/22, timeout 4/4, chat38 13/13, interval0 4/4, lockdown 9/9 => 16 suites, 236 checks, 0 failures

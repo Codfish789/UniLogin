@@ -1,7 +1,7 @@
 {
-  "runId": "2026-12-24T16-47-26-881Z",
-  "userA": "GrdA46882",
-  "userT": "GrdT46882",
+  "runId": "2026-12-24T22-51-29-022Z",
+  "userA": "GrdA89024",
+  "userT": "GrdT89024",
   "port": 25924,
   "pass": true,
   "checksPass": 22,
@@ -20,7 +20,7 @@
     {
       "name": "A registers via chat",
       "pass": true,
-      "detail": "[UniLogin] Verifying, please wait... | [UniLogin] Registration successful. You are now logged in."
+      "detail": "[UniLogin] Registration successful. You are now logged in."
     },
     {
       "name": "A authenticated (/unilogin help answered)",
@@ -90,7 +90,7 @@
     {
       "name": "T registers after blocked Tab requests (auth state machine unaffected)",
       "pass": true,
-      "detail": "[UniLogin] Verifying, please wait... | [UniLogin] Registration successful. You are now logged in."
+      "detail": "[UniLogin] Registration successful. You are now logged in."
     },
     {
       "name": "authenticated Tab: \"/reg\" suggests register",
@@ -110,7 +110,7 @@
     {
       "name": "authenticated Tab: \"/msg <prefix>\" suggests online player",
       "pass": true,
-      "detail": "[\"GrdA46882\"]"
+      "detail": "[\"GrdA89024\"]"
     },
     {
       "name": "A still connected at end",

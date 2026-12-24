@@ -74,7 +74,8 @@ class MixinWiringTest {
         JsonArray mixins = root.getAsJsonArray("mixins");
         List<String> names = new ArrayList<>();
         mixins.forEach(e -> names.add(e.getAsString()));
-        assertEquals(List.of("ServerGamePacketListenerImplMixin", "ServerLoginPacketListenerImplMixin"), names);
+        assertEquals(List.of("ServerGamePacketListenerImplMixin", "ServerLoginPacketListenerImplMixin",
+                "ServerCommonPacketListenerImplMixin"), names);
     }
 
     @Test
@@ -94,6 +95,66 @@ class MixinWiringTest {
         assertTrue(guard.contains("rejectDuplicateLogin"));
         assertTrue(guard.contains("isAuthDormant"));
         assertTrue(guard.contains("unilogin.kick.alreadyOnline"));
+    }
+
+    @Test
+    void serverMixinDenyByDefaultListAndPreVoidGuardsAreWired() throws Exception {
+        String b = classBytes("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin");
+        // P0 spectator teleport + every deny-by-default C2S handler target from the security policy
+        for (String handler : List.of("handleTeleportToEntityPacket", "handleMovePlayer", "handlePlayerInput",
+                "handleMoveVehicle", "handlePlayerAbilities", "handlePlayerAction", "handleUseItemOn", "handleUseItem",
+                "handleInteract", "handleContainerClick", "handleContainerButtonClick", "handleSetCreativeModeSlot",
+                "handlePickItem", "handlePlayerCommand", "handleRecipeBookSeenRecipePacket",
+                "handleRecipeBookChangeSettingsPacket", "handleSeenAdvancements", "handleSetCommandBlock",
+                "handleSetCommandMinecart", "handleRenameItem", "handleSetBeaconPacket", "handleSetStructureBlock",
+                "handleSetJigsawBlock", "handleJigsawGenerate", "handleSelectTrade", "handleEditBook",
+                "handleEntityTagQuery", "handleBlockEntityTagQuery", "handlePaddleBoat", "handleSetCarriedItem",
+                "handleChatAck", "handleAnimate", "handleClientCommand", "handleContainerClose", "handlePlaceRecipe",
+                "handleSignUpdate", "handleChangeDifficulty", "handleLockDifficulty", "handleChatSessionUpdate",
+                "handleContainerSlotStateChanged", "handleConfigurationAcknowledged", "handlePingRequest",
+                "handleClientInformation", "onDisconnect")) {
+            assertTrue(b.contains(handler), "missing server guard target " + handler);
+        }
+        // pre-void gate arm from the ServerGamePacketListenerImpl constructor; disconnect restore; locale hook
+        assertTrue(b.contains("<init>"));
+        assertTrue(b.contains("onConnectionCreated"));
+        assertTrue(b.contains("onPreDisconnectRestore"));
+        assertTrue(b.contains("onClientInformation"));
+        assertTrue(b.contains("onLockedMove") && b.contains("onLockedLook"));
+        // deny-by-default policy names all appear in the compiled mixin (static reflection parity)
+        for (String denied : io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy.LOCKED_C2S_DENY) {
+            assertTrue(b.contains(denied) || b.contains("$" + denied), "policy denies unknown packet " + denied);
+        }
+        // no superclass handlers injected from the ServerGamePacketListenerImpl mixin on 1.20.4
+        assertFalse(b.contains("handlePong"));
+        assertFalse(b.contains("handleResourcePackResponse"));
+        // outbound filter lives on ServerCommonPacketListenerImpl in 1.20.4
+        String c = classBytes("io/github/codfish789/unilogin/mixin/ServerCommonPacketListenerImplMixin");
+        assertTrue(c.contains("net/minecraft/server/network/ServerCommonPacketListenerImpl"));
+        assertTrue(c.contains("PacketSendListener"));
+        assertTrue(c.contains("shouldFilterPreVoidOutbound"));
+        assertTrue(c.contains("shouldFilterLockedInfo"));
+        assertTrue(c.contains("isIsolationListSyncBypass"));
+        assertTrue(c.contains("shouldDropPreVoid"));
+        assertTrue(c.contains("shouldDropLockedInfo"));
+        assertTrue(c.contains("ClientboundPlayerInfoUpdatePacket"));
+        assertTrue(c.contains("ClientboundPlayerInfoRemovePacket"));
+        assertTrue(c.contains("isOtherPlayerJoinLeaveMessage"));
+    }
+
+    @Test
+    void clientMovementFreezeUsesMovementInputUpdateAfterInputTick() throws Exception {
+        String b = classBytes("io/github/codfish789/unilogin/client/ClientBootstrap");
+        assertTrue(b.contains("isInteractionLocked"));
+        // the event handler lives in the nested Events listener class registered on the game bus
+        String ev = classBytes("io/github/codfish789/unilogin/client/ClientBootstrap$Events");
+        assertTrue(ev.contains("net/neoforged/neoforge/client/event/MovementInputUpdateEvent"));
+        assertTrue(ev.contains("onMovementInput"));
+        assertTrue(ev.contains("shiftKeyDown") && ev.contains("forwardImpulse") && ev.contains("leftImpulse"));
+        assertTrue(ev.contains("setDeltaMovement") && ev.contains("setSprinting"));
+        assertTrue(ev.contains("getInput"));
+        String cfg = resource("/unilogin.client.mixins.json");
+        assertTrue(cfg.contains("MinecraftMixin") && cfg.contains("MultiPlayerGameModeMixin"));
     }
 
     @Test

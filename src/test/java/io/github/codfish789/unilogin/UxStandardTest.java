@@ -54,9 +54,9 @@ class UxStandardTest {
         Config c = parseDefault();
         assertEquals(10, c.chatReminderIntervalSeconds, "chatReminderIntervalSeconds default 10");
         assertEquals("title", c.chatReminderDisplay, "chatReminderDisplay default title");
-        assertEquals("lockdown", c.isolationMode, "isolationMode default lockdown");
+        assertEquals("void", c.isolationMode, "isolationMode default void");
         assertTrue(Config.DEFAULT_JSON.contains("\"chatReminderDisplay\": \"title\""));
-        assertTrue(Config.DEFAULT_JSON.contains("\"isolationMode\": \"lockdown\""));
+        assertTrue(Config.DEFAULT_JSON.contains("\"isolationMode\": \"void\""));
         assertTrue(Config.DEFAULT_JSON.contains("\"chatReminderIntervalSeconds\": 10"));
         // existing defaults stay unchanged (RUNTIME baseline)
         assertEquals(60, c.authTimeoutSeconds);
@@ -69,19 +69,30 @@ class UxStandardTest {
         List<String> invalid = new ArrayList<>();
         c = ConfigLoader.parse(JsonParser.parseString(Config.DEFAULT_JSON
                 .replace("\"chatReminderDisplay\": \"title\"", "\"chatReminderDisplay\": \"  CHAT  \"")
-                .replace("\"isolationMode\": \"lockdown\"", "\"isolationMode\": \" VoId \"")).getAsJsonObject(), invalid, LOG);
+                .replace("\"isolationMode\": \"void\"", "\"isolationMode\": \" LockDown \"")).getAsJsonObject(), invalid, LOG);
         assertTrue(invalid.isEmpty(), "valid values (trim/case) must not be reported invalid: " + invalid);
         assertEquals("chat", c.chatReminderDisplay);
-        assertEquals("void", c.isolationMode);
+        assertEquals("lockdown", c.isolationMode, "explicit lockdown stays available");
 
         invalid.clear();
         c = ConfigLoader.parse(JsonParser.parseString(Config.DEFAULT_JSON
                 .replace("\"chatReminderDisplay\": \"title\"", "\"chatReminderDisplay\": \"banner\"")
-                .replace("\"isolationMode\": \"lockdown\"", "\"isolationMode\": \"jail\"")).getAsJsonObject(), invalid, LOG);
+                .replace("\"isolationMode\": \"void\"", "\"isolationMode\": \"jail\"")).getAsJsonObject(), invalid, LOG);
         assertEquals("title", c.chatReminderDisplay, "invalid chatReminderDisplay falls back to title");
-        assertEquals("lockdown", c.isolationMode, "invalid isolationMode falls back to lockdown");
+        assertEquals("void", c.isolationMode, "invalid isolationMode falls back to void");
         assertTrue(invalid.contains("protocol.chatReminderDisplay"));
         assertTrue(invalid.contains("protocol.isolationMode"));
+        // non-string / missing isolationMode falls back to void (default), reported for non-string
+        invalid.clear();
+        c = ConfigLoader.parse(JsonParser.parseString(Config.DEFAULT_JSON
+                .replace("\"isolationMode\": \"void\"", "\"isolationMode\": 5")).getAsJsonObject(), invalid, LOG);
+        assertEquals("void", c.isolationMode, "non-string isolationMode -> void");
+        assertTrue(invalid.contains("protocol.isolationMode"));
+        invalid.clear();
+        c = ConfigLoader.parse(JsonParser.parseString(Config.DEFAULT_JSON
+                .replace(",\n    \"isolationMode\": \"void\"", "")).getAsJsonObject(), invalid, LOG);
+        assertEquals("void", c.isolationMode, "missing isolationMode -> void");
+        assertTrue(invalid.isEmpty(), "missing key is not invalid: " + invalid);
     }
 
     @Test
@@ -109,6 +120,11 @@ class UxStandardTest {
         assertTrue(ReminderStyle.TITLE_STAY_TICKS >= 100_000, "persistent stay");
         assertEquals(0, ReminderStyle.TITLE_FADE_OUT_TICKS);
         assertEquals(1000L, ReminderStyle.SUBTITLE_REFRESH_MS);
+        assertEquals(20, ReminderStyle.ACTIONBAR_REFRESH_TICKS);
+        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS);
+        assertEquals(3, ReminderStyle.remainingAttemptsForDisplay(3));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(0xFF), "0xFF unknown never shown");
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(-1));
         assertEquals(ReminderStyle.TITLE_FROM_RGB, ReminderStyle.gradientRgb(0, 5));
         assertEquals(ReminderStyle.TITLE_TO_RGB, ReminderStyle.gradientRgb(4, 5));
         assertNotEquals(ReminderStyle.gradientRgb(0, 5), ReminderStyle.gradientRgb(2, 5), "gradient is multi-color");
@@ -188,19 +204,28 @@ class UxStandardTest {
     // ------------------------------------------------------------------ isolation policy
 
     @Test
-    void isolationModeDefaultLockdownAndVoidFallbackWithStrictOptions() {
+    void isolationModeDefaultVoidAndLockdownOptionalWithStrictOptions() {
         assertTrue(IsolationPolicy.isValidMode(" lockDown "));
         assertTrue(IsolationPolicy.isValidMode("VOID"));
         assertFalse(IsolationPolicy.isValidMode("spectator"));
         assertFalse(IsolationPolicy.isValidMode(null));
         assertEquals("void", IsolationPolicy.normalizeMode(" VoId "));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("bogus"));
-        assertEquals("lockdown", IsolationPolicy.effectiveMode(null, false, false));
+        assertEquals("void", IsolationPolicy.normalizeMode("bogus"), "invalid -> default void");
+        assertEquals("void", IsolationPolicy.normalizeMode(null));
+        assertEquals("void", IsolationPolicy.DEFAULT_MODE);
+        assertEquals("void", IsolationPolicy.effectiveMode(null, false, false), "missing/invalid -> void");
+        assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false), "explicit lockdown kept");
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn conflict -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup conflict -> lockdown");
         assertFalse(IsolationPolicy.voidUsable("void", true, true));
         assertTrue(IsolationPolicy.voidUsable("void", false, false));
+        assertFalse(IsolationPolicy.voidUsable("lockdown", false, false));
+        assertTrue(IsolationPolicy.movementFrozen(true, true));
+        assertFalse(IsolationPolicy.movementFrozen(true, false), "lockdown keeps legacy tick pull-back");
+        assertFalse(IsolationPolicy.movementFrozen(false, true));
+        assertTrue(IsolationPolicy.movedBeyond(0.0101, 0, 0, 0, 0, 0, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertFalse(IsolationPolicy.movedBeyond(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, IsolationPolicy.VOID_MOVE_EPSILON));
         assertEquals("unilogin:void", IsolationPolicy.VOID_DIMENSION);
     }
 
@@ -242,9 +267,10 @@ class UxStandardTest {
         assertTrue(i18n.isComplete(), "10 locales cover the same keys with the same placeholders");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         for (String loc : I18n.BUILTIN_LOCALES) {
-            for (String key : List.of("unilogin.reminder.title.register", "unilogin.reminder.title.login",
-                    "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login",
-                    "unilogin.gui.title.login", "unilogin.gui.title.register",
+                for (String key : List.of("unilogin.reminder.title.register", "unilogin.reminder.title.login",
+                        "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login",
+                        "unilogin.reminder.actionbar",
+                        "unilogin.gui.title.login", "unilogin.gui.title.register",
                     "unilogin.gui.button.showPassword", "unilogin.gui.button.hidePassword",
                     "unilogin.gui.label.countdown", "unilogin.gui.label.remainingAttempts",
                     "unilogin.chat.guide.register", "unilogin.chat.guide.login",
@@ -278,11 +304,23 @@ class UxStandardTest {
         // logout is a short single line and the button is a single clickable bracket label
         assertTrue(i18n.template("en_us", "unilogin.chat.logout.success").length() < 60);
         assertTrue(i18n.template("en_us", "unilogin.chat.button.gui").contains("[[[Window login]|/login gui]]"));
-        // title/subtitle templates: subtitle carries the seconds placeholder and a compact command hint
+        // 2026-12-25 final standard: subtitle is command-only (no seconds); the actionbar carries
+        // the countdown + real remaining attempts for every locale.
         String subR = i18n.template("en_us", "unilogin.reminder.subtitle.register");
         String subL = i18n.template("en_us", "unilogin.reminder.subtitle.login");
-        assertTrue(subR.contains("{seconds}") && subR.contains("/register"));
-        assertTrue(subL.contains("{seconds}") && subL.contains("/login"));
+        assertTrue(subR.contains("/register") && !subR.contains("{seconds}") && !subR.contains("seconds"));
+        assertTrue(subL.contains("/login") && !subL.contains("{seconds}") && !subL.contains("seconds"));
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            String bar = i18n.template(loc, "unilogin.reminder.actionbar");
+            assertTrue(bar.contains("{seconds}") && bar.contains("{attempts}"), loc + " actionbar placeholders: " + bar);
+            String subReg = i18n.template(loc, "unilogin.reminder.subtitle.register");
+            String subLog = i18n.template(loc, "unilogin.reminder.subtitle.login");
+            assertFalse(subReg.contains("{seconds}") || subLog.contains("{seconds}"), loc + " subtitle still has seconds");
+        }
+        assertEquals("Time left: 59s · Attempts left: 3", i18n.plain("en_us", "unilogin.reminder.actionbar",
+                Map.of("seconds", "59", "attempts", "3")));
+        assertEquals("剩余时间：59 秒 · 剩余次数：3", i18n.plain("zh_cn", "unilogin.reminder.actionbar",
+                Map.of("seconds", "59", "attempts", "3")));
         assertTrue(i18n.plain("en_us", "unilogin.chat.button.gui", Map.of()).equals("[Window login] (/login gui)"));
     }
 
@@ -315,48 +353,71 @@ class UxStandardTest {
     }
 
     @Test
-    void subtitleComponentsUseRealColorRunsInAllTenLocales() {
+    void subtitleAndActionbarComponentsUseRealColorRunsInAllTenLocales() {
         Config cfg = parseDefault();
         I18n i18n = new I18n(java.nio.file.Path.of("").toAbsolutePath(), cfg);
         for (String loc : I18n.BUILTIN_LOCALES) {
             for (String key : List.of("unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login")) {
-                String colored = i18n.colored(loc, key, Map.of("seconds", "59"));
+                String colored = i18n.colored(loc, key, Map.of());
                 List<StyledTemplate.Run> runs = StyledTemplate.parse(colored);
                 String plain = StyledTemplate.plainText(runs);
                 assertFalse(plain.contains("§"), loc + " subtitle still contains literal §: " + plain);
                 assertFalse(plain.contains("&"), loc + " subtitle still contains legacy & code: " + plain);
-                assertFalse(plain.contains("{seconds}"), loc + " seconds placeholder not substituted");
-                assertTrue(plain.contains("59"), loc + " subtitle missing countdown: " + plain);
+                assertFalse(plain.contains("{seconds}"), loc + " subtitle must not carry a countdown: " + plain);
+                assertFalse(plain.contains("59"), loc + " subtitle must not carry seconds: " + plain);
                 assertTrue(plain.contains("/register") || plain.contains("/login"), loc + " subtitle missing command: " + plain);
-                assertTrue(StyledTemplate.distinctColorCount(runs) >= 3,
+                assertTrue(StyledTemplate.distinctColorCount(runs) >= 2,
                         loc + " subtitle should be multi-colored, got " + StyledTemplate.distinctColorCount(runs) + " runs=" + runs);
                 assertFalse(runs.stream().allMatch(StyledTemplate.Run::isDefault), loc + " subtitle has no styled run");
             }
+            String barColored = i18n.colored(loc, "unilogin.reminder.actionbar", Map.of("seconds", "59", "attempts", "3"));
+            List<StyledTemplate.Run> barRuns = StyledTemplate.parse(barColored);
+            String barPlain = StyledTemplate.plainText(barRuns);
+            assertFalse(barPlain.contains("§") || barPlain.contains("&"), loc + " actionbar has legacy codes: " + barPlain);
+            assertFalse(barPlain.contains("{seconds}") || barPlain.contains("{attempts}"), loc + " actionbar placeholders not substituted: " + barPlain);
+            assertTrue(barPlain.contains("59") && barPlain.contains("3"), loc + " actionbar missing seconds/attempts: " + barPlain);
+            assertTrue(StyledTemplate.distinctColorCount(barRuns) >= 3,
+                    loc + " actionbar should use label gray / number gold / separator dark gray, got " + barRuns);
         }
-        // en_us register: command cyan+bold, args gray, separator dark gray, countdown gold+bold
+        // en_us register subtitle: command cyan+bold, args gray; command-only (no countdown)
         List<StyledTemplate.Run> reg = StyledTemplate.parse(i18n.colored("en_us", "unilogin.reminder.subtitle.register",
-                Map.of("seconds", "59")));
-        assertEquals("/register <password> <confirm> · 59s", StyledTemplate.plainText(reg));
+                Map.of()));
+        assertEquals("/register <password> <confirm>", StyledTemplate.plainText(reg));
         StyledTemplate.Run cmd = reg.stream().filter(r -> r.text().contains("/register")).findFirst().orElseThrow();
         assertEquals(Integer.valueOf(0x55FFFF), cmd.colorRgb());
         assertTrue(cmd.bold());
         StyledTemplate.Run args = reg.stream().filter(r -> r.text().contains("<password>")).findFirst().orElseThrow();
         assertEquals(Integer.valueOf(0xAAAAAA), args.colorRgb());
         assertFalse(args.bold());
-        StyledTemplate.Run sep = reg.stream().filter(r -> r.text().contains("·")).findFirst().orElseThrow();
-        assertEquals(Integer.valueOf(0x555555), sep.colorRgb());
-        StyledTemplate.Run secs = reg.stream().filter(r -> r.text().contains("59s")).findFirst().orElseThrow();
-        assertEquals(Integer.valueOf(0xFFAA00), secs.colorRgb());
-        assertTrue(secs.bold());
-        // en_us login: command cyan bold + gray args + gold bold seconds
+        assertTrue(reg.stream().noneMatch(r -> r.text().matches(".*\\d+s.*")), "subtitle must not show seconds");
+        // en_us login subtitle: command cyan bold + gray args
         List<StyledTemplate.Run> login = StyledTemplate.parse(i18n.colored("en_us", "unilogin.reminder.subtitle.login",
-                Map.of("seconds", "50")));
-        assertEquals("/login <password> · 50s", StyledTemplate.plainText(login));
+                Map.of()));
+        assertEquals("/login <password>", StyledTemplate.plainText(login));
         StyledTemplate.Run lcmd = login.stream().filter(r -> r.text().contains("/login")).findFirst().orElseThrow();
         assertEquals(Integer.valueOf(0x55FFFF), lcmd.colorRgb());
         assertTrue(lcmd.bold());
-        StyledTemplate.Run lsecs = login.stream().filter(r -> r.text().contains("50s")).findFirst().orElseThrow();
-        assertEquals(Integer.valueOf(0xFFAA00), lsecs.colorRgb());
-        assertTrue(lsecs.bold());
+        // en_us actionbar: gray labels, dark-gray separator, gold+bold numbers
+        List<StyledTemplate.Run> bar = StyledTemplate.parse(i18n.colored("en_us", "unilogin.reminder.actionbar",
+                Map.of("seconds", "59", "attempts", "3")));
+        assertEquals("Time left: 59s · Attempts left: 3", StyledTemplate.plainText(bar));
+        StyledTemplate.Run secs = bar.stream().filter(r -> r.text().contains("59s")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0xFFAA00), secs.colorRgb());
+        assertTrue(secs.bold(), "seconds gold+bold");
+        StyledTemplate.Run att = bar.stream().filter(r -> r.text().trim().equals("3")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0xFFAA00), att.colorRgb());
+        assertTrue(att.bold(), "attempts gold+bold");
+        StyledTemplate.Run sep = bar.stream().filter(r -> r.text().contains("·")).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(0x555555), sep.colorRgb());
+        assertTrue(bar.stream().anyMatch(r -> r.text().contains("Time left:") && Integer.valueOf(0xAAAAAA).equals(r.colorRgb())));
+        assertTrue(bar.stream().anyMatch(r -> r.text().contains("Attempts left:") && Integer.valueOf(0xAAAAAA).equals(r.colorRgb())));
+        // late locale refresh policy (task-71): only active unauthenticated title CHAT episodes refresh
+        assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, false, true, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, false, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, false, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, false, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, false));
     }
 }

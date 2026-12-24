@@ -1,5 +1,9 @@
 # UniLogin 1.20.4-NeoForge 验证记录（VERIFICATION）
 
+> **2026-12-25 最新（retrofit，当前最终状态）见 §12**：默认 `isolationMode=void` + hard freeze、actionbar + 命令副标题、
+> 42 项 C2S deny-by-default、pre-void 出站闸门、锁定态其他玩家信息过滤与认证/登出 resync、167 键、110 项单测、
+> 最终 jar `71bff7fc…`（23,865,342 B）、16 套件 236/236 E2E。**§1–§11 为 retrofit 之前的基线记录**（旧默认 lockdown /
+> 副标题倒计时 / 166 键 / 105 测试 / 145 项旧 E2E 数字）；凡与 §12 冲突处均以 §12 为准（旧证据文件已替换/删除）。
 > 本文件只记录**实际执行**的命令、结果与证据；未执行/未通过的项在 §8 如实列出，不把构建成功、raw 协议客户端或 1.20.1/1.21.1 的结果当作 1.20.4 真实客户端的证明。
 > 分支：`1.20.4-NeoForge`（orphan，独立历史；不与其他分支 merge/rebase）
 > 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级副本，SHA-256 与 main 逐一比对一致；增补 `main` 的 `docs/UX_STANDARD.md`）
@@ -321,3 +325,132 @@ node "$m\client\neo-hardening-1204.js"    --port 25924 --outDir "$m\results\ux" 
      - `build.gradle` 固定 log4j 2.19.0（离线可复现）；
      - `docs/VERIFICATION.md` 全面重写为 1.20.4-NeoForge 实际证据；`README.md`/`CONTRACT.md` 更新；`docs/evidence/` 入库。
 - 工作树应保持干净：`build/`、`.gradle/`、`run/`、`logs/`、`*.db*`、`config/unilogin/` 均由 `.gitignore` 排除；无凭据/测试数据库/日志入库（`docs/evidence/` 仅脱敏结果 JSON/文本）。
+
+---
+
+## 12. 2026-12-25 新标准 retrofit：默认 void + 硬冻结、actionbar、0 泄漏与锁定态信息过滤（当前最终状态）
+
+> 本节为**当前最终状态**，取代 §1–§11 中与之冲突的旧默认/旧行为（旧：`isolationMode` 默认 `lockdown`、倒计时在副标题、聊天命令认证前发 `Verifying...`、i18n 166 键、旧 145 项 E2E 数字）。`docs/UX_STANDARD.md` 副本 = `main` 最新（2026-12-25 修订）；`docs/contracts/` 7 文件与 `main` 0 差异；`LICENSE` 一致。参考实现：`1.20.1-NeoForge` 最终 `a48ef11`（同架构），并按 1.20.4 真实 API 逐项适配。
+
+### 12.1 实现
+
+**默认 void + 非法回退（`core/Config.java`、`ConfigLoader.java`、`isolation/IsolationPolicy.java`）**
+- `Config.isolationMode` 与 `DEFAULT_JSON` 默认 `"void"`；`normalizeMode` 仅显式 `lockdown` 保留 lockdown；缺失/空/非字符串/非法均归一为 `void`（非法值 `p.bad("protocol.isolationMode")` 记 WARN 并进入 invalid 报告）；`effectiveMode` 仍保留 `void` 与 `safeSpawn`/`inventoryBackup` 冲突 → lockdown 的严格回退；`voidUsable` 判定维度加载。
+- 重写 `core/client/ReminderStyle.java`：`ACTIONBAR_REFRESH_MS=1000`（20 tick）、`remainingAttemptsForDisplay`（未知 0xFF / 负数 → 0）、`refreshTitleOnLocaleChange`、`remainingSeconds`、`TITLE_STAY_TICKS` 常驻；副标题模板不再含 `{seconds}`。
+
+**actionbar + 命令副标题 + 167 键（`core/AuthManager.java`、`ReminderStyle`、10 语种 i18n）**
+- 每秒 actionbar：`unilogin.reminder.actionbar`（en `&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}`；zh `&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}`）；真实剩余次数仅 LOGIN 且服务端给出时显示，REGISTER/未知不显示数字（`remainingAttemptsForDisplay`）。副标题仅命令：`/register <密码> <确认密码>` / `/login <密码>`（命令 aqua bold、参数 gray）→ 10 语种 167 键，色 run 单测覆盖（label gray / 数字 gold bold / `·` dark gray）。
+- `tickSession`：秒数或真实 attempts 变化立即刷新 actionbar（不等待 20 tick）；`tickReminders` 改调 `sendTitleActionbarRefresh`；`sendPersistentTitleStart` 发 title+subtitle+actionbar；`clearTitle` 发 `ClientboundClearTitlesPacket(true)` + 空 `ClientboundSetActionBarTextPacket`；locale 变化全组刷新（不重发 guide）。
+- 迟到 locale 改为**事件驱动**：`ServerGamePacketListenerImplMixin.handleClientInformation` RETURN → `onClientInformation` → `refreshLocale`；**移除**旧的每 20 tick 轮询（轮询会用 raw/nohello 客户端的默认 `en_us` settings 覆盖 ClientHello 的 `zh_cn`，导致 hello-zh 首帧后被英文覆盖；raw69-zh 首次实测 8 项失败）。
+- 聊天命令 `/login`、`/register` 不再发送 `unilogin.chat.wait`（"Verifying, please wait..."）中间行，只留单条绿色确认或本地化失败文案（与 1.20.1/1.21.1 Fabric 最终行为一致；否则 raw69-zh 的精确文案条数断言失败）。
+
+**默认硬冻结 + look-only（`core/Protection.java`、`mixin/ServerGamePacketListenerImplMixin.java`、`client/ClientBootstrap.java`）**
+- `handleMovePlayer`：`hasPosition` → 取消 + `onLockedMove`；否则（look / onGround-only 包）放行并 `onLockedLook` 同步锚点 yaw/pitch（相机保留，无 snap）。
+- `onLockedMove`：void（`movementFrozen=true`）与显式 lockdown 均**立即** `p.connection.teleport(anchor, 包内 yaw/pitch)`（无 250ms 节流、无 idle 纠正 spam），清 velocity/fall/onGround；`movedBeyond` 用 `VOID_MOVE_EPSILON`；不改锚点位置、保留最新 look。显式 lockdown 原先取消移动包但无立即 snap（服务器位置不变 → tick 无法发现漂移）→ 本轮改为同样立即修正（raw 实测客户端收到 `position` 回锚）。
+- `Protection` 按参考重写：`enforce` 每 tick（`VOID_MOVE_EPSILON`）、`onLockedLook`、`onLockedMove`、`allowTravel`、`enterVoidIsolation`、`restoreFromVoid`、`rescueStaleVoid`、默认 void（lockdown 回退）、全维度事件锁定（交互/攻击/使用/拾取/骑乘/丢弃/容器/伤害/饥饿/氧气/传送门/聊天/命令白名单等）；保留本分支 `NetworkHandler.flushPending/clearPending` 与 1.20.4 事件签名（`RightClickBlock`/`RightClickItem`/`LeftClickBlock`、`PlayerContainerEvent.Open → closeContainer`、`NbtAccounter.unlimitedHeap()`、`BlockResync`）。
+- 客户端 `ClientBootstrap` 新增 `MovementInputUpdateEvent` 处理器（1.20.4 `LocalPlayer.aiStep` 在 `Input.tick` 之后触发）：`isInteractionLocked()` 时清零 `Input` 字段、`setDeltaMovement(ZERO)`、`setSprinting(false)`、复位 fallDistance。
+
+**C2S deny-by-default 42 项 + 8 项 allow（`mixin/ServerGamePacketListenerImplMixin.java`、`isolation/IsolationSecurityPolicy.java`）**
+- 42 个 handler 全部 `@Inject(HEAD, cancellable)` + 临时 allow 标记：`ServerboundTeleportToEntityPacket`（1.20.4 对应 Fabric SpectatorTeleport P0）、`ServerboundMovePlayerPacket`、`PlayerInput`、`MoveVehicle`、`PlayerAbilities`、`PlayerAction`、`UseItemOn/UseItem`、`Interact`、`ContainerClick/ButtonClick/Close`、`SetCreativeModeSlot`、`PickItem`、`RecipeBookSeenRecipe/ChangeSettings`、`PlaceRecipe`、`SeenAdvancements`、`SetCommandBlock`、`SetCommandMinecart`、`RenameItem`、`SetBeaconPacket`、`SetStructureBlock`、`SetJigsawBlock`、`JigsawGenerate`、`SelectTrade`、`EditBook`、`EntityTagQuery`、`BlockEntityTagQuery`、`PaddleBoat`、`SetCarriedItem`、`ChatAck`、`Swing`、`ClientCommand`、`SignUpdate`、`ChangeDifficulty`、`LockDifficulty`、`ChatSessionUpdate`，以及 1.20.4 新增 `ContainerSlotStateChanged`、`ConfigurationAcknowledged`、`PingRequest`；`ClientInformation` 放行（locale 钩子）；`KeepAlive` 由公共父类处理。`handleMovePlayer` 取消前记录 `changesPosition`；异常路径保守取消（避免失败时放行）。
+- 8 项 allow（单测断言与 deny 互斥）：`AcceptTeleportation`、`Chat`、`ChatCommand`、`ClientInformation`、`CustomPayload`、`KeepAlive`、`CommandSuggestion`（锁定态由独立 Tab 守卫静默丢弃）、`ChunkBatchReceived`。
+- 1.20.4 与 1.20.1 差异：`ServerboundPongPacket` / `ServerboundResourcePackPacket` 位于公共包且在 `ServerCommonPacketListenerImpl` 处理（不在 game 包 deny 集）；`send` 也在 `ServerCommonPacketListenerImpl`，故出站过滤放在新 `ServerCommonPacketListenerImplMixin`。策略集合中 42 DENY + 8 ALLOW 全部在 1.20.4 源码中找到同名类（脚本核对，0 缺失）；`PRE_VOID_S2C_ALLOW` 为说明性样本（`ClientboundResourcePackPacket` 等 common 包包由类前缀规则天然放行，不依赖该字符串集）。
+
+**pre-void 出站闸门 + 0 泄漏（`mixin/ServerCommonPacketListenerImplMixin.java`、`isolation/LockedPacketFilter.java`）**
+- `send(Packet, PacketSendListener)` HEAD：对 play 阶段 `ServerGamePacketListenerImpl` 的玩家，pre-void 窗口（连接创建 → void respawn 之后）丢弃 game 包白名单外的一切（chunk/light/block/entity/particle/sound/map/worldborder/position/respawn/spawn/chunk center…）；common 包（keep-alive/ping/custom payload/disconnect）原样通过；由 `isIsolationListSyncBypass` 供认证后 resync/logout 清除绕过。
+- **1.20.4 专属修复**：1.20.2+ `PlayerChunkSender` 的 `ClientboundChunkBatchStart/Finished` 流控帧必须在 pre-void 放行；否则批次被丢弃后客户端永不 ack，`unacknowledgedBatches=max(1)` 卡死，**返回玩家进 void 后收不到任何 chunk**（raw76 首次实测 `voidChunksAfterVoid=0`；放行两帧后 void chunk 恢复（109 个），raw76 17/17）。
+- 锁定态信息过滤：`ClientboundPlayerInfoUpdatePacket` 重写为仅自己（仅保留自己的 entry），`ClientboundPlayerInfoRemovePacket` 去掉其他 UUID；`ClientboundBossEventPacket`、他人聊天/命令建议/`PlayerCombatKill`、`TabList`、`SetDisplayObjective/SetObjective/SetScore`、`SetPlayerTeam` 丢弃；原生 "X joined/left the game" system chat 抑制。
+- 认证后 `resyncPlayerListAfterAuth`（全员 player info）+ `resyncScoreboardAndBossBarsAfterAuth`（team/objective/display/score/bossbar 全量恢复）；`hideOtherPlayersInList` + `clearScoreboardTeamBossBarForLocked`（`/logout` 时移除 team、重置 score、移除 objective、清 19 个 display slot、viewer BossBar remove；服务端真值不动）；`onDisconnect` HEAD 先恢复 void / 清 title；`onPlayerLogout` / `cleanupSession` 同步清理标记；`onServerStopping` 先恢复 void；`relockAfterLogout` 清标记再隔离。
+
+**别名 / 命令注册修复（`core/UniLoginCommands.java`、`core/AuthManager.java`）**
+- 1.20.4 实测：Brigadier redirect 根节点（`literal(alias).redirect(loginRoot)`）在无参数 `/l`、`/reg` 时无法执行目标根命令 → `command.unknown.command`。改为 `registerNamed(d, alias, kind)` 注册**真实根命令**（与 Fabric 最终实现同构：相同 executes + greedy `args` 节点），`/l` 无参正常 usage、带参正常登录。
+- 别名在 `RegisterCommandsEvent` 与 server 首 tick 各同步一次（`AuthManager.tick` 的 `aliasSyncDone`，覆盖 auth/config 尚未就绪的注册时机）；`/unilogin reload` 仍调用 `syncAliases` 重建；不覆盖 vanilla/其他 mod 已有根命令、canonical 根名不重复注册；`syncAliases` 先移除旧别名。
+
+**其它**：`BlockResync` 新增（锁定破坏/交互取消后回发真实方块状态 + 背包同步）；`tests` 新增 `IsolationSecurityPolicyTest` 3 项、`MixinWiringTest` 8 项（3 个 config mixin、42 handler 名与策略集合字节码一致性、客户端 MovementInput 事件检查）、`UxStandardTest` 15 项按新标准重写（actionbar runs、lockdown/void 语义、非法回退 void、167 键）、`ConfigI18nTest` 166→167 更新。
+
+### 12.2 自动化测试（实际执行）
+
+`cd D:\Project\UniLogin-worktrees\1.20.4-NeoForge; $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; .\gradlew.bat --offline clean build --no-build-cache` → `BUILD SUCCESSFUL in 26s`；`build/test-results/test`：**110 tests / 12 suites / 0 failures / 0 errors / 0 skipped**（`ApiContractTest 7`、`AuditLogTest 6`、`AuthLogicFlowTest 15`、`ConfigI18nTest 11`、`IsolationSecurityPolicyTest 3`、`CryptoKatTest 12`、`DeadlinePolicyTest 3`、`MixinWiringTest 8`、`PasswordHasherTest 7`、`ProtocolVectorTest 13`、`StorageTest 10`、`UxStandardTest 15`）。i18n 10 语种 × 167 键 0 差异（`i18ncheck.js`）；`Thread.sleep`/`LockSupport.park` 0 处；`docs/contracts/*` main 哈希 0 差异、`docs/UX_STANDARD.md`/`acceptance/FIRST_BATCH.md`/`LICENSE` 与 main 一致。
+
+### 12.3 最终产物
+
+- `build/libs/UniLogin-1.0.0-1.20.4-NeoForge.jar`：**23,865,342 B**，SHA-256 `71bff7fcefb74324ef560e3bff130f14187c74753e91425261ff983b760cc06b`；Java 17 / major 61（`UniLoginMod`、`ClientBootstrap`、`ServerCommonPacketListenerImplMixin` 抽检 61）。
+- JAR 4910 entries；`net/minecraft`=0、`net/neoforged`=0、`com/mojang`=0、`org/spongepowered`=0；项目类 128；无 refmap（1.20.4 Mojang 名）；`unilogin.mixins.json` 3 个 server 通用 mixin；client config 仍 2 个 client-only mixin。
+
+### 12.4 真实 Dedicated Server E2E（最终 jar；NeoForge 20.4.253 / Java 17 / port 25924 / RCON 25925 / minecraft-protocol 1.68.0 / protocol 765）
+
+> 全部在 `build/libs/UniLogin-1.0.0-1.20.4-NeoForge.jar`（上述 SHA）上执行；`run-final-suite.ps1` 顺序执行并记录于 `logs/final/summary.txt`（摘要入库 `docs/evidence/retro-final-suite-summary.txt`）。均为 **raw 协议客户端**（无 UniLogin 客户端 Mod），账号为一次性随机名；`neo-raw69/73/76/81/82/97` 由 1.21.1-Fabric 同任务探针按 1.20.4 端口/version 适配 + adhoc `minecraft:register`；`probe-lockdown.js`、`probe-ghost.js` 为本轮新写。
+
+| 套件 | 结果 |
+| --- | --- |
+| raw73 default void 硬冻结/look/回锚/register/logout/login | **16/16** |
+| raw76 join→void 0 泄漏 + P0 spectate 单发/30 连发 + 全流程 | **17/17** |
+| raw69 actionbar/title/attempts/失败次数/踢出清理 | **28/28** |
+| raw69-zh nohello 迟到 zh / 切 en / hello-zh 首帧 / 失败 attempts=2 | **27/27** |
+| raw81 防顶号 + `/l /reg /cp /ul` 别名 | **16/16** |
+| raw82 锁定态 player list/元信息过滤与认证/登出 resync | **8/8** |
+| raw97 Team/Scoreboard/BossBar 有状态清除与恢复（RCON 真值） | **10/10** |
+| probe-ghost 锁定破坏拒绝 + block resync + 认证后可破坏 | **5/5** |
+| raw full（协议/加密向量/Attempts/轮换/注册登录） | **23/23** |
+| command main（聊天命令全流程） | **26/26** |
+| fail3（第 3 次失败 KICK(25)） | **8/8** |
+| hardening（锁定 Tab 静默 + 预 Play 防顶号） | **22/22** |
+| authTimeout=10 timeout | **4/4** |
+| raw38 chat 显示模式（10s 单行、无 title、认证停止；peaceful 避免无关怪物死亡消息） | **13/13** |
+| raw-interval0（interval=0 仅初始 guide、无 title/actionbar/周期 chat） | **4/4** |
+| probe-lockdown（显式 lockdown：不进入 void、title/actionbar、移动立即回拉、破坏拒绝+resync、player_info 不过滤、register 无 respawn、logout 留原地） | **9/9** |
+| **合计** | **236/236 checks，16 suites，0 failures** |
+
+**关键断言（raw 实测）**
+- **默认 void（raw73 16/16）**：新配置默认 `isolationMode:"void"`；新玩家 `RESPAWN unilogin:void gm=3` 于 grid 点 (y=100，x/z 均为 `…​.5` 且 512 网格)；首帧 title `[ Register ]`、subtitle `/register <password> <confirm>`、actionbar `Time left: 58s · Attempts left: 3`；只发 look-only 包 → 无 position snap、相机保留；发移动包（普通/连续 6 次/大幅）→ **立即** position 回锚（保留 yaw/pitch，最新相机不回跳），无 idle 纠正 spam，actionbar 持续每秒 tick；`/register` → respawn 主世界 gm=0 回原位置、清 title/actionbar、单条绿字；认证后移动 0 次纠正且被服务端接受；`/logout` → 回同 void 锚点、gm=3、冻结、`[ Login ]`/`/login <password>` 组；再 `/login` → 回登出前移动后的主世界位置并继续可移动。
+- **0 泄漏 + P0 spectate（raw76 17/17）**：全新加入与**已注册返回者**在 void respawn 前 **overworld chunks=0 / spawns=0 / positions=0 / respawns=0、total positions before void=0**（登录包中的 `loginDim=minecraft:overworld` 属协议必需，无世界数据）；进 void 后 109+ void chunks、title/actionbar 正常；锁定 spectator 发 `ServerboundTeleportToEntityPacket` 单发与 30 连发 → 0 overworld chunk/spawn/position/respawn 泄漏、dim 仍 void、锚点不变、未踢；其它危险 C2S（`ServerboundPlayerActionPacket`/`ServerboundUseItemOnPacket`/`ServerboundContainerClickPacket` 等）被拒且无泄漏/无踢；register→主世界 gm0、认证后移动通过；logout→void 同锚冻结；login→回移动后位置；返回者完整重放。
+- **actionbar/attempts/踢出（raw69 28/28）**：title/subtitle/actionbar 首帧、每秒 actionbar 更新（秒递减、attempts 真实）、`/login` 错误 3→2→1 且 actionbar attempts 同步、第 3 次失败 KICK(25) + 先 ClearTitles+空 actionbar、重连清残、成功登录清 title/actionbar、logout 回 `[ Login ]` 等；步骤时间型进度断言均满足。
+- **i18n/迟到 locale（raw69-zh 27/27）**：nohello 默认英文→迟到 ClientSettings `zh_cn` 整组切中文（title `[ 注册 ]`/`[ 登录 ]`、命令副标题中文、actionbar `剩余时间：… 秒 · 剩余次数：…`）且不重发 guide、不清 title、不加 fade；切回 `en_us` 全组回英文；中文失败 `attempts=2` 在 actionbar 保持真实；`ClientHello(locale=zh_cn)` 首帧即中文（**只 1 个 title/subtitle**，无英文闪现）、actionbar 全中文每秒更新、guide 仅 1 条。
+- **防顶号 + 别名（raw81 16/16）**：锁定态同 UUID 顶号被预 Play 拒绝（原会话继续）；`/l` 无参锁定→usage（不再 unknown）、`/l <pw>` 登录、`/reg <pw> <pw>` 注册成功、`/cp <old> <new>` 改密后 `/l` 新密码、`/ul` 非 OP 认证后得到权限提示（不再 unknown）；`/ul` 锁定态得到“cannot use this command before logging in.”。
+- **状态信息（raw82 8/8）**：锁定 A 仅收到 self player_info；B 加入/离开无 A 可见的 name/chat/player_info；C 加入不泄漏；认证后玩家列表恢复（含 B）；`/logout` 收到 B 的 player_remove 且后续 B 信息不达；重锁后 D 不泄漏；再 `/login` 列表恢复。
+- **有状态元数据（raw97 10/10）**：锁定初始 0 条 Team/Scoreboard/BossBar 包（RCON 已在服务端建好 team/objective/sidebar/bossbar 后仍过滤）；`/register` 后收到 team add、objective add、sidebar display、score=7、bossbar add；`/logout` 后收到 team remove、score resets、objective remove、display clear、bossbar remove（服务端真值不变）；锁定期 RCON 改 score/颜色 → 0 新包；`/login` 后再逐项恢复；三轮 logout/login 一致。
+- **ghost（5/5）**：void 锁定玩家对身旁真实 stone 发 `block_dig` START+STOP → 服务端 `execute if block … minecraft:stone` 仍 `Test passed`（未破坏），客户端收到该位置 `block_change`（stone state，非 air）的 BlockResync（above/below 一并回同步）；`/register` 回主世界 survival 后对脚下方块 START+STOP → 服务端变 air（`Test passed`）→ 认证后真实破坏持久化。先前失败仅探针缺 `execute in unilogin:void`（默认 RCON 在 overworld 执行），修正后 5/5。
+- **显式 lockdown（9/9）**：配置 lockdown 后登录→无 `unilogin:void` respawn、dim 主世界；title `[ Register ]`、命令副标题、actionbar 正常；锁定移动 → 立即 `position` 回锚（本轮修复后）；锁定破坏 → 服务端 stone 未被改且 client 收到 `block_change` resync；锁定态 **player_info 不过滤**（A 能看到 B，legacy visible）；`/register` → 绿字、无 respawn（不换维度）、ClearTitles+空 actionbar；认证后移动被服务端接受（RCON `data get entity … Pos` 命中新位置，0 纠正包）；`/logout` 留主世界、无 respawn、重现 `[ Login ]` + actionbar、单条 Logged out。
+- **旧协议全流程**：raw full 23/23、command main 26/26、fail3 8/8、timeout 4/4（authTimeout=10，KICK 文案含 10s、elapsed≈10.1s）、chat 13/13（title=chat 无 title/subtitle、10s 单行、认证停止）、interval0 4/4（仅 1 条初始 guide、无 title/actionbar/周期 chat）、hardening 22/22（锁定 Tab 0 响应、认证后正常、防顶号不踢旧会话）。
+
+### 12.5 本轮 E2E 发现并修复的 1.20.4 真实问题（如实记录）
+
+1. **chunk batch 流控死锁**（raw76 首次 16/17，`a2_returning_join_void_title_actionbar` 的 `voidChunksAfterVoid=0`）：pre-void 过滤把 `ClientboundChunkBatchStart/Finished` 一并丢弃 → 返回玩家批次不 ack、`unacknowledgedBatches` 卡死 → void 无 chunk。修复：把 Start/Finished 加入 `LockedPacketFilter.PRE_VOID_ALLOW`（不含世界数据）；raw76 17/17。
+2. **别名 redirect 无参失效**（raw81 首次 14/16，`/l`、`/ul` unknown）：Brigadier redirect 到根节点不能执行目标无参 usage；改为真实根命令 + 首 tick sync；raw81 16/16。
+3. **lazy locale 轮询覆盖 ClientHello locale**（raw69-zh 首次 19/27）：移除 20-tick 轮询、改为 `handleClientInformation` 事件刷新后 27/27。
+4. **`Verifying...` 中间行破坏精确文案计数**（raw69-zh 首次 19/27 的多项 `uni(rec).length` 断言）：去掉两条 `chat.wait` 后 27/27。
+5. **显式 lockdown 移动无立即纠正**（`onLockedMove` 对 lockdown 早返回，取消包后服务器位置不变 → tick 永不触发 drift）：改为两种模式都立即 `connection.teleport`；lockdown 探针 9/9。
+6. **探针侧问题（非产品缺陷，如实记录）**：raw97 最初 `c.write('chat_command', {command})` 缺少 1.20.4 `LastSeenMessages.Update` 字段被原版静默丢弃 → 改用 `c.chat()`；随后手动回 `keep_alive` 与库自带 keepalive 插件重复回包 → 原版 `handleKeepAlive` 的 else 分支 `disconnect(timeout)`（重复/非预期 keepalive 踢出是原版行为）→ 去掉手动回复；`data get block` 只读 block entity → 改 `execute if block`；RCON `setblock` 默认 overworld → void 内方块需 `execute in unilogin:void run …`；raw38 的 `reminders_stop_after_auth` 曾因无关 `death.attack.mob` 系统消息被计入 chat → 该轮 `difficulty peaceful` 重跑 13/13；adhoc 注册若挂在客户端 `on('login')` 立即写 `custom_payload`，偶尔在服务器仍处于 login 状态时到达 → 原版 `ServerLoginPacketListenerImpl` 报 `DecoderException` 断开（产品正确拒绝），探针改为延迟 250/800ms 写，之后全部稳定通过。
+7. 更早的探针/中间失败（非最终状态）：raw97 首跑 4/10、lockdown 首跑 6/9（含探针 `data get block`/`empty` 判定问题与一次 login 竞态）均已查明并在最终套件中通过；最终套件为全 PASS（上表）。所有失败运行日志保留于 scratch `logs/`（`retro-*.out`、`logs/retro97/`、`logs/retro-lockdown/` 等）不删除，便于复查。
+
+### 12.6 未验证 / 限制（诚实）
+
+- **真实 Minecraft 1.20.4 NeoForge 客户端未运行**（无 CUA/客户端机器人可用）：GUI 渲染/眼睛按钮/854×480 布局、title/subtitle/actionbar 的实际画面、客户端 `MovementInputUpdateEvent` 冻结（`maxDev=0.00`）、本地攻击/交互/ghost 预测拦截均只有编译 + 静态接线单测（`MixinWiringTest`）+ 事件位置源码核对，**UNVERIFIED**。
+- 跨加载器实机互连（1.20.4 Forge/Fabric）与共享 DB、外部 MySQL/MariaDB/PostgreSQL、TrueUUID/正版、非回环 IP 限流、`pending_restore`/`safeSpawn`/`inventoryBackup` 组合、硬杀后 stale void 恢复、跨自定义维度等仍 **UNVERIFIED**（同 §8；本轮未改变）。
+- raw97 只覆盖 1 team / 1 objective / 1 bossbar / A+B 两玩家；raw82 为 A/B/C/D player-info；多玩家大规模并发未压测。ghost 探针只覆盖 locked 破坏 + 认证后破坏；锁定态 `use_item_on`/`block_place`/container click 的 `BlockResync` 分支未单独 raw 实测（代码路径 + 交互取消单测之外）。
+- 显式 lockdown 移动回拉与 void 共用立即 teleport 纠正（本轮起）；`PlayerInfoUpdate` 重写逻辑对 entries 的边界（多 entries/空 entries）由 raw82 实际路径覆盖，但未做大规模校验。
+- 专用服 world/DB 为多轮累积的 scratch 状态（账号随机一次性）；证据 JSON 均脱敏、无明文口令；真实客户端字体/彩色渲染仍属未验证。
+
+### 12.7 复现（本轮实际脚本）
+
+```powershell
+# 构建 + 测试（离线可复现）
+$env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
+cd D:\Project\UniLogin-worktrees\1.20.4-NeoForge
+.\gradlew.bat --offline clean build --no-build-cache
+
+# E2E：先停旧服；脚本内含 restart-server.ps1（复制新 jar）、setcfg.js + RCON reload、各探针与配置恢复
+& 'D:\Project\UniLogin-scratch\impl-1204-neoforge\run-final-suite.ps1'
+```
+- `run-final-suite.ps1` 依赖 scratch `server\`（NeoForge 20.4.253 安装、port 25924、RCON 25925、eula=true、flat、offline-mode、allow-flight=true、spawn-protection=0）、`client\retro\neo-*.js`、`probe-lockdown.js`、`probe-ghost.js`、`client\neo-*.js`（旧 full/command/hardening）、`rcon\Rcon.java`、`setcfg.js`、`restart-server.ps1`；测试口令均为一次性本地值，证据 JSON 已脱敏（不含明文）。
+- 手工最小复现：把最终 jar 放 `server\mods\`，删除 `server\config\unilogin` 后启动 → 新生成默认 `isolationMode:"void"`；`node client\retro\neo-raw73.js --port 25924` 等单探针（每探针自带 RCON 配置前提：raw97 需 TASK97_* 环境变量、raw38/interval0/lockdown 需先 setcfg+reload）。
+
+### 12.8 证据清单（本轮，`docs/evidence/`）
+
+- `retro-final-suite-summary.txt`（final suite 摘要：16 套件结果 + 方案）
+- `retro-raw73-default-void-freeze.json`、`retro-raw76-join-spectate-leak.json`、`retro-raw69-actionbar-title-attempts.json`、`retro-raw69-zh-late-locale-nohello.json`、`retro-raw81-dup-alias.json`、`retro-raw82-stateful-meta.json`、`retro-raw97-logout-metadata-clear.json`、`retro-ghost-resync.json`、`retro-lockdown.json`
+- `raw-full-23of23.json`、`command-main-26of26.json`、`command-fail3-8of8.json`、`command-timeout-4of4.json`、`raw38-chat-13of13.json`、`raw0-interval0-4of4.json`、`hardening-22of22.json`（均在最终 jar 上重跑并替换）
+- `config-defaults.json`（fresh 默认配置，`isolationMode:"void"`、10/title/60 等）
+- `server-startup.txt`（最终 jar 启动摘录：3 个 server mixin 加载无错、默认配置生成、core started）
+- `static-checks.txt`（最终 jar 大小/SHA/entries/major/i18n/测试/文档哈希）
+- `db-check.txt`（SQLite 表/schema/哈希格式/无明文测试口令）
+- 旧标准证据 `raw40-title-24of24.json`、`raw43-void-22of22.json`、`raw0-interval0-3of3.json` 已从 `docs/evidence/` 删除（断言描述已被新标准取代；旧运行记录仍在 scratch 日志中）。

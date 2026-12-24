@@ -430,14 +430,15 @@ public final class ConfigLoader {
             p.bad("protocol.chatReminderDisplay");
             c.chatReminderDisplay = "title";
         }
-        // UX_STANDARD §5: isolationMode = lockdown (default) | void (case-insensitive, trimmed).
-        String isoRaw = p.str(protocol, "isolationMode", "protocol.isolationMode", "lockdown");
-        if (io.github.codfish789.unilogin.core.isolation.IsolationPolicy.isValidMode(isoRaw)) {
-            c.isolationMode = io.github.codfish789.unilogin.core.isolation.IsolationPolicy.normalizeMode(isoRaw);
-        } else {
+        // UX_STANDARD §5 (2026-12-25): default void; only an explicit "lockdown" selects legacy
+        // lockdown, every other value (invalid/missing/non-string) falls back to void + WARN.
+        String isoRaw = p.str(protocol, "isolationMode", "protocol.isolationMode", "void");
+        String isoNorm = isoRaw == null ? "void" : isoRaw.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!"lockdown".equals(isoNorm) && !"void".equals(isoNorm)) {
             p.bad("protocol.isolationMode");
-            c.isolationMode = "lockdown";
+            isoNorm = "void";
         }
+        c.isolationMode = isoNorm;
 
         // ---- threads
         JsonObject threads = p.obj(root, "threads", "threads");

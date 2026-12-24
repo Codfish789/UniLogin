@@ -1,7 +1,7 @@
 {
-  "user": "T38Chat004409",
+  "user": "T38Fin065209",
   "expect": "chat",
-  "runId": "2026-12-24T16-44-10-012Z",
+  "runId": "2026-12-24T22-52-09-915Z",
   "pass": true,
   "checksPass": 13,
   "checksFail": 0,
@@ -76,7 +76,6 @@
     "[UniLogin] Not registered. Use /register <password> <confirm>",
     "[UniLogin] /register <password> <confirm> (48s)",
     "[UniLogin] /register <password> <confirm> (38s)",
-    "[UniLogin] Verifying, please wait...",
     "[UniLogin] Registration successful. You are now logged in.",
     "[UniLogin] Logged out. /login <password> or /login gui",
     "[UniLogin] Please log in: /login <password> (50s)"

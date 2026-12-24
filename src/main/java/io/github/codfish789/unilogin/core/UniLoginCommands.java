@@ -75,67 +75,79 @@ public final class UniLoginCommands {
     }
 
     private static void ensureRoots(CommandDispatcher<CommandSourceStack> d) {
-        if (d.getRoot().getChild("login") != null) {
-            return;
+        for (String name : ROOT_NAMES) {
+            if (d.getRoot().getChild(name) == null) {
+                registerNamed(d, name, name);
+            }
         }
-        d.register(net.minecraft.commands.Commands.literal("login")
-                .executes(c -> usage(c, "unilogin.cmd.usage.login"))
-                .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
-                        .executes(c -> onLogin(c, arg(c)))));
-        d.register(net.minecraft.commands.Commands.literal("register")
-                .executes(c -> usage(c, "unilogin.cmd.usage.register"))
-                .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
-                        .executes(c -> onRegister(c, arg(c)))));
-        d.register(net.minecraft.commands.Commands.literal("logout")
-                .executes(UniLoginCommands::onLogout));
-        d.register(net.minecraft.commands.Commands.literal("changepassword")
-                .executes(c -> usage(c, "unilogin.cmd.usage.changepassword"))
-                .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
-                        .executes(c -> onChangePassword(c, arg(c)))));
-        d.register(net.minecraft.commands.Commands.literal("unregister")
-                .executes(c -> usage(c, "unilogin.cmd.usage.unregister"))
-                .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
-                        .executes(c -> onUnregister(c, arg(c)))));
-        d.register(net.minecraft.commands.Commands.literal("unilogin")
-                .executes(c -> onUnilogin(c, ""))
-                .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
-                        .executes(c -> onUnilogin(c, arg(c)))));
     }
 
-    /** Re-registers aliases after a reload (removes stale aliases, adds current ones). */
+    /**
+     * (Re-)registers configured aliases. Aliases are real root commands mirroring their canonical
+     * command (NOT Brigadier redirect nodes: a root redirect cannot run the target's no-arg usage,
+     * so "/l" without arguments would be an unknown command). Safe to call after server start and
+     * after a reload: previously registered aliases are removed first; canonical roots and
+     * commands owned by other mods/vanilla are never overwritten.
+     */
     public static void syncAliases(CommandDispatcher<CommandSourceStack> d) {
         Config cfg = cfg();
         for (String old : new ArrayList<>(registeredAliases)) {
-            boolean rootName = false;
-            for (String r : ROOT_NAMES) {
-                if (r.equals(old)) {
-                    rootName = true;
-                    break;
-                }
-            }
-            if (!rootName) {
-                d.getRoot().getChildren().removeIf(n -> n.getName().equals(old));
-            }
+            d.getRoot().getChildren().removeIf(n -> n.getName().equals(old));
         }
         registeredAliases.clear();
-        addAlias(d, cfg.aliasLogin, "login");
-        addAlias(d, cfg.aliasRegister, "register");
-        addAlias(d, cfg.aliasChangepassword, "changepassword");
-        addAlias(d, cfg.aliasLogout, "logout");
-        addAlias(d, cfg.aliasUnregister, "unregister");
-        addAlias(d, cfg.aliasUnilogin, "unilogin");
+        addAlias(d, "login", cfg.aliasLogin);
+        addAlias(d, "register", cfg.aliasRegister);
+        addAlias(d, "changepassword", cfg.aliasChangepassword);
+        addAlias(d, "logout", cfg.aliasLogout);
+        addAlias(d, "unregister", cfg.aliasUnregister);
+        addAlias(d, "unilogin", cfg.aliasUnilogin);
     }
 
-    private static void addAlias(CommandDispatcher<CommandSourceStack> d, String alias, String root) {
+    private static void addAlias(CommandDispatcher<CommandSourceStack> d, String kind, String alias) {
         if (alias == null || alias.isEmpty()) {
             return;
         }
-        CommandNode<CommandSourceStack> rootNode = d.getRoot().getChild(root);
-        if (rootNode == null) {
+        for (String r : ROOT_NAMES) {
+            if (r.equals(alias)) {
+                return; // canonical root already present
+            }
+        }
+        if (d.getRoot().getChild(alias) != null) {
+            return; // never overwrite a command owned by vanilla/another mod
+        }
+        if (d.getRoot().getChild(kind) == null) {
             return;
         }
-        d.register(net.minecraft.commands.Commands.literal(alias).redirect(rootNode));
+        registerNamed(d, alias, kind);
         registeredAliases.add(alias);
+    }
+
+    /** Registers a root command (canonical name or configured alias) mirroring its target kind. */
+    private static void registerNamed(CommandDispatcher<CommandSourceStack> d, String name, String kind) {
+        switch (kind) {
+            case "login" -> d.register(net.minecraft.commands.Commands.literal(name)
+                    .executes(c -> usage(c, "unilogin.cmd.usage.login"))
+                    .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
+                            .executes(c -> onLogin(c, arg(c)))));
+            case "register" -> d.register(net.minecraft.commands.Commands.literal(name)
+                    .executes(c -> usage(c, "unilogin.cmd.usage.register"))
+                    .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
+                            .executes(c -> onRegister(c, arg(c)))));
+            case "logout" -> d.register(net.minecraft.commands.Commands.literal(name)
+                    .executes(UniLoginCommands::onLogout));
+            case "changepassword" -> d.register(net.minecraft.commands.Commands.literal(name)
+                    .executes(c -> usage(c, "unilogin.cmd.usage.changepassword"))
+                    .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
+                            .executes(c -> onChangePassword(c, arg(c)))));
+            case "unregister" -> d.register(net.minecraft.commands.Commands.literal(name)
+                    .executes(c -> usage(c, "unilogin.cmd.usage.unregister"))
+                    .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
+                            .executes(c -> onUnregister(c, arg(c)))));
+            default -> d.register(net.minecraft.commands.Commands.literal(name)
+                    .executes(c -> onUnilogin(c, ""))
+                    .then(net.minecraft.commands.Commands.argument("args", StringArgumentType.greedyString())
+                            .executes(c -> onUnilogin(c, arg(c)))));
+        }
     }
 
     private static String arg(CommandContext<CommandSourceStack> ctx) {

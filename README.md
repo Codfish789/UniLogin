@@ -35,8 +35,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 产物：`build/libs/UniLogin-1.0.0-1.20.4-NeoForge.jar`（字节码 Java 17 / major 61；内含 SQLite/H2/MySQL/MariaDB/PostgreSQL
 驱动与 JBCrypt，不打包任何 Minecraft/NeoForge 类）。自动化测试：`.\gradlew.bat test`。
 `build.gradle` 将 NeoForge 20.4 NFRT classpath 经 `unsafe:0.2.0` 传递引入的动态 `log4j-api/core:2.11.+` 固定为
-首次在线解析选中的 `2.19.0`，从而支持断网 / `--offline` 重构建。真实验证记录见 `docs/VERIFICATION.md`（105 项单测；
-真实 NeoForge 20.4.253 专用服 raw/命令 E2E 145/145；未验证项如实列于该文件 §8）。
+首次在线解析选中的 `2.19.0`，从而支持断网 / `--offline` 重构建。真实验证记录见 `docs/VERIFICATION.md`（110 项单测；
+2026-12-25 新标准 retrofit 的真实 NeoForge 20.4.253 专用服 raw/命令 E2E 见 §12；未验证项如实列于该文件 §8 与 §12.6）。
 
 ## 安装与使用
 
@@ -44,12 +44,15 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 2. 首次启动生成 `config/unilogin/config.json`（默认安全值见契约 `RUNTIME.md` 与 `docs/UX_STANDARD.md`）；数据库默认
    `config/unilogin/unilogin.db`（SQLite，WAL）。
 3. 纯原版/无客户端玩家可直接连接：收到本地化短指引后，用 `/register <密码> <确认密码>`、`/login <密码>` 完成认证；
-   未认证期间可看到常驻彩色标题提醒（`chatReminderDisplay=title`，默认每 10 秒提醒并每秒倒计时）或切到 `chat` 单行提醒。
+   未认证期间默认为空维度 `unilogin:void` + hard freeze（见下）；屏幕上是常驻渐变标题 `[ Register ]`/`[ Login ]`、
+   纯命令副标题（`/register <密码> <确认>` / `/login <密码>`）与每秒刷新的 actionbar
+   `Time left: 59s · Attempts left: 3`（真实剩余次数，仅 LOGIN）；也可切到 `chat` 模式（10 秒单行短提醒）。
 4. 可选：客户端同时安装本 jar。服务端在协商后的 `unilogin:auth` 通道下发 Challenge，客户端弹出模态登录/注册 GUI，
    提交 AES-GCM 加密信封；GUI 内可一键切回聊天命令登录。
 5. 管理员命令：`/unilogin help`（`/ul` 别名），默认 OP4；见 `RUNTIME.md` §6。
-6. 隔离模式：`protocol.isolationMode` 默认 `lockdown`（留在原地、禁止一切操作、可见地图）；可选 `void`
-   （进入 `unilogin:void` 空维度、spectator、认证后回原位置/原模式）——详见 `docs/VERIFICATION.md`。
+6. 隔离模式：`protocol.isolationMode` 默认 **`void`**（进入 `unilogin:void` 空维度、SPECTATOR、按 UUID 网格点固定、
+   禁止一切操作且**任何位置包立即回锚**、仅允许转头 look；认证成功/`/login` 回原位置与原 gamemode）；显式
+   `lockdown` 仍可用（留在原地、不可移动/交互、可见地图），缺失/非法值回退 `void` —— 详见 `docs/VERIFICATION.md` §12。
 
 ## 1.20.4 / NeoForge 20.4 适配要点
 
@@ -69,11 +72,14 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 - **Mixin**：NeoForge 20.4.253 运行时为官方 Mojang 名（`sponge-mixin 0.13.4+mixin 0.8.5`），两个配置均
   `compatibilityLevel: JAVA_17`、无 refmap，经 `META-INF/mods.toml` 的 `[[mixins]]` 加载（FML 2.0.17 支持；1.20.4 的
   元数据文件仍是 `mods.toml` 而非 `neoforge.mods.toml`）：
-  - `unilogin.mixins.json`（**通用服务端守卫**）：`ServerGamePacketListenerImplMixin`（锁定态丢弃 Tab 补全请求，零响应
-    防命令/在线玩家名泄漏）+ `ServerLoginPacketListenerImplMixin`（在 Play 之前、原版 `disconnectAllPlayersWithProfile`
-    之前拒绝同名/同 UUID 的重复登录，旧会话不被踢；逻辑在 `core/LoginGuard`）；dedicated server 实测加载生效
-    （hardening 22/22）。
+  - `unilogin.mixins.json`（**通用服务端守卫**，3 个）：`ServerGamePacketListenerImplMixin`（锁定态 42 个危险 C2S handler
+    deny-by-default，含 spectators 传送 `handleTeleportToEntityPacket`、Tab 补全静默丢弃、move 立即回锚 / look-only 同步、
+    连接创建时布防 pre-void 闸门、断开前恢复、`handleClientInformation` 迟到 locale 刷新）；`ServerLoginPacketListenerImplMixin`
+    （在 Play 之前、原版 `disconnectAllPlayersWithProfile` 之前拒绝同名/同 UUID 的重复登录，旧会话不被踢；逻辑在
+    `core/LoginGuard`）；`ServerCommonPacketListenerImplMixin`（1.20.4 的 `send` 在公共父类：pre-void 出站闸门 +
+    锁定态其他玩家信息过滤/player list 仅自己 + 加入离开消息抑制）。dedicated server 实测加载生效（hardening 22/22）。
   - `unilogin.client.mixins.json`（**仅客户端**）：`MinecraftMixin` / `MultiPlayerGameModeMixin` 未认证本地交互封锁；
+    `ClientBootstrap` 另监听 `MovementInputUpdateEvent`（`LocalPlayer.aiStep` 的 `Input.tick` 之后）做本地移动冻结；
     dedicated server 不应用 client 条目。
 - **其他**：`ResourceLocation` 使用 1.20.4 的 `new ResourceLocation(ns, path)` / `ResourceLocation.tryParse`；
   `ServerLevel.getSharedSpawnPos()` 代替 1.21.1 的 world-data spawn API；维度 `data/unilogin/{dimension,dimension_type}/void.json`
@@ -84,24 +90,48 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 ## 新 UX 标准（`docs/UX_STANDARD.md`）
 
 - **配置**（`protocol.*`，默认值）：`chatReminderIntervalSeconds=10`（0 关闭周期提醒，仅初始 guide）、
-  `chatReminderDisplay=title`（`title` 常驻彩色标题+每秒倒计时 / `chat` 单行短提醒 / 非法回退 title）、
-  `isolationMode=lockdown`（`lockdown` / `void` / 非法回退 lockdown）。reload 后新会话/下一周期生效。
+  `chatReminderDisplay=title`（`title` 常驻彩色标题+命令副标题+actionbar 倒计时 / `chat` 单行短提醒 / 非法回退 title）、
+  `isolationMode=void`（默认 `void`；显式 `lockdown` 保留；缺失/空/非字符串/非法值归一为 `void` 并报告非法键）。reload 后新会话/下一周期生效。
 - **GUI**：标题只显示表单名 Register/Login；每个密码框右侧 20×20 眼睛图标独立切换明文/掩码；
   `Time left` 按认证总时限（Challenge 轮换不重置）每秒递减；`Attempts left` 仅 Login 表单显示服务端真实次数；
   854×480 紧凑布局；成功一行绿色确认；`/logout` GUI 模式直接重开 Login GUI、CHAT 模式单条 `Logged out. [Window login]`。
 - **提醒**：默认 `title` 模式发送 `fade(0,1000000,0)` 常驻彩色 `[ Register ]`/`[ Login ]` 大标题（渐变）+
-  真实 `Style`/`TextColor` 多色副标题（命令青 bold、参数灰、`·` 深灰、倒计时金 bold，无 legacy `§` 字面）与每秒倒计时；
-  进入/切 CHAT 显示，认证/GUI/断开清除；`chat` 模式每 10 秒一条单行短提醒；`interval=0` 仅初始 1 条短 guide。10 语种（166 键）。
-- **未认证保护**：服务端事件 + 每 tick 锚点/容器/伤害/交互全维度锁定；取消破坏/左右键交互后向客户端回发真实方块状态
-  （`ClientboundBlockUpdatePacket`，服务端 ghost 缓解）。**客户端本地 ghost 封锁**由 client-only Mixin 实现
+  **仅命令**副标题（`/register <密码> <确认密码>` / `/login <密码>`；命令青 bold、参数灰，**不含倒计时**）+
+  每秒刷新的 **actionbar** `Time left: 59s · Attempts left: 3`（label 灰、数字金 bold、`·` 深灰；attempts 为服务端真实
+  剩余次数，仅 LOGIN 显示真实值；无 legacy `§` 字面）。进入/切 CHAT 显示；认证/GUI/断开发送 ClearTitles +
+  空 actionbar 清除；`chat` 模式每 10 秒一条单行短提醒；`interval=0` 仅初始 1 条短 guide；聊天命令认证不再发
+  "Verifying..." 中间行。10 语种（167 键）。
+- **未认证保护**：服务端事件 + 每 tick 锚点/容器/伤害/交互全维度锁定 + 42 个危险 C2S handler deny-by-default
+  （含 `ServerboundTeleportToEntityPacket` spectate 传送、移动/交互/容器/创造槽/指令方块/查询/聊天会话更新等）
+  + 连接创建到 void respawn 之间的 pre-void 出站闸门（零 overworld chunk/spawn/position 泄漏）+ 锁定态其他玩家
+  信息过滤（player list 仅自己、BossBar/Scoreboard/Team/Tab 头/他人聊天与加入离开消息）；
+  取消破坏/左右键交互后向客户端回发真实方块状态（`ClientboundBlockUpdatePacket`，服务端 ghost 缓解）。
+  **客户端本地 ghost 封锁**由 client-only Mixin 实现
   （`unilogin.client.mixins.json` → `MinecraftMixin` 取消 `startAttack`/`startUseItem`/`continueAttack`；
   `MultiPlayerGameModeMixin` 短路 `startDestroyBlock`/`continueDestroyBlock`/`destroyBlock`/`stopDestroyBlock`/
   `useItemOn`/`useItem`/`attack`/`interact`/`interactAt`），仅在已接受 Challenge 且未认证时锁（豁免/自动登录/其他服务器不锁）；
   认证后解锁。**锁定态 Tab 补全**由通用 `ServerGamePacketListenerImplMixin` 丢弃（认证后恢复正常）；**防顶号**由
   `ServerLoginPacketListenerImplMixin` + `LoginGuard` 在 Play 之前拒绝新连接（不踢旧会话）。
-- **void 隔离**：`data/unilogin/dimension/void.json` + `dimension_type/void.json` 空维度（flat + `minecraft:the_void` +
-  `layers: []`）；未认证玩家切 SPECTATOR、按 UUID 分布到 ≥512 格间隔的专属 void 坐标；认证成功或 `/logout`→`/login`
-  恢复原 gamemode 并回原位置；断开/超时回传；重连检测 stale void 先回主世界出生点。
+- **void 隔离（默认）**：`data/unilogin/dimension/void.json` + `dimension_type/void.json` 空维度（flat + `minecraft:the_void` +
+  `layers: []`）；未认证玩家切 SPECTATOR、按 UUID 分布到 ≥512 格间隔的专属 void 坐标（y=100）；**hard freeze**：
+  任何带位置的移动包被取消并立即 `connection.teleport` 回锚（保留包内 yaw/pitch，无 250ms 节流），仅 look 包放行并
+  同步相机锚；认证成功或 `/logout`→`/login` 恢复原 gamemode/位置；断开/超时回传；重连检测 stale void 先回主世界出生点；
+  `/logout` 重锁时主动清除已下发的 Team/Scoreboard/Objective/Sidebar/BossBar，认证后重新 resync。
+
+## 2026-12-25 新标准 retrofit（当前最终状态）
+
+- **默认 void + 硬冻结**：`isolationMode` 默认 `void`（缺失/非法 → void，显式 `lockdown` 保留）。未认证玩家进入
+  `unilogin:void`（SPECTATOR、grid 锚点 y=100）；任何带位置移动包取消并**立即回锚**（保留 yaw/pitch），look-only 放行；
+  认证后回原位置/原 gamemode；`/logout` 回 void 同锚点并再次冻结。
+- **actionbar + 命令副标题**：倒计时与真实 `Attempts left` 移到 actionbar（每秒刷新）；副标题仅命令文本；10 语种 167 键。
+  迟到 ClientSettings 语言变化经 `handleClientInformation` 触发 title/subtitle/actionbar 全组刷新（不重发 guide）。
+- **信息泄漏防线**：加入→void 前出站闸门（0 overworld chunk/spawn/position；0 泄漏；1.20.4 `chunk_batch` 流控帧放行避免
+  返回玩家无 void chunk）；锁定态 player list 仅自己、BossBar/Scoreboard/Team/Tab/他人聊天与 join/leave 消息过滤；
+  认证后全员与元数据 resync；`/logout` 主动清除已下发元数据；42 个 C2S handler deny-by-default（含 P0 spectate 传送）。
+- **别名**：`/l` `/reg` `/cp` `/ul` 为真实根命令（非 Brigadier redirect，无参 `/l` 可给出 usage）；首 tick 与 reload 时同步，
+  非 OP 的 `/ul` 有权限提示；不覆盖 vanilla/其它 mod 命令。
+- **1.20.4 适配修复记录**：chunk batch 流控放行、发送过滤移到 `ServerCommonPacketListenerImpl.send`、别名真实节点、
+  locale 事件化、聊天命令认证去掉 "Verifying..." 行、显式 lockdown 也立即修正移动。详见 `docs/VERIFICATION.md` §12。
 
 ## 安全边界（摘要）
 
@@ -116,16 +146,21 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 
 ## 当前验证状态（摘要，详见 `docs/VERIFICATION.md`）
 
-- `--offline clean build` 成功；**105 tests / 11 suites / 0 failures**；产物 23,840,148 B、SHA-256
-  `b431bbaea34e028bfd0437099ac7cfd26e2614e33ad6584361c8493cdab5c633`；Java 17 / major 61；JAR 4906 entries，
-  无 `net/minecraft`、`net/neoforged`、`com/mojang`、`org/spongepowered` 类；10 语种 × 166 键 0 差异。
-- 真实 **NeoForge 20.4.253 Dedicated Server**（JDK 17、offline-mode、flat、port 25924）启动成功（`Done (5.517s)`），
-  SQLite schema 1 / WAL / 21 个一次性测试账号哈希格式全部正确；无客户端类加载/Mixin 异常。
-- 真实服务端 raw E2E（minecraft-protocol 1.68.0，协议 765）：**145/145 PASS** —— raw full 23、无客户端命令 26、
-  常驻 title 24、chat 13、interval0 3、fail3 8、timeout 4、void 22、hardening（防顶号 + 锁定 Tab）22；证据入库 `docs/evidence/`。
-- **未验证**：真实 Minecraft 1.20.4 NeoForge 客户端 GUI / 本地 ghost / title 画面（最终验证时网络不可达，未跑 `runClient`；
-  客户端 mixin 仅编译 + 静态接线测试）；跨加载器实机互连；外部 MySQL/MariaDB/PostgreSQL、TrueUUID/正版、非回环 IP 功能、
-  `pending_restore`/`safeSpawn`/`inventoryBackup` 实机、服务端强杀后的 stale-void 恢复；详见 `docs/VERIFICATION.md` §8。
+- `--offline clean build --no-build-cache` 成功；**110 tests / 12 suites / 0 failures**；最终产物 **23,865,342 B**、SHA-256
+  `71bff7fcefb74324ef560e3bff130f14187c74753e91425261ff983b760cc06b`；Java 17 / major 61；JAR 4910 entries，
+  无 `net/minecraft`、`net/neoforged`、`com/mojang`、`org/spongepowered` 类；10 语种 × 167 键 0 差异（lang 10×85）。
+- 真实 **NeoForge 20.4.253 Dedicated Server**（JDK 17、offline-mode、flat、port 25924、RCON 25925）启动成功，
+  Mixin 应用零错误（`unilogin.mixins.json` 3 个 server mixin）；fresh 配置默认 `isolationMode=void`、
+  `chatReminderDisplay=title`、`chatReminderIntervalSeconds=10`、`authTimeoutSeconds=60`；SQLite schema 1 / WAL，
+  48 个一次性测试账号哈希格式全部正确、无明文口令。
+- 真实服务端 raw E2E（minecraft-protocol 1.68.0，协议 765；最终 jar）：**236/236 checks，16 suites，0 failures** ——
+  raw73 default-void 16、raw76 join/spectate 0 泄漏 17、raw69 actionbar/title/attempts 28、raw69-zh late-locale/hello-zh 27、
+  raw81 防顶号+别名 16、raw82 锁定态信息 8、raw97 有状态元数据 10、ghost/resync 5、full 23、command main 26、fail3 8、
+  timeout 4、chat 13、interval0 4、hardening 22、lockdown 9；证据入库 `docs/evidence/`，汇总见 `docs/VERIFICATION.md` §12。
+- **未验证**：真实 Minecraft 1.20.4 NeoForge 客户端 GUI / 本地移动冻结（`MovementInputUpdateEvent`）/ 本地 ghost / title+actionbar
+  画面（未跑 `runClient`；客户端 mixin 仅编译 + 静态接线测试）；跨加载器实机互连；外部 MySQL/MariaDB/PostgreSQL、
+  TrueUUID/正版、非回环 IP 功能、`pending_restore`/`safeSpawn`/`inventoryBackup` 实机、服务端强杀后的 stale-void 恢复；
+  详见 `docs/VERIFICATION.md` §8 与 §12.6。
 
 ## 契约与文档
 

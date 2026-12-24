@@ -1,5 +1,5 @@
 {
-  "user": "T01SIGCA",
+  "user": "T025QNCI",
   "pass": true,
   "checks": [
     {
@@ -16,6 +16,11 @@
       "name": "interval0_no_periodic_chat",
       "pass": true,
       "detail": "[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "interval0_no_actionbar",
+      "pass": true,
+      "detail": "[]"
     }
   ]
 }

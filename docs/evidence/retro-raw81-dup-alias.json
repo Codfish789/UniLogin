@@ -1,0 +1,93 @@
+{
+  "run": "2026-12-24T22-49-04-348Z",
+  "users": {
+    "VOIDUSER": "DupV44348",
+    "AUTHUSER": "DupA44348",
+    "ALIASUSER": "Ali44348"
+  },
+  "pass": true,
+  "checksPass": 16,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "p1_dup_exact_void_new_connection_rejected",
+      "pass": true,
+      "detail": "{\"loggedIn\":false,\"ended\":true,\"kick\":\"This account is already online on another connection. This connection was refused.\",\"error\":null}"
+    },
+    {
+      "name": "p1_dup_exact_void_old_session_kept",
+      "pass": true,
+      "detail": "{\"ended\":false,\"dim\":\"unilogin:void\",\"respawns\":1,\"titles\":1}"
+    },
+    {
+      "name": "p1_dup_void_old_session_still_functional",
+      "pass": true,
+      "detail": "{\"ended\":false,\"addedPos\":1,\"latest\":\"(387584.50,100.00,-292351.50 unilogin:void)\",\"barsAdded\":2}"
+    },
+    {
+      "name": "p1_dup_case_variant_rejected_old_kept",
+      "pass": true,
+      "detail": "{\"newLogged\":false,\"newEnded\":true,\"oldEnded\":false}"
+    },
+    {
+      "name": "p1_normal_reconnect_after_close_works",
+      "pass": true,
+      "detail": "{\"respawns\":[{\"t\":1798152560965,\"dim\":\"unilogin:void\",\"gm\":3}],\"dim\":\"unilogin:void\"}"
+    },
+    {
+      "name": "p1_dup_exact_auth_new_connection_rejected",
+      "pass": true,
+      "detail": "{\"loggedIn\":false,\"ended\":true,\"kick\":\"This account is already online on another connection. This connection was refused.\"}"
+    },
+    {
+      "name": "p1_dup_exact_auth_old_session_kept",
+      "pass": true,
+      "detail": "{\"ended\":false,\"dim\":\"minecraft:overworld\",\"respawns\":[{\"t\":1798152561937,\"dim\":\"unilogin:void\",\"gm\":3},{\"t\":1798152562410,\"dim\":\"minecraft:overworld\",\"gm\":0}]}"
+    },
+    {
+      "name": "p1_dup_auth_old_session_still_movable",
+      "pass": true,
+      "detail": "{\"addedPositions\":0}"
+    },
+    {
+      "name": "p2_alias_l_locked_recognized",
+      "pass": true,
+      "detail": "[\"Invalid arguments. Usage: /login <password> or /login gui\"]"
+    },
+    {
+      "name": "p2_alias_cp_locked_recognized",
+      "pass": true,
+      "detail": "[\"You cannot use this command before logging in.\"]"
+    },
+    {
+      "name": "p2_alias_ul_locked_recognized",
+      "pass": true,
+      "detail": "[\"You cannot use this command before logging in.\"]"
+    },
+    {
+      "name": "p2_alias_reg_registers_and_returns_overworld",
+      "pass": true,
+      "detail": "{\"respawns\":[{\"t\":1798152571847,\"dim\":\"unilogin:void\",\"gm\":3},{\"t\":1798152576090,\"dim\":\"minecraft:overworld\",\"gm\":0}],\"lastChat\":[{\"t\":1798152576315,\"text\":\"[UniLogin] Registration successful. You are now logged in.\"}]}"
+    },
+    {
+      "name": "p2_alias_l_logs_in",
+      "pass": true,
+      "detail": "{\"respawns\":[{\"t\":1798152580083,\"dim\":\"minecraft:overworld\",\"gm\":0}],\"chats\":[\"[UniLogin] Login successful. Welcome back!\"]}"
+    },
+    {
+      "name": "p2_alias_cp_changes_password",
+      "pass": true,
+      "detail": "[\"[UniLogin] Password changed. All previous sessions have been revoked.\"]"
+    },
+    {
+      "name": "p2_alias_l_works_after_cp",
+      "pass": true,
+      "detail": "[\"[UniLogin] Login successful. Welcome back!\"]"
+    },
+    {
+      "name": "p2_alias_ul_authenticated_nonop_recognized",
+      "pass": true,
+      "detail": "[\"UniLogin commands: /login <password>, /register <password> <confirm>, /logout, /changepassword <old> <new>, /unilogin gui; admins: /unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge\"]"
+    }
+  ]
+}

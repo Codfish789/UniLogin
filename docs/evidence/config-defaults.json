@@ -17,7 +17,7 @@
     "guiReopenCooldownMs": 1000,
     "chatReminderIntervalSeconds": 10,
     "chatReminderDisplay": "title",
-    "isolationMode": "lockdown"
+    "isolationMode": "void"
   },
   "threads": {
     "authPoolSize": 0,

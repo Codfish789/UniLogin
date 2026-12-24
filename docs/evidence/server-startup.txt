@@ -1,14 +1,10 @@
-[00:39:11.537] [main/INFO] [Launcher/MODLAUNCHER]: ModLauncher running: args [--launchTarget, forgeserver, --fml.neoForgeVersion, 20.4.253, --fml.fmlVersion, 2.0.17, --fml.mcVersion, 1.20.4, --fml.neoFormVersion, 20240627.114801, nogui] 
-[00:39:11.949] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.5 Source=union:/D:/Project/UniLogin-scratch/impl-1204-neoforge/server/libraries/net/fabricmc/sponge-mixin/0.13.4+mixin.0.8.5/sponge-mixin-0.13.4+mixin.0.8.5.jar%2379!/ Service=ModLauncher Env=SERVER 
-[00:39:12.182] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "UniLogin-1.0.0-1.20.4-NeoForge.jar" of type MOD with provider {mods folder locator at D:\Project\UniLogin-scratch\impl-1204-neoforge\server\mods} 
-[00:39:12.350] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "server-1.20.4-20240627.114801-srg.jar" of type MOD with provider net.neoforged.fml.loading.moddiscovery.MinecraftLocator@2af616d3 
-[00:39:12.351] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "neoforge-20.4.253-universal.jar" of type MOD with provider net.neoforged.fml.loading.moddiscovery.MinecraftLocator@2af616d3 
-[00:39:14.811] [main/INFO] [mixin/]: Compatibility level set to JAVA_17 
-[00:39:28] [modloading-worker-0/INFO] [ne.ne.ne.co.NeoForgeMod/NEOFORGE-MOD]: NeoForge mod loading, version 20.4.253, for MC 1.20.4 with MCP 20240627.114801
-[00:39:28] [modloading-worker-0/INFO] [UniLogin/]: UniLogin 1.0.0 (1.0.0) constructed
-[00:39:29] [main/INFO] [UniLogin/]: UniLogin: payload unilogin:auth registered (optional, play, bidirectional, version 1, raw wire body)
-[00:39:31] [main/INFO] [UniLogin/]: UniLogin: commands registered
-[00:39:40] [Server thread/INFO] [minecraft/DedicatedServer]: Done (5.517s)! For help, type "help"
-[00:39:40] [Server thread/INFO] [minecraft/RconThread]: RCON running on 0.0.0.0:25925
-[00:39:40] [Server thread/INFO] [UniLogin/]: UniLogin: storage ready (backend=SQLITE, schemaVersion=1, writeQueueCapacity=1024)
-[00:39:40] [Server thread/INFO] [UniLogin/]: UniLogin: server core started (protocolVersion=1, apiVersion=1.0.0, modVersion=1.0.0, backend=SQLITE, schemaVersion=1)
+﻿UniLogin 1.20.4-NeoForge final artifact startup excerpt (server log: stdout-064618.log)
+[06:46:21.258] [main/INFO] [mixin/]: SpongePowered MIXIN Subsystem Version=0.8.5 Source=union:/D:/Project/UniLogin-scratch/impl-1204-neoforge/server/libraries/net/fabricmc/sponge-mixin/0.13.4+mixin.0.8.5/sponge-mixin-0.13.4+mixin.0.8.5.jar%2379!/ Service=ModLauncher Env=SERVER 
+[06:46:21.367] [main/INFO] [loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "UniLogin-1.0.0-1.20.4-NeoForge.jar" of type MOD with provider {mods folder locator at D:\Project\UniLogin-scratch\impl-1204-neoforge\server\mods} 
+[06:46:31] [modloading-worker-0/INFO] [UniLogin/]: UniLogin 1.0.0 (1.0.0) constructed
+[06:46:32] [main/INFO] [UniLogin/]: UniLogin: payload unilogin:auth registered (optional, play, bidirectional, version 1, raw wire body)
+[06:46:34] [main/INFO] [UniLogin/]: UniLogin: commands registered
+[06:46:38] [Server thread/INFO] [minecraft/DedicatedServer]: Done (2.849s)! For help, type "help"
+[06:46:39] [Server thread/INFO] [UniLogin/]: UniLogin: storage ready (backend=SQLITE, schemaVersion=1, writeQueueCapacity=1024)
+[06:46:39] [Server thread/INFO] [UniLogin/]: UniLogin: server core started (protocolVersion=1, apiVersion=1.0.0, modVersion=1.0.0, backend=SQLITE, schemaVersion=1)
+Mixin apply/injection error lines: 0

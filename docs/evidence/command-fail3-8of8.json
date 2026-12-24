@@ -1,9 +1,9 @@
 {
-  "label": "neo1204-fail3",
+  "label": "final-fail3",
   "scenario": "fail3",
   "host": "127.0.0.1",
   "port": 25924,
-  "user": "CMMY1SIS0Z",
+  "user": "CMMY25OGZ0",
   "node": "v24.21.0",
   "pass": true,
   "checks": [
@@ -50,7 +50,7 @@
   ],
   "transcript": [
     {
-      "t": 1798130581458,
+      "t": 1798152682404,
       "seq": 1,
       "text": "[UniLogin]Not registered. Use /register <password> <confirm>",
       "raw": {
@@ -129,77 +129,8 @@
       "actionBar": false
     },
     {
-      "t": 1798130581488,
+      "t": 1798152682891,
       "seq": 2,
-      "text": "[UniLogin]Verifying, please wait...",
-      "raw": {
-        "type": "compound",
-        "value": {
-          "extra": {
-            "type": "list",
-            "value": {
-              "type": "compound",
-              "value": [
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "["
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "aqua"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "UniLogin"
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "]"
-                  }
-                },
-                {
-                  "": {
-                    "type": "string",
-                    "value": " "
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "Verifying, please wait..."
-                  }
-                }
-              ]
-            }
-          },
-          "text": {
-            "type": "string",
-            "value": ""
-          }
-        }
-      },
-      "actionBar": false
-    },
-    {
-      "t": 1798130581685,
-      "seq": 3,
       "text": "[UniLogin]Registration successful. You are now logged in.",
       "raw": {
         "type": "compound",
@@ -267,8 +198,8 @@
       "actionBar": false
     },
     {
-      "t": 1798130581930,
-      "seq": 4,
+      "t": 1798152683305,
+      "seq": 3,
       "text": "[UniLogin]Logged out. [Window login]",
       "raw": {
         "type": "compound",
@@ -372,63 +303,42 @@
       "actionBar": false
     },
     {
-      "t": 1798130582532,
+      "t": 1798152684376,
+      "seq": 4,
+      "text": "Incorrect password.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Incorrect password."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798152685437,
       "seq": 5,
-      "text": "[UniLogin]Verifying, please wait...",
+      "text": "Incorrect password.",
       "raw": {
         "type": "compound",
         "value": {
           "extra": {
             "type": "list",
             "value": {
-              "type": "compound",
+              "type": "string",
               "value": [
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "["
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "aqua"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "UniLogin"
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "]"
-                  }
-                },
-                {
-                  "": {
-                    "type": "string",
-                    "value": " "
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "Verifying, please wait..."
-                  }
-                }
+                "Incorrect password."
               ]
             }
           },
@@ -441,194 +351,8 @@
       "actionBar": false
     },
     {
-      "t": 1798130582725,
+      "t": 1798152686467,
       "seq": 6,
-      "text": "Incorrect password.",
-      "raw": {
-        "type": "compound",
-        "value": {
-          "extra": {
-            "type": "list",
-            "value": {
-              "type": "string",
-              "value": [
-                "Incorrect password."
-              ]
-            }
-          },
-          "text": {
-            "type": "string",
-            "value": ""
-          }
-        }
-      },
-      "actionBar": false
-    },
-    {
-      "t": 1798130583446,
-      "seq": 7,
-      "text": "[UniLogin]Verifying, please wait...",
-      "raw": {
-        "type": "compound",
-        "value": {
-          "extra": {
-            "type": "list",
-            "value": {
-              "type": "compound",
-              "value": [
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "["
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "aqua"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "UniLogin"
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "]"
-                  }
-                },
-                {
-                  "": {
-                    "type": "string",
-                    "value": " "
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "Verifying, please wait..."
-                  }
-                }
-              ]
-            }
-          },
-          "text": {
-            "type": "string",
-            "value": ""
-          }
-        }
-      },
-      "actionBar": false
-    },
-    {
-      "t": 1798130583635,
-      "seq": 8,
-      "text": "Incorrect password.",
-      "raw": {
-        "type": "compound",
-        "value": {
-          "extra": {
-            "type": "list",
-            "value": {
-              "type": "string",
-              "value": [
-                "Incorrect password."
-              ]
-            }
-          },
-          "text": {
-            "type": "string",
-            "value": ""
-          }
-        }
-      },
-      "actionBar": false
-    },
-    {
-      "t": 1798130584344,
-      "seq": 9,
-      "text": "[UniLogin]Verifying, please wait...",
-      "raw": {
-        "type": "compound",
-        "value": {
-          "extra": {
-            "type": "list",
-            "value": {
-              "type": "compound",
-              "value": [
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "["
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "aqua"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "UniLogin"
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "dark_gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "]"
-                  }
-                },
-                {
-                  "": {
-                    "type": "string",
-                    "value": " "
-                  }
-                },
-                {
-                  "color": {
-                    "type": "string",
-                    "value": "gray"
-                  },
-                  "text": {
-                    "type": "string",
-                    "value": "Verifying, please wait..."
-                  }
-                }
-              ]
-            }
-          },
-          "text": {
-            "type": "string",
-            "value": ""
-          }
-        }
-      },
-      "actionBar": false
-    },
-    {
-      "t": 1798130584548,
-      "seq": 10,
       "text": "Incorrect password.",
       "raw": {
         "type": "compound",
@@ -653,37 +377,37 @@
   ],
   "frames": [
     {
-      "t": 1798130581368,
+      "t": 1798152682401,
       "type": 1,
-      "wireHex": "01554c474e000101db4a3bd90d530f2c889119acd5126dca012630820122300d06092a864886f70d01010105000382010f003082010a0282010100af7fe41d3a6d3024f48c2f8eda8c7f2a3849f0bf0228569eeabf9c75d447f92edde1253f8df8899626742162d27f70d2d3a3edfeb98fe9bf1c01a35f447103d34fb05920a8f4ba7b23f91d3d0201261fdc7271c2b968dc3b17187a1d33bfb2f684f22110a8c48ba832979262741051bd36d478fc5289c4ac2df0e659b62c037a9986ecf1729c18305b7f7963123e5b298de3bbf722ee6e546ca278bc8085a1e2620e61c7a1fd96d4774da534ca1d7ae30274904ef5e98ad5cb57bd58c27a5d316afa5291d5cb48216e686904f8588d53aa33313b54863629ca45b61d08a0be57d80e74ac1ab35be6a7c0150f8b9586cb5426d88812ba5fa2e16c48fea0b3958d020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e000101ec2a910b206bec12a66657aa5d7b9709012630820122300d06092a864886f70d01010105000382010f003082010a0282010100ec1f5a41b66ee6ffaf558e0d75a3e7912d973c3de6b9ab189077949f774a5fcd9c3ab2eb607110aab6959ab2ca747cb25d82fd8ca4e10047c7cd65a155dba446edf25d5cdc5e5e5637ab88303c4537d41e6539f7dd4afc687266e28584628b9828da51fd9955d18acc59a1544c838c4ac4c7b22be36956ebad7404e7eab5f96efeda801c997abe115554f162fd12dfc780b1eb42932e59cdcba7890f9a5c079ec19896315725cf7f2ad615ddcf715154410fec6210fc54aa18de2fdeb47be46c4120892b178240fa46cf62e39ba2e153d3c80445b634ba91555feabab9b61002bbb7c9ae5c0f3e65dd4e6bfc8a93455431975ca1b38798b0ddf2dfb9e2feeddd020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798130581457,
+      "t": 1798152682403,
       "type": 2,
       "wireHex": "02554c474e000102020001003c"
     },
     {
-      "t": 1798130581684,
+      "t": 1798152682778,
       "type": 4,
       "wireHex": "04554c474e0001040000000000000000000000ff00000000000000000000000001"
     },
     {
-      "t": 1798130581968,
+      "t": 1798152683587,
       "type": 1,
-      "wireHex": "01554c474e00010178299c8acfe5372aed67045cf69c336c012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b95d8b9ac143aef43c4e117f16da211beea8c0f211171db606db0870c3e9c837d261e10476f599321c5b187aa713396ecf477544763d14da34b01f116bbca9306eda7492c53c83c3afcae9167004bb1a06d18135841dd6e41e705bde96f6ab22e3987101dbb3d308ab36ffa5a0de017a16d1a2a4c91c26988f9f6a7e2ff97c59215b30a4e0a440aa55523ec0291da209fcc99fb7e77465c9415a902457db2944bb47b028d5523557189bbccf6e70d28247b3e438e2610063df482975215b7e36e8201f02662dac038388dd0d5f7f6c9af93416418419b2ab1b35c8a65918d99e2d791a7d69970750e1ef35b4cf77c6eb18a183ca8289b30bf1870c5467993d01020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e00010132978b96b3e3d7c090389af48301eeb8012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b7f7dc5c94c461a9d92064e5eb140db8e5ea8b06aaf3b046b64e86ab1551d1cec36badd4a5e5cfa8e1da2544713965cd9d3b383a2fd2bc4d85acd57b9f39475ae756a1ca8e593f389963b4db4875c12b05e480149d143022cc3c741060dd7439492f86d710b2fbd595ae9946633d13bbf0f73ee5972016579501dd79356fb0a04dcb29cf10e835b196130beb84aeae758b79d7fb168bc370bc7fa0957a03019cbb52fb1f15e5b6a7a72be2933fed8b10a442d7a83fc74af194d49c50773ea050dbf7089976262babe98ae36d2bf7d4662894060e2f52e7e24c2e8f8dadfba14e41782e57d2526cd1c7d182b6e68ae43652d96a367ae6edf5e8b08e991893849f020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798130582726,
+      "t": 1798152684380,
       "type": 1,
-      "wireHex": "01554c474e000101b68a17812f45eba3bf94155c6a6ec5c8012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b95d8b9ac143aef43c4e117f16da211beea8c0f211171db606db0870c3e9c837d261e10476f599321c5b187aa713396ecf477544763d14da34b01f116bbca9306eda7492c53c83c3afcae9167004bb1a06d18135841dd6e41e705bde96f6ab22e3987101dbb3d308ab36ffa5a0de017a16d1a2a4c91c26988f9f6a7e2ff97c59215b30a4e0a440aa55523ec0291da209fcc99fb7e77465c9415a902457db2944bb47b028d5523557189bbccf6e70d28247b3e438e2610063df482975215b7e36e8201f02662dac038388dd0d5f7f6c9af93416418419b2ab1b35c8a65918d99e2d791a7d69970750e1ef35b4cf77c6eb18a183ca8289b30bf1870c5467993d01020301000101001e003c020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e000101dc8ac9e8fbf709567f4c9557651c2037012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b7f7dc5c94c461a9d92064e5eb140db8e5ea8b06aaf3b046b64e86ab1551d1cec36badd4a5e5cfa8e1da2544713965cd9d3b383a2fd2bc4d85acd57b9f39475ae756a1ca8e593f389963b4db4875c12b05e480149d143022cc3c741060dd7439492f86d710b2fbd595ae9946633d13bbf0f73ee5972016579501dd79356fb0a04dcb29cf10e835b196130beb84aeae758b79d7fb168bc370bc7fa0957a03019cbb52fb1f15e5b6a7a72be2933fed8b10a442d7a83fc74af194d49c50773ea050dbf7089976262babe98ae36d2bf7d4662894060e2f52e7e24c2e8f8dadfba14e41782e57d2526cd1c7d182b6e68ae43652d96a367ae6edf5e8b08e991893849f020301000101001e003b020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798130583635,
+      "t": 1798152685440,
       "type": 1,
-      "wireHex": "01554c474e000101584e39e7672241fd21133c7b4aa9039a012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b95d8b9ac143aef43c4e117f16da211beea8c0f211171db606db0870c3e9c837d261e10476f599321c5b187aa713396ecf477544763d14da34b01f116bbca9306eda7492c53c83c3afcae9167004bb1a06d18135841dd6e41e705bde96f6ab22e3987101dbb3d308ab36ffa5a0de017a16d1a2a4c91c26988f9f6a7e2ff97c59215b30a4e0a440aa55523ec0291da209fcc99fb7e77465c9415a902457db2944bb47b028d5523557189bbccf6e70d28247b3e438e2610063df482975215b7e36e8201f02662dac038388dd0d5f7f6c9af93416418419b2ab1b35c8a65918d99e2d791a7d69970750e1ef35b4cf77c6eb18a183ca8289b30bf1870c5467993d01020301000101001e003b010640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e0001016d2012f0719aa40c70b3bb475f9329ce012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b7f7dc5c94c461a9d92064e5eb140db8e5ea8b06aaf3b046b64e86ab1551d1cec36badd4a5e5cfa8e1da2544713965cd9d3b383a2fd2bc4d85acd57b9f39475ae756a1ca8e593f389963b4db4875c12b05e480149d143022cc3c741060dd7439492f86d710b2fbd595ae9946633d13bbf0f73ee5972016579501dd79356fb0a04dcb29cf10e835b196130beb84aeae758b79d7fb168bc370bc7fa0957a03019cbb52fb1f15e5b6a7a72be2933fed8b10a442d7a83fc74af194d49c50773ea050dbf7089976262babe98ae36d2bf7d4662894060e2f52e7e24c2e8f8dadfba14e41782e57d2526cd1c7d182b6e68ae43652d96a367ae6edf5e8b08e991893849f020301000101001e003a010640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798130584548,
+      "t": 1798152686469,
       "type": 5,
       "wireHex": "05554c474e00010500190000000000000000"
     }
@@ -691,7 +415,7 @@
   "failedChecks": [],
   "events": [
     {
-      "t": 1798130584549,
+      "t": 1798152686588,
       "kind": "kick_disconnect",
       "reason": {
         "type": "string",
@@ -699,7 +423,7 @@
       }
     },
     {
-      "t": 1798130584549,
+      "t": 1798152686590,
       "kind": "kick_disconnect_event",
       "reason": {
         "type": "string",
@@ -707,13 +431,13 @@
       }
     },
     {
-      "t": 1798130584550,
+      "t": 1798152686593,
       "kind": "end",
       "reason": "socketClosed"
     }
   ],
   "kickFrame": {
-    "t": 1798130584549,
+    "t": 1798152686471,
     "reason": 25,
     "wireHex": "05554c474e00010500190000000000000000"
   },
@@ -721,5 +445,5 @@
     "type": "string",
     "value": "Too many failed password attempts. Connection closed."
   },
-  "elapsedMs": 4901
+  "elapsedMs": 5881
 }

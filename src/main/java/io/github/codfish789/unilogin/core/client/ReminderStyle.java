@@ -1,9 +1,9 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (UX_STANDARD §3): persistent title/subtitle,
- * per-second countdown refresh, title gradient palette and countdown rounding. No Minecraft types here
- * so the values are unit-testable.
+ * Pure style/timing policy for title-mode login reminders (UX standard §3): persistent
+ * title/subtitle, per-second countdown refresh, title gradient palette and countdown rounding.
+ * No Minecraft types here so the values are unit-testable.
  */
 public final class ReminderStyle {
     private ReminderStyle() {
@@ -14,9 +14,33 @@ public final class ReminderStyle {
     public static final int TITLE_FADE_IN_TICKS = 0;
     public static final int TITLE_FADE_OUT_TICKS = 0;
 
-    /** Subtitle countdown refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
+    /** Legacy subtitle refresh constant (kept for source compatibility; actionbar refresh is the live path). */
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
+    /** UX standard 2026-12-25: the actionbar (overlay message) carries Time left + Attempts left. */
+    public static final int ACTIONBAR_REFRESH_TICKS = 20;
+    public static final long ACTIONBAR_REFRESH_MS = 1000L;
+
+    /**
+     * Real remaining attempts shown in the actionbar (0..254); 0xFF/unknown and out-of-range values
+     * display as 0 (only reachable after auth, when the persistent title/actionbar is cleared).
+     */
+    public static int remainingAttemptsForDisplay(int remainingAttempts) {
+        return remainingAttempts < 0 || remainingAttempts > 254 ? 0 : remainingAttempts;
+    }
+
+    /**
+     * Whether a client locale change must immediately re-send title + subtitle + actionbar (and
+     * nothing else): only for an active persistent-title CHAT episode of an unauthenticated player
+     * in title display mode with reminders enabled. GUI / authenticated / chat-display / interval=0
+     * sessions must never receive title/actionbar from a late ClientSettings packet.
+     */
+    public static boolean refreshTitleOnLocaleChange(boolean displayLocaleChanged, boolean unauthenticated,
+                                                     boolean chatMode, boolean titleShown,
+                                                     boolean persistentTitleEnabled, boolean reminderEnabled) {
+        return displayLocaleChanged && unauthenticated && chatMode && titleShown
+                && persistentTitleEnabled && reminderEnabled;
+    }
 
     /** Title decoration brackets (ASCII only, always present in the default font). */
     public static final int TITLE_OPEN_BRACKET_RGB = 0x38BDF8; // sky
@@ -30,7 +54,7 @@ public final class ReminderStyle {
     /**
      * Title mode is persistent + per-second countdown only when display is title-like (default for
      * unknown/missing values) and reminders are enabled (interval &gt; 0). With interval 0 the only
-     * reminder is the initial chat guide; with display=chat the periodic chat behaviour applies.
+     * reminder is the initial chat guide; with display=chat the chat reminder path applies.
      */
     public static boolean persistentTitleEnabled(String display, int intervalSeconds) {
         return ClientViewPolicy.reminderUsesTitle(display) && intervalSeconds > 0;
