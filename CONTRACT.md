@@ -20,6 +20,7 @@
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 契约偏离：无
+- 统一 UX 标准（2026-12-24）：按 `main` 的 `docs/UX_STANDARD.md`（参考 `1.20.1-Fabric@21e64c2`）移植；新增可选配置键 `protocol.chatReminderDisplay`（`title`/`chat`，默认 `title`）与 `protocol.isolationMode`（`lockdown`/`void`，默认 `lockdown`）及 `unilogin:void` 维度数据；默认值保持原契约行为，未改协议字节/Schema/API/审计事件。实现与验证见 `docs/VERIFICATION.md` §12。
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准。实现与验证证据见 `docs/VERIFICATION.md`。

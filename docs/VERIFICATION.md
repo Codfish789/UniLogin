@@ -2,7 +2,9 @@
 
 > 分支：`1.20.1-NeoForge`（orphan，独立历史）  
 > 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0，含勘误 E-001…E-003）  
-> 记录时间：2026-12-23 至 2026-12-24（Asia/Shanghai）。§1–§10 为 2026-12-23 基线（jar `565B9100…`，84 tests）；**§11 为 2026-12-24 的加固增量与当前最终状态**。本文只记录**实际执行**的命令与结果；未执行项在 §6/§7/§11.4 明确列为未验证或限制，不虚报实机结果。
+> 记录时间：2026-12-23 至 2026-12-24（Asia/Shanghai）。§1–§10 为 2026-12-23 基线（jar `565B9100…`，84 tests）；§11 为 2026-12-24 加固增量；**§12 为 2026-12-24 统一 UX 标准移植与当前最终状态**（代码 `0288377` + `deca4e9`，109 tests，jar `27f57a8a…`）。本文只记录**实际执行**的命令与结果；未执行项在 §6/§7/§11.4/§12.5 明确列为未验证或限制，不虚报实机结果。
+
+> **当前最终状态（§12，优先于 §1 表格与 §11 的“最终”表述）**：`./gradlew clean build --offline` 22s、**109 tests / 0 failed**；最终 jar `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar`，**23,942,427 B，SHA-256 `27f57a8a6e999ffa366b7a1f75643561013a351787d523beadbec59a9ae818dc`**（mtime 2026-12-24 11:04:58）。该 jar 上实测：hardening 28/28、raw 协议 23/23、command main 26/26、UX title 27/27、chat 10/10、zero 3/3、ghost 14/14、void 12/12、voidtimeout 4/4 全 PASS；真实 NeoForge dev 客户端（`runClient`）启动并连入 25696 服务器（Mixin 生效、无运行期异常、60s 未认证被超时踢出），但 GUI 视觉/点击未经 CUA 验证（见 §12.4/§12.5）。
 
 ## 1. 结论摘要
 
@@ -239,3 +241,91 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\Project\UniLogin-scratch\
 - EXEMPT（online-mode 休眠/单机/LAN 豁免）的防顶号跳过与 Tab 放行仅代码逻辑（`isExemptLogin`/`isLockedPlayer`；`isLocked` 对 EXEMPT=false）与既有单测覆盖，未实机 LAN；热改配置使旧 EXEMPT 会话变受管的边界未验证/未处理（同 Forge）。
 - 同 tick 内背包点击/交换等网络包仍非包层拦截（本次只补 Tab 补全与防顶号；既有 `Protection` 每 tick 清理 + `PlayerContainerEvent.Open` 取消保留）。
 - 未重跑 scout 的旧 main/fail3/raw 全套 E2E（本次仅新增 hardening E2E；原 84 测试保留通过；旧快照为 `565B9100…`）；已请 scout-modern/verifier 用新 jar `e7371dd0…` 复测回归。
+
+## 12. 2026-12-24 统一 UX 标准移植（当前最终状态）
+
+> 依据 `main` 的 `docs/UX_STANDARD.md`（参考实现 `1.20.1-Fabric` HEAD `21e64c2`）；只移植设计/文案/交互，不改协议字节、表结构、API 语义与审计事件白名单，只改本 worktree `1.20.1-NeoForge`。
+> 代码提交：`0288377` `feat(ux): port unified UX standard (reminders, AuthMe GUI, lock+resync, void isolation)`、`deca4e9` `fix(ux): avoid MixinTargetAlreadyLoaded on physical client (keep MultiPlayerGameModeMixin only)`（均已 push `origin/1.20.1-NeoForge`；本文档随后单独提交）。
+> 最终 clean build 日志：`D:\Project\UniLogin-scratch\hardening-wip\build-neoforge-final-ux.log`（`BUILD SUCCESSFUL in 22s`）。最终 jar 23,942,427 B，SHA-256 `27f57a8a6e999ffa366b7a1f75643561013a351787d523beadbec59a9ae818dc`，4914 entries（含 `data/unilogin/dimension/void.json`、`dimension_type/void.json`、`client/mixin/MultiPlayerGameModeMixin.class`、两份 mixin 配置；**无** `MinecraftMixin.class`）；manifest `MixinConfigs: unilogin.mixins.json,unilogin.client.mixins.json` + `MixinConnector`。
+
+### 12.1 实现对照（代码位置）
+
+- **配置（`core/Config.java`、`ConfigLoader.java`）**：`protocol.chatReminderDisplay` 默认 `title`（`title`/`chat`）；`protocol.chatReminderIntervalSeconds` 沿用（默认 10；`0` 关闭周期提醒，仅保留首条引导）；`protocol.isolationMode` 默认 `lockdown`（`lockdown`/`void`）。三者 trim+小写归一化；非法值回退默认并记 `p.bad`（WARN；reload 时保留旧值）。`DEFAULT_JSON` 与生成配置均含两新键；reload 时 `AuthManager.onReminderConfigChanged` 重新 arm 提醒、`Protection.onConfigReloaded` 重评隔离模式（仅新/重锁回合生效，已在会话不迁移）。
+- **纯逻辑类（新，无 MC 依赖，可单测）**：`core/client/ClientViewPolicy`（表单标题/Attempts 显示/截止时间只拉早/聊天引导键/交互锁/提醒显示/持久标题/登出聊天策略）、`core/client/ReminderStyle`（`0/1_000_000/0` 持久标题、20 tick 副标题刷新、10 色 teal→violet 渐变、剩余秒数）、`core/isolation/IsolationPolicy`（模式归一化、`effectiveMode` 与 safeSpawn/inventoryBackup 冲突回退、`voidSpot` 512 格网格 y=100、`returnDimension` 永不回 void）。对应 4 个测试类共 18 tests。
+- **提醒（`AuthManager.sendChatGuide/sendReminder/reminderTitleComponent/...`）**：`title` 显示下发 `SetTitlesAnimation(0, 1_000_000, 0)` + 带粗体方括号 `[ Register ]`/`[ Login ]` 的逐字渐变标题 + 含命令与剩余秒数的副标题（每 20 tick 只刷副标题、不重发标题；秒数只减不重置）；认证成功/打开 GUI/踢出/清理时 `clearTitle`。`chat` 显示不发任何 title 包，按 interval 发单行提醒（`/register ... (Ns)` 或 `Please log in: /login <password> (Ns)`）；`interval=0` 仅首条引导。引导文案统一为 UTF/UX 标准短句（`Not registered. Use /register <password> <confirm>`；登录 `Please log in: /login <password>. [Window login]`；`missingSlash` 缩短）。`{guiButton}` 在兼容 CHAT 会话为可点击 `[Window login]`（`run_command=/login gui`），不兼容/纯原版为纯文本命令提示。所有成功提示由服务端 `finalizeAuthenticated` 统一发一条绿色（`&a`）确认（注册/登录/自动登录各一条），去掉重复/旧长句。
+- **`/logout` 与重锁（`AuthManager.relockAfterLogout`）**：兼容 CHAT 会话只发**一条**单行消息 `Logged out. [Window login]`（点击 `/login gui`），不再叠加提醒/引导；不兼容会话发 `Logged out. /login <password> or /login gui`；GUI 模式不补聊天行（由 `OpenGui` 直接重开）。重锁时把 `s.form` 切回 `LOGIN`（**修复**：此前 `/logout` 后仍用 REGISTER 的标题/命令/表单；`/unregister` 仍回 REGISTER），按提醒配置重新 arm 持久 `[ Login ]` 标题或聊天提醒；`/login gui` 在 CHAT 重锁后立即 `clearTitle` 并下发 `ModeState(GUI,guiOpen=1)` + `OpenGui(LOGIN)`（携带实时剩余秒数，不重置截止时间）。
+- **AuthMe 风格 GUI（`client/AuthScreen.java` 重写，约 650 行）**：标题仅为本地化表单名（Register/Login，无产品名/副标题）；两个密码框各配独立代码绘制的 20×20 眼睛图标按钮（`EyeButton extends Button`，无文字；消息/tooltip/朗读为本地化 Show/Hide password，状态各自独立）；Time left（整体 `authDeadline`）与 Attempts left（仅 LOGIN、真实服务端计数；`0xFF` 未知时隐藏）位于输入行下方、按钮上方；自适应布局包含 427×240（854×480 @ guiScale 2）紧凑档与 1280×720 宽松档；Esc 被吞掉（`shouldCloseOnEsc=false`）、Enter 提交、注册 Tab 切换、提交后清空密码、本地校验不扣次数。`ClientBootstrap`：Challenge 接受即 `authPending=true`，认证成功/踢出/不兼容/重置清除；`adoptOrClampDeadline` 只在首次 Challenge 采纳，旋转 Challenge/ModeState/OpenGui 的剩余秒只把截止拉早；`remainingAttempts` 用真实 `AuthResult`/Challenge 值更新；服务端失败 `onServerError` 清空并同步表单。
+- **服务端交互锁 + 重同步（`mixin/ServerGamePacketListenerImplMixin`、`core/BlockResync`）**：锁定玩家在包层 HEAD 取消 `handlePlayerAction`（挖/放 START/ABORT/STOP/DROP/…）、`handleUseItemOn`、`handleUseItem`、`handleMovePlayer`、`handleInteract`、`handleContainerClick`、`handleContainerButtonClick`、`handleSetCreativeModeSlot`、`handlePickItem`、`handlePlayerCommand`；异常 fail-closed（记 ERROR + cancel）。被取消的方块动作对**动作玩家客户端**回发权威 `ClientboundBlockUpdatePacket`（action: 目标+上+下；UseItemOn: 点击块+点击面邻块+其六邻；容器/创造槽：`inventoryMenu.sendAllDataToRemote()+broadcastChanges()`），消除客户端预测 ghost 洞/幽灵方块。`onDisconnect` HEAD 调用 `AuthManager.onPreDisconnectRestore` 先恢复 void 隔离（见下）再让 vanilla 保存。
+- **客户端交互锁（`client/mixin/MultiPlayerGameModeMixin`、`ClientBootstrap.isInteractionLocked`）**：`MultiPlayerGameMode` 的 `startDestroyBlock/continueDestroyBlock/destroyBlock/stopDestroyBlock/useItemOn/useItem/attack/interact/interactAt` 在 `ClientViewPolicy.interactionLocked(authPending, authenticated, incompatible, kickPending)` 为真时 HEAD 返回 false/`InteractionResult.FAIL`/取消，不触碰本地世界、不发 C2S 预测包；单机/其它服务器/EXEMPT/自动登录会话从不接受 Challenge，`authPending` 恒 false，完全不受影响。**真实客户端 dev 启动暴露**：`MinecraftMixin` 目标 `net.minecraft.client.Minecraft` 在 mod 构造注册 config 前已被加载 → `MixinTargetAlreadyLoadedException`（见 §12.4）；已删除该 mixin，仅保留覆盖全部本地交互入口的 `MultiPlayerGameModeMixin`（`destroyBlock` 等仍覆盖 `Minecraft.startAttack/startUseItem/continueAttack` 路径）。
+- **void 隔离（`Protection.java`、`AuthManager.java`、`data/unilogin/dimension{,_type}/void.json`）**：`isolationMode=void` 时未认证回合在 `onLockStarted` 记录原维度/坐标/朝向/游戏模式，切 SPECTATOR 并传送至 `unilogin:void` 每 UUID 512 格网格、y=100 的空区域；认证成功、超时/踢出、`disconnect()`、管理踢出、关服、`onCleanup` 与 `onDisconnect` HEAD 均恢复原维度/锚点/非 spectator 游戏模式（`restoreFromVoid` 幂等）；`/logout` 重新进入同一点位；`onJoin` 对 playerdata 残留 void 的玩家 `rescueStaleVoid` 回主世界安全点。**修复**：`PlayerChangedDimensionEvent` 在 NeoForge 47.1.106 不可取消（旧 `onChangedDimension` 调 `setCanceled` 抛 `UnsupportedOperationException`，导致跨维 teleport 失败），改为可取消的 `EntityTravelToDimensionEvent` 门禁 + 本方传送 `allowTravel` 放行；`onChangedDimension` 仅作通知拉回锚点。`void` 与 `protection.safeSpawn`/`inventoryBackup` 同时开启时 `effectiveMode` 回退 `lockdown` 并 WARN（`IsolationPolicyTest` 覆盖）。`onServerStarting` 打印 `isolationMode=void: ...` 生效日志。
+- **Mixin 分侧与门禁（`unilogin.mixins.json` / `unilogin.client.mixins.json` / `UniLoginMod` / `UniLoginMixinConnector` / `build.gradle`）**：`unilogin.mixins.json` 的 `mixins` 置空、两 server mixin 放 `"server"` 列表；新 `unilogin.client.mixins.json` 仅 `"client": ["MultiPlayerGameModeMixin"]`；构造函数与 connector 均按 `FMLLoader.getDist()` 门控（DEDICATED_SERVER 才注册 server 配置，CLIENT 才注册 client 配置）；manifest `MixinConfigs` 两份都列；`unilogin.refmap.json` 的 `mappings` 与 `data.searge` 补全所有 server 新 handler + client 9 个方法 SRG（`m_7502_` 等，来自 NeoForge 47.1.106 运行时 `.tsrg`/`javap` 核对）。
+- **i18n**：10 语种 `assets/unilogin/i18n/*.json`（166 keys/语种）与 `lang/*.json`（97 keys/语种）按 UX 标准同步 14 个改稿 + 4 个新提醒 key；`ConfigI18nTest` 更新 key 数与 `chat.button.gui` 纯文本断言（`[Window login]`），全语种 key/占位符 parity 检查通过；`UxConfigTest` 锁定默认/大小写/非法回退/reload 语义。**注**：i18n 文件按原 1 空格缩进格式化，便于审阅。
+
+### 12.2 自动化测试（实际执行）
+
+```powershell
+cd D:\Project\UniLogin-worktrees\1.20.1-NeoForge
+$env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
+.\gradlew.bat clean build --offline
+```
+
+结果：`BUILD SUCCESSFUL in 22s`；**109 tests / 0 failed / 0 errors**（15 个测试类）：原 84 个保留 + `LoginGuardLogicTest` 4 + `MixinWiringTest` 3（改写：server/client 分侧、common 为空、refmap 全部新 SRG、client 仅 `MultiPlayerGameModeMixin`、无 `MinecraftMixin`、connector 含 `getDist` 门禁）+ `ClientViewPolicyTest` 7 + `ReminderStyleTest` 4 + `IsolationPolicyTest` 4 + `UxConfigTest` 3。最终 jar `27f57a8a…`、23,942,427 B；`MixinConfigs` 含两份配置；jar 内 `data/unilogin/dimension`/`dimension_type` 与 `MultiPlayerGameModeMixin.class` 存在、无 `MinecraftMixin.class`。
+
+### 12.3 最终 jar（`27f57a8a…`）上的 E2E（全部 `pass`，证据在 `D:\Project\UniLogin-scratch\hardening-e2e\logs\`）
+
+| 套件 | 结果 | 证据目录 | 关键断言 |
+| --- | --- | --- | --- |
+| hardening（§11 防顶号+Tab） | **28/28** | `final-ux-hardening-20261224-110521` | 旧连接不被踢、两形态顶号登录阶段拒绝、锁定期 Tab 4 请求 0 响应、认证后 Tab 正常 |
+| raw 协议 full（cross-e2e） | **23/23** | `runs\neoforge-20261224-110618` | Challenge/Hello/AuthSubmit 加解密、注册/登录/错误密码/旋转 nonce/Attempts 递减、向量/长度 |
+| command main（cross-e2e） | **26/26** | `runs\neoforge-20261224-110706` | 聊天命令全流程（register/login/changepassword/logout/help/权限/占位符），含新 logout 文案仍通过 |
+| UX `title`（默认配置） | **27/27** | `final-ux-title-20261224-110809` | 见下 |
+| UX `chat`（`chatReminderDisplay=chat`, interval=2） | **10/10** | `final-ux-chat-20261224-110936` | 首条单行引导、2s 间隔单行提醒（gaps `[2000]`）、无任何 title 包、认证后停止、`/logout` 单行+按钮、登出后恢复提醒且仍无 title |
+| UX `zero`（interval=0） | **3/3** | `final-ux-zero-20261224-111033` | 仅 1 条首引导、无 title/subtitle、`/logout` 后仅 1 行且无提醒/标题 |
+| UX `ghost`（lockdown, interval=0, OP 观察者） | **14/14** | `final-ux-ghost-20261224-111128` | 见下 |
+| UX `void`（`isolationMode=void`, 默认 title） | **12/12** | `final-ux-void-20261224-111220` | 见下 |
+| UX `voidtimeout`（void + `authTimeoutSeconds=10`） | **4/4** | `final-ux-voidtimeout-20261224-111321` | 10s 超时踢出前先从 void 回主世界（客户端先收 `respawn overworld gm=0` 再收 `Login timed out (10s)`）；重连重新入 void 并正常注册返回主世界（不卡 void） |
+
+- **title 证据**：首条 title 仅 `[ Register ]`（无 `UniLogin`、无 Login）、10 个不同 hex 渐变色（`#38bdf8`…`#a78bfa`）、`SetTitlesAnimation(fadeIn=0,stay=1000000,fadeOut=0)`、副标题 `/register <password> <confirm> · 60s` → 59 → 58 …（每秒递减、title 仅 1 次不重发）；注册成功仅 1 条绿色（`§a`）确认 + 立即 `clear_titles` 且之后 1.4s 无 title/subtitle；`/logout` 仅 1 条 `§aLogged out. §b[Window login]§r`（clickEvent `run_command:/login gui`）、无重复引导，随后 `[ Login ]` 标题与 `/login <password>` 副标题；`/login gui` → `ModeState(GUI,guiOpen=1)` + `OpenGui(form=1 LOGIN, remaining=53)` + `clear_titles`；错误密码 3 次：`remainingAttempts` 2→1→0、旋转 Challenge 的 `authTimeoutSeconds` 60→57→56（不重置）且 attempts 2→1、第 3 次 `KICK reason=25(ERR_TOO_MANY_ATTEMPTS)` + 断线文案 `Too many failed password attempts...`；GUI 打开期间无 title/subtitle 泄露。
+- **ghost 证据**（OP 观察者 `OpGhost` 用 `/execute if block ... run tellraw` 独立读取世界真值；`/give GhostUser dirt 16` 在锁定期完成）：锁定期 `block_dig`/`block_place` 被服务端取消，客户端收到目标块+邻块权威 `block_change` 重同步；世界真值仍为 `grass_block`、上方仍 `air`（无幽灵方块/无掉落/无消耗）；认证后 `block_place` 成功（`OpGhost` 收到 `block_change`、`/execute if block ... dirt` 为真），生存模式 START+STOP 挖掉原 `grass_block`（世界真值 air、`OpGhost` 收到 block_change），GhostUser 断开重连 `/login` 后两处改动仍在（air + dirt 持久）。
+- **void 证据**：入服后收到 `respawn(unilogin:void, gamemode=3 SPECTATOR)`，定位 `(224768.5, 100, 523264.5)`（y=100、x/z 落在 512 网格 +0.5）；void 内 title/subtitle 正常（`[ Register ]` 10 色、60s 倒计时）；`/register` 后回 `respawn(minecraft:overworld, gamemode=0)` + 锚点 `(4.5,-60,6.5)` 并清标题；`/logout` 单行+`[Window login]`、重新进入同一 `unilogin:void` 点位（spectator）且出现 `[ Login ]` 标题；`/login` 后再次回主世界锚点（gm=0）。服务端日志：`void isolation: VoidUser -> unilogin:void at (...) [return minecraft:overworld (4.5,-60.0,6.5) gamemode=SURVIVAL]`、`... returned to minecraft:overworld ...` 成对，无 `UnsupportedOperationException`/事件异常。`voidtimeout` 另见上表（含 `void isolation: VoidT returned to ...` 在 `lost connection: Login timed out` 之前）。
+
+harness 说明：新 `hardening-e2e\client\ux-e2e.js`（6 场景，raw `minecraft-protocol` 1.68.0 + 真实 UniLogin 协议帧/加密提交；不依赖客户端 mod）；配置预设 `hardening-e2e\configs\{chat,zero,ghost,voi,timeoutvoid}\config.json`；`run-neoforge.ps1` 增 `-ConfigSource`、`-Scenario`、`-WriteOps`；为免与共享 `cross-e2e\servers\neoforge` 冲突，私有复制 `run-cross-private.ps1` 指向 `server-neoforge`/25696（raw 23、command 26 用它的输出）。ghost 场景需要 OP 观察者（`ops.json` 写 `OpGhost` 离线 UUID level 4，仅测试 scratch 服务器）。`ux-e2e.js` 像原版客户端一样对每个 `position` 包回复 `teleport_confirm`（否则服务端 `awaitingPositionFromClient != null` 会合法拒绝 `UseItemOn`——这是 1.20.1 原版行为，不是本 mod 回归）。所有配置预设仅改 `protocol` 的三两键，其余为默认；`title`/`hardening`/raw/command 用自动生成的默认配置。
+
+### 12.4 真实 NeoForge 客户端启动/入服 smoke（dev `runClient`；无 GUI 截图）
+
+证据目录：`D:\Project\UniLogin-scratch\hardening-e2e\logs\client-smoke-real-20261224-1102\`（`client-latest.log`、`client-console.log`、`server-stdout.log`、`first-run-console.log`、`first-run-crash-MinecraftMixin-fml.txt`）。
+
+1. **首次尝试暴露 P0**：以 dev `gradle runClient --quickPlayMultiplayer 127.0.0.1:25696 --username UxClient --width 854 --height 480`（临时在本地 build.gradle 加 program args，未提交，已还原）启动 1.20.1 NeoForge 物理客户端；`UniLogin` 为 `ERROR` 状态并崩溃：`MixinTargetAlreadyLoadedException: Critical problem: unilogin.client.mixins.json:MinecraftMixin target net.minecraft.client.Minecraft was loaded too early`（Minecraft 在 mod 构造注册 client config 之前已加载；服务器日志同类属 `Mixing Server...` 正常）。`Minecraft` 级 `startAttack/continueAttack/startUseItem` 守卫因此不可用。
+2. **修复**：删除 `client/mixin/MinecraftMixin.java`，client config/refmap/`MixinWiringTest` 同步为仅 `MultiPlayerGameModeMixin`（9 个交互方法仍覆盖全部本地预测入口）；重新构建后再次 `runClient`。
+3. **修复后成功证据**：客户端 log `Selecting config unilogin.client.mixins.json` → `Preparing unilogin.client.mixins.json (1)` → **`Mixing MultiPlayerGameModeMixin from unilogin.client.mixins.json into net.minecraft.client.multiplayer.MultiPlayerGameMode`** → `UniLogin client 1.0.0 initialized (GUI + chat-command fallback)` → `Connecting to 127.0.0.1, 25696`；server log `UxClient[/127.0.0.1:62008] logged in with entity id 13 at (1.5, -60.0, 3.5)`、`UxClient joined the game`；客户端在未认证状态停留 60s 后由服务端正常 `Login timed out (60s)` 踢出，期间 client log 无 `ERROR/FATAL`/异常栈（仅正常资源/shader 警告）。这证明：物理客户端（dev）能加载 client mixin 配置并完成注入、客户端 mod 初始化、真实入服并保持未认证锁定/倒计时，且无 Mixin 崩溃。
+4. **未验证**：CUA 读取 Minecraft 窗口在委派会话被拒（`APP_APPROVAL_UNAVAILABLE`；lead 确认审批不可用），故**没有 GUI 截图/点击**：AuthScreen 实际渲染、854×480 小窗布局、眼睛按钮点击、Time left/Attempts left 显示、键盘输入、`/login gui` 后 re-open 等未在真实客户端视觉/交互验证；真实客户端的交互锁（`MultiPlayerGameModeMixin` 生效）只以“mixin 已应用 + 无异常”佐证，未做“锁定期点击无效/认证后生效”的实机行为断言；生产 jar（非 dev）客户端也未启动（dev 用构造器注册，生产由 manifest `MixinConfigs` 加载两份配置；manifest 已核对，但未实机）。
+
+### 12.5 未验证 / 限制（UX 范围，诚实标注）
+
+- 真实客户端 GUI 的视觉/交互（上述 §12.4）；`ClientViewPolicy`/`ReminderStyle`/布局计算有单测，AuthScreen 仅编译 + dev 客户端启动（未点开验证）；854×480 不能截图证明无重叠/截断。
+- `isolationMode=void` 的冲突回退（void + safeSpawn/inventoryBackup → lockdown + WARN）只有 `IsolationPolicyTest` 单测，未做 E2E；`void` 与 `inventoryBackup`/`safeSpawn` 同开时的真实运行未测。
+- 崩溃/强杀遗留 `unilogin:void` playerdata 的 `rescueStaleVoid` 路径未做 E2E（已实测的是超时踢出与绑定 `onDisconnect` 的恢复；`onJoin` rescue 仅代码 + 单测覆盖 `returnDimension`，未强杀服务器验 playerdata）；管理员 `/unilogin` 踢人/封禁/关服路径的 void 恢复未逐条 E2E。
+- 方块 resync 已由 ghost E2E 观察 `block_change`；`BlockResync.inventory`（容器/创造槽/背包菜单 `sendAllDataToRemote+broadcastChanges`）未在 ghost 场景直接断言物品/槽位同步（容器点击包仍由 Mixin 取消 + 周期 `closeContainer` 兜底）。
+- `chatReminderDisplay=chat` 以 2s 间隔预设实测；默认 10s 间隔的聊天提醒未等满 10s（默认 `title` 模式已实测）；`chatReminderIntervalSeconds=0` 已实测不提醒。
+- 真实客户端上的交互锁行为、真实客户端 `/logout`→GUI 重开、真实客户端 title 显示、void 维度中的真实客户端渲染均未实机（raw 层已验证包与逻辑；dev 客户端 only reach login screen/auth timeout）。
+- 本次只改 `1.20.1-NeoForge`；未改协议/表/API/审计白名单/其他分支；UX 标准里的多语言文案按 10 语种同步，未新增语种。
+
+### 12.6 复现（最终 jar）
+
+```powershell
+$env:NODE_PATH='D:\Project\UniLogin-scratch\cross-e2e\client\node_modules'
+$jar='D:\Project\UniLogin-worktrees\1.20.1-NeoForge\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar'
+$h='D:\Project\UniLogin-scratch\hardening-e2e'
+# 旧 hardening 28
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label final-ux-hardening -ClientScript "$h\client\hardening-e2e.js"
+# UX 各场景（title 默认；其余用预设）
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label final-ux-title -ClientScript "$h\client\ux-e2e.js" -Scenario title
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label final-ux-chat -ConfigSource "$h\configs\chat" -ClientScript "$h\client\ux-e2e.js" -Scenario chat
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label final-ux-zero -ConfigSource "$h\configs\zero" -ClientScript "$h\client\ux-e2e.js" -Scenario zero
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label final-ux-ghost -ConfigSource "$h\configs\ghost" -WriteOps -ClientScript "$h\client\ux-e2e.js" -Scenario ghost
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label final-ux-void -ConfigSource "$h\configs\voi" -ClientScript "$h\client\ux-e2e.js" -Scenario void
+powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label final-ux-voidtimeout -ConfigSource "$h\configs\timeoutvoid" -ClientScript "$h\client\ux-e2e.js" -Scenario voidtimeout
+# raw 23 / command 26（私有 runner，不碰共享 cross-e2e servers）
+powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario full -ClientScript 'D:\Project\UniLogin-scratch\cross-e2e\client\unilogin-e2e.js'
+powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario main -ClientScript 'D:\Project\UniLogin-scratch\cross-e2e\client\command-e2e.js'
+```
