@@ -1,101 +1,105 @@
-# UniLogin — 1.7.10-Forge
+# UniLogin — 1.8.9-Forge
 
-UniLogin 是面向 Minecraft Java 版离线/混合验证服务器的登录鉴权 Mod。本分支为 **`1.7.10-Forge`**（孤立 orphan 分支），产出唯一 Universal Jar：
+UniLogin 是面向 Minecraft Java 版离线/混合验证服务器的登录鉴权 Mod。本分支为 **`1.8.9-Forge`**（独立 orphan 分支，无共同历史），产出唯一 Universal Jar：
 
 ```text
-build/libs/UniLogin-1.0.0-1.7.10-Forge.jar
+build/libs/UniLogin-1.0.0-1.8.9-Forge.jar
 ```
 
-同一个 Jar 安装到 1.7.10 Forge 专用服务端与可选客户端；不装客户端 Mod 的原版玩家可用聊天命令 `/register`、`/login` 完成认证。
+同一个 Jar 安装到 Minecraft 1.8.9 / Forge 11.15.x 专用服务端与可选客户端；不装客户端 Mod 的原版玩家可用聊天命令 `/register`、`/login` 完成认证，并可直接看到 1.8.9 原生 Title 提醒。
 
 ## 版本声明
 
 | 项 | 值 |
 | --- | --- |
-| 分支 | `1.7.10-Forge`（orphan，无共同历史） |
-| 契约基线 | `main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/` 文件级副本 |
+| 分支 | `1.8.9-Forge`（orphan，无共同历史；不与其他分支 merge/rebase） |
+| 契约基线 | `main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级副本，逐字节一致） |
 | Spec Version | 1.0 |
 | Protocol Version | 1 |
 | Schema Version | 1 |
 | API Version | 1.0.0 |
 | Mod Version | 1.0.0 |
 | Mod ID | `unilogin` |
-| Minecraft / 加载器 | 1.7.10 / Forge 10.13.4.1614 |
+| Minecraft / 加载器 | 1.8.9 / Forge 11.15.1.2318（`1.8.9-11.15.1.2318-1.8.9`） |
 | 字节码 | Java 8（class major 52） |
 | 许可证 | MITNC-1.0（根 `LICENSE` 原文；jar 内 `META-INF/LICENSE`） |
 
-详见根 [CONTRACT.md](CONTRACT.md) 与 [docs/contracts/](docs/contracts/)。
+详见根 [CONTRACT.md](CONTRACT.md) 与 [docs/contracts/](docs/contracts/)。统一体验标准见 [docs/UX_STANDARD.md](docs/UX_STANDARD.md)。
 
 ## 构建
 
-已验证配方（`scout-legacy` 实测 + 本分支实跑）：
+已验证工具链：
 
-- Gradle **9.5.0**（wrapper 入库，`gradle-wrapper.jar` 已提交；`gradle-wrapper.properties` 固定官方 SHA-256）；
-- 运行 Gradle 的 JVM：**JDK 25**（本机 `C:\Program Files\Java\jdk-25.0.4.1`）；JDK 26 亦可；
-- 编译/测试 JVM：**JDK 8** toolchain（`C:\Program Files\Java\jdk1.8.0_503`，在 `gradle.properties` 的 `org.gradle.java.installations.paths` 指定，禁止自动下载）；
-- RFG `com.gtnewhorizons.retrofuturagradle:2.0.10`（GTNH Nexus），Forge `1.7.10-10.13.4.1614`，MCP `stable_12`；
-- 本机依赖下载经本地代理 `127.0.0.1:7897`（`gradle.properties` 已写 `http(s).proxyHost/Port`；无代理环境可删除或改成本地可用代理）。
+- **Gradle 4.9**（wrapper 入库；`gradle-wrapper.properties` 指向官方 4.9 分发包）；
+- 运行 Gradle 与编译的 JVM：**JDK 8**（本机 `C:\Program Files\Java\jdk1.8.0_503`；无需 JDK 9+，不需要 toolchain 下载）；
+- **ForgeGradle `2.1-SNAPSHOT`**（解析为 `2.1.3-g6a7c715`；ForgeGradle 2.3.x 拒绝 1.8.9，MIN 1.12）；
+- Forge `1.8.9-11.15.1.2318-1.8.9`，MCP 映射 `stable_22`（`de.oceanlabs.mcp:mcp_stable:22-1.8.9`）；
+- 依赖下载经本地代理 `127.0.0.1:7897`（`gradle.properties` 配置 `http(s).proxyHost/Port`；无代理环境可删除或替换）。
 
 ```powershell
-$env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\bin;$env:Path"
-cd D:\Project\UniLogin-worktrees\1.7.10-Forge
-.\gradlew.bat clean build
+$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"
+cd D:\Project\UniLogin-worktrees\1.8.9-Forge
+.\gradlew.bat --no-daemon clean build
 ```
 
-`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 57 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,745,627 字节，SHA-256 `3e7ba870fd8de7a23ea01a3679e59b23fe19036a89d70784a468e58c52b3859e`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **61** 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
-- 不引入 Shadow（Shadow 9.x 与 RFG 2.0.10/Gradle 9.5 的 Jar 类型不兼容，见 `D:\Project\UniLogin-scratch\scout-legacy\report.md`）。`jar` 任务用专用 `bundled` configuration 以 `zipTree` 合并：jBCrypt 0.4、sqlite-jdbc 3.46.1.3、H2 2.1.214、MySQL Connector/J 8.0.33、MariaDB Connector/J 3.3.3、PostgreSQL JDBC 42.7.3、SLF4J API 1.7.36；随后由 RFG 原生 `reobfJar` 重映射。
-- 只有 `jar` 任务被改名（不全局改 `AbstractArchiveTask`，否则会破坏 RFG 内部的 `mclauncher` / recompiled MC jar）。
-- **JDBC 驱动隔离**：驱动类由 `Storage` 从最终 jar 的 URL 以独立 `URLClassLoader`（parent 为 platform/ext loader）加载。原因：Forge 1.7.10 的 `LaunchClassLoader` 对 mod jar 中 `org.slf4j` 的类定义会抛 `NoClassDefFoundError`（已实测，见 VERIFICATION）；该方式同时避免驱动包与其他 Mod 冲突。H2/SQLite 已实测；MySQL/MariaDB/PostgreSQL 仅编译与代码路径，未连接真实服务器验证。
+- 不使用 Shadow。`jar` 任务用专用 `bundled` configuration 以 `zipTree` 合并：jBCrypt 0.4、sqlite-jdbc 3.46.1.3、H2 2.1.214、MySQL Connector/J 8.0.33、MariaDB Connector/J 3.3.3、PostgreSQL JDBC 42.7.3、SLF4J API 1.7.36；随后由 ForgeGradle 原生 `reobfJar` 重映射并输出到 `build/libs/`。
+- 产物名仅改变 `jar` 任务（`archiveName`），不动 FG 内部的 `mclauncher`/recompiled MC jar。
+- **JDBC 驱动隔离**：驱动类由 `Storage` 从最终 jar 的 URL 以独立 `URLClassLoader` 加载，避免 Forge `LaunchClassLoader` 与 `org.slf4j`/驱动包冲突。SQLite 与 H2 已实测；MySQL/MariaDB/PostgreSQL 仅有编译与代码路径，未连接真实数据库。
 - 第三方许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 安装
 
-1. 服务端：安装 Forge 1.7.10（10.13.4.1614）专用服务端，把 `UniLogin-1.0.0-1.7.10-Forge.jar` 放入服务端根目录 `mods/`。首次启动生成 `config/unilogin/config.json`、`config/unilogin/lang/`（可选覆写）与 `config/unilogin/unilogin.db`。默认 `protocol.authTimeoutSeconds=120`（GTNH 慢加载）。
-2. 客户端（可选）：把同一个 jar 放入客户端 `mods/`。服务端为原版/无 Mod 玩家自动降级聊天命令模式；服务端检测到兼容 ClientHello 后按 UI 模式发送 Chat 指引或 OpenGui。
-3. 离线服请保持 `online-mode=false`；`online-mode=true` 时本 Mod 默认整体休眠（`auth.enableInOnlineMode=false`）。单人世界永不拦截。
+1. 服务端：安装 Forge 1.8.9（11.15.1.2318）专用服务端，把 `UniLogin-1.0.0-1.8.9-Forge.jar` 放入服务端根目录 `mods/`。首次启动生成 `config/unilogin/config.json`、`config/unilogin/lang/`（可选覆写）与 `config/unilogin/unilogin.db`。默认 `protocol.authTimeoutSeconds=120`。
+2. 客户端（可选）：把同一个 jar 放入客户端 `mods/`。服务端为原版/无 Mod 玩家自动降级聊天命令模式（原生 Title 提醒照常显示）；检测到兼容 ClientHello 后按 UI 模式发送聊天指引或 OpenGui，并启用客户端 AuthMe 风 GUI、眼睛按钮与本地交互封锁。
+3. 离线服请保持 `online-mode=false`；`online-mode=true` 时本 Mod 默认休眠（`auth.enableInOnlineMode=false`）。单人/LAN 默认不启用认证（`lan.authEnabled=false`）。
 
 ## 使用速览
 
 | 命令 | 说明 |
 | --- | --- |
-| `/register <password> <confirm>` | 注册（默认自动登录） |
+| `/register <password> <confirm>` | 注册（默认自动登录：`registration.autoLoginOnRegister=true`） |
 | `/login <password>`、`/login gui` | 登录 / 切回 GUI（已注册且兼容客户端） |
 | `/logout`、`/changepassword <old> <new>`、`/unregister <password>` | 登出、改密、注销（`unregister` 默认关闭，需 `commands.unregister.enabled=true`） |
 | `/unilogin gui` | 未认证玩家请求重开 GUI |
 | `/unilogin register <player> <password>` 等 | OP4 / 控制台管理员：register、unregister、changepassword、forcelogin、unban、info、binduuid、migrate、reload、purge（`purge <days>` 后 60s 内 `purge <days> confirm`） |
 
-默认别名：`/l`、`/reg`、`/cp`、`/ul`（均可在 `commands.aliases.*` 关闭或改名）。密码规则：6–64 位（上限可配至 128），仅允许 `A-Z a-z 0-9 _ . - ! @ # % ^ & * + = ?`（75 字符）；不做 trim；登录只验哈希，不套用当前密码策略。
+默认别名：`/l`、`/reg`、`/cp`、`/ul`（`commands.aliases.*` 可关闭/改名）。密码规则：6–64 位（上限可配至 128），仅允许 `A-Z a-z 0-9 _ . - ! @ # % ^ & * + = ?`（75 字符）；不做 trim；登录只验哈希，不套用当前密码策略。
 
-协议：通道 `unilogin:auth`（13B），线上 `wire = [u8 messageType] || appFrame`，appFrame = `"ULGN" || u16 1 || u8 type || fields`；RSA-2048 OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM；一次性 nonce。同 MC 版本其他加载器共用同一协议；1.7.10 只承诺本分支 Forge。
-
-## 安全说明
-
-- 密码哈希仅服务端（`$unilogin$bcrypt-sha256$12$...`，每账号随机盐，预哈希 `Base64(SHA-256(UTF-8(password)))`）；日志/审计/聊天/API/事件不含密码、哈希、盐、密钥或 nonce。
-- 未认证玩家：不允许移动（tick 锚点拉回）、不允许交互/攻击/丢弃/拾取/使用物品/背包与容器操作（Netty guard 丢弃入站包 + 事件兜底 + tick 关闭非默认容器）、伤害/饥饿/氧气/实体目标保护、聊天与非白名单命令拦截、漏打 `/` 提示、名字/大小写防顶号、超时 120s 与单连接 3 次失败踢出；账号/IP 失败窗口与临时封禁（账号默认开，IP 默认关）；IP 会话默认关；IP 维度仅对可确认的非回环直连 IP 生效。
-- 严格 Fail-Closed：数据库不可用/损坏/schema 过新/被锁/查询异常时拒绝对未认证玩家的认证；启动日志 ERROR 并后台退避重连（1s 起、×2、上限 60s）。
-- 存储并发：SQLite 单写线程（`BEGIN IMMEDIATE`）+ 1–4 个只读连接池（`PRAGMA query_only=ON`、`busy_timeout`、WAL 读）与有界读执行器；所有公开读查询走只读池，停服先排空/关闭只读池再排空写队列、`wal_checkpoint(TRUNCATE)`、关写连接。
-- 本构建**不支持** `protection.inventoryBackup.enabled`、`protection.safeSpawn.enabled`、`protection.blindness.enabled`：开启会在启动/重载校验中被明确拒绝（记 ERROR、回退 false、列入 invalidKeys），不会被静默忽略；`proxy.mode` 非 `NONE` 时按契约回退 NONE 语义并禁用全部 IP 维度功能（ERROR）。SQLite 写事务使用 `BEGIN IMMEDIATE`（`transaction_mode=IMMEDIATE`）。
-- 审计：独立 JSONL `logs/unilogin-audit.log`（异步单线程、flush、DAILY/SIZE/NONE 轮转、保留份数）。Netty 入站层先于原版处理聊天命令，故 `/login` 等密码命令不会进入原版 `issued server command:` 日志；登录命令不转发聊天。边界见 VERIFICATION。
+协议：通道 `unilogin:auth`；线上 `wire = [u8 messageType] || appFrame`，appFrame = `"ULGN" || u16 1 || u8 type || fields`；RSA-2048 OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM；一次性 nonce；与 `protocol-vectors.json` 逐字节一致。1.8.9 的 FML 传输为 event-driven `FMLEventChannel` + 原始 `FMLProxyPacket`（payload 即完整 wire），不依赖按类注册的 `SimpleNetworkWrapper`。
 
 ## 统一 UX 标准（2026-12-24 增补）
 
 依据 `main` 的 `docs/UX_STANDARD.md`（副本 [docs/UX_STANDARD.md](docs/UX_STANDARD.md)；Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 主契约不变）：
 
-- **配置**：`protocol.chatReminderIntervalSeconds`（默认 **10**；0 关闭周期提醒）、`protocol.chatReminderDisplay`（默认 **`title`**，可选 `chat`；trim/大小写不敏感，非法回退并报 invalid key）、`protocol.isolationMode`（默认 **`lockdown`**，可选 `void`，见下）。
-- **GUI**：标题仅 `Register` / `Login`（无 UniLogin 品牌、无 first-time 副标题）；每个密码框右侧独立 20×20 眼睛图标按钮（代码绘制、悬停 tooltip、分别切换明文/掩码）；`Time left` 与（仅 Login）`Attempts left` 移到输入框下方、主按钮上方；倒计时来自服务端真实 `authDeadline` 剩余秒（Challenge 轮换不回满）；Attempts 来自服务端真实 `remainingAttempts`（错密 3→2→1，本地校验不扣）；紧凑布局兼容 854×480（逻辑 427×240）；内联错误可换行；Esc 仍忽略；保留防弹窗守卫与 tick 重开。
-- **聊天/提醒**：短文案；Register 表单只有 `/register` 指引（不提示 `/login`）；`/logout` GUI 模式静默重开 Login GUI、CHAT 模式仅一条 `Logged out. [Window login]`（可点击 `/login gui`）；默认 `title` 模式下 **1.7.10 无原生 Title 包 → 客户端 HUD 覆盖层**（`client/ClientHudOverlay`，`RenderGameOverlayEvent.Post(ALL)`）常驻彩色 `[ Register ]`/`[ Login ]` 大标题（金色括号 + 逐字 teal→cyan→indigo→violet 渐变加粗）与多色副标题（命令 + 每秒递减倒计时），认证/GUI 打开/切 GUI/踢出/断开清除；服务端复用既有 `OpenGui(form, remaining)` 在 CHAT 模式作 form 提示（线缆格式未变、本客户端在 CHAT 不打开 GUI）。`chat` 模式每 10s 单行聊天提醒、无 HUD；`interval=0` 仅初始 guide；无客户端/不兼容客户端在 `title` 模式下回退 10s 聊天提醒。
-- **未认证保护**：客户端 `UniLoginPlayerController` 在收到 Challenge 至认证成功期间本地封锁挖/放/使用/攻击/实体交互/窗口点击等预测与发包；服务端 `InboundGuard` 丢弃并拦截全部操作，对被丢弃的 C07/C08 回发真实 `S23PacketBlockChange`（`resyncBlock`）消除 ghost 方块/坑；认证后自动解锁，免验证/自动登录无 Challenge 不误锁；既有 anchor/health/motion/事件/命令白名单保护保留。
-- **隔离**：默认 `lockdown`（当前行为，完全保留）。`isolationMode=void`（自定义空维度）**本阶段未实现**：配置值被接受但启动时 ERROR 并 fail-safe 运行 lockdown，`void` 验收项全部 **UNVERIFIED**（详见 `docs/VERIFICATION.md` §11.5）。
-- 详细实现、根因、测试与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11。
+- **配置**：`protocol.chatReminderIntervalSeconds`（默认 **10**；0 仅保留初始 guide）、`protocol.chatReminderDisplay`（默认 **`title`**，可选 `chat`；trim/大小写不敏感，非法回退 `title` 并 WARN）、`protocol.isolationMode`（默认 **`lockdown`**，见下）。已写入生成配置并参与 reload（在线 CHAT 会话立即应用）。
+- **原生 Title 提醒（1.8.9 特性）**：`display=title` 且 interval>0 时，服务端对所有 CHAT 模式未认证玩家（含纯原版/无 Mod）直接发送 1.8.9 原生 `S45PacketTitle`：`TIMES(0, 1_000_000, 0)` + 大标题 `[ Register ]` / `[ Login ]`（青色/紫色括号 + 逐字 teal→cyan→blue→violet 色板渐变，加粗）+ 多色副标题（`/register <password> <confirm> · 119s` 或 `/login <password> · 119s`，倒计时金色加粗）。之后**每秒只重发 SUBTITLE** 更新倒计时（不重置标题计时/无空档）；认证成功、打开 GUI、切 GUI、`/logout` 进 GUI、踢出、断开、reload 切 `chat`/0 时 `CLEAR`。`display=chat` 每 10s 一条单行短提醒、无 title；`interval=0` 仅初始 1 条 guide。
+- **聊天**：初始 guide 始终 1 条短消息；未注册只提示 `/register`（不提示 `/login`）；已注册提示 `/login <password>` + 可点击 `[Window login]`；CHAT 模式 `/logout` 仅一条 `Logged out. [Window login]`；GUI 模式 `/logout` 直接重开 GUI、无聊天行；认证成功/注册成功一行绿色确认。
+- **GUI（客户端可选 Mod）**：标题仅 `Register` / `Login`（无 UniLogin 品牌、无 first-time 副标题）；每个密码框右侧独立 20×20 代码绘制眼睛按钮（各自切换明文/掩码、悬停 tooltip）；`Time left` 与仅 Login 的 `Attempts left` 移到输入框下方、主按钮上方；倒计时来自服务端真实 `authDeadline`（Challenge 轮换不回满）；Attempts 来自服务端真实 `remainingAttempts`（3→2→1→0，本地校验不扣）；854×480 小窗布局；Esc 不关闭；保留防弹窗守卫与 tick 重开。
+- **未认证保护**：客户端 `UniLoginPlayerController`（适配 1.8.9 `BlockPos`/`EnumFacing`/`EntityPlayerSP`/`WorldClient` 签名）在收到 Challenge 至认证成功期间本地封锁挖/放/使用/攻击/实体交互/窗口点击等预测与发包；服务端 `InboundGuard` 在 Netty 层丢弃操作包，对被丢弃的 C07/C08 回发 `S23PacketBlockChange`（`resyncBlock`）消除 ghost 方块/坑；认证后解锁；无 Challenge 的免验证/自动登录会话不误锁。
+- **隔离**：默认 `lockdown`（玩家留在主世界原地，可见地图、一切操作被拦截，认证后解锁）。`isolationMode=void`（自定义空维度）**本阶段未实现**：配置值可被解析但启动/重载时 ERROR 并 fail-safe 运行 `lockdown`，`void` 验收项全部 UNVERIFIED（见 `docs/VERIFICATION.md` §7）。
+- 与冻结基线的偏差、实测与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
+## 安全说明
+
+- 密码哈希仅服务端（`$unilogin$bcrypt-sha256$12$...`，每账号随机盐，预哈希 `Base64(SHA-256(UTF-8(password)))`）；日志/审计/聊天/API/事件不含密码、哈希、盐、密钥或 nonce。
+- 未认证玩家不允许移动（tick 锚点拉回）、不允许交互/攻击/丢弃/拾取/使用物品/背包与容器操作；伤害/饥饿/氧气/实体目标保护；聊天与非白名单命令拦截；防顶号/大小写；超时 120s 与单连接 3 次失败踢出；账号/IP 失败窗口与临时封禁（账号默认开：5 次/10 分钟→15 分钟；IP 默认关，防 NAT 误伤）；IP 会话默认关（TTL 30 分钟）；IP 维度仅对可确认的非回环直连 IP 生效。
+- 严格 Fail-Closed：数据库不可用/损坏/schema 过新/被锁/查询异常时拒绝未认证玩家认证；启动日志 ERROR 并后台退避重连。
+- 存储并发：SQLite 单写线程（`BEGIN IMMEDIATE`）+ 只读连接池（`PRAGMA query_only=ON`、`busy_timeout`、WAL 读）与有界读执行器；停服先排空/关闭读池再排空写队列、`wal_checkpoint(TRUNCATE)`、关写连接；重载/排空超时可配。
+- 本构建**不支持** `protection.inventoryBackup.enabled`、`protection.safeSpawn.enabled`、`protection.blindness.enabled`：开启会在启动/重载校验中明确拒绝（记 ERROR、回退 false、列入 invalidKeys）；`proxy.mode` 非 `NONE`（Bungee/Velocity）按契约 fail-closed 回退 NONE 语义并禁用全部 IP 维度功能（ERROR）。
+- 审计：独立 JSONL `logs/unilogin-audit.log`（异步、flush、DAILY/SIZE/NONE 轮转、保留份数）。Netty 入站层先于原版处理聊天命令，`/login` 等密码命令不会进入原版 `issued server command:` 日志。
+- TrueUUID：保留反射式软集成（`cn.alini.trueuuid.api.TrueuuidApi.getStatus`，无编译依赖），默认保守策略（`trustNonOfflineUuidAsPremium=false`、`PREMIUM_AUTO_PASS` + `DENY_CONFLICT`）；未在真实 TrueUUID 环境实测。
 
 ## 文档
 
-- [CONTRACT.md](CONTRACT.md) — 分支契约声明（基线 SHA、版本、构建入口）
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 实际执行的命令/结果、证据、未验证项与已知偏离（必读）
+- [CONTRACT.md](CONTRACT.md) — 分支契约声明（基线 SHA、版本、构建入口、偏差）
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 实际执行的命令/结果、证据、未验证项与限制（必读）
+- [docs/evidence/](docs/evidence/) — 最终构建摘要、真实服务端日志摘录、raw E2E 结果、DB/审计摘要
 - [docs/contracts/](docs/contracts/) — 冻结契约副本：CONTRACT / PROTOCOL / SCHEMA / API / RUNTIME / I18N_KEYS / protocol-vectors.json
+- [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 统一 UX 标准副本
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收清单
 
 ## 许可证
