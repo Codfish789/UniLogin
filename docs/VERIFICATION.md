@@ -4,8 +4,8 @@
 >
 > 分支：`1.21.1-Fabric`（orphan，独立历史，无共同父提交）
 > 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 逐文件副本）
-> 体验增补规范：`main@d44da74 docs/UX_STANDARD.md`（Post-Preview Delta；不改变 Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0，新增配置/界面/隔离行为以其为准）
-> 最终记录对应提交：`58c21be`（UX 标准 + lockdown/void 移植）；其前 `4ff245f`（PlayerManagerMixin 修复 + pending_restore）、`dacddf2`（1.21.1 基线迁移）
+> 体验增补规范：`docs/UX_STANDARD.md`（分支内副本，逐字节复制自 `main@0dc4501`；2026-12-25 最新标准：actionbar + 默认 `void` 冻结 + 安全加固）
+> 最终代码提交：task-84 retrofit（`feat(ux): retrofit ...` 之后的修复提交；本记录与实现同批提交；前序：`277b398` 初版 retrofit、`9ec7743` 上一轮最终、`58c21be`/`4ff245f`/`dacddf2`）
 > 作者/提交者：`Codfish789 <codfish@codfish.top>`
 > 产物：`build/libs/UniLogin-1.0.0-1.21.1-Fabric.jar`（唯一 Universal Jar，Java 21 / class major 65）
 
@@ -18,138 +18,153 @@
 | OS | Windows（`D:\Project\UniLogin-worktrees\1.21.1-Fabric`） |
 | 构建 JVM | `C:\Program Files\Java\jdk-21.0.12.1`（JDK 21.0.12.1；`JAVA_HOME` 显式指向） |
 | Gradle | Wrapper `gradle-8.14.9-bin`（`gradle/wrapper/gradle-wrapper.properties`，wrapper jar 入库） |
-| 插件 | Fabric Loom `1.9.2`（经实测可用；1.20.1 的 Loom 1.7.4 未用于 1.21.1） |
+| 插件 | Fabric Loom `1.9.2` |
 | Minecraft | `1.21.1`；Yarn `1.21.1+build.3`（v2） |
 | Loader / API | Fabric Loader `0.16.14`；Fabric API `0.116.19+1.21.1`（运行环境依赖，不内嵌） |
 | 编译目标 | `options.release = 21`，toolchain 21 |
 | 内嵌库（全部 flat 进主 jar 根） | sqlite-jdbc `3.46.1.3`、mysql-connector-j `8.0.33`、mariadb-java-client `3.3.3`、postgresql `42.7.3`、h2 `2.2.224`、HikariCP `5.1.0`、bcrypt `0.10.2`、bytes `1.5.0`。Fabric API/Minecraft/Loader 不内嵌。 |
 | 运行环境（实测） | Fabric Loader 0.16.14 + Fabric API 0.116.19+1.21.1 + 本 jar（生产 dedi server，Java 21，offline-mode，flat 世界，端口 25791/RCON 25792） |
 
-### 1.21.1 迁移要点（相对 1.20.1-Fabric 参考实现）
+### 1.21.1 平台适配要点（累计）
 
-- **网络**：Fabric 1.21.1 Networking API v1 改用 `CustomPayload` + `PacketCodec`。`UniLoginPayload`（`CustomPayload.Id` = `unilogin:auth`，`PacketCodec<RegistryByteBuf, UniLoginPayload>`）直接 `writeBytes(wire)`/`readBytes`；`PayloadTypeRegistry.playC2S()/playS2C()` 注册；`ServerPlayNetworking.send(player, payload)` / `ClientPlayNetworking.send(payload)`。**payload body 即 wire** = `[messageType u8] || appFrame("ULGN"|0x0001|type|fields)`，无额外 wrapper/长度前缀；线上抓包见 §5。
-- **命令保护**：1.21.1 原版斜杠命令还会走 `ChatCommandSignedC2SPacket`（`onChatCommandSigned`）；mixin 同时拦截 `onCommandExecution` 与 `onChatCommandSigned` 并复用同一 `onCommandExecution` 白名单。`onClientSettings` → `onClientOptions` + `packet.options().language()`；`ClientSettingsC2SPacket` 已被 `ClientOptionsC2SPacket` 取代。
-- **Mixin 目标适配**：`PlayerManager.onPlayerConnect` 新增 `ConnectedClientData` 参数（`PlayerManagerMixin` 已适配；旧描述符会导致生产服启动 `MixinApplyError`）；`ServerPlayNetworkHandler.onDisconnected` 参数为 `DisconnectionInfo`（非 1.20.1 的 `Text`）。客户端 `MinecraftClientMixin`/`ClientPlayerInteractionManagerMixin` 的目标方法已用 1.21.1 Yarn jar `javap` 核对存在：`doAttack()Z`、`handleBlockBreaking(Z)V`、`doItemUse()V`、`setScreen`、`attackBlock`、`updateBlockBreakingProgress`、`breakBlock`、`interactBlock`、`interactItem`、`attackEntity`、`interactEntity`、`interactEntityAtLocation`；1.21.1 `ClickableWidget` 的渲染钩子为 `renderWidget`（眼睛按钮已改名）。
-- **NBT / 物品组件**：`NbtIo.read` → `NbtIo.readCompound`；`ItemStack.writeNbt(NbtCompound)` → `ItemStack.encode(WrapperLookup)`；`ItemStack.fromNbt(tag)` → `ItemStack.fromNbt(WrapperLookup, NbtElement)`；`ItemStack.fromNbt` 在 1.21.1 返回 `Optional<ItemStack>`（pending_restore 的背包快照往返使用）。
-- **Identifier**：`new Identifier(ns, path)` 构造已私有 → `Identifier.of(...)`。
-- **数据维度**：`data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json` 的 1.20.1 JSON 在 1.21.1 **直接可用**；服务端启动日志 `Found new data pack unilogin, loading it automatically`，RCON `execute in unilogin:void run time query gametime` 成功（见 §5）。
-- **UI 文本**：1.21.1 `set_title_text`/`set_title_subtitle`/`set_title_time`/`clear_titles` 包已收发验证；`system_chat`/title 的 Text 为 NBT 组件（非 JSON 字符串）。server 端构建组件使用 `Text.literal/translatable` 等 API，编译通过；raw 解析显示颜色/X（见 §5）。
+- **网络**：Fabric 1.21.1 Networking API v1 的 `CustomPayload` + `PacketCodec`（`UniLoginPayload`，id `unilogin:auth`，payload body 直接是 wire = `[messageType u8] || appFrame("ULGN"|0x0001|type|fields)`，无长度前缀/额外 wrapper）；`PayloadTypeRegistry.playC2S()/playS2C()`、`ServerPlayNetworking.send(player, payload)`、`ClientPlayNetworking.send(payload)`。
+- **命令保护**：同时拦截无签名 `onCommandExecution` 与 1.21.1 聊天会话签名命令 `onChatCommandSigned`；`onClientSettings` → `onClientOptions` + `packet.options().language()`。
+- **Mixin 目标**：`PlayerManager.onPlayerConnect` 增加 `ConnectedClientData`；`ServerPlayNetworkHandler.onDisconnected` 参数为 `DisconnectionInfo`；`ClickableWidget` 渲染钩子为 `renderWidget`；`ServerConfigurationNetworkHandler.onReady` 承载 1.21.1 的重复登录检查 + `createPlayer`；`ServerLoginNetworkHandler.onHello/tickVerify`（`tickVerify → PlayerManager.disconnectDuplicateLogins`）；`ServerCommonNetworkHandler` 承载 `onPong`/`onResourcePackStatus`/`send`/`sendPacket`；`ClientPlayerEntity.tickMovement` 调用 `Input.tick(ZF)V`。
+- **NBT / 物品**：`NbtIo.readCompound`、`ItemStack.encode(WrapperLookup)`、`ItemStack.fromNbt(lookup, tag).orElse(EMPTY)`；`Identifier.of`；`MinecraftServer.getRunDirectory()` 返回 `Path`；`Scoreboard.getObjectiveForSlot(ScoreboardDisplaySlot)`；`PlayerListS2CPacket.Entry.profileId()` 等。
+- **数据维度**：`data/unilogin/dimension/void.json` + `dimension_type/void.json` 的 1.20.1 JSON 在 1.21.1 直接可用（纯 datapack，无 Java 注册/原版维度）；日志 `Found new data pack unilogin, loading it automatically`。
+- **UI 文本**：1.21.1 `set_title_text`/`set_title_subtitle`/`set_title_time`/`clear_titles`/`action_bar` 包已实测；Text 为 NBT 组件（`translatable` + `with` 等），非 JSON 字符串。
+
+### 本次 task-84 retrofit（2026-12-25 最新标准）1.21.1 专项适配
+
+1. **actionbar**：`OverlayMessageS2CPacket` 每秒重发 `Time left: Ns · Attempts left: N`（`unilogin.reminder.actionbar`，10 语种 167 键）；subtitle 只留命令；`ReminderStyle.remainingAttemptsForDisplay` 用真实 `remainingAttempts`（Register/Login 初值 3，错密 3→2→1，踢出前 1）；`sendTitleActionbarRefresh` 只重发 overlay；错密后 `onAuthOutcome` 立即刷新；迟到 `ClientOptions`（语言）使 `onClientLocale` 比较有效 locale 后整组重发 title+subtitle+actionbar（en_us↔zh_cn 实测）；无 ClientHello/无 Mod 的 CHAT 路径同样进入 `sendPersistentTitleStart`。
+2. **默认 void + 位置冻结**：`protocol.isolationMode` 默认/缺失/非法 → `void`（显式 `lockdown` 保留；`ConfigAndUtilTest`/`IsolationPolicyTest` 断言）；`IsolationPolicy.movementFrozen`/`movedBeyond(1e-4)`；`onMovePacket` 对位置变化**无 250ms 节流**立即 `requestTeleport` 回锚（look-only 保留视角并同步 anchor 朝向）；`ProtectionManager.enforceTick` 每 tick 拉回；服务端无 250ms 节流（raw73 连续 6 次移动全部立即 snap）。客户端 `ClientPlayerEntityMixin` 在 `tickMovement` 的 **HEAD + `Input.tick(ZF)V` 之后 + TAIL** 三处清零移动输入/速度（修复 1.20.1 真客户端发现的 HEAD-only 失效：vanilla `KeyboardInput.tick` 会按仍按下的键重新填充 input；1.21.1 字节码已核对 `tickMovement` 含 `invokevirtual Input.tick:(ZF)V`）。
+3. **安全（对齐 1.20.1-Fabric task-76/81/82，1.21.1 包清单实查）**：
+   - 1.21.1 反编译发现 `tickVerify → PlayerManager.disconnectDuplicateLogins(profile)` 会在登录校验阶段先踢旧会话（早于 configuration/onPlayerConnect），因此新增 `ServerLoginNetworkHandlerMixin` 在 `onHello` HEAD 用 `rejectDuplicateLoginIdentity(name, profileId)` 拦截同名（大小写不敏感）/同 UUID 的新连接（只断新连接，旧会话保留）；`ServerConfigurationNetworkHandlerMixin.onReady` HEAD 与 `PlayerManagerMixin.onPlayerConnect` HEAD 作为第二/三层。raw81 16/16（含精确同名、大小写变体、已认证旧会话、正常重连）。
+   - 1.21.1 的 `onPong`/`onResourcePackStatus`/`sendPacket` 位于 `ServerCommonNetworkHandler`（非 `ServerPlayNetworkHandler`）；新增 `ServerCommonNetworkHandlerMixin`：`onPong`/`onResourcePackStatus` 对锁定 play 连接取消；**出站过滤注入在 `send(Packet, PacketCallbacks)`**（1.21.1 的 `ServerPlayerEntity.sendMessageToClient` 直接调 `send`，绕过 `sendPacket`；初版挂在 `sendPacket` 导致 join/leave 系统消息泄漏，已用 probe 复现并修复）。
+   - 1.21.1 包名调整：`PlayPongC2SPacket`→`CommonPongC2SPacket`、`ClientSettingsC2SPacket`→`ClientOptionsC2SPacket`、`ScoreboardPlayerUpdateS2CPacket`→`ScoreboardScoreUpdateS2CPacket`+`ScoreboardScoreResetS2CPacket`；1.21.1 无 `PlayerSpawnS2CPacket`/`PlayPingS2CPacket`（从 pre-void/info 表移除）；新增 `ChatCommandSignedC2SPacket` 进 allow-list。`IsolationSecurityPolicy`：locked C2S deny 41 + allow 8（互斥、并集 49），pre-void S2C drop 50，locked info drop 11；`IsolationSecurityPolicyTest` 新增**反射校验**（每个策略名必须解析为真实 `net.minecraft.network.packet.*` 1.21.1 `Packet` 类，且旧名 `PlayerSpawnS2CPacket`/`PlayPingS2CPacket`/`PlayPongC2SPacket`/`ClientSettingsC2SPacket`/`ScoreboardPlayerUpdateS2CPacket` 在 1.21.1 不存在）。
+   - **1.21.1 kick drain 顺序修复**：void 中无 ClientHello 的第 3 次错密原先在 `disconnect()` 里先 `restoreFromVoid` 再发 Disconnect 包 — 恢复主世界触发的 chunk 流 + 立即 close 使 raw 客户端 `ECONNRESET`、收不到 `kick_disconnect`（raw69 27/28）。改为**先 `networkHandler.disconnect(...)`（ClearTitle/空 overlay/Disconnect 先行）再在本 tick 内 `restoreFromVoid`**，playerdata 仍保存为主世界原锚点；`onPreDisconnectRestore` 在非 server 线程（Netty）时改为 `server.execute` 延后（消除 `IllegalStateException` 警告；重连救援兜底仍在）。修复后 raw69 28/28，踢出后重连 `logged in at (0.5,-60,-4.5)`（主世界锚点，未触发 stale void rescue）。
 
 ## 2. 实际执行的命令与结果
 
 | 命令 | 结果 |
 | --- | --- |
-| `.\gradlew.bat clean build`（JDK21，`JAVA_HOME` 指向 jdk-21.0.12.1；直连参数见注） | **BUILD SUCCESSFUL**（2026-12-24 09:00:46）；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；**74 tests / 12 suites / 0 failures / 0 errors / 0 skipped** |
-| `.\gradlew.bat test`（同上） | **BUILD SUCCESSFUL**；74 tests 全过（测试套件见 §3） |
-| 产物 | `build/libs/UniLogin-1.0.0-1.21.1-Fabric.jar`，**21,779,666 bytes**，sha256 `7fb67c24b8f4a4085bc1852122b6fe6611ba415ff532727932d0a216b01af548`（构建输出不入库） |
-| 字节码 | `UniLoginFabric.class` `javap -verbose`：major **65**（Java 21）；全部类由 `options.release=21` 编译 |
-| JAR 形状 | `fabric.mod.json`（id `unilogin`、version `1.0.0`、`environment "*"`、depends fabricloader>=0.16.0 / minecraft ~1.21.1 / java >=21 / fabric-api、main+client entrypoints、2 个 mixin 配置 + `UniLogin-1.0.0-1.21.1-Fabric-refmap.json`）；**无 `net/minecraft/*`、无 `net/fabricmc/*`、无 Fabric API 类**；内嵌驱动/BCrypt/HikariCP flat 在 jar 根；`META-INF/LICENSE-UniLogin`；`assets/unilogin/{i18n,lang}/*.json` 各 10 语种；`data/unilogin/{dimension,dimension_type}/void.json` |
-| 测试结果 XML（`build/test-results/test/TEST-*.xml`） | `ProtocolVectorsTest` 9、`SecurityKATTest` 6、`NonceLedgerTest` 5、`ConfigAndUtilTest` 10、`DatabaseTest` 11、`I18nAuditApiTest` 7、`ApiSignatureTest` 4、`ClientResetPolicyTest` 4、`ClientViewPolicyTest` 7、`ReminderStyleTest` 4、`IsolationPolicyTest` 4、`RestoreCodecTest` 3 → **74** |
-| `Thread.sleep` / `LockSupport.park` 扫描（`src/main/java`） | 0 处（异步/超时/提醒全由 tick/线程池驱动；`Database.shutdown` 使用带超时 wait/notify 排空） |
-| `git rev-list --count HEAD` / 工作区 | 3 个提交（`dacddf2`、`4ff245f`、`58c21be`）；`git status` 干净；`origin/1.21.1-Fabric` 已推送（`58c21be`）；`LICENSE` 与 main 逐字节一致（main@406c08b 复制） |
+| `.\gradlew.bat clean build`（JDK21，`JAVA_HOME` 指向 jdk-21.0.12.1；直连参数见注） | **BUILD SUCCESSFUL**（2026-12-25 04:59:32）；`compileJava`、`processResources`、`jar`、`remapJar`、`test` 全通过；**83 tests / 13 suites / 0 failures / 0 errors / 0 skipped** |
+| `.\gradlew.bat test` | **BUILD SUCCESSFUL**；83 tests 全过（见 §3） |
+| 产物 | `build/libs/UniLogin-1.0.0-1.21.1-Fabric.jar`，**21,800,290 bytes**，sha256 `4913e5c6903153e99228fa45ba12be2e323b42f032c1ee745fa5e1b152a5b2a7`（构建输出不入库） |
+| 字节码 | `UniLoginFabric.class` `javap -verbose`：major **65**（Java 21） |
+| JAR 形状 | `fabric.mod.json`（id `unilogin`、version `1.0.0`、`environment "*"`、depends fabricloader>=0.16.0 / minecraft ~1.21.1 / java>=21 / fabric-api、main+client entrypoints、2 个 mixin 配置 + `UniLogin-1.0.0-1.21.1-Fabric-refmap.json`）；**无 `net/minecraft/*`、无 `net/fabricmc/*`、无 Fabric API 类**；内嵌库 flat；`META-INF/LICENSE-UniLogin`；`assets/unilogin/{i18n,lang}` 各 10 语种（每语种 **167 键**：契约 162 + 4 title/subtitle/提醒旧键 + 1 actionbar）；`data/unilogin/{dimension,dimension_type}/void.json` |
+| 测试结果 XML（`build/test-results/test/TEST-*.xml`） | `ProtocolVectorsTest` 9、`SecurityKATTest` 6、`NonceLedgerTest` 5、`ConfigAndUtilTest` 10、`DatabaseTest` 11、`I18nAuditApiTest` 8、`ApiSignatureTest` 4、`ClientResetPolicyTest` 4、`ClientViewPolicyTest` 7、`ReminderStyleTest` 6、`IsolationPolicyTest` 6、`IsolationSecurityPolicyTest` 4、`RestoreCodecTest` 3 → **83** |
+| `Thread.sleep` / `LockSupport.park` 扫描（`src/main/java`） | 0 处（异步/超时/提醒全由 tick/线程池驱动；`Database.shutdown` 用带超时 wait/notify 排空） |
+| `git` 状态 | 最终提交见文首（实现 + 文档）；`git status` 干净；已 push `origin/1.21.1-Fabric`；`LICENSE` 与 main 逐字节一致；`docs/UX_STANDARD.md` 与 `main@0dc4501` 逐字节一致（sha256 `274a229f…`） |
 
-> 注：本机 `~/.gradle/gradle.properties` 的 7897 代理在部分时段失效，构建时若代理不可用可加 `-Dhttps.proxyHost= -Dhttp.proxyHost= -Dhttps.nonProxyHosts=* -Dhttp.nonProxyHosts=*` 直连 Maven Central / maven.fabricmc.net；`git push` 在 09:01 后经 `-c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897` 成功。
+> 注：`~/.gradle/gradle.properties` 的 7897 代理不稳定；构建时用 `-Dhttps.proxyHost= -Dhttp.proxyHost= -Dhttps.nonProxyHosts=* -Dhttp.nonProxyHosts=*` 直连 Maven Central / maven.fabricmc.net；`git push` 经 `-c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897` 成功。
 
 ## 3. 自动化测试覆盖（真实断言）
 
 | 测试类 | 覆盖 |
 | --- | --- |
-| `core.protocol.ProtocolVectorsTest` (9) | 读取 `docs/contracts/protocol-vectors.json`：16 条 wire 向量逐字节往返（`appFrameHex`/`wireHex`，Challenge 389/390、AuthResult 多组、Kick、Error、ClientHello、ModeSwitch、AuthSubmit 354/355）；AuthSubmit KAT（RSA-OAEP-SHA-256 + 显式 MGF1-SHA-256 + AES-128-GCM + AAD）；RSA KAT（默认 MGF1-SHA1 必须失败）；篡改/重放/负向向量；未知判别/版本不符/截断/尾随/坏枚举/超长；RSA 1024 拒绝、294B SPKI |
-| `core.security.SecurityKATTest` (6) | BCrypt-SHA256 KAT（`TestPass_123!@#` 规范存储串 80 字符）、cost 自读取/自动升级边界、错误/大小写/空格（不 trim）/空/NULL → MISMATCH/CORRUPT Fail-Closed；75 字符白名单策略；密码字符集/长度/弱口令/用户名相等；策略只用于设置新密码（LOGIN 只验哈希） |
+| `core.protocol.ProtocolVectorsTest` (9) | 16 条 wire 向量逐字节往返（Challenge 389/390、AuthResult 多组、Kick、Error、ClientHello、ModeSwitch、AuthSubmit 354/355）；AuthSubmit KAT（RSA-OAEP-SHA-256 + 显式 MGF1-SHA-256 + AES-128-GCM + AAD）；RSA KAT（默认 MGF1-SHA1 必须失败）；篡改/重放/负向；未知判别/版本不符/截断/尾随/坏枚举/超长；RSA 1024 拒绝、294B SPKI |
+| `core.security.SecurityKATTest` (6) | BCrypt-SHA256 KAT（`TestPass_123!@#` 规范存储串 80 字符）、cost 自读取/自动升级边界、错误/大小写/空格（不 trim）/空/NULL → MISMATCH/CORRUPT Fail-Closed；75 字符白名单策略；密码字符集/长度/弱口令/用户名相等；策略只用于设置新密码 |
 | `core.protocol.NonceLedgerTest` (5) | 一次性消费/重放（REPLAYED 不扰动当前 nonce）、未知 nonce、TTL/认证截止、轮换、上限 64 |
-| `core.config.ConfigAndUtilTest` (10) | 全部 RUNTIME 默认值；**UX 新增**：`protocol.chatReminderIntervalSeconds` 默认 10（0–300、非法回退/告警）、`chatReminderDisplay` 默认 `title`（`chat`/大小写/trim/非法回退）、`isolationMode` 默认 `lockdown`（`void`/非法回退）、reload 生效；别名冲突/保留字、IP 归一化/CIDR/白名单清洗等 |
+| `core.config.ConfigAndUtilTest` (10) | 全部 RUNTIME 默认值；**task-84**：`protocol.isolationMode` 默认/missing/非法/非字符串→`void`+WARN、显式 `lockdown` 保留；`chatReminderIntervalSeconds` 默认 10（0–300、非法回退/告警）；`chatReminderDisplay` 默认 `title`（`chat`/大小写/trim/非法回退）；reload 生效；别名冲突/保留字、IP 归一化/CIDR/白名单清洗等 |
 | `core.db.DatabaseTest` (11) | SQLite 四表 + meta/schema v1 + WAL；注册（OFFLINE/UNKNOWN/PREMIUM 自动建号）、唯一冲突、事务登录/会话签发/epoch、登出、失败计数与账号/IP 封禁、单 IP 注册上限、CHECK 约束、`pending_restore` 权威不覆盖/回填/乐观删除/FULL 同步路径、bindUuid/改名/改密竞态、并发 8 线程注册仅 1 成功、8×5 并发失败计数精确、purge、未纳管/过新 schema/关库 Fail-Closed、H2 后端冒烟等 |
-| `core.I18nAuditApiTest` (7) | 10 语种 key 集合 = 契约 162 + task-38/task-40 新增 4 个 title/subtitle 提醒 key = **每语种 166 键**（占位符逐键一致、无控制字符、GUI 键无 `[[`、按钮命令安全）；回退/覆写/坏 JSON；`&` 颜色与 legacy 展开；AuditLog 固定字段/脱敏/不泄密/SIZE 轮转/事件枚举严格化；API 初始化/事件顺序/异常隔离/SPI 校验 |
-| `api.ApiSignatureTest` (4) | API 1.0.0 公共签名（`UniLoginAPI` 12 个 static 方法、枚举、事件类 final、getter、SPI）反射断言；无敏感 getter；不含 MC/加载器类型 |
-| `core.client.ClientResetPolicyTest` (4) | 真实客户端 P0 回归：`shouldResetOnJoin` 真值表、FIFO 主线程任务顺序模拟、`decideChallenge`（ACCEPT/ACCEPT_REAUTH/IGNORE） |
-| `core.client.ClientViewPolicyTest` (7) | **UX 标准**：标题只显示表单名（Register/Login/Set Password，不返回产品标题）；`Attempts left` 仅 LOGIN 且有真实服务端计数（0..254；0xFF/255/-1 隐藏；REGISTER 恒隐藏）；倒计时用 `authDeadline`（Challenge 轮换不重置回满，只可单调收紧）；Register 指引不含 `/login`；客户端锁仅在有保护服务器的认证中；默认 reminder 策略与默认 `title` 显示 |
-| `core.client.ReminderStyleTest` (4) | **UX 标准**：常驻 title 仅 `title` 且 interval>0；渐变色跨度/夹取（`#5EEAD4`→`#C084FC` 等）；倒计时向上取整/边界；timing 常量（fade 0/1000000/0、每秒副标题刷新） |
-| `core.isolation.IsolationPolicyTest` (4) | **隔离两模式**：`normalizeMode`/`isValidMode`（void/VOID/trim；默认 lockdown；空/非法→lockdown）；safeSpawn/inventoryBackup 开启时 `effectiveMode` 回退 lockdown；void 网格点确定性、512 格间距、边界、多 UUID 分散；`returnDimension` 永不接受 `unilogin:void`、缺失/非法回退 overworld |
+| `core.I18nAuditApiTest` (8) | 10 语种每语种 **167 键**（162 契约 + 4 提醒 + 1 `unilogin.reminder.actionbar`）key 集合/占位符逐键一致；**subtitle 只含命令**（无 `{`/`&6`/`·`/`Use `、无秒数）；**actionbar 模板**含 `{seconds}`/`{attempts}`、`&6&l` 金色数字、`&7` 标签、`&8·`、无 `&b&l`/无 `UniLogin`；回退/覆写/坏 JSON；`&` 颜色与 legacy 展开；AuditLog 固定字段/脱敏/不泄密/SIZE 轮转/事件枚举严格化；API 初始化/事件顺序/异常隔离/SPI 校验 |
+| `api.ApiSignatureTest` (4) | API 1.0.0 公共签名反射断言；无敏感 getter；不含 MC/加载器类型 |
+| `core.client.ClientResetPolicyTest` (4) | 真实客户端 P0 回归：`shouldResetOnJoin` 真值表、FIFO 主线程任务顺序、`decideChallenge`（ACCEPT/ACCEPT_REAUTH/IGNORE） |
+| `core.client.ClientViewPolicyTest` (7) | 标题只显示表单名（Register/Login/Set Password）；`Attempts left` 仅 LOGIN 且有真实服务端计数（0..254；0xFF/255/-1 隐藏；REGISTER 恒隐藏）；倒计时用 `authDeadline`（Challenge 轮换不重置、只可单调收紧）；Register 指引不含 `/login`；客户端锁仅在有保护服务器的认证中；默认 reminder 策略与默认 `title` |
+| `core.client.ReminderStyleTest` (6) | **task-84**：常驻 title 仅 `title` 且 interval>0；渐变色跨度/夹取；倒计时向上取整/边界；timing 常量（fade 0/1000000/0、`ACTIONBAR_REFRESH_MS=1000`）；**`remainingAttemptsForDisplay`**（3/2/1/0/254→原值；0xFF/255/-1→隐藏）；`refreshTitleOnLocaleChange` 真值表（有效 locale 变化 && UNAUTHENTICATED && CHAT && titleShown && title 模式 && interval>0） |
+| `core.isolation.IsolationPolicyTest` (6) | **默认 void**：`normalizeMode`/`isValidMode`（void/VOID/trim/空/非法→void；显式 lockdown 保留）；safeSpawn/inventoryBackup 开启时 `effectiveMode` 回退 lockdown；void 网格点确定性、512 格间距、边界、多 UUID 分散；`returnDimension` 永不接受 `unilogin:void`；**`movementFrozen`/`movedBeyond(1e-4)`**（lockdown 仅 anchored 冻结；void 需 isolationVoidActive；look-only 不触发） |
+| `core.isolation.IsolationSecurityPolicyTest` (4) | pre-void S2C drop 覆盖全部世界数据且保留登录/UI（50 类）；locked C2S deny 41/allow 8（并集 49，互斥，含 `SpectatorTeleportC2SPacket`；`ClientOptionsC2SPacket`/`CommonPongC2SPacket`/`ChatCommandSignedC2SPacket` 1.21.1 语义）；locked info drop 11（Team/BossBar/Scoreboard*/Chat*/…）；**反射校验全部策略名 → 真实 1.21.1 `Packet` 类** + 已移除/改名旧类在 1.21.1 不存在 |
 | `core.restore.RestoreCodecTest` (3) | gzip 上限/炸弹防护、sha256 校验、损坏/超长/格式拒绝（pending_restore 快照编解码） |
 
-未做的自动化：真实网络 socket 级集成在 JUnit 之外由 raw 客户端 E2E 承担（§5）；真实客户端 GUI 自动化本轮未在 1.21.1 执行（见 §7）。
+未做的自动化：真实客户端 GUI 自动化（见 §7）；raw socket 级集成由 §5 的 raw 客户端 E2E 承担。
 
 ## 4. 真实 Dedicated Server 环境
 
 - 服务端目录（scratch，不入库）：`D:\Project\UniLogin-scratch\impl-1211-fabric\server`
-- 安装：`fabric-installer-2.0.1.jar server -dir ... -mcversion 1.21.1 -loader 0.16.14 -downloadMinecraft`；`mods/` 仅 `UniLogin-1.0.0-1.21.1-Fabric.jar` + `fabric-api-0.116.19+1.21.1.jar`；`eula=true`；`online-mode=false`；`server-port=25791`；`rcon.port=25792`（密码仅本地一次性，不入库）；`level-type=minecraft\:flat`；`spawn-protection=0`；`enforce-secure-profile=false`。
-- 启动命令：`java -Xms1G -Xmx2G -Dfile.encoding=UTF-8 -jar fabric-server-launch.jar nogui`（JDK 21.0.12.1）；`Done (0.609s)! For help, type "help"`，`[UniLogin] Fabric 1.21.1 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage=SQLITE (ready)`；停止使用 RCON `stop` 优雅退出（保存世界/WAL checkpoint）。
-- 生成配置（新 jar，默认）：`protocol.{authTimeoutSeconds:60, chatReminderIntervalSeconds:10, chatReminderDisplay:"title", isolationMode:"lockdown"}`、`ui.defaultUiMode:"GUI"`、`registration.autoLoginOnRegister:true`、`auth.maxFailuresPerConnection:3`。测试中经 `unilogin reload` 临时改配置后均恢复默认。
+- 安装：`fabric-installer-2.0.1.jar server -dir ... -mcversion 1.21.1 -loader 0.16.14 -downloadMinecraft`；`mods/` 仅 `UniLogin-1.0.0-1.21.1-Fabric.jar` + `fabric-api-0.116.19+1.21.1.jar`；`eula=true`；`online-mode=false`；`server-port=25791`；`rcon.port=25792`（本地一次性测试口令，不入库）；`level-type=minecraft\:flat`；`spawn-protection=0`；`enforce-secure-profile=false`。
+- 启动：`java -Xms1G -Xmx2G -Dfile.encoding=UTF-8 -jar fabric-server-launch.jar nogui`（JDK 21.0.12.1）；日志：`[UniLogin] Fabric 1.21.1 initialized ... storage=SQLITE (ready)`、`Found new data pack unilogin, loading it automatically`、`[UniLogin] registered configured command aliases after server start`、`[UniLogin] isolationMode=void: unauthenticated players are isolated in unilogin:void (spectator, per-player spots)`、`Done (1.264s)!`；停止用 RCON `stop` 优雅退出。
+- 生成配置（最终 jar，新配置默认）：`protocol.{authTimeoutSeconds:60, chatReminderIntervalSeconds:10, chatReminderDisplay:"title", isolationMode:"void"}`；`ui.defaultUiMode:"GUI"`；`registration.autoLoginOnRegister:true`；`auth.maxFailuresPerConnection:3`。测试中经 `unilogin reload` 临时改 `authTimeoutSeconds=10` / `chatReminderDisplay=chat` / `chatReminderIntervalSeconds=0` / `isolationMode=lockdown` 后均恢复默认；最终为默认 `void`。
 
 ## 5. 真实 Dedicated Server + raw 协议客户端 E2E（1.21.1 / protocol 767）
 
-raw 客户端：`minecraft-protocol 1.68.0`（Node 24.21.0，`minecraft-data` 1.21.1）；脚本在 `D:\Project\UniLogin-scratch\impl-1211-fabric\client\`（scratch）；1.21.1 适配：`version:'1.21.1'`、configuration 阶段 `ping`→`pong` 应答、`system_chat`/title NBT 组件解析（`flat()` 兼容 NBT 标签、`{ "": " " }` 空键文本）；结论文件在 `...\results\`，日志在 `...\logs\`。
+raw 客户端：`minecraft-protocol 1.68.0`（Node 24.21.0，`minecraft-data` 1.21.1）；脚本在 `D:\Project\UniLogin-scratch\impl-1211-fabric\client\`（scratch）；1.21.1 适配：`version:'1.21.1'`、configuration `ping`→`pong`、NBT 组件解析（含 `translatable`+`with`、空键文本）、1.21.1 `respawn/login` 的 `worldState.name/gamemode`、**chunk batch 确认**（`chunk_batch_received{chunksPerTick:9.0}`；1.21.1 服务端在客户端确认后才持续流式发送 `map_chunk`，raw76 初版未确认导致 0 块被误判，加入确认后正常收到 109 个 void chunk）。结论文件在 `...\results\`，日志在 `...\logs\`。
 
-| 场景 / 配置 | 结果 | 证据（`impl-1211-fabric\results\`） |
+> 下列为 **最终 jar `4913e5c6…`（HEAD 最终提交）** 的 `run-final-suite2` 全套结果（默认 `void`/`title`/10s/60s，除非注明临时 fixture）：
+
+| 场景 / 配置 | 结果 | 证据（`impl-1211-fabric\logs\t84-final2-*.out` + `results\`） |
 | --- | --- | --- |
-| **最终 jar `7fb67c24…`**，默认（lockdown/title/10s/60s）：raw full（Challenge→ClientHello→ModeState/OpenGui→ModeSwitch→LOGIN unknown→REGISTER OK→LOGIN OK→wrong pw→OK；RSA-OAEP-SHA-256 + AES-128-GCM） | **23/23 PASS**；Challenge wireLen=370、wire 前缀 `01554c474e000101`；AuthResult `04554c474e000104…` | `fabric1211-ux-2026-12-24T01-09-34-359Z.json` |
-| 最终 jar，默认：无客户端聊天命令 main（无 ClientHello；/register /login /changepassword /logout /unilogin help /权限拒绝 /pre-auth 拦截；单条 logout） | **26/26 PASS** | `command-fabric1211-ux-main-2026-12-24T01-09-43-854Z.json` |
-| 最终 jar，默认：连续 3 次错密 → 失败计数递减 → 第 3 次 KICK(25)（带 ClientHello） | **8/8 PASS**；KICK(25) wire=`05554c474e00010500190000000000000000` | `command-fabric1211-final-fail3-2026-12-24T01-13-53-417Z.json` |
-| 最终 jar，`protocol.authTimeoutSeconds=10`（reload，测后恢复 60）：超时（带 ClientHello） | **4/4 PASS**；~10.0s 后 KICK(26) wire=`05554c474e000105001a0000000000000000`，断开原因 "Login timed out (10s). Please reconnect and log in." | `command-fabric1211-final-timeout-2026-12-24T01-14-15-170Z.json` |
-| 最终 jar，默认（title/10s）：**raw40 常驻彩色 title**（无 Mod raw 客户端，grace 后 CHAT；初始 1 条短 guide；title `[ Register ]` 多色渐变+方括号加粗；subtitle `/register <password> <confirm> · Ns` 每秒递减；>24s 内 title 只发 1 次不重发/fade 不重置/不清除；`/register`→绿字确认+ClearTitle；`/logout`→单行 `Logged out. /login <password> or /login gui`+常驻 `[ Login ]`；`/login`→清 title） | **24/24 PASS**；fade `0/1000000/0`；24s 内 25 次 subtitle 更新（avg gap 1019ms，max 1062ms），秒数 58→34 每秒递减；title 颜色 `#38bdf8…→#c084fc`；subtitle 颜色含 aqua/gray/gold 且 gold bold | `raw40-result-2026-12-24T01-07-25-178Z.json`、`logs\raw40-e2e-2.out` |
-| 最终 jar，`protocol.chatReminderDisplay=chat`（reload，测后恢复 title）：**raw38 chat 模式**（无 title/subtitle；初始 guide 后每 10s 一条单行短提醒含 `(Ns)`；`/logout` 单行，随后每 10s `/login <password> (Ns)`；认证后停止） | **13/13 PASS** | `raw38-chat-result-2026-12-24T01-10-33-399Z.json` |
-| 最终 jar，`protocol.chatReminderIntervalSeconds=0`（reload，测后恢复 10）：**raw0 interval=0**（仅初始 1 条 guide；13.5s 内 0 title、0 subtitle、0 周期 chat） | **3/3 PASS** | `raw0-result-2026-12-24T01-11-31-659Z.json` |
-| 最终 jar，`protocol.isolationMode=void`（reload，测后恢复 lockdown）：**raw43 void 隔离**（无 Mod raw 客户端；1.21.1 数据维度自动加载；进入 `unilogin:void`、SPECTATOR、per-UUID 512 格网格 y=100；常驻 `[ Register ]` 彩色 title+每秒倒计时；单条 guide；`/register`→回主世界原位置/SURVIVAL/绿字/清 title；`/logout`→单行+同 void 点+SPECTATOR+`[ Login ]` title；`/login`→回原位置；`/logout`→void 后突然断开→重连：playerdata 不在 void（login 世界=minecraft:overworld）→重新进 void→`/login` 回原锚点） | **22/22 PASS** | `raw43-result-2026-12-24T01-08-23-567Z.json`、`logs\raw43-e2e.out` |
+| **默认 void**：raw full（Challenge→Hello→ModeState/OpenGui→ModeSwitch→LOGIN unknown→REGISTER OK→LOGIN OK→wrong pw→OK；RSA-OAEP-SHA-256 + AES-128-GCM） | **23/23 PASS**（`t84b-void-*`，Challenge wireLen=370，`01554c474e000101…`） | `t84-final2-raw-full-default-void.out` |
+| **默认 void**：无客户端聊天命令 main（无 ClientHello；/register /login /changepassword /logout /unilogin help /权限拒 /pre-auth 拦截 /单条 logout） | **26/26 PASS** | `t84-final2-command-main-default-void.out` |
+| **默认 void**：连续 3 次错密 → KICK(25)（带 ClientHello） | **8/8 PASS**；KICK(25)=`05554c474e00010500190000000000000000` | `t84-final2-fail3-default-void.out` |
+| **默认 void**：`authTimeoutSeconds=10`（reload）→ KICK(26) | **4/4 PASS**；KICK(26)=`05554c474e000105001a0000000000000000`，reason "Login timed out (10s)…" | `t84-final2-timeout10-default-void.out` |
+| **默认 void**：raw69（无 hello/无 Mod）**actionbar + command-only subtitle**：初始 1 条短 guide；`[ Register ]` ≥5 色、fade 0/1000000/0；subtitle 精确 `/register <password> <confirm>`（无数字/`·`）；actionbar `Time left: Ns · Attempts left: N`（gray/gold/dark_gray，sec/attempts 金色粗体）；>24s 内 title/subtitle 各 1 次、无 clear、actionbar ≥21 次更新（≈1s，max gap≤1.5s）、秒数单调下降、attempts 恒 3；/register → ClearTitle+空 overlay+绿字、之后无残留；/logout → 单条+`[ Login ]`+`/login <password>`+actionbar `…Attempts 3` 并继续倒计时；错密 1→`Attempts left: 2`、错密 2→`Attempts left: 1`（title/subtitle 保持、快速刷新）；第 3 次错密 → **`kick_disconnect` 收到** + ClearTitle+空 overlay（2 次 clear/2 次空 overlay）、最后非空 actionbar attempts=1；重连 → `[ Login ]`/attempts 3；/login → clear+绿字 | **28/28 PASS**（修复 kick drain 顺序后；修复前 27/28，仅 `wrong_password_3_kicked` 因 ECONNRESET 失败） | `t84-final2-raw69-actionbar-default-void.out`、`raw69-t84-fix2.out`、`raw69-result-*.json` |
+| **默认 void**：raw69-zh（`locale=zh_cn`；zh guide/title/subtitle/actionbar `剩余时间：Ns · 剩余次数：N`；错密/改语言迟到 ClientSettings 整组刷新；`/logout`→`[ 登录 ]`；`/login` 恢复） | **27/27 PASS** | `t84-final2-raw69-zh-locale-default-void.out` |
+| **默认 void**：raw73 冻结（默认 void 自动 SPECTATOR + 网格；look-only 不 snap 且保留视角；位置包立即回锚无 250ms 节流；6 次连续移动全部 snap；大位移 snap；无 idle 校正刷屏；void 中 actionbar 每秒走；/register → 主世界原位置/gm0/clear/绿字；认证后可移动；/logout → 同 void 点冻结+`[ Login ]`；/login → 回移动后主世界位置；再次移动可持久） | **16/16 PASS** | `t84-final2-raw73-freeze-default-void.out` |
+| **默认 void**：raw76 安全（join→void 前 `overworldChunksBeforeVoid=0, overworldSpawnsBeforeVoid=0, overworldPositionsBeforeVoid=0, overworldRespawnsBeforeVoid=0`；进入 void 后收到 109 个 void chunk；`SpectatorTeleport` 单次/30 连发被拦 → 0 chunk/0 spawn/0 position/0 respawn 泄漏、A 不被传送；abilities/query_block_nbt/query_entity_nbt/recipe_book/advancement_tab/pong/steer_boat/arm_animation 等 denied 探针无泄漏不踢；/register → 回主世界原锚点 gm0 clear 绿字；认证后移动允许；/logout → void 同锚点冻结 + `[ Login ]`；/login 回移动后位置；已注册玩家重连 0 overworld 泄漏 + 正常进 void） | **17/17 PASS** | `t84-final2-raw76-join-spectate-security.out` |
+| **默认 void**：raw81 顶号/别名（锁定 void 精确同名新连接被拒且旧会话保持功能；大小写变体被拒；已认证旧会话同名新连接被拒且旧仍可移动；正常关闭后重连成功；`/l /cp /ul` 锁定态识别、`/reg` 注册、`/l` 登录、`/cp` 改密后新旧密码、`/ul` 认证非 OP；服务端启动后别名注册生效） | **16/16 PASS** | `t84-final2-raw81-dup-alias.out` |
+| **默认 void**：raw82 他人信息/玩家列表（A 锁定：player_info 仅自身（无 B）；B 加入/离开无 player_info/join/leave 聊天泄漏；`/register` 后恢复完整 player list（含 B）；`/logout` 移除 B 且再锁后不显示新玩家信息/join；`/login` 再恢复） | **8/8 PASS** | `t84-final2-raw82-playerinfo-team-scoreboard-bossbar.out` |
+| **默认 void**：`chatReminderDisplay=chat`（reload）raw38（无 title/subtitle/actionbar；每 10s 单行短 chat 含 `(Ns)`；/logout 单行后 `/login <password> (Ns)`；认证后停） | **13/13 PASS** | `t84-final2-raw38-chat-display.out` |
+| **默认 void**：`chatReminderIntervalSeconds=0`（reload）raw0（仅 1 条初始 guide；无 title/subtitle/actionbar/周期 chat） | **4/4 PASS** | `t84-final2-interval0-no-title-actionbar.out` |
+| **显式 `isolationMode=lockdown`**（reload，测后恢复 void）：raw full / command main / raw69 actionbar | **23/23 / 26/26 / 28/28 PASS**（旧 lockdown 无退化；raw69 在 lockdown 下 28/28，包括 KICK 25 后 `kick_disconnect`） | `t84-final2-lockdown-*.out` |
 
-**void 维度与隔离补充证据（最终 jar 真实服务器）**
-- 启动日志：`Found new data pack unilogin, loading it automatically`；无 `unilogin:void` 解析/加载 ERROR；服务器正常 `Done (0.609s)`。
-- RCON：`execute in unilogin:void run time query gametime` → `The time is 2257`（维度存在且可执行）；`execute in unilogin:void run locate structure #minecraft:village` → `Could not find a structure ... nearby`（无结构；与空 flat 层一致）。
-- raw43 抓包：`RESPAWN dim=unilogin:void gamemode=3`、`GAME_STATE reason=change_game_mode gameMode=3`、`RESPAWN dim=minecraft:overworld gamemode=0` 等与断言逐一对应；服务端日志 `pending_restore` 无关；void 模式下 `isolationMode=void` 日志与 `return`/`rescue` 行见 `server\logs\server-console.log`（含 `void isolation: UX1211V -> unilogin:void at (8704.5,100,-478207.5)` 等）。
-- 组合边界：按 `IsolationPolicy.effectiveMode`，`void` 配置与 `protection.safeSpawn.enabled=true` 或 `protection.inventoryBackup.enabled=true` 同时开启时**回退 lockdown 并 WARN**（单测覆盖；未实机组合 void+pending_restore）。
+**安全修复的额外诊断证据（真实服务器）**
+- **join/leave 系统消息泄漏（已修复）**：初版过滤器挂在 `sendPacket` 时，`probe-joinmsg-1211.js` 观测到锁定玩家 A 收到 `[multiplayer.player.joined JMB0UPQR]` / `[multiplayer.player.left JMB0UPQR]`（`GameMessageS2CPacket` 经 `ServerPlayerEntity.sendMessageToClient → networkHandler.send(...)` 绕过 `sendPacket`）；把过滤注入移到 `ServerCommonNetworkHandler.send(Packet, PacketCallbacks)` 后重跑：A 只收到 `[UniLogin] Not registered. Use /register <password> <confirm>`，无 join/leave 文本；raw82 仍 8/8。
+- **kick drain 顺序**：修复前（先 restore 后 disconnect）raw69 在默认 void 的 `wrong_password_3_kicked` 得到 `{"ended":true,"kick":false}` + `EVENT error read ECONNRESET`（服务端日志已 `void isolation: returned to overworld`），lockdown 下 28/28 正常 → 确认为 void 专属的 chunk 流/关闭顺序问题；修复为“先 Disconnect 再同 tick restore”后 raw69 28/28，服务端日志 `T69F84C lost connection: Too many failed...` 后重连 `logged in ... at (0.5, -60.0, -4.5)`（主世界锚点），无 `return failed ... IllegalStateException` 警告（另将 `onPreDisconnectRestore` 的 Netty 线程调用改为 `server.execute` 延后）。
+- **1.21.1 重复登录时序**：初版仅在 `onReady` 拦截时，raw81 观测到旧会话被 `multiplayer.disconnect.duplicate_login` 踢掉（`tickVerify → disconnectDuplicateLogins` 在登录校验阶段先执行）；新增 `onHello` HEAD 拦截（`rejectDuplicateLoginIdentity`）后 raw81 16/16，旧会话保留、新连接在登录成功前断开。
+- **chunk batch 确认**：raw76 初版 `voidChunksAfter=0`（两份 1.21.1 服务端——本 Fabric 与 NeoForge 25801——对不发送 `chunk_batch_received` 的 raw 客户端都不发 `map_chunk`）；raw 客户端按 vanilla 行为在 `chunk_batch_finished` 后回 `chunk_batch_received{chunksPerTick:9.0}` 后收到 `map_chunk=109`（void），pre-void 仍为 0。
 
-**跨加载器互通**
-- 同 MC 1.21.1 三加载器约定同一线上字节：`wire = [messageType u8] || appFrame("ULGN"|0x0001|type|fields)`，Fabric `CustomPayload` id=`unilogin:auth` 的 payload body 直接为该 wire（无长度前缀/额外封套）。实测 Challenge `01554c474e000101…`（wireLen 370）、ModeState/OpenGui/AuthResult/Kick 与 `protocol-vectors.json` 的 type/前缀一致；1.21.1-Forge 使用 `EventNetworkChannel`（channel id 后直接 wire）字节一致。
-- **Fabric 格式 raw 客户端 → 1.21.1-Forge 生产 Dedicated Server**（impl-1211-forge 的 Forge 1.21.1-52.1.22 服，端口 25821，jar `UniLogin-1.0.0-1.21.1-Forge.jar` sha `1f6ebd88…`）：**23/23 PASS**（2026-12-24 03:44 CST，证据 `results\forge-from-fabric-2026-12-23T19-44-09-668Z.json`；当时使用 `4ff245f` WIP 构建，wire 层此后未变；该 Forge 服现已停，未在最终 `58c21be` 重跑，如实标注）。
-- **Fabric 格式 raw 聊天命令客户端 → 1.21.1-NeoForge 生产服**（impl-1211-neoforge 的 NeoForge 21.1.268 服，127.0.0.1:25801，jar sha 前缀 `4457BF3A…`，默认 lockdown/title/10s）：`command-e2e-1211.js`（无 ClientHello、只发 vanilla `chat_command`、无 Mod）**25/26 PASS**；**唯一失败为预期项** `no-client: S2C Challenge(0x01) was sent on unilogin:auth but client never answered :: no 0x01 frame`（NeoForge 强制配置阶段 modded channel negotiation，不向未协商客户端发送 `unilogin:auth` payload）；其余 25 项全部 PASS：短 guide 单条、pre-auth 拦截、/register 校验与成功、/login 错误与成功、/changepassword、/logout 单行、/unilogin help、非 OP 权限拒绝等。证据：`results\command-neoforge-from-fabric-main-2026-12-24T01-27-47-310Z.json`、`logs\cmd-neoforge-cross.out`。即 **Fabric 格式 raw/原版聊天路径 → NeoForge 1.21.1 可用**（与 impl-1211-neoforge 结论一致）。
-- **NeoForge 21.1 限制**（来自 impl-1211-neoforge 实测 + 本分支复测）：NeoForge 1.21.1 服务端强制配置阶段 modded channel negotiation；raw/原版/Fabric 客户端不完成协商时收不到/不能发 `unilogin:auth` payload（`Payload unilogin:auth may not be sent...` / `No Payload Setup`），但无客户端 CHAT 的 guide/命令路径可用（25/26 如上）。因此 Fabric/原版 → NeoForge 当前仅聊天命令路径可用；Fabric 端基于 payload 的 GUI/自动加密信封无法用于直连 NeoForge（除非客户端也完成 NeoForge 协商）；反向 NeoForge 客户端 → Fabric 服务端未测。
-- 未在最终 jar 重跑：Forge 客户端→Fabric、NeoForge 客户端→Fabric 等真实客户端跨端（见 §7）。
+**跨加载器互通（前序证据 + 本轮说明）**
+- 三加载器同 MC 1.21.1 共用 `wire = [messageType u8] || appFrame("ULGN"|0x0001|type|fields)`，Fabric `CustomPayload` id=`unilogin:auth` payload body 直接为 wire。实测 Challenge `01554c474e000101…`（wireLen 370）、ModeState/OpenGui/AuthResult/Kick 与 vectors 的 type/前缀一致。
+- **Fabric 格式 raw → 1.21.1-Forge 生产服 23/23 PASS**（2026-12-24 03:44 CST，Forge 1.21.1-52.1.22 服 25821，jar `1f6ebd88…`；当时为 `4ff245f` 构建；Forge 服现停，本轮未重跑）。
+- **Fabric 格式 raw 聊天命令 → 1.21.1-NeoForge 生产服 25/26 PASS**（2026-12-24 09:27 CST，NeoForge 21.1.268 服 25801，jar `4457BF3A…`，默认 lockdown/title/10s；唯一 FAIL 为预期 `no Challenge frame`：NeoForge 强配置阶段 modded channel negotiation 不向未协商客户端发 `unilogin:auth` payload；其余 25 项 guide/注册/登录/改密/登出/权限全过）。本轮默认 void/actionbar 改动未改变 wire；未在最终 jar 重跑跨加载器（NeoForge 服当前状态未复核）。
+- **NeoForge 21.1 限制**：原始/原版/Fabric 客户端不完成其配置阶段 channel 协商时无法收发 `unilogin:auth` payload（Fragment "No Payload Setup"/"may not be sent"），仅聊天/命令路径可用；反向 NeoForge 客户端 → Fabric 服务端未测（payload body 相同）。
 
-**真实 1.21.1 Fabric 客户端尝试（未完成，不计通过）**
-
-- 启动：`./gradlew runClient --args="--quickPlayMultiplayer 127.0.0.1:25791"`（Loom 1.9.2，JDK 21；真实 Minecraft 1.21.1 客户端 dev 环境）。客户端日志确认 mod 在真实客户端加载并完成客户端初始化：`[UniLogin] Fabric 1.21.1 bootstrap`、`[UniLogin] hooks registered`、`[UniLogin] client GUI initialized`、`Setting user: Player682`、`Backend library: LWJGL version 3.3.3-snapshot`；启动阶段无 Mixin 报错（`MinecraftClientMixin` 已随类加载应用）。
-- 阻塞：CUA 窗口审批在委派会话不可用（`APP_APPROVAL_UNAVAILABLE`），无法获取窗口/截图或做窗口输入；`--quickPlayMultiplayer` 在观察窗口内未触发入服（客户端停在资源加载后状态，服务端 `list` 0 人、无 join/握手日志），无法确认是否到达标题/登录界面。等待约 6 分钟后强制结束该客户端并清理 `run/`；未获得任何 GUI/title/ghost/void 真实客户端画面或断言。
-- 结论：真实 1.21.1 客户端仅完成“可启动并加载本 mod/客户端入口”的 smoke；**GUI/眼睛按钮/倒计时/title 常驻彩色/聊天模式/logout/GUI、ghost 保护、void 画面与交互均 UNVERIFIED**（以 §5 raw/RCON 证据为限）。
-
-**历史构建（`4ff245f`，jar `2f299b3e…`，UX 之前）**：raw full 23/23、command main 26/26、fail3 8/8、timeout 4/4 均 PASS；`pending_restore`/`safeSpawn`/`inventoryBackup` 移植后唯一一次 task18 raw 实服 E2E 为 15/24，9 项失败经定位为 harness 适配问题（服务端控制台日志被 PowerShell `*>` 写成 UTF-16LE 致 5 个 log 正则不匹配；新服 `ops.json` 未给 T18* OP4 致 `/give` 被拒、3 项背包断言无物品），服务端日志实际出现 `pending_restore persisted/recovered and cleared`、corrupt sha→Fail-Closed kick+`RESTORE_FAILURE` audit+row retained、修复 sha 后恢复。**该 E2E 不计通过，最终 74-test 构建未重跑 task18**（见 §7）。
+**历史/中间构建证据**
+- `4ff245f`（jar `2f299b3e…`）：raw full 23/23、command main 26/26、fail3 8/8、timeout 4/4；Fabric raw→Forge 23/23；task18 pending_restore 实服 15/24（9 项 harness 适配问题，不计通过）。
+- `58c21be`（jar `7fb67c24…`）：1.21.1 上一轮（默认 lockdown + 常驻 title/subtitle 含秒）；raw full 23/23、command 26/26、raw40 title 24/24、raw38 chat 13/13、interval0 3/3、raw43 void 22/22；真实客户端仅 `runClient` 启动 smoke（加载 mod + `[UniLogin] client GUI initialized`，无 GUI 截图）。
+- `c207b2c4…`（task-84 中间）：完整 `run-final-suite` 默认 void：raw full 23/23、command 26/26、fail3 8/8、timeout 4/4、raw69 27/28（kick drain 问题，见上）、raw69-zh 27/27、raw73 16/16、raw76 17/17、raw81 16/16、raw82 8/8、chat 13/13、interval0 4/4、lockdown 23/23+26/26+28/28；最终 `4913e5c6…` 重跑全套均为 §5 表所列全 PASS。
 
 ## 6. 已实现功能对照（任务书 / 契约 / UX 标准）
 
-- **账号与安全**：BCrypt-SHA256（cost 12、`$unilogin$bcrypt-sha256$12$…`、预哈希 SHA-256 44B Base64、自动升级）、75 字符白名单与 6–64 策略（不静默 trim、惰性校验）、RSA-2048 OAEP-SHA-256(MGF1-SHA-256)+AES-128-GCM/一次性 nonce/防重放/单在途锁/冷却/有界异步池、注册/登录/改密/登出/注销/管理员命令/别名/OP4 权限、账号+IP 临时封禁（默认账号开/IP关）、单 IP 注册上限、IP 免密默认关、代理 fail-closed、SQLite WAL+只读池+写队列+停服排空+Fail-Closed、多 JDBC 后端配置（MySQL/MariaDB/PostgreSQL/H2，H2 有单测，其他仅代码路径）、审计 JSONL 脱敏、10 语种、API/事件、TrueUUID 反射、在线/LAN 默认。
-- **pending_restore / safeSpawn / inventoryBackup**（`4ff245f` 移植）：按 SCHEMA §9 的持久化锚点/背包 gzip NBT 快照（sha256/format）、FULL 同步、失败 Fail-Closed（KICK 37 + RESTORE_FAILURE audit + 保留行）、成功恢复并乐观删除；与 void 互斥回退 lockdown。
-- **UX 标准（`58c21be`，与 `docs/UX_STANDARD.md` 对照）**：
-  - GUI：`Register`/`Login`/`Set Password` 标题（无 UniLogin 大标题/副标题）；每个密码框右侧 20×20 眼睛图标按钮（独立切换明文/掩码，tooltip/无障碍名保留），已用 1.21.1 `renderWidget`；`Time left`/`Attempts left` 位于输入框下、主按钮上；倒计时用 `authDeadline`（Challenge 轮换不重置、只可单调收紧）；`Attempts left` 仅 Login 且有真实服务端计数（0xFF 隐藏）；854×480 布局（源自 1.20.1 实现，未在 1.21.1 真实客户端截图验证）；成功绿色确认；GUI 模式 `/logout` 直接重开 Login GUI 不叠加聊天行；Esc/弹窗防误关逻辑沿用。
-  - 提醒：`protocol.chatReminderIntervalSeconds` 默认 10、`protocol.chatReminderDisplay` 默认 `title`（`title`/`chat`，大小写/trim，非法回退 `title`+WARN）；title 模式常驻彩色 title（`[ Register ]`/`[ Login ]` 多色渐变+加粗方括号）+ 每秒更新副标题（命令+剩余秒数，gold bold，fade 0/1000000/0，不重发 title）；认证/切 GUI/断开/`chat`/interval=0 清 title 并停止；chat 模式每 10s 单行短提醒含 `(Ns)`、无 title；interval=0 仅初始 1 条短 guide；初始 Register guide 只提示 `/register <password> <confirm>`（无 `/login`），Login guide 含 `/login <password>` 与可点击 `[Window login]`；`/logout` 单条 `Logged out. /login <password> or /login gui`。**raw40/raw38/raw0 实测通过（§5）**。
-  - 保护：服务端 Mixin（移动/动作/交互/容器/背包/命令/Tab 补全等）+ `ServerPlayNetworkHandlerMixin` 对 `onPlayerAction`/`onPlayerInteractBlock`/`onPlayerInteractItem`/`onClickSlot`/`onCreativeInventoryAction` 取消后调用 `resyncBlock/resyncInventory` + Fabric 事件层 resync（`useBlock/attackBlock/attackEntity/useEntity/useItem/blockBreak`）+ 客户端本地锁（`MinecraftClientMixin.doAttack/handleBlockBreaking/doItemUse` + `ClientPlayerInteractionManagerMixin` 的挖/放/交互/攻击/实体交互；`ClientPlayerInteractionManagerMixin` 为新文件，已加入 `unilogin.client.mixins.json`）；认证/豁免/离线不误锁。**这些代码编译通过且目标方法已对 1.21.1 Yarn 核对；ghost 保护的真实客户端行为未在 1.21.1 实测（§7）**。
-  - 隔离：`protocol.isolationMode` 默认 `lockdown`（现有行为不变）；`void`：数据包维度 `unilogin:void`（`data/unilogin/dimension/void.json`、`dimension_type/void.json`，flat + `minecraft:the_void` + layers []）、进入时保存返回锚点（维度/坐标/朝向/gamemode）、切 SPECTATOR+per-UUID 512 网格点（y=100）、认证回原维度/位置/gamemode、`/logout` 重锁保存新锚点再进 void、`onDisconnected` HEAD 回传兜底、重连若 playerdata 在 void 先救回 overworld spawn 再走流程；void 下 title/chat 提醒照常（raw43 实测）。
-  - **与冻结基线的增补/偏差**：新增 `protocol.isolationMode`、`protocol.chatReminderIntervalSeconds`（默认 10）、`protocol.chatReminderDisplay`（默认 title）；新增 `data/unilogin/{dimension,dimension_type}/void.json`；`config.json` 新增键与生成默认；10 语种新增 4 个 title/subtitle 提醒 key（每语种 166 键）。其余 Spec/Protocol/Schema/API 主契约与 wire 字节不变。
+- **账号与安全基线**：BCrypt-SHA256（cost 12、`$unilogin$bcrypt-sha256$12$…`、预哈希 SHA-256、自动升级）、75 字符白名单 6–64 策略（不 trim、惰性校验）、RSA-2048 OAEP-SHA-256(MGF1-SHA-256)+AES-128-GCM/一次性 nonce/重放/单在途/冷却、注册/登录/改密/登出/注销/管理员/别名/OP4 权限、账号+IP 临时封禁（默认账号开/IP关）、单 IP 注册上限、IP 免密默认关、代理 fail-closed、SQLite WAL+只读池+写队列+停服排空+Fail-Closed、多 JDBC 后端、审计脱敏、10 语种、API/事件、TrueUUID 反射、在线/LAN 默认。
+- **pending_restore/safeSpawn/inventoryBackup**：已移植（`4ff245f`，按 1.21.1 NBT API 适配）；与 `void` 同时开启时按 `IsolationPolicy.effectiveMode` 回退 lockdown+WARN。
+- **UX 标准（最新 2026-12-25）**：
+  - GUI：Register/Login/Set Password 标题、20×20 眼睛按钮、`Time left`/`Attempts left`、854×480 布局、绿色确认、单行 logout/GUI 模式重开、Esc/弹窗防护（1.20.1 移植 + 1.21.1 `renderWidget`；未在 1.21.1 真客户端截图）。
+  - 提醒：`chatReminderIntervalSeconds=10`/`chatReminderDisplay=title`；常驻彩色渐变 title `[ Register ]`/`[ Login ]`（fade 0/1000000/0）；**subtitle 只留命令**；**actionbar** 每秒 `Time left: Ns · Attempts left: N`（灰标签/金粗体数字；真实 attempts 3→2→1；Register/Login 均显示；无 Mod/no-hello 同样）；错密即时刷新；迟到 locale 整组刷新；认证/GUI/切 chat/interval=0/丢包踢出清 title+空 actionbar；`/logout` CHAT 重显；`display=chat` 单行短提醒 `(Ns)` 无 title/actionbar；`interval=0` 仅 1 条 guide。raw69/69-zh/73/38/0 实测。
+  - 默认 void + 冻结：`isolationMode` 默认 `void`；纯 datapack `unilogin:void`；SPECTATOR；`onMovePacket` 无节流立即回锚 + look-only 保留 + tick 每 tick 拉回；客户端 `ClientPlayerEntityMixin` 在 `Input.tick` 后清移动输入（保留 look/GUI/聊天）；认证/登出/重连救援/`/login gui` 语义；显式 lockdown 兼容。raw73/76/81/82 实测。
+  - 安全：C2S 白名单 8 / deny 41（含 `SpectatorTeleportC2SPacket`；1.21.1 反射校验真实包清单）；join→void 前 0 overworld chunk/spawn/position + void chunks 正常；同名/大小写顶号在登录 hello 拦截（旧会话保留；config/onPlayerConnect 二层）；player_info self-only、PlayerRemove 过滤、Team/BossBar/Scoreboard*/Chat*/ChatSuggestions/DeathMessage 等隐藏 + join/leave 系统消息抑制；认证恢复完整 player list/team/scoreboard/bossbar；`/logout` 再隐藏；别名服务端启动后注册；`send()` 统一过滤覆盖绕过 `sendPacket` 的路径。
+- **与冻结基线的增补/偏差**：`protocol.isolationMode` 默认 `void`（新增默认）、`chatReminderIntervalSeconds`(10)、`chatReminderDisplay`(title)；`data/unilogin/{dimension,dimension_type}/void.json`；10 语种 167 键（+`unilogin.reminder.actionbar`，subtitle 4 键去秒）；1.21.1 新增 `ServerLoginNetworkHandlerMixin`/`ServerCommonNetworkHandlerMixin`/`ServerConfigurationNetworkHandlerMixin`/`ClientPlayerEntityMixin`；wire/Schema/API 不变。
 
 ## 7. 未验证项、已知限制与风险（如实声明）
 
-1. **真实 Minecraft 1.21.1 客户端 GUI/标题/ghost 保护/void 画面：UNVERIFIED**。已尝试 Loom `runClient`（真实 1.21.1 dev 客户端）：mod 加载、客户端初始化日志正常、无启动 Mixin 报错，但 CUA 审批不可用（`APP_APPROVAL_UNAVAILABLE`）且 `--quickPlayMultiplayer` 未在观察窗口内入服，未取得 GUI/截图/输入证据（详见 §5 末尾）；`ClientPlayerInteractionManagerMixin`/`MinecraftClientMixin`/`LoginScreen` 除静态编译与目标方法 `javap` 核对外，没有真实交互验证。1.20.1-Fabric 真客户端通过结果不能替代 1.21.1 实机。void 的 1.21.1 证据来自 raw 客户端（维度/SPECTATOR/位置/返回/重连）+ RCON 真值，不含客户端渲染画面/`client` 侧 17³ nonAir 采样。
-2. **void 崩服遗留 playerdata 救援（stale-void）未在 1.21.1 实机执行**（1.20.1 用 save-all+强杀+重启验证；本分支逻辑同源且有 `IsolationPolicyTest`，但无 1.21.1 强杀实跑）；本分支 raw43 验证的是“突然断开→重连前服务端已回传”的路径（playerdata 未落 void，22/22 包含该项）。
-3. **跨加载器**：Fabric 格式 raw → Forge 1.21.1 生产服 23/23（WIP 构建时，Forge 服现已停、最终 jar 未重跑）；Fabric 格式 raw 无 Mod 聊天路径 → NeoForge 1.21.1 生产服 **25/26**（唯一失败为 NeoForge negotiation 下预期的“无 Challenge 帧”；其余命令/登录/改密/登出/权限 25 项全过，见 §5）；Fabric/原版 → NeoForge 的 `unilogin:auth` payload 路径受其 channel negotiation 限制不可用（仅聊天/命令路径）；Forge/NeoForge 客户端 → Fabric 服务端未测；真实客户端跨加载器未测。三端线上字节约定一致（`[type]||appFrame`、前缀 `01554c474e000101`、KICK 帧与 vectors 同型）。
-4. **pending_restore/safeSpawn/inventoryBackup**：移植自 1.20.1-Fabric `44ca5e4` 并按 1.21.1 NBT API 适配（编译/单测通过：57 tests 阶段）；唯一 task18 raw 实服 E2E 在 `4ff245f` 为 15/24，9 项经定位是 harness 问题（UTF-16 日志、未设 OP），未修复重跑；最终 74-test 构建未重跑 task18。因此该项**不宣称通过**；如启用请按 1.20.1 已验证行为参考并自行复测。
-5. **真实服仅 SQLite 实测**；MySQL/MariaDB/PostgreSQL/H2 仅代码路径与 H2 单测，未连接真实 MySQL/MariaDB/PostgreSQL 实例。TrueUUID 反射、在线模式/代理 IP、LAN 等仅有单测/代码路径，未在 1.21.1 真实环境联调。
-6. **1.21.1 平台注意**：configuration 阶段 `ping`→`pong` 是 vanilla 协议要求（raw 客户端必须应答，否则卡在 configuration 20s、未进入 play；这不是产品问题）；`system_chat`/title 使用 NBT 组件；`enforce-secure-profile=false` 的 offline 服实测；`online-mode=true` 未测；`ChatCommandSignedC2SPacket` 路径的 mixin 已在编译/服务端加载时 apply，但 raw 客户端走的是无签名 `chat_command`（`onCommandExecution`），真实在线客户端签名命令路径未在 1.21.1 实测。
-7. **`void` 与 `pending_restore`/`safeSpawn`/`inventoryBackup` 同开**：仅实现“回退 lockdown + WARN”与单测，未实机组合；`void` 下玩家原位置若在主世界外维度/异常 playerdata 的恢复边界未穷举。
+1. **真实 Minecraft 1.21.1 客户端：UNVERIFIED（本轮未运行）**。GUI/眼睛/title 常驻彩色/actionbar 视觉、客户端本地移动输入锁 `ClientPlayerEntityMixin`（`Input.tick` 之后清零是否达到 WASD/jump/sneak/sprint 0 位移）、ghost 保护、void 画面/交互、Tab/Team/Scoreboard/BossBar 实际渲染均未在真实 1.21.1 客户端验收。静态核对：`ClientPlayerEntity.tickMovement` 在 1.21.1 字节码中确有 `Input.tick(ZF)V` 调用（javap），`Input` 字段与 `isSneaking/setSneaking/isSprinting/setSprinting` 编译通过；但 raw 测不出本地预测位移。1.20.1-Fabric 真客户端证据（含 task-87 修复过程）不能替代 1.21.1 实机。上一轮 `runClient` 仅验证了 dev 客户端可启动并初始化本模组（无 GUI 证据，CUA 审批不可用）。
+2. **跨加载器**：默认 void/actionbar 改动后未在最终 jar 重跑 Forge/NeoForge 交叉；Fabric raw→Forge 23/23（旧构建、Forge 服已停）与 Fabric raw 聊天→NeoForge 25/26（旧构建、NeoForge 21.1.268）为前序证据；NeoForge 1.21.1 对 raw/原版/Fabric 的 `unilogin:auth` payload 仍有 negotiation 限制（仅聊天命令路径）；Forge/Neo 客户端→Fabric、真实客户端跨端未测。
+3. **pending_restore/safeSpawn/inventoryBackup**：同上一轮——`44ca5e4` 移植 + 1.21.1 NBT 适配、57-test 阶段单测过；唯一 task18 raw 实服 E2E 15/24（9 项 harness：UTF-16 日志/未 OP）未重跑，**不计通过**；最终未复测；void 与它们的组合仅回退 lockdown 单测。
+4. **void 崩服 stale playerdata 强杀救援**：1.21.1 未做 save-all+kill -9 实机；raw69 中第 3 次错密 kick 后重连已是主世界锚点（无需救援）；`onPreDisconnectRestore` 在 Netty 线程的延后处理避免 off-thread 异常，`refreshAnchor` 的 rescue 逻辑保留兜底（raw43 上一轮曾观测 `rescued ... from stale void playerdata`，本轮未重复验证）。
+5. **raw 探针覆盖边界**：raw76 的 denied-C2S 探针覆盖代表集（abilities/query_block_nbt/query_entity_nbt/recipe_book/advancement_tab/pong/steer_boat/arm_animation + Spectate 单发/30 连发）；未逐个构造全部 41 个 deny 包（策略表反射校验 41 个类全部存在）。`send()` 过滤已覆盖 `sendMessageToClient` 与 `sendPacket` 路径；仍可能有直接 `connection.send(...)` 的非标准自定义路径（非 vanilla 玩家通道）。
+6. **数据库/环境**：仅 SQLite 实机；MySQL/MariaDB/PostgreSQL 仅代码路径（H2 单测）；online-mode=true、TrueUUID、代理信任、LAN 未在 1.21.1 真机联调；`enforce-secure-profile=false` offline 服；真实在线客户端签名 `chat_command_signed` 路径未实机（raw 走无签名 `chat_command`；mixin 已加载）。
+7. **高 ping/外部 `/tp`/末影珍珠/传送门**：raw73 覆盖普通位置包/大位移/视角；外部 `/tp`（命令非 OP 不允许）、末影珍珠/传送门在 spectator 下不可用 + tick 每 tick 拉回为纵深，但未逐个注入实测；真实客户端的本地预测/ghost 未验。
+8. **i18n**：10 语种 167 键由测试校验键集/占位符/样式模板；仅 en_us 与 zh_cn 做了 raw 实际渲染验证，其余 8 语种未逐语种真机/人工审校。
 
 ## 8. 复现步骤（本地 scratch 路径，均不入库）
 
 ```powershell
-# 构建
 $w='D:\Project\UniLogin-worktrees\1.21.1-Fabric'
 $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
 & "$w\gradlew.bat" -p $w clean build "-Dhttps.proxyHost=" "-Dhttp.proxyHost=" "-Dhttps.nonProxyHosts=*" "-Dhttp.nonProxyHosts=*"
-# 产物：$w\build\libs\UniLogin-1.0.0-1.21.1-Fabric.jar（sha256 7fb67c24…）
+# 产物：$w\build\libs\UniLogin-1.0.0-1.21.1-Fabric.jar（sha256 4913e5c6…，83 tests）
 ```
 
-- 服务端：`D:\Project\UniLogin-scratch\impl-1211-fabric\server`（Fabric server launch jar + libraries + mods），RCON 25792；raw 脚本在 `...\client\`（`unilogin-e2e-1211.js`、`command-e2e-1211.js`、`command-e2e-1211-hello.js`、`raw40-1211.js`、`raw38-1211.js`、`raw-interval0-1211.js`、`raw43-1211.js`）；结果/日志 `...\results\`、`...\logs\`。fixture 配置 `config-ux-default.json`（默认）、测试时临时改 `server\config\unilogin\config.json` 后 `RCON unilogin reload`，测后已恢复默认；`void` 与 `chat`/`interval=0`/`timeout=10` 均按各表所列执行。
+- 服务端：`D:\Project\UniLogin-scratch\impl-1211-fabric\server`（Fabric server launcher + libraries + mods；25791/RCON 25792）；raw 脚本在 `...\client\`；结果/日志 `...\results\`、`...\logs\`；全套回归：`run-final-suite2.ps1`（fresh users；默认 void 全套 → chat/interval0 fixture → 显式 lockdown → 恢复默认）。
+- fixture 配置：`server\config\unilogin\config.json`（当前为默认 void/title/10s/60s）；测试中经 RCON `unilogin reload` 改 `authTimeoutSeconds=10` / `chatReminderDisplay=chat` / `chatReminderIntervalSeconds=0` / `isolationMode=lockdown` 后恢复。诊断探针：`client\probe-joinmsg-1211.js`、`client\probe-chunks-1211.js`。
 - 证据路径为外部 scratch（不随分支入库）；产物不入库。
 
-## 9. 证据清单（脚本/结果/日志）
+## 9. 证据清单
 
-- 构建：`scratch\1211f-ux-build1.log`、`scratch\1211f-ux-compile*.log`、`scratch\1211f-build*.log`
-- 服务端：`scratch\impl-1211-fabric\server\logs\server-console.log`（最终 jar 默认配置启动/Done/void 日志）、`...\server\config\unilogin\config.json`
-- raw/E2E：`scratch\impl-1211-fabric\results\`（文件名见 §5）、`...\logs\raw40-e2e-2.out`、`raw43-e2e.out`、`raw38-chat.out`、`raw38-interval0.out`、`raw-full-ux.out`、`cmd-main-ux.out`、`cmd-fail3-final.out`、`cmd-timeout-final.out`
-- 脚本：`scratch\impl-1211-fabric\client\*.js`
-- 旧 WIP/证据（历史）：`scratch\impl-1211-fabric\WIP-NOTES.md`、`wip-1211-fabric.patch`、`artifacts\UniLogin-1.0.0-1.21.1-Fabric-wip-2f299b3e.jar`、`task18-e2e.out`
+- 构建：`scratch\1211f-t84-final-build2.log`、`1211f-t84-build*.log`、`1211f-t84-*.log`
+- 服务端：`scratch\impl-1211-fabric\server\logs\server-console.log`（最终 jar 启动、void/security 日志）、`server\config\unilogin\config.json`
+- E2E（最终 jar）：`scratch\impl-1211-fabric\logs\t84-final2-suite.log`、`t84-final2-*.out`；结果 `results\t84b-void-*.json`、`results\command-t84b-*`、`results\t84b-lockdown-*`、`results\raw69-result-*.json`、`raw69-zh-*`、`raw73-*`、`raw76-*`、`raw81-*`、`raw82-*`、`raw38-chat-*`、`raw0-*`
+- 诊断/中间：`logs\raw69-t84-fix.out`/`raw69-t84-fix2.out`、`logs\t84-final-suite.log`（中间 jar `c207b2c4…` 全套）、`results\command-neoforge-from-fabric-*.json`（前序跨端）、`results\forge-from-fabric-*.json`（前序跨端）
+- 脚本：`client\*.js`（`adapt-ux-1211.js`、`raw69-1211.js`、`raw69-zh-1211.js`、`raw73-1211.js`、`raw76-1211.js`、`raw81-1211.js`、`raw82-1211.js`、`raw38-1211.js`、`raw-interval0-1211.js`、`unilogin-e2e-1211.js`、`command-e2e-1211.js`、`command-e2e-1211-hello.js`、`probe-*.js`）
+- 前序：`scratch\impl-1211-fabric\WIP-NOTES.md`、`wip-1211-fabric.patch`、`artifacts\UniLogin-1.0.0-1.21.1-Fabric-wip-2f299b3e.jar`
