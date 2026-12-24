@@ -199,6 +199,8 @@ public final class ProtectionManager {
     private static boolean enterVoidIsolation(AuthSession s, ServerPlayerEntity player, boolean saveCurrent) {
         ServerWorld vw = voidWorld(player);
         if (vw == null) {
+            // task-76: mark failed so the pre-void outbound filter stops and lockdown can work.
+            s.isolationVoidFailed = true;
             UniLoginServer srv = UniLoginServer.peek();
             if (srv != null) {
                 srv.warnOnce("void-dimension-missing", "protocol.isolationMode=void but dimension "
@@ -206,6 +208,7 @@ public final class ProtectionManager {
             }
             return false;
         }
+        GameMode previousGameMode = player.interactionManager.getGameMode();
         try {
             if (saveCurrent) {
                 String dim = player.getWorld().getRegistryKey().getValue().toString();
@@ -231,10 +234,9 @@ public final class ProtectionManager {
                 }
             }
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.playerId);
-            player.changeGameMode(GameMode.SPECTATOR);
-            player.teleport(vw, spot.x(), spot.y(), spot.z(), 0f, 0f);
-            player.setVelocity(0.0, 0.0, 0.0);
-            player.fallDistance = 0f;
+            // task-76: flip the isolation flag/anchor BEFORE changeGameMode+teleport so the
+            // pre-void outbound filter lets the Respawn/PositionLook/void-chunk packets through.
+            s.isolationVoidFailed = false;
             s.isolationVoidActive = true;
             s.anchorDimension = VOID_DIM;
             s.anchorX = spot.x();
@@ -243,6 +245,10 @@ public final class ProtectionManager {
             s.anchorYaw = 0f;
             s.anchorPitch = 0f;
             s.lastCorrectionAt = 0;
+            player.changeGameMode(GameMode.SPECTATOR);
+            player.teleport(vw, spot.x(), spot.y(), spot.z(), 0f, 0f);
+            player.setVelocity(0.0, 0.0, 0.0);
+            player.fallDistance = 0f;
             UniLoginFabric.LOGGER.info("[UniLogin] void isolation: {} -> {} at ({},{},{}) [return {} ({},{},{}) gamemode={}]",
                     s.username, VOID_DIM, spot.x(), spot.y(), spot.z(), s.isolationReturnDim,
                     s.isolationReturnX, s.isolationReturnY, s.isolationReturnZ, s.isolationReturnGameMode);
@@ -251,6 +257,13 @@ public final class ProtectionManager {
             UniLoginFabric.LOGGER.warn("[UniLogin] void isolation: enter failed for {}: {}", s.username,
                     t.getClass().getSimpleName());
             s.isolationVoidActive = false;
+            s.isolationVoidFailed = true;
+            try {
+                player.changeGameMode(previousGameMode == null || previousGameMode == GameMode.SPECTATOR
+                        ? defaultNonSpectatorGameMode(player) : previousGameMode);
+            } catch (Throwable ignored) {
+                // best-effort restore; lockdown anchor follows
+            }
             return false;
         }
     }
@@ -311,6 +324,7 @@ public final class ProtectionManager {
             player.fallDistance = 0f;
             player.setOnGround(true);
             s.isolationVoidActive = false;
+            s.isolationVoidFailed = false;
             s.anchorDimension = back.getRegistryKey().getValue().toString();
             s.anchorX = x;
             s.anchorY = y;
@@ -368,7 +382,37 @@ public final class ProtectionManager {
         double dy = p.getY() - s.anchorY;
         double dz = p.getZ() - s.anchorZ;
         boolean moved = wrongDimension || Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05 || Math.abs(dz) > 0.05;
-        if (moved) {
+        boolean voidLock = IsolationPolicy.movementFrozen(s.anchored, s.isolationVoidActive);
+        float lookYaw = p.getYaw();
+        float lookPitch = p.getPitch();
+        if (voidLock) {
+            // task-73: void hard freeze — checked EVERY tick, any drift/wrong dimension pulled back
+            // immediately with NO 250ms throttle; the player's current camera yaw/pitch is preserved
+            // and never reset (look-only packets are allowed through; anchors follow the camera).
+            boolean voidMoved = wrongDimension
+                    || IsolationPolicy.movedBeyond(dx, dy, dz, 0.0, 0.0, 0.0, IsolationPolicy.VOID_MOVE_EPSILON);
+            if (voidMoved) {
+                s.lastCorrectionAt = now;
+                s.anchorYaw = lookYaw;
+                s.anchorPitch = lookPitch;
+                if (wrongDimension) {
+                    Identifier id = Identifier.tryParse(s.anchorDimension);
+                    ServerWorld target = id == null ? null : p.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+                    if (target != null) {
+                        p.teleport(target, s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    } else {
+                        p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    }
+                } else {
+                    p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    try {
+                        p.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    } catch (Throwable ignored) {
+                        // position will be re-synced next tick
+                    }
+                }
+            }
+        } else if (moved) {
             if (wrongDimension) {
                 Identifier id = Identifier.tryParse(s.anchorDimension);
                 ServerWorld target = id == null ? null : p.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, id));

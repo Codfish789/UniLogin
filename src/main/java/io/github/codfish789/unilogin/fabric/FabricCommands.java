@@ -54,6 +54,39 @@ final class FabricCommands {
         return UniLoginServer.peek();
     }
 
+    /**
+     * task-81 P2 (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
+     * UniLoginServer.peek()/config is still null, so configured aliases were skipped. Re-run the
+     * alias registration once the server has started and the config/server are available; existing
+     * roots are not overwritten (idempotent) and reload alias refresh keeps working as before.
+     */
+    static void registerConfiguredAliases(net.minecraft.server.MinecraftServer ms) {
+        try {
+            UniLoginServer s = srv();
+            if (s == null || s.config == null || ms == null) {
+                return;
+            }
+            CommandDispatcher<ServerCommandSource> dispatcher = ms.getCommandManager().getDispatcher();
+            boolean added = false;
+            for (String cmd : new String[]{"login", "register", "changepassword", "logout", "unregister", "unilogin"}) {
+                String alias = s.config.commands.aliases.get(cmd);
+                if (alias == null || alias.isEmpty()) {
+                    continue;
+                }
+                if (dispatcher.getRoot().getChild(alias) == null) {
+                    dispatcher.register(buildAlias(alias, cmd));
+                    added = true;
+                }
+            }
+            if (added) {
+                UniLoginFabric.LOGGER.info("[UniLogin] registered configured command aliases after server start");
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] command alias registration after start failed ({}); aliases may require a restart",
+                    t.getClass().getSimpleName());
+        }
+    }
+
     static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
         registerRoots(dispatcher, "login", "login");
         registerRoots(dispatcher, "register", "register");
@@ -191,7 +224,7 @@ final class FabricCommands {
         String loc = source.getPlayer() != null ? s.localeFor(source.getPlayer()) : s.i18n.defaultLocale();
         Text t = ChatFx.render(s.i18n.format(loc, key, args), s.i18n, loc);
         try {
-            // 1.19.4 CommandSource.sendFeedback takes a plain Text (the Supplier overload is 1.20+).
+            // 1.19.4 ServerCommandSource only has sendFeedback(Text, boolean) (Supplier is 1.20+).
             source.sendFeedback(t, false);
         } catch (Throwable ignored) {
             // ignore
