@@ -46,7 +46,7 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
-当前基线（task-64 修复后）：`./gradlew clean build` 通过 **34** 个自动化测试（15 个测试类，含
+当前基线（task-64 修复后）：`./gradlew clean build` 通过 **34** 个自动化测试（9 个测试类，含
 `CommandFlowTest.thirdWrongChatLoginKicksWithTooManyAttemptsAndDisconnects`）；最终产物
 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,618,287 B，SHA-256 `8ec466f6…`）；真实 Forge 1.21.1-52.1.22
 生产服启动、raw 协议 23/23、无客户端命令 26/26、title 24/24、chat 13/13、zero 3/3、void 22/22、

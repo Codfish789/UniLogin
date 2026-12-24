@@ -194,7 +194,7 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 ### 7.3 构建 / 测试 / 产物
 
 - `JAVA_HOME=JDK 21.0.12.1`、Gradle 9.3.1 wrapper：`./gradlew clean build --no-daemon --console=plain` → **BUILD SUCCESSFUL in 45s**（日志 `D:\Project\UniLogin-scratch\1211-forge-e2e\task64-clean-build-1211.log`）。
-- 测试：**34 tests / 15 类，0 failed / 0 errors**（`CommandFlowTest` 由 4→**5**；原 33 个全部通过）。
+- 测试：**34 tests / 9 类，0 failed / 0 errors**（`CommandFlowTest` 由 4→**5**；原 33 个全部通过）。
 - 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`，**21,618,287 字节**，SHA-256 **`8ec466f66d26a0a4aa4e4648e001ef12a6afd94a514b2cc69f97d249e211d06e`**（2026-12-25 01:11:23），Java 21 / major **65**；无 MC/Forge 类条目，含 Mixin/void 维度（同 §1）。
 - 提交：`9ffaba25c25d29132e0c0088a478efa0648b19d4`（`fix(runtime): kick 25 on third failed chat login (task-64)`）；本 docs 提交随后。
 
