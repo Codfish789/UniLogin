@@ -33,6 +33,13 @@ final class AuthSession {
     // anchor fields so lockdown/pending_restore anchors are never mixed up). Stale void playerdata
     // after a crash is handled at prepare time via the overworld spawn fallback.
     boolean isolationVoidActive;
+    /**
+     * task-99: true while the server is deliberately sending a locked-player metadata sync/clear
+     * (self-only to full PlayerList resync after auth, or Team/Scoreboard/BossBar removal + other
+     * players removed on /logout). Those packets must pass the locked-info filter; everything
+     * else is still filtered while the session is locked in void.
+     */
+    boolean isolationListSyncBypass;
     String isolationReturnDim;
     double isolationReturnX, isolationReturnY, isolationReturnZ;
     float isolationReturnYaw, isolationReturnPitch;

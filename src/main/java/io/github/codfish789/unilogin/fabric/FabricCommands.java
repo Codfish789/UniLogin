@@ -74,6 +74,40 @@ final class FabricCommands {
         }
     }
 
+    /**
+     * task-99: register configured aliases (/l, /reg, /cp, /ul and any config overrides) AFTER
+     * the server has started, i.e. when the config is loaded and the command dispatcher is final.
+     * At the initial command-registration callback the config may not be available yet, which is
+     * why default aliases were previously missing until a reload. Idempotent (skips existing
+     * root children), so later /unilogin reload alias refresh still works.
+     */
+    static void registerConfiguredAliases(net.minecraft.server.MinecraftServer ms) {
+        try {
+            UniLoginServer s = srv();
+            if (s == null || s.config == null || ms == null) {
+                return;
+            }
+            CommandDispatcher<ServerCommandSource> dispatcher = ms.getCommandManager().getDispatcher();
+            boolean added = false;
+            for (String cmd : new String[]{"login", "register", "changepassword", "logout", "unregister", "unilogin"}) {
+                String alias = s.config.commands.aliases.get(cmd);
+                if (alias == null || alias.isEmpty()) {
+                    continue;
+                }
+                if (dispatcher.getRoot().getChild(alias) == null) {
+                    dispatcher.register(buildAlias(alias, cmd));
+                    added = true;
+                }
+            }
+            if (added) {
+                UniLoginFabric.LOGGER.info("[UniLogin] registered configured command aliases after server start");
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] command alias registration after start failed ({}); aliases may require a restart",
+                    t.getClass().getSimpleName());
+        }
+    }
+
     private static void registerRoots(CommandDispatcher<ServerCommandSource> dispatcher, String root, String kind) {
         LiteralArgumentBuilder<ServerCommandSource> literal = CommandManager.literal(root);
         switch (kind) {
@@ -206,7 +240,11 @@ final class FabricCommands {
         String loc = sp != null ? s.localeFor(sp) : s.i18n.defaultLocale();
         Text t = ChatFx.render(s.i18n.format(loc, key, args), s.i18n, loc);
         try {
-            source.sendFeedback(t, false);
+            if (sp != null) {
+                s.runWithIsolationBypass(sp, () -> source.sendFeedback(t, false));
+            } else {
+                source.sendFeedback(t, false);
+            }
         } catch (Throwable ignored) {
             // ignore
         }

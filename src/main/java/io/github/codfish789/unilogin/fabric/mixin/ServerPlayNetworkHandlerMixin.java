@@ -4,6 +4,14 @@ import io.github.codfish789.unilogin.fabric.UniLoginServer;
 import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GenericFutureListener;
 import net.minecraft.network.Packet;
+import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListHeaderS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardPlayerUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.TeamS2CPacket;
 import net.minecraft.network.packet.c2s.play.AdvancementTabC2SPacket;
 import net.minecraft.network.packet.c2s.play.BoatPaddleStateC2SPacket;
 import net.minecraft.network.packet.c2s.play.BookUpdateC2SPacket;
@@ -53,6 +61,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
+import java.util.UUID;
+
 /**
  * Server-side network guards for locked (unauthenticated) players, task-43/73/77: packet-level
  * deny-list covering movement, world queries, interaction, containers, creative inventory,
@@ -86,7 +97,52 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$dropOutboundLeak(Packet<?> packet, CallbackInfo ci) {
         try {
             UniLoginServer s = UniLoginServer.peek();
-            if (s != null && s.shouldDropLockedWorldPacket(player, packet)) {
+            if (s == null || player == null || packet == null) {
+                return;
+            }
+            // task-99: while locked in void, Tab/player list is self-only, other-player chat and
+            // join/leave/death/system messages are hidden, and Team/Scoreboard/BossBar/Tab-header
+            // packets are suppressed. Deliberate UniLogin chat and metadata sync/clear packets set
+            // isolationListSyncBypass and pass.
+            if (s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
+                if (packet instanceof PlayerListS2CPacket pl) {
+                    UUID self = player.getUuid();
+                    boolean hasSelf = false;
+                    boolean hasOther = false;
+                    for (PlayerListS2CPacket.Entry e : pl.getEntries()) {
+                        if (e.getProfile() != null && self.equals(e.getProfile().getId())) {
+                            hasSelf = true;
+                        } else {
+                            hasOther = true;
+                        }
+                    }
+                    if (hasOther) {
+                        ci.cancel();
+                        if (hasSelf) {
+                            // mixed self+others -> re-send only the self entry with the same action
+                            ((ServerPlayNetworkHandler) (Object) this).sendPacket(
+                                    new PlayerListS2CPacket(pl.getAction(), List.of(player)));
+                        }
+                    }
+                    return;
+                }
+                // 1.18.2 has a single GameMessageS2CPacket for player chat AND system/join-leave
+                // messages: drop ALL not sent via UniLogin's bypass (guide/errors/replies).
+                if (packet instanceof GameMessageS2CPacket) {
+                    ci.cancel();
+                    return;
+                }
+                if (packet instanceof TeamS2CPacket
+                        || packet instanceof ScoreboardObjectiveUpdateS2CPacket
+                        || packet instanceof ScoreboardDisplayS2CPacket
+                        || packet instanceof ScoreboardPlayerUpdateS2CPacket
+                        || packet instanceof BossBarS2CPacket
+                        || packet instanceof PlayerListHeaderS2CPacket) {
+                    ci.cancel();
+                    return;
+                }
+            }
+            if (s.shouldDropLockedWorldPacket(player, packet)) {
                 ci.cancel();
             }
         } catch (Throwable ignored) {

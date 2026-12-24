@@ -37,6 +37,8 @@ import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.BlockState;
+import net.minecraft.entity.boss.BossBarManager;
+import net.minecraft.entity.boss.CommandBossBar;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -46,12 +48,23 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.network.Packet;
+import net.minecraft.network.packet.s2c.login.LoginDisconnectS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
 import net.minecraft.network.packet.s2c.play.ClearTitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.OverlayMessageS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardPlayerUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TeamS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
+import net.minecraft.scoreboard.ScoreboardObjective;
+import net.minecraft.scoreboard.ScoreboardPlayerScore;
+import net.minecraft.scoreboard.ServerScoreboard;
+import net.minecraft.scoreboard.Team;
 import net.minecraft.util.registry.Registry;
 import net.minecraft.util.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
@@ -80,6 +93,7 @@ import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -303,9 +317,51 @@ public final class UniLoginServer {
             return;
         }
         try {
-            player.sendMessage(text(player, key, args), false);
+            runWithIsolationBypass(player, () -> player.sendMessage(text(player, key, args), false));
         } catch (Throwable t) {
             LOG.debug("[UniLogin] chat send failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-99: metadata sync/clear bypass. While a session is locked in void, the outbound filter
+     * drops all other-player metadata and all chat messages except those sent by UniLogin itself
+     * (guide, errors, login/logout confirmations, command feedback, admin replies). Every UniLogin
+     * chat/command-reply send and every deliberate locked-player metadata sync/clear wraps itself
+     * in this flag so the packets pass; arbitrary foreign chat/team/scoreboard/bossbar/player-list
+     * traffic stays filtered.
+     */
+    public boolean isIsolationListSyncBypass(ServerPlayerEntity player) {
+        AuthSession s = player == null ? null : sessions.get(player.getUuid());
+        return s != null && s.isolationListSyncBypass;
+    }
+
+    public boolean beginIsolationBypass(ServerPlayerEntity player) {
+        AuthSession s = player == null ? null : sessions.get(player.getUuid());
+        if (s == null) {
+            return false;
+        }
+        boolean prev = s.isolationListSyncBypass;
+        s.isolationListSyncBypass = true;
+        return prev;
+    }
+
+    public void restoreIsolationBypass(ServerPlayerEntity player, boolean previous) {
+        AuthSession s = player == null ? null : sessions.get(player.getUuid());
+        if (s != null) {
+            s.isolationListSyncBypass = previous;
+        }
+    }
+
+    public void runWithIsolationBypass(ServerPlayerEntity player, Runnable action) {
+        if (action == null) {
+            return;
+        }
+        boolean prev = beginIsolationBypass(player);
+        try {
+            action.run();
+        } finally {
+            restoreIsolationBypass(player, prev);
         }
     }
 
@@ -479,6 +535,8 @@ public final class UniLoginServer {
             }
         }
         lastMaintenanceAt = System.currentTimeMillis();
+        // task-99: config is loaded and the dispatcher is final now; ensure /l /reg /cp /ul exist.
+        FabricCommands.registerConfiguredAliases(server);
         warnIsolationConfig();
     }
 
@@ -1567,6 +1625,11 @@ public final class UniLoginServer {
                     Map.of());
         }
         ProtectionManager.onUnlock(s, player);
+        // task-99: locked void episodes only showed self in Tab and suppressed Team/Scoreboard/
+        // BossBar/other-player chat; after auth re-send the full player list and current
+        // scoreboard/team/bossbar state (server state was never modified).
+        resyncPlayerListAfterAuth(player);
+        resyncScoreboardAndBossBarsAfterAuth(player);
         if (autoPath) {
             LOG.info("[UniLogin] {} authenticated via {} (auto path)", s.username, o.apiMethod);
         } else {
@@ -1704,7 +1767,8 @@ public final class UniLoginServer {
         String ann = i18n.announcement();
         if (!ann.isEmpty() && s.lastGuidanceAt == 0) {
             String rendered = ann.replace("{player}", s.username).replace("{prefix}", "");
-            p.sendMessage(ChatFx.render(rendered, i18n, localeFor(p)), false);
+            final String guideAnnouncement = rendered;
+            runWithIsolationBypass(p, () -> p.sendMessage(ChatFx.render(guideAnnouncement, i18n, localeFor(p)), false));
         }
         s.lastGuidanceAt = now;
         chat(p, key, args);
@@ -1745,7 +1809,8 @@ public final class UniLoginServer {
                     line = line + " &7" + usage;
                 }
             }
-            p.sendMessage(ChatFx.render(line, i18n, loc), false);
+            final String logoutLine = line;
+            runWithIsolationBypass(p, () -> p.sendMessage(ChatFx.render(logoutLine, i18n, loc), false));
         } catch (Throwable t) {
             LOG.debug("[UniLogin] logout chat line failed: {}", t.getClass().getSimpleName());
         }
@@ -1893,7 +1958,7 @@ public final class UniLoginServer {
         }
         boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
         String key = register ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
-        p.sendMessage(text(p, key, reminderSecondsArgs(s)), false);
+        runWithIsolationBypass(p, () -> p.sendMessage(text(p, key, reminderSecondsArgs(s)), false));
         s.nextReminderAt = now + Math.max(1, interval) * 1000L;
         s.reminderActive = ClientViewPolicy.reminderEnabled(interval);
     }
@@ -3530,14 +3595,13 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-77 security: true when this outbound packet would leak pre-void (overworld) world data
-     * or position to a still-locked player. Uses a deny-list of chunk / spawn / entity / block /
-     * position / respawn / world-event packets; title, actionbar, chat, UI, auth payload and
-     * required packet types pass untouched. Only active in void mode (when the datapack dimension
-     * is loaded); explicit lockdown never filters because the world is intentionally visible.
+     * task-77/99: true while a session is locked (unauthenticated) in an effective void episode —
+     * the condition for both the world-leak filter and the other-player metadata/chat filter.
+     * Explicit lockdown (or a missing datapack dimension) never filters: the world/players stay
+     * visible there as before.
      */
-    public boolean shouldDropLockedWorldPacket(ServerPlayerEntity player, Packet<?> packet) {
-        if (player == null || packet == null) {
+    public boolean shouldFilterLockedInfo(ServerPlayerEntity player) {
+        if (player == null || server == null || config == null) {
             return false;
         }
         AuthSession s = sessions.get(player.getUuid());
@@ -3547,7 +3611,22 @@ public final class UniLoginServer {
         if (s.state != AuthState.UNAUTHENTICATED && s.state != AuthState.AUTHENTICATING) {
             return false;
         }
-        if (!isVoidIsolationEnabled() || !voidDimensionLoaded()) {
+        return isVoidIsolationEnabled() && voidDimensionLoaded();
+    }
+
+    /**
+     * task-77 security: true when this outbound packet would leak pre-void (overworld) world data
+     * or position to a still-locked player. Uses a deny-list of chunk / spawn / entity / block /
+     * position / respawn / world-event packets; title, actionbar, chat, UI, auth payload and
+     * required packet types pass untouched. Only active in void mode (when the datapack dimension
+     * is loaded); explicit lockdown never filters because the world is intentionally visible.
+     */
+    public boolean shouldDropLockedWorldPacket(ServerPlayerEntity player, Packet<?> packet) {
+        if (player == null || packet == null || !shouldFilterLockedInfo(player)) {
+            return false;
+        }
+        AuthSession s = sessions.get(player.getUuid());
+        if (s == null) {
             return false;
         }
         if (s.isolationVoidActive) {
@@ -3563,6 +3642,183 @@ public final class UniLoginServer {
         }
         Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
         return id != null && server.getWorld(RegistryKey.of(Registry.WORLD_KEY, id)) != null;
+    }
+
+    /**
+     * task-99: while locked in void, Tab/player list only ever contains the player themself
+     * (initial join rewrites vanilla's all-player ADD to self-only; on /logout other players are
+     * actively removed). After successful authentication the complete online list is re-sent.
+     */
+    public void resyncPlayerListAfterAuth(ServerPlayerEntity player) {
+        if (player == null || server == null || config == null || !isVoidIsolationEnabled() || !voidDimensionLoaded()) {
+            return;
+        }
+        try {
+            List<ServerPlayerEntity> online = new ArrayList<>(server.getPlayerManager().getPlayerList());
+            if (online.isEmpty()) {
+                return;
+            }
+            boolean prev = beginIsolationBypass(player);
+            try {
+                player.networkHandler.sendPacket(new PlayerListS2CPacket(PlayerListS2CPacket.Action.ADD_PLAYER, online));
+            } finally {
+                restoreIsolationBypass(player, prev);
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] player list resync after auth failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-99: Team / Scoreboard (objective+display+score) / command-BossBar packets are suppressed
+     * for the whole locked void episode, so after authentication re-send the current server state:
+     * every team, every displayed objective's change packets, and every command boss bar the
+     * player is a viewer of. Server-side state is never modified; this mirrors vanilla join sync.
+     */
+    public void resyncScoreboardAndBossBarsAfterAuth(ServerPlayerEntity player) {
+        if (player == null || server == null || config == null || !isVoidIsolationEnabled() || !voidDimensionLoaded()) {
+            return;
+        }
+        try {
+            ServerScoreboard sb = player.getWorld() == null ? null : player.getWorld().getScoreboard();
+            if (sb != null) {
+                for (Team team : sb.getTeams()) {
+                    player.networkHandler.sendPacket(TeamS2CPacket.updateTeam(team, true));
+                }
+                HashSet<ScoreboardObjective> seen = new HashSet<>();
+                for (int slot = 0; slot < 19; slot++) {
+                    ScoreboardObjective objective = sb.getObjectiveForSlot(slot);
+                    if (objective != null && seen.add(objective)) {
+                        for (Packet<?> packet : sb.createChangePackets(objective)) {
+                            player.networkHandler.sendPacket(packet);
+                        }
+                    }
+                }
+            }
+            BossBarManager bbm = server.getBossBarManager();
+            if (bbm != null) {
+                try {
+                    bbm.onPlayerConnect(player);
+                } catch (Throwable ignored) {
+                    // continue with the explicit add resend below
+                }
+                // CommandBossBar.onPlayerConnect only adds players newly added to its viewer set;
+                // a locked player already was a viewer when its add packet was filtered, so resend
+                // BossBarS2CPacket.add explicitly for every bar this player currently views.
+                for (CommandBossBar bar : bbm.getAll()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(player)) {
+                            player.networkHandler.sendPacket(BossBarS2CPacket.add(bar));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] scoreboard/bossbar resync after auth failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-99: /logout relock must ACTIVELY clear Team/Scoreboard/BossBar metadata that is already
+     * on the client from the authenticated phase (new locked metadata stays filtered):
+     *  - every team: TeamS2CPacket.updateRemovedTeam;
+     *  - every objective: ScoreboardPlayerUpdateS2CPacket(REMOVE) for all scores, then
+     *    ScoreboardObjectiveUpdateS2CPacket(REMOVE_MODE);
+     *  - all 19 display slots: ScoreboardDisplayS2CPacket(slot, null);
+     *  - every command boss bar the player views: BossBarS2CPacket.remove(uuid) — server viewer
+     *    sets are NOT modified, so the auth resync can re-add them.
+     * Runs inside isolationListSyncBypass so the clear packets pass the locked-info filter.
+     * Server-side team/scoreboard/bossbar state is untouched; auth re-sends it.
+     */
+    public void clearScoreboardTeamBossBarForLocked(ServerPlayerEntity player) {
+        if (player == null || server == null || config == null || !isVoidIsolationEnabled() || !voidDimensionLoaded()) {
+            return;
+        }
+        boolean prev = beginIsolationBypass(player);
+        try {
+            ServerScoreboard sb = player.getWorld() == null ? null : player.getWorld().getScoreboard();
+            if (sb != null) {
+                for (Team team : sb.getTeams()) {
+                    try {
+                        player.networkHandler.sendPacket(TeamS2CPacket.updateRemovedTeam(team));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (ScoreboardObjective objective : sb.getObjectives()) {
+                    try {
+                        for (ScoreboardPlayerScore score : sb.getAllPlayerScores(objective)) {
+                            player.networkHandler.sendPacket(new ScoreboardPlayerUpdateS2CPacket(
+                                    ServerScoreboard.UpdateMode.REMOVE, score.getPlayerName(),
+                                    objective.getName(), 0));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort score reset
+                    }
+                    try {
+                        player.networkHandler.sendPacket(new ScoreboardObjectiveUpdateS2CPacket(
+                                objective, ScoreboardObjectiveUpdateS2CPacket.REMOVE_MODE));
+                    } catch (Throwable ignored) {
+                        // best-effort objective remove
+                    }
+                }
+                for (int slot = 0; slot < 19; slot++) {
+                    try {
+                        player.networkHandler.sendPacket(new ScoreboardDisplayS2CPacket(slot, null));
+                    } catch (Throwable ignored) {
+                        // best-effort display slot clear
+                    }
+                }
+            }
+            BossBarManager bbm = server.getBossBarManager();
+            if (bbm != null) {
+                for (CommandBossBar bar : bbm.getAll()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(player)) {
+                            player.networkHandler.sendPacket(BossBarS2CPacket.remove(bar.getUuid()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] clear locked metadata failed: {}", t.getClass().getSimpleName());
+        } finally {
+            restoreIsolationBypass(player, prev);
+        }
+    }
+
+    /**
+     * task-99: /logout relock removes all other online players from the locked player's Tab
+     * (1.18.2 has no PlayerRemoveS2CPacket: player-info removal is PlayerListS2CPacket with
+     * Action.REMOVE_PLAYER). Auth resync (ADD_PLAYER for everyone) re-adds them.
+     */
+    public void hideOtherPlayersInList(ServerPlayerEntity player) {
+        if (player == null || server == null || config == null || !isVoidIsolationEnabled() || !voidDimensionLoaded()) {
+            return;
+        }
+        try {
+            List<ServerPlayerEntity> others = new ArrayList<>();
+            for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                if (p != null && !p.getUuid().equals(player.getUuid())) {
+                    others.add(p);
+                }
+            }
+            if (!others.isEmpty()) {
+                boolean prev = beginIsolationBypass(player);
+                try {
+                    player.networkHandler.sendPacket(new PlayerListS2CPacket(
+                            PlayerListS2CPacket.Action.REMOVE_PLAYER, others));
+                } finally {
+                    restoreIsolationBypass(player, prev);
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] hide other players on relock failed: {}", t.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -3603,6 +3859,78 @@ public final class UniLoginServer {
                 LOG.info("[UniLogin] rejected duplicate connection for {} (existing session kept)", lower);
                 return true;
             }
+        }
+        return false;
+    }
+
+    /**
+     * task-99: reject a duplicate login BEFORE vanilla PlayerManager.createPlayer / the later
+     * onPlayerConnect duplicate_kick can run (that vanilla path kicks the EXISTING session with
+     * multiplayer.disconnect.duplicate_login). Called at HEAD of ServerLoginNetworkHandler.acceptPlayer.
+     * Only the NEW connection is disconnected with the localized already-online message; the
+     * existing session (void-locked or authenticated) is never touched. Matches the final UUID or
+     * the case-insensitive username. Normal reconnects (old session already gone), dormant
+     * online-mode and LAN-without-auth are unaffected.
+     */
+    public boolean rejectDuplicateLogin(net.minecraft.network.ClientConnection connection,
+                                        com.mojang.authlib.GameProfile profile,
+                                        MinecraftServer loginServer) {
+        if (loginServer == null || profile == null || connection == null || config == null) {
+            return false;
+        }
+        boolean dormant = (loginServer.isOnlineMode() && !config.auth.enableInOnlineMode)
+                || (!loginServer.isRemote() && !config.lan.authEnabled);
+        if (dormant) {
+            return false;
+        }
+        String name = profile.getName();
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
+        UUID uuid = profile.getId();
+        String lower = name.toLowerCase(Locale.ROOT);
+        try {
+            for (ServerPlayerEntity p : loginServer.getPlayerManager().getPlayerList()) {
+                if (p == null) {
+                    continue;
+                }
+                boolean sameUuid = uuid != null && uuid.equals(p.getUuid());
+                boolean sameName = p.getGameProfile().getName().equalsIgnoreCase(name);
+                if (!sameUuid && !sameName) {
+                    continue;
+                }
+                String loc = i18n.defaultLocale();
+                try {
+                    // 1.18.2: ClientConnection.disconnect(Text) only closes the socket; during the
+                    // login phase the reason must be sent as a LoginDisconnectS2CPacket (same as
+                    // ServerLoginNetworkHandler.disconnect) so the new client sees the localized
+                    // already-online message instead of a bare connection reset.
+                    net.minecraft.text.Text reason = ChatFx.plain(i18n.format(loc, "unilogin.kick.alreadyOnline", Map.of()));
+                    try {
+                        connection.send(new LoginDisconnectS2CPacket(reason));
+                    } catch (Throwable ignored) {
+                        // still close below
+                    }
+                    connection.disconnect(reason);
+                } catch (Throwable t) {
+                    LOG.debug("[UniLogin] duplicate-login disconnect failed: {}", t.getClass().getSimpleName());
+                }
+                String ip = null;
+                try {
+                    if (connection.getAddress() instanceof java.net.InetSocketAddress isa && isa.getAddress() != null) {
+                        ip = IpUtil.normalize(isa.getAddress().getHostAddress());
+                    }
+                } catch (Throwable ignored) {
+                    // ignore
+                }
+                audit.log("IDENTITY_CONFLICT", "WARN", "SYSTEM", null, ip, "already_online", name,
+                        uuid == null ? p.getUuid().toString() : uuid.toString(), "DENIED", "ERR_ALREADY_ONLINE",
+                        Map.of("username", name, "policy", "ANTI_IMPERSONATION"));
+                LOG.info("[UniLogin] rejected duplicate connection for {} before login (existing session kept)", lower);
+                return true;
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] duplicate-login pre-check failed: {}", t.getClass().getSimpleName());
         }
         return false;
     }
@@ -4156,6 +4484,11 @@ public final class UniLoginServer {
         s.restoreRow = null;
         s.restoreInventory = null;
         ProtectionManager.onRelock(s, player);
+        // task-99: hide all other online players from the newly locked void player's Tab and
+        // actively clear Team/Scoreboard/BossBar metadata already on the client from the auth
+        // episode; auth resync re-sends full PlayerList + Team + Scoreboard + BossBar.
+        hideOtherPlayersInList(player);
+        clearScoreboardTeamBossBarForLocked(player);
         ApiRuntime.dispatch(new UniLoginLogoutEvent(now, s.playerId, s.username, reason));
         // Fresh episode needs a fresh RSA keypair; generate asynchronously, then challenge + (for a
         // compatible client) the REAUTH mode/open-gui sequence or chat guidance.
