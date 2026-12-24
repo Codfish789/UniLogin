@@ -7,6 +7,10 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 （或聊天单行提醒、或关闭）、AuthMe 风格登录 GUI（独立眼睛按钮、真实 Time left / Attempts left、
 854×480 小窗自适应）、`/logout` 单条可点击 `[Window login]`、未认证交互客户端+服务端双重锁定与
 权威方块重同步（无 ghost 洞）、可选 `unilogin:void` 隔离维度；详见 `docs/VERIFICATION.md` §12。
+**2026-12-25 跟随最新标准**：倒计时与真实 Attempts 移到 **actionbar（最小号标题，快捷栏上方）**，
+subtitle 只保留命令；**默认 `isolationMode=void`**（仅 datapack JSON 维度的空世界、SPECTATOR 且
+移动完全冻结/只能环顾）；join→void 前过滤主世界 chunk/entity/position（0 泄漏）；拒绝
+`SpectatorTeleport` 等全部危险 C2S；详见 `docs/VERIFICATION.md` §13 与副本 `docs/UX_STANDARD.md`。
 
 ## 版本四元组
 
@@ -56,12 +60,20 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
    提交 AES-GCM 加密信封；`/login gui` 可重开。`/logout` 对兼容 CHAT 客户端只发一条
    `Logged out. [Window login]`（点击直接重开 GUI），GUI 模式直接重开登录界面。
    客户端在认证完成前还会在本地拒绝挖/放/攻击/交互预测（与服务端包层拦截 + 方块重同步配合）。
-5. 可选隔离模式：`protocol.isolationMode` 默认 `lockdown`（原地锁定+锚点拉回）；设为 `void` 时
-   未认证玩家以 SPECTATOR 隔离在 `unilogin:void` 的每 UUID 独立点位（512 格网格、y=100），
-   认证/超时/踢出/断开前恢复到原维度、位置与游戏模式。`void` 需 `protection.safeSpawn=false`、
-   `protection.inventoryBackup=false`，否则自动回退 `lockdown` 并 WARN。
+5. 隔离模式：`protocol.isolationMode` 默认 **`void`**——未认证玩家以 SPECTATOR 隔离在仅由
+   datapack JSON 声明的 `unilogin:void`（每 UUID 512 格网格、y=100、无任何地形/实体），移动完全
+   冻结：位置包立即回锚（无节流，look 可环顾、视角不被重置）+ 每 tick 此项 + 客户端 Forge
+   `MovementInputUpdateEvent`（`Input.tick` 之后清零输入）本地锁；认证/超时/踢出/断开前恢复原
+   维度、位置与游戏模式。新连接在 join→void 窗口按 allow-list 过滤 outbound 世界包（0 chunk/
+   entity/position 泄漏）；锁定玩家的 `SpectatorTeleport`、abilities、query、recipe、container、
+   creative、vehicle 等 C2S 在包层拒绝（Tab/防顶号/ghost 保护保留）。显式 `lockdown` 仍可选
+   （原地锁定）；`void` 需 `protection.safeSpawn=false`、`protection.inventoryBackup=false`，否则
+   自动回退 `lockdown` 并 WARN。
 6. 提醒相关配置：`protocol.chatReminderDisplay=title|chat`（默认 `title`）；
-   `protocol.chatReminderIntervalSeconds`（默认 10，`0` 关闭周期提醒、仅首条引导）。
+   `protocol.chatReminderIntervalSeconds`（默认 10，`0` 关闭周期提醒、仅首条引导）。`title`
+   模式下：大标题 `[ Register ]`/`[ Login ]`、副标题仅命令、actionbar 显示
+   `Time left: Ns · Attempts left: N`（zh：`剩余时间：N 秒 · 剩余次数：N`），每秒/真实错密即时
+   刷新；迟到 ClientSettings 会整组按新语言刷新 title+subtitle+actionbar。
 7. 管理员命令：`/unilogin help`（`/ul` 别名），默认 OP4；见 `RUNTIME.md` §6。
 
 ## 安全边界（摘要）
@@ -85,8 +97,9 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
   [I18N_KEYS.md](docs/contracts/I18N_KEYS.md)、[protocol-vectors.json](docs/contracts/protocol-vectors.json)。
 - 分支契约声明：[CONTRACT.md](CONTRACT.md)；验收基线：[docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md)。
 - 真实验证记录：[docs/VERIFICATION.md](docs/VERIFICATION.md)。
-- 统一 UX 标准实现与 E2E/真实 dev 客户端 smoke：`docs/VERIFICATION.md` §12（109 tests；GUI 视觉因
-  CUA 不可用未截图，明确标注未验证）。
+- 统一 UX 标准实现与 E2E/真实 dev 客户端 smoke：`docs/VERIFICATION.md` §12（第一轮）与 §13
+  （2026-12-25：115 tests、默认 void/actionbar/安全 E2E、dev 客户端日志；GUI 视觉、真实客户端
+  按键位移未用机器人实测，明确标注未验证）。标准副本：`docs/UX_STANDARD.md`。
 - 公共 API 包：`io.github.codfish789.unilogin.api`（`UniLoginAPI`、枚举、事件、`spi.PremiumVerifier`）。
 
 ## 许可证
