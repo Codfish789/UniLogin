@@ -46,6 +46,26 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
 6. 隔离模式：`protocol.isolationMode` 默认 `lockdown`（留在原地、禁止一切操作、可见地图）；可选 `void`
    （进入 `unilogin:void` 空维度、spectator、认证后回原位置/原模式）——详见 `docs/VERIFICATION.md`。
 
+## 新 UX 标准（`docs/UX_STANDARD.md`）
+
+- **配置**（`protocol.*`，默认值）：`chatReminderIntervalSeconds=10`（0 关闭周期提醒，仅初始 guide）、
+  `chatReminderDisplay=title`（`title` 常驻彩色标题+每秒倒计时 / `chat` 单行短提醒 / 非法回退 title）、
+  `isolationMode=lockdown`（`lockdown` / `void` / 非法回退 lockdown）。reload 后新会话/下一周期生效。
+- **GUI**：标题只显示表单名 Register/Login；每个密码框右侧 20×20 眼睛图标独立切换明文/掩码；
+  `Time left` 按认证总时限（Challenge 轮换不重置）每秒递减；`Attempts left` 仅 Login 表单显示服务端真实次数；
+  854×480 紧凑布局；成功一行绿色确认；`/logout` GUI 模式直接重开 Login GUI、CHAT 模式单条 `Logged out. [Window login]`。
+- **提醒**：默认 `title` 模式发送 `fade(0,1000000,0)` 常驻彩色 `[ Register ]`/`[ Login ]` 大标题（渐变）+
+  多色副标题（命令提示 + 每秒倒计时）；进入/切 CHAT 显示，认证/GUI/断开清除；`chat` 模式每 10 秒一条单行短提醒；
+  `interval=0` 仅初始 1 条短 guide。10 语种（166 键）。
+- **未认证保护**：服务端事件 + 每 tick 锚点/容器/伤害/交互全维度锁定；取消破坏/左右键交互后向客户端回发真实方块状态
+  （`ClientboundBlockUpdatePacket`，ghost 缓解）。本分支未引入 Mixin：客户端本地预测封锁/同一 tick 背包点击/Tab 补全
+  未在包层拦截（如实见 `docs/VERIFICATION.md` §6）。
+- **void 隔离**：`data/unilogin/dimension/void.json` + `dimension_type/void.json` 空维度（flat + `minecraft:the_void` +
+  `layers: []`）；未认证玩家切 SPECTATOR、按 UUID 分布到 ≥512 格间隔的专属 void 坐标；认证成功或 `/logout`→`/login`
+  恢复原 gamemode 并回原位置；断开/超时回传；重连检测 stale void 先回主世界出生点。
+- **平台限制**：NeoForge 21.1 配置阶段强制 payload channel negotiation，raw/Forge/Fabric/原版客户端不能收发
+  `unilogin:auth` 自定义载荷（只能走纯原版聊天命令路径）；线上应用字节仍与同版本 Forge/Fabric 一致。详见 `docs/VERIFICATION.md` §5.1/§6.1。
+
 ## 安全边界（摘要）
 
 - 密码只存于服务端：`Base64(SHA-256(UTF-8(password)))` 预哈希后做 BCrypt（cost 默认 12），存储串带
@@ -64,7 +84,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
 - 契约副本：[docs/contracts/CONTRACT.md](docs/contracts/CONTRACT.md)、[PROTOCOL.md](docs/contracts/PROTOCOL.md)、
   [SCHEMA.md](docs/contracts/SCHEMA.md)、[API.md](docs/contracts/API.md)、[RUNTIME.md](docs/contracts/RUNTIME.md)、
   [I18N_KEYS.md](docs/contracts/I18N_KEYS.md)、[protocol-vectors.json](docs/contracts/protocol-vectors.json)。
-- 增补体验标准：`main` 的 `docs/UX_STANDARD.md`（GUI/提醒/保护/隔离）。
+- 增补体验标准：[docs/UX_STANDARD.md](docs/UX_STANDARD.md)（main `d44da74` 文件级副本；GUI/提醒/保护/隔离）。
 - 分支契约声明：[CONTRACT.md](CONTRACT.md)；验收基线：[docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md)。
 - 真实验证记录：[docs/VERIFICATION.md](docs/VERIFICATION.md)。
 - 公共 API 包：`io.github.codfish789.unilogin.api`（`UniLoginAPI`、枚举、事件、`spi.PremiumVerifier`）。

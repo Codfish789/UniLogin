@@ -1,174 +1,162 @@
-# UniLogin 1.20.1-NeoForge — 验证记录（VERIFICATION）
+# UniLogin 1.21.1-NeoForge — 验证记录（VERIFICATION）
 
-> 分支：`1.20.1-NeoForge`（orphan，独立历史）  
-> 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0，含勘误 E-001…E-003）  
-> 记录时间：2026-12-23（Asia/Shanghai）。本文只记录**实际执行**的命令与结果；未执行项在 §6/§7 明确列为未验证或限制，不虚报实机结果。
+> 分支：`1.21.1-NeoForge`（orphan，独立历史）
+> 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0）
+> UX 增补：`main` 的 `docs/UX_STANDARD.md`（`d44da74`，post-preview UX standard；已复制到本分支 `docs/UX_STANDARD.md`）
+> 记录时间：2026-12-24（Asia/Shanghai）。本文只记录**实际执行**的命令与结果；未执行项在 §6 明确列为未验证/限制，不虚报。
+> 提交：稳定基线 `9c8feea` → UX 实现 `8b760d4` → 后续修复（void 维度旅行守卫/日志降噪/字体标题与测试文档）为本文所在最终提交（`git log -1`）。工作区 clean。
 
 ## 1. 结论摘要
 
 | 项 | 结果 |
 | --- | --- |
-| `./gradlew clean build`（JDK 17.0.20.1） | **BUILD SUCCESSFUL in 34s**（最终 clean build 2026-12-23 22:21；含 84 个自动化测试） |
-| 冷构建（缓存/产物缺失时） | 实测 **33–57s**（NFRT `createMinecraftArtifacts` 用 JDK 21 javac 重编译 Minecraft 源；见 §2） |
-| 自动化测试 | **84 passed / 0 failed / 0 skipped**（9 个测试类） |
-| Universal Jar | `build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar` 唯一产物；**23,903,052 B，mtime 2026-12-23 22:21:00，SHA-256 `565B91004B7257A180BA4135075242826EDC1669E3CF480878C589F4A7B40027`**（**最终 `gradlew clean build`（34s，84/84 tests）产物**；含 REGISTER 审计、13 固定键 null 序列化、`AuditLog.ALLOWED_EVENTS` 11 事件白名单；仅 RUNTIME §8 枚举事件可写入） |
-| 字节码 | `major version: 61`（Java 17），`javap -verbose io.github.codfish789.unilogin.UniLoginMod` |
-| Jar 内容 | 4887 entries；项目类 129；`net/minecraft`、`net/minecraftforge`、`net/neoforged`、`com/mojang`、`it/unimi`、`org/lwjgl`、JNA/slf4j/checkerframework/errorprone 条目 **0**；`org/sqlite/JDBC.class` 保留原包名，native 55 项；`assets/unilogin/**` 23 项 |
-| 正式 NeoForge dedicated server E2E | 协议 **PASS 23/23**（`ab91dde2…`/`ec5584ec…`/`04470d76…`/`27BEAF72…`/`5F67E72C…`）；命令 main **26/26**、fail3 **8/8**、raw **23/23**（`neoforge-20261223-220553` / `-220744` / `-220922`，jar `5F67E72C…`，audit 13 固定键 + `REGISTER self` 已核对）；timeout **4/4**（`neoforge-20261223-214031`，jar `04470d76…`；其后仅审计改动未重跑）；该轮 fail3 暴露非枚举事件 `LOGIN_FAILED` → 已移除并加白名单；**最终 jar `565B9100…`（84 测试）已由 scout 复跑全部 PASS**：main 26/26（`neoforge-20261223-222420`，audit 6 行、无 LOGIN_FAILED）、fail3 8/8（`neoforge-20261223-222612`，audit 仅 2 行 `REGISTER self` + `LOGOUT`、无 LOGIN_FAILED）、raw 23/23（`neoforge-20261223-222747`）；13 固定键逐行核对通过、测试密码字面量在 audit/server/client 日志 0 命中（§5.1） |
-| 构建差异说明 | `04470D76…`（21:20）与 `ec5584ec…`（21:12）仅差 8 语种真实翻译；`27BEAF72…`（21:52）新增 `REGISTER` 审计；`5F67E72C…`（22:04）加 `serializeNulls()` 补全 null 固定键（已由 scout 220553/220744/220922 复跑通过）；`565B9100…`（22:21 clean build，**最终 FINAL**）仅再移除枚举外审计事件（`LOGIN_FAILED`/`PURGE`/`STORAGE_ERROR`）并加 `ALLOWED_EVENTS` 白名单 + 测试，协议/命令/审计允许事件语义不变；已由 scout 在本人机器复跑 main 26/26 + fail3 8/8 + raw 23/23 全部 PASS 并核对 13 键 |
-| 独立复核（verifier，a966ddf/b77934e） | **PASS，无必须修项**：源码移除 LOGIN_FAILED/PURGE/STORAGE_ERROR 审计写入且 ALLOWED_EVENTS=11 白名单；a966ddf 快照 clean build **84 tests / 0 fail**（AuditLogTest 6、AuthLogicFlow 15）；其独立构建 jar 与 `565B9100…` 4480 个类 CRC 0 差异（同 23,903,052 B）；E2E `565b9100`：main 26/26（`222420`，audit 6 行全合法无 LOGIN_FAILED）、fail3 8/8（`222612`，audit 仅 REGISTER+LOGOUT）、raw 23/23（`222747`）；worktree clean、已 push。结论：维持不打 tag、保留候选 |
-| 已知缺口（详见 §7） | 客户端 GUI 未经真实客户端实机操作验证；命令/保护未用真实玩家客户端逐项实机；TrueUUID 未实机联调；MySQL/MariaDB/PostgreSQL 未连真实库；proxy BUNGEE/VELOCITY 未实现（NONE fail-closed）；无 Mixin（Tab 补全/同 tick 背包点击网络层未拦截） |
+| `./gradlew clean build`（JDK 21.0.12.1，`org.gradle.java.home` 固定） | **BUILD SUCCESSFUL in 21s**（`final-clean-build.log`；含 97 个自动化测试） |
+| 自动化测试 | **97 passed / 0 failed / 0 skipped**（10 类：原有 84 + 新增 `UxStandardTest` 13） |
+| Universal Jar | 唯一 `build/libs/UniLogin-1.0.0-1.21.1-NeoForge.jar`，**23,821,243 B**，SHA-256 **`22272338613BEB976D498D39F774AA0C781278B93B36C7B3A6D6027043A5BC66`** |
+| 字节码 | **major version 65**（Java 21，`javap -verbose io.github.codfish789.unilogin.UniLoginMod`） |
+| Jar 内容 | 4880+ entries；项目类 + 10 语种 i18n/lang + `data/unilogin/dimension/void.json` + `dimension_type/void.json` + `META-INF/neoforge.mods.toml` + `META-INF/LICENSE-UniLogin`；`net/minecraft*`、`net/neoforged*`、`net/minecraftforge*`、`com/mojang*`、`org/lwjgl*`、`io/netty*` 条目 **0**；与安装服 `libraries/**/*.jar`（94 jars）精确类碰撞 **0**（仅 `META-INF` 资源；exclude 了 JNA/errorprone/checkerframework/slf4j/commons-logging/waffle/module-info/签名文件与 2 个指向被 exclude 库的 service 文件） |
+| 官方 NeoForge 21.1.268 dedicated server | 候选最终 jar 真实启动 `Done (1.276s)`；payload 注册、commands registered、SQLite storage ready、server core started；无 ERROR/客户端类加载异常；`unilogin:void` 数据维度加载无错 |
+| raw UX 提醒 `title` 场景 | **12/12 PASS**（最终 jar；`[ Register ]`/`[ Login ]` 常驻 title `fade(0,1000000,0)`、彩色 subtitle 每秒递减 59→50、单条短 guide、绿确认、`clear_titles`、单条 logout、REAUTH） |
+| raw UX `chat` display / `interval=0` | **4/4 PASS** / **2/2 PASS**（10s 单行短提醒、无 title；interval=0 仅初始 guide、无 title） |
+| raw 无客户端聊天命令 `main` | **25/26 PASS**（唯一 FAIL = 预期项：NeoForge 21.1 不向未协商客户端发 `unilogin:auth` 的 Challenge；其余 guide/注册/登录/错密/改密/登出/权限等全过；Fabric 的 raw 客户端独立打本服同样 25/26） |
+| raw `isolationMode=void` 场景 | **11/11 PASS**（最终 jar；`unilogin:void` spectator、Y=100、两玩家相距 ≥512、title 常驻、注册回主世界原位/SURVIVAL、另一玩家仍在 void、`/logout` 回 void、`/login` 再回主世界） |
+| raw void 断线回传/重连 | **4/4 PASS**（最终 jar：断开时已回主世界并保存；重连先 overworld/SURVIVAL 再入 void；不永久困 void） |
+| 跨加载器（Fabric raw 聊天客户端 → NeoForge 服务端） | **25/26 PASS**（Fabric teammate 独立复跑，唯一 fail 同上述预期项；证据 `impl-1211-fabric/results/command-neoforge-from-fabric-main-2026-12-24T01-27-47-310Z.json`） |
+| 已知缺口 | 真实 Minecraft 客户端 GUI/眼睛/布局/点击、客户端本地预测封锁（无 Mixin）、真实 TrueUUID、MySQL/MariaDB/PostgreSQL 真库、崩服强杀遗留 void、完整协议 Challenge/AuthSubmit raw E2E（NeoForge 协商限制）见 §5/§6 |
 
 ## 2. 构建工具链与可复现配方
 
-环境：Windows 11，Oracle JDK 17.0.20.1（`C:\Program Files\Java\jdk-17.0.20.1`，Gradle 自身 JVM 与 Java toolchain 均 17），Gradle wrapper **8.14.9**，ModDevGradle **legacyforge 2.0.91**，NeoForge **47.1.106**（artifact `net.neoforged:forge:1.20.1-47.1.106`，仍使用 `net.minecraftforge.*` 包与 `SimpleChannel`），Minecraft 1.20.1。仓库：Maven Central + `https://maven.neoforged.net/releases`（未使用 BMCLAPI）。
+环境：Windows 11，Oracle JDK 21.0.12.1（`C:\Program Files\Java\jdk-21.0.12.1`），Gradle wrapper **8.14.9**，ModDevGradle **2.0.151**（`net.neoforged.moddev`），NeoForge **21.1.268**（MC 1.21.1，official Mojang mappings）。仓库：Gradle Plugin Portal + `https://maven.neoforged.net/releases` + Maven Central（需代理 `http://127.0.0.1:7897`：`maven.neoforged.net` 本机直连被 DNS 污染；Mojang/Forge/Fabric maven 直连可用）。
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
-cd D:\Project\UniLogin-worktrees\1.20.1-NeoForge
-.\gradlew.bat clean build      # 测试 + Jar + reobfJar；产物 build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar
-.\gradlew.bat test             # 仅 78 个测试（外网不参与测试）
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
+cd D:\Project\UniLogin-worktrees\1.21.1-NeoForge
+.\gradlew.bat clean build       # 97 tests + jar；最终产物 build/libs/UniLogin-1.0.0-1.21.1-NeoForge.jar
+.\gradlew.bat test              # 仅 97 个测试
 ```
 
-`gradle.properties` 固定 `org.gradle.java.home=C:/Program Files/Java/jdk-17.0.20.1`（本机路径；换机可删改并用 `JAVA_HOME` 指向 JDK 17）与 `org.gradle.jvmargs=-Xmx3G`。
+- `gradle.properties` 固定 `org.gradle.java.home=C:/Program Files/Java/jdk-21.0.12.1`（换机删改并用 `JAVA_HOME` 指向 JDK 21）、`neo_version=21.1.268`、`minecraft_version=1.21.1`。
+- 首次 `createMinecraftArtifacts`（NFRT 下载 MC 1.21.1、合并/反编译 5364 源、JDK 21 重编译 40.99s）实测 **4m8s** 成功（本机 JDK 21 javac 在 1.21.1 未崩溃）；之后 NFRT 缓存命中，`clean build` **21s**。
+- `META-INF/neoforge.mods.toml` 必须无 BOM（PowerShell 5 `Set-Content -Encoding UTF8` 会加 BOM 导致 NightConfig `Invalid bare key: '?modLoader'`）；仓库文件为无 BOM UTF-8。
+- `build.gradle`：`bundleDeps` 仅 6 个第三方库（sqlite-jdbc 3.46.1.3、H2 2.1.214、jbcrypt 0.4、mysql-connector-j 8.0.33、mariadb-java-client 3.1.4、postgresql 42.6.0）及其传递库，`jar` 只 shade 这些；排除 MC/NeoForge 依赖、`com/sun/jna/**`、`com/google/errorprone/**`、`org/checkerframework/**`、`org/slf4j/**`、`org/apache/commons/logging/**`、`waffle/**`、`module-info.class`、`META-INF/versions/*/module-info.class`、签名文件、`META-INF/services/org.apache.commons.logging.LogFactory`、`META-INF/services/waffle.util.cache.CacheSupplier`；保留 `org/sqlite/**` 原包（JNI 需要）；各 JDBC 驱动由 `Storage.loadDriver()` 显式 `Class.forName`。`pack.mcmeta` 已移除（避免与 NeoForge universal jar 资源同名）。
+- 官方安装服：`neoforge-21.1.268-installer.jar --install-server <dir>`（`D:\Project\UniLogin-scratch\impl-1211-neoforge\server\neoforge`）；`java -Xmx2G @libraries/net/neoforged/neoforge/21.1.268/win_args.txt nogui`；`online-mode=false`、`server-port=25801`、`server-ip=127.0.0.1`。`gradlew runServer/runClient` 未作为验收路径。
 
-### 2.1 NFRT 编译器实证（重要，影响可复现性）
+## 3. 自动化测试（`gradlew clean build`：97/97 PASS）
 
-- NFRT（`neoform-runtime 1.0.24`）的 `recompile` 固定使用自身 Java 21 工具链（`JavaLanguageVersion.of(21)`），不受 `JAVA_HOME` 影响。
-- 本机 **ECJ 路径失败教训**：设置 `neoForge.neoFormRuntime.useEclipseCompiler=true` 后 NFRT 的 ECJ 确实能在约 22s 完成重编译、`gradlew build` 40s 成功（探针/早期骨架验证过），但 **ECJ 生成的 Minecraft 类文件被 JDK 17 javac 消费者读取时报 `bad class file`/`invalid class file`（如 `ChatFormatting`、`Certificate`、`Brigadier RootCommandNode` 的 `RuntimeInvisibleParameterAnnotations`）**，无法用于正式实现编译；探针阶段能过仅因其引用面小。**因此本分支最终不使用 ECJ**。
-- **最终采用**：移除 ECJ 属性，清除 `build/` 后让 NFRT 原生 JDK 21 javac 重编译（首次在本机曾报 `exit -1073741819`（0xC0000005）崩溃，重试即成功；最终 `clean build` 在 NFRT 缓存存在时 17s）。产物为正常 class 文件，JDK 17 javac/Gradle 可编译、版本 61。
-- 本机试验（非最终路径，已弃）：MDG 开发任务 `runServer` 的 run classpath 未包含 `implementation` 的第三方库 → 开发运行下 `Class.forName("org.sqlite.JDBC")` 抛 `ClassNotFoundException`（Fail-Closed 生效：`storage unavailable`、不认证）。生产 Universal Jar 自带驱动，正式 NeoForge 服务器 E2E 正常（见 §5）。本分支未把 `runServer` 作为验收路径。
-
-### 2.2 产物内容与 JPMS split-package
-
-- 早期 fat jar 曾误打入整个 Forge 开发 runtime（`net/minecraft` 等，121MB）与传递依赖 JNA/slf4j/checkerframework/errorprone/commons-logging/waffle；正式 NeoForge 47.1.106 服务器在模块解析期报 `ResolutionException: Module unilogin contains package com.sun.jna.platform.unix ...`（E2E run `neoforge-20261223-203512`，已修复验证）。
-- 修复：`configurations.bundleDeps` 只放 6 个第三方依赖（sqlite-jdbc 3.46.1.3、H2 2.1.214、jbcrypt 0.4、mysql-connector-j 8.0.33、mariadb-java-client 3.1.4、postgresql 42.6.0，及其传递库 protobuf/caffeine 等），`jar` 只 shade `bundleDeps`；`exclude` 掉与服务器 libraries 精确包冲突的 `com/sun/jna/**`、`org/slf4j/**`、`org/checkerframework/**`、`com/google/errorprone/**`、`org/apache/commons/logging/**`、`waffle/**` 及 `module-info.class`、签名文件；`org/sqlite/**` 保持原包名（JNI 依赖），未 relocate。
-- 以 `cross-e2e/servers/neoforge/libraries` 全部 jar 做**精确 package 集合**比对：collision = **0**（脚本 `D:\Project\UniLogin-scratch\analyze_exact.py`，对本分支最终 jar）。`reobfJar` 后处理由 MDG 完成，产名固定 `UniLogin-1.0.0-1.20.1-NeoForge.jar`（`archiveVersion=''`，不出现双版本）。
-
-## 3. 自动化测试（`gradlew test`：78/78 PASS）
-
-| 测试类 | 数量 | 覆盖内容 |
+| 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
-| `ProtocolVectorTest` | 13 | `docs/contracts/protocol-vectors.json` 全部 16 向量：按 `decoded` 构造 → `appFrameHex`/`wireHex` 逐字节一致、长度口径（appFrameLen/wireLen=+1、discriminator=messageType）、反解字段一致；AuthResult 允许集勘误（`{0..8,10..24,27..29,33,36,37}`，25/26 仅 KICK，共 30 码）；malformed AuthSubmit 向量（ciphertextLen 不符、rsaCiphertextLen=255）→ `MALFORMED` 且保留可读 clear requestId；版本不符分类 `VERSION_MISMATCH`；尾随字节拒绝；常量（ULGN/AAD/75 字符集/ResultCode 名称） |
-| `CryptoKatTest` | 12 | RSA-OAEP-SHA-256 显式 MGF1-SHA-256 KAT 解出 16B AES key；默认 `OAEPWithSHA-256AndMGF1Padding`（MGF1-SHA1）解同一 KAT 必须失败；RSA 2048/65537/SPKI 294B 校验与错误密钥拒绝；AES-128-GCM KAT 逐字节一致、解密；AAD/密文/tag/IV 篡改全部拒绝；AAD=`unilogin:auth:v1`‖requestId；完整 AuthSubmit 向量解密→`TestUser`/`TestPass_123!@#`、固定 key/IV 重加密逐字节等于向量、重编码明文一致；16/29..204 明文边界、非法 UTF-8 拒绝 |
-| `PasswordHasherTest` | 7 | `Base64(SHA-256(UTF-8(pw)))`=44 字符 KAT；`hashWithSalt22(...,12,"TU3nRE7lYU3RWUvyKBC0GO")` 逐字符等于 SCHEMA KAT；verify 成功/错误密码/空/前导尾随空格/NUL；随机盐独立；>72 字节密码不截断；畸形/外源哈希一律拒绝不抛异常；cost 10/14 往返；成本范围校验 |
-| `ConfigI18nTest` | 11 | 内置默认 JSON 解析无非法键且默认值逐项匹配 RUNTIME §1.4；默认配置文件生成/重读；白名单正则校验（只可收紧：拒绝 `.+`、空格、`/`、非 ASCII、引号、不可编译、可匹配空串）；非法值回退默认并报告键名；别名冲突确定性禁用；reload 保留非法键旧值、storage/threads 重启生效（`restartRequired` 列键名不含值）、坏 JSON/错 configVersion 保留旧配置；i18n 10 语种键/占位符完备、locale 归一化与三级回退、单遍占位符、`&` 颜色剥离、按钮白名单/不安全命令按字面、`serverAnnouncement`/`{player}` 投影与 512/128 字节截断、自定义语言文件按 key 合并与非法文件忽略 |
-| `StorageTest` | 10 | SQLite `init` 幂等、WAL 实际生效、四表与 meta（`schema_version=1`、`registration_gate=0`）；`write` 事务使用 `transaction_mode=IMMEDIATE`（双连接验证写锁立即占用，第二写者 busy 失败）；账号 CRUD、`username_lower`/`uuid`/`offline_uuid` 唯一、CHECK（OFFLINE 必 NULL uuid、UNKNOWN 必有密码、PREMIUM_VERIFIED 可 NULL 密码）；失败计数窗口/阈值/封禁算法与事务、unban；`pending_restore` 以 `writeFull`（SQLite `synchronous=FULL`）保存、已有行不被覆盖、回填 account_id、三列同 NULL 性 CHECK；purge 批（删不活跃账号+其 pending_restore、保留在线/封禁/近期）；schema_version=2、非法文本、未托管表 → init 失败、`deterministicFailure`、不可读写（Fail-Closed）；6 线程×8 并发写无丢失、close/reopen 持久；H2 嵌入式 init + CRUD |
-| `AuthLogicFlowTest` | 15 | 真实 SQLite 上：离线注册（OFfline/null uuid/offline_uuid/BCrypt/Bcrypt 自动登录字段/epoch）→ 登录、错密码计数与剩余次数、成功后清零；NOT_REGISTERED(2)/ALREADY_REGISTERED(3) 及 newForm；新密码策略顺序 4/5/6/7/8（含空格/斜杠/引号/非 ASCII/128 字符上限/129 越界），LOGIN 完全不套当前策略（收紧 min/白名单后旧密码仍可登录；空密码按错密码计数）；账号封禁（阈值→23 终结、下次 join 拒绝、正确密码也拒绝、unban 恢复）；第 3 次失败 AR(1, remaining=0)+`kickTooMany`（随后 KICK 25）；IP 维度未注册计数→24、join 拒绝、其他 IP 不受影响；单 IP 注册上限 22、白名单/回环/未确认绕过；DENY_CONFLICT→pending→REQUIRE_MIGRATION 旧密码迁移（uuid/source=UNKNOWN/保留密码/移除 pending）及迁移后离线到达被拒（PREMIUM_BOUND_OFFLINE）；UNKNOWN 注册与同名不同 UUID 冲突；PREMIUM_AUTO_PASS/OPTIONAL/REQUIRE_ALL、首次设密（含已自动建档 premium NULL 密码）、UNKNOWN→PREMIUM_VERIFIED 升级；PreAuth 取消→36 且不计失败/不建档；IP 会话默认不签发、仅 OFFLINE+PASSWORD 签发、仅同 IP 且启用时生成 plan；空密码注册策略失败 |
-| `DeadlinePolicyTest` | 3 | 回归：未 arm 的 0 deadline 永不超时；`arm(now,60)` 精确在第 60s 到期；join 异步解析窗口（0–5s）不会误超时（NeoForge E2E 曾因 `authDeadline=0` 在 resolve 前被 KICK 26，已修） |
-| `AuditLogTest` | 6 | RUNTIME §8 审计 JSONL：REGISTER self 行字段（event/level/actor/actorUuid/actorIp/action=self/target/targetUuid/result=SUCCESS/reason=null/detail.authSource/detail.registerIp）与固定 13 键齐全（null 也必须存在，`serializeNulls`）；REGISTER premium_auto（actor=SYSTEM、actorUuid=null、detail=PREMIUM_VERIFIED）、REGISTER admin；TEMP_BAN/ADMIN_CMD 安全元数据且无 password/hash/salt/nonce/secret 字样；`audit.enabled=false` 不落盘；SIZE 轮转生成带时间戳备份、`maxBackupFiles=2` 限制生效、活跃文件不超限；**事件白名单**：`ALLOWED_EVENTS` 精确等于 RUNTIME §8 的 11 个事件，`LOGIN_FAILED`/`PURGE`/`STORAGE_ERROR`/`AUTH`/`HASH_UPGRADE`/`IDLE_TIMEOUT`/空/null 全部拒绝写入，落盘仅含 11 个允许事件 |
-| `ApiContractTest` | 7 | `getApiVersion()=="1.0.0"`；未初始化→`UniLoginApiException`；全部 null 参数→NPE；`UniLoginAPI` 12 个 public static 方法集合精确匹配、签名不含平台/内部类型；枚举常量；事件类 final/不可变 getter/`toString` 不泄密；Fake Backend 验证委托、非法用户名、`isRegistered` 主线程 `IllegalStateException`、async；监听器幂等/注册顺序/异常隔离/派发期快照；PreAuth 取消不可逆；SPI 验证器 id 校验、替换、注销 |
+| `ProtocolVectorTest` | 13 | `protocol-vectors.json` 16 向量 + 负向 + 常量（未随 UX 改动） |
+| `CryptoKatTest` | 12 | RSA-OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM KAT/负向/完整 AuthSubmit 向量 |
+| `PasswordHasherTest` | 7 | BCrypt-SHA256 75 字符、KAT、成本、畸形哈希 |
+| `ConfigI18nTest` | 11 | 默认配置解析无非法键、非法值回退、reload 保留旧值；10 语种键数 166 完备/占位符、回退、按钮白名单（已同步新 i18n） |
+| `StorageTest` | 10 | SQLite WAL/写串行/FULL/并发/purge/约束、H2、fail-closed |
+| `AuthLogicFlowTest` | 15 | 注册/登录/失败计数/封禁/IP 限制/premium 迁移/IP 会话等 |
+| `DeadlinePolicyTest` | 3 | authDeadline 竞态回归 |
+| `AuditLogTest` | 6 | 审计固定 13 键、11 事件白名单、轮转、无敏感词 |
+| `ApiContractTest` | 7 | 公共 API 1.0.0 签名/事件/SPI |
+| `UxStandardTest`（新） | 13 | **UX_STANDARD**：新配置默认/大小写 trim/非法回退/WARN 报告/interval 范围；`ReminderStyle` 常驻 title 参数/渐变首尾与多色/倒计时 ceil+clamp；`ClientViewPolicy` 表单标题、Attempts 仅 LOGIN 且真实计数、authDeadline 不因 Challenge 轮换重置且快照只可拉早、Register→chat 用 `/register`、logout 单行策略、绿确认 key、客户端交互锁条件；`IsolationPolicy` lockdown/void 归一化、与 safeSpawn/inventoryBackup 冲突回退、voidSpot 确定性/≥512 分离/世界边界内/+0.5、returnDimension 永不回 void；10 语种 166 键/新文案/标题无产品名/短文案断言 |
 
-命令与结果：`./gradlew.bat test` → `BUILD SUCCESSFUL`，`84 tests completed, 0 failed`（`build/test-results/test/TEST-*.xml`，9 个测试类）。`./gradlew.bat clean build` 同样 84/84。
+另：`ConfigI18nTest` 既有 3 个断言按 UX 标准更新（162→166 键；`chat.button.gui` 正文 `[Window login] (/login gui)`），未删减断言。
 
-## 4. 协议/加密向量与 KAT 符合性
+## 4. UX_STANDARD 实现与验证对照
 
-- 16 条线缆向量（`s2c_auth_challenge`、`s2c_mode_state`、`s2c_open_gui`、4×`s2c_auth_result_*`、`s2c_kick_*`、3×`s2c_error_*`、`c2s_client_hello`、`c2s_mode_switch_chat`、`c2s_auth_submit_login` 355B）全部通过 appFrame 与 wire 双口径逐字节测试。向量文件 SHA-256 `3f89b249…27eab1e`（与 main@406c08b 一致，仅读取不修改）。
-- 传输：`wire = [messageType u8] || appFrame`；NeoForge `SimpleChannel`：`new ResourceLocation("unilogin","auth")`，版本谓词 `v -> true, v -> true`，9 个 messageType 分 9 个独立消息类注册、无固定 direction（`registerMessage(id, cls, encoder, decoder, consumer)`）；encoder 只写 appFrame、SimpleChannel 自动写 index 字节；decoder 有界读取（≤4096，超限置 oversized 标记不分配未校验大数组）。未注册 discriminator 由 Forge 传输层丢弃（无法回 ERROR 34）。
-- 与官方向量前缀的线上实测见 §5（`wire[0..8)=01554c474e000101` 等）。
+### 4.1 配置（`protocol.*`，`Config.DEFAULT_JSON` 生成，reload 生效）
 
-## 5. 正式 NeoForge 47.1.106 dedicated server E2E（真实服务器 + raw 协议客户端）
+| 键 | 默认 | 行为 |
+| --- | --- | --- |
+| `chatReminderIntervalSeconds` | 10（0–300） | 0 = 仅初始 guide（无 title/无周期 chat）；>0 = 周期提醒；越界回退 10 并记入 invalid |
+| `chatReminderDisplay` | `title`（`title`/`chat`，大小写不敏感 trim） | 非法回退 `title` + WARN/报告键名；`chat` = 每 interval 单行短提醒、无 title |
+| `isolationMode` | `lockdown`（`lockdown`/`void`） | 非法回退 `lockdown`；`void` 且 safeSpawn/inventoryBackup 开启时**回退 lockdown**（见 §5 偏差） |
 
-工具：`D:\Project\UniLogin-scratch\cross-e2e\`（scout-modern 驱动；Java 17 官方 NeoForge 47.1.106 安装服；raw 协议客户端直连 TCP 完成 Forge 握手后按 `SimpleChannel` 9 类型收发；干净 `config/` 与 `world/`）。服务端日志/客户端逐帧日志/结果 JSON 均在证据目录。
+`config/unilogin/config.json` 首次生成含三键（最终服实测：`"chatReminderIntervalSeconds": 10, "chatReminderDisplay": "title", "isolationMode": "lockdown"`）。
 
-| E2E run | 被测 jar | SHA-256 | 结果 |
+### 4.2 GUI（`client/AuthScreen.java`，编译通过 + 单测策略；真实客户端未实机）
+
+- 顶部只显示本地化表单名（`unilogin.gui.title.login`="Login" / `.register`="Register" / `.setPassword`="Set Password"）；不再画 `UniLogin` 大标题/副标题（`getTitle()` 也返回表单名）。
+- 每个密码框右侧紧贴一个 20×20 的 `EyeButton`（`Button` 子类）：代码绘制杏仁眼+瞳孔、显示时加斜线；message/tooltip 保留 "Show/Hide password" 无障碍文字；每框独立切换明文/`*` 掩码；移除了旧的全宽 "Show password" 文本按钮。
+- `Time left`、`Attempts left` 位于输入框下方、主按钮上方；倒计时来自整体 `authDeadline`（`ClientBootstrap` 采用 `ClientViewPolicy.adoptOrClampDeadline`：Challenge 轮换不重置；ModeState/OpenGui 的 `remainingAuthTimeoutSeconds` 只可拉早）；`Attempts left` 仅 LOGIN 表单、仅真实计数（`0..254`；`0xFF`/未知隐藏），Register 不显示；本地校验失败不扣次数（`ClientBootstrap.remainingAttempts` 只从 Challenge/AuthResult 更新）。
+- 布局按参考实现分三档（≥300 逻辑高、240–299 紧凑 427×240、<240 等比缩放），全部控件在 854×480（427×240 逻辑）内。
+- 成功绿确认一行（协议路径 `finalizeAuthenticated` 新增 `register.success`/`login.success` 发送；命令路径原有）；`/logout` REAUTH：GUI 兼容客户端无聊天行并切回 LOGIN GUI；CHAT 兼容客户端单条 `Logged out.` + 可点击 `[Window login]`；vanilla/no-hello 单条 `Logged out.` + `/login` usage。
+- **未验证**：真实 Minecraft 客户端渲染/点击/眼睛/小窗口截图均未实机（本分支无真实客户端 runClient 记录）；仅编译 + 纯 Java 策略测试 + raw 包级证据。
+
+### 4.3 聊天/提醒/标题（raw 1.21.1 客户端实测，最终 jar）
+
+- 初始 guide 单条短文案：`Not registered. Use /register <password> <confirm>`（无 `/login`）；登录表单 `Please log in: /login <password>. [Window login]`（可点击）。
+- `display=title`（默认，最终 jar）：进入 CHAT 即发 `set_title_time {fadeIn:0,stay:1000000,fadeOut:0}` + `set_title_text`（`[ Register ]`/`[ Login ]`：ASCII 方括号多色 + 逐字 teal→cyan→indigo→violet 渐变、加粗，带 TextColor 组件） + `set_title_subtitle`（多色 `§b§l/register§r … §6§l58s`，`§` 旧式颜色码由原版客户端渲染；raw 客户端看到字面 `§`）；之后每 ~1s 仅重发 subtitle（实测 9 次，间隔 1032/1048/1049/1050/1048/1052ms，秒数 59→50）；`display=chat`（4/4）：每 10s 单行 `… (48s)`、无 title；`interval=0`（2/2）：仅初始 guide、无 title；认证成功/打开 GUI/断开/切 chat 均 `clear_titles {reset:true}`；`/logout` 后 title 切 `[ Login ]`。
+- **偏差**：subtitle/guide 使用 `§` 旧式格式码（原版客户端可渲染多色；raw 断言需剥离/解析 §）；大标题为真实 TextColor 渐变组件。raw 证据不含渲染截图。
+
+### 4.4 未认证保护 / ghost
+
+- 服务端：保留 1.21.1 事件级全部锁定（移动锚点、伤害 `LivingIncomingDamageEvent`+`LivingDamageEvent.Pre`、目标、交互、容器、掉落/拾取、休眠、维度旅行、命令白名单、聊天等）。
+- **ghost 缓解（服务端）**：取消 `BlockEvent.BreakEvent`/`RightClickBlock`/`LeftClickBlock` 后向该客户端回发 `ClientboundBlockUpdatePacket(level,pos)` 真实方块状态；已编译并部署。**未用真实客户端验证**（raw 客户端不做方块预测，无法验证 ghost 视觉）。
+- **未实现**：客户端本地预测封锁（`Minecraft/doAttack/handleBlockBreaking/doItemUse`）需要 Mixin；本分支未引入 Mixin，因此未认证时客户端仍会先本地预测并发包（服务端取消 + 回发纠正）。Tab 补全、同 tick 背包点击仍与 1.20.1 基线一样未在包层拦截（见 §6）。
+
+### 4.5 `isolationMode=void`（最终 jar，官方 1.21.1 服 + raw 客户端 11/11 + recover 4/4）
+
+- 资源：`data/unilogin/dimension/void.json`（`minecraft:flat`，biome `minecraft:the_void`，`layers: []`）+ `data/unilogin/dimension_type/void.json`（同 Fabric 1.20.1 已验证方案；1.21.1 直接加载成功，服务端启动无错）。
+- 流程：`Protection.onLockStarted` 在 void 可用时保存 return anchor（维度/坐标/朝向/原 gamemode）→ `setGameMode(SPECTATOR)` → `teleportTo(level, voidSpot)`（`IsolationPolicy.voidSpot(uuid)` 确定性网格，x/z 由 UUID 哈希映射 ±524,288，任意不同网格至少 512 格间隔）；`enforce` 对 void 玩家只做 void 锚点拉回，不再拉回主世界也不改 spectator abilities；`EntityTravelToDimensionEvent` 仅在非 void 锁定时取消（修复：原实现会取消 server 自己的 void 传送）。
+- 认证成功：`Protection.onAuthenticated` → `restoreFromVoid` 恢复原 gamemode + 传送回保存锚点；`/logout` 重锁重新进 void；`/login`/`/register` 回主世界。断线/超时/kick：`disconnect`/`cleanupSession` 前回传保存锚点，避免 playerdata 停在 void。重连：`handleJoin` 先 `recoverFromVoidOnJoin`（若玩家当前在 `unilogin:void` → 主世界 spawn + SURVIVAL），再进入新 episode。
+- **实测（最终 jar）**：`ux-void` 11/11：两名 raw 玩家 `RESPAWN gameMode=spectator dimension=unilogin:void`、位置 Y=100 且相距 342,528 格（x 500224.5/-446463.5 vs 157696.5/-482303.5）、title `[ Register ]` 常驻、A `/register` 后 `RESPAWN minecraft:overworld/survival` 回原坐标 (99.5,71,196.5)、B 仍在 void、A `/logout` 后 `RESPAWN unilogin:void/spectator` + `[ Login ]` title、`/login` 回 overworld/survival；`ux-recover` 4/4：断线时回 world 保存、重连 `login overworld/survival → respawn unilogin:void/spectator` 不困 void。
+- 未验证：**崩溃/强杀时 playerdata 已落 void** 的真正 stale 场景（本机未做 kill -9 + RCON save-all 注入；`recoverFromVoidOnJoin` 代码已写但该分支未被真实触发）；`pending_restore/safeSpawn/inventoryBackup` 与 void 组合仅回退 lockdown（未实机）；真实客户端 spectator 画面/17³ nonAir=0 未测（raw 仅验证维度/模式/坐标，未做区块方块统计）。
+
+## 5. E2E 证据（scratch：`D:\Project\UniLogin-scratch\impl-1211-neoforge\`）
+
+| 场景 | 命令/脚本 | 结果 | 证据文件 |
 | --- | --- | --- | --- |
-| `neoforge-20261223-204209` | 20:28 旧 jar | — | **FAIL**：JPMS split package，模块解析崩溃（已修） |
-| `neoforge-20261223-204209` 后 | 20:40 jar | `73852ea2…` | 启动/SQLite ready 成功，但 join 约 2s 被 `KICK(26)`（`authDeadline=0` 在异步 resolve 前误超时，已修） |
-| `neoforge-20260323-210301`（实为 `neoforge-20261223-210301`） | 21:01 jar | `ab91dde27429d367bd22ad63113523222f99c2ded2ce1b6830740028b2a35a3b` | **PASS 23/23，exit 0**：Challenge(0x01 wireLen 370/appFrame 369/pub294/ttl30/timeout60/attempts3/min6/max64/默认 regex/title=UniLogin) → ClientHello(AUTO) → MODE_STATE(GUI,1,reason=4) → OPEN_GUI(REGISTER) → MODE_SWITCH(CHAT) → MODE_STATE(CHAT,0,2) → 指引 → LOGIN 未注册→AR(2, remaining=3)+ROT → REGISTER→AR(OK, action=2, 0xFF, authMethod=1) → 新连接 B LOGIN→AR(OK, action=1, authMethod=1) → 新连接 C 错密码→AR(1, remaining=2, retryAfterMs≈735, ban=0)+ROT(新 nonce) → 正确密码→OK |
-| `neoforge-20261223-211410` | 21:12 jar（含 GUI 源码 + AuthLogic AR 字段修复等，Java 代码 = 最终 jar） | `ec5584ec4b41da2f660168ddcbe428d631a7129634eb92f11a40a79d7f0ddc2e` | **PASS 23/23，serverReady=true，0 class/load errors**（同流程；`C: wrong password => ERR_INVALID_PASSWORD(1)`、`remainingAttempts=2`、`retryAfterMs=748`、`ROT: new S2C_AUTH_CHALLENGE with fresh nonce`、`correct password after 1 failure => OK`） |
+| 最终 clean build | `gradlew.bat clean build` | BUILD SUCCESSFUL 21s；97/97 | `final-clean-build.log`、`worktree/build/test-results/test/*.xml` |
+| 最终 jar 启动 | 官方 NeoForge 21.1.268 安装服；`server/neoforge` | Done 1.276s；payload/commands/SQLite ready；无 ERROR | `server-logs/final-run.log`、`final-void.log` |
+| title 提醒 | `client/ux-probe-1211.js --scenario title --port 25801`（最终 jar） | **12/12 PASS** | `results/ux-title-2026-12-24T01-39-19-015Z.json`、`client-logs/ux-title-console4.log` |
+| chat display | 同上 `--scenario chat`（display=chat，10s） | **4/4 PASS** | `results/ux-chat-2026-12-24T01-26-40-335Z.json` |
+| interval=0 | 同上 `--scenario zero` | **2/2 PASS** | `results/ux-zero-2026-12-24T01-29-48-804Z.json` |
+| 无客户端聊天命令 | `client/command-e2e-1211.js --scenario main --port 25801`（最终 jar） | **25/26 PASS**（唯一 fail = 预期无 Challenge） | `results/command-final-neoforge1211-main-2026-12-24T01-39-37-488Z.json`、`client-logs/cmd-main-console.log` |
+| void | `ux-probe-1211.js --scenario void`（最终 jar，isolationMode=void） | **11/11 PASS** | `results/ux-void-2026-12-24T01-41-06-609Z.json`、`client-logs/ux-void-console3.log`、`server-logs/final-void.log` |
+| void 断线/重连 | `ux-probe-1211.js --scenario recover`（最终 jar） | **4/4 PASS** | `results/ux-recover-2026-12-24T01-41-19-453Z.json`、`client-logs/ux-recover-console.log` |
+| 跨加载器 Fabric raw → NeoForge | Fabric teammate 的 `command-e2e-1211.js`（无 ClientHello/无 Mod，仅 vanilla chat_command）打 25801 | **25/26 PASS**（唯一 fail 同预期项） | `impl-1211-fabric/results/command-neoforge-from-fabric-main-2026-12-24T01-27-47-310Z.json` |
+| 审计/DB 抽查（最终 void 跑后） | 读 `server/neoforge/logs/unilogin-audit.log` / sqlite | 2 行：`REGISTER self`（13 键含 null）与 `LOGOUT COMMAND_LOGOUT`；DB 13 个 OFFLINE 账号、`password_hash` 80B、failed_attempts=0、`schema_version=1` | `server/neoforge/logs/unilogin-audit.log`、`server/neoforge/config/unilogin/unilogin.db` |
 
-服务端日志（两次 PASS）：
-```
-UniLogin: SimpleChannel unilogin:auth registered 9 message types (no fixed direction, accept-all version predicates)
-UniLogin: commands registered
-UniLogin: created default config at config/unilogin/config.json
-UniLogin: storage ready (backend=SQLITE, schemaVersion=1, writeQueueCapacity=1024)
-UniLogin: server core started (protocolVersion=1, apiVersion=1.0.0, modVersion=1.0.0, backend=SQLITE, schemaVersion=1)
-Done (3.400s)! / Done (7.458s)!
-UniLogin: sqlite wal_checkpoint(TRUNCATE) ok (busy=0, log=0, checkpointed=0)
-UniLogin: storage closed
-```
-`serverReady=true`、`clientClassLoadError=false`、`uncaughtException=false`；无 `net/minecraft` 客户端类加载异常、无 ERROR。
+raw 客户端说明：minecraft-protocol 1.68.0 / `version:'1.21.1'`（protocol 767）；configuration 阶段自动回 pong；`system_chat`/title 为 NBT 组件，脚本做 flatten；不使用自定义 payload（NeoForge 协商限制见 §6.1）。
 
-限制：E2E 客户端是 raw 协议客户端（非真实 Minecraft 客户端/GUI），所以验证的是服务端线缆/状态机/存储/启动；不覆盖 GUI 屏幕、Forge 客户端事件、真实玩家保护交互。GUI 与客户端源码（`AuthScreen` 等）编译通过且随 21:12 jar 加载启动（服务端未加载客户端类），但 **客户端界面未经真实客户端操作验证**。
+### 5.1 跨加载器与线上字节（1.21.1 三加载器）
 
-### 5.1 命令路径 / 负向 / 超时 E2E 与审计修复（scout task-13，jar `04470d76…`）
+- 应用层线上字节：`wire = [messageType u8] || appFrame("ULGN"|u16 0x0001|u8 type|fields)`；NeoForge 用单一 `CustomPacketPayload.Type`（`unilogin:auth`）+ `StreamCodec<RegistryFriendlyByteBuf, UniLoginPayload>` 直接 `writeBytes(wire)`/有界读取，vanilla custom-payload 封套写 `ResourceLocation("unilogin:auth")` 后直接是 codec 字节（无额外 wrapper/长度前缀；代码与 `ProtocolVectorTest` 证明）。与 Fabric/Forge 1.21.1 实测一致（Fabric Challenge 前缀 `01554c474e000101` 等；本分支向协商客户端发送时同字节，但本分支未在真实 NeoForge 协商客户端上抓包）。
+- **NeoForge 21.1 平台约束（实测 + 源码定位）**：配置阶段强制 modded channel negotiation；`NetworkRegistry.checkPacket` 禁止向未协商客户端发任何 modded payload（raw/Forge/Fabric/原版客户端收不到 `unilogin:auth` Challenge；日志为 `payload send failed (UnsupportedOperationException)`；本分支已把该预期路径降为 DEBUG 不再刷 ERROR）；C2S 要求 `payloadSetup != null`（否则 "No Payload Setup" 断开）。`RegisterPayloadHandlersEvent` 的 `optional()` 只允许 adhoc 读取，不解除 `checkPacket`。
+- 因此：Fabric/Forge/raw 客户端 → 本 NeoForge 服务端**只能走 vanilla 聊天命令路径**（已验证 25/26）；要使用 `unilogin:auth` 协议/GUI，客户端必须是完整 NeoForge 客户端（或模拟完整 NeoForge negotiation 的 raw 客户端，本轮未实现）。反向 NeoForge 客户端/Forge/Fabric 服务端的应用字节一致（由另两分支验证）。
+- 1.21.1 三加载器互通结论：**聊天命令路径 + 共享 SQLite schema 可互通（已验证 Fabric raw → NeoForge）；协议 payload 互通在 NeoForge 服务端方向受限（如实标注，未宣称完整互通）**。
 
-- `neoforge-20261223-214425` 命令 main：**26/26 PASS**（`/login`、`/register`、`/logout`、`/changepassword` 等聊天命令路径；raw 客户端，无 GUI）。
-- `neoforge-20261223-213715` fail3：**8/8 PASS**（3 次错误 `/login` 各回 Incorrect password；第 3 次后 `KICK(25)` wire `05554c474e00010500190000000000000000` + disconnect "Too many failed password attempts. Connection closed."）。
-- `neoforge-20261223-214031` timeout：**4/4 PASS**（临时 `protocol.authTimeoutSeconds=10`；Challenge 后约 10.25s 收 `KICK(26)` wire `05554c474e000105001a0000000000000000` + disconnect "Login timed out (10s)..."）。
-- `neoforge-20261223-214216` 协议回归：**23/23 PASS**。
-- **`neoforge-20261223-215846`（jar `27BEAF72…`，含 REGISTER 修复）**：协议 **23/23 PASS**；服务端 `logs/unilogin-audit.log` 实测出现 `REGISTER` 行（自注册审计修复生效）；该行暴露 `reason`/`targetUuid` 两个 null 固定键被 Gson 默认省略，已由 `AuditLogTest` 捕获并修 `serializeNulls()`。
-- **缺陷与修复（审计 REGISTER）**：命令 main run 的 `logs/unilogin-audit.log` 当时仅有 5 条（LOGOUT×3 / PASSWORD_CHANGE self / ADMIN_CMD info DENIED），缺自注册 `REGISTER`。根因：成功自注册的 `SubmitResult` 未带 `auditEvent`，`AuthManager.onSubmitResult`/`applyCommandResult` 只对 `auditEvent != null` 写审计；管理员 register 的 `REGISTER admin` 已有。**修复**：新增 `AuthManager.auditRegisterSelf(...)`，在协议/命令自注册成功（`result.registerEvent=true`，含 REGISTERED_ONLY）时写 `REGISTER`：actor=玩家名、actorUuid=连接 UUID、actorIp=生效 IP、action=`self`、target=canonical 名、targetUuid=绑定 UUID（OFFLINE 为 null）、result=SUCCESS、detail.authSource/registerIp；正版自动建号在 `applyAutoResult` 写 `REGISTER` action=`premium_auto`（actor=SYSTEM、detail.authSource=PREMIUM_VERIFIED、registerIp）；首次设密/登录成功不写 REGISTER；管理员 register 仍为 `REGISTER admin` + `ADMIN_CMD`。修复后 `gradlew build` 78/78 通过，产出 `27BEAF72…`；scout 将复跑命令 main（核对 audit REGISTER self）与 fail3（核对 TEMP_BAN 审计）。
-- **`5F67E72C…` 最终候选复跑（scout，全部 PASS）**：① `neoforge-20261223-220553` **command main 26/26 PASS**，audit 6 行：`REGISTER(self, actor=CMMY07IBHS, actorUuid=d3caf3d5-…, actorIp=127.0.0.1, targetUuid=null, reason=null, result=SUCCESS, detail={authSource:OFFLINE, registerIp:127.0.0.1})`、`LOGOUT(COMMAND_LOGOUT)×3`、`PASSWORD_CHANGE(self)`、`ADMIN_CMD(info, DENIED, NO_PERMISSION)`；**每行恰含 13 个固定键**（`targetUuid`/`reason` 等显式 null）；DB：OFFLINE、password_hash 80B、failed_attempts=0。② `neoforge-20261223-220744` **fail3 8/8 PASS**：3× `Incorrect password.`，第 3 次 `KICK(25)` wire `05554c474e00010500190000000000000000` + disconnect；DB failed_attempts=3；默认阈值 5 未触发 `TEMP_BAN`（符合预期）；该 audit 当时 3 行 = `REGISTER self`、`LOGOUT`、`LOGIN_FAILED`。③ `neoforge-20261223-220922` **raw full 23/23 PASS**，audit 1 行 `REGISTER self`（13 键齐）。timeout 4/4 为 `04470d76…` 时期证据（其后仅审计改动，未重跑）。
-- **缺陷与修复（枚举外审计事件，commit `a966ddf`）**：scout 在 fail3 观察到 `LOGIN_FAILED` 不在 RUNTIME §8 的 11 事件枚举内，且其 `result=SUCCESS` 语义不当；按 lead 裁定（与 Fabric 移除枚举外事件一致）**移除 `LOGIN_FAILED` 审计写入**（认证失败只记普通服务端日志；触发封禁时仍写 `TEMP_BAN`）。同时排查并移除本分支另两处枚举外事件：`PURGE`（`/unilogin purge` 只保留 `ADMIN_CMD(action=purge)`）与 `STORAGE_ERROR`（到达解析存储/内部异常只记服务端 ERROR 日志，不写审计）。`AuditLog` 新增 `ALLOWED_EVENTS` 白名单（精确 11 个 RUNTIME §8 事件），非枚举事件一律拒绝写入并记 ERROR 防回归；`AuditLogTest` 增第 6 项（精确集合 + 拒绝 `LOGIN_FAILED`/`PURGE`/`STORAGE_ERROR`/`AUTH`/`HASH_UPGRADE`/`IDLE_TIMEOUT`）；`AuthLogicFlowTest` 断言普通密码失败/KICK25 无 auditEvent、达到阈值时 `TEMP_BAN(account/ip)`。总测试 **84/84**。**scout 在最终 `565B9100…`（22:21:00，源码 `a966ddf`，HEAD `b77934e`）复跑确认**：main（`neoforge-20261223-222420`）**PASS 26/26**，audit 6 行（`REGISTER self`、`LOGOUT×3`、`PASSWORD_CHANGE`、`ADMIN_CMD(info,DENIED,NO_PERMISSION)`），**无 `LOGIN_FAILED`**，DB OFFLINE/hash 80B/failed_attempts=0；fail3（`neoforge-20261223-222612`）**PASS 8/8**（3× Incorrect password → `KICK(25)` wire `05554c474e00010500190000000000000000` + disconnect），audit **仅 2 行** `REGISTER self`、`LOGOUT(COMMAND_LOGOUT)`（默认阈值 5 未触发 `TEMP_BAN`，符合预期），DB failed_attempts=3；raw full（`neoforge-20261223-222747`）**PASS 23/23**，audit 1 行 `REGISTER self`。全部审计行 13 固定键核对通过（`targetUuid`/`reason` 显式 null）；测试密码字面量在 audit/server/client 日志 0 命中；REPORT.md §10.11 记录 FINAL 结论（`565B9100` 为 FINAL NeoForge 哈希）。
-- 说明：本分支审计事件严格限定为 RUNTIME §8 枚举（`ADMIN_CMD`、`TEMP_BAN`、`UNBAN`、`IDENTITY_CONFLICT`、`MIGRATION`、`PREMIUM_RENAME`、`PASSWORD_CHANGE`、`LOGOUT`、`REGISTER`、`RESTORE_FAILURE`、`SCHEMA_FAILURE`）；`SCHEMA_FAILURE` 属可选事件（本分支 schema 失败走启动 ERROR 日志与 Fail-Closed，不写该审计）；常规密码失败/超时/KICK25 只记服务端日志，账号或 IP 临时封禁触发时写 `TEMP_BAN`。
+## 6. 未验证项、限制与已知偏差（如实声明）
 
-## 6. 功能实现对照（代码位置）
+1. **NeoForge 21.1 协商限制**：raw 协议 full（Challenge→ClientHello→ModeState/OpenGui→AuthSubmit→AuthResult，23 项）**未在本分支通过**；本分支未用完整 NeoForge 客户端验证 `unilogin:auth` 发包/收包（`sendToPlayer` 在协商成功时走 `PacketDistributor`；未实机）。1.21.1-Forge/Fabric 客户端不开 NeoForge 协商 → 只能聊天命令。
+2. **真实 Minecraft 客户端**：本分支未运行 NeoForge `runClient`/真实客户端（时间/资源）；GUI 标题、眼睛图标、Time/Attempts 位置、854×480 布局、点击/提交、title 渲染（彩色渐变/每秒倒计时视觉）、GUI `/logout` 重开 GUI、CHAT `[Window login]` 可点击按钮、ghost 视觉、void 干净天空截图/17³ nonAir=0/entityCount=1、多玩家视角互不可见等仅编译/单测/raw 包级证据，**视觉与交互 UNVERIFIED**。Fabric 1.20.1/1.21.1 的真实客户端结果不能替代本分支证据。
+3. **客户端本地预测封锁未实现**：无 Mixin（本分支未引入）。未认证时客户端仍可能本地预测挖/放/攻击；服务端取消并回发 `ClientboundBlockUpdatePacket` 纠正 ghost（BreakEvent/RightClick/LeftClick）。未做真实客户端 ghost 复测；客户端不发交互包未验证。
+4. **Tab 补全 / 同 tick 背包点击**：无 Mixin，未在包层拦截（沿用 1.20.1 基线限制：命令补全列表仍可能泄露；容器打开被取消+每 tick 关闭，但同 tick 点击窗口理论存在）。
+5. **void 崩服强杀恢复**：`recoverFromVoidOnJoin` 已实现；实测的 `recover` 场景是正常断开回传后重连（断线时 `onCleanup` 已把玩家送回主世界并保存，重连先 overworld/SURVIVAL 再入 void）。真正“playerdata 落在 `unilogin:void` 后重连”的 stale 分支未被真实触发验证；`void` 与 `safeSpawn/inventoryBackup` 同时开启仅自动回退 lockdown（`IsolationPolicy` 单测覆盖；**未输出 WARN 日志**，以本文档说明为偏差）；未测 void 与 pending_restore 组合。
+6. **subtitle/guide 的 `§` 旧式颜色码**：`McText` 为 legacy § 字面量（原版客户端可渲染彩字）；raw 客户端/日志看到 `§` 字面量；大标题为 TextColor 组件渐变。未在真实客户端确认视觉。
+7. **其它沿用 1.20.1 基线未在 1.21.1 重验项**：MySQL/MariaDB/PostgreSQL 真库（仅 SQLite/H2 单测）；TrueUUID 实机（反射保留）；proxy.mode=BUNGEE/VELOCITY 未实现（启动 ERROR 后按 NONE fail-closed）；online-mode=true/LAN 实机；优雅 `/stop` 的 WAL checkpoint 未验证（本轮重启均为强制结束进程）；跨服共享 DB；`/unilogin purge` 等管理员写路径仅单测；`ur` 并发/DoS 压力未测。
+8. **Jar 未跑 `gradlew runServer/runClient`**；验收使用官方安装服 + Universal Jar。
+9. **契约偏差**：在冻结契约之上按 `UX_STANDARD.md` 新增 3 个 `protocol` 键（默认 10/title/lockdown）与 4 个 reminder i18n 键（166 键）、13 处文案更新、`data/unilogin/dimension*` 数据包、`void` 行为；未改 Protocol/Schema/API 主契约。`protocol.chatReminderIntervalSeconds` 契约基线为 0（E-003 仅禁重复提醒），UX 标准恢复默认 10，已按 UX 标准（后置规范）执行并在 README/CONTRACT 声明。
 
-| 领域 | 实现 | 验证级别 |
-| --- | --- | --- |
-| 9 条协议消息编解码 + 通用头/方向/版本/长度校验 | `protocol/{Protocol,Wire,Messages,NetworkHandler}.java` | 16 向量单测 + E2E 线上帧 |
-| RSA-OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM + AAD | `crypto/CryptoUtil.java` | KAT/负向单测 + E2E AuthSubmit 注册/登录成功 |
-| nonce ledger/TTL 轮换/一次性消费/防重放；单在途；冷却；宽限/提醒/超时 | `core/AuthManager.java`（`onSubmitDecrypted`、`issueChallenge`、`tickSession`） | E2E：ROT、remainingAttempts、错密码/正确密码；重放(16)/过期(15)/未知(14)/冷却(11)/在途(12)/忙(13) 分支**仅代码实现，未在 E2E 逐一触发**（部分由单元/结构测试间接覆盖） |
-| 注册/登录/失败计数/账号封禁/IP 封禁/单 IP 注册上限/白名单/PreAuth/迁移/首次设密/premium 策略/IP 会话 | `core/AuthLogic.java` + `AuthManager` | AuthLogic 15 项单测（真实 SQLite）；E2E 覆盖注册/登录/错密码/ROT；其余未 E2E |
-| 自动 premium/IP 会话路径（AUTO_PREMIUM/AUTO_IP_SESSION 的 AuthManager 执行段、事件、审计） | `AuthManager` | 仅编译+resolve 单测；执行段未运行测试（需 TrueUUID/强可信或 IP 会话开启的实机） |
-| 聊天命令（/login /login gui /register /logout /changepassword /unregister /unilogin 全部子命令 + 别名 reload） | `core/UniLoginCommands.java`、`AuthManager.command*` | 编译通过；命令包装/管理员流程**未 E2E/控制台实测**；核心业务经 AuthLogic 单测 |
-| 未登录保护 | `core/Protection.java`（`ServerChatEvent`/`CommandEvent`/`PlayerInteractEvent`/`AttackEntityEvent`/`LivingAttackEvent`/`LivingHurtEvent`/`LivingDamageEvent`/`LivingChangeTargetEvent`/`EntityMountEvent`/`BlockEvent.BreakEvent`/`EntityPlaceEvent`/`ItemTossEvent`/`EntityItemPickupEvent`/`PlayerContainerEvent.Open`/`PlayerSleepInBedEvent`/`PlayerSetSpawnEvent`/`PlayerChangedDimensionEvent` + 每 tick 锚点/容器/生存状态强制） | 编译通过；**未用真实玩家客户端逐事件实测**（无自动化玩家输入框架）；限制见 §7 |
-| 可选 pending_restore（inventoryBackup/safeSpawn，默认关） | `Protection.onLockStarted/restoreBeforeAuthenticated`、`PendingRestoreDao`、`Storage.writeFull` | DB 层/FULL 写入/不覆盖/回填/失败保留行：Storage 单测；**玩家 NBT 存档/还原的实机流程未验证**；非法格式/sha 不匹配/save 失败/删行失败 → 返回 false 走 `ERR_RESTORE_FAILED(37)`+KICK（代码路径，未实机） |
-| 审计 JSONL | `core/AuditLog.java`（独立线程+有界队列、每条 flush+force、DAILY/SIZE/NONE 轮转、备份上限；记录管理/失败/封禁/迁移等） | 编译；E2E 生成 `logs/unilogin-audit.log`；**轮转/备份裁剪/写失败路径未自动化测试**；未做完整敏感词扫描（见 §8） |
-| i18n | `core/I18n.java`、`assets/unilogin/i18n/<10>.json`（162 键×10）、`assets/unilogin/lang/<10>.json`（gui.*+error.* 85 键） | 10 语种键/占位符完备单测；8 语种**真实翻译**（de/fr/es/pt/ja/ko/ru/zh_tw；与英文逐值比对仅 3–5 条有意相同：品牌/前缀/UUID 等）；翻译未经母语者审校；GUI 渲染使用同一字典 |
-| 公共 API/事件/SPI | `api/**`、`core/ApiBridge.java` | ApiContractTest 7 项；Javadoc 已写（未单独跑 `javadoc` 任务） |
-| TrueUUID 软集成 | `core/PremiumProbe.java`（反射 `cn.alini.trueuuid.api.TrueuuidApi.getStatus(ServerPlayer|UUID)` + `AccountStatus.isPremium()`，异常→非 premium） | 编译；**未安装真实 TrueUUID 联调**；SPI 注册/查询由 ApiContractTest 覆盖注册表语义 |
-| SQLite/H2/MySQL/MariaDB/PostgreSQL | `storage/Storage.java`、`Ddl.java`、`AccountDao.java`、`PendingRestoreDao.java`；每后端 DDL（前缀替换）与 `FOR UPDATE`/注册 gate 行锁分支 | SQLite：WAL/NORMAL、`transaction_mode=IMMEDIATE`、写串行队列、FULL pending、并发、崩溃后重开、fail-closed 均单测；H2：嵌入式 init+CRUD 单测；**MySQL/MariaDB/PostgreSQL 无真实库可连 → 仅编译/DDL 代码，未实测** |
-| 客户端 GUI + client.json + 模式切换 | `client/{ClientBootstrap,AuthScreen,ClientConfig}.java` | 编译通过；仅客户端加载（`DistExecutor`）；client.json 仅写 `configVersion/lastUiMode/keybind`；**未经真实客户端运行/截图验证**；E2E 证明服务端不加载客户端类 |
-| 生产 `online-mode=true` 休眠、单机/LAN 豁免 | `AuthManager.handleJoin` | 代码实现；未实机验证（E2E 为离线 dedicated server） |
-| 防顶号/大小写变体 | `handleJoin` 扫描在线会话 + `username_lower` 索引 | 代码；未 E2E |
+## 7. 安全红线自查
 
-## 7. 已知限制、未验证项与契约偏离（如实声明）
+- `src/main/java` 无 `Thread.sleep`/`LockSupport.park`（沿用基线）；BCrypt/JDBC 仍在有界 `authPool`/`cryptoPool`/写队列；`password` 仅 char[]/byte[] 短暂存在于认证任务，任务结束 wipe；审计/事件/日志不含密码/哈希/盐/nonce/私钥（`AuditLogTest`、`CryptoKatTest` 等）；`/unilogin info` 不输出哈希/盐。
+- void 隔离：spectator + 空维度 + 服务端回传；未认证期间不回传主世界锚点；断线回传避免 playerdata 停在 void。
+- 测试仅用一次性账号/临时 SQLite/隔离 world（scratch）；仓库无 `.db`/日志/配置/凭据；`LICENSE` 与 main 一致。
+- 本轮为 E2E 在 scratch 启动过 NeoForge 服务端（25801，已停止/释放）；未改 main/其他 worktree/契约原文。
 
-1. **客户端 GUI 未实机验证**：`AuthScreen`/`ClientBootstrap` 已实现并编译（登录/注册双框、掩码/显示切换、内联错误、剩余次数/倒计时、断开、切聊天、Esc 拦截、tick 重开、client.json 仅存 UI 偏好、模式切换/ROT 等待逻辑），但本次没有带显示的客户端自动化，未做真实客户端点击/截图/配对测试。按契约"客户端仅体验、服务端权威"，服务端路径已由 E2E 验证。
-2. **命令与保护未经真实玩家客户端实测**：所有命令与保护事件/每 tick 锚点均编译并通过核心逻辑单测，但没有自动化玩家输入回放；以下属实现层边界：
-   - 1.20.1 Forge/NeoForge 本分支**未引入 Mixin**。未认证期间的 **Tab 补全**（`ServerboundCommandSuggestionPacket`）、**同 tick 内背包点击/交换包**（`ServerboundContainerClickPacket` 等）无法在事件层逐包拦截：命令执行被 `CommandEvent` 白名单取消、聊天被 `ServerChatEvent` 取消（不修改签名消息）、容器界面用 `PlayerContainerEvent.Open` 取消 + 每 tick 检测 `containerMenu != inventoryMenu` 关闭；仍存在同一 tick 内的理论窗口与补全列表泄露，未在实机验证其影响。
-   - 移动/传送/骑乘/跳跃/跨维/传送门通过每 tick 拉回锚点（位置/维度 `teleportTo`、速度清零、`fallDistance`/火焰/氧气/饱食恢复、`invulnerable`）+ 事件取消实现，非网络包层；未用真实客户端验证穿门/长距离传送/模组载具等极端场景。
-   - 未登录伤害/饥饿/氧气/怪物目标等通过事件取消 + tick 强制实现；未验证 GTNH 类模组环境（本分支非 GTNH）。
-3. **proxy**：`proxy.mode=BUNGEE/VELOCITY` 未实现；启动时记录 ERROR 并按 `NONE` Fail-Closed 处理（**不信任任何转发头/不读取 velocitySecret**）；默认 `NONE` 正常。依赖代理真实 IP 的 IP 封禁/IP 会话/单 IP 注册在代理场景不生效（回环/未确认连接同样禁用 IP 维度）。
-4. **TrueUUID / `trustNonOfflineUuidAsPremium` 启发式**：TrueUUID 反射与 SPI 已实现但未实机联调；`requireSignedTextures=true` 时 Mojang 纹理签名校验未实现 → 视为校验失败（启发式不生效，Fail-Closed），仅 `trustNonOfflineUuidAsPremium` 默认 `false` 的默认路径安全。`PremiumVerifier` 注册仅经单元测试。
-5. **数据库**：仅 SQLite 与 H2（嵌入式）实跑；MySQL/MariaDB/PostgreSQL 连接/DDL/行锁/FOR UPDATE/`synchronous_commit` 预检未实机；重连指数退避路径未实机（代码在 `Storage.init/attemptReconnect` + `tick`）；只读/断连后恢复未测。SQLite `synchronous=FULL` 的断电持久性无法在本环境断电验证，仅验证 PRAGMA 切换与事务提交失败时不删除行/不释放（代码）与写失败 fail-closed 单元路径。
-6. **审计**：E2E 已核对 `logs/unilogin-audit.log` 实际记录（**最终 `565B9100…`**：main 6 行含 `REGISTER self`、fail3 仅 2 行 `REGISTER self`+`LOGOUT` 无 `LOGIN_FAILED`、raw 1 行 `REGISTER self`；每行 13 固定键、密码字面量在 audit/server/client 日志 0 命中；5F67E72C 时期 fail3 曾现枚举外 `LOGIN_FAILED` → 已移除并加白名单）；`AuditLogTest` 覆盖固定 13 键（含 null）、REGISTER self/premium_auto/admin、TEMP_BAN/ADMIN_CMD 字段、禁用不落盘、SIZE 轮转/备份上限、无敏感词、11 事件白名单拒绝枚举外事件；`AuthLogicFlowTest` 断言普通失败无 auditEvent、阈值封禁为 `TEMP_BAN`。DAILY/NONE 轮转、写失败重试与日志脱敏全量 grep 未自动化；代码每条记录后 `force(false)`、队列有界。密码/哈希/盐/nonce/私钥从未传入日志或事件（代码审查 + `toString` 单测）。
-7. **1.20.1 客户端语言迟到刷新**：`AuthManager.tickSession` 每 20 tick 读取 `ServerPlayer.getLanguage()` 并更新 locale（ClientSettings 迟到），未实机。
-8. **自动路径执行段**（AUTO_PREMIUM/AUTO_IP_SESSION 的 DB 写入与事件）与 **forcelogin/adminkick** 的在线执行未在真实服务器触发；其底层写 SQL 与单测覆盖的 DAO 一致。
-9. **1.20.1 三加载器互通**：本分支与 `1.20.1-Forge`、`1.20.1-Fabric` 共用同一向量；协议 E2E 为 raw 客户端对 NeoForge 服务端。与真实 Forge/Fabric Mod 客户端之间的跨加载器互连（含 Forge 客户端 SimpleChannel 对 Fabric 服务端的 raw fallback）在本分支未实机；网络层 `sendToPlayer` 在 SimpleChannel 发送异常时回退 raw `ClientboundCustomPayloadPacket(wire)`，`sendToServer` 有客户端 raw 回退（`ClientSendSink`，仅在客户端初始化后可用）。
-10. **契约基线遵守**：`docs/contracts/` 与 `LICENSE` 为 main@406c08b 文件级副本，未私改；CONTRACT 声明基线 SHA 已更新；勘误（AR 允许集、明文长度 `28+L_user+L_pw`、`chatReminderIntervalSeconds=0` 仅禁重复提醒）均已落实到代码/测试。无已知与契约冲突但被静默忽略的项；上述未实现/未验证项（proxy 非 NONE 模式、纹理签名校验、Mixin 级拦截）属契约覆盖范围内的已知缺口，在此如实列出。
-
-## 8. 安全红线自查
-
-- 源码 grep：`src/main/java` 无 `Thread.sleep`/`LockSupport.park`（`Select-String` 无命中）；服务端主线程不做 BCrypt/JDBC（哈希/DB 在 `authPool`/`cryptoPool` 有界队列线程执行，SQLite 写在 `UniLogin-Write` 单线程 + 有界队列，队列饱和拒绝并报 13/28）。
-- 密码只以 `char[]`/`byte[]`/局部 `String` 存在于认证任务内，任务结束/表单提交后清空字节；不写磁盘/日志/事件；`Account.toString()`、事件 `toString`、`StorageException` 消息不含密码/哈希/盐/密钥/连接串；`/unilogin info` 不输出 hash/盐。
-- 测试使用一次性账号/临时 SQLite 文件（JUnit `@TempDir`）；仓库内无 `.db`/日志/配置/凭据（`.gitignore` 排除 `build/`、`.gradle/`、`run/`、`config/unilogin/`、`logs/`、`*.db` 等；E2E 证据保存在 scratch，不入库）。
-- `LICENSE` 与 main 一致：SHA-256 `2090f6c6012b88de074e5c60de0a0fcd54bccae4b6250be747ebe0e90c9dfb71`。
-
-## 9. 仓库与提交
-
-- 分支：`1.20.1-NeoForge`（orphan），远端 `origin/1.20.1-NeoForge` 已推送；作者/提交者 `Codfish789 <codfish@codfish.top>`。
-- 关键提交：`fbbe9f7` scaffold → `74d8023` config/i18n/storage → `45b6345` API/protocol/crypto → `2d8f53a` 契约基线 406c08b → `5be261f` runtime（状态机/网络/命令/保护/审计/DB）→ `eb84389` split-package 修复 → `f275334` 78 测试 + deadline/AR/kick 修复 → `6651c5a` 客户端 GUI/client.json → `b42dc98` 8 语种真实翻译 → `2d6bcc4` VERIFICATION 初版 → `e51a6a2` 自注册 `REGISTER` 审计修复 → `cc938ef` 审计固定 null 键 `serializeNulls` + `AuditLogTest`（83 测试）→ `c2d35c1` VERIFICATION 固定 `5F67E72C…` → `a966ddf` 审计事件仅限 RUNTIME §8 枚举（移除 `LOGIN_FAILED`/`PURGE`/`STORAGE_ERROR` + `ALLOWED_EVENTS` 白名单 + 测试 84/84）→ 最终 `docs(verification)` 提交（固定 clean-build 产物 `565B9100…`，84 测试；scout 复跑 222420/222612/222747 全部 PASS）→ `docs(verification)` 终稿确认（补记最终 `565B9100…` 复跑 PASS 与 13 键/无 LOGIN_FAILED 证据）。
-- 根文件：`LICENSE`、`README.md`、`CONTRACT.md`（基线 `406c08b…`）、`docs/contracts/*`（7 文件副本）、`docs/acceptance/FIRST_BATCH.md`、`docs/VERIFICATION.md`、`.gitignore`、`.gitattributes`、Gradle wrapper（8.14.9）、`build.gradle`/`settings.gradle`/`gradle.properties`。
-- 最终工作区：`git status` clean；`build/`、`run/`、`logs/` 等未入库。
-
-## 10. 复现清单
+## 8. 复现清单
 
 ```powershell
-# 构建 + 测试（需 JDK 17 与网络访问 Maven/NeoForged）
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
-cd D:\Project\UniLogin-worktrees\1.20.1-NeoForge
+# 构建/测试
+cd D:\Project\UniLogin-worktrees\1.21.1-NeoForge
+$env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
 .\gradlew.bat clean build
-Get-FileHash .\build\libs\UniLogin-1.0.0-1.20.1-NeoForge.jar -Algorithm SHA256   # 本次 clean build 实测 565B9100…（size 23,903,052；zip 时间戳随构建时刻变化，同内容重建 hash 可能不同；以 size/内容检查为准）
-# 内容检查（PowerShell）
-#   entries=4887, projectClasses=129, bad=0, sqliteJDBC=1, major=61
-# 向量/KAT/单测
-.\gradlew.bat test
-# 正式服务器 E2E（由 scout-modern 工具驱动，证据在 scratch，不入库）
-#   D:\Project\UniLogin-scratch\cross-e2e\logs\runs\neoforge-20261223-210301  (jar ab91dde2…, 23/23 PASS)
-#   D:\Project\UniLogin-scratch\cross-e2e\logs\runs\neoforge-20261223-211410  (jar ec5584ec…, 23/23 PASS)
+
+# 启动官方服（已装在 scratch）
+cd D:\Project\UniLogin-scratch\impl-1211-neoforge\server\neoforge
+& 'C:\Program Files\Java\jdk-21.0.12.1\bin\java.exe' -Xmx2G '@libraries/net/neoforged/neoforge/21.1.268/win_args.txt' nogui
+
+# raw UX 探测（NODE_PATH 指向 minecraft-protocol 1.68.0）
+$env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1211-fabric\client\node_modules'
+cd D:\Project\UniLogin-scratch\impl-1211-neoforge\client
+node ux-probe-1211.js --port 25801 --scenario title   # 或 chat / zero / void / recover
+node command-e2e-1211.js --label x --port 25801 --scenario main
 ```
