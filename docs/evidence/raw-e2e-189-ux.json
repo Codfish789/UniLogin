@@ -2,13 +2,13 @@
   "label": "final-ux",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "FNUX189B",
-  "runId": "2026-12-24T02-21-56-980Z",
+  "user": "FNUX189D",
+  "runId": "2026-12-24T17-05-31-400Z",
   "steps": [
     {
       "name": "A: Challenge on real 1.8.9 FML channel unilogin:auth",
       "pass": true,
-      "detail": "wireLen=370 nonce=304f3e036160daa1bdaf308627f8565c defaultUiMode=1 timeout=120 attempts=3 pw=6..64"
+      "detail": "wireLen=370 nonce=e8dcd51910ef9f8f734ed5f949014cb5 defaultUiMode=1 timeout=120 attempts=3 pw=6..64"
     },
     {
       "name": "A: ClientHello preferred CHAT => ModeState(CHAT, guiOpen=0)",
@@ -48,7 +48,7 @@
     {
       "name": "A: locked block_dig dropped + S23PacketBlockChange resync for the same block",
       "pass": true,
-      "detail": "pos={\"x\":204,\"y\":71,\"z\":251} blockState=32"
+      "detail": "pos={\"x\":191,\"y\":63,\"z\":251} blockState=32"
     },
     {
       "name": "A: vanilla /register -> one green success confirmation",
@@ -93,12 +93,12 @@
     {
       "name": "B: wrong password attempt 1 -> ERR_INVALID_PASSWORD, remaining=2",
       "pass": true,
-      "detail": "action=1 code=1 remaining=2 retryAfterMs=401"
+      "detail": "action=1 code=1 remaining=2 retryAfterMs=451"
     },
     {
       "name": "B: wrong password attempt 2 -> ERR_INVALID_PASSWORD, remaining=1",
       "pass": true,
-      "detail": "action=1 code=1 remaining=1 retryAfterMs=400"
+      "detail": "action=1 code=1 remaining=1 retryAfterMs=451"
     },
     {
       "name": "B: wrong password attempt 3 -> ERR_INVALID_PASSWORD, remaining=0",

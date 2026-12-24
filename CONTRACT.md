@@ -40,9 +40,10 @@
   - `proxy.mode` 非 `NONE`（Bungee/Velocity）不考虑实现：fail-closed 回退 NONE 语义并禁用 IP 维度功能 + ERROR。
   - 未提供独立的 `Set Password` 表单（`gui.title.setPassword` 键保留，10 语种齐全）。
 - 其余 UX 核心（AuthMe 风 GUI/眼睛按钮/真实倒计时与次数、短文案与单行 logout、title/chat/0 提醒、未认证客户端本地封锁 + 服务端 block resync）已从 1.7.10 基线移植并适配 1.8.9；实测与未实测项见 `docs/VERIFICATION.md`。
+- **2026-12-25 补丁（task-48 恢复）**：按 1.7.10 裁决 `c19aaa1`/`fab25615`，GUI 表单 AuthSubmit 成功（`out.code==OK && out.method!=null`）在 `finalizeSuccess`/审计后恰发 1 行绿色确认：新账号→`unilogin.chat.register.success`、既有正版首次设密→`unilogin.chat.bindpassword.success`、登录→`unilogin.chat.login.success`；纯逻辑 `submitSuccessChatKey(action,newAccount)` + `UxFlowPolicyTest` + `I18nAndConfigTest`（3 键 10 语种/绿色/单行/`{prefix}`），错密/踢出/封禁/非自动登录提示/REAUTH action 0/GUI 静默 logout/聊天命令路径不误发不重复。附带修复 `InboundGuard` resync 曾以 `bx,bz>=0` 误过滤负 X/Z 坐标（1.8.9 世界合法负坐标；现仅校验哨兵与 Y 范围，加载判定交给 `isBlockLoaded`）。不改线缆/表结构/客户端/配置默认值；最终 jar 与证据见 `docs/VERIFICATION.md` §5.3、§10。
 
 ## 已知未验证/限制（详见 docs/VERIFICATION.md）
 
-- **真实 Minecraft 1.8.9 客户端**（含 GUI 视觉、眼睛按钮、鼠标交互、客户端本地封锁 `UniLoginPlayerController` 的真机行为、物理客户端加载）未验证：本轮只完成编译、静态核对、纯 Java 单测与真实 dedicated server + vanilla-style raw 客户端协议 E2E。1.7.10 分支的真客户端证据不能直接作为 1.8.9 证据。
+- **真实 Minecraft 1.8.9 客户端**：本分支自身只完成编译/适配/单测/真实 dedicated server + vanilla-style raw 客户端协议 E2E；据 lead 转述 `client-e2e` 已用真实 Java 8 1.8.9 客户端完成 7 组 95/95 PASS（补丁前 jar）并反馈 GUI 成功绿字缺陷，本补丁已补；补丁后 GUI 注册/登录 `newChats=1` 的最小真客户端复测由 `client-e2e` 执行并由 lead 记录（证据不在本分支 `docs/evidence/`）。
 - 多 JDBC：SQLite/H2 已由单测实测；MySQL/MariaDB/PostgreSQL 仅编译与代码路径，未连接真实数据库。代理转发（Bungee/Velocity）未实现（fail-closed）；LAN/online-mode 默认不启用；TrueUUID 软集成未在真 TrueUUID 环境实测。
 - 其余未验证项见 `docs/VERIFICATION.md` §7。

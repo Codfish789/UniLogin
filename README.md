@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 .\gradlew.bat --no-daemon clean build
 ```
 
-`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,745,627 字节，SHA-256 `3e7ba870fd8de7a23ea01a3679e59b23fe19036a89d70784a468e58c52b3859e`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **61** 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,745,739 字节，SHA-256 `17d053055611e6e7683bc9b4ce57533bab9483dddd7ef5dad12abf7a309177f4`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **64** 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -78,6 +78,7 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 - **配置**：`protocol.chatReminderIntervalSeconds`（默认 **10**；0 仅保留初始 guide）、`protocol.chatReminderDisplay`（默认 **`title`**，可选 `chat`；trim/大小写不敏感，非法回退 `title` 并 WARN）、`protocol.isolationMode`（默认 **`lockdown`**，见下）。已写入生成配置并参与 reload（在线 CHAT 会话立即应用）。
 - **原生 Title 提醒（1.8.9 特性）**：`display=title` 且 interval>0 时，服务端对所有 CHAT 模式未认证玩家（含纯原版/无 Mod）直接发送 1.8.9 原生 `S45PacketTitle`：`TIMES(0, 1_000_000, 0)` + 大标题 `[ Register ]` / `[ Login ]`（青色/紫色括号 + 逐字 teal→cyan→blue→violet 色板渐变，加粗）+ 多色副标题（`/register <password> <confirm> · 119s` 或 `/login <password> · 119s`，倒计时金色加粗）。之后**每秒只重发 SUBTITLE** 更新倒计时（不重置标题计时/无空档）；认证成功、打开 GUI、切 GUI、`/logout` 进 GUI、踢出、断开、reload 切 `chat`/0 时 `CLEAR`。`display=chat` 每 10s 一条单行短提醒、无 title；`interval=0` 仅初始 1 条 guide。
 - **聊天**：初始 guide 始终 1 条短消息；未注册只提示 `/register`（不提示 `/login`）；已注册提示 `/login <password>` + 可点击 `[Window login]`；CHAT 模式 `/logout` 仅一条 `Logged out. [Window login]`；GUI 模式 `/logout` 直接重开 GUI、无聊天行；认证成功/注册成功一行绿色确认。
+- **GUI 成功确认（2026-12-25 补丁，1.7.10 裁决 `c19aaa1`/`fab25615`）**：GUI 表单 AuthSubmit 成功（`out.code==OK && out.method!=null`）在 AuthResult/`finalizeSuccess`/审计后也恰发 **1 行**绿色确认：新账号注册→`unilogin.chat.register.success`、既有正版首次设密→`unilogin.chat.bindpassword.success`、登录→`unilogin.chat.login.success`（均含 `{prefix}`）。错密/第 3 次踢出/封禁、非自动登录提示（只发 `register.successLoginRequired`）、REAUTH action 0、GUI 静默 `/logout` 与聊天命令路径均不误发/不重复。`UxFlowPolicyTest`（3 项纯逻辑）+ `I18nAndConfigTest` 三键 10 语种/绿色/单行断言；raw `submit-chat` 9/9、baseline 20/20、UX 23/23 已对最终 jar 复测（见 `docs/VERIFICATION.md` §5.3、§10）。
 - **GUI（客户端可选 Mod）**：标题仅 `Register` / `Login`（无 UniLogin 品牌、无 first-time 副标题）；每个密码框右侧独立 20×20 代码绘制眼睛按钮（各自切换明文/掩码、悬停 tooltip）；`Time left` 与仅 Login 的 `Attempts left` 移到输入框下方、主按钮上方；倒计时来自服务端真实 `authDeadline`（Challenge 轮换不回满）；Attempts 来自服务端真实 `remainingAttempts`（3→2→1→0，本地校验不扣）；854×480 小窗布局；Esc 不关闭；保留防弹窗守卫与 tick 重开。
 - **未认证保护**：客户端 `UniLoginPlayerController`（适配 1.8.9 `BlockPos`/`EnumFacing`/`EntityPlayerSP`/`WorldClient` 签名）在收到 Challenge 至认证成功期间本地封锁挖/放/使用/攻击/实体交互/窗口点击等预测与发包；服务端 `InboundGuard` 在 Netty 层丢弃操作包，对被丢弃的 C07/C08 回发 `S23PacketBlockChange`（`resyncBlock`）消除 ghost 方块/坑；认证后解锁；无 Challenge 的免验证/自动登录会话不误锁。
 - **隔离**：默认 `lockdown`（玩家留在主世界原地，可见地图、一切操作被拦截，认证后解锁）。`isolationMode=void`（自定义空维度）**本阶段未实现**：配置值可被解析但启动/重载时 ERROR 并 fail-safe 运行 `lockdown`，`void` 验收项全部 UNVERIFIED（见 `docs/VERIFICATION.md` §7）。

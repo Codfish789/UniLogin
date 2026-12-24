@@ -1,13 +1,13 @@
-﻿[10:21:26] [Server thread/INFO]: Starting minecraft server version 1.8.9
-[10:21:26] [Server thread/INFO] [FML]: MinecraftForge v11.15.1.2318 Initialized
-[10:21:26] [Server thread/INFO] [FML]: Searching D:\Project\UniLogin-worktrees\1.8.9-Forge\run\server-kit\mods for mods
-[10:21:29] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 pre-initialising (mc=1.8.9, forge; spec=1.0 protocol=1 schema=1 api=1.0.0)
-[10:21:29] [Server thread/INFO] [UniLogin]: UniLogin network channel registered: unilogin:auth
-[10:21:29] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25589
-[10:21:34] [Server thread/INFO]: Done (4.501s)! For help, type "help" or "?"
-[10:21:34] [Server thread/INFO] [UniLogin]: UniLogin storage initialized: type=SQLITE schemaVersion=1 (fresh database)
-[10:21:34] [Server thread/INFO] [UniLogin]: UniLogin storage read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)
-[10:21:34] [Server thread/INFO] [UniLogin]: UniLogin storage online (SQLITE)
-[10:21:34] [Server thread/INFO] [UniLogin]: UniLogin runtime API self-check passed (12 protection methods resolved)
-[10:21:34] [Server thread/INFO] [UniLogin]: UniLogin runtime initialized (config keys valid, 0 invalid; authTimeout=120s, storage=SQLITE)
-[10:21:34] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 server runtime ready
+﻿[01:04:38] [Server thread/INFO]: Starting minecraft server version 1.8.9
+[01:04:38] [Server thread/INFO] [FML]: MinecraftForge v11.15.1.2318 Initialized
+[01:04:38] [Server thread/INFO] [FML]: Searching D:\Project\UniLogin-worktrees\1.8.9-Forge\run\server-kit\mods for mods
+[01:04:39] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 pre-initialising (mc=1.8.9, forge; spec=1.0 protocol=1 schema=1 api=1.0.0)
+[01:04:39] [Server thread/INFO] [UniLogin]: UniLogin network channel registered: unilogin:auth
+[01:04:39] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25589
+[01:04:44] [Server thread/INFO]: Done (3.928s)! For help, type "help" or "?"
+[01:04:44] [Server thread/INFO] [UniLogin]: UniLogin storage initialized: type=SQLITE schemaVersion=1 (fresh database)
+[01:04:44] [Server thread/INFO] [UniLogin]: UniLogin storage read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)
+[01:04:44] [Server thread/INFO] [UniLogin]: UniLogin storage online (SQLITE)
+[01:04:44] [Server thread/INFO] [UniLogin]: UniLogin runtime API self-check passed (12 protection methods resolved)
+[01:04:44] [Server thread/INFO] [UniLogin]: UniLogin runtime initialized (config keys valid, 0 invalid; authTimeout=120s, storage=SQLITE)
+[01:04:44] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 server runtime ready
