@@ -115,7 +115,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
 `extra-1182.js`（multi / interval0）、`protect-1182.js`（保护与 resync，本地副本修正了 1.18.2 `chat`→`system_chat`
 兼容层与 `multi_block_change` 解码）、`hold-void.js` + `reconnect-check.js`（强杀重连兜底）、`rcon.js`。
 
-**在最终 jar `C9514C5C…` 上，2026-12-25 01:58–02:03（Asia/Shanghai）执行的 9 组 102 项检查全部 PASS：**
+**在最终 jar `C9514C5C…` 上，2026-12-25 01:58–02:10（Asia/Shanghai）执行的 10 组 107 项检查全部 PASS：**
 
 | # | 套件 | 命令（参数省略公共 host/port/rcon 开关） | 结果 | 证据（`impl-1182-fabric\`） |
 | --- | --- | --- | --- | --- |
@@ -128,12 +128,13 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
 | 7 | `void`（`isolationMode=void` 空维度隔离） | 改配置 + reload 后 `--phase void --user V2Void1` | **17/17 PASS** | `v2-raw-void.log/.json` |
 | 8 | `multi`（双玩家 void 隔离/回归/actionbar） | `node extra-1182.js --phase multi --userA V2MultiE --userB V2MultiF` | **8/8 PASS** | `v2-raw-multi.log/.json` |
 | 9 | `reconnect`（save-all → `Stop-Process -Force` 强杀 → 重启→重连兜底） | `hold-void.js --user V2Crash1` + RCON + 强杀 + `reconnect-check.js --user V2Crash1` | **4/4 PASS** | `v2-raw-reconnect.log/.json`、`v2-stale-void-playerdata.dat`、`server-v2-after-crash.log` |
+| 10 | `timeout`（短 `authTimeoutSeconds=10` 夹具：超时清 title/actionbar → Kick 26 → 断开） | 改配置 + reload 后 `node fabric-1182-e2e.js --phase timeout --user V2Timeout2` | **5/5 PASS** | `v2-raw-timeout.log/.json` |
 
 > 说明：`multi` 首跑出现 1 项 FAIL，定位为 raw 脚本自身断言错误（`extra-1182.js` 的紧凑 Inbox 没有 `seq` 字段，
 > 跨连接用 A 的 `seq` 过滤 B 的 actionbar）；改为统计 B 未消费的非空 actionbar 后，V2MultiE/F 8/8 PASS；期间服务端行为
 > （A 清空、B 持续收到 actionbar）经日志确认正常。早期 `437CE7E4…` 构建（actionbar 迁移前）也完成了 74 项旧口径
 > raw 验证（lockdown 28、negative 5、protect 9、chat 7、interval0 2、void 13、multi 6、reconnect 4），但**本文件只把
-> `C9514C5C…` 上的 102 项作为最终交付证据**。
+> `C9514C5C…` 上的 107 项作为最终交付证据**。
 
 ### 4.1 握手、加密与认证基线
 
@@ -187,6 +188,10 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
 - 错误密码场景（`negative` 7/7）的 actionbar 真实计数：第 1 次错密 `remainingAttempts=2` 后约 1s 的 actionbar 为
   `Time left: 58s · Attempts left: 2`；第 2 次错密 `remainingAttempts=1` 后为 `Time left: 57s · Attempts left: 1`；
   第 3 次错密 `remainingAttempts=0` → `kick reason=25`（actionbar 由连接终止清空）。
+- 超时路径（`timeout` 5/5，V2Timeout2；`authTimeoutSeconds=10` 合法夹具经 reload 生效，测后恢复 60）：进入 CHAT 后
+  收到 `[ Register ]` 与 `Time left: 10s · Attempts left: 3`；到点约 10s 时依次收到 `S2C kick reason=26`
+  （ERR_IDLE_TIMEOUT）、`clear_titles`、空 actionbar `""`、`kick_disconnect "Login timed out (10s). Please reconnect and log in."`。
+  证明超时踢出同样清除 title + actionbar（空 overlay）后再断开。
 - 本机能验证的“绿色确认”仅限服务端成功文案键（`unilogin.chat.register.success` / `login.success` 的绿色 `&a` 模板）；
   raw 客户端只看到纯文本 `Registration successful` / `Login successful`，**颜色/视觉渲染未经真实客户端确认**。
 
@@ -250,6 +255,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
   void 切换以“新会话/下一次重锁”生效（重锁 `relockAfterLogout` 走当前模式，已在测试中覆盖 `/logout` 进 void）。
 - 非法值（`isolationMode`/`chatReminderDisplay`）回退默认并 WARN、大小写/trim 归一化由 `ConfigAndUtilTest` 纯 JVM 覆盖，
   未在真实服务端逐项做非法配置 raw 测试。
+- 配置边界实测：`authTimeoutSeconds=8` 低于文档下限（10–600）时被回退为 60（首次 timeout 夹具因此未在 16s 内超时，
+  属于配置校验生效）；改用合法值 `10` 后 `timeout` 5/5 通过。`authTimeoutSeconds` 仅影响新会话，已在 reload 后新连接上验证。
 
 ## 5. 自动化测试与安全/契约基线覆盖（纯 JVM）
 
@@ -293,8 +300,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
    测试；**互通结论待 lead/verifier 跨端验证**，不宣称已通过。
 5. **真实服务端覆盖边界**：移动/伤害/容器/实体交互/Tab 补全拦截未全部逐包 raw 断言（部分由 mixin 目标验证 + 基线同源
    单测）；`online-mode=true`、正版 UUID/改名/皮肤、LAN、代理模式（NONE/ trusted proxies/Bungee/Velocity）、防顶号
-   在真实网络下的 E2E 未逐一实测（策略/单测覆盖）；超时（`authTimeoutSeconds` 到点）踢出与停服排空/checkpoint 的
-   raw 观测未单独记录；`safeSpawn`/`inventoryBackup`/`pending_restore` 与 `void` 组合仅策略单测（同时开启回退 lockdown
+   在真实网络下的 E2E 未逐一实测（策略/单测覆盖）；停服排空/checkpoint 的 raw 观测未单独记录（超时踢出与清
+   title/actionbar 已在 `timeout` 套件验证：Kick 26 + 空 overlay）；`safeSpawn`/`inventoryBackup`/`pending_restore` 与 `void` 组合仅策略单测（同时开启回退 lockdown
    + WARN），未实机组合测试。
 6. **i18n 视觉/字体**：10 语种键 parity、占位符、actionbar 模板、`&` 颜色码解析均由 JUnit/`I18n.stripColors` 验证；
    非 en_us 语种未逐一 raw 连接验证；游戏内字体对 `·`/中日韩假名/西里尔/阿拉伯数字的渲染未真客户端检查（en_us raw 已测）。
@@ -359,7 +366,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
 ---
 
 **结论**：`1.18.2-Fabric` 在最终 jar `C9514C5C…` 上完成了真实 `./gradlew clean build`（80 tests 全通过，class major 61）、
-真实 Fabric 1.18.2 Dedicated Server 启动、以及 9 组 102 项 raw 协议/命令/保护/void/重连 E2E（全部 PASS），并按
+真实 Fabric 1.18.2 Dedicated Server 启动、以及 10 组 107 项 raw 协议/命令/保护/void/重连/超时 E2E（全部 PASS），并按
 2026-12-25 UX 口径把倒计时与剩余次数迁移到 **actionbar overlay**（subtitle 仅命令，含 no-ClientHello vanilla 路径）。
 真实 Minecraft 1.18.2 客户端的 GUI/视觉/客户端本地封锁、TrueUUID、其他 DB 后端、跨加载器 1.18.2-Forge 互连等
 未验证项在 §6 如实列出，不得视为通过。
