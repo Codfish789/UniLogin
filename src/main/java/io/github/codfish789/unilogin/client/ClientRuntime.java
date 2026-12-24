@@ -358,8 +358,13 @@ public final class ClientRuntime {
             holding = false;
             guiShown = false;
             hudEnabled = false;
+            guiOpen = false;
+            mode = 0;
+            authenticated = false;
             challenge = null;
+            challengeAt = 0;
             pendingRequestId = 0;
+            retryUntil = 0;
             closeGui();
         } else if (msg instanceof Frames.ErrorMessage) {
             handleError((Frames.ErrorMessage) msg);
@@ -727,9 +732,15 @@ public final class ClientRuntime {
             UniLoginPlayerController.ensureInstalled(mc);
             boolean live = mc.thePlayer != null && mc.theWorld != null;
             if (!live) {
-                if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
+                if (mc.currentScreen instanceof GuiDisconnected) {
+                    // task-88: a server kick/disconnect reached the client. Frames.Kick can
+                    // race the vanilla disconnect packet (or be dropped once the channel
+                    // closes), so clear stale challenge/hudEnabled/locked state here;
+                    // GuiDisconnected needs no HUD. Idempotent per tick.
+                    onDisconnectedScreen();
+                } else if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
                     // left the world: forget session state; next join starts fresh
-                    if (challenge != null || authenticated) {
+                    if (challenge != null || authenticated || incompatible || kickPending || hudEnabled) {
                         resetForNewSession();
                     }
                 }
@@ -751,6 +762,42 @@ public final class ClientRuntime {
         } catch (Throwable t) {
             LOG.warn("UniLogin client tick error ({})", t.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * task-88: clear session/HUD/lock state when a server kick or disconnect has put the
+     * client on {@code GuiDisconnected}. The server sends Frames.Kick immediately before
+     * the vanilla disconnect packet, so the custom frame may not be processed before the
+     * channel closes (CHAT third wrong password / timeout / ban kicks). After this:
+     * {@code hudEnabled=false}, {@code challenge=null}, {@code isLocallyLocked()=false},
+     * {@code kickPending=true}; visible GuiDisconnected text is untouched and the next
+     * session still starts fresh through resetForNewSession() at the main menu.
+     * Called from ClientEvents.onGuiOpen (immediate) and onClientTick safety net.
+     */
+    static void onDisconnectedScreen() {
+        challenge = null;
+        challengeAt = 0;
+        hudEnabled = false;
+        holding = false;
+        guiShown = false;
+        guiOpen = false;
+        authenticated = false;
+        incompatible = false;
+        mode = 0;
+        pendingRequestId = 0;
+        retryUntil = 0;
+        errorKey = null;
+        errorPh = Collections.emptyMap();
+        kickPending = true; // connection gone; cleared by resetForNewSession() on main menu / next join
+    }
+
+    /**
+     * task-88: a new network connection is starting (FML ClientConnectedToServerEvent).
+     * Clear any leftover kick/disconnect flags from the previous connection so a direct
+     * reconnect (even without passing through GuiMainMenu) starts with a clean runtime.
+     */
+    static void onNetworkConnected() {
+        resetForNewSession();
     }
 
     static void resetForNewSession() {

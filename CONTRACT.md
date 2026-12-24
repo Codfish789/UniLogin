@@ -39,3 +39,8 @@
 - **HUD actionbar retrofit（UX_STANDARD 2026-12-25 口径）**：`unilogin.reminder.subtitle.*` 仅命令（10 语种去秒数）；新增 `unilogin.reminder.actionbar`（167 键 10 语种 parity）；`ClientHudOverlay` 在快捷栏上方绘制每帧/每秒刷新的 `Time left: Ns · Attempts left: N`（真实 `remainingAttempts`，chat `/login` 错密亦轮换 Challenge）；迟到 C15 locale 由 `onClientLocale` 更新 locale/重置提醒周期/重发 form hint，客户端每帧按本地 `.lang` 重取词。
 - **隔离例外**：1.7.10 无 datapack 维度机制 → 不实现 void、不 Java 注册维度/不用原版维度等效；默认 `lockdown`；显式 `void` → 单条 WARN + fail-safe lockdown（文档化例外，不冒充默认 void）。
 - **安全自查**：guard 安装失败 fail-closed；锁定玩家下坐骑；Tab/player_info 未隐藏列为已知限制；详细矩阵见 `docs/VERIFICATION.md` §12.5。Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 线缆与库表主契约未变。
+
+## task-88 HUD 视觉/断线状态补丁（2026-12-25）
+
+- **actionbar 位置**：`ReminderText.actionbarY(sh)=max(8, sh-59)`（原生 1.20.1 overlay-message 参考位；427×240→181、640×360→301），不与 vanilla 聊天末行重叠，仍在快捷栏上方；见 `docs/VERIFICATION.md` §12.7。
+- **KICK/断开内部态**：`GuiDisconnected`/FML 断线事件/`!live` tick 调 `onDisconnectedScreen()` 清 `hudEnabled/challenge/...` 并置 `kickPending=true`（`isLocallyLocked()=false`）；`Frames.Kick` 分支更彻底清态；FML 新连接 `onNetworkConnected()` 复位旧 kickPending；正常 GUI/CHAT `/logout`、REAUTH 行为不变。

@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。**修订 7 补丁已由真实 1.7.10 客户端聚焦回归全项 PASS（legacy-client，2026-12-24 10:38–10:59 CST，`REPORT-FOLLOWUP-fab25615.md`）：GUI 注册/登录成功恰 1 行绿字、无绿字路径正确、聊天命令不重复、UXGUI 32 步 + UXCHAT 12 步 + protect 11 步 `checkFail=0`、tick error 0；task-45 完成。** **修订 8（2026-12-25 03:50）：task-83 安全/标准补丁 —— 负坐标 resync 旧 bug 修复（`shouldResyncBlock` 仅哨兵+Y 范围）；HUD actionbar retrofit（subtitle 仅命令+去秒、快捷栏上方 `Time left: Ns · Attempts left: N` 每秒/真实 attempts、167 键 10 语种 parity、迟到 C15 locale 刷新）；`isolationMode=void` 单条 WARN + fail-safe lockdown（不 Java 注册维度/不用原版维度等效、默认 lockdown、文档明示例外）；安全自查并修：guard 安装失败改 fail-closed、锁定玩家强制下坐骑、chat `/login` 错密轮换 Challenge 以同步真实 attempts；详见 §12**。当前产物与证据以下文修订 8 / §12 为准
+- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。**修订 7 补丁已由真实 1.7.10 客户端聚焦回归全项 PASS（legacy-client，2026-12-24 10:38–10:59 CST，`REPORT-FOLLOWUP-fab25615.md`）：GUI 注册/登录成功恰 1 行绿字、无绿字路径正确、聊天命令不重复、UXGUI 32 步 + UXCHAT 12 步 + protect 11 步 `checkFail=0`、tick error 0；task-45 完成。** **修订 8（2026-12-25 03:50）：task-83 安全/标准补丁 —— 负坐标 resync 旧 bug 修复（`shouldResyncBlock` 仅哨兵+Y 范围）；HUD actionbar retrofit（subtitle 仅命令+去秒、快捷栏上方 `Time left: Ns · Attempts left: N` 每秒/真实 attempts、167 键 10 语种 parity、迟到 C15 locale 刷新）；`isolationMode=void` 单条 WARN + fail-safe lockdown（不 Java 注册维度/不用原版维度等效、默认 lockdown、文档明示例外）；安全自查并修：guard 安装失败改 fail-closed、锁定玩家强制下坐骑、chat `/login` 错密轮换 Challenge 以同步真实 attempts；详见 §12**。**修订 9（2026-12-25 04:25）：task-88 HUD 视觉修正 —— actionbar 上移到原生 actionbar 参考位 `sh-59`（427×240→181，不再压 chat 末行/仍在快捷栏上方）；KICK/断开内部态清理（`GuiDisconnected` 时 `hudEnabled=false、challenge=null、kickPending=true`，`isLocallyLocked()=false`；新连接 `onNetworkConnected` 复位旧 kickPending）；66 tests；见 §12.7**。当前产物与证据以下文修订 9 / §12（含 §12.7）为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -16,11 +16,12 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 
 - **最终状态（2026-12-24 10:59）**：task-45（统一 UX 标准 + GUI 成功绿字补丁）已由真实 Java8 Forge 1.7.10 客户端全项回归 PASS（§11.6；证据 `client-e2e-legacy\REPORT-FOLLOWUP-fab25615.md`、`logs\ux2-run14/15/16-*`、`screenshots\ux2-run14-gui-green`(22 张)/`ux2-run15-chat-green`(9 张)/`ux2-run16-protect-green`(4 张)、`artifacts\UniLogin-1.0.0-1.7.10-Forge-fab25615.jar`）；**task-45 completed**。构建/测试/jar 以下表为准。
 - **修订 8 最终状态（2026-12-25 03:50）**：task-83 已推送（负坐标 resync 修复、actionbar/HUD/i18n/late-locale、void 单条 WARN fail-safe、安全自查修复）；真实 Java8 dedicated smoke 两轮通过（默认配置 + `isolationMode=void` 单条 WARN）；真实客户端新轮（负坐标 ghost、actionbar/subtitle/late-locale）待 legacy-client 复测，见 §12.6。
-结果（2026-12-25 03:48，修订 8 后）：`BUILD SUCCESSFUL in 41s`（含 65 tests）；`build/libs/` 只有：
+- **修订 9 最终状态（2026-12-25 04:25）**：task-88（HUD actionbar 重叠修复 + KICK 内部态清理）已实现并推送；真实客户端 HUD 聚焦复测待 legacy-client（见 §12.7）。
+结果（2026-12-25 04:23，修订 9 后）：`BUILD SUCCESSFUL in 1m 5s`（含 66 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,620,922 B | `392648fb042ddc6206c84506821f66f7aedd81775c6ddd7ce8202b2623cc3bbd` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,621,361 B | `2add7b0d206cd51f75a4b21387963b28ac4dbb0e61dffc7d29992563fc8d3392` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
@@ -34,7 +35,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat test --console=plain
 ```
 
-结果：`BUILD SUCCESSFUL`，**65 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
+结果：`BUILD SUCCESSFUL`，**66 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -47,7 +48,8 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 | `AuthSessionPrecheckTest` | 4 | **P0 回归**：新会话 authDeadline=0 且 precheck 未完成时下一 tick **不踢**；入服同步设 authDeadline=now+120s、graceDeadline=now+2000ms；precheck pending 时到入服 120s 仍正常 timeout；precheckDone 后 tick 正常/到期 timeout；exempt/AUTHENTICATED/closed 跳过、失败（closed）会话不 usable；`accountIdIsBoundAfterRegisterOrLoginOutcome`（新注册/登录后 `bindAccount` 回写 id，0 不清除已知 id） |
 | `UxFlowPolicyTest` | 2 | **修订 7**：GUI（AuthSubmit）成功确认 key 选择策略纯函数（`submitSuccessChatKey`）：LOGIN→`login.success`、REGISTER 新账号→`register.success`、既有正版账号首次设密→`bindpassword.success`（与聊天命令成功路径同 key）；**修订 8 新增** `lateLocaleRefreshAppliesOnlyToLockedChatAfterPrecheck`（迟到 C15 locale 仅对 precheckDone+未认证+CHAT 生效） |
 | `ResyncFilterTest` | 2 | **修订 8 新增（负坐标 resync 回归）**：`InboundGuard.shouldResyncBlock` 对负 X/Z（`-15,64,-107`、`-1,0,-1`、`-30000000,255,-29999999`、`-7,0,-9` 等）与正坐标均返回 true；哨兵 `Integer.MIN_VALUE`、C08 物品使用 `(-1,-1,-1)`、`y<0`、`y>=256` 返回 false；`y=0/255` 边界 true |
-| `ReminderTextTest` | 3 | **修订 8 新增（actionbar 纯策略）**：`actionbarY(240)=206`/`actionbarY(360)=326` 位于快捷栏（22px）上方、下限 8；`attemptsForDisplay` 真实 3→3/2→2/1→1、0→0、`0xFF`/负值/255→0、254→254；`format` 填 `{seconds}`/`{attempts}` 并转 `&`→`§`（en/zh 模板、负数钳 0、null 空）；subtitle 无 seconds/attempts 占位符 |
+| `ReminderTextTest` | 3 | **修订 8 新增（actionbar 纯策略）**：**修订 9 更新**：`actionbarY(240)=181`/`actionbarY(360)=301`（原生参考位 `sh-59`；旧 206 压在 chat 末行）——`+10 <= sh-48` 不压聊天末行、`< sh-22` 仍在快捷栏上方、下限 8；`attemptsForDisplay` 真实 3→3/2→2/1→1、0→0、`0xFF`/负值/255→0、254→254；`format` 填 `{seconds}`/`{attempts}` 并转 `&`→`§`（en/zh 模板、负数钳 0、null 空）；subtitle 无 seconds/attempts 占位符 |
+| `ClientDisconnectStateTest` | 1 | **修订 9 新增（task-88 KICK 内部态）**：`onDisconnectedScreen()` 后 `hudEnabled=false`、`challenge=null`、`kickPending=true`、`holding/guiOpen/guiShown=false`、`incompatible=false`、`mode=0`、pending/retry/error 清空、`isLocallyLocked()=false`；随后 `onNetworkConnected()`（新连接）清 `kickPending` 并恢复 `holding=true`，下一会话正常 |
 
 **修订 7 最终状态**：58 tests / 0 fail；真实 1.7.10 客户端聚焦回归全项 PASS（UXGUI 32 步、UXCHAT 12 步、protect 11 步、tick error 0；GUI 成功绿字恰 1 行、无绿字路径正确、聊天命令不重复）——详见 §11.6；task-45 completed。
 
@@ -294,7 +296,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - **客户端 HUD（`client/ClientHudOverlay` + 新纯策略 `client/ReminderText`）**：1.7.10 无原生 Title/Actionbar 包（S45 是 1.8+）→ 仍由 `RenderGameOverlayEvent.Post(ALL)` 覆盖层绘制（`shouldShowHud` 不变：CHAT+未认证+hudEnabled+无其它 GuiScreen；不清鼠标视角——纯绘制）：
   - 大标题：常驻彩色 `[ Register ]`/`[ Login ]`（金色括号 + 逐字 teal→cyan→blue→indigo→violet 渐变加粗）不变；
   - 副标题：`tr("unilogin.reminder.subtitle.register/login")` **只显示命令**（不再传 seconds）；
-  - **actionbar**：在快捷栏正上方绘制 `Time left: Ns · Attempts left: N`（本地化模板 `unilogin.reminder.actionbar`；`ReminderText.actionbarY(sh)=max(8, sh-22-12)`：427×240 时 y=206、640×360 时 y=326；居中带阴影 + 半透明暗条），**每帧重算**：`remaining=ClientRuntime.remainingSeconds()`（`challengeAt` + `Challenge.authTimeoutSeconds`，每秒递减；TTL 轮换不重置）、`attempts=ReminderText.attemptsForDisplay(ch.remainingAttempts)`（真实服务端值 `3→2→1`；`0xFF`/越界→0 隐藏语义）。Register/Login 两表单均显示（与 Fabric 参考一致：`Attempts left` 取服务端真实值；GUI 表单内仍仅 Login 显示 attempts，互不冲突）。
+  - **actionbar**：在快捷栏正上方绘制 `Time left: Ns · Attempts left: N`（本地化模板 `unilogin.reminder.actionbar`；`ReminderText.actionbarY(sh)=max(8, sh-59)`：427×240 时 **y=181**、640×360 时 y=301（task-88 修正：原 `sh-22-12`=206 压在 vanilla chat 末行 ~199–208 上，已上移到 1.20.1 原生 actionbar 参考位；`+10 <= sh-48` 不压 chat 末行、仍在 22px 快捷栏上方；居中带阴影 + 半透明暗条），**每帧重算**：`remaining=ClientRuntime.remainingSeconds()`（`challengeAt` + `Challenge.authTimeoutSeconds`，每秒递减；TTL 轮换不重置）、`attempts=ReminderText.attemptsForDisplay(ch.remainingAttempts)`（真实服务端值 `3→2→1`；`0xFF`/越界→0 隐藏语义）。Register/Login 两表单均显示（与 Fabric 参考一致：`Attempts left` 取服务端真实值；GUI 表单内仍仅 Login 显示 attempts，互不冲突）。
   - 清空/重显：认证成功（`challenge=null`/`hudEnabled=false`）、打开/切回 GUI、切 chat、`interval=0`、KICK、断开 → `shouldShowHud=false`，title/subtitle/actionbar 全部一起消失；`/logout` CHAT 重锁 → `Challenge`+`ModeState(CHAT)`+`sendTitleHint` 重新 `hudEnabled=true` → 三件套重显（Login 表单 + 新倒计时 + 真实 attempts）；GUI `/logout` 仍静默重开 GUI 无 HUD。`adminReload` 的 `refreshReminderHudOnReload` 仍即时清/重开。
 - **服务端真实 attempts 同步**：
   - GUI 路径：错密由 `finishRetryable→rotateAndSendChallenge` 重发带更新 `remainingAttempts` 的 Challenge（既有行为，真实客户端 3→2→1→第 3 次踢已验证）。
@@ -341,3 +343,18 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
   - `isolationMode=void`：`impl-legacy-smoke\server-java8-t83-void.log` — Done 0.781s、**单条 WARN**（见 §12.4）、runtime initialized/stopped 正常、无 ERROR。
 - **真实客户端新轮（legacy-client）**：本轮未运行（本轮槽位未唤醒 legacy-client，由 lead 排期）；下列为 **UNVERIFIED real-client**：负 X/Z 未认证挖/放 ghost 真值对照、actionbar 在快捷栏上方截图/每秒递减/真实 3→2→1（含 chat `/login` 三错）、subtitle 仅命令、迟到 ClientSettings/语言切换三件套刷新、骑乘下坐骑、chat `/login` 三错踢、双开防顶号实机。既有基线：task-45 真实客户端 116/116（`REPORT-FOLLOWUP-fab25615.md`）覆盖 GUI/eyes/绿字/title HUD/防 ghosts（正坐标）/旧流程，本轮未改这些逻辑。待 legacy-client 报告后补记结果。
 - **其它未验证/已知限制**：`Set Password` 独立表单未实现（沿用 §11）；Tab/player_info 未隐藏；无 Mod 路径无 actionbar/title（10s chat 回退，能力限制）；真实客户端迟到 locale 与负坐标 ghost 场景未跑；GTNH 完整栈、Java17/21/25、TrueUUID 实机、远程 DB 等 §6 未验项不变。
+
+### 12.7 修订 9（2026-12-25 04:25）：task-88 HUD 视觉修正 + KICK/断开内部态清理
+
+- **背景（legacy-client 真客户端 HUD 场景，jar `392648fb`/`65c0fe3`）**：task-83 首轮真客户端结果多数 PASS（TTL 30s 轮换倒计时 119→86 不回满、CHAT `/register`/`/login` 成功 1 行绿+HUD 清、`/logout` 单条+HUD 重显、错密 1→2/2→1 actionbar 正确、第 3 次 KICK；负坐标/late-locale 等其余项 legacy-client 继续验）。发现两项：
+  1. **actionbar 与聊天末行重叠**：`sh-22-12`（427×240→206）正好压在 vanilla 聊天末行（~199–208）上，初始 guide `[UniLogin] Not registered...` 与 actionbar 文字重叠（`h01_hud_register_en_t1.png`）、CHAT 错密 `Incorrect password.` 也与 actionbar 重叠（`h10`）。
+  2. **CHAT 第 3 次错密 KICK 内部态（minor）**：`GuiDisconnected` 时 `hudEnabled=true、challenge!=null(attempts=1)、locked=true、kickPending=false`（视觉已隐藏：`shouldShowHud` 因 screen 非空为 false；新会话 reset 清）。原因：server `applyCommandLoginOutcome` 先 `sendWire(Frames.Kick)` 紧接 `kick()`→vanilla `kickPlayerFromServer`（S40）；自定义 Kick 帧与 vanilla disconnect 竞争/通道关闭可能未及处理。
+- **修复 1（actionbar 位置）**：`ReminderText.ACTIONBAR_BOTTOM_OFFSET=59`；`actionbarY(sh)=max(8, sh-59)` → 427×240=**181**、640×360=**301**；文字 181–189、暗条 179–191，chat 末行 ~199–208 不重叠，仍在快捷栏（top 218）上方；`ClientHudOverlay` 注释同步。`ReminderTextTest` 更新为 181/301 并断言 `y+10 <= sh-48`（不压 chat 末行）与 `y+10 < sh-22`（在快捷栏上）且旧 206 不再使用。854×480 与 1280×720 真客户端截图复测由 legacy-client 进行（待补记）。
+- **修复 2（KICK/断开内部态）**：
+  - `Frames.Kick` 分支追加清 `mode=0、guiOpen=false、authenticated=false、challengeAt=0、retryUntil=0`（原有 `kickPending=true、hudEnabled=false、challenge=null、holding=false、guiShown=false、pendingRequestId=0、closeGui()` 保留）。
+  - 新增 `ClientRuntime.onDisconnectedScreen()`：清 `challenge/challengeAt/hudEnabled/holding/guiShown/guiOpen/authenticated/incompatible/mode/pendingRequestId/retryUntil/error`，置 `kickPending=true` → `isLocallyLocked()=false`、`shouldShowHud=false`；不改 GuiDisconnected 的可见文字/屏幕。调用点：① `ClientEvents.onGuiOpen` 对 `GuiDisconnected` **立即**调用（在防弹窗判断前，screen 打开瞬间即清）；② `onClientTick` 的 `!live && currentScreen instanceof GuiDisconnected` 每 tick 幂等兜底；③ FML `ClientDisconnectionFromServerEvent` 处理器。
+  - 新增 `ClientRuntime.onNetworkConnected()`（FML `ClientConnectedToServerEvent` → `resetForNewSession()`）清旧 `kickPending`，保证直接重连（不经 GuiMainMenu）也会以干净状态开始；`onClientTick` 在 GuiMainMenu/`!live` 的 reset 条件扩展为 `challenge != null || authenticated || incompatible || kickPending || hudEnabled`，避免断开后 `kickPending/incompatible` 残留到下一会话。
+  - 不影响正常行为：GUI/CHAT `/logout`（非 GuiDisconnected）、REAUTH、认证流程、`/login gui`、正常退出（`disconnect()` 原本即置 kickPending=true）均不变；`Frames.Kick` 正常到达时行为同前（更彻底清态）。
+  - 测试：新增 `ClientDisconnectStateTest`（1）：`onDisconnectedScreen()` 后断言 `hudEnabled=false、challenge=null、kickPending=true、holding/guiOpen/guiShown=false、incompatible=false、mode=0、pending/retry/error 清空、isLocallyLocked()=false`；`onNetworkConnected()` 后 `kickPending=false、holding=true`。**66 tests**。
+- **构建/验证**：`./gradlew clean build` → `BUILD SUCCESSFUL in 1m 5s`；**66 tests / 0 fail**（Api4+BCrypt9+Policy12+Storage15+I18nConfig7+ProtocolVectors7+AuthSessionPrecheck4+UxFlowPolicy2+ResyncFilter2+ReminderText3+**ClientDisconnectStateTest1**）；jar `UniLogin-1.0.0-1.7.10-Forge.jar` **27,621,361 B**，SHA-256 **`2add7b0d206cd51f75a4b21387963b28ac4dbb0e61dffc7d29992563fc8d3392`**，7060 entries，major 52；Java8 dedicated smoke `impl-legacy-smoke\server-java8-t88.log`：Done 1.551s、self-check passed、runtime initialized、WAL checkpoint、runtime stopped。
+- **真实客户端聚焦复测（legacy-client，待补记）**：HUD 重叠两张截图（h01 register guide / h10 错密）在 854×480 与 1280×720 下 actionbar 与 chat 互不重叠、actionbar 仍在快捷栏上方；CHAT 第 3 次错密 `GuiDisconnected` 时 `hudEnabled=false、challenge=null、isLocallyLocked()=false、kickPending=true`；以及 task-83 其余项（负坐标 resync、late-locale 等）最终回归。收到报告后补记此处 §12.6/12.7 并 complete task-83/task-88。

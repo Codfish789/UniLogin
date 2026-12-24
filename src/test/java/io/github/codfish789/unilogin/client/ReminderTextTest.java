@@ -13,13 +13,19 @@ import static org.junit.Assert.assertTrue;
 public class ReminderTextTest {
 
     @Test
-    public void actionbarIsDrawnDirectlyAboveTheHotbar() {
-        // 854x480 at guiScale 2 -> logical 427x240; hotbar top at 218; actionbar at 206.
-        assertEquals(206, ReminderText.actionbarY(240));
-        assertEquals(326, ReminderText.actionbarY(360));
+    public void actionbarUsesNativeReferencePositionClearOfChatAndHotbar() {
+        // task-88: native overlay-message reference sh-59. 854x480@2 -> logical 427x240:
+        // y=181 (text 181..189 + shadow/backing to 191); vanilla chat last line ~199..208;
+        // hotbar top 218. No overlap with the chat last line, still above the hotbar.
+        assertEquals(59, ReminderText.ACTIONBAR_BOTTOM_OFFSET);
+        assertEquals(181, ReminderText.actionbarY(240));
+        assertEquals(301, ReminderText.actionbarY(360));
         assertEquals(ReminderText.ACTIONBAR_MIN_Y, ReminderText.actionbarY(20));
-        assertTrue(ReminderText.actionbarY(240) < 240 - ReminderText.HOTBAR_HEIGHT);
-        assertTrue(ReminderText.actionbarY(240) >= 0);
+        assertTrue("actionbar must stay above the chat last line", ReminderText.actionbarY(240) + 10 <= 240 - ReminderText.CHAT_LAST_LINE_TOP_OFFSET);
+        assertTrue("actionbar must stay above the hotbar", ReminderText.actionbarY(240) + 10 < 240 - ReminderText.HOTBAR_HEIGHT);
+        assertTrue("actionbar must stay on screen", ReminderText.actionbarY(240) >= 0);
+        // old overlapping position (sh-22-12) must no longer be used
+        assertTrue(ReminderText.actionbarY(240) < 240 - 22 - 12);
     }
 
     @Test

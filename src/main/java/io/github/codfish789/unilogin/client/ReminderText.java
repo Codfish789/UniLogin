@@ -6,17 +6,29 @@ package io.github.codfish789.unilogin.client;
  *
  * <p>UX_STANDARD (2026-12-25 clarification): the big title is {@code [ Register ]} /
  * {@code [ Login ]}, the subtitle is only the command hint, and the "smallest title" is
- * the actionbar above the hotbar: {@code Time left: 119s · Attempts left: 3} with grey
- * labels and gold bold numbers. 1.7.10 has no native actionbar/title packets, so the
- * client {@code ClientHudOverlay} draws all three; a vanilla/no-mod client keeps the
- * 10-second single-line chat fallback (it cannot draw actionbars at all).</p>
+ * the actionbar: {@code Time left: 119s · Attempts left: 3} with grey labels and gold
+ * bold numbers. 1.7.10 has no native actionbar/title packets, so the client
+ * {@code ClientHudOverlay} draws all three; a vanilla/no-mod client keeps the 10-second
+ * single-line chat fallback (it cannot draw actionbars at all).</p>
+ *
+ * <p><b>task-88 position fix</b>: the actionbar uses the native 1.20.1 overlay-message
+ * reference position {@code scaledHeight - 59} (427x240 logical -> y=181, 640x360 -> 301).
+ * The previous {@code sh-22-12} (=206 at 240) sat exactly on the vanilla chat last line
+ * (guide / "Incorrect password." around y~199-208) and overlapped it. {@code sh-59} leaves
+ * the chat line clear while staying well above the 22px hotbar (top 218 at 240).</p>
  */
 public final class ReminderText {
 
-    /** 1.7.10 hotbar texture height in scaled pixels. */
+    /** 1.7.10 hotbar texture height in scaled pixels (kept for overlap sanity checks). */
     public static final int HOTBAR_HEIGHT = 22;
-    /** Gap between the actionbar text baseline area and the hotbar top. */
-    public static final int ACTIONBAR_GAP = 12;
+    /**
+     * Native 1.20.1 actionbar / overlay-message reference position: {@code sh - 59}.
+     * Leaves the vanilla chat last line (about {@code sh-41..sh-32} in 1.7.10) untouched
+     * and remains above the hotbar (top {@code sh-22}).
+     */
+    public static final int ACTIONBAR_BOTTOM_OFFSET = 59;
+    /** Native vanilla chat last-line top bound (for tests/overlap checks): {@code sh - 48}. */
+    public static final int CHAT_LAST_LINE_TOP_OFFSET = 48;
     public static final int ACTIONBAR_MIN_Y = 8;
     /** Values above this are unknown (0xFF sentinel) and display as 0. */
     public static final int MAX_DISPLAY_ATTEMPTS = 254;
@@ -32,9 +44,13 @@ public final class ReminderText {
         return remainingAttempts < 0 || remainingAttempts > MAX_DISPLAY_ATTEMPTS ? 0 : remainingAttempts;
     }
 
-    /** Scaled Y coordinate directly above the vanilla hotbar for the actionbar line. */
+    /**
+     * Scaled Y coordinate for the actionbar line: the native overlay-message reference
+     * position {@code scaledHeight - 59} (clamped to a small non-negative minimum). It sits
+     * above the vanilla chat last line and above the hotbar (task-88).
+     */
     public static int actionbarY(int scaledHeight) {
-        return Math.max(ACTIONBAR_MIN_Y, scaledHeight - HOTBAR_HEIGHT - ACTIONBAR_GAP);
+        return Math.max(ACTIONBAR_MIN_Y, scaledHeight - ACTIONBAR_BOTTOM_OFFSET);
     }
 
     /**

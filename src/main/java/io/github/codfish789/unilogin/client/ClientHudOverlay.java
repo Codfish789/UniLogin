@@ -16,9 +16,10 @@ import org.lwjgl.opengl.GL11;
  * renders a persistent, centred, coloured title while the player is unauthenticated in chat
  * mode: big {@code [ Register ]} / {@code [ Login ]} with coloured brackets and a
  * teal→cyan→indigo→violet per-character gradient (bold), a command-only subtitle, and the
- * task-83 actionbar above the hotbar: {@code Time left: Ns · Attempts left: N} (real
- * server remainingAttempts, refreshed every second; labels grey, numbers gold bold). The
- * actionbar is drawn as an overlay so mouse look is untouched. It is drawn after the
+ * task-83/88 actionbar at the native overlay-message reference position (scaledHeight-59,
+ * clear of the vanilla chat last line and above the hotbar): {@code Time left: Ns ·
+ * Attempts left: N} (real server remainingAttempts, refreshed every second; labels grey,
+ * numbers gold bold). The actionbar is drawn as an overlay so mouse look is untouched. It is drawn after the
  * hotbar/chat overlays and disappears on authentication, GUI open, switching to GUI, kick,
  * disconnect or when the server does not send the hint (interval=0 or display=chat);
  * /logout to CHAT re-arms it via the server's form hint.</p>
@@ -114,9 +115,10 @@ public final class ClientHudOverlay {
 
         mc.fontRenderer.drawStringWithShadow(subtitle, subX, subY, 0xFFFFFF);
 
-        // task-83 actionbar: the "smallest title" directly above the hotbar. Labels are grey
-        // and numbers gold+bold (baked into the localized template); it updates every frame
-        // from the real auth deadline and the real server remainingAttempts (3 -> 2 -> 1).
+        // task-83/88 actionbar: the "smallest title" at the native overlay position
+        // (sh-59: 181 at 427x240, clear of the chat last line ~199-208 and above hotbar 218).
+        // Labels are grey and numbers gold+bold (baked into the localized template); it
+        // updates every frame from the real auth deadline and the real remainingAttempts.
         int actionY = ReminderText.actionbarY(sh);
         int actionW = mc.fontRenderer.getStringWidth(actionbar);
         int actionX = (sw - actionW) / 2;
