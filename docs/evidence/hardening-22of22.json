@@ -1,0 +1,121 @@
+{
+  "runId": "2026-12-24T03-17-32-294Z",
+  "userA": "GrdA52295",
+  "userT": "GrdT52295",
+  "port": 25904,
+  "pass": true,
+  "checksPass": 22,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "A joins",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A locked guide arrives",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "A registers via chat",
+      "pass": true,
+      "detail": "[UniLogin] Registration successful. You are now logged in."
+    },
+    {
+      "name": "A authenticated (/unilogin help answered)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "B1 same name/UUID refused before Play (no login success)",
+      "pass": true,
+      "detail": "loginOk=false reason=This account is already online on another connection. This connection was refused."
+    },
+    {
+      "name": "B1 localized alreadyOnline message",
+      "pass": true,
+      "detail": "This account is already online on another connection. This connection was refused."
+    },
+    {
+      "name": "A not kicked by B1",
+      "pass": true,
+      "detail": "ended=false disc=0"
+    },
+    {
+      "name": "B2 case-variant name refused before Play (no login success)",
+      "pass": true,
+      "detail": "loginOk=false reason=This account is already online on another connection. This connection was refused."
+    },
+    {
+      "name": "B2 localized alreadyOnline message",
+      "pass": true,
+      "detail": "This account is already online on another connection. This connection was refused."
+    },
+    {
+      "name": "A not kicked by B2",
+      "pass": true,
+      "detail": "ended=false disc=0"
+    },
+    {
+      "name": "A still interactive after duplicate refusals (command answered)",
+      "pass": true,
+      "detail": "[UniLogin] Password changed. All previous sessions have been revoked."
+    },
+    {
+      "name": "C unrelated player may join",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "C receives locked guide",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "T joins",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "T locked guide arrives",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "locked Tab: zero tab_complete responses received (no command/player-name leak)",
+      "pass": true,
+      "detail": "received=0"
+    },
+    {
+      "name": "T registers after blocked Tab requests (auth state machine unaffected)",
+      "pass": true,
+      "detail": "[UniLogin] Registration successful. You are now logged in."
+    },
+    {
+      "name": "authenticated Tab: \"/reg\" suggests register",
+      "pass": true,
+      "detail": "[\"register\"]"
+    },
+    {
+      "name": "authenticated Tab: \"/log\" suggests login+logout",
+      "pass": true,
+      "detail": "[\"login\",\"logout\"]"
+    },
+    {
+      "name": "authenticated Tab: \"/chang\" suggests changepassword",
+      "pass": true,
+      "detail": "[\"changepassword\"]"
+    },
+    {
+      "name": "authenticated Tab: \"/msg <prefix>\" suggests online player",
+      "pass": true,
+      "detail": "[\"GrdA52295\"]"
+    },
+    {
+      "name": "A still connected at end",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

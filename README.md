@@ -50,7 +50,13 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
 `DefaultToolchainSpec` / `ProjectScopeServices has been closed` 失败；改用 Gradle 8.8 后同一
 ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-当前构建结果与最终 jar 大小/SHA-256、服务端/raw E2E 结果见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+当前基线（2026-12-24 最终 `clean build`，提交 `e6355c6`）：**36 个自动化测试（10 个测试类）全部通过**；
+产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,623,788 B**，SHA-256 `ff00ef94870ffc5db947ca3c4ca9bfadfcf4ea5ecb9de60a8a213c57a2d842b4`。
+真实 Forge 1.20.4-49.2.13 专用服务端上：raw 协议 full **23/23**、无客户端命令 **26/26**
+（含第 3 次错密 KICK 25 的 fail3 **8/8**）、常驻彩色 title/每秒倒计时 **24/24**、`display=chat` **13/13**、
+`interval=0` **3/3**、`isolationMode=void` **22/22**、防顶号 + 未认证 Tab 封锁 **22/22**。
+**未验证**：真实 Minecraft 1.20.4 客户端 GUI / 客户端本地 ghost 拦截 / void 视觉截图、跨加载器实机互连、
+真实 TrueUUID/MySQL/MariaDB/PostgreSQL/代理链路——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §7。
 
 ## 1.20.4 / Forge 49 适配要点
 

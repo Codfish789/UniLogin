@@ -1,0 +1,1254 @@
+{
+  "label": "forge-1204-clean",
+  "scenario": "main",
+  "host": "127.0.0.1",
+  "port": 25904,
+  "user": "CC111623",
+  "node": "v24.21.0",
+  "pass": true,
+  "checks": [
+    {
+      "name": "no-client: chat guidance arrives without ClientHello (within ~9s; grace=40ticks)",
+      "pass": true,
+      "detail": "guide[0]=\"[UniLogin]Not registered. Use /register <password> <confirm>\" elapsed=2022ms"
+    },
+    {
+      "name": "no-client: guidance for new/unknown account mentions /register",
+      "pass": true,
+      "detail": "texts=[\"[UniLogin]Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "no-client: S2C Challenge(0x01) was sent on unilogin:auth but client never answered",
+      "pass": true,
+      "detail": "wireLen=370 prefix=01554c474e000101"
+    },
+    {
+      "name": "no-client: no MODE_STATE(0x02)/OPEN_GUI(0x03) without ClientHello",
+      "pass": true,
+      "detail": "frameTypes=0x1"
+    },
+    {
+      "name": "no-client: guidance is one-shot (not re-sent every tick) during first ~1s",
+      "pass": true,
+      "detail": "guideMessages=0 within 944ms (expected 1; reminder interval=10s)"
+    },
+    {
+      "name": "pre-auth /logout blocked (not executed; no \"logged out\" success)",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\" blocked=true"
+    },
+    {
+      "name": "pre-auth /changepassword blocked",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\""
+    },
+    {
+      "name": "pre-auth /unregister blocked",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\""
+    },
+    {
+      "name": "pre-auth /unilogin info blocked (non-gui subcommand needs authenticated)",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\" informational"
+    },
+    {
+      "name": "/register <pw> <mismatch> rejected (confirm mismatch / usage)",
+      "pass": true,
+      "detail": "response=\"The two passwords do not match.\""
+    },
+    {
+      "name": "/register <pw> <pw> succeeds (auto login)",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Registration successful. You are now logged in.\""
+    },
+    {
+      "name": "/logout succeeds after register/auto-login",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Logged out. /login <password> or /login gui\""
+    },
+    {
+      "name": "/login <wrong> rejected: Incorrect password",
+      "pass": true,
+      "detail": "response=\"Incorrect password.\""
+    },
+    {
+      "name": "/login <correct> succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Login successful. Welcome back!\""
+    },
+    {
+      "name": "/changepassword <old> <new> succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Password changed. All previous sessions have been revoked.\""
+    },
+    {
+      "name": "/logout succeeds after password change",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Logged out. /login <password> or /login gui\""
+    },
+    {
+      "name": "/login <old password> rejected after change",
+      "pass": true,
+      "detail": "response=\"Incorrect password.\""
+    },
+    {
+      "name": "/login <new password> succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Login successful. Welcome back!\""
+    },
+    {
+      "name": "/unregister default-disabled rejected (command_not_allowed / disabled; no success)",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\""
+    },
+    {
+      "name": "/logout still works after rejected /unregister (session intact)",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Logged out. /login <password> or /login gui\""
+    },
+    {
+      "name": "/login <new password> still works after rejected /unregister (account persisted)",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Login successful. Welcome back!\""
+    },
+    {
+      "name": "/login while already authenticated -> already logged in",
+      "pass": true,
+      "detail": "response=\"You are already logged in.\""
+    },
+    {
+      "name": "/register while already authenticated rejected",
+      "pass": true,
+      "detail": "response=\"This account is already registered. Please log in.\""
+    },
+    {
+      "name": "/unilogin help returns command help (authenticated)",
+      "pass": true,
+      "detail": "response=\"UniLogin commands: /login <password>, /register <password> <confirm>, /logout, /changepassword <old> <new>, /unilogin gui; admins: /unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge\""
+    },
+    {
+      "name": "/unilogin info as non-OP: no-permission or allowed-info response (informational)",
+      "pass": true,
+      "detail": "response=\"You do not have permission to use this command.\""
+    },
+    {
+      "name": "chat feedback contains no unreplaced placeholders ({prefix}/{player}/...)",
+      "pass": true,
+      "detail": "none"
+    }
+  ],
+  "transcript": [
+    {
+      "t": 1798082186604,
+      "seq": 1,
+      "text": "[UniLogin]Not registered. Use /register <password> <confirm>",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "yellow"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Not registered. Use "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/register <password> <confirm>"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082187558,
+      "seq": 2,
+      "text": "You cannot use this command before logging in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "You cannot use this command before logging in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082187806,
+      "seq": 3,
+      "text": "You cannot use this command before logging in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "You cannot use this command before logging in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082188059,
+      "seq": 4,
+      "text": "You cannot use this command before logging in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "You cannot use this command before logging in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082188308,
+      "seq": 5,
+      "text": "You cannot use this command before logging in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "You cannot use this command before logging in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082188662,
+      "seq": 6,
+      "text": "The two passwords do not match.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "The two passwords do not match."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082189806,
+      "seq": 7,
+      "text": "[UniLogin]Registration successful. You are now logged in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Registration successful. You are now logged in."
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082190058,
+      "seq": 8,
+      "text": "[UniLogin]Logged out. /login <password> or /login gui",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Logged out. "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/login <password> or /login gui"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082190917,
+      "seq": 9,
+      "text": "Incorrect password.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Incorrect password."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082191757,
+      "seq": 10,
+      "text": "[UniLogin]Login successful. Welcome back!",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Login successful. Welcome back!"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082192876,
+      "seq": 11,
+      "text": "[UniLogin]Password changed. All previous sessions have been revoked.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Password changed. All previous sessions have been revoked."
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082193094,
+      "seq": 12,
+      "text": "[UniLogin]Logged out. /login <password> or /login gui",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Logged out. "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/login <password> or /login gui"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082193955,
+      "seq": 13,
+      "text": "Incorrect password.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Incorrect password."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082194895,
+      "seq": 14,
+      "text": "[UniLogin]Login successful. Welcome back!",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Login successful. Welcome back!"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082195147,
+      "seq": 15,
+      "text": "You cannot use this command before logging in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "You cannot use this command before logging in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082195407,
+      "seq": 16,
+      "text": "[UniLogin]Logged out. /login <password> or /login gui",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Logged out. "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/login <password> or /login gui"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082196255,
+      "seq": 17,
+      "text": "[UniLogin]Login successful. Welcome back!",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Login successful. Welcome back!"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082196868,
+      "seq": 18,
+      "text": "You are already logged in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "You are already logged in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082197733,
+      "seq": 19,
+      "text": "This account is already registered. Please log in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "This account is already registered. Please log in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082197989,
+      "seq": 20,
+      "text": "UniLogin commands: /login <password>, /register <password> <confirm>, /logout, /changepassword <old> <new>, /unilogin gui; admins: /unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin commands: "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/login <password>"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "white"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": ", "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/register <password> <confirm>"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "white"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": ", "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/logout"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "white"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": ", "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/changepassword <old> <new>"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "white"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": ", "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/unilogin gui"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "white"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "; admins: "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798082198239,
+      "seq": 21,
+      "text": "You do not have permission to use this command.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "You do not have permission to use this command."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    }
+  ],
+  "frames": [
+    {
+      "t": 1798082184720,
+      "type": 1,
+      "wireHex": "01554c474e000101e8f1c4b452c8d321ebcd14b716ccf0e9012630820122300d06092a864886f70d01010105000382010f003082010a0282010100ac0ff35d638d39223e823a4c824b3c5028caeca4e1878157d60c787a9f4c232c6eddcef286eee79b9746d1e8d14d57deb03afb038e7076fd59d8ca417f95543e4e363ad7a7f6d1e4cfe0af371a05c3244c8ed2e01086b407f832bb44ccbbf0cfcd98b167462cd95e804e01062ce9d65b4e4c615a9e722daafcfea4fa4e557af7a3177117fc2590a6bd0d776e07f5ff01121cfb84262c530a38ad60b6a3d4b53f15d8ddf728df0b3a36b7adb8d012077e548f81ed4e0f1683b96f5893bc62cda53d2278d8a94452a4209d504fb334d9089ae864cde798ea07729b6b4b19ab4e6890c09ba684ef31f7607641b9f39cf5869988af640954888dc2e7f0e0faeaf245020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798082190231,
+      "type": 1,
+      "wireHex": "01554c474e000101e2f009a51c523c2107c314be2ee19625012630820122300d06092a864886f70d01010105000382010f003082010a02820101009c3f83d7b0787d2591847f41cf1c14787c5096c9b81e6dee1f688fd6621363f2fb75c46dbcaca1fc11e6e2495730f7c7a67cd84abab9478a7bd6f830a34241b6273a322bfffa94ce05a4b2d85d677c469cc9eba56e20e4952eda6921a95246185e47794f65fcb4aa437c671cea3e7de904ca4eea3d30de87e02b913bcc17328c02d29db6d3426e13eaadbbdf33d1d0ba8c1e3514f606781f2944cf305834f5545861b332f4513abc05621c8199edb70523bbbc6013b133956a65b94743509809449ff27f89aebb57d41bbc26bd17601d3a7f20aeeb0275df30652301f68133494b27ea68e96dbcde99a93892dc87afe5054d8cecc1c5d29964789f237e40334f020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798082190918,
+      "type": 1,
+      "wireHex": "01554c474e000101d86bee57a90f05dbf79c64ba7fc33412012630820122300d06092a864886f70d01010105000382010f003082010a02820101009c3f83d7b0787d2591847f41cf1c14787c5096c9b81e6dee1f688fd6621363f2fb75c46dbcaca1fc11e6e2495730f7c7a67cd84abab9478a7bd6f830a34241b6273a322bfffa94ce05a4b2d85d677c469cc9eba56e20e4952eda6921a95246185e47794f65fcb4aa437c671cea3e7de904ca4eea3d30de87e02b913bcc17328c02d29db6d3426e13eaadbbdf33d1d0ba8c1e3514f606781f2944cf305834f5545861b332f4513abc05621c8199edb70523bbbc6013b133956a65b94743509809449ff27f89aebb57d41bbc26bd17601d3a7f20aeeb0275df30652301f68133494b27ea68e96dbcde99a93892dc87afe5054d8cecc1c5d29964789f237e40334f020301000101001e003c020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798082193123,
+      "type": 1,
+      "wireHex": "01554c474e00010132b0590593e0dac75501ac433e9e5837012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b918586fa7e2572cb98655ea31bac2f405beae174843ecdad95bfbbafc6654720a41d577df22167ef0698eb6e53dc4f8dca3148ddb45187cb153523aece182e85b9d40febbd15c0b7b0c19f3a60d08aec05b24d65912ae62fca3ee6ade903f0a39c63f22c43e3da7057d1ecd423cc566c415583326579583e25fc80e5f33f6b1d4f3ecedf78c851123bfa76fd474ee88be71bc3b4232a56aa3c238603ec53d5a0fa64e6770a424b4793d4850b0b3ac996b6ef39245d522fe03f6d10bbe51879df837a7758595f86053331fe5d0acccd4570c27683ebccb3ff0afa232e8261a45780a7b850fed29a7662aba7a27d618e3ab7a6d7dc673b6cb19159ac97c732aa1020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798082193957,
+      "type": 1,
+      "wireHex": "01554c474e000101df6a3c5d83a5a6f6a5fc6939a31f89e1012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b918586fa7e2572cb98655ea31bac2f405beae174843ecdad95bfbbafc6654720a41d577df22167ef0698eb6e53dc4f8dca3148ddb45187cb153523aece182e85b9d40febbd15c0b7b0c19f3a60d08aec05b24d65912ae62fca3ee6ade903f0a39c63f22c43e3da7057d1ecd423cc566c415583326579583e25fc80e5f33f6b1d4f3ecedf78c851123bfa76fd474ee88be71bc3b4232a56aa3c238603ec53d5a0fa64e6770a424b4793d4850b0b3ac996b6ef39245d522fe03f6d10bbe51879df837a7758595f86053331fe5d0acccd4570c27683ebccb3ff0afa232e8261a45780a7b850fed29a7662aba7a27d618e3ab7a6d7dc673b6cb19159ac97c732aa1020301000101001e003c020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798082195511,
+      "type": 1,
+      "wireHex": "01554c474e0001011c1bb3129034184d75824730a139ea57012630820122300d06092a864886f70d01010105000382010f003082010a0282010100f5c01b0804b517de2f213fa4db864e4f25680c3fc6166d9fe5f642df506abb551c5971cc4ab97b0789000b91175bf98b8cc81a9a2a6b43a965e8aa0ab4b4551c2447b7044131e2104f18d529462df170ea97c57308380aab3fbb1710122c5fa62139ef2489bb890f035110226929e336b22c572cf5604431cd266151286d64b59159a5a1a22b0858d987c1175ac0efba4427a47dd26aa6146182b5931414f33acfa302145d1df0d7d4940dfda74340452f1c040068da970938c005d76c4ac6e84267a05d61bb4a2b9728ebf64ed723b4764ba309e94310825b6723612ec55add4fb59b37d28583e580067c3a83e8895b4877e7e2627d033f5c55ea9d59c9fe6d020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    }
+  ],
+  "failedChecks": [],
+  "events": [
+    {
+      "t": 1798082198492,
+      "kind": "end",
+      "reason": "cmd-done"
+    }
+  ],
+  "kickFrame": null,
+  "disconnectReason": "cmd-done",
+  "elapsedMs": 14284
+}
