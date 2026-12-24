@@ -38,11 +38,17 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（UX 标准并入后）：`./gradlew clean build --no-daemon` 通过 **50** 个自动化测试（15 个测试类）；
-最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,621,425 B，SHA-256 `5f125037…`，Java 17 / major 61）。
+当前基线（UX 标准 + task-64 修复后）：`./gradlew clean build --no-daemon` 通过 **51** 个自动化测试（15 个测试类）；
+最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,621,430 B，SHA-256 `1e4e70fe…`，Java 17 / major 61）。
 真实 Forge 1.20.1-47.4.32 服务端 raw 协议 23/23、无客户端命令 26/26、常驻 title 24/24、`display=chat`
-13/13、`interval=0` 3/3、`isolationMode=void` 22/22 等证据及未验证项见
-[docs/VERIFICATION.md](docs/VERIFICATION.md) §11。
+13/13、`interval=0` 3/3、`isolationMode=void` 22/22 等证据（§11）；task-64 后重跑 raw **fail3 8/8**
+（聊天 `/login` 第 3 次错密 KICK 25 帧 `05554c474e00010500190000000000000000` + 断开，前 2 次
+3→2→1 + Challenge 轮换）与 command **26/26** 不回归（§12），未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11.6/§12.5。
+
+> task-64 安全修复：聊天命令 `/login` 连续第 3 次错密此前因通用 terminal 分支提前 `closeSession`
+> 而不发 KICK/不断开；现于 terminal 分支前处理 `ERR_INVALID_PASSWORD && remainingAttempts==0`，
+> 清 title/离 void → KICK 25 `ERR_TOO_MANY_ATTEMPTS` → 断开本地化提示；前 2 次仍 3→2→1 + 轮换
+> Challenge，封禁 KICK 23/24 与 GUI 协议路径不变。
 
 ## UX 标准（2026-12-24 增补，`docs/UX_STANDARD.md` 原样副本）
 
