@@ -337,6 +337,27 @@ public final class ConfigLoader {
         return string(o, key, path, base, set::contains, ctx);
     }
 
+    /**
+     * UX_STANDARD §1 choice: case-insensitive, trimmed; any non-string/invalid value falls back to
+     * the given default and emits a WARN (the normalised effective value is written back on save).
+     */
+    private static String normalizedChoice(JsonObject o, String key, String path, String base, String fallback,
+                                           Ctx ctx, String... allowed) {
+        if (o == null || !o.has(key)) {
+            return base == null ? fallback : base;
+        }
+        JsonElement e = o.get(key);
+        String raw = e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() ? e.getAsString() : null;
+        String norm = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        for (String a : allowed) {
+            if (a.equals(norm)) {
+                return norm;
+            }
+        }
+        ctx.warn(path + ": invalid value; using '" + fallback + "'");
+        return fallback;
+    }
+
     private static List<String> stringList(JsonObject o, String key, String path, List<String> base, int maxItems,
                                           StrCheck check, Ctx ctx) {
         if (o == null) {
@@ -393,6 +414,13 @@ public final class ConfigLoader {
 
         // protocol
         JsonObject po = object(root, "protocol", ctx, "protocol");
+        int chatReminderIntervalSeconds = integer(po, "chatReminderIntervalSeconds", "protocol.chatReminderIntervalSeconds", 0, 300,
+                base.protocol.chatReminderIntervalSeconds, ctx);
+        // UX_STANDARD §1: case-insensitive trimmed choices; invalid/missing => default + WARN.
+        String chatReminderDisplay = normalizedChoice(po, "chatReminderDisplay", "protocol.chatReminderDisplay",
+                base.protocol.chatReminderDisplay, "title", ctx, "title", "chat");
+        String isolationMode = normalizedChoice(po, "isolationMode", "protocol.isolationMode",
+                base.protocol.isolationMode, "lockdown", ctx, "lockdown", "void");
         Config.ProtocolCfg proto = new Config.ProtocolCfg(
                 integer(po, "challengeTtlMs", "protocol.challengeTtlMs", 5000, 120000, base.protocol.challengeTtlMs, ctx),
                 integer(po, "noClientGraceTicks", "protocol.noClientGraceTicks", 10, 200, base.protocol.noClientGraceTicks, ctx),
@@ -403,15 +431,15 @@ public final class ConfigLoader {
                         base.protocol.maxInboundMessageBytes, ctx),
                 integer(po, "maxUsernameBytes", "protocol.maxUsernameBytes", 16, 48, base.protocol.maxUsernameBytes, ctx),
                 integer(po, "guiReopenCooldownMs", "protocol.guiReopenCooldownMs", 0, 10000, base.protocol.guiReopenCooldownMs, ctx),
-                integer(po, "chatReminderIntervalSeconds", "protocol.chatReminderIntervalSeconds", 0, 300,
-                        base.protocol.chatReminderIntervalSeconds, ctx));
+                chatReminderIntervalSeconds, chatReminderDisplay, isolationMode);
         if (po != null && po.has("maxInFlightPerPlayer")) {
             int v = integer(po, "maxInFlightPerPlayer", "protocol.maxInFlightPerPlayer", 1, 1,
                     base.protocol.maxInFlightPerPlayer, ctx);
             if (v != 1) {
                 proto = new Config.ProtocolCfg(proto.challengeTtlMs, proto.noClientGraceTicks, proto.authTimeoutSeconds,
                         proto.minSubmitIntervalMs, 1, proto.maxInboundMessageBytes, proto.maxUsernameBytes,
-                        proto.guiReopenCooldownMs, proto.chatReminderIntervalSeconds);
+                        proto.guiReopenCooldownMs, proto.chatReminderIntervalSeconds, proto.chatReminderDisplay,
+                        proto.isolationMode);
             }
         }
 
@@ -797,6 +825,8 @@ public final class ConfigLoader {
         put(protocol, "maxUsernameBytes", c.protocol.maxUsernameBytes);
         put(protocol, "guiReopenCooldownMs", c.protocol.guiReopenCooldownMs);
         put(protocol, "chatReminderIntervalSeconds", c.protocol.chatReminderIntervalSeconds);
+        put(protocol, "chatReminderDisplay", c.protocol.chatReminderDisplay);
+        put(protocol, "isolationMode", c.protocol.isolationMode);
         root.add("protocol", protocol);
 
         JsonObject threads = new JsonObject();

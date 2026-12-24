@@ -283,4 +283,132 @@ public final class ForgeBridge implements RuntimeBridge {
             return false;
         }
     }
+
+    // ------------------------------------------------------------------ UX_STANDARD title reminders
+
+    @Override
+    public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_IN_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_STAY_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                        gradientTitle(plainTitle == null ? "" : plainTitle)));
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    private static net.minecraft.network.chat.MutableComponent gradientTitle(String text) {
+        net.minecraft.network.chat.MutableComponent out = net.minecraft.network.chat.Component.empty();
+        out.append(net.minecraft.network.chat.Component.literal("[")
+                .withStyle(net.minecraft.network.chat.Style.EMPTY
+                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
+                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_OPEN_BRACKET_RGB))
+                        .withBold(true)));
+        out.append(net.minecraft.network.chat.Component.literal(" "));
+        int len = text.codePointCount(0, text.length());
+        int idx = 0;
+        for (int off = 0; off < text.length(); ) {
+            int cp = text.codePointAt(off);
+            String ch = new String(Character.toChars(cp));
+            off += Character.charCount(cp);
+            int rgb = io.github.codfish789.unilogin.core.client.ReminderStyle.gradientRgb(idx, len);
+            out.append(net.minecraft.network.chat.Component.literal(ch)
+                    .withStyle(net.minecraft.network.chat.Style.EMPTY
+                            .withColor(net.minecraft.network.chat.TextColor.fromRgb(rgb)).withBold(true)));
+            idx++;
+        }
+        out.append(net.minecraft.network.chat.Component.literal(" "));
+        out.append(net.minecraft.network.chat.Component.literal("]")
+                .withStyle(net.minecraft.network.chat.Style.EMPTY
+                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
+                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_CLOSE_BRACKET_RGB))
+                        .withBold(true)));
+        return out;
+    }
+
+    @Override
+    public void reminderSubtitle(UUID playerId, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder subtitle send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void clearReminderTitle(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundClearTitlesPacket(true));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder title clear failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ UX_STANDARD void isolation
+
+    @Override
+    public int gameMode(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return 0;
+        }
+        try {
+            return p.gameMode.getGameModeForPlayer().getId();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    @Override
+    public boolean setGameMode(UUID playerId, int gameMode) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            net.minecraft.world.level.GameType gt = net.minecraft.world.level.GameType.byId(gameMode);
+            if (gt == null) {
+                gt = net.minecraft.world.level.GameType.SURVIVAL;
+            }
+            return p.setGameMode(gt);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin setGameMode failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    @Override
+    public double[] overworldSpawn(UUID playerId) {
+        try {
+            ServerLevel ow = server.overworld();
+            net.minecraft.core.BlockPos sp = ow.getSharedSpawnPos();
+            return new double[]{sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5, 0.0, 0.0};
+        } catch (Throwable t) {
+            return new double[]{0.5, 64.0, 0.5, 0.0, 0.0};
+        }
+    }
 }

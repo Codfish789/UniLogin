@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.crypto.AuthSubmitCrypto;
 import io.github.codfish789.unilogin.core.crypto.Crypto;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -94,6 +95,15 @@ public final class ClientState {
         return phase != Phase.INCOMPATIBLE && phase != Phase.DISCONNECTED;
     }
 
+    /**
+     * UX_STANDARD §4: client-side local interaction lock while a Challenge was accepted and the
+     * session is not authenticated yet (never for exempt/auto-login/other-server sessions).
+     */
+    public static boolean interactionLocked() {
+        return challenge != null && phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE
+                && phase != Phase.DISCONNECTED;
+    }
+
     public static int countdownSeconds() {
         long ms = deadline - System.currentTimeMillis();
         return (int) Math.max(0L, (ms + 999L) / 1000L);
@@ -164,10 +174,15 @@ public final class ClientState {
         if (phase == Phase.INCOMPATIBLE) {
             return;
         }
+        long now = System.currentTimeMillis();
+        // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
+        // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
+        boolean freshEpisode = phase == Phase.AUTHENTICATED || challenge == null;
+        deadline = ClientViewPolicy.adoptOrClampDeadline(freshEpisode ? 0L : deadline, now,
+                c.authTimeoutSeconds);
         challenge = c;
         serverTitle = c.title;
         serverWelcome = c.welcome;
-        deadline = System.currentTimeMillis() + c.authTimeoutSeconds * 1000L;
         remainingAttempts = c.remainingAttempts;
         retryUntil = 0;
         if (pendingId != 0) {
@@ -190,6 +205,11 @@ public final class ClientState {
 
     private static void onModeState(Messages.ModeState ms) {
         serverMode = ms.mode;
+        if (phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE && ms.remainingAuthTimeoutSeconds > 0) {
+            // Authoritative server snapshot may only pull the deadline earlier (never extend).
+            deadline = ClientViewPolicy.adoptOrClampDeadline(deadline, System.currentTimeMillis(),
+                    ms.remainingAuthTimeoutSeconds);
+        }
         if (ms.mode == Protocol.UI_MODE_CHAT || ms.guiOpen == 0) {
             closeScreen();
         }
@@ -203,6 +223,10 @@ public final class ClientState {
             return;
         }
         form = og.form;
+        if (og.remainingAuthTimeoutSeconds > 0) {
+            deadline = ClientViewPolicy.adoptOrClampDeadline(deadline, System.currentTimeMillis(),
+                    og.remainingAuthTimeoutSeconds);
+        }
         phase = Phase.GUI_OPEN;
         Minecraft.getInstance().execute(() -> {
             if (Minecraft.getInstance().screen instanceof UniLoginScreen) {
@@ -230,6 +254,7 @@ public final class ClientState {
                 phase = Phase.AUTHENTICATED;
                 challenge = null;
                 helloSent = false;
+                remainingAttempts = 0xFF;
                 closeScreen();
                 return;
             }

@@ -84,10 +84,15 @@ public final class Config {
         public final int maxUsernameBytes;
         public final int guiReopenCooldownMs;
         public final int chatReminderIntervalSeconds;
+        /** UX_STANDARD §1: persistent title (default) or chat-line periodic reminders: "title" | "chat". */
+        public final String chatReminderDisplay;
+        /** UX_STANDARD §1/§5: unauthenticated isolation: "lockdown" (default) | "void". */
+        public final String isolationMode;
 
         public ProtocolCfg(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds,
                            int minSubmitIntervalMs, int maxInFlightPerPlayer, int maxInboundMessageBytes,
-                           int maxUsernameBytes, int guiReopenCooldownMs, int chatReminderIntervalSeconds) {
+                           int maxUsernameBytes, int guiReopenCooldownMs, int chatReminderIntervalSeconds,
+                           String chatReminderDisplay, String isolationMode) {
             this.challengeTtlMs = challengeTtlMs;
             this.noClientGraceTicks = noClientGraceTicks;
             this.authTimeoutSeconds = authTimeoutSeconds;
@@ -97,6 +102,18 @@ public final class Config {
             this.maxUsernameBytes = maxUsernameBytes;
             this.guiReopenCooldownMs = guiReopenCooldownMs;
             this.chatReminderIntervalSeconds = chatReminderIntervalSeconds;
+            this.chatReminderDisplay = chatReminderDisplay;
+            this.isolationMode = isolationMode;
+        }
+
+        /** Effective reminder display after normalisation (anything else -> "title"). */
+        public boolean reminderUsesTitle() {
+            return chatReminderDisplay == null || !"chat".equalsIgnoreCase(chatReminderDisplay.trim());
+        }
+
+        /** Effective isolation mode ("void" only when explicitly configured, else "lockdown"). */
+        public boolean isolationVoid() {
+            return isolationMode != null && "void".equalsIgnoreCase(isolationMode.trim());
         }
     }
 
@@ -534,7 +551,7 @@ public final class Config {
     public static Config defaults() {
         return new Config(
                 new Language("en_us", true, "config/unilogin/lang", ""),
-                new ProtocolCfg(30000, 40, 60, 750, 1, 4096, 48, 1000, 10),
+                new ProtocolCfg(30000, 40, 60, 750, 1, 4096, 48, 1000, 10, "title", "lockdown"),
                 new Threads(0, 256, 0, 128),
                 new Logging(false),
                 new Security(new Password(6, 64, "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$", true, DEFAULT_WEAK_PASSWORDS),

@@ -214,9 +214,13 @@ class CommandFlowTest {
         assertEquals(369 + ch.welcome.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
                 frames(Protocol.S2C_AUTH_CHALLENGE, from).get(0).frame.length, "challenge appFrameLen formula");
         sayHelloChat();
+        // UX_STANDARD §3: on the Register form the CHAT guide is the single short /register line,
+        // never a /login instruction (and no Window login button).
         assertTrue(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).startsWith("[UniLogin]")
-                && I18n.stripFormatting(c).contains("chat-command login")),
-                "no-client guide is sent after valid ClientHello(CHAT) (guide.chatMode with clickable button)");
+                && I18n.stripFormatting(c).contains("Not registered. Use /register <password> <confirm>")),
+                "one short register guide is sent after valid ClientHello(CHAT); chats=" + bridge.chats);
+        assertFalse(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).contains("Please log in")),
+                "register form must not be guided to /login");
         // Switch the unauthenticated compatible client to GUI mode (/login gui) so that the later
         // /logout relock must re-open the LOGIN form via MODE_STATE(REAUTH) + OPEN_GUI(REAUTH).
         manager.handleSelfCommand(uuid, "login", "gui");
@@ -271,7 +275,9 @@ class CommandFlowTest {
         manager.handleSelfCommand(uuid, "logout", "");
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
                 && !frames(Protocol.S2C_AUTH_CHALLENGE, beforeLogout).isEmpty(), 10000);
-        assertPrefixed("logged out");
+        // UX_STANDARD §3: GUI-mode /logout emits NO chat line (GUI reopens directly).
+        assertFalse(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).contains("Logged out")),
+                "GUI-mode /logout must not add a chat line");
         Messages.Challenge chAfterLogout = lastChallenge(beforeLogout);
         assertFalse(java.util.Arrays.equals(ch.nonce, chAfterLogout.nonce), "a fresh nonce is issued for the new episode");
         // Compatible client was in GUI mode (via /login gui): relock must re-open the LOGIN form with

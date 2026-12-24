@@ -10,7 +10,10 @@ import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -19,6 +22,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -341,10 +345,53 @@ public final class ForgeEvents {
 
     // ------------------------------------------------------------------ protection hooks
 
+    /**
+     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * real block state (target + neighbours) back to that client so client-side prediction never
+     * leaves a "ghost" hole/block. Uses the server's authoritative level state.
+     */
+    private static void resyncBlock(ServerPlayer p, BlockPos pos) {
+        if (p == null || pos == null || p.connection == null || p.level() == null) {
+            return;
+        }
+        try {
+            p.connection.send(new ClientboundBlockUpdatePacket(p.level(), pos));
+            for (Direction d : Direction.values()) {
+                p.connection.send(new ClientboundBlockUpdatePacket(p.level(), pos.relative(d)));
+            }
+        } catch (Throwable ignored) {
+            // connection closing
+        }
+    }
+
+    /** Re-sends the authoritative inventory/menu contents after a cancelled use/attack/toss. */
+    private static void resyncInventory(ServerPlayer p) {
+        if (p == null || p.connection == null) {
+            return;
+        }
+        try {
+            p.inventoryMenu.sendAllDataToRemote();
+            if (p.containerMenu != null && p.containerMenu != p.inventoryMenu) {
+                p.containerMenu.sendAllDataToRemote();
+            }
+        } catch (Throwable ignored) {
+            // connection closing
+        }
+    }
+
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
             cancel(event);
+            if (event.getEntity() instanceof ServerPlayer p) {
+                try {
+                    event.setCancellationResult(InteractionResult.FAIL);
+                } catch (Throwable ignored) {
+                    // not a cancelable-result subclass
+                }
+                resyncBlock(p, event.getPos());
+                resyncInventory(p);
+            }
         }
     }
 
@@ -352,6 +399,9 @@ public final class ForgeEvents {
     public static void onAttack(AttackEntityEvent event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
             cancel(event);
+            if (event.getEntity() instanceof ServerPlayer p) {
+                resyncInventory(p);
+            }
         }
     }
 
@@ -381,6 +431,7 @@ public final class ForgeEvents {
         LivingEntity e = event.getEntity();
         if (e instanceof ServerPlayer p && locked(p)) {
             cancel(event);
+            resyncInventory(p);
         }
     }
 
@@ -404,6 +455,10 @@ public final class ForgeEvents {
     public static void onBreak(BlockEvent.BreakEvent event) {
         if (event.getPlayer() != null && locked(event.getPlayer())) {
             cancel(event);
+            if (event.getPlayer() instanceof ServerPlayer p) {
+                resyncBlock(p, event.getPos());
+                resyncInventory(p);
+            }
         }
     }
 
@@ -412,6 +467,8 @@ public final class ForgeEvents {
         Entity entity = event.getEntity();
         if (entity instanceof ServerPlayer p && locked(p)) {
             cancel(event);
+            resyncBlock(p, event.getPos());
+            resyncInventory(p);
         }
     }
 
@@ -419,6 +476,9 @@ public final class ForgeEvents {
     public static void onToss(ItemTossEvent event) {
         if (event.getPlayer() != null && locked(event.getPlayer())) {
             cancel(event);
+            if (event.getPlayer() instanceof ServerPlayer p) {
+                resyncInventory(p);
+            }
         }
     }
 
@@ -426,6 +486,9 @@ public final class ForgeEvents {
     public static void onPickup(EntityItemPickupEvent event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
             cancel(event);
+            if (event.getEntity() instanceof ServerPlayer p) {
+                resyncInventory(p);
+            }
         }
     }
 
@@ -434,6 +497,7 @@ public final class ForgeEvents {
         if (event.getEntity() != null && locked(event.getEntity())) {
             cancel(event);
             final ServerPlayer p = (ServerPlayer) event.getEntity();
+            resyncInventory(p);
             if (p.getServer() != null) {
                 p.getServer().execute(() -> {
                     AuthManager rm = rm();

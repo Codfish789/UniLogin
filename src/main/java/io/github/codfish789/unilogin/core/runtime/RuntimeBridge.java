@@ -46,4 +46,34 @@ public interface RuntimeBridge {
     boolean restoreInventoryGzip(UUID playerId, byte[] gzip);
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
+
+    // ---- UX_STANDARD title reminders (default no-op for test bridges) ----
+
+    /** Shows the persistent gradient title (localized plain word, e.g. Register/Login) + subtitle. */
+    default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
+    }
+
+    /** Refreshes only the subtitle (per-second countdown) of an already displayed title. */
+    default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
+    }
+
+    /** Clears the persistent reminder title/subtitle. */
+    default void clearReminderTitle(UUID playerId) {
+    }
+
+    // ---- UX_STANDARD void isolation (default no-op for test bridges) ----
+
+    /** Vanilla game mode id: 0 survival, 1 creative, 2 adventure, 3 spectator. */
+    default int gameMode(UUID playerId) {
+        return 0;
+    }
+
+    default boolean setGameMode(UUID playerId, int gameMode) {
+        return false;
+    }
+
+    /** Overworld shared spawn position {x,y,z,yaw,pitch} for stale-void rescue. */
+    default double[] overworldSpawn(UUID playerId) {
+        return new double[]{0.5, 64.0, 0.5, 0.0, 0.0};
+    }
 }
