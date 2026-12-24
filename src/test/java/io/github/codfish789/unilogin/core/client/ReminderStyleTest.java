@@ -74,15 +74,29 @@ class ReminderStyleTest {
     }
 
     @Test
-    void timingConstantsDescribePersistentPerSecondReminder() {
+    void timingConstantsDescribePersistentPerSecondActionbarReminder() {
         assertTrue(ReminderStyle.TITLE_STAY_TICKS >= 1_000_000, "stay is long enough for any auth timeout (max 600s)");
         assertEquals(0, ReminderStyle.TITLE_STAY_TICKS % 20);
         assertEquals(0, ReminderStyle.TITLE_FADE_IN_TICKS, "no fade-in so the title is visible immediately");
         assertEquals(0, ReminderStyle.TITLE_FADE_OUT_TICKS, "no fade-out: title must not disappear on its own");
-        assertEquals(20, ReminderStyle.SUBTITLE_REFRESH_TICKS);
-        assertEquals(1000L, ReminderStyle.SUBTITLE_REFRESH_MS, "subtitle countdown refreshes every second");
-        assertEquals(ReminderStyle.SUBTITLE_REFRESH_TICKS * 50L, ReminderStyle.SUBTITLE_REFRESH_MS,
+        assertEquals(20, ReminderStyle.ACTIONBAR_REFRESH_TICKS);
+        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS, "actionbar countdown refreshes every second");
+        assertEquals(ReminderStyle.ACTIONBAR_REFRESH_TICKS * 50L, ReminderStyle.ACTIONBAR_REFRESH_MS,
                 "20 ticks at vanilla 20 tps = 1 second");
         assertTrue(ReminderStyle.TITLE_STAY_TICKS * 50L > 600_000L, "persists longer than max auth timeout");
+    }
+
+    @Test
+    void actionbarShowsRealAttemptsThreeTwoOneAndHidesUnknown() {
+        assertEquals(3, ReminderStyle.attemptsForActionbar(3));
+        assertEquals(2, ReminderStyle.attemptsForActionbar(2));
+        assertEquals(1, ReminderStyle.attemptsForActionbar(1));
+        assertEquals(0, ReminderStyle.attemptsForActionbar(0), "0 is the real last-failure snapshot");
+        assertEquals(-1, ReminderStyle.attemptsForActionbar(0xFF), "0xFF = unknown/unlimited -> time-only");
+        assertEquals(-1, ReminderStyle.attemptsForActionbar(-1));
+        assertEquals("unilogin.reminder.actionbar", ReminderStyle.actionbarKey(3));
+        assertEquals("unilogin.reminder.actionbar", ReminderStyle.actionbarKey(1));
+        assertEquals("unilogin.reminder.actionbar.timeOnly", ReminderStyle.actionbarKey(0xFF));
+        assertEquals("unilogin.reminder.actionbar.timeOnly", ReminderStyle.actionbarKey(-1));
     }
 }

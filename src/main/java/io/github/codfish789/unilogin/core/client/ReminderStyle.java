@@ -1,9 +1,10 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (task-40): persistent title/subtitle,
- * per-second countdown refresh, title gradient palette and countdown rounding. No Minecraft types
- * here so the values are unit-testable.
+ * Pure style/timing policy for title-mode login reminders (UX_STANDARD 2026-12-25 clarification):
+ * persistent gradient title, command-only subtitle, and a per-second actionbar (overlay) carrying
+ * the remaining time + remaining attempts. The countdown lives ONLY in the actionbar; the subtitle
+ * is a static command hint. No Minecraft types here so the values are unit-testable.
  */
 public final class ReminderStyle {
     private ReminderStyle() {
@@ -14,9 +15,9 @@ public final class ReminderStyle {
     public static final int TITLE_FADE_IN_TICKS = 0;
     public static final int TITLE_FADE_OUT_TICKS = 0;
 
-    /** Subtitle countdown refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
-    public static final int SUBTITLE_REFRESH_TICKS = 20;
-    public static final long SUBTITLE_REFRESH_MS = 1000L;
+    /** Actionbar countdown refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
+    public static final int ACTIONBAR_REFRESH_TICKS = 20;
+    public static final long ACTIONBAR_REFRESH_MS = 1000L;
 
     /** Title decoration brackets (ASCII only, always present in the default font). */
     public static final int TITLE_OPEN_BRACKET_RGB = 0x38BDF8; // sky
@@ -34,6 +35,24 @@ public final class ReminderStyle {
      */
     public static boolean persistentTitleEnabled(String display, int intervalSeconds) {
         return ClientViewPolicy.reminderUsesTitle(display) && intervalSeconds > 0;
+    }
+
+    /**
+     * Remaining attempts to show in the actionbar: the server's real remaining count (0..254), or
+     * -1 when the server reported "unknown/unlimited" (0xFF) or an invalid value. Register and
+     * Login forms both use the real server snapshot (3 -> 2 -> 1).
+     */
+    public static int attemptsForActionbar(int remainingAttempts) {
+        if (remainingAttempts < 0 || remainingAttempts >= 0xFF) {
+            return -1;
+        }
+        return remainingAttempts;
+    }
+
+    /** i18n key for the actionbar: with attempts when the server supplied a real count. */
+    public static String actionbarKey(int remainingAttempts) {
+        return attemptsForActionbar(remainingAttempts) >= 0
+                ? "unilogin.reminder.actionbar" : "unilogin.reminder.actionbar.timeOnly";
     }
 
     /** RGB for character {@code index} of a title of {@code length} code points; clamps out-of-range input. */

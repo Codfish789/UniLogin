@@ -271,6 +271,8 @@ public final class AuthManager implements ApiBackend {
         public long nextReminderAt;
         public boolean titleActive;
         public long nextTitleRefreshAt;
+        /** Late ClientSettings/language change: re-send title + subtitle + actionbar in the new locale. */
+        public boolean titleRefreshAll;
         // UX_STANDARD void isolation state (return anchor + original game mode)
         public boolean inVoid;
         public String returnDim;
@@ -1389,7 +1391,16 @@ public final class AuthManager implements ApiBackend {
     public void onLocaleUpdate(UUID playerId, String locale) {
         Session s = sessions.get(playerId);
         if (s != null && locale != null) {
+            String oldResolved = i18n.resolveLocale(locale(s));
             s.clientLocale = I18n.normalize(locale);
+            String newResolved = i18n.resolveLocale(locale(s));
+            if (!newResolved.equals(oldResolved) && s.titleActive) {
+                // UX_STANDARD 2026-12-25: a late ClientSettings/language change must refresh the
+                // whole reminder (persistent title + command subtitle + actionbar), not just one
+                // line. Do the actual re-send on the next reminder tick.
+                s.titleRefreshAll = true;
+                s.nextTitleRefreshAt = 0;
+            }
         }
     }
 
@@ -1485,7 +1496,7 @@ public final class AuthManager implements ApiBackend {
             if (!s.titleActive) {
                 startPersistentTitle(s, now);
             } else if (now >= s.nextTitleRefreshAt) {
-                refreshTitleSubtitle(s, now);
+                refreshPersistentTitle(s, now);
             }
         } else if (now >= s.nextReminderAt && s.state == AuthState.UNAUTHENTICATED) {
             s.nextReminderAt = now + interval * 1000L;
@@ -1572,7 +1583,7 @@ public final class AuthManager implements ApiBackend {
             if (!s.titleActive) {
                 startPersistentTitle(s, now);
             } else {
-                refreshTitleSubtitle(s, now);
+                refreshPersistentTitle(s, now);
             }
         } else {
             s.nextReminderAt = now + interval * 1000L;
@@ -1590,8 +1601,16 @@ public final class AuthManager implements ApiBackend {
     }
 
     private String reminderSubtitle(Session s, String loc, boolean register) {
-        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login",
-                "seconds", remainingSeconds(s));
+        // UX_STANDARD 2026-12-25: subtitle is ONLY the command hint (no seconds/countdown);
+        // the countdown and remaining attempts live in the actionbar overlay.
+        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login");
+    }
+
+    /** Actionbar overlay text: remaining time + real remaining attempts (both forms). */
+    private String reminderActionbar(Session s, String loc) {
+        int attempts = ReminderStyle.attemptsForActionbar(s.remainingAttempts);
+        String key = ReminderStyle.actionbarKey(s.remainingAttempts);
+        return i18n.text(loc, key, "seconds", remainingSeconds(s), "attempts", Math.max(0, attempts));
     }
 
     private void startPersistentTitle(Session s, long now) {
@@ -1602,21 +1621,32 @@ public final class AuthManager implements ApiBackend {
         boolean register = s.form == Protocol.FORM_REGISTER;
         String plainTitle = i18n.plain(loc, register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login");
         bridge.reminderTitle(s.key, plainTitle, reminderSubtitle(s, loc, register));
+        bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
         s.titleActive = true;
-        s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleRefreshAll = false;
+        s.nextTitleRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    private void refreshTitleSubtitle(Session s, long now) {
+    private void refreshPersistentTitle(Session s, long now) {
+        if (s.titleRefreshAll) {
+            // Locale changed: re-send title + subtitle + actionbar together in the new language.
+            // reminderTitle uses fade(0, persistent stay, 0), so re-sending keeps the title
+            // continuously visible (no fade-out/fade-in gap) and refreshes its text.
+            startPersistentTitle(s, now);
+            return;
+        }
         String loc = locale(s);
         boolean register = s.form == Protocol.FORM_REGISTER;
         bridge.reminderSubtitle(s.key, reminderSubtitle(s, loc, register));
-        s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
+        s.nextTitleRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
     private void clearTitle(Session s) {
         if (s.titleActive) {
             bridge.clearReminderTitle(s.key);
             s.titleActive = false;
+            s.titleRefreshAll = false;
         }
     }
 
@@ -2622,6 +2652,11 @@ public final class AuthManager implements ApiBackend {
         s.pendingRequestId = 0;
         if (o.remainingAttempts >= 0) {
             s.remainingAttempts = o.remainingAttempts;
+            if (s.titleActive) {
+                // Show the new real attempts count on the actionbar on the very next tick
+                // (instead of waiting for the next 1s refresh boundary).
+                s.nextTitleRefreshAt = 0;
+            }
         }
         if (o.code == 0 && o.authenticated) {
             if (!finishRestore(s)) {

@@ -23,6 +23,8 @@
 - 小窗口 854×480（guiScale 2，逻辑 427×240）所有控件在屏内、不重叠、不裁切；正常 1280×720 保持美观。
 - 注册/登录成功发一行绿色确认；GUI 模式 `/logout` 直接重开 Login GUI、不叠加聊天行。
 
+> **2026-12-25 用户口径澄清（覆盖此前理解）**：用户说“最小的那个标题”指的是**快捷栏上方的 actionbar / overlay message**，不是 title 的 subtitle。倒计时与剩余次数必须显示在 actionbar；subtitle 只保留命令提示。该要求同时覆盖**切换到命令登录的客户端**与**不安装 Mod 的 vanilla 兼容路径**。此前把秒数放 subtitle 的实现必须迁移。
+
 ## 3. 聊天、按键与提醒
 
 - 初始 chat guide 始终只发 **1 条**短消息：
@@ -32,8 +34,10 @@
 - **周期提醒（默认每 10 秒，`chatReminderIntervalSeconds=10`）**：
   - `display=title`（默认）：进入/切到 CHAT 即显示 **常驻** 彩色 title/subtitle，直到认证成功、打开 GUI、切回 GUI、断开、切 `chat` 或 interval=0。
     - 大标题：`[ Register ]` / `[ Login ]`，彩色方括号 + 逐字/多色渐变（如 teal→cyan→indigo→violet），加粗、有设计；不得是纯白默认、不得有缺字/替换字符；不把 `UniLogin` 作为大标题。
-    - 副标题（最小标题）显示 **剩余倒计时且每秒递减** + 命令提示，例如 `/register <password> <confirm> · 49s`、`/login <password> · 50s`；多色（命令/参数/倒计时不同颜色），倒计时可高亮加粗；避免过长导致 854×480 裁切（可去 "Use " 等冗余词）。
-    - 实现要点：启动用 `TitleFade(0, 大 stay, 0)` + Title + Subtitle，之后每 ~20tick 只重发 Subtitle 更新秒数（Title 不重发、fade 不重置、无空档）；认证/GUI/断开/reload 切换时 `ClearTitle`。
+    - 副标题（subtitle）：只放**命令提示** `/register <password> <confirm>` / `/login <password>`（多色：命令青 bold、参数灰）；**不再把倒计时/剩余次数放 subtitle**。
+    - **最小号标题 = 快捷栏上方 actionbar（overlay message）**：显示**剩余倒计时 + 剩余尝试次数**，如 `Time left: 119s  ·  Attempts left: 3`（本地化标签；标签灰、数字金色 bold；每秒递减；Attempts 用服务端真实 remainingAttempts，3→2→1；第 3 次错密前显示 1，踢出后清空）。**无论 CHAT 切换还是无客户端/未装 Mod 的 vanilla 兼容路径都必须显示**；认证成功、打开 GUI、切回 GUI、`/logout` 进 GUI、切 `chat`、interval=0、断开时同时清空 title 与 actionbar（发送空 overlay）。
+    - 实现要点（1.20.1 参考）：启动用 `TitleFade(0, 大 stay, 0)` + Title + Subtitle + `OverlayMessageS2CPacket(actionbar)`；之后每 ~20tick 重发 `OverlayMessageS2CPacket`（可按需同时重发静态 Subtitle，不得重置 title fade）；清理由 `ClearTitleS2CPacket(true)` + `OverlayMessageS2CPacket(Text.empty())`；无客户端路径同样走这些 vanilla 包，不能只在 `s.hello` 时发。旧版本若无原生 actionbar，用该版本可用方式等效实现并如实记录。
+    - **i18n（用户 2026-12-25 再次强调）**：actionbar 必须新增独立本地化 key（参考 `unilogin.reminder.actionbar`），**10 语种齐全**且 key/占位符 parity（含 `{seconds}`、`{attempts}`；标签/中点灰、数字金色 bold；不得硬编码英文）；subtitle 的 10 语种同步去掉秒数。`ClientSettings` 语言包**迟到**或玩家切换语言时，已显示的 title **和** subtitle **和** actionbar 都要按新 locale 刷新（不能只有每秒刷新的 actionbar 换语言）；hello 携带 locale 时初始即为该语言。测试至少覆盖 en_us 与 zh_cn 实际文本（`剩余时间：N 秒 · 剩余次数：N`），其余语种做完整性与占位符/样式断言。
   - `display=chat`：每 10 秒在聊天发一条 **单行短提醒**，无 title：Register `[UniLogin] /register <password> <confirm> (49s)`；Login `[UniLogin] Please log in: /login <password> (50s)`（或等价本地化单行，`visibleDelta=1`）。
   - `interval=0`：不常驻 title、无周期 chat 提醒，仅初始 1 条 guide。
 - 所有文案 key 集尽量复用；新增标题/副标题等 key 必须 10 语种齐全、key parity 一致；`title.*` 文案值去掉 `- UniLogin`；`{prefix}` 的受信彩色模板不得被转义；历史旧消息不得误导（成功确认一行）。

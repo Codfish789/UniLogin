@@ -53,11 +53,19 @@ public interface RuntimeBridge {
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
 
-    /** Refreshes only the subtitle (per-second countdown) of an already displayed title. */
+    /** Refreshes only the (static, command-only) subtitle of an already displayed title. */
     default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** Clears the persistent reminder title/subtitle. */
+    /**
+     * Shows/refreshes the actionbar (overlay message above the hotbar) with the per-second
+     * countdown + remaining attempts. Sent on every reminder tick including the vanilla/no-hello
+     * path (never gated on ClientHello).
+     */
+    default void reminderActionbar(UUID playerId, String legacyText) {
+    }
+
+    /** Clears the persistent reminder: title, subtitle and the actionbar (empty overlay). */
     default void clearReminderTitle(UUID playerId) {
     }
 

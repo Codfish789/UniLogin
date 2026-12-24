@@ -370,6 +370,24 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     @Override
+    public void reminderActionbar(UUID playerId, String legacyText) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // UX_STANDARD 2026-12-25: the smallest on-screen text is the actionbar
+                // (overlay message above the hotbar), carrying countdown + attempts every second.
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+                        Components.fromLegacy(legacyText == null ? "" : legacyText)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder actionbar send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
     public void clearReminderTitle(UUID playerId) {
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
@@ -378,6 +396,8 @@ public final class ForgeBridge implements RuntimeBridge {
             }
             try {
                 p.connection.send(new net.minecraft.network.protocol.game.ClientboundClearTitlesPacket(true));
+                // Also clear the actionbar/overlay (empty overlay message).
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(lit("")));
             } catch (Throwable t) {
                 LOG.debug("UniLogin reminder title clear failed: {}", t.getClass().getSimpleName());
             }

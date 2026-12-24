@@ -23,10 +23,11 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll166KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll168KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(166, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys)");
+        assertEquals(168, en.size(),
+                "en_us key count (162 baseline + 4 reminder keys + 2 actionbar keys: actionbar + timeOnly)");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);
@@ -37,6 +38,37 @@ class I18nAndPasswordTest {
                 assertFalse(v.isEmpty(), loc + " empty " + e.getKey());
                 assertEquals(placeholders(e.getValue()), placeholders(v), loc + " placeholders for " + e.getKey());
             }
+        }
+    }
+
+    @Test
+    void uxActionbarAndCommandOnlySubtitleInAllTenLocales() {
+        I18n i18n = new I18n("en_us", tmp, null);
+        assertEquals(10, I18n.BUILTIN.size());
+        for (String loc : I18n.BUILTIN) {
+            Map<String, String> m = i18n.snapshot(loc);
+            // Subtitle = command hint only, no countdown/attempts placeholders in any locale.
+            for (String key : new String[]{"unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login"}) {
+                String sub = m.get(key);
+                assertNotNull(sub, loc + " missing " + key);
+                assertFalse(sub.contains("{seconds}"), loc + " " + key + " must not carry seconds: " + sub);
+                assertFalse(sub.contains("{attempts}"), loc + " " + key + " must not carry attempts: " + sub);
+                assertTrue(sub.contains("&b&l/"), loc + " " + key + " must keep the cyan bold command: " + sub);
+            }
+            assertTrue(m.get("unilogin.reminder.subtitle.register").contains("/register"), loc);
+            assertTrue(m.get("unilogin.reminder.subtitle.login").contains("/login"), loc);
+            // Actionbar = the smallest text: grey labels + bold gold numbers for time AND attempts.
+            String bar = m.get("unilogin.reminder.actionbar");
+            assertNotNull(bar, loc + " missing actionbar key");
+            assertTrue(bar.contains("{seconds}"), loc + " actionbar needs seconds: " + bar);
+            assertTrue(bar.contains("{attempts}"), loc + " actionbar needs attempts: " + bar);
+            assertTrue(bar.contains("&7"), loc + " actionbar labels must be grey: " + bar);
+            assertTrue(bar.contains("&6&l{seconds}"), loc + " actionbar seconds must be bold gold: " + bar);
+            assertTrue(bar.contains("&6&l{attempts}"), loc + " actionbar attempts must be bold gold: " + bar);
+            String timeOnly = m.get("unilogin.reminder.actionbar.timeOnly");
+            assertNotNull(timeOnly, loc + " missing timeOnly actionbar key");
+            assertTrue(timeOnly.contains("{seconds}"), loc);
+            assertFalse(timeOnly.contains("{attempts}"), loc);
         }
     }
 
