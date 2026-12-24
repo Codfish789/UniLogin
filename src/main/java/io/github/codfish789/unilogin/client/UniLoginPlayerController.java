@@ -8,6 +8,7 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldSettings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -40,7 +41,20 @@ public final class UniLoginPlayerController extends PlayerControllerMP {
             if (cur == null || cur instanceof UniLoginPlayerController) {
                 return;
             }
-            mc.playerController = new UniLoginPlayerController(mc, mc.getNetHandler());
+            UniLoginPlayerController ctl = new UniLoginPlayerController(mc, mc.getNetHandler());
+            // NetHandlerPlayClient sets the game type on the vanilla controller right after
+            // creating it; our replacement must inherit it (creative/adventure accuracy).
+            try {
+                if (mc.theWorld != null && mc.theWorld.getWorldInfo() != null) {
+                    WorldSettings.GameType gt = mc.theWorld.getWorldInfo().getGameType();
+                    if (gt != null) {
+                        ctl.setGameType(gt);
+                    }
+                }
+            } catch (Throwable ignored) {
+                // keep SURVIVAL default
+            }
+            mc.playerController = ctl;
         } catch (Throwable t) {
             LOG.warn("UniLogin client: local interaction lock unavailable ({})", t.getClass().getSimpleName());
         }

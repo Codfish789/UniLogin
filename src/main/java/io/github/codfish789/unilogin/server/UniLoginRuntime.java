@@ -4048,9 +4048,36 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             detail.put("changedKeys", rr.invalidKeys);
             detail.put("restartRequired", rr.restartRequired);
             auditAdmin(cs, "reload", null, "SUCCESS", null, detail);
+            refreshReminderHudOnReload();
         } else {
             reply(cs, "unilogin.error.internal_error", null);
             auditAdmin(cs, "reload", null, "ERROR", "CONFIG_RELOAD_FAILED", null);
+        }
+    }
+
+    /**
+     * UX_STANDARD 3 reload semantics: apply reminder display/interval immediately for locked
+     * CHAT sessions. A fresh ModeState clears any existing title HUD; sendTitleHint re-arms
+     * it only when the reloaded config still has display=title with interval&gt;0. Also
+     * resets the period-reminder countdown. GUI-mode / authenticated / exempt sessions are
+     * left untouched.
+     */
+    private void refreshReminderHudOnReload() {
+        UniLoginConfig cfg = config();
+        long now = System.currentTimeMillis();
+        for (AuthSession s : sessions.values()) {
+            if (s == null || s.closed || s.state != AuthState.UNAUTHENTICATED
+                    || s.uiMode != AuthSession.MODE_CHAT || !s.hello || !s.clientCompatible) {
+                continue;
+            }
+            try {
+                sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
+                        Frames.REASON_SERVER_DEFAULT, (int) s.remainingSeconds(now))));
+                sendTitleHint(s);
+                s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
+            } catch (RuntimeException ignored) {
+                // a single session failure must not abort reload
+            }
         }
     }
 
