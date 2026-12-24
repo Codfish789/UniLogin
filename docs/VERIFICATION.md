@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。当前产物与证据以下文修订 7 / §11（含 §11.6）为准
+- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。**修订 7 补丁已由真实 1.7.10 客户端聚焦回归全项 PASS（legacy-client，2026-12-24 10:38–10:59 CST，`REPORT-FOLLOWUP-fab25615.md`）：GUI 注册/登录成功恰 1 行绿字、无绿字路径正确、聊天命令不重复、UXGUI 32 步 + UXCHAT 12 步 + protect 11 步 `checkFail=0`、tick error 0；task-45 完成。** 当前产物与证据以下文修订 7 / §11（含 §11.6）为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -14,6 +14,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build --console=plain
 ```
 
+- **最终状态（2026-12-24 10:59）**：task-45（统一 UX 标准 + GUI 成功绿字补丁）已由真实 Java8 Forge 1.7.10 客户端全项回归 PASS（§11.6；证据 `client-e2e-legacy\REPORT-FOLLOWUP-fab25615.md`、`logs\ux2-run14/15/16-*`、`screenshots\ux2-run14-gui-green`(22 张)/`ux2-run15-chat-green`(9 张)/`ux2-run16-protect-green`(4 张)、`artifacts\UniLogin-1.0.0-1.7.10-Forge-fab25615.jar`）；**task-45 completed**。构建/测试/jar 以下表为准。
 结果（2026-12-24 10:38，修订 7 后）：`BUILD SUCCESSFUL in 56s`（含 58 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
@@ -44,6 +45,8 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 | `ApiTest` | 4 | 未初始化为异常/`getApiVersion` 可调；查询语义（在线/离线 UUID、大小写归一、`isRegistered` 主线程守卫、async）；监听器幂等/顺序/异常隔离；PreAuth 取消不可撤销且后续监听器不再调用；SPI id 校验/注册/注销/状态 `isPremium/isOffline` |
 | `AuthSessionPrecheckTest` | 4 | **P0 回归**：新会话 authDeadline=0 且 precheck 未完成时下一 tick **不踢**；入服同步设 authDeadline=now+120s、graceDeadline=now+2000ms；precheck pending 时到入服 120s 仍正常 timeout；precheckDone 后 tick 正常/到期 timeout；exempt/AUTHENTICATED/closed 跳过、失败（closed）会话不 usable；`accountIdIsBoundAfterRegisterOrLoginOutcome`（新注册/登录后 `bindAccount` 回写 id，0 不清除已知 id） |
 | `UxFlowPolicyTest` | 1 | **修订 7 新增**：GUI（AuthSubmit）成功确认 key 选择策略纯函数（`submitSuccessChatKey`）：LOGIN→`login.success`、REGISTER 新账号→`register.success`、既有正版账号首次设密→`bindpassword.success`（与聊天命令成功路径同 key） |
+
+**修订 7 最终状态**：58 tests / 0 fail；真实 1.7.10 客户端聚焦回归全项 PASS（UXGUI 32 步、UXCHAT 12 步、protect 11 步、tick error 0；GUI 成功绿字恰 1 行、无绿字路径正确、聊天命令不重复）——详见 §11.6；task-45 completed。
 
 补充说明：`loginSuccessPasswordUpgradeAndRename` 等测试曾断言错误（session_epoch 计数写错一次、初始测试预期被修正），最终代码行为与 SCHEMA 一致；无跳过/删除的守门断言。`ProtocolVectorsTest` 使用向量文件中的测试私钥（test-only，非生产）；`AuthSubmit` 完整 wire 与 `wireHex` 逐字节一致。
 
@@ -256,4 +259,12 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - **边界**：只在真实成功（`OK` 且已完成认证/绑定）分支发送一次；所有失败/策略错/封禁/踢出、`register.successLoginRequired`（非自动登录，已有绿字提示）、自动登录（action=0）、`/logout`（GUI 静默重开 / CHAT 单条 logout）、REAUTH 均不走此分支，不误发、不刷屏；聊天命令路径文案不变（`applyCommandLoginOutcome`/`applyCommandRegisterOutcome` 原有）。GUI 认证成功后仍关闭 GUI（`finalizeSuccess` 置 `s.guiOpen=false`，客户端收到 AuthResult OK 后关闭）再收到该聊天行。
 - **测试**：新增 `UxFlowPolicyTest.guiSubmitSuccessSelectsMatchingGreenChatConfirmation`（4 个 key 选择断言）；`I18nAndConfigTest` 将 `chat.login.success`/`chat.register.success`/`chat.bindpassword.success` 纳入 10 语种 key/占位符 parity，并断言均含 `&a`、单行、无按钮。**58 tests / 0 fail**（Api 4 + BCrypt 9 + Policy 12 + Storage 15 + I18nAndConfig 6 + ProtocolVectors 7 + AuthSessionPrecheck 4 + UxFlowPolicy 1）。
 - **构建**：`./gradlew clean build` → `BUILD SUCCESSFUL in 56s`；jar `UniLogin-1.0.0-1.7.10-Forge.jar` **27,617,346 B**，SHA-256 **`fab2561563e143c4faec160fe988eb11d6897adf16ce616f90279a041aaa0809`**，7058 entries，major 52；Java8 dedicated smoke `impl-legacy-smoke\server-java8-ux-final2.log`：Done 1.032s、`runtime API self-check passed`、runtime ready、WAL checkpoint、runtime stopped。
-- **真实客户端聚焦回归**：由 legacy-client 用本 SHA 对 GUI 注册/登录成功（以及旧 success 文案/静默 logout/错密不误发、chat 命令成功、REAUTH、无 tick error）复测，结果以 legacy-client 报告为准（待补记）。
+- **真实客户端聚焦回归（legacy-client，2026-12-24 10:38–10:59 CST）——全项 PASS**（证据：`D:\Project\UniLogin-scratch\client-e2e-legacy\REPORT-FOLLOWUP-fab25615.md`（已合并进 `REPORT.md`）、`logs\ux2-run14-gui-green*` / `ux2-run15-chat-green*` / `ux2-run16-protect-green*`、`screenshots\ux2-run14-gui-green\`(22 张)/`ux2-run15-chat-green\`(9 张)/`ux2-run16-protect-green\`(4 张)、`artifacts\UniLogin-1.0.0-1.7.10-Forge-fab25615.jar`）：
+  - 环境：真实 Java 8 Forge 1.7.10 客户端 RFG `runClient`（854×480）+ 真实 reobf `fab25615…` dedicated server（25775/RCON 25776、fresh SQLite、默认 `title/10/lockdown`）；客户端源码 `684bf56`（本补丁无客户端改动）+ 服务端 reobf `c19aaa1/fab25615`；harness 新增 `ChatStyle` 颜色采集；`HARNESS_DONE code=0 checkFail=0`，服务端 tick error 0。
+  - ① GUI 注册成功 → GUI 关闭（`auth=true screen=null guiOpen=false`）+ 恰 1 行 `[UniLogin] Registration successful. You are now logged in.`，颜色 `[DARK_GRAY, AQUA, DARK_GRAY, GREEN]`（`REGISTER_CHAT count=1`、`ux2-run14-gui-green\u07_after_register.png`）。
+  - ② GUI 登录成功（错密 1/2 后正确密码）→ 恰 1 行 `[UniLogin] Login successful. Welcome back!`（GREEN，`u11_after_login.png`）；`/login gui` 重开 GUI 再登录成功同样恰 1 行（`u17_after_gui_login2.png`）。
+  - ③ 无绿字路径全部正确：本地确认不一致 count=0、错密1/2 count=0、第 3 次错密 `kicked_after_third_wrong=true` 且 count=0、REAUTH 两次 GUI `/logout` count=0/静默重开、CHAT `/logout` 仅 `Logged out. [Window login]` 单条（可点击 `/login gui`、`chat_logout_stays_chat_hud_rearmed=true`）且无绿字。
+  - ④ 聊天命令 `/register`、`/login` 成功仍各恰 1 行、不重复；`/changepassword` 1 行；新密码登录 1 行绿字；聊天 `/logout` 单条。
+  - ⑤ 关键回归：Run14 UXGUI 32 步 `checkFail=0`（眼睛 20×20 独立切换、Time/Attempts 位置、Attempts 3→2→1、倒计时 119→118→117 不重置、Esc/弹窗、错密红字、HUD 118→115s、聊天/切模式全流程）；Run15 UXCHAT 12 步全过（HUD Register 120→117s、logout 后 HUD Login、changepassword、新密码登录）；Run16 protect 11 步全过（未认证挖/放/攻击/交互全无效且 client==RCON 无 ghost；认证后挖/放 client 与 RCON 一致；`save-all`+重启后 `(656,3,325)=air`、`(656,4,326)=dirt`、`(656,3,326)=grass` 持久）；各轮 tick error / NoSuchMethodError = 0。
+  - 工具注记（非产品问题）：Run14/Run15 各一次新起服后首连卡 `GuiConnecting` ~20s（服务端无登录记录），立即重试即正常；一次 harness 断言笔误把 `Welcome back!` 写成 `Welcome back.` 已修正重跑（已归档）。
+  - **结论：lead 裁决的唯一偏差 a) 已修复并实测 PASS；task-45 完成**。已知非阻塞偏差（`Set Password` 独立表单、eye hover 未可视验证、`/unregister` 等）按原记录保留。
