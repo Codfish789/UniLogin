@@ -495,7 +495,25 @@ public final class UniLoginServer {
             }
             BossBarManager bbm = server.getBossBarManager();
             if (bbm != null) {
-                bbm.onPlayerConnect(player);
+                try {
+                    bbm.onPlayerConnect(player);
+                } catch (Throwable ignored) {
+                    // continue with direct resend below
+                }
+                // sec-auditor: CommandBossBar.onPlayerConnect only calls addPlayer when the player is
+                // newly added to its players set; a locked player was already in that set when the
+                // BossBarS2C.add packet was filtered, so onPlayerConnect is a no-op. Explicitly re-send
+                // BossBarS2CPacket.add for every command boss bar the player is currently a viewer of.
+                for (var bar : bbm.getAll()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(player)) {
+                            player.networkHandler.sendPacket(
+                                    net.minecraft.network.packet.s2c.play.BossBarS2CPacket.add(bar));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
             }
         } catch (Throwable t) {
             LOG.debug("[UniLogin] scoreboard/bossbar resync after auth failed: {}", t.getClass().getSimpleName());
