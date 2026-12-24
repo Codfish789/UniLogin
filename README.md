@@ -62,6 +62,16 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 - 安全边界：RSA+AEAD 信封保护 GUI 提交（防被动窃听与重放，不防主动 MITM）；聊天命令路径为原版
   明文（由服务端日志脱敏与白名单管理），不要把聊天路径宣称为加密通道。
 
+## 登录提醒与显示位置
+
+成功连接后首次聊天指引（含 `[Window login]` 可点击按钮）仍只发送一次。CHAT 模式未认证期间，`protocol.chatReminderIntervalSeconds` 默认 10 秒、`protocol.chatReminderDisplay` 默认 `title`：
+
+- **`title`（默认）**：大标题（`[ Register ]` / `[ Login ]`，逐字青→紫渐变、加粗、彩色方括号）与副标题（如 `/register <password> <confirm> · 49s` / `/login <password> · 49s`，命令青色加粗、参数灰色、倒计时金色加粗）**常驻显示**；副标题按服务端 `authDeadline` **每秒更新**（`TitleFadeS2CPacket(0, 1_000_000, 0)` + Title + Subtitle，之后每秒仅重发 Subtitle，不闪断）。认证成功、打开 GUI（含 `/login gui`、REAUTH）、断开、切换到 `chat` 或把间隔设为 `0` 时清除；`/logout` 回 CHAT 后立即常驻 `[ Login ]`。`chatReminderIntervalSeconds` 在 title 模式下只控制“启用/关闭”（`>0` 常驻，刷新固定 1 秒；`0` 完全不显示）。
+- **`chat`**：每 10 秒在聊天栏发送一条简短提醒（如 `/register <password> <confirm> (49s)` / `Please log in: /login <password> (50s)`），不显示 title；与 task-38 行为一致。
+- **`protocol.chatReminderIntervalSeconds: 0`**：完全关闭周期提醒（首次聊天指引仍发送）。
+- `protocol.chatReminderDisplay` 大小写不敏感（`title`/`chat`，非法值回退 `title` 并记录 WARN），写入生成的 `config.json`；`/unilogin reload` 后立即按新显示/间隔生效（清 title 或开始常驻 title / chat 周期）。
+- 854x480（427 逻辑宽）下副标题宽度约 402px、标题约 272px，均在屏内不裁切（实测见 `docs/VERIFICATION.md` §4.10）。提醒标题/副标题使用 ASCII 与既有 `·`，无缺字风险。
+
 ## 契约与文档
 
 - 分支声明与基线：[CONTRACT.md](CONTRACT.md)
