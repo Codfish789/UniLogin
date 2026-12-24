@@ -1,6 +1,6 @@
 # UniLogin 1.16.5-Fabric — 验证记录（VERIFICATION）
 
-> 分支：`1.16.5-Fabric`（独立 orphan） · 日期：2026-12-24 · 作者：Codfish789 <codfish@codfish.top>
+> 分支：`1.16.5-Fabric`（独立 orphan） · 日期：2026-12-24（2026-12-25 复验更新） · 作者：Codfish789 <codfish@codfish.top>
 > 本文件只记录**实际执行并观察到**的构建/测试/服务端/raw E2E 证据；未执行的项明确标为 **UNVERIFIED**。
 > 冻结契约副本 `docs/contracts/` 与主分支 `docs/contracts/`（基线 `406c08b`）逐文件 SHA-256 一致（无差异）；`docs/UX_STANDARD.md` 为主分支副本。
 
@@ -8,8 +8,8 @@
 
 | 项 | 值 |
 | --- | --- |
-| 唯一产物 | `build/libs/UniLogin-1.0.0-1.16.5-Fabric.jar`（21,809,010 bytes） |
-| 产物 SHA-256 | `9E80540FF8AEAE9BC98092D14F74C306227ED7A460B24D76D22E394A645EC409` |
+| 唯一产物 | `build/libs/UniLogin-1.0.0-1.16.5-Fabric.jar`（21,809,029 bytes） |
+| 产物 SHA-256 | `9932AF1D2C952F30D9CE806CE2202B986799C177F223C08CD06AB8F31E02733D` |
 | 产物构成 | 137 个 `io.github.codfish789.unilogin.*` 类全部 **major 52（Java 8）**；扁平化打入第三方库（SQLite JDBC 3.46.1.3、MySQL Connector/J 8.0.33、MariaDB 3.3.3、PostgreSQL 42.7.3、H2 2.2.224、HikariCP **4.0.3**、BCrypt 0.10.2、bytes 1.5.0、slf4j-api 1.7.36）；**不含**任何 `net/minecraft` 或 `net/fabricmc/fabric/api` 类。 |
 | 工具链 | MC `1.16.5`、Fabric Loader `0.16.14`、Fabric API `0.42.0+1.16`、Yarn `1.16.5+build.10`、Fabric Loom `1.7.4`、Gradle wrapper `8.8`、构建 JDK 17；`options.release = 8`。 |
 | `./gradlew clean build` | **BUILD SUCCESSFUL**；13 个测试套件 / **78 tests / 0 failures / 0 errors / 0 skipped**。 |
@@ -31,6 +31,14 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
 - 套件：`ApiSignatureTest`(4)、`ClientResetPolicyTest`(4)、`ClientViewPolicyTest`(7)、`ReminderStyleTest`(4)、`ConfigAndUtilTest`(10)、`DatabaseTest`(11)、`I18nAuditApiTest`(7)、`IsolationPolicyTest`(4)、`NonceLedgerTest`(5)、`ProtocolVectorsTest`(9)、`RestoreCodecTest`(3)、`SecurityKATTest`(6)、**`ChatFx1165Test`(4)**。
 - `ChatFx1165Test` 为 1.16.5 专属回归：`&` 色码表、`&n/&m` 在专用服务端安全格式化、未知码保留、`plain()` 脱色；运行在真实重映射 MC 类上。
 - 构建日志与测试结果可由上述命令重现；产物只存在 `build/libs/UniLogin-1.0.0-1.16.5-Fabric.jar` 一个 jar（`clean build` 后）。构建产物、`.gradle`、`run/`、日志、数据库均未入库（`.gitignore`）。
+
+### 2.0 2026-12-25 复验（最终产物）
+
+- 环境变化：空闲约 13 小时后本机代理 `127.0.0.1:7897` 未监听；直连外网可用。使用 `--offline` 失败（Loom 缓存被判定需重建），改以命令行为 Gradle 覆盖失效代理后 `clean build` 成功：`.\gradlew.bat --no-daemon --console=plain -Dhttp.proxyHost= -Dhttps.proxyHost= -Dhttp.proxyPort= -Dhttps.proxyPort= clean build`；日志 `1165fabric-recheck-cleanbuild2/3.log`（scratch）。
+- 复验发现并修复一个**客户端 Mixin 目标名**问题：`MinecraftClientMixin` 仍写 1.20.1 Yarn 的 `@Inject(method = "setScreen")`，1.16.5 为 `openScreen(Screen)`；编译器给出 Mixin AP 警告 `Unable to determine descriptor for @Inject target method`。改为 `openScreen` 后干净构建**零警告**。
+- 修复后再次 `clean build`：`BUILD SUCCESSFUL in 47s`；13 suites / **78 tests / 0 failures / 0 errors / 0 skipped**；最终产物 `21,809,029 bytes` / SHA-256 `9932AF1D…2733D`。
+- `clean build` 复现性：同一源码两次构建（含一次重映射重建）得到**逐字节相同**的 jar（修复前两次均为 `9E80540F…`；修复后最终为 `9932AF1D…`），说明产物哈希由源码确定而非时间戳。
+- 在最终产物（`9932AF1D…`）上重新执行 §3 启动、§4 四阶段 raw E2E（`recheck-*-result.json`，**52/52 PASS**）与 §5 两套字节码审计（均通过）；§4.1–4.4 的包级数值取证与最终复验一致，正文引用复验或首次最终构建的日志均标注来源。
 
 ### 2.1 字节码与打包检查（实际执行）
 
@@ -58,6 +66,7 @@ Fabric API 安装说明（1.16.5 实测要点）：`fabric-api-0.42.0+1.16.jar`�
 [11:35:46] [Server thread/INFO]: RCON running on 127.0.0.1:25581
 ```
 
+- **2026-12-25 复验（最终产物 `9932AF1D…`）**：`logs/recheck-boot.log` — `Loading Minecraft 1.16.5 with Fabric Loader 0.16.14`、`[UniLogin] Fabric 1.16.5 bootstrap`、`initialized ... storage=SQLITE (ready)`、`Done (8.259s)! For help, type "help"`、`RCON running on 127.0.0.1:25581`；无 ERROR/Exception。复验后已停止 scratch 服务端并释放 25580/25581。
 - 无 `WorldGenSettings` / No key structures 错误（首次 boot 日志曾出现 `[UniLogin] ... No key structures in MapLike[...]`，为 flat `settings` 缺 `"structures": {"structures": {}}`；补齐后消失，见 `logs/boot4.log` 之后日志）。
 - 配置生成：`config/unilogin/config.json` 包含 `protocol.chatReminderIntervalSeconds=10`、`chatReminderIntervalSeconds` 对应 `chatReminderDisplay="title"`、`isolationMode="lockdown"`；`security.password.minLength=6,maxLength=64`、白名单 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`；`bans.account={enabled:true,threshold:5,windowSeconds:600,banSeconds:900}`、`bans.ip.enabled=false`；`commands.unregister.enabled=false`、`aliases={login:l,register:reg,changepassword:cp,unilogin:ul}` 等（`ConfigAndUtilTest` 固化默认值）。
 - SQLite 数据库 `config/unilogin/unilogin.db`（WAL）、审计 `logs/unilogin-audit.log` 正常创建（由服务端启动/操作日志佐证）。
@@ -78,6 +87,8 @@ Fabric API 安装说明（1.16.5 实测要点）：`fabric-api-0.42.0+1.16.jar`�
 | `--phase=chat` | `chatReminderDisplay=chat`（reload） | **7/7 PASS** | `...\final-chat-result.json` |
 | `--phase=void` | `isolationMode=void`、`title`（reload） | **13/13 PASS** | `...\final-void-result.json` |
 | `--phase=negative` | 恢复 `lockdown`、`title`（reload） | **5/5 PASS** | `...\final-negative-result.json` |
+
+**2026-12-25 复验（最终产物 `9932AF1D…`，客户端 Mixin 目标修正后重建）**：重新启动 scratch 服务端并执行同一脚本四阶段，结果 **lockdown 27/27、chat 7/7、void 13/13、negative 5/5（共 52/52 PASS）**；原始文件 `recheck-lockdown-result.json`、`recheck-chat-result.json`、`recheck-void-result.json`、`recheck-negative-result.json` 与对应 `recheck-*-run.log`（`D:\Project\UniLogin-scratch\1165fabric-e2e\`），使用一次性用户名 `ReLock2025`/`ReChat7927`/`ReVoid5424`/`ReNeg3425`。阶段间配置切换后均以 `RCON unilogin reload` 生效；测试后配置已恢复默认（`chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`、`isolationMode="lockdown"`）。§4.1–4.4 的包级数值与两次运行一致（下文的日志行号/用户名取自首次最终构建 `9E80540F…` 的 `final-*-run.log`；复验对应物为 `recheck-*-run.log`）。
 
 ### 4.1 lockdown / title / 命令 / 协议（27/27）
 
@@ -126,7 +137,8 @@ Fabric API 安装说明（1.16.5 实测要点）：`fabric-api-0.42.0+1.16.jar`�
   1. `ChatFx` 调用 `Formatting.byCode(char)` → 专用服务端无 `class_124.method_544(C)`；运行时实测 `NoSuchMethodError`（`logs/boot6.log` 的 DIAG 栈），导致初始 guide 与 title 副标题发送失败。修复：本地 22 项 `&` 色码表（`ChatFx.code`）。
   2. `ChatFx` 调用 `Style.withUnderline(Boolean)` → 专用服务端无 `class_2583.method_30938`；修复：改用 `Style.withFormatting(Formatting.UNDERLINE)`（`method_27706`，服务端存在）。
   3. `ProtectionManager` 调用 `HungerManager.setSaturationLevel(float)` → 专用服务端 `class_1702` 无 `method_7581(F)`（client-only）；修复：移除饱和值强制，仅保持饱食度 20（`setFoodLevel` 存在）。
-- 修复后：`audit_server_links.py` 对非 `fabric.client` 类的缺失链接 = **0**（其余 34 项均为 client-only 类在 server jar 中不存在，属预期）；`audit_bytecode_links.py` 对合并 client+server intermediary 的缺失链接 = **0**（全部 137 个 mod 类的 `net.minecraft` 方法/字段引用均解析）。
+- 修复后（最终产物复验）：`audit_server_links.py` 报告 `missing runtime links: 32`，**全部**位于 `fabric.client` 类（server jar 不含客户端类，属预期）；**非 `fabric.client` 类缺失链接 = 0**。`audit_bytecode_links.py` 对合并 client+server intermediary：`own classes: 137 ... resolved: 102 ... missing runtime links: 0` — 全部 137 个 mod 类的 `net.minecraft` 方法/字段引用均解析。
+- **客户端 Mixin 目标审计**：编译器 Mixin AP 警告 `MinecraftClientMixin.java:36: Unable to determine descriptor for @Inject target method` 暴露 `setScreen`（1.20.1 Yarn 名）在 1.16.5 不存在 → 改为 `openScreen(Screen)`；修复后 `clean build` **无任何警告**，其余 `@Inject`/`@Accessor` 目标均由 AP 成功解析（`openScreen` 存在性已由 1.16.5 `MinecraftClient` 类签名核对）。这只证明 Mixin 目标可解析，不等于真实客户端运行验证（§7）。
 - 注意：`fabric.client` 类仅在客户端加载，客户端侧引用已对合并 intermediary 审计为 0 缺失；真实客户端加载仍未实测（§7）。
 
 ## 6. 与冻结基线 / 参考实现的偏差与 1.16.5 适配
@@ -137,11 +149,12 @@ Fabric API 安装说明（1.16.5 实测要点）：`fabric-api-0.42.0+1.16.jar`�
 4. **void 隔离**：`data/unilogin/dimension/void.json` + `dimension_type/void.json`（1.16.5 字段集：`ultrawarm/natural/coordinate_scale/has_skylight/has_ceiling/ambient_light/fixed_time/piglin_safe/bed_works/respawn_anchor_works/has_raids/logical_height/infiniburn/effects`；flat `settings` 含 `"structures":{"structures":{}}`）。不新增 DB 表/列/协议字段；`pending_restore`/`safeSpawn`/`inventoryBackup` 默认关闭，与 void 的组合未实测。
 5. **标题/聊天**：`title` 模式用原生 `TitleS2CPacket`（Action.TIMES/TITLE/SUBTITLE/CLEAR）实现常驻（stay=1,000,000 ticks）+ 每秒副标题刷新；1.16.5 无签名聊天，聊天/命令共用 `onGameMessage` 入口，未认证时对应取消，不修改任何消息。
 6. **构建依赖**：HikariCP 4.0.3 + slf4j-api 1.7.36（保证扁平依赖无 >Java 8 字节码）；BCrypt/bytes 1.5.0、JDBC 驱动版本见 `gradle.properties`（与 1.20.1 分支一致，除 Hikari/slf4j）。
-7. **未变**：Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0 / Mod ID / groupId / jar 命名规则 / 10 语种 key 集（`I18nAuditApiTest` 通过）。
+7. **客户端 Mixin 目标（复验修正）**：`MinecraftClientMixin` 的 `@Inject` 目标由 1.20.1 的 `setScreen` 改为 1.16.5 的 `openScreen(Screen)`（由 Mixin AP 警告发现）；`ClientPlayerInteractionManagerMixin`、`ServerPlayNetworkHandlerMixin`、`PlayerManagerMixin`、`ClientSettingsC2SPacketAccessor` 目标经 AP 解析无警告。
+8. **未变**：Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0 / Mod ID / groupId / jar 命名规则 / 10 语种 key 集（`I18nAuditApiTest` 通过）。
 
 ## 7. UNVERIFIED（未执行 / 不能声称通过）
 
-- **真实 Minecraft 1.16.5 客户端**（原版/Fabric + 本 jar）：本轮**未启动**真实客户端；因此以下均 **UNVERIFIED**：
+- **真实 Minecraft 1.16.5 客户端**（原版/Fabric + 本 jar）：本轮**未启动**真实客户端（2026-12-25 复验亦未运行）；仅完成 `clean build` 零警告 + Mixin AP 目标解析 + 客户端类字节码引用审计（§5），因此以下均 **UNVERIFIED**：
   - AuthMe GUI 的视觉呈现（标题 Register/Login、每密码框右侧眼睛按钮绘制/切换/提示、Time left/Attempts left 位置、854×480 小窗布局、Esc/关闭行为、成功绿字、GUI 模式 `/logout` 重开 GUI）；
   - 客户端本地封锁（`MinecraftClientMixin` / `ClientPlayerInteractionManagerMixin` 阻止挖/放/攻击/使用/交互、不预测）与 `void` 中真实客户端画面（无地形/无实体/仅自己）、多玩家互不可见；
   - 服务端 ghost 保护在真实客户端上的端到端表现（未认证挖/放/右键无效、无 ghost、认证后可挖放并持久）——服务端 cancel + `BlockUpdateS2CPacket` + 背包同步代码与 mixin 已编译并做静态审计，但本轮 raw 客户端未发送挖/放包验证，真实客户端亦未验证；
@@ -159,12 +172,12 @@ Fabric API 安装说明（1.16.5 实测要点）：`fabric-api-0.42.0+1.16.jar`�
 
 ## 8. 复现指引
 
-1. 构建/测试：见 §2。
+1. 构建/测试：见 §2。若本机 `~/.gradle/gradle.properties` 仍配置失效代理，可像复验时一样在命令行覆盖：`.\gradlew.bat --no-daemon --console=plain -Dhttp.proxyHost= -Dhttps.proxyHost= -Dhttp.proxyPort= -Dhttps.proxyPort= clean build`（需直连外网首次解析依赖；依赖已缓存时直接 `clean build` 亦可）。运行 `clean build` 需 JDK 17（`JAVA_HOME`），产物为 Java 8 字节码。
 2. 服务端：`e2e/fabric-1165-e2e.js` 的注释与 `README.md`（本目录）说明；在 scratch 安装 Fabric 1.16.5 + Loader 0.16.14 + Fabric API 0.42.0+1.16 全部模块，放入本分支 jar，设置 `online-mode=false`（仅测试）、RCON（仅本地）。
 3. 运行：`node e2e/fabric-1165-e2e.js --phase=lockdown|chat|void|negative --user=<一次性名> --port=25580 --out=<结果.json>`；阶段间用 `python e2e/rcon.py 25581 "unilogin reload"`（配合修改 scratch 服务端 `config/unilogin/config.json` 的 `protocol.chatReminderDisplay`/`isolationMode`）。
 4. 审计：`python e2e/audit_server_links.py`、`python e2e/audit_bytecode_links.py`（脚本内 `OUR_JAR`/`RUNTIME` 为当时 scratch 绝对路径，按本机调整）。
 
 ### 测试数据与安全说明
 
-- 全部测试账号为一次性 `Final*`/`Raw*` 名称与一次性密码，仅存在于 scratch 服务端临时 SQLite 数据库；未使用或收集任何真实玩家凭据；仓库未提交数据库、配置、日志或密钥。
+- 全部测试账号为一次性 `Final*`/`Raw*`/`Re*` 名称与一次性密码，仅存在于 scratch 服务端临时 SQLite 数据库；未使用或收集任何真实玩家凭据；仓库未提交数据库、配置、日志或密钥。
 - E2E 日志不打印明文密码（只打印 action/requestId/length 与 `（password not logged）`）；`AuthPlaintext.toString()` 保持脱敏。

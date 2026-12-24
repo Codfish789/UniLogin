@@ -33,7 +33,7 @@ public abstract class MinecraftClientMixin {
     @Shadow
     public Screen currentScreen;
 
-    @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "openScreen", at = @At("HEAD"), cancellable = true)
     private void unilogin$guardScreen(Screen screen, CallbackInfo ci) {
         if (this.currentScreen instanceof LoginScreen && screen != null
                 && !(screen instanceof LoginScreen)
