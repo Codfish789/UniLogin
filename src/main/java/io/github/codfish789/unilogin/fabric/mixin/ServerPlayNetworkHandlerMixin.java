@@ -1,13 +1,22 @@
 package io.github.codfish789.unilogin.fabric.mixin;
 
 import io.github.codfish789.unilogin.fabric.UniLoginServer;
+import io.netty.util.concurrent.Future;
+import io.netty.util.concurrent.GenericFutureListener;
+import net.minecraft.network.Packet;
+import net.minecraft.network.packet.c2s.play.AdvancementTabC2SPacket;
+import net.minecraft.network.packet.c2s.play.BoatPaddleStateC2SPacket;
+import net.minecraft.network.packet.c2s.play.BookUpdateC2SPacket;
 import net.minecraft.network.packet.c2s.play.ButtonClickC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientSettingsC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientStatusC2SPacket;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
+import net.minecraft.network.packet.c2s.play.CloseHandledScreenC2SPacket;
 import net.minecraft.network.packet.c2s.play.CraftRequestC2SPacket;
 import net.minecraft.network.packet.c2s.play.CreativeInventoryActionC2SPacket;
+import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket;
+import net.minecraft.network.packet.c2s.play.JigsawGeneratingC2SPacket;
 import net.minecraft.network.packet.c2s.play.PickFromInventoryC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInputC2SPacket;
@@ -15,6 +24,10 @@ import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInteractEntityC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInteractItemC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
+import net.minecraft.network.packet.c2s.play.QueryBlockNbtC2SPacket;
+import net.minecraft.network.packet.c2s.play.QueryEntityNbtC2SPacket;
+import net.minecraft.network.packet.c2s.play.RecipeBookDataC2SPacket;
+import net.minecraft.network.packet.c2s.play.RecipeCategoryOptionsC2SPacket;
 import net.minecraft.network.packet.c2s.play.RequestCommandCompletionsC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateBeaconC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateSelectedSlotC2SPacket;
@@ -23,6 +36,14 @@ import net.minecraft.network.packet.c2s.play.VehicleMoveC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClickSlotC2SPacket;
 import net.minecraft.network.packet.c2s.play.RenameItemC2SPacket;
 import net.minecraft.network.packet.c2s.play.SelectMerchantTradeC2SPacket;
+import net.minecraft.network.packet.c2s.play.SpectatorTeleportC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateCommandBlockC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateCommandBlockMinecartC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateDifficultyC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateDifficultyLockC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateJigsawC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdatePlayerAbilitiesC2SPacket;
+import net.minecraft.network.packet.c2s.play.UpdateStructureBlockC2SPacket;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -33,10 +54,18 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Server-side network guards for unauthenticated players. Packet-level interception (movement,
- * world interaction, containers, com invent ory, command whitelist, suggestions) plus tick-based
- * pull-back in {@code ProtectionManager}. Chat itself is cancelled through the official Fabric
- * {@code ServerMessageEvents.ALLOW_CHAT_MESSAGE} event (never by rewriting signed messages).
+ * Server-side network guards for locked (unauthenticated) players, task-43/73/77: packet-level
+ * deny-list covering movement, world queries, interaction, containers, creative inventory,
+ * commands/suggestions, spectator teleport and every other C2S handler that could move the player,
+ * read the world or change state. Chat/commands use {@code onChatMessage} (1.18.2 has no signed
+ * chat); movement packets are snapped back immediately in void (look-only passes); tick-based
+ * pull-back lives in {@code ProtectionManager}. {@link #unilogin$filterOutbound} additionally
+ * drops pre-void world packets from the outbound stream (task-77 join-leak fix).
+ *
+ * <p>Only handlers that must keep working for authentication stay ungated: {@code onKeepAlive},
+ * {@code onTeleportConfirm} (acks server teleports; carries no position), {@code onClientSettings}
+ * (locale refresh), {@code onCustomPayload} (unilogin:auth channel), {@code onPong},
+ * {@code onResourcePackStatus} and {@code onDisconnected}.
  */
 @Mixin(ServerPlayNetworkHandler.class)
 public abstract class ServerPlayNetworkHandlerMixin {
@@ -46,6 +75,40 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private boolean unilogin$locked() {
         UniLoginServer s = UniLoginServer.peek();
         return s != null && s.isLockedPlayer(player);
+    }
+
+    private void unilogin$deny(CallbackInfo ci) {
+        if (unilogin$locked()) {
+            ci.cancel();
+        }
+    }
+
+    private void unilogin$dropOutboundLeak(Packet<?> packet, CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s != null && s.shouldDropLockedWorldPacket(player, packet)) {
+                ci.cancel();
+            }
+        } catch (Throwable ignored) {
+            // never let outbound filtering fault propagate into vanilla networking
+        }
+    }
+
+    /**
+     * task-77 outbound join-leak guard: covers both sendPacket overloads (chunk sends go through
+     * the 1-arg overload; teleports/respawn/disconnect through the listener overload as well).
+     */
+    @Inject(method = "sendPacket(Lnet/minecraft/network/Packet;)V", at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterOutbound(Packet<?> packet, CallbackInfo ci) {
+        unilogin$dropOutboundLeak(packet, ci);
+    }
+
+    @Inject(method = "sendPacket(Lnet/minecraft/network/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterOutboundWithListener(Packet<?> packet,
+                                                     GenericFutureListener<? extends Future<? super Void>> listener,
+                                                     CallbackInfo ci) {
+        unilogin$dropOutboundLeak(packet, ci);
     }
 
     /**
@@ -69,16 +132,25 @@ public abstract class ServerPlayNetworkHandlerMixin {
         if (!unilogin$locked()) {
             return;
         }
+        boolean changesPosition = packet.changesPosition();
         try {
             UniLoginServer s = UniLoginServer.peek();
-            if (s != null && packet.changesPosition()) {
-                s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
-                        packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
+            if (s != null) {
+                if (changesPosition) {
+                    s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
+                            packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
+                } else {
+                    // task-77: look-only packets pass through to vanilla (camera may turn); keep the
+                    // protection anchor orientation in sync so snap-backs never reset the view.
+                    s.onLookPacket(player, packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
+                }
             }
         } catch (Throwable ignored) {
             // never let protection fault propagate into vanilla networking
         }
-        ci.cancel();
+        if (changesPosition) {
+            ci.cancel();
+        }
     }
 
     /**
@@ -295,5 +367,102 @@ public abstract class ServerPlayNetworkHandlerMixin {
         if (unilogin$locked()) {
             ci.cancel();
         }
+    }
+
+    // ------------------------------------------------------------------ task-77 security deny-list
+    // Everything below is blocked while locked (unauthenticated): the vanilla SPECTATOR teleport
+    // (server would load chunks/entities around any target UUID), NBT/world queries, command
+    // block / structure / jigsaw / difficulty / ability updates, recipe/advancement queries,
+    // book editing, container close, boat paddling and hand swings. Only the authentication-
+    // critical handlers listed in the class javadoc stay ungated.
+
+    @Inject(method = "onSpectatorTeleport", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onSpectatorTeleport(SpectatorTeleportC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onQueryEntityNbt", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onQueryEntityNbt(QueryEntityNbtC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onQueryBlockNbt", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onQueryBlockNbt(QueryBlockNbtC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onUpdateCommandBlock", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateCommandBlock(UpdateCommandBlockC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onUpdateCommandBlockMinecart", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateCommandBlockMinecart(UpdateCommandBlockMinecartC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onUpdateStructureBlock", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateStructureBlock(UpdateStructureBlockC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onUpdateJigsaw", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateJigsaw(UpdateJigsawC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onJigsawGenerating", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onJigsawGenerating(JigsawGeneratingC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onUpdateDifficulty", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateDifficulty(UpdateDifficultyC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onUpdateDifficultyLock", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdateDifficultyLock(UpdateDifficultyLockC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onUpdatePlayerAbilities", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onUpdatePlayerAbilities(UpdatePlayerAbilitiesC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onRecipeBookData", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onRecipeBookData(RecipeBookDataC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onRecipeCategoryOptions", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onRecipeCategoryOptions(RecipeCategoryOptionsC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onAdvancementTab", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onAdvancementTab(AdvancementTabC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onBookUpdate", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onBookUpdate(BookUpdateC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onCloseHandledScreen", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onCloseHandledScreen(CloseHandledScreenC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onBoatPaddleState", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onBoatPaddleState(BoatPaddleStateC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
+    }
+
+    @Inject(method = "onHandSwing", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onHandSwing(HandSwingC2SPacket packet, CallbackInfo ci) {
+        unilogin$deny(ci);
     }
 }

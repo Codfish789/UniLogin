@@ -37,7 +37,7 @@ class ConfigAndUtilTest {
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
         // task-43: unauthenticated isolation defaults to the existing lockdown behaviour.
-        assertEquals("lockdown", c.protocol.isolationMode);
+        assertEquals("void", c.protocol.isolationMode);
         assertEquals(0, c.threads.authPoolSize);
         assertEquals(256, c.threads.authQueueCapacity);
         assertEquals(0, c.threads.cryptoPoolSize);
@@ -198,10 +198,13 @@ class ConfigAndUtilTest {
     }
 
     @Test
-    void isolationModeIsParsedWrittenAndFallsBackToLockdown() throws Exception {
+    void isolationModeDefaultsToVoidIsParsedWrittenAndFallsBackToVoid() throws Exception {
         UniLoginConfig defaults = UniLoginConfig.defaults();
-        assertEquals("lockdown", defaults.protocol.isolationMode);
-        assertEquals("lockdown", defaults.json().getAsJsonObject("protocol").get("isolationMode").getAsString());
+        assertEquals("void", defaults.protocol.isolationMode);
+        assertEquals("void", defaults.json().getAsJsonObject("protocol").get("isolationMode").getAsString());
+        // missing key and missing protocol section both fall back to the default void
+        assertEquals("void", UniLoginConfig.load(writeTemp("{\"configVersion\":1}"), null, false).config.protocol.isolationMode);
+        assertEquals("void", UniLoginConfig.load(writeTemp("{}"), null, false).config.protocol.isolationMode);
 
         UniLoginConfig.LoadResult v = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"void\"}}"), null, false);
@@ -218,13 +221,13 @@ class ConfigAndUtilTest {
 
         UniLoginConfig.LoadResult invalid = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"banner\"}}"), null, false);
-        assertEquals("lockdown", invalid.config.protocol.isolationMode, "invalid -> lockdown fallback");
+        assertEquals("void", invalid.config.protocol.isolationMode, "invalid -> void fallback");
         assertTrue(invalid.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")), "invalid mode warned: " + invalid.warnings);
         assertFalse(invalid.warnings.toString().contains("banner"), "warnings never echo config values");
 
         UniLoginConfig.LoadResult nonString = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":1}}"), null, false);
-        assertEquals("lockdown", nonString.config.protocol.isolationMode);
+        assertEquals("void", nonString.config.protocol.isolationMode);
         assertTrue(nonString.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")));
 
         // reload: a new isolation mode applies for new / relocked episodes (config value switches)

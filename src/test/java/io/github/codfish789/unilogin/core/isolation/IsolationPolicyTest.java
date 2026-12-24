@@ -12,15 +12,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class IsolationPolicyTest {
 
     @Test
-    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToLockdown() {
+    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToVoid() {
         assertEquals("void", IsolationPolicy.normalizeMode("void"));
         assertEquals("void", IsolationPolicy.normalizeMode(" VOID "));
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(""));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("banner"), "invalid -> lockdown fallback");
+        assertEquals("lockdown", IsolationPolicy.normalizeMode("  LoCkDoWn  "), "explicit legacy lockdown survives trim/case");
+        assertEquals("void", IsolationPolicy.normalizeMode(""), "empty -> default void");
+        assertEquals("void", IsolationPolicy.normalizeMode(null), "null -> default void");
+        assertEquals("void", IsolationPolicy.normalizeMode("banner"), "invalid -> default void fallback");
+        assertEquals("void", IsolationPolicy.DEFAULT_MODE);
         assertTrue(IsolationPolicy.isValidMode("void"));
         assertTrue(IsolationPolicy.isValidMode("LOCKDOWN"));
         assertFalse(IsolationPolicy.isValidMode("banner"));
@@ -30,18 +32,40 @@ class IsolationPolicyTest {
 
     @Test
     void strictProtectionOptionsFallBackToLockdown() {
-        // default: lockdown
+        // explicit legacy lockdown stays lockdown
         assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false));
-        // void only when configured and both anchor/teleport-owning protection options are off
+        assertEquals("lockdown", IsolationPolicy.effectiveMode(" LOCKDOWN ", false, false));
+        // void (default) when both anchor/teleport-owning protection options are off
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("void", IsolationPolicy.effectiveMode(" VOID ", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode(null, false, false), "missing config -> default void");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, true));
-        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false), "invalid -> default void");
         assertTrue(IsolationPolicy.voidUsable("void", false, false));
+        assertTrue(IsolationPolicy.voidUsable("bogus", false, false), "invalid falls back to void");
         assertFalse(IsolationPolicy.voidUsable("void", true, false));
         assertFalse(IsolationPolicy.voidUsable("lockdown", false, false));
+    }
+
+    @Test
+    void voidMovementFreezePolicy() {
+        // Hard freeze only while anchored inside the active void isolation; lockdown (not active)
+        // and authenticated/un-anchored states keep the legacy path.
+        assertTrue(IsolationPolicy.movementFrozen(true, true));
+        assertFalse(IsolationPolicy.movementFrozen(true, false), "lockdown is not the hard void freeze");
+        assertFalse(IsolationPolicy.movementFrozen(false, true));
+        assertFalse(IsolationPolicy.movementFrozen(false, false));
+        // Any position beyond the tiny epsilon (1e-4) is a violation to snap back immediately.
+        assertEquals(1e-4, IsolationPolicy.VOID_MOVE_EPSILON, 1e-12);
+        assertFalse(IsolationPolicy.movedBeyond(1.5, 100.0, -2.5, 1.5, 100.0, -2.5, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertFalse(IsolationPolicy.movedBeyond(1.50005, 100.00005, -2.50005, 1.5, 100.0, -2.5, IsolationPolicy.VOID_MOVE_EPSILON),
+                "sub-epsilon jitter is not a move");
+        assertTrue(IsolationPolicy.movedBeyond(1.5002, 100.0, -2.5, 1.5, 100.0, -2.5, IsolationPolicy.VOID_MOVE_EPSILON), "x");
+        assertTrue(IsolationPolicy.movedBeyond(1.5, 100.0002, -2.5, 1.5, 100.0, -2.5, IsolationPolicy.VOID_MOVE_EPSILON), "y");
+        assertTrue(IsolationPolicy.movedBeyond(1.5, 100.0, -2.4998, 1.5, 100.0, -2.5, IsolationPolicy.VOID_MOVE_EPSILON), "z");
+        assertTrue(IsolationPolicy.movedBeyond(2.0, 100.0, -2.5, 1.5, 100.0, -2.5, IsolationPolicy.VOID_MOVE_EPSILON), "any real step");
     }
 
     @Test
