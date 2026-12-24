@@ -1,0 +1,827 @@
+package io.github.codfish789.unilogin.client;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.UxPolicy;
+import io.github.codfish789.unilogin.i18n.I18n;
+import io.github.codfish789.unilogin.protocol.Crypto;
+import io.github.codfish789.unilogin.protocol.Frames;
+import io.github.codfish789.unilogin.protocol.ResultCode;
+import io.github.codfish789.unilogin.server.NetworkChannel;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiChat;
+import net.minecraft.client.gui.GuiDisconnected;
+import net.minecraft.client.gui.GuiErrorScreen;
+import net.minecraft.client.gui.GuiMainMenu;
+import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.settings.KeyBinding;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.security.interfaces.RSAPublicKey;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
+/**
+ * Optional client runtime (1.7.10). Holds only non-sensitive UI/protocol state: Challenge,
+ * pending request id, timers, UI mode. Passwords exist briefly as char[] in the GUI
+ * submit call and are zeroed; nothing sensitive is persisted. {@code client.json} stores
+ * only {@code configVersion}, {@code lastUiMode}, {@code keybind}.
+ */
+public final class ClientRuntime {
+
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
+
+    private static final ConcurrentLinkedQueue<Runnable> MAIN = new ConcurrentLinkedQueue<Runnable>();
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+
+    static volatile Frames.Challenge challenge;
+    static volatile boolean helloSent;
+    static volatile boolean authenticated;
+    static volatile boolean kickPending;
+    static volatile boolean incompatible;
+    static volatile int mode = 0; // 0 unknown, 1 GUI, 2 CHAT
+    static volatile boolean guiOpen;
+    static volatile int form = Frames.FORM_LOGIN;
+    static volatile long pendingRequestId;
+    static volatile int pendingAction;
+    static volatile long retryUntil;
+    static volatile long guiOpenedAt;
+    /** Absolute auth deadline (ms) derived monotonically from server Challenge/ModeState/OpenGui snapshots. */
+    static volatile long authDeadlineAt;
+    /** Server-authoritative remaining attempts for the LOGIN form; 0xFF = unknown (hidden). */
+    static volatile int remainingAttempts = 0xFF;
+    static volatile String errorKey;
+    static volatile Map<String, String> errorPh = Collections.emptyMap();
+    static volatile boolean holding;
+    /** True once the server-driven auth GUI was actually shown; gates modal anti-popup/reopen. */
+    static volatile boolean guiShown; // false after local disconnect / kick
+
+    static String lastUiMode; // null = not remembered
+    static String keybind = "NONE";
+    private static KeyBinding keyBinding;
+    private static String lastLanguage;
+
+    private ClientRuntime() {
+    }
+
+    // ------------------------------------------------------------------
+    // init / persistence
+    // ------------------------------------------------------------------
+
+    public static void init() {
+        loadConfig();
+        lastLanguage = currentLocale();
+        try {
+            int key = keybind == null || keybind.isEmpty() || "NONE".equalsIgnoreCase(keybind)
+                    ? org.lwjgl.input.Keyboard.KEY_NONE : org.lwjgl.input.Keyboard.getKeyIndex(keybind);
+            if (key != org.lwjgl.input.Keyboard.KEY_NONE) {
+                keyBinding = new KeyBinding("key.unilogin.gui", key, "UniLogin");
+                net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(keyBinding);
+            }
+        } catch (Throwable t) {
+            keybind = "NONE";
+        }
+    }
+
+    private static File clientConfigFile() {
+        Minecraft mc = Minecraft.getMinecraft();
+        File dir = new File(mc.gameDir, "config/unilogin");
+        return new File(dir, "client.json");
+    }
+
+    private static void loadConfig() {
+        File f = clientConfigFile();
+        if (!f.isFile()) {
+            return;
+        }
+        try {
+            InputStreamReader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8);
+            String text;
+            try {
+                StringBuilder sb = new StringBuilder();
+                char[] buf = new char[2048];
+                int n;
+                while ((n = r.read(buf)) >= 0) {
+                    sb.append(buf, 0, n);
+                }
+                text = sb.toString();
+            } finally {
+                r.close();
+            }
+            JsonElement el = new JsonParser().parse(text);
+            if (el == null || !el.isJsonObject()) {
+                return;
+            }
+            JsonObject o = el.getAsJsonObject();
+            JsonElement lm = o.get("lastUiMode");
+            if (lm != null && lm.isJsonPrimitive() && lm.getAsJsonPrimitive().isString()) {
+                String v = lm.getAsString();
+                if ("GUI".equals(v) || "CHAT".equals(v)) {
+                    lastUiMode = v;
+                }
+            }
+            JsonElement kb = o.get("keybind");
+            if (kb != null && kb.isJsonPrimitive() && kb.getAsJsonPrimitive().isString()) {
+                String v = kb.getAsString();
+                if (!v.isEmpty() && v.length() <= 32 && v.matches("^[A-Za-z0-9_]+$")) {
+                    keybind = v;
+                }
+            }
+        } catch (Throwable t) {
+            // corrupt client config -> defaults, never crash, never block joining
+            lastUiMode = null;
+            keybind = "NONE";
+        }
+    }
+
+    static void saveConfig() {
+        try {
+            File f = clientConfigFile();
+            File dir = f.getParentFile();
+            if (dir != null && !dir.isDirectory()) {
+                dir.mkdirs();
+            }
+            JsonObject o = new JsonObject();
+            o.addProperty("configVersion", 1);
+            if (lastUiMode != null) {
+                o.addProperty("lastUiMode", lastUiMode);
+            }
+            o.addProperty("keybind", keybind == null ? "NONE" : keybind);
+            // Only these three non-sensitive fields are ever written.
+            OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8);
+            try {
+                w.write(GSON.toJson(o));
+                w.write('\n');
+                w.flush();
+            } finally {
+                w.close();
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin client: could not save client.json ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // locale / text helpers
+    // ------------------------------------------------------------------
+
+    static String currentLocale() {
+        try {
+            String code = Minecraft.getMinecraft().getLanguageManager().getCurrentLanguage().getLanguageCode();
+            String n = I18n.normalizeLocale(code);
+            return n == null ? "en_us" : n;
+        } catch (Throwable t) {
+            return "en_us";
+        }
+    }
+
+    /** Raw client resource text (1.7.10 .lang) with {name} placeholders filled. */
+    static String tr(String key, Object... pairs) {
+        String raw;
+        try {
+            raw = net.minecraft.client.resources.I18n.format(key);
+        } catch (Throwable t) {
+            raw = key;
+        }
+        if (raw == null || raw.equals(key)) {
+            raw = fallbackEnglish(key);
+        }
+        if (raw == null) {
+            raw = "";
+        }
+        StringBuilder sb = new StringBuilder(raw);
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            String p = "{" + pairs[i] + "}";
+            String v = String.valueOf(pairs[i + 1]);
+            int idx;
+            while ((idx = sb.indexOf(p)) >= 0) {
+                sb.replace(idx, idx + p.length(), v);
+            }
+        }
+        return sb.toString().replace('&', '\u00a7');
+    }
+
+    /** Exact English fallback values for the most critical GUI keys (never show a bare key). */
+    private static String fallbackEnglish(String key) {
+        if ("unilogin.gui.error.emptyPassword".equals(key)) return "Please enter a password.";
+        if ("unilogin.gui.error.emptyConfirm".equals(key)) return "Please enter the password again.";
+        if ("unilogin.gui.error.confirmMismatch".equals(key)) return "The two passwords do not match.";
+        if ("unilogin.gui.error.submitting".equals(key)) return "Submitting, please wait...";
+        if ("unilogin.error.generic".equals(key)) return "Something went wrong. Please try again.";
+        return null;
+    }
+
+    static String errorKey(ResultCode code) {
+        if (code == null) {
+            return "unilogin.error.generic";
+        }
+        switch (code) {
+            case ERR_INVALID_PASSWORD: return "unilogin.error.invalid_password";
+            case ERR_NOT_REGISTERED: return "unilogin.error.not_registered";
+            case ERR_ALREADY_REGISTERED: return "unilogin.error.already_registered";
+            case ERR_PASSWORD_TOO_SHORT: return "unilogin.error.password_too_short";
+            case ERR_PASSWORD_TOO_LONG: return "unilogin.error.password_too_long";
+            case ERR_PASSWORD_CHARSET: return "unilogin.error.password_charset";
+            case ERR_PASSWORD_EQUALS_USERNAME: return "unilogin.error.password_equals_username";
+            case ERR_PASSWORD_WEAK: return "unilogin.error.password_weak";
+            case ERR_CONFIRM_MISMATCH: return "unilogin.error.confirm_mismatch";
+            case ERR_USERNAME_MISMATCH: return "unilogin.error.username_mismatch";
+            case ERR_RATE_LIMITED: return "unilogin.error.rate_limited";
+            case ERR_REQUEST_IN_FLIGHT: return "unilogin.error.in_flight";
+            case ERR_SERVER_BUSY: return "unilogin.error.server_busy";
+            case ERR_NONCE_INVALID: return "unilogin.error.nonce_invalid";
+            case ERR_NONCE_EXPIRED: return "unilogin.error.nonce_expired";
+            case ERR_NONCE_REPLAYED: return "unilogin.error.nonce_replayed";
+            case ERR_DECRYPT_FAILED: return "unilogin.error.decrypt_failed";
+            case ERR_BAD_REQUEST: return "unilogin.error.bad_request";
+            case ERR_UNSUPPORTED_ACTION: return "unilogin.error.unsupported_action";
+            case ERR_ALREADY_AUTHENTICATED: return "unilogin.error.already_authenticated";
+            case ERR_REGISTER_DISABLED: return "unilogin.error.register_disabled";
+            case ERR_REGISTER_IP_LIMIT: return "unilogin.error.register_ip_limit";
+            case ERR_ACCOUNT_TEMP_BANNED: return "unilogin.error.account_temp_banned";
+            case ERR_IP_TEMP_BANNED: return "unilogin.error.ip_temp_banned";
+            case ERR_TOO_MANY_ATTEMPTS: return "unilogin.error.too_many_attempts";
+            case ERR_IDLE_TIMEOUT: return "unilogin.error.idle_timeout";
+            case ERR_IDENTITY_CONFLICT: return "unilogin.error.identity_conflict";
+            case ERR_STORAGE_UNAVAILABLE: return "unilogin.error.storage_unavailable";
+            case ERR_SHUTTING_DOWN: return "unilogin.error.shutting_down";
+            case ERR_PROTOCOL_VERSION: return "unilogin.error.protocol_version";
+            case ERR_PROTOCOL_VIOLATION: return "unilogin.error.protocol_violation";
+            case ERR_ADMIN_DISCONNECT: return "unilogin.error.admin_disconnect";
+            case ERR_INTERNAL: return "unilogin.error.internal_error";
+            case ERR_UNSUPPORTED_MESSAGE: return "unilogin.error.unsupported_message";
+            case ERR_INVALID_STATE: return "unilogin.error.invalid_state";
+            case ERR_PREAUTH_DENIED: return "unilogin.error.preauth_denied";
+            case ERR_RESTORE_FAILED: return "unilogin.error.restore_failed";
+            default: return "unilogin.error.generic";
+        }
+    }
+
+    static String formatMillis(long ms) {
+        return Long.toString(ms);
+    }
+
+    // ------------------------------------------------------------------
+    // incoming frames (netty -> main tick)
+    // ------------------------------------------------------------------
+
+    public static void onWireFromNetty(final byte[] wire) {
+        MAIN.add(new Runnable() {
+            @Override
+            public void run() {
+                handleWire(wire);
+            }
+        });
+    }
+
+    static void drainMainQueue() {
+        Runnable r;
+        int n = 0;
+        while (n++ < 256 && (r = MAIN.poll()) != null) {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                LOG.warn("UniLogin client: frame handling failed ({})", t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private static void handleWire(byte[] wire) {
+        Frames.FrameMessage msg;
+        try {
+            msg = Frames.decodeWire(wire, Frames.MAX_INBOUND_BYTES);
+        } catch (Frames.FrameException e) {
+            if (e.versionMismatch) {
+                markIncompatible();
+            }
+            return;
+        }
+        if (msg == null) {
+            return;
+        }
+        if (kickPending) {
+            return;
+        }
+        if (msg instanceof Frames.Challenge) {
+            handleChallenge((Frames.Challenge) msg);
+        } else if (msg instanceof Frames.ModeState) {
+            Frames.ModeState m = (Frames.ModeState) msg;
+            tightenDeadline(m.remainingAuthTimeoutSeconds);
+            mode = m.mode;
+            guiOpen = m.guiOpen && m.mode == Frames.UI_GUI;
+            if (!guiOpen || mode == Frames.UI_CHAT) {
+                holding = false;
+                guiShown = false;
+                closeGui();
+            } else {
+                // GUI mode declared by the server: arm the modal guard immediately.
+                holding = true;
+            }
+        } else if (msg instanceof Frames.OpenGui) {
+            Frames.OpenGui o = (Frames.OpenGui) msg;
+            if (challenge != null && !authenticated && mode == Frames.UI_GUI && !incompatible && !kickPending) {
+                form = o.form;
+                tightenDeadline(o.remainingAuthTimeoutSeconds);
+                guiOpen = true;
+                holding = true;
+                guiOpenedAt = System.currentTimeMillis();
+                openGui();
+            }
+        } else if (msg instanceof Frames.AuthResult) {
+            handleAuthResult((Frames.AuthResult) msg);
+        } else if (msg instanceof Frames.Kick) {
+            kickPending = true;
+            holding = false;
+            guiShown = false;
+            challenge = null;
+            pendingRequestId = 0;
+            closeGui();
+        } else if (msg instanceof Frames.ErrorMessage) {
+            handleError((Frames.ErrorMessage) msg);
+        }
+    }
+
+    private static void handleChallenge(Frames.Challenge ch) {
+        long now = System.currentTimeMillis();
+        boolean wasAuthenticated = authenticated;
+        if (kickPending) {
+            return;
+        }
+        if (wasAuthenticated) {
+            // server re-locked us (e.g. /logout, admin reset): fresh unauthenticated episode
+            authenticated = false;
+            holding = true;
+            guiShown = false;
+            retryUntil = 0;
+            errorKey = null;
+            errorPh = Collections.emptyMap();
+            pendingRequestId = 0;
+        } else {
+            // Challenge rotation within the same episode (after a failed submit / TTL / nonce):
+            // keep the server error visible until the player edits the field or retries.
+            pendingRequestId = 0;
+        }
+        // Adopt on first Challenge / REAUTH (deadline cleared or expired); on rotation within the
+        // same episode only pull the deadline earlier, never reset it to a full timeout.
+        authDeadlineAt = UxPolicy.adoptOrClampDeadline(authDeadlineAt, now, ch.authTimeoutSeconds, 3600_000L);
+        if (ch.remainingAttempts >= 0 && ch.remainingAttempts <= 0xFE) {
+            remainingAttempts = ch.remainingAttempts;
+        }
+        challenge = ch;
+        // Entering/refreshing auth (first Challenge included) arms the modal guard; the
+        // actual anti-popup/reopen logic still requires guiShown+guiOpen+GUI mode.
+        holding = true;
+        if (!helloSent) {
+            sendHello();
+        }
+        if (mode == Frames.UI_GUI && guiOpen && guiShown) {
+            openGui();
+        }
+    }
+
+    /** Clear the visible server error (called when the player starts editing a field). */
+    static void clearError() {
+        errorKey = null;
+        errorPh = Collections.emptyMap();
+    }
+
+    private static void handleAuthResult(Frames.AuthResult r) {
+        boolean activeOk = r.requestId == 0 && r.action == 0 && r.code == ResultCode.OK && r.authMethod >= 1 && r.authMethod <= 4;
+        if (activeOk) {
+            markAuthenticated();
+            return;
+        }
+        if (pendingRequestId == 0 || r.requestId != pendingRequestId) {
+            return;
+        }
+        pendingRequestId = 0;
+        if (r.code == ResultCode.OK) {
+            if (r.authMethod >= 1 && r.authMethod <= 4) {
+                markAuthenticated();
+            } else {
+                // registered, not auto-logged-in
+                form = Frames.FORM_LOGIN;
+                retryUntil = System.currentTimeMillis() + 300;
+                errorKey = "unilogin.chat.register.successLoginRequired";
+                errorPh = Collections.emptyMap();
+                ClientRuntime.notifyGuiRefresh();
+            }
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (r.remainingAttempts >= 0 && r.remainingAttempts <= 0xFE && r.code != ResultCode.OK) {
+            remainingAttempts = r.remainingAttempts;
+        }
+        retryUntil = r.retryAfterMs > 0 ? now + r.retryAfterMs : 0;
+        Map<String, String> ph = new HashMap<String, String>();
+        ph.put("millis", Integer.toString(r.retryAfterMs));
+        ph.put("min", Integer.toString(challenge == null ? 6 : challenge.minPasswordLength));
+        ph.put("max", Integer.toString(challenge == null ? 64 : challenge.maxPasswordLength));
+        ph.put("limit", "0");
+        ph.put("minutes", Long.toString(Math.max(1, (r.banRemainingMs + 59999) / 60000)));
+        if (r.action == Frames.ACTION_REGISTER && r.code == ResultCode.ERR_ALREADY_REGISTERED) {
+            form = Frames.FORM_LOGIN;
+        } else if (r.action == Frames.ACTION_LOGIN && r.code == ResultCode.ERR_NOT_REGISTERED) {
+            form = Frames.FORM_REGISTER;
+        }
+        if (r.code == ResultCode.ERR_ALREADY_AUTHENTICATED) {
+            markAuthenticated();
+            return;
+        }
+        errorKey = errorKey(r.code);
+        errorPh = ph;
+        ClientRuntime.notifyGuiRefresh();
+    }
+
+    private static void handleError(Frames.ErrorMessage e) {
+        if (e.code == ResultCode.ERR_PROTOCOL_VERSION) {
+            markIncompatible();
+        } else if (e.code == ResultCode.ERR_ALREADY_AUTHENTICATED) {
+            markAuthenticated();
+        } else if (e.code == ResultCode.ERR_BAD_REQUEST) {
+            pendingRequestId = 0;
+            errorKey = "unilogin.error.bad_request";
+            errorPh = Collections.emptyMap();
+            notifyGuiRefresh();
+        }
+    }
+
+    private static void markIncompatible() {
+        incompatible = true;
+        holding = false;
+        guiShown = false;
+        challenge = null;
+        pendingRequestId = 0;
+        authDeadlineAt = 0L;
+        closeGui();
+        // Client-only non-blocking notice: a local chat message (no secrets).
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.player != null) {
+                mc.player.sendMessage(new net.minecraft.util.text.TextComponentString(
+                        tr("unilogin.chat.protocolMismatch", "clientVersion", Integer.toString(Frames.PROTOCOL_VERSION),
+                                "serverVersion", Integer.toString(Frames.PROTOCOL_VERSION))));
+            }
+        } catch (Throwable ignored) {
+            // ignored
+        }
+    }
+
+    private static void markAuthenticated() {
+        authenticated = true;
+        guiShown = false;
+        challenge = null;
+        pendingRequestId = 0;
+        retryUntil = 0;
+        errorKey = null;
+        guiOpen = false;
+        holding = false;
+        authDeadlineAt = 0L;
+        remainingAttempts = 0xFF;
+        closeGui();
+    }
+
+    /** Monotonic countdown snapshot: a server-provided remaining value may only pull the deadline earlier. */
+    private static void tightenDeadline(int serverRemainingSeconds) {
+        if (serverRemainingSeconds < 0 || authenticated || kickPending) {
+            return;
+        }
+        authDeadlineAt = UxPolicy.adoptOrClampDeadline(authDeadlineAt, System.currentTimeMillis(),
+                serverRemainingSeconds, 3600_000L);
+    }
+
+    /** Remaining seconds for the GUI / title countdown (0 at/after the real server deadline). */
+    static int remainingSeconds() {
+        long deadline = authDeadlineAt;
+        if (deadline == 0L) {
+            Frames.Challenge ch = challenge;
+            return ch == null ? 0 : ch.authTimeoutSeconds;
+        }
+        return UxPolicy.remainingSeconds(deadline, System.currentTimeMillis());
+    }
+
+    /** Attempts row is shown only on the LOGIN form and only for a real server count (not 0xFF). */
+    static boolean showAttempts(boolean registerForm) {
+        return UxPolicy.showAttempts(registerForm, remainingAttempts);
+    }
+
+    private static void notifyGuiRefresh() {
+        try {
+            if (Minecraft.getMinecraft().currentScreen instanceof GuiUniLogin) {
+                ((GuiUniLogin) Minecraft.getMinecraft().currentScreen).onResult();
+            }
+        } catch (Throwable ignored) {
+            // ignored
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // outgoing
+    // ------------------------------------------------------------------
+
+    static void sendHello() {
+        String loc = currentLocale();
+        int pref = "GUI".equals(lastUiMode) ? 1 : ("CHAT".equals(lastUiMode) ? 2 : 0);
+        try {
+            byte[] wire = Frames.toWire(new Frames.ClientHello(loc, pref, UniLoginMod.MOD_VERSION));
+            NetworkChannel.sendToServer(wire);
+            helloSent = true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin client: could not send ClientHello ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Called by GUI on submit. Returns true when the request was sent (pending set). */
+    static boolean submit(String password, String confirm, boolean register) {
+        Minecraft mc = Minecraft.getMinecraft();
+        Frames.Challenge ch = challenge;
+        if (ch == null || authenticated || kickPending || incompatible || pendingRequestId != 0) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (now < retryUntil) {
+            errorKey = "unilogin.error.rate_limited";
+            Map<String, String> ph = new HashMap<String, String>();
+            ph.put("millis", Long.toString(Math.max(1, retryUntil - now)));
+            errorPh = ph;
+            return false;
+        }
+        char[] pw = password == null ? new char[0] : password.toCharArray();
+        char[] cf = confirm == null ? new char[0] : confirm.toCharArray();
+        try {
+            if (pw.length == 0) {
+                errorKey = "unilogin.gui.error.emptyPassword";
+                errorPh = Collections.emptyMap();
+                return false;
+            }
+            if (register) {
+                if (cf.length == 0) {
+                    errorKey = "unilogin.gui.error.emptyConfirm";
+                    errorPh = Collections.emptyMap();
+                    return false;
+                }
+                if (!Arrays.equals(pw, cf)) {
+                    errorKey = "unilogin.gui.error.confirmMismatch";
+                    errorPh = Collections.emptyMap();
+                    return false;
+                }
+            }
+            String playerName = mc.player == null ? "" : mc.player.getName();
+            String pwStr = new String(pw);
+            if (!register) {
+                // LOGIN: never apply the current password policy locally (lead ruling: login
+                // only verifies the stored hash). Only structural limits apply; the server
+                // independently validates UTF-8 and hash.
+                if (pwStr.getBytes(StandardCharsets.UTF_8).length > 128) {
+                    errorKey = "unilogin.error.password_too_long";
+                    errorPh = phMinMax(ch);
+                    return false;
+                }
+            } else {
+                // REGISTER / first-password local UX pre-check; the server re-validates all.
+                if (pw.length < ch.minPasswordLength) {
+                    errorKey = "unilogin.error.password_too_short";
+                    errorPh = phMinMax(ch);
+                    return false;
+                }
+                if (pw.length > ch.maxPasswordLength) {
+                    errorKey = "unilogin.error.password_too_long";
+                    errorPh = phMinMax(ch);
+                    return false;
+                }
+                java.util.regex.Pattern pat = java.util.regex.Pattern.compile(ch.whitelistRegex);
+                if (!pat.matcher(pwStr).matches()) {
+                    errorKey = "unilogin.error.password_charset";
+                    errorPh = Collections.emptyMap();
+                    return false;
+                }
+                if (pwStr.equalsIgnoreCase(playerName)) {
+                    errorKey = "unilogin.error.password_equals_username";
+                    errorPh = Collections.emptyMap();
+                    return false;
+                }
+            }
+            int action = register ? Frames.ACTION_REGISTER : Frames.ACTION_LOGIN;
+            long requestId = Crypto.randomNonZeroLong();
+            byte[] nonce = ch.nonce;
+            byte[] user = playerName.getBytes(StandardCharsets.UTF_8);
+            byte[] passwordBytes = pwStr.getBytes(StandardCharsets.UTF_8);
+            Frames.AuthPlaintext pt = new Frames.AuthPlaintext(nonce, requestId, action, playerName, passwordBytes);
+            byte[] plaintext = Frames.encodeAuthPlaintext(pt);
+            byte[] aesKey = Crypto.randomBytes(Crypto.AES_KEY_BYTES);
+            byte[] iv = Crypto.randomBytes(Crypto.GCM_IV_BYTES);
+            byte[] aad = Crypto.buildAad(requestId);
+            RSAPublicKey pub = Crypto.parseRsaPublicKey(ch.rsaPublicKeyDer);
+            try {
+                byte[] ciphertext = Crypto.aesGcmEncrypt(aesKey, iv, plaintext, aad);
+                byte[] rsa = Crypto.rsaEncryptAesKey(pub, aesKey);
+                byte[] wire = Frames.toWire(new Frames.AuthSubmit(requestId, rsa, iv, ciphertext));
+                pendingRequestId = requestId;
+                pendingAction = action;
+                errorKey = null;
+                errorPh = Collections.emptyMap();
+                NetworkChannel.sendToServer(wire);
+                return true;
+            } finally {
+                Arrays.fill(aesKey, (byte) 0);
+                Arrays.fill(plaintext, (byte) 0);
+                Arrays.fill(passwordBytes, (byte) 0);
+                Arrays.fill(nonce, (byte) 0);
+                Arrays.fill(pw, '\0');
+                Arrays.fill(cf, '\0');
+            }
+        } catch (Throwable t) {
+            errorKey = "unilogin.error.generic";
+            errorPh = Collections.emptyMap();
+            LOG.warn("UniLogin client: submit failed ({})", t.getClass().getSimpleName());
+            return false;
+        } finally {
+            Arrays.fill(pw, '\0');
+            Arrays.fill(cf, '\0');
+        }
+    }
+
+    private static Map<String, String> phMinMax(Frames.Challenge ch) {
+        Map<String, String> ph = new HashMap<String, String>();
+        ph.put("min", Integer.toString(ch.minPasswordLength));
+        ph.put("max", Integer.toString(ch.maxPasswordLength));
+        return ph;
+    }
+
+    static void switchToChat() {
+        lastUiMode = "CHAT";
+        saveConfig();
+        pendingRequestId = 0;
+        guiOpen = false;
+        holding = false;
+        guiShown = false;
+        mode = Frames.UI_CHAT;
+        closeGui();
+        try {
+            if (!incompatible && !kickPending && challenge != null) {
+                NetworkChannel.sendToServer(Frames.toWire(new Frames.ModeSwitch(Frames.UI_CHAT)));
+            }
+        } catch (Throwable ignored) {
+            // GUI already closed locally
+        }
+    }
+
+    static void requestGui() {
+        if (authenticated || incompatible || kickPending || challenge == null) {
+            return;
+        }
+        try {
+            NetworkChannel.sendToServer(Frames.toWire(new Frames.ModeSwitch(Frames.UI_GUI)));
+        } catch (Throwable ignored) {
+            // ignore
+        }
+    }
+
+    static void disconnect() {
+        holding = false;
+        guiShown = false;
+        kickPending = true;
+        challenge = null;
+        pendingRequestId = 0;
+        closeGui();
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.world != null) {
+                mc.world.sendQuittingDisconnectingPacket();
+            }
+            if (mc.player != null) {
+                mc.player.closeScreen();
+            }
+        } catch (Throwable ignored) {
+            // ignore
+        }
+    }
+
+    static void openGui() {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.currentScreen instanceof GuiUniLogin) {
+                guiShown = true;
+                return;
+            }
+            mc.displayGuiScreen(new GuiUniLogin());
+            guiShown = true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin client: cannot open GUI ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    static void closeGui() {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            if (mc.currentScreen instanceof GuiUniLogin) {
+                mc.displayGuiScreen(null);
+            }
+        } catch (Throwable ignored) {
+            // ignore
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // tick / anti-popup
+    // ------------------------------------------------------------------
+
+    public static void onClientTick() {
+        drainMainQueue();
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            boolean live = mc.player != null && mc.world != null;
+            if (!live) {
+                if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
+                    // left the world: forget session state; next join starts fresh
+                    if (challenge != null || authenticated) {
+                        resetForNewSession();
+                    }
+                }
+                return;
+            }
+            String lang = currentLocale();
+            if (!lang.equals(lastLanguage)) {
+                lastLanguage = lang;
+            }
+            if (keyBinding != null && keyBinding.isPressed() && !authenticated && !incompatible) {
+                requestGui();
+            }
+            if (shouldHoldGui(mc)) {
+                GuiScreen cur = mc.currentScreen;
+                if (!(cur instanceof GuiUniLogin) && !isAllowedTransientScreen(cur)) {
+                    GuiUniLogin.reopen();
+                }
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin client tick error ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    static void resetForNewSession() {
+        challenge = null;
+        helloSent = false;
+        authenticated = false;
+        kickPending = false;
+        incompatible = false;
+        mode = 0;
+        guiOpen = false;
+        guiShown = false;
+        pendingRequestId = 0;
+        retryUntil = 0;
+        errorKey = null;
+        holding = true;
+        guiOpenedAt = 0;
+        authDeadlineAt = 0L;
+        remainingAttempts = 0xFF;
+    }
+
+    static boolean shouldHoldGui(Minecraft mc) {
+        return holding && guiShown && guiOpen && mode == Frames.UI_GUI && challenge != null && !authenticated
+                && !kickPending && !incompatible && mc.player != null && mc.world != null;
+    }
+
+    /** Screens belonging to disconnect/error flows must never be covered by the auth GUI. */
+    static boolean isAllowedTransientScreen(GuiScreen cur) {
+        if (cur == null) {
+            return false;
+        }
+        return cur instanceof GuiDisconnected || cur instanceof GuiErrorScreen
+                || cur instanceof net.minecraft.client.gui.GuiMemoryErrorScreen;
+    }
+
+    /** Called from GuiOpenEvent: returns true when the open should be blocked. */
+    static boolean shouldBlockGuiOpen(GuiScreen gui) {
+        if (gui == null || gui instanceof GuiUniLogin) {
+            return false;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null || mc.world == null) {
+            return false;
+        }
+        if (isAllowedTransientScreen(gui)) {
+            return false;
+        }
+        if (gui instanceof GuiChat) {
+            // chat stays blocked while the modal auth GUI is active
+            return shouldHoldGui(mc);
+        }
+        return shouldHoldGui(mc);
+    }
+}
