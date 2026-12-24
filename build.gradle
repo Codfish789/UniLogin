@@ -43,6 +43,8 @@ dependencies {
     bundled("com.zaxxer:HikariCP:${project.hikari_version}") { transitive = false }
     bundled("at.favre.lib:bcrypt:${project.bcrypt_version}") { transitive = false }
     bundled("at.favre.lib:bytes:1.5.0") { transitive = false }
+    // HikariCP 4.x requires slf4j-api; Fabric Loader 0.16.14 does not provide it for MC 1.16.5.
+    bundled("org.slf4j:slf4j-api:${project.slf4j_version}") { transitive = false }
 
     testImplementation platform("org.junit:junit-bom:${project.junit_version}")
     testImplementation 'org.junit.jupiter:junit-jupiter'

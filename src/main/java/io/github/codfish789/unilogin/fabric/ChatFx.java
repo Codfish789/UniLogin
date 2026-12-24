@@ -162,7 +162,8 @@ public final class ChatFx {
             style = style.withItalic(true);
         }
         if (underline) {
-            style = style.withUnderline(true);
+            // 1.16.5 dedicated-server Style has no withUnderline(Boolean) (client-only method): use withFormatting.
+            style = style.withFormatting(Formatting.UNDERLINE);
         }
         if (strike) {
             style = style.withFormatting(Formatting.STRIKETHROUGH);
@@ -171,9 +172,37 @@ public final class ChatFx {
         plain.setLength(0);
     }
 
+    /**
+     * Legacy '&' colour-code table. Implemented locally instead of Formatting.byCode(char): the
+     * Yarn 1.16.5+build.10 mapping for that helper does not match the intermediary runtime
+     * (NoSuchMethodError class_124.method_544(char)), so a direct table is both safe and stable.
+     */
     private static Formatting code(char ch) {
-        Formatting f = Formatting.byCode(Character.toLowerCase(ch));
-        return f;
+        switch (Character.toLowerCase(ch)) {
+            case '0': return Formatting.BLACK;
+            case '1': return Formatting.DARK_BLUE;
+            case '2': return Formatting.DARK_GREEN;
+            case '3': return Formatting.DARK_AQUA;
+            case '4': return Formatting.DARK_RED;
+            case '5': return Formatting.DARK_PURPLE;
+            case '6': return Formatting.GOLD;
+            case '7': return Formatting.GRAY;
+            case '8': return Formatting.DARK_GRAY;
+            case '9': return Formatting.BLUE;
+            case 'a': return Formatting.GREEN;
+            case 'b': return Formatting.AQUA;
+            case 'c': return Formatting.RED;
+            case 'd': return Formatting.LIGHT_PURPLE;
+            case 'e': return Formatting.YELLOW;
+            case 'f': return Formatting.WHITE;
+            case 'k': return Formatting.OBFUSCATED;
+            case 'l': return Formatting.BOLD;
+            case 'm': return Formatting.STRIKETHROUGH;
+            case 'n': return Formatting.UNDERLINE;
+            case 'o': return Formatting.ITALIC;
+            case 'r': return Formatting.RESET;
+            default: return null;
+        }
     }
 
     /** Plain-text (colour-stripped, no click) component for kick/disconnect messages. */

@@ -401,9 +401,9 @@ public final class ProtectionManager {
         if (p.getHungerManager().getFoodLevel() < 20) {
             p.getHungerManager().setFoodLevel(20);
         }
-        if (p.getHungerManager().getSaturationLevel() < 5f) {
-            p.getHungerManager().setSaturationLevel(5f);
-        }
+        // NOTE: 1.16.5 dedicated-server HungerManager has no setSaturationLevel (the client-only
+        // method was stripped from the server jar); foodLevel is kept full above, which prevents
+        // starvation damage and natural-regeneration loss, so saturation is not forced here.
         // Never keep a non-default container open while locked.
         if (p.currentScreenHandler != null && p.currentScreenHandler != p.playerScreenHandler) {
             try {

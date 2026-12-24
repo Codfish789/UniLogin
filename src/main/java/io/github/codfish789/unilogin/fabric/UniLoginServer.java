@@ -425,7 +425,7 @@ public final class UniLoginServer {
         ApiRuntime.install(new Backend());
         loadSpiVerifiers();
         initialized = true;
-        LOG.info("[UniLogin] Fabric 1.20.1 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
+        LOG.info("[UniLogin] Fabric 1.16.5 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
                 config.storage.type, storageOk ? "ready" : "FAIL-CLOSED");
     }
 
