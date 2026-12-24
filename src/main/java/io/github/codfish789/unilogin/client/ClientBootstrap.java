@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.client;
 import io.github.codfish789.unilogin.core.AuthManager;
 import io.github.codfish789.unilogin.core.ConfigLoader;
 import io.github.codfish789.unilogin.core.I18n;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.protocol.Messages;
 import io.github.codfish789.unilogin.protocol.NetworkHandler;
 import io.github.codfish789.unilogin.protocol.Protocol;
@@ -43,6 +44,7 @@ public final class ClientBootstrap {
     static volatile boolean kickPending;
     static volatile int mode; // 0 unknown, 1 GUI, 2 CHAT
     static volatile int form = Protocol.FORM_LOGIN;
+    static volatile int remainingAttempts = 0xFF; // real server count; 0xFF = unknown/hidden
     static volatile long challengeDeadlineAt;
     static volatile long pendingSince;
     static volatile long pendingRequestId;
@@ -112,6 +114,7 @@ public final class ClientBootstrap {
         kickPending = false;
         mode = 0;
         form = Protocol.FORM_LOGIN;
+        remainingAttempts = 0xFF;
         challengeDeadlineAt = 0;
         pendingSince = 0;
         pendingRequestId = 0;
@@ -216,6 +219,8 @@ public final class ClientBootstrap {
         pendingRequestId = 0;
         pendingAction = 0;
         pendingSince = 0;
+        remainingAttempts = 0xFF;
+        challengeDeadlineAt = 0;
         awaitingChallenge = false;
         wantGui = false;
         mode = 0;
@@ -230,6 +235,8 @@ public final class ClientBootstrap {
         wantGui = false;
         closeAuthScreen();
         challenge = null;
+        challengeDeadlineAt = 0;
+        remainingAttempts = 0xFF;
         if (incompatibleNotified.compareAndSet(false, true)) {
             Map<String, String> p = new HashMap<>();
             p.put("clientVersion", Integer.toString(Protocol.VERSION));
@@ -311,7 +318,13 @@ public final class ClientBootstrap {
             closeAuthScreen();
         }
         challenge = c;
-        challengeDeadlineAt = System.currentTimeMillis() + c.authTimeoutSeconds * 1000L;
+        long now = System.currentTimeMillis();
+        // UX_STANDARD §2: the countdown follows the overall auth deadline; a rotated Challenge
+        // must not reset it to full. Adopt only when there is no live deadline; otherwise keep it.
+        challengeDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(challengeDeadlineAt, now, c.authTimeoutSeconds);
+        if (c.remainingAttempts >= 0 && c.remainingAttempts <= 254) {
+            remainingAttempts = c.remainingAttempts;
+        }
         pendingRequestId = 0;
         pendingAction = 0;
         pendingSince = 0;
@@ -328,6 +341,11 @@ public final class ClientBootstrap {
 
     private static void handleModeState(Messages.ModeState m) {
         mode = m.mode;
+        if (m.remainingAuthTimeoutSeconds > 0) {
+            // Authoritative server snapshot: may only pull the deadline earlier, never extend it.
+            challengeDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(challengeDeadlineAt,
+                    System.currentTimeMillis(), m.remainingAuthTimeoutSeconds);
+        }
         if (m.mode == Protocol.MODE_CHAT || m.guiOpen == 0) {
             wantGui = false;
             closeAuthScreen();
@@ -345,11 +363,18 @@ public final class ClientBootstrap {
             return;
         }
         form = g.form;
+        if (g.remainingAuthTimeoutSeconds > 0) {
+            challengeDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(challengeDeadlineAt,
+                    System.currentTimeMillis(), g.remainingAuthTimeoutSeconds);
+        }
         wantGui = true;
         openOrUpdateScreen();
     }
 
     private static void handleAuthResult(Messages.AuthResult r) {
+        if (r.remainingAttempts >= 0 && r.remainingAttempts <= 254) {
+            remainingAttempts = r.remainingAttempts;
+        }
         if (r.code == Protocol.OK && r.authMethod >= 1 && r.authMethod <= 4) {
             if (r.requestId == 0L || r.requestId == pendingRequestId) {
                 onAuthenticated();
@@ -410,6 +435,8 @@ public final class ClientBootstrap {
     private static void handleKick(Messages.Kick k) {
         kickPending = true;
         challenge = null;
+        challengeDeadlineAt = 0;
+        remainingAttempts = 0xFF;
         pendingRequestId = 0;
         pendingAction = 0;
         awaitingChallenge = false;

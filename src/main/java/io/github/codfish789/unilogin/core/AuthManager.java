@@ -16,6 +16,9 @@ import io.github.codfish789.unilogin.api.event.UniLoginRegisterEvent;
 import io.github.codfish789.unilogin.api.spi.PremiumVerifier;
 import io.github.codfish789.unilogin.core.AuthLogic.Arrival;
 import io.github.codfish789.unilogin.core.AuthLogic.ArrivalPlan;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.ReminderStyle;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.crypto.CryptoUtil;
 import io.github.codfish789.unilogin.crypto.PasswordHasher;
 import io.github.codfish789.unilogin.protocol.Messages;
@@ -27,6 +30,14 @@ import io.github.codfish789.unilogin.storage.Storage;
 import io.github.codfish789.unilogin.storage.StorageException;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -119,11 +130,25 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean graceDelivered;
         boolean deadlineActive;
         long nextReminderAt;
+        boolean titleShown;
+        int titleForm = -1;
+        /** After a CHAT-mode /logout the single logout line is the only chat feedback; skip the RSA-ready guide. */
+        boolean suppressNextGuide;
         long lastGuiOpenAt;
         long lastFrameAt;
         boolean authenticatedOnce;
         public boolean restoreRowPresent;
         public boolean restoreBlocked;
+        // UX_STANDARD §5 isolationMode=void: return anchor (dimension/position/rotation/gamemode).
+        public boolean voidIsolated;
+        public boolean voidReturnValid;
+        public String voidReturnDim;
+        public double voidReturnX;
+        public double voidReturnY;
+        public double voidReturnZ;
+        public float voidReturnYaw;
+        public float voidReturnPitch;
+        public String voidReturnGameMode;
         Arrival arrival;
 
         Session(UUID uuid) {
@@ -217,6 +242,11 @@ public final class AuthManager implements ApiBridge.Backend {
 
     public Protection protection() {
         return protection;
+    }
+
+    /** UX_STANDARD §5: void isolation is usable only when configured and safeSpawn/inventoryBackup are off. */
+    public boolean isVoidIsolationEnabled() {
+        return IsolationPolicy.voidUsable(cfg.isolationMode, cfg.safeSpawnEnabled, cfg.inventoryBackupEnabled);
     }
 
     public PendingMigrations pendingMigrations() {
@@ -944,12 +974,9 @@ public final class AuthManager implements ApiBridge.Backend {
             sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.register" : "unilogin.chat.guide.login");
             scheduleReminder(s, now);
         }
-        // Chat reminders (only repeats; the first guide is always sent on grace/chat switch/hello)
-        if (!s.incompatible && (s.graceDelivered || s.mode == Protocol.MODE_CHAT) && cfg.chatReminderIntervalSeconds > 0
-                && s.state == State.UNAUTHENTICATED && now >= s.nextReminderAt && s.nextReminderAt > 0) {
-            sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder");
-            scheduleReminder(s, now);
-        }
+        // UX_STANDARD §3: persistent colored title + per-second countdown (display=title) or short
+        // periodic one-line chat reminder (display=chat); interval 0 = initial guide only.
+        tickReminders(s, p, now);
         // Challenge TTL rotation
         if (s.state == State.UNAUTHENTICATED && s.rsaKeyPair != null && s.currentNonce != null && !s.inFlight
                 && now >= s.challengeExpiresAt && now < s.authDeadline) {
@@ -987,6 +1014,165 @@ public final class AuthManager implements ApiBridge.Backend {
             s.nextReminderAt = now + cfg.chatReminderIntervalSeconds * 1000L;
         } else {
             s.nextReminderAt = 0;
+        }
+    }
+
+    /**
+     * UX_STANDARD §3 reminders. display=title (default): persistent colored [ Register ]/[ Login ]
+     * title + colored subtitle with the auth deadline countdown refreshed every second while the
+     * player is in CHAT mode (or a no-client grace session); cleared when GUI opens, auth succeeds,
+     * the player disconnects or display/interval disables reminders. display=chat: one short chat
+     * line per interval, never a title. interval 0: no periodic reminder and no title.
+     */
+    private void tickReminders(Session s, ServerPlayer p, long now) {
+        if (s.state != State.UNAUTHENTICATED || s.incompatible) {
+            clearTitle(s, p);
+            return;
+        }
+        int interval = cfg.chatReminderIntervalSeconds;
+        if (!ClientViewPolicy.reminderEnabled(interval)) {
+            clearTitle(s, p);
+            return;
+        }
+        boolean chatActive = s.graceDelivered || s.mode == Protocol.MODE_CHAT;
+        if (ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, interval)) {
+            if (chatActive) {
+                if (!s.titleShown || s.titleForm != s.form) {
+                    sendPersistentTitleStart(s, p);
+                } else if (now >= s.nextReminderAt) {
+                    sendTitleSubtitleRefresh(s, p);
+                }
+            } else {
+                clearTitle(s, p);
+            }
+        } else {
+            clearTitle(s, p);
+            if (chatActive && s.nextReminderAt > 0 && now >= s.nextReminderAt) {
+                sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder");
+                scheduleReminder(s, now);
+            }
+        }
+    }
+
+    /** Arms title or chat reminders right after a chat guide was sent (grace/hello/chat switch). */
+    private void startReminderAfterGuide(Session s) {
+        if (s.state != State.UNAUTHENTICATED && s.state != State.AUTHENTICATING) {
+            return;
+        }
+        int interval = cfg.chatReminderIntervalSeconds;
+        if (!ClientViewPolicy.reminderEnabled(interval)) {
+            clearTitle(s, player(s.uuid));
+            s.nextReminderAt = 0;
+            return;
+        }
+        if (ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, interval)) {
+            if (s.mode == Protocol.MODE_CHAT || s.graceDelivered) {
+                sendPersistentTitleStart(s, player(s.uuid));
+            } else {
+                clearTitle(s, player(s.uuid));
+            }
+        } else {
+            scheduleReminder(s, System.currentTimeMillis());
+        }
+    }
+
+    /** Start the persistent title: fade(0, 1_000_000, 0) + styled Title + styled Subtitle. */
+    private void sendPersistentTitleStart(Session s, ServerPlayer p) {
+        if (p == null || s.state == State.CLOSED) {
+            return;
+        }
+        boolean register = s.form == Protocol.FORM_REGISTER;
+        try {
+            p.connection.send(new ClientboundSetTitlesAnimationPacket(ReminderStyle.TITLE_FADE_IN_TICKS,
+                    ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS));
+            p.connection.send(new ClientboundSetTitleTextPacket(reminderTitleComponent(s, register)));
+            p.connection.send(new ClientboundSetSubtitleTextPacket(reminderSubtitleComponent(s)));
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: persistent title send failed ({})", t.getClass().getSimpleName());
+        }
+        s.titleShown = true;
+        s.titleForm = s.form;
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.SUBTITLE_REFRESH_MS;
+    }
+
+    /** Per-second countdown refresh: only the subtitle is resent (title + fade stay untouched). */
+    private void sendTitleSubtitleRefresh(Session s, ServerPlayer p) {
+        if (p == null || s.state == State.CLOSED) {
+            return;
+        }
+        try {
+            p.connection.send(new ClientboundSetSubtitleTextPacket(reminderSubtitleComponent(s)));
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: subtitle refresh failed ({})", t.getClass().getSimpleName());
+        }
+        s.titleShown = true;
+        s.titleForm = s.form;
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.SUBTITLE_REFRESH_MS;
+    }
+
+    /** Clear title+subtitle on the client (auth success, GUI open, disconnect, interval 0, display=chat). */
+    private void clearTitle(Session s, ServerPlayer p) {
+        if (s == null) {
+            return;
+        }
+        boolean wasShown = s.titleShown;
+        s.titleShown = false;
+        s.titleForm = -1;
+        if (wasShown && p != null) {
+            try {
+                p.connection.send(new ClientboundClearTitlesPacket(true));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin: clear title failed ({})", t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /** Big title: colored ASCII brackets + teal->cyan->indigo->violet per-character gradient, bold. */
+    private Component reminderTitleComponent(Session s, boolean register) {
+        String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
+        String word = I18n.stripFormatting(i18n.plain(s.locale, key, java.util.Collections.emptyMap())).trim();
+        if (word.isEmpty()) {
+            word = register ? "Register" : "Login";
+        }
+        MutableComponent out = Component.empty();
+        out.append(Component.literal("[").withStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
+        out.append(Component.literal(" "));
+        int[] cps = word.codePoints().toArray();
+        for (int i = 0; i < cps.length; i++) {
+            int rgb = ReminderStyle.gradientRgb(i, cps.length);
+            out.append(Component.literal(new String(Character.toChars(cps[i])))
+                    .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
+        }
+        out.append(Component.literal(" "));
+        out.append(Component.literal("]").withStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
+        return out;
+    }
+
+    /** Colored subtitle: short command hint + seconds derived from the overall auth deadline. */
+    private Component reminderSubtitleComponent(Session s) {
+        String key = s.form == Protocol.FORM_REGISTER ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
+        java.util.Map<String, String> params = new java.util.HashMap<>();
+        params.put("seconds", Integer.toString(ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis())));
+        return McText.chat(i18n, s.locale, key, params);
+    }
+
+    /** Sends the single short /logout line (CHAT compatible: + [Window login]; vanilla: + /login usage). */
+    private void sendLogoutLine(Session s, ServerPlayer p, ClientViewPolicy.LogoutChat kind) {
+        if (p == null || kind == ClientViewPolicy.LogoutChat.NONE) {
+            return;
+        }
+        try {
+            String line = i18n.colored(s.locale, "unilogin.chat.logout.success", java.util.Collections.emptyMap());
+            if (kind == ClientViewPolicy.LogoutChat.WINDOW_BUTTON) {
+                line = line + " " + i18n.template(s.locale, "unilogin.chat.button.gui");
+            } else {
+                line = line + " &7" + i18n.template(s.locale, "unilogin.cmd.usage.login");
+            }
+            p.sendSystemMessage(McText.chatColored(i18n, s.locale, line));
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: logout chat line failed ({})", t.getClass().getSimpleName());
         }
     }
 
@@ -1070,6 +1256,9 @@ public final class AuthManager implements ApiBridge.Backend {
             safeDisconnect(player, "unilogin.kick.generic");
             return;
         }
+        // UX_STANDARD §5.2 crash/force-kill recovery: a player left in unilogin:void is first
+        // returned to the overworld spawn (SURVIVAL); void isolation then re-applies for the new episode.
+        protection.recoverFromVoidOnJoin(player);
         String lower = username.toLowerCase(Locale.ROOT);
 
         boolean onlineMode = false;
@@ -1431,7 +1620,12 @@ public final class AuthManager implements ApiBridge.Backend {
                     sendModeState(s, Protocol.MODE_GUI, 1, 1);
                     sendOpenGui(s, s.form, 0);
                 } else if (s.hello && s.mode == Protocol.MODE_CHAT && s.state == State.UNAUTHENTICATED) {
-                    sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.register" : "unilogin.chat.guide.login");
+                    if (s.suppressNextGuide) {
+                        // CHAT /logout: the single logout line was already sent; the reminder title/chat is armed.
+                        s.suppressNextGuide = false;
+                    } else {
+                        sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.register" : "unilogin.chat.guide.login");
+                    }
                 }
             });
         });
@@ -1948,6 +2142,9 @@ public final class AuthManager implements ApiBridge.Backend {
         g.reason = reason;
         NetworkHandler.sendToPlayer(p, Protocol.S2C_OPEN_GUI, g.encode());
         s.lastGuiOpenAt = System.currentTimeMillis();
+        // UX_STANDARD §3: opening the GUI clears the persistent reminder title; no chat line.
+        clearTitle(s, p);
+        s.nextReminderAt = 0;
     }
 
     private int remainingTimeoutSeconds(Session s) {
@@ -1997,6 +2194,7 @@ public final class AuthManager implements ApiBridge.Backend {
         params.put("max", Integer.toString(cfg.maxPasswordLength));
         if (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING) {
             sendChat(s, key, params);
+            startReminderAfterGuide(s);
         }
     }
 
@@ -2116,8 +2314,9 @@ public final class AuthManager implements ApiBridge.Backend {
             s.mode = Protocol.MODE_CHAT;
             s.lastGuiOpenAt = now;
             sendModeState(s, Protocol.MODE_CHAT, 0, 2);
-            sendGuide(s, "unilogin.chat.guide.chatMode");
-            scheduleReminder(s, now);
+            // UX_STANDARD §3: REGISTER form always guides /register (never /login); LOGIN form uses
+            // the short chat-mode login guide with the clickable [Window login] button.
+            sendGuide(s, ClientViewPolicy.chatGuideKey(true, s.form == Protocol.FORM_REGISTER));
             return;
         }
         // requested GUI
@@ -2565,6 +2764,7 @@ public final class AuthManager implements ApiBridge.Backend {
         destroyKeys(s);
         s.challengeSent = false;
         s.inFlight = false;
+        clearTitle(s, p);
 
         // Register before AuthSuccess
         if (registerTrigger != null) {
@@ -2575,6 +2775,9 @@ public final class AuthManager implements ApiBridge.Backend {
 
         if (notify != null) {
             sendAuthResult(s, notify.action, notify.requestId, Protocol.OK, 255, 0, 0, method.getProtocolValue());
+            // UX_STANDARD §2: one short green confirmation line after a successful GUI authentication.
+            boolean registered = registerTrigger != null || notify.action == Protocol.ACTION_REGISTER;
+            sendChat(s, ClientViewPolicy.authSuccessChatKey(registered), java.util.Collections.emptyMap());
         } else if (hadChallenge && s.hello) {
             // Non-AuthSubmit success path on a client that received a Challenge: proactive OK.
             sendAuthResult(s, 0, 0L, Protocol.OK, 255, 0, 0, method.getProtocolValue());
@@ -2604,6 +2807,8 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean hadChallenge = s.challengeSent;
         destroyKeys(s);
         s.challengeSent = false;
+        ServerPlayer p = player(s.uuid);
+        clearTitle(s, p);
         ApiBridge.dispatch(new UniLoginAuthSuccessEvent(System.currentTimeMillis(), s.uuid, account.usernameCanonical,
                 s.apiSource, method));
         if (hadChallenge && s.hello) {
@@ -2612,7 +2817,6 @@ public final class AuthManager implements ApiBridge.Backend {
         if (sendChatSuccess) {
             sendChat(s, "unilogin.chat.login.success", java.util.Collections.emptyMap());
         }
-        ServerPlayer p = player(s.uuid);
         if (p != null) {
             try {
                 protection.onAuthenticated(s, p);
@@ -2628,6 +2832,12 @@ public final class AuthManager implements ApiBridge.Backend {
         ServerPlayer p = player(s.uuid);
         if (p == null) {
             return;
+        }
+        try {
+            // UX_STANDARD §5.2: never persist playerdata in the void dimension on timeout/kick.
+            protection.restoreFromVoid(s, p, false);
+        } catch (Throwable ignored) {
+            // best effort; cleanupSession retries below
         }
         try {
             Map<String, String> safeParams = params == null ? java.util.Collections.emptyMap() : params;
@@ -2660,6 +2870,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (s == null) {
             return;
         }
+        clearTitle(s, player(s.uuid));
         s.attemptToken++;
         s.authEpoch++;
         s.state = State.CLOSED;
@@ -2905,6 +3116,10 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         ServerPlayer p = player(s.uuid);
         boolean wasAuthenticated = s.state == State.AUTHENTICATED;
+        final boolean wasCompatible = s.hello && s.clientCompatible;
+        final int prevMode = s.mode;
+        // UX_STANDARD §3: drop any persistent reminder title before the fresh episode starts.
+        clearTitle(s, p);
         s.state = State.UNAUTHENTICATED;
         s.apiSource = AuthSource.UNKNOWN;
         s.remainingAttempts = cfg.maxFailuresPerConnection;
@@ -2926,6 +3141,13 @@ public final class AuthManager implements ApiBridge.Backend {
         s.graceStartTick = -1;
         s.graceDelivered = false;
         s.nextReminderAt = 0;
+        s.suppressNextGuide = false;
+        s.hello = wasCompatible;
+        s.clientCompatible = wasCompatible;
+        s.incompatible = false;
+        // PROTOCOL §6.8 REAUTH: a compatible client keeps its hello/compatibility across the relock;
+        // GUI mode reopens the GUI, CHAT mode stays in chat; vanilla/no-hello falls back to chat.
+        s.mode = wasCompatible ? (prevMode == Protocol.MODE_CHAT ? Protocol.MODE_CHAT : Protocol.MODE_GUI) : Protocol.MODE_CHAT;
         if (wasAuthenticated) {
             ApiBridge.dispatch(new UniLoginLogoutEvent(now, s.uuid, s.username, reason));
         }
@@ -2943,12 +3165,29 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         requestRsa(s, s.authEpoch);
         if (sendChatLogout) {
-            sendChat(s, "unilogin.chat.logout.success", java.util.Collections.emptyMap());
+            if (wasCompatible && s.mode == Protocol.MODE_GUI) {
+                // GUI-mode compatible client: the login GUI reopens directly; no chat logout line.
+                s.suppressNextGuide = true;
+            } else {
+                // CHAT compatible: one short "Logged out. [Window login]" line.
+                // Vanilla/no-hello: one short line + /login usage hint; no extra guide later.
+                ClientViewPolicy.LogoutChat kind = ClientViewPolicy.logoutChat(wasCompatible, false);
+                sendLogoutLine(s, p, kind);
+                s.suppressNextGuide = true;
+                if (!wasCompatible) {
+                    s.graceDelivered = true;
+                    s.mode = Protocol.MODE_CHAT;
+                }
+            }
         }
-        if (s.mode == Protocol.MODE_CHAT || !s.hello) {
-            // chat guide will be sent when RSA is ready / by tick; send initial reminder lazily
+        // Re-arm the configured reminders (title or chat) for the relocked CHAT session; GUI mode
+        // keeps the title cleared and reopens the GUI when the fresh RSA key is ready.
+        if (s.mode == Protocol.MODE_CHAT
+                && ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, cfg.chatReminderIntervalSeconds)) {
+            sendPersistentTitleStart(s, p);
+        } else {
+            scheduleReminder(s, now);
         }
-        s.nextReminderAt = 0;
     }
 
     /** Kicks an online player with an admin-disconnect reason and localized key. */

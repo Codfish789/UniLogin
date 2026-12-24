@@ -39,6 +39,10 @@ public final class Config {
     public int maxUsernameBytes = 48;
     public int guiReopenCooldownMs = 1000;
     public int chatReminderIntervalSeconds = 10;
+    /** UX_STANDARD §1: "title" (default; persistent title + per-second countdown) or "chat". */
+    public String chatReminderDisplay = "title";
+    /** UX_STANDARD §5: "lockdown" (default) or "void" (empty custom dimension + spectator). */
+    public String isolationMode = "lockdown";
 
     // threads.*
     public int authPoolSize = 0;
@@ -202,7 +206,9 @@ public final class Config {
                 "maxInboundMessageBytes": 4096,
                 "maxUsernameBytes": 48,
                 "guiReopenCooldownMs": 1000,
-                "chatReminderIntervalSeconds": 10
+                "chatReminderIntervalSeconds": 10,
+                "chatReminderDisplay": "title",
+                "isolationMode": "lockdown"
               },
               "threads": {
                 "authPoolSize": 0,

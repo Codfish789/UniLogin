@@ -1,13 +1,17 @@
 package io.github.codfish789.unilogin.core;
 
 import io.github.codfish789.unilogin.core.AuthManager.Session;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.storage.PendingRestore;
 import io.github.codfish789.unilogin.storage.PendingRestoreDao;
 import io.github.codfish789.unilogin.storage.StorageException;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -18,6 +22,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.util.TriState;
@@ -127,6 +132,12 @@ public final class Protection {
     }
 
     private void enforce(ServerPlayer p, Session s) {
+        // UX_STANDARD §5.2: spectators in unilogin:void stay at their private void spot; never pull
+        // them back to the pre-auth overworld anchor and never touch their spectator abilities.
+        if (s.voidIsolated) {
+            enforceVoid(p, s);
+            return;
+        }
         Config cfg = auth.config();
         Anchor a = anchors.get(p.getUUID());
         if (a == null) {
@@ -225,6 +236,11 @@ public final class Protection {
     public void onLockStarted(Session s) {
         ServerPlayer p = auth.playerOf(s.uuid);
         if (p == null) {
+            return;
+        }
+        // UX_STANDARD §5.2: isolationMode=void -> spectator in the empty unilogin:void dimension.
+        if (auth.isVoidIsolationEnabled()) {
+            enterVoidIsolation(s, p);
             return;
         }
         Anchor a = anchors.get(s.uuid);
@@ -339,6 +355,22 @@ public final class Protection {
 
     public boolean hasPendingRestore(Session s) {
         return s.restoreRowPresent;
+    }
+
+    /**
+     * UX_STANDARD §4 ghost protection: after cancelling a locked block interaction/break, resend the
+     * authoritative block state so the client's prediction (ghost hole / ghost block) is corrected.
+     * (This branch ships no Mixin, so client-side packet suppression is not available; see VERIFICATION.)
+     */
+    private void resyncBlock(ServerPlayer p, BlockPos pos) {
+        if (p == null || pos == null) {
+            return;
+        }
+        try {
+            p.connection.send(new ClientboundBlockUpdatePacket(p.level(), pos));
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: block resync failed for {} ({})", p.getGameProfile().getName(), t.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -457,6 +489,9 @@ public final class Protection {
 
     /** Called on the main thread after AUTHENTICATED was applied: restore abilities/effects, drop anchor. */
     public void onAuthenticated(Session s, ServerPlayer p) {
+        if (s.voidIsolated) {
+            restoreFromVoid(s, p, true);
+        }
         Anchor a = anchors.remove(s.uuid);
         if (a != null) {
             try {
@@ -480,6 +515,12 @@ public final class Protection {
     }
 
     public void onCleanup(Session s) {
+        if (s != null && s.voidIsolated) {
+            ServerPlayer p = auth.playerOf(s.uuid);
+            if (p != null) {
+                restoreFromVoid(s, p, false);
+            }
+        }
         Anchor a = anchors.remove(s.uuid);
         if (a != null) {
             ServerPlayer p = auth.playerOf(s.uuid);
@@ -501,6 +542,163 @@ public final class Protection {
 
     public void onPlayerLeft(UUID uuid) {
         anchors.remove(uuid);
+    }
+
+    // ------------------------------------------------------------------ UX_STANDARD §5 isolationMode=void
+
+    private ServerLevel voidLevel() {
+        MinecraftServer srv = auth.server();
+        if (srv == null) {
+            return null;
+        }
+        try {
+            return srv.getLevel(ResourceKey.create(Registries.DIMENSION,
+                    ResourceLocation.parse(IsolationPolicy.VOID_DIMENSION)));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void enterVoidIsolation(Session s, ServerPlayer p) {
+        ServerLevel level = voidLevel();
+        if (level == null) {
+            LOG.error("UniLogin: isolationMode=void but dimension {} is unavailable; falling back to in-place lockdown", IsolationPolicy.VOID_DIMENSION);
+            return;
+        }
+        try {
+            if (!s.voidIsolated) {
+                // Save the return anchor (dimension + position + rotation + original game mode).
+                s.voidReturnDim = p.level().dimension().location().toString();
+                s.voidReturnX = p.getX();
+                s.voidReturnY = p.getY();
+                s.voidReturnZ = p.getZ();
+                s.voidReturnYaw = p.getYRot();
+                s.voidReturnPitch = p.getXRot();
+                s.voidReturnGameMode = p.gameMode.getGameModeForPlayer().getName();
+                s.voidReturnValid = true;
+                s.voidIsolated = true;
+            }
+            anchors.remove(s.uuid);
+            p.setGameMode(GameType.SPECTATOR);
+            IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
+            p.teleportTo(level, spot.x(), spot.y(), spot.z(), p.getYRot(), p.getXRot());
+            p.setDeltaMovement(Vec3.ZERO);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: void isolation failed for {} ({}); in-place lock remains active", s.username, t.getClass().getSimpleName());
+        }
+    }
+
+    private void enforceVoid(ServerPlayer p, Session s) {
+        ServerLevel level = voidLevel();
+        if (level == null) {
+            return;
+        }
+        IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
+        boolean wrongDim = p.level() != level;
+        double distSq = wrongDim ? Double.MAX_VALUE : p.position().distanceToSqr(spot.x(), spot.y(), spot.z());
+        if (wrongDim || distSq > 256.0) {
+            try {
+                p.teleportTo(level, spot.x(), spot.y(), spot.z(), p.getYRot(), p.getXRot());
+                p.setDeltaMovement(Vec3.ZERO);
+            } catch (Throwable t) {
+                LOG.warn("UniLogin: void anchor teleport failed for {} ({})", s.username, t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /**
+     * Returns a void-isolated player to the saved anchor (dimension/position/rotation/original
+     * game mode) - or to the overworld spawn + SURVIVAL when no anchor is known (crash recovery).
+     * Called on auth success, timeout/kick, cleanup and disconnect; idempotent.
+     */
+    public boolean restoreFromVoid(Session s, ServerPlayer p, boolean authenticated) {
+        if (s == null || p == null || !s.voidIsolated) {
+            return true;
+        }
+        MinecraftServer srv = auth.server();
+        if (srv == null) {
+            return false;
+        }
+        try {
+            String dimId = s.voidReturnValid ? IsolationPolicy.returnDimension(s.voidReturnDim) : IsolationPolicy.OVERWORLD_DIMENSION;
+            ServerLevel level = null;
+            try {
+                level = srv.getLevel(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dimId)));
+            } catch (Throwable ignored) {
+                // invalid dimension id -> overworld
+            }
+            boolean useAnchor = s.voidReturnValid && level != null;
+            if (level == null) {
+                level = srv.overworld();
+                dimId = IsolationPolicy.OVERWORLD_DIMENSION;
+            }
+            if (level == null) {
+                return false;
+            }
+            double x;
+            double y;
+            double z;
+            float yaw;
+            float pitch;
+            if (useAnchor) {
+                x = s.voidReturnX;
+                y = s.voidReturnY;
+                z = s.voidReturnZ;
+                yaw = s.voidReturnYaw;
+                pitch = s.voidReturnPitch;
+            } else {
+                BlockPos spawn = level.getSharedSpawnPos();
+                x = spawn.getX() + 0.5;
+                y = spawn.getY() + 1.0;
+                z = spawn.getZ() + 0.5;
+                yaw = 0.0f;
+                pitch = 0.0f;
+            }
+            GameType gm = s.voidReturnGameMode == null ? GameType.SURVIVAL : GameType.byName(s.voidReturnGameMode, GameType.SURVIVAL);
+            try {
+                p.setGameMode(gm);
+            } catch (Throwable t) {
+                p.setGameMode(GameType.SURVIVAL);
+            }
+            p.teleportTo(level, x, y, z, yaw, pitch);
+            p.setDeltaMovement(Vec3.ZERO);
+            s.voidIsolated = false;
+            s.voidReturnValid = false;
+            s.voidReturnDim = null;
+            anchors.remove(s.uuid);
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: void restore failed for {} ({})", s.username, t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Join-time recovery (crash / force-kill / stale playerdata): if the joining player is still in
+     * unilogin:void, move them to the overworld spawn and restore SURVIVAL before the normal flow.
+     */
+    public void recoverFromVoidOnJoin(ServerPlayer p) {
+        if (p == null) {
+            return;
+        }
+        try {
+            String dim = p.level().dimension().location().toString();
+            if (!IsolationPolicy.isVoidDimension(dim)) {
+                return;
+            }
+            MinecraftServer srv = auth.server();
+            ServerLevel overworld = srv == null ? null : srv.overworld();
+            if (overworld == null) {
+                return;
+            }
+            BlockPos spawn = overworld.getSharedSpawnPos();
+            p.setGameMode(GameType.SURVIVAL);
+            p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5, 0.0f, 0.0f);
+            p.setDeltaMovement(Vec3.ZERO);
+            LOG.info("UniLogin: recovered {} from stale void isolation to the overworld spawn", p.getGameProfile().getName());
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: void recovery on join failed ({})", t.getClass().getSimpleName());
+        }
     }
 
     // ------------------------------------------------------------------ events
@@ -629,6 +827,9 @@ public final class Protection {
         if (locked(event.getEntity())) {
             event.setCanceled(true);
             event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+            if (event.getEntity() instanceof ServerPlayer p) {
+                resyncBlock(p, event.getPos());
+            }
         }
     }
 
@@ -644,6 +845,9 @@ public final class Protection {
     public void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
         if (locked(event.getEntity())) {
             event.setCanceled(true);
+            if (event.getEntity() instanceof ServerPlayer p) {
+                resyncBlock(p, event.getPos());
+            }
         }
     }
 
@@ -705,6 +909,9 @@ public final class Protection {
     public void onBreak(BlockEvent.BreakEvent event) {
         if (locked(event.getPlayer())) {
             event.setCanceled(true);
+            if (event.getPlayer() instanceof ServerPlayer p) {
+                resyncBlock(p, event.getPos());
+            }
         }
     }
 

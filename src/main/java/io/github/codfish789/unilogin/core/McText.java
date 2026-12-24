@@ -44,6 +44,11 @@ public final class McText {
     /** Chat/system message with clickable buttons (server -> client, never a signed chat message). */
     public static Component chat(I18n i18n, String locale, String key, Map<String, String> params) {
         String colored = i18n.colored(locale, key, params);
+        return chatColored(i18n, locale, colored);
+    }
+
+    /** Renders an already-colored I18n template (&amp; codes + [[label|/command]] buttons). */
+    public static Component chatColored(I18n i18n, String locale, String colored) {
         List<I18n.Segment> segments = i18n.parseSegments(colored);
         MutableComponent root = Component.empty();
         for (I18n.Segment seg : segments) {

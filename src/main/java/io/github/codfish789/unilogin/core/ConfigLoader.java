@@ -421,6 +421,23 @@ public final class ConfigLoader {
         c.maxUsernameBytes = p.integer(protocol, "maxUsernameBytes", "protocol.maxUsernameBytes", 48, 16, 48);
         c.guiReopenCooldownMs = p.integer(protocol, "guiReopenCooldownMs", "protocol.guiReopenCooldownMs", 1000, 0, 10000);
         c.chatReminderIntervalSeconds = p.integer(protocol, "chatReminderIntervalSeconds", "protocol.chatReminderIntervalSeconds", 10, 0, 300);
+        // UX_STANDARD §1: chatReminderDisplay = title (default) | chat (case-insensitive, trimmed).
+        String displayRaw = p.str(protocol, "chatReminderDisplay", "protocol.chatReminderDisplay", "title");
+        String displayNorm = displayRaw == null ? "" : displayRaw.trim().toLowerCase(java.util.Locale.ROOT);
+        if ("title".equals(displayNorm) || "chat".equals(displayNorm)) {
+            c.chatReminderDisplay = displayNorm;
+        } else {
+            p.bad("protocol.chatReminderDisplay");
+            c.chatReminderDisplay = "title";
+        }
+        // UX_STANDARD §5: isolationMode = lockdown (default) | void (case-insensitive, trimmed).
+        String isoRaw = p.str(protocol, "isolationMode", "protocol.isolationMode", "lockdown");
+        if (io.github.codfish789.unilogin.core.isolation.IsolationPolicy.isValidMode(isoRaw)) {
+            c.isolationMode = io.github.codfish789.unilogin.core.isolation.IsolationPolicy.normalizeMode(isoRaw);
+        } else {
+            p.bad("protocol.isolationMode");
+            c.isolationMode = "lockdown";
+        }
 
         // ---- threads
         JsonObject threads = p.obj(root, "threads", "threads");
