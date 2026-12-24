@@ -1,0 +1,559 @@
+package io.github.codfish789.unilogin.forge;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.util.UUID;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+import io.github.codfish789.unilogin.core.client.ReminderStyle;
+import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Forge implementation of the platform bridge. All player access happens on the server thread. */
+public final class ForgeBridge implements RuntimeBridge {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private final MinecraftServer server;
+    private final String proxyMode;
+    private static volatile boolean proxyWarned;
+
+    public ForgeBridge(MinecraftServer server) {
+        this(server, Config.defaults());
+    }
+
+    public ForgeBridge(MinecraftServer server, Config cfg) {
+        this.server = server;
+        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null ? "NONE" : cfg.proxy.mode;
+        this.proxyMode = mode.trim().toUpperCase(java.util.Locale.ROOT);
+    }
+
+    @Override
+    public long now() {
+        return System.currentTimeMillis();
+    }
+
+    @Override
+    public void runOnMain(Runnable task) {
+        MinecraftServer s = server;
+        if (s == null) {
+            task.run();
+            return;
+        }
+        if (s.isSameThread()) {
+            task.run();
+        } else {
+            s.execute(task);
+        }
+    }
+
+    private ServerPlayer player(UUID id) {
+        if (server == null || id == null) {
+            return null;
+        }
+        return server.getPlayerList().getPlayer(id);
+    }
+
+    @Override
+    public void sendFrame(UUID playerId, int messageType, byte[] appFrame) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p != null) {
+                Network.sendToPlayer(p, messageType, appFrame);
+            }
+        });
+    }
+
+    @Override
+    public void chat(UUID playerId, String legacyText) {
+        final String text = legacyText == null ? "" : legacyText;
+        if (playerId == null) {
+            if (server != null && server.isSameThread()) {
+                server.sendSystemMessage(Components.fromLegacy(text));
+            } else {
+                LOG.info("[UniLogin] {}", I18n.stripFormatting(text));
+            }
+            return;
+        }
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p != null) {
+                p.sendSystemMessage(Components.fromLegacy(text));
+            }
+        });
+    }
+
+    @Override
+    public void disconnect(UUID playerId, String legacyText) {
+        runOnMain(() -> {
+            // UX_STANDARD §5: restore game mode + anchor before any kick/timeout/shutdown
+            // disconnect so playerdata is never saved while the player is inside unilogin:void.
+            try {
+                io.github.codfish789.unilogin.core.runtime.AuthManager rm =
+                        io.github.codfish789.unilogin.UniLoginMod.runtime();
+                if (rm != null) {
+                    rm.prepareDisconnect(playerId);
+                }
+            } catch (Throwable ignored) {
+                // best-effort; reconnect rescue provides the next fallback
+            }
+            ServerPlayer p = player(playerId);
+            if (p != null && p.connection != null) {
+                p.connection.disconnect(Components.fromLegacy(legacyText == null ? "" : legacyText));
+            }
+        });
+    }
+
+    @Override
+    public boolean isOnline(UUID playerId) {
+        return player(playerId) != null;
+    }
+
+    @Override
+    public UUID findOnlineUuid(String usernameLower) {
+        if (server == null || usernameLower == null) {
+            return null;
+        }
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p.getScoreboardName().toLowerCase(java.util.Locale.ROOT).equals(usernameLower)) {
+                return p.getUUID();
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public int opLevel(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return 0;
+        }
+        try {
+            return server.getProfilePermissions(p.getGameProfile());
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    @Override
+    public String playerIp(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        return normalizeIp(p.getIpAddress());
+    }
+
+    public static String normalizeIp(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.equalsIgnoreCase("localhost")) {
+            return s.isEmpty() ? null : "127.0.0.1";
+        }
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        int pct = s.indexOf('%');
+        if (pct > 0) {
+            s = s.substring(0, pct);
+        }
+        if (s.matches("[0-9a-fA-F:.]+")) {
+            try {
+                InetAddress a = InetAddress.getByName(s);
+                return a.getHostAddress().toLowerCase(java.util.Locale.ROOT);
+            } catch (Exception ignored) {
+                // fall through
+            }
+        }
+        return s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override
+    public boolean isIpConfirmed(UUID playerId) {
+        // RUNTIME §3.7: BUNGEE/VELOCITY forwarding is not implemented in this branch. Any non-NONE
+        // proxy.mode must Fail-Closed: the socket address is NOT a confirmed real IP, so IP bans,
+        // IP sessions and per-IP registration limits stay disabled (never act on the proxy address).
+        if (!"NONE".equals(proxyMode)) {
+            if (!proxyWarned) {
+                proxyWarned = true;
+                LOG.error("UniLogin proxy.mode={} is not implemented; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
+                        proxyMode);
+            }
+            return false;
+        }
+        String ip = playerIp(playerId);
+        if (ip == null) {
+            return false;
+        }
+        return !(ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1"));
+    }
+
+    @Override
+    public String dimension(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        return p == null ? null : p.level().dimension().location().toString();
+    }
+
+    @Override
+    public double[] position(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        return new double[]{p.getX(), p.getY(), p.getZ(), p.getYRot(), p.getXRot()};
+    }
+
+    @Override
+    public byte[] captureInventoryGzip(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        try {
+            ListTag inv = p.getInventory().save(new ListTag());
+            CompoundTag root = new CompoundTag();
+            root.put("Inventory", inv);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            try (DataOutputStream dos = new DataOutputStream(new GZIPOutputStream(bos))) {
+                NbtIo.write(root, dos);
+            }
+            return bos.toByteArray();
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory capture failed: {}", t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    @Override
+    public boolean restoreInventoryGzip(UUID playerId, byte[] gzip) {
+        ServerPlayer p = player(playerId);
+        if (p == null || gzip == null) {
+            return false;
+        }
+        try {
+            CompoundTag root;
+            try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
+                root = NbtIo.read(dis);
+            }
+            if (root == null) {
+                return false;
+            }
+            ListTag inv = root.getList("Inventory", 10);
+            p.getInventory().load(inv);
+            p.getInventory().setChanged();
+            if (p.containerMenu != null) {
+                p.containerMenu.broadcastChanges();
+            }
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory restore failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    @Override
+    public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            ServerLevel target = (ServerLevel) p.level();
+            if (dim != null) {
+                ResourceLocation rl = ResourceLocation.tryParse(dim);
+                if (rl != null) {
+                    ServerLevel resolve = server.getLevel(ResourceKey.create(Registries.DIMENSION, rl));
+                    if (resolve != null) {
+                        target = resolve;
+                    }
+                }
+            }
+            p.teleportTo(target, x, y, z, java.util.Collections.emptySet(), yaw, pitch);
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin teleport failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------ UX_STANDARD §3 titles
+
+    /**
+     * Big title: ASCII brackets in accent colours + per-character teal→cyan→indigo→violet gradient,
+     * bold, localized word (Register/Login). ASCII-only decoration avoids missing glyphs.
+     */
+    private static Component gradientTitle(String word, boolean register) {
+        String w = word == null ? "" : word.trim();
+        if (w.isEmpty()) {
+            w = register ? "Register" : "Login";
+        }
+        MutableComponent out = Component.empty();
+        out.append(Component.literal("[").withStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
+        out.append(Component.literal(" "));
+        int[] cps = w.codePoints().toArray();
+        for (int i = 0; i < cps.length; i++) {
+            int rgb = ReminderStyle.gradientRgb(i, cps.length);
+            out.append(Component.literal(new String(Character.toChars(cps[i])))
+                    .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
+        }
+        out.append(Component.literal(" "));
+        out.append(Component.literal("]").withStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
+        return out;
+    }
+
+    @Override
+    public void titleStart(UUID playerId, String titleWord, boolean register, String subtitleLegacy,
+                           int fadeIn, int stay, int fadeOut) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new ClientboundSetTitlesAnimationPacket(fadeIn, stay, fadeOut));
+                p.connection.send(new ClientboundSetTitleTextPacket(gradientTitle(titleWord, register)));
+                p.connection.send(new ClientboundSetSubtitleTextPacket(
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin title start failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void titleSubtitle(UUID playerId, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // Only the subtitle packet: the client keeps the title and its huge stay timer,
+                // so the persistent reminder never disappears between countdown updates.
+                p.connection.send(new ClientboundSetSubtitleTextPacket(
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin subtitle refresh failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void titleClear(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new ClientboundClearTitlesPacket(true));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin title clear failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+
+    @Override
+    public String gameMode(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null || p.gameMode == null) {
+            return null;
+        }
+        try {
+            GameType gt = p.gameMode.getGameModeForPlayer();
+            return gt == null ? null : gt.name();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean isolationInVoid(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            return IsolationPolicy.isVoidDimension(p.level().dimension().location().toString());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private ServerLevel voidLevel() {
+        if (server == null) {
+            return null;
+        }
+        try {
+            return server.getLevel(ResourceKey.create(Registries.DIMENSION,
+                    new ResourceLocation("unilogin", "void")));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean isolationEnterVoid(UUID playerId, double spotX, double spotY, double spotZ) {
+        ServerPlayer p = player(playerId);
+        ServerLevel vw = voidLevel();
+        if (p == null || vw == null) {
+            return false;
+        }
+        try {
+            if (!p.setGameMode(GameType.SPECTATOR)) {
+                return false;
+            }
+            boolean ok = p.teleportTo(vw, spotX, spotY, spotZ, java.util.Collections.emptySet(), 0f, 0f);
+            p.setDeltaMovement(Vec3.ZERO);
+            p.fallDistance = 0f;
+            return ok;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin void enter failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    @Override
+    public boolean isolationLeaveVoid(UUID playerId, String returnDim, double x, double y, double z,
+                                      float yaw, float pitch, String returnGameMode) {
+        ServerPlayer p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            String dim = IsolationPolicy.returnDimension(returnDim);
+            ResourceLocation rl = ResourceLocation.tryParse(dim);
+            ServerLevel target = rl == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, rl));
+            double tx = x;
+            double ty = y;
+            double tz = z;
+            float tyaw = yaw;
+            float tpitch = pitch;
+            if (target == null) {
+                target = server == null ? null : server.overworld();
+                double[] safe = overworldSpawn();
+                if (safe != null) {
+                    tx = safe[0];
+                    ty = safe[1];
+                    tz = safe[2];
+                    tyaw = 0f;
+                    tpitch = 0f;
+                }
+            }
+            if (target == null) {
+                return false;
+            }
+            GameType gm = returnGameMode == null ? null : GameType.byName(returnGameMode, null);
+            if (gm == null || gm == GameType.SPECTATOR) {
+                gm = defaultNonSpectatorGameMode();
+            }
+            if (!p.setGameMode(gm)) {
+                return false;
+            }
+            boolean ok = p.teleportTo(target, tx, ty, tz, java.util.Collections.emptySet(), tyaw, tpitch);
+            p.setDeltaMovement(Vec3.ZERO);
+            p.fallDistance = 0f;
+            return ok;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin void return failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private GameType defaultNonSpectatorGameMode() {
+        try {
+            GameType def = server == null ? null : server.getWorldData().getGameType();
+            if (def == null || def == GameType.SPECTATOR) {
+                return GameType.SURVIVAL;
+            }
+            return def;
+        } catch (Throwable t) {
+            return GameType.SURVIVAL;
+        }
+    }
+
+    /** {x, y, z} of the overworld's safe shared spawn (block centre + surface height). */
+    private double[] overworldSpawn() {
+        if (server == null) {
+            return null;
+        }
+        try {
+            ServerLevel ow = server.overworld();
+            if (ow == null) {
+                return null;
+            }
+            BlockPos sp = ow.getSharedSpawnPos();
+            int y = ow.getHeight(Heightmap.Types.MOTION_BLOCKING, sp.getX(), sp.getZ());
+            if (y <= ow.getMinBuildHeight()) {
+                y = sp.getY();
+            }
+            return new double[]{sp.getX() + 0.5, y, sp.getZ() + 0.5};
+        } catch (Throwable t) {
+            LOG.warn("UniLogin overworld spawn resolve failed: {}", t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    @Override
+    public double[] isolationRescue(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null || server == null) {
+            return null;
+        }
+        try {
+            ServerLevel ow = server.overworld();
+            double[] spot = overworldSpawn();
+            if (ow == null || spot == null) {
+                return null;
+            }
+            GameType gm = defaultNonSpectatorGameMode();
+            if (!p.setGameMode(gm)) {
+                return null;
+            }
+            boolean ok = p.teleportTo(ow, spot[0], spot[1], spot[2], java.util.Collections.emptySet(), 0f, 0f);
+            p.setDeltaMovement(Vec3.ZERO);
+            p.fallDistance = 0f;
+            return ok ? spot : null;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin void rescue failed: {}", t.getClass().getSimpleName());
+            return null;
+        }
+    }
+}
