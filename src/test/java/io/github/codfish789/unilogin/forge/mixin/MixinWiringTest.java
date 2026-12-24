@@ -20,6 +20,7 @@ import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
 import net.minecraft.network.play.client.CTabCompletePacket;
 import net.minecraft.network.play.ServerPlayNetHandler;
 import net.minecraft.network.login.ServerLoginNetHandler;
+import net.minecraft.network.login.client.CLoginStartPacket;
 
 import org.junit.jupiter.api.Test;
 import org.spongepowered.asm.mixin.injection.At;
@@ -94,9 +95,9 @@ class MixinWiringTest {
             JsonObject map = "searge".equals(section) ? ref.getAsJsonObject("data").getAsJsonObject(section)
                     : ref.getAsJsonObject(section);
             assertNotNull(map, "refmap section " + section);
-            assertEquals("func_147326_c", map.getAsJsonObject(
+            assertEquals("func_147316_a", map.getAsJsonObject(
                             "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin")
-                    .get("handleAcceptedLogin").getAsString(), section + ": handleAcceptedLogin -> SRG");
+                    .get("handleHello").getAsString(), section + ": handleHello -> SRG");
             assertEquals("func_195518_a",
                     map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
                             .get("handleCustomCommandSuggestions").getAsString(),
@@ -107,14 +108,14 @@ class MixinWiringTest {
     @Test
     void mixinHandlersTargetVanillaAtHeadAndCancel() throws Exception {
         assertHeadCancel(ServerLoginPacketListenerImplMixin.class, "unilogin$rejectDuplicateLogin",
-                "handleAcceptedLogin", ServerLoginNetHandler.class);
+                "handleHello", ServerLoginNetHandler.class, CLoginStartPacket.class);
         assertHeadCancel(ServerGamePacketListenerImplMixin.class, "unilogin$blockLockedCommandSuggestions",
                 "handleCustomCommandSuggestions", ServerPlayNetHandler.class,
                 CTabCompletePacket.class);
         // Both handlers must stay server/shared-side compatible (no client-only parameter types).
         for (Method m : ServerLoginPacketListenerImplMixin.class.getDeclaredMethods()) {
             if (m.getName().startsWith("unilogin$")) {
-                assertFalse(Arrays.toString(m.getParameterTypes()).contains("client"), "no client types");
+                assertFalse(Arrays.toString(m.getParameterTypes()).contains("net.minecraft.client."), "no client-only types");
             }
         }
     }

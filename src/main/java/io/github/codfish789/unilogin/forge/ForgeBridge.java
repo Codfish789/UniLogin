@@ -37,12 +37,12 @@ import net.minecraft.world.GameType;
 import net.minecraft.world.World;
 import net.minecraft.world.server.ServerWorld;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /** Forge implementation of the platform bridge. All player access happens on the server thread. */
 public final class ForgeBridge implements RuntimeBridge {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
     private final MinecraftServer server;
     private final String proxyMode;
     private static volatile boolean proxyWarned;
@@ -316,6 +316,15 @@ public final class ForgeBridge implements RuntimeBridge {
                 }
             }
             p.teleportTo(target, x, y, z, yaw, pitch);
+            if (dim != null) {
+                String actual = p.level.dimension().location().toString();
+                if (!dim.equals(actual)) {
+                    // Never report success when the requested dimension change was aborted (e.g.
+                    // a cancelled travel event); the caller falls back to lockdown instead.
+                    LOG.warn("UniLogin teleport to {} did not complete (still in {})", dim, actual);
+                    return false;
+                }
+            }
             return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin teleport failed: {}", t.getClass().getSimpleName());

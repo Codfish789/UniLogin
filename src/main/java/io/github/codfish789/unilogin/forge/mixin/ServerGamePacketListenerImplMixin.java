@@ -6,8 +6,8 @@ import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.play.ServerPlayNetHandler;
 import net.minecraft.network.play.client.CTabCompletePacket;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerPlayNetHandler.class)
 public abstract class ServerGamePacketListenerImplMixin {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     @Inject(method = "handleCustomCommandSuggestions", at = @At("HEAD"), cancellable = true)
     private void unilogin$blockLockedCommandSuggestions(CTabCompletePacket packet, CallbackInfo ci) {

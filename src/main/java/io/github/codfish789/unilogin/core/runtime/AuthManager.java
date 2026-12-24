@@ -67,8 +67,8 @@ import io.github.codfish789.unilogin.core.storage.Storage;
 import io.github.codfish789.unilogin.core.storage.StorageException;
 import io.github.codfish789.unilogin.core.util.StrictUtf8;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * Server-side authentication state machine, account logic, chat-command handling, admin
@@ -76,7 +76,7 @@ import org.slf4j.LoggerFactory;
  * Minecraft player object is ever retained.
  */
 public final class AuthManager implements ApiBackend {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     // Local (non-wire) command error codes, above the wire ResultCode range 0..37.
     private static final int E_TARGET_NOT_FOUND = 101;
@@ -134,13 +134,25 @@ public final class AuthManager implements ApiBackend {
         public final String ip;
         public final boolean console;
         public final int opLevel;
+        /**
+         * Optional direct reply sink (legacy {@code &} text) used by platform command sources
+         * (console / RCON) so admin-command replies reach the issuer instead of only being
+         * broadcast to online players. {@code null} keeps the bridge.chat routing.
+         */
+        public final java.util.function.Consumer<String> replySink;
 
         public Actor(UUID uuid, String name, String ip, boolean console, int opLevel) {
+            this(uuid, name, ip, console, opLevel, null);
+        }
+
+        public Actor(UUID uuid, String name, String ip, boolean console, int opLevel,
+                     java.util.function.Consumer<String> replySink) {
             this.uuid = uuid;
             this.name = name;
             this.ip = ip;
             this.console = console;
             this.opLevel = opLevel;
+            this.replySink = replySink;
         }
     }
 
@@ -1767,7 +1779,8 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         String loc = locale(s);
-        String line = i18n.text(loc, "unilogin.chat.logout.success");
+        String line = i18n.text(loc, "unilogin.chat.logout.success", "prefix",
+                i18n.text(loc, "unilogin.chat.prefix"));
         if (kind == ClientViewPolicy.LogoutChat.WINDOW_BUTTON) {
             line = line + " " + i18n.text(loc, "unilogin.chat.button.gui");
         } else {
@@ -3322,7 +3335,7 @@ public final class AuthManager implements ApiBackend {
         Session actorSession = actor.console ? null : sessions.get(actor.uuid);
         if ("gui".equals(sub)) {
             if (actor.console) {
-                bridge.chat(null, i18n.text(config.language.defaultLocale, "unilogin.error.player_only"));
+                sendActor(actor, i18n.text(config.language.defaultLocale, "unilogin.error.player_only"));
                 return;
             }
             if (actorSession == null) {
@@ -3342,17 +3355,17 @@ public final class AuthManager implements ApiBackend {
         if ("help".equals(sub)) {
             if (actor.console || (actorSession != null && (actorSession.state == AuthState.AUTHENTICATED
                     || actorSession.state == AuthState.EXEMPT))) {
-                bridge.chat(actor.uuid, i18n.text(actor.console ? config.language.defaultLocale : locale(actorSession),
+                sendActor(actor, i18n.text(actor.console ? config.language.defaultLocale : locale(actorSession),
                         "unilogin.cmd.help"));
             } else {
-                bridge.chat(actor.uuid, i18n.text(config.language.defaultLocale, "unilogin.error.command_not_allowed"));
+                sendActor(actor, i18n.text(config.language.defaultLocale, "unilogin.error.command_not_allowed"));
             }
             return;
         }
         if (!admin) {
             audit("WARN", "ADMIN_CMD", actor.console ? "CONSOLE" : actor.name, actor.uuid == null ? null : actor.uuid.toString(),
                     actor.ip, sub, null, null, "DENIED", "ERR_NO_PERMISSION", AuditLog.detail("authenticated", false));
-            bridge.chat(actor.uuid, i18n.text(actor.console ? config.language.defaultLocale
+            sendActor(actor, i18n.text(actor.console ? config.language.defaultLocale
                     : (actorSession == null ? config.language.defaultLocale : locale(actorSession)), "unilogin.error.no_permission"));
             return;
         }
@@ -3403,14 +3416,26 @@ public final class AuthManager implements ApiBackend {
         return a.console || a.uuid == null ? null : a.uuid.toString();
     }
 
+    private void sendActor(Actor a, String legacy) {
+        if (a != null && a.replySink != null) {
+            try {
+                a.replySink.accept(legacy == null ? "" : legacy);
+                return;
+            } catch (Throwable ignored) {
+                // sink failure: fall back to the normal bridge routing below
+            }
+        }
+        bridge.chat(a == null ? null : a.uuid, legacy == null ? "" : legacy);
+    }
+
     private void reply(Actor a, String key, Object... args) {
         String loc = a.console ? config.language.defaultLocale : (a.uuid == null ? config.language.defaultLocale
                 : locale(sessions.get(a.uuid)));
-        bridge.chat(a.uuid, i18n.text(loc, key, args));
+        sendActor(a, i18n.text(loc, key, args));
     }
 
     private void replyText(Actor a, String legacy) {
-        bridge.chat(a.uuid, legacy);
+        sendActor(a, legacy);
     }
 
     private void adminUsage(Actor a) {

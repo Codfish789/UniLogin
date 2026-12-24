@@ -18,7 +18,7 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.filter.AbstractFilter;
 import org.apache.logging.log4j.core.filter.AbstractFilterable;
 import org.apache.logging.log4j.message.Message;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * Second line of defence for log redaction (RUNTIME §7.2): attaches a filter to every Log4j2
@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
  * Dropping the entire line is preferred over retaining any part of a credential.
  */
 public final class LogRedaction {
-    private static final org.slf4j.Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final org.apache.logging.log4j.Logger LOG = LogManager.getLogger("UniLogin");
     private static final AtomicBoolean INSTALLED = new AtomicBoolean();
     private static final Pattern COMMAND_LINE = Pattern.compile(
             "(?i)(?:issued server command:.*|(?:^|\\s|\\[|\\]|>)/(?:login|l|register|reg|changepassword|cp|unregister|unilogin|ul)(?:\\s|$))"

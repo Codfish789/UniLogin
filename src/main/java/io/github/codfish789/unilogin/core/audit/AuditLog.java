@@ -22,15 +22,15 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * Asynchronous JSONL audit writer (RUNTIME.md §8). All records contain the fixed field set; the
  * writer only accepts already-sanitized metadata. Writes/flushes on a dedicated daemon thread.
  */
 public final class AuditLog implements AutoCloseable {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
     private static final DateTimeFormatter ISO = DateTimeFormatter
             .ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();

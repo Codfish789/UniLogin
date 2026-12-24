@@ -22,8 +22,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * Server-side translation registry. Loads the ten built-in locales from the classpath and merges
@@ -31,7 +31,7 @@ import org.slf4j.LoggerFactory;
  * user data; only logs warnings.
  */
 public final class I18n {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
     public static final List<String> BUILTIN = Collections.unmodifiableList(Arrays.asList(
             "en_us", "zh_cn", "zh_tw", "ja_jp", "ko_kr", "ru_ru", "de_de", "fr_fr", "es_es", "pt_br"));
 

@@ -25,8 +25,8 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLLoader;
 import net.minecraftforge.fml.loading.FMLPaths;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 import org.spongepowered.asm.mixin.Mixins;
 
 /**
@@ -37,7 +37,7 @@ import org.spongepowered.asm.mixin.Mixins;
 public final class UniLoginMod {
     public static final String MOD_ID = "unilogin";
     public static final String MOD_VERSION = "1.0.0";
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
     private static volatile AuthManager RUNTIME;
 
     public UniLoginMod() {

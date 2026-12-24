@@ -1,8 +1,7 @@
 {
   "mappings": {
     "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
-      "handleAcceptedLogin": "func_147326_c",
-      "gameProfile": "field_147337_i"
+      "handleHello": "func_147316_a"
     },
     "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
       "handleCustomCommandSuggestions": "func_195518_a"
@@ -11,8 +10,7 @@
   "data": {
     "searge": {
       "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
-        "handleAcceptedLogin": "func_147326_c",
-        "gameProfile": "field_147337_i"
+        "handleHello": "func_147316_a"
       },
       "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
         "handleCustomCommandSuggestions": "func_195518_a"

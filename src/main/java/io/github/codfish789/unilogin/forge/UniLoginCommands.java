@@ -96,10 +96,31 @@ public final class UniLoginCommands {
             return 1;
         }
         // 1.16.5 does not expose the raw ICommandSource; the vanilla server console uses the
-        // text name "Server" and RCON uses "Rcon". Command blocks ("@"/custom names) are rejected.
+        // text name "Server" and RCON uses "Rcon". Command blocks also allow custom names, so the
+        // name alone is not sufficient: additionally require the exact position/level/dimension of
+        // the vanilla console/RCON source (overworld shared-spawn corner, no entity). Command
+        // blocks use block-center positions (+0.5) and are therefore rejected even if renamed.
         String name = src.getTextName();
-        if (src.getServer() != null && ("Server".equals(name) || "Rcon".equals(name))) {
-            rm.handleAdminCommand(new AuthManager.Actor(null, "CONSOLE", null, true, 4), args == null ? "" : args);
+        boolean consoleLike = src.getServer() != null && ("Server".equals(name) || "Rcon".equals(name));
+        if (consoleLike) {
+            try {
+                net.minecraft.world.server.ServerWorld ow =
+                        src.getServer().getLevel(net.minecraft.world.World.OVERWORLD);
+                consoleLike = src.getEntity() == null && src.getLevel() == ow
+                        && src.getPosition().equals(net.minecraft.util.math.vector.Vector3d.atLowerCornerOf(
+                                ow.getSharedSpawnPos()));
+            } catch (Throwable t) {
+                consoleLike = false;
+            }
+        }
+        if (consoleLike) {
+            // Route admin-command replies back through the real command source so the server
+            // console log and RCON clients receive them (a synthesized console actor alone only
+            // reaches online players via bridge.chat).
+            final CommandSource source = src;
+            rm.handleAdminCommand(new AuthManager.Actor(null, "CONSOLE", null, true, 4,
+                    legacy -> source.sendSuccess(Components.fromLegacy(legacy), false)),
+                    args == null ? "" : args);
             return 1;
         }
         src.sendFailure(Components.fromLegacy(rm.i18n().text(rm.config().language.defaultLocale,
