@@ -126,6 +126,12 @@ class I18nAuditApiTest {
                 assertNotNull(v, loc + " missing value for " + k);
                 assertFalse(v.isEmpty(), loc + " empty value for " + k);
                 assertEquals(placeholders(enAll.get(k)), placeholders(v), "placeholder mismatch " + loc + " " + k);
+                if (!"en_us".equals(loc) && !k.startsWith("unilogin.reminder.title.")) {
+                    // Every non-English locale must carry a real translated template for the
+                    // actionbar (countdown + attempts labels) and the command-only subtitles.
+                    // (A short title word may legitimately be identical, e.g. pt_br "Login".)
+                    assertNotEquals(enAll.get(k), v, loc + " must localize " + k + " (not reuse English)");
+                }
                 for (int i = 0; i < v.length(); i++) {
                     char c = v.charAt(i);
                     assertTrue(c >= 0x20 || c == '\n', "control char in " + loc + " " + k);

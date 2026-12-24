@@ -3620,12 +3620,33 @@ public final class UniLoginServer {
 
     public void onClientLocale(ServerPlayerEntity player, String language) {
         AuthSession s = sessions.get(player.getUuid());
-        if (s == null || language == null) {
+        if (s == null || player == null || language == null) {
             return;
         }
         String norm = I18n.normalizeLocale(language);
-        if (!norm.isEmpty() && norm.length() <= 32) {
-            s.clientLocale = norm;
+        if (norm.isEmpty() || norm.length() > 32) {
+            return;
+        }
+        String prev = s.clientLocale == null ? "" : I18n.normalizeLocale(s.clientLocale);
+        s.clientLocale = norm;
+        if (norm.equals(prev)) {
+            return;
+        }
+        // Late ClientSettings / language change (UX i18n): re-render the WHOLE active persistent
+        // reminder (title + command subtitle + actionbar) in the new locale, not only the
+        // actionbar that already refreshes every second. No-hello/vanilla sessions use the same
+        // path once the grace guide activated CHAT mode. Re-sending the start quartet uses
+        // fade(0, 1_000_000, 0) so the title stays visible without blinking; GUI/chat-display/
+        // interval=0 sessions never get a title or actionbar from a locale change.
+        try {
+            if (ReminderStyle.shouldRefreshTitleOnLocaleChange(
+                    s.titleShown, s.state == AuthState.UNAUTHENTICATED,
+                    s.mode == ProtocolConstants.UI_CHAT,
+                    config.protocol.chatReminderDisplay, config.protocol.chatReminderIntervalSeconds)) {
+                sendPersistentTitleStart(s, player);
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] reminder locale refresh failed for {}: {}", s.username, t.getClass().getSimpleName());
         }
     }
 

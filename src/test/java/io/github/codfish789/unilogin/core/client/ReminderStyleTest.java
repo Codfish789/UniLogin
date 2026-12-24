@@ -88,4 +88,21 @@ class ReminderStyleTest {
         assertEquals(ReminderStyle.ACTIONBAR_REFRESH_MS, ReminderStyle.SUBTITLE_REFRESH_MS);
         assertTrue(ReminderStyle.TITLE_STAY_TICKS * 50L > 600_000L, "persists longer than max auth timeout");
     }
+
+    @Test
+    void lateLocaleChangeRefreshesWholeActiveTitleReminderOnly() {
+        // active persistent reminder in unauthenticated CHAT mode -> locale change refreshes
+        // title + command subtitle + actionbar as a whole (not only the actionbar countdown).
+        assertTrue(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, true, true, "title", 10));
+        assertTrue(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, true, true, " TITLE ", 1));
+        assertTrue(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, true, true, null, 30));
+        // no title shown yet / already authenticated / GUI mode -> nothing to refresh
+        assertFalse(ReminderStyle.shouldRefreshTitleOnLocaleChange(false, true, true, "title", 10));
+        assertFalse(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, false, true, "title", 10));
+        assertFalse(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, true, false, "title", 10));
+        // display=chat / interval=0 never start or refresh a title/actionbar on a locale change
+        assertFalse(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, true, true, "chat", 10));
+        assertFalse(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, true, true, "title", 0));
+        assertFalse(ReminderStyle.shouldRefreshTitleOnLocaleChange(true, true, true, "title", -5));
+    }
 }

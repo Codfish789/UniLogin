@@ -46,6 +46,18 @@ public final class ReminderStyle {
         return ClientViewPolicy.reminderUsesTitle(display) && intervalSeconds > 0;
     }
 
+    /**
+     * Late ClientSettings / language change: the active persistent reminder must be re-rendered in
+     * the new locale as a whole — title, command subtitle and actionbar — not just the actionbar
+     * overlay (the chat-mode countdown refresh). Only an unauthenticated CHAT-mode session whose
+     * title reminder is currently shown (display=title, interval&gt;0) refreshes; GUI mode,
+     * display=chat and interval=0 never start a title/actionbar on a locale change.
+     */
+    public static boolean shouldRefreshTitleOnLocaleChange(boolean titleShown, boolean unauthenticated,
+                                                           boolean chatMode, String display, int intervalSeconds) {
+        return titleShown && unauthenticated && chatMode && persistentTitleEnabled(display, intervalSeconds);
+    }
+
     /** RGB for character {@code index} of a title of {@code length} code points; clamps out-of-range input. */
     public static int gradientRgb(int index, int length) {
         if (length <= 1) {
