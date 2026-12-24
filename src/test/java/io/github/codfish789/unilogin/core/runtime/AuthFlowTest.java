@@ -357,6 +357,9 @@ class AuthFlowTest {
         assertEquals(1, bridge.chats.size(), "exactly one short logout line, no extra guide: " + bridge.chats);
         String logoutLine = bridge.chats.get(0);
         String logoutPlain = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(logoutLine);
+        assertTrue(!logoutLine.contains("{prefix}") && !logoutLine.contains("{guiButton}"),
+                "logout line resolves every placeholder: " + logoutLine);
+        assertTrue(logoutPlain.startsWith("[UniLogin]"), "logout line carries the localized prefix: " + logoutPlain);
         assertTrue(logoutPlain.contains("Logged out.") && logoutPlain.contains("[Window login]"),
                 "logout line carries the clickable Window login label: " + logoutPlain);
         assertTrue(logoutLine.contains("[[[Window login]|/login gui]]"), "button is a safe RUN_COMMAND for /login gui");

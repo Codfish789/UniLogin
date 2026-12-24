@@ -1566,8 +1566,10 @@ public final class AuthManager implements ApiBackend {
             // (default) keeps a persistent coloured title + per-second subtitle countdown; display=chat
             // sends one short chat line every interval; interval=0 sends nothing beyond the first guide.
             int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+            // While a login/register verification is in flight (AUTHENTICATING) keep the title
+            // untouched: the auth-success path clears it once, after any void respawn/auth packets.
             if (interval <= 0) {
-                if (s.titleShown) {
+                if (s.titleShown && s.state != AuthState.AUTHENTICATING) {
                     clearTitle(s);
                 }
             } else if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
@@ -1578,11 +1580,11 @@ public final class AuthManager implements ApiBackend {
                     } else if (now >= s.nextReminderAt) {
                         refreshTitleSubtitle(s);
                     }
-                } else if (s.titleShown) {
+                } else if (s.titleShown && s.state != AuthState.AUTHENTICATING) {
                     clearTitle(s);
                 }
             } else {
-                if (s.titleShown) {
+                if (s.titleShown && s.state != AuthState.AUTHENTICATING) {
                     clearTitle(s);
                 }
                 if (s.mode == Protocol.UI_MODE_CHAT && s.chatGuided && s.state == AuthState.UNAUTHENTICATED
@@ -2594,11 +2596,15 @@ public final class AuthManager implements ApiBackend {
                 o.terminal = true;
             } else {
                 // UX_STANDARD §5: return from void (restore game mode + anchor) and clear the
-                // persistent reminder title before unlocking (auth succeeded).
-                if (s.voidActive) {
+                // persistent reminder title before unlocking (auth succeeded). For a void return the
+                // ClearTitles packet is sent after the respawn/auth packets (the dimension change is
+                // queued across ticks; clearing after it guarantees the client HUD drops the title).
+                boolean wasVoid = s.voidActive;
+                if (wasVoid) {
                     leaveVoid(s);
+                } else {
+                    clearTitle(s);
                 }
-                clearTitle(s);
                 s.chatGuided = false;
                 s.state = AuthState.AUTHENTICATED;
                 s.authSource = o.source;
@@ -2635,6 +2641,9 @@ public final class AuthManager implements ApiBackend {
                     } else {
                         chat(s, "unilogin.chat.login.success");
                     }
+                }
+                if (wasVoid) {
+                    clearTitle(s);
                 }
                 return;
             }
@@ -3155,7 +3164,8 @@ public final class AuthManager implements ApiBackend {
                         s.pendingPostChallenge = 0;
                         s.mode = Protocol.UI_MODE_CHAT;
                         s.chatGuided = true;
-                        String line = i18n.text(loc, "unilogin.chat.logout.success");
+                        String line = i18n.text(loc, "unilogin.chat.logout.success",
+                                "prefix", i18n.text(loc, "unilogin.chat.prefix"));
                         if (wasCompatible) {
                             line = line + " " + i18n.text(loc, "unilogin.chat.button.gui");
                         } else {

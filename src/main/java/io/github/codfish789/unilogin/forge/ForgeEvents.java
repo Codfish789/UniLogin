@@ -7,6 +7,7 @@ import com.mojang.brigadier.ParseResults;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -20,6 +21,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.CommandEvent;
@@ -560,7 +562,20 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onTravelDimension(EntityTravelToDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
-            cancel(event);
+            AuthManager rm = rm();
+            ResourceKey<Level> target = event.getDimension();
+            String targetId = target == null ? null : target.location().toString();
+            String currentId = p.level().dimension().location().toString();
+            // UX_STANDARD §5: the void isolation feature itself needs dimension changes: entering
+            // unilogin:void, returning to the anchor on auth, and rescuing stale void playerdata.
+            // Those transitions are allowed; every other unauthenticated portal/dimension travel is
+            // still cancelled (lockdown keeps the player in place).
+            boolean isolationTravel = IsolationPolicy.isVoidDimension(currentId)
+                    || IsolationPolicy.isVoidDimension(targetId)
+                    || (rm != null && rm.isVoidIsolated(p.getUUID()));
+            if (!isolationTravel) {
+                cancel(event);
+            }
         }
     }
 
