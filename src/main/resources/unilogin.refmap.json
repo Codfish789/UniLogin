@@ -17,11 +17,6 @@
       "handlePlayerCommand": "m_5681_",
       "onDisconnect": "m_7026_"
     },
-    "io/github/codfish789/unilogin/client/mixin/MinecraftMixin": {
-      "startAttack": "m_202354_",
-      "continueAttack": "m_91386_",
-      "startUseItem": "m_91277_"
-    },
     "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin": {
       "startDestroyBlock": "m_105269_",
       "continueDestroyBlock": "m_105283_",
@@ -52,11 +47,6 @@
         "handlePickItem": "m_7965_",
         "handlePlayerCommand": "m_5681_",
         "onDisconnect": "m_7026_"
-      },
-      "io/github/codfish789/unilogin/client/mixin/MinecraftMixin": {
-        "startAttack": "m_202354_",
-        "continueAttack": "m_91386_",
-        "startUseItem": "m_91277_"
       },
       "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin": {
         "startDestroyBlock": "m_105269_",

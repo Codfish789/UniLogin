@@ -72,10 +72,10 @@ class MixinWiringTest {
         assertEquals(1, client.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
         assertEquals(0, client.get("mixins") == null ? 0 : client.getAsJsonArray("mixins").size());
         String clientList = client.getAsJsonArray("client").toString();
-        assertTrue(clientList.contains("MinecraftMixin"), "local input lock mixin");
         assertTrue(clientList.contains("MultiPlayerGameModeMixin"), "local interaction lock mixin");
-        assertEquals(2, client.getAsJsonArray("client").size());
+        assertEquals(1, client.getAsJsonArray("client").size());
         assertFalse(clientList.contains("Server"), "client config must not reference server mixins");
+        assertFalse(clientList.contains("MinecraftMixin"), "Minecraft is already loaded when the client mixin config is prepared");
     }
 
     @Test
@@ -97,11 +97,6 @@ class MixinWiringTest {
                 {"handlePickItem", "m_7965_"},
                 {"handlePlayerCommand", "m_5681_"},
                 {"onDisconnect", "m_7026_"}
-        });
-        assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/MinecraftMixin", new String[][]{
-                {"startAttack", "m_202354_"},
-                {"continueAttack", "m_91386_"},
-                {"startUseItem", "m_91277_"}
         });
         assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin", new String[][]{
                 {"startDestroyBlock", "m_105269_"},
@@ -140,11 +135,6 @@ class MixinWiringTest {
         assertTrue(server.contains("cancellable"), "cancellable=true present");
         assertTrue(server.contains("BlockResync"), "resync helper referenced");
         assertFalse(server.contains("net/minecraft/client/"), "no client classes in server mixin");
-
-        String mc = classAscii("/io/github/codfish789/unilogin/client/mixin/MinecraftMixin.class");
-        assertTrue(mc.contains("net/minecraft/client/Minecraft"), "client target Minecraft");
-        assertTrue(mc.contains("startAttack") && mc.contains("continueAttack") && mc.contains("startUseItem"));
-        assertFalse(mc.contains("net/minecraft/server/"), "no server classes in client mixin");
 
         String gameMode = classAscii("/io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin.class");
         assertTrue(gameMode.contains("net/minecraft/client/multiplayer/MultiPlayerGameMode"), "client target game mode");
