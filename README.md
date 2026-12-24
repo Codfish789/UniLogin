@@ -64,8 +64,9 @@ Java 17 / major 61）。
 | `isolationMode=void`：`unilogin:void` 空维度 + SPECTATOR + 512 格网格 + 认证回原位/原模式 + `/logout` 重进 + 断线重连兜底 | 22/22 PASS |
 | 防顶号/大小写变体拒绝（旧会话不被踢）+ 未认证 Tab 补全拦截 + 认证后补全恢复 | 22/22 PASS |
 | 服务端未认证交互取消与方块回发纠正（ghost resync）；认证后可真实破坏方块；`/logout` 重锁后再次纠正 | 9/9 PASS |
+| 普通聊天拦截（1.18.2 无安全签名）：未认证/`/logout` 后取消 + 提示、不广播、不踢；认证后正常广播 | 11/11 PASS |
 
-全部命令、日志路径、限制与**未验证项**（真实 Forge 1.18.2 客户端 GUI/眼睛按钮/本地预测锁定/
+最终 jar 上共 **165/165** raw 检查通过。全部命令、日志路径、限制与**未验证项**（真实 Forge 1.18.2 客户端 GUI/眼睛按钮/本地预测锁定/
 title 渲染、代理模式、TrueUUID 真实上游、MySQL/PostgreSQL/MariaDB 实库等）见
 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
