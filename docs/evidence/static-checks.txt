@@ -1,0 +1,11 @@
+﻿UniLogin 1.20.4-NeoForge static checks (2026-12-25 CST, build 7 artefact)
+- jar: build/libs/UniLogin-1.0.0-1.20.4-NeoForge.jar  23,840,148 bytes  sha256 B431BBAEA34E028BFD0437099AC7CFD26E2614E33AD6584361C8493CDAB5C633
+- entries: 4906; net/minecraft=0; net/neoforged=0; com/mojang=0; org/spongepowered=0
+- flat libs: org/sqlite=187 entries; org/mindrot=3; org/h2=1085
+- javap major: UniLoginMod=61; AuthScreen=61; ServerGamePacketListenerImplMixin=61; MinecraftMixin=61; LoginGuard=61; NetworkHandler=61
+- Thread.sleep / LockSupport.park / TimeUnit.sleep in src/main/java: 0
+- i18n: 10 locales x 166 keys, parity diff 0 (assets/unilogin/i18n); lang: 10 locales x 85 keys, parity diff 0
+- docs/contracts/* file-level SHA-256 vs main@406c08b: 0 diffs; UX_STANDARD.md / acceptance/FIRST_BATCH.md / LICENSE MATCH main
+- tests: 105 / 11 suites / 0 failures / 0 errors / 0 skipped (build/test-results/test)
+- server: NeoForge 20.4.253, Java 17.0.20.1, SQLite schemaVersion=1, WAL, 21 accounts all $unilogin$bcrypt-sha256$12$ 80-char hashes; pending_restore=0; ip_bans=0
+- server/audit/DB scan for the 10 one-time test passwords: 0 hits in server logs/audit/DB (client-side harness logs excluded; hardening client log masked defect noted in VERIFICATION)

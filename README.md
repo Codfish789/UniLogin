@@ -28,12 +28,15 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
-.\gradlew.bat clean build
+.\gradlew.bat clean build                 # 在线环境（首次由 NFRT 下载/重编译）
+.\gradlew.bat --offline clean build       # 依赖缓存就绪后离线可复现（已验证）
 ```
 
 产物：`build/libs/UniLogin-1.0.0-1.20.4-NeoForge.jar`（字节码 Java 17 / major 61；内含 SQLite/H2/MySQL/MariaDB/PostgreSQL
 驱动与 JBCrypt，不打包任何 Minecraft/NeoForge 类）。自动化测试：`.\gradlew.bat test`。
-真实验证记录见 `docs/VERIFICATION.md`。
+`build.gradle` 将 NeoForge 20.4 NFRT classpath 经 `unsafe:0.2.0` 传递引入的动态 `log4j-api/core:2.11.+` 固定为
+首次在线解析选中的 `2.19.0`，从而支持断网 / `--offline` 重构建。真实验证记录见 `docs/VERIFICATION.md`（105 项单测；
+真实 NeoForge 20.4.253 专用服 raw/命令 E2E 145/145；未验证项如实列于该文件 §8）。
 
 ## 安装与使用
 
@@ -63,9 +66,15 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
   伤害用 `LivingAttackEvent`（取消）/`LivingHurtEvent`（归零）；拾取用 `EntityItemPickupEvent`；睡眠用 `PlayerSleepInBedEvent`；
   目标选择 `LivingChangeTargetEvent#getNewTarget/setNewTarget`。其余事件（`ServerChatEvent`、`CommandEvent`、
   `PlayerInteractEvent`、`BlockEvent`、`PlayerContainerEvent`、`EntityTravelToDimensionEvent` 等）与 1.21.1 同名。
-- **Mixin**：NeoForge 20.4.253 运行时为官方 Mojang 名（`sponge-mixin 0.13.4+mixin 0.8.5`），client-only 配置
-  `unilogin.client.mixins.json`（`compatibilityLevel: JAVA_17`，无 refmap）通过 `META-INF/mods.toml` 的 `[[mixins]]` 加载
-  （FML 2.0.17 支持；1.20.4 的元数据文件仍是 `mods.toml` 而非 `neoforge.mods.toml`）。dedicated server 不加载客户端 mixin。
+- **Mixin**：NeoForge 20.4.253 运行时为官方 Mojang 名（`sponge-mixin 0.13.4+mixin 0.8.5`），两个配置均
+  `compatibilityLevel: JAVA_17`、无 refmap，经 `META-INF/mods.toml` 的 `[[mixins]]` 加载（FML 2.0.17 支持；1.20.4 的
+  元数据文件仍是 `mods.toml` 而非 `neoforge.mods.toml`）：
+  - `unilogin.mixins.json`（**通用服务端守卫**）：`ServerGamePacketListenerImplMixin`（锁定态丢弃 Tab 补全请求，零响应
+    防命令/在线玩家名泄漏）+ `ServerLoginPacketListenerImplMixin`（在 Play 之前、原版 `disconnectAllPlayersWithProfile`
+    之前拒绝同名/同 UUID 的重复登录，旧会话不被踢；逻辑在 `core/LoginGuard`）；dedicated server 实测加载生效
+    （hardening 22/22）。
+  - `unilogin.client.mixins.json`（**仅客户端**）：`MinecraftMixin` / `MultiPlayerGameModeMixin` 未认证本地交互封锁；
+    dedicated server 不应用 client 条目。
 - **其他**：`ResourceLocation` 使用 1.20.4 的 `new ResourceLocation(ns, path)` / `ResourceLocation.tryParse`；
   `ServerLevel.getSharedSpawnPos()` 代替 1.21.1 的 world-data spawn API；维度 `data/unilogin/{dimension,dimension_type}/void.json`
   由 NeoForge 数据包自动加载（实测见 `docs/VERIFICATION.md`）。
@@ -88,7 +97,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
   （`unilogin.client.mixins.json` → `MinecraftMixin` 取消 `startAttack`/`startUseItem`/`continueAttack`；
   `MultiPlayerGameModeMixin` 短路 `startDestroyBlock`/`continueDestroyBlock`/`destroyBlock`/`stopDestroyBlock`/
   `useItemOn`/`useItem`/`attack`/`interact`/`interactAt`），仅在已接受 Challenge 且未认证时锁（豁免/自动登录/其他服务器不锁）；
-  认证后解锁。
+  认证后解锁。**锁定态 Tab 补全**由通用 `ServerGamePacketListenerImplMixin` 丢弃（认证后恢复正常）；**防顶号**由
+  `ServerLoginPacketListenerImplMixin` + `LoginGuard` 在 Play 之前拒绝新连接（不踢旧会话）。
 - **void 隔离**：`data/unilogin/dimension/void.json` + `dimension_type/void.json` 空维度（flat + `minecraft:the_void` +
   `layers: []`）；未认证玩家切 SPECTATOR、按 UUID 分布到 ≥512 格间隔的专属 void 坐标；认证成功或 `/logout`→`/login`
   恢复原 gamemode 并回原位置；断开/超时回传；重连检测 stale void 先回主世界出生点。
@@ -103,6 +113,19 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 - 聊天命令路径（`/login <密码>`）为原版明文命令，服务端做控制台/日志脱敏，但不提供传输加密。
 - 未登录玩家全维度锁定：移动/传送/交互/容器/背包/伤害/饥饿/氧气/聊天/命令与 Tab 补全；数据库
   存储故障 Fail-Closed。平台能力边界与未验证项诚实记录在 `docs/VERIFICATION.md`。
+
+## 当前验证状态（摘要，详见 `docs/VERIFICATION.md`）
+
+- `--offline clean build` 成功；**105 tests / 11 suites / 0 failures**；产物 23,840,148 B、SHA-256
+  `b431bbaea34e028bfd0437099ac7cfd26e2614e33ad6584361c8493cdab5c633`；Java 17 / major 61；JAR 4906 entries，
+  无 `net/minecraft`、`net/neoforged`、`com/mojang`、`org/spongepowered` 类；10 语种 × 166 键 0 差异。
+- 真实 **NeoForge 20.4.253 Dedicated Server**（JDK 17、offline-mode、flat、port 25924）启动成功（`Done (5.517s)`），
+  SQLite schema 1 / WAL / 21 个一次性测试账号哈希格式全部正确；无客户端类加载/Mixin 异常。
+- 真实服务端 raw E2E（minecraft-protocol 1.68.0，协议 765）：**145/145 PASS** —— raw full 23、无客户端命令 26、
+  常驻 title 24、chat 13、interval0 3、fail3 8、timeout 4、void 22、hardening（防顶号 + 锁定 Tab）22；证据入库 `docs/evidence/`。
+- **未验证**：真实 Minecraft 1.20.4 NeoForge 客户端 GUI / 本地 ghost / title 画面（最终验证时网络不可达，未跑 `runClient`；
+  客户端 mixin 仅编译 + 静态接线测试）；跨加载器实机互连；外部 MySQL/MariaDB/PostgreSQL、TrueUUID/正版、非回环 IP 功能、
+  `pending_restore`/`safeSpawn`/`inventoryBackup` 实机、服务端强杀后的 stale-void 恢复；详见 `docs/VERIFICATION.md` §8。
 
 ## 契约与文档
 
