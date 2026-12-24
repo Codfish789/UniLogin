@@ -107,6 +107,14 @@ public final class ClientState {
                 && phase != Phase.DISCONNECTED;
     }
 
+    /**
+     * UX_STANDARD §5.2: local movement input is frozen while a Challenge is pending (default void
+     * waiting room and legacy lockdown). Mouse-look, chat and the GUI stay usable.
+     */
+    public static boolean movementLocked() {
+        return interactionLocked();
+    }
+
     public static int countdownSeconds() {
         long ms = deadline - System.currentTimeMillis();
         return (int) Math.max(0L, (ms + 999L) / 1000L);

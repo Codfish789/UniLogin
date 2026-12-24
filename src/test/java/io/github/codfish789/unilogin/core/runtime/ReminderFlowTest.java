@@ -449,7 +449,7 @@ class ReminderFlowTest {
         Config c = Config.defaults();
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
-        assertEquals("lockdown", c.protocol.isolationMode);
+        assertEquals("void", c.protocol.isolationMode, "default isolation is the frozen void waiting room");
         JsonObject proto = ConfigLoader.toJson(c).getAsJsonObject("protocol");
         assertEquals("title", proto.get("chatReminderDisplay").getAsString());
         assertEquals(10, proto.get("chatReminderIntervalSeconds").getAsInt());

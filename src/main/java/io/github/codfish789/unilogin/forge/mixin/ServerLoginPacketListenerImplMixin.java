@@ -29,15 +29,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerLoginPacketListenerImplMixin {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
 
-    // 1.17.1 keeps gameProfile package-private; @Shadow resolves it inside the mixin.
+    // 1.17.1 keeps gameProfile package-private. At runtime the field carries its SRG name
+    // (f_10021_); @Shadow matching by that exact name works in the production Forge 37.1.1
+    // runtime without relying on the field part of the refmap (method injections still use the
+    // official->SRG refmap). Using the plain official name here made Mixin 0.8.4 fail with
+    // "@Shadow field gameProfile was not located ... Using refmap unilogin.refmap.json".
     @Shadow
-    private GameProfile gameProfile;
+    private GameProfile f_10021_;
 
     @Inject(method = "handleAcceptedLogin", at = @At("HEAD"), cancellable = true)
     private void unilogin$rejectDuplicateLogin(CallbackInfo ci) {
         try {
             ServerLoginPacketListenerImpl self = (ServerLoginPacketListenerImpl) (Object) this;
-            GameProfile profile = this.gameProfile;
+            GameProfile profile = this.f_10021_;
             if (ForgeLoginGuard.rejectDuplicateLogin(self, profile)) {
                 ci.cancel();
             }

@@ -420,7 +420,7 @@ public final class ConfigLoader {
         String chatReminderDisplay = normalizedChoice(po, "chatReminderDisplay", "protocol.chatReminderDisplay",
                 base.protocol.chatReminderDisplay, "title", ctx, "title", "chat");
         String isolationMode = normalizedChoice(po, "isolationMode", "protocol.isolationMode",
-                base.protocol.isolationMode, "lockdown", ctx, "lockdown", "void");
+                base.protocol.isolationMode, "void", ctx, "lockdown", "void");
         Config.ProtocolCfg proto = new Config.ProtocolCfg(
                 integer(po, "challengeTtlMs", "protocol.challengeTtlMs", 5000, 120000, base.protocol.challengeTtlMs, ctx),
                 integer(po, "noClientGraceTicks", "protocol.noClientGraceTicks", 10, 200, base.protocol.noClientGraceTicks, ctx),

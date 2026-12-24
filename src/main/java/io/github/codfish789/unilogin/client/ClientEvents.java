@@ -58,6 +58,23 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
+            // UX_STANDARD §5.2 defense-in-depth beside the InputMixin: while locked, kill any
+            // residual local velocity and movement flags after the player tick.
+            Minecraft mc = Minecraft.getInstance();
+            if (ClientState.movementLocked() && mc.player != null) {
+                mc.player.setDeltaMovement(0.0D, 0.0D, 0.0D);
+                net.minecraft.client.player.Input in = mc.player.input;
+                if (in != null) {
+                    in.leftImpulse = 0.0F;
+                    in.forwardImpulse = 0.0F;
+                    in.up = false;
+                    in.down = false;
+                    in.left = false;
+                    in.right = false;
+                    in.jumping = false;
+                    in.shiftKeyDown = false;
+                }
+            }
             if (guiKey != null) {
                 while (guiKey.consumeClick()) {
                     ClientState.requestGuiByKey();

@@ -398,6 +398,27 @@ public final class AuthManager implements ApiBackend {
         return s != null && !s.exempt && !s.closed && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
     }
 
+    /**
+     * UX_STANDARD §5.2 (2b2t-style waiting room): true while this session is locked inside
+     * {@code unilogin:void}. Such a player is completely frozen: the server snaps it back to its
+     * void anchor every tick and rejects every position packet immediately (look-only is allowed).
+     */
+    public boolean isVoidFrozen(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.exempt && !s.closed && s.inVoid
+                && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+    }
+
+    /**
+     * Per-session travel policy for locked players: a session currently in void may only travel to
+     * void (cannot leave); other locked sessions may only enter void or be returned by UniLogin
+     * itself (leaveVoidIsolation clears inVoid before its own teleport).
+     */
+    public boolean allowLockedTravel(UUID playerId, String fromDimension, String toDimension) {
+        Session s = sessions.get(playerId);
+        return IsolationPolicy.allowSessionTravel(s != null && s.inVoid, fromDimension, toDimension);
+    }
+
     public double[] anchor(UUID playerId) {
         Session s = sessions.get(playerId);
         if (s == null || !s.anchorSet) {
@@ -415,6 +436,20 @@ public final class AuthManager implements ApiBackend {
     public void onRespawn(UUID playerId) {
         Session s = sessions.get(playerId);
         if (s == null || s.exempt || s.closed || s.state == AuthState.AUTHENTICATED) {
+            return;
+        }
+        if (s.inVoid) {
+            // A locked void session must never be re-anchored to a respawn point elsewhere (that
+            // would let death/respawn become an escape). Keep the void spot; the tick guard snaps
+            // the player back into the void on the next tick.
+            IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(playerId);
+            s.anchorDim = IsolationPolicy.VOID_DIMENSION;
+            s.anchorX = spot.x();
+            s.anchorY = spot.y();
+            s.anchorZ = spot.z();
+            s.anchorYaw = 0f;
+            s.anchorPitch = 0f;
+            s.anchorSet = true;
             return;
         }
         double[] pos = bridge.position(playerId);

@@ -16,6 +16,7 @@ import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
 
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 
@@ -25,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Guards the Forge 47.x Mixin wiring without starting a Minecraft server: the config/refmap
+ * Guards the Forge 37.1.1 (1.17.1) Mixin wiring without starting a Minecraft server: the config/refmap
  * resources are present, the refmap carries the official -> SRG method names used by the compiled
  * annotations, the mixin classes target the right vanilla classes and inject at HEAD with cancel,
  * and the guard's null-safe paths are inert.
@@ -92,13 +93,24 @@ class MixinWiringTest {
             JsonObject map = "searge".equals(section) ? ref.getAsJsonObject("data").getAsJsonObject(section)
                     : ref.getAsJsonObject(section);
             assertNotNull(map, "refmap section " + section);
-            assertEquals("m_10055_", map.getAsJsonObject(
-                            "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin")
-                    .get("handleAcceptedLogin").getAsString(), section + ": handleAcceptedLogin -> SRG");
+            JsonObject loginMap = map.getAsJsonObject(
+                    "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin");
+            assertEquals("m_10055_", loginMap.get("handleAcceptedLogin").getAsString(),
+                    section + ": handleAcceptedLogin -> SRG");
+            assertEquals("f_10021_", loginMap.get("gameProfile").getAsString(),
+                    section + ": @Shadow gameProfile -> SRG (1.17.1)");
             assertEquals("m_7741_",
                     map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
                             .get("handleCustomCommandSuggestions").getAsString(),
                     section + ": handleCustomCommandSuggestions -> SRG");
+            assertEquals("m_7185_",
+                    map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
+                            .get("handleMovePlayer").getAsString(),
+                    section + ": handleMovePlayer -> SRG (void freeze)");
+            assertEquals("m_7606_",
+                    map.getAsJsonObject("io/github/codfish789/unilogin/client/mixin/InputMixin")
+                            .get("tick").getAsString(),
+                    section + ": client Input.tick -> SRG (movement input lock)");
         }
     }
 
@@ -109,6 +121,8 @@ class MixinWiringTest {
         assertHeadCancel(ServerGamePacketListenerImplMixin.class, "unilogin$blockLockedCommandSuggestions",
                 "handleCustomCommandSuggestions", ServerGamePacketListenerImpl.class,
                 ServerboundCommandSuggestionPacket.class);
+        assertHeadCancel(ServerGamePacketListenerImplMixin.class, "unilogin$freezeVoidMovement",
+                "handleMovePlayer", ServerGamePacketListenerImpl.class, ServerboundMovePlayerPacket.class);
         // Both handlers must stay server/shared-side compatible (no client-only parameter types).
         for (Method m : ServerLoginPacketListenerImplMixin.class.getDeclaredMethods()) {
             if (m.getName().startsWith("unilogin$")) {
@@ -120,6 +134,7 @@ class MixinWiringTest {
     @Test
     void registrationIsDedicatedServerOnly() throws Exception {
         // task-33: physical clients must not register/prepare the server-only mixin config.
+        // UX 2026-12-25: the physical client registers ONLY its client-local InputMixin config.
         String mod = java.nio.file.Files.readString(java.nio.file.Path.of(
                 "src/main/java/io/github/codfish789/unilogin/UniLoginMod.java"));
         String connector = java.nio.file.Files.readString(java.nio.file.Path.of(
@@ -130,8 +145,34 @@ class MixinWiringTest {
             assertTrue(src.contains("Mixins.addConfiguration(\"unilogin.mixins.json\")"),
                     "dedicated server still registers the mixin config");
         }
-        assertTrue(mod.contains("if (!isDedicatedServer())"), "constructor path returns early on clients");
+        assertTrue(mod.contains("if (isDedicatedServer())"), "server config is registered only on the dedicated server");
+        assertTrue(mod.contains("Mixins.addConfiguration(\"unilogin.client.mixins.json\")"),
+                "physical client registers the client-only movement-input mixin config");
         assertTrue(connector.contains("if (!dedicated)"), "connector path returns early on clients");
+    }
+
+    @Test
+    void clientMovementInputMixinIsClientOnlyAndWiredToClientState() throws Exception {
+        JsonObject cfg = JsonParser.parseString(resource("/unilogin.client.mixins.json")).getAsJsonObject();
+        assertTrue(cfg.get("required").getAsBoolean());
+        assertEquals("0.8", cfg.get("minVersion").getAsString());
+        assertEquals("io.github.codfish789.unilogin.client.mixin", cfg.get("package").getAsString());
+        assertEquals("JAVA_17", cfg.get("compatibilityLevel").getAsString());
+        assertEquals("unilogin.refmap.json", cfg.get("refmap").getAsString());
+        assertEquals(0, cfg.getAsJsonArray("mixins").size());
+        assertEquals(0, cfg.getAsJsonArray("server").size());
+        assertEquals(1, cfg.getAsJsonArray("client").size(), "client config holds only the client mixin");
+        assertTrue(cfg.getAsJsonArray("client").toString().contains("InputMixin"));
+
+        Class<?> mixin = Class.forName("io.github.codfish789.unilogin.client.mixin.InputMixin");
+        Method m = mixin.getDeclaredMethod("unilogin$freezeMovementInput", boolean.class, CallbackInfo.class);
+        Inject inject = m.getAnnotation(Inject.class);
+        assertNotNull(inject, "client input mixin must carry @Inject");
+        assertEquals("tick", inject.method()[0], "targets Input.tick(boolean)");
+        assertEquals("TAIL", inject.at()[0].value(), "zeroes input after vanilla computed it");
+        String pool = new String(classBytes(mixin), StandardCharsets.ISO_8859_1);
+        assertTrue(pool.contains("net/minecraft/client/player/Input"), "targets the vanilla Input class");
+        assertTrue(pool.contains("io/github/codfish789/unilogin/client/ClientState"), "gated by ClientState");
     }
 
     @Test

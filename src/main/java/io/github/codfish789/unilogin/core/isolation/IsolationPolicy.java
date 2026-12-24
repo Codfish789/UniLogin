@@ -7,10 +7,11 @@ import java.util.UUID;
  * Pure policy for task-43 unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code lockdown} (default): the existing in-place protection (player stays where they are,
- *       interactions/movement are blocked, world is visible).</li>
- *   <li>{@code void}: unauthenticated players are moved to the custom empty dimension
- *       {@code unilogin:void} (spectator, no terrain, per-player spread spot) until auth succeeds.</li>
+ *   <li>{@code void} (DEFAULT, 2b2t-style waiting room): unauthenticated players are moved to the
+ *       custom empty dimension {@code unilogin:void} as SPECTATOR, no terrain, per-player spread
+ *       spot, with movement completely frozen until auth succeeds.</li>
+ *   <li>{@code lockdown} (explicit legacy option): the in-place protection (player stays where they
+ *       are, interactions/movement are blocked, world is visible).</li>
  * </ul>
  *
  * The strict runtime protection options ({@code protection.safeSpawn} / {@code inventoryBackup})
@@ -37,9 +38,9 @@ public final class IsolationPolicy {
     public record VoidSpot(double x, double y, double z) {
     }
 
-    /** case-insensitive/trim; anything other than "void" normalizes to lockdown. */
+    /** case-insensitive/trim; only an explicit "lockdown" selects legacy lockdown, everything else -> void. */
     public static String normalizeMode(String raw) {
-        return raw != null && MODE_VOID.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_VOID : MODE_LOCKDOWN;
+        return raw != null && MODE_LOCKDOWN.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_LOCKDOWN : MODE_VOID;
     }
 
     /** true only for an explicit valid mode value (used to warn on invalid config values). */
@@ -52,8 +53,9 @@ public final class IsolationPolicy {
     }
 
     /**
-     * Effective isolation mode for a new episode: void only when configured and neither
-     * safeSpawn nor inventoryBackup is enabled (those runtime features own the anchor/teleport).
+     * Effective isolation mode for a new episode: void is the default; explicit lockdown is kept;
+     * when either safeSpawn or inventoryBackup is enabled (those runtime features own the
+     * anchor/teleport) void falls back to lockdown.
      */
     public static String effectiveMode(String configuredMode, boolean safeSpawnEnabled, boolean inventoryBackupEnabled) {
         if (!MODE_VOID.equals(normalizeMode(configuredMode))) {
@@ -83,6 +85,19 @@ public final class IsolationPolicy {
      */
     public static boolean allowLockedTravel(String fromDimension, String toDimension) {
         return isVoidDimension(toDimension) || isVoidDimension(fromDimension);
+    }
+
+    /**
+     * Per-session locked travel policy (UX 2026-12-25: a locked player in void may not leave it).
+     * A session currently in void may only travel to void; other locked sessions may only enter
+     * void or take a managed return from it (the caller clears inVoid before its own return
+     * teleport). Portal/command travel between normal dimensions stays blocked.
+     */
+    public static boolean allowSessionTravel(boolean currentlyInVoid, String fromDimension, String toDimension) {
+        if (currentlyInVoid) {
+            return isVoidDimension(toDimension);
+        }
+        return allowLockedTravel(fromDimension, toDimension);
     }
 
     /**

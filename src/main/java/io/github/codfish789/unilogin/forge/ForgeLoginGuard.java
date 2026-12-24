@@ -12,6 +12,7 @@ import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraftforge.fmllegacy.server.ServerLifecycleHooks;
 
 import org.apache.logging.log4j.Logger;
@@ -34,6 +35,47 @@ public final class ForgeLoginGuard {
         }
         AuthManager rm = UniLoginMod.runtime();
         return rm != null && rm.isLocked(player.getUUID());
+    }
+
+    /** UX_STANDARD §5.2: true while this player is locked and frozen inside unilogin:void. */
+    public static boolean isVoidFrozen(ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        AuthManager rm = UniLoginMod.runtime();
+        return rm != null && rm.isVoidFrozen(player.getUUID());
+    }
+
+    /**
+     * Called from the movement-packet Mixin at the head of {@code handleMovePlayer}. For a frozen
+     * void session every packet that carries a position is rejected and the client is immediately
+     * teleported back to the saved void anchor (keeping the look direction carried by the packet);
+     * pure rotation (look-only) packets are allowed through untouched. Returns true when the packet
+     * was handled (the caller must cancel the vanilla handler).
+     */
+    public static boolean freezeVoidMovement(ServerPlayer player, ServerboundMovePlayerPacket packet) {
+        if (player == null || packet == null) {
+            return false;
+        }
+        AuthManager rm = UniLoginMod.runtime();
+        if (rm == null || !rm.isVoidFrozen(player.getUUID())) {
+            return false;
+        }
+        if (!packet.hasPosition()) {
+            return false; // look-only: allow mouse-look; vanilla updates yaw/pitch
+        }
+        try {
+            double[] a = rm.anchor(player.getUUID());
+            if (a != null && a.length >= 5 && player.connection != null) {
+                float yaw = packet.getYRot(player.getYRot());
+                float pitch = packet.getXRot(player.getXRot());
+                // Immediate authoritative correction; the client confirms via teleport_confirm.
+                player.connection.teleport(a[0], a[1], a[2], yaw, pitch);
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin void freeze correction failed: {}", t.getClass().getSimpleName());
+        }
+        return true;
     }
 
     /**
