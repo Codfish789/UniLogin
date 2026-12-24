@@ -57,8 +57,43 @@ class MixinWiringTest {
         assertEquals(1, root.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
 
         String toml = resource("/META-INF/mods.toml");
-        assertTrue(toml.contains("[[mixins]]"), "mods.toml must register the mixin config");
+        assertTrue(toml.contains("[[mixins]]"), "mods.toml must register the mixin configs");
         assertTrue(toml.contains("config=\"unilogin.client.mixins.json\""));
+        assertTrue(toml.contains("config=\"unilogin.mixins.json\""), "mods.toml must register the common server guard config");
+    }
+
+    @Test
+    void commonMixinConfigRegistersServerGuardsOnly() throws Exception {
+        String json = resource("/unilogin.mixins.json");
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        assertEquals("io.github.codfish789.unilogin.mixin", root.get("package").getAsString());
+        assertTrue(root.get("required").getAsBoolean());
+        assertEquals("JAVA_17", root.get("compatibilityLevel").getAsString());
+        assertFalse(root.has("refmap"), "NeoForge 20.4 uses official names; no refmap should be required");
+        assertFalse(root.has("client"), "server guards must not be in the client list");
+        JsonArray mixins = root.getAsJsonArray("mixins");
+        List<String> names = new ArrayList<>();
+        mixins.forEach(e -> names.add(e.getAsString()));
+        assertEquals(List.of("ServerGamePacketListenerImplMixin", "ServerLoginPacketListenerImplMixin"), names);
+    }
+
+    @Test
+    void serverGuardsTargetLockedTabAndPrePlayDuplicateLogin() throws Exception {
+        String tab = classBytes("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin");
+        assertTrue(tab.contains("net/minecraft/server/network/ServerGamePacketListenerImpl"));
+        assertTrue(tab.contains("handleCustomCommandSuggestions"));
+        assertTrue(tab.contains("net/minecraft/network/protocol/game/ServerboundCommandSuggestionPacket"));
+        assertTrue(tab.contains("io/github/codfish789/unilogin/core/LoginGuard"));
+        assertTrue(tab.contains("isLocked"));
+        String login = classBytes("io/github/codfish789/unilogin/mixin/ServerLoginPacketListenerImplMixin");
+        assertTrue(login.contains("net/minecraft/server/network/ServerLoginPacketListenerImpl"));
+        assertTrue(login.contains("verifyLoginAndFinishConnectionSetup"));
+        assertTrue(login.contains("com/mojang/authlib/GameProfile"));
+        assertTrue(login.contains("rejectDuplicateLogin"));
+        String guard = classBytes("io/github/codfish789/unilogin/core/LoginGuard");
+        assertTrue(guard.contains("rejectDuplicateLogin"));
+        assertTrue(guard.contains("isAuthDormant"));
+        assertTrue(guard.contains("unilogin.kick.alreadyOnline"));
     }
 
     @Test

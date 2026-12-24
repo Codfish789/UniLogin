@@ -1,23 +1,26 @@
 package io.github.codfish789.unilogin.core;
 
 import io.github.codfish789.unilogin.core.client.StyledTemplate;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.network.chat.TextColor;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * Renders i18n templates into Minecraft 1.21.1 chat/title components.
+ * Renders i18n templates into Minecraft 1.20.4 chat/title components.
  *
  * <p>UX_STANDARD §3: legacy {@code &x} codes inside the asset templates are converted into real
- * {@link Style} colours/bold/italic/underline/strikethrough runs (explicit {@link TextColor} RGB),
- * never emitted as literal {@code §} characters; {@code [[label|/command]]} buttons become
- * clickable run_command components with a localized hover hint. Never used for signed player chat.</p>
+ * {@link Style} colours/bold/italic/underline/strikethrough runs, never emitted as literal
+ * {@code §} characters; {@code [[label|/command]]} buttons become clickable run_command components
+ * with a localized hover hint. Legacy colour codes map to the named {@link ChatFormatting}
+ * colours (aqua/gray/dark_gray/gold/...), matching the 1.20.4-Fabric/Forge components and the raw
+ * E2E checks (gold+bold countdown run); the persistent big-title gradient is built directly with
+ * RGB styles. Never used for signed player chat.</p>
  */
 public final class McText {
     private McText() {
@@ -91,7 +94,7 @@ public final class McText {
 
     /** Mutable style state while scanning a legacy formatted template. */
     private static final class StyleState {
-        Integer colorRgb;
+        ChatFormatting color;
         boolean bold;
         boolean italic;
         boolean underline;
@@ -100,8 +103,8 @@ public final class McText {
 
         Style style() {
             Style s = Style.EMPTY;
-            if (colorRgb != null) {
-                s = s.withColor(TextColor.fromRgb(colorRgb));
+            if (color != null) {
+                s = s.withColor(color);
             }
             if (bold) {
                 s = s.withBold(true);
@@ -127,7 +130,7 @@ public final class McText {
         }
 
         void reset() {
-            colorRgb = null;
+            color = null;
             bold = italic = underline = strikethrough = false;
         }
 
@@ -142,10 +145,10 @@ public final class McText {
                 char c = text.charAt(i);
                 if (c == '&' && i + 1 < n) {
                     char code = Character.toLowerCase(text.charAt(i + 1));
-                    Integer rgb = StyledTemplate.colorRgb(code);
-                    if (rgb != null) {
+                    ChatFormatting named = StyledTemplate.colorRgb(code) != null ? ChatFormatting.getByCode(code) : null;
+                    if (named != null) {
                         flush(root);
-                        colorRgb = rgb;
+                        color = named;
                         resetFormats();
                         i += 2;
                         continue;

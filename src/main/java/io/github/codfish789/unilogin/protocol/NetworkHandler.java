@@ -6,6 +6,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -15,6 +16,10 @@ import net.neoforged.neoforge.network.registration.IPayloadRegistrar;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * NeoForge 20.4 (Minecraft 1.20.4) transport: one optional, play-phase, bidirectional payload
@@ -54,6 +59,18 @@ public final class NetworkHandler {
     private static volatile ClientSendSink clientSender;
     private static volatile boolean missingChannelLoggedServer;
     private static volatile boolean missingChannelLoggedClient;
+    /**
+     * Initial Challenge frames that could not be sent yet because the connection has not
+     * advertised {@code unilogin:auth} at the moment the server generated its RSA key
+     * (e.g. a raw / Fabric-style client whose ad-hoc {@code minecraft:register} arrives a few
+     * ticks after join). Flushed from the server tick as soon as the channel is connected; never
+     * replayed across sessions (keyed by player UUID, replaced by newer Challenges, short TTL).
+     */
+    private static final Map<UUID, PendingChallenge> PENDING_CHALLENGES = new ConcurrentHashMap<>();
+    private static final long PENDING_CHALLENGE_TTL_MS = 5_000L;
+
+    private record PendingChallenge(int messageType, byte[] wire, long expiresAt) {
+    }
 
     private NetworkHandler() {
     }
@@ -105,7 +122,12 @@ public final class NetworkHandler {
             // Only send when this connection can actually carry unilogin:auth (NeoForge
             // negotiation or a client-sent minecraft:register ad-hoc channel).
             if (!NetworkRegistry.getInstance().isConnected(player.connection, CHANNEL_NAME)) {
-                if (!missingChannelLoggedServer) {
+                if (messageType == Protocol.S2C_AUTH_CHALLENGE) {
+                    // The client may advertise the channel ad-hoc a few ticks after join; keep the
+                    // initial Challenge pending briefly instead of dropping it. Vanilla clients
+                    // never advertise it, so the entry simply expires and the chat path is used.
+                    PENDING_CHALLENGES.put(player.getUUID(), new PendingChallenge(messageType, payload.wire(), System.currentTimeMillis() + PENDING_CHALLENGE_TTL_MS));
+                } else if (!missingChannelLoggedServer) {
                     missingChannelLoggedServer = true;
                     LOG.info("UniLogin: client {} has not negotiated {}; using the chat-command path (no-client / vanilla fallback)", player.getGameProfile().getName(), CHANNEL_NAME);
                 }
@@ -119,6 +141,43 @@ public final class NetworkHandler {
             } catch (Throwable t2) {
                 LOG.error("UniLogin: direct payload send fallback failed ({})", t2.getClass().getSimpleName());
             }
+        }
+    }
+
+    /** Server-tick flush of pending initial Challenges (called on the main thread, END phase). */
+    public static void flushPending(MinecraftServer server) {
+        if (PENDING_CHALLENGES.isEmpty() || server == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        for (Map.Entry<UUID, PendingChallenge> e : PENDING_CHALLENGES.entrySet()) {
+            PendingChallenge pc = e.getValue();
+            if (pc == null || now >= pc.expiresAt()) {
+                PENDING_CHALLENGES.remove(e.getKey(), pc);
+                continue;
+            }
+            ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
+            if (player == null) {
+                continue;
+            }
+            try {
+                if (!NetworkRegistry.getInstance().isConnected(player.connection, CHANNEL_NAME)) {
+                    continue;
+                }
+                if (PENDING_CHALLENGES.remove(e.getKey(), pc)) {
+                    PacketDistributor.PLAYER.with(player).send(new UniLoginPayload(pc.messageType(), pc.wire(), false));
+                }
+            } catch (Throwable t) {
+                PENDING_CHALLENGES.remove(e.getKey(), pc);
+                LOG.warn("UniLogin: pending Challenge send failed for {} ({})", player.getGameProfile().getName(), t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /** Drops a pending initial Challenge (player left / authenticated / session cleaned up). */
+    public static void clearPending(UUID uuid) {
+        if (uuid != null) {
+            PENDING_CHALLENGES.remove(uuid);
         }
     }
 

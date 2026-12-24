@@ -101,6 +101,7 @@ public final class Protection {
             return;
         }
         try {
+            io.github.codfish789.unilogin.protocol.NetworkHandler.flushPending(event.getServer());
             auth.tick();
         } catch (Throwable t) {
             LOG.error("UniLogin: server tick error ({})", t.getClass().getSimpleName());
@@ -719,6 +720,7 @@ public final class Protection {
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
+            io.github.codfish789.unilogin.protocol.NetworkHandler.clearPending(p.getUUID());
             auth.onPlayerLogout(p);
         }
     }

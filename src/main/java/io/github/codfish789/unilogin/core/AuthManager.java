@@ -1025,7 +1025,13 @@ public final class AuthManager implements ApiBridge.Backend {
      */
     private void tickReminders(Session s, ServerPlayer p, long now) {
         if (s.state != State.UNAUTHENTICATED || s.incompatible) {
-            clearTitle(s, p);
+            // Keep the persistent reminder (with its countdown) on screen while a submitted
+            // credential is being verified (~300ms BCrypt on the auth pool): clearing it here
+            // would drop the title before the post-auth respawn and the final clear would then be
+            // a no-op. Terminal/exempt/incompatible states still clear immediately.
+            if (s.incompatible || s.state != State.AUTHENTICATING) {
+                clearTitle(s, p);
+            }
             return;
         }
         int interval = cfg.chatReminderIntervalSeconds;
@@ -2770,7 +2776,6 @@ public final class AuthManager implements ApiBridge.Backend {
         destroyKeys(s);
         s.challengeSent = false;
         s.inFlight = false;
-        clearTitle(s, p);
 
         // Register before AuthSuccess
         if (registerTrigger != null) {
@@ -2793,6 +2798,11 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (Throwable t) {
             LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
+        // UX_STANDARD 搂3: clear the persistent reminder AFTER the unlock / void-restore teleport so
+        // the client receives the respawn first and the title is cleared on the post-auth location
+        // (a pre-respawn clear would be followed by a ~300ms gap while BCrypt verifies and by the
+        // dimension respawn afterwards).
+        clearTitle(s, p);
     }
 
     /** Applies a non-AuthSubmit success path (chat command, admin forcelogin, etc.). */
@@ -2814,7 +2824,6 @@ public final class AuthManager implements ApiBridge.Backend {
         destroyKeys(s);
         s.challengeSent = false;
         ServerPlayer p = player(s.uuid);
-        clearTitle(s, p);
         ApiBridge.dispatch(new UniLoginAuthSuccessEvent(System.currentTimeMillis(), s.uuid, account.usernameCanonical,
                 s.apiSource, method));
         if (hadChallenge && s.hello) {
@@ -2830,6 +2839,8 @@ public final class AuthManager implements ApiBridge.Backend {
                 LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
             }
         }
+        // Clear after the (void-restore) teleport / respawn has been sent (see finalizeAuthenticated).
+        clearTitle(s, p);
     }
 
     // ------------------------------------------------------------------ disconnect / cleanup

@@ -12,6 +12,10 @@ description='''${mod_description}'''
 displayTest="IGNORE_ALL_VERSION"
 
 # UX_STANDARD 4 client-side ghost protection (client-only mixins; ignored on dedicated servers).
+# Common server-side guards: locked-state Tab suppression + pre-Play duplicate-login refusal.
+[[mixins]]
+config="unilogin.mixins.json"
+
 [[mixins]]
 config="unilogin.client.mixins.json"
 
