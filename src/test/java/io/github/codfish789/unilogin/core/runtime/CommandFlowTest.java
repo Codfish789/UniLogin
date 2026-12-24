@@ -120,6 +120,22 @@ class CommandFlowTest {
         }
     }
 
+    /** Drives the server tick (normally called by the Forge server tick event) while pumping. */
+    private void tickFor(long ms) throws Exception {
+        long until = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < until) {
+            manager.tick();
+            pumpFor(50);
+        }
+    }
+
+    private static int actionbarSeconds(String legacy) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)")
+                .matcher(I18n.stripFormatting(legacy));
+        assertTrue(m.find(), "no number in actionbar: " + legacy);
+        return Integer.parseInt(m.group(1));
+    }
+
     private void drain() {
         Runnable r;
         while ((r = bridge.main.poll()) != null) {
@@ -383,6 +399,233 @@ class CommandFlowTest {
         for (String c : bridge.chats) {
             assertFalse(c.contains("WrongPass!2345"), "chat feedback must never echo the attempted password");
         }
+    }
+
+    /**
+     * 2026-12-25 UX clarification: title = colored gradient "[ Register ]"/"[ Login ]", subtitle =
+     * static command hint ONLY (no countdown), actionbar/overlay = "Time left: Ns · Attempts
+     * left: N" with the server's real remaining attempts. The vanilla/no-ClientHello path must
+     * receive all three after grace; the actionbar refreshes every second with a decreasing
+     * countdown; auth clears title + actionbar; /logout re-shows Login; wrong passwords update
+     * the actionbar 3 -> 2 -> 1 and the third failure kicks 25 + disconnects + clears the
+     * actionbar.
+     */
+    @Test
+    void vanillaReminderUsesTitleStaticSubtitleAndActionbarWithRealAttempts() throws Exception {
+        start(build("", true, false), name);
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> {
+            manager.tick();
+            return !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty();
+        }, 10000);
+        // No ClientHello/Mod at all: the vanilla path must still get title + subtitle + actionbar.
+        pumpUntil(() -> {
+            manager.tick();
+            return !bridge.reminderActionbars.isEmpty();
+        }, 12000);
+        assertFalse(bridge.reminderTitles.isEmpty(), "vanilla path receives the persistent title");
+        String firstTitle = bridge.reminderTitles.get(0);
+        assertTrue(firstTitle.startsWith("Register|"), "register title: " + firstTitle);
+        String sub = firstTitle.substring(firstTitle.indexOf('|') + 1);
+        assertEquals("&b&l/register&r &7<password> <confirm>", sub,
+                "subtitle carries ONLY the static command hint (no countdown)");
+        assertFalse(I18n.stripFormatting(sub).contains("{seconds}"), "no unresolved placeholder");
+        // Exactly one short initial guide on the vanilla path.
+        long guides = bridge.chats.stream()
+                .filter(c -> I18n.stripFormatting(c).contains("Not registered. Use /register")).count();
+        assertEquals(1, guides, "vanilla path gets exactly one short initial guide: " + bridge.chats);
+
+        // First actionbar: localized countdown + real attempts=3, numbers gold bold.
+        String bar0 = bridge.reminderActionbars.get(0);
+        String plain0 = I18n.stripFormatting(bar0);
+        assertTrue(plain0.contains("Time left:") && plain0.contains("Attempts left: 3"),
+                "actionbar carries countdown and attempts: " + plain0);
+        assertTrue(bar0.contains("&6&l"), "numbers are gold+bold in legacy formatting: " + bar0);
+        int sec0 = actionbarSeconds(bar0);
+        int barCount = bridge.reminderActionbars.size();
+        pumpUntil(() -> {
+            manager.tick();
+            return bridge.reminderActionbars.size() > barCount;
+        }, 5000);
+        int sec1 = actionbarSeconds(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1));
+        assertTrue(sec1 < sec0, "actionbar countdown decreases every second: " + sec0 + " -> " + sec1);
+
+        // Register via chat -> success clears title + actionbar (empty overlay) and stops refreshes.
+        Thread.sleep(820);
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        tickFor(1300);
+        assertTrue(bridge.titleClears.get() >= 1, "auth success clears the title");
+        assertTrue(bridge.actionbarClears.get() >= 1, "auth success clears the actionbar");
+        assertEquals(bridge.titleClears.get(), bridge.actionbarClears.get(),
+                "title and actionbar are always cleared together");
+        int barsAfterAuth = bridge.reminderActionbars.size();
+        tickFor(1200);
+        assertEquals(barsAfterAuth, bridge.reminderActionbars.size(), "no actionbar refreshes after auth");
+
+        // /logout relocks: Login title/subtitle + actionbar return with a fresh attempt budget.
+        // (/logout itself restarts the persistent reminder immediately for the non-GUI path.)
+        int postReg = bridge.sent.size();
+        int titlesBefore = bridge.reminderTitles.size();
+        int barsBefore = bridge.reminderActionbars.size();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
+                && !frames(Protocol.S2C_AUTH_CHALLENGE, postReg).isEmpty(), 10000);
+        tickFor(400);
+        assertTrue(bridge.reminderTitles.size() > titlesBefore, "/logout re-shows the persistent title");
+        assertTrue(bridge.reminderActionbars.size() > barsBefore, "/logout re-shows the actionbar");
+        String loginTitle = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
+        assertTrue(loginTitle.startsWith("Login|"), "relocked title is Login: " + loginTitle);
+        assertTrue(loginTitle.endsWith("&b&l/login&r &7<password>"),
+                "login subtitle is the static /login hint: " + loginTitle);
+        assertTrue(I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1))
+                .contains("Attempts left: 3"), "fresh episode actionbar shows attempts 3");
+
+        // Wrong password #1 and #2: localized error, actionbar updates 3 -> 2 -> 1, no kick yet.
+        for (int i = 1; i <= 2; i++) {
+            Thread.sleep(820);
+            bridge.chats.clear();
+            manager.handleSelfCommand(uuid, "login", "WrongPass!2345");
+            pumpUntil(() -> chatContains("Incorrect password"), 15000);
+            final int expected = 3 - i;
+            long until = System.currentTimeMillis() + 3500;
+            while (System.currentTimeMillis() < until) {
+                manager.tick();
+                pumpFor(50);
+                String last = bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1);
+                if (I18n.stripFormatting(last).contains("Attempts left: " + expected)) {
+                    break;
+                }
+            }
+            String lastBar = bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1);
+            assertTrue(I18n.stripFormatting(lastBar).contains("Attempts left: " + expected),
+                    "after wrong #" + i + " actionbar shows attempts " + expected + ": "
+                            + I18n.stripFormatting(lastBar));
+            assertTrue(frames(Protocol.S2C_KICK, 0).isEmpty(), "no KICK before the third failure");
+        }
+
+        // Wrong #3: KICK 25 + disconnect + title/actionbar cleared.
+        Thread.sleep(820);
+        bridge.chats.clear();
+        int kickBefore = frames(Protocol.S2C_KICK, 0).size();
+        manager.handleSelfCommand(uuid, "login", "WrongPass!2345");
+        pumpUntil(() -> frames(Protocol.S2C_KICK, 0).size() > kickBefore && !bridge.disconnects.isEmpty(), 15000);
+        List<AuthFlowTest.Sent> kicks = frames(Protocol.S2C_KICK, 0);
+        assertEquals(ResultCode.ERR_TOO_MANY_ATTEMPTS,
+                ProtocolCodec.parseKick(kicks.get(kicks.size() - 1).frame).reason,
+                "third wrong /login emits KICK reason 25");
+        assertEquals(1, bridge.disconnects.size(), "third wrong /login disconnects exactly once");
+        tickFor(200);
+        assertTrue(bridge.actionbarClears.get() >= 1, "third failure clears the actionbar");
+        int barsAfterKick = bridge.reminderActionbars.size();
+        tickFor(1200);
+        assertEquals(barsAfterKick, bridge.reminderActionbars.size(), "no actionbar after the kick clears it");
+    }
+
+    /**
+     * 2026-12-25 i18n requirement: a late ClientSettings/language change (server observes the
+     * player's locale after join) must re-send the WHOLE persistent reminder group in the new
+     * locale: gradient title, static command subtitle AND the actionbar — not only the actionbar.
+     * Also verifies subsequent per-second refreshes use the new locale and that switching back
+     * refreshes all three again.
+     */
+    @Test
+    void lateClientSettingsLanguageChangeRefreshesTitleSubtitleAndActionbar() throws Exception {
+        start(build("", true, false), name);
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> {
+            manager.tick();
+            return !bridge.reminderActionbars.isEmpty();
+        }, 12000);
+        String enTitle = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
+        assertTrue(enTitle.startsWith("Register|"), "en_us title first: " + enTitle);
+        assertTrue(enTitle.endsWith("&b&l/register&r &7<password> <confirm>"), "en_us static subtitle: " + enTitle);
+        assertTrue(I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1))
+                .contains("Time left:"), "en_us actionbar first");
+
+        // Late client locale change (vanilla CSettings): onLocaleUpdate is what ForgeEvents calls
+        // each server tick with the player's negotiated language.
+        int titlesBefore = bridge.reminderTitles.size();
+        manager.onLocaleUpdate(uuid, "zh_CN");
+        pumpUntil(() -> {
+            manager.tick();
+            return bridge.reminderTitles.size() > titlesBefore;
+        }, 4000);
+        String zhTitle = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
+        assertTrue(zhTitle.startsWith("注册|"), "title refreshed in zh_cn: " + zhTitle);
+        assertTrue(zhTitle.endsWith(i18n.text("zh_cn", "unilogin.reminder.subtitle.register")),
+                "subtitle refreshed in zh_cn: " + zhTitle);
+        String zhBar = bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1);
+        String zhPlain = I18n.stripFormatting(zhBar);
+        assertTrue(zhPlain.contains("剩余时间：") && zhPlain.contains("剩余尝试次数：3"),
+                "actionbar refreshed in zh_cn with real attempts: " + zhPlain);
+        assertTrue(zhBar.contains("&6&l"), "numbers stay gold+bold after locale change: " + zhBar);
+
+        // Next per-second refresh continues in the new locale.
+        int barsBefore = bridge.reminderActionbars.size();
+        pumpUntil(() -> {
+            manager.tick();
+            return bridge.reminderActionbars.size() > barsBefore;
+        }, 4000);
+        String zhBar2 = I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1));
+        assertTrue(zhBar2.contains("剩余时间：") && zhBar2.contains("剩余尝试次数：3"),
+                "subsequent refresh stays zh_cn: " + zhBar2);
+
+        // Switch back to en_us: all three are refreshed again, not only the actionbar.
+        int titlesBefore2 = bridge.reminderTitles.size();
+        manager.onLocaleUpdate(uuid, "en_US");
+        pumpUntil(() -> {
+            manager.tick();
+            return bridge.reminderTitles.size() > titlesBefore2;
+        }, 4000);
+        String enAgain = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
+        assertTrue(enAgain.startsWith("Register|") && enAgain.endsWith("&b&l/register&r &7<password> <confirm>"),
+                "title+subtitle refreshed back to en_us: " + enAgain);
+        assertTrue(I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1))
+                .contains("Time left:"), "actionbar refreshed back to en_us");
+    }
+
+    /**
+     * 1.15.2 timebox result for isolationMode=void: the platform cannot enter a data-driven
+     * unilogin:void dimension (no ModDimension registration), and the bridge reports it. The
+     * runtime must then stay in lockdown: no teleport attempt (and certainly no per-tick
+     * teleport/gamemode retry loop), anchor in the overworld, reminders still active, and
+     * normal registration/auth still work.
+     */
+    @Test
+    void unsupportedVoidIsolationFallsBackToLockdownWithoutTeleport() throws Exception {
+        Config d = Config.defaults();
+        Config.ProtocolCfg pp = d.protocol;
+        Config.ProtocolCfg vp = new Config.ProtocolCfg(pp.challengeTtlMs, pp.noClientGraceTicks, pp.authTimeoutSeconds,
+                pp.minSubmitIntervalMs, pp.maxInFlightPerPlayer, pp.maxInboundMessageBytes, pp.maxUsernameBytes,
+                pp.guiReopenCooldownMs, pp.chatReminderIntervalSeconds, pp.chatReminderDisplay, "void");
+        Config cfg = new Config(d.language, vp, d.threads, d.logging, d.security, d.auth, d.lan, d.premium,
+                d.registration, d.bans, d.session, d.proxy, d.protection, d.ui, d.commands, d.audit, d.storage);
+        start(cfg, name);
+        bridge.supportsVoid = false; // 1.15.2 Forge bridge: no unilogin:void DimensionType
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> {
+            manager.tick();
+            return !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty();
+        }, 10000);
+        pumpUntil(() -> {
+            manager.tick();
+            return !bridge.reminderActionbars.isEmpty();
+        }, 12000);
+        tickFor(2500); // many server ticks with isolationMode=void configured
+        assertTrue(bridge.teleports.isEmpty(), "no void teleport attempted when unsupported: " + bridge.teleports);
+        assertEquals("minecraft:overworld", manager.anchorDimension(uuid),
+                "lockdown anchor remains the original overworld position");
+        assertTrue(bridge.reminderActionbars.stream()
+                        .anyMatch(b -> I18n.stripFormatting(b).contains("Time left:")),
+                "lockdown reminders (title/actionbar) still active under the void fallback");
+        Thread.sleep(820);
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        assertTrue(bridge.teleports.isEmpty(), "still no teleport after authentication");
     }
 
     @Test

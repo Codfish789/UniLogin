@@ -86,7 +86,7 @@ public final class Config {
         public final int chatReminderIntervalSeconds;
         /** UX_STANDARD §1: persistent title (default) or chat-line periodic reminders: "title" | "chat". */
         public final String chatReminderDisplay;
-        /** UX_STANDARD §1/§5: unauthenticated isolation: "lockdown" (default) | "void". */
+        /** UX_STANDARD §1/§5: unauthenticated isolation: "lockdown" (default) | "void" (unavailable on 1.15.2 -> fail-safe lockdown). */
         public final String isolationMode;
 
         public ProtocolCfg(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds,

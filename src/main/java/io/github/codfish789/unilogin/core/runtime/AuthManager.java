@@ -282,6 +282,8 @@ public final class AuthManager implements ApiBackend {
         public boolean reminderActive;
         public long nextReminderAt;
         public boolean titleActive;
+    /** Locale used for the currently displayed persistent title (late locale change detection). */
+    public String titleLocale;
         public long nextTitleRefreshAt;
         // UX_STANDARD void isolation state (return anchor + original game mode)
         public boolean inVoid;
@@ -1496,10 +1498,20 @@ public final class AuthManager implements ApiBackend {
             }
             if (!s.titleActive) {
                 startPersistentTitle(s, now);
+            } else if (!locale(s).equals(s.titleLocale)) {
+                // Late ClientSettings / language change: resend the whole title group (gradient
+                // title + static command subtitle + countdown/attempts actionbar) in the new
+                // language. Only the actionbar must not be the sole refreshed element.
+                startPersistentTitle(s, now);
             } else if (now >= s.nextTitleRefreshAt) {
                 refreshTitleSubtitle(s, now);
             }
         } else if (now >= s.nextReminderAt && s.state == AuthState.UNAUTHENTICATED) {
+            // UX_STANDARD §3 (2026-12-25): display=chat never keeps a title/actionbar; clear any
+            // title left over from a previous display=title configuration on the same session.
+            if (s.titleActive) {
+                clearTitle(s);
+            }
             s.nextReminderAt = now + interval * 1000L;
             sendChatReminder(s);
         }
@@ -1601,9 +1613,22 @@ public final class AuthManager implements ApiBackend {
         s.lastReminderAt = now();
     }
 
+    /**
+     * UX_STANDARD §3 (2026-12-25 clarification): the subtitle only carries the static command
+     * hint; the countdown and remaining attempts live in the actionbar ("smallest title").
+     */
     private String reminderSubtitle(Session s, String loc, boolean register) {
-        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login",
-                "seconds", remainingSeconds(s));
+        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login");
+    }
+
+    /**
+     * Actionbar/overlay text: localized countdown + real remaining attempts (3 -> 2 -> 1; 0xFF is
+     * never shown because locked sessions always carry the server-issued challenge count).
+     */
+    private String reminderActionbar(Session s, String loc) {
+        int attempts = s.remainingAttempts < 0 || s.remainingAttempts == 0xFF ? 0 : s.remainingAttempts;
+        return i18n.text(loc, "unilogin.reminder.actionbar",
+                "seconds", remainingSeconds(s), "attempts", Math.max(0, attempts));
     }
 
     private void startPersistentTitle(Session s, long now) {
@@ -1614,28 +1639,41 @@ public final class AuthManager implements ApiBackend {
         boolean register = s.form == Protocol.FORM_REGISTER;
         String plainTitle = i18n.plain(loc, register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login");
         bridge.reminderTitle(s.key, plainTitle, reminderSubtitle(s, loc, register));
+        bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
         s.titleActive = true;
+        s.titleLocale = loc;
         s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
     }
 
     private void refreshTitleSubtitle(Session s, long now) {
         String loc = locale(s);
         boolean register = s.form == Protocol.FORM_REGISTER;
+        // Do not resend TITLE/TIMES: the gradient title stays put without resetting its fade. The
+        // static subtitle may be refreshed, and the actionbar is refreshed every second (countdown
+        // + real remaining attempts).
         bridge.reminderSubtitle(s.key, reminderSubtitle(s, loc, register));
+        bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
         s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
     }
 
     private void clearTitle(Session s) {
         if (s.titleActive) {
             bridge.clearReminderTitle(s.key);
+            bridge.clearReminderActionbar(s.key);
             s.titleActive = false;
+            s.titleLocale = null;
         }
     }
 
     // ------------------------------------------------------------------ UX_STANDARD isolation / logout
 
-    /** void is effective only when configured and compatible protection options are off. */
+    /** void is effective only when configured, supported by the platform, and protection options are off. */
     private boolean voidEffective() {
+        // 1.15.2: no data-driven custom dimensions; the Forge bridge reports false unless an
+        // unilogin:void DimensionType exists. Stay in lockdown (never retry a failed teleport per tick).
+        if (!bridge.supportsVoidIsolation()) {
+            return false;
+        }
         Config.Protection p = config.protection;
         boolean safe = p != null && p.safeSpawn != null && p.safeSpawn.enabled;
         boolean inv = p != null && p.inventoryBackup != null && p.inventoryBackup.enabled;

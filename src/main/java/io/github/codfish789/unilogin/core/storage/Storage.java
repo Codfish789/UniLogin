@@ -226,15 +226,21 @@ public final class Storage implements AutoCloseable {
     }
 
     private static void tryLoad(String... names) {
+        String lastFailure = null;
         for (String n : names) {
             try {
                 Class.forName(n);
                 return;
-            } catch (Throwable ignored) {
-                // try next
+            } catch (Throwable t) {
+                // Try the next candidate; remember a concise, non-sensitive diagnostic.
+                lastFailure = n + ": " + t.getClass().getName()
+                        + (t.getMessage() == null ? "" : " (" + t.getMessage() + ")");
             }
         }
-        LOG.error("UniLogin JDBC driver class not available");
+        // 1.15.2 Forge: some launchers complain "No suitable driver found" because the JDBC
+        // driver class could not be initialised inside the mod class loader. Log the reason (no
+        // credentials/URLs) so the Fail-Closed state is diagnosable.
+        LOG.error("UniLogin JDBC driver class not available: {}", lastFailure);
     }
 
     private Connection ensureConnection() {

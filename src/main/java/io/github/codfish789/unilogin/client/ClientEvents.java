@@ -7,6 +7,7 @@ import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.util.InputMappings;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.ActionResultType;
+import net.minecraft.util.MovementInput;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
@@ -22,6 +23,51 @@ import org.lwjgl.glfw.GLFW;
 public final class ClientEvents {
     private static KeyBinding guiKey;
     private static boolean guiKeyWasDown;
+
+    /**
+     * UX_STANDARD §4/§5.2 client-side local movement lock (void / lockdown waiting room): while a
+     * UniLogin Challenge is pending and the session is not authenticated, the local WASD/jump/
+     * sneak input is replaced by a frozen MovementInput that suppresses all movement each tick
+     * (the camera/view may still turn). The original input object is restored on auth/relog.
+     */
+    private static MovementInput savedNormalInput;
+
+    private static final class FrozenMovementInput extends MovementInput {
+        @Override
+        public void func_225607_a_(boolean sneaking) {
+            this.moveStrafe = 0.0F;
+            this.moveForward = 0.0F;
+            this.forwardKeyDown = false;
+            this.backKeyDown = false;
+            this.leftKeyDown = false;
+            this.rightKeyDown = false;
+            this.jump = false;
+            this.sneaking = false;
+        }
+    }
+
+    private static void applyLocalMovementLock() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.player == null) {
+                return;
+            }
+            MovementInput cur = mc.player.movementInput;
+            if (ClientState.interactionLocked()) {
+                if (!(cur instanceof FrozenMovementInput)) {
+                    savedNormalInput = cur;
+                    mc.player.movementInput = new FrozenMovementInput();
+                }
+            } else if (cur instanceof FrozenMovementInput) {
+                // Auth success / disconnect / exempt session: restore normal WASD input.
+                if (savedNormalInput != null) {
+                    mc.player.movementInput = savedNormalInput;
+                }
+            }
+        } catch (Throwable ignored) {
+            // never break the client tick loop
+        }
+    }
 
     public ClientEvents() {
     }
@@ -58,6 +104,7 @@ public final class ClientEvents {
             return;
         }
         ClientState.tick();
+        applyLocalMovementLock();
         try {
             // 1.15.2 KeyBinding has no consumeClick(): edge-detect isPressed() once per press.
             if (guiKey != null) {

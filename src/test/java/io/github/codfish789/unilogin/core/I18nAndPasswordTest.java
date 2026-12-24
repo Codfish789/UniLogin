@@ -25,10 +25,10 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll166KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll167KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(166, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys)");
+        assertEquals(167, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys + actionbar)");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);
@@ -40,6 +40,41 @@ class I18nAndPasswordTest {
                 assertEquals(placeholders(e.getValue()), placeholders(v), loc + " placeholders for " + e.getKey());
             }
         }
+    }
+
+    /**
+     * 2026-12-25 UX clarification: the "smallest title" is the actionbar above the hotbar, not the
+     * subtitle. Subtitles must be static command hints only (no countdown), and every locale's
+     * actionbar template must carry both {seconds} and {attempts} with formatting.
+     */
+    @Test
+    void reminderTextsPutCommandInSubtitleAndCountdownInActionbar() {
+        I18n i18n = new I18n("en_us", tmp, null);
+        for (String loc : I18n.BUILTIN) {
+            String reg = i18n.text(loc, "unilogin.reminder.subtitle.register");
+            String login = i18n.text(loc, "unilogin.reminder.subtitle.login");
+            assertTrue(reg.contains("/register"), loc + " register subtitle hints /register");
+            assertTrue(login.contains("/login"), loc + " login subtitle hints /login");
+            assertFalse(reg.contains("{seconds}") || login.contains("{seconds}"),
+                    loc + " subtitle must not carry a countdown placeholder");
+            assertFalse(I18n.stripFormatting(reg).matches(".*\\d+\\s*(s|秒|초|с)\\b.*"),
+                    loc + " register subtitle must not carry a seconds value: " + reg);
+            String bar = i18n.text(loc, "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3);
+            assertFalse(bar.contains("{seconds}") || bar.contains("{attempts}"),
+                    loc + " actionbar placeholders resolved");
+            assertTrue(bar.contains("&6") && bar.contains("&l"), loc + " actionbar numbers gold+bold: " + bar);
+            String plain = I18n.stripFormatting(bar);
+            assertTrue(plain.contains("49"), loc + " actionbar carries seconds: " + plain);
+            assertTrue(plain.contains("3"), loc + " actionbar carries attempts: " + plain);
+            // Localized labels, not hard-coded English, for the non-English locales.
+            if (!"en_us".equals(loc)) {
+                assertFalse(plain.contains("Time left"), loc + " label must be localized: " + plain);
+                assertFalse(plain.contains("Attempts left"), loc + " label must be localized: " + plain);
+            }
+        }
+        String en = I18n.stripFormatting(i18n.text("en_us", "unilogin.reminder.actionbar",
+                "seconds", 119, "attempts", 3));
+        assertTrue(en.contains("Time left: 119s") && en.contains("Attempts left: 3"), "en actionbar: " + en);
     }
 
     private static String placeholders(String s) {

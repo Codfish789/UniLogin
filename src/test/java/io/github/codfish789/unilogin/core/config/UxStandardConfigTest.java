@@ -26,7 +26,7 @@ class UxStandardConfigTest {
         Config c = Config.defaults();
         assertEquals(10, c.protocol.chatReminderIntervalSeconds, "default reminder interval 10s");
         assertEquals("title", c.protocol.chatReminderDisplay, "default reminder display title");
-        assertEquals("lockdown", c.protocol.isolationMode, "default isolation lockdown");
+        assertEquals("lockdown", c.protocol.isolationMode, "default isolation lockdown (void unavailable on 1.15.2)");
         assertTrue(c.protocol.reminderUsesTitle());
         assertFalse(c.protocol.isolationVoid());
         assertEquals(60, c.protocol.authTimeoutSeconds, "existing default unchanged");

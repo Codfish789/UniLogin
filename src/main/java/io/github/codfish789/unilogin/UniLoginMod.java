@@ -43,7 +43,7 @@ public final class UniLoginMod {
     public UniLoginMod() {
         registerMixins();
         FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onCommonSetup);
-        // EventBus 4.0.0 (Forge 1.16.5) only accepts listener instances, not class objects.
+        // EventBus only accepts listener instances here, not class objects.
         MinecraftForge.EVENT_BUS.register(new ForgeEvents());
     }
 

@@ -327,9 +327,14 @@ public final class ForgeBridge implements RuntimeBridge {
             if (dim != null) {
                 DimensionType type = DimensionType.byName(new ResourceLocation(dim));
                 ServerWorld resolve = type == null ? null : server.getWorld(type);
-                if (resolve != null) {
-                    target = resolve;
+                if (resolve == null) {
+                    // 1.15.2 has no data-pack custom dimensions: an unknown target (e.g.
+                    // unilogin:void, which is never registered on 1.15.2) must fail without moving
+                    // the player. The caller (AuthManager.enterVoidIsolation) falls back to lockdown.
+                    LOG.warn("UniLogin teleport target dimension {} is not available; not moving player", dim);
+                    return false;
                 }
+                target = resolve;
             }
             p.teleport(target, x, y, z, yaw, pitch);
             if (dim != null) {
@@ -438,6 +443,42 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     @Override
+    public void reminderActionbar(UUID playerId, String legacyText) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // S45/actionbar in 1.15.2 is the vanilla STitlePacket ACTIONBAR type (overlay
+                // message above the hotbar). It is independent from TITLE/SUBTITLE and is sent on
+                // the vanilla path too (no ClientHello needed).
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.ACTIONBAR,
+                        Components.fromLegacy(legacyText == null ? "" : legacyText)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin actionbar send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void clearReminderActionbar(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // Empty overlay message clears the actionbar immediately.
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.ACTIONBAR,
+                        new StringTextComponent("")));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin actionbar clear failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
     public void clearReminderTitle(UUID playerId) {
         runOnMain(() -> {
             ServerPlayerEntity p = player(playerId);
@@ -453,6 +494,33 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     // ------------------------------------------------------------------ UX_STANDARD void isolation
+
+    private static volatile boolean voidUnsupportedWarned;
+
+    /**
+     * 1.15.2 has no data-driven (data-pack) custom dimensions. The {@code data/<ns>/dimension/*}
+     * JSON format only became data-driven in Minecraft 1.16; vanilla 1.15.2 only knows its three
+     * built-in dimensions, and Forge 1.15.2 would require a Java ModDimension registration (which
+     * this branch deliberately does NOT do: isolation must be data-pack defined, never a
+     * server-registered Java dimension). Therefore {@code unilogin:void} is NOT available on
+     * 1.15.2: report unsupported so the runtime stays in the default lockdown mode with a single
+     * warning instead of attempting a teleport every tick.
+     */
+    @Override
+    public boolean supportsVoidIsolation() {
+        boolean supported = false;
+        try {
+            // No code ever registers unilogin:void on 1.15.2 (no data-pack dimension support).
+            supported = DimensionType.byName(new ResourceLocation("unilogin", "void")) != null;
+        } catch (Throwable ignored) {
+            supported = false;
+        }
+        if (!supported && !voidUnsupportedWarned) {
+            voidUnsupportedWarned = true;
+            LOG.warn("UniLogin isolationMode=void is not available on Minecraft 1.15.2 (no data-pack custom dimensions; no Java dimension is registered); falling back to lockdown");
+        }
+        return supported;
+    }
 
     @Override
     public int gameMode(UUID playerId) {

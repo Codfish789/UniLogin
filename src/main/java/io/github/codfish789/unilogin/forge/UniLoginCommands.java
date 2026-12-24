@@ -103,12 +103,13 @@ public final class UniLoginCommands {
             return 1;
         }
         // 1.15.2 exposes no raw ICommandSource either. The vanilla server console uses the name
-        // "Server" and RCON uses "Rcon"; command blocks may be renamed, so also require the
-        // no-entity source position to be the console/RCON origin (Vec3d.ZERO or the overworld
-        // spawn corner) in the overworld. Command blocks sit at block centers (+0.5) and are
-        // rejected even if renamed.
+        // "Server" and the vanilla RCON source uses "Recon" (sic, 1.15.2 vanilla literal; also
+        // accept "Rcon" from later/Forge sources); command blocks may be renamed, so also require
+        // the no-entity source position to be the spawn corner (or origin) in the overworld.
+        // Command blocks sit at block centers (+0.5) and are rejected even if renamed.
         String name = src.getName();
-        boolean consoleLike = src.getServer() != null && ("Server".equals(name) || "Rcon".equals(name));
+        boolean consoleLike = src.getServer() != null
+                && ("Server".equals(name) || "Rcon".equals(name) || "Recon".equals(name));
         if (consoleLike) {
             try {
                 ServerWorld ow = src.getServer().getWorld(DimensionType.OVERWORLD);

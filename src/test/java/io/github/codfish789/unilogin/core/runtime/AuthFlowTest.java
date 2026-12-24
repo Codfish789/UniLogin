@@ -57,10 +57,17 @@ class AuthFlowTest {
         final List<Sent> sent = new CopyOnWriteArrayList<>();
         final List<String> chats = new CopyOnWriteArrayList<>();
         final List<String> disconnects = new CopyOnWriteArrayList<>();
+        final List<String> reminderTitles = new CopyOnWriteArrayList<>();
+        final List<String> reminderSubtitles = new CopyOnWriteArrayList<>();
+        final List<String> reminderActionbars = new CopyOnWriteArrayList<>();
+        final java.util.concurrent.atomic.AtomicInteger titleClears = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger actionbarClears = new java.util.concurrent.atomic.AtomicInteger();
         final ConcurrentLinkedQueue<Runnable> main = new ConcurrentLinkedQueue<>();
         final UUID uuid;
         final String name;
         public volatile boolean ipConfirmed = true;
+        public volatile boolean supportsVoid = true;
+        final List<String> teleports = new CopyOnWriteArrayList<>();
 
         FakeBridge(UUID uuid, String name) {
             this.uuid = uuid;
@@ -124,7 +131,38 @@ class AuthFlowTest {
         }
 
         public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
+            teleports.add(String.valueOf(dim));
             return true;
+        }
+
+        @Override
+        public boolean supportsVoidIsolation() {
+            return supportsVoid;
+        }
+
+        @Override
+        public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
+            reminderTitles.add(plainTitle + "|" + subtitleLegacy);
+        }
+
+        @Override
+        public void reminderSubtitle(UUID playerId, String subtitleLegacy) {
+            reminderSubtitles.add(subtitleLegacy);
+        }
+
+        @Override
+        public void reminderActionbar(UUID playerId, String legacyText) {
+            reminderActionbars.add(legacyText);
+        }
+
+        @Override
+        public void clearReminderTitle(UUID playerId) {
+            titleClears.incrementAndGet();
+        }
+
+        @Override
+        public void clearReminderActionbar(UUID playerId) {
+            actionbarClears.incrementAndGet();
         }
     }
 

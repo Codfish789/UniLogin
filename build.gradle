@@ -56,8 +56,15 @@ repositories {
 
 configurations {
     // Third-party runtime libraries merged unmodified (flat) into the single Universal Jar.
-    // Minecraft/Forge/Mixin are never part of this configuration.
-    bundled
+    // Minecraft/Forge/Mixin are never part of this configuration. ONLY the explicitly listed
+    // jars are merged: transitive dependencies (JNA, protobuf, caffeine, checkerframework,
+    // commons-logging, slf4j-api 1.7 ...) are not needed and must not leak into the Universal
+    // Jar. In particular an old slf4j-api makes sqlite-jdbc 3.46 take the SLF4J 2.x code path
+    // and fail with NoClassDefFoundError: org/slf4j/spi/SLF4JServiceProvider; without slf4j it
+    // falls back cleanly to java.util.logging (verified on the real 1.15.2 Forge server).
+    bundled {
+        transitive = false
+    }
 }
 
 dependencies {

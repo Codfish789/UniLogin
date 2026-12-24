@@ -7,6 +7,7 @@ import com.mojang.brigadier.ParseResults;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.command.CommandSource;
@@ -347,7 +348,13 @@ public final class ForgeEvents {
             double dx = p.getPosX() - a[0];
             double dy = p.getPosY() - a[1];
             double dz = p.getPosZ() - a[2];
-            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08) {
+            boolean voidFreeze = IsolationPolicy.isVoidDimension(dim);
+            double moved = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+            // 1.15.2 void (2b2t-style waiting room): the player is completely frozen in the void
+            // spot. Any position packet that moves them is corrected on the very next server tick
+            // (no 250ms throttle); only the view direction may change (yaw/pitch kept as-is).
+            // Lockdown keeps the original 0.08 movement grace.
+            if (wrongDim || moved > (voidFreeze ? 1.0E-3D : 0.08D)) {
                 ServerWorld target = p.getServerWorld();
                 if (wrongDim) {
                     try {
@@ -362,7 +369,9 @@ public final class ForgeEvents {
                 }
                 try {
                     ForgeBridge.beginInternalTeleport();
-                    p.teleport(target, a[0], a[1], a[2], (float) a[3], (float) a[4]);
+                    float yaw = voidFreeze ? p.rotationYaw : (float) a[3];
+                    float pitch = voidFreeze ? p.rotationPitch : (float) a[4];
+                    p.teleport(target, a[0], a[1], a[2], yaw, pitch);
                 } catch (Throwable ignored) {
                     // best effort; next tick retries
                 } finally {

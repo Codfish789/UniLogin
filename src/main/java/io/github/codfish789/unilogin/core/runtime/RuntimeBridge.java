@@ -47,14 +47,28 @@ public interface RuntimeBridge {
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
-    // ---- UX_STANDARD title reminders (default no-op for test bridges) ----
+    // ---- UX_STANDARD title/actionbar reminders (default no-op for test bridges) ----
 
-    /** Shows the persistent gradient title (localized plain word, e.g. Register/Login) + subtitle. */
+    /**
+     * Shows the persistent gradient title (localized plain word, e.g. Register/Login) plus the
+     * static command-hint subtitle (no countdown in the subtitle after the 2026-12-25 clarification).
+     */
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
 
-    /** Refreshes only the subtitle (per-second countdown) of an already displayed title. */
+    /** Refreshes the static command-hint subtitle of an already displayed title (no countdown). */
     default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
+    }
+
+    /**
+     * Shows/updates the actionbar overlay (the "smallest title"): localized
+     * {@code Time left: Ns · Attempts left: N} with the server's real remaining attempts.
+     */
+    default void reminderActionbar(UUID playerId, String legacyText) {
+    }
+
+    /** Clears the actionbar overlay by sending an empty overlay message. */
+    default void clearReminderActionbar(UUID playerId) {
     }
 
     /** Clears the persistent reminder title/subtitle. */
@@ -62,6 +76,16 @@ public interface RuntimeBridge {
     }
 
     // ---- UX_STANDARD void isolation (default no-op for test bridges) ----
+
+    /**
+     * Whether this platform can actually enter the {@code unilogin:void} isolation dimension.
+     * 1.15.2 has no data-driven custom dimensions, so the Forge bridge reports false unless a
+     * {@code unilogin:void} DimensionType is explicitly registered; callers then stay in the
+     * lockdown mode instead of retrying a teleport every tick.
+     */
+    default boolean supportsVoidIsolation() {
+        return true;
+    }
 
     /** Vanilla game mode id: 0 survival, 1 creative, 2 adventure, 3 spectator. */
     default int gameMode(UUID playerId) {
