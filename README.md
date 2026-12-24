@@ -38,12 +38,9 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（task-78 最新统一标准 retrofit 后）：`./gradlew clean build --no-daemon` 通过 **60** 个自动化测试
-（15 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,636,451 B，SHA-256 `1a8db4df…`，
-Java 17 / major 61）。真实 Forge 1.20.1-47.4.32 服务端 raw 协议 full 23/23、无客户端命令 26/26、
-聊天错密 fail3 8/8、默认 void/nohello/actionbar/i18n/zh/迟到 ClientSettings、移动硬冻结、
-spectate 单发+连发 0 泄漏、join 0 overworld chunk/entity/position、register 回原位、logout 重进、
-显式 lockdown 回归等证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§13**。
+当前基线（task-93 补齐 logout 主动清除 Team/Scoreboard/BossBar + 锁定信息过滤后）：`./gradlew clean build --no-daemon` 通过 **61** 个自动化测试
+（15 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,643,172 B，SHA-256 `8e24bdb6…`，
+Java 17 / major 61）。真实 Forge 1.20.1-47.4.32 服务端最终 jar raw：**有状态元数据探针 7/7**（初始 locked 无 meta→auth 恢复 Team/Scoreboard/BossBar→logout 主动 clear→locked 改分/改色无新包→login 恢复最新值→二次 logout/login）+ security primary 29/29 + full 23/23 + command 26/26 + fail3 8/8；task-78 的默认 void/nohello/actionbar/i18n/zh/迟到 ClientSettings、移动硬冻结、spectate 0 泄漏、join 0 overworld chunk/entity/position、register 回原位、logout 重进、显式 lockdown 回归等证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§14**（§13 为 task-78 历史）。
 历史任务证据：§11（UX 移植）、§12（task-64 第 3 次错密 KICK 25，保留 8/8 与 command 26/26 复跑）。
 
 > task-64 安全修复：聊天命令 `/login` 连续第 3 次错密此前因通用 terminal 分支提前 `closeSession`
@@ -78,9 +75,16 @@ spectate 单发+连发 0 泄漏、join 0 overworld chunk/entity/position、regis
 - **安全（task-78）**：锁定玩家 C2S 最小 allow-list（认证 custom payload、聊天命令/聊天、KeepAlive、
   TeleportConfirm、ClientSettings、Tab 守卫）；**spectate/teleport-to-entity、全部移动/交互/容器/创造/查询/
   配方/告示牌/命令方块/结构/拼图/载具/进阶/资源包/pong 等包在 HEAD 拒绝**（`ServerboundTeleportToEntityPacket`
-  P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2C 并在 `PlayerList.placeNewPlayer` HEAD 提前建会话：
+P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2C 并在 `PlayerList.placeNewPlayer` HEAD 提前建会话：
   raw 实测进入 void 前 **0 overworld chunk / 0 entity / 0 position**；spectate 单发+30 连发 **0 泄漏**。
-- 真实 Forge 客户端 GUI/ghost/弹窗本轮仍未实测，详细未验项见 `docs/VERIFICATION.md` §13.6。
+- **信息隐藏 + logout 主动清除（task-93，对齐 Fabric task-91）**：锁定 void 期间其他玩家 `player_info` 仅自己，
+  Team/Scoreboard(sidebar)/BossBar/其他聊天/Tab 头/join-leave 系统消息丢弃并缓存，认证后缓冲重放+完整玩家
+  列表+**当前服务器 Team/Scoreboard/BossBar 全量 resync**；`/logout` 重锁时除把其他玩家移出 Tab 外，**主动发**
+  team remove、每个 objective 的 score remove(`ClientboundSetScorePacket(Method.REMOVE)`) + objective remove、
+  0..18 全部 display slot 置空、对玩家可见的命令 BossBar remove（不改 server viewers/scoreboard 状态），
+  清除/remove 包走 `listSyncBypass` 放行且不入缓冲；初始 locked 仍无 meta；二次 logout/login 反复成立。
+  显式 lockdown 下 hide/clear 为 no-op（锁定信息过滤仅 void 模式生效）。
+- 真实 Forge 客户端 GUI/ghost/弹窗与 logout 后客户端画面实际清除效果仍未实测（raw 仅证明清除包/模型事件），详细未验项见 `docs/VERIFICATION.md` §14.5。
 
 ## 安装
 
@@ -105,7 +109,7 @@ spectate 单发+连发 0 泄漏、join 0 overworld chunk/entity/position、regis
 - [docs/contracts/I18N_KEYS.md](docs/contracts/I18N_KEYS.md) — 10 语种键表与渲染规则
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 试玩反馈后的统一体验标准（增补，不改变主契约）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项（§13 为 task-78 当前最终状态）
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项（§14 为 task-93 当前最终状态）
 
 ## 安全边界
 

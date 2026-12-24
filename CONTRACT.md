@@ -2,15 +2,18 @@
 
 - 分支：`1.20.1-Forge`（orphan 独立分支，无共同历史）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
-- 体验增补：`docs/UX_STANDARD.md`（main 最新 2026-12-25 统一标准，`main@02e2c49`；原样副本 SHA-256
-  `4f90aa80a5ba2f716102c50ba8e5b8e12609d48e25dbd68401d7bd9ccfa65ef0`）——
+- 体验增补：`docs/UX_STANDARD.md`（main 最新 2026-12-25 统一标准；原样副本 SHA-256
+  `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）——
   `protocol.chatReminderDisplay` 默认 `title`、`protocol.isolationMode` **默认 `void`**（显式 `lockdown` 保留，
   非法回退 `void`+WARN）、`chatReminderIntervalSeconds` 默认 10；10 语种 167 键（新增
   `unilogin.reminder.actionbar`，subtitle 仅命令）；倒计时+真实剩余次数移至 actionbar，迟到 ClientSettings
   整组刷新；默认 void 的 SPECTATOR 移动完全冻结（服务端即时回锚+每 tick+客户端输入锁，look-only 允许）；
   `unilogin:void` 仅为 datapack JSON 维度（无 Java 注册/原版维度替代）；锁定玩家 C2S 最小 allow-list +
-  全部移动/交互/创造/查询/spectate 包拒绝 + join→void 前 outbound 世界数据过滤（0 泄漏）。
-  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §13。
+  全部移动/交互/创造/查询/spectate 包拒绝 + join→void 前 outbound 世界数据过滤（0 泄漏）；task-93 补齐锁定
+  void 期间其他玩家信息过滤/缓冲/认证恢复，以及 `/logout` 时**主动清除客户端已收到的 Team/Scoreboard/
+  BossBar**（team remove、score/objective remove、19 槽 display clear、可见命令 BossBar remove；不改 server
+  状态，认证后全量 resync；清除包 bypass 锁定过滤；初始 locked 仍无 meta；反复 logout/login 成立）。
+  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §14。
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
