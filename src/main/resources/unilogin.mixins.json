@@ -5,7 +5,10 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "PlayerManagerMixin",
-    "ServerPlayNetworkHandlerMixin"
+    "ServerCommonNetworkHandlerMixin",
+    "ServerConfigurationNetworkHandlerMixin",
+    "ServerPlayNetworkHandlerMixin",
+    "ServerLoginNetworkHandlerMixin"
   ],
   "client": [],
   "server": [],

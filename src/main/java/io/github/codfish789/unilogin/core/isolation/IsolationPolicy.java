@@ -4,13 +4,15 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for task-43 unauthenticated isolation modes.
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code lockdown} (default): the existing in-place protection (player stays where they are,
- *       interactions/movement are blocked, world is visible).</li>
- *   <li>{@code void}: unauthenticated players are moved to the custom empty dimension
- *       {@code unilogin:void} (spectator, no terrain, per-player spread spot) until auth succeeds.</li>
+ *   <li>{@code void} (default since task-73): unauthenticated players are moved to the custom empty
+ *       dimension {@code unilogin:void} as spectators (no terrain, per-player spread spot) and their
+ *       movement is completely frozen at the spot (2b2t-style waiting server; only looking around
+ *       is allowed) until authentication succeeds.</li>
+ *   <li>{@code lockdown} (explicit optional legacy mode): the in-place protection (player stays
+ *       where they are, interactions/movement are blocked, world is visible).</li>
  * </ul>
  *
  * The strict runtime protection options ({@code protection.safeSpawn} / {@code inventoryBackup})
@@ -23,6 +25,8 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
+    /** task-73: default isolation is void (missing key / invalid value fall back to void). */
+    public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
 
@@ -32,14 +36,19 @@ public final class IsolationPolicy {
     public static final int VOID_GRID_CENTER = 1024;
     public static final int VOID_GRID_INDEX_MASK = 0x7FF;
     public static final double VOID_Y = 100.0;
+    /** task-73: any accepted position packet beyond this epsilon is immediately snapped back. */
+    public static final double VOID_MOVE_EPSILON = 1e-4;
 
     /** One deterministic void position (feet coordinates, block centre + 0.5). */
     public record VoidSpot(double x, double y, double z) {
     }
 
-    /** case-insensitive/trim; anything other than "void" normalizes to lockdown. */
+    /**
+     * task-73: case-insensitive/trim; only an explicit {@code "lockdown"} selects lockdown, every
+     * other value (void, invalid, empty, null) normalizes to the default {@code void}.
+     */
     public static String normalizeMode(String raw) {
-        return raw != null && MODE_VOID.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_VOID : MODE_LOCKDOWN;
+        return raw != null && MODE_LOCKDOWN.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_LOCKDOWN : MODE_VOID;
     }
 
     /** true only for an explicit valid mode value (used to warn on invalid config values). */
@@ -71,6 +80,37 @@ public final class IsolationPolicy {
 
     public static boolean isVoidDimension(String dimensionId) {
         return VOID_DIMENSION.equals(dimensionId);
+    }
+
+    /**
+     * task-73: movement is hard-frozen while an anchored unauthenticated player is void-isolated.
+     * Look-only packets remain allowed (camera may turn), but any position change must be undone
+     * immediately by the server and the client Mod clears movement input/velocity locally.
+     */
+    public static boolean movementFrozen(boolean anchored, boolean isolationVoidActive) {
+        return anchored && isolationVoidActive;
+    }
+
+    /** task-73: true when a position differs from the anchor by more than {@code eps} on any axis. */
+    public static boolean movedBeyond(double x, double y, double z, double anchorX, double anchorY,
+                                      double anchorZ, double eps) {
+        return Math.abs(x - anchorX) > eps || Math.abs(y - anchorY) > eps || Math.abs(z - anchorZ) > eps;
+    }
+
+    /**
+     * task-76: gating for the pre-void outbound world-data filter (P1-2). True only while void
+     * isolation is effectively usable (configured AND void world loaded AND not fallen back), the
+     * session exists and is a live unauthenticated locked session, the player has NOT yet entered
+     * void, and the player is currently in a non-void world. In every other case (explicit
+     * lockdown, authenticated/returning, already in void, exempt, closed, void missing -> lockdown
+     * fallback) outbound packets are untouched.
+     */
+    public static boolean shouldFilterPreVoidOutbound(boolean voidUsable, boolean voidWorldLoaded,
+                                                      boolean sessionPresent, boolean closed,
+                                                      boolean isolationVoidActive, boolean isolationVoidFailed,
+                                                      boolean unauthenticatedLocked, boolean playerInVoidDimension) {
+        return voidUsable && voidWorldLoaded && sessionPresent && !closed && !isolationVoidActive
+                && !isolationVoidFailed && unauthenticatedLocked && !playerInVoidDimension;
     }
 
     /**
