@@ -1767,7 +1767,8 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         String loc = locale(s);
-        String line = i18n.text(loc, "unilogin.chat.logout.success");
+        String line = i18n.text(loc, "unilogin.chat.logout.success", "prefix",
+                i18n.text(loc, "unilogin.chat.prefix"));
         if (kind == ClientViewPolicy.LogoutChat.WINDOW_BUTTON) {
             line = line + " " + i18n.text(loc, "unilogin.chat.button.gui");
         } else {

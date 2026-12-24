@@ -7,6 +7,7 @@ import com.mojang.brigadier.ParseResults;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -521,7 +522,14 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onTravelDimension(EntityTravelToDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
-            cancel(event);
+            String from = p.level().dimension().location().toString();
+            String to = event.getDimension().location().toString();
+            // Forge also raises this event for ServerPlayer.teleportTo across dimensions. The
+            // UniLogin void-isolation moves (overworld <-> unilogin:void) must be allowed or the
+            // teleport is silently cancelled; all other portal/dimension travel stays blocked.
+            if (!IsolationPolicy.allowLockedTravel(from, to)) {
+                cancel(event);
+            }
         }
     }
 

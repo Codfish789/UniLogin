@@ -91,4 +91,18 @@ class IsolationPolicyTest {
         assertFalse(IsolationPolicy.isVoidDimension("minecraft:overworld"));
         assertFalse(IsolationPolicy.isVoidDimension(null));
     }
+
+    @Test
+    void lockedTravelAllowsOnlyVoidIsolationTransitions() {
+        // Forge raises EntityTravelToDimensionEvent for ServerPlayer.teleportTo as well; the
+        // managed transition into unilogin:void and the return trip must never be cancelled.
+        assertTrue(IsolationPolicy.allowLockedTravel("minecraft:overworld", "unilogin:void"));
+        assertTrue(IsolationPolicy.allowLockedTravel("unilogin:void", "minecraft:overworld"));
+        assertTrue(IsolationPolicy.allowLockedTravel("unilogin:void", "minecraft:the_nether"));
+        // Portal / command travel between normal dimensions stays blocked while locked.
+        assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", "minecraft:the_nether"));
+        assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", "minecraft:the_end"));
+        assertFalse(IsolationPolicy.allowLockedTravel(null, "minecraft:the_nether"));
+        assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", null));
+    }
 }

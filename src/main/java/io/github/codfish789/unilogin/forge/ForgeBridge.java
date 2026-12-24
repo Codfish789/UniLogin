@@ -276,8 +276,17 @@ public final class ForgeBridge implements RuntimeBridge {
                     }
                 }
             }
-            p.teleportTo(target, x, y, z, java.util.Collections.emptySet(), yaw, pitch);
-            return true;
+            boolean moved = p.teleportTo(target, x, y, z, java.util.Collections.emptySet(), yaw, pitch);
+            if (dim != null) {
+                String actual = p.level().dimension().location().toString();
+                if (!dim.equals(actual)) {
+                    // Never report success when the requested dimension change was aborted (e.g.
+                    // a cancelled travel event); the caller falls back to lockdown instead.
+                    LOG.warn("UniLogin teleport to {} did not complete (still in {})", dim, actual);
+                    return false;
+                }
+            }
+            return moved;
         } catch (Throwable t) {
             LOG.warn("UniLogin teleport failed: {}", t.getClass().getSimpleName());
             return false;

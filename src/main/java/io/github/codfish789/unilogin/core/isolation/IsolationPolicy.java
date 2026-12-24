@@ -74,6 +74,18 @@ public final class IsolationPolicy {
     }
 
     /**
+     * Whether a locked player may change dimension from {@code fromDimension} to
+     * {@code toDimension}. Forge fires {@code EntityTravelToDimensionEvent} for every
+     * {@code ServerPlayer.teleportTo} across dimensions, including UniLogin's own void-isolation
+     * teleport; cancelling those silently aborts the move (a SPECTATOR stranded in the overworld).
+     * Entering {@code unilogin:void} and returning from it are therefore allowed, while portal
+     * travel between normal dimensions remains blocked for locked players.
+     */
+    public static boolean allowLockedTravel(String fromDimension, String toDimension) {
+        return isVoidDimension(toDimension) || isVoidDimension(fromDimension);
+    }
+
+    /**
      * Deterministic per-player void spot: same UUID -> same point; different grid cells are at least
      * 512 blocks apart in x or z (so unauthenticated players do not see each other), inside the
      * default world border and above the void floor.
