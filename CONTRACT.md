@@ -1,0 +1,25 @@
+# UniLogin 分支契约声明 — 1.20.4-Fabric
+
+- 分支：`1.20.4-Fabric`（orphan 独立分支，无共同历史；不与其他分支 merge/rebase）
+- 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0，含 406c08b 勘误）
+- 体验增补规范：`main@d44da74 docs/UX_STANDARD.md`（Post-Preview Delta；副本 `docs/UX_STANDARD.md`）；不改变 Spec/Protocol/Schema/API 版本，新增配置/界面/提醒/保护/隔离行为以其为准
+- Spec Version：1.0
+- Protocol Version：1
+- Schema Version：1
+- API Version：1.0.0
+- Mod Version：1.0.0
+- Mod ID：`unilogin`
+- groupId：`io.github.codfish789`
+- 基础包：`io.github.codfish789.unilogin`
+- API 包：`io.github.codfish789.unilogin.api`
+- 协议通道：`unilogin:auth`
+- 线缆魔数：`ULGN`（`55 4C 47 4E`）；AAD 标签：`unilogin:auth:v1`
+- 统一传输封套：`wire = [discriminator u8 = messageType] || appFrame`，`appFrame = "ULGN" + protocolVersion u16be + messageType u8 + fields`
+- 1.20.4 网络实现：Minecraft 1.20.4 + Fabric API 0.97.3+1.20.4（fabric-networking-api-v1 3.1.9）的 `FabricPacket`/`PacketType` 自定义载荷（通道 `unilogin:auth`），payload body 直接是 wire 字节（显式写入/校验首字节 discriminator，无长度前缀、无额外 wrapper）；对照 `docs/contracts/PROTOCOL.md` §2
+- 字节码目标：Java 17（class major 61）
+- 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.4-Fabric.jar`（唯一 Universal Jar）
+- 工具链：Gradle 8.8 wrapper、Fabric Loom 1.7.4、Minecraft 1.20.4、Yarn `1.20.4+build.3`（v2）、Fabric Loader 0.16.14、Fabric API 0.97.3+1.20.4
+- 许可证：MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），根目录 `LICENSE` 原文
+- 作者/提交者：Codfish789 <codfish@codfish.top>
+- 契约偏离：主契约（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0）无偏离；按 `docs/UX_STANDARD.md` 增补：`config.json → protocol` 新增 `isolationMode`（默认 `lockdown`；可选 `void`）、`chatReminderIntervalSeconds`（默认 10）、`chatReminderDisplay`（默认 `title`；可选 `chat`）；新增数据资源 `data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`（`unilogin:void` 空维度）；10 语种新增 4 个 title/subtitle 提醒 key（每语种 166 键）；wire 协议字节、Schema 表结构、API 签名不变。偏差/未验证项以 `docs/VERIFICATION.md` 为准
+- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
