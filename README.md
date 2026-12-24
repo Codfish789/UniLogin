@@ -104,7 +104,7 @@ Maven Central 与 `https://maven.fabricmc.net/`（本机 `~/.gradle/gradle.prope
   互相不可见）、SPECTATOR、保存返回锚点（维度/坐标/朝向/gamemode）；认证成功或 `/login gui` 成功
   后回原维度原位置并恢复游戏模式；超时/踢出/断开前会尽量回传，重连发现 playerdata 在 void 时先
   救回主世界安全出生点再走正常流程（不会永久困在 void）。主世界/其他维度不受影响。
-- 1.20.4 实测覆盖、限制与未验证项详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+- 1.20.4 实测覆盖（2026-12-24，真实 Dedicated Server + raw 协议客户端）：协议全流程 **23/23**、聊天命令 **26/26**、title 常驻彩色+每秒倒计时 **24/24**、chat 模式 **13/13**、interval=0 **3/3**、void **22/22**、fail3 KICK(25) **8/8**、auth timeout KICK(26) **4/4**（合计 **123 项 PASS / 0 FAIL**）。**真实 1.20.4 客户端 GUI/眼睛按钮/视觉/本地 ghost 锁/void 画面未实测（UNVERIFIED）**；未验证项与限制详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §5/§7。
 
 ## 契约与文档
 
