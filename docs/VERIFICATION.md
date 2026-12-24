@@ -1,8 +1,8 @@
 # UniLogin 1.17.1-Forge — 真实验证记录（VERIFICATION）
 
-> 记录时间：2026-12-25 05:25（Asia/Shanghai）。**最终代码提交 `64542ca`**（本 docs 提交随后，分支 HEAD 以 `git log -1` 为准）。
-> 最终产物 `build/libs/UniLogin-1.0.0-1.17.1-Forge.jar`：**21,630,040 字节**，
-> SHA-256 **`852c1df791a3ad6ad520d2ce0a0b6897dabe300b3f2e1f4108b506df585bbd31`**，Java 17 / class major **61**。
+> 记录时间：2026-12-25 06:05（Asia/Shanghai）。**最终代码提交 `855c3a7`**（本 docs 提交随后，分支 HEAD 以 `git log -1` 为准）。
+> 最终产物 `build/libs/UniLogin-1.0.0-1.17.1-Forge.jar`：**21,631,475 字节**，
+> SHA-256 **`0a6198a18ec4a52fef77d3bddb8ee60ff0460b4abf379e5228969ab75206cf6b`**，Java 17 / class major **61**。
 > 本文所有数字均来自本机真实执行；raw 客户端是真实 1.17.1 协议客户端（minecraft-protocol 1.68，`auth:'offline'`，**不装客户端 Mod**）。
 > 未执行/不可行项在 §8 明确列出 —— 不把 raw 服务端结果说成真实客户端结果。
 
@@ -23,10 +23,11 @@
   - `8600c12` `fix(security): task-76 pre-void packet filter, C2S deny-by-default, Tab privacy and pre-login duplicate guard`
   - `c9adef6` `fix(security): do not re-mark pre-void pending on dimension-change listeners; set AUTHENTICATED before return teleport`
   - `64542ca` `fix(security): task-96 actively clear Team/Scoreboard/BossBar and hide other Tab entries on logout relock; resync on auth`
+  - `855c3a7` `fix(security): task-104 filter locked other-chat/join-leave/Tab header-footer/death via 2-arg send hook`
   - 随后 `docs(verification): record ...`（本文件、README、CONTRACT、UX_STANDARD 副本同步）。
 - 构建（最终 jar）：`JAVA_HOME=jdk-17.0.20.1 ./gradlew --no-daemon clean build` → **BUILD SUCCESSFUL in 1m 33s**；
   日志 `D:\Project\UniLogin-scratch\impl-1171-forge\build96final.log`。`build/libs/` 只有 **一个** 文件（上述 jar）。
-- `build/test-results/test/TEST-*.xml`：**65 tests / 16 个测试类，0 failed / 0 errors / 0 skipped**。
+- `build/test-results/test/TEST-*.xml`：**69 tests / 17 个测试类，0 failed / 0 errors / 0 skipped**。
 - 产物核验（`jar tf` / `javap -verbose`）：
   - `io/github/codfish789/unilogin/UniLoginMod.class` **major version 61**（`javap -verbose`）；
   - 总条目 **3525**；`net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 条目 **0**（不 shade MC/Forge）；
@@ -91,7 +92,7 @@
 
 ## 3. 自动化测试（`./gradlew clean build`）
 
-**65 tests / 16 类，0 failed / 0 skipped**（`build/test-results/test/TEST-*.xml`）：
+**69 tests / 17 类，0 failed / 0 skipped**（`build/test-results/test/TEST-*.xml`）：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -101,7 +102,7 @@
 | `core.client.ReminderStyleTest` | 5 | 渐变/计时、actionbar 刷新常量、真实 attempts 3→2→1/0xFF |
 | `core.config.UxStandardConfigTest` | 4 | 新键默认/归一化/WARN/缺失键/reload；**默认 isolationMode=void**、非法回退 void |
 | `core.isolation.IsolationPolicyTest` | 6 | 默认 void、invalid→void、显式 lockdown、512 网格、return dim、travel 规则（void 内不可离开） |
-| `core.isolation.IsolationSecurityPolicyTest` | 4 | task-76 C2S allowlist/deny-by-default、SpectatorTeleport 拒绝、pre-void S2C 集合；task-96 locked-info（Team/Scoreboard/BossBar）drop 集合 |
+| `core.isolation.IsolationSecurityPolicyTest` | 5 | task-76 C2S allowlist/deny-by-default、SpectatorTeleport 拒绝、pre-void S2C 集合；task-96 locked-info（Team/Scoreboard/BossBar）drop 集合；task-104 locked-info 新增 TabList/CombatKill、chat 名称、join/leave/death translation key 表 |
 | `core.runtime.AuthFlowTest` | 1 | 真实 SQLite + RSA/AES 完整 Challenge→Hello→REGISTER→LOGIN |
 | `core.runtime.CommandFlowTest` | 5 | 完整聊天命令生命周期、管理命令、**第 3 次错密 KICK 25** 回归 |
 | `core.runtime.ReminderFlowTest` | 5 | **actionbar 迁移**：title 常驻/副标题无秒/actionbar 每秒/真实 attempts 3→2→1/第 3 次错密 KICK25；**no-hello vanilla 路径**；迟到 locale 同时刷新 title+subtitle+actionbar；默认值；**task-96 反复 auth→/logout→/login 周期调用 lockHideMetadata / restoreScoreboardAndBossBars / restorePlayerList** |
@@ -110,7 +111,8 @@
 | `core.storage.StorageTest` | 4 | SQLite WAL/读写池/队列/fail-closed/事务 |
 | `forge.ForgeBridgeProxyTest` | 1 | 代理信任 fail-closed |
 | `forge.NetworkWireTest` | 3 | `[type]||appFrame` wire 编码/拒绝 |
-| `forge.mixin.MixinWiringTest` | 6 | mixin 配置/refmap（含 1.17.1 SRG 字段/方法名）、注入点、client-only InputMixin、dedicated-only 注册 |
+| `forge.mixin.MixinWiringTest` | 6 | mixin 配置/refmap（含 1.17.1 SRG 字段/方法名、`send` m_141995_ 与 2 参重载 m_9831_）、注入点（含 outbound listener 重载）、client-only InputMixin、dedicated-only 注册 |
+| `forge.LockedInfoFilterTest` | 3 | task-104 真实 1.17.1 包对象分类：他人 CHAT 丢弃 / 零 sender CHAT 保留 / UniLogin SYSTEM 字面(guide/错误/绿字/logout)保留 / 命令反馈与 GAME_INFO 保留；join/leave/death 可翻译消息丢弃；TabList/CombatKill 属 locked-info 而 ChatPacket 走选择性分类 |
 
 关键回归（`ReminderFlowTest.chatLogoutShowsLoginTitleAndWrongLoginAttemptsTick321ThenThirdKicks25`）：真实 SQLite + fake clock，
 `/register` → `/logout` → 错密 #1 actionbar `剩余尝试次数：2` → #2 `1` → #3 KICK 25 + disconnect + 清 UI；无密码回显。
@@ -161,12 +163,13 @@
 stdin `stop` 正常停服（exitCode=0）。**每个 run 的 `server-stdout.log` 无 ERROR/FATAL/Exception/Mixin apply**（仅有
 Forge 自身的 `Incorrect key server.removeErroringBlockEntities…` 配置修正 WARN）。运行脚本/结果：
 `D:\Project\UniLogin-scratch\impl-1171-forge\run-raw.ps1`、`runs\ZZ-*\`（原始 log、result JSON、installed-config、db、audit）。
-所有 run 的 jar 均为 `852c1df791a3ad6ad520d2ce0a0b6897dabe300b3f2e1f4108b506df585bbd31`（`run-ZZ-*.log` 头部记录）。
+所有 run 的 jar 均为 `852c1df791a3ad6ad520d2ce0a0b6897dabe300b3f2e1f4108b506df585bbd31`（`runs\ZZ-*\runner.log` / `client-stdout.log` 头部记录）。
 
 > 注：下表 `ZZ-*` 是 task-66 在 jar `096c32af…` 上的基线结果；task-96 完成后，在同一最终 jar `852c1df7…`
 > 上以 `T96-*` 标签**全部复跑**（`T96-meta` 12/12、`T96-title` 51/51、`T96-security` 21/21、`T96-full` 23/23、
 > `T96-chat` 7/7、`T96-zero` 5/5、`T96-lockdown` 3/3、`T96-timeout` 5/5），结果文件在 `runs\T96-*\results\`，
-> 日志 `run-T96-*.log`；均通过，详见 §9。
+> 日志 `runs\T96-*\runner.log`；均通过，详见 §9。task-104 完成后，又在最终 jar `0a6198a1…` 上以 `T104-*` 标签全部复跑
+> （另加 `T104-chatmeta` 20/20；无 probe 模组），结果见 §10.5。
 
 | Run（label） | 脚本 / 配置 | 结果 | 关键证据 |
 | --- | --- | --- | --- |
@@ -269,8 +272,19 @@ Forge 自身的 `Incorrect key server.removeErroringBlockEntities…` 配置修�
 15. task-96 的 Team/Scoreboard/BossBar 清除/恢复由 raw 有状态探针（客户端仅记录协议包 + 模拟客户端模型）验证；
     **真实 1.17.1 客户端（如 1.20.1-Fabric 的 `client-e2e p8-tab` 截图/画面）未实机**——"sidebar/队伍/BossBar 在真实客户端
     画面消失并恢复"仅由协议包序列推断，**UNVERIFIED**；raw 客户端本身不渲染世界。
-16. task-96 只覆盖 Team / Scoreboard / BossBar（以及 `/logout` 的他人 Tab 移除）；Fabric task-82 的其它锁定信息通道
-    （他人聊天、加入/离开系统消息、tab header/footer、死亡消息）**未在本分支同步过滤**，属已知残留（不属于 task-96 验收范围）。
+16. task-104 已补齐 task-96 的已知残留（他人聊天、join/leave、Tab header/footer、死亡消息）——但仍有以下限制：
+    - Tab header/footer 的 raw 验证需要 **仅 scratch 的测试用 Forge probe 模组 `metaprobe-1.0.0.jar`**（vanilla 1.17.1
+      服务端从不发送 `ClientboundTabListPacket`，`PlayerList` 无 header/footer API；只有 mod/插件会发）。该 probe 仅装入
+      `C104b`/`T104-chat` 两次 run 的 scratch `mods/`，**不随 UniLogin 交付**，其余 8 个回归 run 无 probe。
+    - 1.17.1 无服务端 header/footer 状态可回放：`/logout` 只发空 header/footer 强清；认证后**新**的 TabList 包恢复放行
+      （raw 中 probe 再发 `HDR-AUTH-*` 即收到），不会自动重发认证前旧 header/footer。
+    - 死亡屏幕 `ClientboundPlayerCombatKillPacket` 只发给死者本人（锁定视角玩家不会是被杀者），其过滤仅由
+      `LockedInfoFilterTest` 包对象单测 + `shouldDropLockedInfo` 列表证明；raw 验证的是死亡消息广播（`death.*` 系统聊天）。
+    - 未过滤的其它 SYSTEM 广播（`/say` 类 `chat.type.announcement`、advancement 通知、`/tellraw`）按"选择性过滤"保留
+      （Fabric task-95 亦只丢 join/leave；不属 task-104 列出的四类）；`ClientboundCommandSuggestionsPacket`（命令补全响应）
+      在锁定期间未单独过滤（C2S `ServerboundCommandSuggestionPacket` 已被 task-76 allowlist 放行以保留 `/register` 等补全）。
+    - 1.17.1 真实客户端**画面**仍未实机：聊天行、Tab 头尾、死亡消息在真实客户端消失/恢复仅由 raw 协议包序列推断，
+      **UNVERIFIED**；raw 客户端不渲染 UI。Fabric `client-e2e` 的结论不自动适用于 1.17.1-Forge。
 
 ## 9. task-96 / Fabric task-91 同步：`/logout` 重锁主动清除 Team/Scoreboard/BossBar + Tab
 
@@ -353,7 +367,7 @@ BossBar）仍留在客户端，且 `/logout` 未移除已显示的他人 Tab。1
 7. **第二次** `/logout` → **`second_logout_clears_again`**：team remove/objective remove/display clear/score remove/
    BossBar remove 再次全部到达；**第二次** `/login` → **`second_login_restores_again`**：再次恢复（value=9）。
 
-### 9.4 最终 jar 全量回归（`T96-*`，jar `852c1df7…`）
+### 9.4 task-96 阶段全量回归（`T96-*`，当时 jar `852c1df7…`；task-104 最终 jar 回归见 §10.5）
 
 | Run | 结果 | 结果文件（`runs\T96-…\results\`） |
 | --- | --- | --- |
@@ -367,12 +381,122 @@ BossBar）仍留在客户端，且 `/logout` 未移除已显示的他人 Tab。1
 | `T96-timeout` | **5/5** | `ux-timeout-2026-12-24T21-31-44-294Z.json` |
 
 合计 **127/127 PASS**。各 run `server-stdout.log` 无 ERROR/FATAL/Exception/Mixin apply（仅 Forge
-`removeErroringBlockEntities` 配置 WARN）；日志 `run-T96-*.log`。`T96-title` 仍通过三错 KICK25、初始 void 冻结、
+`removeErroringBlockEntities` 配置 WARN）；日志 `runs\T96-*\runner.log`。`T96-title` 仍通过三错 KICK25、初始 void 冻结、
 look-only、locale 刷新、`/logout` 重进、`/register` 回原位置与可移动等全部断言；`T96-security` 21/21 证明
 spectate/C2S deny/player_info 自截/Tab 恢复/同名顶号不回归；`T96-lockdown` 3/3 证明显式 lockdown 不受
 task-96 元数据清理影响。
 
-## 10. 复现
+## 10. task-104 / 1.17.1-Fabric task-95 对齐：锁定期间他人聊天 / join-leave / Tab header-footer / 死亡消息过滤
+
+**背景**：task-96 后已知残留——锁定 void 玩家仍能看到他人聊天、join/leave 系统消息、Tab header/footer、死亡消息
+（在 1.17.1 中它们不属于 Team/Scoreboard/BossBar）。按 1.17.1 真实 Mojmap 包结构**选择性过滤**；显式 lockdown 不变；
+真实 1.17.1 客户端画面仍 UNVERIFIED。
+
+### 10.1 1.17.1 实际包结构（反编译实查）
+
+- 1.17.1 **没有** `ClientboundSystemChatPacket`：玩家聊天、系统消息、动作栏类文本共用 **`ClientboundChatPacket`**
+  （`getMessage()` Component、`getType()`=`ChatType.CHAT/SYSTEM/GAME_INFO`、`getSender()` UUID）。实测分类：
+  - 玩家聊天：`ClientboundChatPacket(CHAT, sender=玩家UUID)`，消息为可翻译 `chat.type.text`；
+  - UniLogin 自己的 guide / 错误 / 绿字 / logout 回执：`ServerPlayer.sendMessage(Component, Util.NIL_UUID)` →
+    **`ClientboundChatPacket(SYSTEM, zero UUID)`、字面文本**；命令反馈同为 SYSTEM（字面或非 join/death 的 translatable）；
+  - join/leave：`PlayerList.broadcastMessage` → `ClientboundChatPacket(SYSTEM, zero UUID)`、`TranslatableComponent`
+    key `multiplayer.player.joined` / `multiplayer.player.joined.renamed` / `multiplayer.player.left`；
+  - 死亡消息广播：`ClientboundChatPacket(SYSTEM)` 可翻译 key 以 `death.` 开头（`/kill B` 实测 `death.attack.outOfWorld`）；
+  - 死亡屏幕：`ClientboundPlayerCombatKillPacket`（`getPlayerId()/getMessage()`，只发给死者本人；客户端包名
+    `death_combat_event`）；
+  - Tab header/footer：`ClientboundTabListPacket(header, footer)`——**vanilla 1.17.1 服务端从不发送**
+    （`PlayerList` 无 header/footer API；全 jar 仅 client 引用），只有 mod/插件会发（raw 用 scratch 测试 probe 模组，见 10.4）。
+- **关键坑：`ServerGamePacketListenerImpl.send` 有两个重载**：`send(Packet)`（SRG `m_141995_`）委托给
+  `send(Packet, GenericFutureListener)`（SRG `m_9831_`），而 `ServerPlayer.sendMessage` → `connection.send(packet,
+  listener)` 直接走 **2 参**。task-76/96 只注入 1 参 `send`，因此 title/player_info/Team 等经 1 参的包被正常过滤，但所有
+  `sendMessage`/`broadcastMessage` 的聊天/系统消息**绕过过滤器**（首次 probe `C104a` 实测：locked A 收到 playerChat=1、
+  join/leave=2、death=1，而 Chat 分类器单测为 true）。给 `ServerGamePacketListenerImplMixin` 增加对 2 参
+  `send(Lnet/minecraft/network/protocol/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V` 的 HEAD 注入
+  （同一 `shouldDropOutbound`；refmap 新键 → `m_9831_`）后全部按预期过滤；`MixinWiringTest` 断言两个映射 + 两个 handler。
+
+### 10.2 实现（提交 `855c3a7`）
+
+- `LockedPacketFilter.shouldDropLockedChat(ClientboundChatPacket)`，在 `ForgeLoginGuard.shouldDropOutbound` 中仅当
+  `rm.voidFilterActive() && (preVoid || locked) && !META_BYPASS` 时调用：
+  - `ChatType.CHAT`：`sender != null && !zeroUUID` → 丢（他人玩家聊天 / `/me`）；**零 sender CHAT 保留**（server/UniLogin 反馈）；
+  - `ChatType.SYSTEM`：`TranslatableComponent` 且 key ∈ `multiplayer.player.joined/left/joined.renamed` 或以
+    `death.` 开头 → 丢；其余 SYSTEM 一律保留（UniLogin 字面反馈、命令反馈、其它系统消息）；
+  - `ChatType.GAME_INFO` → 保留；分类异常 → **不丢**（best-effort，避免误杀 UniLogin 反馈）。
+- `LOCKED_INFO_DROP`（无条件丢：锁定+void+非 bypass，含 pre-void）新增 `ClientboundTabListPacket`、
+  `ClientboundPlayerCombatKillPacket`（现 7 类）；`IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP` 同名同步；纯表新增
+  `CHAT_PACKET="ClientboundChatPacket"`、`JOIN_LEAVE_MESSAGE_KEYS`、`DEATH_MESSAGE_KEY_PREFIX="death."`、
+  `isJoinLeaveMessageKey/isDeathMessageKey`。
+- `/logout`/`/unregister` relock：`lockHideMetadata` 在 `META_BYPASS` 窗口内额外发送
+  **空 `ClientboundTabListPacket(TextComponent(""), TextComponent(""))`** 强清 Tab header/footer（1.17.1 无服务端
+  header/footer 状态可回放；认证后新的 TabList 包放行即恢复接收）。
+- 认证成功（`AUTHENTICATED/EXEMPT`）后 `voidLocked=false`：聊天/join-leave/death/TabList 全部恢复接收；再次 `/logout`
+  重锁再过滤/清空；显式 lockdown：`voidFilterActive()` false → 不丢任何聊天/系统消息/Tab/死亡包（行为不变）。
+- UniLogin 消息类型确认：`ForgeBridge.chat` 用 `ServerPlayer.sendMessage(Components.fromLegacy(text), Util.NIL_UUID)` →
+  SYSTEM 字面文本；经 2 参 send 注入后仍按分类保留。raw 实测以下全部收到：`[UniLogin] Not registered…`、
+  `This account is not registered yet. Use /register <password> <confirm> first.`、`Incorrect password.`、
+  `[UniLogin] Registration successful…`、`[UniLogin] Logged out. /login <password> or /login gui`、
+  `[UniLogin] Login successful…`、title/subtitle/actionbar。
+
+### 10.3 单测（69 tests / 17 类的 task-104 增补）
+
+- `forge.LockedInfoFilterTest`（3）：真实 1.17.1 包对象——他人 CHAT 丢；零 sender CHAT 保留；UniLogin SYSTEM 字面
+  （guide/错密/绿字/logout）保留；命令反馈与 advancement SYSTEM 保留；GAME_INFO 保留；join/leave 3 key 与 death.* 丢；
+  TabList/CombatKill 属 locked-info，Chat 不属（走选择性分类）。
+- `core.isolation.IsolationSecurityPolicyTest` +1（现 5）：TabList/CombatKill ∈ `LOCKED_INFO_S2C_DROP`、Chat 不在；
+  join/leave key、death prefix 表；null 安全。
+- `forge.mixin.MixinWiringTest`（6 中扩充）：`send`→`m_141995_` 与 2 参重载→`m_9831_` refmap；`unilogin$filterOutboundWithListener`
+  的 `@Inject` 目标/可取消断言。
+
+### 10.4 raw 有状态探针 `client/chat-1171.js`（真实 Forge 1.17.1 服 + RCON + A/B/C 三个 raw 无 Mod 客户端；默认 void）**20/20 PASS**
+
+`runs\T104-chatmeta\results\chat-2026-12-24T22-07-32-637Z.json`、`runs\T104-chatmeta\client\chat-*.log`；首次调试 run `C104a`
+（暴露 2 参 send 绕过，`runs\C104a`）→ 修后 `C104b` 20/20 → 最终 jar `T104-chatmeta` 20/20。
+
+- **Tab 探针**：仅本次 run 的 scratch `mods/` 装测试用 Forge 1.17.1 `metaprobe-1.0.0.jar`（scratch `probe-mod-gradle`，
+  ForgeGradle 重混淆构建，`/metaprobe tablist <header> <footer>` 向所有在线玩家发 `ClientboundTabListPacket`）。
+**不随 UniLogin 交付**；之后 8 个回归 run 前已从 `extra-mods/` 移除（`runs\T104-*\runner.log` 无 "extra probe mod installed"；
+仅 `runs\T104-chatmeta\runner.log` 有）。`server-stdout.log` 中 `metaprobe-1.0.0.jar of type MOD` 仅在 `T104-chatmeta` 出现。
+- 流程 / 20 checks：
+  1. B 注册认证在 overworld；A 加入 locked void（收到 guide `[UniLogin] Not registered…`、title `[ Register ]`、actionbar）；
+  2. B 发普通聊天 → **B 看到自己消息（`bSawOwnChat=true`）、A playerChat=0**；
+  3. C 加入→离开（B 看到 `multiplayer.player.joined`+`left`、A joinLeave=0）；`/metaprobe tablist HDR-LOCKED-1 FTR-LOCKED-1`
+     （B 收到 HDR-LOCKED-1、A tablist=0）；`/kill B`（B 收到 `death.attack.outOfWorld` + 死亡屏；A death=0、combatKill=0）→
+     B `client_command actionId=0 perform_respawn` 复活；
+  4. A `/login SomeWrongPass1`（未注册）→ 收到 `This account is not registered yet. Use /register <password> <confirm>
+     first.`，actionbar 继续 tick（6→9）→ 保留；
+  5. A `/register` → overworld：B 聊天 → A 收到 `chat.type.text[C104B…, hello authed A one]`；C join/leave → A 收到；
+     probe HDR-AUTH-1 → A 收到 header/footer；`/kill B` → A 收到 `death.attack.outOfWorld`；
+  6. A `/logout` → void：title `[ Login ]`、actionbar、`[UniLogin] Logged out. /login <password> or /login gui`；
+     `/login WrongPass999` → 收到 **`Incorrect password.`** + actionbar `Time left: 59s · Attempts left: 2`（错密回执/attempts 保留）；
+     随后 B 聊天、C join/leave、probe HDR-LOCKED-2、`/kill B` → **A 全部 0**（playerChat/joinLeave/death/tablist/combatKill=0、
+     `allChats=[]`）；B 同步看到对应事件（证明事件确实发生）；
+  7. A `/login <PW>` → overworld：B 聊天、C join/leave、probe HDR-AUTH-2、`/kill B` death → A 全部收到；
+     UniLogin 字面聊天全程保留（列表见 10.2）。
+- `T104-chat` server-stdout 无 ERROR/FATAL/Exception/Mixin apply；仅 Forge `removeErroringBlockEntities` WARN + metaprobe
+  加载 INFO。
+
+### 10.5 最终 jar 全量回归（jar `0a6198a1…`，label `T104-*`）
+
+| Run | 结果 | 结果文件（`runs\T104-…\results\`） |
+| --- | --- | --- |
+| `T104-chatmeta`（新 chat/join-leave/tablist/death 探针，含测试 probe 模组） | **20/20** | `chat-2026-12-24T22-07-32-637Z.json` |
+| `T104-meta` | **12/12** | `meta-2026-12-24T21-56-41-830Z.json` |
+| `T104-title` | **51/51** | `ux-title-2026-12-24T21-57-52-298Z.json` |
+| `T104-security` | **21/21** | `security-2026-12-24T21-59-43-909Z.json` |
+| `T104-full` | **23/23** | `server-2026-12-24T22-01-25-024Z.json` |
+| `T104-chat`（原 `display=chat` 场景 7 项，无 probe） | **7/7** | `ux-chat-2026-12-24T22-02-33-413Z.json` |
+| `T104-zero` | **5/5** | `ux-zero-2026-12-24T22-03-59-327Z.json` |
+| `T104-lockdown` | **3/3** | `ux-lockdown-2026-12-24T22-05-15-837Z.json` |
+| `T104-timeout` | **5/5** | `ux-timeout-2026-12-24T22-06-22-721Z.json` |
+
+合计 **147/147 PASS**（115 task-66 + 12 task-96 meta + 20 task-104 chat/join-leave/tablist/death）。
+各 run `server-stdout.log` 无 ERROR/FATAL/Exception/Mixin apply（仅 Forge `removeErroringBlockEntities` WARN）；
+`T104-title` 仍 51/51（三错 KICK25、初始 void 冻结、look-only、locale、`/logout` 重进、`/register` 原位置+可移动），
+`T104-security` 21/21，`T104-meta` 12/12，`T104-lockdown` 3/3（显式 lockdown 不受聊天/元数据过滤影响）。
+说明：`T104-chat` 这个 label 在首次跑新探针时也用过（`chat-2026-12-24T21-55-06-134Z.json`），随后被
+`display=chat` 回归复用同 label；为免歧义，新探针最终以独立的 **`T104-chatmeta`** label 重跑并作为上表证据。
+
+## 11. 复现
 
 ```powershell
 # 构建 + 全部单测
@@ -386,6 +510,7 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
 .\run-raw.ps1 -Script .\client\ux-1171.js -Label title -Port 25717 -ScriptArgs '--scenario','title','--user','T1'
 .\run-raw.ps1 -Script .\client\security-1171.js -Label security -Port 25717
 .\run-raw.ps1 -Script .\client\meta-1171.js -Label meta -Port 25717
+.\run-raw.ps1 -Script .\client\chat-1171.js -Label chatmeta -Port 25717   # 需把 metaprobe jar 放进 .\extra-mods\（仅此探针）
 .\run-raw.ps1 -Script .\client\unilogin-e2e.js -Label full -Port 25717
 .\run-raw.ps1 -Script .\client\ux-1171.js -Label chat -Config .\fixtures\chat.json -Port 25717 -ScriptArgs '--scenario','chat','--user','T2'
 ```
@@ -393,5 +518,6 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
 原始证据目录（本机 scratch，不入库）：`runs\ZZ-title`、`runs\ZZ-security`、`runs\ZZ-full`、`runs\ZZ-chat`、`runs\ZZ-zero`、
 `runs\ZZ-lockdown`、`runs\ZZ-timeout`（task-66）；`runs\T96-meta`、`runs\T96-title`、`runs\T96-security`、
 `runs\T96-full`、`runs\T96-chat`、`runs\T96-zero`、`runs\T96-lockdown`、`runs\T96-timeout`（task-96，最终 jar）；
-构建日志 `build11.log`（task-66）、`build96final.log`（task-96）；`run-ZZ-*.log`、`run-T96-*.log`。jar 内条目
+构建日志 `build11.log`（task-66）、`build96final.log`（task-96）、`build104final.log`（task-104）；各 run 的
+`runs\<label>\runner.log`、`client-stdout.log`、`server-stdout.log`。jar 内条目
 `final-jar-list.txt`（task-66 版）；最终 jar 条目以 `jar tf build\libs\UniLogin-1.0.0-1.17.1-Forge.jar` 为准。

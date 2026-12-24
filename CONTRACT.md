@@ -29,7 +29,7 @@
 | 协议通道 | `unilogin:auth`（wire = `[u8 type] \|\| appFrame`） |
 | 产物 | **仅** `build/libs/UniLogin-1.0.0-1.17.1-Forge.jar`（Universal：dedicated server + 可选客户端同一 jar） |
 
-最终产物：21,630,040 字节，SHA-256 `852c1df791a3ad6ad520d2ce0a0b6897dabe300b3f2e1f4108b506df585bbd31`（提交 `64542ca` 的源码构建）。
+最终产物：21,631,475 字节，SHA-256 `0a6198a18ec4a52fef77d3bddb8ee60ff0460b4abf379e5228969ab75206cf6b`（提交 `855c3a7` 的源码构建）。
 `build/devlibs/` 的不带 shade 中间产物不是交付物；`build/`、`run/` 等不入库（见 `.gitignore`）。
 
 ## 3. 继承契约的实现范围
@@ -102,6 +102,14 @@
   1.17.1 关键点：`ClientboundSetScorePacket` 构造器实参顺序为 `(Method, objectiveName, owner, score)`（与字段名顺序相反）。
   单测 `ReminderFlowTest.relockClearsMetadataAndAuthResyncsAcrossRepeatedCycles`、`IsolationSecurityPolicyTest`；
   raw 有状态 `meta-1171.js` 12/12（VERIFICATION §9）。
+- **task-104（锁定信息通道补齐，对齐 1.17.1-Fabric task-95）**：锁定+void 且非 bypass 时选择性过滤 1.17.1 唯一的
+  `ClientboundChatPacket`（`ChatType.CHAT` 非零 sender=他人聊天；`SYSTEM` 可翻译 `multiplayer.player.joined/left/
+  joined.renamed` join/leave 与 `death.*` 死亡消息；保留 UniLogin `SYSTEM` 字面反馈、零 sender CHAT、命令反馈、
+  `GAME_INFO`、title/actionbar）；`ClientboundTabListPacket` + `ClientboundPlayerCombatKillPacket` 加入
+  `LOCKED_INFO_S2C_DROP`；`/logout` 重锁主动发空 Tab header/footer。1.17.1 关键点：`ServerPlayer.sendMessage` 走
+  **2 参** `send(Packet, GenericFutureListener)`（SRG `m_9831_`），`ServerGamePacketListenerImplMixin` 必须同时注入
+  1 参 `send`（`m_141995_`）与 2 参重载，否则聊天/系统消息绕过过滤器（已实测踩坑并修正）。显式 `lockdown` 不变；
+  raw 有状态 `chat-1171.js` 20/20（VERIFICATION §10）。
 
 ## 6. 未覆盖/限制
 

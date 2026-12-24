@@ -32,14 +32,14 @@ IP 会话、审计日志、10 语种 i18n、管理员命令、公共只读 API�
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 .\gradlew.bat --no-daemon --offline clean build   # -> build/libs/UniLogin-1.0.0-1.17.1-Forge.jar（唯一产物）
-.\gradlew.bat --no-daemon test                    # 65 tests / 16 类（JUnit 5）
+.\gradlew.bat --no-daemon test                    # 69 tests / 17 类（JUnit 5）
 ```
 
-- `build/libs/` 只有 **一个** 文件：`UniLogin-1.0.0-1.17.1-Forge.jar`（21,630,040 B，SHA-256
-  `852c1df791a3ad6ad520d2ce0a0b6897dabe300b3f2e1f4108b506df585bbd31`，由代码提交 `64542ca` 构建）。
+- `build/libs/` 只有 **一个** 文件：`UniLogin-1.0.0-1.17.1-Forge.jar`（21,631,475 B，SHA-256
+  `0a6198a18ec4a52fef77d3bddb8ee60ff0460b4abf379e5228969ab75206cf6b`，由代码提交 `855c3a7` 构建）。
 - 构建把第三方 JDBC / BCrypt 依赖 relocated shade 进单个 Universal Jar（`sqlite-jdbc` 原包名保留 + native 库）；
   **不 shade** Minecraft / Forge 类；服务端与客户端安装同一个 jar。
-- 当前基线：`./gradlew --no-daemon --offline clean build` → **65 tests / 16 类，0 failed / 0 skipped**。
+- 当前基线：`./gradlew --no-daemon --offline clean build` → **69 tests / 17 类，0 failed / 0 skipped**。
 - 1.17.1 构建备注：ForgeGradle 5.1.77 的 `HackyJavaCompile` 在生成 mapped userdev 产物时固定使用 MC 1.17 的
   Java 16 工具链，且 `RunConfigGenerator` 会为 `runs {}` 克隆同样的 `_compileJava_*` 任务；本分支把
   `--release 17` 只施加于 `compileJava`/`compileTestJava`（不动 FG 内部任务），并省略 `runs {}` 块（真实服务端用
@@ -118,6 +118,17 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
   `restoreScoreboardAndBossBars` 重发 Team/objective/score/display/BossBar，`restorePlayerList` 恢复完整 Tab。
   raw 有状态探针（B 改分/改色 → 锁定无新包 → login 恢复 → 二次 logout/login）**12/12 PASS**；详见
   `docs/VERIFICATION.md` §9。
+- **task-104（锁定信息通道补齐，对齐 1.17.1-Fabric task-95）**：1.17.1 只有一种 `ClientboundChatPacket`
+  （`ChatType.CHAT/SYSTEM/GAME_INFO`）——锁定/void 且非 bypass 时选择性丢弃：`CHAT` 且 sender≠零 UUID（他人玩家聊天）、
+  `SYSTEM` 可翻译 join/leave（`multiplayer.player.joined/left/joined.renamed`）与死亡消息（`death.*`）；
+  **保留** UniLogin 自己的 `SYSTEM` 字面文本（guide/错误/绿字/logout 回执——经 `ServerPlayer.sendMessage(component,
+  Util.NIL_UUID)` 发出）、零 sender CHAT、命令反馈、`GAME_INFO`、title/actionbar。`ClientboundTabListPacket`、
+  `ClientboundPlayerCombatKillPacket` 加入锁定信息 drop；`/logout` 重锁时主动发空 header/footer 清空已显示的 Tab 头尾
+  （1.17.1 原版没有 header/footer 服务端状态/API，仅 mod/插件会发该包；认证后新包恢复放行）。关键修复：1.17.1
+  `ServerPlayer.sendMessage` 走 **2 参** `ServerGamePacketListenerImpl.send(Packet, GenericFutureListener)`（SRG
+  `m_9831_`），只注入 1 参 `send` 会漏掉所有聊天/系统消息——已对两个重载都注入。raw 有状态探针 **20/20 PASS**（B 聊天、
+  C join/leave、Tab header/footer、`/kill B` 死亡消息在锁定/二次锁定全部 0；UniLogin guide/错密回执/actionbar 正常；
+  认证后全部收到）；详见 `docs/VERIFICATION.md` §10。
 
 ## 1.17.1 适配要点（相对 1.19.4 基线）
 
@@ -145,8 +156,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 - [CONTRACT.md](CONTRACT.md) — 本分支声明、契约基线与 UX/安全增补偏差
 - [docs/contracts/](docs/contracts/) — 冻结契约副本（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0；与 main@`406c08b` 逐字节一致）
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 统一 UX 标准副本（与 main 一致）
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录：构建、65 tests、真实 Forge 1.17.1 Dedicated Server、
-  raw 协议/UX/安全 E2E（127 checks）、datapack 证据、未验证项与限制
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录：构建、69 tests、真实 Forge 1.17.1 Dedicated Server、
+  raw 协议/UX/安全 E2E（147 checks）、datapack 证据、未验证项与限制
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
 
 ## 许可
