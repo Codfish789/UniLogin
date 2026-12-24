@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -305,6 +306,12 @@ public final class AuthManager implements ApiBackend {
     private final Storage storage;
     private final RuntimeBridge bridge;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
+    /**
+     * task-76 P1-2: players whose connection was just created and whose pre-void outbound world
+     * data must be dropped until they are actually inside {@code unilogin:void} (or exempt/auto
+     * authenticated / lockdown fallback). Populated from the packet-listener constructor hook.
+     */
+    private final Set<UUID> preVoidPending = ConcurrentHashMap.newKeySet();
     private final Map<String, PendingMigration> pendingMigrations = Collections.synchronizedMap(
             new LinkedHashMap<String, PendingMigration>() {
                 @Override
@@ -407,6 +414,47 @@ public final class AuthManager implements ApiBackend {
         Session s = sessions.get(playerId);
         return s != null && !s.exempt && !s.closed && s.inVoid
                 && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+    }
+
+    /** task-76: mark a freshly constructed player connection as pre-void (only in effective void mode). */
+    public void markPreVoidPending(UUID playerId) {
+        if (playerId != null && voidEffective()) {
+            preVoidPending.add(playerId);
+        }
+    }
+
+    /** True when the installed configuration would isolate new players in the frozen void. */
+    public boolean voidFilterActive() {
+        return voidEffective();
+    }
+
+    /**
+     * task-76 P1-2: true while outbound world-data packets for this player must be dropped (before
+     * the player has entered the void). Clears the pending mark as soon as the player is in void,
+     * exempt/authenticated, closed, or when void is not effective (lockdown / fallback).
+     */
+    public boolean shouldFilterPreVoidOutbound(UUID playerId) {
+        if (playerId == null || !preVoidPending.contains(playerId)) {
+            return false;
+        }
+        if (!voidEffective()) {
+            preVoidPending.remove(playerId);
+            return false;
+        }
+        Session s = sessions.get(playerId);
+        if (s == null) {
+            return true; // connection created, PlayerLoggedInEvent not processed yet
+        }
+        if (s.closed || s.exempt || s.inVoid || s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
+            preVoidPending.remove(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    /** task-76 P0-1: true for a locked player or one still in the pre-session join window. */
+    public boolean isLockedOrPreVoid(UUID playerId) {
+        return isLocked(playerId) || (playerId != null && preVoidPending.contains(playerId));
     }
 
     /**
@@ -721,6 +769,9 @@ public final class AuthManager implements ApiBackend {
             s.loaded = true;
             s.authSource = s.strongPremium ? AuthSource.PREMIUM_VERIFIED : AuthSource.OFFLINE;
             sessions.put(playerId, s);
+            // task-76: player-info packets were stripped to self-only during the join window;
+            // an exempt session needs the real Tab list back.
+            bridge.restorePlayerList(playerId);
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
@@ -933,6 +984,8 @@ public final class AuthManager implements ApiBackend {
                             s.state = AuthState.AUTHENTICATED;
                             s.remainingAttempts = 0xFF;
                             s.form = Protocol.FORM_LOGIN;
+                            // task-76: restore the full Tab list stripped during the lock window.
+                            bridge.restorePlayerList(s.key);
                             s.nonces.clear();
                             s.nonce = null;
                             s.keyPair = null;
@@ -1400,6 +1453,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     public void onPlayerQuit(UUID playerId) {
+        preVoidPending.remove(playerId);
         Session s = sessions.remove(playerId);
         if (s != null) {
             if (s.titleActive) {
@@ -1557,6 +1611,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     private void closeSession(Session s) {
+        preVoidPending.remove(s.key);
         if (s.titleActive) {
             clearTitle(s);
         }
@@ -1702,6 +1757,8 @@ public final class AuthManager implements ApiBackend {
             }
             LOG.warn("UniLogin void isolation unavailable for {}; falling back to lockdown", s.username);
         }
+        // Lockdown (explicit or fallback): no pre-void filtering, world stays visible.
+        preVoidPending.remove(s.key);
         setupAnchorAndRestore(s, account, now);
     }
 
@@ -1722,6 +1779,7 @@ public final class AuthManager implements ApiBackend {
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.key);
             if (IsolationPolicy.isVoidDimension(curDim)) {
                 s.inVoid = true;
+                preVoidPending.remove(s.key);
                 s.returnDim = IsolationPolicy.OVERWORLD_DIMENSION;
                 s.returnAnchorSet = false;
                 s.returnGameMode = 0;
@@ -1745,14 +1803,19 @@ public final class AuthManager implements ApiBackend {
             s.returnGameMode = gm;
             s.returnAnchorSet = true;
             bridge.setGameMode(s.key, 3); // SPECTATOR: cannot break/place/interact or take damage
+            // Mark inVoid BEFORE the teleport: the P1-2 outbound filter keys off !inVoid, and the
+            // void respawn/position packets of this very teleport must pass through. Reverted on
+            // failure so the fallback lockdown path behaves exactly as before.
+            s.inVoid = true;
             boolean tp = bridge.teleport(s.key, IsolationPolicy.VOID_DIMENSION, spot.x(), spot.y(), spot.z(), 0f, 0f);
             if (!tp) {
+                s.inVoid = false;
                 bridge.setGameMode(s.key, gm);
                 s.returnAnchorSet = false;
                 return false;
             }
             bridge.setGameMode(s.key, 3);
-            s.inVoid = true;
+            preVoidPending.remove(s.key);
             s.anchorDim = IsolationPolicy.VOID_DIMENSION;
             s.anchorX = spot.x();
             s.anchorY = spot.y();
@@ -2702,6 +2765,8 @@ public final class AuthManager implements ApiBackend {
                 clearTitle(s);
                 leaveVoidOnAuth(s);
                 s.state = AuthState.AUTHENTICATED;
+                // task-76: restore the full player-info / Tab list (filtered to self-only while locked).
+                bridge.restorePlayerList(s.key);
                 s.authSource = o.source;
                 s.remainingAttempts = 0xFF;
                 s.nonces.clear();
@@ -3793,6 +3858,7 @@ public final class AuthManager implements ApiBackend {
                     session.attemptToken++;
                     session.inFlight = false;
                     session.state = AuthState.AUTHENTICATED;
+                    bridge.restorePlayerList(session.key);
                     session.authSource = authSource;
                     session.remainingAttempts = 0xFF;
                     session.nonces.clear();

@@ -2,8 +2,11 @@ package io.github.codfish789.unilogin.forge.mixin;
 
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
 
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
@@ -31,6 +34,41 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
+
+    /**
+     * task-76 P1-2: as soon as a player's play connection is created (before the vanilla join
+     * packets / chunks / position are sent) mark it as pre-void pending so the send hook below can
+     * suppress overworld world-data until the player is actually inside unilogin:void. Only done
+     * when the effective isolation mode is void (explicit lockdown / fallback never filters).
+     */
+    @Inject(method = "<init>", at = @At("RETURN"))
+    private void unilogin$beginPreVoidWindow(MinecraftServer server, Connection connection, ServerPlayer player,
+                                              CallbackInfo ci) {
+        try {
+            ForgeLoginGuard.beginPreVoidWindow(player);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin pre-void window hook failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-76 P1-2 + P0-1 player-info: every outbound play packet passes here. During the pre-void
+     * join window world-data/entity/block/particle/position packets are dropped; while locked,
+     * player-info (Tab) packets are stripped down to the player's own entry (the full Tab list is
+     * re-sent after authentication via RuntimeBridge.restorePlayerList).
+     */
+    @Inject(method = "send", at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterOutbound(Packet<?> packet, CallbackInfo ci) {
+        try {
+            ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+            if (ForgeLoginGuard.shouldDropOutbound(player, packet)) {
+                ci.cancel();
+            }
+        } catch (Throwable t) {
+            // Never let the outbound filter fault break the packet pipeline.
+            LOG.warn("UniLogin outbound packet filter failed: {}", t.getClass().getSimpleName());
+        }
+    }
 
     @Inject(method = "handleCustomCommandSuggestions", at = @At("HEAD"), cancellable = true)
     private void unilogin$blockLockedCommandSuggestions(ServerboundCommandSuggestionPacket packet, CallbackInfo ci) {

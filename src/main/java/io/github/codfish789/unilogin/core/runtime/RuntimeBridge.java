@@ -69,6 +69,14 @@ public interface RuntimeBridge {
     default void clearReminderTitle(UUID playerId) {
     }
 
+    /**
+     * task-76: re-sends the full player-info / Tab list to a player after authentication. While a
+     * player is locked (and during the pre-void join window) player-info packets are stripped to
+     * the player's own entry so no other player names/UUIDs/skins leak.
+     */
+    default void restorePlayerList(UUID playerId) {
+    }
+
     // ---- UX_STANDARD void isolation (default no-op for test bridges) ----
 
     /** Vanilla game mode id: 0 survival, 1 creative, 2 adventure, 3 spectator. */

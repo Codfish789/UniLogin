@@ -81,9 +81,10 @@ class MixinWiringTest {
                 "common mixins list must be empty; server-only mixins belong in the 'server' list");
         assertTrue(cfg.has("server"), "server list present");
         String server = cfg.getAsJsonArray("server").toString();
-        assertEquals(2, cfg.getAsJsonArray("server").size(), "exactly the two reviewed server mixins");
+        assertEquals(3, cfg.getAsJsonArray("server").size(), "exactly the three reviewed server mixins");
         assertTrue(server.contains("ServerLoginPacketListenerImplMixin"), "login guard mixin in server list");
         assertTrue(server.contains("ServerGamePacketListenerImplMixin"), "tab guard mixin in server list");
+        assertTrue(server.contains("ConnectionMixin"), "C2S deny-by-default read choke point in server list");
         if (cfg.has("client")) {
             assertEquals(0, cfg.getAsJsonArray("client").size(), "no client mixins");
         }
@@ -107,11 +108,41 @@ class MixinWiringTest {
                     map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
                             .get("handleMovePlayer").getAsString(),
                     section + ": handleMovePlayer -> SRG (void freeze)");
+            assertEquals("m_141995_",
+                    map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
+                            .get("send").getAsString(),
+                    section + ": outbound send -> SRG (pre-void/tab filter)");
             assertEquals("m_7606_",
                     map.getAsJsonObject("io/github/codfish789/unilogin/client/mixin/InputMixin")
                             .get("tick").getAsString(),
                     section + ": client Input.tick -> SRG (movement input lock)");
         }
+    }
+
+    @Test
+    void connectionChokePointAndOutboundFilterWiring() throws Exception {
+        Class<?> connMixin = Class.forName("io.github.codfish789.unilogin.forge.mixin.ConnectionMixin");
+        Method inbound = Arrays.stream(connMixin.getDeclaredMethods())
+                .filter(m -> m.getName().equals("unilogin$filterLockedInbound")).findFirst().orElse(null);
+        assertNotNull(inbound, "ConnectionMixin inbound handler present");
+        Inject in = inbound.getAnnotation(Inject.class);
+        assertNotNull(in, "C2S choke-point handler carries @Inject");
+        assertTrue(in.method()[0].contains("channelRead0"), "targets Connection.channelRead0");
+        assertTrue(in.cancellable(), "C2S deny cancels the read");
+        assertTrue(Arrays.stream(connMixin.getDeclaredFields()).anyMatch(f -> f.getName().equals("f_129470_")),
+                "Connection.packetListener shadow uses the 1.17.1 runtime SRG field name f_129470_");
+
+        Class<?> gameMixin = ServerGamePacketListenerImplMixin.class;
+        Method outbound = Arrays.stream(gameMixin.getDeclaredMethods())
+                .filter(m -> m.getName().equals("unilogin$filterOutbound")).findFirst().orElse(null);
+        assertNotNull(outbound, "outbound filter handler present");
+        Inject out = outbound.getAnnotation(Inject.class);
+        assertNotNull(out, "outbound filter carries @Inject");
+        assertEquals("send", out.method()[0], "intercepts ServerGamePacketListenerImpl.send");
+        assertTrue(out.cancellable(), "outbound filter cancels dropped packets");
+        assertTrue(Arrays.stream(gameMixin.getDeclaredMethods())
+                        .anyMatch(m -> m.getName().equals("unilogin$beginPreVoidWindow")),
+                "constructor hook marks the pre-void window");
     }
 
     @Test

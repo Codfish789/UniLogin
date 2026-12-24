@@ -407,6 +407,25 @@ public final class ForgeBridge implements RuntimeBridge {
     // ------------------------------------------------------------------ UX_STANDARD void isolation
 
     @Override
+    public void restorePlayerList(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            try {
+                java.util.List<ServerPlayer> all = new java.util.ArrayList<>(server.getPlayerList().getPlayers());
+                if (!all.isEmpty()) {
+                    p.connection.send(new net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket(
+                            net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket.Action.ADD_PLAYER, all));
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin player list restore failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
     public int gameMode(UUID playerId) {
         ServerPlayer p = player(playerId);
         if (p == null) {

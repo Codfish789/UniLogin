@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.forge;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 
 import com.mojang.authlib.GameProfile;
@@ -12,6 +13,8 @@ import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraftforge.fmllegacy.server.ServerLifecycleHooks;
 
@@ -46,6 +49,71 @@ public final class ForgeLoginGuard {
         return rm != null && rm.isVoidFrozen(player.getUUID());
     }
 
+    /** P1-2: called from the packet-listener constructor mixin before any world data is sent. */
+    public static void beginPreVoidWindow(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        AuthManager rm = UniLoginMod.runtime();
+        if (rm != null && rm.voidFilterActive()) {
+            rm.markPreVoidPending(player.getUUID());
+        }
+    }
+
+    /**
+     * task-76 outbound filter, called from the ServerGamePacketListenerImpl.send HEAD mixin on the
+     * server thread. Drops world-data packets during the pre-void join window and strips player-info
+     * (Tab) packets down to the locked player's own entry; after authentication the full Tab list is
+     * restored via {@code RuntimeBridge.restorePlayerList}.
+     *
+     * @return true when the packet must be cancelled
+     */
+    public static boolean shouldDropOutbound(ServerPlayer player, Packet<?> packet) {
+        if (player == null || packet == null) {
+            return false;
+        }
+        AuthManager rm = UniLoginMod.runtime();
+        if (rm == null) {
+            return false;
+        }
+        try {
+            UUID id = player.getUUID();
+            boolean preVoid = rm.shouldFilterPreVoidOutbound(id);
+            boolean locked = rm.isLocked(id);
+            if (preVoid && LockedPacketFilter.shouldDropPreVoid(packet)) {
+                return true;
+            }
+            if ((preVoid || locked) && LockedPacketFilter.isPlayerInfo(packet)) {
+                ClientboundPlayerInfoPacket info = (ClientboundPlayerInfoPacket) packet;
+                List<ClientboundPlayerInfoPacket.PlayerUpdate> entries = info.getEntries();
+                boolean onlySelf = entries.size() == 1 && entries.get(0).getProfile() != null
+                        && id.equals(entries.get(0).getProfile().getId());
+                if (onlySelf) {
+                    return false;
+                }
+                if (info.getAction() == ClientboundPlayerInfoPacket.Action.ADD_PLAYER) {
+                    boolean includesSelf = false;
+                    for (ClientboundPlayerInfoPacket.PlayerUpdate e : entries) {
+                        if (e.getProfile() != null && id.equals(e.getProfile().getId())) {
+                            includesSelf = true;
+                        }
+                    }
+                    if (includesSelf && player.connection != null) {
+                        // Drop the mixed batch, then deliver only our own entry (recurses once and
+                        // passes the onlySelf check above).
+                        player.connection.send(new ClientboundPlayerInfoPacket(
+                                ClientboundPlayerInfoPacket.Action.ADD_PLAYER, player));
+                    }
+                }
+                return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin outbound guard failed (packet kept): {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     /**
      * Called from the movement-packet Mixin at the head of {@code handleMovePlayer}. For a frozen
      * void session every packet that carries a position is rejected and the client is immediately
@@ -69,8 +137,24 @@ public final class ForgeLoginGuard {
             if (a != null && a.length >= 5 && player.connection != null) {
                 float yaw = packet.getYRot(player.getYRot());
                 float pitch = packet.getXRot(player.getXRot());
-                // Immediate authoritative correction; the client confirms via teleport_confirm.
-                player.connection.teleport(a[0], a[1], a[2], yaw, pitch);
+                // This hook runs at HEAD of handleMovePlayer, i.e. on the netty thread BEFORE
+                // PacketUtils.ensureRunningOnSameThread. Never mutate the player from the netty
+                // thread: schedule the authoritative correction on the server thread (the tick
+                // guard also snaps back every tick as a second line of defence).
+                MinecraftServer server = player.getServer();
+                if (server != null && !server.isSameThread()) {
+                    server.execute(() -> {
+                        try {
+                            if (player.connection != null && rm.isVoidFrozen(player.getUUID())) {
+                                player.connection.teleport(a[0], a[1], a[2], yaw, pitch);
+                            }
+                        } catch (Throwable ignored) {
+                            // connection closing
+                        }
+                    });
+                } else {
+                    player.connection.teleport(a[0], a[1], a[2], yaw, pitch);
+                }
             }
         } catch (Throwable t) {
             LOG.warn("UniLogin void freeze correction failed: {}", t.getClass().getSimpleName());
