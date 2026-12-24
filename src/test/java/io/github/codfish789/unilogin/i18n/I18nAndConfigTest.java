@@ -39,6 +39,8 @@ public class I18nAndConfigTest {
         for (String k : new String[]{"unilogin.chat.guide.login", "unilogin.chat.guide.register",
                 "unilogin.chat.missingSlash", "unilogin.kick.timeout", "unilogin.cmd.help",
                 "unilogin.cmd.usage.login", "unilogin.gui.title", "unilogin.gui.button.login",
+                "unilogin.chat.login.success", "unilogin.chat.register.success",
+                "unilogin.chat.bindpassword.success",
                 "unilogin.reminder.title.register", "unilogin.reminder.title.login",
                 "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login",
                 "unilogin.error.invalid_password", "unilogin.error.restore_failed"}) {
@@ -111,6 +113,28 @@ public class I18nAndConfigTest {
         }
         assertTrue("logout must include clickable [Window login]", winBtn);
         assertFalse(logout.plain().contains("[["));
+        // GUI (AuthSubmit) success confirmation uses the same green single-line values as
+        // the chat-command path; assert style + one line for all three (10-locale parity
+        // for these keys is checked in allTenLocalesCoverEveryKeyWithIdenticalPlaceholders).
+        for (String key : new String[]{"unilogin.chat.login.success", "unilogin.chat.register.success",
+                "unilogin.chat.bindpassword.success"}) {
+            String raw = i18n.raw("en_us", key);
+            assertNotNull(key, raw);
+            assertTrue(key + " must be green (&a)", raw.contains("&a"));
+            String plain = i18n.plain("en_us", key, java.util.Collections.<String, String>emptyMap());
+            assertFalse(key + " must be a single line", plain.contains("\n"));
+            assertFalse(key + " must not carry a button", plain.contains("[Window login]"));
+            assertEquals(key + " plain", 1, plain.split("\n").length);
+            // Rendered with the trusted prefix it must still be one styled line, no literal
+            // placeholder or literal colour codes, and include the [UniLogin] prefix.
+            Map<String, String> s = new HashMap<String, String>();
+            s.put("prefix", i18n.raw("en_us", "unilogin.chat.prefix"));
+            I18n.Message rendered = i18n.render("en_us", key, s);
+            assertFalse(key + " rendered prefix is green", rendered.plain().contains("&"));
+            assertTrue(key + " rendered prefix", rendered.plain().contains("[UniLogin]"));
+            assertFalse(key + " rendered placeholder", rendered.plain().contains("{"));
+            assertFalse(key + " rendered must stay single line", rendered.plain().contains("\n"));
+        }
 
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("prefix", i18n.raw("en_us", "unilogin.chat.prefix"));

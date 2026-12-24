@@ -2153,6 +2153,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 if (out.migrated) {
                     auditMigration(s, out.oldSource == null ? AuthSource.OFFLINE : out.oldSource, out.source);
                 }
+                // UX_STANDARD 2/3 follow-up (1.7.10 ruling c19aaa1/fab25615): GUI (AuthSubmit)
+                // success gives the same single green chat confirmation as the chat-command
+                // path. Only real success (out.code==OK && out.method!=null) reaches here, after
+                // finalizeSuccess/audits; errors, kicks, bans, non-auto-login prompts, silent
+                // GUI /logout, REAUTH action 0 and chat-command paths never pass through this call.
+                String successKey = submitSuccessChatKey(action, out.newAccount);
+                if (successKey != null) {
+                    sendChat(s, successKey, prefixPh(s));
+                }
             } else {
                 // registered but not auto-logged-in
                 s.state = AuthState.UNAUTHENTICATED;
@@ -2244,6 +2253,25 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
+    /**
+     * Confirmation message key for a successful GUI (AuthSubmit) registration/login,
+     * mirroring the chat-command feedback: login -> login.success; new account ->
+     * register.success; first-time password bind on an existing premium account ->
+     * bindpassword.success. All values are single green lines with {prefix}.
+     *
+     * <p>Returns {@code null} for any other action (e.g. REAUTH action 0 or non-submit
+     * paths), so those can never emit a success confirmation by accident.</p>
+     */
+    static String submitSuccessChatKey(final int action, final boolean newAccount) {
+        if (action == Frames.ACTION_REGISTER) {
+            return newAccount ? "unilogin.chat.register.success" : "unilogin.chat.bindpassword.success";
+        }
+        if (action == Frames.ACTION_LOGIN) {
+            return "unilogin.chat.login.success";
+        }
+        return null;
+    }
+
     private int retryAfter(AuthSession s, long now) {
         long min = config().protocol.minSubmitIntervalMs;
         if (min <= 0 || s.lastAcceptedAt <= 0) {
@@ -2278,7 +2306,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (action == 0) {
             // non-AuthSubmit paths (chat command / auto / force): chat feedback handled by caller
         } else {
-            // AuthSubmit path: no chat message required on success
+            // AuthSubmit success confirmation is sent by applySubmitOutcome after audits.
         }
     }
 

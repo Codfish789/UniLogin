@@ -103,7 +103,11 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                     } catch (Throwable ignored) {
                         bx = Integer.MIN_VALUE;
                     }
-                    if (bx != Integer.MIN_VALUE && bx >= 0 && by >= 0 && bz >= 0) {
+                    // 1.8.9 worlds legally contain negative X/Z coordinates (e.g. a spawn at
+                    // x=-15.5): only reject the sentinel, the Y range and unloaded chunks
+                    // (resyncBlock checks isBlockLoaded). The old bx/bz>=0 filter silently
+                    // skipped resync for every negative-coordinate block.
+                    if (bx != Integer.MIN_VALUE && by >= 0 && by < 256) {
                         final int fx = bx;
                         final int fy = by;
                         final int fz = bz;
