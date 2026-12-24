@@ -368,7 +368,37 @@ public final class ProtectionManager {
         double dy = p.getY() - s.anchorY;
         double dz = p.getZ() - s.anchorZ;
         boolean moved = wrongDimension || Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05 || Math.abs(dz) > 0.05;
-        if (moved) {
+        boolean voidLock = IsolationPolicy.movementFrozen(s.anchored, s.isolationVoidActive);
+        float lookYaw = p.getYaw();
+        float lookPitch = p.getPitch();
+        if (voidLock) {
+            // task-73: void hard freeze — checked EVERY tick, any drift/wrong dimension pulled back
+            // immediately with NO 250ms throttle; the player's current camera yaw/pitch is preserved
+            // and never reset (look-only packets are allowed through; anchors follow the camera).
+            boolean voidMoved = wrongDimension
+                    || IsolationPolicy.movedBeyond(dx, dy, dz, 0.0, 0.0, 0.0, IsolationPolicy.VOID_MOVE_EPSILON);
+            if (voidMoved) {
+                s.lastCorrectionAt = now;
+                s.anchorYaw = lookYaw;
+                s.anchorPitch = lookPitch;
+                if (wrongDimension) {
+                    Identifier id = Identifier.tryParse(s.anchorDimension);
+                    ServerWorld target = id == null ? null : p.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, id));
+                    if (target != null) {
+                        p.teleport(target, s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    } else {
+                        p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    }
+                } else {
+                    p.refreshPositionAndAngles(s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    try {
+                        p.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, lookYaw, lookPitch);
+                    } catch (Throwable ignored) {
+                        // position will be re-synced next tick
+                    }
+                }
+            }
+        } else if (moved) {
             if (wrongDimension) {
                 Identifier id = Identifier.tryParse(s.anchorDimension);
                 ServerWorld target = id == null ? null : p.getServer().getWorld(RegistryKey.of(RegistryKeys.WORLD, id));

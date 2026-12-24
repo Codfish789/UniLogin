@@ -69,16 +69,25 @@ public abstract class ServerPlayNetworkHandlerMixin {
         if (!unilogin$locked()) {
             return;
         }
+        boolean changesPosition = packet.changesPosition();
         try {
             UniLoginServer s = UniLoginServer.peek();
-            if (s != null && packet.changesPosition()) {
-                s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
-                        packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
+            if (s != null) {
+                if (changesPosition) {
+                    s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
+                            packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
+                } else {
+                    // task-73: look-only packets are allowed through to vanilla (camera may turn);
+                    // sync the anchor orientation so snap-backs never reset the view.
+                    s.onLookPacket(player, packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
+                }
             }
         } catch (Throwable ignored) {
             // never let protection fault propagate into vanilla networking
         }
-        ci.cancel();
+        if (changesPosition) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "onCommandExecution", at = @At("HEAD"), cancellable = true)

@@ -12,15 +12,18 @@ import static org.junit.jupiter.api.Assertions.*;
 class IsolationPolicyTest {
 
     @Test
-    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToLockdown() {
+    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToVoid() {
         assertEquals("void", IsolationPolicy.normalizeMode("void"));
         assertEquals("void", IsolationPolicy.normalizeMode(" VOID "));
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(""));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("banner"), "invalid -> lockdown fallback");
+        // task-73: the default is void; only an explicit lockdown selects lockdown. Empty/null/
+        // invalid normalize to void (config parsing additionally warns for invalid values).
+        assertEquals("void", IsolationPolicy.normalizeMode(""));
+        assertEquals("void", IsolationPolicy.normalizeMode(null));
+        assertEquals("void", IsolationPolicy.normalizeMode("banner"), "invalid -> default void");
+        assertEquals("void", IsolationPolicy.DEFAULT_MODE);
         assertTrue(IsolationPolicy.isValidMode("void"));
         assertTrue(IsolationPolicy.isValidMode("LOCKDOWN"));
         assertFalse(IsolationPolicy.isValidMode("banner"));
@@ -30,18 +33,43 @@ class IsolationPolicyTest {
 
     @Test
     void strictProtectionOptionsFallBackToLockdown() {
-        // default: lockdown
+        // explicit legacy lockdown always stays lockdown
         assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false));
-        // void only when configured and both anchor/teleport-owning protection options are off
+        // void only when effective AND both anchor/teleport-owning protection options are off
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("void", IsolationPolicy.effectiveMode(" VOID ", false, false));
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, true));
-        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", false, false));
+        // task-73: missing/invalid values default to void when compatible with protection options
+        assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode(null, false, false));
+        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", true, false), "strict options still win -> lockdown");
         assertTrue(IsolationPolicy.voidUsable("void", false, false));
+        assertTrue(IsolationPolicy.voidUsable("bogus", false, false));
         assertFalse(IsolationPolicy.voidUsable("void", true, false));
         assertFalse(IsolationPolicy.voidUsable("lockdown", false, false));
+    }
+
+    @Test
+    void voidMovementIsHardFrozenAtAnchorAndLookOnlyNeverMoves() {
+        // task-73: movement is frozen only for an anchored, void-isolated player
+        assertTrue(IsolationPolicy.movementFrozen(true, true));
+        assertFalse(IsolationPolicy.movementFrozen(true, false), "lockdown keeps its legacy pull-back path");
+        assertFalse(IsolationPolicy.movementFrozen(false, true), "unanchored/non-locked players never freeze");
+        assertFalse(IsolationPolicy.movementFrozen(false, false));
+        double eps = IsolationPolicy.VOID_MOVE_EPSILON;
+        // exactly at anchor / tiny float noise below epsilon -> not moved (look-only packets never move)
+        assertFalse(IsolationPolicy.movedBeyond(10.0, 100.0, -20.0, 10.0, 100.0, -20.0, eps));
+        assertFalse(IsolationPolicy.movedBeyond(10.0 + eps * 0.5, 100.0, -20.0, 10.0, 100.0, -20.0, eps));
+        // any axis beyond epsilon (even 2*eps ~ 0.0002 blocks) is detected -> immediate snap-back
+        assertTrue(IsolationPolicy.movedBeyond(10.0 + eps * 2, 100.0, -20.0, 10.0, 100.0, -20.0, eps));
+        assertTrue(IsolationPolicy.movedBeyond(10.0, 100.0 + eps * 2, -20.0, 10.0, 100.0, -20.0, eps));
+        assertTrue(IsolationPolicy.movedBeyond(10.0, 100.0, -20.0 - eps * 2, 10.0, 100.0, -20.0, eps));
+        assertTrue(IsolationPolicy.movedBeyond(10.0, 100.0 + 0.5, -20.0, 10.0, 100.0, -20.0, eps), "jump/fly up");
+        assertTrue(IsolationPolicy.movedBeyond(15.0, 100.0, -20.0, 10.0, 100.0, -20.0, eps), "WASD move");
+        // elevated/wrong-dimension reset keeps the exact configured spot via the anchor comparison
+        assertFalse(IsolationPolicy.movedBeyond(5000.5, 100.0, -30.5, 5000.5, 100.0, -30.5, eps));
     }
 
     @Test

@@ -3465,13 +3465,62 @@ public final class UniLoginServer {
         emitFailure(s, code, method, failedAttempts, banRemainingMs);
     }
 
-    /** Called from the movement-packet mixin: the packet is cancelled, and the client is snapped back when needed. */
+    /**
+     * task-73: look-only movement packets for locked players are allowed through to vanilla so the
+     * camera / yaw / pitch updates normally; the protection anchor orientation is kept in sync so a
+     * later position snap-back or tick pull-back never resets the player's view.
+     */
+    public void onLookPacket(ServerPlayerEntity player, float yaw, float pitch) {
+        if (player == null) {
+            return;
+        }
+        AuthSession s = sessions.get(player.getUuid());
+        if (s == null || s.closed || !s.anchored) {
+            return;
+        }
+        if (Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            s.anchorYaw = yaw;
+            s.anchorPitch = pitch;
+        }
+    }
+
+    /**
+     * Called from the movement-packet mixin for a locked position-changing packet (cancelled, then
+     * snapped back). task-73: in void isolation there is NO 250ms throttle — every position change
+     * is snapped back immediately while preserving the player's current look; non-void lockdown
+     * keeps its legacy 250ms correction throttle. Velocity/fall are cleared on void snap-back.
+     */
     public void onMovePacket(ServerPlayerEntity player, double x, double y, double z, float yaw, float pitch) {
         AuthSession s = sessions.get(player.getUuid());
         if (s == null || s.closed || !s.anchored) {
             return;
         }
         long now = System.currentTimeMillis();
+        float safeYaw = Float.isFinite(yaw) ? yaw : s.anchorYaw;
+        float safePitch = Float.isFinite(pitch) ? pitch : s.anchorPitch;
+        // Position+look packets may carry a new camera angle: adopt it (never reset the view).
+        if (Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            s.anchorYaw = yaw;
+            s.anchorPitch = pitch;
+        }
+        if (IsolationPolicy.movementFrozen(s.anchored, s.isolationVoidActive)) {
+            boolean moved = IsolationPolicy.movedBeyond(x, y, z, s.anchorX, s.anchorY, s.anchorZ,
+                    IsolationPolicy.VOID_MOVE_EPSILON);
+            if (moved) {
+                s.lastCorrectionAt = now;
+                try {
+                    player.setYaw(safeYaw);
+                    player.setPitch(safePitch);
+                    player.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, safeYaw, safePitch);
+                } catch (Throwable ignored) {
+                    // tick enforcement will retry on the very next tick
+                }
+                player.setVelocity(0.0, 0.0, 0.0);
+                player.fallDistance = 0f;
+                player.setOnGround(true);
+            }
+            return;
+        }
         if (now - s.lastCorrectionAt < 250) {
             return;
         }
@@ -3479,7 +3528,9 @@ public final class UniLoginServer {
         if (moved) {
             s.lastCorrectionAt = now;
             try {
-                player.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+                player.setYaw(safeYaw);
+                player.setPitch(safePitch);
+                player.networkHandler.requestTeleport(s.anchorX, s.anchorY, s.anchorZ, safeYaw, safePitch);
             } catch (Throwable ignored) {
                 // tick enforcement will retry
             }
