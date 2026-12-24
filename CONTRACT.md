@@ -26,5 +26,6 @@
   3. 提醒：subtitle 只留命令（10 语种去秒数），新增 `unilogin.reminder.actionbar` ×10 语种（每语种 **167 键**），actionbar 每秒显示 `Time left: Ns · Attempts left: N`（真实剩余次数，错密即时刷新；迟到 `ClientSettings` 整组刷新 title/subtitle/actionbar）；
   4. 未认证安全：C2S 白名单 8 项 / deny 41 项（含 1.21.1 `SpectatorTeleportC2SPacket`；Pong/ResourcePackStatus 于 `ServerCommonNetworkHandler` 拦截；1.21.1 实际包清单经反射校验）、join→void 前 0 overworld chunk/spawn/position、同名/大小写重复登录在 login hello/config 阶段拒绝新连接（旧会话保留）、锁定隐藏他人 player_info/Team/Scoreboard/BossBar/join-leave/他人聊天并在认证/登出切换、启动后补注册别名；
   5. 默认 void 下 SPECTATOR + 位置完全冻结（服务端任意位置包即时回锚、每 tick 拉回、保留 look；客户端本地移动输入锁 `ClientPlayerEntityMixin` 在 `Input.tick` 之后清零）。
+  6. task-97（同步 1.20.1-Fabric task-91）：`/logout` 重锁时主动向该玩家发送客户端元数据清除包（Team remove / score reset / objective remove / 19 display 槽置空 / 其可见 CommandBossBar remove；不改服务端状态，认证 resync 恢复；锁定期间新元数据仍被过滤），`isolationListSyncBypass` 放行本次清除。
   偏差/未验证项以 `docs/VERIFICATION.md` 为准
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）

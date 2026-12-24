@@ -114,12 +114,17 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
   重复登录在 login hello/config 阶段拒绝**新**连接且保留旧会话（1.21.1 反编译实证：
   `tickVerify→disconnectDuplicateLogins` 会先踢旧会话，故在 `onHello` 拦截，另含
   config `onReady` 第二层）；锁定期间隐藏他人 player_info/Team/Scoreboard/BossBar/join-leave/
-  他人聊天，认证后恢复、`/logout` 再隐藏；`/l /reg /cp /ul` 别名在服务端启动后补注册。
+  他人聊天，认证后恢复、`/logout` 再隐藏；**`/logout` 重锁时还会主动清除客户端已收到的
+  Team/Scoreboard(sidebar/score)/BossBar 残留**（team remove、score reset、objective remove、
+  19 个 display 槽置空、BossBar remove；不改服务端状态，认证 resync 重新恢复；锁定期间的新
+  改分/改色/改 team 仍被过滤）；`/l /reg /cp /ul` 别名在服务端启动后补注册。
 - 1.21.1 实测覆盖（最新 jar，详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)）：默认 void 下
   raw 协议 23/23、聊天命令 26/26、KICK(25) 8/8、超时 KICK(26) 4/4；raw69 actionbar 28/28、
   zh_cn/迟到 locale 27/27；raw73 默认 void 冻结/视角/回传 16/16；raw76 join/spectate 安全
   17/17；raw81 顶号/别名 16/16；raw82 player_info/Team/Scoreboard/BossBar 8/8；chat 模式 13/13；
-  interval0 4/4；显式 lockdown 回归；**真实 1.21.1 客户端画面/本地输入锁未实测**。
+  interval0 4/4；raw97 `/logout` 重锁元数据主动清除/认证恢复 10/10（auth 可见→logout
+  remove/置空→locked 改分/改色无新包→login 恢复→二次 logout/login）；显式 lockdown 回归；
+  **真实 1.21.1 客户端画面/本地输入锁未实测**。
 
 ## 契约与文档
 
