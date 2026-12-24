@@ -2,7 +2,8 @@
 
 - 分支：`1.19.4-Fabric`（独立 orphan 分支，无共同历史；不与其他分支 merge/rebase）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0，含 406c08b 勘误）
-- 统一 UX 标准：`docs/UX_STANDARD.md`（`main@d44da74` 增补；不改变线缆/数据库主契约，新增配置与界面/隔离行为以其为准）
+- 统一 UX 标准：`docs/UX_STANDARD.md`（main 最新版逐字节副本；actionbar/subtitle/默认 void/冻结/安全加固增补，不改变线缆/数据库/API 主契约）
+- Retrofit 清单：`main@docs/RETROFIT_CHECKLIST.md`（2026-12-25 之后统一标准，以 1.20.1-Fabric `0b01bf92…` / 1.21.1-Fabric `33656ba3…` 为参考）；本分支已按清单完成 actionbar+i18n、默认 void + 完全冻结、纯 datapack 空维度与 task-76/81/82/91 安全/元数据加固
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
@@ -20,5 +21,5 @@
 - 工具链：Gradle 8.8 wrapper、Fabric Loom 1.7.4、Minecraft 1.19.4、Yarn `1.19.4+build.2`、Fabric Loader 0.16.14、Fabric API 0.87.2+1.19.4
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离：无（线缆/数据库/API 与冻结基线一致；1.19.4 平台适配见 README 与 `docs/VERIFICATION.md`）
-- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+- 契约偏离：无（线缆/数据库/API 主契约与冻结基线一致）；相对 UX 增补的配置/文案/隔离/安全行为按 `docs/UX_STANDARD.md` 与 `main/docs/RETROFIT_CHECKLIST.md` 实现并在 `docs/VERIFICATION.md` 记录；1.19.4 平台适配（`ClientPlayerEntity.tickMovement` `Input.tick(ZF)V` AFTER+TAIL、真实 48 个 C2S play packet 清单、`ScoreboardPlayerScore`/`BossBarS2CPacket` 等）由测试/字节码核对
+- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制；真实 1.19.4 客户端未实测，如实标注 UNVERIFIED）
