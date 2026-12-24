@@ -3,6 +3,7 @@
 - 分支：`1.17.1-Fabric`（独立 orphan 分支，无共同历史；不与其他分支 merge/rebase）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`；`docs/contracts/` 基线副本为该提交的逐文件复制（Spec 1.0，含 406c08b 勘误）
 - 统一 UX 标准：`docs/UX_STANDARD.md`（main 增补，含 2026-12-25 actionbar / 10 语种 / 迟到 locale 刷新口径；不改变线缆/数据库主契约，新增配置与界面/隔离行为以其为准）
+- 用户 2026-12-25 最新 P0 增补（已同步至 main `02e2c49` 的 `docs/UX_STANDARD.md`，本分支实现与证据见 README 与 `docs/VERIFICATION.md`）：`protocol.isolationMode` 默认 `void`（`lockdown` 仅显式可选）；`unilogin:void` 仅为数据包 JSON 维度（无 Java 维度/World 注册）；void 内未认证玩家移动完全冻结（服务端每 tick/每位置包即时纠正、无 250ms 节流、允许看视角、客户端本地锁移动输入）；actionbar 显示倒计时/真实剩余次数且迟到 ClientSettings 全量刷新 title+subtitle+actionbar。
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1

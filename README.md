@@ -74,20 +74,28 @@ Maven Central、`https://maven.fabricmc.net/` 与 Mojang 版本元数据。仓�
 
 ## 未认证隔离模式（lockdown / void）
 
-`protocol.isolationMode`：默认 `lockdown`（原地锁定，禁止移动/操作/交互，仍能看到地图）；可选 `void`
-（未认证/未注册玩家被传送到独立空维度 `unilogin:void`，以旁观者模式待在虚空中，不接收其他世界
-数据）。大小写不敏感、忽略首尾空白；非法值回退 `lockdown` 并记录 WARN；写入生成的 `config.json`。
-`/unilogin reload` 只影响新会话与下一次重锁，已在线会话保持当前隔离直到重锁/重连。
+`protocol.isolationMode`：**默认 `void`**（用户 2026-12-25 P0：未登录/未注册默认看到虚空、SPECTATOR、
+完全无法移动的 2b2t 等待服风格）；显式 `"lockdown"` 才使用原地锁定（可见地图、禁止操作/移动）。
+`void` 下未认证/未注册玩家被传送到独立空维度 `unilogin:void`，以旁观者模式待在虚空中，不接收其他
+世界数据；**移动被完全冻结**（服务端每 tick/每个位置包即时拉回，无 250ms 节流；允许看视角；客户端
+Mod 还本地锁移动输入与 `tickMovement`）。`unilogin:void` **只通过数据包 JSON 定义**（jar 内
+`data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`，由 1.17.1 自动加载），
+**没有**任何 Java 维度/World 注册，也不是原版维度或远坐标等效。大小写不敏感、忽略首尾空白；非法值回退
+默认 `void` 并记录 WARN；写入生成的 `config.json`。`/unilogin reload` 只影响新会话与下一次重锁，已在线
+会话保持当前隔离直到重锁/重连。
 
 - **`void` 模式**：新加入或 `/logout` 重锁的未认证玩家会保存返回锚点（原维度、坐标、朝向与原
   gamemode），切换为 `SPECTATOR`，并传送到 `unilogin:void` 中按其 UUID 确定的网格点（间隔 512 格，
   y=100，位于世界边界内）——不同未认证玩家互不可见，附近无地形/方块/其他实体。`unilogin:void` 由
-  jar 内 `data/unilogin/dimension/void.json` 与 `dimension_type/void.json` 定义（空 `minecraft:flat` +
+  jar 内 `data/unilogin/dimension/void.json` 与 `dimension_type/void.json` 数据包定义（空 `minecraft:flat` +
   `minecraft:the_void` 生物群系，无 layers/features/structures/生物；采用 **1.17.1 数据包格式**：
   flat 设置用 `structures: {structures: {}}`（1.18+ 才改 `structure_overrides`），dimension_type 用
   `min_y -64 / height 384 / logical_height 384`，`infiniburn` 为普通标识符
   `minecraft:infiniburn_overworld`（1.17.1 不接受 `#` tag 语法），且不含 1.18+ 的 `monster_spawn_*` 字段）。
-  服务端保护继续生效；常驻 title 提醒（含 actionbar 每秒倒计时/次数）与聊天提醒在虚空中照常显示。
+  服务端保护继续生效；`ServerPlayNetworkHandlerMixin` 取消所有改变位置的移动包（推进/拉回立即发
+  `requestTeleport`，不节流），旋转-only 包放行（允许看视角）；`ProtectionManager.enforce` 每 tick
+  检查位置/维度/游戏模式并立即纠正，持续清零速度/摔落/火/氧气/饥饿、关闭容器、禁止载具/伤害。
+  常驻 title 提醒（含 actionbar 每秒倒计时/次数）与聊天提醒在虚空中照常显示。
 - **认证成功**（聊天 `/login`/`/register`、GUI 提交、auto 路径）恢复原 gamemode 并传回原维度坐标；
   `/login gui` 在虚空中打开登录 GUI，关闭未认证仍在虚空，登录成功后回原世界；`/logout` 仍只发一条短
   提示并立即显示常驻 `[ Login ]`（此时在虚空中）。
@@ -143,6 +151,11 @@ Maven Central、`https://maven.fabricmc.net/` 与 Mojang 版本元数据。仓�
   聊天与 `/` 命令（无 `CommandExecutionC2SPacket`、无 `onChatMessage`）；注册/注销/建筑交互等包处理
   方法名为 `onSignUpdate`、`onMerchantTradeSelect`（1.19+ 改名为 `onUpdateSign`、
   `onSelectMerchantTrade`）。Mixin 目标与 refmap 由 `Fabric1171AdaptationTest` 守护。
+- **默认 void 与移动冻结**：`protocol.isolationMode` 默认 `void`（`ConfigAndUtilTest`/`IsolationPolicyTest`
+  守护）；`unilogin:void` 仅由 jar 内数据包 JSON 自动加载（Java 中只有 `server.getWorld(RegistryKey…)`
+  查找，无任何维度注册）；新增客户端 `ClientPlayerEntityMixin`（`tickMovement` HEAD cancel）与
+  `KeyboardInputMixin`（清零输入轴）在未认证时本地锁移动，`MinecraftClient`/`ClientPlayerInteractionManager`
+  锁交互；`ServerPlayNetworkHandlerMixin#onPlayerMove` 对 void 位置包即时纠正、旋转-only 放行。
 - **GUI**：1.17.1 无 `DrawContext`、无 `Tooltip`/`ButtonWidget.builder`、无 `Text.literal`；`LoginScreen`
   用 `MatrixStack` + `DrawableHelper.fill`、`TextFieldWidget`/`ButtonWidget` 旧式构造器、
   `new LiteralText(...)`，眼睛图标按钮与 tooltip 由屏幕自行绘制（`renderTooltip`），`onClose()` 为
