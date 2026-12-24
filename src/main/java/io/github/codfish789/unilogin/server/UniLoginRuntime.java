@@ -81,7 +81,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * pools; the results return to the main-thread queue and are validated against the
  * session's attempt token before being applied. No method uses Thread.sleep.</p>
  */
-public final class UniLoginRuntime implements ApiRegistry.Backend {
+public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.Sink {
 
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     public static volatile UniLoginRuntime INSTANCE;
@@ -643,7 +643,27 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     public void onPlayerLeave(EntityPlayerMP player) {
         UUID uuid = player.getUniqueID();
         String name = player.getCommandSenderName();
+        io.netty.channel.Channel leavingChannel = null;
+        if (uuid != null) {
+            try {
+                leavingChannel = findGuardChannel(player);
+                if (leavingChannel != null) {
+                    // task-92 P0: conditional on the channel, so a late PlayerLoggedOut of the
+                    // previous connection can never detach the new same-UUID session's guard.
+                    guardRegistry.onInactive(uuid, leavingChannel);
+                }
+            } catch (Throwable ignored) {
+                // InboundGuard.channelInactive() will clean up
+            }
+        }
         AuthSession s = sessions.get(uuid);
+        if (s != null && leavingChannel != null && s.guardChannel != null && s.guardChannel != leavingChannel) {
+            // task-92 P0 follow-on: a superseded old connection (same-UUID reconnect) may fire
+            // PlayerLoggedOutEvent after the new session already joined. It must only detach
+            // its own channel mapping (above) and never close/remove the NEW session or its
+            // pending migration/purge state. Only the connection that owns the session does.
+            return;
+        }
         if (s != null) {
             s.closed = true;
             s.keyPair = null;
@@ -715,24 +735,48 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return s != null && !s.closed && !s.exempt && s.state != AuthState.AUTHENTICATED;
     }
 
+    /**
+     * task-92 P0: channel-bound guard registry. Replaces the old UUID-keyed
+     * {@code Set<UUID> guardInstalled}, whose stale membership after a same-UUID reconnect
+     * skipped installing the guard on the new connection's pipeline.
+     */
+    private final GuardChannelRegistry guardRegistry = new GuardChannelRegistry();
+
+    /** Forge-event fallback gate: true only when this UUID's current channel really has the guard. */
     public boolean isGuardInstalled(UUID uuid) {
-        return guardInstalled.contains(uuid);
+        return guardRegistry.isInstalled(uuid);
     }
 
-    private final Set<UUID> guardInstalled = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
+    @Override
+    public boolean isCurrentGuardChannel(UUID uuid, io.netty.channel.Channel ch) {
+        return guardRegistry.isCurrent(uuid, ch);
+    }
+
+    @Override
+    public void onGuardChannelInactive(UUID uuid, io.netty.channel.Channel ch) {
+        guardRegistry.onInactive(uuid, ch);
+    }
+
+    /** Channel-bound chat entry used by InboundGuard (also lets the packet-level probe run without a live server). */
+    @Override
+    public boolean onInboundChat(UUID uuid, String rawMessage) {
+        EntityPlayerMP p = onlinePlayer(uuid);
+        if (p == null) {
+            return true; // no live player: drop, never forward/lock-in raw chat
+        }
+        return onInboundChat(p, rawMessage);
+    }
 
     /**
-     * Install the per-connection Netty inbound guard before {@code packet_handler}. It gives
-     * us first refusal on chat packets (password/command log suppression) and lets us drop
-     * inventory/container/interaction/movement-control packets while the player is locked.
-     * If installation fails, Forge bus fallback handlers remain active (documented limit).
+     * Resolve the Netty channel of THIS EntityPlayerMP connection.
+     * Returns null when the field is absent/NPE; callers fail closed.
      */
-    private boolean installInboundGuard(EntityPlayerMP player, UUID uuid) {
-        if (guardInstalled.contains(uuid)) {
-            return true;
-        }
+    private static io.netty.channel.Channel findGuardChannel(EntityPlayerMP player) {
         try {
             Object nm = player.playerNetServerHandler.netManager;
+            if (nm == null) {
+                return null;
+            }
             java.lang.reflect.Field channelField = null;
             for (java.lang.reflect.Field f : nm.getClass().getDeclaredFields()) {
                 if (io.netty.channel.Channel.class.isAssignableFrom(f.getType())) {
@@ -741,25 +785,44 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 }
             }
             if (channelField == null) {
-                LOG.error("UniLogin: could not locate Netty channel for inbound guard; refusing to run a partially protected session (fail-closed)");
-                return false;
+                return null;
             }
             channelField.setAccessible(true);
-            io.netty.channel.Channel ch = (io.netty.channel.Channel) channelField.get(nm);
-            if (ch == null) {
-                LOG.error("UniLogin: Netty channel unavailable for inbound guard; refusing to run a partially protected session (fail-closed)");
-                return false;
-            }
-            if (ch.pipeline().get("unilogin_guard") == null) {
-                ch.pipeline().addBefore("packet_handler", "unilogin_guard", new InboundGuard(uuid));
-            }
-            guardInstalled.add(uuid);
-            return true;
+            return (io.netty.channel.Channel) channelField.get(nm);
         } catch (Throwable t) {
-            LOG.error("UniLogin: inbound packet guard unavailable ({}); refusing to run a partially protected session (fail-closed)",
-                    t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /**
+     * Install/verify the per-connection Netty inbound guard before {@code packet_handler}.
+     *
+     * <p>task-92 P0: the decision is made solely from THIS connection's pipeline. Every join
+     * (including a same-UUID reconnect on a brand-new Netty channel) must have a guard in its
+     * own pipeline; a previous session is never trusted for installation. On any failure the
+     * player is kicked by onPlayerJoin (ERR_SERVER_BUSY, fail-closed) instead of running with
+     * partial protection. Old connections' guards become inert via
+     * {@link GuardChannelRegistry#isCurrent} and are removed by channelInactive/leave only if
+     * they are still the mapped channel.</p>
+     */
+    private boolean installInboundGuard(EntityPlayerMP player, UUID uuid) {
+        io.netty.channel.Channel ch = findGuardChannel(player);
+        if (ch == null) {
+            LOG.error("UniLogin: Netty channel unavailable for inbound guard; refusing to run a partially protected session (fail-closed)");
             return false;
         }
+        boolean ok = guardRegistry.install(uuid, ch, this);
+        if (ok) {
+            AuthSession s = sessions.get(uuid);
+            if (s != null) {
+                s.guardChannel = ch; // owning connection token (task-92 P0 stale-leave guard)
+            }
+        }
+        if (!ok) {
+            LOG.error("UniLogin: inbound packet guard unavailable for current channel ({}); refusing to run a partially protected session (fail-closed)",
+                    ch.isActive() ? "pipeline-add-failed" : "channel-inactive");
+        }
+        return ok;
     }
 
     private String resolveIp(EntityPlayerMP player) {

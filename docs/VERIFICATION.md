@@ -2,7 +2,7 @@
 
 - 分支：`1.7.10-Forge`（orphan，origin `https://github.com/Codfish789/UniLogin.git`）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 文件级复制；含 95845ea/406c08b 全部勘误：LOGIN 只验哈希、75 字符硬安全集、AR 允许集 `{0..8,10..24,27..29,33,36,37}`、明文 `28+L_user+L_pw`、reminder=0 仅禁用重复提醒）
-- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。**修订 7 补丁已由真实 1.7.10 客户端聚焦回归全项 PASS（legacy-client，2026-12-24 10:38–10:59 CST，`REPORT-FOLLOWUP-fab25615.md`）：GUI 注册/登录成功恰 1 行绿字、无绿字路径正确、聊天命令不重复、UXGUI 32 步 + UXCHAT 12 步 + protect 11 步 `checkFail=0`、tick error 0；task-45 完成。** **修订 8（2026-12-25 03:50）：task-83 安全/标准补丁 —— 负坐标 resync 旧 bug 修复（`shouldResyncBlock` 仅哨兵+Y 范围）；HUD actionbar retrofit（subtitle 仅命令+去秒、快捷栏上方 `Time left: Ns · Attempts left: N` 每秒/真实 attempts、167 键 10 语种 parity、迟到 C15 locale 刷新）；`isolationMode=void` 单条 WARN + fail-safe lockdown（不 Java 注册维度/不用原版维度等效、默认 lockdown、文档明示例外）；安全自查并修：guard 安装失败改 fail-closed、锁定玩家强制下坐骑、chat `/login` 错密轮换 Challenge 以同步真实 attempts；详见 §12**。**修订 9（2026-12-25 04:25）：task-88 HUD 视觉修正 —— actionbar 上移到原生 actionbar 参考位 `sh-59`（427×240→181，不再压 chat 末行/仍在快捷栏上方）；KICK/断开内部态清理（`GuiDisconnected` 时 `hudEnabled=false、challenge=null、kickPending=true`，`isLocallyLocked()=false`；新连接 `onNetworkConnected` 复位旧 kickPending）；66 tests；见 §12.7**。当前产物与证据以下文修订 9 / §12（含 §12.7）为准
+- 验证日期：2026-12-23（Asia/Shanghai）；修订 2（20:33）：高优缺陷修复；修订 3（21:15）：只读连接池 `query_only=ON`；修订 4（2026-12-24 03:07）：P0 入服即 `Login timed out (120s)` 竞态修复（task-21）；**修订 5（2026-12-24 03:35）：task-25 真实客户端 A–E 缺陷修复（FoodStats 缺失方法导致每 tick NoSuchMethodError、GUI holding/防弹窗/重开、错密红字保留、聊天 prefix 彩色、同会话 accountId 回写）**。**修订 6（2026-12-24 09:1x）：task-45 统一 UX 标准核心（AuthMe 风 GUI/眼睛按钮/时间与次数下移、常驻彩色 title HUD + 每秒倒计时、10s 提醒 display 配置、聊天/登出短文案、未认证客户端本地封锁 + 服务端 block resync；`isolationMode=void` 未实现，fail-safe 保持 lockdown，见 §11）**。**修订 7（2026-12-24 10:38）：task-45 真实客户端复测全项 PASS 后的唯一偏差补丁 —— GUI 注册/登录成功也向该玩家发一行绿色确认（与聊天路径一致，仅成功；不破坏 GUI 关闭/REAUTH/静默 logout）**。**修订 7 补丁已由真实 1.7.10 客户端聚焦回归全项 PASS（legacy-client，2026-12-24 10:38–10:59 CST，`REPORT-FOLLOWUP-fab25615.md`）：GUI 注册/登录成功恰 1 行绿字、无绿字路径正确、聊天命令不重复、UXGUI 32 步 + UXCHAT 12 步 + protect 11 步 `checkFail=0`、tick error 0；task-45 完成。** **修订 8（2026-12-25 03:50）：task-83 安全/标准补丁 —— 负坐标 resync 旧 bug 修复（`shouldResyncBlock` 仅哨兵+Y 范围）；HUD actionbar retrofit（subtitle 仅命令+去秒、快捷栏上方 `Time left: Ns · Attempts left: N` 每秒/真实 attempts、167 键 10 语种 parity、迟到 C15 locale 刷新）；`isolationMode=void` 单条 WARN + fail-safe lockdown（不 Java 注册维度/不用原版维度等效、默认 lockdown、文档明示例外）；安全自查并修：guard 安装失败改 fail-closed、锁定玩家强制下坐骑、chat `/login` 错密轮换 Challenge 以同步真实 attempts；详见 §12**。**修订 9（2026-12-25 04:25）：task-88 HUD 视觉修正 —— actionbar 上移到原生 actionbar 参考位 `sh-59`（427×240→181，不再压 chat 末行/仍在快捷栏上方）；KICK/断开内部态清理（`GuiDisconnected` 时 `hudEnabled=false、challenge=null、kickPending=true`，`isLocallyLocked()=false`；新连接 `onNetworkConnected` 复位旧 kickPending）；66 tests；见 §12.7**。**修订 10（2026-12-25 04:42）：task-92 P0 安全回归修复 —— 删除 UUID `guardInstalled` 集合，改用 channel 绑定的 `GuardChannelRegistry`：每次 join/重连都按**当前连接 pipeline** 安装 `unilogin_guard`；旧 channel 的 guard 惰性化（只丢弃）；channelInactive/leave 条件清理；旧连接迟到 `PlayerLoggedOut` 不再关闭新同 UUID 会话；安装失败仍 fail-closed；新增 Netty `EmbeddedChannel` 重连安全探针 `GuardReconnectProbeTest`（3 tests）；69 tests；见 §13**。当前产物与证据以下文修订 10 / §13 为准
 - 所有结果均来自本机实际执行；未执行/未通过的项目明确列在最后，不虚报。
 
 ## 1. 构建与产物（实际执行）
@@ -17,15 +17,16 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - **最终状态（2026-12-24 10:59）**：task-45（统一 UX 标准 + GUI 成功绿字补丁）已由真实 Java8 Forge 1.7.10 客户端全项回归 PASS（§11.6；证据 `client-e2e-legacy\REPORT-FOLLOWUP-fab25615.md`、`logs\ux2-run14/15/16-*`、`screenshots\ux2-run14-gui-green`(22 张)/`ux2-run15-chat-green`(9 张)/`ux2-run16-protect-green`(4 张)、`artifacts\UniLogin-1.0.0-1.7.10-Forge-fab25615.jar`）；**task-45 completed**。构建/测试/jar 以下表为准。
 - **修订 8 最终状态（2026-12-25 03:50）**：task-83 已推送（负坐标 resync 修复、actionbar/HUD/i18n/late-locale、void 单条 WARN fail-safe、安全自查修复）；真实 Java8 dedicated smoke 两轮通过（默认配置 + `isolationMode=void` 单条 WARN）；真实客户端新轮（负坐标 ghost、actionbar/subtitle/late-locale）待 legacy-client 复测，见 §12.6。
 - **修订 9 最终状态（2026-12-25 04:25）**：task-88（HUD actionbar 重叠修复 + KICK 内部态清理）已实现并推送；真实客户端 HUD 聚焦复测待 legacy-client（见 §12.7）。
-结果（2026-12-25 04:23，修订 9 后）：`BUILD SUCCESSFUL in 1m 5s`（含 66 tests）；`build/libs/` 只有：
+- **修订 10 最终状态（2026-12-25 04:42）**：task-92 P0（同 UUID 重连丢失 inbound guard）已修复并推送；真实客户端重连安全探针（C07/C08/C02/C01 拦截+S23、RCON 真值、C15 zh→onClientLocale、认证后挖放）与 HUD/负坐标/locale 复测由 legacy-client 在本 jar 上执行（见 §13）。
+结果（2026-12-25 04:41，修订 10 后）：`BUILD SUCCESSFUL in 1m 3s`（含 69 tests）；`build/libs/` 只有：
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,621,361 B | `2add7b0d206cd51f75a4b21387963b28ac4dbb0e61dffc7d29992563fc8d3392` |
+| `UniLogin-1.0.0-1.7.10-Forge.jar` | 27,624,035 B | `ee0f96315e433985195597b23dd04b3926e800902524e5b0b8dd0229115aea11` |
 | `build/libs/` 其他文件 | 无 | — |
 
 - `javap -verbose -cp build\libs\UniLogin-1.0.0-1.7.10-Forge.jar io.github.codfish789.unilogin.UniLoginMod`（JDK 8 javap）→ `major version: 52`。
-- jar 共 7060 entries（修订 8 核对；新增 `client/ReminderText.class`，i18n 键 167、.lang 同步）；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
+- jar 共 7062 entries（修订 10 核对；新增 `server/GuardChannelRegistry.class` 等）；抽查包含：`io/github/codfish789/unilogin/UniLoginMod.class`、`api/**`、`client/**`、`server/**`、`assets/unilogin/i18n/<10 locales>.json`、`assets/unilogin/lang/<10 .lang>`、`assets/unilogin/sql/{sqlite,h2,mysql,postgresql}.sql`、`META-INF/LICENSE`、`META-INF/services/java.sql.Driver`、`org/sqlite/JDBC.class`、`org/slf4j/LoggerFactory.class`、`org/h2/Driver.class`。
 - 未提交任何 `build/`、`.gradle/`、`run/`、`*.db`、`logs/`、`config/unilogin/` 或凭据；`.gitignore` 覆盖并要求项。
 - 注：`build/devlibs/UniLogin-1.0.0-1.7.10-Forge-dev.jar` 是不交付的未 reobf 开发 jar，被 `build/` 忽略且不在 `build/libs/`。
 
@@ -35,7 +36,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat test --console=plain
 ```
 
-结果：`BUILD SUCCESSFUL`，**66 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
+结果：`BUILD SUCCESSFUL`，**69 tests, 0 failures, 0 skipped**（JUnit 4.13.2）。分项：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -48,6 +49,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 | `AuthSessionPrecheckTest` | 4 | **P0 回归**：新会话 authDeadline=0 且 precheck 未完成时下一 tick **不踢**；入服同步设 authDeadline=now+120s、graceDeadline=now+2000ms；precheck pending 时到入服 120s 仍正常 timeout；precheckDone 后 tick 正常/到期 timeout；exempt/AUTHENTICATED/closed 跳过、失败（closed）会话不 usable；`accountIdIsBoundAfterRegisterOrLoginOutcome`（新注册/登录后 `bindAccount` 回写 id，0 不清除已知 id） |
 | `UxFlowPolicyTest` | 2 | **修订 7**：GUI（AuthSubmit）成功确认 key 选择策略纯函数（`submitSuccessChatKey`）：LOGIN→`login.success`、REGISTER 新账号→`register.success`、既有正版账号首次设密→`bindpassword.success`（与聊天命令成功路径同 key）；**修订 8 新增** `lateLocaleRefreshAppliesOnlyToLockedChatAfterPrecheck`（迟到 C15 locale 仅对 precheckDone+未认证+CHAT 生效） |
 | `ResyncFilterTest` | 2 | **修订 8 新增（负坐标 resync 回归）**：`InboundGuard.shouldResyncBlock` 对负 X/Z（`-15,64,-107`、`-1,0,-1`、`-30000000,255,-29999999`、`-7,0,-9` 等）与正坐标均返回 true；哨兵 `Integer.MIN_VALUE`、C08 物品使用 `(-1,-1,-1)`、`y<0`、`y>=256` 返回 false；`y=0/255` 边界 true |
+| `GuardReconnectProbeTest` | 3 | **修订 10 新增（task-92 P0 重连/guard 回归，raw packet-level 探针）**：真实 Netty 4.0.10 `EmbeddedChannel` + 生产 `GuardChannelRegistry`/`InboundGuard`。①同 UUID 连续 3 次断开→新 channel 重连，每次新 pipeline 都有 `unilogin_guard`；锁定时 C07(-15,64,-107)/C08(-2,70,-3) 不达 `packet_handler` 且调度 resync 坐标正确、C08 物品使用(-1,-1,-1) 不 resync、C01 `/login SecretPass!1` 只进 `onInboundChat` 不转发、C15 `zh_CN` 到 `onClientLocale` 且转发；②旧连接（未关闭）guard 惰性：旧通道 C07/C01 既不转发也不 resync/不路由聊天；旧通道迟到关闭不摘除新映射；新通道继续拦/回发；`locked=false`（已认证）C07 正常转发且不 resync；③同一 channel 重复 install 不重复加 handler；新 channel 必重新安装（不再信 UUID）；无 `packet_handler` 的坏 pipeline install=false 且不替换工作映射（fail-closed） |
 | `ReminderTextTest` | 3 | **修订 8 新增（actionbar 纯策略）**：**修订 9 更新**：`actionbarY(240)=181`/`actionbarY(360)=301`（原生参考位 `sh-59`；旧 206 压在 chat 末行）——`+10 <= sh-48` 不压聊天末行、`< sh-22` 仍在快捷栏上方、下限 8；`attemptsForDisplay` 真实 3→3/2→2/1→1、0→0、`0xFF`/负值/255→0、254→254；`format` 填 `{seconds}`/`{attempts}` 并转 `&`→`§`（en/zh 模板、负数钳 0、null 空）；subtitle 无 seconds/attempts 占位符 |
 | `ClientDisconnectStateTest` | 1 | **修订 9 新增（task-88 KICK 内部态）**：`onDisconnectedScreen()` 后 `hudEnabled=false`、`challenge=null`、`kickPending=true`、`holding/guiOpen/guiShown=false`、`incompatible=false`、`mode=0`、pending/retry/error 清空、`isLocallyLocked()=false`；随后 `onNetworkConnected()`（新连接）清 `kickPending` 并恢复 `holding=true`，下一会话正常 |
 
@@ -358,3 +360,28 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
   - 测试：新增 `ClientDisconnectStateTest`（1）：`onDisconnectedScreen()` 后断言 `hudEnabled=false、challenge=null、kickPending=true、holding/guiOpen/guiShown=false、incompatible=false、mode=0、pending/retry/error 清空、isLocallyLocked()=false`；`onNetworkConnected()` 后 `kickPending=false、holding=true`。**66 tests**。
 - **构建/验证**：`./gradlew clean build` → `BUILD SUCCESSFUL in 1m 5s`；**66 tests / 0 fail**（Api4+BCrypt9+Policy12+Storage15+I18nConfig7+ProtocolVectors7+AuthSessionPrecheck4+UxFlowPolicy2+ResyncFilter2+ReminderText3+**ClientDisconnectStateTest1**）；jar `UniLogin-1.0.0-1.7.10-Forge.jar` **27,621,361 B**，SHA-256 **`2add7b0d206cd51f75a4b21387963b28ac4dbb0e61dffc7d29992563fc8d3392`**，7060 entries，major 52；Java8 dedicated smoke `impl-legacy-smoke\server-java8-t88.log`：Done 1.551s、self-check passed、runtime initialized、WAL checkpoint、runtime stopped。
 - **真实客户端聚焦复测（legacy-client，待补记）**：HUD 重叠两张截图（h01 register guide / h10 错密）在 854×480 与 1280×720 下 actionbar 与 chat 互不重叠、actionbar 仍在快捷栏上方；CHAT 第 3 次错密 `GuiDisconnected` 时 `hudEnabled=false、challenge=null、isLocallyLocked()=false、kickPending=true`；以及 task-83 其余项（负坐标 resync、late-locale 等）最终回归。收到报告后补记此处 §12.6/12.7 并 complete task-83/task-88。
+
+## 13. 修订 10（2026-12-25 04:42）：task-92 P0 安全回归 —— 同 UUID 重连丢失 `unilogin_guard`
+
+### 13.1 根因（legacy-client 真客户端复现两次）
+- task-83 为“guard 安装失败 fail-closed”引入了 `Set<UUID> guardInstalled`，并在 `installInboundGuard` 开头 `if (guardInstalled.contains(uuid)) return true;`；该集合只在安装成功时加入，**断开/离开时从不清除**，且安装判断不以当前连接 channel 的 pipeline 为准。
+- 同一 UUID 重连时 vanilla/我们的会话清理后，玩家进入一个**全新的 Netty channel**，其 pipeline 没有 `unilogin_guard`；但 UUID 仍在 `guardInstalled` 中 → `installInboundGuard` 直接返回 true，**第二会话完全没有入站 guard**：
+  - C07/C08（挖/放）不被丢弃、不调度 `S23PacketBlockChange` resync；C02 use/C0E 容器/C01 聊天等直接进 vanilla（锁定保护/防 ghost/聊天日志抑制失效）；
+  - C15 `ClientSettings` 不再在 guard 中提前读 language → `onClientLocale` 收不到；重连后客户端切中文（C15 zh_CN）但服务端仍用旧/en 语言 → `/login` 错误提示英文（复现两次）。
+- 另发现同类重连竞态：旧连接迟到的 `PlayerLoggedOutEvent` 只按 UUID 查 session，可能关闭/移除**新**会话（`onPlayerLeave`）。
+
+### 13.2 修复
+- **新增 `server/GuardChannelRegistry`（channel 生命周期，替代 UUID Set）**：`ConcurrentHashMap<UUID, Channel>` 映射当前连接。
+  - `install(uuid, channel, sink)`：先检查 `channel.isActive()`，**始终检查当前 channel 的 pipeline** `pipeline().get("unilogin_guard")`，缺失即 `addBefore("packet_handler", "unilogin_guard", new InboundGuard(uuid, channel, sink))`；绝不因 UUID 已存在而跳过；映射先发布（避免刚 addBefore 的早到包被判非当前而误丢），addBefore 失败回滚旧映射并返回 false；已有 guard 同 channel 幂等。
+  - `isCurrent(uuid, ch)`：仅映射指向的 channel 为当前；`onInactive(uuid, ch)` 仅在映射仍指向该 channel 时移除（旧连接迟到关闭不会摘掉新会话映射）；`isInstalled(uuid)` 动态校验映射 channel active 且 pipeline 真有 handler（ForgeEvents fallback 判据改用此，不再信任静态集合）。
+- **`InboundGuard` 绑定连接**：构造 `(uuid, channel, sink)`；`channelRead` 第一步 `if (!sink.isCurrentGuardChannel(uuid, channel)) { release(msg); return; }` —— 旧连接的 guard 变惰性（迟到包全部静默丢弃，不能驱动新会话的 locale/聊天/命令/resync）；随后才处理 C15→`onClientLocale`、锁定 C01→`onInboundChat`、C07/C08→`resyncBlock`（`shouldResyncBlock` 负坐标规则保留）；`channelInactive` 回调 `onGuardChannelInactive(uuid, channel)` 条件清理映射。
+- **Runtime 接线**：`UniLoginRuntime implements InboundGuard.Sink`（`isCurrentGuardChannel/onGuardChannelInactive/onInboundChat(UUID,String)/isLocked/onClientLocale/runOnMain/resyncBlock`）；`installInboundGuard(player,uuid)` 通过 `findGuardChannel(player)` 取**本连接** channel → `guardRegistry.install(...)`；成功后把 channel 记到 `AuthSession.guardChannel`；失败仍由 `onPlayerJoin` fail-closed `kick(ERR_SERVER_BUSY/internalError)`。
+- **离场/重连时序**：`onPlayerLeave(player)` 先解析该玩家自己的 channel 并 `guardRegistry.onInactive(uuid, leavingChannel)`；若该连接 channel ≠ 当前 session 的 `guardChannel`（即旧连接在被同 UUID 新连接取代后才触发 Logout），只摘自己的映射并 **return**，不关闭/移除新 session、不动 pending 状态。正常离场（owner 连接）照旧清理。
+- **保留**：task-88 HUD/actionbar sh-59、KICK/断开 `onDisconnectedScreen` 清理、负坐标 resync、actionbar/i18n/late-locale、void 单 WARN lockdown、其余保护逻辑均未改动。
+- **回归测试**：新增 `GuardReconnectProbeTest`（3 tests，见 §2）——用真实 Netty `EmbeddedChannel` 构建 `[unilogin_guard, packet_handler, ...]` 入站链，直接跑生产 `GuardChannelRegistry` + `InboundGuard`：
+  - 同 UUID 断开→重连 ×3：每次新 channel 都装上 guard；C07/C08 负坐标被丢 + resync 坐标正确；C08 物品使用不 resync；C01 仅路由 `onInboundChat` 不转发（含密码不回显）；C15 `zh_CN` 到 `onClientLocale` 且照常转发；
+  - 旧 channel 未关闭时同 UUID 新连接：旧 guard 完全惰性（不转发/不 resync/不路由聊天）；旧 channel 迟到关闭不影响新映射/新 guard；新连接继续拦截/resync；`locked=false` 时 C07 正常转发无 resync；
+  - 同 channel 重复安装幂等；新 channel 必须重新安装（不再由 UUID 决定）；缺 `packet_handler` 的坏 pipeline 返回 false 且不替换工作映射。
+  - **69 tests / 0 fail**。
+- **验证边界（如实）**：`GuardReconnectProbeTest` 是 **packet-level raw reconnect 探针**（真实 Netty pipeline + 生产 registry/guard 实现；非完整 Minecraft/FML 客户端/服务端进程）。**真实 Java8 1.7.10 服务端 + 真实客户端同 UUID 多次重连**（C07/C08/C02/C01/C0E 拦截 + S23 resync、RCON 方块真值不变、C15 zh 到 onClientLocale、认证后正常挖放、HUD/负坐标/locale 回归）由 legacy-client 在 jar `ee0f9631…` 上复测（结果待补记）；本轮本地只做 clean build + tests + Java8 dedicated smoke（`impl-legacy-smoke\server-java8-t92.log`：Done 1.251s、self-check passed、runtime initialized/ready、WAL checkpoint、stopped）。旧 task-45 真客户端 116/116 与 task-83/88 其余真客户端 PASS 项来自此前 jar，本轮未重跑真客户端。
+- **构建/产物**：`./gradlew clean build` → `BUILD SUCCESSFUL in 1m 3s`；**69 tests / 0 fail**（Api4+BCrypt9+Policy12+Storage15+I18nConfig7+ProtocolVectors7+AuthSessionPrecheck4+UxFlowPolicy2+ResyncFilter2+ReminderText3+ClientDisconnectStateTest1+**GuardReconnectProbeTest3**）；jar `UniLogin-1.0.0-1.7.10-Forge.jar` **27,624,035 B**，SHA-256 **`ee0f96315e433985195597b23dd04b3926e800902524e5b0b8dd0229115aea11`**，7062 entries，major 52。

@@ -44,3 +44,9 @@
 
 - **actionbar 位置**：`ReminderText.actionbarY(sh)=max(8, sh-59)`（原生 1.20.1 overlay-message 参考位；427×240→181、640×360→301），不与 vanilla 聊天末行重叠，仍在快捷栏上方；见 `docs/VERIFICATION.md` §12.7。
 - **KICK/断开内部态**：`GuiDisconnected`/FML 断线事件/`!live` tick 调 `onDisconnectedScreen()` 清 `hudEnabled/challenge/...` 并置 `kickPending=true`（`isLocallyLocked()=false`）；`Frames.Kick` 分支更彻底清态；FML 新连接 `onNetworkConnected()` 复位旧 kickPending；正常 GUI/CHAT `/logout`、REAUTH 行为不变。
+
+## task-92 P0 重连 guard 修复（2026-12-25）
+
+- 移除 task-83 引入的 UUID `Set<UUID> guardInstalled`（同 UUID 重连后旧集合成员仍在 → 新 Netty channel 跳过安装 `unilogin_guard`，C07/C08/C02/C01/C0E 失拦、C15 不到 `onClientLocale`）。
+- 新 `GuardChannelRegistry`（UUID→Channel，pipeline 驱动安装、旧 channel guard 惰性、channelInactive/离场条件清理）+ `InboundGuard` 绑定 channel + `AuthSession.guardChannel` 防旧连接迟到 `PlayerLoggedOut` 关闭新会话；安装失败仍 fail-closed kick ERR_SERVER_BUSY；ForgeEvents `isGuardInstalled` 动态查询 pipeline。
+- 回归：`GuardReconnectProbeTest` 3 tests（EmbeddedChannel packet-level 重连探针）；69 tests / 0 fail；详见 `docs/VERIFICATION.md` §13。

@@ -32,6 +32,8 @@ final class AuthSession {
 
     /** Set only when the async join precheck has produced an episode plan (main thread). */
     volatile boolean precheckDone;
+    /** task-92 P0: Netty channel that owns this session (stale old PlayerLoggedOut must not close it). */
+    volatile Object guardChannel;
 
     // effective-IP information
     String ip = "";

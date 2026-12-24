@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build
 ```
 
-`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 66 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 69 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -90,6 +90,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - **聊天/提醒（2026-12-25 新口径）**：短文案；Register 表单只有 `/register` 指引（不提示 `/login`）；`/logout` GUI 模式静默重开 Login GUI、CHAT 模式仅一条 `Logged out. [Window login]`（可点击 `/login gui`）；默认 `title` 模式下 **1.7.10 无原生 Title/Actionbar 包 → 客户端 HUD 覆盖层**（`client/ClientHudOverlay`，`RenderGameOverlayEvent.Post(ALL)`）+ 纯策略 `client/ReminderText`：常驻彩色 `[ Register ]`/`[ Login ]` 大标题（金色括号 + 逐字 teal→cyan→indigo→violet 渐变加粗）；**副标题只显示命令**（`/register <password> <confirm>` / `/login <password>`，10 语种去秒数）；**原生 actionbar 参考位（`scaledHeight-59`：427×240→181，不压聊天末行、仍在快捷栏上方）绘制 actionbar `Time left: Ns · Attempts left: N`**（本地化 `unilogin.reminder.actionbar`；标签灰、数字金粗；每秒递减；Attempts 为服务端真实 `remainingAttempts` 3→2→1；chat `/login` 错密亦轮换 Challenge 同步；清空/重显随认证/GUI/切 chat/interval=0/踢出/断开/`/logout` 重锁；`GuiDisconnected`/断开/FML 断线事件即时清内部 HUD/lock 态，新连接 reset 旧 kickPending）；服务端复用既有 `OpenGui(form, remaining)` 在 CHAT 模式作 form 提示（线缆格式未变、本客户端在 CHAT 不打开 GUI）。迟到 C15/语言切换：客户端 HUD 每帧按本地 `.lang` 重取词，服务端 `onClientLocale` 更新 locale、重置提醒周期并在主线程重发 form hint。`chat` 模式每 10s 单行聊天提醒、无 HUD；`interval=0` 仅初始 guide；**无客户端/不兼容客户端（无 Mod）在 `title` 模式下回退 10s 单行聊天提醒，无法显示 actionbar/title（1.7.10 版本能力限制，如实标注）**。
 - **未认证保护**：客户端 `UniLoginPlayerController` 在收到 Challenge 至认证成功期间本地封锁挖/放/使用/攻击/实体交互/窗口点击等预测与发包；服务端 `InboundGuard` 丢弃并拦截全部操作，对被丢弃的 C07/C08 回发真实 `S23PacketBlockChange`（`resyncBlock`）消除 ghost 方块/坑；认证后自动解锁，免验证/自动登录无 Challenge 不误锁；既有 anchor/health/motion/事件/命令白名单保护保留。
 - **隔离**：默认 `lockdown`（当前行为，完全保留）。1.7.10 无数据包/自定义维度机制 → **不实现 void，也不在 Java 注册维度/不用原版维度等效**；显式 `isolationMode=void` 配置被接受但启动时**单条 WARN** 并 fail-safe 运行 lockdown，`void` 全部验收项 **UNVERIFIED**（1.7.10 为文档化例外，不冒充默认 void；详见 `docs/VERIFICATION.md` §12.4）。
+- **P0 重连 guard 修复（task-92）**：移除 UUID `guardInstalled` 集合，改用 channel 绑定的 `GuardChannelRegistry`：每次 join/重连均按当前连接 pipeline 安装 `unilogin_guard`（缺则 `addBefore`，失败仍 fail-closed kick）；`InboundGuard` 绑定 channel，旧连接 guard 惰性化（迟到包丢弃），`channelInactive`/离场按 channel 条件清理；`AuthSession.guardChannel` 防止旧连接迟到 `PlayerLoggedOut` 关闭新同 UUID 会话。新增 Netty `EmbeddedChannel` 重连安全探针 `GuardReconnectProbeTest`（3 tests：同 UUID 3 轮重连、负坐标 C07/C08→resync、C01 路由、C15 zh→locale、旧通道惰性/迟到关闭、认证后放行）；真实客户端重连复测见 `VERIFICATION §13`。
 - **HUD 视觉修正（task-88）**：actionbar 由 `sh-22-12`（压聊天末行）上移到 `sh-59`（原生参考位）；KICK/断线后内部态清理（见 `VERIFICATION §12.7`）。
 - **安全补丁（task-83）**：负坐标（负 X/Z）被丢弃的 C07/C08 现回发真实 `S23PacketBlockChange`（修旧 `bx>=0&&bz>=0` 过滤）；`InboundGuard` 安装失败 fail-closed（kick 而非半保护运行）；锁定玩家强制下坐骑；安全自查（命令/聊天/容器/交互/TP/骑乘/防顶号/凭据/负坐标/三错踢/nonce/DoS）见 `docs/VERIFICATION.md` §12.5；Tab/player_info 未隐藏列为已知限制。
 - 详细实现、根因、测试与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11–§12，以及同步后的 [docs/UX_STANDARD.md](docs/UX_STANDARD.md)。

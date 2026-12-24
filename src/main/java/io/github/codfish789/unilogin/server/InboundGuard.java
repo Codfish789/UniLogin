@@ -3,7 +3,6 @@ package io.github.codfish789.unilogin.server;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.util.ReferenceCountUtil;
-import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.C01PacketChatMessage;
 import net.minecraft.network.play.client.C02PacketUseEntity;
@@ -37,84 +36,130 @@ import java.util.UUID;
  *       all other packets pass through untouched.</li>
  * </ul>
  *
- * <p>If the guard cannot be installed (unexpected pipeline shape), Forge-event fallback
- * handlers still cancel interactions and chat; the limitation is recorded in
- * docs/VERIFICATION.md.</p>
+ * <p><b>task-92 P0 (connection identity)</b>: each handler is bound to exactly one Netty
+ * {@link io.netty.channel.Channel} (the connection it was installed on). It only acts while
+ * {@link Sink#isCurrentGuardChannel(UUID, io.netty.channel.Channel)} confirms that this
+ * channel is the UUID's current connection. A same-UUID reconnect creates a new channel;
+ * the runtime installs a fresh guard there (decided by that channel's pipeline, never by a
+ * UUID-keyed "already installed" flag), and the previous connection's guard becomes inert
+ * (all late packets from the old channel are dropped).</p>
+ *
+ * <p>If the guard cannot be installed (unexpected pipeline shape), the runtime refuses to
+ * run a partially protected session (fail-closed kick ERR_SERVER_BUSY); Forge-event
+ * fallback handlers remain as an additional layer (documented in docs/VERIFICATION.md).</p>
  */
 final class InboundGuard extends ChannelInboundHandlerAdapter {
 
-    private final UUID uuid;
+    static final String HANDLER_NAME = "unilogin_guard";
+    static final String PACKET_HANDLER_NAME = "packet_handler";
 
-    InboundGuard(UUID uuid) {
+    /**
+     * Narrow bridge to the runtime/registry so the guard policy and reconnect lifecycle can
+     * be exercised with real Netty {@code EmbeddedChannel}s without booting Minecraft.
+     */
+    interface Sink {
+        boolean isCurrentGuardChannel(UUID uuid, io.netty.channel.Channel channel);
+
+        void onGuardChannelInactive(UUID uuid, io.netty.channel.Channel channel);
+
+        void onClientLocale(UUID uuid, String language);
+
+        boolean isLocked(UUID uuid);
+
+        boolean onInboundChat(UUID uuid, String text);
+
+        void runOnMain(Runnable task);
+
+        void resyncBlock(UUID uuid, int x, int y, int z);
+    }
+
+    private final UUID uuid;
+    private final io.netty.channel.Channel channel;
+    private final Sink sink;
+
+    InboundGuard(UUID uuid, io.netty.channel.Channel channel, Sink sink) {
         this.uuid = uuid;
+        this.channel = channel;
+        this.sink = sink;
     }
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
+        // task-92 P0: never act for a stale connection. After a same-UUID reconnect the old
+        // channel's handler must not route commands/chat/locale for the new session.
+        if (channel == null || sink == null || !sink.isCurrentGuardChannel(uuid, channel)) {
+            ReferenceCountUtil.release(msg);
+            return;
+        }
         if (!(msg instanceof Packet)) {
             ctx.fireChannelRead(msg);
             return;
         }
-        UniLoginRuntime rt = UniLoginRuntime.get();
-        if (rt != null) {
-            if (msg instanceof C15PacketClientSettings) {
-                String lang = readLanguage((C15PacketClientSettings) msg);
-                if (lang != null) {
-                    rt.onClientLocale(uuid, lang);
-                }
+        if (msg instanceof C15PacketClientSettings) {
+            String lang = readLanguage((C15PacketClientSettings) msg);
+            if (lang != null) {
+                sink.onClientLocale(uuid, lang);
             }
-            if (rt.isLocked(uuid)) {
-                if (msg instanceof C01PacketChatMessage) {
-                    String text = ((C01PacketChatMessage) msg).func_149439_c();
-                    EntityPlayerMP p = rt.findOnlinePlayer(uuid);
-                    boolean consumed = false;
-                    if (p != null) {
-                        consumed = rt.onInboundChat(p, text);
-                    }
-                    if (consumed) {
-                        ReferenceCountUtil.release(msg);
-                        return;
-                    }
-                } else if (isBlockedWhileLocked(msg)) {
-                    // UX_STANDARD 4: when a locked player's dig/place packet is dropped,
-                    // send the real block state back (main thread) so client-side
-                    // prediction cannot leave ghost blocks/ghost holes.
-                    int bx = Integer.MIN_VALUE;
-                    int by = 0;
-                    int bz = 0;
-                    try {
-                        if (msg instanceof C07PacketPlayerDigging) {
-                            C07PacketPlayerDigging p = (C07PacketPlayerDigging) msg;
-                            bx = p.func_149505_c();
-                            by = p.func_149503_d();
-                            bz = p.func_149502_e();
-                        } else if (msg instanceof C08PacketPlayerBlockPlacement) {
-                            C08PacketPlayerBlockPlacement p = (C08PacketPlayerBlockPlacement) msg;
-                            bx = p.func_149576_c();
-                            by = p.func_149571_d();
-                            bz = p.func_149570_e();
-                        }
-                    } catch (Throwable ignored) {
-                        bx = Integer.MIN_VALUE;
-                    }
-                    if (shouldResyncBlock(bx, by, bz)) {
-                        final int fx = bx;
-                        final int fy = by;
-                        final int fz = bz;
-                        final UUID id = uuid;
-                        rt.runOnMain(new Runnable() {
-                            @Override
-                            public void run() {
-                                rt.resyncBlock(id, fx, fy, fz);
-                            }
-                        });
-                    }
+        }
+        if (sink.isLocked(uuid)) {
+            if (msg instanceof C01PacketChatMessage) {
+                String text = ((C01PacketChatMessage) msg).func_149439_c();
+                if (sink.onInboundChat(uuid, text)) {
                     ReferenceCountUtil.release(msg);
                     return;
                 }
+            } else if (isBlockedWhileLocked(msg)) {
+                // UX_STANDARD 4: when a locked player's dig/place packet is dropped,
+                // send the real block state back (main thread) so client-side
+                // prediction cannot leave ghost blocks/ghost holes.
+                int bx = Integer.MIN_VALUE;
+                int by = 0;
+                int bz = 0;
+                try {
+                    if (msg instanceof C07PacketPlayerDigging) {
+                        C07PacketPlayerDigging p = (C07PacketPlayerDigging) msg;
+                        bx = p.func_149505_c();
+                        by = p.func_149503_d();
+                        bz = p.func_149502_e();
+                    } else if (msg instanceof C08PacketPlayerBlockPlacement) {
+                        C08PacketPlayerBlockPlacement p = (C08PacketPlayerBlockPlacement) msg;
+                        bx = p.func_149576_c();
+                        by = p.func_149571_d();
+                        bz = p.func_149570_e();
+                    }
+                } catch (Throwable ignored) {
+                    bx = Integer.MIN_VALUE;
+                }
+                if (shouldResyncBlock(bx, by, bz)) {
+                    final int fx = bx;
+                    final int fy = by;
+                    final int fz = bz;
+                    final UUID id = uuid;
+                    final Sink target = sink;
+                    target.runOnMain(new Runnable() {
+                        @Override
+                        public void run() {
+                            target.resyncBlock(id, fx, fy, fz);
+                        }
+                    });
+                }
+                ReferenceCountUtil.release(msg);
+                return;
             }
         }
         ctx.fireChannelRead(msg);
+    }
+
+    @Override
+    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+        try {
+            if (sink != null) {
+                sink.onGuardChannelInactive(uuid, channel != null ? channel : ctx.channel());
+            }
+        } catch (Throwable ignored) {
+            // cleanup must never break channel close
+        }
+        super.channelInactive(ctx);
     }
 
     /**
