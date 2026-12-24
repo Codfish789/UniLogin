@@ -76,6 +76,13 @@ public final class NetworkHandler {
         try {
             PacketDistributor.sendToPlayer(player, payload);
         } catch (Throwable t) {
+            if (t instanceof UnsupportedOperationException) {
+                // NeoForge 21.1 requires configuration-phase payload negotiation: a vanilla or
+                // other-loader client has no negotiated channel, so modded payloads may not be
+                // sent to it. This is the expected no-client path (chat guide/title only).
+                LOG.debug("UniLogin: client {} has not negotiated {}; skipping payload (vanilla/no-client path)", player.getGameProfile().getName(), CHANNEL_NAME);
+                return;
+            }
             LOG.warn("UniLogin: payload send failed ({}); falling back to direct ClientboundCustomPayloadPacket", t.getClass().getSimpleName());
             try {
                 player.connection.send(new ClientboundCustomPayloadPacket(payload));

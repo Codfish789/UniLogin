@@ -743,8 +743,14 @@ public final class Protection {
 
     @SubscribeEvent
     public void onTravelToDimension(EntityTravelToDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
-            event.setCanceled(true);
+        if (event.getEntity() instanceof ServerPlayer p) {
+            Session s = auth.session(p.getUUID());
+            // In-place lockdown blocks portal/dimension travel. In isolationMode=void the server's
+            // own teleports into/out of unilogin:void must pass (voidIsolated=true), while a
+            // void-isolated player still cannot portal away (spectator; and cancelled once restored).
+            if (s != null && !s.voidIsolated && auth.isLocked(p.getUUID())) {
+                event.setCanceled(true);
+            }
         }
     }
 

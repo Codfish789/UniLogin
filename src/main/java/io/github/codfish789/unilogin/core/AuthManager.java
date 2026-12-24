@@ -972,7 +972,6 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.mode = Protocol.MODE_CHAT;
             }
             sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.register" : "unilogin.chat.guide.login");
-            scheduleReminder(s, now);
         }
         // UX_STANDARD §3: persistent colored title + per-second countdown (display=title) or short
         // periodic one-line chat reminder (display=chat); interval 0 = initial guide only.
@@ -1060,7 +1059,7 @@ public final class AuthManager implements ApiBridge.Backend {
             return;
         }
         int interval = cfg.chatReminderIntervalSeconds;
-        if (!ClientViewPolicy.reminderEnabled(interval)) {
+        if (s.incompatible || !ClientViewPolicy.reminderEnabled(interval)) {
             clearTitle(s, player(s.uuid));
             s.nextReminderAt = 0;
             return;
@@ -1712,8 +1711,15 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         NetworkHandler.sendToPlayer(p, Protocol.S2C_AUTH_CHALLENGE, c.encode());
         if (!rotation) {
-            s.graceStartTick = (int) tickCount;
-            s.graceDelivered = false;
+            if (s.suppressNextGuide) {
+                // CHAT /logout already produced its single feedback/guide; do not schedule the
+                // delayed no-client grace guide again for this fresh episode.
+                s.graceStartTick = -1;
+                s.graceDelivered = true;
+            } else {
+                s.graceStartTick = (int) tickCount;
+                s.graceDelivered = false;
+            }
         }
     }
 
@@ -2031,7 +2037,6 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.nextReminderAt = 0;
                 sendError(s, Protocol.ERR_PROTOCOL_VERSION, 0);
                 sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.register" : "unilogin.chat.guide.login");
-                scheduleReminder(s, System.currentTimeMillis());
                 return;
             }
             if (h.type != index) {
@@ -2288,7 +2293,6 @@ public final class AuthManager implements ApiBridge.Backend {
             s.nextReminderAt = 0;
         } else {
             sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.register" : "unilogin.chat.guide.login");
-            scheduleReminder(s, System.currentTimeMillis());
         }
     }
 
@@ -3123,6 +3127,9 @@ public final class AuthManager implements ApiBridge.Backend {
         s.state = State.UNAUTHENTICATED;
         s.apiSource = AuthSource.UNKNOWN;
         s.remainingAttempts = cfg.maxFailuresPerConnection;
+        // A /logout only happens after authentication, so the account exists: the new episode is
+        // the LOGIN form (title/guide switch to Login, GUI reopens as Login), never Register.
+        s.form = Protocol.FORM_LOGIN;
         s.authEpoch++;
         s.attemptToken++;
         s.inFlight = false;
@@ -3167,7 +3174,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (sendChatLogout) {
             if (wasCompatible && s.mode == Protocol.MODE_GUI) {
                 // GUI-mode compatible client: the login GUI reopens directly; no chat logout line.
-                s.suppressNextGuide = true;
+                s.suppressNextGuide = false;
             } else {
                 // CHAT compatible: one short "Logged out. [Window login]" line.
                 // Vanilla/no-hello: one short line + /login usage hint; no extra guide later.
