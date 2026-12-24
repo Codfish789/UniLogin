@@ -103,6 +103,12 @@ raw 客户端：`minecraft-protocol 1.68.0`（Node 24.21.0，`minecraft-data` 1.
 - **NeoForge 21.1 限制**（来自 impl-1211-neoforge 实测）：NeoForge 1.21.1 服务端强制配置阶段 modded channel negotiation；raw/原版/Fabric 客户端不完成协商时收不到/不能发 `unilogin:auth` payload（`Payload unilogin:auth may not be sent...` / `No Payload Setup`），但无客户端 CHAT 的 guide/倒计时命令路径可用。因此 Fabric/原版 → NeoForge 当前仅聊天命令路径可用（未由本分支复测）；反向 NeoForge 客户端 → Fabric 服务端未测。
 - 未在最终 jar 重跑：Forge 客户端→Fabric、NeoForge 客户端→Fabric 等真实客户端跨端（见 §7）。
 
+**真实 1.21.1 Fabric 客户端尝试（未完成，不计通过）**
+
+- 启动：`./gradlew runClient --args="--quickPlayMultiplayer 127.0.0.1:25791"`（Loom 1.9.2，JDK 21；真实 Minecraft 1.21.1 客户端 dev 环境）。客户端日志确认 mod 在真实客户端加载并完成客户端初始化：`[UniLogin] Fabric 1.21.1 bootstrap`、`[UniLogin] hooks registered`、`[UniLogin] client GUI initialized`、`Setting user: Player682`、`Backend library: LWJGL version 3.3.3-snapshot`；启动阶段无 Mixin 报错（`MinecraftClientMixin` 已随类加载应用）。
+- 阻塞：CUA 窗口审批在委派会话不可用（`APP_APPROVAL_UNAVAILABLE`），无法获取窗口/截图或做窗口输入；`--quickPlayMultiplayer` 在观察窗口内未触发入服（客户端停在资源加载后状态，服务端 `list` 0 人、无 join/握手日志），无法确认是否到达标题/登录界面。等待约 6 分钟后强制结束该客户端并清理 `run/`；未获得任何 GUI/title/ghost/void 真实客户端画面或断言。
+- 结论：真实 1.21.1 客户端仅完成“可启动并加载本 mod/客户端入口”的 smoke；**GUI/眼睛按钮/倒计时/title 常驻彩色/聊天模式/logout/GUI、ghost 保护、void 画面与交互均 UNVERIFIED**（以 §5 raw/RCON 证据为限）。
+
 **历史构建（`4ff245f`，jar `2f299b3e…`，UX 之前）**：raw full 23/23、command main 26/26、fail3 8/8、timeout 4/4 均 PASS；`pending_restore`/`safeSpawn`/`inventoryBackup` 移植后唯一一次 task18 raw 实服 E2E 为 15/24，9 项失败经定位为 harness 适配问题（服务端控制台日志被 PowerShell `*>` 写成 UTF-16LE 致 5 个 log 正则不匹配；新服 `ops.json` 未给 T18* OP4 致 `/give` 被拒、3 项背包断言无物品），服务端日志实际出现 `pending_restore persisted/recovered and cleared`、corrupt sha→Fail-Closed kick+`RESTORE_FAILURE` audit+row retained、修复 sha 后恢复。**该 E2E 不计通过，最终 74-test 构建未重跑 task18**（见 §7）。
 
 ## 6. 已实现功能对照（任务书 / 契约 / UX 标准）
@@ -118,7 +124,7 @@ raw 客户端：`minecraft-protocol 1.68.0`（Node 24.21.0，`minecraft-data` 1.
 
 ## 7. 未验证项、已知限制与风险（如实声明）
 
-1. **真实 Minecraft 1.21.1 客户端 GUI/标题/ghost 保护/void 画面：UNVERIFIED**。本轮未启动 Loom `runClient` 或 1.21.1 真实客户端（无 1.21.1 客户端 harness/截图证据）；`ClientPlayerInteractionManagerMixin`/`MinecraftClientMixin`/`LoginScreen` 仅静态编译与目标方法 `javap` 核对。1.20.1-Fabric 真客户端通过结果不能替代 1.21.1 实机。void 的 1.21.1 证据来自 raw 客户端（维度/SPECTATOR/位置/返回/重连）+ RCON 真值，不含客户端渲染画面/`client` 侧 17³ nonAir 采样。
+1. **真实 Minecraft 1.21.1 客户端 GUI/标题/ghost 保护/void 画面：UNVERIFIED**。已尝试 Loom `runClient`（真实 1.21.1 dev 客户端）：mod 加载、客户端初始化日志正常、无启动 Mixin 报错，但 CUA 审批不可用（`APP_APPROVAL_UNAVAILABLE`）且 `--quickPlayMultiplayer` 未在观察窗口内入服，未取得 GUI/截图/输入证据（详见 §5 末尾）；`ClientPlayerInteractionManagerMixin`/`MinecraftClientMixin`/`LoginScreen` 除静态编译与目标方法 `javap` 核对外，没有真实交互验证。1.20.1-Fabric 真客户端通过结果不能替代 1.21.1 实机。void 的 1.21.1 证据来自 raw 客户端（维度/SPECTATOR/位置/返回/重连）+ RCON 真值，不含客户端渲染画面/`client` 侧 17³ nonAir 采样。
 2. **void 崩服遗留 playerdata 救援（stale-void）未在 1.21.1 实机执行**（1.20.1 用 save-all+强杀+重启验证；本分支逻辑同源且有 `IsolationPolicyTest`，但无 1.21.1 强杀实跑）；本分支 raw43 验证的是“突然断开→重连前服务端已回传”的路径（playerdata 未落 void，22/22 包含该项）。
 3. **跨加载器**：Fabric 格式 raw → Forge 1.21.1 生产服 23/23（WIP 构建时，Forge 服现已停、最终 jar 未重跑）；Fabric/原版 → NeoForge 1.21.1 受其 channel negotiation 限制只能走聊天命令路径（未由本分支复测）；Forge/NeoForge 客户端 → Fabric 服务端未测；真实客户端跨加载器未测。三端线上字节约定一致（`[type]||appFrame`、前缀 `01554c474e000101`、KICK 帧与 vectors 同型）。
 4. **pending_restore/safeSpawn/inventoryBackup**：移植自 1.20.1-Fabric `44ca5e4` 并按 1.21.1 NBT API 适配（编译/单测通过：57 tests 阶段）；唯一 task18 raw 实服 E2E 在 `4ff245f` 为 15/24，9 项经定位是 harness 问题（UTF-16 日志、未设 OP），未修复重跑；最终 74-test 构建未重跑 task18。因此该项**不宣称通过**；如启用请按 1.20.1 已验证行为参考并自行复测。
