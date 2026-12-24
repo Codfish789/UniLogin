@@ -19,7 +19,7 @@
 - 工具链：Gradle 8.8 wrapper、Fabric Loom 1.7.4、Minecraft 1.18.2、Yarn `1.18.2+build.4`、Fabric Loader 0.16.14、Fabric API 0.77.0+1.18.2
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
-- 契约偏离：无（Spec/Protocol/Schema/API/RUNTIME 默认值均未改；`docs/UX_STANDARD.md` 属增补规范，已按其 2026-12-25 修订实现 actionbar 口径）
+- 契约偏离：无（Spec/Protocol/Schema/API 未改；`docs/UX_STANDARD.md` 属增补规范，已按其 2026-12-25 更新实现：默认 `void`、完全冻结、actionbar/i18n 迟到刷新；`lockdown` 仅显式可选）
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 
 ## 1.18.2 平台适配说明（非契约偏离）
@@ -43,6 +43,22 @@
 - **命令注册**：Fabric API 0.77.0+1.18.2 仅有 command-api-v1（`CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) -> ...)`）。
 - **void 维度**：`data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`（`minecraft:flat` +
   `minecraft:the_void` + 空 layers），1.18.2 专用服务端实测可加载；世界键用 `Registry.WORLD_KEY`（`net.minecraft.util.registry`）。
+- **task-77 默认 void + 安全（UX 2026-12-25 新要求）**：
+  - `protocol.isolationMode` 默认/缺失/非法 → `void`（非法值 WARN 且不回显）；仅显式 `lockdown` 保留旧模式。
+  - `unilogin:void` **只由上述两个 datapack JSON 定义**；Java 不注册维度/不创建世界、不使用原版维度或 Java 维度替代；
+    无传送门/命令入口。`/login gui` 期间仍在 void；认证成功回原世界原位/原 gamemode；`/logout` 重进 void；强杀/重连
+    rescue 保留。
+  - **完全冻结**：仅 SPECTATOR 但位置锁死；服务端 `onMovePacket` 无 250ms 节流即时拉回（look-only 放行并同步锚点
+    视角），tick 每 tick 以 `VOID_MOVE_EPSILON=1e-4` 拉回并清 velocity/fall/fire/air/hunger；客户端
+    `ClientPlayerEntityMixin`（`tickMovement` HEAD）清零移动输入/velocity（保留环顾/聊天/GUI）。vanilla/无 Mod 仅靠
+    服务端每 tick 拉回。
+  - **安全**：未认证锁定玩家 C2S deny-list 新增 `SpectatorTeleport`、实体/方块 NBT 查询、命令方块/矿车/结构/拼图/
+    难度/能力/配方书/进度/书编辑/容器关闭/划船/挥手（保留 KeepAlive/TeleportConfirm/ClientSettings/CustomPayload/
+    Pong/ResourcePackStatus/Disconnected 及聊天白名单）。`ServerPlayNetworkHandler.sendPacket` 出站过滤：未进 void
+    前丢弃主世界 chunk/实体生成与追踪/方块/粒子/世界事件/position/spawn_position/respawn；进入 void 后仅放行锚点
+    position、void respawn、锚点 ±32 chunk 的 chunk/light/center，其余继续丢弃（防 join→void 窗口泄漏与 Spectator
+    Teleport 抓 chunk/坐标）。残留：vanilla `GameJoinS2CPacket`（overworld 维度名 + hashed seed）仍需先行以进入 Play，
+    不含任何地形/实体/坐标，详见 `docs/VERIFICATION.md`。
 - **内嵌依赖**：运行库全部 flat 进主 jar 根（`META-INF/jars` 为空），不 shade Minecraft/Fabric API/Fabric Loader；
   Fabric API 0.77.0+1.18.2 由运行环境提供（46 个模块 + 聚合 jar）。
 - **未实现/未验证**：无 1.18.2 上游 TrueUUID（桥接反射解析为 no-signal，保守要求密码）；真实 1.18.2 客户端 GUI/本地
