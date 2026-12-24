@@ -12,15 +12,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class IsolationPolicyTest {
 
     @Test
-    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToLockdown() {
+    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToVoid() {
         assertEquals("void", IsolationPolicy.normalizeMode("void"));
         assertEquals("void", IsolationPolicy.normalizeMode(" VOID "));
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(""));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("banner"), "invalid -> lockdown fallback");
+        assertEquals("void", IsolationPolicy.normalizeMode(""));
+        assertEquals("void", IsolationPolicy.normalizeMode(null));
+        assertEquals("void", IsolationPolicy.normalizeMode("banner"), "invalid -> default void fallback");
         assertTrue(IsolationPolicy.isValidMode("void"));
         assertTrue(IsolationPolicy.isValidMode("LOCKDOWN"));
         assertFalse(IsolationPolicy.isValidMode("banner"));
@@ -30,15 +30,18 @@ class IsolationPolicyTest {
 
     @Test
     void strictProtectionOptionsFallBackToLockdown() {
-        // default: lockdown
+        // explicit legacy lockdown stays selectable
         assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false));
-        // void only when configured and both anchor/teleport-owning protection options are off
+        // void is the default (and invalid values normalize to void) when protection options are off
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("void", IsolationPolicy.effectiveMode(" VOID ", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode(null, false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode("", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false), "invalid -> default void");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, true));
-        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", false, false));
+        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", true, false));
         assertTrue(IsolationPolicy.voidUsable("void", false, false));
         assertFalse(IsolationPolicy.voidUsable("void", true, false));
         assertFalse(IsolationPolicy.voidUsable("lockdown", false, false));
@@ -90,5 +93,33 @@ class IsolationPolicyTest {
         assertTrue(IsolationPolicy.isVoidDimension("unilogin:void"));
         assertFalse(IsolationPolicy.isVoidDimension("minecraft:overworld"));
         assertFalse(IsolationPolicy.isVoidDimension(null));
+    }
+
+    @Test
+    void lockedTravelAllowsOnlyVoidIsolationTransitions() {
+        // Forge raises EntityTravelToDimensionEvent for ServerPlayer.teleportTo as well; the
+        // managed transition into unilogin:void and the return trip must never be cancelled.
+        assertTrue(IsolationPolicy.allowLockedTravel("minecraft:overworld", "unilogin:void"));
+        assertTrue(IsolationPolicy.allowLockedTravel("unilogin:void", "minecraft:overworld"));
+        assertTrue(IsolationPolicy.allowLockedTravel("unilogin:void", "minecraft:the_nether"));
+        // Portal / command travel between normal dimensions stays blocked while locked.
+        assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", "minecraft:the_nether"));
+        assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", "minecraft:the_end"));
+        assertFalse(IsolationPolicy.allowLockedTravel(null, "minecraft:the_nether"));
+        assertFalse(IsolationPolicy.allowLockedTravel("minecraft:overworld", null));
+    }
+
+    @Test
+    void voidSessionCanNeverLeaveVoidThroughTravel() {
+        // inside void: only to void is allowed (cannot leave by portal/command/teleport)
+        assertTrue(IsolationPolicy.allowSessionTravel(true, "unilogin:void", "unilogin:void"));
+        assertFalse(IsolationPolicy.allowSessionTravel(true, "unilogin:void", "minecraft:overworld"));
+        assertFalse(IsolationPolicy.allowSessionTravel(true, "unilogin:void", "minecraft:the_nether"));
+        assertFalse(IsolationPolicy.allowSessionTravel(true, "unilogin:void", "minecraft:the_end"));
+        // not yet in void: entering void is allowed; other travel is blocked
+        assertTrue(IsolationPolicy.allowSessionTravel(false, "minecraft:overworld", "unilogin:void"));
+        assertFalse(IsolationPolicy.allowSessionTravel(false, "minecraft:overworld", "minecraft:the_nether"));
+        // managed return: caller clears inVoid before the teleport, so void -> original target is allowed
+        assertTrue(IsolationPolicy.allowSessionTravel(false, "unilogin:void", "minecraft:the_nether"));
     }
 }

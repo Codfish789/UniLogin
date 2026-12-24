@@ -24,9 +24,11 @@ public final class UniLoginMixinConnector implements IMixinConnector {
         } catch (Throwable t) {
             dedicated = false;
         }
-        if (!dedicated) {
-            return;
+        if (dedicated) {
+            Mixins.addConfiguration("unilogin.mixins.json");
+        } else {
+            // Physical client: only the client-local movement input lock.
+            Mixins.addConfiguration("unilogin.client.mixins.json");
         }
-        Mixins.addConfiguration("unilogin.mixins.json");
     }
 }

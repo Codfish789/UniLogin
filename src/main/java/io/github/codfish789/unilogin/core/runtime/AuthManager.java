@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -283,6 +284,8 @@ public final class AuthManager implements ApiBackend {
         public long nextReminderAt;
         public boolean titleActive;
         public long nextTitleRefreshAt;
+        /** Late ClientSettings/language change: re-send title + subtitle + actionbar in the new locale. */
+        public boolean titleRefreshAll;
         // UX_STANDARD void isolation state (return anchor + original game mode)
         public boolean inVoid;
         public String returnDim;
@@ -315,6 +318,12 @@ public final class AuthManager implements ApiBackend {
     private final Storage storage;
     private final RuntimeBridge bridge;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
+    /**
+     * task-76 P1-2: players whose connection was just created and whose pre-void outbound world
+     * data must be dropped until they are actually inside {@code unilogin:void} (or exempt/auto
+     * authenticated / lockdown fallback). Populated from the packet-listener constructor hook.
+     */
+    private final Set<UUID> preVoidPending = ConcurrentHashMap.newKeySet();
     private final Map<String, PendingMigration> pendingMigrations = Collections.synchronizedMap(
             new LinkedHashMap<String, PendingMigration>() {
                 @Override
@@ -408,6 +417,76 @@ public final class AuthManager implements ApiBackend {
         return s != null && !s.exempt && !s.closed && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
     }
 
+    /**
+     * UX_STANDARD §5.2 (2b2t-style waiting room): true while this session is locked inside
+     * {@code unilogin:void}. Such a player is completely frozen: the server snaps it back to its
+     * void anchor every tick and rejects every position packet immediately (look-only is allowed).
+     */
+    public boolean isVoidFrozen(UUID playerId) {
+        Session s = sessions.get(playerId);
+        return s != null && !s.exempt && !s.closed && s.inVoid
+                && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+    }
+
+    /** task-76: mark a freshly constructed player connection as pre-void (only in effective void mode). */
+    public void markPreVoidPending(UUID playerId) {
+        // Only the very first play connection of a join (created before PlayerLoggedInEvent, i.e.
+        // no session yet) is a pre-void window. A ServerGamePacketListenerImpl may also be created
+        // again on dimension changes / respawns of an existing session; marking those would keep
+        // filtering an already authenticated player's packets.
+        if (playerId != null && voidEffective() && !sessions.containsKey(playerId)) {
+            preVoidPending.add(playerId);
+        }
+    }
+
+    /** True when the installed configuration would isolate new players in the frozen void. */
+    public boolean voidFilterActive() {
+        return voidEffective();
+    }
+
+    /**
+     * task-76 P1-2: true while outbound world-data packets for this player must be dropped (before
+     * the player has entered the void). Clears the pending mark as soon as the player is in void,
+     * exempt/authenticated, closed, or when void is not effective (lockdown / fallback).
+     */
+    public boolean shouldFilterPreVoidOutbound(UUID playerId) {
+        if (playerId == null || !preVoidPending.contains(playerId)) {
+            return false;
+        }
+        if (!voidEffective()) {
+            preVoidPending.remove(playerId);
+            return false;
+        }
+        Session s = sessions.get(playerId);
+        if (s == null) {
+            return true; // connection created, PlayerLoggedInEvent not processed yet
+        }
+        if (s.closed || s.exempt || s.inVoid || s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
+            preVoidPending.remove(playerId);
+            return false;
+        }
+        return true;
+    }
+
+    /** task-76 P0-1: true for a locked player or one still in the pre-session join window. */
+    public boolean isLockedOrPreVoid(UUID playerId) {
+        if (isLocked(playerId)) {
+            return true;
+        }
+        // Also cleans up a stale pending mark (e.g. listener recreated on dimension change).
+        return shouldFilterPreVoidOutbound(playerId);
+    }
+
+    /**
+     * Per-session travel policy for locked players: a session currently in void may only travel to
+     * void (cannot leave); other locked sessions may only enter void or be returned by UniLogin
+     * itself (leaveVoidIsolation clears inVoid before its own teleport).
+     */
+    public boolean allowLockedTravel(UUID playerId, String fromDimension, String toDimension) {
+        Session s = sessions.get(playerId);
+        return IsolationPolicy.allowSessionTravel(s != null && s.inVoid, fromDimension, toDimension);
+    }
+
     public double[] anchor(UUID playerId) {
         Session s = sessions.get(playerId);
         if (s == null || !s.anchorSet) {
@@ -425,6 +504,20 @@ public final class AuthManager implements ApiBackend {
     public void onRespawn(UUID playerId) {
         Session s = sessions.get(playerId);
         if (s == null || s.exempt || s.closed || s.state == AuthState.AUTHENTICATED) {
+            return;
+        }
+        if (s.inVoid) {
+            // A locked void session must never be re-anchored to a respawn point elsewhere (that
+            // would let death/respawn become an escape). Keep the void spot; the tick guard snaps
+            // the player back into the void on the next tick.
+            IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(playerId);
+            s.anchorDim = IsolationPolicy.VOID_DIMENSION;
+            s.anchorX = spot.x();
+            s.anchorY = spot.y();
+            s.anchorZ = spot.z();
+            s.anchorYaw = 0f;
+            s.anchorPitch = 0f;
+            s.anchorSet = true;
             return;
         }
         double[] pos = bridge.position(playerId);
@@ -485,6 +578,17 @@ public final class AuthManager implements ApiBackend {
 
     private void send(Session s, int type, byte[] frame) {
         bridge.sendFrame(s.key, type, frame);
+    }
+
+    /**
+     * Sends a UniLogin S2C_KICK frame only to clients that announced our protocol (C2S ClientHello).
+     * A vanilla/no-hello client cannot read custom payloads: for it the terminal path sends just the
+     * cleared title/overlay and the localized vanilla disconnect (never a S2C_KICK frame).
+     */
+    private void sendKickFrame(Session s, int code, long banRemainingMs) {
+        if (s != null && s.hello) {
+            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(code, banRemainingMs));
+        }
     }
 
     private void sendError(Session s, int code) {
@@ -696,6 +800,10 @@ public final class AuthManager implements ApiBackend {
             s.loaded = true;
             s.authSource = s.strongPremium ? AuthSource.PREMIUM_VERIFIED : AuthSource.OFFLINE;
             sessions.put(playerId, s);
+            // task-76: player-info packets were stripped to self-only during the join window;
+            // an exempt session needs the real Tab list back.
+            bridge.restorePlayerList(playerId);
+            bridge.restoreScoreboardAndBossBars(playerId);
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
@@ -815,7 +923,7 @@ public final class AuthManager implements ApiBackend {
         if (account != null && account.banUntil > now) {
             long rem = account.banUntil - now;
             broadcastAuditBanMaybe(account, now);
-            bridge.sendFrame(s.key, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ACCOUNT_TEMP_BANNED, rem));
+            if (s.hello) { bridge.sendFrame(s.key, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ACCOUNT_TEMP_BANNED, rem)); }
             kickDisconnect(s, ResultCode.ERR_ACCOUNT_TEMP_BANNED, rem, null);
             return;
         }
@@ -908,6 +1016,9 @@ public final class AuthManager implements ApiBackend {
                             s.state = AuthState.AUTHENTICATED;
                             s.remainingAttempts = 0xFF;
                             s.form = Protocol.FORM_LOGIN;
+                            // task-76: restore the full Tab list stripped during the lock window.
+                            bridge.restorePlayerList(s.key);
+                            bridge.restoreScoreboardAndBossBars(s.key);
                             s.nonces.clear();
                             s.nonce = null;
                             s.keyPair = null;
@@ -1202,6 +1313,22 @@ public final class AuthManager implements ApiBackend {
                 s.lastGuiOpenAt = now;
                 sendModeState(s, 1, Protocol.REASON_REAUTH);
                 send(s, Protocol.S2C_OPEN_GUI, ProtocolCodec.openGui(s.form, remainingSeconds(s), Protocol.GUI_REASON_REAUTH));
+            } else if (kind == 3) {
+                // Relock (/logout, /unregister) for a compatible CHAT client or no-hello vanilla
+                // path: the new Challenge goes out first, then the [ Login ] title/subtitle/
+                // actionbar (or chat-mode reminder timers) start against that fresh Challenge.
+                // This keeps the client's latest Challenge in sync with the countdown/attempts
+                // shown and avoids a stale pre-logout Challenge racing the first wrong attempt.
+                long rnow = now();
+                int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+                s.chatGuided = true;
+                s.lastGuidanceAt = rnow;
+                s.lastReminderAt = rnow;
+                s.nextReminderAt = rnow + interval * 1000L;
+                s.reminderActive = interval > 0;
+                if (ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
+                    startPersistentTitle(s, rnow);
+                }
             } else if (kind == 1) {
                 sendGuide(s, false);
             }
@@ -1375,6 +1502,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     public void onPlayerQuit(UUID playerId) {
+        preVoidPending.remove(playerId);
         Session s = sessions.remove(playerId);
         if (s != null) {
             if (s.titleActive) {
@@ -1401,7 +1529,16 @@ public final class AuthManager implements ApiBackend {
     public void onLocaleUpdate(UUID playerId, String locale) {
         Session s = sessions.get(playerId);
         if (s != null && locale != null) {
+            String oldResolved = i18n.resolveLocale(locale(s));
             s.clientLocale = I18n.normalize(locale);
+            String newResolved = i18n.resolveLocale(locale(s));
+            if (!newResolved.equals(oldResolved) && s.titleActive) {
+                // UX_STANDARD 2026-12-25: a late ClientSettings/language change must refresh the
+                // whole reminder (persistent title + command subtitle + actionbar), not just one
+                // line. Do the actual re-send on the next reminder tick.
+                s.titleRefreshAll = true;
+                s.nextTitleRefreshAt = 0;
+            }
         }
     }
 
@@ -1481,6 +1618,11 @@ public final class AuthManager implements ApiBackend {
         if (!s.chatGuided || s.incompatible) {
             return;
         }
+        if (!s.challengeSent) {
+            // A relock episode is still generating its fresh RSA key/Challenge: do not start the
+            // Login title/actionbar or chat countdown before the new Challenge is actually sent.
+            return;
+        }
         int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
         if (interval <= 0) {
             if (s.titleActive) {
@@ -1497,7 +1639,7 @@ public final class AuthManager implements ApiBackend {
             if (!s.titleActive) {
                 startPersistentTitle(s, now);
             } else if (now >= s.nextTitleRefreshAt) {
-                refreshTitleSubtitle(s, now);
+                refreshPersistentTitle(s, now);
             }
         } else if (now >= s.nextReminderAt && s.state == AuthState.UNAUTHENTICATED) {
             s.nextReminderAt = now + interval * 1000L;
@@ -1515,7 +1657,7 @@ public final class AuthManager implements ApiBackend {
             leaveVoidIsolation(s, true);
         }
         if (hadChallenge) {
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_IDLE_TIMEOUT, 0L));
+            sendKickFrame(s, ResultCode.ERR_IDLE_TIMEOUT, 0L);
         }
         bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.timeout", "seconds",
                 config.protocol.authTimeoutSeconds));
@@ -1523,6 +1665,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     private void closeSession(Session s) {
+        preVoidPending.remove(s.key);
         if (s.titleActive) {
             clearTitle(s);
         }
@@ -1584,7 +1727,7 @@ public final class AuthManager implements ApiBackend {
             if (!s.titleActive) {
                 startPersistentTitle(s, now);
             } else {
-                refreshTitleSubtitle(s, now);
+                refreshPersistentTitle(s, now);
             }
         } else {
             s.nextReminderAt = now + interval * 1000L;
@@ -1602,8 +1745,15 @@ public final class AuthManager implements ApiBackend {
     }
 
     private String reminderSubtitle(Session s, String loc, boolean register) {
-        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login",
-                "seconds", remainingSeconds(s));
+        // UX_STANDARD 2026-12-25: subtitle is ONLY the command hint (no seconds/countdown);
+        // the countdown and remaining attempts live in the actionbar overlay.
+        return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login");
+    }
+
+    /** Actionbar overlay text: remaining time + real remaining attempts (both forms). */
+    private String reminderActionbar(Session s, String loc) {
+        int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
+        return i18n.text(loc, "unilogin.reminder.actionbar", "seconds", remainingSeconds(s), "attempts", attempts);
     }
 
     private void startPersistentTitle(Session s, long now) {
@@ -1614,21 +1764,34 @@ public final class AuthManager implements ApiBackend {
         boolean register = s.form == Protocol.FORM_REGISTER;
         String plainTitle = i18n.plain(loc, register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login");
         bridge.reminderTitle(s.key, plainTitle, reminderSubtitle(s, loc, register));
+        bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
         s.titleActive = true;
-        s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleRefreshAll = false;
+        s.nextTitleRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    private void refreshTitleSubtitle(Session s, long now) {
+    private void refreshPersistentTitle(Session s, long now) {
+        if (s.titleRefreshAll) {
+            // Locale changed: re-send title + subtitle + actionbar together in the new language.
+            // reminderTitle uses fade(0, persistent stay, 0), so re-sending keeps the title
+            // continuously visible (no fade-out/fade-in gap) and refreshes its text.
+            startPersistentTitle(s, now);
+            return;
+        }
+        // UX 2026-12-25: per second ONLY the actionbar (countdown + attempts) is refreshed; the
+        // persistent title and the static command-only subtitle are not re-sent (no flicker, no
+        // duplicate title/subtitle packets). A locale change goes through startPersistentTitle
+        // above and re-sends the whole three-piece set.
         String loc = locale(s);
-        boolean register = s.form == Protocol.FORM_REGISTER;
-        bridge.reminderSubtitle(s.key, reminderSubtitle(s, loc, register));
-        s.nextTitleRefreshAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
+        s.nextTitleRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
     private void clearTitle(Session s) {
         if (s.titleActive) {
             bridge.clearReminderTitle(s.key);
             s.titleActive = false;
+            s.titleRefreshAll = false;
         }
     }
 
@@ -1649,6 +1812,8 @@ public final class AuthManager implements ApiBackend {
             }
             LOG.warn("UniLogin void isolation unavailable for {}; falling back to lockdown", s.username);
         }
+        // Lockdown (explicit or fallback): no pre-void filtering, world stays visible.
+        preVoidPending.remove(s.key);
         setupAnchorAndRestore(s, account, now);
     }
 
@@ -1669,6 +1834,7 @@ public final class AuthManager implements ApiBackend {
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.key);
             if (IsolationPolicy.isVoidDimension(curDim)) {
                 s.inVoid = true;
+                preVoidPending.remove(s.key);
                 s.returnDim = IsolationPolicy.OVERWORLD_DIMENSION;
                 s.returnAnchorSet = false;
                 s.returnGameMode = 0;
@@ -1692,14 +1858,19 @@ public final class AuthManager implements ApiBackend {
             s.returnGameMode = gm;
             s.returnAnchorSet = true;
             bridge.setGameMode(s.key, 3); // SPECTATOR: cannot break/place/interact or take damage
+            // Mark inVoid BEFORE the teleport: the P1-2 outbound filter keys off !inVoid, and the
+            // void respawn/position packets of this very teleport must pass through. Reverted on
+            // failure so the fallback lockdown path behaves exactly as before.
+            s.inVoid = true;
             boolean tp = bridge.teleport(s.key, IsolationPolicy.VOID_DIMENSION, spot.x(), spot.y(), spot.z(), 0f, 0f);
             if (!tp) {
+                s.inVoid = false;
                 bridge.setGameMode(s.key, gm);
                 s.returnAnchorSet = false;
                 return false;
             }
             bridge.setGameMode(s.key, 3);
-            s.inVoid = true;
+            preVoidPending.remove(s.key);
             s.anchorDim = IsolationPolicy.VOID_DIMENSION;
             s.anchorX = spot.x();
             s.anchorY = spot.y();
@@ -1867,7 +2038,7 @@ public final class AuthManager implements ApiBackend {
     private void violation(Session s, int index, byte[] appFrame) {
         s.violations++;
         if (s.violations >= Protocol.MAX_VIOLATIONS) {
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_PROTOCOL_VIOLATION, 0L));
+            sendKickFrame(s, ResultCode.ERR_PROTOCOL_VIOLATION, 0L);
             bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.error.protocol_violation"));
             closeSession(s);
             return;
@@ -2634,6 +2805,11 @@ public final class AuthManager implements ApiBackend {
         s.pendingRequestId = 0;
         if (o.remainingAttempts >= 0) {
             s.remainingAttempts = o.remainingAttempts;
+            if (s.titleActive) {
+                // Show the new real attempts count on the actionbar on the very next tick
+                // (instead of waiting for the next 1s refresh boundary).
+                s.nextTitleRefreshAt = 0;
+            }
         }
         if (o.code == 0 && o.authenticated) {
             if (!finishRestore(s)) {
@@ -2642,8 +2818,14 @@ public final class AuthManager implements ApiBackend {
                 o.terminal = true;
             } else {
                 clearTitle(s);
-                leaveVoidOnAuth(s);
                 s.state = AuthState.AUTHENTICATED;
+                // State first, then the return teleport: a new packet listener created by the
+                // dimension change must not be re-marked as a pre-void join, and the outbound
+                // filter must already be off for the return respawn/position packets.
+                leaveVoidOnAuth(s);
+                // task-76: restore the full player-info / Tab list (filtered to self-only while locked).
+                bridge.restorePlayerList(s.key);
+                bridge.restoreScoreboardAndBossBars(s.key);
                 s.authSource = o.source;
                 s.remainingAttempts = 0xFF;
                 s.nonces.clear();
@@ -2729,7 +2911,7 @@ public final class AuthManager implements ApiBackend {
                 s.epoch++;
                 s.attemptToken++;
                 fireFailureEvent(s, o, ResultCode.ERR_INVALID_PASSWORD, action);
-                send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+                sendKickFrame(s, ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L);
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
                 return;
             }
@@ -2743,10 +2925,10 @@ public final class AuthManager implements ApiBackend {
                 if (o.code == ResultCode.ERR_STORAGE_UNAVAILABLE) {
                     bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
                 } else if (o.code == ResultCode.ERR_IDENTITY_CONFLICT) {
-                    send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_IDENTITY_CONFLICT, 0L));
+                    sendKickFrame(s, ResultCode.ERR_IDENTITY_CONFLICT, 0L);
                     bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.identityConflict"));
                 } else {
-                    send(s, Protocol.S2C_KICK, ProtocolCodec.kick(o.code, o.banRemainingMs));
+                    sendKickFrame(s, o.code, o.banRemainingMs);
                     bridge.disconnect(s.key, i18n.text(locale(s), kickKey(o.code), "minutes",
                             Math.max(1L, (o.banRemainingMs + 59999L) / 60000L)));
                 }
@@ -2779,13 +2961,28 @@ public final class AuthManager implements ApiBackend {
         if (o.code == ResultCode.ERR_ALREADY_REGISTERED) {
             chat(s, "unilogin.chat.wait");
         }
+        // Chat-command path: the last allowed wrong password must end the connection the same way
+        // the GUI/protocol path does (KICK 25 ER_TOO_MANY_ATTEMPTS + disconnect). Handling it before
+        // the generic terminal branch is required because handleLoginFailure also marks the outcome
+        // terminal once remainingAttempts reaches zero; otherwise the session was merely closed and
+        // the client stayed connected with no kick frame.
+        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
+            clearTitle(s);
+            if (s.inVoid) {
+                leaveVoidIsolation(s, true);
+            }
+            sendKickFrame(s, ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L);
+            closeSession(s);
+            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+            return;
+        }
         if (terminal) {
             clearTitle(s);
             if (s.inVoid) {
                 leaveVoidIsolation(s, true);
             }
             if (o.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || o.code == ResultCode.ERR_IP_TEMP_BANNED) {
-                send(s, Protocol.S2C_KICK, ProtocolCodec.kick(o.code, o.banRemainingMs));
+                sendKickFrame(s, o.code, o.banRemainingMs);
                 bridge.disconnect(s.key, i18n.text(locale(s), kickKey(o.code), "minutes",
                         Math.max(1L, (o.banRemainingMs + 59999L) / 60000L)));
             } else if (o.code == ResultCode.ERR_IDENTITY_CONFLICT) {
@@ -2794,16 +2991,6 @@ public final class AuthManager implements ApiBackend {
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
             }
             closeSession(s);
-            return;
-        }
-        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
-            clearTitle(s);
-            if (s.inVoid) {
-                leaveVoidIsolation(s, true);
-            }
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
-            closeSession(s);
-            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
@@ -3240,26 +3427,29 @@ public final class AuthManager implements ApiBackend {
                 s.anchorSet = true;
             }
         }
+        // task-96 / Fabric task-91 parity: the outbound filter only stops NEW metadata packets;
+        // Team / Scoreboard (sidebar) / BossBar metadata already on the client from the
+        // authenticated phase must be actively cleared (and other players hidden from Tab) on
+        // every /logout or /unregister relock. Auth success re-syncs all of it.
+        bridge.lockHideMetadata(s.key);
         // 2 = compatible GUI client: reopen GUI after Challenge; 3 = compatible chat / no client:
-        // no additional guide line after /logout (single short logout line), reminders restart.
+        // no additional guide line after /logout (single short logout line), reminders restart
+        // once the new Challenge has been sent (rotateChallenge kind==3).
         s.pendingPostChallenge = guiRelock ? 2 : 3;
         fire(new UniLoginLogoutEvent(s.key, s.username, reason));
         if (newKeyRequired) {
             s.remainingAttempts = Math.max(1, config.auth.maxFailuresPerConnection);
             s.lastAcceptedAt = 0;
+            // Challenge generation is asynchronous (fresh RSA key on cryptoPool). The post-
+            // Challenge handler (rotateChallenge kind==3) starts the Login reminders after the
+            // new Challenge has actually been sent, so the client never sees a leftover Challenge
+            // race the first /login attempt or the countdown.
             startEpisode(s, now());
-        }
-        if (!guiRelock) {
-            long now = now();
-            int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+            // startEpisode() resets chatGuided; set it AFTER it returns so the tick-driven guide
+            // cannot fire while the fresh RSA key/Challenge is still being generated: /logout
+            // must stay a single chat line and the Login countdown must not start before the new
+            // Challenge exists (rotateChallenge kind==3 starts the reminders).
             s.chatGuided = true;
-            s.lastGuidanceAt = now;
-            s.lastReminderAt = now;
-            s.nextReminderAt = now + interval * 1000L;
-            s.reminderActive = interval > 0;
-            if (ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
-                startPersistentTitle(s, now);
-            }
         }
     }
 
@@ -3576,7 +3766,7 @@ public final class AuthManager implements ApiBackend {
                         targetSession.attemptToken++;
                         targetSession.inFlight = false;
                         targetSession.state = AuthState.AUTHENTICATED;
-                        send(targetSession, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ADMIN_DISCONNECT, 0L));
+                        sendKickFrame(targetSession, ResultCode.ERR_ADMIN_DISCONNECT, 0L);
                         bridge.disconnect(targetSession.key, i18n.text(locale(targetSession), "unilogin.kick.unregistered"));
                         closeSession(targetSession);
                         sessions.remove(targetSession.key);
@@ -3647,7 +3837,7 @@ public final class AuthManager implements ApiBackend {
                     }
                     if (targetSession != null && !targetSession.key.equals(actor.uuid)) {
                         boolean wasAuth = targetSession.state == AuthState.AUTHENTICATED;
-                        send(targetSession, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ADMIN_DISCONNECT, 0L));
+                        sendKickFrame(targetSession, ResultCode.ERR_ADMIN_DISCONNECT, 0L);
                         bridge.disconnect(targetSession.key, i18n.text(locale(targetSession), "unilogin.kick.passwordChanged"));
                         closeSession(targetSession);
                         targetSession.closed = true;
@@ -3742,6 +3932,8 @@ public final class AuthManager implements ApiBackend {
                     session.attemptToken++;
                     session.inFlight = false;
                     session.state = AuthState.AUTHENTICATED;
+                    bridge.restorePlayerList(session.key);
+                    bridge.restoreScoreboardAndBossBars(session.key);
                     session.authSource = authSource;
                     session.remainingAttempts = 0xFF;
                     session.nonces.clear();
@@ -4191,7 +4383,7 @@ public final class AuthManager implements ApiBackend {
                 leaveVoidIsolation(s, true);
             }
             if (s.challengeSent) {
-                send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_SHUTTING_DOWN, 0L));
+                sendKickFrame(s, ResultCode.ERR_SHUTTING_DOWN, 0L);
             }
             closeSession(s);
             bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.shuttingDown"));

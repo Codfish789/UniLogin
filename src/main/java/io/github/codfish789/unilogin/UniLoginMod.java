@@ -59,11 +59,17 @@ public final class UniLoginMod {
      * dedicated servers; duplicate addConfiguration calls are idempotent.
      */
     private static void registerMixins() {
-        if (!isDedicatedServer()) {
-            return;
-        }
         try {
-            Mixins.addConfiguration("unilogin.mixins.json");
+            if (isDedicatedServer()) {
+                // Dedicated server: the server-only mixins (login guard, packet filter / send
+                // filter / movement freeze, C2S choke point).
+                Mixins.addConfiguration("unilogin.mixins.json");
+            } else {
+                // Physical client: only the client-local movement-input lock. The server config's
+                // mixins live in the "server" list, which Mixin never prepares on the CLIENT side;
+                // this client config's "client" list is never prepared on a dedicated server.
+                Mixins.addConfiguration("unilogin.client.mixins.json");
+            }
         } catch (Throwable t) {
             LOG.error("UniLogin failed to register Mixin configuration: {}", t.getClass().getName());
         }
@@ -147,6 +153,8 @@ public final class UniLoginMod {
         }
         try {
             mgr.kickAllUnauthenticatedForShutdown();
+            // Flush the deferred terminal disconnects before the server stops ticking.
+            ForgeBridge.flushPendingDisconnects();
         } catch (Throwable t) {
             LOG.warn("UniLogin shutdown kick failed: {}", t.getClass().getSimpleName());
         }

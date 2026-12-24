@@ -4,7 +4,13 @@
       "handleHello": "func_147316_a"
     },
     "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
-      "handleCustomCommandSuggestions": "func_195518_a"
+      "handleCustomCommandSuggestions": "func_195518_a",
+      "handleMovePlayer": "func_147347_a",
+      "send": "func_147359_a",
+      "send(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V": "func_211148_a"
+    },
+    "io/github/codfish789/unilogin/client/mixin/InputMixin": {
+      "tick": "func_225607_a_"
     }
   },
   "data": {
@@ -13,7 +19,13 @@
         "handleHello": "func_147316_a"
       },
       "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
-        "handleCustomCommandSuggestions": "func_195518_a"
+        "handleCustomCommandSuggestions": "func_195518_a",
+        "handleMovePlayer": "func_147347_a",
+        "send": "func_147359_a",
+        "send(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V": "func_211148_a"
+      },
+      "io/github/codfish789/unilogin/client/mixin/InputMixin": {
+        "tick": "func_225607_a_"
       }
     }
   }

@@ -127,12 +127,72 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    /**
+     * Short drain window before closing the socket. Terminal kicks clear the title/actionbar,
+     * send the KICK frame and (in void) teleport the player back to the overworld; the client
+     * answers a cross-dimension teleport with a teleport-confirm packet. Closing the TCP channel
+     * before that inbound confirmation is consumed can make the kernel send an RST that discards
+     * the already-written vanilla Disconnect packet (observed as ECONNRESET before
+     * kick_disconnect under heavy CPU load). Deferring the actual disconnect by a couple of ticks
+     * (and flushing the queue on shutdown) lets ClearTitle/Overlay/KICK/Disconnect drain reliably.
+     */
+    private static final class PendingDisconnect {
+        final ServerPlayerEntity player;
+        final ITextComponent message;
+        final long dueAt;
+
+        PendingDisconnect(ServerPlayerEntity player, ITextComponent message, long dueAt) {
+            this.player = player;
+            this.message = message;
+            this.dueAt = dueAt;
+        }
+    }
+
+    private static final java.util.concurrent.ConcurrentLinkedQueue<PendingDisconnect> PENDING_DISCONNECTS =
+            new java.util.concurrent.ConcurrentLinkedQueue<>();
+
+    public static void tickPendingDisconnects() {
+        if (PENDING_DISCONNECTS.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        PendingDisconnect e;
+        while ((e = PENDING_DISCONNECTS.peek()) != null) {
+            if (e.dueAt > now) {
+                break;
+            }
+            PENDING_DISCONNECTS.poll();
+            try {
+                if (e.player.connection != null) {
+                    e.player.connection.disconnect(e.message);
+                }
+            } catch (Throwable ignored) {
+                // connection already closing
+            }
+        }
+    }
+
+    public static void flushPendingDisconnects() {
+        PendingDisconnect e;
+        while ((e = PENDING_DISCONNECTS.poll()) != null) {
+            try {
+                if (e.player.connection != null) {
+                    e.player.connection.disconnect(e.message);
+                }
+            } catch (Throwable ignored) {
+                // connection already closing
+            }
+        }
+    }
+
     @Override
     public void disconnect(UUID playerId, String legacyText) {
         runOnMain(() -> {
             ServerPlayerEntity p = player(playerId);
             if (p != null && p.connection != null) {
-                p.connection.disconnect(Components.fromLegacy(legacyText == null ? "" : legacyText));
+                PENDING_DISCONNECTS.add(new PendingDisconnect(p,
+                        Components.fromLegacy(legacyText == null ? "" : legacyText),
+                        System.currentTimeMillis() + 150L));
             }
         });
     }
@@ -404,6 +464,26 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     @Override
+    public void reminderActionbar(UUID playerId, String legacyText) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // UX_STANDARD 2026-12-25: the smallest on-screen text is the actionbar (overlay
+                // message above the hotbar), carrying countdown + attempts every second. 1.16.5's
+                // native actionbar packet is STitlePacket(Type.ACTIONBAR) (title packet action=2),
+                // handled by ClientPlayNetHandler.handleSetTitles -> gui.setOverlayMessage.
+                p.connection.send(new STitlePacket(STitlePacket.Type.ACTIONBAR,
+                        Components.fromLegacy(legacyText == null ? "" : legacyText)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder actionbar send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
     public void clearReminderTitle(UUID playerId) {
         runOnMain(() -> {
             ServerPlayerEntity p = player(playerId);
@@ -412,6 +492,8 @@ public final class ForgeBridge implements RuntimeBridge {
             }
             try {
                 p.connection.send(new STitlePacket(STitlePacket.Type.CLEAR, null));
+                // Also clear the actionbar/overlay (empty ACTIONBAR overlay message).
+                p.connection.send(new STitlePacket(STitlePacket.Type.ACTIONBAR, new StringTextComponent("")));
             } catch (Throwable t) {
                 LOG.debug("UniLogin reminder title clear failed: {}", t.getClass().getSimpleName());
             }
@@ -419,6 +501,226 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     // ------------------------------------------------------------------ UX_STANDARD void isolation
+
+    @Override
+    public void restorePlayerList(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            try {
+                java.util.List<ServerPlayerEntity> all =
+                        new java.util.ArrayList<ServerPlayerEntity>(server.getPlayerList().getPlayers());
+                if (!all.isEmpty()) {
+                    p.connection.send(new net.minecraft.network.play.server.SPlayerListItemPacket(
+                            net.minecraft.network.play.server.SPlayerListItemPacket.Action.ADD_PLAYER, all));
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin player list restore failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** Builds an empty Tab header/footer packet (1.16.5 has no public constructor for it). */
+    private static net.minecraft.network.play.server.SPlayerListHeaderFooterPacket blankTabListPacket() {
+        net.minecraft.network.play.server.SPlayerListHeaderFooterPacket packet =
+                new net.minecraft.network.play.server.SPlayerListHeaderFooterPacket();
+        try {
+            for (java.lang.reflect.Field f : net.minecraft.network.play.server.SPlayerListHeaderFooterPacket.class
+                    .getDeclaredFields()) {
+                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                        && ITextComponent.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    f.set(packet, new StringTextComponent(""));
+                }
+            }
+        } catch (Throwable ignored) {
+            // best effort: at least the packet instance is still sent as read-safe empty defaults
+        }
+        return packet;
+    }
+
+    /**
+     * task-96: on /logout (re)lock in void mode, actively clear metadata already present on the
+     * client from the authenticated phase: hide other players from Tab, blank Tab header/footer,
+     * remove all Teams, remove every score + objective, clear all 19 display slots, and remove
+     * every command BossBar this player is a viewer of. Server-side state/viewers are untouched so
+     * auth re-syncs them. The deliberate packets pass the locked outbound filter via the
+     * META_BYPASS window.
+     */
+    @Override
+    public void lockHideMetadata(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            io.github.codfish789.unilogin.core.runtime.AuthManager rm =
+                    io.github.codfish789.unilogin.UniLoginMod.runtime();
+            if (rm == null || !rm.voidFilterActive()) {
+                return; // explicit lockdown / fallback: no metadata hiding, legacy behaviour
+            }
+            boolean alreadyBypass = ForgeLoginGuard.isMetaBypass(playerId);
+            ForgeLoginGuard.beginMetaBypass(playerId);
+            try {
+                // 1) Tab: remove every other online player, keep the locked player's own entry.
+                java.util.List<ServerPlayerEntity> others = new java.util.ArrayList<ServerPlayerEntity>();
+                for (ServerPlayerEntity other : server.getPlayerList().getPlayers()) {
+                    if (!other.getUUID().equals(playerId)) {
+                        others.add(other);
+                    }
+                }
+                if (!others.isEmpty()) {
+                    p.connection.send(new net.minecraft.network.play.server.SPlayerListItemPacket(
+                            net.minecraft.network.play.server.SPlayerListItemPacket.Action.REMOVE_PLAYER,
+                            others));
+                }
+                // task-104: blank Tab header/footer already on the client from the authenticated
+                // phase (1.16.5 vanilla keeps no server-side header/footer state to restore).
+                try {
+                    p.connection.send(blankTabListPacket());
+                } catch (Throwable ignored) {
+                    // best-effort Tab header/footer clear
+                }
+                // 2) Teams, scoreboard objectives/scores and display slots.
+                net.minecraft.scoreboard.ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    for (String teamName : sb.getTeamNames()) {
+                        try {
+                            net.minecraft.scoreboard.ScorePlayerTeam team = sb.getPlayerTeam(teamName);
+                            if (team != null) {
+                                p.connection.send(new net.minecraft.network.play.server.STeamsPacket(team, 1));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    for (net.minecraft.scoreboard.ScoreObjective objective : sb.getObjectives()) {
+                        try {
+                            for (net.minecraft.scoreboard.Score score : sb.getPlayerScores(objective)) {
+                                p.connection.send(new net.minecraft.network.play.server.SUpdateScorePacket(
+                                        net.minecraft.scoreboard.ServerScoreboard.Action.REMOVE,
+                                        objective.getName(), score.getOwner(), 0));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort score clear
+                        }
+                        try {
+                            p.connection.send(new net.minecraft.network.play.server.SScoreboardObjectivePacket(
+                                    objective, 1));
+                        } catch (Throwable ignored) {
+                            // best-effort objective remove
+                        }
+                    }
+                    for (int slot = 0; slot < 19; slot++) {
+                        try {
+                            p.connection.send(new net.minecraft.network.play.server.SDisplayObjectivePacket(
+                                    slot, null));
+                        } catch (Throwable ignored) {
+                            // best-effort display-slot clear
+                        }
+                    }
+                }
+                // 3) Command boss bars the player is a viewer of: remove on the client only.
+                net.minecraft.server.CustomServerBossInfoManager bars = server.getCustomBossEvents();
+                if (bars != null) {
+                    for (net.minecraft.server.CustomServerBossInfo bar : bars.getEvents()) {
+                        try {
+                            if (bar != null && bar.getPlayers().contains(p)) {
+                                p.connection.send(new net.minecraft.network.play.server.SUpdateBossInfoPacket(
+                                        net.minecraft.network.play.server.SUpdateBossInfoPacket.Operation.REMOVE,
+                                        bar));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per bar
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.warn("UniLogin locked metadata clear failed: {}", t.getClass().getSimpleName());
+            } finally {
+                if (!alreadyBypass) {
+                    ForgeLoginGuard.endMetaBypass(playerId);
+                }
+            }
+        });
+    }
+
+    /**
+     * task-96: after a successful authentication in void mode, re-send the metadata that the
+     * locked-phase filter dropped / the relock clear removed: all Teams, every displayed objective
+     * with its scores and display slot, and add packets for command boss bars the player views.
+     * Server-side state was never changed, so this is a pure re-sync.
+     */
+    @Override
+    public void restoreScoreboardAndBossBars(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            io.github.codfish789.unilogin.core.runtime.AuthManager rm =
+                    io.github.codfish789.unilogin.UniLoginMod.runtime();
+            if (rm == null || !rm.voidFilterActive()) {
+                return;
+            }
+            try {
+                net.minecraft.scoreboard.ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    for (String teamName : sb.getTeamNames()) {
+                        try {
+                            net.minecraft.scoreboard.ScorePlayerTeam team = sb.getPlayerTeam(teamName);
+                            if (team != null) {
+                                p.connection.send(new net.minecraft.network.play.server.STeamsPacket(team, 0));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    java.util.Set<net.minecraft.scoreboard.ScoreObjective> seen =
+                            new java.util.HashSet<net.minecraft.scoreboard.ScoreObjective>();
+                    for (int slot = 0; slot < 19; slot++) {
+                        net.minecraft.scoreboard.ScoreObjective objective = sb.getDisplayObjective(slot);
+                        if (objective == null) {
+                            continue;
+                        }
+                        try {
+                            if (seen.add(objective)) {
+                                p.connection.send(new net.minecraft.network.play.server.SScoreboardObjectivePacket(
+                                        objective, 0));
+                                for (net.minecraft.scoreboard.Score score : sb.getPlayerScores(objective)) {
+                                    p.connection.send(new net.minecraft.network.play.server.SUpdateScorePacket(
+                                            net.minecraft.scoreboard.ServerScoreboard.Action.CHANGE,
+                                            objective.getName(), score.getOwner(), score.getScore()));
+                                }
+                            }
+                            p.connection.send(new net.minecraft.network.play.server.SDisplayObjectivePacket(
+                                    slot, objective));
+                        } catch (Throwable ignored) {
+                            // best-effort per objective/slot
+                        }
+                    }
+                }
+                net.minecraft.server.CustomServerBossInfoManager bars = server.getCustomBossEvents();
+                if (bars != null) {
+                    for (net.minecraft.server.CustomServerBossInfo bar : bars.getEvents()) {
+                        try {
+                            if (bar != null && bar.getPlayers().contains(p)) {
+                                p.connection.send(new net.minecraft.network.play.server.SUpdateBossInfoPacket(
+                                        net.minecraft.network.play.server.SUpdateBossInfoPacket.Operation.ADD,
+                                        bar));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per bar
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.warn("UniLogin scoreboard/bossbar resync failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
 
     @Override
     public int gameMode(UUID playerId) {

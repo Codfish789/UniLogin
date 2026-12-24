@@ -53,12 +53,45 @@ public interface RuntimeBridge {
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
 
-    /** Refreshes only the subtitle (per-second countdown) of an already displayed title. */
+    /** Refreshes only the (static, command-only) subtitle of an already displayed title. */
     default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** Clears the persistent reminder title/subtitle. */
+    /**
+     * Shows/refreshes the actionbar (overlay message above the hotbar) with the per-second
+     * countdown + remaining attempts. Sent on every reminder tick including the vanilla/no-hello
+     * path (never gated on ClientHello).
+     */
+    default void reminderActionbar(UUID playerId, String legacyText) {
+    }
+
+    /** Clears the persistent reminder: title, subtitle and the actionbar (empty overlay). */
     default void clearReminderTitle(UUID playerId) {
+    }
+
+    /**
+     * task-76: re-sends the full player-info / Tab list to a player after authentication. While a
+     * player is locked (and during the pre-void join window) player-info packets are stripped to
+     * the player's own entry so no other player names/UUIDs/skins leak.
+     */
+    default void restorePlayerList(UUID playerId) {
+    }
+
+    /**
+     * task-96: called on every /logout (or /unregister) relock: actively hides other online players
+     * from the locked player's Tab and clears Team / Scoreboard (sidebar) / BossBar metadata already
+     * present on the client from the authenticated phase, without mutating server-side state or
+     * removing viewers. No-op unless effective void isolation is active.
+     */
+    default void lockHideMetadata(UUID playerId) {
+    }
+
+    /**
+     * task-96: called after a successful authentication in void mode: re-sends Teams, displayed
+     * objectives + scores + display slots, and BossBar add packets for every command boss bar the
+     * player is a viewer of (the client model was cleared on the previous relock).
+     */
+    default void restoreScoreboardAndBossBars(UUID playerId) {
     }
 
     // ---- UX_STANDARD void isolation (default no-op for test bridges) ----

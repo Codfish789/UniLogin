@@ -6,6 +6,7 @@ import com.mojang.brigadier.ParseResults;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.command.CommandSource;
@@ -165,6 +166,8 @@ public final class ForgeEvents {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        // Drain terminal disconnects only after the post-teleport teleport-confirm has been read.
+        ForgeBridge.tickPendingDisconnects();
         AuthManager rm = rm();
         if (rm == null) {
             return;
@@ -312,6 +315,7 @@ public final class ForgeEvents {
     }
 
     private static void enforceLock(ServerPlayerEntity p, AuthManager rm) {
+        boolean frozenVoid = rm.isVoidFrozen(p.getUUID());
         double[] a = rm.anchor(p.getUUID());
         if (a != null) {
             String dim = rm.anchorDimension(p.getUUID());
@@ -320,7 +324,12 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.08) {
+            // UX_STANDARD §5.2: in void the position is frozen with zero tolerance: any deviation
+            // (or a wrong dimension) is snapped back on this very tick, while the player's current
+            // look direction is preserved (mouse-look is allowed; only position is frozen).
+            // Legacy lockdown keeps its historical 0.08 block tolerance and resets the view.
+            double tolerance = frozenVoid ? 1.0e-4 : 0.08;
+            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > tolerance) {
                 ServerWorld target = p.getLevel();
                 if (wrongDim) {
                     try {
@@ -336,7 +345,9 @@ public final class ForgeEvents {
                 }
                 try {
                     ForgeBridge.beginInternalTeleport();
-                    p.teleportTo(target, a[0], a[1], a[2], (float) a[3], (float) a[4]);
+                    float yaw = frozenVoid ? p.yRot : (float) a[3];
+                    float pitch = frozenVoid ? p.xRot : (float) a[4];
+                    p.teleportTo(target, a[0], a[1], a[2], yaw, pitch);
                 } catch (Throwable ignored) {
                     // best effort; next tick retries
                 } finally {
@@ -345,6 +356,8 @@ public final class ForgeEvents {
             }
         }
         p.setDeltaMovement(Vector3d.ZERO);
+        p.hasImpulse = false;
+        p.setOnGround(true);
         p.fallDistance = 0.0F;
         p.setAirSupply(p.getMaxAirSupply());
         p.setRemainingFireTicks(0);
@@ -544,12 +557,28 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public void onTravelDimension(EntityTravelToDimensionEvent event) {
-        // Internal isolation/return teleports must pass; only vanilla/portal/command travel is gated.
-        if (ForgeBridge.isInternalTeleport()) {
+        // UX_STANDARD §5.2: unilogin:void has no portal/command entry. Only UniLogin's own locked
+        // isolation logic (marked by ForgeBridge.beginInternalTeleport around its teleports) may
+        // put a player into the datapack dimension; every other travel into it (e.g. an operator's
+        // /execute in unilogin:void run tp, portals) is refused.
+        String to = event.getDimension().location().toString();
+        boolean internal = ForgeBridge.isInternalTeleport();
+        if (IsolationPolicy.isVoidDimension(to) && !internal) {
+            cancel(event);
             return;
         }
         if (event.getEntity() instanceof ServerPlayerEntity && locked(event.getEntity())) {
-            cancel(event);
+            // Forge also raises this event for ServerPlayer.teleportTo across dimensions.
+            // UniLogin-managed void-isolation moves must be allowed or the teleport is silently
+            // cancelled; a locked player already in void may not leave it, and all other portal/
+            // dimension travel stays blocked (UX_STANDARD §5.2).
+            AuthManager rm = rm();
+            boolean allowed = internal || (rm != null && rm.allowLockedTravel(
+                    event.getEntity().getUUID(),
+                    ((ServerPlayerEntity) event.getEntity()).level.dimension().location().toString(), to));
+            if (!allowed) {
+                cancel(event);
+            }
         }
     }
 
