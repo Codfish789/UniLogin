@@ -32,7 +32,18 @@ import io.github.codfish789.unilogin.protocol.Frames;
 import io.github.codfish789.unilogin.protocol.ResultCode;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.play.server.S02PacketChat;
+import net.minecraft.network.play.server.S38PacketPlayerListItem;
+import net.minecraft.network.play.server.S3BPacketScoreboardObjective;
+import net.minecraft.network.play.server.S3CPacketUpdateScore;
+import net.minecraft.network.play.server.S3DPacketDisplayScoreboard;
+import net.minecraft.network.play.server.S3EPacketTeams;
 import net.minecraft.network.play.server.S45PacketTitle;
+import net.minecraft.network.play.server.S47PacketPlayerListHeaderFooter;
+import net.minecraft.scoreboard.Score;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.ChatStyle;
@@ -57,6 +68,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -83,7 +95,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * pools; the results return to the main-thread queue and are validated against the
  * session's attempt token before being applied. No method uses Thread.sleep.</p>
  */
-public final class UniLoginRuntime implements ApiRegistry.Backend {
+public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.Sink, OutboundGuard.Sink {
 
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     public static volatile UniLoginRuntime INSTANCE;
@@ -98,6 +110,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     private volatile int storageRetryDelayMs;
     private volatile boolean shuttingDown;
     private volatile boolean proxyModeUnsupported;
+    /** Retrofit 2026-12-25: one WARN per void-requested episode (reload away and back warns again). */
+    private volatile boolean isolationVoidWarned;
     private volatile boolean ready;
     private volatile String serverThreadName = "Server thread";
     private long tickCount;
@@ -264,9 +278,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
      * operators are never silently misled.
      */
     private void refreshIsolationMode(UniLoginConfig c) {
-        if ("void".equals(c.protocol.isolationMode)) {
-            LOG.error("UniLogin: protocol.isolationMode=void is not implemented on 1.8.9-Forge; "
-                    + "running lockdown instead (fail-safe default; see docs/VERIFICATION.md)");
+        boolean voidRequested = "void".equals(c.protocol.isolationMode);
+        if (voidRequested) {
+            if (!isolationVoidWarned) {
+                isolationVoidWarned = true;
+                LOG.warn("UniLogin: protocol.isolationMode=void is not supported on 1.8.9-Forge "
+                        + "(no datapack/custom-dimension mechanism; no Java dimension or vanilla-dimension "
+                        + "substitute is used) — falling back to lockdown (fail-safe; see docs/VERIFICATION.md)");
+            }
+        } else {
+            isolationVoidWarned = false;
         }
     }
 
@@ -602,7 +623,18 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
-        installInboundGuard(player, uuid);
+        if (!installInboundGuard(player, uuid)) {
+            // Fail closed: without the per-connection inbound/outbound Netty guards the
+            // unauthenticated player would reach vanilla handlers unprotected. Never run a
+            // partially protected session; disconnect instead.
+            s.precheckDone = true;
+            kick(s.uuid, "ERR_SERVER_BUSY", "unilogin.kick.internalError", 0);
+            return;
+        }
+        // Metadata privacy from the first locked moment: hide other players (Tab), Teams,
+        // Scoreboard/display slots and Tab header/footer; the outbound guard keeps them
+        // hidden until authentication (and after /logout relock).
+        lockHideMetadata(s);
         final boolean online = onlineMode;
         try {
             authPool.execute(new Runnable() {
@@ -636,6 +668,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             s.nonceLedgerCurrent = null;
             s.inFlight = false;
             removeSession(uuid);
+        }
+        try {
+            io.netty.channel.Channel current = guardRegistry.current(uuid);
+            if (current != null) {
+                guardRegistry.onInactive(uuid, current);
+            }
+        } catch (Throwable ignored) {
+            // channelInactive will also clean up
         }
         if (name != null) {
             pendingMigrations.remove(name.toLowerCase(Locale.ROOT));
@@ -701,20 +741,33 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     public boolean isGuardInstalled(UUID uuid) {
-        return guardInstalled.contains(uuid);
+        return guardRegistry.isInstalled(uuid);
     }
 
-    private final Set<UUID> guardInstalled = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
-
     /**
-     * Install the per-connection Netty inbound guard before {@code packet_handler}. It gives
-     * us first refusal on chat packets (password/command log suppression) and lets us drop
-     * inventory/container/interaction/movement-control packets while the player is locked.
-     * If installation fails, Forge bus fallback handlers remain active (documented limit).
+     * Connection-bound guard registry (retrofit 2026-12-25): replaces the old UUID-keyed
+     * {@code Set<UUID> guardInstalled}, whose stale membership after a same-UUID reconnect
+     * skipped installing the guard on the new connection's pipeline.
      */
-    private void installInboundGuard(EntityPlayerMP player, UUID uuid) {
+    private final GuardChannelRegistry guardRegistry = new GuardChannelRegistry();
+
+    @Override
+    public boolean isCurrentGuardChannel(UUID uuid, io.netty.channel.Channel ch) {
+        return guardRegistry.isCurrent(uuid, ch);
+    }
+
+    @Override
+    public void onGuardChannelInactive(UUID uuid, io.netty.channel.Channel ch) {
+        guardRegistry.onInactive(uuid, ch);
+    }
+
+    /** Resolve the Netty channel of THIS EntityPlayerMP connection; null on any failure. */
+    private static io.netty.channel.Channel findGuardChannel(EntityPlayerMP player) {
         try {
             Object nm = player.playerNetServerHandler.netManager;
+            if (nm == null) {
+                return null;
+            }
             java.lang.reflect.Field channelField = null;
             for (java.lang.reflect.Field f : nm.getClass().getDeclaredFields()) {
                 if (io.netty.channel.Channel.class.isAssignableFrom(f.getType())) {
@@ -723,20 +776,58 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 }
             }
             if (channelField == null) {
-                LOG.error("UniLogin: could not locate Netty channel for inbound guard; Forge-event fallback only");
-                return;
+                return null;
             }
             channelField.setAccessible(true);
-            io.netty.channel.Channel ch = (io.netty.channel.Channel) channelField.get(nm);
-            if (ch == null || ch.pipeline().get("unilogin_guard") != null) {
-                return;
-            }
-            ch.pipeline().addBefore("packet_handler", "unilogin_guard", new InboundGuard(uuid));
-            guardInstalled.add(uuid);
+            return (io.netty.channel.Channel) channelField.get(nm);
         } catch (Throwable t) {
-            LOG.error("UniLogin: inbound packet guard unavailable ({}); using Forge-event fallback",
-                    t.getClass().getSimpleName());
+            return null;
         }
+    }
+
+    /**
+     * Install/verify the per-connection Netty inbound guard before {@code packet_handler} and
+     * the outbound privacy filter before {@code encoder}.
+     *
+     * <p>The decision is made solely from THIS connection's pipeline. Every join (including
+     * a same-UUID reconnect on a brand-new Netty channel) must have a guard in its own
+     * pipeline; a previous session is never trusted for installation. On any failure the
+     * player is kicked by onPlayerJoin (ERR_SERVER_BUSY, fail-closed) instead of running with
+     * partial protection.</p>
+     */
+    private boolean installInboundGuard(EntityPlayerMP player, UUID uuid) {
+        io.netty.channel.Channel ch = findGuardChannel(player);
+        if (ch == null) {
+            LOG.error("UniLogin: Netty channel unavailable for packet guards; refusing to run a partially protected session (fail-closed)");
+            return false;
+        }
+        boolean ok = guardRegistry.install(uuid, ch, this);
+        if (ok) {
+            try {
+                if (ch.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
+                    // Outbound events travel from tail to head: to intercept Packet objects
+                    // BEFORE the vanilla encoder turns them into ByteBuf, the filter must be
+                    // AFTER "encoder" in pipeline order (closer to the tail). addBefore(encoder)
+                    // only ever saw encoded ByteBufs and silently filtered nothing.
+                    ch.pipeline().addAfter(OutboundGuard.ENCODER_NAME, OutboundGuard.HANDLER_NAME,
+                            new OutboundGuard(uuid, this));
+                }
+                if (ch.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
+                    ok = false;
+                }
+            } catch (Throwable t) {
+                LOG.error("UniLogin: outbound packet guard unavailable ({}); refusing to run a partially protected session (fail-closed)",
+                        t.getClass().getSimpleName());
+                ok = false;
+            }
+        }
+        if (!ok) {
+            LOG.error("UniLogin: packet guards unavailable for current channel ({}); refusing to run a partially protected session (fail-closed)",
+                    ch.isActive() ? "pipeline-add-failed" : "channel-inactive");
+            return false;
+        }
+        LOG.debug("UniLogin: packet guards installed for {} pipeline={}", uuid, ch.pipeline().names());
+        return true;
     }
 
     private String resolveIp(EntityPlayerMP player) {
@@ -749,6 +840,49 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             // fall through
         }
         return "0.0.0.0";
+    }
+
+    /**
+     * Run a send task on the connection's Netty event loop. 1.8.9's
+     * {@code NetworkManager.sendPacket} schedules off-event-loop writes through
+     * {@code NetworkManager$4} and only then calls {@code channel.writeAndFlush}; ThreadLocal
+     * bypass markers (own chat / metadata cleanup) set on the server thread would already be
+     * gone by the time the outbound filter runs. Executing the sends on the event loop makes
+     * the marker and the actual write synchronous (and the outbound filter thread-consistent).
+     */
+    private static void runSendOnEventLoop(EntityPlayerMP p, Runnable task) {
+        try {
+            io.netty.channel.Channel ch = findGuardChannel(p);
+            if (ch != null && ch.eventLoop() != null) {
+                if (ch.eventLoop().inEventLoop()) {
+                    task.run();
+                } else {
+                    ch.eventLoop().submit(task).syncUninterruptibly();
+                }
+                return;
+            }
+        } catch (Throwable ignored) {
+            // fall back to the calling thread
+        }
+        task.run();
+    }
+
+    private static void runMetaBypassOnEventLoop(final EntityPlayerMP p, final Runnable sends) {
+        runSendOnEventLoop(p, new Runnable() {
+            @Override
+            public void run() {
+                OutboundGuard.runWithMetaBypass(sends);
+            }
+        });
+    }
+
+    private static void runOwnChatOnEventLoop(final EntityPlayerMP p, final Runnable sends) {
+        runSendOnEventLoop(p, new Runnable() {
+            @Override
+            public void run() {
+                OutboundGuard.runWithOwnChat(sends);
+            }
+        });
     }
 
     // ==================================================================
@@ -2303,6 +2437,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             sendAuthResult(s.uuid, 0, 0L, ResultCode.OK, 0xFF, 0, 0, wireMethod);
         }
         fireSuccess(s, method, s.authSource);
+        // Retrofit 2026-12-25: authentication lifts the locked metadata privacy filter.
+        // Re-send PlayerList (all online), Teams, Scoreboard objectives/scores/display slots
+        // that the locked-phase filter hid; Tab header/footer stays empty (no server state).
+        restoreHiddenMetadata(s);
         if (action == 0) {
             // non-AuthSubmit paths (chat command / auto / force): chat feedback handled by caller
         } else {
@@ -2352,7 +2490,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 if (!s.titleShown) {
                     sendTitleHint(s);
                 } else if (now >= s.reminderNextAt) {
-                    refreshTitleSubtitle(s);
+                    refreshReminderActionbar(s);
                 }
             } else if (!s.inFlight && now >= s.reminderNextAt
                     && cfg.protocol.chatReminderIntervalSeconds > 0) {
@@ -2365,6 +2503,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
+        // A player riding a horse/minecart/boat when re-locked (/logout) must not be carried
+        // around by the vehicle; C02 interact packets are denied while locked, so no new
+        // mount can start.
+        if (p.ridingEntity != null) {
+            try {
+                p.mountEntity(null);
+            } catch (RuntimeException ignored) {
+                // best-effort; anchor pull-back below still applies
+            }
+        }
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
@@ -2511,13 +2659,67 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return root;
     }
 
-    /** Multi-coloured compact subtitle: command/args/countdown styled by the localized reminder key. */
-    private IChatComponent reminderSubtitleComponent(AuthSession s, long now) {
+    /**
+     * Command-only subtitle (UX_STANDARD 2026-12-25): {@code /register <password> <confirm>}
+     * or {@code /login <password>}; remaining seconds and attempts moved to the action bar.
+     */
+    private IChatComponent reminderSubtitleComponent(AuthSession s) {
         boolean register = s.form == Frames.FORM_REGISTER;
         String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
+        return toComponent(i18n.render(effectiveLocale(s), key, Collections.<String, String>emptyMap()));
+    }
+
+    /**
+     * Action bar (vanilla 1.8.9: {@code S02PacketChat(component, (byte) 2)} rendered above the
+     * hotbar - S45PacketTitle has no ACTIONBAR type in 1.8.9): grey labels, gold bold numbers,
+     * dark-grey separator, real remaining seconds and real remainingAttempts. Shown for both
+     * Register and Login while the session is locked in CHAT title mode.
+     */
+    private IChatComponent reminderActionbarComponent(AuthSession s, long now) {
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("seconds", Integer.toString(ReminderStyle.remainingSeconds(s.authDeadline, now)));
-        return toComponent(i18n.render(effectiveLocale(s), key, ph));
+        ph.put("attempts", Integer.toString(ReminderStyle.actionbarAttempts(s.remainingAttempts)));
+        return toComponent(i18n.render(effectiveLocale(s), "unilogin.reminder.actionbar", ph));
+    }
+
+    /** Send one action bar update (main thread); safe no-op outside CHAT title mode. */
+    private void sendActionbar(AuthSession s, long now) {
+        if (s == null || s.closed || !s.titleShown || s.state != AuthState.UNAUTHENTICATED
+                || s.uiMode != AuthSession.MODE_CHAT || !persistentTitleEnabled(config())) {
+            return;
+        }
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        try {
+            p.playerNetServerHandler.sendPacket(new S02PacketChat(reminderActionbarComponent(s, now), (byte) 2));
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: failed to send actionbar reminder ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Re-send the full reminder trio (TITLE + SUBTITLE + action bar) in the current locale
+     * without touching authDeadline/attempts, without re-sending TIMES and without sending any
+     * chat guide. Used by the late ClientSettings/locale refresh.
+     */
+    private void resendReminderTrio(AuthSession s, long now) {
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        try {
+            p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.TITLE,
+                    reminderTitleComponent(s)));
+            p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.SUBTITLE,
+                    reminderSubtitleComponent(s)));
+            p.playerNetServerHandler.sendPacket(new S02PacketChat(reminderActionbarComponent(s, now), (byte) 2));
+            s.titleForm = s.form;
+            s.reminderNextAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: failed to resend reminder trio ({})", e.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -2543,7 +2745,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.TITLE,
                     reminderTitleComponent(s)));
             p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.SUBTITLE,
-                    reminderSubtitleComponent(s, now)));
+                    reminderSubtitleComponent(s)));
+            p.playerNetServerHandler.sendPacket(new S02PacketChat(reminderActionbarComponent(s, now), (byte) 2));
             s.titleShown = true;
             s.titleForm = s.form;
             s.reminderNextAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
@@ -2553,11 +2756,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     /**
-     * Per-second countdown refresh: only SUBTITLE is re-sent, so the vanilla 1.8.9 client
-     * keeps the title and its huge stay timer (no blank gap, no fade reset). If the form
-     * changed (Register -&gt; Login) the big title is rebuilt once before the subtitle.
+     * Per-second refresh: only the action bar is re-sent (title stays persistent; subtitle is
+     * command-only and does not change every second). If the form changed (Register -&gt; Login)
+     * the big title + command subtitle are rebuilt once.
      */
-    private void refreshTitleSubtitle(AuthSession s) {
+    private void refreshReminderActionbar(AuthSession s) {
         if (s == null || s.closed || !s.titleShown || s.state != AuthState.UNAUTHENTICATED
                 || s.uiMode != AuthSession.MODE_CHAT) {
             return;
@@ -2571,17 +2774,22 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             if (s.titleForm != s.form) {
                 p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.TITLE,
                         reminderTitleComponent(s)));
+                p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.SUBTITLE,
+                        reminderSubtitleComponent(s)));
                 s.titleForm = s.form;
             }
-            p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.SUBTITLE,
-                    reminderSubtitleComponent(s, now)));
+            p.playerNetServerHandler.sendPacket(new S02PacketChat(reminderActionbarComponent(s, now), (byte) 2));
             s.reminderNextAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
         } catch (RuntimeException e) {
-            LOG.warn("UniLogin: failed to refresh title countdown ({})", e.getClass().getSimpleName());
+            LOG.warn("UniLogin: failed to refresh actionbar reminder ({})", e.getClass().getSimpleName());
         }
     }
 
-    /** Clear title+subtitle on auth success, GUI open, switch to GUI, kick, logout-to-GUI or reload. */
+    /**
+     * Clear title+subtitle AND the action bar on auth success, GUI open, switch to GUI,
+     * interval=0/display=chat reload, kick, logout-to-GUI. 1.8.9 has no ClearTitles packet for
+     * the S02 action bar, so an empty action bar is sent explicitly right after CLEAR.
+     */
     private void clearTitle(AuthSession s) {
         if (s == null || !s.titleShown) {
             return;
@@ -2592,10 +2800,286 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (p != null && p.playerNetServerHandler != null) {
             try {
                 p.playerNetServerHandler.sendPacket(new S45PacketTitle(S45PacketTitle.Type.CLEAR, null));
+                p.playerNetServerHandler.sendPacket(new S02PacketChat(new ChatComponentText(""), (byte) 2));
             } catch (RuntimeException e) {
-                LOG.warn("UniLogin: failed to clear title ({})", e.getClass().getSimpleName());
+                LOG.warn("UniLogin: failed to clear title/actionbar ({})", e.getClass().getSimpleName());
             }
         }
+    }
+
+    // ==================================================================
+    // Locked-player metadata privacy (retrofit 2026-12-25)
+    // ==================================================================
+
+    /** Snapshot of online players (main thread / safe for iteration). */
+    private static List<EntityPlayerMP> onlinePlayersSnapshot() {
+        List<EntityPlayerMP> out = new ArrayList<EntityPlayerMP>();
+        try {
+            MinecraftServer server = MinecraftServer.getServer();
+            if (server == null) {
+                return out;
+            }
+            List list = server.getConfigurationManager().playerEntityList;
+            for (int i = 0; i < list.size(); i++) {
+                Object o = list.get(i);
+                if (o instanceof EntityPlayerMP) {
+                    out.add((EntityPlayerMP) o);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // best-effort snapshot
+        }
+        return out;
+    }
+
+    private static Scoreboard scoreboardOf(EntityPlayerMP p) {
+        try {
+            return p != null && p.worldObj != null ? p.worldObj.getScoreboard() : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * 1.8.9 S47PacketPlayerListHeaderFooter only initialises the header in its one-arg
+     * constructor (the footer field stays null and would NPE in writePacketData); set both
+     * IChatComponent fields to an empty literal. Fields are resolved by type (name-agnostic,
+     * works after reobf).
+     */
+    private static S47PacketPlayerListHeaderFooter emptyTabListPacket() {
+        S47PacketPlayerListHeaderFooter pkt = new S47PacketPlayerListHeaderFooter(new ChatComponentText(""));
+        try {
+            for (java.lang.reflect.Field f : S47PacketPlayerListHeaderFooter.class.getDeclaredFields()) {
+                if (IChatComponent.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    f.set(pkt, new ChatComponentText(""));
+                }
+            }
+        } catch (Throwable ignored) {
+            // header is already empty; footer never set -> sending may fail and is caught by caller
+        }
+        return pkt;
+    }
+
+    /**
+     * Locked-phase metadata privacy, initial lock (join) and /logout relock: actively remove
+     * every other player from Tab (keep self), clear Tab header/footer, remove all teams,
+     * remove every score + objective and clear all 3 display slots. Server-side scoreboard
+     * state (and the players' own state) is never modified; the packets go through inside
+     * {@link OutboundGuard#runWithMetaBypass} so the locked outbound filter lets the clear
+     * packets pass. 1.8.9 has no BossBar API (N/A). While locked the outbound guard keeps
+     * dropping any new PlayerList(other)/Team/Scoreboard/header-footer packet.
+     */
+    private void lockHideMetadata(final AuthSession s) {
+        if (s == null || s.closed || s.exempt || s.metaHidden) {
+            return;
+        }
+        final EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        final List<EntityPlayerMP> all = onlinePlayersSnapshot();
+        final Scoreboard board = scoreboardOf(p);
+        final UUID self = s.uuid;
+        try {
+            runMetaBypassOnEventLoop(p, new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        List<EntityPlayerMP> others = new ArrayList<EntityPlayerMP>();
+                        for (EntityPlayerMP o : all) {
+                            if (o != null && !self.equals(o.getUniqueID())) {
+                                others.add(o);
+                            }
+                        }
+                        // 1) Tab: remove every other online player; make sure self is present.
+                        if (!others.isEmpty()) {
+                            p.playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(
+                                    S38PacketPlayerListItem.Action.REMOVE_PLAYER, others));
+                        }
+                        p.playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(
+                                S38PacketPlayerListItem.Action.ADD_PLAYER, p));
+                        // 2) Tab header/footer -> empty.
+                        try {
+                            p.playerNetServerHandler.sendPacket(emptyTabListPacket());
+                        } catch (Throwable ignored) {
+                            // best-effort header/footer clear
+                        }
+                        // 3) Teams, scores, objectives and display slots -> cleared.
+                        if (board != null) {
+                            for (ScorePlayerTeam team : board.getTeams()) {
+                                try {
+                                    p.playerNetServerHandler.sendPacket(new S3EPacketTeams(team, 1));
+                                } catch (Throwable ignored) {
+                                    // best-effort per team
+                                }
+                            }
+                            for (ScoreObjective obj : board.getScoreObjectives()) {
+                                for (Score score : board.getSortedScores(obj)) {
+                                    try {
+                                        String playerName = scorePlayerName(score);
+                                        if (playerName == null) {
+                                            continue;
+                                        }
+                                        p.playerNetServerHandler.sendPacket(new S3CPacketUpdateScore(
+                                                playerName, obj));
+                                    } catch (Throwable ignored) {
+                                        // best-effort per score
+                                    }
+                                }
+                                try {
+                                    p.playerNetServerHandler.sendPacket(new S3BPacketScoreboardObjective(obj, 1));
+                                } catch (Throwable ignored) {
+                                    // best-effort objective remove
+                                }
+                            }
+                            for (int slot = 0; slot < 3; slot++) {
+                                try {
+                                    p.playerNetServerHandler.sendPacket(new S3DPacketDisplayScoreboard(slot, null));
+                                } catch (Throwable ignored) {
+                                    // best-effort display clear
+                                }
+                            }
+                        }
+                    } catch (Throwable t) {
+                        LOG.warn("UniLogin: locked metadata hide failed ({})", t.getClass().getSimpleName());
+                    }
+                }
+            });
+            s.metaHidden = true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: locked metadata hide unavailable ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Authentication lift of the privacy filter: re-sync PlayerList (all online players),
+     * Teams, every Scoreboard objective with its scores, and the 3 display slots. Sent inside
+     * the bypass window (auth state is already AUTHENTICATED, so the filter is inactive and
+     * future vanilla updates pass normally). Tab header/footer stays empty: 1.8.9 keeps no
+     * server-side header/footer state to restore (plugins/mods resend their own).
+     */
+    private void restoreHiddenMetadata(final AuthSession s) {
+        if (s == null || s.closed || !s.metaHidden) {
+            return;
+        }
+        final EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
+            s.metaHidden = false;
+            return;
+        }
+        final List<EntityPlayerMP> all = onlinePlayersSnapshot();
+        final Scoreboard board = scoreboardOf(p);
+        try {
+            runMetaBypassOnEventLoop(p, new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (!all.isEmpty()) {
+                            p.playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(
+                                    S38PacketPlayerListItem.Action.ADD_PLAYER, all));
+                        }
+                        if (board != null) {
+                            for (ScorePlayerTeam team : board.getTeams()) {
+                                try {
+                                    // Create the team with its current members. getMembershipCollection()
+                                    // hits an SRG-name mismatch on this 1.8.9 runtime (NoSuchMethodError),
+                                    // so read the Set<String> field reflectively and add members via
+                                    // the mode-3 packet (constructors only, no remapped accessors).
+                                    p.playerNetServerHandler.sendPacket(new S3EPacketTeams(team, 0));
+                                    java.util.Collection<String> members = teamMembers(team);
+                                    if (members != null && !members.isEmpty()) {
+                                        p.playerNetServerHandler.sendPacket(new S3EPacketTeams(team, members, 3));
+                                    }
+                                } catch (Throwable ignored) {
+                                    // best-effort per team
+                                }
+                            }
+                            for (ScoreObjective obj : board.getScoreObjectives()) {
+                                try {
+                                    p.playerNetServerHandler.sendPacket(new S3BPacketScoreboardObjective(obj, 0));
+                                    for (Score score : board.getSortedScores(obj)) {
+                                        p.playerNetServerHandler.sendPacket(new S3CPacketUpdateScore(score));
+                                    }
+                                } catch (Throwable ignored) {
+                                    // best-effort per objective/scores
+                                }
+                            }
+                            for (int slot = 0; slot < 3; slot++) {
+                                try {
+                                    p.playerNetServerHandler.sendPacket(new S3DPacketDisplayScoreboard(slot,
+                                            board.getObjectiveInDisplaySlot(slot)));
+                                } catch (Throwable ignored) {
+                                    // best-effort display slot
+                                }
+                            }
+                        }
+                        try {
+                            p.playerNetServerHandler.sendPacket(emptyTabListPacket());
+                        } catch (Throwable ignored) {
+                            // best-effort empty header/footer
+                        }
+                    } catch (Throwable t) {
+                        LOG.warn("UniLogin: metadata resync failed ({})", t.getClass().getSimpleName());
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: metadata resync unavailable ({})", t.getClass().getSimpleName());
+        }
+        s.metaHidden = false;
+    }
+
+    /** Name field of a 1.8.9 Score (reflection: accessor SRG mapping is unreliable on this runtime). */
+    private static String scorePlayerName(Score score) {
+        if (score == null) {
+            return null;
+        }
+        for (Class<?> c = score.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (f.getType() == String.class) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(score);
+                        if (v instanceof String) {
+                            return (String) v;
+                        }
+                    } catch (Throwable ignored) {
+                        // try next
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Members of a 1.8.9 ScorePlayerTeam, read from its Set&lt;String&gt; field reflectively. */
+    private static java.util.Collection<String> teamMembers(ScorePlayerTeam team) {
+        if (team == null) {
+            return null;
+        }
+        for (Class<?> c = team.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (java.util.Set.class.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        Object v = f.get(team);
+                        if (v instanceof java.util.Set) {
+                            java.util.List<String> out = new ArrayList<String>();
+                            for (Object o : (java.util.Set<?>) v) {
+                                if (o instanceof String) {
+                                    out.add((String) o);
+                                }
+                            }
+                            return out;
+                        }
+                    } catch (Throwable ignored) {
+                        // try next
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     // ==================================================================
@@ -2627,6 +3111,20 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     // ==================================================================
     // Inbound chat / command packets (Netty thread) -> main thread
     // ==================================================================
+
+    /**
+     * Channel-bound inbound chat entry used by {@link InboundGuard}
+     * ({@link InboundGuard.Sink#onInboundChat(UUID, String)}). Resolves the live player on the
+     * Netty thread; a missing player is always consumed (fail-closed: never leak raw chat).
+     */
+    @Override
+    public boolean onInboundChat(UUID uuid, String rawMessage) {
+        EntityPlayerMP p = onlinePlayer(uuid);
+        if (p == null) {
+            return true;
+        }
+        return onInboundChat(p, rawMessage);
+    }
 
     /**
      * Called from the netty inbound guard for C01PacketChatMessage. Returns true when the
@@ -2685,20 +3183,123 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return true;
     }
 
-    /** Called from C15PacketClientSettings on the netty thread: refresh player locale. */
+    /**
+     * Called from C15PacketClientSettings on the netty thread: refresh the player locale.
+     *
+     * <p>Retrofit 2026-12-25 (late ClientSettings / locale refresh): when the effective locale
+     * changes while the session is a locked CHAT title-mode reminder (title already shown,
+     * display=title, interval&gt;0), immediately re-send the trio TITLE + SUBTITLE + action bar
+     * in the new language on the main thread. authDeadline and remainingAttempts are untouched,
+     * no chat guide/reminder is sent again and the title is never cleared. {@code hello=true}
+     * clients get the right language on the first trio via ClientHello; raw no-ClientHello
+     * clients get it through their late C15. GUI / authenticated / display=chat / interval=0
+     * sessions only record the locale and receive nothing.</p>
+     */
     public void onClientLocale(UUID uuid, String language) {
-        AuthSession s = sessions.get(uuid);
-        if (s != null && language != null) {
-            String loc = I18n.normalizeLocale(language);
-            if (loc != null) {
-                s.locale = loc;
-            }
+        final AuthSession s = sessions.get(uuid);
+        if (s == null || s.closed || language == null) {
+            return;
         }
+        String loc = I18n.normalizeLocale(language);
+        if (loc == null || loc.equals(s.locale)) {
+            return;
+        }
+        s.locale = loc;
+        final AuthSession target = s;
+        runOnMain(new Runnable() {
+            @Override
+            public void run() {
+                if (target.closed || sessions.get(target.uuid) != target) {
+                    return;
+                }
+                UniLoginConfig cfg = config();
+                if (!localeRefreshApplies(target.precheckDone, target.state == AuthState.UNAUTHENTICATED,
+                        target.uiMode == AuthSession.MODE_CHAT, target.titleShown, persistentTitleEnabled(cfg))) {
+                    return;
+                }
+                long now = System.currentTimeMillis();
+                resendReminderTrio(target, now);
+            }
+        });
+    }
+
+    /**
+     * Pure policy for the late ClientSettings/locale trio refresh: only a locked session,
+     * after its precheck completed, in CHAT mode, whose persistent title reminder is actually
+     * shown and whose config still has title mode enabled. Never GUI, authenticated,
+     * display=chat or interval=0.
+     */
+    static boolean localeRefreshApplies(boolean precheckDone, boolean unauthenticated, boolean chatMode,
+                                        boolean titleShown, boolean titleMode) {
+        return precheckDone && unauthenticated && chatMode && titleShown && titleMode;
     }
 
     /** True when the command root is one of UniLogin's roots or configured aliases. */
     public boolean isOwnRoot(String root) {
         return isRootKnown(root == null ? "" : root.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Configured command alias roots (e.g. l, reg, cp, ul) for startup registration with the
+     * vanilla command dispatcher. Runs after config load; empty when the runtime is inactive.
+     */
+    public static List<String> configuredAliasRoots() {
+        UniLoginRuntime rt = INSTANCE;
+        if (rt == null) {
+            return Collections.emptyList();
+        }
+        return new ArrayList<String>(rt.aliasToRoot.keySet());
+    }
+
+    /**
+     * Pre-login duplicate-session guard hook (called by the coremod at the head of
+     * {@code ServerConfigurationManager.allowUserToConnect}, before vanilla's
+     * {@code createPlayerForUser} would kick the old same-name player).
+     *
+     * <p>Returns a refusal message for the NEW connection when an old session with the same
+     * lower-case name or the same UUID is still online on an open channel; the old player
+     * stays connected. Returns null for normal logins/reconnects (old player gone or channel
+     * closed), different names, and when the runtime is not active (fail-open to vanilla).</p>
+     */
+    public static String duplicateLoginReason(String rawName, UUID incomingUuid) {
+        UniLoginRuntime rt = INSTANCE;
+        if (rt == null || !rt.ready || rawName == null) {
+            return null;
+        }
+        try {
+            String lower = rawName.toLowerCase(Locale.ROOT);
+            for (AuthSession s : rt.sessions.values()) {
+                if (s == null || s.closed) {
+                    continue;
+                }
+                boolean sameName = lower.equals(s.nameLower);
+                boolean sameUuid = s.uuid != null && s.uuid.equals(incomingUuid);
+                if (!sameName && !sameUuid) {
+                    continue;
+                }
+                EntityPlayerMP old = rt.onlinePlayer(s.uuid);
+                if (old == null || old.playerNetServerHandler == null
+                        || old.playerNetServerHandler.netManager == null
+                        || !old.playerNetServerHandler.netManager.isChannelOpen()) {
+                    continue; // stale session / old connection already gone: normal reconnect
+                }
+                String locale = s.locale != null ? s.locale : rt.config().language.defaultLocale;
+                String msg = null;
+                try {
+                    msg = rt.i18n.plain(locale, "unilogin.kick.alreadyOnline",
+                            Collections.<String, String>emptyMap());
+                } catch (Throwable ignored) {
+                    // fallback below
+                }
+                if (msg == null || msg.isEmpty()) {
+                    msg = "This account is already online on another connection. This connection was refused.";
+                }
+                return msg;
+            }
+        } catch (Throwable ignored) {
+            // never throw into vanilla login handling
+        }
+        return null;
     }
 
     /** Forge CommandEvent fallback: route or deny a player's command when the guard is absent. */
@@ -2949,6 +3550,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             s.state = AuthState.UNAUTHENTICATED;
             Map<String, String> ph = maxPh(config());
             reply(cs, "unilogin.error.invalid_password", ph);
+            // 2026-12-25 actionbar retrofit: the chat /login path decremented the real
+            // remainingAttempts above; push the updated action bar (3 -> 2 -> 1) immediately
+            // instead of waiting for the next 1s refresh. The authDeadline is not touched.
+            refreshReminderActionbar(s);
             return;
         }
         if (out.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || out.code == ResultCode.ERR_IP_TEMP_BANNED) {
@@ -3117,6 +3722,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.guiOpen = false;
         s.form = Frames.FORM_LOGIN;
         s.anchored = false;
+        // /logout relock: actively clear PlayerList(others)/Team/Scoreboard/Tab header that
+        // the authenticated session could see, then keep them hidden until the next login.
+        lockHideMetadata(s);
         UniLoginConfig cfg = config();
         long now = System.currentTimeMillis();
         s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
@@ -3163,8 +3771,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                                             ss.keyPairPending = false;
                                             ss.keyPair = kp;
                                             sendChallenge(ss);
+                                            long n = System.currentTimeMillis();
                                             if (priorHello) {
-                                                long n = System.currentTimeMillis();
                                                 if (priorUiMode == AuthSession.MODE_GUI) {
                                                     // GUI mode: silently reopen Login GUI (no chat message)
                                                     ss.uiMode = AuthSession.MODE_GUI;
@@ -3181,6 +3789,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                                                             Frames.REASON_REAUTH, (int) ss.remainingSeconds(n))));
                                                     scheduleReminders(ss, n);
                                                 }
+                                            } else {
+                                                // Pure-vanilla (no ClientHello) CHAT logout: the
+                                                // single "Logged out. [Window login]" line was
+                                                // already sent above. Go straight to CHAT Login
+                                                // title/actionbar; never let the join grace
+                                                // fallback fire a second guide line.
+                                                ss.uiMode = AuthSession.MODE_CHAT;
+                                                ss.guiOpen = false;
+                                                scheduleReminders(ss, n);
                                             }
                                         }
                                     });
@@ -4247,7 +4864,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 }
                 if (persistentTitleEnabled(cfg)) {
                     if (s.titleShown && s.titleForm == s.form) {
-                        refreshTitleSubtitle(s);
+                        resendReminderTrio(s, now);
                     } else {
                         clearTitle(s);
                         sendTitleHint(s);
@@ -4418,7 +5035,20 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         I18n.Message m = i18n.render(locale, key, ph);
         IChatComponent comp = toComponent(m);
         try {
-            cs.sender.addChatMessage(comp);
+            if (cs.player != null) {
+                // Locked-phase privacy filter: command feedback/error replies to a player are
+                // UniLogin's own chat lines and must be delivered even before authentication
+                // (e.g. wrong-password errors, usage, permission denials). Route through the
+                // own-chat bypass on the connection's event loop for the same reason as sendChat.
+                runOwnChatOnEventLoop(cs.player, new Runnable() {
+                    @Override
+                    public void run() {
+                        cs.sender.addChatMessage(comp);
+                    }
+                });
+            } else {
+                cs.sender.addChatMessage(comp);
+            }
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send command feedback ({})", e.getClass().getSimpleName());
         }
@@ -4492,8 +5122,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             ph.put("guiButton", s.hello && s.clientCompatible ? i18n.rawButton(locale) : "");
         }
         I18n.Message m = i18n.render(locale, key, ph);
+        final IChatComponent component = toComponent(m);
         try {
-            p.addChatMessage(toComponent(m));
+            // Mark as UniLogin's own chat line: the locked-phase outbound privacy filter
+            // drops all other S02 chat (other players / join-leave / death) but must always
+            // deliver our guide, errors, success confirmations and the single logout line.
+            runOwnChatOnEventLoop(p, new Runnable() {
+                @Override
+                public void run() {
+                    p.addChatMessage(component);
+                }
+            });
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
         }

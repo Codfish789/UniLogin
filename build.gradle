@@ -70,7 +70,12 @@ jar {
             'UniLogin-Spec-Version'     : '1.0',
             'UniLogin-Protocol-Version' : '1',
             'UniLogin-Schema-Version'   : '1',
-            'UniLogin-API-Version'      : '1.0.0'
+            'UniLogin-API-Version'      : '1.0.0',
+            // Forge 1.8.9 coremod: pre-login duplicate-session guard (allowUserToConnect hook).
+            // The coremod classes live in this same jar (FMLCorePluginContainsFMLMod) and only
+            // depend on Forge's bundled ASM (not shaded).
+            'FMLCorePlugin'             : 'io.github.codfish789.unilogin.coremod.LoginGuardCoremod',
+            'FMLCorePluginContainsFMLMod': 'true'
         ])
     }
     from({ configurations.bundled.collect { zipTree(it) } }) {

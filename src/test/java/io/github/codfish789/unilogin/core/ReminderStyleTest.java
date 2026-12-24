@@ -76,4 +76,18 @@ public class ReminderStyleTest {
         // Clamp to the contract maximum.
         assertEquals(3600, ReminderStyle.remainingSeconds(10_000_000L, 0L));
     }
+
+    @Test
+    public void actionbarAttemptsUsesRealServerCountAndUnknownSentinelIsZero() {
+        // Real remainingAttempts 3 -> 2 -> 1 are shown verbatim.
+        assertEquals(3, ReminderStyle.actionbarAttempts(3));
+        assertEquals(2, ReminderStyle.actionbarAttempts(2));
+        assertEquals(1, ReminderStyle.actionbarAttempts(1));
+        assertEquals(0, ReminderStyle.actionbarAttempts(0));
+        // Unknown / post-auth 0xFF sentinel, negative and other out-of-byte values never show 255.
+        assertEquals(0, ReminderStyle.actionbarAttempts(0xFF));
+        assertEquals(0, ReminderStyle.actionbarAttempts(255));
+        assertEquals(0, ReminderStyle.actionbarAttempts(-1));
+        assertEquals(254, ReminderStyle.actionbarAttempts(254));
+    }
 }

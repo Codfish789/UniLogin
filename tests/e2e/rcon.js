@@ -28,8 +28,10 @@ sock.on('data', chunk => {
   buf = Buffer.concat([buf, chunk]);
   while (buf.length >= 4) {
     const len = buf.readInt32LE(0);
+    if (len < 10 || len > 8192) { break; }
     if (buf.length < 4 + len) break;
     const body = buf.subarray(4, 4 + len); buf = buf.subarray(4 + len);
+    if (body.length < 10) continue;
     const type = body.readInt32LE(4);
     const text = body.subarray(8, body.length - 2).toString('utf8');
     if (!authed) {

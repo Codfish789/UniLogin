@@ -69,4 +69,16 @@ public final class ReminderStyle {
         long sec = ms <= 0L ? 1L : (ms + 999L) / 1000L;
         return (int) Math.max(1L, Math.min(3600L, sec));
     }
+
+    /**
+     * Attempts value shown on the action bar: the server's real remainingAttempts
+     * (3 -&gt; 2 -&gt; 1). The post-authentication / unknown sentinel 0xFF (and negative or
+     * any out-of-byte-range value) displays 0, never 255.
+     */
+    public static int actionbarAttempts(int remainingAttempts) {
+        if (remainingAttempts < 0 || remainingAttempts >= 0xFF) {
+            return 0;
+        }
+        return remainingAttempts;
+    }
 }

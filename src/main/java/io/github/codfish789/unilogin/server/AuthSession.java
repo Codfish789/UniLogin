@@ -62,6 +62,8 @@ final class AuthSession {
     boolean titleShown;
     /** Form for which the current persistent title was built (to refresh Register->Login changes). */
     int titleForm = -1;
+    /** Locked-phase PlayerList/Team/Scoreboard/Tab-header privacy active (retrofit 2026-12-25). */
+    volatile boolean metaHidden;
     long lastAcceptedAt;
     long lastGuiOpenAt;
     long lastGuiModeAt;
@@ -74,7 +76,7 @@ final class AuthSession {
     boolean guiOpen;
     int form = 1;
     String clientModVersion = "";
-    String locale = null;
+    volatile String locale = null;
 
     // in-flight slot
     boolean inFlight;

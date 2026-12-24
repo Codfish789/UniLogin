@@ -43,3 +43,30 @@ ciphertext bytes and public protocol fields). Use disposable test accounts only.
 - `rcon.js`: optional minimal RCON client used to `stop` the test server and verify graceful
   shutdown; requires `--password` explicitly. RCON is a local test convenience, never a
   shipped feature.
+
+## Retrofit 2026-12-25 update
+
+The suite now has five scripts (101 checks on the final jar):
+
+- `raw-e2e-189-meta.js` (25): locked-player metadata privacy with a stateful model
+  (Tab self-only, 0 teams/objectives/scores/display, empty header/footer, other chat /
+  join-leave / death hidden), C18 spectate denied, negative-coordinate C07 resync,
+  auth restore (PlayerList + Team + Scoreboard/display), `/logout` single line + active
+  clear + Login title, `/l` re-login restore, same-name and lower-case duplicate refusal
+  with the old session preserved, normal reconnect after it leaves. Needs
+  `--rconPort`/`--rconPassword` (the script uses RCON only to set a negative world spawn,
+  create Team/Scoreboard state and kill a victim for the death-message check).
+- `raw-e2e-189-ux.js` (26, updated): persistent title, command-only subtitle, native
+  1.8.9 action bar (`S02PacketChat type 2`) `Time left: Ns · Attempts left: 3`, per-second
+  refresh, CLEAR + empty actionbar, chat commands, AuthSubmit 3-attempt kick with
+  actionbar 3->2->1 and CLEAR + empty actionbar before disconnect.
+- `raw-e2e-189-retrofit.js` (21): no-ClientHello pure-vanilla path, late C15 `zh_cn` trio
+  refresh without deadline reset, `/reg` `/cp` `/l` aliases and `/ul` admin gate, chat
+  `/login` wrong passwords -> immediate actionbar 2 then 1, third -> KICK25 + localized
+  disconnect + CLEAR + empty actionbar.
+- `raw-e2e-189-submit-chat.js` (9) and `raw-e2e-189.js` (20): unchanged GUI
+  success-confirmation and protocol/account baselines (re-run on the final jar).
+
+`raw-e2e-189-ux.js` and `raw-e2e-189-baseline.js` names/CLI are unchanged; result files are
+copied verbatim into `docs/evidence/raw-e2e-189-*.json`. All scripts default to generated
+ephemeral passwords unless `--password`/`--newPassword` is supplied.

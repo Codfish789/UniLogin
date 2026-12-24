@@ -67,4 +67,18 @@ public class UxFlowPolicyTest {
             assertFalse("success key collides with " + forbidden, unique.contains(forbidden));
         }
     }
+
+    @Test
+    public void lateLocaleTrioRefreshAppliesOnlyToShownLockedChatTitleMode() {
+        // Retrofit 2026-12-25: late ClientSettings/locale re-sends title+subtitle+actionbar
+        // only for an unauthenticated CHAT session whose precheck completed AND whose
+        // persistent title is actually shown under title mode. GUI / authenticated /
+        // precheck-pending / display=chat / interval=0 / title-not-shown are all no-ops.
+        assertTrue(UniLoginRuntime.localeRefreshApplies(true, true, true, true, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(false, true, true, true, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(true, false, true, true, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(true, true, false, true, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(true, true, true, false, true));
+        assertFalse(UniLoginRuntime.localeRefreshApplies(true, true, true, true, false));
+    }
 }
