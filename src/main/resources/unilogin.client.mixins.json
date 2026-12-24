@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "unilogin.refmap.json",
   "client": [
+    "LocalPlayerMixin",
     "MultiPlayerGameModeMixin"
   ],
   "injectors": {

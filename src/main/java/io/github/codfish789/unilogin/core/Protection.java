@@ -143,11 +143,20 @@ public final class Protection {
         // Pull the player back to the anchor whenever position/dimension drifted (movement, teleport, portals).
         boolean wrongDim = p.level().dimension() != a.dimension;
         double distSq = p.position().distanceToSqr(a.x, a.y, a.z);
-        if (wrongDim || distSq > 0.0004) {
+        boolean voidFrozen = IsolationPolicy.movementFrozen(true, s.isolationVoidActive);
+        // 2026-12-25 hard freeze: while void-isolated, check EVERY tick with a tiny epsilon (no
+        // throttle). Rotations are not reset: look-only packets keep a.yaw/a.pitch in sync.
+        boolean drifted = voidFrozen
+                ? IsolationPolicy.movedBeyond(p.getX(), p.getY(), p.getZ(), a.x, a.y, a.z, IsolationPolicy.VOID_MOVE_EPSILON)
+                : distSq > 0.0004;
+        if (wrongDim || drifted) {
             teleportToAnchor(p, a);
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.resetFallDistance();
+        if (voidFrozen) {
+            p.setOnGround(true);
+        }
         p.setRemainingFireTicks(0);
         p.setAirSupply(p.getMaxAirSupply());
         if (cfg.hungerLock) {
@@ -226,6 +235,60 @@ public final class Protection {
         }
     }
 
+    /** Look-only movement for a locked player: adopt the camera yaw/pitch so later snap-backs never reset the view. */
+    public void onLockedLook(ServerPlayer p, float yaw, float pitch) {
+        if (p == null) {
+            return;
+        }
+        Anchor a = anchors.get(p.getUUID());
+        if (a != null && Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            a.yaw = yaw;
+            a.pitch = pitch;
+        }
+    }
+
+    /**
+     * Position-changing move packet for a locked player (the packet is already cancelled): in void
+     * hard-freeze mode snap the client back IMMEDIATELY with no 250ms throttle, preserving the
+     * packet's look so the camera never jumps. Explicit lockdown keeps its legacy tick-only pull.
+     */
+    public void onLockedMove(ServerPlayer p, double x, double y, double z, float yaw, float pitch) {
+        if (p == null) {
+            return;
+        }
+        Session s = auth.session(p.getUUID());
+        if (s == null || s.state == AuthManager.State.CLOSED) {
+            return;
+        }
+        Anchor a = anchors.get(p.getUUID());
+        if (a == null) {
+            return;
+        }
+        boolean finiteLook = Float.isFinite(yaw) && Float.isFinite(pitch);
+        if (finiteLook) {
+            a.yaw = yaw;
+            a.pitch = pitch;
+        }
+        if (!IsolationPolicy.movementFrozen(true, s.isolationVoidActive)) {
+            return; // explicit lockdown: legacy tick pull-back only
+        }
+        if (!IsolationPolicy.movedBeyond(x, y, z, a.x, a.y, a.z, IsolationPolicy.VOID_MOVE_EPSILON)) {
+            return;
+        }
+        float useYaw = finiteLook ? yaw : a.yaw;
+        float usePitch = finiteLook ? pitch : a.pitch;
+        try {
+            p.setYRot(useYaw);
+            p.setXRot(usePitch);
+            p.connection.teleport(a.x, a.y, a.z, useYaw, usePitch);
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: immediate void snap failed for {} ({})", s.username, t.getClass().getSimpleName());
+        }
+        p.setDeltaMovement(Vec3.ZERO);
+        p.resetFallDistance();
+        p.setOnGround(true);
+    }
+
     private void runAllowingTravel(Runnable action) {
         boolean prev = allowTravel;
         allowTravel = true;
@@ -248,6 +311,15 @@ public final class Protection {
     public boolean isVoidIsolationEnabled() {
         Config c = auth.config();
         return c != null && IsolationPolicy.voidUsable(c.isolationMode, c.safeSpawnEnabled, c.inventoryBackupEnabled);
+    }
+
+    /** True when the datapack-only {@code unilogin:void} dimension is present in this server. */
+    public boolean isVoidWorldLoaded() {
+        try {
+            return voidLevel() != null;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** Logs the effective isolation mode and warns when void is blocked by strict protection options. */
@@ -349,6 +421,7 @@ public final class Protection {
             return false;
         }
         GameType beforeGameType = p.gameMode.getGameModeForPlayer();
+        Anchor prev = null;
         try {
             if (saveReturn) {
                 String dim = p.level().dimension().location().toString();
@@ -382,12 +455,7 @@ public final class Protection {
                 s.isolationReturnGameType = defaultNonSpectatorGameType();
             }
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
-            Anchor prev = anchors.get(s.uuid);
-            p.setGameMode(GameType.SPECTATOR);
-            runAllowingTravel(() -> p.teleportTo(vw, spot.x(), spot.y(), spot.z(), 0f, 0f));
-            p.setDeltaMovement(Vec3.ZERO);
-            p.resetFallDistance();
-            s.isolationVoidActive = true;
+            prev = anchors.get(s.uuid);
             Anchor a = new Anchor();
             a.dimension = vw.dimension();
             a.x = spot.x();
@@ -403,6 +471,14 @@ public final class Protection {
                 a.blindnessApplied = prev.blindnessApplied;
             }
             anchors.put(s.uuid, a);
+            // task-79: set the isolation flag + anchor BEFORE changeGameMode/teleport so the pre-void
+            // outbound filter lets the Respawn/Position/void-chunk packets through.
+            s.isolationVoidActive = true;
+            p.setGameMode(GameType.SPECTATOR);
+            runAllowingTravel(() -> p.teleportTo(vw, spot.x(), spot.y(), spot.z(), 0f, 0f));
+            p.setDeltaMovement(Vec3.ZERO);
+            p.resetFallDistance();
+            p.setOnGround(true);
             LOG.info("UniLogin: void isolation: {} -> {} at ({},{},{}) [return {} ({},{},{}) gamemode={}]",
                     s.username, IsolationPolicy.VOID_DIMENSION, spot.x(), spot.y(), spot.z(),
                     s.isolationReturnDim, s.isolationReturnX, s.isolationReturnY, s.isolationReturnZ,
@@ -421,6 +497,12 @@ public final class Protection {
                 }
             } catch (Throwable ignored) {
                 // best effort rollback
+            }
+            // Roll back the provisional void anchor so the lockdown fallback anchors the real spot.
+            if (prev != null) {
+                anchors.put(s.uuid, prev);
+            } else {
+                anchors.remove(s.uuid);
             }
             return false;
         }

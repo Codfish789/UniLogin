@@ -210,9 +210,26 @@ class ConfigI18nTest {
             assertFalse(i18n.dictionary(loc).isEmpty(), loc);
         }
         assertTrue(i18n.isComplete(), "10 locales must cover the same keys with the same placeholders");
-        // 162 baseline keys + 4 UX-standard title/subtitle reminder keys = 166
-        assertEquals(166, i18n.dictionary("en_us").size());
-        assertEquals(166, i18n.dictionary("zh_cn").size());
+        // 162 baseline keys + 4 UX-standard title/subtitle reminder keys + actionbar = 167
+        assertEquals(167, i18n.dictionary("en_us").size());
+        assertEquals(167, i18n.dictionary("zh_cn").size());
+        // 2026-12-25: countdown + attempts live in the localized actionbar; subtitle is command-only.
+        assertEquals("&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}",
+                i18n.template("en_us", "unilogin.reminder.actionbar"));
+        assertEquals("&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}",
+                i18n.template("zh_cn", "unilogin.reminder.actionbar"));
+        assertEquals("Time left: 59s · Attempts left: 3",
+                i18n.plain("en_us", "unilogin.reminder.actionbar", Map.of("seconds", "59", "attempts", "3")));
+        assertEquals("/register <password> <confirm>",
+                i18n.plain("en_us", "unilogin.reminder.subtitle.register", Map.of()));
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            String bar = i18n.template(loc, "unilogin.reminder.actionbar");
+            assertTrue(bar.contains("{seconds}") && bar.contains("{attempts}"), loc + " actionbar placeholders");
+            assertFalse(i18n.template(loc, "unilogin.reminder.subtitle.register").contains("{seconds}"),
+                    loc + " subtitle must not carry seconds");
+            assertFalse(i18n.template(loc, "unilogin.reminder.subtitle.login").contains("{seconds}"),
+                    loc + " login subtitle must not carry seconds");
+        }
         // zh_cn values are actually translated
         assertTrue(i18n.template("zh_cn", "unilogin.error.invalid_password").contains("密码"));
         assertEquals("UniLogin", i18n.titlePlain("en_us"));
@@ -278,7 +295,7 @@ class ConfigI18nTest {
         I18n i18n = new I18n(dir, cfg);
         assertEquals("CUSTOM &cPASSWORD&r", i18n.template("en_us", "unilogin.error.invalid_password"));
         assertEquals("CUSTOM PASSWORD", i18n.plain("en_us", "unilogin.error.invalid_password", Map.of()));
-        assertEquals(166 + 1, i18n.dictionary("en_us").size(), "override adds key without deleting others");
+        assertEquals(167 + 1, i18n.dictionary("en_us").size(), "override adds key without deleting others");
         assertEquals("XX", i18n.template("xx_yy", "unilogin.error.invalid_password"));
         assertTrue(i18n.locales().contains("xx_yy"));
         // malformed custom file is ignored; the locale falls back to the still-valid custom en_us override

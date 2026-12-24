@@ -430,11 +430,13 @@ public final class ConfigLoader {
             normDisplay = "title";
         }
         c.chatReminderDisplay = normDisplay;
-        String isolation = p.str(protocol, "isolationMode", "protocol.isolationMode", "lockdown");
-        String normIsolation = isolation == null ? "lockdown" : isolation.trim().toLowerCase(Locale.ROOT);
+        // UX standard §5 (2026-12-25): default void; only an explicit "lockdown" selects legacy
+        // lockdown, every invalid value falls back to void and is reported through p.bad (WARN).
+        String isolation = p.str(protocol, "isolationMode", "protocol.isolationMode", "void");
+        String normIsolation = isolation == null ? "void" : isolation.trim().toLowerCase(Locale.ROOT);
         if (!"lockdown".equals(normIsolation) && !"void".equals(normIsolation)) {
             p.bad("protocol.isolationMode");
-            normIsolation = "lockdown";
+            normIsolation = "void";
         }
         c.isolationMode = normIsolation;
 

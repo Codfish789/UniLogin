@@ -84,5 +84,31 @@ class ReminderStyleTest {
         assertEquals(ReminderStyle.SUBTITLE_REFRESH_TICKS * 50L, ReminderStyle.SUBTITLE_REFRESH_MS,
                 "20 ticks at vanilla 20 tps = 1 second");
         assertTrue(ReminderStyle.TITLE_STAY_TICKS * 50L > 600_000L, "persists longer than max auth timeout");
+        assertEquals(20, ReminderStyle.ACTIONBAR_REFRESH_TICKS);
+        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS, "actionbar countdown refreshes every second");
+    }
+
+    @Test
+    void actionbarShowsRealRemainingAttemptsAndUnknownAsZero() {
+        assertEquals(3, ReminderStyle.remainingAttemptsForDisplay(3), "register/login initial real attempts");
+        assertEquals(2, ReminderStyle.remainingAttemptsForDisplay(2));
+        assertEquals(1, ReminderStyle.remainingAttemptsForDisplay(1));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(0));
+        assertEquals(254, ReminderStyle.remainingAttemptsForDisplay(254));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(255), "0xFF unknown/auth sentinel hidden as 0");
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(-1));
+        assertEquals(0, ReminderStyle.remainingAttemptsForDisplay(999));
+    }
+
+    @Test
+    void lateLocaleRefreshOnlyForActiveUnalthenticatedTitleChatEpisode() {
+        // task-71: all five conditions must hold; otherwise a late ClientSettings must not emit a reminder
+        assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true), "locale unchanged");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, false, true, true, true, true), "authenticated");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, false, true, true, true), "GUI mode");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, false, true, true), "title not shown");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, false, true), "display=chat / interval=0");
+        assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, false), "reminders off");
     }
 }

@@ -14,9 +14,33 @@ public final class ReminderStyle {
     public static final int TITLE_FADE_IN_TICKS = 0;
     public static final int TITLE_FADE_OUT_TICKS = 0;
 
-    /** Subtitle countdown refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
+    /** Legacy subtitle refresh constant (kept for source compatibility; actionbar refresh is the live path). */
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
+    /** UX standard 2026-12-25: the actionbar (overlay message) carries Time left + Attempts left. */
+    public static final int ACTIONBAR_REFRESH_TICKS = 20;
+    public static final long ACTIONBAR_REFRESH_MS = 1000L;
+
+    /**
+     * Real remaining attempts shown in the actionbar (0..254); 0xFF/unknown and out-of-range values
+     * display as 0 (only reachable after auth, when the persistent title/actionbar is cleared).
+     */
+    public static int remainingAttemptsForDisplay(int remainingAttempts) {
+        return remainingAttempts < 0 || remainingAttempts > 254 ? 0 : remainingAttempts;
+    }
+
+    /**
+     * Whether a client locale change must immediately re-send title + subtitle + actionbar (and
+     * nothing else): only for an active persistent-title CHAT episode of an unauthenticated player
+     * in title display mode with reminders enabled. GUI / authenticated / chat-display / interval=0
+     * sessions must never receive title/actionbar from a late ClientSettings packet.
+     */
+    public static boolean refreshTitleOnLocaleChange(boolean displayLocaleChanged, boolean unauthenticated,
+                                                     boolean chatMode, boolean titleShown,
+                                                     boolean persistentTitleEnabled, boolean reminderEnabled) {
+        return displayLocaleChanged && unauthenticated && chatMode && titleShown
+                && persistentTitleEnabled && reminderEnabled;
+    }
 
     /** Title decoration brackets (ASCII only, always present in the default font). */
     public static final int TITLE_OPEN_BRACKET_RGB = 0x38BDF8; // sky

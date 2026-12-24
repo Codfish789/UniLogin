@@ -41,8 +41,8 @@ public final class Config {
     public int chatReminderIntervalSeconds = 10;
     /** UX standard §1: title (default) = persistent coloured title/subtitle; chat = one short chat line. */
     public String chatReminderDisplay = "title";
-    /** UX standard §5: lockdown (default) = in-place protection; void = custom empty dimension isolation. */
-    public String isolationMode = "lockdown";
+/** UX standard §5 (2026-12-25): void (default) = datapack-only empty dimension isolation, hard-frozen; lockdown = explicit legacy in-place protection. */
+public String isolationMode = "void";
 
     // threads.*
     public int authPoolSize = 0;
@@ -208,7 +208,7 @@ public final class Config {
                 "guiReopenCooldownMs": 1000,
                 "chatReminderIntervalSeconds": 10,
                 "chatReminderDisplay": "title",
-                "isolationMode": "lockdown"
+  "isolationMode": "void"
               },
               "threads": {
                 "authPoolSize": 0,

@@ -35,6 +35,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
@@ -135,9 +136,11 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean authenticatedOnce;
         public boolean restoreRowPresent;
         public boolean restoreBlocked;
-        // UX standard §3: persistent title / per-second subtitle state.
+        // UX standard §3 (2026-12-25): persistent title + command-only subtitle + actionbar state.
         boolean titleShown;
         int titleForm = -1;
+        int titleSeconds = -1;
+        int titleAttempts = -1;
         boolean suppressNextChatGuide;
         // UX standard §5: void-isolation episode state (anchor/gamemode owned by Protection).
         boolean isolationVoidActive;
@@ -179,6 +182,13 @@ public final class AuthManager implements ApiBridge.Backend {
     private final ThreadPoolExecutor cryptoPool;
 
     private final ConcurrentHashMap<UUID, Session> sessions = new ConcurrentHashMap<>();
+    /**
+     * task-79 security: UUIDs whose new connection has been created but has not yet entered void
+     * (join->void window). Populated from the ServerGamePacketListenerImpl constructor before the
+     * login/world packets are sent, so the outbound filter can drop overworld chunks/entities/
+     * position; removed once the episode starts (or on exempt/reject/disconnect/auth).
+     */
+    private final java.util.Set<UUID> preVoidGates = ConcurrentHashMap.newKeySet();
     private volatile MinecraftServer server;
     private volatile boolean shuttingDown;
     private volatile boolean drainRequested;
@@ -966,9 +976,25 @@ public final class AuthManager implements ApiBridge.Backend {
             if (s.mode == 0 || s.mode == Protocol.MODE_GUI) {
                 s.mode = Protocol.MODE_CHAT;
             }
-            sendChatGuide(s, false);
+            // task-79: after an explicit /logout relock for no-hello/vanilla clients the single
+            // logout line is the guide — never send a second initial guide after the grace delay.
+            if (s.suppressNextChatGuide) {
+                s.suppressNextChatGuide = false;
+            } else {
+                sendChatGuide(s, false);
+            }
         }
-        // Periodic reminder: persistent title/subtitle (default display=title) or one short chat
+        // task-69/79: immediate actionbar refresh when seconds or real remaining attempts change
+        // (wrong password, rotated challenge snapshot) — never wait for the 1s timer.
+        if (!s.incompatible && s.titleShown && s.mode == Protocol.MODE_CHAT && s.state == State.UNAUTHENTICATED
+                && ReminderStyle.persistentTitleEnabled(cfg.chatReminderDisplay, cfg.chatReminderIntervalSeconds)) {
+            int sec = remainingTimeoutSeconds(s);
+            int att = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
+            if (sec != s.titleSeconds || att != s.titleAttempts) {
+                sendTitleActionbarRefresh(s, p, sec, att);
+            }
+        }
+        // Periodic reminder: persistent title/subtitle/actionbar (default display=title) or one short chat
         // line (display=chat); the first guide is always the single chat message above.
         if (!s.incompatible && (s.graceDelivered || s.mode == Protocol.MODE_CHAT) && cfg.chatReminderIntervalSeconds > 0
                 && s.state == State.UNAUTHENTICATED && s.nextReminderAt > 0 && now >= s.nextReminderAt) {
@@ -995,11 +1021,24 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         try {
             String lang = p.getLanguage();
-            if (lang != null) {
-                String norm = normLocale(lang);
-                if (!norm.isEmpty() && !norm.equals(s.locale) && norm.matches("[a-z0-9_]{2,32}")) {
-                    s.locale = norm;
-                }
+            if (lang == null) {
+                return;
+            }
+            String norm = normLocale(lang);
+            if (norm.isEmpty() || norm.length() > 32 || !norm.matches("[a-z0-9_]{2,32}") || norm.equals(s.locale)) {
+                return;
+            }
+            s.locale = norm;
+            // task-71/79: late ClientSettings (or a language change) refreshes the complete persistent
+            // reminder group (title + command subtitle + actionbar) in the new locale; deadline and
+            // remaining attempts are untouched and no guide/chat line is re-sent.
+            int interval = cfg.chatReminderIntervalSeconds;
+            boolean persistent = ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, interval);
+            boolean reminderOn = ClientViewPolicy.reminderEnabled(interval);
+            boolean refresh = ReminderStyle.refreshTitleOnLocaleChange(true, s.state == State.UNAUTHENTICATED,
+                    s.mode == Protocol.MODE_CHAT, s.titleShown, persistent, reminderOn);
+            if (refresh) {
+                sendPersistentTitleStart(s, p);
             }
         } catch (Throwable ignored) {
             // ignore
@@ -1191,6 +1230,7 @@ public final class AuthManager implements ApiBridge.Backend {
             s.locale = resolveInitialLocale(player);
             s.authenticatedOnce = true;
             sessions.put(uuid, s);
+            preVoidGates.remove(uuid);
             LOG.info("UniLogin: {} joined in EXEMPT state (onlineMode={}, singleplayer={}, lan={})", username, onlineMode, singleplayer, lanPublished);
             return;
         }
@@ -1475,6 +1515,8 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (Throwable t) {
             LOG.error("UniLogin: protection lock start failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
+        // task-79: episode started (void entered or lockdown fallback decided); consume pre-void gate.
+        preVoidGates.remove(s.uuid);
     }
 
     private void requestRsa(Session s, int epoch) {
@@ -2157,7 +2199,8 @@ public final class AuthManager implements ApiBridge.Backend {
                 return;
             }
             if (s.titleShown && s.titleForm == s.form) {
-                sendTitleSubtitleRefresh(s, p);
+                sendTitleActionbarRefresh(s, p, remainingTimeoutSeconds(s),
+                        ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts));
             } else {
                 clearTitle(s, p);
                 sendPersistentTitleStart(s, p);
@@ -2196,62 +2239,93 @@ public final class AuthManager implements ApiBridge.Backend {
         return out;
     }
 
-    /** Coloured subtitle with the per-second countdown and the form's command hint. */
+    /** Command-only subtitle: coloured command hint, no seconds/attempts (those live in the actionbar). */
     private Component reminderSubtitleComponent(Session s) {
         boolean register = s.form == Protocol.FORM_REGISTER;
         String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
-        Map<String, String> p = new java.util.HashMap<>();
-        p.put("seconds", Integer.toString(ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis())));
-        return McText.chat(i18n, s.locale, key, p);
+        return McText.chat(i18n, s.locale, key, java.util.Collections.emptyMap());
     }
 
-    /** Persistent title start: title + huge stay + first subtitle; later updates only resend the subtitle. */
+    /**
+     * Actionbar (the smallest title, above the hotbar): localized Time left + Attempts left, labels
+     * gray and numbers gold bold (via &-codes in the i18n template). Attempts come from the real
+     * server-side remainingAttempts (3-&gt;2-&gt;1 after wrong passwords); sent for every
+     * unauthenticated CHAT player including no-mod/no-hello/vanilla clients.
+     */
+    private Component reminderActionbarComponent(Session s, int seconds, int attempts) {
+        Map<String, String> args = new java.util.HashMap<>();
+        args.put("seconds", Integer.toString(seconds));
+        args.put("attempts", Integer.toString(attempts));
+        return McText.chat(i18n, s.locale, "unilogin.reminder.actionbar", args);
+    }
+
+    /**
+     * Persistent title start: title + huge stay + command-only subtitle + actionbar. Later updates
+     * resend only the actionbar (and the static title/subtitle on form change), never resetting the
+     * title fade.
+     */
     private void sendPersistentTitleStart(Session s, ServerPlayer p) {
         if (p == null || p.connection == null) {
             return;
         }
         long now = System.currentTimeMillis();
         boolean register = s.form == Protocol.FORM_REGISTER;
+        int sec = remainingTimeoutSeconds(s);
+        int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
         try {
             p.connection.send(new ClientboundSetTitlesAnimationPacket(ReminderStyle.TITLE_FADE_IN_TICKS,
                     ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS));
             p.connection.send(new ClientboundSetTitleTextPacket(reminderTitleComponent(s, register)));
             p.connection.send(new ClientboundSetSubtitleTextPacket(reminderSubtitleComponent(s)));
+            p.connection.send(new ClientboundSetActionBarTextPacket(reminderActionbarComponent(s, sec, attempts)));
         } catch (Throwable t) {
             LOG.debug("UniLogin: persistent title send failed ({})", t.getClass().getSimpleName());
             return;
         }
         s.titleShown = true;
         s.titleForm = s.form;
-        s.nextReminderAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleSeconds = sec;
+        s.titleAttempts = attempts;
+        s.nextReminderAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** Per-second countdown refresh: only the subtitle packet (title stays, fade/stay timer untouched). */
-    private void sendTitleSubtitleRefresh(Session s, ServerPlayer p) {
+    /**
+     * Per-second actionbar refresh: only the overlay message (title/subtitle stay, fade/stay timer
+     * untouched). Also called immediately when seconds or real remaining attempts change.
+     */
+    private void sendTitleActionbarRefresh(Session s, ServerPlayer p, int seconds, int attempts) {
         if (p == null || p.connection == null) {
             return;
         }
         try {
-            p.connection.send(new ClientboundSetSubtitleTextPacket(reminderSubtitleComponent(s)));
+            p.connection.send(new ClientboundSetActionBarTextPacket(reminderActionbarComponent(s, seconds, attempts)));
         } catch (Throwable t) {
-            LOG.debug("UniLogin: subtitle refresh failed ({})", t.getClass().getSimpleName());
+            LOG.debug("UniLogin: actionbar refresh failed ({})", t.getClass().getSimpleName());
             return;
         }
         s.titleShown = true;
         s.titleForm = s.form;
-        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.titleSeconds = seconds;
+        s.titleAttempts = attempts;
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** Clears the persistent title/subtitle when present (auth success, GUI, logout-to-GUI, disconnect). */
+    /**
+     * Clears the persistent title/subtitle AND the actionbar when present (auth success, GUI open,
+     * logout-to-GUI, display=chat, interval=0, kick/timeout/disconnect): ClearTitle(true) + empty overlay.
+     */
     private void clearTitle(Session s, ServerPlayer p) {
         boolean wasShown = s.titleShown;
         s.titleShown = false;
         s.titleForm = -1;
+        s.titleSeconds = -1;
+        s.titleAttempts = -1;
         if (wasShown && p != null && p.connection != null) {
             try {
                 p.connection.send(new ClientboundClearTitlesPacket(true));
+                p.connection.send(new ClientboundSetActionBarTextPacket(Component.empty()));
             } catch (Throwable t) {
-                LOG.debug("UniLogin: clear title failed ({})", t.getClass().getSimpleName());
+                LOG.debug("UniLogin: clear title/actionbar failed ({})", t.getClass().getSimpleName());
             }
         }
     }
@@ -2861,6 +2935,7 @@ public final class AuthManager implements ApiBridge.Backend {
             }
         }
         s.state = State.AUTHENTICATED;
+        preVoidGates.remove(s.uuid);
         s.inFlight = false;
         s.apiSource = source == null ? AuthLogic.sourceOf(account) : source;
         s.accountId = account.id;
@@ -2909,6 +2984,7 @@ public final class AuthManager implements ApiBridge.Backend {
             return;
         }
         s.state = State.AUTHENTICATED;
+        preVoidGates.remove(s.uuid);
         s.inFlight = false;
         s.apiSource = AuthLogic.sourceOf(account);
         s.accountId = account.id;
@@ -2950,6 +3026,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (p == null) {
             return;
         }
+        preVoidGates.remove(s.uuid);
         try {
             // UX standard §5: never persist a relocked player in unilogin:void on timeout/kick/admin paths.
             protection.restoreFromVoid(s, p);
@@ -2970,6 +3047,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     private void safeDisconnect(ServerPlayer p, String kickKey) {
+        preVoidGates.remove(p.getUUID());
         try {
             Session s = sessions.get(p.getUUID());
             if (s != null) {
@@ -2995,6 +3073,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (s == null) {
             return;
         }
+        preVoidGates.remove(s.uuid);
         ServerPlayer p = player(s.uuid);
         if (p != null) {
             clearTitle(s, p);
@@ -3028,6 +3107,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (player == null) {
             return;
         }
+        preVoidGates.remove(player.getUUID());
         Session s = sessions.get(player.getUUID());
         if (s != null) {
             cleanupSession(s, true);
@@ -3049,6 +3129,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (player == null) {
             return;
         }
+        preVoidGates.remove(player.getUUID());
         try {
             Session s = sessions.get(player.getUUID());
             if (s != null) {
@@ -3057,6 +3138,135 @@ public final class AuthManager implements ApiBridge.Backend {
             }
         } catch (Throwable ignored) {
             // never let isolation/protection cleanup fault propagate into vanilla disconnect handling
+        }
+    }
+
+    // ------------------------------------------------------------------ task-79 security: join->void gate / outbound filter
+
+    /**
+     * Called from the RETURN of the {@code ServerGamePacketListenerImpl} constructor, before
+     * {@code PlayerList.placeNewPlayer} sends the login/world packets. For a new non-exempt
+     * connection that will be locked under void isolation, arm the pre-void outbound gate so the
+     * initial overworld chunks/entities/position are suppressed until the player has entered
+     * {@code unilogin:void}. Exempt/dormant/singleplayer/LAN joins and explicit lockdown are never
+     * gated. Runs on the server thread; never throws into vanilla networking.
+     */
+    public void onConnectionCreated(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        try {
+            if (server == null || shuttingDown || drainRequested || cfg == null) {
+                return;
+            }
+            GameProfile profile = player.getGameProfile();
+            if (profile == null || profile.getId() == null || profile.getName() == null
+                    || !validUsername(profile.getName())) {
+                return;
+            }
+            if (isExemptLogin(server, profile)) {
+                return;
+            }
+            // Only arm when void isolation is actually going to be used for this join; explicit
+            // lockdown or strict-option fallback keeps the legacy visible-world behavior.
+            if (!protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+                return;
+            }
+            preVoidGates.add(profile.getId());
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: pre-void gate arm failed for {} ({})",
+                    player.getGameProfile() == null ? "?" : player.getGameProfile().getName(),
+                    t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Called from the HEAD of {@code ServerGamePacketListenerImpl.send(Packet)}. True only for a
+     * gated new connection (or an existing locked session) that is still in a non-void dimension
+     * and has neither entered void nor failed into lockdown. Once the gate is consumed (episode
+     * starts / void entered / exempt / reject / disconnect) it returns false forever.
+     */
+    public boolean shouldFilterPreVoidOutbound(ServerPlayer player) {
+        if (player == null || preVoidGates.isEmpty()) {
+            return false;
+        }
+        UUID id = player.getUUID();
+        if (!preVoidGates.contains(id)) {
+            return false;
+        }
+        if (cfg == null || server == null || shuttingDown) {
+            preVoidGates.remove(id);
+            return false;
+        }
+        if (!protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+            preVoidGates.remove(id);
+            return false;
+        }
+        boolean inVoid;
+        try {
+            inVoid = player.level() != null
+                    && IsolationPolicy.isVoidDimension(player.level().dimension().location().toString());
+        } catch (Throwable t) {
+            inVoid = false;
+        }
+        if (inVoid) {
+            preVoidGates.remove(id);
+            return false;
+        }
+        Session s = sessions.get(id);
+        if (s == null) {
+            // Connection created but the join event has not created the session yet: still filter.
+            return true;
+        }
+        boolean locked = s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING;
+        boolean filter = IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, s.state == State.CLOSED,
+                s.isolationVoidActive, false, locked, false);
+        if (!filter) {
+            preVoidGates.remove(id);
+        }
+        return filter;
+    }
+
+    /** Called from the RETURN of {@code handleClientInformation}: immediate late-locale refresh. */
+    public void onClientInformation(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        try {
+            Session s = sessions.get(player.getUUID());
+            if (s != null && s.state != State.CLOSED) {
+                refreshLocale(s);
+            }
+        } catch (Throwable ignored) {
+            // locale refresh is cosmetic; never disturb vanilla ClientSettings handling
+        }
+    }
+
+    /** Look-only movement packet while locked: allowed through vanilla, anchor yaw/pitch follow it. */
+    public void onLockedLook(ServerPlayer player, float yaw, float pitch) {
+        if (player == null) {
+            return;
+        }
+        try {
+            protection.onLockedLook(player, yaw, pitch);
+        } catch (Throwable ignored) {
+            // tick enforcement remains authoritative
+        }
+    }
+
+    /**
+     * Position-changing movement packet while locked (already cancelled before this call): void
+     * isolation snaps back immediately with no throttle, preserving the packet's look; explicit
+     * lockdown keeps the legacy tick pull-back.
+     */
+    public void onLockedMove(ServerPlayer player, double x, double y, double z, float yaw, float pitch) {
+        if (player == null) {
+            return;
+        }
+        try {
+            protection.onLockedMove(player, x, y, z, yaw, pitch);
+        } catch (Throwable ignored) {
+            // tick enforcement remains authoritative
         }
     }
 
@@ -3321,6 +3531,7 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (Throwable ignored) {
             // ignore
         }
+        preVoidGates.remove(s.uuid);
         requestRsa(s, s.authEpoch);
         boolean compatible = s.hello && s.clientCompatible;
         boolean guiMode = s.mode == Protocol.MODE_GUI;
@@ -3333,6 +3544,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.nextReminderAt = 0;
             } else {
                 s.suppressNextChatGuide = true; // no extra guide when the fresh RSA key installs
+                s.graceDelivered = true; // nohello/vanilla: the logout line itself is the only guide
                 if (!compatible) {
                     s.mode = Protocol.MODE_CHAT;
                 }

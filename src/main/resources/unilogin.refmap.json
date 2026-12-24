@@ -15,7 +15,40 @@
       "handleSetCreativeModeSlot": "m_5964_",
       "handlePickItem": "m_7965_",
       "handlePlayerCommand": "m_5681_",
-      "onDisconnect": "m_7026_"
+      "onDisconnect": "m_7026_",
+      "send": "m_9829_",
+      "handleClientInformation": "m_5617_",
+      "handleTeleportToEntityPacket": "m_6936_",
+      "handlePlayerInput": "m_5918_",
+      "handleMoveVehicle": "m_5659_",
+      "handlePlayerAbilities": "m_6828_",
+      "handleRecipeBookSeenRecipePacket": "m_7411_",
+      "handleRecipeBookChangeSettingsPacket": "m_7982_",
+      "handleSeenAdvancements": "m_6947_",
+      "handleSetCommandBlock": "m_7192_",
+      "handleSetCommandMinecart": "m_6629_",
+      "handleRenameItem": "m_5591_",
+      "handleSetBeaconPacket": "m_5712_",
+      "handleSetStructureBlock": "m_7424_",
+      "handleSetJigsawBlock": "m_8019_",
+      "handleJigsawGenerate": "m_6449_",
+      "handleSelectTrade": "m_6321_",
+      "handleEditBook": "m_6829_",
+      "handleEntityTagQuery": "m_7548_",
+      "handleBlockEntityTagQuery": "m_6780_",
+      "handleResourcePackResponse": "m_7529_",
+      "handlePaddleBoat": "m_5938_",
+      "handlePong": "m_142110_",
+      "handleSetCarriedItem": "m_7798_",
+      "handleChatAck": "m_241885_",
+      "handleAnimate": "m_7953_",
+      "handleClientCommand": "m_6272_",
+      "handleContainerClose": "m_7951_",
+      "handlePlaceRecipe": "m_7191_",
+      "handleSignUpdate": "m_5527_",
+      "handleChangeDifficulty": "m_7477_",
+      "handleLockDifficulty": "m_7728_",
+      "handleChatSessionUpdate": "m_252797_"
     },
     "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin": {
       "startDestroyBlock": "m_105269_",
@@ -27,6 +60,9 @@
       "attack": "m_105223_",
       "interact": "m_105226_",
       "interactAt": "m_105230_"
+    },
+    "io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin": {
+      "aiStep": "m_8107_"
     }
   },
   "data": {
@@ -46,7 +82,40 @@
         "handleSetCreativeModeSlot": "m_5964_",
         "handlePickItem": "m_7965_",
         "handlePlayerCommand": "m_5681_",
-        "onDisconnect": "m_7026_"
+        "onDisconnect": "m_7026_",
+        "send": "m_9829_",
+        "handleClientInformation": "m_5617_",
+        "handleTeleportToEntityPacket": "m_6936_",
+        "handlePlayerInput": "m_5918_",
+        "handleMoveVehicle": "m_5659_",
+        "handlePlayerAbilities": "m_6828_",
+        "handleRecipeBookSeenRecipePacket": "m_7411_",
+        "handleRecipeBookChangeSettingsPacket": "m_7982_",
+        "handleSeenAdvancements": "m_6947_",
+        "handleSetCommandBlock": "m_7192_",
+        "handleSetCommandMinecart": "m_6629_",
+        "handleRenameItem": "m_5591_",
+        "handleSetBeaconPacket": "m_5712_",
+        "handleSetStructureBlock": "m_7424_",
+        "handleSetJigsawBlock": "m_8019_",
+        "handleJigsawGenerate": "m_6449_",
+        "handleSelectTrade": "m_6321_",
+        "handleEditBook": "m_6829_",
+        "handleEntityTagQuery": "m_7548_",
+        "handleBlockEntityTagQuery": "m_6780_",
+        "handleResourcePackResponse": "m_7529_",
+        "handlePaddleBoat": "m_5938_",
+        "handlePong": "m_142110_",
+        "handleSetCarriedItem": "m_7798_",
+        "handleChatAck": "m_241885_",
+        "handleAnimate": "m_7953_",
+        "handleClientCommand": "m_6272_",
+        "handleContainerClose": "m_7951_",
+        "handlePlaceRecipe": "m_7191_",
+        "handleSignUpdate": "m_5527_",
+        "handleChangeDifficulty": "m_7477_",
+        "handleLockDifficulty": "m_7728_",
+        "handleChatSessionUpdate": "m_252797_"
       },
       "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin": {
         "startDestroyBlock": "m_105269_",
@@ -58,6 +127,9 @@
         "attack": "m_105223_",
         "interact": "m_105226_",
         "interactAt": "m_105230_"
+      },
+      "io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin": {
+        "aiStep": "m_8107_"
       }
     }
   }

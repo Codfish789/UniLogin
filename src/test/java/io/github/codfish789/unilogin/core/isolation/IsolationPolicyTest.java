@@ -12,15 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class IsolationPolicyTest {
 
     @Test
-    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToLockdown() {
+    void modeParsingIsCaseInsensitiveTrimmedAndDefaultsToVoid() {
         assertEquals("void", IsolationPolicy.normalizeMode("void"));
         assertEquals("void", IsolationPolicy.normalizeMode(" VOID "));
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(""));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode(null));
-        assertEquals("lockdown", IsolationPolicy.normalizeMode("banner"), "invalid -> lockdown fallback");
+        assertEquals("void", IsolationPolicy.normalizeMode(""), "missing/empty -> default void");
+        assertEquals("void", IsolationPolicy.normalizeMode(null), "null -> default void");
+        assertEquals("void", IsolationPolicy.normalizeMode("banner"), "invalid -> void fallback");
+        assertEquals("void", IsolationPolicy.DEFAULT_MODE);
         assertTrue(IsolationPolicy.isValidMode("void"));
         assertTrue(IsolationPolicy.isValidMode("LOCKDOWN"));
         assertFalse(IsolationPolicy.isValidMode("banner"));
@@ -30,18 +31,45 @@ class IsolationPolicyTest {
 
     @Test
     void strictProtectionOptionsFallBackToLockdown() {
-        // default: lockdown
+        // explicit lockdown stays lockdown
         assertEquals("lockdown", IsolationPolicy.effectiveMode("lockdown", false, false));
-        // void only when configured and both anchor/teleport-owning protection options are off
+        // default (void) when both anchor/teleport-owning protection options are off
         assertEquals("void", IsolationPolicy.effectiveMode("void", false, false));
         assertEquals("void", IsolationPolicy.effectiveMode(" VOID ", false, false));
+        assertEquals("void", IsolationPolicy.effectiveMode(null, false, false), "missing -> void default");
+        assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false), "invalid -> void default");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, true));
-        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", false, false));
+        assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", true, false), "invalid + strict option -> lockdown");
         assertTrue(IsolationPolicy.voidUsable("void", false, false));
+        assertTrue(IsolationPolicy.voidUsable(null, false, false));
         assertFalse(IsolationPolicy.voidUsable("void", true, false));
         assertFalse(IsolationPolicy.voidUsable("lockdown", false, false));
+    }
+
+    @Test
+    void hardFreezeAndPreVoidFilterGating() {
+        // task-73: frozen only while anchored AND void-isolated
+        assertTrue(IsolationPolicy.movementFrozen(true, true));
+        assertFalse(IsolationPolicy.movementFrozen(false, true), "not anchored yet -> no freeze");
+        assertFalse(IsolationPolicy.movementFrozen(true, false), "lockdown/returned -> legacy path");
+        assertFalse(IsolationPolicy.movementFrozen(false, false));
+        // task-73: tiny epsilon (1e-4), any axis
+        assertFalse(IsolationPolicy.movedBeyond(0.5, 100, 0.5, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertTrue(IsolationPolicy.movedBeyond(0.5 + 1e-3, 100, 0.5, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertTrue(IsolationPolicy.movedBeyond(0.5, 100 + 1e-3, 0.5, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
+        assertTrue(IsolationPolicy.movedBeyond(0.5, 100, 0.5 - 1e-3, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
+        // task-76/79: pre-void outbound filter gate
+        assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, false));
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(false, true, true, false, false, false, true, false), "lockdown/void unusable -> no filter");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, false, true, false, false, false, true, false), "void world missing -> no filter");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, false, false, false, false, true, false), "no session yet -> runtime gate handles constructor window");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, true, false, false, true, false), "closed session");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, true, false, true, false), "already in void");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, true, true, false), "void failed -> lockdown fallback");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, false, false), "authenticated/exempt");
+        assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, true), "already in void dimension");
     }
 
     @Test

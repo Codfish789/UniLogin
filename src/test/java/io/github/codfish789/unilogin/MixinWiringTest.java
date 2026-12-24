@@ -72,8 +72,9 @@ class MixinWiringTest {
         assertEquals(1, client.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
         assertEquals(0, client.get("mixins") == null ? 0 : client.getAsJsonArray("mixins").size());
         String clientList = client.getAsJsonArray("client").toString();
+        assertTrue(clientList.contains("LocalPlayerMixin"), "task-79 local movement freeze mixin");
         assertTrue(clientList.contains("MultiPlayerGameModeMixin"), "local interaction lock mixin");
-        assertEquals(1, client.getAsJsonArray("client").size());
+        assertEquals(2, client.getAsJsonArray("client").size());
         assertFalse(clientList.contains("Server"), "client config must not reference server mixins");
         assertFalse(clientList.contains("MinecraftMixin"), "Minecraft is already loaded when the client mixin config is prepared");
     }
@@ -96,7 +97,29 @@ class MixinWiringTest {
                 {"handleSetCreativeModeSlot", "m_5964_"},
                 {"handlePickItem", "m_7965_"},
                 {"handlePlayerCommand", "m_5681_"},
-                {"onDisconnect", "m_7026_"}
+                {"onDisconnect", "m_7026_"},
+                {"send", "m_9829_"},
+                {"handleClientInformation", "m_5617_"},
+                {"handleTeleportToEntityPacket", "m_6936_"},
+                {"handlePlayerInput", "m_5918_"},
+                {"handleMoveVehicle", "m_5659_"},
+                {"handlePlayerAbilities", "m_6828_"},
+                {"handleRecipeBookSeenRecipePacket", "m_7411_"},
+                {"handleRecipeBookChangeSettingsPacket", "m_7982_"},
+                {"handleSeenAdvancements", "m_6947_"},
+                {"handleResourcePackResponse", "m_7529_"},
+                {"handleAnimate", "m_7953_"},
+                {"handleClientCommand", "m_6272_"},
+                {"handleContainerClose", "m_7951_"},
+                {"handlePlaceRecipe", "m_7191_"},
+                {"handleChatSessionUpdate", "m_252797_"}
+        });
+        // task-79 deny-by-default audit covers 31 new handlers on top of the task-47 set.
+        assertTrue(ref.getAsJsonObject("mappings")
+                .getAsJsonObject("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin")
+                .size() >= 44, "refmap must map every compiled server guard target");
+        assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin", new String[][]{
+                {"aiStep", "m_8107_"}
         });
         assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin", new String[][]{
                 {"startDestroyBlock", "m_105269_"},
@@ -127,7 +150,9 @@ class MixinWiringTest {
         for (String m : new String[]{"handleCustomCommandSuggestions", "handlePlayerAction", "handleUseItemOn",
                 "handleUseItem", "handleMovePlayer", "handleInteract", "handleContainerClick",
                 "handleContainerButtonClick", "handleSetCreativeModeSlot", "handlePickItem", "handlePlayerCommand",
-                "onDisconnect"}) {
+                "onDisconnect", "send", "handleClientInformation", "handleTeleportToEntityPacket",
+                "handlePlayerInput", "handlePlayerAbilities", "handleChatSessionUpdate",
+                "handleResourcePackResponse", "handleClientCommand", "handleAnimate"}) {
             assertTrue(server.contains(m), "server guard target " + m);
         }
         assertTrue(server.contains("org/spongepowered/asm/mixin/injection/Inject"), "@Inject present");
@@ -143,6 +168,12 @@ class MixinWiringTest {
             assertTrue(gameMode.contains(m), "client guard target " + m);
         }
         assertFalse(gameMode.contains("net/minecraft/server/"), "no server classes in client mixin");
+
+        String localPlayer = classAscii("/io/github/codfish789/unilogin/client/mixin/LocalPlayerMixin.class");
+        assertTrue(localPlayer.contains("net/minecraft/client/player/LocalPlayer"), "client target LocalPlayer");
+        assertTrue(localPlayer.contains("aiStep"), "LocalPlayer.aiStep target method");
+        assertTrue(localPlayer.contains("ClientBootstrap"), "uses the shared authPending interaction lock");
+        assertFalse(localPlayer.contains("net/minecraft/server/"), "no server classes in client mixin");
 
         String connector = classAscii("/io/github/codfish789/unilogin/mixin/UniLoginMixinConnector.class");
         assertTrue(connector.contains("org/spongepowered/asm/mixin/connect/IMixinConnector"), "connector interface");
