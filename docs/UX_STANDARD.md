@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | `chatReminderIntervalSeconds` | **10** | 0–300 | 周期提醒间隔秒；恢复契约默认 10。`0` 仅禁用周期提醒（首次 chat guide 始终发送）。 |
 | `chatReminderDisplay` | **`title`** | `title` / `chat`（大小写不敏感、trim） | 周期提醒位置：`title` = 屏幕常驻彩色标题+副标题；`chat` = 聊天一行短提醒。非法值回退 `title` + WARN。 |
-| `isolationMode` | **`lockdown`** | `lockdown` / `void`（大小写不敏感、trim） | 未认证隔离方式。`lockdown` = 当前方式（可见地图、禁止一切操作）；`void` = 空维度隔离（见 §5）。非法值回退 `lockdown` + WARN。 |
+| `isolationMode` | **`void`**（task-73 起） | `void` / `lockdown`（大小写不敏感、trim） | 未认证隔离方式。`void` = 默认 2b2t 等待服风格空维度隔离（见 §5.1，位置完全锁死）；`lockdown` = 显式旧模式（可见地图、禁止操作，见 §5.2）。键缺失/非法/非字符串回退 `void` + WARN；显式 `lockdown` 仍支持。 |
 
 以上字段写入生成配置、参与 reload（新会话/下一周期生效；已在 void 的会话按文档说明处理），并加入测试；保持既有键/默认（`authTimeoutSeconds` 默认 60，1.7.10-Forge 120 等）不变。
 
@@ -50,22 +50,25 @@
 
 ## 5. 两种隔离模式
 
-### 5.1 `lockdown`（默认，兼容当前行为）
-- 玩家留在主世界原位置；能看到地图；一切操作被 §4 拦截；认证后解锁。
+> **task-73 用户更新（2026-12-25，覆盖此前默认）**：未登录/未注册默认看到一片虚空、观察者模式、**完全无法移动**，类似 2b2t 等待服务器。默认改为 `void`；`lockdown` 仅作为显式可选旧模式保留。
 
-### 5.2 `void`（完全隔离）
-- 新增自定义空维度（以 Fabric 1.20.1 已验证方案为例：`data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`，`minecraft:flat` generator、biome `minecraft:the_void`、`layers: []`；纯数据 JSON，无需额外加载器模块；其他版本按各自维度/世界机制适配）。
+### 5.1 `void`（默认，2b2t 等待服风格）
+
+- 自定义空维度 `unilogin:void` **以纯数据包实现**：jar 内只有 `data/unilogin/dimension/void.json` + `data/unilogin/dimension_type/void.json`（`minecraft:flat` generator、biome `minecraft:the_void`、`layers: []`、无 features/lakes/structures；`fixed_time 6000`、`ambient_light 0`）；**不写 Java 维度注册**（无 `Registry.register`/`DimensionType`/`FabricDimensions`/`DimensionOptions`/`WorldPreset`，无服务端 World 注册；只有只读 `server.getWorld(...)` 查询）；无传送门/命令入口；数据包仅服务端载入动态注册表，客户端不接自定义维度数据（原版 login/respawn 即可）；不借用原版维度/末地等效。
 - 未认证玩家（首次加入、`/logout` 重锁、REAUTH）：
-  - 保存返回锚点（维度+坐标+朝向）与原游戏模式；
-  - 切换 **SPECTATOR**（不可挖放/交互/受伤；保留标题与聊天 UI）；
-  - 传送到 `unilogin:void` 的专属空区域（建议按 UUID 分散 ≥512 格，互相不可见；玩家周围 17³ 应无任何非空气方块、无其他地形/结构/实体）；
-  - 保持 §4 的客户端/服务端保护作为纵深防御；
-  - 原版/无客户端玩家也可用（spectator、title/chat 提醒、命令 `/register` `/login` 照常）。
-- 认证成功（GUI/聊天/自动）：恢复原游戏模式并传回原维度/位置；`/login gui` 时仍在 void 打开 GUI，成功后返回；未认证关 GUI 仍在 void。
-- 回传兜底：超时/kick/正常断开前尽量回原位置/原模式，避免 playerdata 停在 void；若重连检测到玩家在 `unilogin:void`（崩服/强杀遗留），先回主世界安全出生点并恢复模式，再按正常流程进入 void；不得永久困在 void。
-- 认证后的正常玩家不受 void 影响、不在 void 停留；主世界生成/数据正常。
-- 与 `pending_restore`/`safeSpawn`/`inventoryBackup` 的组合默认关闭；void 模式下同时开启须明确标注不支持或安全处理，VERIFICATION 记录未测边界。
-- 默认 `lockdown`；`void` 通过 `protocol.isolationMode` 开启。真客户端验收：void 干净天空截图（无 GUI 遮挡）、客户端 nonAir=0/entityCount=1、RCON/存档真值、认证后回原位/原模式、`/logout` 进 void、重连兜底、多玩家互不可见；`lockdown` 回归无退化。
+  - 保存返回锚点（维度+坐标+朝向）与原游戏模式；切换 **SPECTATOR**；传送到 `unilogin:void` 的 UUID 确定性网格点（512 格间隔、y=100，互相不可见；17³ nonAir=0、无其他实体）；
+  - **位置完全锁死**：W/A/S/D、空格、Shift、跳跃、飞行、末影珍珠/传送/传送门等均不可移动；**允许鼠标环顾**（look-only 包通过，锚点朝向随视角更新，拉回不重置视角）；
+  - 服务端：任何带位置移动包**立即** `requestTeleport` 回 void 锚点（void 无 250ms 节流），清零速度/fall/onGround；`ProtectionManager` 每 tick 检查并立即拉回任何漂移/错误维度（外部传送/控制台 `/tp` 下一 tick 拉回）；交互/攻击/使用/容器/聊天/命令仍按 §4 锁定；
+  - 客户端 Mod：锁定状态（已接受 Challenge、未认证）在 `ClientPlayerEntityMixin.tickMovement` HEAD 清零移动输入/速度/疾跑/潜行，保留鼠标视角、GUI/聊天/命令键盘与既有攻击/交互锁；认证成功后恢复正常移动；
+  - 原版/无 Mod（`s.hello=false`）靠服务端每包/每 tick 拉回同样无法移动；
+  - 常驻彩色 title、纯命令 subtitle、actionbar `Time left / Attempts left` 每秒刷新/i18n 迟到刷新在 void 中照常工作；`/login gui` 在 void 打开 GUI，成功后回原世界原位/原 gamemode 并恢复移动；`/logout` 单条后回 void 同 spot 重新冻结。
+- 认证成功：回原维度/原位/原 gamemode，可正常移动；`/logout` 重锁回 void 固定。
+- 回传兜底：超时/kick/正常断开前尽量回原位置/原模式；重连若检测到 `unilogin:void` 残留（崩服/强杀），先回主世界安全出生点并恢复默认非旁观者 gamemode，再按正常流程进入 void；不得永久困在 void。
+- 认证后的正常玩家不受 void 影响、不在 void 停留；主世界生成/数据正常；与 `safeSpawn`/`inventoryBackup` 同时开启时 void 回退 lockdown + WARN（组合未实测）。
+
+### 5.2 `lockdown`（显式可选，旧模式）
+
+- 仅当配置显式 `"isolationMode": "lockdown"` 时使用：玩家留在主世界原位置；能看到地图；一切操作被 §4 拦截；服务端移动拉回沿用 250ms 节流；客户端 Mod 同样本地冻结移动（task-73 起）；认证后解锁。不进入虚空。
 
 ## 6. 版本/加载器适配指引
 
@@ -121,3 +124,17 @@
   - `hello=true + ClientHello locale=zh_cn + CHAT` 新连接：**首个** title 即 `[ 登录 ]`（4 色）、subtitle `/login <密码>`、actionbar `剩余时间：60 秒 · 剩余次数：3`，全程只有中文（无英文闪现）；6 次更新 60→55 秒；guide 1 条（中文）；`/login` → Clear+空 Overlay+中文绿字，之后无残留。
 - **回归（同 jar `8a9e03db…`）**：raw69 en `fabric-20261225-022728` **28/28**；raw69-zero（含晚到 zh_cn/en_us 不误发，`interval=0`）`fabric-20261224182654-zero69` **7/7**；raw full `fabric-20261225-022855` **23/23**；command `fabric-20261225-022932` **26/26**；raw43 void `fabric-20261224183012-void` **22/22**；raw38 chat `fabric-20261224183046-chatdisplay` **13/13**。
 - **边界**：10 语种只做模板/占位符/样式/无硬编码英文的自动化断言（非母语人工校对）；raw 验证协议层文本与颜色 JSON；真客户端 actionbar/subtitle 的本地化视觉（中文渲染宽度、切语言体验、GUI/display=chat/interval=0 晚到 locale 不误发）由 client-e2e task-70+ 复验（本记录留待回填）。
+
+### 8.5 task-73 默认 void + 移动冻结 + 纯数据包维度（2026-12-25）
+
+- **用户要求**：未登录/未注册默认看到一片虚空、观察者模式、完全无法移动（2b2t 等待服）；且 `unilogin:void` 必须保持**纯数据包**、绝不 Java 注册服务端维度，绝对保证安全。
+- **实现（代码 `b347ae1`；jar `f954247b…`；78 tests）**：
+  - 默认 `protocol.isolationMode=void`（missing/非法/非字符串→void+WARN；显式 `lockdown` 仍支持；`safeSpawn`/`inventoryBackup` 同时开启→回退 lockdown+WARN）。
+  - 服务端：`onMovePacket` void 分支无 250ms 节流，任何位置变化立即 `requestTeleport` 回 anchor+清速度；`ProtectionManager.enforce` void 分支每 tick 用 `VOID_MOVE_EPSILON=1e-4` 检查并立即拉回（错维度也拉回）、保持当前 yaw/pitch；look-only 包在 `ServerPlayNetworkHandlerMixin` 放行并 `onLookPacket` 同步 anchor 朝向（不重置视角）；非 void 分支保留 250ms；`/tp` 等玩家命令白名单拒绝；无独立 `allowTravel` 钩子，由每包+每 tick 强制兜底。
+  - 客户端：新增 `ClientPlayerEntityMixin`（`tickMovement` HEAD 清零 input 各方向/跳跃/潜行 + velocity/fall + 取消疾跑/潜行；保留鼠标视角/GUI 输入；`isInteractionLocked()` gating），已注册 `unilogin.client.mixins.json`。
+  - 单测：`ConfigAndUtilTest` 默认 void/missing/非法+WARN/显式 lockdown/回退/reload；`IsolationPolicyTest` 默认解析 void、strict options 回退、`movementFrozen`/`movedBeyond`（1e-4、x/y/z、jump/飞/大位移）→ 78 tests。
+- **纯数据包证据（2026-12-25 实查 `f954247b…`）**：`jar tf` 的 `data/` 仅有 `data/unilogin/dimension/void.json`（242B）+ `data/unilogin/dimension_type/void.json`（485B）；`src/main/java` 全文无 `Registry.register`/`DimensionType`/`FabricDimensions`/`DimensionOptions`/`WorldPreset`/`RegistryKeys.DIMENSION_TYPE` 匹配；`unilogin:void` 只出现在 `IsolationPolicy` 字符串常量与注释；`RegistryKeys.WORLD` 只用于 `server.getWorld(RegistryKey.of(...))` 只读查询/`player.getWorld().getRegistryKey()`；无 Java 维度注册/World 创建；无传送门方块、无 `/unilogin ... void` 或玩家命令入口；`fabric.mod.json` 的 `data/` 随 mod jar 作为服务端数据包自动载入，客户端不接收/不注册维度数据（原版 login/respawn 的 dimension id/codec 即可），无 Mod 的 raw 客户端已验证可进入/被拉回。不借用原版维度/末地等效（`effects: minecraft:overworld` 仅天空效果）。**未来若需 Java 注册维度或把 JSON 改成代码 → 禁止，须停下报告。**
+- **raw73 `fabric-20261225-024024`：16/16 PASS**（`impl-fabric\task73-e2e\raw73.js`，fresh 默认配置；服务端日志 `isolationMode=void`）：新玩家无 ClientHello → `respawn unilogin:void gm3` + 网格 anchor `(-147967.50,100.00,54272.50)` + title/subtitle/actionbar；look-only (37,11) 无位置回包；移动 +12/+5/-8 → 立即 S2C `position` 回 anchor 且 yaw/pitch=37/11；6 次连续移动全部回 anchor（无 250ms 节流、无漂移）且保留最后视角；大跳 +500/+50/-500 回 anchor 且视角 90/-45；空闲 2.4s 无多余纠偏、actionbar 继续每秒；`/register` → overworld 原位 `(5.50,-60.00,2.50)` gm0 + 清空+绿字；认证后发移动包 `(13.50,-60.00,8.50)` yaw10 **0 次纠偏**（可动）；`/logout` → void 同 spot gm3 `[ Login ]`/`/login <password>`/actionbar；look 120/20 无回包，移动 -7/+2/+9 回 anchor 且保持 120/20；`/login` → overworld **`(13.50,-60.00,8.50)`**（证明认证后移动落盘，logout 锚点=移动后位置）gm0；再移 `(17.50,-60.00,11.50)`、`(19.50,-59.00,9.50)` 均 0 纠偏。
+- **默认 void 回归（同 jar）**：raw69 `fabric-20261225-024128` **28/28**（void 中 title/subtitle/actionbar/3→2→1/清空照常）；raw69-zh `fabric-20261225-024259` **27/27**（void 中 late locale/i18n 照常）；raw full `fabric-20261225-024421` **23/23**（默认 void）；command `fabric-20261225-024513` **26/26**（默认 void）；raw43 显式 void `fabric-20261224184606-void` **22/22**；raw38 显式 lockdown chat `fabric-20261224184651-chatdisplay` **13/13**；zero69 显式 lockdown interval=0 `fabric-20261224184802-zero69` **7/7**。
+- **真客户端（client-e2e）**：**进行中/待回填**——默认 void 视觉（纯虚空无地形/实体、仅自己）、W/A/S/D/space/shift/飞行/跳跃/末影珍珠/传送/传送门/控制台 `/tp` 位移=0、鼠标视角可动且不被拉回、客户端 Mod 输入冻结（GUI/聊天仍可操作）、认证后回原位可动、`/logout` 回 void 固定、lockdown 显式配置回归、title/actionbar/i18n 在 void 正常、854×480 zh_cn 等。
+- **边界**：raw 只验证协议层位置回包/视角保留/认证移动持久化；真客户端输入冻结与视觉待 task-74+；末影珍珠/传送门/外部 `/tp` 未做 raw 专项注入（分别由锁定物品/交互保护、玩家命令白名单与每 tick 维度/位置拉回覆盖，真客户端可验 `/tp` 后回 void）；`allowTravel` 无独立 Fabric 事件钩子（本分支现状），以每包+每 tick 强制为安全边界；显式 lockdown 全量真客户端回归待 client-e2e；默认 void 已使 `safeSpawn`/`inventoryBackup` 同时开启的配置回退 lockdown。
