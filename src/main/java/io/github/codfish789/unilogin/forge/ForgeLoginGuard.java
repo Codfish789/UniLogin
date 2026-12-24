@@ -136,11 +136,16 @@ public final class ForgeLoginGuard {
                 }
                 return true;
             }
-            // task-96: while locked in void, any *new* Team / Scoreboard / BossBar metadata is
-            // dropped so the actively cleared client model cannot be repopulated by other players
-            // or plugins/commands.
-            if (locked && rm.voidFilterActive() && LockedPacketFilter.shouldDropLockedInfo(packet)) {
-                return true;
+            // task-96 + task-104: for the whole locked void episode (pre-void join window and in
+            // void), drop new Team / Scoreboard / BossBar metadata, Tab header/footer, the
+            // combat-kill death screen packet, and selectively other players' chat / join-leave /
+            // death system messages. UniLogin's own literal SYSTEM chat, command feedback,
+            // title/subtitle/actionbar and GAME_INFO stay untouched (see shouldDropLockedChat).
+            if (rm.voidFilterActive() && (preVoid || locked)) {
+                if (LockedPacketFilter.shouldDropLockedInfo(packet)
+                        || LockedPacketFilter.shouldDropLockedChat(packet)) {
+                    return true;
+                }
             }
             return false;
         } catch (Throwable t) {

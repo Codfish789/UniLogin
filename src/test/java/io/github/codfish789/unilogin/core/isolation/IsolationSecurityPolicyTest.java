@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
@@ -95,5 +96,29 @@ class IsolationSecurityPolicyTest {
             assertFalse(IsolationSecurityPolicy.isLockedInfoS2CDrop(name), "not locked-info: " + name);
         }
         assertFalse(IsolationSecurityPolicy.isLockedInfoS2CDrop(null));
+    }
+
+    @Test
+    void task104LockedChatJoinLeaveDeathAndTabListPolicy() {
+        // task-104: Tab header/footer + death screen join the unconditional locked-info drop set;
+        // chat stays a selective ClientboundChatPacket classifier (see LockedInfoFilterTest).
+        assertTrue(IsolationSecurityPolicy.isLockedInfoS2CDrop("ClientboundTabListPacket"));
+        assertTrue(IsolationSecurityPolicy.isLockedInfoS2CDrop("ClientboundPlayerCombatKillPacket"));
+        assertFalse(IsolationSecurityPolicy.isLockedInfoS2CDrop("ClientboundChatPacket"));
+        assertEquals("ClientboundChatPacket", IsolationSecurityPolicy.CHAT_PACKET);
+        for (String key : new String[]{"multiplayer.player.joined", "multiplayer.player.left",
+                "multiplayer.player.joined.renamed"}) {
+            assertTrue(IsolationSecurityPolicy.isJoinLeaveMessageKey(key), key);
+        }
+        assertFalse(IsolationSecurityPolicy.isJoinLeaveMessageKey("chat.type.text"));
+        assertFalse(IsolationSecurityPolicy.isJoinLeaveMessageKey("death.attack.generic"));
+        assertFalse(IsolationSecurityPolicy.isJoinLeaveMessageKey(null));
+        for (String key : new String[]{"death.attack.generic", "death.attack.player", "death.fell.assist",
+                "death.attack.outOfWorld"}) {
+            assertTrue(IsolationSecurityPolicy.isDeathMessageKey(key), key);
+        }
+        assertFalse(IsolationSecurityPolicy.isDeathMessageKey("unilogin.error.invalid_password"));
+        assertFalse(IsolationSecurityPolicy.isDeathMessageKey("multiplayer.player.joined"));
+        assertFalse(IsolationSecurityPolicy.isDeathMessageKey(null));
     }
 }

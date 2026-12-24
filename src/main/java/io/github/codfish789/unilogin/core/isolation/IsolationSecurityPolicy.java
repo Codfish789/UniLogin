@@ -97,7 +97,25 @@ public final class IsolationSecurityPolicy {
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
             "ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket",
-            "ClientboundBossEventPacket");
+            "ClientboundBossEventPacket",
+            // task-104: Tab header/footer and the combat-kill (death screen) packet.
+            "ClientboundTabListPacket", "ClientboundPlayerCombatKillPacket");
+
+    /**
+     * task-104: in 1.17.1 there is no separate clientbound player-chat / system-chat packet — all
+     * chat shares {@code ClientboundChatPacket} with a {@code ChatType} (CHAT / SYSTEM / GAME_INFO):
+     * CHAT with a non-zero sender is other players' chat (dropped); SYSTEM translatable messages
+     * for join/leave or death are dropped; SYSTEM literal messages (UniLogin guide / errors /
+     * confirmations / command feedback), zero-sender CHAT and GAME_INFO are kept.
+     */
+    public static final String CHAT_PACKET = "ClientboundChatPacket";
+
+    /** task-104: vanilla 1.17.1 system-chat translation keys for join/leave broadcasts. */
+    public static final Set<String> JOIN_LEAVE_MESSAGE_KEYS = Set.of(
+            "multiplayer.player.joined", "multiplayer.player.left", "multiplayer.player.joined.renamed");
+
+    /** task-104: vanilla 1.17.1 death message translation keys all start with this prefix. */
+    public static final String DEATH_MESSAGE_KEY_PREFIX = "death.";
 
     /** True when a serverbound play packet is allowed to reach vanilla handlers for a locked player. */
     public static boolean isLockedC2SAllowed(String packetSimpleName) {
@@ -135,5 +153,15 @@ public final class IsolationSecurityPolicy {
     /** task-96: true when a new Team/Scoreboard/BossBar packet must be dropped while locked. */
     public static boolean isLockedInfoS2CDrop(String packetSimpleName) {
         return packetSimpleName != null && LOCKED_INFO_S2C_DROP.contains(packetSimpleName);
+    }
+
+    /** task-104: true for a vanilla join/leave system-chat translation key. */
+    public static boolean isJoinLeaveMessageKey(String key) {
+        return key != null && JOIN_LEAVE_MESSAGE_KEYS.contains(key);
+    }
+
+    /** task-104: true for a vanilla death-message translation key (death.attack.*, death.fell.*, ...). */
+    public static boolean isDeathMessageKey(String key) {
+        return key != null && key.startsWith(DEATH_MESSAGE_KEY_PREFIX);
     }
 }

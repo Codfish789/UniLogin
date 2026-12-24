@@ -2,6 +2,9 @@ package io.github.codfish789.unilogin.forge.mixin;
 
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
 
+import io.netty.util.concurrent.Future;
+import io.netty.util.concurrent.GenericFutureListener;
+
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
@@ -67,6 +70,30 @@ public abstract class ServerGamePacketListenerImplMixin {
         } catch (Throwable t) {
             // Never let the outbound filter fault break the packet pipeline.
             LOG.warn("UniLogin outbound packet filter failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-104: the 1-arg {@code send(Packet)} delegates to this 2-arg overload, and vanilla's
+     * chat/system-message paths call THIS overload directly ({@code ServerPlayer.sendMessage} →
+     * {@code connection.send(packet, listener)}), bypassing a 1-arg-only hook. Injecting both
+     * ensures locked chat / join-leave / death system messages and every other filtered packet are
+     * dropped no matter which overload the sender used. 1.17.1 SRG: send(Packet)=m_141995_,
+     * send(Packet, GenericFutureListener)=m_9831_.
+     */
+    @Inject(
+            method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V",
+            at = @At("HEAD"),
+            cancellable = true)
+    private void unilogin$filterOutboundWithListener(Packet<?> packet,
+            GenericFutureListener<? extends Future<? super Void>> listener, CallbackInfo ci) {
+        try {
+            ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+            if (ForgeLoginGuard.shouldDropOutbound(player, packet)) {
+                ci.cancel();
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin outbound packet filter (listener overload) failed: {}", t.getClass().getSimpleName());
         }
     }
 

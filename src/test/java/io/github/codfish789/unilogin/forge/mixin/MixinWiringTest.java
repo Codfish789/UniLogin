@@ -112,6 +112,11 @@ class MixinWiringTest {
                     map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
                             .get("send").getAsString(),
                     section + ": outbound send -> SRG (pre-void/tab filter)");
+            assertEquals("m_9831_",
+                    map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
+                            .get("send(Lnet/minecraft/network/protocol/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V")
+                            .getAsString(),
+                    section + ": 2-arg send(Packet, listener) -> SRG (task-104 chat uses this overload)");
             assertEquals("m_7606_",
                     map.getAsJsonObject("io/github/codfish789/unilogin/client/mixin/InputMixin")
                             .get("tick").getAsString(),
@@ -140,6 +145,13 @@ class MixinWiringTest {
         assertNotNull(out, "outbound filter carries @Inject");
         assertEquals("send", out.method()[0], "intercepts ServerGamePacketListenerImpl.send");
         assertTrue(out.cancellable(), "outbound filter cancels dropped packets");
+        Method outListener = Arrays.stream(gameMixin.getDeclaredMethods())
+                .filter(m -> m.getName().equals("unilogin$filterOutboundWithListener")).findFirst().orElse(null);
+        assertNotNull(outListener, "2-arg send overload filter handler present (task-104)");
+        Inject outL = outListener.getAnnotation(Inject.class);
+        assertNotNull(outL, "2-arg outbound filter carries @Inject");
+        assertTrue(outL.method()[0].contains("GenericFutureListener"), "targets send(Packet, GenericFutureListener)");
+        assertTrue(outL.cancellable(), "2-arg outbound filter cancels dropped packets");
         assertTrue(Arrays.stream(gameMixin.getDeclaredMethods())
                         .anyMatch(m -> m.getName().equals("unilogin$beginPreVoidWindow")),
                 "constructor hook marks the pre-void window");

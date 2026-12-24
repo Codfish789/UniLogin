@@ -459,6 +459,16 @@ public final class ForgeBridge implements RuntimeBridge {
                             net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket.Action.REMOVE_PLAYER,
                             others));
                 }
+                // task-104: clear Tab header/footer already on the client from the authenticated
+                // phase. 1.17.1 vanilla keeps no server-side header/footer state (mods/plugins send
+                // ClientboundTabListPacket directly), so there is nothing to restore on auth: new
+                // header/footer packets pass the filter again as soon as the player authenticates.
+                try {
+                    p.connection.send(new net.minecraft.network.protocol.game.ClientboundTabListPacket(
+                            new net.minecraft.network.chat.TextComponent(""), new net.minecraft.network.chat.TextComponent("")));
+                } catch (Throwable ignored) {
+                    // best-effort Tab header/footer clear
+                }
                 // 2) Teams, scoreboard objectives/scores and display slots.
                 net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
                 if (sb != null) {

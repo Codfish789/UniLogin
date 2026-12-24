@@ -7,7 +7,8 @@
     "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
       "handleCustomCommandSuggestions": "m_7741_",
       "handleMovePlayer": "m_7185_",
-      "send": "m_141995_"
+      "send": "m_141995_",
+      "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V": "m_9831_"
     },
     "io/github/codfish789/unilogin/client/mixin/InputMixin": {
       "tick": "m_7606_"
@@ -22,7 +23,8 @@
       "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
         "handleCustomCommandSuggestions": "m_7741_",
         "handleMovePlayer": "m_7185_",
-        "send": "m_141995_"
+        "send": "m_141995_",
+        "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V": "m_9831_"
       },
       "io/github/codfish789/unilogin/client/mixin/InputMixin": {
         "tick": "m_7606_"

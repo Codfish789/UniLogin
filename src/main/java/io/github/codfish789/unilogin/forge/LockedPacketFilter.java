@@ -2,7 +2,13 @@ package io.github.codfish789.unilogin.forge;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
+import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
+
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundAddExperienceOrbPacket;
@@ -17,6 +23,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundChatPacket;
 import net.minecraft.network.protocol.game.ClientboundCustomSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
 import net.minecraft.network.protocol.game.ClientboundExplodePacket;
@@ -61,6 +68,7 @@ import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
+import net.minecraft.network.protocol.game.ClientboundTabListPacket;
 import net.minecraft.network.protocol.game.ClientboundTagQueryPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
@@ -138,7 +146,9 @@ public final class LockedPacketFilter {
     private static final List<Class<?>> LOCKED_INFO_DROP = Arrays.asList(
             ClientboundSetPlayerTeamPacket.class, ClientboundSetObjectivePacket.class,
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetScorePacket.class,
-            ClientboundBossEventPacket.class);
+            ClientboundBossEventPacket.class,
+            // task-104: Tab header/footer and the death-screen (combat kill) packet.
+            ClientboundTabListPacket.class, ClientboundPlayerCombatKillPacket.class);
 
     /** True when this outbound packet must be dropped during the pre-void join window (P1-2). */
     public static boolean shouldDropPreVoid(Packet<?> packet) {
@@ -167,6 +177,54 @@ public final class LockedPacketFilter {
             if (c.isInstance(packet)) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    private static final UUID ZERO_UUID = new UUID(0L, 0L);
+
+    /**
+     * task-104: selective filter for 1.17.1's single {@code ClientboundChatPacket} (there is no
+     * separate system-chat packet; {@code ChatType} carries CHAT / SYSTEM / GAME_INFO):
+     * <ul>
+     *   <li>{@code CHAT} with a non-zero sender UUID = another player's chat (or /me) → drop;
+     *       {@code CHAT} with the zero UUID = server/UniLogin feedback → keep;</li>
+     *   <li>{@code SYSTEM}: vanilla join/leave broadcasts (translatable
+     *       {@code multiplayer.player.joined / left / joined.renamed}) and death messages
+     *       (translatable keys starting with {@code death.}) → drop; every other SYSTEM message
+     *       (UniLogin guide / errors / green confirmations / logout line, command feedback) → keep;</li>
+     *   <li>{@code GAME_INFO} (actionbar-class messages) → keep.</li>
+     * </ul>
+     * UniLogin's own chat is sent via {@code ServerPlayer.sendMessage(Component, Util.NIL_UUID)}
+     * which is {@code ClientboundChatPacket(SYSTEM, zeroUUID)} and literal text → always kept.
+     */
+    public static boolean shouldDropLockedChat(Packet<?> packet) {
+        if (!(packet instanceof ClientboundChatPacket)) {
+            return false;
+        }
+        try {
+            ClientboundChatPacket chat = (ClientboundChatPacket) packet;
+            ChatType type = chat.getType();
+            if (type == ChatType.CHAT) {
+                UUID sender = chat.getSender();
+                return sender != null && !ZERO_UUID.equals(sender);
+            }
+            if (type == ChatType.SYSTEM) {
+                return isJoinLeaveOrDeathMessage(chat.getMessage());
+            }
+            return false;
+        } catch (Throwable t) {
+            // best-effort classification: never drop if uncertain
+            return false;
+        }
+    }
+
+    /** task-104: vanilla 1.17.1 join/leave and death broadcasts are translatable system chat. */
+    private static boolean isJoinLeaveOrDeathMessage(Component message) {
+        if (message instanceof TranslatableComponent) {
+            String key = ((TranslatableComponent) message).getKey();
+            return IsolationSecurityPolicy.isJoinLeaveMessageKey(key)
+                    || IsolationSecurityPolicy.isDeathMessageKey(key);
         }
         return false;
     }
