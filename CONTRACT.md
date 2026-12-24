@@ -32,3 +32,10 @@
 - **客户端**：本分支**不提供客户端 GUI/客户端模块**（无 client 类；纯服务端 + 原生聊天路径）；因此 GUI 标题/眼睛图标/Attempts/Time left、可点击 `[Window login]`、Title 常驻提醒、`void` 隔离维度均未实现，`void` 配置在运行时 WARN 退回 `lockdown`，`chatReminderDisplay=title` 降级为每 10s 聊天短提醒。
 - **验证**：57 项 JUnit 测试通过；真实 Forge 1.6.4-9.11.1.1345 dedicated server（Java 8）启动/运行/干净停服；独立 raw 1.6.4 协议客户端完成真实 1.6.4 登录加密 + FML 6.4 握手后，E2E 验证 register/login/错密计数/Challenge 轮换/重放拒绝/限流/3 次错密踢出、完整 chat 命令流程、管理员命令 + 审计 + DB（uuid 恒 NULL）。详细命令、证据与**未验证/限制清单**见 `docs/VERIFICATION.md`。
 - **许可/作者**：MITNC-1.0（`LICENSE` 原文；jar 内 `META-INF/LICENSE`）；作者/提交者 Codfish789 <codfish@codfish.top>。
+
+### 2026-12-25 Retrofit（task-113）
+
+- **提醒/i18n**：10 语种 168 keys parity（167 共享 + 本分支 `unilogin.error.unsupported_1_6_4`）；新增 reminder title/subtitle/actionbar；`display=title` 在 1.6.4 用 2 行紧凑聊天块等价实现（标题+仅命令 subtitle / actionbar 文本），**非原生 title/actionbar**；错密即时 Attempts 3→2→1；迟到 ClientSettings（`EntityPlayerMP.translator`）三件套即时刷新；`/logout` 重显；`display=chat` 单行；`interval=0` 仅 guide；无每秒倒计时/渐变/ClearTitles（能力限制，见 VERIFICATION）。
+- **隔离**：默认 `lockdown`（1.6.4 例外，无 datapack 维度，不实现 void、不 Java 注册/不用原版维度等效）；显式 `void` 单条 WARN + fail-safe lockdown，init/reload 各一次。
+- **安全**：入站 `GuardedNetServerHandler` C2S allowlist/deny（BlockDig/Place/UseEntity/WindowClick/CreativeSetSlot/EnchantItem/UpdateSign/Transaction/EntityAction/ClientCommand/Respawn/PlayerInput；dig/place resync）；出站 `OutboundFilter`（锁定：仅 self player_info、无 objectives/scores/display/teams、无他人/系统聊天；世界包放行）；初始 locked 仅自己+0 meta；认证恢复完整 meta；`/logout` 主动清除（display/score/objective/team/其他玩家 player_info）后重锁，`/login` 恢复；FML `IConnectionHandler.connectionReceived` 同名（大小写不敏感）顶号拒绝并保留旧会话；别名启动注册；chat `/login` 三错踢。
+- **验证**：59 tests；真 Java 8 Forge 1.6.4 服 raw 有状态回归（compact/hello/zh/late/meta/dup/alias/fail3/protect/timeout/watch）与最终 clean jar smoke；证据见 `docs/VERIFICATION.md`「Retrofit（2026-12-25）」与 scratch `evidence/retrofit/`。

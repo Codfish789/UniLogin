@@ -59,6 +59,8 @@ final class AuthSession {
     int uiMode = MODE_UNKNOWN;
     boolean guideSent;
     int form = 1;
+    /** One-time INFO log guard for denied C2S packet types (security evidence). */
+    java.util.Set<String> deniedLogged;
     String clientModVersion = "";
     String locale;
 

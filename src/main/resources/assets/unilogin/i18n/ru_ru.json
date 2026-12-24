@@ -161,5 +161,10 @@
   "unilogin.error.not_supported": "Эта операция не поддерживается в этой версии.",
   "unilogin.error.usage": "Неверные аргументы. Использование: {usage}",
   "unilogin.error.purge_min_days": "Дни должны быть не менее {minDays}.",
-  "unilogin.error.unsupported_1_6_4": "Not available on Minecraft 1.6.4: accounts have no player UUID (binduuid/migrate need 1.7.10+)."
+  "unilogin.error.unsupported_1_6_4": "Not available on Minecraft 1.6.4: accounts have no player UUID (binduuid/migrate need 1.7.10+).",
+  "unilogin.reminder.title.register": "Регистрация",
+  "unilogin.reminder.title.login": "Вход",
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<пароль> <подтверждение>",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<пароль>",
+  "unilogin.reminder.actionbar": "&7Осталось времени: &6&l{seconds} с &8· &7Осталось попыток: &6&l{attempts}"
 }

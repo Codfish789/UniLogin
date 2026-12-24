@@ -29,7 +29,20 @@ import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatMessageComponent;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.Packet201PlayerInfo;
+import net.minecraft.network.packet.Packet206SetObjective;
+import net.minecraft.network.packet.Packet207SetScore;
+import net.minecraft.network.packet.Packet208SetDisplayObjective;
+import net.minecraft.network.packet.Packet209SetPlayerTeam;
+import net.minecraft.network.packet.Packet250CustomPayload;
+import net.minecraft.network.packet.Packet3Chat;
+import net.minecraft.scoreboard.Score;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.world.WorldServer;
 
 import java.io.File;
 import java.net.InetSocketAddress;
@@ -459,6 +472,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.ipConfirmed = isIpConfirmed(s.ip);
         sessions.put(lower, s);
         LOG.info("UniLogin session opened for '{}' (ip={}, ipConfirmed={})", name, s.ip, s.ipConfirmed);
+        // Install the outbound filter before anything else and reset any Tab/scoreboard/team
+        // state vanilla may already have sent during the join handshake. A locked player
+        // therefore starts with only its own player_info entry and no objectives/teams.
+        GuardedNetServerHandler.install(this, p);
+        OutboundFilter.install(this, p);
+        sendMetaClear(s, true);
         final AuthSession ss = s;
         submitAuth(new Runnable() {
             @Override
@@ -466,6 +485,213 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 precheckTask(ss);
             }
         });
+    }
+
+    /** Called by the inbound guard once per denied C2S packet type per locked session. */
+    void noteLockedPacketDenied(String nameLower, String label) {
+        AuthSession s = sessions.get(nameLower);
+        if (s == null) {
+            return;
+        }
+        if (s.deniedLogged == null) {
+            s.deniedLogged = new HashSet<String>();
+        }
+        if (s.deniedLogged.add(label)) {
+            LOG.info("UniLogin locked guard denied C2S {} for '{}'", label, s.name);
+        }
+    }
+
+    /**
+     * FML login-phase duplicate protection (IConnectionHandler.connectionReceived). Returns a
+     * localised kick string when a player with the same name (case-insensitive) already has
+     * a live session, so the existing session is kept and the new login is refused before
+     * vanilla {\@code createPlayerForUser} can kick the old player. Null lets the login proceed.
+     */
+    public String duplicateLoginKick(String name) {
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        AuthSession existing = sessions.get(lower);
+        boolean online = existing != null && !existing.closed;
+        if (!online) {
+            MinecraftServer srv = MinecraftServer.getServer();
+            if (srv != null) {
+                try {
+                    List<?> list = srv.getConfigurationManager().playerEntityList;
+                    for (int i = 0; i < list.size(); i++) {
+                        Object o = list.get(i);
+                        if (o instanceof EntityPlayerMP
+                                && name.equalsIgnoreCase(((EntityPlayerMP) o).getCommandSenderName())) {
+                            online = true;
+                            break;
+                        }
+                    }
+                } catch (RuntimeException ignored) {
+                    // concurrent player list modification: treat as not found
+                }
+            }
+        }
+        if (!online) {
+            return null;
+        }
+        String locale = existing != null ? effectiveLocale(existing) : config().language.defaultLocale;
+        String text = i18n.plain(locale, "unilogin.kick.alreadyOnline", Collections.<String, String>emptyMap());
+        LOG.info("UniLogin duplicate login refused for '{}' (existing session kept)", name);
+        return text;
+    }
+
+    /**
+     * Outbound whitelist for locked sessions (called by the netManager wrapper installed in
+     * {@link OutboundFilter}). World/chunk/keep-alive movement traffic is allowed in
+     * lockdown (the map stays visible); other players' chat, join/leave/death chat,
+     * player_info (except self), objectives/scores/display and teams are dropped.
+     */
+    boolean allowOutboundLocked(String nameLower, Packet p) {
+        AuthSession s = sessions.get(nameLower);
+        if (s == null || s.closed || !s.isLocked()) {
+            return true;
+        }
+        if (p instanceof Packet250CustomPayload) {
+            return true; // unilogin auth frames + FML/Forge channel traffic
+        }
+        if (p instanceof Packet3Chat) {
+            return false; // other players' chat, join/leave/death broadcasts, system chat
+        }
+        if (p instanceof Packet201PlayerInfo) {
+            String n = ((Packet201PlayerInfo) p).playerName;
+            return n != null && n.equalsIgnoreCase(s.name);
+        }
+        if (p instanceof Packet206SetObjective || p instanceof Packet207SetScore
+                || p instanceof Packet208SetDisplayObjective || p instanceof Packet209SetPlayerTeam) {
+            return false;
+        }
+        return true;
+    }
+
+    private List<EntityPlayerMP> onlinePlayers() {
+        List<EntityPlayerMP> out = new ArrayList<EntityPlayerMP>();
+        MinecraftServer srv = MinecraftServer.getServer();
+        if (srv == null) {
+            return out;
+        }
+        List<?> list = srv.getConfigurationManager().playerEntityList;
+        for (int i = 0; i < list.size(); i++) {
+            Object o = list.get(i);
+            if (o instanceof EntityPlayerMP) {
+                out.add((EntityPlayerMP) o);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Actively clear meta the client has already received (1.6.4 has no packet-level
+     * "hide" flag): empty all three display slots, remove every score/objective and team
+     * currently in the server scoreboard, and send player_info offline entries for every
+     * other online player. Server-side state is not modified. Used at session start
+     * (locked 0 meta + self entry) and on /logout (re-lock). All packets are sent inside
+     * the outbound-filter bypass.
+     */
+    private void sendMetaClear(AuthSession s, boolean selfEntry) {
+        EntityPlayerMP p = onlinePlayer(s.nameLower);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        try {
+            MinecraftServer srv = MinecraftServer.getServer();
+            WorldServer w = srv == null ? null : srv.worldServerForDimension(0);
+            Scoreboard sb = w == null ? null : w.getScoreboard();
+            if (sb != null) {
+                for (int slot = 0; slot < 3; slot++) {
+                    OutboundFilter.sendBypassed(p, new Packet208SetDisplayObjective(slot, null));
+                }
+                for (Object oo : sb.getScoreObjectives()) {
+                    ScoreObjective obj = (ScoreObjective) oo;
+                    for (Object so : sb.func_96534_i(obj)) {
+                        OutboundFilter.sendBypassed(p, new Packet207SetScore((Score) so, 1));
+                    }
+                    OutboundFilter.sendBypassed(p, new Packet206SetObjective(obj, 1));
+                }
+                for (Object tt : sb.func_96525_g()) {
+                    OutboundFilter.sendBypassed(p, new Packet209SetPlayerTeam((ScorePlayerTeam) tt, 1));
+                }
+            }
+            for (EntityPlayerMP op : onlinePlayers()) {
+                String n = op.getCommandSenderName();
+                if (op != p && n != null && !n.isEmpty()) {
+                    OutboundFilter.sendBypassed(p, new Packet201PlayerInfo(n, false, 0));
+                }
+            }
+            if (selfEntry) {
+                OutboundFilter.sendBypassed(p, new Packet201PlayerInfo(s.name, true, 0));
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: meta clear failed ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Re-send the full visible meta after a successful authentication: player_info for all
+     * online players, every team, objectives + scores and the three display slots. Mirrors
+     * the vanilla join snapshot (ServerConfigurationManager.func_96456_a) for 1.6.4.
+     */
+    private void sendMetaRestore(AuthSession s) {
+        EntityPlayerMP p = onlinePlayer(s.nameLower);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        try {
+            MinecraftServer srv = MinecraftServer.getServer();
+            for (EntityPlayerMP op : onlinePlayers()) {
+                String n = op.getCommandSenderName();
+                if (n != null && !n.isEmpty()) {
+                    OutboundFilter.sendBypassed(p, new Packet201PlayerInfo(n, true, 0));
+                }
+            }
+            if (srv == null) {
+                return;
+            }
+            WorldServer w = srv.worldServerForDimension(0);
+            Scoreboard sb = w == null ? null : w.getScoreboard();
+            if (sb == null) {
+                return;
+            }
+            for (Object tt : sb.func_96525_g()) {
+                ScorePlayerTeam team = (ScorePlayerTeam) tt;
+                OutboundFilter.sendBypassed(p, new Packet209SetPlayerTeam(team, 0));
+                // mode 0/2 only carries the team properties; members need mode 3
+                if (team.getMembershipCollection() != null && !team.getMembershipCollection().isEmpty()) {
+                    OutboundFilter.sendBypassed(p, new Packet209SetPlayerTeam(team,
+                            team.getMembershipCollection(), 3));
+                }
+            }
+            Set<ScoreObjective> sent = new HashSet<ScoreObjective>();
+            for (int slot = 0; slot < 3; slot++) {
+                ScoreObjective obj = sb.func_96539_a(slot);
+                if (obj == null) {
+                    continue;
+                }
+                if (sent.add(obj)) {
+                    OutboundFilter.sendBypassed(p, new Packet206SetObjective(obj, 0));
+                    for (Object so : sb.func_96534_i(obj)) {
+                        OutboundFilter.sendBypassed(p, new Packet207SetScore((Score) so, 0));
+                    }
+                }
+                OutboundFilter.sendBypassed(p, new Packet208SetDisplayObjective(slot, obj));
+            }
+            for (Object oo : sb.getScoreObjectives()) {
+                ScoreObjective obj = (ScoreObjective) oo;
+                if (sent.add(obj)) {
+                    OutboundFilter.sendBypassed(p, new Packet206SetObjective(obj, 0));
+                    for (Object so : sb.func_96534_i(obj)) {
+                        OutboundFilter.sendBypassed(p, new Packet207SetScore((Score) so, 0));
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: meta restore failed ({})", e.getClass().getSimpleName());
+        }
     }
 
     private void onPlayerLeave(String lower) {
@@ -571,6 +797,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         UniLoginConfig cfg = config();
+        // Late ClientSettings/locale refresh (1.6.4: Packet204ClientInfo -> EntityPlayerMP.translator).
+        pollClientLocale(p, s);
         // challenge TTL rotation (only while no in-flight request)
         if (!s.inFlight && s.keyPair != null && s.nonceLedgerCurrent != null && now >= s.challengeExpiresAt
                 && now < s.authDeadline) {
@@ -582,7 +810,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             sendInitialGuide(s);
             scheduleNextReminder(s, now);
         }
-        // periodic short chat reminder (default every 10s; title display falls back to chat on 1.6.4)
+        // periodic short reminder (default every 10s). display=title has no native
+        // title/actionbar on 1.6.4: it renders the compact 2-line chat block (title+command /
+        // its actionbar equivalent). display=chat keeps the single-line chat reminder.
         if (s.uiMode == AuthSession.MODE_CHAT && !s.inFlight && cfg.protocol.chatReminderIntervalSeconds > 0
                 && s.reminderNextAt > 0 && now >= s.reminderNextAt) {
             sendReminder(s, now);
@@ -1334,6 +1564,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 } else {
                     finishRetryable(s, action, rid, ResultCode.ERR_INVALID_PASSWORD,
                             retryAfter(s, now), null, 0);
+                    refreshCompactReminder(s);
                 }
                 return;
             }
@@ -1396,6 +1627,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (action != 0) {
             sendAuthResult(s, action, rid, ResultCode.OK, 0, 0, wireMethod);
         }
+        // Authentication restores the meta hidden while locked: Tab (player_info),
+        // teams, objectives/scores and display slots.
+        sendMetaRestore(s);
         fireSuccess(s, method, s.authSource);
     }
 
@@ -1425,6 +1659,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         double dy = p.posY - s.anchorY;
         double dz = p.posZ - s.anchorZ;
         if (p.dimension != s.anchorDim || Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05 || Math.abs(dz) > 0.05) {
+            LOG.info("UniLogin anchor clamp '{}' state={} from=({},{},{}) to=({},{},{})",
+                    s.name, s.state, Double.toString(p.posX), Double.toString(p.posY), Double.toString(p.posZ),
+                    Double.toString(s.anchorX), Double.toString(s.anchorY), Double.toString(s.anchorZ));
             if (p.dimension != s.anchorDim) {
                 p.travelToDimension(s.anchorDim);
             }
@@ -1476,7 +1713,57 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
+    /**
+     * display=title fallback is active on 1.6.4: no native title/actionbar exists and this
+     * branch has no client HUD overlay, so the standard's three pieces are sent as the
+     * compact chat block (see {@link LegacyReminder}).
+     */
+    private boolean compactReminderMode(UniLoginConfig cfg) {
+        return "title".equalsIgnoreCase(cfg.protocol.chatReminderDisplay)
+                && cfg.protocol.chatReminderIntervalSeconds > 0;
+    }
+
+    /** Sends the 1.6.4 compact reminder block (title+command line, then time/attempts line). */
+    private void sendCompactReminder(AuthSession s, long now) {
+        EntityPlayerMP p = onlinePlayer(s.nameLower);
+        if (p == null) {
+            return;
+        }
+        int attempts = s.remainingAttempts;
+        if (attempts < 0 || attempts > 254) {
+            attempts = 0;
+        }
+        String[] lines = LegacyReminder.compactLines(i18n, effectiveLocale(s), s.form,
+                (int) s.remainingSeconds(now), attempts);
+        for (String line : lines) {
+            sendComponent(p, ChatMessageComponent.createFromText(line));
+        }
+    }
+
+    /**
+     * "错密即时": after a failed password the remaining attempts changed (3 to 2 to 1), so
+     * re-send the compact block immediately at the next reminder slot rather than waiting
+     * for the interval. Also used by /logout (title re-shown) and late locale refresh.
+     */
+    private void refreshCompactReminder(AuthSession s) {
+        if (s == null || s.closed || !s.isLocked() || s.uiMode != AuthSession.MODE_CHAT
+                || !s.guideSent || s.inFlight) {
+            return;
+        }
+        UniLoginConfig cfg = config();
+        if (!compactReminderMode(cfg)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        sendCompactReminder(s, now);
+        scheduleNextReminder(s, now);
+    }
+
     private void sendReminder(AuthSession s, long now) {
+        if (compactReminderMode(config())) {
+            sendCompactReminder(s, now);
+            return;
+        }
         long secs = Math.max(0, (s.authDeadline - now + 999) / 1000);
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("seconds", Long.toString(secs));
@@ -1811,6 +2098,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             }
             s.state = AuthState.UNAUTHENTICATED;
             reply(cs, "unilogin.error.invalid_password", maxPh(config()));
+            refreshCompactReminder(s);
             return;
         }
         if (out.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || out.code == ResultCode.ERR_IP_TEMP_BANNED) {
@@ -1967,10 +2255,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         long now = System.currentTimeMillis();
         s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
         s.remainingAttempts = cfg.auth.maxFailuresPerConnection;
+        // /logout re-locks: actively clear team/score/objective/display + other players'
+        // player_info so the client shows an empty sidebar/Tab again (the filter also
+        // hides any subsequent updates while locked).
+        sendMetaClear(s, false);
         ApiRegistry.dispatch(new UniLoginLogoutEvent(now, null, s.name, reason));
         auditLogout(s, reason);
         if (sendLogoutLine && reason == LogoutReason.COMMAND_LOGOUT) {
             sendChat(s, "unilogin.chat.logout.success", prefixPh(s));
+            // CHAT /logout re-shows the Login hint: one logout line, then the compact
+            // title/command + time/attempts block (attempts reset to 3, new deadline).
+            refreshCompactReminder(s);
         }
         scheduleNextReminder(s, now);
         final AuthSession ss = s;
@@ -2559,6 +2854,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                         online.remainingAttempts = 0xFF;
                         online.reminderNextAt = 0L;
                         online.anchored = false;
+                        sendMetaRestore(online);
                         if (online.hello) {
                             sendWire(lower, Frames.toWire(new Frames.AuthResult(0, 0L, ResultCode.OK,
                                     0xFF, 0, 0, AuthMethod.FORCE_LOGIN.wireValue())));
@@ -2750,6 +3046,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         rebuildLanguage();
         rebuildAliases(cfg);
         refreshProxyMode(cfg);
+        // 1.6.4 has no datapack dimensions: explicit void is never implemented; warn once per
+        // reload and keep running with the fail-safe lockdown (no teleports, no retry loop).
+        if ("void".equalsIgnoreCase(cfg.protocol.isolationMode)) {
+            LOG.warn("UniLogin: protocol.isolationMode=void is NOT implemented on 1.6.4; falling back to lockdown");
+        }
         if (audit != null) {
             audit.reload(auditSettings(cfg));
         }
@@ -2766,7 +3067,112 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             ph.put("keys", joinKeys(rr.restartRequired));
             reply(cs, "unilogin.cmd.reload.restartRequired", ph);
         }
+        refreshRemindersAfterReload();
         LOG.info("UniLogin reload complete (ok={}, invalidKeys={})", rr.ok, rr.invalidKeys.size());
+    }
+
+    /**
+     * UX reload semantics: apply reminder display/interval/locale immediately for locked
+     * CHAT sessions (1.6.4 equivalent of the 1.7.10 HUD refresh). Sessions currently
+     * authenticated are untouched.
+     */
+    private void refreshRemindersAfterReload() {
+        UniLoginConfig cfg = config();
+        long now = System.currentTimeMillis();
+        for (AuthSession s : sessions.values()) {
+            if (s.closed || !s.isLocked() || s.uiMode != AuthSession.MODE_CHAT || s.inFlight) {
+                continue;
+            }
+            if (compactReminderMode(cfg) && s.guideSent) {
+                sendCompactReminder(s, now);
+                scheduleNextReminder(s, now);
+            } else if (cfg.protocol.chatReminderIntervalSeconds > 0) {
+                scheduleNextReminder(s, now);
+            } else {
+                s.reminderNextAt = 0L;
+            }
+        }
+    }
+
+    // ==================================================================
+    // Late client locale (Packet204ClientInfo -> EntityPlayerMP.translator)
+    // ==================================================================
+
+    private static java.lang.reflect.Field translatorField;
+    private static boolean translatorFieldResolved;
+
+    /**
+     * 1.6.4's NetServerHandler.handleClientInfo stores the vanilla client language in
+     * {@code EntityPlayerMP.translator} (obfuscated runtime field {@code bN}, mapped from
+     * {@code EntityPlayerMP/translator -> jv/bN}). We poll it on the server thread so a late
+     * Packet204ClientInfo (ClientSettings) refreshes reminders without any packet hook.
+     */
+    private static String readClientTranslator(EntityPlayerMP p) {
+        try {
+            if (!translatorFieldResolved) {
+                translatorFieldResolved = true;
+                java.lang.reflect.Field f = null;
+                try {
+                    f = p.getClass().getDeclaredField("bN");
+                } catch (NoSuchFieldException missing) {
+                    // defensive fallback: find the private String language field by shape
+                    for (java.lang.reflect.Field cand : p.getClass().getDeclaredFields()) {
+                        if (cand.getType() == String.class
+                                && !java.lang.reflect.Modifier.isStatic(cand.getModifiers())
+                                && !java.lang.reflect.Modifier.isFinal(cand.getModifiers())) {
+                            Object v = null;
+                            try {
+                                cand.setAccessible(true);
+                                v = cand.get(p);
+                            } catch (Throwable ignored) {
+                            }
+                            if (v instanceof String && ((String) v).matches("[a-zA-Z]{2,3}([_-][a-zA-Z0-9]{2,5})?")) {
+                                f = cand;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (f != null) {
+                    f.setAccessible(true);
+                    translatorField = f;
+                }
+            }
+            if (translatorField == null) {
+                return null;
+            }
+            Object v = translatorField.get(p);
+            return v instanceof String ? (String) v : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void pollClientLocale(EntityPlayerMP p, AuthSession s) {
+        String raw = readClientTranslator(p);
+        if (raw == null || raw.isEmpty()) {
+            return;
+        }
+        String loc = I18n.normalizeLocale(raw);
+        if (loc == null || loc.equals(s.locale) || !i18n.hasLocale(loc)) {
+            return;
+        }
+        s.locale = loc;
+        if (!s.guideSent) {
+            return; // initial locale is picked up before guide/reminders are built
+        }
+        long now = System.currentTimeMillis();
+        UniLoginConfig cfg = config();
+        if (compactReminderMode(cfg) && s.uiMode == AuthSession.MODE_CHAT && s.isLocked()
+                && !s.inFlight) {
+            // Re-send the compact triad in the new language immediately: title+command line
+            // and the Time left / Attempts line (all three pieces refreshed, no deadline or
+            // attempts reset, no duplicate guide).
+            sendCompactReminder(s, now);
+            scheduleNextReminder(s, now);
+        } else if (cfg.protocol.chatReminderIntervalSeconds > 0) {
+            scheduleNextReminder(s, now);
+        }
     }
 
     private static final class PendingPurge {
@@ -2910,10 +3316,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         String locale = csLocale(cs);
         Map<String, String> ph = placeholders == null ? new HashMap<String, String>()
                 : new HashMap<String, String>(placeholders);
-        try {
-            cs.sender.sendChatToPlayer(toComponent(i18n.render(locale, key, ph, true)));
-        } catch (RuntimeException e) {
-            LOG.warn("UniLogin: failed to send command feedback ({})", e.getClass().getSimpleName());
+        ChatMessageComponent component = toComponent(i18n.render(locale, key, ph, true));
+        if (cs.player != null) {
+            sendComponent(cs.player, component);
+        } else {
+            try {
+                cs.sender.sendChatToPlayer(component);
+            } catch (RuntimeException e) {
+                LOG.warn("UniLogin: failed to send command feedback ({})", e.getClass().getSimpleName());
+            }
         }
     }
 
@@ -2978,8 +3389,21 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (!ph.containsKey("prefix") && key.startsWith("unilogin.chat.")) {
             ph.put("prefix", i18n.raw(locale, "unilogin.chat.prefix"));
         }
+        sendComponent(p, toComponent(i18n.render(locale, key, ph, true)));
+    }
+
+    private void sendComponent(EntityPlayerMP p, ChatMessageComponent c) {
+        if (p == null || c == null) {
+            return;
+        }
         try {
-            p.sendChatToPlayer(toComponent(i18n.render(locale, key, ph, true)));
+            // Own (auth/reminder) chat bypasses the locked outbound chat filter.
+            OutboundFilter.runBypassed(new Runnable() {
+                @Override
+                public void run() {
+                    p.sendChatToPlayer(c);
+                }
+            });
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
         }
@@ -2998,30 +3422,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     private static String toLegacy(I18n.Message m) {
-        StringBuilder sb = new StringBuilder();
-        for (I18n.Span sp : m.spans) {
-            StringBuilder codes = new StringBuilder();
-            if (sp.color != null) {
-                char c = colorCode(sp.color);
-                if (c != 0) {
-                    codes.append('\u00a7').append(c);
-                }
-            }
-            if (sp.bold) codes.append("\u00a7l");
-            if (sp.italic) codes.append("\u00a7o");
-            if (sp.underline) codes.append("\u00a7n");
-            if (sp.strikethrough) codes.append("\u00a7m");
-            if (sp.obfuscated) codes.append("\u00a7k");
-            sb.append(codes);
-            sb.append(sp.text);
-            if (sp.clickCommand != null) {
-                sb.append(" (").append(sp.clickCommand).append(')');
-            }
-            if (codes.length() > 0) {
-                sb.append("\u00a7r");
-            }
-        }
-        return sb.toString();
+        return LegacyReminder.toLegacy(m);
     }
 
     private static char colorCode(String name) {

@@ -161,5 +161,10 @@
   "unilogin.error.not_supported": "此版本不支援此操作。",
   "unilogin.error.usage": "無效參數。用法：{usage}",
   "unilogin.error.purge_min_days": "天數必須至少為 {minDays}。",
-  "unilogin.error.unsupported_1_6_4": "Not available on Minecraft 1.6.4: accounts have no player UUID (binduuid/migrate need 1.7.10+)."
+  "unilogin.error.unsupported_1_6_4": "Not available on Minecraft 1.6.4: accounts have no player UUID (binduuid/migrate need 1.7.10+).",
+  "unilogin.reminder.title.register": "註冊",
+  "unilogin.reminder.title.login": "登入",
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<密碼> <確認密碼>",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<密碼>",
+  "unilogin.reminder.actionbar": "&7剩餘時間：&6&l{seconds} 秒 &8· &7剩餘次數：&6&l{attempts}"
 }

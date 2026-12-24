@@ -50,6 +50,13 @@ public final class ServerBootstrap {
         MinecraftForge.EVENT_BUS.register(new ForgeEvents());
         TickRegistry.registerTickHandler(new ServerTickHandler(), Side.SERVER);
         NetworkChannel.register();
+        try {
+            cpw.mods.fml.common.network.NetworkRegistry.instance()
+                    .registerConnectionHandler(new ConnectionGuard());
+            LOG.info("UniLogin init: FML connection handler registered (duplicate-login protection)");
+        } catch (Throwable t) {
+            LOG.error("UniLogin: could not register FML connection handler ({})", t.toString());
+        }
         LOG.info("UniLogin init: Forge event bus handlers, server tick handler and channel '{}' registered",
                 NetworkChannel.CHANNEL);
     }

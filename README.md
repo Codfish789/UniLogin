@@ -6,7 +6,7 @@ UniLogin 是面向离线模式服务器的登录/注册认证 Mod。本分支是
 build/libs/UniLogin-1.0.0-1.6.4-Forge.jar
 ```
 
-> **当前状态（2026-12-24）**：可复现构建（`./gradlew clean build`，57 tests）与真实 Forge 1.6.4 Dedicated Server 启动已通过；**纯原版聊天命令路径**与 **Protocol 1 `unilogin` 通道**（Challenge/ClientHello/AuthSubmit/AuthResult、错密计数、重放拒绝、限流）经独立 raw 1.6.4 协议客户端 E2E 实测；SQLite WAL、审计、管理员命令、干净停服已实测。**客户端 GUI、Title 提醒、`void` 隔离、TrueUUID/premium 在 1.6.4 不可行或未实现**，逐项见 [`docs/VERIFICATION.md`](docs/VERIFICATION.md) §8–§9。
+> **当前状态（2026-12-25，retrofit / task-113）**：可复现构建（`./gradlew clean build`，**59 tests OK**，jar 26,446,817 B / SHA-256 `29972B154C6977B2B3E0AA3FFAD14B4E7B8BD99ACD687D8F42A4200D8BE30447`）与真实 Forge 1.6.4 Dedicated Server 启动已通过。**纯原版聊天命令路径**与 **Protocol 1 `unilogin` 通道**经独立 raw 1.6.4 协议客户端 E2E；retrofit 增加了 10 语种 168-key parity、紧凑提醒（chat 等价，非原生 title/actionbar）、迟到 locale 刷新、C2S 入站 allowlist（GuardedNetServerHandler）、锁定期间 Tab/Team/Scoreboard/他人聊天过滤与认证恢复、`/logout` 主动清除、同名顶号保护、别名与 3 次错密踢出回归。**无客户端 GUI；1.6.4 无原生 title/actionbar/HUD overlay（用紧凑聊天块等价，不冒充）；无 `void`（无 datapack 维度；默认 `lockdown`，显式 `void` 单条 WARN 回退）；无 premium/TrueUUID。** 逐项见 [`docs/VERIFICATION.md`](docs/VERIFICATION.md)「Retrofit（2026-12-25）」与 §8–§9。
 
 ## 1.6.4 适配要点
 
@@ -19,8 +19,8 @@ build/libs/UniLogin-1.0.0-1.6.4-Forge.jar
 | 正版/TrueUUID | 不适用/未实现：`AuthSource` 仅 `OFFLINE`/`UNKNOWN`；`binduuid`/`migrate` 回不支持 |
 | 第三方库 | jbcrypt、sqlite-jdbc、H2、MySQL/MariaDB/PostgreSQL 驱动、slf4j-api **嵌套**于 `unilogin-libs.jar`（避免 FML ASM 扫描 major 52 依赖失败），pre-init 解压并加入 FML 类加载器；**不 shade 任何 MC/Forge 类** |
 | 客户端 GUI | **不提供**（无 client 包；纯服务端逻辑 + 原生聊天命令路径）；客户端可选即“无需安装任何东西” |
-| 提醒 | 无 Title/Actionbar/ClickEvent：`protocol.chatReminderDisplay=title` 明确 WARN 后降级每 10 s 聊天短提醒（含 `(Ns)` 倒计时）；`chat` 等效；`0` 关闭周期提醒 |
-| 隔离 | 默认 `lockdown`（锚点回拉 + Forge 事件取消 + tick 保护）；`isolationMode=void` 未实现：配置接受、运行时 WARN 并退回 `lockdown` |
+| 提醒 | 无原生 Title/Actionbar/ClickEvent，也无客户端 HUD overlay：`chatReminderDisplay=title`（默认）用**紧凑 2 行聊天块**等价呈现 `[ Register/Login ]` 彩色标题 + 仅命令的 subtitle + `Time left: Ns · Attempts left: N`（金/灰 § 样式、真实 attempts 3→2→1、错密即时、10 s 周期、迟到 locale 立即刷新、`/logout` 重显）；`chat` = 10 s 单行；`0` 仅 guide。**倒计时非每秒**（见 VERIFICATION 能力限制） |
+| 隔离 | **默认 `lockdown`**（1.6.4 例外：无 datapack 维度机制，不实现 void、不 Java 注册维度、不用原版维度等效）；`isolationMode=void` 显式配置：init/reload 单条 WARN + fail-safe `lockdown`（无传送/无重试）；保护 = 入站 guard + Forge 事件 + tick 锚点回拉 |
 | 命令拦截 | 运行时 wrapper 替换 `MinecraftServer.commandManager`（Java 8 实测）：未认证玩家只放行 `/login` `/register` `/unilogin` 与 `commands.preAuthWhitelist`；tab 补全同样过滤 |
 
 ## 构建
@@ -76,11 +76,21 @@ Linux/macOS 用 `./gradlew clean build`。产物**唯一**：`build/libs/UniLogi
 - i18n：10 语种（en_us/de_de/es_es/fr_fr/ja_jp/ko_kr/pt_br/ru_ru/zh_cn/zh_tw），163 key parity；1.6.4 的短文案（guide/reminder/logout）在 en_us 按 UX 标准更新，其余语种保留等价译文并移除不再使用的 `guiButton` 占位。
 - API：`io.github.codfish789.unilogin.api` 的 `UniLoginAPI`/事件/SPI 全量保留；1.6.4 事件 `playerId == null`、UUID 查询用虚拟 UUID、`AuthSource` 仅 OFFLINE/UNKNOWN、`registerPremiumVerifier` no-op；`isRegistered` 主线程抛 `IllegalStateException`、异步重载走认证池。
 
+## Retrofit（2026-12-25，task-113）
+
+按 main `docs/RETROFIT_CHECKLIST.md` 与 1.7.10-Forge task-96/98 / 1.20.1-Fabric 标准补齐（详见 `docs/VERIFICATION.md`「Retrofit（2026-12-25）」）：
+
+- **i18n**：10 语种 **168 keys parity**（167 共享 UX keys + 本分支 `unilogin.error.unsupported_1_6_4`）；新增 `unilogin.reminder.title.*` / `subtitle.*` / `actionbar`（取自 1.7.10-Forge 10 语种译文）；subtitle 仅命令、无秒数；zh_cn actionbar 精确 `剩余时间：{seconds} 秒 · 剩余次数：{attempts}`；`{seconds}`/`{attempts}`/`&6&l` 样式逐语种校验。
+- **紧凑提醒（1.6.4 能力等价）**：`display=title` 默认时，每 10 s 发送 2 行聊天块 —— 第 1 行彩色 `[ Register ]`/`[ Login ]` + 仅命令 subtitle（`§` 颜色：金括弧、aqua 粗体标题、青色命令）；第 2 行 actionbar 文本 `Time left: Ns · Attempts left: N`（灰标签/金色粗体数字）。**这不是原生 title/actionbar**，没有客户端 HUD overlay，倒计时仅在每周期/错密/`/logout`/迟到 locale 时更新（**非每秒**），也没有像素渐变/`ClearTitles`。认证成功即停发；`/logout` 单条 + 立即重显 `[ Login ]`/新倒计时/Attempts 3；错密后立即用真实 remaining 重发（3→2→1）；迟到 `Packet204ClientInfo`（读取 `EntityPlayerMP.translator`，obf 字段 `jv/bN`）立即以新 locale 重发；hello / no-hello 同；`display=chat` 恢复 10 s 单行；`interval=0` 仅 guide；reload 后刷新锁定会话。
+- **安全**：`GuardedNetServerHandler`（首 tick 替换 vanilla handler 并迁移状态/线程表）锁定 C2S allowlist：BlockDig/Place/UseEntity/WindowClick/CreativeSetSlot/EnchantItem/UpdateSign/Transaction/EntityAction/ClientCommand/Respawn/PlayerInput 一律丢弃，挖放触发 `Packet53BlockChange` resync；`OutboundFilter`（包装 `NetServerHandler.netManager`）给锁定玩家过滤非白名单聊天、其他 `player_info`、objectives/scores/display/teams；初始 locked 仅自己 Tab、0 meta；认证后恢复 PlayerList + Team(含成员) + Scoreboard(objective/display/score)；`/logout` **主动**发 display 清空 / score、objective、team 移除 / 其他玩家 `player_info` offline，再 login 恢复；`ConnectionGuard`（FML `IConnectionHandler.connectionReceived`）同名/大小写顶号在创建新玩家前拒绝、保留旧会话（锁定或已认证）；`/l /reg /cp /ul` 启动注册且受 gate/权限；chat `/login` 三次错密 → `ERR_TOO_MANY_ATTEMPTS` + disconnect；`/unregister`、`/unlogin forcelogin` 等保留。**限制**：没有 Netty 包级全局 guard，`PlayerInteractEvent` 等 Forge 事件仍作纵深；未认证移动由 vanilla anti-cheat / tick 锚点回拉（无 250ms 节流）；无 spectate/Tab header/BossBar（1.6.4 不存在）；死亡消息与 join/leave 同为 `Packet3Chat` 被过滤（join/leave/`say` 已 raw 验证，death 未单独触发）。
+- **raw 回归（59 tests + 真 Java 8 服务器）**：`compact`（title 块/认证后停发/logout 重显/周期再发）、`compacthello`、`zh`（早 ClientInfo）、`late`（英文→中文三件套即时刷新）、`meta`（有状态：locked 仅自己+0 meta → auth 恢复 → logout 清零 → login 恢复；隐藏/显示 RCON `say`、join/leave；见 VERIFICATION 引用的 META 行）、`dup`（锁定/已认证旧会话保留 + 大小写变体被 kick + 离开后重连正常）、`alias`（/reg /cp /l 成功；/ul 经权限 gate 拒绝）、`fail3`（Attempts 3→2→1 + 踢出）、`protect`（锁定 dig/place/use 被 guard 拒绝并记日志、5 格跳跃被拉回；认证后同一 dig 放行且无拒绝日志）、`timeout`（配置 12 s 的覆盖测试：`Login timed out (12s)`）、`watch`（`display=chat` 单行、`interval=0` 无提醒）。
+
 ## 文档
 
 - [`CONTRACT.md`](CONTRACT.md) — 分支契约声明（基线 `main@406c08b`，Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0）
 - [`docs/contracts/`](docs/contracts/) — 冻结契约副本（含 `protocol-vectors.json`）
-- [`docs/UX_STANDARD.md`](docs/UX_STANDARD.md) — 统一体验标准；1.6.4 适配状态见 VERIFICATION §8
+- [`docs/UX_STANDARD.md`](docs/UX_STANDARD.md) — 统一体验标准（与 main 最新逐字节一致）；1.6.4 适配状态见 VERIFICATION §8 与「Retrofit（2026-12-25）」
+- [`docs/RETROFIT_CHECKLIST.md`](docs/RETROFIT_CHECKLIST.md) — Retrofit 统一清单（main 副本）
 - [`docs/VERIFICATION.md`](docs/VERIFICATION.md) — 真实构建/测试/服务端/E2E/审计/停服证据与**未验证/未实现项**
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — 打包第三方库与许可
 

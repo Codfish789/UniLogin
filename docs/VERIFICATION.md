@@ -317,3 +317,105 @@ python D:\Project\UniLogin-scratch\impl-164-forge\rcon.py 127.0.0.1 25796 unilog
 ```
 
 > raw client 所需 `mc-client-deobf.jar` 为 scratch 探针产物（构建只反混淆 server jar）；产品构建/测试不依赖它，也不随分支交付。原始 raw client 依赖 `Frames`/`Crypto` 源码构造线缆，属 transport/E2E 验证，不替代协议向量单元测试。
+
+---
+
+## 11. Retrofit（2026-12-25，task-113）— 10 语种/紧凑提醒、安全 + meta/lockout 清除
+
+**基线**：HEAD `00aa625`（57 tests，jar 8F410D…）→ 本节；依据 main `docs/RETROFIT_CHECKLIST.md`、`docs/UX_STANDARD.md`（分支副本已刷新为与 main `274A229F…` 逐字节一致）、1.7.10-Forge task-96/98 与 1.20.1-Fabric 标准。
+**最终 clean build**：`./gradlew clean build` **77 s**，**59 tests OK**，`Normalised 215 class files to major 51`；`build/libs/UniLogin-1.0.0-1.6.4-Forge.jar` 唯一，**26,446,817 B**，SHA-256 `29972B154C6977B2B3E0AA3FFAD14B4E7B8BD99ACD687D8F42A4200D8BE30447`。最终 clean jar 另做一次 `-Clean` 启动 + `compact` 全流程 smoke → 全 true，随后 RCON `stop`（WAL checkpoint + runtime stopped，无监听）。
+
+### 11.1 i18n（10 语种 × 168 keys parity）
+
+- 新增 5 个 key × 10 语种（取自 1.7.10-Forge 已审译文）：`unilogin.reminder.title.register/login`、`unilogin.reminder.subtitle.register/login`、`unilogin.reminder.actionbar`。
+- 总数 168 = 167 共享 UX keys（与 1.7.10/Fabric 一致）+ 本分支历史 key `unilogin.error.unsupported_1_6_4`（清单允许历史额外 key 168）。
+- subtitle 仅命令、无 `{seconds}`/`{attempts}`；actionbar 10 语种含 `{seconds}`、`{attempts}`、`&6&l` 金色粗体数字、`&8·`；zh_cn 精确 `&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}`。
+- `Legacy164Test` 覆盖：每语种 key 数 168、title 非 UniLogin、subtitle 仅命令、actionbar 占位符/样式、紧凑块 en/zh 渲染。
+
+### 11.2 紧凑提醒（1.6.4 能力等价，**不是**原生 title/actionbar）
+
+1.6.4 无原生 Title/Actionbar 包，本分支无客户端 HUD overlay；`display=title`（默认）用 chat **2 行紧凑块**：
+
+```text
+CHAT [ Register ]  /register <password> <confirm>
+CHAT Time left: 49s · Attempts left: 3
+```
+
+线上为 `Packet3Chat` JSON text（legacy `§` 样式）；`CHAT_RAW` 实测含 `§6§l[§r §b§lRegister§r §6§l]§r  §b§l/register§r §7<password> <confirm>§r` 与 `§7Time left: §r§6§l49s §r§8§l· §r§7§lAttempts left: §r§6§l3§r`。
+
+- 初始 guide 仍 1 条（未注册只 `/register`；已注册只 `/login`）。认证成功 → 停发；`/logout`：单条 logout 后**立即**重显 `[ Login ]` + `/login <password>` + `Time left`/`Attempts left: 3`（新 deadline）；之后 10 s 周期继续。
+- 错密即时：`refreshCompactReminder()` 在 chat/protocol 错密后立即用真实 remaining 重发 → raw `fail3`：`Attempts left: 3` → 2 → 1 → `FRAME Kick ERR_TOO_MANY_ATTEMPTS` + `KICK Too many failed password attempts. Connection closed.`。
+- 迟到 locale：tick 读 `EntityPlayerMP.translator`（obf `jv/bN`；vanilla `Packet204ClientInfo` 写入）；内置 locale 变化且已 guide → 立即用新 locale 重发 compact 三件套（title+command+time/attempts），不重置 deadline/attempts、不重发 guide、不 clear；不支持 locale 忽略。
+- `display=chat`：10 s 单行 `[UniLogin] /register <password> <confirm> (48s)`；`interval=0`：仅 guide。`adminReload` 后立即刷新锁定会话（新 locale/display/interval）。
+- 实测（`evidence/retrofit/rawclient/`）：
+  - `retro-compact2.log`：`compact-initial: true title=true command=true time=true attempts=true`、`register-success: true`、`no-compact-after-auth: true`、`logout-compact-login: true title=true command=true`、`periodic-compact-again: true raw=[ Login ]  /login <password> | Time left: 50s · Attempts left: 3`。
+  - `retro-compacthello.log`：`hello-mode-chat: true` 后同样全 true（hello 也走 chat 等价提醒）。
+  - `retro-zh.log`：`zh-compact: true zhTitle=true zhCmd=true zhTime=true`（guide 前发 ClientInfo zh_CN）。
+  - `retro-late.log`：`late-compact-en: true` → `late-locale-refresh: true zhTitle=true zhTime=true new=[ 注册 ]  /register <密码> <确认密码> | 剩余时间：48 秒 · 剩余次数：3` → `zh-register-success: true`。
+  - `retro-fail3.log`：`compact-attempts-3: true`、`attempts-2: true`、`attempts-1: true`、`ATTEMPT3_KICK Too many failed password attempts. Connection closed.`
+  - `retro-timeout2.log`（临时 config `authTimeoutSeconds=12`，测后恢复 60）：`KICK Login timed out (12s). Please reconnect and log in.`、`EXPECT timeout-kick: true`。
+  - `retro-watch-chat2.log`：`WATCH count=1 lines=[UniLogin] /register <password> <confirm> (48s)`、`titleBlock=false`。
+  - `retro-watch-interval02.log`：`WATCH count=0 lines=`。
+  - `retro-final-smoke.log`（最终 clean jar，`FinalRetro`）：compact 全 true；`server-final-smoke.log` 有 guard 安装与正常停服。
+  - `retro-alias.log`：`reg-alias: true`、`cp-alias: true`、`l-alias: true`；`ul-alias: true text=You do not have permission to use this command.`（`/ul` 已路由到 `unilogin`，权限 gate 生效；audit `ADMIN_CMD help DENIED ERR_NO_PERMISSION`）。
+- **能力限制（如实）**：**没有原生 title/actionbar**；无客户端 GUI/HUD overlay；**倒计时不是每秒**（仅 10 s 周期 / 错密 / `/logout` / 迟到 locale / reload 时刷新）；标题为金方括号 + aqua 粗体本地化词（非逐字渐变）；无 `ClearTitles`/空 actionbar 包可发 →「踢出前先 ClearTitles/空 actionbar」在 1.6.4 为 N/A（踢出=disconnect，不另发聊天）；已显示聊天不可撤回；不称本实现为原生 actionbar。
+
+### 11.3 隔离（1.6.4 明确例外）
+
+- 默认 `protocol.isolationMode=lockdown`。1.6.4 无 datapack 维度机制 → **不实现 void、不 Java 注册维度、不用原版维度/远坐标等效**。
+- 显式 `isolationMode=void`：init 与每次 reload 各一条 WARN `protocol.isolationMode=void is NOT implemented on 1.6.4; falling back to lockdown`，行为仍 lockdown（无传送、无每 tick 重试）。实测：`setcfg isolationMode=void` + `unilogin reload` → 日志 1 条该 WARN；随后恢复 lockdown。非法值仍回退 lockdown（`Legacy164Test`）；`safeSpawn/inventoryBackup/blindness` 非默认仍拒绝并禁用（旧逻辑保留）。
+
+### 11.4 安全：入站 allowlist、出站 meta 过滤/恢复/清除、dup、别名、fail3
+
+**入站** `GuardedNetServerHandler extends NetServerHandler`（`GuardedNetServerHandler.java`）：join 后首 tick 用同 `INetworkManager`/`EntityPlayerMP` 构造新 handler（`setNetHandler` 重绑）、复制全部实例字段（lastPos/keepalive/tick/counter/transaction map）、替换 `player.playerNetServerHandler` 并把 `NetworkListenThread.connections` 中旧 handler 替换。锁定（`isLocked`）时 override 以下 C2S 直接 return：`handleBlockDig`、`handlePlace`（两者同时 `resyncBlock` → `Packet53BlockChange`，Place 含面邻格）、`handleUseEntity`、`handleWindowClick`、`handleCreativeSetSlot`、`handleEnchantItem`、`handleUpdateSign`、`handleTransaction`、`handleEntityAction`、`handleClientCommand`、`handleRespawn`、`func_110774_a(Packet27PlayerInput)`；每种包首次丢弃写 `INFO UniLogin locked guard denied C2S <type> for '<name>'`。放行：chat（仍由 Forge `ServerChatEvent` + command manager gate）、`unilogin`/FML custom payload、keepalive、ClientInfo、auto-complete、animation、held switch、close window、flying（tick 锚点 + vanilla 反作弊）。认证/EXEMPT 后 `super` 直通。1.6.4 无 spectate packet、无 Tab header/footer/BossBar（N/A）。
+证据 `retro-protect5.log` + `server-runtime.log`：locked 时 `BlockDig`(start/stop)、`Place`、`UseEntity` 被拒（三条 `locked guard denied C2S BlockDig/Place/UseEntity for 'RetroProtect5'`）；locked 5 格移动被拉回 anchor（`PROTECT locked: posX=... anchor=... clamped=true`）；**认证后同一 BlockDig 未被拒**（无新 deny 日志，`blockChangeDelta=1`）→ guard 已释放。**未在真客户端验证**。
+残余限制：认证后 raw 以 0.15 格小步移动仍被 vanilla `handleFlying` 的 `moved wrongly` 路径重置（日志无 anchor clamp；raw 合成包/碰撞状态导致）→ **「认证后移动」raw 未证实**，guard 释放由认证后 dig 证实；真实客户端移动/ghost UNVERIFIED。锚点回拉仍在（tick 每 tick 检查，无 250ms 节流；`enforceProtection` 保留，新增 `anchor clamp` 诊断 INFO，仅触发时打印）。
+
+**出站** `OutboundFilter`（`OutboundFilter.java`）：`NetServerHandler.netManager`（沿类层级找 `INetworkManager` 字段，兼容子类）替换为 `FilteringNetworkManager`（委托全部 `INetworkManager` 方法）。`addToSendQueue` 仅在 `runtime.allowOutboundLocked` 通过时放行（同线程 `OutboundFilter.runBypassed` 例外）。锁定白名单：
+- `Packet250CustomPayload` 允许（auth/FML）；
+- `Packet3Chat` 丢弃（除非 bypass；自己的 auth/reminder/meta 走 bypass）；
+- `Packet201PlayerInfo`：仅 `playerName` 等于自己允许；
+- `Packet206SetObjective`/`Packet207SetScore`/`Packet208SetDisplayObjective`/`Packet209SetPlayerTeam` 丢弃；
+- 其余世界/区块/keepalive/动效/位置等放行（lockdown 地图可见）。
+
+初始：join 即装 filter + `sendMetaClear(selfEntry=true)` → Tab 仅自己、objectives/teams/scores/display 空（抹掉 vanilla join 握手期间可能已发的 meta）。认证（`finalizeSuccess` 或 admin `forcelogin`）→ `sendMetaRestore`：所有在线玩家 `player_info`、teams（mode 0 + **mode 3 成员**）、objectives、display slots、scores。`/logout` → `sendMetaClear(false)`：3 个 display slot 置空、每 score `Packet207SetScore(score,1)`（1.6.4 语义：**按 itemName 清该玩家全部分数**；该 mode 不写 objective）、每 objective `Packet206SetObjective(obj,1)`、每 team `Packet209SetPlayerTeam(team,1)`、其他在线玩家 `Packet201PlayerInfo(name,false,0)`；**不改服务端 scoreboard/team 状态**；随后状态 UNAUTHENTICATED → filter 重新拦截后续更新；再 `/login` 重新 `sendMetaRestore`。全部 clear/restore 包在 bypass 中发送。
+
+raw 有状态模型（`scenarioMeta`，`retro-meta.log`；测试前 RCON：`scoreboard objectives add uxobj dummy UXSidebar`、`setdisplay sidebar uxobj`、`players set MetaOther uxobj 7`、`teams add uxred`、`teams join uxred MetaOther`）：
+
+```text
+META tag=locked-initial tab=[RetroMeta3] objectives={} display=[null,null,null] teams={} scores={}
+... RCON say LOCKED_MSG_HIDDEN; MetaJ3 joins+leaves (hold 1.8s) ...
+META tag=locked-after   tab=[RetroMeta3] objectives={} display=[null,null,null] teams={} scores={}
+META locked-chat: (隐藏消息/加入离开消息均未出现)
+EXPECT register-success: true
+META tag=auth    tab=[RetroMeta3, MetaOther, MetaJ3] objectives={uxobj=UXSidebar} display=[null,uxobj,null] teams={uxred=[MetaOther]} scores={uxobj/MetaOther=7}
+META auth-chat: ... AUTH_MSG_VISIBLE ... | multiplayer.player.left [MetaJ3]   (认证后可见)
+EXPECT logout: true
+META tag=logout  tab=[RetroMeta3] objectives={} display=[null,null,null] teams={} scores={}
+META logout-chat: (LOGOUT_MSG_HIDDEN 未出现)
+EXPECT login-success: true
+META tag=relogin tab=[RetroMeta3, MetaOther] objectives={uxobj=UXSidebar} display=[null,uxobj,null] teams={uxred=[MetaOther]} scores={uxobj/MetaOther=7}
+```
+
+`LOCKED_MSG_HIDDEN`/`LOGOUT_MSG_HIDDEN` 全文不在 raw 日志；`AUTH_MSG_VISIBLE` 与 `MetaJ3` 的 `multiplayer.player.left` 在 auth 后出现；初始 `tab` 不含在线的 `MetaOther`（隐藏）→ auth 后出现 → logout 后移除 → relogin 恢复。**死亡消息**未单独触发；与 join/leave/`say` 同为 `Packet3Chat`（同一 filter 丢弃；仅 join/leave/`say` 实测）。Tab header/footer、BossBar 1.6.4 无原生包 N/A。
+
+**同名顶号** `ConnectionGuard implements IConnectionHandler`（init 时 `NetworkRegistry.instance().registerConnectionHandler`）：FML `connectionReceived(netLoginHandler, manager)`（FML 握手后、`createPlayerForUser` 前）解析 `getUsernameAndAddress()` 用户名；若 `sessions` 有未关闭会话或 vanilla player list 有同名（大小写不敏感）→ 返回本地化 `unilogin.kick.alreadyOnline`；旧会话不动、新连接在登录阶段收到 `Packet255KickDisconnect`。`retro-dup-*.log` 实测：
+- 锁定 holder `DupUser` 在线时 `dupuser` → `KICK This account is already online on another connection. This connection was refused.`；holder `still connected after dup attempt: True`、正常 `HOLDER_DONE`；holder 离开后同名重连 `HOLDER_READY` 成功（正常重连不误伤）。
+- 已认证 holder `DupAuth`（`/login`）在线时 `DUPAUTH` → 同样 kick；holder 仍在线（`still connected after dup attempt: True`）→ `HOLDER_DONE`。
+- 不同名并发（`MetaOther` + `MetaJ3`）正常。
+**别名**：`/l /reg /cp /ul` 在 `serverStarting` 与其它根一起注册（10 roots）；`retro-alias.log`：`/reg` 注册成功、`/cp` 改密成功、`/l` 新密码登录成功；`/ul help` 被识别并进入权限 gate（非 OP 回 `You do not have permission to use this command.`，audit DENIED；admin help 成功见旧记录）。
+**chat `/login` 三错踢**：见 11.2 `retro-fail3.log`；protocol 侧 Challenge 轮换/remaining 3→2 见旧 `proto` 记录。
+**其他**：未认证聊天/命令/挖放/交互锁保留（旧记录 + 本次 protect）；guard/filter 启用下 `compact`（guide→register→logout→login…）与 `alias` 全通过；最终 jar smoke 全 true。
+
+### 11.5 未实现/未验证（retrofit 后更新）
+
+- **无客户端 GUI/HUD**；无原生 title/actionbar（紧凑 chat 等价）；倒计时**非每秒**；无渐变 title；无 ClearTitles/空 actionbar（N/A）；聊天不可撤回。
+- `void` 不实现（默认 lockdown；显式 void 单条 WARN + lockdown）。
+- 死亡消息未单独测（同 Packet3Chat filter）；**真实 1.6.4 图形客户端**的视觉/输入/ghost/按键/Tab 渲染均 UNVERIFIED（raw 仅协议层）；**认证后 raw 移动未证实**（vanilla anti-cheat 重置合成小步；guard 释放由认证后 dig 证实）。
+- 移动锁定主要依赖 vanilla `handleFlying` 重置 + tick 锚点（raw 5 格跳跃被拉回）；未验证真实客户端按住 W/A/S/D 的 `maxDev`（本分支无客户端锁/无客户端 Mod）。
+- `/unregister`、`forcelogin`、`purge confirm`、IP 会话/代理/封禁阈值、60 s 默认超时未逐一 E2E（timeout 用 12 s 配置覆盖；60 s 默认行为未等）；MySQL/MariaDB/Postgres 实库未测；仅 en/zh 提醒经 raw，其余 locale 由 parity/样式单测校验。
+- 其他旧限制（无 premium/TrueUUID/binduuid/migrate、pending_restore 拒绝等）同 §9，仍有效。
+
+### 11.6 证据（scratch `D:\Project\UniLogin-scratch\impl-164-forge\evidence\retrofit\`）
+
+`final-clean-build.log`（77 s，59 tests OK）、`server-runtime.log`（retrofit 全部运行 + guard deny + void WARN + 停服）、`audit.log`、`unilogin-final.db`、`config-final.json`、`server-final-smoke.log`、`audit-final-smoke.log`、`rawclient/retro-final-smoke.log`、`rawclient/retro-{compact2,compacthello,zh,late,meta,dup-*,fail3,protect5,timeout2,watch-chat2,watch-interval02,alias}.log`、`Raw164Client.java`（raw harness 更新）、`retro_meta_test.ps1`、`retro_dup_test.ps1`。测试后服务器已停（25795/25796 无监听）、最终 `-Clean` smoke 后 DB 重置（FinalRetro 账号）；clean 前 `evidence/` 保留完整 meta/DB。

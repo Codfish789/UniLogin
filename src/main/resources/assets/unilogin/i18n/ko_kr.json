@@ -161,5 +161,10 @@
   "unilogin.error.not_supported": "이 작업은 이 버전에서 지원되지 않습니다.",
   "unilogin.error.usage": "인수가 잘못되었습니다. 사용법: {usage}",
   "unilogin.error.purge_min_days": "일수는 {minDays} 이상이어야 합니다.",
-  "unilogin.error.unsupported_1_6_4": "Not available on Minecraft 1.6.4: accounts have no player UUID (binduuid/migrate need 1.7.10+)."
+  "unilogin.error.unsupported_1_6_4": "Not available on Minecraft 1.6.4: accounts have no player UUID (binduuid/migrate need 1.7.10+).",
+  "unilogin.reminder.title.register": "가입",
+  "unilogin.reminder.title.login": "로그인",
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<비밀번호> <확인>",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<비밀번호>",
+  "unilogin.reminder.actionbar": "&7남은 시간: &6&l{seconds}초 &8· &7남은 시도: &6&l{attempts}"
 }
