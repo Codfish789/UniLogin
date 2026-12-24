@@ -26,6 +26,7 @@ import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
+import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.storage.Account;
 import io.github.codfish789.unilogin.core.storage.Storage;
 
@@ -306,6 +307,45 @@ class AuthFlowTest {
      * [Window login] button and immediate persistent Login title after /logout, title cleared on
      * GUI/auto/auth, and hot reload switching chatReminderDisplay to chat with a 1s periodic line.
      */
+    @Test
+    void chatThirdWrongPasswordKicksWithTooManyAttempts() throws Exception {
+        // Register via the no-client chat path (auto-login), then log out to get the Login form.
+        joinAndGetChallenge();
+        sayHello();
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED, 8000);
+
+        String wrong = "WrongPass!2345";
+        int from = bridge.sent.size();
+        int disconnectsBefore = bridge.disconnects.size();
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            final int chatsBefore = bridge.chats.size();
+            Thread.sleep(820); // minSubmitIntervalMs default 750
+            manager.handleSelfCommand(uuid, "login", wrong);
+            if (attempt < 3) {
+                pumpUntil(() -> bridge.chats.size() > chatsBefore, 10000);
+                assertEquals(AuthState.UNAUTHENTICATED, manager.getAuthState(uuid),
+                        "still locked after wrong attempt " + attempt);
+                assertEquals(disconnectsBefore, bridge.disconnects.size(), "no kick before the third failure");
+            }
+        }
+
+        // Third wrong password: the chat path must disconnect with KICK(ERR_TOO_MANY_ATTEMPTS=25)
+        // and the localized "too many attempts" message. Regression: the generic terminal block
+        // used to swallow this case and close the session without any kick.
+        pumpUntil(() -> bridge.disconnects.size() > disconnectsBefore, 10000);
+        Messages.Kick kick = ProtocolCodec.parseKick(last(Protocol.S2C_KICK, from).frame);
+        assertEquals(ResultCode.ERR_TOO_MANY_ATTEMPTS, kick.reason);
+        String text = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(
+                bridge.disconnects.get(bridge.disconnects.size() - 1));
+        assertTrue(text.contains("Too many failed password attempts"), "kick message: " + text);
+        String allChats = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(String.join("\n", bridge.chats));
+        assertTrue(allChats.contains("Incorrect password."), "each wrong attempt still gets the short failure line");
+        assertTrue(!allChats.contains(wrong) && !allChats.contains(password), "no password ever echoed to chat");
+    }
+
     @Test
     void uxTitlesLogoutConfirmationAndReload() throws Exception {
         final SecureRandom rnd = new SecureRandom();

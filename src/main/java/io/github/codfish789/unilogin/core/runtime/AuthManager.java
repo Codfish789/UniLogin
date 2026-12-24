@@ -2688,6 +2688,10 @@ public final class AuthManager implements ApiBackend {
             int remaining = s.remainingAttempts;
             if (o.code == ResultCode.ERR_INVALID_PASSWORD && remaining == 0) {
                 sendAuthResult(s, action, rid, ResultCode.ERR_INVALID_PASSWORD, 0, 0, 0, 0);
+                clearTitle(s);
+                if (s.voidActive) {
+                    leaveVoid(s);
+                }
                 s.state = AuthState.AUTHENTICATED;
                 s.inFlight = false;
                 s.epoch++;
@@ -2739,7 +2743,24 @@ public final class AuthManager implements ApiBackend {
         if (o.code == ResultCode.ERR_ALREADY_REGISTERED) {
             chat(s, "unilogin.chat.wait");
         }
+        // UX_STANDARD §2: the third wrong password must really kick (ERR_TOO_MANY_ATTEMPTS).
+        // Checked before the generic terminal block: handleLoginFailure marks the exhausted
+        // attempt terminal, and that block only disconnects for ban/conflict/storage codes.
+        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
+            clearTitle(s);
+            if (s.voidActive) {
+                leaveVoid(s);
+            }
+            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+            closeSession(s);
+            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+            return;
+        }
         if (terminal) {
+            clearTitle(s);
+            if (s.voidActive) {
+                leaveVoid(s);
+            }
             if (o.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || o.code == ResultCode.ERR_IP_TEMP_BANNED) {
                 send(s, Protocol.S2C_KICK, ProtocolCodec.kick(o.code, o.banRemainingMs));
                 bridge.disconnect(s.key, i18n.text(locale(s), kickKey(o.code), "minutes",
@@ -2750,12 +2771,6 @@ public final class AuthManager implements ApiBackend {
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
             }
             closeSession(s);
-            return;
-        }
-        if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
-            closeSession(s);
-            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
