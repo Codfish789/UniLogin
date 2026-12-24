@@ -185,7 +185,7 @@ final class FabricCommands {
     // ------------------------------------------------------------------ helpers
 
 
-    /** Minecraft 1.18.2: CommandSource#getPlayer() declares a checked CommandSyntaxException. */
+    /** Minecraft 1.17.1: CommandSource#getPlayer() declares a checked CommandSyntaxException. */
     private static ServerPlayerEntity localPlayer(ServerCommandSource source) {
         if (source == null) {
             return null;

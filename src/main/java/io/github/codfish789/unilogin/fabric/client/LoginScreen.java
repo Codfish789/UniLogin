@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Modal authentication GUI (LOGIN / REGISTER) for Minecraft 1.18.2 (Yarn). It is a thin view over
+ * Modal authentication GUI (LOGIN / REGISTER) for Minecraft 1.17.1 (Yarn). It is a thin view over
  * {@link ClientAuthState}: the server is authoritative for every decision. Esc cannot close the
  * screen; the only exits are the explicit switch-to-chat button, Disconnect, authentication
  * success, MODE_STATE(guiOpen=0), KICK or connection loss. Password inputs live only in the text
@@ -31,7 +31,7 @@ import java.util.function.Consumer;
  *       form and only when the server sent a real count (0xFF/unknown hides them).</li>
  * </ul>
  *
- * <p>Minecraft 1.18.2 uses {@link MatrixStack} (no DrawContext) and the legacy ButtonWidget
+ * <p>Minecraft 1.17.1 uses {@link MatrixStack} (no DrawContext) and the legacy ButtonWidget
  * constructor/tooltip mechanism, so the render code is the 1.16.5-compatible variant and hover
  * tooltips are drawn by this screen in {@link #render(MatrixStack, int, int, float)}.
  */
@@ -307,7 +307,7 @@ public final class LoginScreen extends Screen {
             drawCenteredTrimmed(matrices, ClientLang.t("unilogin.gui.label.remainingAttempts",
                     Map.of("attempts", ClientAuthState.remainingAttempts())), this.statusAttemptsY, 0xFFB0B0C0);
         }
-        // Lightweight hover tooltips (1.18.2 has no Tooltip.of / setTooltip on ClickableWidget).
+        // Lightweight hover tooltips (1.17.1 has no Tooltip.of / setTooltip on ClickableWidget).
         if (this.passwordEye != null && this.passwordEye.visible && this.passwordEye.active && this.passwordEye.isHovered()) {
             this.renderTooltip(matrices, this.passwordEye.getMessage(), mouseX, mouseY);
         } else if (this.confirmEye != null && this.confirmEye.visible && this.confirmEye.active && this.confirmEye.isHovered()) {

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Damage immunity for locked (unauthenticated) players. Fabric API 0.77.0+1.18.2 has no
+ * Damage immunity for locked (unauthenticated) players. Fabric API 0.46.1+1.17 has no
  * ServerLivingEntityEvents.ALLOW_DAMAGE hook, so the same guarantee is enforced here at the head of
  * ServerPlayerEntity#damage: while the session is locked, every damage source is refused (the
  * player's health/hunger/air are also continuously reset by ProtectionManager).

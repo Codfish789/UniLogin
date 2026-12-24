@@ -36,7 +36,8 @@ Maven Central、`https://maven.fabricmc.net/` 与 Mojang 版本元数据。仓�
   迟到 locale 刷新策略）、命令与审计脱敏、1.17.1 API/Mixin 目标/refmap 适配等）。
 - Fabric API、Minecraft 与 Fabric Loader 由运行环境提供，**不内嵌**；SQLite JDBC、MySQL/MariaDB/
   PostgreSQL/H2 驱动、HikariCP 与 BCrypt 等运行库扁平内嵌进主 jar（见 `build.gradle`）。`fabric.mod.json`
-  的 `depends` 要求 `minecraft ~1.17.1`、`fabricloader >=0.15.0`、`java >=17`、`fabric-api`。
+  的 `depends` 要求 `minecraft ~1.17.1`、`fabricloader >=0.15.0`、`java >=17`、`fabric`（Fabric API
+  0.46.1+1.17 的总括 mod id 为旧式 `fabric`；各 API 模块是独立 mod，如 `fabric-networking-api-v1`）。
 
 ## 安装
 

@@ -111,7 +111,10 @@ class Fabric1171AdaptationTest {
         assertTrue(json.contains("\"minecraft\":\"~1.17.1\""), "only 1.17.1.x is supported by this jar");
         assertTrue(json.contains("\"java\":\">=17\""));
         assertTrue(json.contains("\"fabricloader\":\">=0.15.0\""));
-        assertTrue(json.contains("\"fabric-api\":\"*\""), "Fabric API is a runtime dependency, provided by the environment");
+        // Fabric API 0.46.1+1.17 ships its umbrella mod under the legacy id "fabric" (the individual
+        // modules are separate mods); newer Fabric API generations renamed this id to "fabric-api".
+        assertTrue(json.contains("\"fabric\":\"*\""), "Fabric API umbrella mod is a runtime dependency (id 'fabric' on 1.17.1)");
+        assertFalse(json.contains("\"fabric-api\":"), "1.17.1 Fabric API has no mod id 'fabric-api'");
         assertTrue(json.contains("\"license\":\"MITNC-1.0\""));
         assertTrue(raw.contains("\"config\": \"unilogin.mixins.json\""), "common/server mixin config registered");
         assertTrue(raw.contains("\"config\": \"unilogin.client.mixins.json\""), "client mixin config registered");

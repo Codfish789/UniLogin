@@ -294,7 +294,7 @@ public final class ProtectionManager {
             GameMode gm = s.isolationReturnGameMode == null
                     ? defaultNonSpectatorGameMode(player) : s.isolationReturnGameMode;
             player.changeGameMode(gm);
-            // Minecraft 1.18.2: ServerPlayerEntity#teleport(ServerWorld, x, y, z, yaw, pitch) returns
+            // Minecraft 1.17.1: ServerPlayerEntity#teleport(ServerWorld, x, y, z, yaw, pitch) returns
             // void and reports no failure flag; verify arrival from the player's new world.
             player.teleport(back, x, y, z, yaw, pitch);
             boolean ok = player.getServerWorld() == back;

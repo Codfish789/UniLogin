@@ -95,7 +95,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Server runtime for the Fabric 1.18.2 branch: config/i18n/storage/audit lifecycle, per-connection
+ * Server runtime for the Fabric 1.17.1 branch: config/i18n/storage/audit lifecycle, per-connection
  * protocol state machine (PROTOCOL v1), chat command authentication, admin operations and API
  * backend. All mutable session state is touched on the server main thread; crypto/BCrypt/JDBC work
  * runs on bounded pools and results are posted back with {@code server.execute}.
@@ -434,7 +434,7 @@ public final class UniLoginServer {
         ApiRuntime.install(new Backend());
         loadSpiVerifiers();
         initialized = true;
-        LOG.info("[UniLogin] Fabric 1.18.2 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
+        LOG.info("[UniLogin] Fabric 1.17.1 initialized: spec 1.0 / protocol 1 / schema 1 / API 1.0.0; storage={} ({})",
                 config.storage.type, storageOk ? "ready" : "FAIL-CLOSED");
     }
 

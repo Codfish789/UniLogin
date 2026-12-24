@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * Reflection-only soft integration with the TrueUUID 1.20.1+ API shape (no compile dependency).
- * TrueUUID has no upstream 1.18.2 build; when the classes are absent this bridge resolves to
+ * TrueUUID has no upstream 1.17.1 build; when the classes are absent this bridge resolves to
  * "no signal", which is the conservative non-premium path (password auth required). It never
  * touches the login handshake or the GameProfile; it only asks TrueUUID for the status of the
  * final Play-phase player. Any failure is treated as "no signal" (never as premium).

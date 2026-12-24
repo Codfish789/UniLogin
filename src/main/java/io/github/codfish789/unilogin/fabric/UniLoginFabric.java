@@ -32,7 +32,7 @@ public final class UniLoginFabric implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        LOGGER.info("[UniLogin] Fabric 1.18.2 bootstrap (Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0)");
+        LOGGER.info("[UniLogin] Fabric 1.17.1 bootstrap (Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0)");
         UniLoginServer server = new UniLoginServer();
 
         ServerLifecycleEvents.SERVER_STARTING.register(server::onServerStarting);
@@ -59,7 +59,7 @@ public final class UniLoginFabric implements ModInitializer {
             }
         });
 
-        // 1.18.2 has no signed chat and Fabric API 0.77.0+1.18.2 has no message/entity-damage
+        // 1.17.1 has no signed chat and Fabric API 0.46.1+1.17 has no message/entity-damage
         // events: chat and command gating happen in ServerPlayNetworkHandlerMixin (onChatMessage,
         // which carries both plain chat and slash commands in this version) and damage immunity for
         // locked players is enforced by ServerPlayerEntityMixin (damage HEAD).
