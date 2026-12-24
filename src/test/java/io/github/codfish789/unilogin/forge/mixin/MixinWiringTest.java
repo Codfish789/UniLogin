@@ -25,7 +25,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Guards the Forge 47.x Mixin wiring without starting a Minecraft server: the config/refmap
+ * Guards the Forge 40.x Mixin wiring (1.18.2; carried over from 1.20.1-Forge 47.x) without starting
+ * a Minecraft server: the config/refmap
  * resources are present, the refmap carries the official -> SRG method names used by the compiled
  * annotations, the mixin classes target the right vanilla classes and inject at HEAD with cancel,
  * and the guard's null-safe paths are inert.
