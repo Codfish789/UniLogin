@@ -115,7 +115,8 @@ major 65）。Gradle 自身运行在 JDK 25 上（本机 `C:\Program Files\Java\
   互相不可见）、SPECTATOR、保存返回锚点（维度/坐标/朝向/gamemode）；认证成功或 `/login gui` 成功
   后回原维度原位置并恢复游戏模式；超时/踢出/断开前会尽量回传，重连发现 playerdata 在 void 时先
   救回主世界安全出生点再走正常流程（不会永久困在 void）。主世界/其他维度不受影响。
-- 验证覆盖与限制见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+- 1.21.11 实测覆盖（2026-12-25，真实 Dedicated Server + raw 协议客户端，最终 JAR `00679fa8…`）：协议全流程 **23/23**、聊天命令 **26/26**、常驻彩色 title+每秒倒计时 **24/24**、chat 模式 **13/13**、interval=0 **3/3**、void 隔离 **22/22**、fail3 KICK(25) **8/8**、auth timeout KICK(26) **4/4**（8 场景 **123/123**），另加 raw 服务端保护探针（移动取消回拉、挖方块取消+resync、世界/位置不变、注册后解锁）**10/10**；合计 **133 项 PASS / 0 FAIL**。`./gradlew clean build` 74 tests / 12 suites 全绿；交付 JAR **21,779,469 B**、SHA-256 `00679fa8d77898c7c4ace7d5fdbf6857660c4528e48e412510248bea0a369827`（Java 21 / major 65）。
+- **真实 Minecraft 1.21.11 客户端 GUI/眼睛按钮/视觉/title 屏显/本地 ghost 锁/void 画面未实测（UNVERIFIED）**；`pending_restore`/`safeSpawn`/`inventoryBackup` 的 1.21.11 运行时 E2E、MySQL/PostgreSQL 实机、TrueUUID/正版、跨加载器 1.21.11 互连亦未实测。未验证项与限制详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §7。
 
 ## 契约与文档
 
