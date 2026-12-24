@@ -1,13 +1,15 @@
 # UniLogin 分支契约声明 — 1.19.4-Forge
 
-- 分支：`1.19.4-Forge`（orphan 独立分支，无共同历史；从 `1.20.1-Forge` 完成态做文件级 1.19.4 适配）
+- 分支：`1.19.4-Forge`（orphan 独立分支，无共同历史；从 `1.20.1-Forge` 完成态做文件级 1.19.4 适配，
+  并完成 main `docs/RETROFIT_CHECKLIST.md` 的 task-106 retrofit）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0；本分支
   `docs/contracts/` 7 文件与 main 该基线逐字节一致，含 `protocol-vectors.json`）
-- 体验增补：`docs/UX_STANDARD.md`（`main@d44da74fde5effbe0890b0a8f35d54a1ad8050c0`，SHA-256
-  `0b846c6a68a57237c42b7d42eb0cdd1cbe05d06b5dda6acf9033a17e99007612`）——新增
-  `protocol.chatReminderDisplay`（默认 `title`）、`protocol.isolationMode`（默认 `lockdown`），恢复
-  `protocol.chatReminderIntervalSeconds` 默认 10，新增 4 个提醒 i18n 键并调整 UX 文案/GUI/保护/隔离行为；
-  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md`。
+- 体验增补：`docs/UX_STANDARD.md` 为 **main 最新原样副本**（15,691 B；SHA-256
+  `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`，2026-12-25 04:22 版）：
+  actionbar 倒计时 + 真实 Attempts、subtitle 仅命令、10 语种 167 键；`protocol.isolationMode` 默认
+  **`void`**、显式 `lockdown` 保留；未认证 SPECTATOR + 移动完全冻结；1.19.1+ 安全聊天；锁定玩家
+  C2S allowlist/deny、pre-void 世界数据过滤、player_info/Team/Scoreboard/BossBar/聊天隐藏及
+  auth 恢复 / `/logout` 主动清除。Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1
@@ -18,18 +20,32 @@
 - 基础包：`io.github.codfish789.unilogin`
 - API 包：`io.github.codfish789.unilogin.api`
 - 协议通道：`unilogin:auth`
-- 线缆魔数：`ULGN`（`55 4C 47 4E`）；AAD 标签：`unilogin:auth:v1`；传输封套 `[discriminator u8 = messageType] || appFrame`
+- 线缆魔数：`ULGN`（`55 4C 47 4E`）；AAD 标签：`unilogin:auth:v1`；传输封套
+  `[discriminator u8 = messageType] || appFrame`
 - 字节码目标：Java 17（class major 61）
-- 平台：Minecraft **1.19.4** + Forge **45.2.16**（ForgeGradle 6.0.54 / Gradle wrapper 8.1.1 / `official` 1.19.4 mappings）
+- 平台：Minecraft **1.19.4** + Forge **45.2.16**（ForgeGradle 6.0.54 / Gradle wrapper 8.1.1 /
+  `official` 1.19.4 mappings）
 - 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.19.4-Forge.jar`（唯一 Universal Jar，
-  21,621,410 B，SHA-256 `fef3b8f83ea7e53f3a893a2414eb8384d10a9ecf9bfddbc0318d6533e2eac71e`，随最终代码提交）
+  **21,643,812 B**，SHA-256 `9ce86ab36a19c4c12b529b2c5452e29637c56239a2a699e2dff0fbf368553b78`，
+  随最终代码提交 `7fa45f5`；**63 tests / 15 classes**）
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 1.19.4 适配偏差：仅平台 API/元数据层面（`getLevel()`、`PoseStack`/`GuiComponent` 客户端渲染、
   `pack_format` 13、Forge 45.2.16 事件签名）；协议字节/Schema/API/配置键默认值不偏离基线。
-  1.19.1+ 安全聊天/命令签名按 Forge 45.2.16 真实 API 实现：`ServerChatEvent` 仅取消不改写、
-  `CommandEvent` 拦截未认证命令（详见 `docs/VERIFICATION.md` §3.4）。
-- 新增/修复：UX_STANDARD 增补（配置 2 键 + 提醒 1 键默认恢复、GUI/提醒/保护/void 行为）；修复聊天命令
-  `/login` 第 3 次错密未 KICK(25)/未断开的真实缺陷（与 1.20.4-Forge 同类修复一致，见 `VERIFICATION` §4）。
-- 契约偏离：无（除上述 main 已批准的 UX_STANDARD 增补；未自行修改冻结契约）
-- 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+  task-106 新增 3 个仅服务端 mixin（`ServerLoginPacketListenerImplMixin`、`ServerGamePacketListenerImplMixin`、
+  `PlayerListMixin`；common/client 列表为空；新注入 official+SRG 双方法名 + `remap=false`，已核对 1.19.4 SRG 包）。
+- 新增/修复：
+  - UX_STANDARD retrofit：actionbar + 167 键 i18n + 迟到 locale 三件套；默认 void + 硬冻结 + 客户端
+    `MovementInputUpdateEvent` 本地移动锁；C2S allowlist/deny、pre-void S2C 过滤（52 类）、early-join
+    占位会话；player_info 仅自己 + Team/Scoreboard/BossBar/他人聊天/join-leave/Tab/死亡消息隐藏，
+    auth 恢复（全量 server state resync），`/logout` 主动清除（Team/Scoreboard/19 display 槽/BossBar/
+    PlayerRemove others）并可再次恢复；
+  - 1.19.4 真实缺陷修复：`placeNewPlayer` 时序导致 early-join void 传送失败 → filter-only 占位 +
+    `PlayerLoggedInEvent` 晋升；hello locale 被 tick `getLanguage()` 覆盖 → ClientHello 权威；
+    `/logout` 清除包被冷 void chunk 同步加载阻塞 → 清除先于传送；chat 提醒间隔以 logout 时刻为基准；
+  - 聊天命令 `/login` 第 3 次错密未 KICK(25)/未断开（`ec3442f`，与 1.20.4-Forge 同类修复一致）。
+- 契约偏离：无（除 main 已批准的 UX_STANDARD / RETROFIT_CHECKLIST 增补；未自行修改冻结契约）。
+  残余风险（非阻塞，已在 VERIFICATION §11.5 披露）：`GameJoin` 仍带维度名 `minecraft:overworld`（无坐标/世界
+  数据）；显式 `lockdown` 不隐藏 Tab/信息；非 `BossBarManager` 的自定义 `ServerBossBar` 不在重发范围；
+  premium 自动登录在默认 void 下的 chunk 重发未实测。
+- 验证入口：`docs/VERIFICATION.md`（§11 为 Retrofit 当前最终状态；含未验证项与限制）

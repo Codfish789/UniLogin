@@ -1,13 +1,16 @@
 # UniLogin — 1.19.4 Forge
 
-UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证玩家提供全维度锁定保护，
-提供加密的 GUI 登录协议（RSA-2048 OAEP-SHA-256 + AES-128-GCM）、BCrypt-SHA256 密码存储、
-账号/IP 维度临时封禁、IP 会话、审计日志、10 语种 i18n、管理员命令、公共只读 API，以及
-可选的客户端 GUI。**服务端始终必需；客户端 Mod 完全可选** —— 纯原版 1.19.4 玩家通过聊天命令
-`/register`、`/login` 即可完成认证。
+UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：未认证玩家默认被送入纯数据空维度
+`unilogin:void`（SPECTATOR、完全冻结移动、仅自己可见），提供加密的 GUI 登录协议
+（RSA-2048 OAEP-SHA-256 + AES-128-GCM）、BCrypt-SHA256 密码存储、账号/IP 维度临时封禁、IP 会话、
+审计日志、10 语种 i18n、管理员命令、公共只读 API，以及可选的客户端 GUI。
+**服务端始终必需；客户端 Mod 完全可选** —— 纯原版 1.19.4 玩家通过聊天命令 `/register`、`/login`
+即可完成认证，并同样获得常驻彩色 title/command subtitle/actionbar 倒计时与全部隔离保护。
 
 本仓库分支：`1.19.4-Forge`（orphan 独立分支，无共同历史）。以 `1.20.1-Forge` 完成态为基准
-做 **1.19.4 真实 API 适配**（不是 merge/rebase，也不是简单改版本号）。
+做 **1.19.4 真实 API 适配**（不是 merge/rebase，也不是简单改版本号），并按 main
+`docs/RETROFIT_CHECKLIST.md` 完成 **task-106 retrofit**（actionbar / 默认 void 硬冻结 / 安全包过滤 /
+有状态 Team·Scoreboard·BossBar 清除与恢复）。
 
 ## 版本四元组
 
@@ -34,7 +37,7 @@ ForgeGradle **6.0.54**（已 pin，离线可复现）、Forge **45.2.16** 与 `o
 ```bash
 export JAVA_HOME='C:/Program Files/Java/jdk-17.0.20.1'
 ./gradlew clean build          # -> build/libs/UniLogin-1.0.0-1.19.4-Forge.jar（唯一 Universal Jar）
-./gradlew test                 # 自动化测试（协议向量、BCrypt KAT、配置、存储、i18n……）
+./gradlew test                 # 自动化测试（协议向量、BCrypt KAT、配置、安全策略、存储、i18n……）
 ./gradlew runServer            # 开发环境专用服务端（可选；正式验证用 installer dedicated server）
 ```
 
@@ -42,13 +45,59 @@ export JAVA_HOME='C:/Program Files/Java/jdk-17.0.20.1'
 BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 保持原包名并 shades 其原生库）。
 服务端与客户端安装的是同一个 jar。
 
-当前基线（UX 标准并入 + 三错踢修复后）：`./gradlew clean build --no-daemon --offline` 通过
-**51** 个自动化测试（14 个测试类）；最终产物 `UniLogin-1.0.0-1.19.4-Forge.jar`（21,621,410 B，
-SHA-256 `fef3b8f83ea7e53f3a893a2414eb8384d10a9ecf9bfddbc0318d6533e2eac71e`，Java 17 / major 61）。
-真实 Forge 1.19.4-45.2.16 Dedicated Server + raw 1.19.4 客户端共 **10 个场景 158/158 checks PASS**：
-raw full 23/23、无客户端命令 26/26、三错踢 8/8、认证超时 4/4、1.19.4 安全聊天合规 13/13、
-常驻 title 24/24、`display=chat` 13/13、`interval=0` 3/3、`isolationMode=void` 22/22、
-防顶号 + 未登录 Tab 22/22。证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+当前最终基线（Retrofit task-106）：`./gradlew clean build --no-daemon --offline` 通过
+**63** 个自动化测试（15 个测试类）；最终产物 `UniLogin-1.0.0-1.19.4-Forge.jar`
+（21,643,812 B，SHA-256 `9ce86ab36a19c4c12b529b2c5452e29637c56239a2a699e2dff0fbf368553b78`，
+Java 17 / major 61）。真实 Forge 1.19.4-45.2.16 Dedicated Server + raw 1.19.4 客户端：
+**18 个 run / 291 checks 全部 PASS，0 ERROR** —— 默认 `void`：raw69 28/28、raw69-zh 27/27、
+raw73 冻结 16/16、raw76 join/spectate 安全 17/17、raw81 dup/alias 16/16、raw82 info 8/8、
+raw91 有状态 meta 7/7、chat 14/14、zero 7/7、full 23/23、command 26/26、fail3 8/8、timeout 4/4；
+显式 `lockdown`：full 23/23、command 26/26、fail3 8/8、raw69 28/28、ghost 5/5。
+证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11。
+
+## Retrofit（task-106，当前标准，覆盖旧 UX 文档）
+
+- **提醒 UX**：常驻渐变彩色 `[ Register ]` / `[ Login ]` 大标题；subtitle **只放命令**（`/register <password>
+  <confirm>`、`/login <password>`，10 语种无秒数）；新增 actionbar（快捷栏上方最小的标题）承载
+  `Time left: {seconds}s · Attempts left: {attempts}`（灰标签、金粗数字、深灰 `·`；`zh_cn`：
+  `剩余时间：N 秒 · 剩余次数：N`），每秒递减，Attempts 为服务端真实 3→2→1（Register/Login 均显示，
+  错密后即时刷新）；10 语种共 **167 键**。迟到 `ClientSettings` 在 CHAT+title 活跃时立刻用新 locale
+  重发 **title+subtitle+actionbar 三件套**（不重置 authDeadline/attempts/guide），hello 客户端首帧即
+  ClientHello 语言（不再被 vanilla 默认 en_US 覆盖），no-hello 同套提醒。认证/GUI/切 chat/interval=0/
+  踢出（先 ClearTitles+空 actionbar 再 disconnect）/断开清空；`/logout` 单条后重显。`display=chat` 每 10s
+  单行短 chat（无 title/actionbar）；`interval=0` 仅初始 guide。
+- **默认 `isolationMode=void`**：缺失/非法值→`void`+WARN；显式 `lockdown` 保留；`safeSpawn`/
+  `inventoryBackup` 同开回退 lockdown+WARN。`unilogin:void` 仍是纯 datapack JSON
+  （`data/unilogin/dimension/void.json` + `dimension_type/void.json`，无 Java 维度注册/ModDimension/
+  原版维度替代），1.19.4 dedicated server 自动加载。未认证/未注册、`/logout` 重锁、REAUTH 未过：
+  保存返回锚点（维度+坐标+朝向+原 gamemode）→ SPECTATOR → UUID 512 格网格固定点（y=100）；
+  **移动完全冻结**：任何带位置移动包立即回锚（无 250ms 节流，保留当前 look），look-only 放行，
+  tick 每 tick 以 1e-4 查位置/维度并拉回；认证成功回原世界原位/原 gamemode，`/login gui` 仍在 void
+  打开 GUI；重连/遗留 void 救援不永久困住。客户端 Mod 在 `MovementInputUpdateEvent`（1.19.4 Forge
+  `LocalPlayer.aiStep` 中位于 `Input.tick` 之后）清零全部移动输入并逐 tick 清速度/冲刺，鼠标视角不变。
+- **锁定玩家安全**：`ServerGamePacketListenerImplMixin` 对锁定玩家 C2S allowlist（7 项：TeleportAck/
+  KeepAlive/ClientSettings/CustomPayload/ChatCommand/Chat/CommandSuggestion）与 41 个 deny 处理器
+  （spectate `ServerboundTeleportToEntityPacket` P0、移动/交互/创造/容器/查询/配方/告示牌/命令方块/
+  结构/拼图/载具/资源包/聊天 ack/session 等），被拒的方块/物品交互回发真实方块+邻块+背包（ghost 保护）；
+  `PlayerListMixin` 在 `placeNewPlayer` HEAD 装 filter-only 占位会话（1.19.4 此时连接/PlayerList 尚未就绪），
+  `PlayerLoggedInEvent` 晋升为真实会话——整个 join 窗口 0 overworld chunk / 0 spawn / 0 position，
+  进入 void 后 109 个 void chunk 正常到达。**信息隐藏与恢复**：锁定/void 仅自己 player_info；Team/
+  Scoreboard(sidebar)/BossBar/他人聊天/join-leave/Tab header-footer/死亡消息隐藏（初始 locked 0 meta）；
+  认证后（`/register` `/login` GUI/自动）恢复 PlayerList + Team + Scoreboard + 命令 BossBar（直接
+  `ClientboundBossEventPacket.createAddPacket`）；`/logout` 主动发 Team remove、objective remove、
+  score remove、19 个 display 槽置空、viewer BossBar remove、PlayerRemove(others)，随后新 meta 继续
+  被过滤；再次 login 全量恢复。别名 `/l /reg /cp /ul` 在 locked/auth 下正常；防顶号（同名/大小写/同 UUID
+  新连接在登录阶段被拒，旧会话保留）。踢出前先 ClearTitles+空 actionbar，再 KICK/断开（drain bypass）。
+- **1.19.4 真实适配**：MC 1.19.4 / Forge 45.2.16、`official` 映射、Gradle 8.1.1、ForgeGradle 6.0.54、
+  `pack_format: 13`；服务端 `getLevel()`；客户端 Screen 用 `PoseStack`+`GuiComponent`（1.19.4 无
+  `GuiGraphics`）；1.19.1+ 安全聊天仅取消 `ServerChatEvent`（`ChatDecorator` 路径，取消后直接丢弃，
+  不改签名、不触发验证踢出），命令走 `CommandEvent`；新增 3 个 server-only mixin（含 `PlayerListMixin`，
+  common/client 列表为空）——全部新注入采用 official+SRG 双方法名 + `remap=false`，已核对 45 个 SRG
+  方法名在 1.19.4 SRG 包均存在。
+- **未验证**：真实 1.19.4 Forge 客户端 GUI/眼睛/actionbar/title 视觉、客户端本地移动锁（按 W 等
+  `maxDev=0.00`）、ghost 画面、void 空无画面、有状态 meta 的客户端屏幕清除效果均 **UNVERIFIED**；
+  正版签名聊天会话、跨加载器、void 崩服强杀 rescue、真库/TrueUUID/代理等仍未测。详见
+  `docs/VERIFICATION.md` §11.5。
 
 ## 1.19.4 适配要点（相对 1.20.1-Forge 基线）
 
@@ -59,46 +108,31 @@ raw full 23/23、无客户端命令 26/26、三错踢 8/8、认证超时 4/4、1
 - 1.19.1+ 安全聊天：仅**取消** `ServerChatEvent`（Forge 45.2.16 中由 `ChatDecorator` 异步触发；
   取消后 `lambda$handleChat$9` 直接 return，不广播、不改写签名、不会触发聊天验证踢出）；
   斜杠命令走真实 `ServerboundChatCommandPacket` → Forge `CommandEvent`；不重写/伪造任何签名消息。
-- `unilogin:void` 数据维度（`data/unilogin/dimension/void.json` + `dimension_type/void.json`）在
-  1.19.4 Dedicated Server 自动加载并保存（日志 `Saving chunks for level 'ServerLevel[world]'/unilogin:void`）。
+- `unilogin:void` 数据维度在 1.19.4 Dedicated Server 自动加载并保存（日志
+  `Saving chunks for level 'ServerLevel[world]'/unilogin:void`）。
+- 1.19.4 行为差异修复（详见 `docs/VERIFICATION.md` §11.3）：`placeNewPlayer` 先读 playerdata 后建连接 →
+  early-join 改为 filter-only 占位 + `PlayerLoggedInEvent` 晋升；hello locale 与逐 tick `getLanguage()`
+  轮询冲突 → hello 客户端以 ClientHello 语言为准；`/logout` 元数据清除排在冷 void chunk 同步加载之前；
+  chat 提醒间隔以 logout 时刻为基准。
 - 真实缺陷修复：聊天命令 `/login` 第 3 次错密原先落入通用 terminal 分支只关闭会话、未 KICK(25)/
   未断开；已在 `AuthManager` 中先处理“最后允许失败”并加 `CommandFlowTest` 回归与 raw fail3 8/8 复测。
-- 源码中少量 javadoc 仍以 1.20.1（Forge 47.4.32）为原始发现版本说明 SimpleChannel 类→index 冲突；
-  1.19.4 同样采用双向 raw `type||appFrame` 发送（`NetworkWireTest` + raw full/command 实测）。
-
-## UX 标准（2026-12-24 增补，`docs/UX_STANDARD.md` 原样副本）
-
-在不改变 Protocol 1 线上字节、Schema 1、API 1.0.0 的前提下，按 main 增补标准实现：
-
-- **配置**：`protocol.chatReminderDisplay`（默认 `title`，可 `chat`）、`protocol.isolationMode`（默认
-  `lockdown`，可 `void`）、`protocol.chatReminderIntervalSeconds` 默认 10（0 仅首次 guide）；非法值回退
-  默认 + WARN，生成配置并支持 `/unilogin reload` 热重载（配置代码/单测；reload 本身本轮未 raw 实测）。
-- **GUI**：标题只显示表单名 Register / Login / Set Password；每个密码框独立 20×20 眼睛图标按钮；Time left
-  与 Attempts left 位于输入框下、主按钮上；倒计时按整体 `authDeadline`（Challenge 轮换只可拉早、不回满）；
-  Attempts 仅 LOGIN 表单显示真实剩余次数；854×480（逻辑 427×240）自适应布局；Esc 不关。
-- **聊天/提醒**：首次 guide 仅 1 条短消息（REGISTER 表单不再提示 `/login`）；默认每 10s 的 title 模式为
-  常驻彩色渐变 `[ Register ]` / `[ Login ]` 大标题 + 每秒递减的彩色副标题倒计时（只重发 subtitle，不重置
-  fade）；`chat` 模式每 10s 单行短提醒；`0` 仅首次 guide。`/logout` 只 1 条（GUI 模式直接重开 GUI 且无聊天行、
-  CHAT 客户端带可点击 `[Window login]`、无客户端带 `/login` usage）；GUI/聊天认证成功一行绿色确认。
-- **未登录保护**：客户端本地交互锁（`InputEvent.InteractionKeyMappingTriggered` + 本地 `PlayerInteractEvent`/
-  `AttackEntityEvent` 取消，不预测）；服务端取消交互/破坏/放置/丢弃/拾取/容器/攻击/伤害/移动等并回发真实
-  方块与背包（ghost 保护）；登录阶段拒绝同 UUID/同名/大小写变体的新连接（旧会话不被踢）；未登录 Tab 补全直接丢弃。
-- **隔离**：`lockdown` 默认不变；`void` 将未认证玩家切 SPECTATOR 送入纯数据空维度 `unilogin:void`（每 UUID
-  512 格分散、认证/登出/断线回传与重连兜底）；与 `safeSpawn`/`inventoryBackup` 同时启用时回退 lockdown+WARN。
-- **真实 1.19.4 Forge 客户端 GUI/眼睛/标题视觉/客户端本地锁/ghost 画面/void 画面本轮未实测**（raw 仅验证服务端
-  协议/文案/维度状态）；详细未验项见 `docs/VERIFICATION.md` §6。
+- 源码中少量 javadoc/测试方法名仍以 1.20.1（Forge 47.4.32）为原始发现版本说明 SimpleChannel 类→index
+  冲突与策略表来源；1.19.4 同样采用双向 raw `type||appFrame` 发送（`NetworkWireTest` + raw full/command
+  实测），策略类名由 `IsolationSecurityPolicyTest` 在 1.19.4 真实 classpath 反射核对。
 
 ## 安装
 
 - **Dedicated Server**：把 `UniLogin-1.0.0-1.19.4-Forge.jar` 放入服务端 `mods/`，启动一次生成
-  `config/unilogin/config.json`（默认值见契约 `RUNTIME.md` §1.4）与 SQLite 数据库
-  `config/unilogin/unilogin.db`。默认 `online-mode=false` 时所有玩家进入后即被锁定，按聊天指引
-  `/register <密码> <确认密码>`、`/login <密码>` 完成认证。`online-mode=true` 默认自动休眠
-  （不启用认证）；可用 `auth.enableInOnlineMode` 强制启用。
-- **Client（可选）**：同一 jar 放入客户端 `mods/`。安装后默认进入 GUI 登录/注册界面；
-  可点击“切换为聊天框命令登录”或输入 `/login gui` 在 GUI 与聊天模式间切换。
-  GUI 不保存任何凭据；`config/unilogin/client.json` 只保存 `lastUiMode` 与可选 `keybind`（默认 `NONE`）。
-- **纯原版客户端**：不需要安装任何东西；2 秒宽限后服务端发送本地化聊天指引与可点击按钮。
+  `config/unilogin/config.json`（默认值见契约 `RUNTIME.md` §1.4 + UX_STANDARD）与 SQLite 数据库
+  `config/unilogin/unilogin.db`。默认 `online-mode=false` 时所有玩家进入后即进入 void 隔离，按聊天/title
+  指引 `/register <密码> <确认密码>`、`/login <密码>` 完成认证。`online-mode=true` 默认自动休眠
+  （不启用认证）；可用 `auth.enableInOnlineMode` 强制启用。显式 `protocol.isolationMode="lockdown"`
+  可退回“可见地图但完全锁定”的旧模式。
+- **Client（可选）**：同一 jar 放入客户端 `mods/`。安装后默认进入 GUI 登录/注册界面；可点击
+  "切换为聊天框命令登录" 或输入 `/login gui` 在 GUI 与聊天模式间切换。GUI 不保存任何凭据；
+  `config/unilogin/client.json` 只保存 `lastUiMode` 与可选 `keybind`（默认 `NONE`）。
+- **纯原版客户端**：不需要安装任何东西；2 秒宽限后服务端发送本地化短 chat guide，随后同一套
+  title+subtitle+actionbar 通过原版包发送。
 
 ## 文档
 
@@ -109,9 +143,9 @@ raw full 23/23、无客户端命令 26/26、三错踢 8/8、认证超时 4/4、1
 - [docs/contracts/SCHEMA.md](docs/contracts/SCHEMA.md) — 数据库 DDL、事务与恢复语义
 - [docs/contracts/API.md](docs/contracts/API.md) — 公共 Java API 与事件
 - [docs/contracts/I18N_KEYS.md](docs/contracts/I18N_KEYS.md) — 10 语种键表与渲染规则
-- [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 试玩反馈后的统一体验标准（增补，不改变主契约）
+- [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 统一体验标准（main 最新原样副本；含 actionbar/默认 void/安全）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录（§11 为 Retrofit 当前最终状态）
 
 ## 安全边界
 
@@ -121,7 +155,9 @@ raw full 23/23、无客户端命令 26/26、三错踢 8/8、认证超时 4/4、1
   不得宣称其防窃听。推荐使用 GUI 路径。
 - 服务器存储故障时 **Fail-Closed**：未认证玩家保持锁定或被拒绝，绝不放行。
 - 1.19.1+ 安全聊天：未认证聊天仅取消事件（不改写签名）；已认证玩家聊天正常广播。真实正版
-  签名客户端 + `enforce-secure-profile=true` 场景未实测（见 VERIFICATION §6）。
+  签名客户端 + `enforce-secure-profile=true` 场景未实测（见 VERIFICATION §11.5）。
+- 锁定玩家的 C2S allowlist/deny、pre-void 世界数据过滤、info 隐藏/清除均在服务端完成；客户端本地锁是
+  纵深防御而非唯一防线。已验证 raw 原版协议客户端；真实客户端视觉/输入行为未验。
 - 本项目仅借鉴其他登录方案的公开行为与架构，不复制受限源码，详见 `docs/contracts/RUNTIME.md` §13。
 
 ## 许可证
