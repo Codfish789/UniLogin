@@ -104,7 +104,7 @@ public class I18nAndConfigTest {
                 assertTrue(s.hoverText.contains("/login gui"));
             }
         }
-        assertTrue("GUI switch button must be clickable on 1.7.10+", clickable);
+        assertTrue("GUI switch button must be clickable on 1.12.2+", clickable);
         assertTrue(m.plain().contains("/login <password>"));
         assertFalse(m.plain().contains("[["));
 

@@ -38,7 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * Optional client runtime (1.7.10). Holds only non-sensitive UI/protocol state: Challenge,
+ * Optional client runtime (1.12.2). Holds only non-sensitive UI/protocol state: Challenge,
  * pending request id, timers, UI mode. Passwords exist briefly as char[] in the GUI
  * submit call and are zeroed; nothing sensitive is persisted. {@code client.json} stores
  * only {@code configVersion}, {@code lastUiMode}, {@code keybind}.
@@ -191,7 +191,7 @@ public final class ClientRuntime {
         }
     }
 
-    /** Raw client resource text (1.7.10 .lang) with {name} placeholders filled. */
+    /** Raw client resource text (1.12.2 .lang) with {name} placeholders filled. */
     static String tr(String key, Object... pairs) {
         String raw;
         try {

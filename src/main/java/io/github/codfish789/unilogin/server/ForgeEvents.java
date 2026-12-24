@@ -9,7 +9,6 @@ import net.minecraftforge.event.entity.living.EnderTeleportEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
-import net.minecraftforge.event.entity.living.LivingSetAttackTargetEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.player.PlayerDropsEvent;
@@ -37,10 +36,21 @@ public final class ForgeEvents {
         return rt != null && p instanceof EntityPlayerMP && rt.isLocked(((EntityPlayerMP) p).getUniqueID());
     }
 
+    /**
+     * Forge 1.12.2 events are only cancelable when annotated {@code @Cancelable};
+     * calling {@code setCanceled} on any other event throws UnsupportedOperationException
+     * from the event bus (which crashes the server tick). Always guard before cancelling.
+     */
+    private static void cancel(Event e) {
+        if (e != null && e.isCancelable()) {
+            e.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent e) {
         if (locked(e.getEntityPlayer())) {
-            e.setCanceled(true);
+            cancel(e);
             if (e instanceof PlayerInteractEvent.RightClickBlock) {
                 try {
                     ((PlayerInteractEvent.RightClickBlock) e).setUseBlock(Event.Result.DENY);
@@ -55,18 +65,18 @@ public final class ForgeEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onAttackEntity(AttackEntityEvent e) {
         if (locked(e.getEntityPlayer())) {
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onLivingAttack(LivingAttackEvent e) {
         if (e.getEntityLiving() instanceof EntityPlayer && locked((EntityPlayer) e.getEntityLiving())) {
-            e.setCanceled(true);
+            cancel(e);
         }
         if (e.getSource() != null && e.getSource().getTrueSource() instanceof EntityPlayer
                 && locked((EntityPlayer) e.getSource().getTrueSource())) {
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
@@ -74,7 +84,7 @@ public final class ForgeEvents {
     public void onLivingHurt(LivingHurtEvent e) {
         if (e.getEntityLiving() instanceof EntityPlayer && locked((EntityPlayer) e.getEntityLiving())) {
             e.setAmount(0f);
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
@@ -82,49 +92,46 @@ public final class ForgeEvents {
     public void onLivingFall(LivingFallEvent e) {
         if (e.getEntityLiving() instanceof EntityPlayer && locked((EntityPlayer) e.getEntityLiving())) {
             e.setDistance(0f);
-            e.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public void onTarget(LivingSetAttackTargetEvent e) {
-        if (e.getTarget() instanceof EntityPlayer && locked((EntityPlayer) e.getTarget())) {
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onEnderTeleport(EnderTeleportEvent e) {
         if (e.getEntityLiving() instanceof EntityPlayer && locked((EntityPlayer) e.getEntityLiving())) {
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onItemToss(ItemTossEvent e) {
         if (locked(e.getPlayer())) {
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onItemPickup(EntityItemPickupEvent e) {
         if (locked(e.getEntityPlayer())) {
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onPlayerDrops(PlayerDropsEvent e) {
         if (locked(e.getEntityPlayer())) {
-            e.setCanceled(true);
+            cancel(e);
         }
     }
 
+    /**
+     * PlayerSleepInBedEvent is NOT cancelable in Forge 1.12.2. A non-OK SleepResult is the supported way
+     * to stop a locked player from entering a bed (setCanceled would crash the tick).
+     */
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onSleep(PlayerSleepInBedEvent e) {
         if (locked(e.getEntityPlayer())) {
-            e.setCanceled(true);
+            e.setResult(EntityPlayer.SleepResult.NOT_POSSIBLE_NOW);
         }
     }
 
@@ -144,7 +151,7 @@ public final class ForgeEvents {
         if (rt == null || !rt.isLocked(id)) {
             return;
         }
-        e.setCanceled(true);
+        cancel(e);
         if (!rt.isGuardInstalled(id) && e.getMessage() != null) {
             rt.onInboundChat(p, e.getMessage());
         }
@@ -169,7 +176,7 @@ public final class ForgeEvents {
         }
         boolean locked = rt.isLocked(id);
         if (locked || rt.isOwnRoot(commandRoot(full.toString()))) {
-            e.setCanceled(true);
+            cancel(e);
             rt.onFallbackCommand(p, full.toString());
         }
     }

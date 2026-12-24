@@ -582,7 +582,7 @@ public final class ConfigManager {
         intKey("premium.migration.pendingTtlMinutes", 1, 1440, fb.premium.migration.pendingTtlMinutes,
                 () -> c.premium.migration.pendingTtlMinutes, v -> c.premium.migration.pendingTtlMinutes = v, bad);
 
-        // Unsupported optional protection features in this 1.7.10 build: refuse the
+        // Unsupported optional protection features in this 1.12.2 build: refuse the
         // non-default value (keep the safe default/previous value) and log an explicit
         // error instead of silently ignoring it (lead ruling; see VERIFICATION).
         if (c.protection.inventoryBackup.enabled) {

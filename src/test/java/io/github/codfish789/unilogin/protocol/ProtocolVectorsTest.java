@@ -31,7 +31,7 @@ import static org.junit.Assert.fail;
 
 /**
  * Byte-level protocol conformance against the frozen contract vectors
- * {@code docs/contracts/protocol-vectors.json} (1.7.10 wire layout, double length views,
+ * {@code docs/contracts/protocol-vectors.json} (Protocol 1 wire layout, double length views,
  * crypto KAT, negative cases). Uses only the public test keys shipped in the vector file.
  */
 public class ProtocolVectorsTest {

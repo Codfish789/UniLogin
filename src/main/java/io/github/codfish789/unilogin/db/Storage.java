@@ -225,7 +225,7 @@ public final class Storage implements Closeable {
 
     /**
      * Load JDBC drivers in an isolated URLClassLoader rooted at the UniLogin jar when
-     * running packaged. Forge 1.7.10's LaunchClassLoader resolves resources from the mod
+     * running packaged. Forge's LaunchClassLoader resolves resources from the mod
      * jar but refuses to define {@code org.slf4j} classes for sqlite-jdbc; loading the
      * drivers straight from the jar with the platform/ext loader as parent both fixes
      * that and isolates driver packages from other mods. In dev/test (classes directory)

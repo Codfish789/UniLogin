@@ -259,13 +259,13 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         boolean unsupported = c.proxy.mode != null && !"NONE".equals(c.proxy.mode);
         proxyModeUnsupported = unsupported;
         if (unsupported) {
-            LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.7.10 build; running with NONE semantics "
+            LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.12.2 build; running with NONE semantics "
                     + "and disabling all IP-dimension features (fail-closed)", c.proxy.mode);
         }
     }
 
     /**
-     * Startup self-check for Minecraft 1.7.10 runtime methods used on the hot protection
+     * Startup self-check for Minecraft 1.12.2 runtime classes used on the hot protection
      * path. RFG compiles against MCP names and reobfuscates to SRG; if a name/descriptor
      * does not exist in the actual Forge runtime we must know at boot (a missing method
      * previously surfaced only as a per-tick NoSuchMethodError). Logs the exact missing
@@ -275,7 +275,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         // ForgeGradle 3 reobfuscates every Minecraft/Forge call in this jar against the
         // official 1.12.2 SRG map at build time, so a missing runtime member is a hard
         // compile/reobf failure instead of a per-tick NoSuchMethodError. Keep a startup
-        // marker for the verification log; the 1.7.10 reflection table (SRG names that
+        // marker for the verification log; the legacy 1.7.10 reflection table (SRG names that
         // differ in 1.12.2) does not apply to this branch.
         int resolved = 0;
         try {
@@ -2328,11 +2328,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             p.setHealth(p.getMaxHealth());
         }
         if (cfg.protection.hungerLock) {
-            // 1.7.10 runtime FoodStats has NO setFoodLevel/setFoodSaturationLevel
-            // (func_75114_a / func_75119_b are absent from the shipped Forge server jar;
-            // confirmed by verifyRuntimeApi -> previous NoSuchMethodError every tick).
-            // addStats(int,float) == func_75122_a exists: min(20+food,20)=20 and
-            // saturation = min(sat + 20*1.0*2, 20) = 20.
+            // addStats(20, 1.0F) raises food to the 20 cap and saturation to its cap; it uses
+            // the stable 1.12.2 FoodStats API (no reflection).
             p.getFoodStats().addStats(20, 1.0F);
         }
         if (cfg.protection.oxygenLock) {
@@ -2633,7 +2630,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return true;
     }
 
-    /** Called from C15PacketClientSettings on the netty thread: refresh player locale. */
+    /** Called from CPacketClientSettings on the netty thread: refresh player locale. */
     public void onClientLocale(UUID uuid, String language) {
         AuthSession s = sessions.get(uuid);
         if (s != null && language != null) {
@@ -4817,7 +4814,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 LOG.debug("UniLogin PremiumVerifier {} failed ({})", v.getClass().getName(), t.getClass().getSimpleName());
             }
         }
-        // TrueUUID reflection soft integration (no compile dependency; 1.7.10 upstream has no build)
+        // TrueUUID reflection soft integration (no compile dependency; optional upstream mod)
         try {
             Class<?> api = Class.forName("cn.alini.trueuuid.api.TrueuuidApi");
             java.lang.reflect.Method getStatus = null;
