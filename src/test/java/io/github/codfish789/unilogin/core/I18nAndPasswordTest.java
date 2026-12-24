@@ -23,10 +23,10 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll162KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll166KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(162, en.size(), "en_us key count");
+        assertEquals(166, en.size(), "en_us key count (162 contract keys + 4 UX_STANDARD reminder keys)");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);

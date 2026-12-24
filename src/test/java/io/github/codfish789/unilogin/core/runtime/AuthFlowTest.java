@@ -13,11 +13,13 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import io.github.codfish789.unilogin.api.AuthState;
 import io.github.codfish789.unilogin.core.audit.AuditLog;
 import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.config.ConfigLoader;
 import io.github.codfish789.unilogin.core.crypto.AuthSubmitCrypto;
 import io.github.codfish789.unilogin.core.crypto.Crypto;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -55,6 +57,9 @@ class AuthFlowTest {
         final List<Sent> sent = new CopyOnWriteArrayList<>();
         final List<String> chats = new CopyOnWriteArrayList<>();
         final List<String> disconnects = new CopyOnWriteArrayList<>();
+        final List<String> titleStarts = new CopyOnWriteArrayList<>();
+        final List<String> titleSubs = new CopyOnWriteArrayList<>();
+        final List<String> titleClears = new CopyOnWriteArrayList<>();
         final ConcurrentLinkedQueue<Runnable> main = new ConcurrentLinkedQueue<>();
         final UUID uuid;
         final String name;
@@ -123,6 +128,22 @@ class AuthFlowTest {
 
         public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
             return true;
+        }
+
+        @Override
+        public void titleStart(UUID playerId, String titleWord, boolean register, String subtitleLegacy,
+                               int fadeIn, int stay, int fadeOut) {
+            titleStarts.add(String.valueOf(titleWord) + "|" + register + "|" + subtitleLegacy + "|" + stay);
+        }
+
+        @Override
+        public void titleSubtitle(UUID playerId, String subtitleLegacy) {
+            titleSubs.add(subtitleLegacy);
+        }
+
+        @Override
+        public void titleClear(UUID playerId) {
+            titleClears.add("clear");
         }
     }
 
@@ -277,6 +298,100 @@ class AuthFlowTest {
         assertTrue(after.lastLoginTime > 0);
         assertEquals("203.0.113.50", after.lastLoginIp);
         assertEquals(2, after.sessionEpoch, "register auto-login epoch 1 + password login epoch 2");
+    }
+
+    /**
+     * UX_STANDARD §2/§3: persistent coloured title + per-second subtitle refresh in CHAT mode,
+     * one green confirmation after authentication, a single short logout line with the clickable
+     * [Window login] button and immediate persistent Login title after /logout, title cleared on
+     * GUI/auto/auth, and hot reload switching chatReminderDisplay to chat with a 1s periodic line.
+     */
+    @Test
+    void uxTitlesLogoutConfirmationAndReload() throws Exception {
+        final SecureRandom rnd = new SecureRandom();
+        Messages.Challenge ch = joinAndGetChallenge();
+        assertTrue(bridge.titleStarts.isEmpty(), "no title before any CHAT guide is sent");
+        sayHello(); // preferred UI mode CHAT -> short guide + persistent Register title
+        pumpUntil(() -> !bridge.titleStarts.isEmpty(), 3000);
+        assertEquals(1, bridge.chats.size(), "exactly one short initial guide, no periodic chatter yet");
+        String guide = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(bridge.chats.get(0));
+        assertTrue(guide.startsWith("[UniLogin]") && guide.contains("Not registered") && guide.contains("/register"),
+                "REGISTER form guide is short /register: " + guide);
+        assertTrue(!guide.contains("chat-command login") && !guide.contains("UniLogin commands"), "no legacy wording");
+        String firstTitle = bridge.titleStarts.get(0);
+        assertTrue(firstTitle.startsWith("Register|true|"), "REGISTER persistent title: " + firstTitle);
+        assertTrue(firstTitle.contains("/register") && firstTitle.contains("s"), "subtitle carries command + countdown");
+        assertTrue(firstTitle.endsWith("|1000000"), "title fade uses huge stay (persistent)");
+
+        // Per-second countdown refresh: after >1s a subtitle-only update is sent; the title is NOT resent.
+        Thread.sleep(1100);
+        manager.tick();
+        pumpUntil(() -> !bridge.titleSubs.isEmpty(), 2000);
+        assertEquals(1, bridge.titleStarts.size(), "only the subtitle is refreshed; title/fade not re-sent");
+        assertTrue(io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(bridge.titleSubs.get(0)).contains("/register"),
+                "refreshed subtitle still shows the command+countdown");
+        assertEquals(1, bridge.chats.size(), "title display mode sends no periodic chat reminders");
+
+        // Auth success: green confirmation line + persistent title cleared; nothing re-arms after auth.
+        Messages.AuthResult reg = submit(Protocol.ACTION_REGISTER, ch, password, (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+        assertEquals(0, reg.code);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 3000);
+        assertTrue(bridge.chats.stream().anyMatch(c -> io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(c)
+                .contains("Registration successful")), "one green success confirmation after GUI/protocol auth");
+        assertTrue(!bridge.titleClears.isEmpty(), "auth success clears the persistent title");
+        int startsAfterAuth = bridge.titleStarts.size();
+        Thread.sleep(1100);
+        manager.tick();
+        assertEquals(startsAfterAuth, bridge.titleStarts.size(), "no persistent title after authentication");
+        assertEquals(1, bridge.titleSubs.size(), "no subtitle refresh after authentication");
+
+        // /logout in compatible CHAT mode: exactly one short line ("Logged out." + clickable
+        // [Window login] button), no second /login guide, persistent Login title starts immediately.
+        bridge.chats.clear();
+        int from = bridge.sent.size();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
+                && bridge.sent.subList(from, bridge.sent.size()).stream()
+                .anyMatch(s -> s.type == Protocol.S2C_AUTH_CHALLENGE), 8000);
+        pumpUntil(() -> bridge.titleStarts.size() > startsAfterAuth, 2000);
+        assertEquals(1, bridge.chats.size(), "exactly one short logout line, no extra guide: " + bridge.chats);
+        String logoutLine = bridge.chats.get(0);
+        String logoutPlain = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(logoutLine);
+        assertTrue(logoutPlain.contains("Logged out.") && logoutPlain.contains("[Window login]"),
+                "logout line carries the clickable Window login label: " + logoutPlain);
+        assertTrue(logoutLine.contains("[[[Window login]|/login gui]]"), "button is a safe RUN_COMMAND for /login gui");
+        assertTrue(!logoutPlain.contains("Please log in"), "no legacy second login guide after logout");
+        String loginTitle = bridge.titleStarts.get(bridge.titleStarts.size() - 1);
+        assertTrue(loginTitle.startsWith("Login|false|"), "relock opens persistent Login title: " + loginTitle);
+        assertTrue(loginTitle.contains("/login") && loginTitle.contains("s"));
+        Thread.sleep(1100);
+        manager.tick();
+        assertTrue(bridge.titleSubs.size() >= 2, "Login subtitle countdown refreshes every second");
+
+        // Hot reload → chatReminderDisplay=chat with interval=1: title cleared, single-line chat
+        // reminder arrives after ~1s and contains the countdown; no new titles.
+        Path cfgFile = tmp.resolve("config.json");
+        Files.write(cfgFile, ConfigLoader.toPrettyJson(manager.config()).getBytes(StandardCharsets.UTF_8));
+        com.google.gson.JsonObject root = com.google.gson.JsonParser.parseString(
+                new String(Files.readAllBytes(cfgFile), StandardCharsets.UTF_8)).getAsJsonObject();
+        root.getAsJsonObject("protocol").addProperty("chatReminderDisplay", "chat");
+        root.getAsJsonObject("protocol").addProperty("chatReminderIntervalSeconds", 1);
+        Files.write(cfgFile, root.toString().getBytes(StandardCharsets.UTF_8));
+        int clearsBefore = bridge.titleClears.size();
+        int startsBeforeReload = bridge.titleStarts.size();
+        bridge.chats.clear();
+        manager.handleAdminCommand(new AuthManager.Actor(null, "CONSOLE", null, true, 4), "reload");
+        pumpUntil(() -> "chat".equals(manager.config().protocol.chatReminderDisplay), 3000);
+        pumpUntil(() -> bridge.titleClears.size() > clearsBefore, 2000);
+        bridge.chats.clear(); // drop the admin "reloaded" reply before waiting for the reminder
+        manager.tick();
+        TimeUnit.MILLISECONDS.sleep(1200);
+        manager.tick();
+        pumpUntil(() -> !bridge.chats.isEmpty(), 2000);
+        String reminder = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(bridge.chats.get(0));
+        assertTrue(reminder.startsWith("[UniLogin]") && reminder.contains("/login") && reminder.contains("s)"),
+                "display=chat sends a single-line short reminder with countdown: " + reminder);
+        assertEquals(startsBeforeReload, bridge.titleStarts.size(), "chat display never starts a title");
     }
 
     private static final class ManagerState {

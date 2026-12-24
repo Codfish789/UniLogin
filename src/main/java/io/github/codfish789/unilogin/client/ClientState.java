@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.crypto.AuthSubmitCrypto;
 import io.github.codfish789.unilogin.core.crypto.Crypto;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -43,6 +44,8 @@ public final class ClientState {
     private static volatile long pendingToken;
     public static volatile String serverTitle;
     public static volatile String serverWelcome;
+    /** UX_STANDARD §4: true once a valid Challenge was accepted on this connection (until auth/kick/reset). */
+    public static volatile boolean authPending;
 
     private ClientState() {
     }
@@ -63,6 +66,17 @@ public final class ClientState {
         pendingToken++;
         serverTitle = null;
         serverWelcome = null;
+        authPending = false;
+    }
+
+    /**
+     * UX_STANDARD §4 client-side local interaction lock: active only while a Challenge was accepted
+     * and authentication is still pending; exempt/auto-login/singleplayer sessions are never
+     * blocked because they never accept a Challenge on this connection.
+     */
+    public static boolean isInteractionLocked() {
+        return ClientViewPolicy.interactionLocked(authPending, phase == Phase.AUTHENTICATED,
+                phase == Phase.INCOMPATIBLE, phase == Phase.DISCONNECTED);
     }
 
     public static String locale() {
@@ -157,9 +171,14 @@ public final class ClientState {
         challenge = c;
         serverTitle = c.title;
         serverWelcome = c.welcome;
-        deadline = System.currentTimeMillis() + c.authTimeoutSeconds * 1000L;
+        long now = System.currentTimeMillis();
+        // UX_STANDARD §2: countdown follows the overall authDeadline. A rotated Challenge within
+        // the same episode may only pull the deadline earlier (never reset it to full); a fresh
+        // episode starts from deadline == 0. ModeState/OpenGui snapshots use the same clamp.
+        deadline = ClientViewPolicy.adoptOrClampDeadline(deadline, now, c.authTimeoutSeconds);
         remainingAttempts = c.remainingAttempts;
         retryUntil = 0;
+        authPending = true;
         if (pendingId != 0) {
             pendingId = 0;
             pendingToken++;
@@ -173,13 +192,17 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        if (phase != Phase.AUTHENTICATED) {
+        // A Challenge arriving after authentication means the server relocked this connection
+        // (e.g. /logout REAUTH): always follow it instead of staying in AUTHENTICATED.
+        if (phase != Phase.INCOMPATIBLE) {
             phase = Phase.CHALLENGE_READY;
         }
     }
 
     private static void onModeState(Messages.ModeState ms) {
         serverMode = ms.mode;
+        deadline = ClientViewPolicy.adoptOrClampDeadline(deadline, System.currentTimeMillis(),
+                ms.remainingAuthTimeoutSeconds);
         if (ms.mode == Protocol.UI_MODE_CHAT || ms.guiOpen == 0) {
             closeScreen();
         }
@@ -192,6 +215,8 @@ public final class ClientState {
         if (phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE || challenge == null) {
             return;
         }
+        deadline = ClientViewPolicy.adoptOrClampDeadline(deadline, System.currentTimeMillis(),
+                og.remainingAuthTimeoutSeconds);
         form = og.form;
         phase = Phase.GUI_OPEN;
         Minecraft.getInstance().execute(() -> {
@@ -212,6 +237,7 @@ public final class ClientState {
         if (rid == 0 && !proactiveOk) {
             return;
         }
+        remainingAttempts = ar.remainingAttempts;
         if (ar.code == 0) {
             pendingId = 0;
             pendingToken++;
@@ -220,6 +246,8 @@ public final class ClientState {
                 phase = Phase.AUTHENTICATED;
                 challenge = null;
                 helloSent = false;
+                authPending = false;
+                deadline = 0;
                 closeScreen();
                 return;
             }
@@ -234,6 +262,8 @@ public final class ClientState {
             errorKey = null;
             phase = Phase.AUTHENTICATED;
             challenge = null;
+            authPending = false;
+            deadline = 0;
             closeScreen();
             return;
         }
@@ -254,6 +284,8 @@ public final class ClientState {
         pendingToken++;
         challenge = null;
         helloSent = false;
+        authPending = false;
+        deadline = 0;
         phase = Phase.INCOMPATIBLE;
         closeScreen();
     }
@@ -264,6 +296,8 @@ public final class ClientState {
         } else if (err.code == ResultCode.ERR_ALREADY_AUTHENTICATED) {
             phase = Phase.AUTHENTICATED;
             challenge = null;
+            authPending = false;
+            deadline = 0;
             closeScreen();
         } else if (err.code == ResultCode.ERR_BAD_REQUEST && pendingId != 0) {
             pendingId = 0;
@@ -279,6 +313,8 @@ public final class ClientState {
         pendingToken++;
         challenge = null;
         helloSent = false;
+        authPending = false;
+        deadline = 0;
         errorKey = "unilogin.chat.protocolMismatch";
         closeScreen();
         try {
@@ -386,8 +422,31 @@ public final class ClientState {
         if (phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE || !helloSent || challenge == null) {
             return;
         }
-        if (phase == Phase.CHAT_MODE) {
+        if (phase == Phase.CHAT_MODE || phase == Phase.CHALLENGE_READY) {
             sendModeSwitch(Protocol.UI_MODE_GUI);
+        }
+    }
+
+    /** GUI button: close the modal window and continue with chat commands (server confirms CHAT). */
+    public static void switchToChat() {
+        if (phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE || challenge == null) {
+            return;
+        }
+        sendModeSwitch(Protocol.UI_MODE_CHAT);
+        phase = Phase.CHAT_MODE;
+        closeScreen();
+    }
+
+    /** GUI Disconnect button: vanilla disconnect (never sends credentials anywhere). */
+    public static void disconnectFromServer() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.getConnection() != null) {
+                mc.getConnection().getConnection().disconnect(net.minecraft.network.chat.Component.literal(
+                        text("unilogin.gui.button.disconnect")));
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin client disconnect failed: {}", t.getClass().getSimpleName());
         }
     }
 

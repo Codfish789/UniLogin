@@ -22,6 +22,9 @@ minecraft {
         configureEach {
             workingDir = layout.projectDirectory.dir('run')
             systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            // FG7 development runs need the Mixin config passed explicitly (production uses the
+            // MixinConfigs manifest attribute in the Universal Jar).
+            args '--mixin.config=unilogin.mixins.json'
         }
 
         register('client')
@@ -147,6 +150,9 @@ shadowJar {
                 'UniLogin-Protocol-Version': '1',
                 'UniLogin-Schema-Version'  : '1',
                 'UniLogin-API-Version'     : '1.0.0',
+                // Mixin 0.8.7 is provided by Forge 52 at runtime; the config is loaded from the jar
+                // manifest in production and via --mixin.config in FG7 development runs.
+                'MixinConfigs'             : 'unilogin.mixins.json',
         ])
     }
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'

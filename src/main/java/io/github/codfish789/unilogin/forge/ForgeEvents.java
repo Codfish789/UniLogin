@@ -10,6 +10,7 @@ import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -19,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -125,6 +127,8 @@ public final class ForgeEvents {
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         AuthManager rm = rm();
         if (rm != null && event.getEntity() instanceof ServerPlayer player) {
+            // UX_STANDARD §5: best-effort return from the void before the playerdata is saved.
+            rm.prepareDisconnect(player.getUUID());
             rm.onPlayerQuit(player.getUUID());
         }
     }
@@ -162,7 +166,13 @@ public final class ForgeEvents {
                     rm.onLocaleUpdate(player.getUUID(), lang);
                 }
                 if (rm.isLocked(player.getUUID())) {
-                    enforceLock(player, rm);
+                    if (rm.isVoidIsolated(player.getUUID())) {
+                        // UX_STANDARD §5: void isolation keeps the player at the per-UUID void spot as
+                        // a spectator; the lockdown anchor (main world) must not pull them back.
+                        enforceVoidAnchor(player, rm);
+                    } else {
+                        enforceLock(player, rm);
+                    }
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
@@ -286,6 +296,96 @@ public final class ForgeEvents {
         }
     }
 
+    /**
+     * UX_STANDARD §4 ghost protection: send the authoritative block state (the block plus the
+     * vertically adjacent ones) and the authoritative inventory back to the client after a blocked
+     * interaction, so vanilla/no-mod clients never keep a predicted ghost hole/block or ghost item.
+     * Safe to call on the server thread; scheduled one tick after the cancelled event.
+     */
+    private static void resyncBlock(ServerPlayer p, BlockPos pos) {
+        if (p == null || p.connection == null || pos == null) {
+            return;
+        }
+        try {
+            BlockState state = p.level().getBlockState(pos);
+            p.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(pos, state));
+            BlockPos above = pos.above();
+            p.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+                    above, p.level().getBlockState(above)));
+            BlockPos below = pos.below();
+            p.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
+                    below, p.level().getBlockState(below)));
+        } catch (Throwable t) {
+            LOG.debug("UniLogin block resync failed: {}", t.getClass().getSimpleName());
+        }
+        resyncInventory(p);
+    }
+
+    private static void resyncInventory(ServerPlayer p) {
+        if (p == null || p.connection == null) {
+            return;
+        }
+        try {
+            p.inventoryMenu.broadcastChanges();
+        } catch (Throwable t) {
+            LOG.debug("UniLogin inventory resync failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Schedule a block+inventory resync for the next server tick (after the event was cancelled). */
+    private static void scheduleResync(ServerPlayer p, BlockPos pos) {
+        if (p == null) {
+            return;
+        }
+        if (p.getServer() != null) {
+            p.getServer().execute(() -> {
+                AuthManager rm = rm();
+                if (rm != null && rm.isLocked(p.getUUID())) {
+                    resyncBlock(p, pos);
+                }
+            });
+        } else {
+            resyncBlock(p, pos);
+        }
+    }
+
+    /**
+     * UX_STANDARD §5 void mode: keep the spectator at their per-UUID void spot and close any
+     * non-default container; damage/interaction protections remain active as defence in depth.
+     */
+    private static void enforceVoidAnchor(ServerPlayer p, AuthManager rm) {
+        double[] a = rm.anchor(p.getUUID());
+        if (a != null) {
+            String dim = rm.anchorDimension(p.getUUID());
+            String curDim = p.level().dimension().location().toString();
+            boolean wrongDim = dim != null && !dim.equals(curDim);
+            double dx = p.getX() - a[0];
+            double dy = p.getY() - a[1];
+            double dz = p.getZ() - a[2];
+            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.5) {
+                ServerLevel target = (ServerLevel) p.level();
+                if (wrongDim) {
+                    ResourceLocation rl = ResourceLocation.tryParse(dim);
+                    if (rl != null) {
+                        ServerLevel lvl = p.getServer() == null ? null
+                                : p.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, rl));
+                        if (lvl != null) {
+                            target = lvl;
+                        }
+                    }
+                }
+                p.teleportTo(target, a[0], a[1], a[2],
+                        Collections.<net.minecraft.world.entity.RelativeMovement>emptySet(),
+                        (float) a[3], (float) a[4]);
+            }
+        }
+        p.setDeltaMovement(Vec3.ZERO);
+        p.fallDistance = 0.0F;
+        if (p.containerMenu != p.inventoryMenu) {
+            p.closeContainer();
+        }
+    }
+
     private static void enforceLock(ServerPlayer p, AuthManager rm) {
         double[] a = rm.anchor(p.getUUID());
         if (a != null) {
@@ -330,6 +430,11 @@ public final class ForgeEvents {
     public static void onInteract(PlayerInteractEvent event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
             cancel(event);
+            // UX_STANDARD §4: resync the real block state + inventory so the client never keeps a
+            // ghost hole/block or a ghost item from local prediction after a cancelled interact.
+            if (event.getEntity() instanceof ServerPlayer p) {
+                scheduleResync(p, event.getPos());
+            }
         }
     }
 
@@ -389,6 +494,9 @@ public final class ForgeEvents {
     public static void onBreak(BlockEvent.BreakEvent event) {
         if (event.getPlayer() != null && locked(event.getPlayer())) {
             cancel(event);
+            if (event.getPlayer() instanceof ServerPlayer p) {
+                scheduleResync(p, event.getPos());
+            }
         }
     }
 
@@ -397,6 +505,7 @@ public final class ForgeEvents {
         Entity entity = event.getEntity();
         if (entity instanceof ServerPlayer p && locked(p)) {
             cancel(event);
+            scheduleResync(p, event.getPos());
         }
     }
 
@@ -404,6 +513,10 @@ public final class ForgeEvents {
     public static void onToss(ItemTossEvent event) {
         if (event.getPlayer() != null && locked(event.getPlayer())) {
             cancel(event);
+            if (event.getPlayer() instanceof ServerPlayer p && p.getServer() != null) {
+                final ServerPlayer fp = p;
+                p.getServer().execute(() -> resyncInventory(fp));
+            }
         }
     }
 
@@ -411,6 +524,10 @@ public final class ForgeEvents {
     public static void onPickup(EntityItemPickupEvent event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
             cancel(event);
+            if (event.getEntity() instanceof ServerPlayer p && p.getServer() != null) {
+                final ServerPlayer fp = p;
+                p.getServer().execute(() -> resyncInventory(fp));
+            }
         }
     }
 
@@ -424,6 +541,7 @@ public final class ForgeEvents {
                     AuthManager rm = rm();
                     if (rm != null && rm.isLocked(p.getUUID())) {
                         p.closeContainer();
+                        resyncInventory(p);
                     }
                 });
             }

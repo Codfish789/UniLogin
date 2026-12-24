@@ -46,4 +46,62 @@ public interface RuntimeBridge {
     boolean restoreInventoryGzip(UUID playerId, byte[] gzip);
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
+
+    // ------------------------------------------------------------------ UX_STANDARD §3 reminders
+
+    /**
+     * Shows (or restarts) the persistent coloured title + countdown subtitle for a locked CHAT-mode
+     * player: fadeIn/stay/fadeOut ticks, localized title word (e.g. Register/Login, rendered with
+     * gradient brackets by the platform) and a legacy-formatted subtitle string. Default no-op so
+     * headless test bridges stay valid; ForgeBridge sends vanilla title packets.
+     */
+    default void titleStart(UUID playerId, String titleWord, boolean register, String subtitleLegacy,
+                            int fadeIn, int stay, int fadeOut) {
+    }
+
+    /** Refreshes only the subtitle (per-second countdown); title/fade timers are not reset. */
+    default void titleSubtitle(UUID playerId, String subtitleLegacy) {
+    }
+
+    /** Clears title + subtitle on the client. */
+    default void titleClear(UUID playerId) {
+    }
+
+    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+
+    /** Current game mode name (SURVIVAL/CREATIVE/ADVENTURE/SPECTATOR), or null when unknown. */
+    default String gameMode(UUID playerId) {
+        return null;
+    }
+
+    /** True when the online player is currently in the {@code unilogin:void} isolation dimension. */
+    default boolean isolationInVoid(UUID playerId) {
+        return false;
+    }
+
+    /**
+     * Switches a locked player to SPECTATOR inside {@code unilogin:void} at the given per-player
+     * spot. Returns false when the dimension is unavailable or the move failed.
+     */
+    default boolean isolationEnterVoid(UUID playerId, double spotX, double spotY, double spotZ) {
+        return false;
+    }
+
+    /**
+     * Restores the saved game mode and returns the player to the return anchor. Never returns the
+     * player into the void dimension. Returns true when the player is back outside the void.
+     */
+    default boolean isolationLeaveVoid(UUID playerId, String returnDim, double x, double y, double z,
+                                       float yaw, float pitch, String returnGameMode) {
+        return false;
+    }
+
+    /**
+     * Rescues a player whose saved playerdata left them inside {@code unilogin:void} (crash / kill
+     * / missed restore): moves them to the overworld safe spawn with a non-spectator game mode and
+     * returns the safe spawn {x, y, z}, or null when rescue is unsupported/failed.
+     */
+    default double[] isolationRescue(UUID playerId) {
+        return null;
+    }
 }
