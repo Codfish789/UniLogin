@@ -76,11 +76,16 @@ UniLogin 是面向 Minecraft 服务端的登录认证与未登录保护 Mod：�
 
 成功连接后首次聊天指引（含 `[Window login]` 可点击按钮）仍只发送一次。CHAT 模式未认证期间，`protocol.chatReminderIntervalSeconds` 默认 10 秒、`protocol.chatReminderDisplay` 默认 `title`：
 
-- **`title`（默认）**：大标题（`[ Register ]` / `[ Login ]`，逐字青→紫渐变、加粗、彩色方括号）与副标题（如 `/register <password> <confirm> · 49s` / `/login <password> · 49s`，命令青色加粗、参数灰色、倒计时金色加粗）**常驻显示**；副标题按服务端 `authDeadline` **每秒更新**（`TitleFadeS2CPacket(0, 1_000_000, 0)` + Title + Subtitle，之后每秒仅重发 Subtitle，不闪断）。认证成功、打开 GUI（含 `/login gui`、REAUTH）、断开、切换到 `chat` 或把间隔设为 `0` 时清除；`/logout` 回 CHAT 后立即常驻 `[ Login ]`。`chatReminderIntervalSeconds` 在 title 模式下只控制“启用/关闭”（`>0` 常驻，刷新固定 1 秒；`0` 完全不显示）。
-- **`chat`**：每 10 秒在聊天栏发送一条简短提醒（如 `/register <password> <confirm> (49s)` / `Please log in: /login <password> (50s)`），不显示 title；与 task-38 行为一致。
-- **`protocol.chatReminderIntervalSeconds: 0`**：完全关闭周期提醒（首次聊天指引仍发送）。
-- `protocol.chatReminderDisplay` 大小写不敏感（`title`/`chat`，非法值回退 `title` 并记录 WARN），写入生成的 `config.json`；`/unilogin reload` 后立即按新显示/间隔生效（清 title 或开始常驻 title / chat 周期）。
-- 854x480（427 逻辑宽）下副标题宽度约 402px、标题约 272px，均在屏内不裁切（实测见 `docs/VERIFICATION.md` §4.10）。提醒标题/副标题使用 ASCII 与既有 `·`，无缺字风险。
+- **`title`（默认）**：三层常驻提醒，**所有无 Mod / 原版（vanilla）玩家同样收到**（`s.hello=false` 路径不依赖 ClientHello / GUI 模式）：
+  - **大标题（title）**：`[ Register ]` / `[ Login ]`，逐字青→紫渐变、加粗、彩色方括号。
+  - **副标题（subtitle）**：**只保留命令提示**：`/register <password> <confirm>` / `/login <password>`（命令青色加粗、参数灰色；**不再含秒数/剩余次数**）。
+  - **最小号标题 = 快捷栏上方 actionbar（overlay message）**：`Time left: 59s · Attempts left: 3`（10 语种本地化标签；标签灰色、数字金色加粗、中间点深灰）。倒计时按服务端 `authDeadline` **每秒刷新**（`OverlayMessageS2CPacket`；启动时 `TitleFade(0, 1_000_000, 0)`+Title+Subtitle+actionbar，之后每秒只重发 actionbar，不重置 title fade、不闪断）；`Attempts left` 取服务端真实 `s.remainingAttempts`（3→2→1；错密/轮换后检测到变化在约 1 tick 内立即刷新，不等下一整秒）；Register 与 Login 表单都显示（Register 初始 3）。
+  - **清除**：认证成功、打开 GUI（含 `/login gui`、REAUTH）、切回 GUI、断开、踢出/超时、切 `chat` 或 `interval=0` 时同时清 title+subtitle+actionbar（`ClearTitleS2CPacket(true)` + `OverlayMessageS2CPacket(Text.empty())`）；第 3 次错密前 actionbar 显示 `Attempts left: 1`，第 3 次失败踢出时同时清空。`/logout` 回 CHAT 后立即常驻 `[ Login ]` + `/login <password>` + 新的 `Time left` / `Attempts left: 3`。`chatReminderIntervalSeconds` 在 title 模式下只控制“启用/关闭”（`>0` 常驻，刷新固定 1 秒；`0` 完全不显示 title/subtitle/actionbar）。
+- **`chat`**：每 10 秒在聊天栏发送一条简短提醒（如 `/register <password> <confirm> (49s)` / `Please log in: /login <password> (50s)`），**不显示 title/actionbar**；与 task-38 行为一致。
+- **`protocol.chatReminderIntervalSeconds: 0`**：完全关闭周期提醒（首次聊天指引仍发送；不显示 title/subtitle/actionbar）。
+- `protocol.chatReminderDisplay` 大小写不敏感（`title`/`chat`，非法值回退 `title` 并记录 WARN），写入生成的 `config.json`；`/unilogin reload` 后立即按新显示/间隔生效（清 title/actionbar 或开始常驻 title+actionbar / chat 周期）。
+- 10 语种 i18n：`unilogin.reminder.subtitle.register/login`（纯命令提示，无占位符）与 `unilogin.reminder.actionbar`（`{seconds}`、`{attempts}`）每语种齐全；标题/副标题/actionbar 使用 ASCII 与既有 `·`，无缺字风险。854x480（427 逻辑宽）下 title 约 272px、subtitle 约 388–402px、actionbar 更短，均在屏内不裁切（真客户端实测见 `docs/VERIFICATION.md` §4.10/§4.12；task-69 的 actionbar/新 subtitle 真客户端截图待 task-70 回填）。
+- 旧 jar（≤ `d89513dc`）把倒计时放在 subtitle；task-69 起按用户澄清迁移到 actionbar，证据与旧证据边界见 `docs/VERIFICATION.md` §4.12。
 
 ## 契约与文档
 
