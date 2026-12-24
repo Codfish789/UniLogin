@@ -362,6 +362,26 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    /**
+     * task-78: actionbar (overlay message, the smallest title above the hotbar) carries
+     * "Time left: Ns · Attempts left: N". Works for CHAT clients and vanilla/no-mod players alike.
+     */
+    @Override
+    public void reminderActionbar(UUID playerId, String actionbarLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+                        Components.fromLegacy(actionbarLegacy == null ? "" : actionbarLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder actionbar send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
     @Override
     public void clearReminderTitle(UUID playerId) {
         runOnMain(() -> {
@@ -371,10 +391,27 @@ public final class ForgeBridge implements RuntimeBridge {
             }
             try {
                 p.connection.send(new net.minecraft.network.protocol.game.ClientboundClearTitlesPacket(true));
+                // task-78: clearing the reminder must also clear the actionbar (empty overlay).
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
+                        net.minecraft.network.chat.Component.empty()));
             } catch (Throwable t) {
                 LOG.debug("UniLogin reminder title clear failed: {}", t.getClass().getSimpleName());
             }
         });
+    }
+
+    @Override
+    public boolean voidDimensionLoaded() {
+        try {
+            if (server == null) {
+                return false;
+            }
+            ResourceLocation rl = ResourceLocation.tryParse(
+                    io.github.codfish789.unilogin.core.isolation.IsolationPolicy.VOID_DIMENSION);
+            return rl != null && server.getLevel(ResourceKey.create(Registries.DIMENSION, rl)) != null;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------ UX_STANDARD void isolation

@@ -49,16 +49,25 @@ public interface RuntimeBridge {
 
     // ---- UX_STANDARD title reminders (default no-op for test bridges) ----
 
-    /** Shows the persistent gradient title (localized plain word, e.g. Register/Login) + subtitle. */
+    /** Shows the persistent gradient title (localized plain word) + command-only subtitle. */
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
 
-    /** Refreshes only the subtitle (per-second countdown) of an already displayed title. */
+    /** Legacy no-op hook kept for source compatibility; countdowns now live in the actionbar. */
     default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** Clears the persistent reminder title/subtitle. */
+    /** task-78: shows/refreshes the actionbar (overlay message, smallest title) above the hotbar. */
+    default void reminderActionbar(UUID playerId, String actionbarLegacy) {
+    }
+
+    /** Clears the persistent reminder title/subtitle AND the actionbar (empty overlay). */
     default void clearReminderTitle(UUID playerId) {
+    }
+
+    /** True when the datapack dimension {@code unilogin:void} is loaded on this server. */
+    default boolean voidDimensionLoaded() {
+        return true;
     }
 
     // ---- UX_STANDARD void isolation (default no-op for test bridges) ----

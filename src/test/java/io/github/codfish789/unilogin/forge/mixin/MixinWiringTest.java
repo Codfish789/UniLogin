@@ -53,8 +53,18 @@ class MixinWiringTest {
         Method m = mixin.getDeclaredMethod(handler, full);
         Inject inject = m.getAnnotation(Inject.class);
         assertNotNull(inject, handler + " must carry @Inject");
-        assertEquals(1, inject.method().length, "exactly one target method");
-        assertEquals(targetMethod, inject.method()[0], "target method");
+        // task-78: new injections list both the official (dev) and SRG (production runtime)
+        // method names with remap=false; older refmap-remapped injections keep one name.
+        assertTrue(inject.method().length >= 1, "at least one target method");
+        assertTrue(Arrays.stream(inject.method()).anyMatch(t -> t.equals(targetMethod) || t.startsWith(targetMethod + "(")),
+                "target method " + targetMethod + " in " + Arrays.toString(inject.method()));
+        if (inject.method().length == 1) {
+            assertEquals(targetMethod, inject.method()[0], "single target method");
+        } else {
+            assertFalse(inject.remap(), "dual official+SRG targets use remap=false");
+            assertTrue(Arrays.stream(inject.method()).anyMatch(t -> t.matches("m_\\d+_(\\(.*)?")),
+                    "dual targets include the SRG name: " + Arrays.toString(inject.method()));
+        }
         assertEquals(1, inject.at().length, "exactly one @At");
         At at = inject.at()[0];
         assertEquals("HEAD", at.value(), "must inject at HEAD");
@@ -80,9 +90,10 @@ class MixinWiringTest {
                 "common mixins list must be empty; server-only mixins belong in the 'server' list");
         assertTrue(cfg.has("server"), "server list present");
         String server = cfg.getAsJsonArray("server").toString();
-        assertEquals(2, cfg.getAsJsonArray("server").size(), "exactly the two reviewed server mixins");
+        assertEquals(3, cfg.getAsJsonArray("server").size(), "exactly the three reviewed server mixins");
         assertTrue(server.contains("ServerLoginPacketListenerImplMixin"), "login guard mixin in server list");
         assertTrue(server.contains("ServerGamePacketListenerImplMixin"), "tab guard mixin in server list");
+        assertTrue(server.contains("PlayerListMixin"), "early-join pre-void guard mixin in server list");
         if (cfg.has("client")) {
             assertEquals(0, cfg.getAsJsonArray("client").size(), "no client mixins");
         }
