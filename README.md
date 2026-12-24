@@ -38,7 +38,7 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（UX 标准 + task-64 修复后）：`./gradlew clean build --no-daemon` 通过 **51** 个自动化测试（15 个测试类）；
+当前基线（UX 标准 + task-64 修复后）：`./gradlew clean build --no-daemon` 通过 **51** 个自动化测试（14 个测试类）；
 最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,621,430 B，SHA-256 `1e4e70fe…`，Java 17 / major 61）。
 真实 Forge 1.20.1-47.4.32 服务端 raw 协议 23/23、无客户端命令 26/26、常驻 title 24/24、`display=chat`
 13/13、`interval=0` 3/3、`isolationMode=void` 22/22 等证据（§11）；task-64 后重跑 raw **fail3 8/8**

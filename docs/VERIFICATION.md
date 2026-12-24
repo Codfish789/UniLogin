@@ -284,7 +284,7 @@ xforge4 关键时间线（来自 client-e2e）：`Player386 joined` → `Challen
 - 契约：`docs/contracts/` 7 文件与 main@`406c08b` 一致未改；新增 `docs/UX_STANDARD.md` 原样副本（main@`d44da74…`，文件 SHA-256 `0b846c6a68a57237c42b7d42eb0cdd1cbe05d06b5dda6acf9033a17e99007612`）。
 - 最终 clean build（`JAVA_HOME=JDK 17.0.20.1`，Gradle 8.1.1 wrapper，ForgeGradle 6.x，Forge 47.4.32）：`./gradlew clean build --no-daemon` → **BUILD SUCCESSFUL in 49s**（日志 `D:\Project\UniLogin-scratch\impl-forge3\clean-build-takeover.log`）。
 - 最终产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，**21,621,425 字节**，SHA-256 **`5f125037fe5239790355ff5af586e9a18e614185feeef24b7bdb24b9bd9cbe93`**（2026-12-24 10:48:14），Java 17 / major **61**；`META-INF/MANIFEST.MF` 含 `MixinConfigs: unilogin.mixins.json`；`net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类条目 **0**；含 `unilogin.mixins.json` 与 `data/unilogin/dimension/void.json`、`dimension_type/void.json`；sqlite-jdbc 不 relocate，其余驱动/BCrypt relocate，同前。
-- 自动化测试：**50 tests / 15 个测试类，0 failed / 0 errors**（`build/test-results/test/TEST-*.xml`，sum=50）：
+- 自动化测试：**50 tests / 14 个测试类，0 failed / 0 errors**（`build/test-results/test/TEST-*.xml`，sum=50）：
   - 既有保留/加固：I18nAndPasswordTest 4、ProtocolVectorsTest 3、AuthFlowTest 1、CommandFlowTest 4、PremiumFlowTest 4、StorageTest 4、ForgeBridgeProxyTest 1、LoginGuardTest 2、MixinWiringTest 4、NetworkWireTest 3；
   - UX 新增：ClientViewPolicyTest 7、ReminderStyleTest 4、UxStandardConfigTest 4、IsolationPolicyTest 5（含 task-52 的 `allowLockedTravel` 用例）。
 - `git status` 干净（仅本 docs 提交）；未改动 main、其他分支或预览包。
@@ -380,7 +380,7 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 ### 12.3 构建 / 测试 / 产物
 
 - `JAVA_HOME=JDK 17.0.20.1`、Gradle 8.1.1 wrapper、ForgeGradle 6.x、Forge 47.4.32：`./gradlew clean build --no-daemon --console=plain` → **BUILD SUCCESSFUL in 1m 24s**（日志 `D:\Project\UniLogin-scratch\impl-forge3\task64-clean-build-1201.log`）。
-- 测试：**51 tests / 15 类，0 failed / 0 errors**（`CommandFlowTest` 由 4→**5**；原 50 个全部通过）。
+- 测试：**51 tests / 14 类，0 failed / 0 errors**（`CommandFlowTest` 由 4→**5**；原 50 个全部通过）。
 - 最终产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，**21,621,430 字节**，SHA-256 **`1e4e70feb6075e7fee6f1f5cff037e76630bd3711298578febbb34fb203af6ef`**（2026-12-25 01:10:16），Java 17 / major **61**；无 MC/Forge 类条目，含 MixinConfigs、void 维度（同 §11.1）。
 - 提交：`6f074727b2f6a6276f8a54968e532b8f964f989a`（`fix(runtime): kick 25 on third failed chat login (task-64)`）；本 docs 提交随后。
 
