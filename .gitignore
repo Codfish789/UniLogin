@@ -28,6 +28,14 @@ logs/
 *.zip
 *.tmp
 .env
+.env.*
+*.key
+*.pem
+*.p12
+*.jks
+*.secret
+secrets/
+credentials/
 
 mcmodsrepo/
 *.db-journal
