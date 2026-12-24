@@ -1,0 +1,764 @@
+package io.github.codfish789.unilogin.core;
+
+import io.github.codfish789.unilogin.core.AuthManager.Session;
+import io.github.codfish789.unilogin.storage.PendingRestore;
+import io.github.codfish789.unilogin.storage.PendingRestoreDao;
+import io.github.codfish789.unilogin.storage.StorageException;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.util.TriState;
+import net.neoforged.neoforge.event.CommandEvent;
+import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerSetSpawnEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Method;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Unauthenticated-player protection (RUNTIME.md §5): event cancellations plus per-tick anchor
+ * enforcement, chat/command interception, optional pending_restore snapshot/restore, and optional
+ * blindness. Non-player entities and FakePlayers are never locked (only tracked online sessions).
+ *
+ * <p>NeoForge 21.1 (1.21.1) has no Bukkit-style move/container/inventory-click events and this
+ * branch ships no Mixin: movement, teleport and container state are enforced on the server thread
+ * every tick and through the available NeoForge 21.1 events. See docs/VERIFICATION.md for the
+ * honest coverage matrix and residual gaps (e.g. same-tick inventory click packets, Tab-completion).</p>
+ */
+public final class Protection {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final String BACKUP_FORMAT = "unilogin:nbt-gzip-v1";
+
+    private final AuthManager auth;
+    private final ConcurrentHashMap<UUID, Anchor> anchors = new ConcurrentHashMap<>();
+
+    private static final class Anchor {
+        ResourceKey<Level> dimension;
+        double x;
+        double y;
+        double z;
+        float yaw;
+        float pitch;
+        boolean hadMayFly;
+        boolean hadFlying;
+        boolean hadInvulnerable;
+        boolean hadBlindness;
+        boolean blindnessApplied;
+    }
+
+    public Protection(AuthManager auth) {
+        this.auth = auth;
+    }
+
+    // ------------------------------------------------------------------ anchors
+
+    private boolean locked(Player player) {
+        return player instanceof ServerPlayer sp && auth.isLocked(sp.getUUID());
+    }
+
+    @SubscribeEvent
+    public void onServerTick(ServerTickEvent.Post event) {
+        try {
+            auth.tick();
+        } catch (Throwable t) {
+            LOG.error("UniLogin: server tick error ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlayerTick(PlayerTickEvent.Post event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) {
+            return;
+        }
+        Session s = auth.session(p.getUUID());
+        if (s == null) {
+            return;
+        }
+        if (s.restoreBlocked) {
+            // pending_restore persistence failed: fail-closed, never continue with a half-locked state
+            s.restoreBlocked = false;
+            auth.sendKickPacketPublic(s, 37, 0);
+            auth.disconnectPublic(s, "unilogin.kick.restoreFailed", java.util.Collections.emptyMap());
+            auth.cleanupSession(s, true);
+            return;
+        }
+        if (!auth.isLocked(p.getUUID())) {
+            return;
+        }
+        try {
+            enforce(p, s);
+        } catch (Throwable t) {
+            LOG.error("UniLogin: protection tick failed for {} ({})", s.username, t.getClass().getSimpleName());
+        }
+    }
+
+    private void enforce(ServerPlayer p, Session s) {
+        Config cfg = auth.config();
+        Anchor a = anchors.get(p.getUUID());
+        if (a == null) {
+            a = snapshotAnchor(p);
+            anchors.put(p.getUUID(), a);
+        }
+        // Pull the player back to the anchor whenever position/dimension drifted (movement, teleport, portals).
+        boolean wrongDim = p.level().dimension() != a.dimension;
+        double distSq = p.position().distanceToSqr(a.x, a.y, a.z);
+        if (wrongDim || distSq > 0.0004) {
+            teleportToAnchor(p, a);
+        }
+        p.setDeltaMovement(Vec3.ZERO);
+        p.resetFallDistance();
+        p.setRemainingFireTicks(0);
+        p.setAirSupply(p.getMaxAirSupply());
+        if (cfg.hungerLock) {
+            try {
+                p.getFoodData().setFoodLevel(20);
+                p.getFoodData().setSaturation(5.0f);
+                p.getFoodData().setExhaustion(0.0f);
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+        if (p.containerMenu != p.inventoryMenu) {
+            try {
+                p.closeContainer();
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+        if (cfg.damageImmunity) {
+            if (p.getHealth() < p.getMaxHealth()) {
+                p.setHealth(p.getMaxHealth());
+            }
+            p.setInvulnerable(true);
+        }
+        try {
+            p.getAbilities().mayfly = false;
+            p.getAbilities().flying = false;
+            p.getAbilities().invulnerable = cfg.damageImmunity;
+            p.onUpdateAbilities();
+        } catch (Throwable ignored) {
+            // ignore
+        }
+        if (cfg.blindnessEnabled && !a.blindnessApplied && !a.hadBlindness) {
+            try {
+                p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 20 * 30, 0, false, false, false));
+                a.blindnessApplied = true;
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+    }
+
+    private Anchor snapshotAnchor(ServerPlayer p) {
+        Anchor a = new Anchor();
+        a.dimension = p.level().dimension();
+        a.x = p.getX();
+        a.y = p.getY();
+        a.z = p.getZ();
+        a.yaw = p.getYRot();
+        a.pitch = p.getXRot();
+        try {
+            a.hadMayFly = p.getAbilities().mayfly;
+            a.hadFlying = p.getAbilities().flying;
+            a.hadInvulnerable = p.getAbilities().invulnerable;
+            a.hadBlindness = p.hasEffect(MobEffects.BLINDNESS);
+        } catch (Throwable ignored) {
+            // ignore
+        }
+        return a;
+    }
+
+    private void teleportToAnchor(ServerPlayer p, Anchor a) {
+        MinecraftServer srv = auth.server();
+        if (srv == null) {
+            return;
+        }
+        ServerLevel level = srv.getLevel(a.dimension);
+        if (level == null) {
+            return;
+        }
+        try {
+            p.teleportTo(level, a.x, a.y, a.z, a.yaw, a.pitch);
+            p.setDeltaMovement(Vec3.ZERO);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: anchor teleport failed for {} ({})", p.getGameProfile().getName(), t.getClass().getSimpleName());
+        }
+    }
+
+    // ------------------------------------------------------------------ pending_restore (optional features)
+
+    /** Called on the main thread when an episode locks (join or /logout). Only join creates snapshots. */
+    public void onLockStarted(Session s) {
+        ServerPlayer p = auth.playerOf(s.uuid);
+        if (p == null) {
+            return;
+        }
+        Anchor a = anchors.get(s.uuid);
+        if (a == null) {
+            a = snapshotAnchor(p);
+            anchors.put(s.uuid, a);
+        }
+        Config cfg = auth.config();
+        if (!cfg.inventoryBackupEnabled && !cfg.safeSpawnEnabled) {
+            return;
+        }
+        if (s.restoreRowPresent) {
+            // already holding an authoritative row from a previous join/restart
+            applyPlacement(p, s, null);
+            return;
+        }
+        try {
+            PendingRestore existing = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, s.arrival.playerKey));
+            if (existing != null) {
+                s.restoreRowPresent = true;
+                if (existing.hasBackup() && BACKUP_FORMAT.equals(existing.backupFormat)) {
+                    if (cfg.inventoryBackupEnabled) {
+                        p.getInventory().clearContent();
+                    }
+                }
+                if (cfg.safeSpawnEnabled) {
+                    teleportToSafeSpawn(p);
+                }
+                return;
+            }
+            PendingRestore row = new PendingRestore();
+            row.playerKey = s.arrival.playerKey;
+            row.accountId = s.accountId;
+            row.dimension = a.dimension.location().toString();
+            row.posX = a.x;
+            row.posY = a.y;
+            row.posZ = a.z;
+            row.yaw = a.yaw;
+            row.pitch = a.pitch;
+            row.createdAt = System.currentTimeMillis();
+            row.updatedAt = row.createdAt;
+            if (cfg.inventoryBackupEnabled) {
+                byte[] backup = serializePlayer(p);
+                if (backup == null) {
+                    LOG.error("UniLogin: inventory snapshot serialization failed for {}; keeping inventory untouched", s.username);
+                    s.restoreBlocked = true;
+                    return;
+                }
+                row.inventoryBackup = backup;
+                row.backupFormat = BACKUP_FORMAT;
+                row.backupSha256 = io.github.codfish789.unilogin.crypto.CryptoUtil.sha256Hex(backup);
+            }
+            final PendingRestore frow = row;
+            PendingRestore stored;
+            try {
+                stored = auth.storage().writeFull(c -> PendingRestoreDao.saveIfAbsent(c, cfg.tablePrefix, frow, frow.updatedAt));
+            } catch (StorageException e) {
+                LOG.error("UniLogin: pending_restore persistence failed for {} (FULL write); fail-closed", s.username);
+                s.restoreBlocked = true;
+                return;
+            }
+            s.restoreRowPresent = stored != null;
+            if (cfg.inventoryBackupEnabled) {
+                p.getInventory().clearContent();
+            }
+            if (cfg.safeSpawnEnabled) {
+                teleportToSafeSpawn(p);
+            }
+        } catch (Throwable t) {
+            LOG.error("UniLogin: pending_restore setup failed for {} ({}); fail-closed", s.username, t.getClass().getSimpleName());
+            s.restoreBlocked = true;
+        }
+    }
+
+    private void applyPlacement(ServerPlayer p, Session s, PendingRestore row) {
+        // Existing row: current online inventory is not authoritative; clear it when backup is enabled.
+        Config cfg = auth.config();
+        if (cfg.inventoryBackupEnabled) {
+            p.getInventory().clearContent();
+        }
+        if (cfg.safeSpawnEnabled) {
+            teleportToSafeSpawn(p);
+        }
+    }
+
+    private void teleportToSafeSpawn(ServerPlayer p) {
+        try {
+            MinecraftServer srv = auth.server();
+            if (srv == null) {
+                return;
+            }
+            ServerLevel level = srv.overworld();
+            BlockPos spawn = level.getSharedSpawnPos();
+            p.teleportTo(level, spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
+            p.setDeltaMovement(Vec3.ZERO);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: safe spawn teleport failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    private static byte[] serializePlayer(ServerPlayer p) {
+        try {
+            CompoundTag tag = new CompoundTag();
+            p.saveWithoutId(tag);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(tag, bos);
+            return bos.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public boolean hasPendingRestore(Session s) {
+        return s.restoreRowPresent;
+    }
+
+    /**
+     * Restores the pending_restore row before a player is released (SCHEMA.md §9.4): verify sha256
+     * and format (fail-closed), replace inventory, teleport, force-save player data, delete row.
+     * Any failure keeps the row and returns false (caller kicks with ERR_RESTORE_FAILED 37).
+     */
+    public boolean restoreBeforeAuthenticated(Session s, ServerPlayer p) {
+        Config cfg = auth.config();
+        String key = s.arrival == null ? s.uuid.toString() : s.arrival.playerKey;
+        try {
+            PendingRestore row = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, key));
+            if (row == null) {
+                s.restoreRowPresent = false;
+                return true;
+            }
+            if (row.hasBackup()) {
+                if (!BACKUP_FORMAT.equals(row.backupFormat) || row.backupSha256 == null) {
+                    LOG.error("UniLogin: pending_restore has unknown format for {}; fail-closed", s.username);
+                    return false;
+                }
+                String actual = io.github.codfish789.unilogin.crypto.CryptoUtil.sha256Hex(row.inventoryBackup);
+                if (!actual.equalsIgnoreCase(row.backupSha256)) {
+                    LOG.error("UniLogin: pending_restore sha256 mismatch for {}; fail-closed", s.username);
+                    auditRestoreFailure(s, "sha256_mismatch");
+                    return false;
+                }
+                CompoundTag tag;
+                try (ByteArrayInputStream bis = new ByteArrayInputStream(row.inventoryBackup)) {
+                    tag = NbtIo.readCompressed(bis, NbtAccounter.unlimitedHeap());
+                }
+                if (tag == null) {
+                    auditRestoreFailure(s, "unknown_format");
+                    return false;
+                }
+                try {
+                    p.load(tag);
+                } catch (Throwable t) {
+                    LOG.error("UniLogin: pending_restore deserialize/apply failed for {} ({}); fail-closed", s.username, t.getClass().getSimpleName());
+                    auditRestoreFailure(s, "unknown_format");
+                    return false;
+                }
+            }
+            try {
+                net.minecraft.resources.ResourceLocation rl = net.minecraft.resources.ResourceLocation.tryParse(row.dimension);
+                if (rl == null) {
+                    auditRestoreFailure(s, "unknown_format");
+                    return false;
+                }
+                ResourceKey<Level> dim = ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
+                        rl);
+                ServerLevel level = auth.server() == null ? null : auth.server().getLevel(dim);
+                if (level == null) {
+                    LOG.error("UniLogin: pending_restore target dimension is unavailable for {}; fail-closed", s.username);
+                    auditRestoreFailure(s, "unknown_format");
+                    return false;
+                }
+                p.teleportTo(level, row.posX, row.posY, row.posZ, row.yaw, row.pitch);
+                p.setDeltaMovement(Vec3.ZERO);
+            } catch (Throwable t) {
+                LOG.error("UniLogin: pending_restore teleport failed for {} ({}); fail-closed", s.username, t.getClass().getSimpleName());
+                auditRestoreFailure(s, "unknown_format");
+                return false;
+            }
+            if (!forceSavePlayer(p)) {
+                LOG.error("UniLogin: forced player data save failed after restore for {}; fail-closed", s.username);
+                auditRestoreFailure(s, "save_failed");
+                return false;
+            }
+            Boolean deleted;
+            try {
+                deleted = auth.storage().write(c -> PendingRestoreDao.delete(c, cfg.tablePrefix, key));
+            } catch (StorageException e) {
+                auditRestoreFailure(s, "delete_failed");
+                return false;
+            }
+            if (deleted == null || !deleted) {
+                // 0 rows could mean a concurrent delete; verify the row is really gone before releasing.
+                PendingRestore still = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, key));
+                if (still != null) {
+                    auditRestoreFailure(s, "delete_failed");
+                    return false;
+                }
+            }
+            s.restoreRowPresent = false;
+            return true;
+        } catch (Throwable t) {
+            LOG.error("UniLogin: pending_restore restore failed for {} ({}); fail-closed", s.username, t.getClass().getSimpleName());
+            auditRestoreFailure(s, "unknown_format");
+            return false;
+        }
+    }
+
+    private void auditRestoreFailure(Session s, String category) {
+        Map<String, Object> detail = new java.util.LinkedHashMap<>();
+        detail.put("reasonCategory", category);
+        auth.audit().record("RESTORE_FAILURE", "ERROR", "SYSTEM", null, null, "restore", s.username, null,
+                "ERROR", "ERR_RESTORE_FAILED", detail);
+    }
+
+    private boolean forceSavePlayer(ServerPlayer p) {
+        try {
+            MinecraftServer srv = auth.server();
+            if (srv == null) {
+                return false;
+            }
+            Method m = srv.getPlayerList().getClass().getDeclaredMethod("save", ServerPlayer.class);
+            m.setAccessible(true);
+            m.invoke(srv.getPlayerList(), p);
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: force save via PlayerList.save failed ({})", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Called on the main thread after AUTHENTICATED was applied: restore abilities/effects, drop anchor. */
+    public void onAuthenticated(Session s, ServerPlayer p) {
+        Anchor a = anchors.remove(s.uuid);
+        if (a != null) {
+            try {
+                p.setInvulnerable(a.hadInvulnerable);
+                p.getAbilities().mayfly = a.hadMayFly;
+                p.getAbilities().flying = a.hadFlying && a.hadMayFly;
+                p.getAbilities().invulnerable = a.hadInvulnerable;
+                p.onUpdateAbilities();
+            } catch (Throwable ignored) {
+                // ignore
+            }
+            if (a.blindnessApplied && !a.hadBlindness) {
+                try {
+                    p.removeEffect(MobEffects.BLINDNESS);
+                } catch (Throwable ignored) {
+                    // ignore
+                }
+            }
+        }
+        s.restoreRowPresent = false;
+    }
+
+    public void onCleanup(Session s) {
+        Anchor a = anchors.remove(s.uuid);
+        if (a != null) {
+            ServerPlayer p = auth.playerOf(s.uuid);
+            if (p != null) {
+                try {
+                    p.setInvulnerable(a.hadInvulnerable);
+                    p.getAbilities().mayfly = a.hadMayFly;
+                    p.getAbilities().invulnerable = a.hadInvulnerable;
+                    p.onUpdateAbilities();
+                    if (a.blindnessApplied && !a.hadBlindness) {
+                        p.removeEffect(MobEffects.BLINDNESS);
+                    }
+                } catch (Throwable ignored) {
+                    // ignore
+                }
+            }
+        }
+    }
+
+    public void onPlayerLeft(UUID uuid) {
+        anchors.remove(uuid);
+    }
+
+    // ------------------------------------------------------------------ events
+
+    @SubscribeEvent
+    public void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) {
+            auth.onPlayerJoin(p);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p) {
+            auth.onPlayerLogout(p);
+        }
+    }
+
+    @SubscribeEvent
+    public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            Anchor a = snapshotAnchor(p);
+            anchors.put(p.getUUID(), a);
+            if (auth.config().safeSpawnEnabled) {
+                teleportToSafeSpawn(p);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            Anchor a = anchors.get(p.getUUID());
+            if (a != null) {
+                teleportToAnchor(p, a);
+            }
+            // PlayerChangedDimensionEvent is informational in NeoForge 21.1 (not cancellable); the
+            // anchor teleport above pulls the player back. EntityTravelToDimensionEvent (below)
+            // blocks the actual dimension change for locked players.
+        }
+    }
+
+    @SubscribeEvent
+    public void onTravelToDimension(EntityTravelToDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onChat(ServerChatEvent event) {
+        ServerPlayer p = event.getPlayer();
+        if (p != null && auth.isLocked(p.getUUID())) {
+            event.setCanceled(true);
+            Session s = auth.session(p.getUUID());
+            if (s != null) {
+                auth.sendGuidePublic(s, "unilogin.chat.missingSlash");
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onCommand(CommandEvent event) {
+        try {
+            var source = event.getParseResults().getContext().getSource();
+            Entity entity = source.getEntity();
+            if (!(entity instanceof ServerPlayer p) || !auth.isLocked(p.getUUID())) {
+                return;
+            }
+            String raw = event.getParseResults().getReader().getString();
+            if (!allowedLockedCommand(raw)) {
+                event.setCanceled(true);
+                Session s = auth.session(p.getUUID());
+                if (s != null) {
+                    auth.sendGuidePublic(s, "unilogin.error.command_not_allowed");
+                }
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: command whitelist check error ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    private boolean allowedLockedCommand(String raw) {
+        Config cfg = auth.config();
+        String s = raw == null ? "" : raw.stripLeading();
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        int sp = 0;
+        while (sp < s.length() && !Character.isWhitespace(s.charAt(sp))) {
+            sp++;
+        }
+        String root = s.substring(0, sp).toLowerCase(java.util.Locale.ROOT);
+        String rest = s.substring(sp).stripLeading();
+        java.util.Set<String> loginRoots = new java.util.HashSet<>();
+        loginRoots.add("login");
+        if (cfg.aliasLogin != null && !cfg.aliasLogin.isEmpty()) {
+            loginRoots.add(cfg.aliasLogin);
+        }
+        java.util.Set<String> registerRoots = new java.util.HashSet<>();
+        registerRoots.add("register");
+        if (cfg.aliasRegister != null && !cfg.aliasRegister.isEmpty()) {
+            registerRoots.add(cfg.aliasRegister);
+        }
+        java.util.Set<String> uniloginRoots = new java.util.HashSet<>();
+        uniloginRoots.add("unilogin");
+        if (cfg.aliasUnilogin != null && !cfg.aliasUnilogin.isEmpty()) {
+            uniloginRoots.add(cfg.aliasUnilogin);
+        }
+        if (loginRoots.contains(root) || registerRoots.contains(root)) {
+            return true;
+        }
+        if (uniloginRoots.contains(root)) {
+            int ep = 0;
+            while (ep < rest.length() && !Character.isWhitespace(rest.charAt(ep))) {
+                ep++;
+            }
+            String sub = rest.substring(0, ep).toLowerCase(java.util.Locale.ROOT);
+            return "gui".equals(sub);
+        }
+        return cfg.preAuthWhitelist.contains(root);
+    }
+
+    @SubscribeEvent
+    public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (locked(event.getEntity())) {
+            event.setCanceled(true);
+            event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+        }
+    }
+
+    @SubscribeEvent
+    public void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
+        if (locked(event.getEntity())) {
+            event.setCanceled(true);
+            event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+        }
+    }
+
+    @SubscribeEvent
+    public void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (locked(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onInteractEntity(PlayerInteractEvent.EntityInteract event) {
+        if (locked(event.getEntity())) {
+            event.setCanceled(true);
+            event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+        }
+    }
+
+    @SubscribeEvent
+    public void onInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
+        if (locked(event.getEntity())) {
+            event.setCanceled(true);
+            event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+        }
+    }
+
+    @SubscribeEvent
+    public void onAttack(AttackEntityEvent event) {
+        if (locked(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** 1.21.1 NeoForge: LivingAttackEvent/LivingHurtEvent were replaced by the cancellable incoming-damage event. */
+    @SubscribeEvent
+    public void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Defence in depth: even if another handler un-cancels incoming damage, zero the final damage. */
+    @SubscribeEvent
+    public void onLivingDamagePre(LivingDamageEvent.Pre event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setNewDamage(0.0f);
+        }
+    }
+
+    @SubscribeEvent
+    public void onTarget(LivingChangeTargetEvent event) {
+        LivingEntity target = event.getNewAboutToBeSetTarget();
+        if (target instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setNewAboutToBeSetTarget(null);
+        }
+    }
+
+    @SubscribeEvent
+    public void onMount(EntityMountEvent event) {
+        if (event.isMounting() && event.getEntityMounting() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onBreak(BlockEvent.BreakEvent event) {
+        if (locked(event.getPlayer())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPlace(BlockEvent.EntityPlaceEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onToss(ItemTossEvent event) {
+        if (locked(event.getPlayer())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPickup(ItemEntityPickupEvent.Pre event) {
+        if (event.getPlayer() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setCanPickup(TriState.FALSE);
+        }
+    }
+
+    @SubscribeEvent
+    public void onContainerOpen(PlayerContainerEvent.Open event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())
+                && event.getContainer() != p.inventoryMenu) {
+            // PlayerContainerEvent.Open is not cancellable in NeoForge 21.1: close immediately and
+            // let the per-tick enforcement keep containerMenu == inventoryMenu while locked.
+            try {
+                p.closeContainer();
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public void onSleep(CanPlayerSleepEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+            event.setProblem(Player.BedSleepingProblem.OTHER_PROBLEM);
+        }
+    }
+
+    @SubscribeEvent
+    public void onSetSpawn(PlayerSetSpawnEvent event) {
+        if (locked(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public void onPortal(PlayerEvent.PlayerChangedDimensionEvent event) {
+        // handled in onChangedDimension; kept for clarity
+    }
+}
