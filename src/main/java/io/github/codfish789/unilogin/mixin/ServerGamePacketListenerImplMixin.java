@@ -8,6 +8,8 @@ import io.github.codfish789.unilogin.core.isolation.LockedPacketFilter;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQuery;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.ServerboundChatAckPacket;
@@ -54,6 +56,11 @@ import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -142,12 +149,72 @@ public abstract class ServerGamePacketListenerImplMixin {
     private void unilogin$filterPreVoidOutbound(Packet<?> packet, CallbackInfo ci) {
         try {
             AuthManager auth = UniLoginRuntime.auth();
-            if (auth != null && auth.shouldFilterPreVoidOutbound(unilogin$player())
-                    && LockedPacketFilter.shouldDropPreVoid(packet)) {
+            ServerPlayer player = unilogin$player();
+            if (auth == null || player == null || packet == null) {
+                return;
+            }
+            // task-82/94 locked-info filter: self-only PlayerList/PlayerRemove, drop other-player
+            // metadata (team/scoreboard/bossbar/chat/join-leave/tab header) for the whole locked
+            // void episode. Uses the early pre-void gate before the session exists too, so the
+            // initial locked join receives zero metadata (placeNewPlayer sends player list,
+            // scoreboard/teams and bossbar packets before PlayerLoggedInEvent creates the session).
+            boolean lockedInfo = auth.shouldFilterLockedInfo(player) || auth.shouldFilterPreVoidOutbound(player);
+            if (lockedInfo && !auth.isIsolationListSyncBypass(player)) {
+                if (packet instanceof ClientboundPlayerInfoUpdatePacket pl) {
+                    UUID self = player.getUUID();
+                    boolean hasSelf = false;
+                    boolean hasOther = false;
+                    for (ClientboundPlayerInfoUpdatePacket.Entry e : pl.entries()) {
+                        if (self.equals(e.profileId())) {
+                            hasSelf = true;
+                        } else {
+                            hasOther = true;
+                        }
+                    }
+                    if (hasOther) {
+                        ci.cancel();
+                        if (hasSelf) {
+                            try {
+                                player.connection.send(new ClientboundPlayerInfoUpdatePacket(
+                                        EnumSet.copyOf(pl.actions()), List.of(player)));
+                            } catch (Throwable ignored) {
+                                // best effort; next update/resync repairs
+                            }
+                        }
+                    }
+                    return;
+                }
+                if (packet instanceof ClientboundPlayerInfoRemovePacket pr) {
+                    UUID self = player.getUUID();
+                    List<UUID> keep = new ArrayList<>();
+                    for (UUID u : pr.profileIds()) {
+                        if (self.equals(u)) {
+                            keep.add(u);
+                        }
+                    }
+                    if (keep.size() != pr.profileIds().size()) {
+                        ci.cancel();
+                        if (!keep.isEmpty()) {
+                            try {
+                                player.connection.send(new ClientboundPlayerInfoRemovePacket(keep));
+                            } catch (Throwable ignored) {
+                                // best effort
+                            }
+                        }
+                    }
+                    return;
+                }
+                if (LockedPacketFilter.isOtherPlayerJoinLeaveMessage(packet)
+                        || LockedPacketFilter.shouldDropLockedInfo(packet)) {
+                    ci.cancel();
+                    return;
+                }
+            }
+            if (auth.shouldFilterPreVoidOutbound(player) && LockedPacketFilter.shouldDropPreVoid(packet)) {
                 ci.cancel();
             }
         } catch (Throwable t) {
-            LOG.error("UniLogin pre-void outbound filter failed: {}", t.getClass().getSimpleName());
+            LOG.error("UniLogin outbound isolation filter failed: {}", t.getClass().getSimpleName());
         }
     }
 

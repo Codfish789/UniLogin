@@ -27,6 +27,7 @@ import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.network.protocol.game.ClientboundPingPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundRecipePacket;
@@ -55,6 +56,7 @@ import net.minecraft.network.protocol.game.ClientboundUpdateEnabledFeaturesPacke
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateTagsPacket;
+import net.minecraft.network.chat.contents.TranslatableContents;
 
 import java.util.Set;
 
@@ -121,5 +123,50 @@ public final class LockedPacketFilter {
     /** exposed for diagnostics/tests (number of explicitly allowed game-package packet classes). */
     public static int preVoidAllowClassCount() {
         return PRE_VOID_ALLOW.size();
+    }
+
+    // ------------------------------------------------------------------ task-82/94: locked-info filter
+
+    /**
+     * Other-player information channels dropped for the entire locked void episode (pre-void join
+     * window + in void, until authentication): boss bars, other players' chat / chat suggestions /
+     * death messages, tab header/footer, scoreboard objectives/scores/display slots and teams.
+     * PlayerList / PlayerRemove packets are rewritten entry-by-entry to SELF only in the server
+     * Mixin; vanilla join/leave system messages are suppressed by
+     * {@link #isOtherPlayerJoinLeaveMessage(Packet)}.
+     */
+    private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
+            ClientboundBossEventPacket.class, ClientboundPlayerChatPacket.class,
+            ClientboundDisguisedChatPacket.class, ClientboundCustomChatCompletionsPacket.class,
+            ClientboundPlayerCombatKillPacket.class, ClientboundTabListPacket.class,
+            ClientboundSetDisplayObjectivePacket.class, ClientboundSetObjectivePacket.class,
+            ClientboundSetScorePacket.class, ClientboundSetPlayerTeamPacket.class);
+
+    /** task-82/94: true when this other-player metadata packet must be dropped for a locked void player. */
+    public static boolean shouldDropLockedInfo(Packet<?> packet) {
+        return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
+    }
+
+    /**
+     * task-82: suppress vanilla "X joined the game" / "X left the game" system messages while
+     * locked so other players' names don't leak through chat. UniLogin's own system messages
+     * (guide, errors, registration/login confirmations) are not translatable join/leave keys and
+     * are kept.
+     */
+    public static boolean isOtherPlayerJoinLeaveMessage(Packet<?> packet) {
+        try {
+            if (!(packet instanceof ClientboundSystemChatPacket chat) || chat.content() == null) {
+                return false;
+            }
+            if (!(chat.content().getContents() instanceof TranslatableContents tc)) {
+                return false;
+            }
+            String key = tc.getKey();
+            return "multiplayer.player.joined".equals(key)
+                    || "multiplayer.player.left".equals(key)
+                    || "multiplayer.player.joined.renamed".equals(key);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 }

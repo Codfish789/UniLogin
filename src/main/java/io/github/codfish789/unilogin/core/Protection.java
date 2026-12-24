@@ -414,8 +414,10 @@ public final class Protection {
     }
 
     private boolean enterVoidIsolation(Session s, ServerPlayer p, boolean saveReturn) {
+        s.isolationVoidFailed = false;
         ServerLevel vw = voidLevel();
         if (vw == null) {
+            s.isolationVoidFailed = true;
             warnOnce("void-dimension-missing", "protocol.isolationMode=void but dimension " + IsolationPolicy.VOID_DIMENSION
                     + " is not loaded; falling back to lockdown");
             return false;
@@ -487,6 +489,7 @@ public final class Protection {
         } catch (Throwable t) {
             LOG.warn("UniLogin: void isolation: enter failed for {} ({})", s.username, t.getClass().getSimpleName());
             s.isolationVoidActive = false;
+            s.isolationVoidFailed = true;
             try {
                 if (IsolationPolicy.isVoidDimension(p.level().dimension().location().toString()) && s.isolationReturnDim != null) {
                     // Half-entered: active flag re-armed so restoreFromVoid returns to the saved anchor.

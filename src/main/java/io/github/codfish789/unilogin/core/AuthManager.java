@@ -39,12 +39,27 @@ import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
+import net.minecraft.server.ServerScoreboard;
+import net.minecraft.server.bossevents.CustomBossEvent;
+import net.minecraft.server.bossevents.CustomBossEvents;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Score;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -151,6 +166,10 @@ public final class AuthManager implements ApiBridge.Backend {
         float isolationReturnYaw;
         float isolationReturnPitch;
         net.minecraft.world.level.GameType isolationReturnGameType;
+        /** task-94: void entry failed -> lockdown fallback; locked-info filters must not apply. */
+        boolean isolationVoidFailed;
+        /** task-94: true while intentionally sending player-list resync/hide/clear packets. */
+        boolean isolationListSyncBypass;
         Arrival arrival;
 
         Session(UUID uuid) {
@@ -1502,6 +1521,8 @@ public final class AuthManager implements ApiBridge.Backend {
         s.graceStartTick = -1;
         s.graceDelivered = false;
         s.nextReminderAt = 0;
+        s.isolationVoidFailed = false;
+        s.isolationListSyncBypass = false;
         s.lastGuiOpenAt = 0;
         s.pendingRequestId = 0;
         s.pendingAction = 0;
@@ -2971,6 +2992,13 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (Throwable t) {
             LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
+        // task-82/94: restore full player list + team/scoreboard/bossbar state after auth.
+        try {
+            resyncPlayerListAfterAuth(p);
+            resyncScoreboardAndBossBarsAfterAuth(p);
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: auth metadata resync failed ({})", t.getClass().getSimpleName());
+        }
         if (sendChatSuccess) {
             boolean registered = registerTrigger != null
                     || (notify != null && notify.action == Protocol.ACTION_REGISTER);
@@ -3015,6 +3043,12 @@ public final class AuthManager implements ApiBridge.Backend {
                 protection.onAuthenticated(s, p);
             } catch (Throwable t) {
                 LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
+            }
+            try {
+                resyncPlayerListAfterAuth(p);
+                resyncScoreboardAndBossBarsAfterAuth(p);
+            } catch (Throwable t) {
+                LOG.debug("UniLogin: auth metadata resync failed ({})", t.getClass().getSimpleName());
             }
         }
     }
@@ -3092,6 +3126,8 @@ public final class AuthManager implements ApiBridge.Backend {
         s.pendingRequestId = 0;
         s.pendingAction = 0;
         s.nextReminderAt = 0;
+        s.isolationVoidFailed = false;
+        s.isolationListSyncBypass = false;
         destroyKeys(s);
         try {
             protection.onCleanup(s);
@@ -3225,6 +3261,248 @@ public final class AuthManager implements ApiBridge.Backend {
             preVoidGates.remove(id);
         }
         return filter;
+    }
+
+    // ------------------------------------------------------------------ task-82/91/94: locked metadata (team/scoreboard/bossbar/player list)
+
+    /**
+     * task-82/94: true for the whole locked void episode (pre-void join window and while inside
+     * unilogin:void): other players' player-list entries, other player info channels (team,
+     * bossbar, scoreboard, other chat, join/leave messages) are suppressed. Authenticated players,
+     * explicit lockdown, exempt sessions and void-failed lockdown fallbacks are never filtered.
+     */
+    public boolean shouldFilterLockedInfo(ServerPlayer player) {
+        if (player == null || cfg == null || server == null
+                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+            return false;
+        }
+        Session s = sessions.get(player.getUUID());
+        if (s == null || s.state == State.CLOSED || s.isolationVoidFailed) {
+            return false;
+        }
+        return s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING;
+    }
+
+    /** task-82/91/94: true while the server intentionally sends a player-list/team/scoreboard/bossbar sync packet. */
+    public boolean isIsolationListSyncBypass(ServerPlayer player) {
+        if (player == null) {
+            return false;
+        }
+        Session s = sessions.get(player.getUUID());
+        return s != null && s.isolationListSyncBypass;
+    }
+
+    /**
+     * task-82: restore the complete player list (Tab: all online players) after successful
+     * authentication in void mode, because the locked episode only delivered the player's own entry.
+     */
+    public void resyncPlayerListAfterAuth(ServerPlayer player) {
+        if (player == null || server == null || cfg == null
+                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+            return;
+        }
+        try {
+            List<ServerPlayer> online = new ArrayList<>(server.getPlayerList().getPlayers());
+            if (online.isEmpty()) {
+                return;
+            }
+            Session s = sessions.get(player.getUUID());
+            boolean bypass = s != null && s.isolationListSyncBypass;
+            if (s != null) {
+                s.isolationListSyncBypass = true;
+            }
+            try {
+                player.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(online));
+            } finally {
+                if (s != null) {
+                    s.isolationListSyncBypass = bypass;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: player list resync after auth failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-82/94: after authentication, re-send the current server state just like vanilla
+     * PlayerList.sendScoreboard + CustomBossEvents.onPlayerConnect do on join: every team, every
+     * displayed objective's tracking packets, and every command boss bar the player is a viewer of.
+     * The locked episode dropped all of these (initial locked has no meta); /logout clears them.
+     */
+    public void resyncScoreboardAndBossBarsAfterAuth(ServerPlayer player) {
+        if (player == null || server == null || cfg == null
+                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+            return;
+        }
+        Session s = sessions.get(player.getUUID());
+        boolean bypass = s != null && s.isolationListSyncBypass;
+        if (s != null) {
+            s.isolationListSyncBypass = true;
+        }
+        try {
+            ServerScoreboard sb = server.getScoreboard();
+            if (sb != null) {
+                for (PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        player.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                java.util.Set<Objective> seen = new HashSet<>();
+                for (int slot = 0; slot < 19; slot++) {
+                    Objective objective = sb.getDisplayObjective(slot);
+                    if (objective != null && seen.add(objective)) {
+                        try {
+                            for (net.minecraft.network.protocol.Packet<?> packet : sb.getStartTrackingPackets(objective)) {
+                                player.connection.send(packet);
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort objective resync
+                        }
+                    }
+                }
+            }
+            CustomBossEvents bbm = server.getCustomBossEvents();
+            if (bbm != null) {
+                try {
+                    bbm.onPlayerConnect(player);
+                } catch (Throwable ignored) {
+                    // continue with direct resend below
+                }
+                for (CustomBossEvent bar : bbm.getEvents()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(player)) {
+                            player.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: scoreboard/bossbar resync after auth failed ({})", t.getClass().getSimpleName());
+        } finally {
+            if (s != null) {
+                s.isolationListSyncBypass = bypass;
+            }
+        }
+    }
+
+    /**
+     * task-82: /logout relock removes all other online players from the locked player's Tab (the
+     * locked view only contains self again). Other-player info channels are dropped by the
+     * locked-info outbound filter; auth resync re-adds everyone.
+     */
+    private void hideOtherPlayersInList(ServerPlayer player) {
+        if (player == null || server == null || cfg == null
+                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+            return;
+        }
+        try {
+            List<UUID> others = new ArrayList<>();
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (p != null && !p.getUUID().equals(player.getUUID())) {
+                    others.add(p.getUUID());
+                }
+            }
+            if (others.isEmpty()) {
+                return;
+            }
+            Session s = sessions.get(player.getUUID());
+            boolean bypass = s != null && s.isolationListSyncBypass;
+            if (s != null) {
+                s.isolationListSyncBypass = true;
+            }
+            try {
+                player.connection.send(new ClientboundPlayerInfoRemovePacket(others));
+            } finally {
+                if (s != null) {
+                    s.isolationListSyncBypass = bypass;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: hide other players on relock failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * task-94 (Fabric task-91): when an authenticated player is relocked (/logout), the outbound
+     * filter only suppresses NEW Team/Scoreboard/BossBar packets — metadata already on the client
+     * from the authenticated phase (sidebar, teams, boss bars) would remain visible. Actively clear
+     * the client's model (server state untouched; auth resync re-sends it):
+     *  - all teams: ClientboundSetPlayerTeamPacket.createRemovePacket(team);
+     *  - all objectives: explicit ClientboundSetScorePacket(REMOVE) for every known score, then
+     *    ClientboundSetObjectivePacket(objective, 1) (remove);
+     *  - all 19 display slots: ClientboundSetDisplayObjectivePacket(slot, null);
+     *  - every command boss bar the player is a viewer of: ClientboundBossEventPacket.createRemovePacket(id)
+     *    (server viewers are NOT removed, so the auth resync's createAddPacket re-shows the bar).
+     * Uses isolationListSyncBypass so these deliberate clear packets pass the locked-info filter
+     * while any subsequent new metadata packets stay filtered.
+     */
+    private void clearScoreboardTeamBossBarForLocked(ServerPlayer player) {
+        if (player == null || server == null || cfg == null
+                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+            return;
+        }
+        Session s = sessions.get(player.getUUID());
+        boolean bypass = s != null && s.isolationListSyncBypass;
+        if (s != null) {
+            s.isolationListSyncBypass = true;
+        }
+        try {
+            ServerScoreboard sb = server.getScoreboard();
+            if (sb != null) {
+                for (PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        player.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (Objective objective : sb.getObjectives()) {
+                    try {
+                        for (Score score : sb.getPlayerScores(objective)) {
+                            // Mojmap constructor order: (method, objectiveName, owner, score)
+                            player.connection.send(new ClientboundSetScorePacket(ServerScoreboard.Method.REMOVE,
+                                    objective.getName(), score.getOwner(), 0));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort score reset
+                    }
+                    try {
+                        player.connection.send(new ClientboundSetObjectivePacket(objective, 1));
+                    } catch (Throwable ignored) {
+                        // best-effort objective remove
+                    }
+                }
+                for (int slot = 0; slot < 19; slot++) {
+                    try {
+                        player.connection.send(new ClientboundSetDisplayObjectivePacket(slot, null));
+                    } catch (Throwable ignored) {
+                        // best-effort display slot clear
+                    }
+                }
+            }
+            CustomBossEvents bbm = server.getCustomBossEvents();
+            if (bbm != null) {
+                for (CustomBossEvent bar : bbm.getEvents()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(player)) {
+                            player.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: clear locked metadata failed ({})", t.getClass().getSimpleName());
+        } finally {
+            if (s != null) {
+                s.isolationListSyncBypass = bypass;
+            }
+        }
     }
 
     /** Called from the RETURN of {@code handleClientInformation}: immediate late-locale refresh. */
@@ -3515,6 +3793,8 @@ public final class AuthManager implements ApiBridge.Backend {
         s.graceDelivered = false;
         s.nextReminderAt = 0;
         s.suppressNextChatGuide = false;
+        s.isolationListSyncBypass = false;
+        s.isolationVoidFailed = false;
         clearTitle(s, p);
         if (wasAuthenticated) {
             ApiBridge.dispatch(new UniLoginLogoutEvent(now, s.uuid, s.username, reason));
@@ -3532,6 +3812,14 @@ public final class AuthManager implements ApiBridge.Backend {
             // ignore
         }
         preVoidGates.remove(s.uuid);
+        // task-82/94: hide other players and actively clear metadata already received while
+        // authenticated (new locked metadata packets stay filtered; auth resync restores them).
+        try {
+            hideOtherPlayersInList(p);
+            clearScoreboardTeamBossBarForLocked(p);
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: relock metadata cleanup failed ({})", t.getClass().getSimpleName());
+        }
         requestRsa(s, s.authEpoch);
         boolean compatible = s.hello && s.clientCompatible;
         boolean guiMode = s.mode == Protocol.MODE_GUI;
