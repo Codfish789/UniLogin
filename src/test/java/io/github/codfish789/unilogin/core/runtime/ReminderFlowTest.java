@@ -57,6 +57,9 @@ class ReminderFlowTest {
         final List<String> actionbars = new CopyOnWriteArrayList<>();
         final ConcurrentLinkedQueue<Runnable> main = new ConcurrentLinkedQueue<>();
         int clears;
+        int lockHides;
+        int metaRestores;
+        int playerRestores;
 
         public long now() {
             return clock;
@@ -137,6 +140,21 @@ class ReminderFlowTest {
         @Override
         public void clearReminderTitle(UUID playerId) {
             clears++;
+        }
+
+        @Override
+        public void restorePlayerList(UUID playerId) {
+            playerRestores++;
+        }
+
+        @Override
+        public void lockHideMetadata(UUID playerId) {
+            lockHides++;
+        }
+
+        @Override
+        public void restoreScoreboardAndBossBars(UUID playerId) {
+            metaRestores++;
         }
     }
 
@@ -453,5 +471,38 @@ class ReminderFlowTest {
         JsonObject proto = ConfigLoader.toJson(c).getAsJsonObject("protocol");
         assertEquals("title", proto.get("chatReminderDisplay").getAsString());
         assertEquals(10, proto.get("chatReminderIntervalSeconds").getAsInt());
+    }
+
+    @Test
+    void relockClearsMetadataAndAuthResyncsAcrossRepeatedCycles() throws Exception {
+        // task-96 / Fabric task-91 parity: every /logout relock invokes the active metadata clear
+        // (Team/Scoreboard/BossBar + Tab hide); every successful auth re-syncs player list and
+        // scoreboard/bossbar metadata; repeated auth -> relock cycles keep doing both.
+        joinAndAwaitChallenge();
+        helloChat("en_us");
+        advance(1000);
+        tick();
+        manager.handleSelfCommand(UUID_, "register", PASSWORD + " " + PASSWORD);
+        pumpUntil(() -> manager.getAuthState(UUID_) == AuthState.AUTHENTICATED, 15000);
+        assertEquals(1, bridge.metaRestores, "auth #1 restores scoreboard/team/bossbar metadata");
+        assertEquals(1, bridge.playerRestores, "auth #1 restores full Tab list");
+        assertEquals(0, bridge.lockHides, "no relock clear before the first /logout");
+
+        for (int cycle = 1; cycle <= 3; cycle++) {
+            if (cycle > 1) {
+                advance(2000);
+                tick();
+                manager.handleSelfCommand(UUID_, "login", PASSWORD);
+                pumpUntil(() -> manager.getAuthState(UUID_) == AuthState.AUTHENTICATED, 15000);
+                assertEquals(cycle, bridge.metaRestores, "auth #" + cycle + " restores metadata again");
+                assertEquals(cycle, bridge.playerRestores, "auth #" + cycle + " restores Tab again");
+            }
+            manager.handleSelfCommand(UUID_, "logout", "");
+            final int expectedHides = cycle;
+            pumpUntil(() -> manager.getAuthState(UUID_) == AuthState.UNAUTHENTICATED
+                    && bridge.lockHides >= expectedHides, 10000);
+            assertEquals(expectedHides, bridge.lockHides,
+                    "logout #" + cycle + " actively clears Team/Scoreboard/BossBar + hides Tab");
+        }
     }
 }

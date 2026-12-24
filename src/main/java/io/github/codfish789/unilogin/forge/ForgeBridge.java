@@ -425,6 +425,174 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    /**
+     * task-96: on /logout (re)lock in void mode, actively clear metadata already present on the
+     * client from the authenticated phase: hide other players from Tab, remove all Teams, remove
+     * every score + objective, clear all 19 display slots, and remove every command BossBar this
+     * player is a viewer of. Server-side state/viewers are untouched so auth re-syncs them.
+     * The deliberate packets pass the locked outbound filter via the META_BYPASS window.
+     */
+    @Override
+    public void lockHideMetadata(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            io.github.codfish789.unilogin.core.runtime.AuthManager rm =
+                    io.github.codfish789.unilogin.UniLoginMod.runtime();
+            if (rm == null || !rm.voidFilterActive()) {
+                return; // explicit lockdown / fallback: no metadata hiding, legacy behaviour
+            }
+            boolean alreadyBypass = ForgeLoginGuard.isMetaBypass(playerId);
+            ForgeLoginGuard.beginMetaBypass(playerId);
+            try {
+                // 1) Tab: remove every other online player, keep the locked player's own entry.
+                java.util.List<ServerPlayer> others = new java.util.ArrayList<>();
+                for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+                    if (!other.getUUID().equals(playerId)) {
+                        others.add(other);
+                    }
+                }
+                if (!others.isEmpty()) {
+                    p.connection.send(new net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket(
+                            net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket.Action.REMOVE_PLAYER,
+                            others));
+                }
+                // 2) Teams, scoreboard objectives/scores and display slots.
+                net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    for (net.minecraft.world.scores.PlayerTeam team : sb.getPlayerTeams()) {
+                        try {
+                            p.connection.send(net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
+                                    .createRemovePacket(team));
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    for (net.minecraft.world.scores.Objective objective : sb.getObjectives()) {
+                        try {
+                            for (net.minecraft.world.scores.Score score : sb.getPlayerScores(objective)) {
+                                // 1.17.1 quirk: the constructor parameter order is (method, objectiveName,
+                                // owner, score) even though the fields are named owner/objectiveName.
+                                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetScorePacket(
+                                        net.minecraft.server.ServerScoreboard.Method.REMOVE, objective.getName(),
+                                        score.getOwner(), 0));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort score clear
+                        }
+                        try {
+                            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetObjectivePacket(
+                                    objective, net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.METHOD_REMOVE));
+                        } catch (Throwable ignored) {
+                            // best-effort objective remove
+                        }
+                    }
+                    for (int slot = 0; slot < net.minecraft.world.scores.Scoreboard.DISPLAY_SLOTS; slot++) {
+                        try {
+                            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket(
+                                    slot, null));
+                        } catch (Throwable ignored) {
+                            // best-effort display-slot clear
+                        }
+                    }
+                }
+                // 3) Command boss bars the player is a viewer of: remove on the client only.
+                net.minecraft.server.bossevents.CustomBossEvents bars = server.getCustomBossEvents();
+                if (bars != null) {
+                    for (net.minecraft.server.bossevents.CustomBossEvent bar : bars.getEvents()) {
+                        try {
+                            if (bar != null && bar.getPlayers().contains(p)) {
+                                p.connection.send(net.minecraft.network.protocol.game.ClientboundBossEventPacket
+                                        .createRemovePacket(bar.getId()));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per bar
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.warn("UniLogin locked metadata clear failed: {}", t.getClass().getSimpleName());
+            } finally {
+                if (!alreadyBypass) {
+                    ForgeLoginGuard.endMetaBypass(playerId);
+                }
+            }
+        });
+    }
+
+    /**
+     * task-96: after a successful authentication in void mode, re-send the metadata that the
+     * locked-phase filter dropped / the relock clear removed: all Teams, every displayed objective
+     * with its scores and display slot, and add packets for command boss bars the player views.
+     * Server-side state was never changed, so this is a pure re-sync.
+     */
+    @Override
+    public void restoreScoreboardAndBossBars(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            io.github.codfish789.unilogin.core.runtime.AuthManager rm =
+                    io.github.codfish789.unilogin.UniLoginMod.runtime();
+            if (rm == null || !rm.voidFilterActive()) {
+                return;
+            }
+            try {
+                net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    for (net.minecraft.world.scores.PlayerTeam team : sb.getPlayerTeams()) {
+                        try {
+                            p.connection.send(net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
+                                    .createAddOrModifyPacket(team, true));
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    java.util.Set<net.minecraft.world.scores.Objective> seen = new java.util.HashSet<>();
+                    for (int slot = 0; slot < net.minecraft.world.scores.Scoreboard.DISPLAY_SLOTS; slot++) {
+                        net.minecraft.world.scores.Objective objective = sb.getDisplayObjective(slot);
+                        if (objective == null) {
+                            continue;
+                        }
+                        try {
+                            if (seen.add(objective)) {
+                                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetObjectivePacket(
+                                        objective, net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.METHOD_ADD));
+                                for (net.minecraft.world.scores.Score score : sb.getPlayerScores(objective)) {
+                                    p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetScorePacket(
+                                            net.minecraft.server.ServerScoreboard.Method.CHANGE, objective.getName(),
+                                            score.getOwner(), score.getScore()));
+                                }
+                            }
+                            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket(
+                                    slot, objective));
+                        } catch (Throwable ignored) {
+                            // best-effort per objective/slot
+                        }
+                    }
+                }
+                net.minecraft.server.bossevents.CustomBossEvents bars = server.getCustomBossEvents();
+                if (bars != null) {
+                    for (net.minecraft.server.bossevents.CustomBossEvent bar : bars.getEvents()) {
+                        try {
+                            if (bar != null && bar.getPlayers().contains(p)) {
+                                p.connection.send(net.minecraft.network.protocol.game.ClientboundBossEventPacket
+                                        .createAddPacket(bar));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per bar
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.warn("UniLogin scoreboard/bossbar resync failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
     @Override
     public int gameMode(UUID playerId) {
         ServerPlayer p = player(playerId);

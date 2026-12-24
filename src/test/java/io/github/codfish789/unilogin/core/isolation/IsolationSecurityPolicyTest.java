@@ -77,4 +77,23 @@ class IsolationSecurityPolicyTest {
         assertTrue(IsolationSecurityPolicy.isPlayerInfoPacket("ClientboundPlayerInfoPacket"));
         assertFalse(IsolationSecurityPolicy.isPlayerInfoPacket("ClientboundLevelChunkPacket"));
     }
+
+    @Test
+    void lockedInfoMetadataIsDroppedBothWhileLockedAndInThePreVoidWindow() {
+        // task-96: Team / Scoreboard (sidebar) / BossBar metadata must not reach a locked player
+        // (initial lock included) and must be cleared + re-synced around auth.
+        for (String name : new String[]{"ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
+                "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket", "ClientboundBossEventPacket"}) {
+            assertTrue(IsolationSecurityPolicy.isLockedInfoS2CDrop(name), "locked info drop: " + name);
+            assertTrue(IsolationSecurityPolicy.isPreVoidS2CDrop(name), "pre-void drop: " + name);
+        }
+        for (String name : new String[]{"ClientboundLoginPacket", "ClientboundRespawnPacket",
+                "ClientboundCustomPayloadPacket", "ClientboundKeepAlivePacket", "ClientboundChatPacket",
+                "ClientboundSetTitleTextPacket", "ClientboundSetSubtitleTextPacket",
+                "ClientboundSetActionBarTextPacket", "ClientboundClearTitlesPacket",
+                "ClientboundPlayerInfoPacket", "ClientboundLevelChunkPacket", "ClientboundBlockUpdatePacket"}) {
+            assertFalse(IsolationSecurityPolicy.isLockedInfoS2CDrop(name), "not locked-info: " + name);
+        }
+        assertFalse(IsolationSecurityPolicy.isLockedInfoS2CDrop(null));
+    }
 }

@@ -2,7 +2,9 @@ package io.github.codfish789.unilogin.forge;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.mojang.authlib.GameProfile;
 
@@ -27,8 +29,31 @@ import org.apache.logging.log4j.LogManager;
  */
 public final class ForgeLoginGuard {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
+    /**
+     * task-96: players for which the outbound filter is deliberately bypassed while UniLogin sends
+     * its own active clear/hide/resync metadata packets (team/scoreboard/bossbar remove on /logout
+     * relock; player-list removal of others; auth resync). Only set around synchronous server-thread
+     * sends; immediately cleared in a finally block.
+     */
+    private static final Set<UUID> META_BYPASS = ConcurrentHashMap.newKeySet();
 
     private ForgeLoginGuard() {
+    }
+
+    public static void beginMetaBypass(UUID playerId) {
+        if (playerId != null) {
+            META_BYPASS.add(playerId);
+        }
+    }
+
+    public static void endMetaBypass(UUID playerId) {
+        if (playerId != null) {
+            META_BYPASS.remove(playerId);
+        }
+    }
+
+    public static boolean isMetaBypass(UUID playerId) {
+        return playerId != null && META_BYPASS.contains(playerId);
     }
 
     /** True while this player's UniLogin session exists and is locked (not authenticated/exempt). */
@@ -78,6 +103,10 @@ public final class ForgeLoginGuard {
         }
         try {
             UUID id = player.getUUID();
+            // task-96: deliberate clear/hide/resync packets sent by UniLogin itself must pass.
+            if (isMetaBypass(id)) {
+                return false;
+            }
             boolean preVoid = rm.shouldFilterPreVoidOutbound(id);
             boolean locked = rm.isLocked(id);
             if (preVoid && LockedPacketFilter.shouldDropPreVoid(packet)) {
@@ -105,6 +134,12 @@ public final class ForgeLoginGuard {
                                 ClientboundPlayerInfoPacket.Action.ADD_PLAYER, player));
                     }
                 }
+                return true;
+            }
+            // task-96: while locked in void, any *new* Team / Scoreboard / BossBar metadata is
+            // dropped so the actively cleared client model cannot be repopulated by other players
+            // or plugins/commands.
+            if (locked && rm.voidFilterActive() && LockedPacketFilter.shouldDropLockedInfo(packet)) {
                 return true;
             }
             return false;

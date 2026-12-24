@@ -82,7 +82,22 @@ public final class IsolationSecurityPolicy {
             "ClientboundSoundEntityPacket", "ClientboundSoundPacket",
             "ClientboundStopSoundPacket", "ClientboundTagQueryPacket",
             "ClientboundTeleportEntityPacket", "ClientboundUpdateAttributesPacket",
-            "ClientboundUpdateMobEffectPacket");
+            "ClientboundUpdateMobEffectPacket",
+            // task-96: metadata must never reach a pre-void player.
+            "ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
+            "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket",
+            "ClientboundBossEventPacket");
+
+    /**
+     * task-96: Team / Scoreboard (sidebar) / BossBar metadata packets suppressed for the whole
+     * locked void episode. On /logout relock the client's already-received model is actively
+     * cleared (team remove, score remove, objective remove, display slots null, bossbar remove);
+     * the deliberate clear packets bypass the filter, and authentication re-syncs the metadata.
+     */
+    public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
+            "ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
+            "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket",
+            "ClientboundBossEventPacket");
 
     /** True when a serverbound play packet is allowed to reach vanilla handlers for a locked player. */
     public static boolean isLockedC2SAllowed(String packetSimpleName) {
@@ -115,5 +130,10 @@ public final class IsolationSecurityPolicy {
     /** Player-info packets are stripped to self-only for locked players; full list is re-sent after auth. */
     public static boolean isPlayerInfoPacket(String packetSimpleName) {
         return "ClientboundPlayerInfoPacket".equals(packetSimpleName);
+    }
+
+    /** task-96: true when a new Team/Scoreboard/BossBar packet must be dropped while locked. */
+    public static boolean isLockedInfoS2CDrop(String packetSimpleName) {
+        return packetSimpleName != null && LOCKED_INFO_S2C_DROP.contains(packetSimpleName);
     }
 }

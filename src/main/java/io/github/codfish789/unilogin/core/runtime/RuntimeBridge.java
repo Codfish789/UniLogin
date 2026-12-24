@@ -77,6 +77,23 @@ public interface RuntimeBridge {
     default void restorePlayerList(UUID playerId) {
     }
 
+    /**
+     * task-96: called on every /logout (or /unregister) relock: actively hides other online players
+     * from the locked player's Tab and clears Team / Scoreboard (sidebar) / BossBar metadata already
+     * present on the client from the authenticated phase, without mutating server-side state or
+     * removing viewers. No-op unless effective void isolation is active.
+     */
+    default void lockHideMetadata(UUID playerId) {
+    }
+
+    /**
+     * task-96: called after a successful authentication in void mode: re-sends Teams, displayed
+     * objectives + scores + display slots, and BossBar add packets for every command boss bar the
+     * player is a viewer of (the client model was cleared on the previous relock).
+     */
+    default void restoreScoreboardAndBossBars(UUID playerId) {
+    }
+
     // ---- UX_STANDARD void isolation (default no-op for test bridges) ----
 
     /** Vanilla game mode id: 0 survival, 1 creative, 2 adventure, 3 spectator. */

@@ -780,6 +780,7 @@ public final class AuthManager implements ApiBackend {
             // task-76: player-info packets were stripped to self-only during the join window;
             // an exempt session needs the real Tab list back.
             bridge.restorePlayerList(playerId);
+            bridge.restoreScoreboardAndBossBars(playerId);
             return;
         }
         s.state = AuthState.UNAUTHENTICATED;
@@ -994,6 +995,7 @@ public final class AuthManager implements ApiBackend {
                             s.form = Protocol.FORM_LOGIN;
                             // task-76: restore the full Tab list stripped during the lock window.
                             bridge.restorePlayerList(s.key);
+                            bridge.restoreScoreboardAndBossBars(s.key);
                             s.nonces.clear();
                             s.nonce = null;
                             s.keyPair = null;
@@ -2778,6 +2780,7 @@ public final class AuthManager implements ApiBackend {
                 leaveVoidOnAuth(s);
                 // task-76: restore the full player-info / Tab list (filtered to self-only while locked).
                 bridge.restorePlayerList(s.key);
+                bridge.restoreScoreboardAndBossBars(s.key);
                 s.authSource = o.source;
                 s.remainingAttempts = 0xFF;
                 s.nonces.clear();
@@ -3379,6 +3382,11 @@ public final class AuthManager implements ApiBackend {
                 s.anchorSet = true;
             }
         }
+        // task-96 / Fabric task-91 parity: the outbound filter only stops NEW metadata packets;
+        // Team / Scoreboard (sidebar) / BossBar metadata already on the client from the
+        // authenticated phase must be actively cleared (and other players hidden from Tab) on
+        // every /logout or /unregister relock. Auth success re-syncs all of it.
+        bridge.lockHideMetadata(s.key);
         // 2 = compatible GUI client: reopen GUI after Challenge; 3 = compatible chat / no client:
         // no additional guide line after /logout (single short logout line), reminders restart.
         s.pendingPostChallenge = guiRelock ? 2 : 3;
@@ -3870,6 +3878,7 @@ public final class AuthManager implements ApiBackend {
                     session.inFlight = false;
                     session.state = AuthState.AUTHENTICATED;
                     bridge.restorePlayerList(session.key);
+                    bridge.restoreScoreboardAndBossBars(session.key);
                     session.authSource = authSource;
                     session.remainingAttempts = 0xFF;
                     session.nonces.clear();

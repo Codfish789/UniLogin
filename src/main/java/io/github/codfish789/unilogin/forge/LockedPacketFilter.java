@@ -16,6 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockEventPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundCustomSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
 import net.minecraft.network.protocol.game.ClientboundExplodePacket;
@@ -47,11 +48,15 @@ import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket;
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket;
 import net.minecraft.network.protocol.game.ClientboundSetDefaultSpawnPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityLinkPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEquipmentPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
+import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.network.protocol.game.ClientboundSoundEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
@@ -118,7 +123,22 @@ public final class LockedPacketFilter {
             ClientboundSoundEntityPacket.class, ClientboundSoundPacket.class,
             ClientboundStopSoundPacket.class, ClientboundTagQueryPacket.class,
             ClientboundTeleportEntityPacket.class, ClientboundUpdateAttributesPacket.class,
-            ClientboundUpdateMobEffectPacket.class);
+            ClientboundUpdateMobEffectPacket.class,
+            // task-96: Team / Scoreboard / BossBar metadata must never reach a pre-void player.
+            ClientboundSetPlayerTeamPacket.class, ClientboundSetObjectivePacket.class,
+            ClientboundSetDisplayObjectivePacket.class, ClientboundSetScorePacket.class,
+            ClientboundBossEventPacket.class);
+
+    /**
+     * task-96: metadata packets already on the client from an authenticated phase are actively
+     * cleared on /logout relock, and any NEW packet of these classes is dropped for the whole
+     * locked void episode (initial lock included). The deliberate clear packets bypass the filter
+     * via {@code ForgeLoginGuard.META_BYPASS}.
+     */
+    private static final List<Class<?>> LOCKED_INFO_DROP = Arrays.asList(
+            ClientboundSetPlayerTeamPacket.class, ClientboundSetObjectivePacket.class,
+            ClientboundSetDisplayObjectivePacket.class, ClientboundSetScorePacket.class,
+            ClientboundBossEventPacket.class);
 
     /** True when this outbound packet must be dropped during the pre-void join window (P1-2). */
     public static boolean shouldDropPreVoid(Packet<?> packet) {
@@ -136,6 +156,19 @@ public final class LockedPacketFilter {
     /** True for the vanilla player-info / Tab packet (handled by the self-only strip logic). */
     public static boolean isPlayerInfo(Packet<?> packet) {
         return packet instanceof ClientboundPlayerInfoPacket;
+    }
+
+    /** task-96: true when new Team/Scoreboard/BossBar metadata must be dropped for a locked player. */
+    public static boolean shouldDropLockedInfo(Packet<?> packet) {
+        if (packet == null) {
+            return false;
+        }
+        for (Class<?> c : LOCKED_INFO_DROP) {
+            if (c.isInstance(packet)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
