@@ -18,6 +18,7 @@ import io.github.codfish789.unilogin.api.spi.PremiumVerifier;
 import io.github.codfish789.unilogin.core.api.ApiRuntime;
 import io.github.codfish789.unilogin.core.audit.AuditLog;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.db.Database;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -44,6 +45,7 @@ import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ClearTitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
@@ -53,7 +55,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.text.MutableText;
+import net.minecraft.text.Style;
 import net.minecraft.text.Text;
+import net.minecraft.text.TextColor;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -676,6 +681,8 @@ public final class UniLoginServer {
         s.inFlight = false;
         s.attemptToken++;
         s.reminderActive = false;
+        s.titleShown = false;
+        s.titleForm = -1;
         s.anchored = false;
         // In-memory recovery view only; the authoritative row remains in unilogin_pending_restore
         // unless a successful recovery already consumed it.
@@ -1003,6 +1010,8 @@ public final class UniLoginServer {
         s.hello = false;
         s.graceDeadline = now + config.protocol.noClientGraceTicks * 50L;
         s.reminderActive = false;
+        s.titleShown = false;
+        s.titleForm = -1;
         sendChallenge(s);
     }
 
@@ -1463,6 +1472,7 @@ public final class UniLoginServer {
         s.ledger.clear();
         s.currentNonce = null;
         s.rsa = null;
+        clearTitle(s, player); // task-40: auth success clears the persistent reminder title/subtitle
         s.reminderActive = false;
         s.restoreArmed = false;
         s.restoreRow = null;
@@ -1534,9 +1544,8 @@ public final class UniLoginServer {
     }
 
     private int remainingAuthSeconds(AuthSession s) {
-        long ms = s.authDeadline - System.currentTimeMillis();
-        int sec = (int) Math.ceil(Math.max(ms, 0) / 1000.0);
-        return Math.max(1, Math.min(3600, sec));
+        // task-40: single source of truth shared with the persistent title subtitle countdown.
+        return ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis());
     }
 
     private int uiDefaultModeValue() {
@@ -1589,6 +1598,7 @@ public final class UniLoginServer {
         if (!s.hello || s.state != AuthState.UNAUTHENTICATED || s.closed) {
             return;
         }
+        clearTitle(s, playerOf(s)); // task-40: opening the GUI clears any persistent title reminder
         s.mode = ProtocolConstants.UI_GUI;
         s.reminderActive = false;
         s.lastGuiOpenAt = System.currentTimeMillis();
@@ -1629,10 +1639,16 @@ public final class UniLoginServer {
         s.lastGuidanceAt = now;
         chat(p, key, args);
         s.mode = ProtocolConstants.UI_CHAT;
-        // task-38: default interval is 10s again (task-36 temporarily defaulted to 0); 0 still disables repeats.
         int reminderInterval = config.protocol.chatReminderIntervalSeconds;
         s.reminderActive = ClientViewPolicy.reminderEnabled(reminderInterval);
         s.nextReminderAt = now + Math.max(1, reminderInterval) * 1000L;
+        // task-40: default title display -> persistent title + per-second subtitle countdown
+        // (only while reminders are enabled, i.e. interval > 0). display=chat / interval=0 -> no title.
+        if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval)) {
+            sendPersistentTitleStart(s, p);
+        } else {
+            clearTitle(s, p);
+        }
     }
 
     /**
@@ -1672,44 +1688,151 @@ public final class UniLoginServer {
      * chat reminder. GUI mode / authenticated players never receive periodic reminders. The first
      * guide is always a single chat message sent immediately by {@link #sendChatGuide}.
      */
-    private void sendReminder(AuthSession s) {
-        ServerPlayerEntity p = playerOf(s);
+    private Map<String, Object> reminderSecondsArgs(AuthSession s) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        args.put("seconds", remainingAuthSeconds(s));
+        args.put("min", config.security.password.minLength);
+        args.put("max", config.security.password.maxLength);
+        return args;
+    }
+
+    /**
+     * task-40 big title: ASCII brackets in accent colours + per-character teal→violet gradient,
+     * bold; localized word (Register/Login). ASCII-only so no missing-glyph boxes on any client.
+     */
+    private Text reminderTitleComponent(ServerPlayerEntity p, boolean register) {
+        String loc = localeFor(p);
+        String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
+        String word = I18n.stripColors(i18n.format(loc, key, Map.of())).trim();
+        if (word.isEmpty()) {
+            word = register ? "Register" : "Login";
+        }
+        MutableText out = Text.empty();
+        out.append(Text.literal("[").setStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
+        out.append(Text.literal(" "));
+        int[] cps = word.codePoints().toArray();
+        for (int i = 0; i < cps.length; i++) {
+            int rgb = ReminderStyle.gradientRgb(i, cps.length);
+            out.append(Text.literal(new String(Character.toChars(cps[i])))
+                    .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
+        }
+        out.append(Text.literal(" "));
+        out.append(Text.literal("]").setStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
+        return out;
+    }
+
+    /** task-40 subtitle: coloured & compact countdown line (command cyan bold, args gray, gold bold seconds). */
+    private Text reminderSubtitleComponent(AuthSession s, ServerPlayerEntity p) {
+        boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
+        String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
+        return text(p, key, Map.of("seconds", remainingAuthSeconds(s)));
+    }
+
+    /**
+     * Start (or restart) the persistent title: fade(0, 1_000_000, 0) + styled Title + styled Subtitle.
+     * Later updates only resend {@link SubtitleS2CPacket}; the client keeps the title and its huge
+     * stay timer, so the reminder never disappears between updates.
+     */
+    private void sendPersistentTitleStart(AuthSession s, ServerPlayerEntity p) {
+        if (p == null || s.closed) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
+        try {
+            p.networkHandler.sendPacket(new TitleFadeS2CPacket(ReminderStyle.TITLE_FADE_IN_TICKS,
+                    ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS));
+            p.networkHandler.sendPacket(new TitleS2CPacket(reminderTitleComponent(p, register)));
+            p.networkHandler.sendPacket(new SubtitleS2CPacket(reminderSubtitleComponent(s, p)));
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] persistent title send failed: {}", t.getClass().getSimpleName());
+        }
+        s.titleShown = true;
+        s.titleForm = s.currentForm;
+        s.nextReminderAt = now + ReminderStyle.SUBTITLE_REFRESH_MS;
+    }
+
+    /** Per-second countdown refresh: only SubtitleS2CPacket (title remains visible; no fade/timer reset). */
+    private void sendTitleSubtitleRefresh(AuthSession s, ServerPlayerEntity p) {
+        if (p == null || s.closed) {
+            return;
+        }
+        try {
+            p.networkHandler.sendPacket(new SubtitleS2CPacket(reminderSubtitleComponent(s, p)));
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] subtitle refresh failed: {}", t.getClass().getSimpleName());
+        }
+        s.titleShown = true;
+        s.titleForm = s.currentForm;
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.SUBTITLE_REFRESH_MS;
+    }
+
+    /** Clear title+subtitle on the client (auth success, GUI open, logout-to-chat/interval0, disconnect). */
+    private void clearTitle(AuthSession s, ServerPlayerEntity p) {
+        boolean wasShown = s.titleShown;
+        s.titleShown = false;
+        s.titleForm = -1;
+        if (wasShown && p != null) {
+            try {
+                p.networkHandler.sendPacket(new ClearTitleS2CPacket(true));
+            } catch (Throwable t) {
+                LOG.debug("[UniLogin] clear title failed: {}", t.getClass().getSimpleName());
+            }
+        }
+    }
+
+    /** task-38/40 chat display mode unchanged: every interval one short one-line chat reminder, no title. */
+    private void sendChatReminder(AuthSession s, ServerPlayerEntity p) {
         if (p == null || s.closed || s.state != AuthState.UNAUTHENTICATED) {
             return;
         }
         long now = System.currentTimeMillis();
         int interval = config.protocol.chatReminderIntervalSeconds;
         if (s.mode != ProtocolConstants.UI_CHAT) {
-            // Not in chat login mode (e.g. GUI modal or an unknown mode): never send periodic reminders.
             s.nextReminderAt = now + Math.max(1, interval) * 1000L;
             return;
         }
         boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
-        Map<String, Object> args = new LinkedHashMap<>();
-        args.put("seconds", remainingAuthSeconds(s));
-        boolean titleDisplay = ClientViewPolicy.reminderUsesTitle(config.protocol.chatReminderDisplay);
-        if (titleDisplay) {
-            try {
-                Text title = text(p, register
-                        ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login", Map.of());
-                Text subtitle = text(p, register
-                        ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login", args);
-                // fadeIn 10t (0.5s), stay 50t (2.5s), fadeOut 10t (0.5s); each new reminder replaces the last.
-                p.networkHandler.sendPacket(new TitleFadeS2CPacket(10, 50, 10));
-                p.networkHandler.sendPacket(new TitleS2CPacket(title));
-                p.networkHandler.sendPacket(new SubtitleS2CPacket(subtitle));
-            } catch (Throwable t) {
-                LOG.debug("[UniLogin] title reminder send failed: {}", t.getClass().getSimpleName());
-            }
-        } else {
-            args.put("min", config.security.password.minLength);
-            args.put("max", config.security.password.maxLength);
-            String key = register
-                    ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
-            p.sendMessage(text(p, key, args), false);
-        }
+        String key = register ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
+        p.sendMessage(text(p, key, reminderSecondsArgs(s)), false);
         s.nextReminderAt = now + Math.max(1, interval) * 1000L;
         s.reminderActive = ClientViewPolicy.reminderEnabled(interval);
+    }
+
+    /**
+     * task-40: apply a config reload immediately for online sessions: title→chat clears the
+     * persistent title and starts the chat schedule; chat→title starts the persistent title;
+     * interval=0 clears it; GUI/authenticated sessions never keep a title.
+     */
+    private void onReminderConfigChanged() {
+        long now = System.currentTimeMillis();
+        int interval = config.protocol.chatReminderIntervalSeconds;
+        boolean titleMode = ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval);
+        for (AuthSession s : sessions.values()) {
+            if (s.closed) {
+                continue;
+            }
+            ServerPlayerEntity p = playerOf(s);
+            boolean eligible = s.state == AuthState.UNAUTHENTICATED && s.mode == ProtocolConstants.UI_CHAT;
+            if (!eligible) {
+                clearTitle(s, p);
+                s.reminderActive = false;
+                continue;
+            }
+            if (interval <= 0) {
+                clearTitle(s, p);
+                s.reminderActive = false;
+            } else if (titleMode) {
+                s.reminderActive = true;
+                sendPersistentTitleStart(s, p);
+            } else {
+                clearTitle(s, p);
+                s.reminderActive = true;
+                s.nextReminderAt = now + interval * 1000L;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ inbound frames (main thread)
@@ -1827,6 +1950,7 @@ public final class UniLoginServer {
         }
         s.mode = effective;
         if (effective == ProtocolConstants.UI_GUI) {
+            clearTitle(s, player); // task-40: GUI mode never shows a persistent reminder title
             s.reminderActive = false;
             sendModeState(s, ProtocolConstants.UI_GUI, true, reason);
             send(s, new Messages.OpenGui(s.currentForm, remainingAuthSeconds(s), ProtocolConstants.OPEN_REASON_INITIAL));
@@ -1861,11 +1985,13 @@ public final class UniLoginServer {
             boolean cooling = config.protocol.guiReopenCooldownMs > 0 && s.lastGuiOpenAt > 0
                     && nowMs < s.lastGuiOpenAt + config.protocol.guiReopenCooldownMs;
             if (cooling) {
+                clearTitle(s, player); // task-40: leaving CHAT for GUI clears the persistent title
                 s.mode = ProtocolConstants.UI_GUI;
                 sendModeState(s, ProtocolConstants.UI_GUI, false, ProtocolConstants.MODE_REASON_CLIENT_MODE_SWITCH);
                 chat(player, "unilogin.gui.notice.waiting", Map.of());
                 return;
             }
+            clearTitle(s, player); // task-40: leaving CHAT for GUI clears the persistent title
             s.mode = ProtocolConstants.UI_GUI;
             s.reminderActive = false;
             sendModeState(s, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_CLIENT_MODE_SWITCH);
@@ -3155,11 +3281,30 @@ public final class UniLoginServer {
                     }
                     sendChatGuide(s, false);
                 }
-                if (s.reminderActive && s.hello && s.mode == ProtocolConstants.UI_GUI && s.graceDegraded == false) {
-                    // GUI mode: no chat reminders
-                } else if (s.reminderActive && ClientViewPolicy.reminderEnabled(config.protocol.chatReminderIntervalSeconds)
-                        && now >= s.nextReminderAt) {
-                    sendReminder(s);
+                int reminderInterval = config.protocol.chatReminderIntervalSeconds;
+                boolean reminderOn = ClientViewPolicy.reminderEnabled(reminderInterval);
+                if (!reminderOn) {
+                    clearTitle(s, playerOf(s));
+                } else if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval)) {
+                    // task-40: persistent title + per-second subtitle countdown while CHAT & unauthenticated.
+                    if (s.mode == ProtocolConstants.UI_CHAT) {
+                        ServerPlayerEntity rp = playerOf(s);
+                        if (!s.titleShown || s.titleForm != s.currentForm) {
+                            sendPersistentTitleStart(s, rp);
+                        } else if (now >= s.nextReminderAt) {
+                            sendTitleSubtitleRefresh(s, rp);
+                        }
+                    } else if (s.titleShown) {
+                        clearTitle(s, playerOf(s));
+                    }
+                } else {
+                    // task-38 display=chat: unchanged periodic short chat reminder, never a title.
+                    if (s.titleShown) {
+                        clearTitle(s, playerOf(s));
+                    }
+                    if (s.mode == ProtocolConstants.UI_CHAT && s.reminderActive && now >= s.nextReminderAt) {
+                        sendChatReminder(s, playerOf(s));
+                    }
                 }
                 if (s.currentNonce != null && !s.inFlight && s.rsa != null && now >= s.challengeExpiresAt
                         && now < s.authDeadline) {
@@ -3472,6 +3617,7 @@ public final class UniLoginServer {
         if (s.currentNonce == null || s.rsa == null) {
             rotateChallenge(s);
         }
+        clearTitle(s, player); // task-40: /login gui clears the persistent title before opening the GUI
         s.mode = ProtocolConstants.UI_GUI;
         s.reminderActive = false;
         s.lastGuiOpenAt = now;
@@ -3776,6 +3922,7 @@ public final class UniLoginServer {
         // mode) or a fresh chat guide (CHAT mode), so /login gui and the GUI work without rejoining.
         final boolean wasCompatible = s.hello && s.clientCompatible;
         final int prevMode = s.mode;
+        clearTitle(s, player); // task-40: drop any persistent reminder before the new episode starts
         s.state = AuthState.UNAUTHENTICATED;
         s.authSuccessFired = false;
         s.remainingAttempts = config.auth.maxFailuresPerConnection;
@@ -3822,6 +3969,7 @@ public final class UniLoginServer {
                         int interval = config.protocol.chatReminderIntervalSeconds;
                         if (wasCompatible && guiMode) {
                             // Compatible GUI client: reopen the login GUI directly; no chat logout line.
+                            clearTitle(sess, playerOf(sess));
                             sendModeState(sess, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_REAUTH);
                             sendOpenGui(sess, ProtocolConstants.OPEN_REASON_REAUTH);
                         } else if (reason == LogoutReason.COMMAND_LOGOUT) {
@@ -3837,9 +3985,17 @@ public final class UniLoginServer {
                                 // (title or chat depending on chatReminderDisplay) still apply.
                                 sess.mode = ProtocolConstants.UI_CHAT;
                             }
-                            // task-38: periodic reminders resume after logout (default 10s; 0 disables).
+                            // task-38/40: reminders resume after logout. title display -> persistent
+                            // Login title immediately (subtitle countdown refreshed every second);
+                            // chat display -> next short chat reminder after interval; 0 -> none.
                             sess.reminderActive = ClientViewPolicy.reminderEnabled(interval);
                             sess.nextReminderAt = System.currentTimeMillis() + Math.max(1, interval) * 1000L;
+                            ServerPlayerEntity lp = playerOf(sess);
+                            if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
+                                sendPersistentTitleStart(sess, lp);
+                            } else {
+                                clearTitle(sess, lp);
+                            }
                         } else if (wasCompatible) {
                             // Self-unregister / other relock on a CHAT client: one short login guide.
                             sendChatGuide(sess, false);
@@ -4067,6 +4223,7 @@ public final class UniLoginServer {
         config = lr.config;
         i18n.reload(config, gameDir, s -> LOG.warn("[UniLogin] {}", s), s -> LOG.error("[UniLogin] {}", s));
         audit.reload(config.audit, gameDir);
+        onReminderConfigChanged(); // task-40: switch/clear persistent title or chat schedule immediately
         return lr;
     }
 

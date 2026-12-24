@@ -116,6 +116,8 @@ class I18nAuditApiTest {
                 }
             }
             // task-38 additive keys: all 10 locales present, same placeholder sets as en_us.
+            // task-40: titles stay plain localized words (gradient applied in Java); subtitles carry
+            // colour codes: cyan bold command, gray args/separator, gold bold {seconds} countdown.
             for (String k : additive) {
                 String v = dict.get(k);
                 assertNotNull(v, loc + " missing value for " + k);
@@ -124,6 +126,18 @@ class I18nAuditApiTest {
                 for (int i = 0; i < v.length(); i++) {
                     char c = v.charAt(i);
                     assertTrue(c >= 0x20 || c == '\n', "control char in " + loc + " " + k);
+                }
+                if (k.startsWith("unilogin.reminder.title.")) {
+                    assertFalse(v.contains("&"), "title word is plain (gradient in code): " + loc + " " + k);
+                    assertFalse(v.contains("{"), "title word has no placeholders: " + loc + " " + k);
+                    assertFalse(v.contains("UniLogin"), "title must not be the old product name: " + loc);
+                } else {
+                    assertTrue(v.contains("&6&l{seconds}"), "countdown must be gold+bold: " + loc + " " + k + " -> " + v);
+                    assertTrue(v.contains("&a") || v.contains("&b"), "command/args must be coloured: " + loc + " " + k);
+                    assertTrue(v.contains("&b&l"), "command is cyan bold: " + loc + " " + k);
+                    assertTrue(v.contains("·"), "separator present: " + loc + " " + k);
+                    assertFalse(v.contains("Use "), "compact subtitle (no 'Use ' prefix) for small GUI scale: " + loc);
+                    assertTrue(v.length() <= 96, "subtitle template stays compact: " + loc + " " + k + " len=" + v.length());
                 }
             }
             // client resources cover exactly gui.* + error.*

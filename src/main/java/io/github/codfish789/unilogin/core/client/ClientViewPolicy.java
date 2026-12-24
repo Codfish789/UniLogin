@@ -89,6 +89,11 @@ public final class ClientViewPolicy {
         return display == null || !"chat".equalsIgnoreCase(display.trim());
     }
 
+    /** task-40: title display + reminders enabled (interval &gt; 0) = persistent title mode. */
+    public static boolean persistentTitleEnabled(String display, int intervalSeconds) {
+        return reminderUsesTitle(display) && intervalSeconds > 0;
+    }
+
     /** How much chat feedback a /logout relock produces (task-36: at most one short line). */
     public enum LogoutChat {
         /** Compatible GUI-mode client: the GUI reopens; no chat logout line. */

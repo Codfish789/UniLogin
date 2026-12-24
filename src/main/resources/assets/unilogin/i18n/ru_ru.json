@@ -163,6 +163,6 @@
   "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
   "unilogin.reminder.title.register": "Регистрация",
   "unilogin.reminder.title.login": "Вход",
-  "unilogin.reminder.subtitle.register": "Используйте /register <пароль> <подтверждение> · {seconds} с",
-  "unilogin.reminder.subtitle.login": "Используйте /login <пароль> · {seconds} с"
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<пароль> <подтверждение>&8 · &6&l{seconds} с",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<пароль>&8 · &6&l{seconds} с"
 }

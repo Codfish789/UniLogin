@@ -163,6 +163,6 @@
   "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
   "unilogin.reminder.title.register": "가입",
   "unilogin.reminder.title.login": "로그인",
-  "unilogin.reminder.subtitle.register": "/register <비밀번호> <확인> 사용 · {seconds}초",
-  "unilogin.reminder.subtitle.login": "/login <비밀번호> 사용 · {seconds}초"
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<비밀번호> <확인>&8 · &6&l{seconds}초",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<비밀번호>&8 · &6&l{seconds}초"
 }
