@@ -84,10 +84,44 @@ public final class ForgeEvents {
         if (rm == null || !(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
+        // 2026-12-25 P1-2: PlayerListMixin already created the session at the very start of
+        // placeNewPlayer so the pre-void outbound filter drops the login-world chunk/entity/
+        // position burst. A session existing here means it was prepared early; do not re-join.
+        if (rm.hasSession(player.getUUID())) {
+            return;
+        }
         MinecraftServer server = player.getServer();
         if (server == null) {
             return;
         }
+        joinSession(rm, server, player);
+    }
+
+    /**
+     * 2026-12-25 P1-2: called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends
+     * the Login packet's overworld chunks / entities / position. Creating the locked session here
+     * makes the outbound pre-void filter active for the entire join window (0 overworld chunk /
+     * entity / position packets) until the player has been moved into {@code unilogin:void}. The
+     * regular PlayerLoggedInEvent path stays as a fallback and skips when a session already exists.
+     */
+    public static void prepareEarlyJoin(ServerPlayer player) {
+        try {
+            AuthManager rm = rm();
+            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+            if (rm == null || server == null || player == null || player.getUUID() == null) {
+                return;
+            }
+            if (rm.hasSession(player.getUUID())) {
+                return;
+            }
+            joinSession(rm, server, player);
+        } catch (Throwable t) {
+            // Never break vanilla placeNewPlayer; the PlayerLoggedInEvent path still runs.
+            LOG.error("UniLogin early join preparation failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    private static void joinSession(AuthManager rm, MinecraftServer server, ServerPlayer player) {
         Config cfg = rm.config();
         boolean onlineMode = server.usesAuthentication();
         // DedicatedServer.isPublished() is ALWAYS true in vanilla/Forge, so LAN checks must only apply
@@ -163,10 +197,11 @@ public final class ForgeEvents {
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             try {
-                String lang = player.getLanguage();
-                if (lang != null) {
-                    rm.onLocaleUpdate(player.getUUID(), lang);
-                }
+                // 2026-12-25: do NOT poll player.getLanguage() every tick. Locale updates are
+                // event-driven from ServerboundClientInformationPacket (handleClientInformation
+                // TAIL) so a mod client's ClientHello locale=zh_cn is not immediately overwritten
+                // by its still-English physical settings on the next tick. Late ClientSettings
+                // from no-hello/vanilla clients still refresh via the same handler.
                 if (rm.isLocked(player.getUUID())) {
                     if (rm.isVoidIsolated(player.getUUID())) {
                         // UX_STANDARD §5: void isolation keeps the player at the per-UUID void spot as
@@ -304,7 +339,7 @@ public final class ForgeEvents {
      * interaction, so vanilla/no-mod clients never keep a predicted ghost hole/block or ghost item.
      * Safe to call on the server thread; scheduled one tick after the cancelled event.
      */
-    private static void resyncBlock(ServerPlayer p, BlockPos pos) {
+    public static void resyncBlock(ServerPlayer p, BlockPos pos) {
         if (p == null || p.connection == null || pos == null) {
             return;
         }
@@ -323,7 +358,7 @@ public final class ForgeEvents {
         resyncInventory(p);
     }
 
-    private static void resyncInventory(ServerPlayer p) {
+    public static void resyncInventory(ServerPlayer p) {
         if (p == null || p.connection == null) {
             return;
         }
@@ -357,6 +392,11 @@ public final class ForgeEvents {
      */
     private static void enforceVoidAnchor(ServerPlayer p, AuthManager rm) {
         double[] a = rm.anchor(p.getUUID());
+        // 2026-12-25 hard freeze: no 250ms throttle. Every tick, any drift beyond 1e-4 (or a wrong
+        // dimension) is pulled back immediately. The current look is preserved (never reset the
+        // camera); look-only packets update the anchor rotation from ForgeIsolationGuard.
+        float lookYaw = p.getYRot();
+        float lookPitch = p.getXRot();
         if (a != null) {
             String dim = rm.anchorDimension(p.getUUID());
             String curDim = p.level().dimension().location().toString();
@@ -364,7 +404,8 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            if (wrongDim || Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 0.5) {
+            if (wrongDim || IsolationPolicy.movedBeyond(dx, dy, dz, 0.0, 0.0, 0.0, IsolationPolicy.VOID_MOVE_EPSILON)) {
+                rm.onLookPacket(p.getUUID(), lookYaw, lookPitch);
                 ServerLevel target = (ServerLevel) p.level();
                 if (wrongDim) {
                     ResourceLocation rl = ResourceLocation.tryParse(dim);
@@ -378,18 +419,28 @@ public final class ForgeEvents {
                 }
                 p.teleportTo(target, a[0], a[1], a[2],
                         Collections.<net.minecraft.world.entity.RelativeMovement>emptySet(),
-                        (float) a[3], (float) a[4]);
+                        lookYaw, lookPitch);
             }
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0F;
+        p.setOnGround(true);
+        p.setAirSupply(p.getMaxAirSupply());
+        p.setRemainingFireTicks(0);
+        p.getFoodData().setFoodLevel(20);
+        p.getFoodData().setSaturation(20.0F);
+        p.getFoodData().setExhaustion(0.0F);
         if (p.containerMenu != p.inventoryMenu) {
             p.closeContainer();
         }
+        p.getAbilities().flying = false;
     }
 
     private static void enforceLock(ServerPlayer p, AuthManager rm) {
         double[] a = rm.anchor(p.getUUID());
+        // 2026-12-25: never reset the player's camera; the pull-back carries the CURRENT yaw/pitch.
+        float lookYaw = p.getYRot();
+        float lookPitch = p.getXRot();
         if (a != null) {
             String dim = rm.anchorDimension(p.getUUID());
             String curDim = p.level().dimension().location().toString();
@@ -410,11 +461,12 @@ public final class ForgeEvents {
                     }
                 }
                 p.teleportTo(target, a[0], a[1], a[2], Collections.<net.minecraft.world.entity.RelativeMovement>emptySet(),
-                        (float) a[3], (float) a[4]);
+                        lookYaw, lookPitch);
             }
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0F;
+        p.setOnGround(true);
         p.setAirSupply(p.getMaxAirSupply());
         p.setRemainingFireTicks(0);
         p.getFoodData().setFoodLevel(20);

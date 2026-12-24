@@ -14,6 +14,7 @@ import io.github.codfish789.unilogin.forge.ForgeBridge;
 import io.github.codfish789.unilogin.forge.ForgeEvents;
 import io.github.codfish789.unilogin.forge.LogRedaction;
 import io.github.codfish789.unilogin.forge.Network;
+import io.github.codfish789.unilogin.forge.UniLoginCommands;
 
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.api.distmarker.Dist;
@@ -120,6 +121,13 @@ public final class UniLoginMod {
         ForgeBridge bridge = new ForgeBridge(server, cfg);
         AuthManager mgr = new AuthManager(cfg, configPath, gameDir, i18n, audit, storage, bridge);
         RUNTIME = mgr;
+        try {
+            // 2026-12-25 P2: configured command aliases that were not available when the command
+            // tree was first built (runtime/config not loaded yet) are registered now.
+            UniLoginCommands.registerConfiguredAliases(server);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin alias registration failed: {}", t.getClass().getSimpleName());
+        }
         ApiGateway.install(mgr);
         LOG.info("UniLogin {} started: storage={} status={}", MOD_VERSION, cfg.storage.type,
                 storageOk ? "OK" : "FAIL_CLOSED");

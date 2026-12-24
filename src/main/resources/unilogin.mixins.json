@@ -7,7 +7,9 @@
   "mixins": [],
   "server": [
     "ServerLoginPacketListenerImplMixin",
-    "ServerGamePacketListenerImplMixin"
+    "ServerGamePacketListenerImplMixin",
+    "ServerCommonPacketListenerImplMixin",
+    "PlayerListMixin"
   ],
   "client": [
     "MinecraftMixin",

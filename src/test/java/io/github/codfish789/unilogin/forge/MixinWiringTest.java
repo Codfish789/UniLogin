@@ -30,8 +30,18 @@ final class MixinWiringTest {
     }
 
     private static final List<String> SERVER_MIXINS = List.of(
-            "ServerLoginPacketListenerImplMixin", "ServerGamePacketListenerImplMixin");
+            "ServerLoginPacketListenerImplMixin", "ServerGamePacketListenerImplMixin",
+            "ServerCommonPacketListenerImplMixin", "PlayerListMixin");
     private static final List<String> CLIENT_MIXINS = List.of(
+            "MinecraftMixin", "MultiPlayerGameModeMixin");
+    /**
+     * Mixins whose target methods are written with official names and translated by the refmap.
+     * The 2026-12-25 retrofit mixins (ServerCommonPacketListenerImplMixin / PlayerListMixin and the
+     * new guards in ServerGamePacketListenerImplMixin) list both the official and the 1.20.4 SRG
+     * name with {@code remap = false} (same pattern as 1.20.1-Forge), so they need no refmap entry.
+     */
+    private static final List<String> REFMAP_MIXINS = List.of(
+            "ServerLoginPacketListenerImplMixin", "ServerGamePacketListenerImplMixin",
             "MinecraftMixin", "MultiPlayerGameModeMixin");
 
     @Test
@@ -45,6 +55,11 @@ final class MixinWiringTest {
         assertEquals(SERVER_MIXINS, server);
         assertEquals(CLIENT_MIXINS, client);
         assertEquals(1, cfg.get("injectors").getAsJsonObject().get("defaultRequire").getAsInt());
+        // 2026-12-25 retrofit mixins must be server-only (never loaded on a physical client).
+        assertTrue(server.contains("PlayerListMixin") && server.contains("ServerCommonPacketListenerImplMixin"),
+                "early-join + outbound-filter mixins must be in the server list");
+        assertTrue(!client.contains("PlayerListMixin") && !client.contains("ServerCommonPacketListenerImplMixin"),
+                "early-join / outbound filter mixins must never be client mixins");
     }
 
     @Test
@@ -52,8 +67,7 @@ final class MixinWiringTest {
         JsonObject refmap = load("unilogin.refmap.json");
         JsonObject mappings = refmap.getAsJsonObject("mappings");
         JsonObject searge = refmap.getAsJsonObject("data").getAsJsonObject("searge");
-        List<String> all = new java.util.ArrayList<>(SERVER_MIXINS);
-        all.addAll(CLIENT_MIXINS);
+        List<String> all = new java.util.ArrayList<>(REFMAP_MIXINS);
         for (String simple : all) {
             String cls = "io/github/codfish789/unilogin/forge/mixin/" + simple;
             assertTrue(mappings.has(cls), "refmap missing mixin class " + cls);

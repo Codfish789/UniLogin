@@ -76,6 +76,26 @@ public interface RuntimeBridge {
         return true;
     }
 
+    // ------------------------------------------------------------------ 2026-12-25 locked metadata
+
+    /**
+     * Re-sends the complete server state after authentication in void mode: all online players
+     * (player list), every team, every objective + score + display slot, command boss bars the
+     * player is a viewer of (BossBar add packets), and the captured Tab header/footer.
+     */
+    default void metadataRestore(UUID playerId) {
+    }
+
+    /**
+     * Actively clears the client's scoreboard/team/boss-bar/other-player-view state when an
+     * authenticated player is re-locked (/logout): removes other online players from the player
+     * list, removes every team/objective/score/display slot, removes every command boss bar the
+     * player is a viewer of and clears Tab header/footer. Server-side state is untouched and is
+     * re-sent by {@link #metadataRestore(UUID)} on the next successful authentication.
+     */
+    default void metadataClear(UUID playerId) {
+    }
+
     // ------------------------------------------------------------------ UX_STANDARD §5 isolation
 
     /** Current game mode name (SURVIVAL/CREATIVE/ADVENTURE/SPECTATOR), or null when unknown. */

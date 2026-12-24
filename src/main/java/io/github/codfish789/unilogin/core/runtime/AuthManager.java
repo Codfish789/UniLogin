@@ -272,6 +272,11 @@ public final class AuthManager implements ApiBackend {
         // 2026-12-25: last actionbar values (per-second countdown + real attempts), -1 = none yet.
         public int titleSeconds = -1;
         public int titleAttempts = -1;
+        // 2026-12-25: locked metadata hiding. metadataHidden=true means the client is (or was) in a
+        // locked episode whose metadata is filtered; on auth success metadataRestore is sent once.
+        // metadataBypass is set only while ForgeBridge deliberately sends clear/resync packets.
+        public boolean metadataHidden;
+        public boolean metadataBypass;
         // UX_STANDARD §5: void isolation state (return anchor + original game mode).
         public boolean voidActive;
         public boolean voidIsolationFailed;
@@ -488,6 +493,38 @@ public final class AuthManager implements ApiBackend {
                 IsolationPolicy.MODE_VOID.equals(effectiveIsolationMode()), bridge.voidDimensionLoaded(),
                 true, s.closed, s.voidActive, s.returningFromVoid, s.voidIsolationFailed, locked,
                 IsolationPolicy.isVoidDimension(playerDimension));
+    }
+
+    /**
+     * 2026-12-25 P2: true while outbound other-player information / metadata must be hidden for
+     * this locked session (whole locked episode: pre-void + in void). Bypassed only while the
+     * platform layer intentionally sends clear/resync packets ({@link #beginMetadataSync}).
+     */
+    public boolean shouldFilterLockedInfo(UUID playerId) {
+        Session s = sessions.get(playerId);
+        if (s == null || s.closed || s.exempt || s.metadataBypass) {
+            return false;
+        }
+        return s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+    }
+
+    /** Begin a deliberate clear/resync burst (clear packets must pass the locked-info filter). */
+    public boolean beginMetadataSync(UUID playerId) {
+        Session s = sessions.get(playerId);
+        if (s == null) {
+            return false;
+        }
+        boolean prev = s.metadataBypass;
+        s.metadataBypass = true;
+        return prev;
+    }
+
+    /** End a clear/resync burst, restoring the previous bypass state. */
+    public void endMetadataSync(UUID playerId, boolean previous) {
+        Session s = sessions.get(playerId);
+        if (s != null) {
+            s.metadataBypass = previous;
+        }
     }
 
     private volatile long voidWarnAt;
@@ -872,6 +909,8 @@ public final class AuthManager implements ApiBackend {
         s.state = AuthState.UNAUTHENTICATED;
         s.authDeadline = now + config.protocol.authTimeoutSeconds * 1000L;
         s.graceDeadline = now + Math.max(0, config.protocol.noClientGraceTicks) * 50L;
+        // 2026-12-25 P2: every locked episode starts with metadata hidden; authentication restores.
+        s.metadataHidden = true;
         sessions.put(playerId, s);
         final long epoch = s.epoch;
 
@@ -1624,6 +1663,16 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         if (s.state == AuthState.AUTHENTICATED) {
+            if (s.titleShown) {
+                clearTitle(s);
+            }
+            // 2026-12-25 P2: after any authentication path (password/GUI/command/auto) restore the
+            // metadata that was hidden during the locked episode: full player list, teams,
+            // scoreboard objectives/scores/display slots, command boss bars and Tab header/footer.
+            if (s.metadataHidden) {
+                s.metadataHidden = false;
+                bridge.metadataRestore(s.key);
+            }
             return;
         }
         if (!s.loaded) {
@@ -1635,6 +1684,16 @@ public final class AuthManager implements ApiBackend {
         if (now >= s.authDeadline) {
             timeoutKick(s);
             return;
+        }
+        // 2026-12-25: self-heal / reload convergence — a live locked session whose datapack void
+        // exists and is effectively void-isolated must be inside unilogin:void. This retries when
+        // the very first enter could not resolve the player/anchor yet (early join race) and also
+        // enters sessions that are still in the overworld after a mode switch. Failed enters are
+        // remembered (voidIsolationFailed) so the warn-once lockdown fallback does not spin.
+        if (s.state == AuthState.UNAUTHENTICATED && !s.voidActive && !s.voidIsolationFailed
+                && IsolationPolicy.MODE_VOID.equals(effectiveIsolationMode())
+                && bridge.voidDimensionLoaded()) {
+            enterVoidIfEnabled(s);
         }
         if (s.state == AuthState.UNAUTHENTICATED && s.rsaReady && s.challengeSent && now >= s.challengeExpiresAt
                 && !s.inFlight) {
@@ -1691,6 +1750,18 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
+    /**
+     * 2026-12-25: the S2C_KICK app frame is only delivered to UniLogin-aware clients (ClientHello
+     * received). Vanilla/no-mod clients (s.hello=false) get the localized disconnect text only,
+     * matching the 1.20.4-Fabric reference (`if (s.hello) sendKick`); every kick path still sends
+     * ClearTitles + empty actionbar before disconnecting.
+     */
+    private void sendKick(Session s, int reason, long banRemainingMs) {
+        if (s != null && s.hello) {
+            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(reason, banRemainingMs));
+        }
+    }
+
     private void timeoutKick(Session s) {
         if (s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
             return;
@@ -1699,7 +1770,7 @@ public final class AuthManager implements ApiBackend {
         // 2026-12-25: clear title + actionbar before any kick/disconnect (no reminder survives).
         clearTitle(s);
         if (hadChallenge) {
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_IDLE_TIMEOUT, 0L));
+            sendKick(s, ResultCode.ERR_IDLE_TIMEOUT, 0L);
         }
         bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.timeout", "seconds",
                 config.protocol.authTimeoutSeconds));
@@ -1726,6 +1797,8 @@ public final class AuthManager implements ApiBackend {
         s.voidActive = false;
         s.voidIsolationFailed = false;
         s.returningFromVoid = false;
+        s.metadataHidden = false;
+        s.metadataBypass = false;
     }
 
     private void sendGuide(Session s, boolean reminder) {
@@ -1942,7 +2015,7 @@ public final class AuthManager implements ApiBackend {
     private void violation(Session s, int index, byte[] appFrame) {
         s.violations++;
         if (s.violations >= Protocol.MAX_VIOLATIONS) {
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_PROTOCOL_VIOLATION, 0L));
+            sendKick(s, ResultCode.ERR_PROTOCOL_VIOLATION, 0L);
             bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.error.protocol_violation"));
             closeSession(s);
             return;
@@ -2813,7 +2886,7 @@ public final class AuthManager implements ApiBackend {
                 s.epoch++;
                 s.attemptToken++;
                 fireFailureEvent(s, o, ResultCode.ERR_INVALID_PASSWORD, action);
-                send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+                sendKick(s, ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L);
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
                 return;
             }
@@ -2823,10 +2896,10 @@ public final class AuthManager implements ApiBackend {
                 if (o.code == ResultCode.ERR_STORAGE_UNAVAILABLE) {
                     bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
                 } else if (o.code == ResultCode.ERR_IDENTITY_CONFLICT) {
-                    send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_IDENTITY_CONFLICT, 0L));
+                    sendKick(s, ResultCode.ERR_IDENTITY_CONFLICT, 0L);
                     bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.identityConflict"));
                 } else {
-                    send(s, Protocol.S2C_KICK, ProtocolCodec.kick(o.code, o.banRemainingMs));
+                    sendKick(s, o.code, o.banRemainingMs);
                     bridge.disconnect(s.key, i18n.text(locale(s), kickKey(o.code), "minutes",
                             Math.max(1L, (o.banRemainingMs + 59999L) / 60000L)));
                 }
@@ -2867,7 +2940,7 @@ public final class AuthManager implements ApiBackend {
             if (s.voidActive) {
                 leaveVoid(s);
             }
-            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+            sendKick(s, ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L);
             closeSession(s);
             bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
             return;
@@ -2878,7 +2951,7 @@ public final class AuthManager implements ApiBackend {
                 leaveVoid(s);
             }
             if (o.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || o.code == ResultCode.ERR_IP_TEMP_BANNED) {
-                send(s, Protocol.S2C_KICK, ProtocolCodec.kick(o.code, o.banRemainingMs));
+                sendKick(s, o.code, o.banRemainingMs);
                 bridge.disconnect(s.key, i18n.text(locale(s), kickKey(o.code), "minutes",
                         Math.max(1L, (o.banRemainingMs + 59999L) / 60000L)));
             } else if (o.code == ResultCode.ERR_IDENTITY_CONFLICT) {
@@ -3335,6 +3408,12 @@ public final class AuthManager implements ApiBackend {
         }
         s.state = AuthState.UNAUTHENTICATED;
         s.authSource = AuthSource.UNKNOWN;
+        // 2026-12-25 P2: /logout re-lock must actively clear the metadata the client still has from
+        // the authenticated phase (other players, teams, scoreboard, boss bars, Tab header/footer).
+        // The platform layer sends the clear packets under metadataBypass; the locked-info filter
+        // then suppresses any new metadata packets for the rest of the episode. Auth restores all.
+        s.metadataHidden = true;
+        bridge.metadataClear(s.key);
         s.hello = s.hello;
         s.mode = s.hello ? (s.mode == 0 ? (config.defaultUiIsGui() ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT) : s.mode)
                 : 0;
@@ -3664,7 +3743,7 @@ public final class AuthManager implements ApiBackend {
                         targetSession.attemptToken++;
                         targetSession.inFlight = false;
                         targetSession.state = AuthState.AUTHENTICATED;
-                        send(targetSession, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ADMIN_DISCONNECT, 0L));
+                        sendKick(targetSession, ResultCode.ERR_ADMIN_DISCONNECT, 0L);
                         bridge.disconnect(targetSession.key, i18n.text(locale(targetSession), "unilogin.kick.unregistered"));
                         closeSession(targetSession);
                         sessions.remove(targetSession.key);
@@ -3735,7 +3814,7 @@ public final class AuthManager implements ApiBackend {
                     }
                     if (targetSession != null && !targetSession.key.equals(actor.uuid)) {
                         boolean wasAuth = targetSession.state == AuthState.AUTHENTICATED;
-                        send(targetSession, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ADMIN_DISCONNECT, 0L));
+                        sendKick(targetSession, ResultCode.ERR_ADMIN_DISCONNECT, 0L);
                         bridge.disconnect(targetSession.key, i18n.text(locale(targetSession), "unilogin.kick.passwordChanged"));
                         closeSession(targetSession);
                         targetSession.closed = true;
@@ -4278,7 +4357,7 @@ public final class AuthManager implements ApiBackend {
                 continue;
             }
             if (s.challengeSent) {
-                send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_SHUTTING_DOWN, 0L));
+                sendKick(s, ResultCode.ERR_SHUTTING_DOWN, 0L);
             }
             closeSession(s);
             bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.shuttingDown"));

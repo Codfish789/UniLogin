@@ -22,6 +22,23 @@ public final class UniLoginCommands {
     private UniLoginCommands() {
     }
 
+    /**
+     * 2026-12-25 P2: Brigadier's command tree is built at RegisterCommandsEvent time, which can
+     * run before the runtime (and its loaded config) exists. Re-run the registration once the
+     * server has started and the config is available: existing roots are skipped (idempotent),
+     * configured non-default aliases are added. Default aliases (l/reg/cp/ul) are always present.
+     */
+    public static void registerConfiguredAliases(MinecraftServer server) {
+        try {
+            if (server == null || UniLoginMod.runtime() == null) {
+                return;
+            }
+            register(server.getCommands().getDispatcher());
+        } catch (Throwable t) {
+            // aliases are optional; never break server startup
+        }
+    }
+
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         AuthManager rm = UniLoginMod.runtime();
         Config cfg = rm == null ? Config.defaults() : rm.config();
@@ -51,6 +68,9 @@ public final class UniLoginCommands {
     private static void registerSelf(CommandDispatcher<CommandSourceStack> dispatcher, final String canonical,
                                      String defaultAlias, String configuredAlias) {
         for (final String name : names(canonical, defaultAlias, configuredAlias)) {
+            if (dispatcher.getRoot().getChild(name) != null) {
+                continue; // idempotent: already registered by the earlier event or a previous call
+            }
             LiteralArgumentBuilder<CommandSourceStack> node = Commands.literal(name)
                     .executes(ctx -> runSelf(ctx.getSource(), canonical, ""));
             node.then(Commands.argument("args", StringArgumentType.greedyString())
@@ -62,6 +82,9 @@ public final class UniLoginCommands {
     private static void registerAdmin(CommandDispatcher<CommandSourceStack> dispatcher, String canonical,
                                       String defaultAlias, String configuredAlias) {
         for (final String name : names(canonical, defaultAlias, configuredAlias)) {
+            if (dispatcher.getRoot().getChild(name) != null) {
+                continue; // idempotent
+            }
             LiteralArgumentBuilder<CommandSourceStack> node = Commands.literal(name)
                     .executes(ctx -> runAdmin(ctx.getSource(), ""));
             node.then(Commands.argument("args", StringArgumentType.greedyString())

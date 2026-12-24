@@ -110,7 +110,14 @@ public final class ForgeBridge implements RuntimeBridge {
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
             if (p != null) {
-                p.sendSystemMessage(Components.fromLegacy(text));
+                // 2026-12-25 P2: mark our own feedback lines so the locked-info outbound filter
+                // lets them through while dropping other players' chat / join-leave / broadcasts.
+                ForgeIsolationGuard.beginOwnSystemChat();
+                try {
+                    p.sendSystemMessage(Components.fromLegacy(text));
+                } finally {
+                    ForgeIsolationGuard.endOwnSystemChat();
+                }
             }
         });
     }
@@ -423,6 +430,190 @@ public final class ForgeBridge implements RuntimeBridge {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    // ------------------------------------------------------------------ 2026-12-25 locked metadata
+
+    /**
+     * Full post-authentication resync for a player who was locked in void mode: player list (all
+     * online players), teams, objectives + scores + display slots, every command boss bar the
+     * player is a viewer of (direct BossBar add packets; onPlayerConnect is a no-op for an already
+     * added player), Tab header/footer and permission level.
+     */
+    @Override
+    public void metadataRestore(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            try {
+                java.util.List<ServerPlayer> online = new java.util.ArrayList<>(server.getPlayerList().getPlayers());
+                if (!online.isEmpty()) {
+                    p.connection.send(net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket
+                            .createPlayerInitializing(online));
+                }
+                try {
+                    server.getPlayerList().sendPlayerPermissionLevel(p);
+                } catch (Throwable ignored) {
+                    // permission level packet is cosmetic; keep resyncing the rest
+                }
+                net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    for (net.minecraft.world.scores.PlayerTeam team : sb.getPlayerTeams()) {
+                        try {
+                            p.connection.send(net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
+                                    .createAddOrModifyPacket(team, true));
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    for (net.minecraft.world.scores.Objective obj : sb.getObjectives()) {
+                        try {
+                            for (net.minecraft.network.protocol.Packet<?> pk : sb.getStartTrackingPackets(obj)) {
+                                p.connection.send(pk);
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per objective
+                        }
+                    }
+                    for (net.minecraft.world.scores.DisplaySlot slot : net.minecraft.world.scores.DisplaySlot.values()) {
+                        try {
+                            net.minecraft.world.scores.Objective obj = sb.getDisplayObjective(slot);
+                            if (obj != null) {
+                                p.connection.send(new net.minecraft.network.protocol.game
+                                        .ClientboundSetDisplayObjectivePacket(slot, obj));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per slot
+                        }
+                    }
+                }
+                try {
+                    net.minecraft.server.bossevents.CustomBossEvents cbe = server.getCustomBossEvents();
+                    if (cbe != null) {
+                        for (net.minecraft.server.bossevents.CustomBossEvent bar : cbe.getEvents()) {
+                            try {
+                                if (bar != null && bar.getPlayers().contains(p)) {
+                                    p.connection.send(net.minecraft.network.protocol.game
+                                            .ClientboundBossEventPacket.createAddPacket(bar));
+                                }
+                            } catch (Throwable ignored) {
+                                // best-effort per bar
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // boss bars are optional
+                }
+                try {
+                    p.connection.send(new net.minecraft.network.protocol.game.ClientboundTabListPacket(
+                            p.getTabListHeader() == null ? Component.empty() : p.getTabListHeader(),
+                            p.getTabListFooter() == null ? Component.empty() : p.getTabListFooter()));
+                } catch (Throwable ignored) {
+                    // tab header/footer is cosmetic
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin metadata restore failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /**
+     * Active clear of metadata still on the client when an authenticated player is re-locked by
+     * /logout: removes every other online player from the player list, removes all teams, removes
+     * scores/objectives and clears display slots, removes every command boss bar the player is a
+     * viewer of (server-side viewer state kept so {@link #metadataRestore} can re-add it), empties
+     * Tab header/footer. Sent under AuthManager.metadataBypass so deliberate clear packets pass the
+     * locked-info filter; subsequent new metadata packets stay filtered until authentication.
+     */
+    @Override
+    public void metadataClear(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            io.github.codfish789.unilogin.core.runtime.AuthManager rm =
+                    io.github.codfish789.unilogin.UniLoginMod.runtime();
+            boolean prev = rm != null && rm.beginMetadataSync(playerId);
+            try {
+                java.util.List<UUID> others = new java.util.ArrayList<>();
+                for (ServerPlayer o : server.getPlayerList().getPlayers()) {
+                    if (o != null && !o.getUUID().equals(playerId)) {
+                        others.add(o.getUUID());
+                    }
+                }
+                if (!others.isEmpty()) {
+                    p.connection.send(new net.minecraft.network.protocol.game
+                            .ClientboundPlayerInfoRemovePacket(others));
+                }
+                net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    for (net.minecraft.world.scores.PlayerTeam team : sb.getPlayerTeams()) {
+                        try {
+                            p.connection.send(net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
+                                    .createRemovePacket(team));
+                        } catch (Throwable ignored) {
+                            // best-effort per team
+                        }
+                    }
+                    for (net.minecraft.world.scores.Objective obj : sb.getObjectives()) {
+                        try {
+                            for (net.minecraft.world.scores.PlayerScoreEntry e : sb.listPlayerScores(obj)) {
+                                p.connection.send(new net.minecraft.network.protocol.game
+                                        .ClientboundResetScorePacket(e.owner(), obj.getName()));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort scores
+                        }
+                        try {
+                            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetObjectivePacket(
+                                    obj, net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.METHOD_REMOVE));
+                        } catch (Throwable ignored) {
+                            // best-effort objective removal
+                        }
+                    }
+                    for (net.minecraft.world.scores.DisplaySlot slot : net.minecraft.world.scores.DisplaySlot.values()) {
+                        try {
+                            p.connection.send(new net.minecraft.network.protocol.game
+                                    .ClientboundSetDisplayObjectivePacket(slot, null));
+                        } catch (Throwable ignored) {
+                            // best-effort slot clear
+                        }
+                    }
+                }
+                try {
+                    net.minecraft.server.bossevents.CustomBossEvents cbe = server.getCustomBossEvents();
+                    if (cbe != null) {
+                        for (net.minecraft.server.bossevents.CustomBossEvent bar : cbe.getEvents()) {
+                            try {
+                                if (bar != null && bar.getPlayers().contains(p)) {
+                                    p.connection.send(net.minecraft.network.protocol.game
+                                            .ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                                }
+                            } catch (Throwable ignored) {
+                                // best-effort per bar
+                            }
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // boss bars are optional
+                }
+                try {
+                    p.connection.send(new net.minecraft.network.protocol.game.ClientboundTabListPacket(
+                            Component.empty(), Component.empty()));
+                } catch (Throwable ignored) {
+                    // tab header/footer is cosmetic
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin metadata clear failed: {}", t.getClass().getSimpleName());
+            } finally {
+                if (rm != null) {
+                    rm.endMetadataSync(playerId, prev);
+                }
+            }
+        });
     }
 
     // ------------------------------------------------------------------ UX_STANDARD §5 isolation

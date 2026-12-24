@@ -5,7 +5,11 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.codfish789.unilogin.UniLoginMod;
 
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.Input;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -51,6 +55,14 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
+            // 2026-12-25 client movement freeze while locked: no residual velocity/flight, no
+            // sprint/sneak movement. Mouse look stays untouched (only PlayerInput is cleared).
+            Minecraft mc = Minecraft.getInstance();
+            if (mc != null && mc.player != null && ClientState.isInteractionLocked()) {
+                mc.player.setDeltaMovement(Vec3.ZERO);
+                mc.player.fallDistance = 0.0F;
+                mc.player.setSprinting(false);
+            }
             if (guiKey != null) {
                 while (guiKey.consumeClick()) {
                     ClientState.requestGuiByKey();
@@ -58,6 +70,43 @@ public final class ClientEvents {
             }
         } catch (Throwable ignored) {
             // never break the client tick loop
+        }
+    }
+
+    /**
+     * 2026-12-25 hard-freeze for Mod clients: clear every local movement input each tick
+     * (W/A/S/D, space/jump, sneak/shift, sprint, spectator/creative flight) while a UniLogin
+     * Challenge is pending. Forge fires {@link MovementInputUpdateEvent} from LocalPlayer.aiStep
+     * AFTER the keyboard Input.tick, so clearing the Input here means the movement step this tick
+     * sees zero impulses (the 1.20.1 "clear at HEAD gets refilled by KeyboardInput.tick" pitfall is
+     * avoided). Screen/chat/command input is unaffected and mouse look is allowed. Combined with
+     * zero velocity above and the server-side immediate snap-back, Mod clients are immobile;
+     * vanilla/no-Mod clients are frozen by the server alone.
+     */
+    @SubscribeEvent
+    public static void onMovementInput(MovementInputUpdateEvent event) {
+        try {
+            if (!ClientState.isInteractionLocked()) {
+                return;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.player == null || event.getEntity() != mc.player) {
+                return;
+            }
+            Input in = event.getInput();
+            if (in == null) {
+                return;
+            }
+            in.leftImpulse = 0.0F;
+            in.forwardImpulse = 0.0F;
+            in.up = false;
+            in.down = false;
+            in.left = false;
+            in.right = false;
+            in.jumping = false;
+            in.shiftKeyDown = false;
+        } catch (Throwable ignored) {
+            // best-effort; the server still snaps position back immediately
         }
     }
 }
