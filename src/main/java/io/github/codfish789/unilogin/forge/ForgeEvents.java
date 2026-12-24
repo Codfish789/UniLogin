@@ -50,12 +50,12 @@ import net.minecraftforge.fmllegacy.server.ServerLifecycleHooks;
 import net.minecraftforge.fmlserverevents.FMLServerStartingEvent;
 import net.minecraftforge.fmlserverevents.FMLServerStoppingEvent;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /** All Forge event hooks: lifecycle, commands, chat, protections and lock enforcement. */
 public final class ForgeEvents {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     private ForgeEvents() {
     }

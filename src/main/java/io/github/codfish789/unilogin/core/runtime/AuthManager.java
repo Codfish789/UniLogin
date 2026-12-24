@@ -67,8 +67,8 @@ import io.github.codfish789.unilogin.core.storage.Storage;
 import io.github.codfish789.unilogin.core.storage.StorageException;
 import io.github.codfish789.unilogin.core.util.StrictUtf8;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * Server-side authentication state machine, account logic, chat-command handling, admin
@@ -76,7 +76,7 @@ import org.slf4j.LoggerFactory;
  * Minecraft player object is ever retained.
  */
 public final class AuthManager implements ApiBackend {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     // Local (non-wire) command error codes, above the wire ResultCode range 0..37.
     private static final int E_TARGET_NOT_FOUND = 101;

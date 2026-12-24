@@ -71,7 +71,9 @@ dependencies {
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
-    testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'
+// Forge 1.17.1 ships SLF4J 1.8 + log4j-slf4j18 binding that is not visible to mod class loaders
+// (mod loggers were silently NOP). All UniLogin logging uses the Log4j2 API directly, matching
+// the log4j2 2.15.0 implementation on the 1.17.1 server classpath.
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
 

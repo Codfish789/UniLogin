@@ -14,15 +14,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraftforge.fmllegacy.server.ServerLifecycleHooks;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * Bridge between the server-side Mixins and the loader-independent UniLogin runtime. Kept free
  * of any client classes so the Universal Jar can be loaded on a dedicated server (RUNTIME §6).
  */
 public final class ForgeLoginGuard {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     private ForgeLoginGuard() {
     }

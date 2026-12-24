@@ -22,12 +22,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /** Client-side authentication state machine (PROTOCOL §7). All state is in memory only. */
 public final class ClientState {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final I18n TEXT = new I18n("en_us", null, null);
 

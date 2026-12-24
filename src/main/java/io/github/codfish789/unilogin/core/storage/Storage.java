@@ -30,8 +30,8 @@ import java.util.function.Supplier;
 
 import io.github.codfish789.unilogin.core.config.Config;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * JDBC storage core for UniLogin Schema v1. All database work runs on one bounded single-thread
@@ -39,7 +39,7 @@ import org.slf4j.LoggerFactory;
  * WAL pragmas; H2/MySQL/MariaDB/PostgreSQL use the DDL extracted verbatim from SCHEMA.md §4.
  */
 public final class Storage implements AutoCloseable {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     public static final class NewAccount {
         public String usernameLower;

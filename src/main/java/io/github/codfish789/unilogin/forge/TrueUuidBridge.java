@@ -5,8 +5,8 @@ import java.util.UUID;
 
 import net.minecraft.server.level.ServerPlayer;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 /**
  * Optional TrueUUID soft integration via reflection only (no compile dependency). Any missing class,
@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * {@code PREMIUM_VERIFIED}/{@code ONLINE_MODE} and false for {@code OFFLINE_FALLBACK}/{@code UNKNOWN}.</p>
  */
 public final class TrueUuidBridge {
-    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
     private static volatile boolean warned;
 
     private TrueUuidBridge() {
