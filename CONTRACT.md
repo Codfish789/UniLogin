@@ -54,3 +54,7 @@
 ## task-98 C08 相邻 placed 坐标 resync（2026-12-25）
 
 - 取消未认证 C08（block place）时，除 clicked 坐标外，按 `face`（1.7.10 `EnumFacing.getFront`：D 0/U 1/N 2/S 3/E 4/W 5）计算相邻 placed 坐标并回发真实 `S23PacketBlockChange`；`face 255`（use item）/未知 face 仅 clicked；相邻 Y 须 0..255（越界只 clicked）；负/正 X/Z 同规则；`C07` 仍仅目标、`C02`/已认证放置不变。`InboundGuard.adjacentPlacement` 纯函数 + `GuardReconnectProbeTest` 4 tests（70 tests 总）。真客户端 task-83/88/92 结果见 `docs/VERIFICATION.md` §13.3，task-98 复测见 §14。
+
+## task-98 真客户端复测结果（2026-12-25 05:34，docs-only 补记）
+
+- jar `cb29624b…` / HEAD `1f100b7`（70 tests）由 legacy-client 真实 Java8 Forge 1.7.10 客户端 + raw 探针聚焦复测全项 PASS（`REPORT-TASK98.md`）：raw C08 双 ghost（clicked support + 相邻 placed，face UP）197ms/159ms 两坐标均恢复 RCON 真值；C07 159ms、raw C02 攻击无伤、controller 无 ghost；认证后挖放+重启持久；GUI 锁定 resync；guardcheck×2、HUD step18、blockcheck 均 checkFail=0、tick error 0。非 UP face 2..5 仅单测覆盖。task-83/88/92/98 全部完成；本分支最终产物仍为该 jar（docs-only 收尾）。
