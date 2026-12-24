@@ -51,6 +51,8 @@ public final class ClientRuntime {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     static volatile Frames.Challenge challenge;
+    /** Local receipt time of the latest Challenge; countdown = authTimeoutSeconds - elapsed. */
+    static volatile long challengeAt;
     static volatile boolean helloSent;
     static volatile boolean authenticated;
     static volatile boolean kickPending;
@@ -66,7 +68,9 @@ public final class ClientRuntime {
     static volatile Map<String, String> errorPh = Collections.emptyMap();
     static volatile boolean holding;
     /** True once the server-driven auth GUI was actually shown; gates modal anti-popup/reopen. */
-    static volatile boolean guiShown; // false after local disconnect / kick
+    static volatile boolean guiShown;
+    /** Server title-mode hint active: CHAT mode should render the persistent HUD overlay. */
+    static volatile boolean hudEnabled; // false after local disconnect / kick
 
     static String lastUiMode; // null = not remembered
     static String keybind = "NONE";
@@ -323,6 +327,7 @@ public final class ClientRuntime {
             if (!guiOpen || mode == Frames.UI_CHAT) {
                 holding = false;
                 guiShown = false;
+                hudEnabled = false;
                 closeGui();
             } else {
                 // GUI mode declared by the server: arm the modal guard immediately.
@@ -330,12 +335,21 @@ public final class ClientRuntime {
             }
         } else if (msg instanceof Frames.OpenGui) {
             Frames.OpenGui o = (Frames.OpenGui) msg;
-            if (challenge != null && !authenticated && mode == Frames.UI_GUI && !incompatible && !kickPending) {
+            if (challenge != null && !authenticated && !incompatible && !kickPending) {
                 form = o.form;
-                guiOpen = true;
-                holding = true;
-                guiOpenedAt = System.currentTimeMillis();
-                openGui();
+                if (mode == Frames.UI_GUI) {
+                    guiOpen = true;
+                    holding = true;
+                    hudEnabled = false;
+                    guiOpenedAt = System.currentTimeMillis();
+                    openGui();
+                } else if (mode == Frames.UI_CHAT) {
+                    // UX_STANDARD 3: 1.7.10 title mode has no native title packet. The
+                    // server reuses S2C_OPEN_GUI(form, remaining) in CHAT mode as a form
+                    // hint; our client records it and renders the persistent HUD overlay
+                    // instead of opening a GUI.
+                    hudEnabled = true;
+                }
             }
         } else if (msg instanceof Frames.AuthResult) {
             handleAuthResult((Frames.AuthResult) msg);
@@ -343,6 +357,7 @@ public final class ClientRuntime {
             kickPending = true;
             holding = false;
             guiShown = false;
+            hudEnabled = false;
             challenge = null;
             pendingRequestId = 0;
             closeGui();
@@ -361,6 +376,7 @@ public final class ClientRuntime {
             authenticated = false;
             holding = true;
             guiShown = false;
+            hudEnabled = false;
             retryUntil = 0;
             errorKey = null;
             errorPh = Collections.emptyMap();
@@ -371,6 +387,7 @@ public final class ClientRuntime {
             pendingRequestId = 0;
         }
         challenge = ch;
+        challengeAt = System.currentTimeMillis();
         // Entering/refreshing auth (first Challenge included) arms the modal guard; the
         // actual anti-popup/reopen logic still requires guiShown+guiOpen+GUI mode.
         holding = true;
@@ -450,6 +467,7 @@ public final class ClientRuntime {
         incompatible = true;
         holding = false;
         guiShown = false;
+        hudEnabled = false;
         challenge = null;
         pendingRequestId = 0;
         closeGui();
@@ -469,6 +487,7 @@ public final class ClientRuntime {
     private static void markAuthenticated() {
         authenticated = true;
         guiShown = false;
+        hudEnabled = false;
         challenge = null;
         pendingRequestId = 0;
         retryUntil = 0;
@@ -628,6 +647,7 @@ public final class ClientRuntime {
         guiOpen = false;
         holding = false;
         guiShown = false;
+        hudEnabled = false;
         mode = Frames.UI_CHAT;
         closeGui();
         try {
@@ -653,6 +673,7 @@ public final class ClientRuntime {
     static void disconnect() {
         holding = false;
         guiShown = false;
+        hudEnabled = false;
         kickPending = true;
         challenge = null;
         pendingRequestId = 0;
@@ -703,6 +724,7 @@ public final class ClientRuntime {
         drainMainQueue();
         try {
             Minecraft mc = Minecraft.getMinecraft();
+            UniLoginPlayerController.ensureInstalled(mc);
             boolean live = mc.thePlayer != null && mc.theWorld != null;
             if (!live) {
                 if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
@@ -733,6 +755,7 @@ public final class ClientRuntime {
 
     static void resetForNewSession() {
         challenge = null;
+        challengeAt = 0;
         helloSent = false;
         authenticated = false;
         kickPending = false;
@@ -740,6 +763,7 @@ public final class ClientRuntime {
         mode = 0;
         guiOpen = false;
         guiShown = false;
+        hudEnabled = false;
         pendingRequestId = 0;
         retryUntil = 0;
         errorKey = null;
@@ -750,6 +774,36 @@ public final class ClientRuntime {
     static boolean shouldHoldGui(Minecraft mc) {
         return holding && guiShown && guiOpen && mode == Frames.UI_GUI && challenge != null && !authenticated
                 && !kickPending && !incompatible && mc.thePlayer != null && mc.theWorld != null;
+    }
+
+    /**
+     * Client-side local lock for unauthenticated play: active from receiving a Challenge
+     * until authentication succeeds (or the session is kicked/incompatible/disconnected).
+     * Exempt players and auto-login never receive a Challenge, so they are never locked.
+     */
+    static boolean isLocallyLocked() {
+        return challenge != null && !authenticated && !kickPending && !incompatible;
+    }
+
+    /** Remaining auth seconds from the server-issued Challenge (monotonic; rotation updates it). */
+    static int remainingSeconds() {
+        Frames.Challenge ch = challenge;
+        if (ch == null) {
+            return 0;
+        }
+        long elapsed = Math.max(0L, System.currentTimeMillis() - challengeAt) / 1000L;
+        return (int) Math.max(0L, ch.authTimeoutSeconds - elapsed);
+    }
+
+    /**
+     * UX_STANDARD 3 title mode HUD visibility: only in CHAT mode after the server sent the
+     * OpenGui form hint (i.e. display=title, interval&gt;0, compatible client), while the
+     * auth GUI is not shown, nobody is authenticated and no vanilla screen is open.
+     */
+    static boolean shouldShowHud(Minecraft mc) {
+        return hudEnabled && mode == Frames.UI_CHAT && challenge != null && !authenticated
+                && !kickPending && !incompatible && mc.thePlayer != null && mc.theWorld != null
+                && mc.currentScreen == null;
     }
 
     /** Screens belonging to disconnect/error flows must never be covered by the auth GUI. */

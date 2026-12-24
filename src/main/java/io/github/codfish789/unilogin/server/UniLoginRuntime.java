@@ -157,6 +157,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         initPools(c);
         rebuildAliases(c);
         refreshProxyMode(c);
+        refreshIsolationMode(c);
         tryOpenStorage();
         verifyRuntimeApi();
         ApiRegistry.install(this);
@@ -252,6 +253,19 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             }
         }
         preAuthWhitelist = wl;
+    }
+
+    /**
+     * isolationMode=void (custom empty dimension) is NOT implemented on 1.7.10-Forge (see
+     * VERIFICATION). The option is accepted by config validation for forward compatibility,
+     * but the runtime keeps the fully-tested lockdown behaviour and logs an explicit ERROR so
+     * operators are never silently misled.
+     */
+    private void refreshIsolationMode(UniLoginConfig c) {
+        if ("void".equals(c.protocol.isolationMode)) {
+            LOG.error("UniLogin: protocol.isolationMode=void is not implemented on 1.7.10-Forge; "
+                    + "running lockdown instead (fail-safe default; see docs/VERIFICATION.md)");
+        }
     }
 
     /** BUNGEE/VELOCITY forwarding is not implemented on this branch: fail closed to NONE semantics. */
@@ -1483,6 +1497,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                     hello.preferredUiMode == 0 ? Frames.REASON_SERVER_DEFAULT : Frames.REASON_CLIENT_HELLO,
                     remaining)));
             sendGuide(s, null, "unilogin.chat.guide.chatMode");
+            sendTitleHint(s);
             s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
         }
     }
@@ -1500,6 +1515,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
                     Frames.REASON_CLIENT_MODE_SWITCH, (int) s.remainingSeconds(now))));
             sendGuide(s, null, "unilogin.chat.guide.chatMode");
+            sendTitleHint(s);
             s.reminderNextAt = now + config().protocol.chatReminderIntervalSeconds * 1000L;
         } else {
             UniLoginConfig cfg = config();
@@ -2298,7 +2314,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         // 4. chat reminder
         if (s.uiMode == AuthSession.MODE_CHAT && !s.inFlight && now >= s.reminderNextAt
-                && cfg.protocol.chatReminderIntervalSeconds > 0) {
+                && cfg.protocol.chatReminderIntervalSeconds > 0 && !titleHudActive(s, cfg)) {
             sendReminder(s, now);
             s.reminderNextAt = now + cfg.protocol.chatReminderIntervalSeconds * 1000L;
         }
@@ -2385,10 +2401,62 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         ph.put("prefix", i18n.raw(s.locale, "unilogin.chat.prefix"));
         ph.put("guiButton", s.hello ? i18n.rawButton(s.locale) : "");
         if (s.form == Frames.FORM_REGISTER) {
-            sendChat(s, guideKey != null && "unilogin.chat.guide.chatMode".equals(guideKey)
-                    ? "unilogin.chat.guide.chatMode" : "unilogin.chat.guide.register", ph);
+            // UX_STANDARD 3: unregistered chat players only get the /register hint (never /login).
+            sendChat(s, "unilogin.chat.guide.register", ph);
         } else {
-            sendChat(s, guideKey != null ? guideKey : "unilogin.chat.guide.login", ph);
+            sendChat(s, "unilogin.chat.guide.login", ph);
+        }
+    }
+
+    /**
+     * UX_STANDARD 3 title mode: 1.7.10 has no native title packet, so title reminders are
+     * rendered by our optional client HUD overlay using the last Challenge + form hint.
+     * "Active" only for a compatible client when display=title and interval&gt;0; vanilla
+     * clients (no hello) degrade to the chat reminder fallback.
+     */
+    private boolean titleHudActive(AuthSession s, UniLoginConfig cfg) {
+        return "title".equals(cfg.protocol.chatReminderDisplay) && s.hello && s.clientCompatible
+                && cfg.protocol.chatReminderIntervalSeconds > 0;
+    }
+
+    /**
+     * Subtle 1.7.10 compatibility hint: in CHAT mode, when the title HUD is active, send the
+     * existing S2C_OPEN_GUI frame with the authoritative form and remaining seconds. Our
+     * client records it as a HUD hint and does NOT open a GUI while mode==CHAT (wire layout
+     * unchanged; documented as a UX delta in VERIFICATION).
+     */
+    private void sendTitleHint(AuthSession s) {
+        UniLoginConfig cfg = config();
+        if (!titleHudActive(s, cfg)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        sendWire(s.uuid, Frames.toWire(new Frames.OpenGui(s.form, (int) s.remainingSeconds(now),
+                Frames.REASON_INITIAL)));
+    }
+
+    // ==================================================================
+    // Block resync for locked players (ghost-block prevention, UX_STANDARD 4)
+    // ==================================================================
+
+    /**
+     * Send the authoritative block state at (x,y,z) to the player (main thread only).
+     * Invoked when a locked player's C07/C08 packet is dropped (client predicted a
+     * change the server rejected) so the client rolls back any ghost block/hole.
+     */
+    public void resyncBlock(UUID uuid, int x, int y, int z) {
+        EntityPlayerMP p = onlinePlayer(uuid);
+        if (p == null || p.worldObj == null) {
+            return;
+        }
+        try {
+            if (!p.worldObj.blockExists(x, y, z)) {
+                return;
+            }
+            p.playerNetServerHandler.sendPacket(
+                    new net.minecraft.network.play.server.S23PacketBlockChange(x, y, z, p.worldObj));
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: block resync failed ({})", e.getClass().getSimpleName());
         }
     }
 
@@ -2871,6 +2939,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
 
     private void doLogout(final CmdSender cs, final AuthSession s, final LogoutReason reason, final boolean sendGuide) {
         final long accountId = s.accountId;
+        final int priorUiMode = s.uiMode;
+        final boolean priorHello = s.hello;
         s.attemptToken++;
         // Fail-safe: memory state becomes unauthenticated immediately, even if DB fails.
         s.state = AuthState.UNAUTHENTICATED;
@@ -2888,7 +2958,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.remainingAttempts = cfg.auth.maxFailuresPerConnection;
         ApiRegistry.dispatch(new UniLoginLogoutEvent(now, s.uuid, s.name, reason));
         auditLogout(s, reason);
-        if (cs != null && reason == LogoutReason.COMMAND_LOGOUT) {
+        // UX_STANDARD 3: GUI mode /logout silently reopens the Login GUI (no chat line);
+        // CHAT mode sends exactly one "Logged out. [Window login]" line.
+        if (cs != null && reason == LogoutReason.COMMAND_LOGOUT
+                && !(priorHello && priorUiMode == AuthSession.MODE_GUI)) {
             sendChat(s, "unilogin.chat.logout.success", prefixPh(s));
         }
         final AuthSession ss = s;
@@ -2925,14 +2998,24 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                                             ss.keyPairPending = false;
                                             ss.keyPair = kp;
                                             sendChallenge(ss);
-                                            if (ss.hello) {
-                                                ss.uiMode = AuthSession.MODE_GUI;
-                                                ss.guiOpen = true;
+                                            if (priorHello) {
                                                 long n = System.currentTimeMillis();
-                                                sendWire(ss.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, true,
-                                                        Frames.REASON_REAUTH, (int) ss.remainingSeconds(n))));
-                                                sendWire(ss.uuid, Frames.toWire(new Frames.OpenGui(ss.form,
-                                                        (int) ss.remainingSeconds(n), Frames.REASON_REAUTH)));
+                                                if (priorUiMode == AuthSession.MODE_GUI) {
+                                                    // GUI mode: silently reopen Login GUI (no chat message)
+                                                    ss.uiMode = AuthSession.MODE_GUI;
+                                                    ss.guiOpen = true;
+                                                    sendWire(ss.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, true,
+                                                            Frames.REASON_REAUTH, (int) ss.remainingSeconds(n))));
+                                                    sendWire(ss.uuid, Frames.toWire(new Frames.OpenGui(ss.form,
+                                                            (int) ss.remainingSeconds(n), Frames.REASON_REAUTH)));
+                                                } else {
+                                                    // CHAT mode: stay in chat; title HUD hint if enabled
+                                                    ss.uiMode = AuthSession.MODE_CHAT;
+                                                    ss.guiOpen = false;
+                                                    sendWire(ss.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
+                                                            Frames.REASON_REAUTH, (int) ss.remainingSeconds(n))));
+                                                    sendTitleHint(ss);
+                                                }
                                             }
                                         }
                                     });
@@ -3945,6 +4028,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             rebuildLanguage();
             rebuildAliases(config());
             refreshProxyMode(config());
+            refreshIsolationMode(config());
             if (audit != null) {
                 audit.reload(auditSettings(config()));
             }
@@ -4195,6 +4279,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 : new HashMap<String, String>(placeholders);
         if (!ph.containsKey("prefix") && key.startsWith("unilogin.chat.")) {
             ph.put("prefix", i18n.raw(locale, "unilogin.chat.prefix"));
+        }
+        if (!ph.containsKey("guiButton")) {
+            ph.put("guiButton", s.hello && s.clientCompatible ? i18n.rawButton(locale) : "");
         }
         I18n.Message m = i18n.render(locale, key, ph);
         try {

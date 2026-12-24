@@ -76,6 +76,39 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                         return;
                     }
                 } else if (isBlockedWhileLocked(msg)) {
+                    // UX_STANDARD 4: when a locked player's dig/place packet is dropped,
+                    // send the real block state back (main thread) so client-side
+                    // prediction cannot leave ghost blocks/ghost holes.
+                    int bx = Integer.MIN_VALUE;
+                    int by = 0;
+                    int bz = 0;
+                    try {
+                        if (msg instanceof C07PacketPlayerDigging) {
+                            C07PacketPlayerDigging p = (C07PacketPlayerDigging) msg;
+                            bx = p.func_149505_c();
+                            by = p.func_149503_d();
+                            bz = p.func_149502_e();
+                        } else if (msg instanceof C08PacketPlayerBlockPlacement) {
+                            C08PacketPlayerBlockPlacement p = (C08PacketPlayerBlockPlacement) msg;
+                            bx = p.func_149576_c();
+                            by = p.func_149571_d();
+                            bz = p.func_149570_e();
+                        }
+                    } catch (Throwable ignored) {
+                        bx = Integer.MIN_VALUE;
+                    }
+                    if (bx != Integer.MIN_VALUE && bx >= 0 && by >= 0 && bz >= 0) {
+                        final int fx = bx;
+                        final int fy = by;
+                        final int fz = bz;
+                        final UUID id = uuid;
+                        rt.runOnMain(new Runnable() {
+                            @Override
+                            public void run() {
+                                rt.resyncBlock(id, fx, fy, fz);
+                            }
+                        });
+                    }
                     ReferenceCountUtil.release(msg);
                     return;
                 }

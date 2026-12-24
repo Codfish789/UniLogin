@@ -39,6 +39,8 @@ public class I18nAndConfigTest {
         for (String k : new String[]{"unilogin.chat.guide.login", "unilogin.chat.guide.register",
                 "unilogin.chat.missingSlash", "unilogin.kick.timeout", "unilogin.cmd.help",
                 "unilogin.cmd.usage.login", "unilogin.gui.title", "unilogin.gui.button.login",
+                "unilogin.reminder.title.register", "unilogin.reminder.title.login",
+                "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login",
                 "unilogin.error.invalid_password", "unilogin.error.restore_failed"}) {
             enKeys.add(k);
             assertNotNull("en_us missing " + k, i18n.raw("en_us", k));
@@ -91,6 +93,24 @@ public class I18nAndConfigTest {
             }
         }
         assertTrue("prefix &b must style UniLogin aqua", aqua);
+
+        // UX_STANDARD 3: unregistered chat guide mentions only /register (never /login)
+        String regGuide = i18n.plain("en_us", "unilogin.chat.guide.register",
+                java.util.Collections.<String, String>emptyMap());
+        assertTrue(regGuide.contains("/register <password> <confirm>"));
+        assertFalse("register guide must not suggest /login", regGuide.contains("/login"));
+        // single-line logout carries the clickable [Window login] button
+        I18n.Message logout = i18n.render("en_us", "unilogin.chat.logout.success",
+                java.util.Collections.singletonMap("guiButton", i18n.rawButton("en_us")), true);
+        assertTrue(logout.plain().contains("Logged out."));
+        boolean winBtn = false;
+        for (I18n.Span sp : logout.spans) {
+            if ("/login gui".equals(sp.clickCommand) && sp.text.contains("[Window login]")) {
+                winBtn = true;
+            }
+        }
+        assertTrue("logout must include clickable [Window login]", winBtn);
+        assertFalse(logout.plain().contains("[["));
 
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("prefix", i18n.raw("en_us", "unilogin.chat.prefix"));
@@ -174,6 +194,56 @@ public class I18nAndConfigTest {
         assertFalse(c.protection.inventoryBackup.enabled);
         assertEquals("GUI", c.ui.defaultUiMode);
         assertEquals("l", c.commands.aliases.login);
+        // UX_STANDARD 1: reminder cadence/display + isolation mode defaults
+        assertEquals(10, c.protocol.chatReminderIntervalSeconds);
+        assertEquals("title", c.protocol.chatReminderDisplay);
+        assertEquals("lockdown", c.protocol.isolationMode);
+    }
+
+    @Test
+    public void uxStandardConfigKeysNormaliseAndInvalidFallback() throws Exception {
+        File dir = new File("build/test-db/config-" + System.nanoTime());
+        dir.mkdirs();
+        ConfigManager cm = new ConfigManager(dir);
+        assertTrue(cm.loadInitial().ok);
+        assertEquals("title", cm.get().protocol.chatReminderDisplay);
+        assertEquals("lockdown", cm.get().protocol.isolationMode);
+        File f = new File(dir, "config/unilogin/config.json");
+        String base = read(f);
+
+        // case-insensitive + trimmed values are accepted and normalised
+        write(f.getParentFile(), "config.json", base
+                .replace("\"chatReminderDisplay\": \"title\"", "\"chatReminderDisplay\": \"  ChAt \"")
+                .replace("\"isolationMode\": \"lockdown\"", "\"isolationMode\": \" VOID \""));
+        ConfigManager.ReloadResult r1 = cm.reload();
+        assertTrue(r1.ok);
+        assertEquals("chat", cm.get().protocol.chatReminderDisplay);
+        assertEquals("void", cm.get().protocol.isolationMode);
+
+        // invalid values keep the previous effective value and are reported by key name
+        write(f.getParentFile(), "config.json", base
+                .replace("\"chatReminderDisplay\": \"title\"", "\"chatReminderDisplay\": \"bogus\"")
+                .replace("\"isolationMode\": \"lockdown\"", "\"isolationMode\": \"teleport\""));
+        ConfigManager.ReloadResult r2 = cm.reload();
+        assertTrue(r2.ok);
+        assertEquals("chat", cm.get().protocol.chatReminderDisplay);
+        assertEquals("void", cm.get().protocol.isolationMode);
+        assertTrue(r2.invalidKeys.contains("protocol.chatReminderDisplay"));
+        assertTrue(r2.invalidKeys.contains("protocol.isolationMode"));
+
+        // invalid values on a fresh start fall back to the documented defaults
+        File dir2 = new File("build/test-db/config-" + System.nanoTime());
+        File f2 = new File(dir2, "config/unilogin/config.json");
+        f2.getParentFile().mkdirs();
+        write(f2.getParentFile(), "config.json", "{\"configVersion\":1,\"protocol\":{"
+                + "\"chatReminderDisplay\":\"BOGUS\",\"isolationMode\":\"nope\",\"chatReminderIntervalSeconds\":10}}");
+        ConfigManager cm2 = new ConfigManager(dir2);
+        ConfigManager.ReloadResult r3 = cm2.loadInitial();
+        assertTrue(r3.ok);
+        assertEquals("title", cm2.get().protocol.chatReminderDisplay);
+        assertEquals("lockdown", cm2.get().protocol.isolationMode);
+        assertTrue(r3.invalidKeys.contains("protocol.chatReminderDisplay"));
+        assertTrue(r3.invalidKeys.contains("protocol.isolationMode"));
     }
 
     @Test

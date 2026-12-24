@@ -55,6 +55,8 @@ public final class UniLoginConfig {
         public int maxUsernameBytes = 48;
         public int guiReopenCooldownMs = 1000;
         public int chatReminderIntervalSeconds = 10;
+        public String chatReminderDisplay = "title";
+        public String isolationMode = "lockdown";
     }
 
     public static final class Threads {
