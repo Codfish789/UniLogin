@@ -73,29 +73,62 @@ public final class UniLoginFabric implements ModInitializer {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> ProtectionManager.allowDamage(entity));
 
         // Interaction guards (event layer; packet-level mixin + tick enforcement provide defence in depth).
+        // task-36: when a locked interaction reaches this layer, also resync the affected block/inventory
+        // to correct any client-side prediction (ghost holes / predicted placement/item changes).
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (world.isClient()) {
                 return ActionResult.PASS;
             }
-            return player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp) ? ActionResult.FAIL : ActionResult.PASS;
+            if (player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp)) {
+                UniLoginServer cur = UniLoginServer.peek();
+                if (cur != null) {
+                    cur.resyncBlock(sp, hitResult.getBlockPos());
+                    cur.resyncBlock(sp, hitResult.getBlockPos().offset(hitResult.getSide()));
+                    cur.resyncInventory(sp);
+                }
+                return ActionResult.FAIL;
+            }
+            return ActionResult.PASS;
         });
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
             if (world.isClient()) {
                 return ActionResult.PASS;
             }
-            return player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp) ? ActionResult.FAIL : ActionResult.PASS;
+            if (player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp)) {
+                UniLoginServer cur = UniLoginServer.peek();
+                if (cur != null) {
+                    cur.resyncBlock(sp, pos);
+                    cur.resyncInventory(sp);
+                }
+                return ActionResult.FAIL;
+            }
+            return ActionResult.PASS;
         });
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (world.isClient()) {
                 return ActionResult.PASS;
             }
-            return player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp) ? ActionResult.FAIL : ActionResult.PASS;
+            if (player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp)) {
+                UniLoginServer cur = UniLoginServer.peek();
+                if (cur != null) {
+                    cur.resyncInventory(sp);
+                }
+                return ActionResult.FAIL;
+            }
+            return ActionResult.PASS;
         });
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (world.isClient()) {
                 return ActionResult.PASS;
             }
-            return player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp) ? ActionResult.FAIL : ActionResult.PASS;
+            if (player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp)) {
+                UniLoginServer cur = UniLoginServer.peek();
+                if (cur != null) {
+                    cur.resyncInventory(sp);
+                }
+                return ActionResult.FAIL;
+            }
+            return ActionResult.PASS;
         });
         UseItemCallback.EVENT.register((player, world, hand) -> {
             ItemStack stack = player.getStackInHand(hand);
@@ -103,6 +136,10 @@ public final class UniLoginFabric implements ModInitializer {
                 return new TypedActionResult<>(ActionResult.PASS, stack);
             }
             if (player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp)) {
+                UniLoginServer cur = UniLoginServer.peek();
+                if (cur != null) {
+                    cur.resyncInventory(sp);
+                }
                 return new TypedActionResult<>(ActionResult.FAIL, stack);
             }
             return new TypedActionResult<>(ActionResult.PASS, stack);
@@ -111,7 +148,17 @@ public final class UniLoginFabric implements ModInitializer {
             if (world.isClient()) {
                 return true;
             }
-            return !(player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp));
+            if (player instanceof ServerPlayerEntity sp && ProtectionManager.isLocked(sp)) {
+                // Authoritative cancel + correction: the block is not broken server-side and the
+                // player's client receives the real block state back (defence in depth if a break
+                // attempt reaches this layer outside the packet guard).
+                UniLoginServer cur = UniLoginServer.peek();
+                if (cur != null) {
+                    cur.resyncBlock(sp, pos);
+                }
+                return false;
+            }
+            return true;
         });
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> FabricCommands.register(dispatcher));

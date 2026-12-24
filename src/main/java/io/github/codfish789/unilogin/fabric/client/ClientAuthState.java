@@ -2,14 +2,15 @@ package io.github.codfish789.unilogin.fabric.client;
 
 import io.github.codfish789.unilogin.api.AuthMethod;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCrypto;
 import io.github.codfish789.unilogin.core.protocol.WireCodec;
 import io.github.codfish789.unilogin.fabric.UniLoginFabric;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import io.github.codfish789.unilogin.fabric.UniLoginPayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.DisconnectedScreen;
 import net.minecraft.client.gui.screen.Screen;
@@ -56,6 +57,13 @@ public final class ClientAuthState {
     static boolean authenticated;
     static boolean kickPending;
     static boolean incompatible;
+    /**
+     * True after this connection accepted a UniLogin Challenge and until it is authenticated / kicked
+     * / incompatible / reset. Gates the client-side interaction lock (attack, block breaking, item
+     * use, placement, entity interaction): exempt/auto-login/singleplayer sessions never set it, so
+     * they are never blocked locally.
+     */
+    static volatile boolean authPending;
     static boolean guiExpected;
     static long pendingRequestId;
     static int pendingAction;
@@ -104,6 +112,7 @@ public final class ClientAuthState {
         authenticated = false;
         kickPending = false;
         incompatible = false;
+        authPending = false;
         guiExpected = false;
         pendingRequestId = 0;
         pendingAction = 0;
@@ -140,8 +149,13 @@ public final class ClientAuthState {
         return remainingAttempts;
     }
 
+    /**
+     * Countdown shown in the GUI: overall authentication time left (authDeadline), NOT the rotating
+     * Challenge TTL. A rotated Challenge does not restart this timer; ModeState/OpenGui snapshots
+     * may only pull it earlier.
+     */
     static int remainingSeconds() {
-        long dl = challengeDeadline;
+        long dl = authDeadline;
         long sec = (dl - System.currentTimeMillis() + 999) / 1000;
         return (int) Math.max(0, Math.min(3600, sec));
     }
@@ -222,6 +236,7 @@ public final class ClientAuthState {
 
     private static void markIncompatible() {
         incompatible = true;
+        authPending = false;
         helloSent = false;
         mode = ProtocolConstants.UI_CHAT;
         forceCloseAndClearPending();
@@ -250,6 +265,9 @@ public final class ClientAuthState {
             retryAt = 0;
             form = ProtocolConstants.FORM_LOGIN;
             clearInputRequested = true;
+            // New episode: the new Challenge carries the full remaining auth timeout again.
+            authDeadline = 0;
+            challengeDeadline = 0;
         }
         PublicKey key;
         try {
@@ -290,10 +308,15 @@ public final class ClientAuthState {
         remainingAttempts = ch.remainingAttempts();
         long now = System.currentTimeMillis();
         challengeDeadline = now + challengeTtl * 1000L;
-        authDeadline = now + authTimeout * 1000L;
+        // Server sends remaining auth seconds here. First Challenge adopts it; rotated Challenges
+        // never extend/reset the overall auth deadline (only a smaller snapshot can pull it in).
+        authDeadline = ClientViewPolicy.adoptOrClampDeadline(authDeadline, now, authTimeout);
         // New Challenge: any pending submission is superseded (late result is ignored by requestId).
         pendingRequestId = 0;
         pendingAction = 0;
+        // A UniLogin Challenge is now in force for this connection: lock local world interaction
+        // until authentication succeeds (prevents client-side block-breaking prediction ghost holes).
+        authPending = true;
         UniLoginFabric.LOGGER.debug("[UniLogin] client Challenge accepted: form={} mode={} helloAlreadySent={}",
                 form, mode, helloSent);
         if (!helloSent) {
@@ -330,6 +353,9 @@ public final class ClientAuthState {
         if (authenticated || kickPending || incompatible) {
             return;
         }
+        // Server-authoritative remaining auth time snapshot: clamp only (never extend).
+        authDeadline = ClientViewPolicy.adoptOrClampDeadline(authDeadline, System.currentTimeMillis(),
+                ms.remainingAuthTimeoutSeconds());
         mode = ms.mode();
         if (!ms.guiOpen()) {
             guiExpected = false;
@@ -348,6 +374,9 @@ public final class ClientAuthState {
         if (authenticated || kickPending || incompatible || !helloSent || mode != ProtocolConstants.UI_GUI) {
             return;
         }
+        // Sync the countdown with the server's remaining auth timeout (clamp only, never extend).
+        authDeadline = ClientViewPolicy.adoptOrClampDeadline(authDeadline, System.currentTimeMillis(),
+                og.remainingAuthTimeoutSeconds());
         form = og.form() == ProtocolConstants.FORM_REGISTER ? ProtocolConstants.FORM_REGISTER : ProtocolConstants.FORM_LOGIN;
         guiExpected = true;
         if (og.reason() == ProtocolConstants.OPEN_REASON_COMMAND_LOGIN_GUI) {
@@ -379,6 +408,7 @@ public final class ClientAuthState {
         if (ar.code() == 0) {
             if (ar.authMethod() >= 1 && ar.authMethod() <= 4) {
                 authenticated = true;
+                authPending = false;
                 errorKey = null;
                 forceCloseAndClearPending();
             } else {
@@ -409,6 +439,7 @@ public final class ClientAuthState {
             form = ProtocolConstants.FORM_LOGIN;
         } else if (ar.code() == 20) {
             authenticated = true;
+            authPending = false;
             errorKey = null;
             forceCloseAndClearPending();
         }
@@ -424,6 +455,7 @@ public final class ClientAuthState {
 
     private static void onKick(Messages.Kick kick) {
         kickPending = true;
+        authPending = false;
         forceCloseAndClearPending();
     }
 
@@ -432,6 +464,7 @@ public final class ClientAuthState {
             markIncompatible();
         } else if (err.code() == 20) {
             authenticated = true;
+            authPending = false;
             forceCloseAndClearPending();
         } else if (err.code() == 18) {
             pendingRequestId = 0;
@@ -599,8 +632,14 @@ public final class ClientAuthState {
         return incompatible;
     }
 
+    /** True while local attack/break/use/place/interact input must be blocked (unauthenticated on a UniLogin server). */
+    public static boolean isInteractionLocked() {
+        return ClientViewPolicy.interactionLocked(authPending, authenticated, incompatible, kickPending);
+    }
+
     static void markAuthenticated() {
         authenticated = true;
+        authPending = false;
         kickPending = false;
         forceCloseAndClearPending();
     }

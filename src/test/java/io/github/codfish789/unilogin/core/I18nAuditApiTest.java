@@ -78,7 +78,15 @@ class I18nAuditApiTest {
     void allTenLocalesCoverContractCatalogAndPlaceholders() throws Exception {
         Map<String, String> en = parseEnCatalog();
         assertEquals(162, en.size(), "contract catalog key count");
+        // task-38 additive keys (not in the frozen contract yet; lead will record them on main).
+        Set<String> additive = Set.of(
+                "unilogin.reminder.title.register", "unilogin.reminder.title.login",
+                "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login");
         I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
+        Map<String, String> enAll = i18n.builtinDictionary("en_us");
+        Set<String> expectedKeys = new HashSet<>(en.keySet());
+        expectedKeys.addAll(additive);
+        assertEquals(166, expectedKeys.size(), "contract + task-38 title reminder keys");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
@@ -88,7 +96,7 @@ class I18nAuditApiTest {
         }
         for (String loc : I18n.BUILTIN_LOCALES) {
             Map<String, String> dict = i18n.builtinDictionary(loc);
-            assertEquals(en.keySet(), dict.keySet(), "key set mismatch for " + loc);
+            assertEquals(expectedKeys, dict.keySet(), "key set mismatch for " + loc);
             for (String k : en.keySet()) {
                 String v = dict.get(k);
                 assertNotNull(v, loc + " missing value for " + k);
@@ -105,6 +113,31 @@ class I18nAuditApiTest {
                 if (v.contains("[[")) {
                     assertTrue(v.contains("|/login gui]]") || v.contains("|/unilogin gui]]") || v.contains("|/l gui]]"),
                             "only safe gui commands allowed in buttons: " + loc + " " + k);
+                }
+            }
+            // task-38 additive keys: all 10 locales present, same placeholder sets as en_us.
+            // task-40: titles stay plain localized words (gradient applied in Java); subtitles carry
+            // colour codes: cyan bold command, gray args/separator, gold bold {seconds} countdown.
+            for (String k : additive) {
+                String v = dict.get(k);
+                assertNotNull(v, loc + " missing value for " + k);
+                assertFalse(v.isEmpty(), loc + " empty value for " + k);
+                assertEquals(placeholders(enAll.get(k)), placeholders(v), "placeholder mismatch " + loc + " " + k);
+                for (int i = 0; i < v.length(); i++) {
+                    char c = v.charAt(i);
+                    assertTrue(c >= 0x20 || c == '\n', "control char in " + loc + " " + k);
+                }
+                if (k.startsWith("unilogin.reminder.title.")) {
+                    assertFalse(v.contains("&"), "title word is plain (gradient in code): " + loc + " " + k);
+                    assertFalse(v.contains("{"), "title word has no placeholders: " + loc + " " + k);
+                    assertFalse(v.contains("UniLogin"), "title must not be the old product name: " + loc);
+                } else {
+                    assertTrue(v.contains("&6&l{seconds}"), "countdown must be gold+bold: " + loc + " " + k + " -> " + v);
+                    assertTrue(v.contains("&a") || v.contains("&b"), "command/args must be coloured: " + loc + " " + k);
+                    assertTrue(v.contains("&b&l"), "command is cyan bold: " + loc + " " + k);
+                    assertTrue(v.contains("·"), "separator present: " + loc + " " + k);
+                    assertFalse(v.contains("Use "), "compact subtitle (no 'Use ' prefix) for small GUI scale: " + loc);
+                    assertTrue(v.length() <= 96, "subtitle template stays compact: " + loc + " " + k + " len=" + v.length());
                 }
             }
             // client resources cover exactly gui.* + error.*
@@ -150,7 +183,11 @@ class I18nAuditApiTest {
 
         // useClientLocale=true: known player locale wins
         String en = i18n.format("en_us", "unilogin.chat.guide.login", Map.of());
-        assertTrue(en.contains("Login protection is enabled"));
+        assertTrue(en.contains("Please log in"), "task-36 short one-line guide: " + en);
+        assertTrue(en.contains("/login <password>"), en);
+        String enReg = i18n.format("en_us", "unilogin.chat.guide.register", Map.of());
+        assertTrue(enReg.contains("Not registered") && enReg.contains("/register <password> <confirm>"), enReg);
+        assertFalse(enReg.contains("/login"), "register guide must never mention /login: " + enReg);
         // hyphen/case normalization
         assertEquals("zh_cn", I18n.normalizeLocale("ZH-CN"));
         assertTrue(i18n.format("ZH-CN", "unilogin.chat.guide.login", Map.of()).contains("CUSTOM"));
@@ -181,10 +218,10 @@ class I18nAuditApiTest {
         assertEquals("\u00a7aHello \u00a7lworld\u00a7r", I18n.toLegacy("&aHello &lworld&r"));
         String raw = i18n.format("en_us", "unilogin.chat.guide.login",
                 Map.of("guiButton", i18n.raw("en_us", "unilogin.chat.button.gui")));
-        assertTrue(raw.contains("[[Click to switch back to window login|/login gui]]"), "raw=" + raw);
+        assertTrue(raw.contains("[[[Window login]|/login gui]]"), "raw=" + raw);
         String plain = I18n.expandButtons(raw);
         assertFalse(plain.contains("[["), "no-click fallback must expand buttons");
-        assertTrue(plain.contains("(/login gui)"), "fallback keeps the command visible: " + plain);
+        assertTrue(plain.contains("[Window login] (/login gui)"), "fallback keeps the bracket label + command visible: " + plain);
         assertFalse(I18n.stripColors(plain).contains("&"), "fallback strips colour codes");
         // title projection keeps plain text; welcome is announcement with {player}, colour stripped, no recursive expansion
         assertTrue(i18n.titleFor("zh_cn").contains("UniLogin"));

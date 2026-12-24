@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.fabric.mixin;
 
 import io.github.codfish789.unilogin.fabric.UniLoginServer;
+import net.minecraft.network.DisconnectionInfo;
 import net.minecraft.network.packet.c2s.play.ButtonClickC2SPacket;
 import net.minecraft.network.packet.c2s.play.ChatCommandSignedC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
@@ -46,6 +47,22 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private boolean unilogin$locked() {
         UniLoginServer s = UniLoginServer.peek();
         return s != null && s.isLockedPlayer(player);
+    }
+
+    /**
+     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * player, so even an abrupt client disconnect never persists the void position/gamemode.
+     */
+    @Inject(method = "onDisconnected", at = @At("HEAD"))
+    private void unilogin$beforeDisconnected(DisconnectionInfo info, CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s != null) {
+                s.onPreDisconnectRestore(player);
+            }
+        } catch (Throwable ignored) {
+            // never let isolation cleanup fault propagate into vanilla disconnect handling
+        }
     }
 
     @Inject(method = "onPlayerMove", at = @At("HEAD"), cancellable = true)
@@ -111,6 +128,16 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            // task-36: correct client-side prediction (ghost holes / predicted item changes) by
+            // sending the authoritative block state(s) / inventory back to this player.
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.onBlockedPlayerAction(player, packet.getAction(), packet.getPos());
+                }
+            } catch (Throwable ignored) {
+                // resync is best-effort defence in depth; the cancel above is authoritative
+            }
         }
     }
 
@@ -118,6 +145,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onInteractBlock(PlayerInteractBlockC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.onBlockedInteractBlock(player, packet.getBlockHitResult());
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 
@@ -125,6 +160,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onInteractItem(PlayerInteractItemC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.onBlockedInteractItem(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 
@@ -139,6 +182,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onClickSlot(ClickSlotC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.resyncInventory(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 
@@ -146,6 +197,14 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onCreative(CreativeInventoryActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
+            try {
+                UniLoginServer s = UniLoginServer.peek();
+                if (s != null) {
+                    s.resyncInventory(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort resync
+            }
         }
     }
 

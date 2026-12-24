@@ -24,6 +24,20 @@ final class AuthSession {
     boolean graceDegraded;
     boolean incompatible;
     boolean reminderActive;
+    /** task-40: persistent title reminder is currently shown to this client (cleared on auth/GUI/chat/interval0). */
+    boolean titleShown;
+    /** task-40: form for which the persistent title was built (1 LOGIN, 2 REGISTER; -1 = none). */
+    int titleForm = -1;
+
+    // task-43: unauthenticated void isolation (in-memory return anchor, separate from the protection
+    // anchor fields so lockdown/pending_restore anchors are never mixed up). Stale void playerdata
+    // after a crash is handled at prepare time via the overworld spawn fallback.
+    boolean isolationVoidActive;
+    String isolationReturnDim;
+    double isolationReturnX, isolationReturnY, isolationReturnZ;
+    float isolationReturnYaw, isolationReturnPitch;
+    net.minecraft.world.GameMode isolationReturnGameMode;
+
     int mode; // 0 unknown, 1 GUI, 2 CHAT
     int violations;
     int remainingAttempts;
