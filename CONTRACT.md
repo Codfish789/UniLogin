@@ -1,4 +1,4 @@
-# UniLogin 分支契约声明 — 1.21.1-Forge
+﻿# UniLogin 分支契约声明 — 1.21.1-Forge
 
 - 分支：`1.21.1-Forge`（orphan 独立分支，无共同历史）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
@@ -10,8 +10,11 @@
   整组刷新；默认 void 的 SPECTATOR 移动完全冻结（服务端即时回锚+每 tick+客户端输入锁，允许环顾）；
   `unilogin:void` 仅 datapack JSON 维度（无 Java 注册/原版维度替代）；锁定玩家 C2S allow-list/deny、
   pre-void outbound 过滤与早期会话（0 overworld chunk/spawn/position 泄漏）、其他玩家 player_info/Team/
-  Scoreboard/BossBar 隐藏与认证恢复/logout 再隐、防同名/大小写重复登录（旧会话保留）、配置别名启动后注册。
-  Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §8。
+  Scoreboard/BossBar 隐藏与认证恢复/logout 再隐、防同名/大小写重复登录（旧会话保留）、配置别名启动后注册；
+  task-93 进一步在 `/logout` 重锁时**主动清除客户端已显示的 Team/Scoreboard/BossBar**（team remove、
+  reset_score+objective remove、19 DisplaySlot clear、可见命令 BossBar remove；不改 server viewers 状态；
+  clear 包 bypass 过滤且不缓冲），认证后除缓冲重放+玩家列表外全量 resync 当前 Team/Scoreboard/BossBar；
+  反复 logout/login 成立。Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变。偏差与验证详见 `docs/VERIFICATION.md` §9。
 - Spec Version：1.0
 - Protocol Version：1
 - Schema Version：1

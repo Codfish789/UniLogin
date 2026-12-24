@@ -2,12 +2,12 @@
 
 - 记录日期：2026-12-24 至 2026-12-25（Asia/Shanghai）
 - 分支：`1.21.1-Forge`（orphan 独立历史；worktree `D:\Project\UniLogin-worktrees\1.21.1-Forge`）
-- 代码提交基线：`7c7da6cd7a0f0fcecc5848c653d8087734b2dae4`（task-85 最新统一标准 retrofit；其上 `9ffaba2` task-64、`1577278`/`3d292aa` UX 历史）；本文件随后的 docs 提交为纯文档变更。**§1–§6 的 33 tests / `f2050265…` 为 task-64 前历史；§7 为 task-64 状态（34 tests / `8ec466f6…`）；§8 为当前最终状态（39 tests / `21506661…`）**
+- 代码提交基线：`7c1661c68dba26fa2117f026181e685f1fc438a7`（task-93 `/logout` 重锁主动清除 Team/Scoreboard/BossBar；其上 `ecec6d0` task-85 docs、`7c7da6c` task-85、`9ffaba2` task-64 等）；本文件随后的 docs 提交为纯文档变更。**§1–§6 的 33 tests / `f2050265…` 为 task-64 前历史；§7 为 task-64 状态（34 tests / `8ec466f6…`）；§8 为 task-85 状态（39 tests / `21506661…`）；§9 为当前最终状态（39 tests / `ad3864c1…`）**
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 7 文件原样副本，未改）
 - 增补标准：`docs/UX_STANDARD.md`（main 最新 2026-12-25 统一标准，原样副本，SHA-256 `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`
-  - 大小：**21,640,400 B**
-  - SHA-256：**`21506661165ec379f363e54a583a3920affd006a55a9c47cfbd754aa9a33b60e`**
+  - 大小：**21,642,508 B**
+  - SHA-256：**`ad3864c16eecb887cc15b350d9a92d286726fbfe0fb4916e3b28a203d7199118`**
   - 唯一 Universal Jar；Java 21（class major **65**）；不含 `net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类
   - 仅 shade：`sqlite-jdbc 3.46.1.3`（不 relocate，保 JNI 原生加载）、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`（后五者 relocate 至 `io.github.codfish789.unilogin.libs.*`）
   - 含 `unilogin.mixins.json`（manifest `MixinConfigs`）、`data/unilogin/dimension/void.json`、`data/unilogin/dimension_type/void.json`、10 语种 i18n 资源
@@ -310,3 +310,73 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 - 本轮 1.21.1 服务器（`1211-forge-server`，默认 void 与自定义别名两次启动）均已 RCON `stop` 优雅停止、exit 0；25821/25822 无监听；无残留 java 进程。
 - 证据快照：`D:\Project\UniLogin-scratch\1211-forge-e2e\task85-evidence\`；原始：`1211-forge-e2e\task85-results\`、`1211-forge-e2e\{task85-*.js, task85-*-console.log}`、`impl-forge3\task85-clean-build-final.log`、`task85-build1.log`（build2 同哈希）。
 - 未打 tag；待 lead/verifier 独立复核。真实客户端本地输入锁/渲染保持 UNVERIFIED（需按 task-87 方式做真实客户端测试）。
+
+---
+
+## 9. task-93：`/logout` 重锁主动清除 Team/Scoreboard/BossBar（对齐 Fabric task-91；2026-12-25 05:25，当前最终状态）
+
+> 起因：`client-e2e` 真客户端在 Fabric 发现 `/logout` 重锁只 `PlayerRemove(others)` + drop 新包**不会清除客户端已收到的 Team/Scoreboard(sidebar)/BossBar**；Fabric `bbc946f` 新增 `UniLoginServer.clearScoreboardTeamBossBarForLocked`。本分支 task-85 已注明此局限；本轮按 Fabric 做法补齐主动清除 + 认证全量恢复 + 反复；同时修复 `onRelockInfoHide` 在显式 lockdown 下也不该 hide/clear 的门控（对齐 Fabric no-op）。
+
+### 9.1 提交、构建、产物
+
+- 代码提交：`7c1661c68dba26fa2117f026181e685f1fc438a7`（`fix(security): actively clear scoreboard, teams and bossbars on void relock (task-93)`）；docs 提交随后；仅改 `D:\Project\UniLogin-worktrees\1.21.1-Forge`（与 1.20.1-Forge `adb67a8` 同步；不改其他分支/main）。
+- 构建：`JAVA_HOME=C:\Program Files\Java\jdk-21.0.12.1 ./gradlew clean build --no-daemon --console=plain` → **BUILD SUCCESSFUL in 1m 19s**（日志 `impl-forge3\task93-clean-build-1211.log`）。
+- **39 tests / 10 类，0 failed / 0 errors**（未新增测试类/用例；策略/UX 测试不回归）。
+- 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`，**21,642,508 字节**，SHA-256 **`ad3864c16eecb887cc15b350d9a92d286726fbfe0fb4916e3b28a203d7199118`**（2026-12-25 05:18:31；Java 21 / major 65；唯一 Universal Jar；无 `net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类）。build 中间 jar 与 clean jar SHA 一致（`ad3864c1…`），全部最终 raw 证据在 clean jar 上重跑。
+- `docs/UX_STANDARD.md` 保持 main 最新原样副本（SHA-256 `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）；README/CONTRACT 更新；`docs/contracts/` 未改。
+
+### 9.2 实现（`ForgeBridge.java` 单文件增量；复用 task-85 现有缓冲/过滤）
+
+- `onRelockInfoHide(UUID)`：
+  - 加 `if (rm == null || !rm.shouldFilterLockedInfo(playerId)) return;` 门控：只有**有效 void 隔离且 UNAUTH/AUTHENTICATING**时才 hide/clear；**显式 lockdown 为 no-op**（task-85 前未门控；与 Fabric 一致）。
+  - 清空该玩家 info 缓冲（`ForgeIsolationGuard.clearInfo`）；发 `ClientboundPlayerInfoRemovePacket(其他在线玩家)`（`listSyncBypass` 内），然后调用新增 `clearMetadataForLocked(p)`。
+- **`clearMetadataForLocked(ServerPlayer)`（Fabric `clearScoreboardTeamBossBarForLocked` 对等，只清客户端、不改服务端状态）**：
+  1. 所有 `PlayerTeam` → `ClientboundSetPlayerTeamPacket.createRemovePacket(team)`；
+  2. 每个 `Objective`：`sb.listPlayerScores(objective)` 每个 `PlayerScoreEntry` → `new ClientboundResetScorePacket(score.owner(), objective.getName())`；然后 `new ClientboundSetObjectivePacket(objective, ClientboundSetObjectivePacket.METHOD_REMOVE)`；
+  3. 所有 `DisplaySlot.values()`（19 个：LIST/SIDEBAR/BELOW_NAME + 16 TEAM_*）→ `new ClientboundSetDisplayObjectivePacket(slot, null)`；
+  4. `server.getCustomBossEvents().getEvents()` 中 `bar.getPlayers().contains(p)` 的 `CustomBossEvent` → `ClientboundBossEventPacket.createRemovePacket(bar.getId())`；**不 removePlayer/setPlayers**，server viewers/进度/颜色/名称不变。
+  - 整个清理包序列在 `AuthManager.setListSyncBypass(playerId,true)` 内发送（finally 恢复）：`ServerCommonPacketListenerImplMixin` 的 locked-info 过滤先看 bypass → **清除/remove 包放行且不捕获**；紧接着任何锁定期间新的 Team/Scoreboard/BossBar 更新仍被过滤并捕获（不会重放旧值覆盖新状态）；缓冲在 clear 前已清空。
+- **`onAuthInfoResync(UUID)`**：保留原逻辑（先 `drainInfo` 按原序重放缓冲；再 `createPlayerInitializing(online)` 完整玩家列表），**新增** `resyncMetadataAfterAuth(p)` 全量重发当前服务器状态（因为 logout 已把客户端模型清掉，仅靠缓冲更新可能没有 add）：
+  1. 所有 `PlayerTeam` → `createAddOrModifyPacket(team, true)`；
+  2. 每个 `Objective`（按 name 去重）→ `ServerScoreboard.getStartTrackingPackets(objective)`（objective add + 当前 score 值）；
+  3. 所有 19 个 `DisplaySlot`：当前 objective 或显式 `null`（`new ClientboundSetDisplayObjectivePacket(slot, sb.getDisplayObjective(slot))`）；
+  4. 对玩家可见的每个 `CustomBossEvent` → `ClientboundBossEventPacket.createAddPacket(bar)`（按**当前**进度/颜色/名称/属性恢复，包括 locked 期间被修改的值）。
+  - `onAuthInfoResync` 仍在 premium 自动建号成功与 `applyOutcome` 成功（state=AUTHENTICATED 后）两路径调用；`/register`、`/login`、GUI/自动登录均因此恢复。
+- 初始 locked 仍无 meta（task-85 过滤不变）；`/logout` 后 locked 期间更新仍被过滤缓冲；二次 `/logout` 再清、二次 `/login` 再恢复。
+- 其他文件未改；1.20.1-Forge 本轮另补齐了此前缺失的锁定 info 过滤/缓冲层（见其 §14）。
+
+### 9.3 最终 clean jar（`ad3864c1…`，21,642,508 B）raw **有状态** 探针（1.21.1-Forge）
+
+脚本：`1211-forge-e2e\task93-raw-1211.js`（1.21.1 minecraft-protocol raw 客户端 + RCON；无 Mod；`1211-forge-server` 全新 world/config 默认 void）。证据：`1211-forge-e2e\task93\1211-final\raw93-result.json`（快照 `task93-evidence\1211\raw93-result.json`）、控制台 `task93-raw-1211-final-console.log`。**8/8 PASS**：
+1. `locked_initial_no_meta_packets` — A nohello 首次进 void 后 `teams/objs/displays/scores/resets/bars` 全空（初始 locked 无 meta）。
+2. `locked_metadata_updates_filtered_after_setup` — A 锁定期间 RCON 创建 `t93team`（red/join B）、`t93obj`（B=7/sidebar display）、`t93bar`（red/`players @a` 含 A/visible）后，A 仍零 meta 包（全部被过滤并缓冲）。
+3. `auth1_register_restores_team_scoreboard_bossbar` — `/register` 后收到 team add（mode 0/2/3）、objective add（action 0）、sidebar display（obj）、score（B=7）、bossbar add（action 0，记录 bar UUID）。
+4. `logout_actively_clears_team_objective_display_score_bossbar` — `/logout` 后收到：team remove（`mode=1`）、objective remove（`action=1`）、display clear（`pos=1,name=""`）、**`reset_score`**（`item=T93B…, obj=t93obj`）、bossbar remove（`action=1`, 同 UUID）。
+5. `locked_after_logout_new_metadata_stays_filtered` — 锁定期间 RCON `scoreboard players set B t93obj 9`、`bossbar color blue`、`team color blue` 后计数零变化：teams `[6,6]`、objs `[3,3]`、displays `[40,40]`、scores `[2,2]`、resets `[1,1]`、bars `[3,3]`。
+6. `login_restores_team_scoreboard_bossbar_again_with_latest_values` — `/login` 后 team/obj/display/score/bar add 再次到达，且 `scoreboard_score value=9`（最新值；team/bar add 由当前状态 resync）。
+7. `second_logout_clears_again` — 二次 `/logout` 再收到 team remove、objective remove、sidebar clear、`reset_score`、同 UUID bossbar remove。
+8. `second_login_restores_again` — 二次 `/login` 再恢复 team/obj/display/score(value=9)/bar add。
+
+### 9.4 回归（最终 clean jar `ad3864c1…`）
+
+- **security primary 31/31 PASS**：`1211-forge-e2e\task85-results\task85-primary-2026-12-24T21-21-16-946Z.json`（快照 `task93-evidence\1211\primary-1211-final.json`；控制台 `task93\1211-final\primary-1211-final-console.log`）。覆盖 nohello 0 overworld chunk/spawn/position、actionbar/title/subtitle、look-only/即时回锚/10 连发、spectate 单发+30 连发 0 泄漏、player_info 仅 self/team/scoreboard/bossbar 锁定 0 包、认证恢复完整玩家列表+team/score/bossbar、logout 重进/隐藏、dup 大小写旧会话保留等。
+- **raw command main 26/26**：`task93\1211-final\command-t93-main-main-2026-12-24T21-21-55-041Z.json`。
+- **raw fail3 8/8**：`task93\1211-final\command-t93-fail3-fail3-2026-12-24T21-22-11-932Z.json`。
+- **raw full 23/23**：`task93\1211-final\t93-full-2026-12-24T21-22-21-396Z.json`。
+- **hardening 22/22**：`task93\1211-final\hardening-forge-2026-12-24T21-22-36-231Z.json`。
+- 自动化 tests 39/39（见 9.1）。
+- 本轮最终 jar 合计 **118 项 raw 检查全部 PASS**（raw93 8 + primary 31 + command 26 + fail3 8 + full 23 + hardening 22）。
+- 未重跑（本轮未改其代码路径）：显式 lockdown 6/6、迟到 locale 3/3、别名 3/3、timeout 4/4 仍在 task-85 jar `21506661…` 上通过（§8.3）；task-93 仅改 ForgeBridge 信息 resync/clear 与 `onRelockInfoHide` 门控，未动这些路径——但显式 lockdown 新门控（hide/clear no-op）未在最终 jar raw 重跑。
+
+### 9.5 未验证 / 限制（task-93 如实声明）
+
+1. **真实 1.21.1 Forge 客户端未启动**：raw 证明客户端收到 team remove、`reset_score`+objective remove、display clear(null)、bossbar remove，且 locked 新 meta 无包；但**真实客户端屏幕上的 sidebar/nametag/BossBar 是否立即完全消失、旧 BossBar 有无残留、auth 后重绘顺序**均未真机验证（UNVERIFIED，无截图）。task-85 已声明的真实客户端 GUI/actionbar 渲染、客户端输入锁本地 0 位移、交互锁/ghost 仍未验证（§8.5）。
+2. **显式 lockdown 门控**：本轮给 `onRelockInfoHide` 加 `shouldFilterLockedInfo` 门控后，lockdown 下 hide/clear 为 no-op（对齐 Fabric）；**未在最终 jar 上 raw 重跑显式 lockdown**；lockdown 下其他玩家/聊天/Tab 仍可见（Fabric 语义）。上一轮 lockdown 6/6 只验可见/冻结/注册。
+3. **旧任务未重跑**：alias/locale/timeout/lockdown 本轮未重跑（见 9.4）；stale-void 崩溃重连 raw、`display=chat`/interval=0、逐包 C2S deny、跨加载器、JDBC（MySQL/MariaDB/PostgreSQL）/TrueUUID/online-mode/聊天签名等沿用 §8.5 未验清单。
+4. **边界**：仅处理 `CustomBossEvents.getEvents()` 中玩家为 viewer 的命令 BossBar（vanilla `/bossbar`），不改 server viewers；auth resync 读取当前 server state（若 locked 期间管理员删了 objective/team/bar，恢复时不复活——期望语义）；若 Mod 绕过 `ServerScoreboard` 直接发自定义 scoreboard/bossbar 包不在保证范围；`getStartTrackingPackets` 依赖 vanilla tracked state；真实客户端缺失/兼容层可能不同。
+5. **反复**：raw 验证 2 轮 logout→login（含 locked 更新后恢复最新值）；更多轮由代码幂等路径保证，未压测并发/多玩家同时 logout。
+
+### 9.6 收尾
+
+- 1.21.1-Forge 最终服（`1211-forge-server`，25821/25822）与 1.20.1-Forge 最终服（25689/25690）均 RCON `stop`、exit 0、端口无监听；无残留 java；scratch world/config fresh 后默认 void/默认别名/authTimeout 60。
+- 证据快照：`D:\Project\UniLogin-scratch\task93-evidence\1211\` 与 `...\1201\`（结果 JSON、console、server log）。未打 tag；待 lead/verifier 复核；**真实客户端画面清除效果建议在 `client-e2e` 真客户端复测**。

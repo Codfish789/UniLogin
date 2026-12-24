@@ -46,12 +46,14 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
-当前基线（task-85 最新统一标准 retrofit 后）：`./gradlew clean build` 通过 **39** 个自动化测试（10 个测试类）；
-最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,640,400 B，SHA-256 `21506661…`，Java 21 / major 65）。
-真实 Forge 1.21.1-52.1.22 生产服 raw 实测：默认 void/actionbar/nohello/zh 迟到 locale **31/31**、
-显式 lockdown 6/6、迟到 locale 3/3、自定义别名启动注册 3/3、command **26/26**、fail3 **8/8**、
-full **23/23**、timeout 4/4、hardening 22/22（防顶号+Tab，含同名/大小写变体旧会话保留）——详见
-[docs/VERIFICATION.md](docs/VERIFICATION.md) **§8**（§7 为 task-64 历史记录）。
+当前基线（task-93 补齐 logout 主动清除 Team/Scoreboard/BossBar 后）：`./gradlew clean build` 通过 **39** 个自动化测试（10 个测试类）；
+最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,642,508 B，SHA-256 `ad3864c1…`，Java 21 / major 65）。
+最终 jar 真实 Forge 1.21.1-52.1.22 生产服 raw 实测：**有状态元数据探针 8/8**（初始 locked 无 meta→auth 恢复
+Team/Scoreboard/BossBar→logout 主动 remove/reset/clear→locked 改分/改色无新包→login 恢复最新 score 9/blue→二次
+logout/login）；task-85 回归：security primary **31/31**、command **26/26**、fail3 **8/8**、full **23/23**、
+hardening 22/22（同名/大小写变体旧会话保留）；task-85 的显式 lockdown 6/6、迟到 locale 3/3、别名 3/3、timeout 4/4
+在 task-85 jar 上通过（本轮 ForgeBridge 信息路径变更未影响其代码，未重跑）——详见
+[docs/VERIFICATION.md](docs/VERIFICATION.md) **§9**（§8 为 task-85 历史记录）。
 
 > task-64 安全修复：聊天命令 `/login` 连续第 3 次错密此前因通用 terminal 分支提前 `closeSession`
 > 而不发 KICK/不断开；现于 terminal 分支前处理 `ERR_INVALID_PASSWORD && remainingAttempts==0`，
@@ -89,8 +91,14 @@ full **23/23**、timeout 4/4、hardening 22/22（防顶号+Tab，含同名/大�
   raw 实测进入 void 前 **0 overworld chunk / 0 spawn_entity / 0 position**，spectate 单发+30 连发 **0 泄漏**。
   锁定期间其他玩家信息隐藏：`player_info` 仅自己、Team/Scoreboard/BossBar/其他聊天/Tab 头/进出服消息丢弃并
   缓存，认证后整组重放+完整玩家列表，`/logout` 再把其他玩家从 Tab 移除并重新过滤；自定义配别名启动后注册。
-- 未验证项（真实客户端 GUI/actionbar 渲染与本地输入锁、跨加载器本轮互连、logout 后旧已显示 Team/Scoreboard/
-  BossBar 是否在客户端残留等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §8.5。
+- **logout 主动清除（task-93，对齐 Fabric task-91）**：`/logout` 重锁在 hide others 后，于 `listSyncBypass` 内主动发送
+  **team remove、每个 objective 的 `ClientboundResetScorePacket`+objective remove、全部 19 DisplaySlot 置空、
+  对该玩家可见命令 BossBar remove（不改 server viewers/scoreboard 状态）**；清除包不被锁定过滤器吞掉/缓冲；锁定
+  期间新 meta 更新继续过滤/缓冲；认证成功 `onAuthInfoResync` 除重放缓冲+玩家列表外，**全量重发当前
+  Team/Scoreboard(startTracking+19 display slot)/可见 BossBar 状态**；显式 lockdown 下 hide/clear no-op。
+  二次 logout/login 反复成立（raw 8/8）。
+- 未验证项（真实客户端 GUI/actionbar 渲染与本地输入锁、跨加载器本轮互连、logout 清除包是否在真实客户端画面
+  完全消失等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §9.5。
 
 ## 安装
 
