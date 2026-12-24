@@ -79,10 +79,13 @@ class ReminderStyleTest {
         assertEquals(0, ReminderStyle.TITLE_STAY_TICKS % 20);
         assertEquals(0, ReminderStyle.TITLE_FADE_IN_TICKS, "no fade-in so the title is visible immediately");
         assertEquals(0, ReminderStyle.TITLE_FADE_OUT_TICKS, "no fade-out: title must not disappear on its own");
-        assertEquals(20, ReminderStyle.SUBTITLE_REFRESH_TICKS);
-        assertEquals(1000L, ReminderStyle.SUBTITLE_REFRESH_MS, "subtitle countdown refreshes every second");
-        assertEquals(ReminderStyle.SUBTITLE_REFRESH_TICKS * 50L, ReminderStyle.SUBTITLE_REFRESH_MS,
+        assertEquals(20, ReminderStyle.ACTIONBAR_REFRESH_TICKS);
+        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS, "actionbar countdown/attempts refreshes every second");
+        assertEquals(ReminderStyle.ACTIONBAR_REFRESH_TICKS * 50L, ReminderStyle.ACTIONBAR_REFRESH_MS,
                 "20 ticks at vanilla 20 tps = 1 second");
+        // legacy constant names (kept for binary/source compatibility) now alias the actionbar refresh
+        assertEquals(ReminderStyle.ACTIONBAR_REFRESH_TICKS, ReminderStyle.SUBTITLE_REFRESH_TICKS);
+        assertEquals(ReminderStyle.ACTIONBAR_REFRESH_MS, ReminderStyle.SUBTITLE_REFRESH_MS);
         assertTrue(ReminderStyle.TITLE_STAY_TICKS * 50L > 600_000L, "persists longer than max auth timeout");
     }
 }

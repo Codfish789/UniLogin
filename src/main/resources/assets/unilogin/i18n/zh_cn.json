@@ -163,6 +163,7 @@
   "unilogin.error.purge_min_days": "清理天数不能小于 {minDays}。",
   "unilogin.reminder.title.register": "注册",
   "unilogin.reminder.title.login": "登录",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<密码> <确认密码>&8 · &6&l{seconds} 秒",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<密码>&8 · &6&l{seconds} 秒"
+  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<密码> <确认密码>",
+  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<密码>",
+  "unilogin.reminder.actionbar": "&7剩余时间：&6&l{seconds}秒 &8· &7剩余尝试次数：&6&l{attempts}"
 }

@@ -1,9 +1,10 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (task-40): persistent title/subtitle,
- * per-second countdown refresh, title gradient palette and countdown rounding. No Minecraft types
- * here so the values are unit-testable.
+ * Pure style/timing policy for title-mode login reminders (task-40; UX clarification 2026-12-25):
+ * persistent title + command-only subtitle, per-second <b>actionbar (overlay)</b> countdown /
+ * attempts refresh, title gradient palette and countdown rounding. No Minecraft types here so the
+ * values are unit-testable.
  */
 public final class ReminderStyle {
     private ReminderStyle() {
@@ -14,9 +15,18 @@ public final class ReminderStyle {
     public static final int TITLE_FADE_IN_TICKS = 0;
     public static final int TITLE_FADE_OUT_TICKS = 0;
 
-    /** Subtitle countdown refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
-    public static final int SUBTITLE_REFRESH_TICKS = 20;
-    public static final long SUBTITLE_REFRESH_MS = 1000L;
+    /** Actionbar (overlay) countdown/attempts refresh period: 20 ticks = 1 second. */
+    public static final int ACTIONBAR_REFRESH_TICKS = 20;
+    public static final long ACTIONBAR_REFRESH_MS = 1000L;
+
+    /**
+     * Legacy names retained for binary/source compatibility with earlier branches; the refreshed
+     * element is the actionbar overlay, not the subtitle (the subtitle is now static command text).
+     */
+    @Deprecated
+    public static final int SUBTITLE_REFRESH_TICKS = ACTIONBAR_REFRESH_TICKS;
+    @Deprecated
+    public static final long SUBTITLE_REFRESH_MS = ACTIONBAR_REFRESH_MS;
 
     /** Title decoration brackets (ASCII only, always present in the default font). */
     public static final int TITLE_OPEN_BRACKET_RGB = 0x38BDF8; // sky
