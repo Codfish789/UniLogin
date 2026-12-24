@@ -7,10 +7,11 @@ import java.util.UUID;
  * Pure policy for UX_STANDARD §5 unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code lockdown} (default): in-place protection (player stays where they are,
+ *   <li>{@code void} (default, also for missing/invalid values): unauthenticated players are moved
+ *       to the custom empty dimension {@code unilogin:void} (spectator, no terrain, per-player
+ *       spread spot, movement hard-frozen) until auth succeeds.</li>
+ *   <li>{@code lockdown} (explicit opt-in only): in-place protection (player stays where they are,
  *       interactions/movement are blocked, world is visible).</li>
- *   <li>{@code void}: unauthenticated players are moved to the custom empty dimension
- *       {@code unilogin:void} (spectator, no terrain, per-player spread spot) until auth succeeds.</li>
  * </ul>
  *
  * The strict runtime protection options ({@code protection.safeSpawn} / {@code inventoryBackup})
@@ -23,6 +24,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
+    public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
 
@@ -37,9 +39,12 @@ public final class IsolationPolicy {
     public record VoidSpot(double x, double y, double z) {
     }
 
-    /** case-insensitive/trim; anything other than "void" normalizes to lockdown. */
+    /** task-73: absolute movement tolerance for the hard-frozen void waiting room. */
+    public static final double VOID_MOVE_EPSILON = 1.0E-4;
+
+    /** case-insensitive/trim; only an explicit "lockdown" selects lockdown, everything else is void. */
     public static String normalizeMode(String raw) {
-        return raw != null && MODE_VOID.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_VOID : MODE_LOCKDOWN;
+        return raw != null && MODE_LOCKDOWN.equals(raw.trim().toLowerCase(Locale.ROOT)) ? MODE_LOCKDOWN : MODE_VOID;
     }
 
     /** true only for an explicit valid mode value (used to warn on invalid config values). */
@@ -49,6 +54,19 @@ public final class IsolationPolicy {
         }
         String n = raw.trim().toLowerCase(Locale.ROOT);
         return MODE_VOID.equals(n) || MODE_LOCKDOWN.equals(n);
+    }
+
+    /** task-73: true when the locked player's position is hard-frozen (void isolation active). */
+    public static boolean movementFrozen(boolean anchored, boolean voidActive) {
+        return anchored && voidActive;
+    }
+
+    /** task-73: true when the position moved beyond {@code epsilon} from the anchor (squared distance). */
+    public static boolean movedBeyond(double x, double y, double z, double ax, double ay, double az, double epsilon) {
+        double dx = x - ax;
+        double dy = y - ay;
+        double dz = z - az;
+        return dx * dx + dy * dy + dz * dz > epsilon * epsilon;
     }
 
     /**

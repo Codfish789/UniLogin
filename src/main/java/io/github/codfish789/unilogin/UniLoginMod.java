@@ -14,6 +14,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
@@ -78,6 +79,17 @@ public class UniLoginMod {
             ensureAuth(event.getServer());
         } catch (Throwable t) {
             LOG.error("UniLogin: failed to start server core ({}: {}); authentication stays fail-closed", t.getClass().getSimpleName(), t.getMessage(), t);
+        }
+    }
+
+    /** task-81: aliases (l/reg/cp/ul...) must be registered at startup (config is loaded by now). */
+    @SubscribeEvent
+    public void onServerStarted(ServerStartedEvent event) {
+        try {
+            UniLoginCommands.syncAliases(event.getServer().getCommands().getDispatcher());
+            LOG.info("UniLogin: command aliases synced at server start");
+        } catch (Throwable t) {
+            LOG.error("UniLogin: alias sync at server start failed ({})", t.getClass().getSimpleName());
         }
     }
 

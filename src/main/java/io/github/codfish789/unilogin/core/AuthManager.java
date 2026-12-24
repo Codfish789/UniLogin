@@ -34,10 +34,21 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetObjectivePacket;
+import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.server.bossevents.CustomBossEvent;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -132,6 +143,9 @@ public final class AuthManager implements ApiBridge.Backend {
         long nextReminderAt;
         boolean titleShown;
         int titleForm = -1;
+        boolean actionbarShown;
+        /** Transient bypass while UniLogin itself resends player-list/scoreboard/bossbar state on auth. */
+        public boolean isolationListSyncBypass;
         /** After a CHAT-mode /logout the single logout line is the only chat feedback; skip the RSA-ready guide. */
         boolean suppressNextGuide;
         long lastGuiOpenAt;
@@ -180,6 +194,8 @@ public final class AuthManager implements ApiBridge.Backend {
     private final ThreadPoolExecutor cryptoPool;
 
     private final ConcurrentHashMap<UUID, Session> sessions = new ConcurrentHashMap<>();
+    /** Joining players that must not receive pre-void overworld world packets until their void entry. */
+    private final java.util.Set<UUID> preVoidJoin = ConcurrentHashMap.newKeySet();
     private volatile MinecraftServer server;
     private volatile boolean shuttingDown;
     private volatile boolean drainRequested;
@@ -891,6 +907,19 @@ public final class AuthManager implements ApiBridge.Backend {
         if (!storage.isAvailable() && storage.attemptReconnect()) {
             LOG.info("UniLogin: storage reconnected at startup");
         }
+        if (isVoidIsolationEnabled()) {
+            LOG.info("UniLogin: isolationMode=void effective: unauthenticated players are isolated in {} (SPECTATOR, hard-frozen movement, per-player spots)", IsolationPolicy.VOID_DIMENSION);
+        } else if (IsolationPolicy.MODE_VOID.equals(IsolationPolicy.normalizeMode(cfg.isolationMode))) {
+            LOG.warn("UniLogin: protocol.isolationMode=void is not usable together with protection.safeSpawn/inventoryBackup; falling back to lockdown");
+        } else {
+            LOG.info("UniLogin: isolationMode=lockdown effective (explicit opt-in)");
+        }
+        try {
+            LOG.info("UniLogin: locked C2S allow/deny handler table verification: {}",
+                    io.github.codfish789.unilogin.core.isolation.LockedPacketFilter.verifyServerHandlers());
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: locked C2S handler verification unavailable ({})", t.getClass().getSimpleName());
+        }
         LOG.info("UniLogin: server core started (protocolVersion={}, apiVersion={}, modVersion=1.0.0, backend={}, schemaVersion=1)",
                 Protocol.VERSION, "1.0.0", cfg.storageType);
     }
@@ -1000,11 +1029,50 @@ public final class AuthManager implements ApiBridge.Backend {
             if (lang != null) {
                 String norm = normLocale(lang);
                 if (!norm.isEmpty() && !norm.equals(s.locale) && norm.matches("[a-z0-9_]{2,32}")) {
+                    String before = s.locale;
                     s.locale = norm;
+                    LOG.debug("UniLogin: locale refreshed for {} ({} -> {})", s.username, before, norm);
+                    maybeRefreshTitleOnLocaleChange(s, p);
                 }
             }
         } catch (Throwable ignored) {
             // ignore
+        }
+    }
+
+    /** task-71: immediate locale refresh from a late ClientSettings packet (handleClientInformation). */
+    public void onClientLocale(ServerPlayer player, String language) {
+        if (player == null || language == null || !cfg.useClientLocale) {
+            return;
+        }
+        Session s = sessions.get(player.getUUID());
+        if (s == null || s.state == State.CLOSED) {
+            return;
+        }
+        String norm = normLocale(language);
+        if (norm.isEmpty() || !norm.matches("[a-z0-9_]{2,32}") || norm.equals(s.locale)) {
+            return;
+        }
+        String before = s.locale;
+        s.locale = norm;
+        LOG.debug("UniLogin: locale refreshed for {} ({} -> {})", s.username, before, norm);
+        maybeRefreshTitleOnLocaleChange(s, player);
+    }
+
+    /** task-71: a late locale change re-sends the whole persistent title+subtitle+actionbar group. */
+    private void maybeRefreshTitleOnLocaleChange(Session s, ServerPlayer p) {
+        if (p == null || s == null) {
+            return;
+        }
+        int interval = cfg.chatReminderIntervalSeconds;
+        boolean active = ReminderStyle.refreshTitleOnLocaleChange(true,
+                s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING,
+                s.mode == Protocol.MODE_CHAT || s.graceDelivered,
+                s.titleShown,
+                ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, interval),
+                ClientViewPolicy.reminderEnabled(interval));
+        if (active) {
+            sendPersistentTitleStart(s, p);
         }
     }
 
@@ -1039,7 +1107,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 if (!s.titleShown || s.titleForm != s.form) {
                     sendPersistentTitleStart(s, p);
                 } else if (now >= s.nextReminderAt) {
-                    sendTitleSubtitleRefresh(s, p);
+                    sendActionbarRefresh(s, p);
                 }
             } else {
                 clearTitle(s, p);
@@ -1075,7 +1143,7 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    /** Start the persistent title: fade(0, 1_000_000, 0) + styled Title + styled Subtitle. */
+    /** Start the persistent title: fade(0, 1_000_000, 0) + styled Title + command-only Subtitle + Actionbar. */
     private void sendPersistentTitleStart(Session s, ServerPlayer p) {
         if (p == null || s.state == State.CLOSED) {
             return;
@@ -1086,40 +1154,69 @@ public final class AuthManager implements ApiBridge.Backend {
                     ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS));
             p.connection.send(new ClientboundSetTitleTextPacket(reminderTitleComponent(s, register)));
             p.connection.send(new ClientboundSetSubtitleTextPacket(reminderSubtitleComponent(s)));
+            sendActionbar(s, p);
         } catch (Throwable t) {
             LOG.debug("UniLogin: persistent title send failed ({})", t.getClass().getSimpleName());
         }
         s.titleShown = true;
         s.titleForm = s.form;
-        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.actionbarShown = true;
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** Per-second countdown refresh: only the subtitle is resent (title + fade stay untouched). */
-    private void sendTitleSubtitleRefresh(Session s, ServerPlayer p) {
+    /** Per-second refresh: only the actionbar (Time left + Attempts left) is resent; title/subtitle stay. */
+    private void sendActionbarRefresh(Session s, ServerPlayer p) {
         if (p == null || s.state == State.CLOSED) {
             return;
         }
-        try {
-            p.connection.send(new ClientboundSetSubtitleTextPacket(reminderSubtitleComponent(s)));
-        } catch (Throwable t) {
-            LOG.debug("UniLogin: subtitle refresh failed ({})", t.getClass().getSimpleName());
-        }
+        sendActionbar(s, p);
         s.titleShown = true;
         s.titleForm = s.form;
-        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.SUBTITLE_REFRESH_MS;
+        s.actionbarShown = true;
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** Clear title+subtitle on the client (auth success, GUI open, disconnect, interval 0, display=chat). */
+    private void sendActionbar(Session s, ServerPlayer p) {
+        if (p == null) {
+            return;
+        }
+        int seconds = ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis());
+        int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
+        try {
+            p.connection.send(new ClientboundSetActionBarTextPacket(reminderActionbarComponent(s, seconds, attempts)));
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: actionbar send failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Immediately re-send the actionbar after the real remaining-attempts value changed (wrong password). */
+    private void refreshActionbarNow(Session s) {
+        if (s == null || !s.titleShown || s.mode != Protocol.MODE_CHAT) {
+            return;
+        }
+        if (s.state != State.UNAUTHENTICATED && s.state != State.AUTHENTICATING) {
+            return;
+        }
+        if (!ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, cfg.chatReminderIntervalSeconds)) {
+            return;
+        }
+        sendActionbar(s, player(s.uuid));
+        s.nextReminderAt = System.currentTimeMillis() + ReminderStyle.ACTIONBAR_REFRESH_MS;
+    }
+
+    /** Clear title+subtitle+actionbar on the client (auth success, GUI open, disconnect, interval 0, display=chat). */
     private void clearTitle(Session s, ServerPlayer p) {
         if (s == null) {
             return;
         }
-        boolean wasShown = s.titleShown;
+        boolean wasShown = s.titleShown || s.actionbarShown;
         s.titleShown = false;
         s.titleForm = -1;
+        s.actionbarShown = false;
         if (wasShown && p != null) {
             try {
                 p.connection.send(new ClientboundClearTitlesPacket(true));
+                p.connection.send(new ClientboundSetActionBarTextPacket(Component.empty()));
             } catch (Throwable t) {
                 LOG.debug("UniLogin: clear title failed ({})", t.getClass().getSimpleName());
             }
@@ -1149,14 +1246,19 @@ public final class AuthManager implements ApiBridge.Backend {
         return out;
     }
 
-    /** Colored subtitle: short command hint + seconds derived from the overall auth deadline. */
+    /** Styled command-only subtitle (no seconds; Time left/Attempts left live in the actionbar). */
     private Component reminderSubtitleComponent(Session s) {
         String key = s.form == Protocol.FORM_REGISTER ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
+        // UX_STANDARD §3: real styled runs (command cyan bold, args gray) - no § literal codes.
+        return McText.styled(i18n, s.locale, key, java.util.Collections.emptyMap());
+    }
+
+    /** Actionbar: real styled runs - gray labels, gold bold numbers (seconds / attempts). */
+    private Component reminderActionbarComponent(Session s, int seconds, int attempts) {
         java.util.Map<String, String> params = new java.util.HashMap<>();
-        params.put("seconds", Integer.toString(ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis())));
-        // UX_STANDARD §3: real styled runs (command cyan bold, args gray, separator dark gray,
-        // countdown gold bold) - never legacy § literal codes in modern Text components.
-        return McText.styled(i18n, s.locale, key, params);
+        params.put("seconds", Integer.toString(seconds));
+        params.put("attempts", Integer.toString(attempts));
+        return McText.styled(i18n, s.locale, "unilogin.reminder.actionbar", params);
     }
 
     /** Sends the single short /logout line (CHAT compatible: + [Window login]; vanilla: + /login usage). */
@@ -2122,6 +2224,10 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (IllegalArgumentException ex) {
             LOG.error("UniLogin: refused to send invalid AuthResult (code={}, action={}, authMethod={})", code, action, authMethod);
         }
+        // task-69: wrong password / remaining-attempts change updates the actionbar immediately.
+        if (s.titleShown) {
+            refreshActionbarNow(s);
+        }
     }
 
     private void sendModeState(Session s, int mode, int guiOpen, int reason) {
@@ -2793,6 +2899,9 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (Throwable t) {
             LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
+        // task-82: locked void players only received their own player_info and no team/scoreboard/
+        // bossbar metadata; restore the full visibility state now that the player is authenticated.
+        resyncVisibilityAfterAuth(s, p);
     }
 
     /** Applies a non-AuthSubmit success path (chat command, admin forcelogin, etc.). */
@@ -2829,6 +2938,7 @@ public final class AuthManager implements ApiBridge.Backend {
             } catch (Throwable t) {
                 LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
             }
+            resyncVisibilityAfterAuth(s, p);
         }
     }
 
@@ -2876,6 +2986,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (s == null) {
             return;
         }
+        preVoidJoin.remove(s.uuid);
         clearTitle(s, player(s.uuid));
         s.attemptToken++;
         s.authEpoch++;
@@ -3126,6 +3237,8 @@ public final class AuthManager implements ApiBridge.Backend {
         final int prevMode = s.mode;
         // UX_STANDARD §3: drop any persistent reminder title before the fresh episode starts.
         clearTitle(s, p);
+        // task-82: a re-locked player must not keep seeing other players / team / scoreboard / bossbar.
+        hideOtherInfoOnRelock(s, p);
         s.state = State.UNAUTHENTICATED;
         s.apiSource = AuthSource.UNKNOWN;
         s.remainingAttempts = cfg.maxFailuresPerConnection;
@@ -3256,5 +3369,280 @@ public final class AuthManager implements ApiBridge.Backend {
 
     public int cryptoPoolQueueRemaining() {
         return cryptoPool.getQueue().remainingCapacity();
+    }
+
+    // ------------------------------------------------------------------ task-73/76/81/82 security & visibility
+
+    /** task-81: reject duplicate (same UUID or case-insensitive name) logins before vanilla creates/kicks. */
+    public boolean onPlaceNewPlayer(ServerPlayer player) {
+        try {
+            if (player == null) {
+                return false;
+            }
+            UUID uuid = player.getUUID();
+            String name = player.getGameProfile().getName();
+            if (uuid == null || name == null || !validUsername(name)) {
+                safeDisconnect(player, "unilogin.kick.generic");
+                return true;
+            }
+            LOG.debug("UniLogin: placeNewPlayer guard for {} (existing sessions={})", name, sessions.size());
+            String lower = name.toLowerCase(Locale.ROOT);
+            for (Session other : sessions.values()) {
+                if (other.state == State.CLOSED) {
+                    continue;
+                }
+                if (player(other.uuid) == null) {
+                    continue;
+                }
+                boolean sameUuid = other.uuid.equals(uuid);
+                boolean sameName = other.usernameLower != null && other.usernameLower.equals(lower);
+                if (sameUuid || sameName) {
+                    LOG.warn("UniLogin: rejected duplicate login for {} before player creation (existing session preserved)", name);
+                    safeDisconnect(player, "unilogin.kick.alreadyOnline");
+                    return true;
+                }
+            }
+            if (isVoidIsolationEnabled()) {
+                preVoidJoin.add(uuid);
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: pre-player guard error ({})", t.toString());
+        }
+        return false;
+    }
+
+    public void clearPreJoin(UUID uuid) {
+        if (uuid != null) {
+            preVoidJoin.remove(uuid);
+        }
+    }
+
+    /**
+     * task-81: login-verification duplicate guard. Runs before vanilla 1.21.1
+     * {@code PlayerList.disconnectAllPlayersWithProfile} kicks the existing player, so the old
+     * session survives and only the new connection is rejected (same UUID or case-insensitive name).
+     */
+    public boolean rejectDuplicateLoginProfile(com.mojang.authlib.GameProfile profile) {
+        try {
+            if (profile == null) {
+                return false;
+            }
+            UUID uuid = profile.getId();
+            String name = profile.getName();
+            if (uuid == null || name == null) {
+                return false;
+            }
+            String lower = name.toLowerCase(Locale.ROOT);
+            for (Session other : sessions.values()) {
+                if (other.state == State.CLOSED) {
+                    continue;
+                }
+                if (player(other.uuid) == null) {
+                    continue;
+                }
+                boolean sameUuid = other.uuid.equals(uuid);
+                boolean sameName = other.usernameLower != null && other.usernameLower.equals(lower);
+                if (sameUuid || sameName) {
+                    LOG.warn("UniLogin: rejected duplicate login for {} at login verification (existing session preserved)", name);
+                    return true;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: login duplicate guard error ({})", t.getClass().getSimpleName());
+        }
+        return false;
+    }
+
+    /** task-76 P1-2: drop pre-void world packets for a joining locked player until void entry completes. */
+    public boolean shouldFilterPreVoidOutbound(ServerPlayer player) {
+        if (player == null || !isVoidIsolationEnabled()) {
+            return false;
+        }
+        try {
+            UUID uuid = player.getUUID();
+            Session s = sessions.get(uuid);
+            if (s != null) {
+                if (s.state == State.AUTHENTICATED || s.state == State.EXEMPT || s.state == State.CLOSED) {
+                    preVoidJoin.remove(uuid);
+                    return false;
+                }
+                if (s.voidIsolated) {
+                    preVoidJoin.remove(uuid);
+                    return false;
+                }
+            }
+            return preVoidJoin.contains(uuid);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** task-82: hide other players' list entries / team / scoreboard / bossbar / chat while locked in void mode. */
+    public boolean shouldFilterLockedInfo(ServerPlayer player) {
+        if (player == null || !isVoidIsolationEnabled()) {
+            return false;
+        }
+        try {
+            Session s = sessions.get(player.getUUID());
+            if (s == null) {
+                return preVoidJoin.contains(player.getUUID());
+            }
+            if (s.isolationListSyncBypass || s.state == State.CLOSED
+                    || s.state == State.AUTHENTICATED || s.state == State.EXEMPT) {
+                return false;
+            }
+            return s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public boolean isListSyncBypass(ServerPlayer player) {
+        Session s = player == null ? null : sessions.get(player.getUUID());
+        return s != null && s.isolationListSyncBypass;
+    }
+
+    /** task-73/76: movement packet from a locked void player; returns true when it must be cancelled. */
+    public boolean onLockedMovePacket(ServerPlayer player, ServerboundMovePlayerPacket packet) {
+        if (player == null || packet == null) {
+            return false;
+        }
+        Session s = sessions.get(player.getUUID());
+        if (s == null || s.state != State.UNAUTHENTICATED || s.incompatible) {
+            return false;
+        }
+        if (!s.voidIsolated || !isVoidIsolationEnabled()) {
+            return false;
+        }
+        float yaw = packet.hasRotation() ? packet.getYRot(player.getYRot()) : player.getYRot();
+        float pitch = packet.hasRotation() ? packet.getXRot(player.getXRot()) : player.getXRot();
+        if (packet.hasRotation() && Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+        }
+        if (packet.hasPosition()) {
+            IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
+            try {
+                player.connection.teleport(spot.x(), spot.y(), spot.z(), yaw, pitch);
+            } catch (Throwable ignored) {
+                // tick enforcement will retry on the very next tick
+            }
+            player.setDeltaMovement(Vec3.ZERO);
+            player.resetFallDistance();
+            player.setOnGround(true);
+            return true;
+        }
+        return false; // look-only packet: let vanilla apply the new view
+    }
+
+    /** task-82: after successful authentication restore the full player list / scoreboard / bossbar state. */
+    public void resyncVisibilityAfterAuth(Session s, ServerPlayer p) {
+        if (p == null || !isVoidIsolationEnabled()) {
+            return;
+        }
+        boolean prev = s != null && s.isolationListSyncBypass;
+        if (s != null) {
+            s.isolationListSyncBypass = true;
+        }
+        try {
+            MinecraftServer srv = server;
+            if (srv == null) {
+                return;
+            }
+            try {
+                java.util.List<ServerPlayer> online = new java.util.ArrayList<>(srv.getPlayerList().getPlayers());
+                p.connection.send(new ClientboundPlayerInfoUpdatePacket(
+                        java.util.EnumSet.allOf(ClientboundPlayerInfoUpdatePacket.Action.class), online));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin: player list resync failed ({})", t.getClass().getSimpleName());
+            }
+            try {
+                net.minecraft.server.ServerScoreboard sb = srv.getScoreboard();
+                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                    for (var pkt : sb.getStartTrackingPackets(obj)) {
+                        p.connection.send(pkt);
+                    }
+                }
+                for (PlayerTeam team : new java.util.ArrayList<>(sb.getPlayerTeams())) {
+                    p.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin: scoreboard resync failed ({})", t.getClass().getSimpleName());
+            }
+            try {
+                var bbm = srv.getCustomBossEvents();
+                if (bbm != null) {
+                    for (CustomBossEvent bar : bbm.getEvents()) {
+                        // 1.21.1 CustomBossEvent#getPlayers() returns the online ServerPlayer viewers.
+                        boolean viewer = bar != null && bar.getPlayers().stream()
+                                .anyMatch(viewerPlayer -> viewerPlayer != null && viewerPlayer.getUUID().equals(p.getUUID()));
+                        if (viewer) {
+                            p.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin: bossbar resync failed ({})", t.getClass().getSimpleName());
+            }
+        } finally {
+            if (s != null) {
+                s.isolationListSyncBypass = prev;
+            }
+        }
+    }
+
+    /** task-82: hide other players/meta again on /logout relock (void mode). */
+    public void hideOtherInfoOnRelock(Session s, ServerPlayer p) {
+        if (p == null || !isVoidIsolationEnabled()) {
+            return;
+        }
+        boolean prev = s != null && s.isolationListSyncBypass;
+        if (s != null) {
+            s.isolationListSyncBypass = true;
+        }
+        try {
+            MinecraftServer srv = server;
+            if (srv == null) {
+                return;
+            }
+            try {
+                java.util.List<UUID> others = new java.util.ArrayList<>();
+                for (ServerPlayer o : srv.getPlayerList().getPlayers()) {
+                    if (!o.getUUID().equals(p.getUUID())) {
+                        others.add(o.getUUID());
+                    }
+                }
+                if (!others.isEmpty()) {
+                    p.connection.send(new ClientboundPlayerInfoRemovePacket(others));
+                }
+            } catch (Throwable ignored) {
+                // best effort
+            }
+            try {
+                net.minecraft.server.ServerScoreboard sb = srv.getScoreboard();
+                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                    p.connection.send(new ClientboundSetObjectivePacket(obj, 1));
+                }
+                for (PlayerTeam team : new java.util.ArrayList<>(sb.getPlayerTeams())) {
+                    p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
+                }
+            } catch (Throwable ignored) {
+                // best effort
+            }
+            try {
+                var bbm = srv.getCustomBossEvents();
+                if (bbm != null) {
+                    for (CustomBossEvent bar : bbm.getEvents()) {
+                        p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                    }
+                }
+            } catch (Throwable ignored) {
+                // best effort
+            }
+        } finally {
+            if (s != null) {
+                s.isolationListSyncBypass = prev;
+            }
+        }
     }
 }

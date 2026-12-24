@@ -53,12 +53,74 @@ class MixinWiringTest {
         JsonArray client = root.getAsJsonArray("client");
         List<String> names = new ArrayList<>();
         client.forEach(e -> names.add(e.getAsString()));
-        assertEquals(List.of("client.MinecraftMixin", "client.MultiPlayerGameModeMixin"), names);
+        assertEquals(List.of("client.MinecraftMixin", "client.MultiPlayerGameModeMixin",
+                "client.KeyboardInputMixin", "client.LocalPlayerMixin"), names);
         assertEquals(1, root.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
 
         String toml = resource("/META-INF/neoforge.mods.toml");
         assertTrue(toml.contains("[[mixins]]"), "neoforge.mods.toml must register the mixin config");
         assertTrue(toml.contains("config=\"unilogin.client.mixins.json\""));
+        assertTrue(toml.contains("config=\"unilogin.server.mixins.json\""), "dedicated-server security mixin config must be registered");
+    }
+
+    @Test
+    void serverMixinConfigCoversDedicatedSecurityFilters() throws Exception {
+        String json = resource("/unilogin.server.mixins.json");
+        JsonObject root = JsonParser.parseString(json).getAsJsonObject();
+        assertEquals("io.github.codfish789.unilogin.mixin", root.get("package").getAsString());
+        assertTrue(root.get("required").getAsBoolean());
+        assertEquals("JAVA_21", root.get("compatibilityLevel").getAsString());
+        assertFalse(root.has("client"), "server security mixins must be server-only (no client load)");
+        assertFalse(root.has("mixins"), "server security mixins must not be in the common list");
+        JsonArray server = root.getAsJsonArray("server");
+        List<String> names = new ArrayList<>();
+        server.forEach(e -> names.add(e.getAsString()));
+        assertEquals(List.of("server.PlayerListMixin", "server.ServerLoginPacketListenerImplMixin",
+                "server.ServerCommonPacketListenerImplMixin",
+                "server.ServerGamePacketListenerImplMixin"), names);
+        String toml = resource("/META-INF/neoforge.mods.toml");
+        assertTrue(toml.contains("config=\"unilogin.server.mixins.json\""));
+        // compiled mixin classes reference the real 1.21.1 server targets / policy gates
+        String playerList = classBytes("io/github/codfish789/unilogin/mixin/server/PlayerListMixin");
+        assertTrue(playerList.contains("net/minecraft/server/players/PlayerList"));
+        assertTrue(playerList.contains("placeNewPlayer"));
+        assertTrue(playerList.contains("onPlaceNewPlayer"));
+        String login = classBytes("io/github/codfish789/unilogin/mixin/server/ServerLoginPacketListenerImplMixin");
+        assertTrue(login.contains("net/minecraft/server/network/ServerLoginPacketListenerImpl"));
+        assertTrue(login.contains("verifyLoginAndFinishConnectionSetup"));
+        assertTrue(login.contains("rejectDuplicateLoginProfile"));
+        String common = classBytes("io/github/codfish789/unilogin/mixin/server/ServerCommonPacketListenerImplMixin");
+        assertTrue(common.contains("net/minecraft/server/network/ServerCommonPacketListenerImpl"));
+        assertTrue(common.contains("filterOutbound"));
+        String play = classBytes("io/github/codfish789/unilogin/mixin/server/ServerGamePacketListenerImplMixin");
+        assertTrue(play.contains("net/minecraft/server/network/ServerGamePacketListenerImpl"));
+        for (String method : List.of("handleMovePlayer", "handleClientInformation", "handleTeleportToEntityPacket",
+                "handleUseItemOn", "handlePlayerAction", "handleContainerClick", "handleSetCreativeModeSlot",
+                "handleCustomCommandSuggestions", "handleSetCommandBlock", "handleEntityTagQuery",
+                "handlePlayerAbilities", "handleDebugSampleSubscription")) {
+            assertTrue(play.contains(method), "missing server security injection " + method);
+        }
+        assertTrue(play.contains("onLockedMovePacket"));
+        assertTrue(play.contains("onClientLocale"));
+    }
+
+    @Test
+    void clientMovementFreezeHooksAfterInputTickAndClearsVelocity() throws Exception {
+        String kb = classBytes("io/github/codfish789/unilogin/mixin/client/KeyboardInputMixin");
+        assertTrue(kb.contains("net/minecraft/client/player/KeyboardInput"));
+        assertTrue(kb.contains("tick"));
+        assertTrue(kb.contains("isInteractionLocked"));
+        // zeroes every movement field after vanilla recomputes the impulses
+        for (String field : List.of("forwardImpulse", "leftImpulse", "jumping", "shiftKeyDown", "up", "down", "left", "right")) {
+            assertTrue(kb.contains(field), "KeyboardInputMixin must clear " + field);
+        }
+        assertTrue(kb.contains("TAIL"), "input freeze must run at KeyboardInput.tick TAIL (after vanilla input refill)");
+        String lp = classBytes("io/github/codfish789/unilogin/mixin/client/LocalPlayerMixin");
+        assertTrue(lp.contains("net/minecraft/client/player/LocalPlayer"));
+        assertTrue(lp.contains("aiStep"));
+        assertTrue(lp.contains("isInteractionLocked"));
+        assertTrue(lp.contains("setDeltaMovement"));
+        assertTrue(lp.contains("setSprinting"));
     }
 
     @Test

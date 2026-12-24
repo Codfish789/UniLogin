@@ -577,6 +577,8 @@ public final class Protection {
                 s.voidReturnGameMode = p.gameMode.getGameModeForPlayer().getName();
                 s.voidReturnValid = true;
                 s.voidIsolated = true;
+                // task-76 P1-2: void entry is complete; stop dropping pre-void world packets.
+                auth.clearPreJoin(s.uuid);
             }
             anchors.remove(s.uuid);
             p.setGameMode(GameType.SPECTATOR);
@@ -595,11 +597,16 @@ public final class Protection {
         }
         IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
         boolean wrongDim = p.level() != level;
-        double distSq = wrongDim ? Double.MAX_VALUE : p.position().distanceToSqr(spot.x(), spot.y(), spot.z());
-        if (wrongDim || distSq > 256.0) {
+        // task-73: hard freeze - every tick, any position drift beyond epsilon is snapped back to
+        // the per-player void spot while preserving the player's current look (yaw/pitch).
+        boolean moved = wrongDim || IsolationPolicy.movedBeyond(p.getX(), p.getY(), p.getZ(),
+                spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON);
+        if (moved) {
             try {
                 p.teleportTo(level, spot.x(), spot.y(), spot.z(), p.getYRot(), p.getXRot());
                 p.setDeltaMovement(Vec3.ZERO);
+                p.resetFallDistance();
+                p.setOnGround(true);
             } catch (Throwable t) {
                 LOG.warn("UniLogin: void anchor teleport failed for {} ({})", s.username, t.getClass().getSimpleName());
             }

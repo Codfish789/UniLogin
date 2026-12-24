@@ -430,13 +430,13 @@ public final class ConfigLoader {
             p.bad("protocol.chatReminderDisplay");
             c.chatReminderDisplay = "title";
         }
-        // UX_STANDARD §5: isolationMode = lockdown (default) | void (case-insensitive, trimmed).
-        String isoRaw = p.str(protocol, "isolationMode", "protocol.isolationMode", "lockdown");
+        // Latest standard: isolationMode = void (default; missing/invalid -> void) | explicit lockdown.
+        String isoRaw = p.str(protocol, "isolationMode", "protocol.isolationMode", "void");
         if (io.github.codfish789.unilogin.core.isolation.IsolationPolicy.isValidMode(isoRaw)) {
             c.isolationMode = io.github.codfish789.unilogin.core.isolation.IsolationPolicy.normalizeMode(isoRaw);
         } else {
             p.bad("protocol.isolationMode");
-            c.isolationMode = "lockdown";
+            c.isolationMode = "void";
         }
 
         // ---- threads

@@ -41,8 +41,8 @@ public final class Config {
     public int chatReminderIntervalSeconds = 10;
     /** UX_STANDARD §1: "title" (default; persistent title + per-second countdown) or "chat". */
     public String chatReminderDisplay = "title";
-    /** UX_STANDARD §5: "lockdown" (default) or "void" (empty custom dimension + spectator). */
-    public String isolationMode = "lockdown";
+    /** Latest standard: "void" (default; empty custom dimension + spectator) or explicit "lockdown". */
+    public String isolationMode = "void";
 
     // threads.*
     public int authPoolSize = 0;
@@ -208,7 +208,7 @@ public final class Config {
                 "guiReopenCooldownMs": 1000,
                 "chatReminderIntervalSeconds": 10,
                 "chatReminderDisplay": "title",
-                "isolationMode": "lockdown"
+                "isolationMode": "void"
               },
               "threads": {
                 "authPoolSize": 0,
