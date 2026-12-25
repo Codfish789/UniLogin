@@ -2,6 +2,9 @@ package io.github.codfish789.unilogin.forge;
 
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.mojang.brigadier.ParseResults;
 
@@ -22,6 +25,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +60,8 @@ import org.slf4j.LoggerFactory;
 /** All Forge event hooks: lifecycle, commands, chat, protections and lock enforcement. */
 public final class ForgeEvents {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    /** task-122 audit: per-player locked state to clear existing mob targets on lock transitions. */
+    private static final Map<UUID, Boolean> LAST_LOCKED = new ConcurrentHashMap<>();
 
     private ForgeEvents() {
     }
@@ -215,12 +221,51 @@ public final class ForgeEvents {
                 if (lang != null) {
                     rm.onLocaleUpdate(player.getUUID(), lang);
                 }
-                if (rm.isLocked(player.getUUID())) {
+                boolean locked = rm.isLocked(player.getUUID());
+                Boolean wasLocked = LAST_LOCKED.put(player.getUUID(), locked);
+                if (locked && !Boolean.TRUE.equals(wasLocked)) {
+                    clearMobTargetsForLocked(player);
+                }
+                if (locked) {
                     enforceLock(player, rm);
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
             }
+        }
+        if (LAST_LOCKED.size() > server.getPlayerList().getPlayerCount() + 8) {
+            LAST_LOCKED.keySet().removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+        }
+    }
+
+    /**
+     * task-122: when a player becomes locked (join or /logout relock), clear every mob that already
+     * had them as attack target. LivingChangeTargetEvent (@Cancelable in Forge 47/48/52) only blocks
+     * NEW target changes; this clears an existing target (and mob anger/retaliation memory).
+     */
+    private static void clearMobTargetsForLocked(ServerPlayer player) {
+        if (player == null || player.getServer() == null) {
+            return;
+        }
+        try {
+            for (ServerLevel level : player.getServer().getAllLevels()) {
+                for (Entity entity : level.getAllEntities()) {
+                    if (entity instanceof Mob mob) {
+                        try {
+                            if (mob.getTarget() == player) {
+                                mob.setTarget(null);
+                            }
+                            if (mob.getLastHurtByMob() == player) {
+                                mob.setLastHurtByMob(null);
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per mob
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin clear mob targets failed: {}", t.getClass().getSimpleName());
         }
     }
 
@@ -333,6 +378,12 @@ public final class ForgeEvents {
     }
 
     private static void cancel(Event event) {
+        // task-122: never cancel a non-cancelable Forge event (1.8.9 LivingSetAttackTargetEvent P0).
+        // All protection-relevant events used here are @Cancelable in Forge 47/48/52; the
+        // non-cancelable Open/Sleep/EmptyClick events have explicit fallbacks or are client no-ops.
+        if (event == null || !event.isCancelable()) {
+            return;
+        }
         try {
             event.setCanceled(true);
         } catch (UnsupportedOperationException ignored) {

@@ -93,7 +93,9 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
         if (ClientState.interactionLocked() && (event.isAttack() || event.isUseItem() || event.isPickBlock())) {
-            event.setCanceled(true);
+            if (event.isCancelable()) {
+                event.setCanceled(true);
+            }
             event.setSwingHand(false);
         }
     }
@@ -102,11 +104,21 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getEntity())) {
-            event.setCanceled(true);
-            try {
-                event.setCancellationResult(InteractionResult.FAIL);
-            } catch (Throwable ignored) {
-                // not all subclasses accept a result
+            // task-122 follow-up: PlayerInteractEvent.RightClickEmpty / LeftClickEmpty are NOT
+            // @Cancelable in Forge 47 (unlike block/entity click subclasses). Calling setCanceled on
+            // them throws UnsupportedOperationException and crashes the client; only cancel when
+            // the runtime subclass supports it, and still mark the result where possible.
+            if (event.isCancelable()) {
+                try {
+                    event.setCanceled(true);
+                } catch (UnsupportedOperationException ignored) {
+                    // non-cancelable client-only empty-click event: no server action to block
+                }
+                try {
+                    event.setCancellationResult(InteractionResult.FAIL);
+                } catch (Throwable ignored) {
+                    // not all subclasses accept a result
+                }
             }
         }
     }
@@ -115,7 +127,13 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getEntity())) {
-            event.setCanceled(true);
+            if (event.isCancelable()) {
+                try {
+                    event.setCanceled(true);
+                } catch (UnsupportedOperationException ignored) {
+                    // non-cancelable in some loader version; server-side lock still applies
+                }
+            }
         }
     }
 
