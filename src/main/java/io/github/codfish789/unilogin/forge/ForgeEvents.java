@@ -2,6 +2,9 @@ package io.github.codfish789.unilogin.forge;
 
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.mojang.brigadier.ParseResults;
 
@@ -22,6 +25,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +60,13 @@ import org.slf4j.LoggerFactory;
 /** All Forge event hooks: lifecycle, commands, chat, protections and lock enforcement. */
 public final class ForgeEvents {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    /**
+     * task-125 audit: per-player locked state, so a lock transition (join / /logout relock /
+     * lockdown fallback) clears EXISTING mob targets once. LivingChangeTargetEvent only blocks
+     * NEW target changes; monsters that already targeted the player before the lock reuse the
+     * held target without firing it again.
+     */
+    private static final Map<UUID, Boolean> LAST_LOCKED = new ConcurrentHashMap<>();
 
     private ForgeEvents() {
     }
@@ -215,8 +226,13 @@ public final class ForgeEvents {
                 if (lang != null) {
                     rm.onLocaleUpdate(player.getUUID(), lang);
                 }
-                java.util.UUID pid = player.getUUID();
-                if (rm.isLocked(pid)) {
+                UUID pid = player.getUUID();
+                boolean locked = rm.isLocked(pid);
+                Boolean wasLocked = LAST_LOCKED.put(pid, locked);
+                if (locked && !Boolean.TRUE.equals(wasLocked)) {
+                    clearMobTargetsForLocked(player);
+                }
+                if (locked) {
                     // Explicit lockdown: make sure a locked non-void player always has an anchor
                     // (captured from its current server-side position) so the every-tick pull-back
                     // and the handleMovePlayer immediate snap-back have a target. Void sessions get
@@ -230,6 +246,43 @@ public final class ForgeEvents {
             } catch (Throwable t) {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
             }
+        }
+        if (LAST_LOCKED.size() > server.getPlayerList().getPlayerCount() + 8) {
+            LAST_LOCKED.keySet().removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+        }
+    }
+
+    /**
+     * task-125 / 1.20.1 task-122 parity: when a player becomes locked (join or /logout relock),
+     * clear every mob that already had them as attack target. LivingChangeTargetEvent
+     * (@Cancelable in Forge 40.2.34) blocks only NEW target changes, so existing targets must be
+     * cleared explicitly; mob retaliation memory is dropped as well. Best-effort; one scan per
+     * lock transition (not per tick).
+     */
+    private static void clearMobTargetsForLocked(ServerPlayer player) {
+        if (player == null || player.getServer() == null) {
+            return;
+        }
+        try {
+            for (ServerLevel level : player.getServer().getAllLevels()) {
+                for (Entity entity : level.getAllEntities()) {
+                    if (entity instanceof Mob mob) {
+                        try {
+                            if (mob.getTarget() == player) {
+                                mob.setTarget(null);
+                            }
+                            if (mob.getLastHurtByMob() == player) {
+                                mob.setLastHurtByMob(null);
+                                mob.setLastHurtByPlayer(null);
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per mob
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin clear mob targets failed: {}", t.getClass().getSimpleName());
         }
     }
 
@@ -341,11 +394,23 @@ public final class ForgeEvents {
         return rm != null && player instanceof ServerPlayer sp && rm.isLocked(sp.getUUID());
     }
 
-    private static void cancel(Event event) {
+    /**
+     * task-125 cancel audit: never call setCanceled on a non-cancelable Forge event. Forge 40.2.34
+     * @Cancelable events are transformed at runtime to report isCancelable()==true; base/non-
+     * annoted events (PlayerContainerEvent.Open, PlayerSleepInBedEvent, RightClickEmpty,
+     * LeftClickEmpty, MovementInputUpdateEvent, ...) report false and must use their own fallback.
+     * Returns true only when the event was really cancelled.
+     */
+    private static boolean cancel(Event event) {
+        if (event == null || !event.isCancelable()) {
+            return false;
+        }
         try {
             event.setCanceled(true);
+            return true;
         } catch (UnsupportedOperationException ignored) {
             // event is not cancelable in this loader version
+            return false;
         }
     }
 
@@ -438,27 +503,37 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent event) {
-        if (event.getPlayer() != null && locked(event.getPlayer())) {
-            cancel(event);
-            if (event.getPlayer() instanceof ServerPlayer p) {
-                try {
-                    event.setCancellationResult(InteractionResult.FAIL);
-                } catch (Throwable ignored) {
-                    // not a cancelable-result subclass
-                }
-                resyncBlock(p, event.getPos());
-                resyncInventory(p);
+        if (event == null || event.getPlayer() == null || !locked(event.getPlayer())) {
+            return;
+        }
+        // task-125: client-only RightClickEmpty/LeftClickEmpty (and the base event) are NOT
+        // @Cancelable. Never try to cancel them and never run FAIL/resync for an event that was
+        // not actually cancelled (those subclasses have no block/entity prediction or server
+        // action; the server-side handlers cancel the cancelable block/entity subclasses).
+        if (!cancel(event)) {
+            return;
+        }
+        if (event.getPlayer() instanceof ServerPlayer p) {
+            try {
+                event.setCancellationResult(InteractionResult.FAIL);
+            } catch (Throwable ignored) {
+                // not a cancelable-result subclass
             }
+            resyncBlock(p, event.getPos());
+            resyncInventory(p);
         }
     }
 
     @SubscribeEvent
     public static void onAttack(AttackEntityEvent event) {
-        if (event.getPlayer() != null && locked(event.getPlayer())) {
-            cancel(event);
-            if (event.getPlayer() instanceof ServerPlayer p) {
-                resyncInventory(p);
-            }
+        if (event == null || event.getPlayer() == null || !locked(event.getPlayer())) {
+            return;
+        }
+        if (!cancel(event)) {
+            return;
+        }
+        if (event.getPlayer() instanceof ServerPlayer p) {
+            resyncInventory(p);
         }
     }
 
@@ -504,7 +579,15 @@ public final class ForgeEvents {
     public static void onTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewTarget();
         if (target instanceof ServerPlayer p && locked(p)) {
-            cancel(event);
+            if (!cancel(event)) {
+                // Forge 40.2.34 annotates LivingChangeTargetEvent @Cancelable (verified by javap);
+                // this is a defensive fallback if a loader event ever reports non-cancelable.
+                try {
+                    event.setNewTarget(null);
+                } catch (Throwable ignored) {
+                    // best effort; LivingAttack/Hurt/Damage cancellation remains
+                }
+            }
         }
     }
 

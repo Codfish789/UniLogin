@@ -20,9 +20,12 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Client-only event handlers: network resets, tick and the optional GUI key binding. */
 public final class ClientEvents {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     private static KeyMapping guiKey;
 
     private ClientEvents() {
@@ -93,29 +96,82 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onInteractionKey(InputEvent.ClickInputEvent event) {
         if (ClientState.interactionLocked() && (event.isAttack() || event.isUseItem() || event.isPickBlock())) {
-            event.setCanceled(true);
-            event.setSwingHand(false);
+            // Forge 40.2.34: ClickInputEvent is @Cancelable (verified by javap and the
+            // EventCancelabilityAuditTest); guard anyway so a loader event change can never crash
+            // the client tick loop while locked.
+            if (event.isCancelable()) {
+                try {
+                    event.setCanceled(true);
+                } catch (UnsupportedOperationException ignored) {
+                    // non-cancelable in some loader version; server-side lock still applies
+                }
+            }
+            try {
+                event.setSwingHand(false);
+            } catch (Throwable ignored) {
+                // never break the client input event loop
+            }
         }
     }
 
-    /** Local interaction prediction (block break/place/use/entity interact) is suppressed too. */
+    /**
+     * Local interaction prediction (block break/place/use/entity interact) is suppressed too.
+     *
+     * <p><b>P0 hotfix (task-125):</b> Forge fires the client-only {@code RightClickEmpty} /
+     * {@code LeftClickEmpty} subclasses through this event when the player clicks air. Those
+     * subclasses are NOT {@code @Cancelable} in Forge 40.2.34 (verified by javap); calling
+     * {@code setCanceled(true)} on them throws {@code UnsupportedOperationException} and crashed
+     * the locked client on a right/left click into empty space. They carry no block/entity
+     * prediction or server-side action, so the local lock simply skips them; only cancelable
+     * subclasses are cancelled (and get cancellationResult FAIL).</p>
+     */
     @SubscribeEvent
     public static void onLocalInteract(PlayerInteractEvent event) {
-        if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
-            try {
-                event.setCancellationResult(InteractionResult.FAIL);
-            } catch (Throwable ignored) {
-                // not all subclasses accept a result
-            }
+        if (event == null || !ClientState.interactionLocked() || !isLocalPlayer(event.getPlayer())) {
+            return;
         }
+        cancelLocalInteraction(event);
+    }
+
+    /**
+     * Applies the local locked-player cancellation to a {@link PlayerInteractEvent}. Returns true
+     * only when the event was really cancelled. Non-cancelable events (base event / RightClickEmpty
+     * / LeftClickEmpty) are skipped without throwing; the UOE catch is defense in depth for a
+     * loader event whose runtime cancelability differs from its annotation.
+     */
+    static boolean cancelLocalInteraction(PlayerInteractEvent event) {
+        if (event == null || !event.isCancelable()) {
+            if (event != null) {
+                LOG.debug("UniLogin local lock skipped non-cancelable {} (empty-click; no server action)",
+                        event.getClass().getSimpleName());
+            }
+            return false;
+        }
+        try {
+            event.setCanceled(true);
+        } catch (UnsupportedOperationException ignored) {
+            // non-cancelable at runtime: no prediction/server action to block, never crash
+            return false;
+        }
+        try {
+            event.setCancellationResult(InteractionResult.FAIL);
+        } catch (Throwable ignored) {
+            // not all subclasses accept a result
+        }
+        return true;
     }
 
     /** Client-side attack prediction is suppressed while locked. */
     @SubscribeEvent
     public static void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
+            if (event.isCancelable()) {
+                try {
+                    event.setCanceled(true);
+                } catch (UnsupportedOperationException ignored) {
+                    // non-cancelable in some loader version; server-side lock still applies
+                }
+            }
         }
     }
 
