@@ -26,8 +26,8 @@
 - 平台：Minecraft **1.19.4** + Forge **45.2.16**（ForgeGradle 6.0.54 / Gradle wrapper 8.1.1 /
   `official` 1.19.4 mappings）
 - 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.19.4-Forge.jar`（唯一 Universal Jar，
-  **21,643,812 B**，SHA-256 `9ce86ab36a19c4c12b529b2c5452e29637c56239a2a699e2dff0fbf368553b78`，
-  随最终代码提交 `7fa45f5`；**63 tests / 15 classes**）
+  **21,645,090 B**，SHA-256 `5bcdaa17595b935b7a6a611f4870425921dfbc0c646b333406253b222dfaeb8e`，
+  随最终代码提交 `0deae34`；**69 tests / 16 classes**）
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 1.19.4 适配偏差：仅平台 API/元数据层面（`getLevel()`、`PoseStack`/`GuiComponent` 客户端渲染、
@@ -44,8 +44,17 @@
     `PlayerLoggedInEvent` 晋升；hello locale 被 tick `getLanguage()` 覆盖 → ClientHello 权威；
     `/logout` 清除包被冷 void chunk 同步加载阻塞 → 清除先于传送；chat 提醒间隔以 logout 时刻为基准；
   - 聊天命令 `/login` 第 3 次错密未 KICK(25)/未断开（`ec3442f`，与 1.20.4-Forge 同类修复一致）。
+  - **task-126 事件可取消性审计与客户端空点击 hotfix**：Forge 45.2.16 中 `PlayerInteractEvent.RightClickEmpty` / `LeftClickEmpty`
+    不是 @Cancelable；`ClientEvents.onLocalInteract` 旧代码无条件 `setCanceled(true)` 会抛 `UnsupportedOperationException`
+    崩客户端（P0）。现 `ClientEvents.cancelLocalInteract` 仅 `isCancelable()` 时 try/catch UOE 后 `setCanceled` + `setCancellationResult(FAIL)`，
+    空点击跳过；`onInteractionKey` / `onLocalAttack` 同样 isCancelable 守卫；服务端 `ForgeEvents.cancel(Event)` 检查
+    `isCancelable()` 并返回是否取消，`onInteract` 对不可取消事件直接返回，`onServerChat`/`onCommand` 走该 helper；
+    不可取消的 `PlayerContainerEvent.Open`（resync + 下一 tick closeContainer + 包级容器点击 deny）与
+    `PlayerSleepInBedEvent`（`setResult(OTHER_PROBLEM)` 兜底）保持既有兜底；新增 `LAST_LOCKED` +
+    `clearMobTargetsForLocked`（join/`/logout` 锁迁移时清已有 `Mob.getTarget()`/`getLastHurtByMob()`；新目标由可取消
+    `LivingChangeTargetEvent` 拦截）；新增 `EventCancelabilityAuditTest` 6 tests。
 - 契约偏离：无（除 main 已批准的 UX_STANDARD / RETROFIT_CHECKLIST 增补；未自行修改冻结契约）。
-  残余风险（非阻塞，已在 VERIFICATION §11.5 披露）：`GameJoin` 仍带维度名 `minecraft:overworld`（无坐标/世界
+  残余风险（非阻塞，已在 VERIFICATION §11.5 / §12.7 披露）：`GameJoin` 仍带维度名 `minecraft:overworld`（无坐标/世界
   数据）；显式 `lockdown` 不隐藏 Tab/信息；非 `BossBarManager` 的自定义 `ServerBossBar` 不在重发范围；
   premium 自动登录在默认 void 下的 chunk 重发未实测。
-- 验证入口：`docs/VERIFICATION.md`（§11 为 Retrofit 当前最终状态；含未验证项与限制）
+- 验证入口：`docs/VERIFICATION.md`（§12 为 task-126 hotfix 当前最终状态；§11 为 Retrofit；含未验证项与限制）

@@ -45,15 +45,33 @@ export JAVA_HOME='C:/Program Files/Java/jdk-17.0.20.1'
 BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 保持原包名并 shades 其原生库）。
 服务端与客户端安装的是同一个 jar。
 
-当前最终基线（Retrofit task-106）：`./gradlew clean build --no-daemon --offline` 通过
-**63** 个自动化测试（15 个测试类）；最终产物 `UniLogin-1.0.0-1.19.4-Forge.jar`
-（21,643,812 B，SHA-256 `9ce86ab36a19c4c12b529b2c5452e29637c56239a2a699e2dff0fbf368553b78`，
+当前最终基线（Retrofit task-106 + task-126 事件审计 hotfix）：`./gradlew clean build --no-daemon --offline` 通过
+**69** 个自动化测试（16 个测试类）；最终产物 `UniLogin-1.0.0-1.19.4-Forge.jar`
+（21,645,090 B，SHA-256 `5bcdaa17595b935b7a6a611f4870425921dfbc0c646b333406253b222dfaeb8e`，
 Java 17 / major 61）。真实 Forge 1.19.4-45.2.16 Dedicated Server + raw 1.19.4 客户端：
-**18 个 run / 291 checks 全部 PASS，0 ERROR** —— 默认 `void`：raw69 28/28、raw69-zh 27/27、
+**18 个 run / 294 checks 全部 PASS，0 ERROR** —— 默认 `void`：raw69 28/28、raw69-zh 27/27、
 raw73 冻结 16/16、raw76 join/spectate 安全 17/17、raw81 dup/alias 16/16、raw82 info 8/8、
 raw91 有状态 meta 7/7、chat 14/14、zero 7/7、full 23/23、command 26/26、fail3 8/8、timeout 4/4；
-显式 `lockdown`：full 23/23、command 26/26、fail3 8/8、raw69 28/28、ghost 5/5。
-证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11。
+显式 `lockdown`：full 23/23、command 26/26、fail3 8/8、raw69 28/28、ghost 5/5、monster-safety 11/11
+（新增：僵尸目标/伤害/登出清目标/登录恢复）。
+证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §11（retrofit）与 §12（task-126 hotfix 当前最终状态）。
+
+## 事件可取消性审计与客户端空点击 hotfix（task-126，当前最新）
+
+- **P0 修复**：Forge 45.2.16 中 `PlayerInteractEvent.RightClickEmpty` / `LeftClickEmpty`（客户端空点击）**不是 @Cancelable**；
+  旧 `ClientEvents.onLocalInteract` 对锁定玩家无条件 `setCanceled(true)` 会抛 `UnsupportedOperationException` 崩客户端。
+  现改为 `cancelLocalInteract`：`isCancelable()` 才 try setCanceled（catch UOE）+ `setCancellationResult(FAIL)`；空点击直接跳过；
+  `onInteractionKey`/`onLocalAttack` 同样 isCancelable 守卫。可取消的方块/物品/实体点击仍被取消保持锁定。
+- **服务端审计**：`ForgeEvents.cancel(Event)` 检查 `isCancelable()` 并返回是否取消；`onInteract` 对不可取消事件直接返回（不 resync）；
+  `onServerChat`/`onCommand` 走该 helper。审计结论：被取消的 20 个保护事件均为 @Cancelable；不可取消的
+  `PlayerInteractEvent.RightClickEmpty/LeftClickEmpty`（客户端 no-op）、`PlayerContainerEvent.Open`（resync + 下一 tick closeContainer + 包级容器点击 deny）、
+  `PlayerSleepInBedEvent`（`setResult(OTHER_PROBLEM)` 兜底）、`LivingSetAttackTargetEvent`（已废弃、未订阅）均有明确兜底。
+  `LivingHurtEvent` 实际为 @Cancelable（Forge 源码使用全限定注解，反射确认）。
+- **怪物目标**：`onServerTick` 跟踪 `LAST_LOCKED`，在首次锁定 join 与 `/logout` 重锁时 `clearMobTargetsForLocked`
+  清除 `Mob.getTarget()==player` / `getLastHurtByMob()==player`；新目标仍由 @Cancelable `LivingChangeTargetEvent` 拦截；
+  认证后可重新被选中。raw `monster-safety` 11/11（显式 lockdown，default difficulty）。
+- 新增 `EventCancelabilityAuditTest`（6 tests：真实事件实例 + 反射 + 源码守卫）→ 总 69 tests / 16 类。
+  真实 1.19.4 Forge 客户端空点击不崩未实机验证（UNVERIFIED，见 VERIFICATION §12.7）。
 
 ## Retrofit（task-106，当前标准，覆盖旧 UX 文档）
 
@@ -145,7 +163,7 @@ raw91 有状态 meta 7/7、chat 14/14、zero 7/7、full 23/23、command 26/26、
 - [docs/contracts/I18N_KEYS.md](docs/contracts/I18N_KEYS.md) — 10 语种键表与渲染规则
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 统一体验标准（main 最新原样副本；含 actionbar/默认 void/安全）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录（§11 为 Retrofit 当前最终状态）
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录（§12 为 task-126 hotfix 当前最终状态；§11 为 retrofit）
 
 ## 安全边界
 
