@@ -29,7 +29,7 @@
 | 协议通道 | `unilogin:auth`（wire = `[u8 type] \|\| appFrame`） |
 | 产物 | **仅** `build/libs/UniLogin-1.0.0-1.17.1-Forge.jar`（Universal：dedicated server + 可选客户端同一 jar） |
 
-最终产物：21,631,475 字节，SHA-256 `0a6198a18ec4a52fef77d3bddb8ee60ff0460b4abf379e5228969ab75206cf6b`（提交 `855c3a7` 的源码构建）。
+最终产物：21,632,949 字节，SHA-256 `15d7980cc3417a4b78b50477acb1f730c287a22433d995371ef0df8f7c2d1e8d`（提交 `4af4fa7` 的源码构建）。
 `build/devlibs/` 的不带 shade 中间产物不是交付物；`build/`、`run/` 等不入库（见 `.gitignore`）。
 
 ## 3. 继承契约的实现范围
@@ -110,6 +110,18 @@
   **2 参** `send(Packet, GenericFutureListener)`（SRG `m_9831_`），`ServerGamePacketListenerImplMixin` 必须同时注入
   1 参 `send`（`m_141995_`）与 2 参重载，否则聊天/系统消息绕过过滤器（已实测踩坑并修正）。显式 `lockdown` 不变；
   raw 有状态 `chat-1171.js` 20/20（VERIFICATION §10）。
+- **task-124 P0（Forge 事件可取消性审计）**：javap 审计 Forge 37.1.1 全部被取消事件：20 个 `@Cancelable`（
+  Command/ServerChat/EntityMount/EntityTravelToDimension/ItemToss/LivingAttack/LivingHurt/LivingDamage/
+  LivingEntityUseItem.Start/Tick/AttackEntity/EntityItemPickup/PlayerInteract 的 EntityInteract/
+  EntityInteractSpecific/LeftClickBlock/RightClickBlock/RightClickItem/BlockEvent.BreakEvent/
+  EntityPlaceEvent/InputEvent.ClickInputEvent）可取消；**`LivingSetAttackTargetEvent` 不可取消**（1.8.9 同类 P0），
+  `PlayerContainerEvent(.Open)`、`PlayerSleepInBedEvent`、`PlayerInteractEvent` 基类与 `LeftClickEmpty`/
+  `RightClickEmpty` 亦不可取消。修复：`onTarget` 改清 `Mob.setTarget(null)`+`setLastHurtByMob(null)`+
+  `setLastHurtByPlayer(null)`+`NeutralMob` anger，不 cancel；`onServerTick` 所有维度每 tick 清扫旧 target/lastHurtBy*/
+  anger（含锁定前已有目标、`/logout` 重锁）；`cancel()` 先查 `isCancelable()`；`onContainerOpen` 走 next-tick
+  `closeContainer()`、`onSleep` 走 `setResult(OTHER_PROBLEM)`；客户端 `tryCancel` 守卫 `PlayerInteractEvent`
+  空点击子类。新增 `ForgeEventCancelabilityAuditTest`（5），总 tests 74；raw `mobs-1171.js` 在
+  `difficulty=easy` 真服：lockdown 9/9、void 7/7（VERIFICATION §11）。
 
 ## 6. 未覆盖/限制
 

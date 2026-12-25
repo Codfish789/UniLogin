@@ -1,8 +1,8 @@
 # UniLogin 1.17.1-Forge — 真实验证记录（VERIFICATION）
 
-> 记录时间：2026-12-25 06:05（Asia/Shanghai）。**最终代码提交 `855c3a7`**（本 docs 提交随后，分支 HEAD 以 `git log -1` 为准）。
-> 最终产物 `build/libs/UniLogin-1.0.0-1.17.1-Forge.jar`：**21,631,475 字节**，
-> SHA-256 **`0a6198a18ec4a52fef77d3bddb8ee60ff0460b4abf379e5228969ab75206cf6b`**，Java 17 / class major **61**。
+> 记录时间：2026-12-26 04:55（Asia/Shanghai）。**最终代码提交 `4af4fa7`**（本 docs 提交随后，分支 HEAD 以 `git log -1` 为准）。
+> 最终产物 `build/libs/UniLogin-1.0.0-1.17.1-Forge.jar`：**21,632,949 字节**，
+> SHA-256 **`15d7980cc3417a4b78b50477acb1f730c287a22433d995371ef0df8f7c2d1e8d`**，Java 17 / class major **61**。
 > 本文所有数字均来自本机真实执行；raw 客户端是真实 1.17.1 协议客户端（minecraft-protocol 1.68，`auth:'offline'`，**不装客户端 Mod**）。
 > 未执行/不可行项在 §8 明确列出 —— 不把 raw 服务端结果说成真实客户端结果。
 
@@ -24,10 +24,11 @@
   - `c9adef6` `fix(security): do not re-mark pre-void pending on dimension-change listeners; set AUTHENTICATED before return teleport`
   - `64542ca` `fix(security): task-96 actively clear Team/Scoreboard/BossBar and hide other Tab entries on logout relock; resync on auth`
   - `855c3a7` `fix(security): task-104 filter locked other-chat/join-leave/Tab header-footer/death via 2-arg send hook`
+  - `4af4fa7` `fix(security): task-124 audit non-cancelable Forge events; clear locked mob targets/anger without setCanceled; guard client non-cancelable interact events`
   - 随后 `docs(verification): record ...`（本文件、README、CONTRACT、UX_STANDARD 副本同步）。
 - 构建（最终 jar）：`JAVA_HOME=jdk-17.0.20.1 ./gradlew --no-daemon clean build` → **BUILD SUCCESSFUL in 1m 33s**；
   日志 `D:\Project\UniLogin-scratch\impl-1171-forge\build96final.log`。`build/libs/` 只有 **一个** 文件（上述 jar）。
-- `build/test-results/test/TEST-*.xml`：**69 tests / 17 个测试类，0 failed / 0 errors / 0 skipped**。
+- `build/test-results/test/TEST-*.xml`：**74 tests / 18 个测试类，0 failed / 0 errors / 0 skipped**。
 - 产物核验（`jar tf` / `javap -verbose`）：
   - `io/github/codfish789/unilogin/UniLoginMod.class` **major version 61**（`javap -verbose`）；
   - 总条目 **3525**；`net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 条目 **0**（不 shade MC/Forge）；
@@ -92,7 +93,7 @@
 
 ## 3. 自动化测试（`./gradlew clean build`）
 
-**69 tests / 17 类，0 failed / 0 skipped**（`build/test-results/test/TEST-*.xml`）：
+**74 tests / 18 类，0 failed / 0 skipped**（`build/test-results/test/TEST-*.xml`）：
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -113,6 +114,7 @@
 | `forge.NetworkWireTest` | 3 | `[type]||appFrame` wire 编码/拒绝 |
 | `forge.mixin.MixinWiringTest` | 6 | mixin 配置/refmap（含 1.17.1 SRG 字段/方法名、`send` m_141995_ 与 2 参重载 m_9831_）、注入点（含 outbound listener 重载）、client-only InputMixin、dedicated-only 注册 |
 | `forge.LockedInfoFilterTest` | 3 | task-104 真实 1.17.1 包对象分类：他人 CHAT 丢弃 / 零 sender CHAT 保留 / UniLogin SYSTEM 字面(guide/错误/绿字/logout)保留 / 命令反馈与 GAME_INFO 保留；join/leave/death 可翻译消息丢弃；TabList/CombatKill 属 locked-info 而 ChatPacket 走选择性分类 |
+| `forge.ForgeEventCancelabilityAuditTest` | 5 | **task-124 审计**：20 个被取消事件均 `@Cancelable`；`LivingSetAttackTargetEvent`/`PlayerContainerEvent.Open`/`PlayerSleepInBedEvent`/`PlayerInteractEvent` 基类与 `LeftClickEmpty`/`RightClickEmpty` 等确认**不可取消**；`cancel()` 先查 `isCancelable()`；源码守卫 onTarget/onSleep/onContainerOpen 不调用 setCanceled 且走非 cancel 机制；客户端 `tryCancel` 守卫；`new Event(){}` 的 `setCanceled` 抛 UOE 且 `ForgeEvents.cancel` 安全返回 false |
 
 关键回归（`ReminderFlowTest.chatLogoutShowsLoginTitleAndWrongLoginAttemptsTick321ThenThirdKicks25`）：真实 SQLite + fake clock，
 `/register` → `/logout` → 错密 #1 actionbar `剩余尝试次数：2` → #2 `1` → #3 KICK 25 + disconnect + 清 UI；无密码回显。
@@ -170,6 +172,8 @@ Forge 自身的 `Incorrect key server.removeErroringBlockEntities…` 配置修�
 > `T96-chat` 7/7、`T96-zero` 5/5、`T96-lockdown` 3/3、`T96-timeout` 5/5），结果文件在 `runs\T96-*\results\`，
 > 日志 `runs\T96-*\runner.log`；均通过，详见 §9。task-104 完成后，又在最终 jar `0a6198a1…` 上以 `T104-*` 标签全部复跑
 > （另加 `T104-chatmeta` 20/20；无 probe 模组），结果见 §10.5。
+> task-124 完成后，又在最终 jar `15d7980c…` 上以 `F124-*` 标签复跑（含新 `mobs-1171.js` lockdown/void 探针），
+> 结果见 §11.5。
 
 | Run（label） | 脚本 / 配置 | 结果 | 关键证据 |
 | --- | --- | --- | --- |
@@ -285,6 +289,8 @@ Forge 自身的 `Incorrect key server.removeErroringBlockEntities…` 配置修�
       在锁定期间未单独过滤（C2S `ServerboundCommandSuggestionPacket` 已被 task-76 allowlist 放行以保留 `/register` 等补全）。
     - 1.17.1 真实客户端**画面**仍未实机：聊天行、Tab 头尾、死亡消息在真实客户端消失/恢复仅由 raw 协议包序列推断，
       **UNVERIFIED**；raw 客户端不渲染 UI。Fabric `client-e2e` 的结论不自动适用于 1.17.1-Forge。
+17. task-124（Forge 事件可取消性 / 怪物目标保护 / 客户端 tryCancel）的未验证项与限制见 §11.6：真实 1.17.1 客户端
+    `ClientEvents.tryCancel` 实机、旧 jar 的 mobs 对比运行、愤怒铁傀儡场景、直接写 target 字段的第三方 mod 等。
 
 ## 9. task-96 / Fabric task-91 同步：`/logout` 重锁主动清除 Team/Scoreboard/BossBar + Tab
 
@@ -495,8 +501,155 @@ task-96 元数据清理影响。
 `T104-security` 21/21，`T104-meta` 12/12，`T104-lockdown` 3/3（显式 lockdown 不受聊天/元数据过滤影响）。
 说明：`T104-chat` 这个 label 在首次跑新探针时也用过（`chat-2026-12-24T21-55-06-134Z.json`），随后被
 `display=chat` 回归复用同 label；为免歧义，新探针最终以独立的 **`T104-chatmeta`** label 重跑并作为上表证据。
+task-124 最终 jar（`15d7980c…`）上另以 `F124-*` 标签复跑同一套 9 项 + `mobs-*` 两项，见 §11.5。
 
-## 11. 复现
+## 11. task-124 P0：Forge 37.1.1 事件可取消性审计 + 默认 difficulty=1 怪物目标保护修复
+
+**触发**：1.8.9-Forge 真客户端 P0——`LivingSetAttackTargetEvent` 非 `@Cancelable` 却 `setCanceled(true)` →
+`IllegalArgumentException: Attempted to cancel a uncancelable event` → Ticking entity 整服崩溃。lead 扫描发现
+1.17.1-Forge `ForgeEvents.onTarget` 也调用 `cancel(event)`，要求立即审计全部 `setCanceled` 事件并修复。
+
+### 11.1 审计方法（Forge 37.1.1 实查，非凭注释/猜测）
+
+- 来源：`server\libraries\net\minecraftforge\forge\1.17.1-37.1.1\forge-1.17.1-37.1.1-universal.jar`
+  （事件类）与 `eventbus-5.0.3.jar`（`Event` / `EventSubclassTransformer` / `Cancelable`）。
+- 命令：`javap -v -cp <forge-universal.jar> <event>` → 看 `RuntimeVisibleAnnotations` 是否含
+  `net.minecraftforge.eventbus.api.Cancelable`；`javap -c -p -cp <eventbus-5.0.3.jar> net.minecraftforge.eventbus.api.Event`
+  → `setCanceled(boolean)`：`if (!isCancelable()) throw new UnsupportedOperationException("Attempted to cancel a
+  uncancelable event: " + getClass().getCanonicalName());`（默认 `isCancelable=false`；`@Cancelable` 由
+  `EventSubclassTransformer` 在类加载时为带注解类生成 `isCancelable()=true`）。
+  **结论：1.17.1 的异常类型是 `UnsupportedOperationException`（不是 1.8.9 的 `IllegalArgumentException`）。**
+- 机器可复核：`forge.ForgeEventCancelabilityAuditTest`（5 tests）用同一 classpath 反射
+  `Class.isAnnotationPresent(Cancelable.class)` 断言下表；验证 `new Event(){}.setCanceled(true)` 抛
+  `UnsupportedOperationException` 且 `ForgeEvents.cancel(plain)` 安全返回 false；并对源码做结构守卫。
+
+### 11.2 审计矩阵（被取消的每个事件 → 是否 `@Cancelable` → 处理器 → 机制）
+
+| 事件（Forge 37.1.1） | `@Cancelable` | 处理器 | 结论 / 机制 |
+| --- | --- | --- | --- |
+| `CommandEvent` | **YES** | `onCommand` | `cancel()`；仅 locked 且命令不在 preAuth 白名单 |
+| `ServerChatEvent` | **YES** | `onServerChat` | `cancel()`；locked 非命令聊天拒绝 |
+| `EntityMountEvent` | **YES** | `onMount` | `cancel()`；任一端为锁定玩家 |
+| `EntityTravelToDimensionEvent` | **YES** | `onTravelDimension` | `cancel()`；void 入口仅隔离逻辑放行、锁定不可离开 |
+| `ItemTossEvent` | **YES** | `onToss` | `cancel()` + inventory resync |
+| `LivingAttackEvent` | **YES** | `onLivingAttack` | `cancel()`；锁定玩家受击 |
+| `LivingHurtEvent` | **YES** | `onLivingHurt` | `cancel()`；锁定玩家受伤 |
+| `LivingDamageEvent` | **YES** | `onLivingDamage` | `cancel()`；锁定玩家伤害 |
+| `LivingEntityUseItemEvent.Start` | **YES** | `onLivingUseItem` | `cancel()` + inventory resync |
+| `LivingEntityUseItemEvent.Tick` | **YES** | `onLivingUseItemTick` | `cancel()` |
+| `AttackEntityEvent` | **YES** | `onAttack` | `cancel()` + inventory resync；锁定玩家攻击他人/怪 |
+| `EntityItemPickupEvent` | **YES** | `onPickup` | `cancel()` + inventory resync |
+| `PlayerInteractEvent.EntityInteract` | **YES** | `onInteract` | `cancel()` + resyncBlock/resyncInventory |
+| `PlayerInteractEvent.EntityInteractSpecific` | **YES** | `onInteract` | 同上 |
+| `PlayerInteractEvent.LeftClickBlock` | **YES** | `onInteract` | 同上 |
+| `PlayerInteractEvent.RightClickBlock` | **YES** | `onInteract` | 同上 |
+| `PlayerInteractEvent.RightClickItem` | **YES** | `onInteract` | 同上 |
+| `BlockEvent.BreakEvent` | **YES** | `onBreak` | `cancel()` + resyncBlock + resyncInventory |
+| `BlockEvent.EntityPlaceEvent` | **YES** | `onPlace` | `cancel()` + resyncBlock + resyncInventory |
+| `InputEvent.ClickInputEvent`（客户端） | **YES** | `ClientEvents.onInteractionKey` | `tryCancel`（守卫）+ `setSwingHand(false)` |
+| **`LivingSetAttackTargetEvent`** | **NO** | `onTarget` | **不 cancel**；清攻击者 target/lastHurtBy*/anger（§11.3） |
+| **`PlayerContainerEvent(.Open)`** | **NO** | `onContainerOpen` | **不 cancel**；`resyncInventory` + next-tick `closeContainer()`（C2S deny-by-default 已封容器点击） |
+| **`PlayerSleepInBedEvent`** | **NO** | `onSleep` | **不 cancel**；`setResult(Player.BedSleepingProblem.OTHER_PROBLEM)` |
+| **`PlayerInteractEvent`（基类）** | **NO** | （事件总线只投递子类） | 从不直接触发；`onInteract` 收到的服务端子类皆可取消 |
+| **`PlayerInteractEvent.LeftClickEmpty` / `RightClickEmpty`** | **NO** | `ClientEvents.onLocalInteract` | 客户端空点击专用；改为 `tryCancel`（`isCancelable()` 守卫）→ 直接跳过，不抛异常、不崩客户端 |
+| `LivingEntityUseItemEvent`（基类） | NO | — | 仅订阅已 `@Cancelable` 的 Start/Tick |
+| `BlockEvent`（基类） | NO | — | 仅订阅已 `@Cancelable` 的 BreakEvent/EntityPlaceEvent |
+| `PlayerEvent` / `LivingEvent` | NO | — | 仅作父类，从不取消 |
+| `BlockEvent.PlaceEvent` | **1.17.1 不存在** | — | 1.17.1 合并为 `EntityPlaceEvent`（YES） |
+| `Clientbound*` 出站过滤（task-76/96/104） | N/A | `ServerGamePacketListenerImpl.send` 两个重载 | 不是 Forge 事件，不走 setCanceled |
+
+### 11.3 修复内容（提交 `4af4fa7`）
+
+- **旧行为（1.17.1 修复前）**：`cancel(Event)` 里 `catch (UnsupportedOperationException ignored)` 把异常吞掉 →
+  `onTarget` 的 `cancel(event)` 在 1.17.1 **不会崩服**（与 1.8.9 的 `IllegalArgumentException` 不同），但它是
+  **无声 no-op**：`Mob.setTarget` 字节码为 `putfield target; ForgeHooks.onLivingSetAttackTarget(this, target)`（先写
+  字段、后 fire 事件），事件不可取消 → 目标已写入且保留。因此 **lockdown 模式（锁定生存玩家留在 overworld）下
+  僵尸/骷髅会正常把锁定玩家当 target、追击并伤害**。这是本次真正修复的 P0 保护缺口（旧 jar 未单独复跑 mobs 探针，
+  该结论来自 Event 字节码 + 旧 `cancel()` 源码审计；修复后行为见 §11.4）。
+- **`onTarget` 新实现**（不 cancel）：`attacker instanceof Mob` 且 `getTarget()` 指向锁定玩家 →
+  `mob.setTarget(null)`（`Mob.setTarget` 先写字段再 fire 事件 → 重入 `onTarget` 时 `target==null` 直接 return，
+  无递归、无 cancel）；并清 `setLastHurtByMob(null)`、`setLastHurtByPlayer(null)`、`NeutralMob.setPersistentAngerTarget(null)`
+  + `setRemainingPersistentAngerTime(0)`；仅当确有引用匹配时调用。
+- **每 tick 全局清扫** `clearMobsTargetingLocked(server, lockedIds)`（`onServerTick` 收集 locked UUID 后调用）：
+  遍历 `server.getAllLevels()` × `level.getAllEntities()` 的 `Mob`：`target` / `lastHurtByMob` 指向锁定玩家 → 清；
+  `NeutralMob` anger target 指向 → 清；匹配到即 `setLastHurtByPlayer(null)`。覆盖：**锁定前已有 target**
+  （认证时正被僵尸攻击的玩家 `/logout` 立即重锁）、不经 `Mob.setTarget` 的重新定向（怒气等）、其它维度/旧位置引用。
+  认证成功后 `lockedIds` 不再含该玩家 → 不再清扫 → 怪物正常选目标/伤害。
+- **`cancel()` 助手**：先 `event.isCancelable()`；不可取消 → `LOG.debug` + 返回 false；可取消才 `setCanceled(true)`；
+  `catch (Throwable)` 记录 warn 返回 false（不再依赖异常做控制流）。20 个可取消事件仍走 `cancel()`。
+- **`onContainerOpen`**：不再 cancel；保留 `resyncInventory` + `server.execute(next-tick closeContainer())`。
+- **`onSleep`**：不再 cancel；保留 `setResult(OTHER_PROBLEM)`。
+- **客户端 `ClientEvents`**：新增 `tryCancel(Event)`（`isCancelable()` 守卫 + try/catch）；`onInteractionKey`、
+  `onLocalInteract`、`onLocalAttack` 全部改用 `tryCancel(event)`。1.17.1 的 `LeftClickEmpty`/`RightClickEmpty` 是
+  客户端触发且**非** `@Cancelable` 的 `PlayerInteractEvent` 子类 → 旧代码在锁定期间左右键点击空气会
+  `event.setCanceled(true)` 抛 UOE（1.16.5 真客户端实测崩客户端）；现在被守卫跳过，不崩；可取消的方块/实体交互
+  仍被取消。
+
+### 11.4 raw/集成证据（默认 `difficulty=1`（easy），真实 Forge 37.1.1 Dedicated Server）
+
+- 环境：`server\server.properties` 显式 `difficulty=easy`（原安装默认 peaceful；`spawn-monsters=true`、
+  `pvp=true`、`spawn-protection=0`）；探针开头日志 `difficulty=The difficulty is Easy`。
+- 探针 `client/mobs-1171.js`：A=锁定玩家，B=已认证辅助玩家（铁剑 6 dmg、resistance/regeneration 防被怪杀）；
+  RCON 赋坐标/读血量/summon/物品；`zombie`/`skeleton`/`iron_golem` 以 `PersistenceRequired:1b,Invulnerable:1b`
+  召唤在 A 旁 2.5~3 格（Invulnerable 只防它们被阳光/铁傀儡杀死，**不降低其对玩家的伤害**）；用整数坐标 `fill`
+  造平台（防 void 坠落）。**lockdown 模式下 A 是 overworld survival（不是 spectator）→ 怪物会真正选 A 为目标**。
+- **lockdown 模式（fixture `isolationMode=lockdown`）**：**9/9 PASS**（run `F124b-mobs-lock`，`mobs-lockdown-2026-12-25T21-21-09-535Z.json`）：
+  1. `locked_A_ready`（overworld、hp 20、entityId=370、pos (41.5,64,-168.5)）
+  2. `mobs_summoned_near_locked_A`（Zombie/Skeleton/Iron Golem 均 Summoned，A 旁 2.5~3 格）
+  3. **`locked_30s_no_crash_server_responsive_health_20`**：30s 内 7 次 RCON 采样 `[20,20,20,20,20,20,20]`；RCON/`list` 正常；无 Ticking entity/异常/崩溃
+  4. **`locked_B_player_attack_blocked_A_health_unchanged`**：B 铁剑 tp 至 A 旁 1.3 格，6 次 `use_entity` attack，每次后 130ms 采样 + 结束采样 **全部 20.0**（minDuring=20, after=20）
+  5. **`auth_zombie_targets_and_damages_A_again`**：A `/register` 后附近僵尸正常选目标并伤害（20→18.5，ms 3735）
+  6. **`relogout_clears_existing_target_no_further_damage_10s`**：僵尸存活且在 A 旁 2.5 格、上一项正被僵尸攻击时 A `/logout` 重锁 → 10s 采样 `[20,20,20,20,20,20,20,20,20,20,20]` 全程 20、无一次掉血（旧 target 已清；lockdown 锁定治疗维持满血）
+  7. `locked_again_B_attack_blocked`：B 再持剑攻击 6 次（B 已 tp 回 A 旁），`hBefore2Atk=20, minDuringLockedAtk2=20, hAfter2Atk=20` → 玩家攻击仍被拦
+  8. **`login2_restores_zombie_targeting_and_damage`**：B tp 回远处后 A `/login` → 同一只僵尸重新选目标/伤害（20→17.5，ms 7961）
+  9. **`auth_B_player_attack_damages_A`**：认证后 B 同路径 3 剑：20→14→9→4（hAfter=7.0，每击后 140ms 采样 min=4.0）→ 同一攻击路径认证后有效，反证第 4/7 项是封锁而非工具/回血掩盖
+  说明：首次 `F124-mobs-lock`（旧探针排程）7/9：B 出生点恰距 A 仅 2.1 格、比 A(2.5) 更近 → 新僵尸先追带 resistance 的 B；A 30s/重锁均未受伤（安全），但 auth 僵尸伤害两项未触发（B 被追打）。这是**探针排程缺陷**（非产品缺陷）：已改为僵尸观测期间把 B tp 到 45 格外、`/logout` 排在僵尸正攻击 A 时、B 的认证后剑击控制放到最后；`F124b-mobs-lock` 9/9。`dbg-attack.js` 为定位玩家近战未生效（裸手 1 dmg 被自然回血掩盖）的 scratch 诊断脚本，不交付。
+  `server-stdout.log` 无 ERROR/FATAL/Exception/Ticking entity/UnsupportedOperationException/IllegalArgumentException（仅 Forge `removeErroringBlockEntities` WARN；全程 0 次取消异常）。
+- **void 默认模式（无 fixture；A 在 unilogin:void 为 SPECTATOR）**：**7/7 PASS**（run `F124-mobs-void`，`mobs-void-2026-12-25T20-55-54-040Z.json`）：
+  mobs 在 void anchor 平台（`fill` 整数坐标，`Successfully filled 81 blocks`）30s+ 存活，A 血量 20、无崩溃/异常；`/register` 回 overworld 后新僵尸正常伤害（20→17.5，ms 2130）；`/logout` 回 void 后 7 次采样 `[20,20,20,20,20,20,20]` 无下降（overworld 僵尸无法触及 void）；二次 `/login` 回 overworld 再被新僵尸伤害（20→17.5，ms 1415）；server-stdout 0 异常。
+
+### 11.5 最终 jar 全量回归（jar `15d7980c…`，label `F124*`）
+
+| Run | 结果 | 结果文件（`runs\F124*\results\`） |
+| --- | --- | --- |
+| `F124b-mobs-lock`（lockdown 怪物/玩家攻击/重锁/恢复，见 §11.4） | **9/9** | `mobs-lockdown-2026-12-25T21-21-09-535Z.json` |
+| `F124-mobs-void`（默认 void 怪物 30s+ / 认证伤害 / 重锁 / 恢复） | **7/7** | `mobs-void-2026-12-25T20-55-54-040Z.json` |
+| `F124b-title`（full 51 项：UX/冻结/命令/fail3 KICK25/移动） | **51/51** | `ux-title-2026-12-25T21-24-53-258Z.json` |
+| `F124-full`（协议状态机 23 项） | **23/23** | `server-2026-12-25T21-02-41-453Z.json` |
+| `F124-security`（task-76 P0/P1 21 项） | **21/21** | `security-2026-12-25T21-05-01-449Z.json` |
+| `F124-meta`（task-96 元数据 12 项） | **12/12** | `meta-2026-12-25T21-08-33-370Z.json` |
+| `F124-chat`（display=chat 7 项） | **7/7** | `ux-chat-2026-12-25T21-11-50-865Z.json` |
+| `F124-zero`（interval=0 5 项） | **5/5** | `ux-zero-2026-12-25T21-15-43-948Z.json` |
+| `F124-lockdown`（显式 lockdown 3 项） | **3/3** | `ux-lockdown-2026-12-25T21-18-20-382Z.json` |
+| `F124-timeout`（10s 超时 KICK26 5 项） | **5/5** | `ux-timeout-2026-12-25T21-19-30-567Z.json` |
+
+合计 **143/143 PASS**（9+7+51+23+21+12+7+5+3+5）。全部 run 的 `server-stdout.log` 无 ERROR/FATAL/Exception/Ticking entity/
+UnsupportedOperationException/IllegalArgumentException/Attempted to cancel（仅 Forge `removeErroringBlockEntities` WARN）。
+备注：
+- `F124-title` 首次 50/51（仅 `movement_allowed_after_auth_rcon_position_moved` 未动；服务器日志有 `Can't keep up … 2323ms`
+  重载、无 `moved wrongly` 日志）→ 重跑 `F124b-title` **51/51**（同一 jar；raw 客户端认证后移动确认受高负载/原版 teleport-ack
+  影响的历史已知 flake，非 UniLogin 逻辑；`F124-security` 的 `B_authenticated_can_move_after_auth` 在同一 F124 轮 21/21 通过）。
+- `F124-mobs-lock` 首次 7/9 为探针排程缺陷（见 §11.4 末尾说明），修正探针后 `F124b-mobs-lock` 9/9；产品代码未因这两次
+  重跑改动（jar `15d7980c…` 不变）。
+- 本轮未重跑 `chatmeta`（task-104 的 20 项 TabList 探针需 probe 模组；task-124 未改 task-104 相关代码，且 task-104 已在
+  jar `0a6198a1…` 上 20/20；`F124-meta` 覆盖 Team/Scoreboard/BossBar/Tab 路径 12/12）。
+
+
+### 11.6 未验证 / 限制（补充 §8）
+
+- 真实 1.17.1 客户端画面与客户端 `ClientEvents.tryCancel` 实机未验（客户端仅字节码审计 + 单测源码守卫 +
+  `ClientEvents` 编译）；1.16.5 真客户端崩溃不自动证明 1.17.1 客户端行为，**UNVERIFIED**。
+- 旧 jar（修复前）未单独跑 mobs 探针：旧 `onTarget` 为 no-op 的结论来自 `Event.setCanceled` 字节码 + 旧
+  `cancel()` `catch(UOE)` 源码审计；修复后 lockdown/void 行为为实测。
+- `LivingSetAttackTargetEvent` 仅由 `Mob.setTarget` 触发（javap 确认 `ForgeHooks.onLivingSetAttackTarget` 唯一
+  调用方是 `Mob.setTarget`）；直接写 target 字段/自己 fire 事件的第三方 mod 可能绕过事件 → 由每 tick 全局清扫
+  兜底（同一 tick 内直接写字段并立即攻击的理论窗口未覆盖）。
+- 铁傀儡在 1.17.1 默认不主动攻击普通声望玩家（仅被激怒/低声望时）；本探针验证其近锁定玩家 30s+ 不崩、不伤人
+  （其敌对目标为怪物，被 Invulnerable 测试怪拖住）；未单独构造“愤怒铁傀儡锁定玩家”的场景（其 `setTarget`
+  路径与 zombie/skeleton 相同，均经 `onTarget` 清理 + 清扫）。
+- 其它旧 Forge 分支（1.18.2/1.19.4/1.20.4）审计由 lead/各 owner 处理，本分支不改；本报告仅 1.17.1-Forge。
+
+## 12. 复现
 
 ```powershell
 # 构建 + 全部单测
@@ -511,6 +664,8 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
 .\run-raw.ps1 -Script .\client\security-1171.js -Label security -Port 25717
 .\run-raw.ps1 -Script .\client\meta-1171.js -Label meta -Port 25717
 .\run-raw.ps1 -Script .\client\chat-1171.js -Label chatmeta -Port 25717   # 需把 metaprobe jar 放进 .\extra-mods\（仅此探针）
+.\run-raw.ps1 -Script .\client\mobs-1171.js -Label mobs-lock -Config .\fixtures\lockdown.json -Port 25717 -ScriptArgs '--mode','lockdown'
+.\run-raw.ps1 -Script .\client\mobs-1171.js -Label mobs-void -Port 25717 -ScriptArgs '--mode','void'
 .\run-raw.ps1 -Script .\client\unilogin-e2e.js -Label full -Port 25717
 .\run-raw.ps1 -Script .\client\ux-1171.js -Label chat -Config .\fixtures\chat.json -Port 25717 -ScriptArgs '--scenario','chat','--user','T2'
 ```

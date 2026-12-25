@@ -32,14 +32,14 @@ IP 会话、审计日志、10 语种 i18n、管理员命令、公共只读 API�
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 .\gradlew.bat --no-daemon --offline clean build   # -> build/libs/UniLogin-1.0.0-1.17.1-Forge.jar（唯一产物）
-.\gradlew.bat --no-daemon test                    # 69 tests / 17 类（JUnit 5）
+.\gradlew.bat --no-daemon test                    # 74 tests / 18 类（JUnit 5）
 ```
 
-- `build/libs/` 只有 **一个** 文件：`UniLogin-1.0.0-1.17.1-Forge.jar`（21,631,475 B，SHA-256
-  `0a6198a18ec4a52fef77d3bddb8ee60ff0460b4abf379e5228969ab75206cf6b`，由代码提交 `855c3a7` 构建）。
+- `build/libs/` 只有 **一个** 文件：`UniLogin-1.0.0-1.17.1-Forge.jar`（21,632,949 B，SHA-256
+  `15d7980cc3417a4b78b50477acb1f730c287a22433d995371ef0df8f7c2d1e8d`，由代码提交 `4af4fa7` 构建）。
 - 构建把第三方 JDBC / BCrypt 依赖 relocated shade 进单个 Universal Jar（`sqlite-jdbc` 原包名保留 + native 库）；
   **不 shade** Minecraft / Forge 类；服务端与客户端安装同一个 jar。
-- 当前基线：`./gradlew --no-daemon --offline clean build` → **69 tests / 17 类，0 failed / 0 skipped**。
+- 当前基线：`./gradlew --no-daemon --offline clean build` → **74 tests / 18 类，0 failed / 0 skipped**。
 - 1.17.1 构建备注：ForgeGradle 5.1.77 的 `HackyJavaCompile` 在生成 mapped userdev 产物时固定使用 MC 1.17 的
   Java 16 工具链，且 `RunConfigGenerator` 会为 `runs {}` 克隆同样的 `_compileJava_*` 任务；本分支把
   `--release 17` 只施加于 `compileJava`/`compileTestJava`（不动 FG 内部任务），并省略 `runs {}` 块（真实服务端用
@@ -129,6 +129,18 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
   `m_9831_`），只注入 1 参 `send` 会漏掉所有聊天/系统消息——已对两个重载都注入。raw 有状态探针 **20/20 PASS**（B 聊天、
   C join/leave、Tab header/footer、`/kill B` 死亡消息在锁定/二次锁定全部 0；UniLogin guide/错密回执/actionbar 正常；
   认证后全部收到）；详见 `docs/VERIFICATION.md` §10。
+- **task-124 P0：Forge 37.1.1 事件可取消性审计 + 怪物目标保护修复**：1.17.1 Forge 的
+  **`LivingSetAttackTargetEvent` 不是 `@Cancelable`**（`Event.setCanceled` 抛 `UnsupportedOperationException`，
+  `cancel()` 旧实现吞掉该异常 → 实际是**无声 no-op**：`lockdown` 模式下僵尸/骷髅可把锁定玩家当目标并伤害）。
+  修复：`onTarget` 不再 cancel，而是在 `Mob.setTarget` 已写入目标后**清空攻击者目标**（`setTarget(null)` 重入事件时
+  target==null 直接返回、无递归）+ `setLastHurtByMob(null)`/`setLastHurtByPlayer(null)` + 清 `NeutralMob` 怒气；
+  `onServerTick` 每 tick 对**所有维度**的 Mob 做清扫，清掉锁定前已有 target/lastHurtBy*/anger 引用（`/logout`
+  重锁时旧 target 立即失效）；认证后 `lockedIds` 不再包含该玩家 → 怪物正常选目标/伤害。`cancel()` 改为先检查
+  `event.isCancelable()`；`PlayerContainerEvent.Open`/`PlayerSleepInBedEvent` 等不可取消事件不再调用 setCanceled
+  （分别走 next-tick `closeContainer()` 与 `setResult(OTHER_PROBLEM)`）。客户端 `ClientEvents` 的
+  `PlayerInteractEvent` 改为 `tryCancel`（`isCancelable()` 守卫）：1.17.1 `LeftClickEmpty/RightClickEmpty` 不可取消，
+  锁定时左右键空气不再可能抛异常。审计矩阵/字节码证据/默认 `difficulty=easy` 真服 30s+ 双模式 raw 探针见
+  `docs/VERIFICATION.md` §11。
 
 ## 1.17.1 适配要点（相对 1.19.4 基线）
 
@@ -156,8 +168,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 - [CONTRACT.md](CONTRACT.md) — 本分支声明、契约基线与 UX/安全增补偏差
 - [docs/contracts/](docs/contracts/) — 冻结契约副本（Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0；与 main@`406c08b` 逐字节一致）
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 统一 UX 标准副本（与 main 一致）
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录：构建、69 tests、真实 Forge 1.17.1 Dedicated Server、
-  raw 协议/UX/安全 E2E（147 checks）、datapack 证据、未验证项与限制
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录：构建、74 tests、真实 Forge 1.17.1 Dedicated Server、
+  raw 协议/UX/安全 E2E（163 checks）、datapack 证据、未验证项与限制
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
 
 ## 许可
