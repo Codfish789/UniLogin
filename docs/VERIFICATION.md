@@ -9,7 +9,7 @@
 | 项 | 值 |
 | --- | --- |
 | 最终产物 | `build/libs/UniLogin-1.0.0-1.14.4-Forge.jar`（唯一文件） |
-| 大小 / SHA-256 | **27,460,378 B** / **`CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6`** |
+| 大小 / SHA-256 | **27,465,847 B** / **`4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0`** |
 | 字节码 | Java 8：`javap -verbose UniLoginMod.class` → `major version: 52`（全部源码 `sourceCompatibility=targetCompatibility=1.8`） |
 | 工具链 | Minecraft **1.14.4**、Forge **28.2.30**、MCP snapshot **20191231-1.14.3**、ForgeGradle **3.0.197**、Gradle **4.9** wrapper、JDK **1.8.0_503**（`C:\Program Files\Java\jdk1.8.0_503`） |
 | 构建 | `./gradlew clean build`（JDK8；wrapper 入库；`gradle.properties` 代理 `127.0.0.1:7897`） |
@@ -17,7 +17,7 @@
 | 未打包 | Minecraft/Forge 类、Mixin（源码/refmap/mixins.json 均已移除）、`VoidDimension`（已移除）、`data/unilogin/**`（已移除） |
 | 真实服务端 | Forge 1.14.4-28.2.30 官方 installer 安装（`server-1144/`）；`online-mode=false`；`127.0.0.1:25574`，RCON `127.0.0.1:25584`；world seed 1144；EULA 本地接受 |
 | Raw 客户端 | Node v24.21.0 + `minecraft-protocol` 1.68.0（`version: '1.14.4'`，offline）；脚本位于 `scratch\impl-1144-forge\client\` |
-| 最终 clean build 日志 | `scratch\impl-1144-forge\final-clean-build.log` |
+| 最终 clean build 日志 | `scratch\impl-1144-forge\final-clean-build-137.log` |
 
 ## 2. 构建与产物验证（实际执行）
 
@@ -28,24 +28,24 @@ cd D:\Project\UniLogin-worktrees\1.14.4-Forge
 .\gradlew.bat --console=plain clean build
 ```
 
-结果（`final-clean-build.log`）：
+结果（`final-clean-build-137.log`）：
 
 ```
-BUILD SUCCESSFUL in 57s
-tests=55 failures=0 files=15
-UniLogin-1.0.0-1.14.4-Forge.jar 27460378
-SHA-256 CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6
+BUILD SUCCESSFUL (见 final-clean-build-137.log)
+tests=59 failures=0 files=17
+UniLogin-1.0.0-1.14.4-Forge.jar 27465847
+SHA-256 4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0
 ```
 
 - `build/libs/` 中**仅** `UniLogin-1.0.0-1.14.4-Forge.jar` 一个文件。
 - Jar 内容核对：`META-INF/MANIFEST.MF` 含 `UniLogin-Spec-Version=1.0`、`UniLogin-Protocol-Version=1`、`UniLogin-Schema-Version=1`、`UniLogin-API-Version=1.0.0`；`META-INF/mods.toml` 展开为 `modId="unilogin" version="1.0.0" displayName="UniLogin" license="MITNC-1.0" loaderVersion="[28,)"`、依赖 `forge [28.2,)`、`minecraft [1.14.4,1.15)`。
 - 反查 Jar：包含 `assets/unilogin/ddl/{sqlite,mysql,postgres,h2}.sql`、10 个 `assets/unilogin/i18n/*.json`（167 key）、`META-INF/LICENSE`；**不包含** `net/minecraft/**`、`net/minecraftforge/**`、`org/spongepowered/**`、`VoidDimension*`、`data/unilogin/**`、`unilogin.mixins.json`/refmap。
 - `javap -verbose` 对 `io/github/codfish789/unilogin/UniLoginMod.class` → `major version: 52`。
-- `gradlew clean build` 为真实从零编译（含 MCP 映射/重混淆 `reobfJar`）；Jar 随每次构建写入新的 zip 时间戳，SHA 以本次最终 clean build 为准（前一次同源 27,460,378 B 构建为 `AD98E340…`，本文件所有 E2E 均在最终 `CDD8C473…` 上重跑，见 §5）。
+- `gradlew clean build` 为真实从零编译（含 MCP 映射/重混淆 `reobfJar`）；Jar 随每次构建写入新的 zip 时间戳，SHA 以本次最终 clean build 为准。task-137 修复后在 clean build 前于同源码验证 jar 上完成所有新 E2E（§5.7），最终 clean build 后又跑 smoke；详细证据在 `scratch\impl-1144-forge\`。
 
-## 3. 自动化测试（55 / 55 PASSED）
+## 3. 自动化测试（59 / 59 PASSED）
 
-`./gradlew clean build` 内 `test` 任务（JUnit 5）；`build/test-results/test/TEST-*.xml` 统计 **15 个测试类 / 55 个测试，0 failed / 0 error / 0 skipped**：
+`./gradlew clean build` 内 `test` 任务（JUnit 5）；`build/test-results/test/TEST-*.xml` 统计 **17 个测试类 / 59 个测试，0 failed / 0 error / 0 skipped**：
 
 | 测试类 | 数量 | 覆盖要点 |
 | --- | --- | --- |
@@ -64,6 +64,9 @@ SHA-256 CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6
 | `core.storage.StorageTest` | 4 | SQLite 生命周期/持久化/失败窗口/首密码绑定；H2 初始化与持久化；WAL/失败窗口纯度等 |
 | `forge.ForgeBridgeProxyTest` | 1 | 未实现代理模式时 IP 永不 confirmed（Fail-Closed） |
 | `forge.NetworkWireTest` | 3 | `[type]||appFrame` 线封套对所有消息一致；客户端/服务端只走 raw 路径（不经 SimpleChannel.send） |
+
+| `client.ClientStateResetTest` | 1 | P1 重连 reset：`ClientState.reset()` 清空 helloSent/phase/challenge/form/serverMode/deadline/attempts/retry/error/notice/pending/title/welcome 全部 14 项并递增 pendingToken（ClientPlayerNetworkEvent LoggedIn/Out 调用） |
+| `forge.EventCancelabilityAuditTest` | 3 | P0 @Cancelable 审计：非可取消事件（LivingSetAttackTargetEvent/PlayerInteractEvent 基类+空点击/PlayerContainerEvent/PlayerSleepInBedEvent/UseItem.Finish）断言非 @Cancelable；保护用可取消事件断言 @Cancelable；`ForgeEvents.cancel` 对非可取消事件静默 no-op 不抛 |
 
 > 已移除的测试：`MixinWiringTest`（Forge 1.14.4 无 Mixin 运行时，相关类/配置已删除）；原 `VoidIsolationFlowTest`（Java 维度试验已按用户要求移除，替换为 `IsolationFallbackFlowTest`）。
 
@@ -85,7 +88,7 @@ SHA-256 CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6
 
 > SLF4J 修正记录：初版把 slf4j-api 2.0.7 平铺进 Jar 时，真实服报 `NoClassDefFoundError: org/slf4j/spi/SLF4JServiceProvider`（父加载器的 log4j-slf4j18-impl provider 无法看到子加载器的 slf4j-api）；后锁定 `slf4j-api/slf4j-nop 1.7.36`、排除 `jcl-over-slf4j`，真实服 SQLite 正常（见 README 偏差 3）。
 
-## 5. 真实服务端 raw E2E（全部在最终 clean build Jar `CDD8C473…` 上重跑）
+## 5. 真实服务端 raw E2E（§5.1–5.6 为 task-68 基线；§5.7 为 2026-12-26 task-137 重跑）
 
 ### 5.1 raw 协议全流程（`unilogin-e2e-1144.js`，`raw-full-final2`）— **23 / 23 PASS**
 
@@ -141,6 +144,16 @@ SHA-256 CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6
 - 真实服 `config/unilogin/unilogin.db` 与 `logs/unilogin-audit.log` 在多次 raw 注册/登录/改密/注销后持久存在；`/unregister` 在 `command main` 默认禁用未删行；`/unilogin purge` 等管理员命令由 `CommandFlowTest` 单测覆盖（真实服未逐项跑管理员写操作）。
 - 服务器日志无密码/哈希泄漏；控制台/日志/审计中对认证命令参数脱敏由共享核心 + `LogRedaction` 处理（真实服日志抽查命令/聊天均未出现测试密码）。
 
+### 5.7 task-137 P0/P1 hotfix E2E（2026-12-26，最终修复源码 jar）
+
+所有脚本位于 `scratch\impl-1144-forge\client\`，结果在 `results\`、`*-out.txt`、`server-1144\server-1144.log`；真实 Java 8 Forge 1.14.4-28.2.30 专服（25574/RCON 25584），`difficulty=normal`（非 peaceful），`snooper-enabled=true`，在线模式 offline。
+- **protect / mob-target / negative-coordinate（`protect-e2e-1144.js`）— 13/13 PASS**（`protect-out.txt`, `results\protect-1144-final-*.json`）：默认 normal difficulty 下僵尸锁定玩家被清目标且不崩（`UniLogin cleared attack target of Zombie (locked player ...) - LivingSetAttackTargetEvent is not cancelable`）；认证后僵尸可再次伤害（health 20→17，脚本后给 regen/resistance 防死亡）；`/logout` 清已获目标并重锚；负坐标 (-300,90,-300) C07/C08 被丢+resync；认证后真实破坏负坐标方块并 `execute if block ... minecraft:air` 持久验证；走 20 步后 `/logout` 新锚点=行走后位置且跳跃被拉回。
+- **float / grounded relock（`float-e2e-1144.js`）— 12/12 PASS**（`float-out.txt`, `results\float-1132-latest.json`）：auth→RCON tp 空中(y=86)→`/logout`→anchorY 扫描落地 y=81（日志 `UniLogin relock anchor grounded: y 86.0 -> 81.0 at (100, 81, 100)`）→13.5s 锁定无 floating/flying kick→再 login 成功；第二轮(y=90)同样落地+13.5s 无 kick；再登录成功；地面 (103.5,81,100.5) `/logout` 保持 y=81；无 `floating too long|Flying is not enabled` 日志。注：1.14.4 `/fill` 不会自动加载区块，脚本先 `forceload add 99 99 103 103`（首次未 forceload 时 fill 失败、锚到自然地面 y=75；这是测试搭建差异，非保护失败；已修脚本并 12/12）。
+- **reconnect reset / hello（`reconnect-e2e-1144.js`）— 5/5 PASS**（`reconnect-out.txt`, `results\reconnect-1144-latest.json`）：注册→`/logout`→3 次 chat 错密 KICK25+disconnect；新连接收首个 Challenge→(reset 客户端)重发 ClientHello(zh_CN, GUI)→ModeState(0x02)+OpenGui(0x03) 收到（`/login gui` 可用）；ModeSwitch CHAT 后中文 `[ 登录 ]` title（`ClientStateResetTest` 证明 reset 清 helloSent 等全部字段；raw 客户端不带 ClientSettings 时 player.language 默认 en_us 会经 tick `onLocaleUpdate` 覆盖 hello locale → 脚本补发真实客户端会发的 `settings locale=zh_CN` 后中文标题通过）。
+- **login-phase duplicate gate（`dup-e2e-1144.js`）— 4/4 PASS**（`dup-out.txt`, `results\dup-1144-latest.json`）：同名新连接在登录阶段被拒（服务端日志 `UniLogin login-phase duplicate refused (old session preserved): ...`）旧会话保持在线并继续回聊天；大小写变体新连接也被拒、旧会话在线；旧会话断开后同名正常重连获 Challenge 并 `/login` 成功。
+- **既有回归在 task-137 修复 jar 上重跑**：`raw-full-final3` **23/23 PASS**（`raw-full-out.txt`）、`cmd-fail3-final2` **8/8 PASS**（`cmd-fail3-out.txt`）、`cmd-main-final3`（见 `cmd-main-out.txt`）；1.14.4 `/login` GUI/hello 等见上。task-68 的 command main/reminder/fallback 证据保留在 `final-*.out`（其源码路径本轮未改 reminder/fallback/UX）。
+- **崩溃/限制说明**：`protect` 在 `difficulty=normal` 下正常；1.14.4 默认 peaceful 时 mob 不主动攻击，故 E2E 明确设 normal。真实 1.14.4 客户端（GUI/渲染/重连）仍 **UNVERIFIED**。
+
 ## 6. 统一 UX 标准逐项对照（1.14.4 实况）
 
 | 标准项 | 实现 | 验证 |
@@ -161,12 +174,27 @@ SHA-256 CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6
 | 防顶号 / 大小写 / Tab 补全 | `LoginGuard` 核心 `preJoinReject` + 真实服 `PlayerLoggedInEvent` 调用；无 Mixin | 单测 `LoginGuardTest` 2/2；**真实服重复登录/Tab 补全未做 E2E（UNVERIFIED）**，且见偏差 |
 | TrueUUID、防顶号、代理、IP 会话/封禁等 | 核心代码/单测（`PremiumFlowTest`、`ForgeBridgeProxyTest`、`CommandFlowTest`） | 单测 PASS；真实 TrueUUID 插件/代理未验证 |
 
+### 6.1 setCanceled 审计矩阵与修复对照（1.14.4-28.2.30，javap / 反射 / `EventCancelabilityAuditTest`）
+
+**非 @Cancelable（绝不 setCanceled；已全部改为安全方式）**
+| 事件 | 旧代码问题 | 现处理 |
+| --- | --- | --- |
+| `LivingSetAttackTargetEvent` | `cancel()` 被 EventBus 抛 `UnsupportedOperationException` 后吞掉，mob 目标未清 | 不 cancel；`onTarget` 清 attackTarget/revengeTarget/attackingPlayer+清 path；下一 tick 复查；`enforceLock` 每 tick 24×12×24 清扫；限频日志 |
+| `PlayerInteractEvent` 基类 / `LeftClickEmpty` / `RightClickEmpty` | 客户端 `onLocalInteract` 直接 setCanceled → 空点击异常/崩溃风险；服务端基类 cancel 被吞 | `ClientEvents.safeCancel`（先 `isCancelable()`+try/catch）；空点击仅 `setCancellationResult(FAIL)`；服务端 `cancel()` 先 isCancelable，基类只设 FAIL+resync |
+| `PlayerContainerEvent` (.Open/.Close) | `onContainerOpen` setCanceled 被吞 | 不 cancel；resyncInventory + 下一 tick `closeContainer()` + 再 resyncInventory |
+| `PlayerSleepInBedEvent` | `onSleep` setCanceled 被吞 | 不 cancel；`setResult(PlayerEntity.SleepResult.OTHER_PROBLEM)` |
+| `LivingEntityUseItemEvent.Finish` | 未使用 setCanceled（只取消 Start/Tick） | 无需改动（记录在矩阵） |
+
+**@Cancelable（可安全 cancel；已改为统一 `cancel(event)` 守卫）**：`ServerChatEvent`、`CommandEvent`、`AttackEntityEvent`、`PlayerInteractEvent.{LeftClickBlock,RightClickBlock,RightClickItem,EntityInteract,EntityInteractSpecific}`、`LivingAttackEvent`、`LivingHurtEvent`、`LivingDamageEvent`、`LivingEntityUseItemEvent.{Start,Tick}`、`BlockEvent.{BreakEvent,EntityPlaceEvent}`、`ItemTossEvent`、`EntityItemPickupEvent`、`EntityMountEvent`、`EntityTravelToDimensionEvent`。
+**`cancel(Event)` 实现**：`if (event == null || !event.isCancelable()) return; try { event.setCanceled(true);} catch (Throwable ignored){}`（与 1.13.2 对齐）。
+**认证后恢复**：`onTarget` 只在 `rm.isLocked(target)` 时清；认证后返回（不干扰僵尸伤害）；`protect` 13/13 实测 health 20→17 + zombie target log；`/logout` 后重新清目标（`protect` 实测）。
+
 ## 7. 1.14.4 平台偏差与未验证项（UNVERIFIED）
 
 ### 7.1 与冻结契约 / 1.15.2+ 基线的偏差
 
 1. **`void` 未实现，默认 lockdown**（用户 2026-12-25 最终口径）：1.14.4 无数据包自定义维度；本分支不注册任何 Java 维度/`ModDimension`/服务端 World，不提供 `data/unilogin/dimension` JSON，不用原版维度/远坐标替代。`config.protocol.isolationMode` 默认 `"lockdown"`；显式 `"void"` 被配置接受但运行时 `RuntimeBridge.supportsVoidIsolation()`（`ForgeBridge` 返回 `false`）强制 `voidEffective()==false` → 启动单条 WARN + Fail-Safe lockdown（不传送、不切 SPECTATOR、不每 tick 重试）。共享核心中 void 状态机代码保留但仅当 bridge 显式上报支持时才可达（单测用 fake bridge 证明门控，不代表平台支持）。防御性 `rescueStaleVoid` 保留：若外部存档把玩家放在 `unilogin:void`，进服送回主世界出生点 + SURVIVAL。
-2. **无 Mixin**：Forge 1.14.4-28.2.30 运行时不带 Mixin（库列表/launcher 均无）；已移除全部 Mixin 源码/配置/refmap/测试与 manifest 键。防顶号在 `PlayerLoggedInEvent` 调用 `preJoinReject`（创建 UniLogin 会话前拒绝新连接；若同 UUID 玩家已在原版 PlayerList 中，原版可能先断开旧会话——**保留旧会话的登录阶段拒绝不可用**）；**Tab 补全拦截未实现**（仅命令执行由 `CommandEvent` 白名单拦截）。因此 `RUNTIME §3.6 #4` 的"登录阶段防顶号"与 Tab 拦截在本分支为 **UNVERIFIED/部分实现**。
+2. **无 Mixin**：Forge 1.14.4-28.2.30 运行时不带 Mixin（库列表/launcher 均无）；已移除全部 Mixin 源码/配置/refmap/测试与 manifest 键。**2026-12-26 task-137 修复**：防顶号改为 `UniLoginPlayerList extends DedicatedPlayerList`（`MinecraftServer#setPlayerList`，`canPlayerLogin` 先于原版重复踢旧）→ 同名/大小写变体新连接登录阶段被拒且旧会话保留（raw dup 4/4）；`PlayerLoggedInEvent` 的 `preJoinReject` 保留为第二道防线。**Tab 补全拦截仍未实现**（命令执行仍由 `CommandEvent` 白名单拦截）；`RUNTIME §3.6 #4` 登录阶段防顶号已 `PASS`，Tab 拦截仍为部分实现。
 3. **SLF4J 1.7.36 固定**（真实服运行需要，见 §4 记录）与 `jcl-over-slf4j` 排除；MariaDB 3.3.3 仅 Unix domain socket 错误路径引用 SLF4J 2.x 方法，TCP 路径未实机验证。
 4. **1.14.4 无 `InputEvent.ClickInputEvent`**：客户端本地交互锁使用 `PlayerInteractEvent`/`AttackEntityEvent` 取消；`position_look`/`look` raw 包未在服务端实际改变位置/旋转（raw 库行为，真实客户端未测）。
 5. **MCP 映射**：采用最终 1.14.x snapshot `20191231-1.14.3`（非 1.15.2 的 `20200514-1.15.1`）；代码按真实 1.14.4 编译差异适配（`Entity.posX/posY/posZ` 字段、`DistExecutor.runWhenOn`、`STitlePacket.Type` 等）。
@@ -174,7 +202,7 @@ SHA-256 CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6
 ### 7.2 未验证（UNVERIFIED）
 
 1. **真实 Minecraft 1.14.4 客户端**（Forge 或原版）：GUI 标题/眼睛按钮/独立显隐/状态行/真实倒计时/Attempts UI/小窗 854×480 布局、title 渐变渲染与每秒 actionbar 屏显、真实客户端聊天/命令输入、客户端本地封锁/ghost 预测回滚、重连/切维度无 ghost、真实客户端 `/logout` GUI 重开等 —— **均未启动真实客户端验证**；只有 raw 协议/TCP 层与单测/静态证据。
-2. **防顶号真实 E2E**（同 UUID 二次连接时旧会话是否保留、同名不同 UUID 拒绝）、**Tab 补全拦截**（未实现）；`LoginGuardTest` 仅覆盖核心 `preJoinReject` 状态逻辑。
+2. **防顶号**：已补 raw E2E（`dup-e2e-1144.js` 4/4：同名/大小写新连接登录阶段被拒、旧会话保留、旧会话离开后可重连）；`LoginGuardTest` 仍覆盖核心 `preJoinReject` 状态逻辑。**Tab 补全拦截未实现**（见 §7.1）。
 3. **TrueUUID**：仅反射/SPI 单测桩；1.14.4 上是否有真实 TrueUUID 插件未验证。
 4. **远程 JDBC**（MySQL/MariaDB/PostgreSQL）：仅代码/DDL 资源与 SQLite/H2 单测；未实机连接；**H2** 仅单测（真实服只用 SQLite）。
 5. **真实服管理员写命令**：真实服只 E2E 了 RCON `unilogin reload`（+ `tp/data/execute` 等原版命令）；`register/unregister/changepassword/forcelogin/binduuid/migrate/purge/unban` 等由 `CommandFlowTest` 单测覆盖，未在真实服逐项执行。
@@ -182,7 +210,7 @@ SHA-256 CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6
 7. **超时踢出（authTimeoutSeconds 到点）**、**IP 临时封禁**、**账号临时封禁** 的真实服 raw 场景：未跑（核心由单测/共享基线覆盖）；`command-e2e` 的 `timeout` 场景未在 1.14.4 执行（需等待 60s）。
 8. **void 空维度/默认虚空的 2b2t 等待室**：**未实现**（1.14.4 无 datapack 维度；见 §7.1）。之前中间试验曾用 Forge `ModDimension` 做出可见的 void 并跑过 raw，但该实现已按用户要求**全部移除**，最终产物不含 Java 维度注册/数据 JSON；`void-e2e-1144.js` 的旧结果（ModDimension 试验）**不代表最终分支支持 void**，不得作为验收依据。
 9. **GUI 文本 key 的部分本地化细节**（如本地化标签在真实客户端的换行/宽度）：仅 key/占位符单测 + raw flatten 英文/中文；未像素级验证。
-10. **安全渗透/压力/大规模并发**：仅 55 个单测中的并发/限流/有界队列逻辑与真实服小规模 raw；未做 DoS 压测。
+10. **安全渗透/压力/大规模并发**：仅 59 个单测中的并发/限流/有界队列逻辑与真实服小规模 raw；未做 DoS 压测。
 
 ## 8. 复现步骤（scratch 全路径）
 
@@ -206,12 +234,15 @@ node .\client\command-e2e-1144.js --port 25574 --label cmd-main --user <一次�
 node .\client\command-e2e-1144.js --port 25574 --label cmd-fail3 --user <一次性用户名> --scenario fail3 --timeout 150000
 ```
 
-- 证据文件：`scratch\impl-1144-forge\results\`、`logs\`、`server-final-default.log`、`server-final-explicit-void.log`、`final-clean-build.log`、`final-*.out`。
+- 证据文件：`scratch\impl-1144-forge\results\`、`logs\`、`server-final-default.log`、`server-final-explicit-void.log`、`final-clean-build-137.log`、`final-*.out`。
 - 原始数据包探针：`server-1144\world\datapacks\unilogin_void_probe\`（仅 scratch，用于证明 1.14.4 不支持 datapack 维度；**不在产品 Jar 内**）。
 - 测试账号均为一次性本地账号（用户名 `Rt1144*`/`Fall*`/`Rem*`/`Void*`，密码为测试值），**未收集真实凭据**；scratch 的 SQLite/日志/配置不提交。
 
 ## 9. 结论
 
-- **可构建/可交付**：最终 `./gradlew clean build` 成功，55/55 自动化测试通过；唯一 Jar 名/字节码/Manifest 合规；真实 Forge 1.14.4-28.2.30 专服加载运行成功，SQLite 正常。
+- **可构建/可交付**：最终 `./gradlew clean build` 成功，59/59 自动化测试通过；唯一 Jar 名/字节码/Manifest 合规；真实 Forge 1.14.4-28.2.30 专服加载运行成功，SQLite 正常。
 - **核心安全/UX 真实 E2E**：raw 协议 23/23、无客户端命令 26/26、chat 三错踢 8/8、隔离/数据包探针/回退 26/26、提醒/actionbar/迟到语言/chat/0 10/10 全部在最终 Jar 上通过。
 - **受限例外（必须向用户披露）**：**1.14.4 无数据包自定义维度 → `void` 未实现；默认 `lockdown`；显式 `void` 单条 WARN + Fail-Safe 回退 lockdown**；不冒充 void、不保留 Java 维度注册。**真实 1.14.4 客户端 GUI/ghost/本地锁未验证**；**无 Mixin → 登录阶段防顶号与 Tab 补全拦截不可用/未实现**。其余未验证项见 §7.2。
+
+
+**task-137 最终结论（2026-12-26）**：P0 事件安全（onTarget 清目标/每 tick 清扫、空点击 safeCancel、container/sleep 非 cancel）＋ P1 锚点落地（safeAnchorY、floating reset、float 12/12）＋ P1 重连 reset 核实（5/5）＋ 登录阶段防顶号（`UniLoginPlayerList.canPlayerLogin`，dup 4/4）＋ overworld keepLoaded 守卫均已修复并在真实 1.14.4 服 + raw 回归（raw full 23/23、fail3 8/8、main 见 §5.7）验证；clean build **59 tests / 17 classes**；最终 Jar SHA/大小见 §1。

@@ -12,6 +12,7 @@ import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import net.minecraft.command.CommandSource;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.Container;
@@ -22,6 +23,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ActionResultType;
 import net.minecraft.util.Direction;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameType;
@@ -74,7 +76,31 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public void onServerStarting(FMLServerStartingEvent event) {
-        UniLoginMod.startServer(event.getServer());
+        MinecraftServer s = event.getServer();
+        // Same Forge-generation guard as 1.13.2: ChunkProviderServer can queue a dimension for
+        // unload when its loaded-chunk map empties; keep the overworld permanently loaded so
+        // Snooper / world lookups never see a missing overworld (extra safety, cheap no-op if
+        // Forge already keeps it).
+        try {
+            net.minecraftforge.common.DimensionManager.keepLoaded(DimensionType.OVERWORLD, true);
+            LOG.info("UniLogin kept overworld loaded (overworld auto-unload guard)");
+        } catch (Throwable t) {
+            LOG.warn("UniLogin could not set overworld keepLoaded: {}", t.getClass().getSimpleName());
+        }
+        // P1 task-137: Forge 1.14.4 has no Mixin runtime, but the public MinecraftServer
+        // setPlayerList hook lets us install a DedicatedPlayerList subclass whose
+        // canPlayerLogin() runs BEFORE vanilla's getPlayerByUUID/createPlayerForUser duplicate
+        // kick and rejects only the newcomer (old same-UUID / same-name session preserved).
+        // func_212504_a binds the player-data manager (normally called on the original list
+        // during world load) and the world-border listener.
+        if (s instanceof net.minecraft.server.dedicated.DedicatedServer
+                && !(s.getPlayerList() instanceof UniLoginPlayerList)) {
+            UniLoginPlayerList replacement = new UniLoginPlayerList(
+                    (net.minecraft.server.dedicated.DedicatedServer) s);
+            replacement.func_212504_a(s.getWorld(DimensionType.OVERWORLD));
+            s.setPlayerList(replacement);
+        }
+        UniLoginMod.startServer(s);
         // 1.14.4 has no RegisterCommandsEvent: register the UniLogin command tree directly on the
         // dispatcher exposed by FMLServerStartingEvent, after the runtime config is loaded.
         UniLoginCommands.register(event.getCommandDispatcher());
@@ -230,6 +256,11 @@ public final class ForgeEvents {
                 }
                 if (rm.isLocked(player.getUniqueID())) {
                     enforceLock(player, rm);
+                } else if (rm.hasSession(player.getUniqueID())) {
+                    // Authenticated UniLogin-managed player: a stale vanilla
+                    // ServerPlayNetHandler.floating flag from the locked phase (or the last move
+                    // packet right at auth) must never continue to 80 ("floating too long").
+                    resetVanillaFloating(player);
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
@@ -250,7 +281,7 @@ public final class ForgeEvents {
             return;
         }
         // Plain chat only (commands go through CommandEvent); cancel the broadcast.
-        event.setCanceled(true);
+        cancel(event);
         String raw = event.getMessage();
         if (raw == null || !raw.startsWith("/")) {
             rm.sendLocalized(player.getUniqueID(), "unilogin.chat.missingSlash", "prefix", rm.prefix(player.getUniqueID()));
@@ -303,7 +334,7 @@ public final class ForgeEvents {
             root = root.substring(root.indexOf(':') + 1);
         }
         if (!preAuthAllowed(rm.config(), root, rest)) {
-            event.setCanceled(true);
+            cancel(event);
             rm.sendLocalized(player.getUniqueID(), "unilogin.error.command_not_allowed");
         }
     }
@@ -348,9 +379,15 @@ public final class ForgeEvents {
     }
 
     private static void cancel(Event event) {
+        // 2026-12-25 audit invariant (1.8.9/1.13.2 P0): NEVER call Event#setCanceled on a
+        // non-@Cancelable event. 1.14.4 EventBus throws UnsupportedOperationException (swallowed
+        // here previously), which silently disabled protections like LivingSetAttackTargetEvent.
+        if (event == null || !event.isCancelable()) {
+            return;
+        }
         try {
             event.setCanceled(true);
-        } catch (UnsupportedOperationException ignored) {
+        } catch (Throwable ignored) {
             // event is not cancelable in this loader version
         }
     }
@@ -399,6 +436,8 @@ public final class ForgeEvents {
         // Force a zero-velocity sync so client-side momentum/flying cannot carry the player.
         p.velocityChanged = true;
         p.fallDistance = 0.0F;
+        p.onGround = true;
+        resetVanillaFloating(p);
         p.setAir(p.getMaxAir());
         p.setFireTimer(0);
         try {
@@ -410,6 +449,147 @@ public final class ForgeEvents {
             p.closeContainer();
         }
         p.abilities.isFlying = false;
+        // Default-difficulty safety + protection: no mob near a locked player may keep it as an
+        // attack/revenge target (LivingSetAttackTargetEvent is NOT @Cancelable; clear safely).
+        clearNearbyMobTargets(p);
+    }
+
+    /**
+     * 1.14.4 ServerPlayNetHandler tracks private {@code floating} / {@code floatingTickCount}
+     * (dev names; production SRG field_184345_D / field_147365_f, bytecode-verified). A stale
+     * floating flag from the locked phase (or the last movement packet at auth) counts to 80 and
+     * kicks a freshly authenticated player ("floating too long"). Reset both every locked tick,
+     * at auth/relock, and each tick for authenticated UniLogin-managed players.
+     */
+    static void resetVanillaFloating(ServerPlayerEntity p) {
+        if (p == null || p.connection == null) {
+            return;
+        }
+        try {
+            Class<?> c = p.connection.getClass();
+            Field flag = findField(c, "floating", "field_184345_D");
+            if (flag != null) {
+                flag.setAccessible(true);
+                if (flag.getBoolean(p.connection)) {
+                    flag.setBoolean(p.connection, false);
+                }
+            }
+            Field counter = findField(c, "floatingTickCount", "field_147365_f");
+            if (counter != null) {
+                counter.setAccessible(true);
+                if (counter.getInt(p.connection) != 0) {
+                    counter.setInt(p.connection, 0);
+                }
+            }
+        } catch (Throwable ignored) {
+            // field layout differs: grounded anchor + tick correction still apply
+        }
+    }
+
+    private static Field findField(Class<?> c, String... names) {
+        for (String name : names) {
+            try {
+                Field f = c.getDeclaredField(name);
+                if (f != null) {
+                    return f;
+                }
+            } catch (Throwable ignored) {
+                // try next name
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Safe AI target clear for a mob that selected a locked player (no setCanceled involved:
+     * LivingSetAttackTargetEvent is NOT @Cancelable in Forge 1.14.4). Clears attack target,
+     * revenge target, attacking-player grudge and the navigator path.
+     */
+    static void clearMobTarget(LivingEntity mob, ServerPlayerEntity lockedPlayer) {
+        if (mob == null || lockedPlayer == null || mob == lockedPlayer) {
+            return;
+        }
+        boolean cleared = false;
+        try {
+            if (mob instanceof MobEntity) {
+                MobEntity m = (MobEntity) mob;
+                if (m.getAttackTarget() == lockedPlayer) {
+                    m.setAttackTarget(null);
+                    cleared = true;
+                }
+                try {
+                    m.getNavigator().clearPath();
+                } catch (Throwable ignored) {
+                    // path API unavailable on a subclass
+                }
+            }
+        } catch (Throwable ignored) {
+            // never break entity ticking
+        }
+        try {
+            if (mob.getRevengeTarget() == lockedPlayer) {
+                mob.setRevengeTarget(null);
+                cleared = true;
+            }
+        } catch (Throwable ignored) {
+            // never break entity ticking
+        }
+        try {
+            Field f = findField(LivingEntity.class, "attackingPlayer", "field_70717_bb");
+            if (f != null) {
+                f.setAccessible(true);
+                if (f.get(mob) == lockedPlayer) {
+                    f.set(mob, null);
+                    cleared = true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // field name differs: target/revenge clear above is authoritative
+        }
+        if (cleared) {
+            long now = System.currentTimeMillis();
+            if (now - lastTargetClearLogAt >= 1000L) {
+                lastTargetClearLogAt = now;
+                String mobName;
+                try {
+                    mobName = mob.getName().getString();
+                } catch (Throwable t) {
+                    mobName = mob.getClass().getSimpleName();
+                }
+                LOG.info("UniLogin cleared attack target of {} (locked player {}) - LivingSetAttackTargetEvent is not cancelable",
+                        mobName, lockedPlayer.getScoreboardName());
+            }
+        }
+    }
+
+    private static volatile long lastTargetClearLogAt;
+
+    /** Per-tick sweep: no mob near a locked player keeps it as attack/revenge target. */
+    private static void clearNearbyMobTargets(ServerPlayerEntity p) {
+        try {
+            if (p == null || p.world == null) {
+                return;
+            }
+            AxisAlignedBB box = new AxisAlignedBB(p.posX - 24.0D, p.posY - 12.0D, p.posZ - 24.0D,
+                    p.posX + 24.0D, p.posY + 12.0D, p.posZ + 24.0D);
+            for (LivingEntity e : p.world.getEntitiesWithinAABB(LivingEntity.class, box)) {
+                if (e == null || e == p || e instanceof ServerPlayerEntity) {
+                    continue;
+                }
+                boolean had = false;
+                if (e instanceof MobEntity && ((MobEntity) e).getAttackTarget() == p) {
+                    had = true;
+                }
+                if (e.getRevengeTarget() == p) {
+                    had = true;
+                }
+                if (had) {
+                    clearMobTarget(e, p);
+                }
+            }
+        } catch (Throwable ignored) {
+            // never break the server tick
+        }
     }
 
     // ------------------------------------------------------------------ protection hooks
@@ -522,8 +702,27 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onTarget(LivingSetAttackTargetEvent event) {
         LivingEntity target = event.getTarget();
-        if (target instanceof ServerPlayerEntity && locked(target)) {
-            cancel(event);
+        LivingEntity mob = event.getEntityLiving();
+        if (target instanceof ServerPlayerEntity && mob != null && locked(target)) {
+            // LivingSetAttackTargetEvent is NOT @Cancelable in Forge 1.14.4: never call
+            // setCanceled here. Clear the AI target/revenge/attacking-player/path instead, both
+            // immediately and next server tick, and keep sweeping near locked players in
+            // enforceLock. Without this, zombies/mobs keep targeting locked players.
+            final ServerPlayerEntity lockedPlayer = (ServerPlayerEntity) target;
+            clearMobTarget(mob, lockedPlayer);
+            MinecraftServer srv = ServerLifecycleHooks.getCurrentServer();
+            if (srv != null) {
+                try {
+                    srv.execute(() -> {
+                        AuthManager rm = rm();
+                        if (rm != null && rm.isLocked(lockedPlayer.getUniqueID())) {
+                            clearMobTarget(mob, lockedPlayer);
+                        }
+                    });
+                } catch (Throwable ignored) {
+                    // best effort; the per-tick sweep in enforceLock retries
+                }
+            }
         }
     }
 
@@ -572,13 +771,19 @@ public final class ForgeEvents {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
             final ServerPlayerEntity p = (ServerPlayerEntity) player;
-            cancel(event);
+            // PlayerContainerEvent(.Open/.Close) is NOT @Cancelable in Forge 1.14.4: closing the
+            // container next tick + resyncing inventory is the correct protection (no setCanceled).
             resyncInventory(p);
             if (p.getServer() != null) {
                 p.getServer().execute(() -> {
                     AuthManager rm = rm();
                     if (rm != null && rm.isLocked(p.getUniqueID())) {
-                        p.closeContainer();
+                        try {
+                            p.closeContainer();
+                        } catch (Throwable ignored) {
+                            // already closed
+                        }
+                        resyncInventory(p);
                     }
                 });
             }
@@ -610,12 +815,12 @@ public final class ForgeEvents {
     public void onSleep(PlayerSleepInBedEvent event) {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
+            // PlayerSleepInBedEvent is NOT @Cancelable in Forge 1.14.4: deny via its result enum.
             try {
                 event.setResult(PlayerEntity.SleepResult.OTHER_PROBLEM);
             } catch (Throwable ignored) {
                 // not fatal
             }
-            cancel(event);
         }
     }
 }

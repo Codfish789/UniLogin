@@ -47,6 +47,16 @@ public interface RuntimeBridge {
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
+    /**
+     * P1 (1.7.10/1.13.2 same-source audit): feet Y of a safe grounded relock anchor at (x, z)
+     * near y. relockAfterLogout uses it so an authenticated player knocked into mid-air who runs
+     * /logout is anchored on solid ground instead of floating (vanilla "floating too long" kick).
+     * Default keeps y for test/headless bridges.
+     */
+    default double safeAnchorY(UUID playerId, double x, double y, double z) {
+        return y;
+    }
+
     // ---- UX_STANDARD title / actionbar reminders (default no-op for test bridges) ----
 
     /**

@@ -38,7 +38,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.14.4-Forge.jar`（**唯一** Universal Jar；无独立 dev jar）。
-- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**55 tests / 15 test classes 全部 PASSED**；Jar `27,460,378` 字节，SHA-256 `CDD8C4734C53A5B4CAD7CF347932FFCD4F200C95622D219EE303C6534A3C54E6`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**59 tests / 17 test classes 全部 PASSED**；Jar `27,465,847` 字节，SHA-256 `4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
 - 只平铺合并（不重定位）第三方运行时库：`sqlite-jdbc 3.46.1.3`、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`、`slf4j-api/slf4j-nop 1.7.36`。**不 shade Minecraft、Forge 或 Mixin**（Forge 28.2.x 本身也不带 Mixin 运行时，见下）。
 - `./gradlew test` 运行自动化测试；`./gradlew runServer` 为开发环境可选入口（验收使用真实 Forge 1.14.4 专服，见 VERIFICATION）。
 
@@ -78,13 +78,22 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 ## 1.14.4 平台偏差摘要（必须阅读）
 
-1. **无 Mixin 运行时**：Forge 1.14.4-28.2.30 不携带 SpongePowered Mixin（安装库/Launcher 均无），故本分支**完全移除** Mixin 类、`unilogin.mixins.json`/refmap、manifest `MixinConfigs`/`MixinConnector` 与 `MixinWiringTest`。防顶号改在 `PlayerLoggedInEvent` 调用 `preJoinReject`（新连接在创建 UniLogin 会话前被拒；同 UUID 重复登录时原版 `PlayerList` 可能先踢旧会话，**无法像 1.15.2+ 那样保证在登录阶段保留旧会话**）；**Tab 补全拦截未实现**（命令执行仍由 `CommandEvent` 白名单拦截；未认证玩家无法通过命令补全泄漏敏感数据这一点**未验证**）。
+1. **无 Mixin 运行时**：Forge 1.14.4-28.2.30 不携带 SpongePowered Mixin（安装库/Launcher 均无），故本分支**完全移除** Mixin 类、`unilogin.mixins.json`/refmap、manifest `MixinConfigs`/`MixinConnector` 与 `MixinWiringTest`。**防顶号（2026-12-26 task-137 修复）**：通过 `MinecraftServer#setPlayerList` 在 `FMLServerStartingEvent` 安装 `UniLoginPlayerList extends DedicatedPlayerList`，覆写 `canPlayerLogin(SocketAddress, GameProfile)` —— 该回调在 `ServerLoginNetHandler.tryAcceptPlayer()` 中先于 `getPlayerByUUID`/`createPlayerForUser` 的原版重复踢旧，故同 UUID 新连接与大小写变体新连接在登录阶段被拒、旧会话保留（raw dup 4/4）；旧会话离开后可正常重连。**Tab 补全拦截仍未实现**（命令执行仍由 `CommandEvent` 白名单拦截；未认证玩家无法通过命令补全泄漏敏感数据这一点**未验证**）。
 2. **void 未实现 / 默认 lockdown**（见上）。
 3. **SLF4J 版本固定 1.7.36**：Forge 1.14.4 运行时会提供 log4j2 的 `log4j-slf4j18-impl` 服务文件但父加载器无 `slf4j-api`；bundle 的 slf4j-api 2.0.x 会触发 `NoClassDefFoundError: org/slf4j/spi/SLF4JServiceProvider`。已在 `build.gradle` 强制 `slf4j-api/nop 1.7.36` 并排除 `jcl-over-slf4j`，真实专服 SQLite 正常。MariaDB 3.3.3 仅 Unix domain socket 错误路径引用 2.x 流式 API（TCP 路径不受影响，远程后端整体未实机验证）。
 4. **真实 1.14.4 客户端未启动**：GUI 外观/眼睛按钮/点击、客户端本地交互锁、真实客户端 ghost、真实客户端 title 屏显渲染、RCON 外的管理员命令等为代码/单测/共享核心证据，未做客户端截图级验证（UNVERIFIED）。
 5. **防顶号/Tab**：见 1。**TrueUUID**：反射桥 + SPI 单测，未接真实插件。**远程 JDBC**：仅 SQLite/H2 单测，MySQL/MariaDB/PostgreSQL 未实机。**代理转发**：未实现（Fail-Closed）。
 
 其余详细偏差、测试列表、命令与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md)；分支声明见 [CONTRACT.md](CONTRACT.md)。
+
+## 2026-12-26 task-137 P0/P1 修复（1.14.4-Forge）
+
+- **P0 事件取消安全**：对 Forge 28.2.30 的 `@Cancelable` 实查矩阵见 VERIFICATION §6.1。`LivingSetAttackTargetEvent` 非 `@Cancelable` → 不再调 `setCanceled`：`onTarget` 清 `MobEntity.attackTarget`、`revengeTarget`、`attackingPlayer`（dev/SRG 反射）、`PathNavigator.clearPath()`，下一 tick 复查 + `enforceLock` 每 tick 24×12×24 格清扫附近 mob target；`cancel()` 先 `isCancelable()` 再 try/catch；`ClientEvents.onLocalInteract/onLocalAttack` 改用 `safeCancel`（空点击类只设 `ActionResultType.FAIL`，不再触发客户端异常）；`PlayerContainerEvent.Open` 不 cancel → `closeContainer` + `resyncInventory`；`PlayerSleepInBedEvent` 不 cancel → `setResult(OTHER_PROBLEM)`。认证后目标/伤害恢复正常（protect 13/13）。
+- **P1 锚点落地**：`RuntimeBridge.safeAnchorY` + `ForgeBridge` 从脚上方往下扫描实心（非液体）+ 上方 2 格非实心 → feet Y（standing 原 Y 不变、无地面回退原 Y；日志 `UniLogin relock anchor grounded: ...`）；`enforceLock` 清 motion/fallDistance/velocity、`onGround=true`、反射清零 `ServerPlayNetHandler.floating/floatingTickCount`（dev 名；SRG `field_184345_D`/`field_147365_f`）；`onServerTick` 对所有 UniLogin 会话（含认证后）每 tick 清零，避免认证瞬间 stale floating 造成 4s 后 `floating too long` 踢线。raw float 12/12（两轮空中→/logout→y=81 落地、13.5s×2 无 kick、再 login、地面位置保持）。
+- **P1 重连 reset 核实**：`ClientEvents` 的 `ClientPlayerNetworkEvent.LoggedIn/LoggedOut` 调 `ClientState.reset()`；`ClientStateResetTest` 验证 helloSent/mode/form/attempts/pending/error/title 等 14 项全清 & pendingToken 递增；raw reconnect 5/5（3 次错密 KICK25 → 新连接首个 Challenge 重发 ClientHello → ModeState/OpenGui（`/login gui`）→ `ClientSettings zh_CN` 下中文 `[ 登录 ]` title）。
+- **P1 登录阶段防顶号**：上述 `UniLoginPlayerList`（无 Mixin/ASM）；`dup-e2e-1144.js` 4/4（同名拒绝、大小写变体拒绝、旧会话仍回聊天、旧会话离开后正常重连登录）。
+- **Forge overworld 自动卸载防护**：`onServerStarting` 调 `DimensionManager.keepLoaded(DimensionType.OVERWORLD, true)`（与 1.13.2 Snooper 崩服同源：`ChunkProviderServer.func_73156_b` 在 loaded-chunk map 空时 queue `unloadWorld`，`unloadWorlds` 从 `server.worlds` 移除 overworld 后 `getWorld(OVERWORLD)` 热加载抛错；1.14.4 的 `PlayerList` 已无 `getAvailablePlayerDat` 方法，仍加 keepLoaded 预防）。启动日志 `UniLogin kept overworld loaded (overworld auto-unload guard)`。
+- **自动化**：新增 `EventCancelabilityAuditTest`（3 测试：非可取消/可取消矩阵 + `cancel()` 对非可取消事件静默 no-op）、`ClientStateResetTest`（1）；总 **59 tests / 17 classes**。
 
 ## 配置速览（`config/unilogin/config.json` → `protocol`）
 

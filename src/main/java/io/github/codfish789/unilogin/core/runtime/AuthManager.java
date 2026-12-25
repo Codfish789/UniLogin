@@ -382,6 +382,11 @@ public final class AuthManager implements ApiBackend {
         return bridge;
     }
 
+    /** True when this UUID has a live UniLogin session (locked or authenticated). */
+    public boolean hasSession(UUID playerId) {
+        return playerId != null && sessions.containsKey(playerId);
+    }
+
     /** Sends a localized system message using the player's current resolved locale (thread-safe). */
     public void sendLocalized(UUID playerId, String key, Object... args) {
         Session s = sessions.get(playerId);
@@ -3291,7 +3296,9 @@ public final class AuthManager implements ApiBackend {
             if (pos != null && pos.length >= 5) {
                 s.anchorDim = bridge.dimension(s.key);
                 s.anchorX = pos[0];
-                s.anchorY = pos[1];
+                // P1: anchored feet Y must be on real ground (a knockback-midair /logout must not
+                // freeze the player floating above the surface -> vanilla floating kick).
+                s.anchorY = bridge.safeAnchorY(s.key, pos[0], pos[1], pos[2]);
                 s.anchorZ = pos[2];
                 s.anchorYaw = (float) pos[3];
                 s.anchorPitch = (float) pos[4];

@@ -144,7 +144,10 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
+            // 2026-12-25 audit: PlayerInteractEvent base / LeftClickEmpty / RightClickEmpty are
+            // NOT @Cancelable — setCanceled(true) on them throws UnsupportedOperationException and
+            // can crash the client on left/right click air. Only cancel cancelable subclasses.
+            safeCancel(event);
             try {
                 event.setCancellationResult(ActionResultType.FAIL);
             } catch (Throwable ignored) {
@@ -157,7 +160,19 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
+            safeCancel(event);
+        }
+    }
+
+    /** Never call setCanceled on a non-@Cancelable Forge event (guard against client crashes). */
+    private static void safeCancel(net.minecraftforge.eventbus.api.Event event) {
+        if (event == null || !event.isCancelable()) {
+            return;
+        }
+        try {
             event.setCanceled(true);
+        } catch (Throwable ignored) {
+            // loader event not cancelable despite metadata: never crash the client tick
         }
     }
 

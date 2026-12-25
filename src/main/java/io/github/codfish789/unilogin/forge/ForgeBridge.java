@@ -14,6 +14,7 @@ import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
+import net.minecraft.block.BlockState;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.Container;
 import net.minecraft.item.ItemStack;
@@ -313,6 +314,43 @@ public final class ForgeBridge implements RuntimeBridge {
         } catch (Throwable ignored) {
             // connection closing
         }
+    }
+
+    @Override
+    public double safeAnchorY(UUID playerId, double x, double y, double z) {
+        try {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.world == null) {
+                return y;
+            }
+            int bx = (int) Math.floor(x);
+            int bz = (int) Math.floor(z);
+            // Scan from just above the player's feet down to the world floor for the highest
+            // solid block with two passable blocks above it (feet + head room). A grounded player
+            // keeps the same Y; a knockback-midair player is anchored on the ground below so
+            // lockdown never freezes them floating (vanilla "floating too long" kick).
+            int top = Math.min(255, (int) Math.floor(y + 0.5D) + 1);
+            for (int by = top; by >= 0; by--) {
+                BlockPos ground = new BlockPos(bx, by, bz);
+                BlockState state = p.world.getBlockState(ground);
+                if (state == null || !state.getMaterial().isSolid()) {
+                    continue;
+                }
+                BlockState up1 = p.world.getBlockState(new BlockPos(bx, by + 1, bz));
+                BlockState up2 = p.world.getBlockState(new BlockPos(bx, by + 2, bz));
+                if (up1 != null && up2 != null && !up1.getMaterial().isSolid() && !up2.getMaterial().isSolid()) {
+                    double feet = by + 1;
+                    if (Math.abs(feet - y) > 1.0E-4D) {
+                        LOG.info("UniLogin relock anchor grounded: y {} -> {} at ({}, {}, {})",
+                                y, feet, bx, (int) feet, bz);
+                    }
+                    return feet;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin safeAnchorY scan failed: {}", t.getClass().getSimpleName());
+        }
+        return y; // no safe ground found: keep caller anchor (fail-safe, no forced teleport)
     }
 
     @Override
