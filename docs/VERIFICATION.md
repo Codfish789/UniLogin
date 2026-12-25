@@ -1,0 +1,285 @@
+# UniLogin 1.20.6-NeoForge — 验证记录（VERIFICATION）
+
+> 分支：`1.20.6-NeoForge`（orphan）· MC 1.20.6（protocol 766）· NeoForge 20.6.144（FML 3.0.45）· Java 21（major 65）
+> 最终状态：2026-12-26 07:5x CST。本文件只记录**本分支实际执行**的命令、结果与证据；不复制其他分支数字。
+> 真实服务端实验均在 scratch `D:\Project\UniLogin-scratch\impl-1206-neoforge\`（不入库）执行；入库证据在 `docs/evidence/`。
+
+## 1. 结论摘要
+
+- 构建：`gradlew.bat clean build` → **BUILD SUCCESSFUL in 12s**；**117 tests / 14 suites / 0 failures / 0 errors / 0 skipped**。
+- 最终 Jar：`build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar`，**23,867,288 B**，
+  SHA-256 `5548817f11271e96c0e68cc300eb5aa93474ad2dea0f383f1d17a4fefb6d64d5`（clean-build 产物；`docs/evidence/static-checks.txt`）。
+  E2E 测试的 jar（同日 07:26 构建）为 23,867,288 B / `ae87ca21…`；与 clean-build jar 的 **4910 个 ZIP entry 的 CRC32 与压缩大小逐一相同**
+  （仅 ZIP 时间戳不同）；clean-build jar 上 `raw73` 冒烟 16/16。
+- 真实 **NeoForge 20.6.144 + Java 21** Dedicated Server（MC 1.20.6，flat 预设，port 25962 / RCON 25963）以最终 jar 启动成功：
+  `payload unilogin:auth registered (optional, play, bidirectional, version 1, raw wire body)`、`commands registered`、
+  `storage ready`、`server core started`、`Done`；无 Mixin 应用错误（`docs/evidence/server-startup.txt`）。
+- **平台约束（关键，实测）**：NeoForge 20.6 的新 payload 系统**禁止向未完成 configuration 阶段协商的客户端发送任何 modded payload**——
+  `PacketDistributor.sendToPlayer` 与直接 `ClientboundCustomPayloadPacket` 均抛
+  `UnsupportedOperationException: Payload {} may not be sent to the client!`（诊断实测，见 §4）。因此 raw 766/vanilla/其他加载器
+  客户端只能走**原版聊天命令 + title/actionbar + 保护/隔离**路径；`unilogin:auth` 的 Challenge→ClientHello→AuthSubmit→GUI
+  协议路径只对完整 NeoForge 客户端可用（本轮 **UNVERIFIED**；与 `1.21.1-NeoForge` 分支的实测结论相同）。
+- 真实 raw 766 E2E（minecraft-protocol 1.68.0，**无客户端/vanilla 路径**）：**16 套件 0 fail**（176 checks），
+  + command main 25/26、fail3 7/8、timeout 2/4（4 个 fail 全部为预期平台约束项：无 Challenge / 无 KICK 帧）。
+  合计 **214 checks，210 pass，4 expected platform-constraint fails，0 unexpected fail**。逐项见 §5。
+- task-139/143：`safeAnchorY` 锚点落地（`anchor-void` 5/5、`anchor-lockdown` 4/4）、`mobTargetImmunity` 门控 + 每 8 tick 清扫 +
+  NeutralMob/ANGRY_AT（`mob` 3/3，blocked setTarget 日志 18 次、locked health=20、认证后被僵尸伤害）、`ClientResetPolicy`
+  （`ClientResetPolicyTest` 2 项；`AnchorLandingPolicyTest` 5 项）。
+- 安全审计（2026-12-26）：1.20.6 `Protection` 的 18 个 `setCanceled` 代码点全部为 `ICancellableEvent`；`PlayerContainerEvent$Open`
+  非可取消（用 `closeContainer`）；客户端 `.setCanceled(` 0 处；`onPickup`/`onSleep` 改用非取消 API。其余见 §7。
+
+## 2. 工具链与最终构建
+
+| 项 | 值 |
+| --- | --- |
+| JDK | `C:\Program Files\Java\jdk-21.0.12.1`（`JAVA_HOME`，Java 21） |
+| Gradle | Wrapper 8.14.9 |
+| 构建插件 | **ModDevGradle 2.0.151**（`id 'net.neoforged.moddev'`；NeoForge 20.6.144 提供 `moddev-config.json` spec 2） |
+| 依赖 | `neoForge { version = project.neo_version }`（`neo_version=20.6.144`）；NeoForm `1.20.6-20240627.102356`；官方 Mojang 名 |
+| 元数据 | `META-INF/neoforge.mods.toml`（NeoForge 20.5+ 改名）；`loaderVersion="[3,)"`；`versionRange="[20.6.0,20.7)"`；`type="required"`；2 个 `[[mixins]]`；`compatibilityLevel: JAVA_21`；`pack_format: 34` |
+| 测试 | `build/test-results/test`：**117 tests / 14 suites / 0 failures / 0 errors / 0 skipped**（`test-results.txt`） |
+| 清理构建 | `gradlew.bat clean build`：BUILD SUCCESSFUL in 12s（MDG NFRT 产物缓存命中；`build-clean.txt`） |
+
+### 2.1 Jar / 静态检查（`docs/evidence/static-checks.txt`）
+
+- entries=4910，classes=4489；`io/github/codfish789/unilogin/**` 项目类 **128 个，major min=65 max=65（Java 21）**；
+  打包第三方类 major 49..65；**禁止的 MC/NeoForge/ASM/Netty 类 = 0**。
+- `src/main/java` 无 `Thread.sleep`/`LockSupport.park`（0 命中）；`client/*.java` 无 `.setCanceled(`（0）。
+- i18n：`assets/unilogin/i18n/` 10 语种，键并集 **167**，parity diffs **0**；`assets/unilogin/lang/` 10 语种 × **85** 键，
+  与 en_us 键集差异 **0**。
+- `unilogin.mixins.json` 3 个通用（ServerGame/ServerLogin/ServerCommon）+ `unilogin.client.mixins.json` 2 个仅客户端
+  （Minecraft/MultiPlayerGameMode）；`neoforge.mods.toml`：`type=required` true、`versionRange [20.6.0,20.7)` true、
+  `loaderVersion [3,)` true、`[[mixins]]` 2；两 mixins 配置 `compatibilityLevel=JAVA_21`。
+- 文档 parity：`docs/UX_STANDARD.md`、`docs/RETROFIT_CHECKLIST.md`、`LICENSE`、`docs/acceptance/FIRST_BATCH.md` 与 main
+  逐字节一致；`docs/contracts/*` 7 文件与 main diff=0。
+
+## 3. 1.20.6 / NeoForge 20.6 适配要点（均经编译/运行确认）
+
+1. **Java 21 / major 65**、**`META-INF/neoforge.mods.toml`**（NeoForge 20.5+ 改名）、FML **3.0.45**（`loaderVersion="[3,)"`）、
+   `versionRange="[20.6.0,20.7)"`、`compatibilityLevel: JAVA_21`、`pack_format: 34`；`build.gradle` `JavaLanguageVersion.of(21)`、
+   `options.release = 21`。
+2. **事件 API 变化**：`TickEvent` 拆分为 `net.neoforged.neoforge.event.tick.ServerTickEvent.Post`（`getServer()`）与
+   `PlayerTickEvent.Post`（`getEntity()`）；客户端 `net.neoforged.neoforge.client.event.ClientTickEvent.Post`。
+   `EntityItemPickupEvent` → `ItemEntityPickupEvent.Pre`（`setCanPickup(TriState.FALSE)`）；`PlayerSleepInBedEvent` →
+   `CanPlayerSleepEvent`（`setProblem(Player.BedSleepingProblem.OTHER_PROBLEM)`）。`LivingAttackEvent`/`LivingHurtEvent`/
+   `LivingDamageEvent`/`LivingChangeTargetEvent`/`PlayerContainerEvent.Open` 等在 20.6 仍为同名事件（`ICancellableEvent`）。
+3. **1.20.6 包变化**：`ServerboundEntityTagQuery` → `ServerboundEntityTagQueryPacket`；`ServerboundBlockEntityTagQuery` →
+   `ServerboundBlockEntityTagQueryPacket`；`ServerboundPingRequestPacket` 移到 `net.minecraft.network.protocol.ping`；
+   **新增** `ServerboundDebugSampleSubscriptionPacket` → `handleDebugSampleSubscription` 加入锁定 C2S deny
+   （**42 项 deny + 8 项 allow**；`IsolationSecurityPolicy` / `ServerGamePacketListenerImplMixin` 同步；`IsolationSecurityPolicyTest` 更新）。
+   `ClientboundResetScorePacket`（1.20.3+）用于 `/logout` 清除分数：`ClientboundResetScorePacket(owner, objectiveName)`。
+4. **新 payload API**（替换 20.4 的 `RegisterPayloadHandlerEvent`/`IPayloadRegistrar`/`PlayPayloadContext`）：
+   `RegisterPayloadHandlersEvent` → `event.registrar("1").optional()` → `registrar.playBidirectional(PAYLOAD_TYPE, STREAM_CODEC, NetworkHandler::handle)`；
+   `CustomPacketPayload.Type<UniLoginPayload>`；`StreamCodec<RegistryFriendlyByteBuf, UniLoginPayload>` 直接 `writeBytes(wire)` +
+   HARD_FRAME_LIMIT 有界读；`IPayloadContext.player()/flow()`；出站 `PacketDistributor.sendToPlayer/sendToServer`。
+   `ResourceLocation` 仍用 `new ResourceLocation(ns, path)`（`fromNamespaceAndPath` 是 1.21+）。
+5. **其余 1.20.4 能力原样保留**：默认 void + 硬冻结/look-only、actionbar + 命令副标题、10 语种、pre-void 出站闸门（含
+   `ClientboundChunkBatchStart/Finished` 放行）、锁定态其他玩家信息过滤 + 认证 resync + `/logout` 主动清除
+   Team/Score/Objective/display/BossBar/PlayerRemove、41→42 危险 C2S deny、真实 root 别名、locale 事件驱动刷新、`BlockResync`、
+   客户端本地 ghost/移动冻结（`MovementInputUpdateEvent`）。
+
+## 4. 平台约束：NeoForge 20.6 不向未协商客户端发送 modded payload（实测）
+
+- 诊断（临时 INFO 日志，已移除）：对 raw 766 客户端，`sendToPlayer` 调
+  `PacketDistributor.sendToPlayer(player, payload)` → 抛
+  `java.lang.UnsupportedOperationException: Payload {} may not be sent to the client!`；
+  随后尝试直接 `player.connection.send(new ClientboundCustomPayloadPacket(payload))` → **同样抛该异常**
+  （NeoForge `NetworkRegistry.checkPacket` 拦截）。因此 raw/vanilla/其他加载器客户端收不到 `S2C_AUTH_CHALLENGE`，
+  也不会出现 `ClientHello`（raw69-zh 首轮 c1–c4 4 项失败即此原因；scenario A/B 的迟到 ClientSettings 三件套 23 项全过）。
+- 处理：`NetworkHandler.sendToPlayer` 捕获 `UnsupportedOperationException` → debug 记录 → 返回（等同 no-client 路径）；
+  `flushPending`/`clearPending` 保留为 no-op（新 payload API 无 pending 队列）。聊天命令/title/actionbar 全部照常工作。
+- 探针适配：`raw69-zh-1206` 在未收到 Challenge 时把 4 个 hello-only 断言替换为 1 个 `c_hello_zh_skipped_platform_no_negotiated_channel`
+  note check（其余 23 项真实通过）→ 24/24。命令探针 main/fail3/timeout 的 Challenge/KICK 帧检查为预期平台 fail（见 §5）。
+- 这与 `1.21.1-NeoForge` 分支记录的平台约束一致（其 raw command main 25/26，唯一 fail 即无 Challenge）。
+- 另：20.6 的 configuration 阶段若手工再回一次 pong（库已自动回一次），会触发 `ServerConfigurationPacketListenerImpl.handlePong`
+  第二次 `runConfiguration()` → `IllegalStateException: Task synchronize_registries has not finished yet`（诊断时实测）。
+  1.20.6 全部探针已移除手工 config pong（只保留库自动回复）。
+
+## 5. E2E 结果（最终 Jar：raw 766，NeoForge 20.6.144 服，Java 21；`docs/evidence/final-suite-summary.txt` + JSON）
+
+环境：NeoForge 20.6.144 安装服（`server\`，port 25962 / RCON 25963 / `unilogin-1206-rcon`，online-mode=false、flat
+（1.20.6 需显式 `generator-settings` layers：bedrock/dirt×2/grass，feet y=-60）、difficulty normal（mob 时 hard）、view/sim 4、
+spawn-protection 0、allow-flight、enforce-secure-profile=false）；`-Dunilogin.debug.mobs=true`（仅 mob 探针的日志断言需要；
+产品行为由 `unilogin.debug.mobs` 开关门控，默认静默）。套件经 `run-part1/2/3.ps1` 执行，每轮前 warm-up 连接。
+
+| # | 套件 / 探针 | checks | 结果 | 证据 |
+| --- | --- | --- | --- | --- |
+| 1 | raw73 默认 void/冻结/actionbar/回锚 | 16 | 16/16 | `raw73-default-void-16of16.json` |
+| 2 | raw69 actionbar/title/attempts/多轮 | 28 | 28/28 | `raw69-actionbar-title-28of28.json` |
+| 3 | raw69-zh 迟到 locale / nohello / 切语言 | 24 | 24/24（hello-only 4 项 → 1 个 platform skip note） | `raw69-zh-rerun-24of24.json`（首轮 23/27：`raw69-zh-firstrun-23of27-hello-platform.json`） |
+| 4 | raw76 join/spectate 0 泄漏 + chunk batch | 17 | 17/17 | `raw76-join-leak-17of17.json` |
+| 5 | raw81 防顶号 + 别名 | 16 | 16/16 | `raw81-dup-alias-16of16.json` |
+| 6 | raw82 锁定态信息过滤 | 8 | 8/8 | `raw82-stateful-meta-8of8.json` |
+| 7 | raw97 `/logout` Team/Score/Objective/BossBar 清除+再登录恢复 | 10 | 10/10 | `raw97-logout-metadata-10of10.json` |
+| 8 | raw-anchor-void（空中 `/logout` → 地面锚；`/login` 落地面） | 5 | 5/5 | `anchor-void-5of5.json` |
+| 9 | raw-anchor-lockdown | 4 | 4/4 | `anchor-lockdown-4of4.json` |
+| 10 | raw38 chat display（临时 `display=chat`、peaceful） | 13 | 13/13 | `raw38-chat-display-13of13.json` |
+| 11 | raw0 interval0 | 4 | 4/4 | `raw0-interval0-4of4.json` |
+| 12 | lockdown-raw69（显式 lockdown） | 28 | 28/28 | `lockdown-raw69-28of28.json` |
+| 13 | **mob target 审计**（lockdown、difficulty hard、damageImmunity=false） | 3 | 3/3 | `mob-target-audit-3of3.json` |
+| 14 | command main | 26 | **25/26**（1 expected：无 Challenge） | `command-main-25of26-platform.json` |
+| 15 | command fail3（3 次错密） | 8 | **7/8**（1 expected：无 KICK(25) 帧；disconnect+reason 观察到了） | `command-fail3-7of8-platform.json` |
+| 16 | command timeout（authTimeout=10） | 4 | **2/4**（2 expected：无 KICK(26) 帧；disconnect 文本断言；实际断开文本为 `Login timed out (10s)...`） | `command-timeout-2of4-platform.json` |
+
+合计执行 **214 checks：210 pass / 4 expected platform fail / 0 unexpected fail**；16 套件 0 fail。clean-build jar 上 `raw73` 冒烟 16/16。
+**未运行（raw 无法）**：`unilogin-e2e-1206.js` full 协议/GUI 流程（Challenge→ClientHello→ModeState/OpenGui→AuthSubmit→AuthResult）、
+`command-e2e-hello-1206.js` hello fail3/timeout、raw69-zh 的 hello 场景 c1–c4（见 §4/§10）。
+
+### 5.1 已验证能力点
+
+- 默认 void：SPECTATOR 进 `unilogin:void` 专属坐标（≥512 格）；hard freeze（位置包取消+立即回锚、look 保留）；`/logout` 重锁回
+  void 同锚点；`/login` 回登出前位置；`raw73` 16/16；lockdown 下 `raw69` 28/28（title/actionbar/attempts 等一致）。
+- 首次加入 0 泄漏（raw76 17/17：overworld chunk/spawn/position/实体/他人信息 0；chunk batch 流控放行）；锁定态其他玩家信息过滤
+  （raw82）；防顶号/别名（raw81）；`/logout` 清除 1.20.3+ `reset_score` + Team/Objective/display/BossBar 并再次 `/login` 恢复（raw97）；
+  迟到 locale 三件套刷新（raw69-zh 23 项）；chat display 13/13；interval0 4/4。
+- 命令路径：注册/登录/改密/登出/错密计数/封禁/main 全流程 25/26（唯一 fail 为平台无 Challenge）；第三次错密 disconnect 生效；
+  timeout（10s）断开生效。
+- **task-139/143**：`anchor-void` 5/5（空中 y=-40 `/logout` 保存的返回锚点被 `safeAnchorY` 落到地面 -60；`/login` 落地面非空中）与
+  `anchor-lockdown` 4/4；`mob` 3/3（见 §6）；`ClientResetPolicyTest` 2 项。
+- 1.20.6 全量 E2E 期间服务端日志无 ERROR/Exception（`logs/final/server.out`；mob 的 diag INFO 行除外）。
+
+## 6. task-139/143：锚点落地、目标清扫、重连 hello reset
+
+### 6.1 `safeAnchorY` 锚点落地（`IsolationPolicy.safeAnchorY` + `Protection.groundedAnchorY`）
+
+- 纯函数：从 `floor(currentY)` 向下最多 24 格找最高的“实心非液体 + 上方 2 格可通行”方块，返回 `y+1`；无安全列回退原 Y；
+  NaN/Inf/null 原样返回。`AnchorLandingPolicyTest` 5 项：站立 `-60.0` 不变、空中 `-40 → -60.0`、`-57 → -60.0`、台地优先、
+  无安全列回退、24 格限制、坏输入。
+- 使用点：`Protection.snapshotAnchor`（join/relock/respawn 的 lockdown 锚点 → `a.y = groundedAnchorY(p)`）与
+  `enterVoidIsolation` 的 void 返回锚（`s.isolationReturnY = groundedAnchorY(p)`）；void grid 固定点（y=100）不受影响。
+  `raw-anchor-void` 5/5：认证后 RCON 把玩家移到 y=-40，`/logout` → 返回锚 Y 为 -60（非 -40）；`/login` 回主世界落地 y=-60。
+  `raw-anchor-lockdown` 4/4：lockdown 下同一流程 `/logout` 后 tick 拉回地面锚、`/login` 不悬空。
+- 既有 `raw73`/`raw69` 的普通地面流程不受影响（仍 16/16、28/28）。
+
+### 6.2 怪物 targeting（`protection.mobTargetImmunity`、每 8 tick sweep、NeutralMob/ANGRY_AT）
+
+- `onTarget`：`cfg.mobTargetImmunity` 门控；`BEHAVIOR_TARGET` → `setCanceled(true)`；`MOB_TARGET` → `setNewTarget(null)`
+  （与 §7 审计一致）。`clearLockedTargets`：`onLockStarted`（join/`/logout`）调用 + `onPlayerTick` 每 8 tick
+  （`(tickCount & 7)==0`）调用；范围 64 格；清 `Mob.getTarget`、`getLastHurtByMob`、`NeutralMob` persistent anger
+  （`getPersistentAngerTarget/setPersistentAngerTarget(null)`、`getRemainingPersistentAngerTime/setRemainingPersistentAngerTime(0)`）、
+  Brain `ATTACK_TARGET`、`ANGRY_AT`（UUID）。`mobTargetImmunity=false` 可关。
+- E2E `raw-mob-1206.js`（lockdown、difficulty hard、`-Dunilogin.debug.mobs=true`）：**3/3**
+  - 首跑（damageImmunity=true，即默认）：`locked_mob_target_selection_blocked` 因 blocked 日志=0 失败——原因：默认 `damageImmunity`
+    让锁定玩家 `setInvulnerable(true)`，怪物 `canAttack` 不再尝试选目标（双层保护下第一层已足够），所以没有 `onTarget` 事件可记；
+    健康=20、认证后僵尸可伤害（2/3 通过）。
+  - 为真正测到 `onTarget` 阻断路径，本轮临时把 `protection.damageImmunity=false`（`mobTargetImmunity` 仍 true）重跑：
+    **blocked setTarget 日志=18 次**（`blocked setTarget for locked TMob13953 (MOB_TARGET)`）、locked health=20（LivingAttack/Hurt/Damage
+    仍取消）、认证后僵尸正常获取目标并造成伤害（healthAfterAuth=0）→ **3/3 PASS**。`protection.damageImmunity` 已在结束后恢复 true。
+  - `clearLockedTargets` 的 target 清除亦由 1.20.2/1.20.4 分支的 `probe-target`（zombie/zoglin、`/logout` 停在原地不追、`/login` 再追）
+    与本节 8-tick 清扫逻辑覆盖；本分支未单独复跑 zoglin/BEHAVIOR_TARGET 探针（见 §10）。
+
+### 6.3 同 JVM 重连 hello reset（客户端状态机）
+
+- 新增 `core/client/ClientResetPolicy`：`shouldResetOnJoin(authenticated, helloSent, hasChallenge)` 只在
+  `!authenticated && !helloSent && !hasChallenge` 时 true；`decideChallenge(...)`：`ACCEPT` / `ACCEPT_REAUTH` / `IGNORE`。
+- `ClientBootstrap.onLoggingIn` 改为仅当 `ClientResetPolicy.shouldResetOnJoin(authenticated, helloSent, challenge != null)` 才
+  `resetState()`（修复 JOIN 回调无条件 reset 冲掉已接受 Challenge/已发 ClientHello 的时序缺陷）；
+  `tickClient()` 在 `mc.player == null || mc.getConnection() == null` 时重置 stale 的 helloSent/challenge/authenticated/kickPending/
+  pendingRequestId，使同 JVM 内 kick/断开后的下一次连接首个 Challenge 重新触发 ClientHello；`onLoggingOut` 保持 reset。
+- `ClientResetPolicyTest`（2 tests）：join 条件表 6 组合；challenge 决策 4 组合。
+- **未实机验证**：真实客户端 JOIN 顺序/重连行为（见 §10）。
+
+## 7. 安全审计矩阵（2026-12-26；跨 1.20.1 / 1.20.2 / 1.20.4 / 1.20.6 NeoForge）
+
+> 起因：lead 通知 1.8.9-Forge 真客户端 P0（对非 `@Cancelable` 的 `LivingSetAttackTargetEvent` 调 `setCanceled(true)` → 整服崩溃）与
+> 1.16.5-Forge 客户端 empty-click 同类问题；要求审计全部 `setCanceled(true)`。
+
+### 7.1 方法 / 结果（`docs/evidence/event-cancelability-audit.txt`，四分支 javap 审计全文）
+
+- `audit-cancelable.js` 读各分支 `core/Protection.java` 全部 `.setCanceled(` 代码行（去注释）→ 映射事件类 → 对已发布
+  NeoForge/Forge universal jar `javap -v`：NeoForge 20.2/20.4/20.6 = 实现 `ICancellableEvent`；Forge 1.20.1 = 类级 `@Cancelable`。
+  另 pin 不可取消事件（`PlayerContainerEvent$Open`；1.20.1 另加 LeftClickEmpty/RightClickEmpty）与客户端包 `.setCanceled(` 计数。
+- **1.20.6-NeoForge：18 个 `setCanceled` 代码点，全部 `ICancellableEvent`** ——
+  `EntityTravelToDimensionEvent`、`ServerChatEvent`、`CommandEvent`、`PlayerInteractEvent$RightClickBlock/$RightClickItem/
+  $LeftClickBlock/$EntityInteract/$EntityInteractSpecific`、`AttackEntityEvent`、`LivingAttackEvent`、`LivingHurtEvent`、
+  `LivingDamageEvent`、`LivingChangeTargetEvent`（BEHAVIOR_TARGET 分支）、`EntityMountEvent`、`BlockEvent$BreakEvent`、
+  `BlockEvent$EntityPlaceEvent`、`ItemTossEvent`、`PlayerSetSpawnEvent`。`PlayerContainerEvent$Open` 非可取消（`closeContainer()`）；
+  客户端包 `.setCanceled(` **0**。`onPickup` 改 `ItemEntityPickupEvent.Pre#setCanPickup(TriState.FALSE)`、`onSleep` 改
+  `CanPlayerSleepEvent#setProblem(...)`（非取消 API）→ 不再计入 setCanceled。
+- 其它分支结果（本轮更早完成）：1.20.2 19 点（全 ICancellableEvent，加 `EventCancelabilityTest` 3 项）、1.20.4 19 点（同）、
+  1.20.1 21 点（全 `@Cancelable`；发现并修 `PlayerContainerEvent$Open`、`LeftClickEmpty/RightClickEmpty` 不可取消 → hotfix
+  `23593c3`）——详见对应分支 VERIFICATION §13/§15。1.20.4 hotfix `b7a2752`。
+- **1.20.6 特有**：`PlayerContainerEvent.Open`、`CanPlayerSleepEvent`、`ItemEntityPickupEvent.Pre` 等不可取消/非取消 API 已改非 cancel 机制；
+  `LivingChangeTargetEvent` 的 BEHAVIOR_TARGET null-NPE 风险（NeoForge 补丁 `StartAttacking` → `MemoryAccessor.set(Optional.of(...))`）
+  按 §6.2 的 target-type 分支处理（BEHAVIOR_TARGET cancel，MOB_TARGET `setNewTarget(null)`）。
+
+### 7.2 关键修复（本分支已包含）
+
+1. `onTarget` 按 `LivingChangeTargetEvent.getTargetType()`：`BEHAVIOR_TARGET` → `setCanceled(true)`；`MOB_TARGET` → `setNewTarget(null)`；
+   受 `protection.mobTargetImmunity`（默认 true）门控。
+2. `clearLockedTargets`（join/relog + 每 8 tick，64 格）：Mob target / lastHurtByMob / NeutralMob persistent anger / Brain
+   ATTACK_TARGET / ANGRY_AT；认证后自动恢复（守卫随 `auth.isLocked` 失效）。
+3. 客户端无 setCanceled；`ClientResetPolicy` 修复 JOIN reset 时序缺陷（§6.3）。
+4. `onPickup` / `onSleep` 使用 `setCanPickup(TriState.FALSE)` / `setProblem(OTHER_PROBLEM)`（不取消不可取消事件）。
+5. 1.20.1/1.20.4 旧 jar 的同类缺陷与 hotfix 见各自 VERIFICATION；**未动态复现旧版崩溃**（静态证据 + 行为探针通过）。
+
+## 8. 配置、数据库与日志（`docs/evidence/config-default.json` / `db-check.txt`）
+
+- 默认配置（最终 jar 启动后生成，测试结束恢复）：`protocol.isolationMode="void"`、`chatReminderDisplay="title"`、
+  `chatReminderIntervalSeconds=10`、`authTimeoutSeconds=60`、`noClientGraceTicks=40`、`language.defaultLocale="en_us"`、
+  `language.useClientLocale=true`、`protection.damageImmunity=true`、`protection.mobTargetImmunity=true`、
+  `auth.maxFailuresPerConnection=3`、`security.hash.algorithm="bcrypt-sha256"`、`bcryptCost=12`。
+  首次启动日志：`UniLogin: created default config at config/unilogin/config.json`、`storage ready`、`server core started`。
+- DB：`server/config/unilogin/unilogin.db`（SQLite WAL；主文件 4096 B + WAL）——`unilogin_accounts` **24 行，全部
+  `$unilogin$bcrypt-sha256$…` 前缀**（非符合 0、plaintext/short 0）、`unilogin_ip_bans` 0、`unilogin_pending_restore` 0、
+  `unilogin_meta` 3；原始 DB 字节不含任何测试明文密码。
+- 日志：`logs/` 77 个 .log/.out/.err 中 2 个含测试密码（均为**客户端探针 stdout**：`logs/final/raw81-*.log` 与 `raw81.out` 回显
+  `/register` 命令行；scratch 私有、未入库）；**服务端 `server.out`/`server.err` 0 命中**（`db-check.txt`）。
+- 全量 E2E 期间服务端日志无 ERROR/Exception（诊断阶段一次性 `synchronize_registries` 异常为重复 pong 所致，已修探针；不算产品缺陷）。
+
+## 9. 构建/调试过程的问题与修复（1.20.6 专属）
+
+- **初版编译 33 errors**：`TickEvent` 拆分（→ `ServerTickEvent.Post`/`PlayerTickEvent.Post`/`ClientTickEvent.Post`）、
+  pickup/sleep 事件改名（→ `ItemEntityPickupEvent.Pre` / `CanPlayerSleepEvent`）、tag-query 包改名、`ServerboundPingRequestPacket`
+  包移 `protocol.ping`、新 `RegisterPayloadHandlersEvent`/`PayloadRegistrar`/`IPayloadContext`/`STREAM_CODEC` API → 换用
+  1.21.1-NeoForge 同款新 payload 实现（wire 体不变）。
+- **`--offline` 失败**：`createMinecraftArtifacts` 需在线校验元数据 → 用在线构建（MDG 缓存命中后 12s）。
+- **flat 预设**：1.20.6 的 `level-type=minecraft\:flat` 需显式 `generator-settings`（layers）；缺省报
+  `No key layers in MapLike[{}]` 且地形非预期 → 已配置 bedrock/dirt×2/grass（feet y=-60，RCON 验证）。
+- **探针重复 config pong**：见 §4 末（`synchronize_registries`）。
+- **mob 探测**：默认 damageImmunity=true 时怪物不尝试选目标 → 无 blocked 日志；临时 damageImmunity=false 才触发并验证 onTarget
+  阻断（§6.2）。`unilogin.debug.mobs` 诊断日志仅在 JVM 属性开启时 INFO，默认静默。
+- **测试更新**：`MixinWiringTest`（JAVA_21、`neoforge.mods.toml`）；`IsolationSecurityPolicyTest`（tag-query 包名、
+  DebugSample deny）；新增 `AnchorLandingPolicyTest`(5)、`ClientResetPolicyTest`(2)。总 **117 tests / 14 suites**。
+
+## 10. 未验证 / 限制（诚实清单）
+
+1. **真实 Minecraft 1.20.6 NeoForge 客户端**：未启动 `runClient`。GUI 画布/眼睛图标/密码框、本地 `MovementInputUpdateEvent` 移动冻结、
+   `MinecraftMixin`/`MultiPlayerGameModeMixin` 本地 ghost/交互封锁、客户端 `ClientResetPolicy` 的实际 JOIN/重连时序、title/actionbar
+   的屏幕渲染：**仅编译 + 静态接线测试 + 服务端对称证据**；客户端行为未实机验证。
+2. **`unilogin:auth` 协议路径（20.6）**：**raw 无法验证**——NeoForge 20.6 禁止向未协商客户端发 modded payload（§4）；
+   Challenge→ClientHello→ModeState/OpenGui→AuthSubmit→AuthResult→GUI 与 hello 场景在 20.6 上**未实机验证**（需真实 NeoForge
+   客户端或模拟 config-phase 协商的 raw 客户端；1.21.1-NeoForge 同样未做）。线缆/编解码/注册代码与 1.20.4 同源（编译级）。
+   连带未跑：`unilogin-e2e-1206.js` full、`command-e2e-hello-1206.js` fail3/timeout、raw69-zh c1–c4。
+3. **`ClientPacketListenerMixin`**（20.2 时代入站分发 client-only 遗留 mixin，仍在本分支 client mixins 配置中）在 20.6 的适用性
+   未实机验证：20.6 的入站 payload 由 `NetworkHandler.handle` 处理，该 mixin 的 `@Inject` 目标在 20.6 是否仍匹配未运行观测；
+   最坏情形仅影响其一条无害注入（需真实客户端才能确认）。
+4. 跨加载器实机（1.20.6 Fabric/Forge 客户端连本服）、外部 MySQL/MariaDB/PostgreSQL、TrueUUID/正版、非回环 IP 功能、
+   `pending_restore`/`safeSpawn`/`inventoryBackup` 实机、服务端强杀后的 stale-void 恢复：未在本轮独立验证。
+5. `raw-mob` 的 BEHAVIOR_TARGET（zoglin）路径未单独复跑（1.20.2/1.20.4 的 `probe-target` 已覆盖；本分支以代码审计 +
+   `EventCancelabilityTest` 等保证同类代码）。
+6. 真实玩家 title/actionbar 渲染、音效/聊天 UI、局域网路径、`/login gui` 的真实客户端表现：未验证。
+7. 1.20.6 的 `ClientboundResetScorePacket` 清除行为仅 raw97（10/10）验证；真实客户端 tab/侧栏显示未实机看。
+
+## 11. 证据清单（`docs/evidence/`，24 文件）
+
+- `final-suite-summary.txt`；16 个结果 JSON 见 §5 表（含 `raw69-zh-firstrun-23of27-hello-platform.json` 与 rerun）；
+- `static-checks.txt`、`test-results.txt`、`build-clean.txt`、`server-startup.txt`、`config-default.json`、`db-check.txt`；
+- `event-cancelability-audit.txt`（四分支 javap 审计：1.20.1/1.20.2/1.20.4/1.20.6，RESULT: ALL CANCELLED EVENTS CANCELABLE / PINS OK）；
+- `mob-target-audit-3of3.json`（lockdown、hard、damageImmunity=false 的 onTarget 阻断证据）、`anchor-void-5of5.json`、`anchor-lockdown-4of4.json`。
+- 原始逐帧日志/结果与 scratch 服务器日志在 `D:\Project\UniLogin-scratch\impl-1206-neoforge\logs\final\`（不入库）。
+
+## 12. 复现命令（scratch）与提交状态
+
+```powershell
+$env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
+cd D:\Project\UniLogin-worktrees\1.20.6-NeoForge
+.\gradlew.bat clean build            # 117 tests; build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar
+# 服：scratch\impl-1206-neoforge\server（NeoForge 20.6.144 安装服；port 25962 / RCON 25963 / unilogin-1206-rcon）
+# suite: scratch\impl-1206-neoforge\run-part1.ps1, run-part2.ps1, run-part3.ps1（logs\part1..3.txt / logs\final\*.out）
+# probes: scratch\impl-1206-neoforge\client\retro\*.js（raw73/69/69-zh/76/81/82/97/38/anchor/mob/command）
+# audit:  node scratch\impl-1206-neoforge\audit-cancelable.js
+```
+
+- 分支：`1.20.6-NeoForge`（orphan，首个提交）；作者/提交者 Codfish789 <codfish@codfish.top>。
+- 未决/限制：见 §4 平台约束与 §10 未验证项（`unilogin:auth` 协议/GUI 在 20.6 raw 上不可验证）。

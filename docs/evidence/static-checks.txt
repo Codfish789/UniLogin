@@ -1,0 +1,19 @@
+UniLogin 1.20.6-NeoForge static / package checks (final clean build, 2026-12-26 07:35 CST (clean build))
+jar=D:/Project/UniLogin-worktrees/1.20.6-NeoForge/build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar
+bytes=23867288
+sha256=5548817f11271e96c0e68cc300eb5aa93474ad2dea0f383f1d17a4fefb6d64d5
+entries=4910 classes=4489 (project classes major 65 = Java 21; bundled third-party min=49 max=65)
+forbidden MC/NeoForge/ASM/Netty classes in jar=0
+i18n locales=10 unionKeys=167 parityDiffs=0
+lang locales=10 keys en_us=85 keyDiff=0 (all 10 langs same key set)
+project classes=128 (io/github/codfish789/unilogin/**) major min=65 max=65; bundled third-party classes major min=49 max=65
+lang key counts: de_de=85 en_us=85 es_es=85 fr_fr=85 ja_jp=85 ko_kr=85 pt_br=85 ru_ru=85 zh_cn=85 zh_tw=85
+Thread.sleep/LockSupport.park in src/main/java=0
+client package .setCanceled( code sites=0
+mixin common=["ServerGamePacketListenerImplMixin","ServerLoginPacketListenerImplMixin","ServerCommonPacketListenerImplMixin"] client=["client.MinecraftMixin","client.MultiPlayerGameModeMixin"]
+neoforge.mods.toml: type=required true; versionRange [20.6.0,20.7) true; loaderVersion [3,) true; [[mixins]] entries: 2
+mixins compatibilityLevel JAVA_21: common=JAVA_21 client=JAVA_21
+tests=117 suites=14 failures=0 errors=0 skipped=0
+docs parity: UX_STANDARD=true RETROFIT_CHECKLIST=true LICENSE=true acceptance=true
+docs/contracts file-level diff vs main=0
+required files: README=true CONTRACT=true VERIFICATION=true LICENSE=true build.gradle=true gradlew=true

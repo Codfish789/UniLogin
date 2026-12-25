@@ -1,0 +1,15 @@
+1.20.6-NeoForge DB check (scratch test DB, sanitized: counts/labels only)
+db present=True bytes=4096
+tables=sqlite_sequence,unilogin_accounts,unilogin_ip_bans,unilogin_meta,unilogin_pending_restore
+accounts total=24; bcrypt-sha256 prefixed=24; nonconforming=0
+distinct usernames=24
+plaintext/short password_hash rows=0
+table sqlite_sequence rows=1
+table unilogin_ip_bans rows=0
+table unilogin_meta rows=3
+table unilogin_pending_restore rows=0
+raw db bytes contain test password [probe-A password]: False
+raw db bytes contain test password [probe-B password]: False
+raw db bytes contain test password [common weak #1]: False
+raw db bytes contain test password [common weak #2]: False
+log files scanned=77; files containing test passwords=2 (both are CLIENT probe stdout logs in scratch: raw/anchor/mob probes echo their own command-line; NOT server logs, NOT in repo; server.out/server.err contain 0 test-password hits)

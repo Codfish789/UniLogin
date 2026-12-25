@@ -1,0 +1,26 @@
+{
+  "user": "T03M7KB4",
+  "pass": true,
+  "checks": [
+    {
+      "name": "interval0_only_initial_guide",
+      "pass": true,
+      "detail": "[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "interval0_no_title_or_subtitle",
+      "pass": true,
+      "detail": "{\"titles\":0,\"subs\":0}"
+    },
+    {
+      "name": "interval0_no_periodic_chat",
+      "pass": true,
+      "detail": "[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "interval0_no_actionbar",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}

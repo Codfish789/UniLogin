@@ -1,0 +1,93 @@
+{
+  "user": "TAnc35617",
+  "mode": "void",
+  "pass": true,
+  "checksPass": 5,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "locked_in_expected_mode",
+      "pass": true,
+      "detail": "{\"mode\":\"void\",\"dim\":\"unilogin:void\",\"respawns\":[{\"t\":1798240836349,\"dim\":\"unilogin:void\",\"gm\":3}]}"
+    },
+    {
+      "name": "player_airborne_before_logout",
+      "pass": true,
+      "detail": "{\"x\":7.5,\"y\":-40,\"z\":7.5}"
+    },
+    {
+      "name": "locked_back_in_void_after_logout",
+      "pass": true,
+      "detail": "unilogin:void"
+    },
+    {
+      "name": "login_returns_to_grounded_anchor_not_air",
+      "pass": true,
+      "detail": "{\"t\":1798240855271,\"x\":7.5,\"y\":-60,\"z\":7.5,\"dim\":\"minecraft:overworld\"}"
+    },
+    {
+      "name": "server_position_grounded_after_login",
+      "pass": true,
+      "detail": "{\"x\":7.5,\"y\":-60,\"z\":7.5}"
+    }
+  ],
+  "positions": [
+    {
+      "t": 1798240836442,
+      "x": -185855.5,
+      "y": 100,
+      "z": -139775.5,
+      "dim": "unilogin:void"
+    },
+    {
+      "t": 1798240845069,
+      "x": 2.5,
+      "y": -60,
+      "z": 0.5,
+      "dim": "minecraft:overworld"
+    },
+    {
+      "t": 1798240853387,
+      "x": 7.5,
+      "y": -40,
+      "z": 7.5,
+      "dim": "minecraft:overworld"
+    },
+    {
+      "t": 1798240854250,
+      "x": -185855.5,
+      "y": 100,
+      "z": -139775.5,
+      "dim": "unilogin:void"
+    },
+    {
+      "t": 1798240855271,
+      "x": 7.5,
+      "y": -60,
+      "z": 7.5,
+      "dim": "minecraft:overworld"
+    }
+  ],
+  "respawns": [
+    {
+      "t": 1798240836349,
+      "dim": "unilogin:void",
+      "gm": 3
+    },
+    {
+      "t": 1798240844978,
+      "dim": "minecraft:overworld",
+      "gm": 0
+    },
+    {
+      "t": 1798240853805,
+      "dim": "unilogin:void",
+      "gm": 3
+    },
+    {
+      "t": 1798240855135,
+      "dim": "minecraft:overworld",
+      "gm": 0
+    }
+  ]
+}

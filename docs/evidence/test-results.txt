@@ -1,0 +1,17 @@
+1.20.6-NeoForge JUnit results (gradlew.bat clean build)
+tests=117 suites=14 failures=0 errors=0 skipped=0
+
+  io.github.codfish789.unilogin.AnchorLandingPolicyTest: tests=5 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.ApiContractTest: tests=7 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.AuditLogTest: tests=6 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.AuthLogicFlowTest: tests=15 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.ClientResetPolicyTest: tests=2 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.ConfigI18nTest: tests=11 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.CryptoKatTest: tests=12 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.DeadlinePolicyTest: tests=3 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.MixinWiringTest: tests=8 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.PasswordHasherTest: tests=7 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.ProtocolVectorTest: tests=13 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.StorageTest: tests=10 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.UxStandardTest: tests=15 failures=0 errors=0 skipped=0
+  io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicyTest: tests=3 failures=0 errors=0 skipped=0

@@ -1,0 +1,166 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.151'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = "UniLogin-${mod_version}-${minecraft_version}-NeoForge"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    mavenCentral()
+    maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases' }
+}
+
+neoForge {
+    // NeoForge 20.6.x for Minecraft 1.20.6 (official Mojang mappings are used at runtime).
+    version = project.neo_version
+
+    runs {
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
+        }
+        client {
+            client()
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+configurations {
+    // Third-party runtime libraries shaded into the single Universal Jar. Minecraft / NeoForge
+    // artifacts on the dev classpath are never part of this configuration.
+    bundleDeps {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+
+dependencies {
+    // Compile-only Mixin API (NeoForge 20.6.144 runs with sponge-mixin 0.13.4+mixin 0.8.5 at
+    // runtime; never bundled into the Universal Jar). Used only by client-side ghost-protection
+    // mixins. The test scope exposes the annotations to the static wiring test.
+    compileOnly 'org.spongepowered:mixin:0.8.5'
+    testImplementation 'org.spongepowered:mixin:0.8.5'
+
+    // JDBC drivers / BCrypt (MIT, BSD, Apache-2.0, PostgreSQL licence). Bundled into the Universal Jar.
+    implementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+    implementation 'com.h2database:h2:2.1.214'
+    implementation 'org.mindrot:jbcrypt:0.4'
+    implementation 'com.mysql:mysql-connector-j:8.0.33'
+    implementation 'org.mariadb.jdbc:mariadb-java-client:3.1.4'
+    implementation 'org.postgresql:postgresql:42.6.0'
+
+    bundleDeps 'org.xerial:sqlite-jdbc:3.46.1.3'
+    bundleDeps 'com.h2database:h2:2.1.214'
+    bundleDeps 'org.mindrot:jbcrypt:0.4'
+    bundleDeps 'com.mysql:mysql-connector-j:8.0.33'
+    bundleDeps 'org.mariadb.jdbc:mariadb-java-client:3.1.4'
+    bundleDeps 'org.postgresql:postgresql:42.6.0'
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // The test compile classpath does not inherit Minecraft dev libraries; add the few libs tests use.
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'org.slf4j:slf4j-api:2.0.1'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.1'
+    testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+    testImplementation 'com.h2database:h2:2.1.214'
+    testImplementation 'org.mindrot:jbcrypt:0.4'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+            neo_version: neo_version, loader_version_range: loader_version_range,
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_authors: mod_authors, mod_description: mod_description,
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/neoforge.mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+// Universal Jar: compile output + bundled runtime dependencies (SQLite/H2/MySQL/MariaDB/PostgreSQL/JBCrypt).
+// Produces exactly build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar (CONTRACT.md 2.1).
+def jarName = "UniLogin-${mod_version}-${minecraft_version}-NeoForge"
+tasks.named('jar').configure {
+    archiveBaseName.set(jarName)
+    archiveVersion.set('')
+    archiveClassifier.set('')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from('LICENSE') {
+        into 'META-INF'
+        rename { 'LICENSE-UniLogin' }
+    }
+    from {
+        configurations.bundleDeps.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    // JPMS split-package safety: the NeoForge/vanilla server runtime already provides these packages.
+    // Bundling copies makes the module layer fail with ResolutionException before the mod loads.
+    // sqlite-jdbc keeps its original org/sqlite/** package because its JNI loader requires it.
+    exclude 'com/sun/jna/**', 'com/google/errorprone/**', 'org/checkerframework/**', 'org/slf4j/**'
+    exclude 'org/apache/commons/logging/**', 'waffle/**'
+    // Service descriptors that reference excluded (server-provided) libraries; leaving them in
+    // would make ServiceLoader throw or duplicate the server's own logging provider.
+    exclude 'META-INF/services/org.apache.commons.logging.LogFactory', 'META-INF/services/waffle.util.cache.CacheSupplier'
+    manifest {
+        attributes([
+                'Implementation-Title'      : 'UniLogin',
+                'Implementation-Version'    : mod_version,
+                'Implementation-Vendor'     : mod_authors,
+                'UniLogin-Spec-Version'     : '1.0',
+                'UniLogin-Protocol-Version' : '1',
+                'UniLogin-Schema-Version'   : '1',
+                'UniLogin-API-Version'      : '1.0.0',
+                'UniLogin-Mod-Version'      : mod_version,
+                'UniLogin-Branch'           : '1.20.6-NeoForge',
+                'License'                   : 'MITNC-1.0'
+        ])
+    }
+}
+
+// Keep build/libs containing exactly one Universal Jar (no -sources/-dev/plain artifacts).
+tasks.named('assemble') {
+    dependsOn tasks.named('jar')
+}
+tasks.matching { it.name == 'sourcesJar' || it.name == 'javadocJar' }.configureEach {
+    enabled = false
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    maxHeapSize = '1G'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+    systemProperty 'unilogin.vectors', file('docs/contracts/protocol-vectors.json').absolutePath
+    systemProperty 'unilogin.contracts', file('docs/contracts').absolutePath
+}

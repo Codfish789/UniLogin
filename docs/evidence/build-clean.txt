@@ -1,0 +1,13 @@
+1.20.6-NeoForge clean build: gradlew.bat clean build (2026-12-26 07:32-07:35 CST; BUILD SUCCESSFUL in 12s)
+Tested E2E jar: build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar sha256 ae87ca2175b74e656750ff20ca5f18970f5b74df0aba518a36c474b7e913ff17 (23867288 B)
+Final clean-build jar: same 4910 entries, identical ZIP CRC32/compressed sizes for every entry (only ZIP timestamps differ), sha256 5548817f11271e96c0e68cc300eb5aa93474ad2dea0f383f1d17a4fefb6d64d5 (23867288 B); raw73 smoke 16/16 on the clean-build jar.
+
+> Task :clean
+> Task :createMinecraftArtifacts
+> Task :compileJava FROM-CACHE
+> Task :jarJar NO-SOURCE
+> Task :jar
+> Task :testClasses UP-TO-DATE
+> Task :test FROM-CACHE
+> Task :build
+BUILD SUCCESSFUL in 12s
