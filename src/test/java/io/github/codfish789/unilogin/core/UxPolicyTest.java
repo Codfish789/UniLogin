@@ -99,4 +99,33 @@ public class UxPolicyTest {
         assertFalse(UxPolicy.showAttempts(false, 0xFF)); // unknown/0xFF hidden
         assertFalse(UxPolicy.showAttempts(false, -1));
     }
+
+    @Test
+    public void actionbarAttemptsShownForBothFormsAndFallsBackWhenUnknown() {
+        // 2026-12-25 clarification: the actionbar "Attempts left" is shown on Register and Login.
+        assertEquals(3, UxPolicy.actionbarAttempts(3, 5));
+        assertEquals(2, UxPolicy.actionbarAttempts(2, 5));
+        assertEquals(1, UxPolicy.actionbarAttempts(1, 5));
+        assertEquals(0, UxPolicy.actionbarAttempts(0, 5));
+        assertEquals(254, UxPolicy.actionbarAttempts(254, 5));
+        // unknown / invalid wire value falls back to the configured max attempts
+        assertEquals(5, UxPolicy.actionbarAttempts(0xFF, 5));
+        assertEquals(5, UxPolicy.actionbarAttempts(-1, 5));
+        assertEquals(0, UxPolicy.actionbarAttempts(0xFF, -3));
+        assertEquals(254, UxPolicy.actionbarAttempts(0xFF, 999));
+    }
+
+    @Test
+    public void reminderBlockRestartsOnFormOrLocaleChange() {
+        // not shown yet -> start
+        assertTrue(UxPolicy.titleNeedsRestart(false, -1, 1, null, "en_us"));
+        // shown, same form + same locale -> only the actionbar needs refreshing
+        assertFalse(UxPolicy.titleNeedsRestart(true, 1, 1, "en_us", "en_us"));
+        // form changed (Register <-> Login) -> resend title+subtitle+actionbar
+        assertTrue(UxPolicy.titleNeedsRestart(true, 2, 1, "en_us", "en_us"));
+        // late ClientSettings / language switch -> resend title+subtitle+actionbar in new locale
+        assertTrue(UxPolicy.titleNeedsRestart(true, 1, 1, "en_us", "zh_cn"));
+        // unknown previous locale also restarts
+        assertTrue(UxPolicy.titleNeedsRestart(true, 1, 1, null, "en_us"));
+    }
 }

@@ -85,6 +85,37 @@ public final class UxPolicy {
         return !registerForm && remainingAttempts >= 0 && remainingAttempts <= 0xFE;
     }
 
+    /**
+     * Actionbar "Attempts left" value: shown on BOTH Register and Login forms (2026-12-25
+     * clarification). Uses the real server counter when known; an unknown 0xFF value (or a
+     * value outside the wire byte range) falls back to the configured max attempts.
+     */
+    public static int actionbarAttempts(int remainingAttempts, int fallbackMax) {
+        if (remainingAttempts >= 0 && remainingAttempts <= 0xFE) {
+            return remainingAttempts;
+        }
+        if (fallbackMax < 0) {
+            return 0;
+        }
+        return Math.min(fallbackMax, 0xFE);
+    }
+
+    /**
+     * True when the persistent reminder block (title + subtitle + actionbar) must be (re)sent
+     * from scratch: not shown yet, the form changed (Register/Login), or the effective locale
+     * changed (a late ClientSettings packet / language switch) — in which case ALL THREE
+     * components are refreshed in the new language, not only the actionbar.
+     */
+    public static boolean titleNeedsRestart(boolean titleShown, int titleForm, int form,
+                                            String titleLocale, String effectiveLocale) {
+        if (!titleShown || titleForm != form) {
+            return true;
+        }
+        String a = titleLocale == null ? "" : titleLocale;
+        String b = effectiveLocale == null ? "" : effectiveLocale;
+        return !a.equals(b);
+    }
+
     private UxPolicy() {
     }
 }

@@ -403,3 +403,148 @@ scratch\impl-1212-forge\probe-fg3-build.log         # toolchain probe (FG 3.0.19
 
 测试账号/密码（`SmokeUser`、`Raw*` 系列）与 RCON 口令均为一次性本地 scratch 数据，不写入
 仓库；raw 脚本日志对密码命令做脱敏（`/login ***` 等），密码 grep 0 命中；服务已停止、端口已释放。
+
+## 9. task-112 1.12.2-Forge retrofit（2026-12-26；最终 Jar `39f9ab3b…`）
+
+### 9.1 最终 clean build 与产物
+
+- `gradlew.bat clean build` → `BUILD SUCCESSFUL in 2m 0s`；`build/test-results/test` 共
+  **9 个测试类 / 67 tests / 0 failures / 0 errors**（`UxPolicyTest` 8、`ReminderCopyTest` 2 为本轮新增）。
+  证据：`scratch\impl-1212-forge\r4-clean-build.log`。
+- 本轮（2026-12-26 环境恢复后）Node 子进程写 scratch `results\*.json` 被本机 EPERM 拒绝
+  （raw 日志末尾 `result json write skipped: EPERM`），因此 **`r5-*.log` 是完整 PASS/FAIL 步骤
+  的权威记录**（每行含 step 名与 detail，`=== RESULT ... PASS steps=N failed=0`）；不虚报 JSON 产物。
+- 唯一产物 `build/libs/UniLogin-1.0.0-1.12.2-Forge.jar`：**27,633,809 bytes**，
+  SHA-256 **`39f9ab3b9c2208c39eb91d437041fe0cacdf3dec723eaf3310dceabb474b57ed`**；
+  字节码 Java 8（major 52），含 coremod manifest：`FMLCorePlugin` /
+  `FMLCorePluginContainsFMLMod` / `ForceLoadAsMod`。
+- 说明：相同源码的 `gradlew build` 归档因时间戳不同为 `698685b1…`；§9.2 的 **全部 14 个
+  scenario 均在 clean-built `39f9ab3b…` Jar 上重跑**，其后源码未再改动。工作区测试配置仅
+  `maxAccountsPerIp` 临时放大到 60（默认仍 3），已被 `unilogin reload` 验证并恢复。
+
+### 9.2 最终 raw 有状态 E2E（**174/174 PASS，0 FAIL**；14 次运行，均为 `39f9ab3b…`）
+
+| scenario（日志） | PASS | 覆盖 |
+| --- | ---: | --- |
+| `full`（`r5-full1.log`） | 61/61 | 无 hello 纯原版聊天路径 + ClientHello GUI/AuthSubmit/ModeSwitch/REAUTH/changepassword/保护；**actionbar**：首帧 `Time left: 58s · Attempts left: 3`、每秒 58→57→56、SUBTITLE 静态且无秒数、成功 CLEAR+空 actionbar、logout 重启 attempts=3、错密即时 3→2、`/login gui` CLEAR |
+| `meta`（`r5-meta1.log`） | 27/27 | 有状态 Tab/Team/Scoreboard(sidebar)/BossBar/Header 隐藏→auth 恢复→**logout 主动清除**→login 再恢复（见 §9.3） |
+| `mobs`（`r5-mobs1.log`） | 10/10 | NORMAL 难度僵尸+骷髅近锁定玩家：不崩/无伤害/无 AttackTarget；认证后 20→16；logout 清已有 target；login 后 20→17（§9.4） |
+| `locale`（`r5-locale1.log`） | 9/9 | 迟到 `CPacketClientSettings` en→zh→en 三件套刷新；`剩余时间：58 秒 · 剩余次数：3`（zh 精确）；hello `locale=zh_cn` 首帧即中文 |
+| `fail3-hello`（`r5-fail3-hello1.log`） | 7/7 | CHAT 三错踢：attempts 3→2→1 即时刷新、倒计时 60→59→58 不回满、第 3 次 **KICK25 帧**（reason=25）+ KICK25 本地化 disconnect、CLEAR+空 actionbar 先于 disconnect |
+| `fail3-vanilla`（`r5-fail3-vanilla1.log`） | 7/7 | 无 hello 同样三错踢/本地化 disconnect（“Too many failed password attempts. Connection closed.”）、CLEAR+空 actionbar 在 disconnect 前 |
+| `dup-locked` / `dup-auth`（`r5-dup-*.log`） | 5+5 | 同名与大小写变体都在**登录阶段**（vanilla duplicate kick 前）被拒；旧 locked/auth 会话保持连接且可继续 register / logout；服务端日志 `refused duplicate login … existing session preserved` |
+| `alias`（`r5-alias1.log`） | 10/10 | 启动时注册 `/l /reg /cp /ul`（RCON 非 unknown，`/ul` 返回帮助）；聊天 `/reg`→`/cp`→`/logout`→`/l` 全流程 |
+| `negprotect`（`r5-neg1.log`） | 10/10 | spawn `(-1236.5,-1231.5)`；锁定拉回、`block_dig (-1237,3,-1232)` resync+RCON grass 未变；认证后挖掉→RCON air；断线重连仍 air |
+| `timeout`（`r5-timeout1.log`） | 4/4 | 临时 `authTimeoutSeconds=12`：10→1s、本地化 “Login timed out (12s)…”；CLEAR+空 actionbar 先于 disconnect（随后恢复 60） |
+| `reminder` title/chat/off（`r5-rem-*.log`） | 9+5+5 | title：TITLE+命令型 SUBTITLE+每秒 ACTIONBAR（attempts=3，无秒级 subtitle/chat 泄露）；chat：短行+无 title/actionbar；off：仅首条 guide |
+
+### 9.3 Retrofit 行为证据摘要
+
+- **actionbar 原生**：1.12.2 使用 `SPacketTitle(Type.ACTIONBAR)`（0x48 action=2）；格式来自 1.20.1-Fabric
+  规范（en `Time left: Ns · Attempts left: N` / zh `剩余时间：N 秒 · 剩余次数：N`）。`subtitle` 仅命令；
+  `UxPolicy.titleNeedsRestart` 处理 locale/attempts 变化即时重发（错密 3→2 不需等下一秒）。
+  10 语种 167 keys（`i18n/*.json` 与标准一致），`ReminderCopyTest` 校验占位符/样式/无秒数在 subtitle。
+- **迟到 locale**：`CPacketClientSettings` 在锁定态也放行并立即刷新 TITLE/SUBTITLE/ACTIONBAR 三件套，
+  不重复 guide、不清 title、不重置倒计时；en↔zh 双向；hello 的 `locale=zh_cn` 首帧即中文
+  （`r5-locale1.log`: `[ 注册 ]` / `/register <密码> <确认密码>` / `剩余时间：58 秒 · 剩余次数：3`）。
+- **默认 lockdown / 显式 void fail-safe**：scratch 配置默认 `isolationMode=lockdown`；临时改
+  `void` + `unilogin reload` 得到
+  `UniLogin config: protocol.isolationMode=void is not supported by the 1.12.2-Forge build; falling back to 'lockdown'`
+  （单条专项 WARN + `invalid key(s)` 汇总；保持 lockdown），随后恢复 lockdown。
+- **C2S fail-closed allowlist**：锁定态仅放行 `CPacketChatMessage`（先经 `onInboundChat`，非
+  UniLogin 命令/普通聊天不进原版日志）、`CPacketCustomPayload`/`FMLProxyPacket` 且 channel 必须
+  `unilogin:auth`、`CPacketKeepAlive`、`CPacketConfirmTeleport`、`CPacketClientSettings`、
+  `CPacketPlayer` 移动族（tick 锚点拉回）；其余（spectate/dig/place/use/use-item/held/click/creative/
+  confirm-transaction/chat-window/sign/recipe/resource-pack/vehicle/abilities/entity-action/tab-complete…）
+  默认丢弃。Forge 的 `NetworkDispatcher` 会把 `unilogin:auth` payload 重发为 **`FMLProxyPacket`**
+  （不是 `CPacketCustomPayload`），guard 已同时放行二者（修复 raw GUI hello 超时）。deny 的 dig/use
+  触发目标+六邻 `SPacketBlockChange` 与全槽位 `SPacketSetSlot` resync（负坐标同样经 `BlockPos`）。
+  原 `guardInstalled` UUID 集合只作 fallback，是否安装以**当前 channel pipeline** `unilogin_guard` 为准，
+  同 UUID 重连不会误判（P0 幂等修复）；guard 在 `ServerConnectionFromClientEvent` 早于 JoinGame 安装。
+- **outbound 元数据过滤（`OutboundGuard`，Netty outbound handler，JoinGame 前安装）**：
+  锁定态丢弃 `SPacketChat`（仅放行本 mod 精确实例 bypass：guide/title 相关聊天、logout 行）、
+  `SPacketTeams`、`SPacketScoreboardObjective`/`SPacketDisplayObjective`/`SPacketUpdateScore`、
+  `SPacketUpdateBossInfo`（仍跟踪状态供恢复）、`SPacketPlayerListHeaderFooter`、`SPacketCombatEvent`、
+  `SPacketTabComplete`；`SPacketPlayerListItem`（ADD/UPDATE/REMOVE）过滤为**仅自己**（含 self 则重建
+  self-only，不含则丢弃）。锁定初始：`tab=["RMAT3"]`、teams/objectives/display/scores/boss=0、header
+  空、guide 仅 1 条（A/B join 消息、RCON say/tellraw、死亡+combat_event、B rejoin 全 0 泄露）。
+  **auth 恢复**：全量 PlayerList（含 B）、Team（成员恢复）、objective、sidebar display slot 1、
+  score、BossBar（NoAI Wither 实测）re-ADD、空 header；认证后 RCON say / death / join 恢复正常。
+  **logout 主动清除**：Team remove、score REMOVE、objective remove、19 个 display slot 清空
+  （sidebar=1）、每个 tracked BossBar 发 REMOVE、对他人发 PlayerList REMOVE、header 空；
+  stateful client model 归零（Tab 仅自己）；随后 `/login` 再次完整恢复（`r5-meta1` 27/27）。
+  关键修正：restore/clear 的 bypass 包不参与 tracked 模型（否则 logout 的 REMOVE 会把下一轮恢复所需
+  BossBar 状态删掉）。
+- **1.12.2 runtime API 实查（避免 dev-jar-only 方法）**：`SPacketPlayerListItem` 与
+  `SPacketUpdateBossInfo` 在真实 2860 服务端运行时**没有** `getEntries/getAction/getUniqueId/...`
+  getter（仅 MCP dev jar 有）；读取改为反射私有字段（`players`/`action`/`profile`；bossbar
+  `field_186911_a…`），`SPacketPlayerListHeaderFooter` 同样反射空 header/footer。修复前 raw 观测到
+  `NoSuchMethodError` 泄露（Tab 出现他人 / boss=0），修复后 §9.2 全绿。
+- **重复登录前置（Forge 1.12.2 无 Mixin）**：新增 coremod（`FMLCorePlugin`）ASM 在
+  `NetHandlerLoginServer.tryAcceptPlayer` HEAD 注入；真实运行时 class 名为 obf `pc`、方法为 `b()V`
+  （joined mapping），已匹配 `pc.b()V`/`func_147326_c`/`tryAcceptPlayer` 三形态；hook 读
+  `loginGameProfile`（按类型反射）— 在 vanilla `createPlayerForUser` 之前检查同名（忽略大小写）/UUID
+  的活跃 session/在线玩家 → 给**新连接**发本地化 `unilogin.kick.alreadyOnline` 并抛轻量
+  `DuplicateLoginAbort`（`fillInStackTrace` 关闭）中止 `tryAcceptPlayer`；旧 session/connection 未动。
+  被拒日志 `[Netty] refused duplicate login … preserved`；raw 覆盖 exact-name 与大小写变体、旧
+  locked 可继续 register、旧 authenticated 可 logout；`dup` 日志 5/5+5/5。
+- **别名**：`ServerProxy.serverStarting` 在 runtime/config 起来后注册 6 canonical + 4 aliases
+  （`reg, ul, l, cp`）；聊天路径仍经 guard 的 `aliasToRoot`；RCON `/l`,`/reg`,`/cp` 返回
+  “This command can only be used by a player.”（不是 unknown），`/ul` 返回帮助。raw alias 全流程 10/10。
+- **chat `/login` 三错踢**（在旧代码路径复核后未缺）与 timeout 均“先清提醒再踢”：CLEAR + 空
+  ACTIONBAR 索引在 disconnect 之前（raw 记录 index 顺序），hello 有 `KICK25` appFrame；无 hello
+  也收到 KICK25 帧但断言以本地化 disconnect 为准；attempts 每次错密立即 3→2→1，剩余秒继续递减
+  （不重置 authDeadline）。
+
+### 9.4 `setCanceled` / 事件取消审计矩阵（lead 1.8.9-Forge P0 跨分支审计）
+
+依据：Forge 14.23.5.2860 源码（`scratch\impl-1212-forge\forge-src`）**+** 服务端 `forge-…2860.jar`
+  `javap -v` 的 `RuntimeVisibleAnnotations` 实查；Forge `EventSubscriptionTransformer` 只为带
+  `@Cancelable` 的类注入 `isCancelable()->true`，`Event.setCanceled` 对非可取消事件抛
+  `UnsupportedOperationException`。本分支所有 `setCanceled` 都经 `ForgeEvents.cancel(Event)`：
+  先 `e.isCancelable()`，且再包 `try/catch UnsupportedOperationException` 防御；`ClientEvents` 仅
+  取消 `GuiOpenEvent`（bytecode 确认 `@Cancelable`），**没有**对 `PlayerInteractEvent` 的客户端调用。
+
+| 事件（监听位置） | 实查可取消？ | 处理 |
+| --- | --- | --- |
+| `PlayerInteractEvent.RightClickBlock` | 是（子类注解，bytecode 有 `Cancelable`） | `cancel(e)` + `setUseBlock/setUseItem=DENY` |
+| `PlayerInteractEvent.RightClickItem` | 是 | `cancel(e)` |
+| `PlayerInteractEvent.LeftClickBlock` | 是 | `cancel(e)` |
+| `PlayerInteractEvent.RightClickEmpty` / `LeftClickEmpty` | **否**（子类无注解；基类也无） | `isCancelable()` 为 false → **不调用 setCanceled**（另有 catch 防御；且锁定态 C2S allowlist 先丢 `CPacketPlayerTryUseItem`，正常到不了 Forge） |
+| `AttackEntityEvent` | 是 | `cancel(e)` |
+| `LivingAttackEvent` | 是 | `cancel(e)`（锁定玩家受击或锁定玩家攻击源） |
+| `LivingHurtEvent` | 是 | `setAmount(0)` + `cancel(e)` |
+| `LivingFallEvent` | 是 | `setDistance(0)` + `cancel(e)` |
+| `EnderTeleportEvent` | 是 | `cancel(e)` |
+| `ItemTossEvent` | 是 | `cancel(e)` |
+| `EntityItemPickupEvent` | 是 | `cancel(e)` |
+| `PlayerDropsEvent` | 是 | `cancel(e)` |
+| `ServerChatEvent` / `CommandEvent` | 是 | `cancel(e)`（guard 缺失 fallback） |
+| `PlayerSleepInBedEvent` | **否** | **不调用 setCanceled**；`setResult(EntityPlayer.SleepResult.NOT_POSSIBLE_NOW)` |
+| `LivingSetAttackTargetEvent` | **否**（源码/bytecode 均无 `@Cancelable`；Forge 在 `EntityLiving.setAttackTarget` 末尾 post） | **不调用 setCanceled**。`ForgeEvents.onSetAttackTarget` 调 `EntityLiving.setAttackTarget(null)`（嵌套事件 target=null 立即返回；外层赋值在其后完成→清空），并清 `getRevengeTarget()`；新 lock/join & `/logout` 时 `UniLoginRuntime.clearMobTargets` 扫 loadedEntity 清既有 target/revenge；认证后该 handler 直接放行 |
+| `GuiOpenEvent`（客户端 `ClientEvents`） | 是（bytecode 确认） | `setCanceled(true)`（仅防 GUI 被弹窗替换；非 PlayerInteractEvent） |
+
+**1.8.9 P0 同类模式在本分支不存在**：无 `onTarget` 监听；旧版 target 取消监听已在 commit `82ff1d5`
+移除并改为上述清 target 方案；全局 grep `setCanceled` 仅剩 `ForgeEvents.cancel()`（受守卫）与
+`ClientEvents` 的 `GuiOpenEvent`。
+
+**真实 NORMAL 难度 raw 证据（`r5-mobs1.log` 10/10）**：
+1. `difficulty 2`（NORMAL）+ `doMobSpawning false`（只控随机生成，不削弱测试怪）+ 锁定玩家旁
+   summon zombie（+2格）与 skeleton（+4格）；5s 后 RCON `list` 正常、raw 未断线、`healthEvents=[]`
+   （满血 20，无任何掉血），无 crash-report / 无 tick 异常。
+2. 锁定态 `entitydata @e[type=zombie,c=1] {}` 返回的 NBT **无 `AttackTarget`**（新 target 被立刻清）。
+3. 认证后 4s 内 `health=16`（`healthEvents=[16]`，僵尸/骷髅重新 target + 伤害正常）；`/logout` 后 350ms
+   `entitydata` 仍无 `AttackTarget`（既有 target 被 `clearMobTargets` 清掉，服务端日志
+   `cleared 2 mob target(s) of locked player RMOBV2`），随后 3.5s 无进一步掉血；
+   `/login` 后 `hurt2=17`（再次正常被攻击）。
+4. 上述全程无 `crash-reports`；服务端 tick 与 RCON 一直响应。
+
+### 9.5 保持 UNVERIFIED（不虚报）
+
+- 真实 Forge 1.12.2 客户端 GUI 渲染/点击、眼睛按钮、物品栏 ghost 视觉、`RightClickEmpty/LeftClickEmpty`
+  的客户端/服务端真实触发（已按源码+bytecode审计并用 `isCancelable`+try/catch+C2S allowlist 三重防护，
+  但 raw 无法生成该 Forge 事件；列为 UNVERIFIED）。
+- `FML|HS` 握手（raw 走无 marker 的 vanilla 兼容连接后真实走 `unilogin:auth`）；真实 Forge modded
+  客户端 `ClientCustomPacketEvent` 分支。coremod 已在真实 2860 服务端启动/拒绝路径验证。
+- `isolationMode=void` 自定义空维度（本构建明确拒绝并 lockdown 回退，已测）；`protection.inventoryBackup`
+  /`safeSpawn`/`blindness` 未实现；非 SQLite 后端未连真实 DB；TrueUUID 未实机联测。

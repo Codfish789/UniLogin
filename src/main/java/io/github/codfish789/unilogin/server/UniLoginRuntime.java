@@ -31,6 +31,7 @@ import io.github.codfish789.unilogin.protocol.Frames;
 import io.github.codfish789.unilogin.protocol.ResultCode;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.Packet;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.util.text.Style;
@@ -566,6 +567,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         s.state = AuthState.UNAUTHENTICATED;
         installInboundGuard(player, uuid);
+        // Locked Tab: self entry only + empty header/footer (initial metadata is already
+        // filtered out on the wire by OutboundGuard; this guarantees the self entry exists).
+        sendSelfTabAndEmptyHeader(player);
+        clearMobTargets(player);
         final boolean online = onlineMode;
         try {
             authPool.execute(new Runnable() {
@@ -601,6 +606,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             s.inFlight = false;
             removeSession(uuid);
         }
+        guardInstalled.remove(uuid);
+        bossBarsByPlayer.remove(uuid);
         if (name != null) {
             pendingMigrations.remove(name.toLowerCase(Locale.ROOT));
         }
@@ -665,41 +672,627 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     public boolean isGuardInstalled(UUID uuid) {
+        EntityPlayerMP p = onlinePlayer(uuid);
+        if (p != null) {
+            try {
+                if (p.connection != null && p.connection.netManager != null
+                        && p.connection.netManager.channel() != null
+                        && p.connection.netManager.channel().pipeline().get("unilogin_guard") != null) {
+                    guardInstalled.add(uuid);
+                    return true;
+                }
+                return false; // online on a connection without the guard: never trust a stale UUID marker
+            } catch (Throwable ignored) {
+                // fall back to the recorded marker
+            }
+        }
         return guardInstalled.contains(uuid);
     }
 
     private final Set<UUID> guardInstalled = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
 
     /**
-     * Install the per-connection Netty inbound guard before {@code packet_handler}. It gives
-     * us first refusal on chat packets (password/command log suppression) and lets us drop
-     * inventory/container/interaction/movement-control packets while the player is locked.
-     * If installation fails, Forge bus fallback handlers remain active (documented limit).
+     * Install the per-connection Netty inbound guard before {@code packet_handler} and the
+     * outbound locked-info filter. The pipeline itself is the source of truth: a same-UUID
+     * reconnect gets a brand-new Netty channel, so a runtime-level UUID set must never make us
+     * skip installation on the new connection (1.7.10 P0 regression, RETROFIT_CHECKLIST §3.7).
      */
     private void installInboundGuard(EntityPlayerMP player, UUID uuid) {
         try {
-            Object nm = player.connection.netManager;
-            java.lang.reflect.Field channelField = null;
-            for (java.lang.reflect.Field f : nm.getClass().getDeclaredFields()) {
-                if (io.netty.channel.Channel.class.isAssignableFrom(f.getType())) {
-                    channelField = f;
-                    break;
-                }
-            }
-            if (channelField == null) {
-                LOG.error("UniLogin: could not locate Netty channel for inbound guard; Forge-event fallback only");
+            net.minecraft.network.NetworkManager nm = player.connection.netManager;
+            if (nm == null || nm.channel() == null) {
+                LOG.error("UniLogin: Netty channel unavailable for inbound guard; Forge-event fallback only");
                 return;
             }
-            channelField.setAccessible(true);
-            io.netty.channel.Channel ch = (io.netty.channel.Channel) channelField.get(nm);
-            if (ch == null || ch.pipeline().get("unilogin_guard") != null) {
-                return;
+            io.netty.channel.Channel ch = nm.channel();
+            if (ch.pipeline().get("unilogin_guard") == null) {
+                ch.pipeline().addBefore("packet_handler", "unilogin_guard", new InboundGuard(uuid));
             }
-            ch.pipeline().addBefore("packet_handler", "unilogin_guard", new InboundGuard(uuid));
             guardInstalled.add(uuid);
+            OutboundGuard.install(nm);
         } catch (Throwable t) {
             LOG.error("UniLogin: inbound packet guard unavailable ({}); using Forge-event fallback",
                     t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Called from FMLNetworkEvent.ServerConnectionFromClientEvent, i.e. inside
+     * {@code PlayerList.initializeConnectionToPlayer} BEFORE JoinGame / initial world and
+     * player-list packets are sent. Installs both Netty guards for the brand-new connection so
+     * the locked join window is covered from its first outbound packet.
+     */
+    public void onServerConnection(net.minecraft.network.NetworkManager nm) {
+        if (!ready || shuttingDown || nm == null) {
+            return;
+        }
+        OutboundGuard.install(nm);
+        try {
+            net.minecraft.network.INetHandler nh = nm.getNetHandler();
+            if (nh instanceof net.minecraft.network.NetHandlerPlayServer) {
+                EntityPlayerMP p = ((net.minecraft.network.NetHandlerPlayServer) nh).player;
+                if (p != null && p.connection != null && p.getUniqueID() != null) {
+                    installInboundGuard(p, p.getUniqueID());
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: early connection guard install failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Fail-closed inbound lock predicate: a connection with no session yet (early join window)
+     * is treated as locked for the C2S allow-list, so nothing can slip through before
+     * onPlayerJoin creates the session.
+     */
+    public boolean isInboundLocked(UUID uuid) {
+        if (uuid == null) {
+            return true;
+        }
+        AuthSession s = sessions.get(uuid);
+        return s == null || (!s.exempt && s.state != AuthState.AUTHENTICATED);
+    }
+
+    /** True when this connection's join is exempt from authentication (RUNTIME defaults). */
+    private boolean isJoinExempt(EntityPlayerMP player) {
+        return player != null && isJoinExemptName(player.getName());
+    }
+
+    /** Name-based exemption check usable from the pre-login duplicate guard (no player yet). */
+    public boolean isJoinExemptName(String name) {
+        try {
+            net.minecraft.server.MinecraftServer server =
+                    net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
+            if (server == null || name == null) {
+                return false;
+            }
+            UniLoginConfig cfg = config();
+            if (cfg == null) {
+                return false;
+            }
+            boolean dedicated = server.isDedicatedServer();
+            boolean onlineMode = server.isServerInOnlineMode();
+            if (dedicated && onlineMode && !cfg.auth.enableInOnlineMode) {
+                return true;
+            }
+            if (!dedicated) {
+                if (!cfg.lan.authEnabled) {
+                    return true;
+                }
+                if (cfg.lan.hostBypass && server.getServerOwner() != null
+                        && server.getServerOwner().equalsIgnoreCase(name)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // fail closed: unknown exemption state stays locked
+        }
+        return false;
+    }
+
+    /**
+     * Pre-login duplicate check (RETROFIT_CHECKLIST §3.3): true when a live session or online
+     * player already uses this name (case-insensitive) or UUID. Called from the Forge 1.12.2
+     * coremod transformer at the HEAD of NetHandlerLoginServer.tryAcceptPlayer, i.e. BEFORE
+     * vanilla's createPlayerForUser kicks the existing session with duplicate_login.
+     */
+    public boolean hasActiveDuplicate(String name, UUID uuid) {
+        if (name == null || name.isEmpty()) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.ROOT);
+        try {
+            for (AuthSession s : sessions.values()) {
+                if (s != null && !s.closed
+                        && (lower.equals(s.nameLower) || (uuid != null && uuid.equals(s.uuid)))) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // fall through to the player list
+        }
+        try {
+            net.minecraft.server.MinecraftServer server =
+                    net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
+            if (server != null) {
+                for (Object o : server.getPlayerList().getPlayers()) {
+                    if (o instanceof EntityPlayerMP) {
+                        EntityPlayerMP p = (EntityPlayerMP) o;
+                        if (p.getName().equalsIgnoreCase(name)
+                                || (uuid != null && uuid.equals(p.getUniqueID()))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // fail closed: if we cannot verify, do not reject based on an unverifiable state
+        }
+        return false;
+    }
+
+    /** Localized login-state disconnect text for a refused duplicate connection. */
+    public String duplicateLoginMessage() {
+        try {
+            UniLoginConfig cfg = config();
+            String loc = cfg != null ? cfg.language.defaultLocale : "en_us";
+            String s = i18n.plain(loc, "unilogin.kick.alreadyOnline", Collections.<String, String>emptyMap());
+            if (s != null && !s.isEmpty() && !s.equals("unilogin.kick.alreadyOnline")) {
+                return s;
+            }
+        } catch (Throwable ignored) {
+            // fall through to English
+        }
+        return "This account is already online on another connection. This connection was refused.";
+    }
+
+    /** Audit one DENIED join for a duplicate connection refused before login success. */
+    public void auditDuplicateLoginReject(String name) {
+        try {
+            audit(actor("SYSTEM"), null, "join", name, null, "DENIED", "ERR_ALREADY_ONLINE", null);
+        } catch (Throwable ignored) {
+            // audit unavailable (runtime stopping): the refusal itself already happened
+        }
+    }
+
+    // ==================================================================
+    // Locked-player metadata: outbound filter, active clear, restore
+    // ==================================================================
+
+    private static final class BossBarState {
+        final UUID id;
+        final net.minecraft.util.text.ITextComponent name;
+        final float percent;
+        final net.minecraft.world.BossInfo.Color color;
+        final net.minecraft.world.BossInfo.Overlay overlay;
+        final boolean darkenSky;
+        final boolean playEndBossMusic;
+        final boolean createFog;
+
+        BossBarState(UUID id, net.minecraft.util.text.ITextComponent name, float percent,
+                     net.minecraft.world.BossInfo.Color color, net.minecraft.world.BossInfo.Overlay overlay,
+                     boolean darkenSky, boolean playEndBossMusic, boolean createFog) {
+            this.id = id;
+            this.name = name;
+            this.percent = percent;
+            this.color = color;
+            this.overlay = overlay;
+            this.darkenSky = darkenSky;
+            this.playEndBossMusic = playEndBossMusic;
+            this.createFog = createFog;
+        }
+    }
+
+    /** Per-locked-player model of boss bars seen on the wire, so /logout can remove and auth re-add. */
+    private final ConcurrentHashMap<UUID, ConcurrentHashMap<UUID, BossBarState>> bossBarsByPlayer =
+            new ConcurrentHashMap<UUID, ConcurrentHashMap<UUID, BossBarState>>();
+
+    /**
+     * Outbound (S2C) filter, called from {@link OutboundGuard} on the Netty event loop.
+     *
+     * @return the original packet, a replacement packet (self-only PlayerList), or null to drop
+     */
+    public Object filterOutbound(EntityPlayerMP p, Packet<?> packet) {
+        if (p == null || packet == null) {
+            return packet;
+        }
+        UUID uuid = p.getUniqueID();
+        if (uuid == null) {
+            return packet;
+        }
+        AuthSession s = sessions.get(uuid);
+        boolean locked;
+        if (s == null) {
+            // join window before onPlayerJoin: fail-closed unless this join is exempt
+            locked = !isJoinExempt(p);
+        } else {
+            locked = !s.exempt && s.state != AuthState.AUTHENTICATED;
+        }
+        if (s != null && s.outboundBypass.remove(packet) != null) {
+            return packet; // deliberate UniLogin clear/restore: do not mutate the tracked model
+        }
+        // Track boss-bar state even while dropping it, so /logout clears and auth restores reflect
+        // the current server-side bars (including removes that happen during the locked phase).
+        // Only real server packets are tracked; our own bypassed clear/restore packets are skipped
+        // above so a /logout REMOVE does not erase the state needed by the next /login restore.
+        if (packet instanceof net.minecraft.network.play.server.SPacketUpdateBossInfo) {
+            trackBossBar(uuid, (net.minecraft.network.play.server.SPacketUpdateBossInfo) packet);
+        }
+        if (!locked) {
+            return packet;
+        }
+        if (packet instanceof net.minecraft.network.play.server.SPacketChat
+                || packet instanceof net.minecraft.network.play.server.SPacketPlayerListHeaderFooter
+                || packet instanceof net.minecraft.network.play.server.SPacketCombatEvent
+                || packet instanceof net.minecraft.network.play.server.SPacketTabComplete
+                || packet instanceof net.minecraft.network.play.server.SPacketTeams
+                || packet instanceof net.minecraft.network.play.server.SPacketScoreboardObjective
+                || packet instanceof net.minecraft.network.play.server.SPacketDisplayObjective
+                || packet instanceof net.minecraft.network.play.server.SPacketUpdateScore
+                || packet instanceof net.minecraft.network.play.server.SPacketUpdateBossInfo) {
+            return null;
+        }
+        if (packet instanceof net.minecraft.network.play.server.SPacketPlayerListItem) {
+            net.minecraft.network.play.server.SPacketPlayerListItem pli =
+                    (net.minecraft.network.play.server.SPacketPlayerListItem) packet;
+            // Runtime note (Forge 1.12.2): SPacketPlayerListItem has NO getEntries()/getAction()
+            // methods at runtime (they exist only in the MCToolkit-mapped dev jar); reading the
+            // private fields reflectively is the version-safe way and avoids NoSuchMethodError.
+            java.util.List<?> entries = (java.util.List<?>) readFieldByType(pli, java.util.List.class);
+            if (entries == null || entries.isEmpty()) {
+                return null;
+            }
+            boolean containsSelf = false;
+            boolean onlySelf = entries.size() == 1;
+            for (Object d : entries) {
+                com.mojang.authlib.GameProfile gp = d == null ? null
+                        : (com.mojang.authlib.GameProfile) readFieldByType(d, com.mojang.authlib.GameProfile.class);
+                if (gp != null && uuid.equals(gp.getId())) {
+                    containsSelf = true;
+                }
+            }
+            if (onlySelf) {
+                return containsSelf ? packet : null;
+            }
+            if (containsSelf) {
+                try {
+                    net.minecraft.network.play.server.SPacketPlayerListItem.Action action =
+                            (net.minecraft.network.play.server.SPacketPlayerListItem.Action)
+                                    readFieldByType(pli, net.minecraft.network.play.server.SPacketPlayerListItem.Action.class);
+                    if (action == null) {
+                        return null;
+                    }
+                    return new net.minecraft.network.play.server.SPacketPlayerListItem(action, p);
+                } catch (Throwable t) {
+                    return null;
+                }
+            }
+            return null;
+        }
+        return packet;
+    }
+
+    private static Object readFieldByType(Object target, Class<?> type) {
+        if (target == null || type == null) {
+            return null;
+        }
+        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (f.getType() == type) {
+                    try {
+                        f.setAccessible(true);
+                        return f.get(target);
+                    } catch (Throwable ignored) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Reads a declared field by any of its known runtime/dev names (e.g. SRG + MCP). */
+    private static Object readField(Object target, String... names) {
+        if (target == null || names == null) {
+            return null;
+        }
+        for (Class<?> c = target.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                for (String n : names) {
+                    if (f.getName().equals(n)) {
+                        try {
+                            f.setAccessible(true);
+                            return f.get(target);
+                        } catch (Throwable ignored) {
+                            return null;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private void trackBossBar(UUID player, net.minecraft.network.play.server.SPacketUpdateBossInfo packet) {
+        try {
+            // Runtime note (Forge 1.12.2): SPacketUpdateBossInfo has NO getters at runtime
+            // (getUniqueId/getOperation/... exist only in the MCP-mapped dev jar); read its
+            // private fields reflectively (SRG field names in production, MCP names in dev).
+            UUID barId = (UUID) readFieldByType(packet, UUID.class);
+            if (barId == null) {
+                return;
+            }
+            Object op = readFieldByType(packet,
+                    net.minecraft.network.play.server.SPacketUpdateBossInfo.Operation.class);
+            if (op == net.minecraft.network.play.server.SPacketUpdateBossInfo.Operation.REMOVE) {
+                ConcurrentHashMap<UUID, BossBarState> m = bossBarsByPlayer.get(player);
+                if (m != null) {
+                    m.remove(barId);
+                }
+                return;
+            }
+            net.minecraft.util.text.ITextComponent name =
+                    (net.minecraft.util.text.ITextComponent) readFieldByType(packet, net.minecraft.util.text.ITextComponent.class);
+            Object pct = readFieldByType(packet, Float.TYPE);
+            float percent = pct instanceof Float ? ((Float) pct).floatValue() : 0f;
+            net.minecraft.world.BossInfo.Color color =
+                    (net.minecraft.world.BossInfo.Color) readFieldByType(packet, net.minecraft.world.BossInfo.Color.class);
+            net.minecraft.world.BossInfo.Overlay overlay =
+                    (net.minecraft.world.BossInfo.Overlay) readFieldByType(packet, net.minecraft.world.BossInfo.Overlay.class);
+            boolean darkenSky = Boolean.TRUE.equals(readField(packet, "field_186917_g", "darkenSky"));
+            boolean playEndBossMusic = Boolean.TRUE.equals(readField(packet, "field_186918_h", "playEndBossMusic"));
+            boolean createFog = Boolean.TRUE.equals(readField(packet, "field_186919_i", "createFog"));
+            BossBarState st = new BossBarState(barId, name, percent, color, overlay,
+                    darkenSky, playEndBossMusic, createFog);
+            ConcurrentHashMap<UUID, BossBarState> m = bossBarsByPlayer.get(player);
+            if (m == null) {
+                ConcurrentHashMap<UUID, BossBarState> created = new ConcurrentHashMap<UUID, BossBarState>();
+                ConcurrentHashMap<UUID, BossBarState> prev = bossBarsByPlayer.putIfAbsent(player, created);
+                m = prev != null ? prev : created;
+            }
+            m.put(barId, st);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: bossbar tracking failed ({})", t.toString());
+        }
+    }
+
+    private static net.minecraft.world.BossInfo bossInfoFor(final BossBarState st) {
+        net.minecraft.world.BossInfo info = new net.minecraft.world.BossInfo(st.id, st.name, st.color, st.overlay) {
+        };
+        info.setPercent(st.percent);
+        info.setDarkenSky(st.darkenSky);
+        info.setPlayEndBossMusic(st.playEndBossMusic);
+        info.setCreateFog(st.createFog);
+        return info;
+    }
+
+    /**
+     * Clears mobs that already target this (newly) locked player. Forge 1.12.2's
+     * LivingSetAttackTargetEvent is not @Cancelable, so protection uses target clearing
+     * (ForgeEvents.onSetAttackTarget for new targets; this sweep for targets acquired before
+     * the lock — e.g. a zombie chasing an authenticated player and then /logout).
+     */
+    public void clearMobTargets(EntityPlayerMP p) {
+        if (p == null || p.world == null) {
+            return;
+        }
+        try {
+            int cleared = 0;
+            for (Object o : p.world.loadedEntityList) {
+                if (!(o instanceof net.minecraft.entity.EntityLivingBase) || o == p) {
+                    continue;
+                }
+                net.minecraft.entity.EntityLivingBase living = (net.minecraft.entity.EntityLivingBase) o;
+                boolean changed = false;
+                if (living instanceof net.minecraft.entity.EntityLiving
+                        && ((net.minecraft.entity.EntityLiving) living).getAttackTarget() == p) {
+                    ((net.minecraft.entity.EntityLiving) living).setAttackTarget(null);
+                    changed = true;
+                }
+                if (living.getRevengeTarget() == p) {
+                    living.setRevengeTarget(null);
+                    changed = true;
+                }
+                if (changed) {
+                    cleared++;
+                }
+            }
+            if (cleared > 0) {
+                LOG.info("UniLogin: cleared {} mob target(s) of locked player {}", cleared, p.getName());
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: mob target sweep failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Sends a deliberate packet while locked; OutboundGuard lets exactly this instance through. */
+    private void sendBypassPacket(EntityPlayerMP p, Packet<?> packet) {
+        if (p == null || packet == null || p.connection == null) {
+            return;
+        }
+        AuthSession s = sessions.get(p.getUniqueID());
+        if (s != null) {
+            s.outboundBypass.put(packet, Boolean.TRUE);
+        }
+        try {
+            p.connection.sendPacket(packet);
+        } catch (RuntimeException e) {
+            if (s != null) {
+                s.outboundBypass.remove(packet);
+            }
+            LOG.warn("UniLogin: failed to send outbound packet ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Sends a UniLogin system chat component to a player, bypassing the locked chat filter. */
+    private void sendChatComponent(EntityPlayerMP p, ITextComponent comp) {
+        sendBypassPacket(p, new net.minecraft.network.play.server.SPacketChat(comp));
+    }
+
+    private static net.minecraft.network.play.server.SPacketPlayerListHeaderFooter emptyHeaderFooter() {
+        net.minecraft.network.play.server.SPacketPlayerListHeaderFooter pkt =
+                new net.minecraft.network.play.server.SPacketPlayerListHeaderFooter();
+        try {
+            for (java.lang.reflect.Field f :
+                    net.minecraft.network.play.server.SPacketPlayerListHeaderFooter.class.getDeclaredFields()) {
+                if (net.minecraft.util.text.ITextComponent.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    f.set(pkt, new TextComponentString(""));
+                }
+            }
+        } catch (Throwable ignored) {
+            // best effort: unparsed fields stay null (client renders empty)
+        }
+        return pkt;
+    }
+
+    /** Initial locked Tab state: self entry only + empty header/footer. */
+    private void sendSelfTabAndEmptyHeader(EntityPlayerMP p) {
+        sendBypassPacket(p, new net.minecraft.network.play.server.SPacketPlayerListItem(
+                net.minecraft.network.play.server.SPacketPlayerListItem.Action.ADD_PLAYER, p));
+        sendBypassPacket(p, emptyHeaderFooter());
+    }
+
+    /**
+     * Authentication success: restore the full Tab list, teams, scoreboard objectives/scores/
+     * display slots, boss bars tracked on the wire, and force an empty Tab header/footer.
+     * Called after state=AUTHENTICATED (so new metadata is no longer filtered) and uses bypass
+     * marks anyway for deterministic delivery.
+     */
+    public void restoreLockedInfo(AuthSession s) {
+        if (s == null) {
+            return;
+        }
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.connection == null) {
+            return;
+        }
+        try {
+            net.minecraft.server.MinecraftServer server =
+                    net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
+            if (server != null) {
+                java.util.List<EntityPlayerMP> players = new java.util.ArrayList<EntityPlayerMP>();
+                for (Object o : server.getPlayerList().getPlayers()) {
+                    if (o instanceof EntityPlayerMP) {
+                        players.add((EntityPlayerMP) o);
+                    }
+                }
+                if (!players.isEmpty()) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketPlayerListItem(
+                            net.minecraft.network.play.server.SPacketPlayerListItem.Action.ADD_PLAYER, players));
+                }
+            }
+            net.minecraft.scoreboard.Scoreboard sb = p.world != null ? p.world.getScoreboard() : null;
+            if (sb != null) {
+                for (net.minecraft.scoreboard.ScorePlayerTeam team : sb.getTeams()) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketTeams(team, 0));
+                }
+                for (net.minecraft.scoreboard.ScoreObjective obj : sb.getScoreObjectives()) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketScoreboardObjective(obj, 0));
+                }
+                for (net.minecraft.scoreboard.Score score : sb.getScores()) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketUpdateScore(score));
+                }
+                for (int slot = 0; slot < 19; slot++) {
+                    net.minecraft.scoreboard.ScoreObjective obj = null;
+                    try {
+                        obj = sb.getObjectiveInDisplaySlot(slot);
+                    } catch (Throwable ignored) {
+                        // out-of-range slot on a custom scoreboard
+                    }
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketDisplayObjective(slot, obj));
+                }
+            }
+            ConcurrentHashMap<UUID, BossBarState> bars = bossBarsByPlayer.get(s.uuid);
+            if (bars != null) {
+                for (BossBarState st : bars.values()) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketUpdateBossInfo(
+                            net.minecraft.network.play.server.SPacketUpdateBossInfo.Operation.ADD, bossInfoFor(st)));
+                }
+            }
+            sendBypassPacket(p, emptyHeaderFooter());
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: locked-info restore failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * /logout relock: actively clear the metadata already on the client (the filter alone
+     * would only stop NEW Team/Scoreboard/BossBar packets). Removes all teams, score resets,
+     * objectives, all 19 display slots (null), every tracked boss bar (viewer-side remove),
+     * removes other players from Tab, and forces empty Tab header/footer. Server-side
+     * scoreboard/team/bossbar state is never modified; the next auth restores it.
+     */
+    public void clearLockedInfo(AuthSession s) {
+        if (s == null) {
+            return;
+        }
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.connection == null) {
+            return;
+        }
+        try {
+            net.minecraft.scoreboard.Scoreboard sb = p.world != null ? p.world.getScoreboard() : null;
+            if (sb != null) {
+                try {
+                    for (net.minecraft.scoreboard.ScorePlayerTeam team : sb.getTeams()) {
+                        sendBypassPacket(p, new net.minecraft.network.play.server.SPacketTeams(team, 1));
+                    }
+                } catch (Throwable ignored) {
+                    // best effort per team
+                }
+                java.util.Set<String> scoreNames = new java.util.HashSet<String>();
+                try {
+                    for (net.minecraft.scoreboard.Score score : sb.getScores()) {
+                        if (score != null && score.getPlayerName() != null) {
+                            scoreNames.add(score.getPlayerName());
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // best effort
+                }
+                for (String n : scoreNames) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketUpdateScore(n));
+                }
+                try {
+                    for (net.minecraft.scoreboard.ScoreObjective obj : sb.getScoreObjectives()) {
+                        sendBypassPacket(p, new net.minecraft.network.play.server.SPacketScoreboardObjective(obj, 1));
+                    }
+                } catch (Throwable ignored) {
+                    // best effort per objective
+                }
+                for (int slot = 0; slot < 19; slot++) {
+                    try {
+                        sendBypassPacket(p, new net.minecraft.network.play.server.SPacketDisplayObjective(slot, null));
+                    } catch (Throwable ignored) {
+                        // slot already clear / unsupported
+                    }
+                }
+            }
+            ConcurrentHashMap<UUID, BossBarState> bars = bossBarsByPlayer.get(s.uuid);
+            if (bars != null) {
+                for (BossBarState st : bars.values()) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketUpdateBossInfo(
+                            net.minecraft.network.play.server.SPacketUpdateBossInfo.Operation.REMOVE, bossInfoFor(st)));
+                }
+            }
+            net.minecraft.server.MinecraftServer server =
+                    net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
+            if (server != null) {
+                java.util.List<EntityPlayerMP> others = new java.util.ArrayList<EntityPlayerMP>();
+                for (Object o : server.getPlayerList().getPlayers()) {
+                    if (o instanceof EntityPlayerMP && !s.uuid.equals(((EntityPlayerMP) o).getUniqueID())) {
+                        others.add((EntityPlayerMP) o);
+                    }
+                }
+                if (!others.isEmpty()) {
+                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketPlayerListItem(
+                            net.minecraft.network.play.server.SPacketPlayerListItem.Action.REMOVE_PLAYER, others));
+                }
+            }
+            sendBypassPacket(p, emptyHeaderFooter());
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: locked-info clear failed ({})", t.getClass().getSimpleName());
         }
     }
 
@@ -2232,6 +2825,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.keyPair = null;
         s.guiOpen = false;
         clearTitle(s);
+        restoreLockedInfo(s);
         long now = System.currentTimeMillis();
         if (action != 0) {
             sendAuthResult(s, action, rid, ResultCode.OK, 0, 0, wireMethod);
@@ -2449,8 +3043,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         if (io.github.codfish789.unilogin.core.UxPolicy.titleMode(
                 cfg.protocol.chatReminderDisplay, interval)) {
-            if (!s.titleShown || s.titleForm != s.form) {
+            if (io.github.codfish789.unilogin.core.UxPolicy.titleNeedsRestart(
+                    s.titleShown, s.titleForm, s.form, s.titleLocale, effectiveLocale(s))) {
                 sendPersistentTitleStart(s, now);
+            } else if (s.titleAttempts != io.github.codfish789.unilogin.core.UxPolicy.actionbarAttempts(
+                    s.remainingAttempts, cfg.auth.maxFailuresPerConnection)) {
+                // Real remaining-attempts changed (wrong password): refresh the actionbar at once,
+                // not up to one second later.
+                sendTitleSubtitleRefresh(s, now);
             } else if (now >= s.titleNextAt) {
                 sendTitleSubtitleRefresh(s, now);
             }
@@ -2500,13 +3100,30 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return c;
     }
 
-    /** Coloured one-line countdown subtitle: command cyan bold, args gray, seconds gold bold. */
+    /**
+     * Subtitle (the second title line): ONLY the command hint, multi-coloured by the i18n
+     * template (command cyan bold, arguments grey). No countdown / attempts here any more —
+     * per the 2026-12-25 UX clarification those live in the actionbar overlay line below.
+     */
     private ITextComponent reminderSubtitleComponent(AuthSession s, long now) {
         boolean register = s.form == Frames.FORM_REGISTER;
         String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
+        return toComponent(i18n.render(effectiveLocale(s), key, Collections.<String, String>emptyMap()));
+    }
+
+    /**
+     * Actionbar / overlay message (the "smallest title", shown above the hotbar): real server
+     * countdown and real remaining attempts, localised labels, numbers gold bold. It is sent
+     * every second by {@link #sendTitleSubtitleRefresh} and works for both the optional
+     * UniLogin client and pure-vanilla players (1.12.2 {@code SPacketTitle.Type.ACTIONBAR}).
+     */
+    private ITextComponent reminderActionbarComponent(AuthSession s, long now) {
+        int attempts = io.github.codfish789.unilogin.core.UxPolicy.actionbarAttempts(
+                s.remainingAttempts, config().auth.maxFailuresPerConnection);
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("seconds", Long.toString(Math.max(0, (s.authDeadline - now + 999) / 1000)));
-        return toComponent(i18n.render(effectiveLocale(s), key, ph));
+        ph.put("attempts", Integer.toString(Math.max(0, attempts)));
+        return toComponent(i18n.render(effectiveLocale(s), "unilogin.reminder.actionbar", ph));
     }
 
     private void sendPersistentTitleStart(AuthSession s, long now) {
@@ -2520,11 +3137,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                     net.minecraft.network.play.server.SPacketTitle.Type.TITLE, reminderTitleComponent(s)));
             p.connection.sendPacket(new net.minecraft.network.play.server.SPacketTitle(
                     net.minecraft.network.play.server.SPacketTitle.Type.SUBTITLE, reminderSubtitleComponent(s, now)));
+            p.connection.sendPacket(new net.minecraft.network.play.server.SPacketTitle(
+                    net.minecraft.network.play.server.SPacketTitle.Type.ACTIONBAR, reminderActionbarComponent(s, now)));
         } catch (Throwable t) {
             LOG.debug("UniLogin: persistent title send failed ({})", t.getClass().getSimpleName());
         }
         s.titleShown = true;
         s.titleForm = s.form;
+        s.titleLocale = effectiveLocale(s);
+        s.titleAttempts = io.github.codfish789.unilogin.core.UxPolicy.actionbarAttempts(
+                s.remainingAttempts, config().auth.maxFailuresPerConnection);
         s.titleNextAt = now + 1000L;
     }
 
@@ -2534,18 +3156,22 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         try {
-            // Only the subtitle is refreshed: the client keeps the title and its huge stay timer.
+            // Only the actionbar is refreshed every second: the client keeps the title and its
+            // huge stay timer, and the static command subtitle does not need re-sending.
             p.connection.sendPacket(new net.minecraft.network.play.server.SPacketTitle(
-                    net.minecraft.network.play.server.SPacketTitle.Type.SUBTITLE, reminderSubtitleComponent(s, now)));
+                    net.minecraft.network.play.server.SPacketTitle.Type.ACTIONBAR, reminderActionbarComponent(s, now)));
         } catch (Throwable t) {
-            LOG.debug("UniLogin: subtitle refresh failed ({})", t.getClass().getSimpleName());
+            LOG.debug("UniLogin: actionbar refresh failed ({})", t.getClass().getSimpleName());
         }
         s.titleShown = true;
         s.titleForm = s.form;
+        s.titleLocale = effectiveLocale(s);
+        s.titleAttempts = io.github.codfish789.unilogin.core.UxPolicy.actionbarAttempts(
+                s.remainingAttempts, config().auth.maxFailuresPerConnection);
         s.titleNextAt = now + 1000L;
     }
 
-    /** Clears title+subtitle on the client (auth success, GUI open, switch to GUI, kick, leave, interval=0). */
+    /** Clears title+subtitle AND the actionbar overlay on the client (auth, GUI, kick, leave, interval=0). */
     private void clearTitle(AuthSession s) {
         if (s == null) {
             return;
@@ -2553,6 +3179,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         boolean wasShown = s.titleShown || s.titleForm != -1;
         s.titleShown = false;
         s.titleForm = -1;
+        s.titleLocale = null;
+        s.titleAttempts = -1;
         s.titleNextAt = 0L;
         if (!wasShown) {
             return;
@@ -2564,6 +3192,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         try {
             p.connection.sendPacket(new net.minecraft.network.play.server.SPacketTitle(
                     net.minecraft.network.play.server.SPacketTitle.Type.CLEAR, null));
+            // Empty overlay message = clear the actionbar line as well.
+            p.connection.sendPacket(new net.minecraft.network.play.server.SPacketTitle(
+                    net.minecraft.network.play.server.SPacketTitle.Type.ACTIONBAR, new TextComponentString("")));
         } catch (Throwable t) {
             LOG.debug("UniLogin: clear title failed ({})", t.getClass().getSimpleName());
         }
@@ -2644,6 +3275,26 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     /** True when the command root is one of UniLogin's roots or configured aliases. */
     public boolean isOwnRoot(String root) {
         return isRootKnown(root == null ? "" : root.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Configured alias roots (defaults l/reg/cp/ul) for vanilla command registration at server
+     * start. The chat path already resolves aliases through {@code aliasToRoot}; registering
+     * them on the server command dispatcher makes console/RCON and vanilla command routing see
+     * them too (RETROFIT_CHECKLIST §3.4 — registration happens after the runtime/config is up).
+     */
+    public java.util.List<String> configuredAliasRoots() {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        try {
+            for (String a : aliasToRoot.keySet()) {
+                if (a != null && !a.isEmpty()) {
+                    out.add(a);
+                }
+            }
+        } catch (Throwable ignored) {
+            // no aliases available
+        }
+        return out;
     }
 
     /** Forge CommandEvent fallback: route or deny a player's command when the guard is absent. */
@@ -3062,6 +3713,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.form = Frames.FORM_LOGIN;
         s.anchored = false;
         clearTitle(s);
+        // task-96/91: actively clear Team/Scoreboard(sidebar)/BossBar/other-Tab metadata already
+        // present on the client; the outbound filter alone only suppresses NEW packets.
+        clearLockedInfo(s);
+        // 1.8.9 P0 audit (1.12.2): clear any pre-existing mob target at relock. New targets
+        // are cleared by the non-cancelable LivingSetAttackTargetEvent handler in ForgeEvents.
+        clearMobTargets(onlinePlayer(s.uuid));
         UniLoginConfig cfg = config();
         long now = System.currentTimeMillis();
         s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
@@ -4360,7 +5017,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         I18n.Message m = i18n.render(locale, key, ph);
         ITextComponent comp = toComponent(m);
         try {
-            cs.sender.sendMessage(comp);
+            if (cs.player != null) {
+                sendChatComponent(cs.player, comp);
+            } else {
+                cs.sender.sendMessage(comp);
+            }
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send command feedback ({})", e.getClass().getSimpleName());
         }
@@ -4432,7 +5093,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         I18n.Message m = i18n.render(locale, key, ph);
         try {
-            p.sendMessage(toComponent(m));
+            sendChatComponent(p, toComponent(m));
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
         }
@@ -4445,7 +5106,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         try {
-            p.sendMessage(toComponent(i18n.renderRaw(effectiveLocale(s), template,
+            sendChatComponent(p, toComponent(i18n.renderRaw(effectiveLocale(s), template,
                     Collections.<String, String>emptyMap())));
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());

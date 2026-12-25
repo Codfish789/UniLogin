@@ -106,23 +106,27 @@ Forge 传递依赖来自 Mojang/Forge maven），不依赖本机私有仓库。
   快照只会拉早），`Attempts left` 只在 Login 表单且服务器给出真实次数时显示（0xFF 隐藏）；
   854×480（逻辑 427×240）自适应布局不重叠/不裁切；Esc 不关闭；登录/注册成功显示一行绿色确认；
   GUI 模式 `/logout` 直接重开 Login GUI、不叠加聊天行。
-- **聊天与提醒**：首次指引始终只发一条短消息（Register 表单只指引 `/register`，切聊天模式也
-  不会指引 `/login`）；`/logout` 在 CHAT 模式只发一条 `Logged out.` + 可点击 `[Window login]`；
-  默认 `chatReminderIntervalSeconds=10`、`chatReminderDisplay=title`：进入/切到 CHAT 即显示常驻
-  彩色 title（彩色方括号 + 逐字 aqua→blue→violet 渐变、加粗、本地化 Register/Login）与副标题，
-  副标题每秒刷新剩余秒数（只重发 subtitle，不重发 title、不重置 fade）；认证成功/打开 GUI/
-  切回 GUI/断开/`interval=0` 时 `ClearTitle`；`display=chat` 时每 N 秒发一行短提醒；`interval=0`
-  仅保留首次指引。纯原版客户端同样收到 title/chat 提醒。
-- **未登录保护（AuthMe 级）**：Netty 入站 guard 在 1.12.2 上丢弃交互/挖掘/放置/使用/攻击/容器/
-  背包点击/丢物/换手/动画/技能/Tab 补全等包；被丢弃的挖掘/使用包会回发权威方块状态（目标+六邻）
-  与完整背包槽位以消除 ghost 方块/物品；Forge 事件层（`PlayerInteractEvent`、`AttackEntityEvent`、
-  `LivingAttackEvent`、`LivingHurtEvent`、`LivingFallEvent`、`EnderTeleportEvent`、`ItemTossEvent`、
-  `EntityItemPickupEvent`、`PlayerDropsEvent`、`PlayerSleepInBedEvent`、`ServerChatEvent`、
-  `CommandEvent`）作为第二层拦截；所有取消都先经 `Event.isCancelable()` 守卫（1.12.2 的
-  `LivingSetAttackTargetEvent`/`PlayerSleepInBedEvent` 不可取消，直接 `setCanceled` 会让服务端
-  tick 崩溃——raw E2E 发现并修复：目标监听已移除、上床用 `SleepResult.NOT_POSSIBLE_NOW`）；
-  tick 层锚点拉回/清火/回血/饥饿/氧气/关闭容器。聊天命令在进原版日志前被拦截，密码命令不会
-  进入 `latest.log`/聊天记录。
+- **聊天与提醒（2026-12 retrofit，actionbar 标准）**：首次指引单条短消息；`/logout` CHAT 单行
+  `Logged out.` + 可点击 `[Window login]`；默认 `chatReminderIntervalSeconds=10`、
+  `chatReminderDisplay=title`：常驻彩色 TITLE（渐变、本地化）+ **仅命令的 SUBTITLE**（无秒数）+
+  **原生 ACTIONBAR**（`SPacketTitle.Type.ACTIONBAR`，`Time left: Ns · Attempts left: N` /
+  `剩余时间：N 秒 · 剩余次数：N`），每秒只重发 actionbar、不重置 fade；错密 attempts 立即 3→2→1；
+  `/logout` 重启 attempts=3；认证成功/打开 GUI/切回 GUI/断开/`interval=0` 发 CLEAR + 空 actionbar；
+  `display=chat` 每 N 秒短行；迟到 `ClientSettings` 或 hello locale 立即 en↔zh 刷新三件套且不重复
+  guide/不重置倒计时。10 语种 167 keys（`ReminderCopyTest`）。纯原版/无 hello 同样收到。
+- **未登录保护（AuthMe 级，2026-12 retrofit）**：入站为 **fail-closed allowlist**（仅 chat→UniLogin
+  命令、unilogin:auth 含 `FMLProxyPacket`、keepalive/confirm-teleport/client-settings、移动；
+  spectate/挖放/use/容器/背包/动画/技能/tab 等默认丢弃）；dig/use 回发目标+六邻 block 与全槽位物品
+  resync；出站 Netty `OutboundGuard` 在 JoinGame 前安装：锁定 Tab 仅自己、Team/Scoreboard(sidebar)/
+  BossBar/Tab header/其他聊天/join-leave/death/combat/tab-complete 全部隐藏，认证后完整恢复，
+  **`/logout` 主动清除**（BossBar REMOVE/他人 PlayerRemove），再 login 恢复。重复登录由 coremod 在
+  `NetHandlerLoginServer.tryAcceptPlayer` HEAD 前置拒绝（同名/大小写/UUID，旧会话不动），不再等
+  vanilla duplicate kick；别名在服务端启动时与 canonical 命令一同注册；chat `/login` 三错与 timeout
+  均先 CLEAR+空 actionbar 再 KICK25/本地化 disconnect。Forge 事件层作为第二层（见 `ForgeEvents`
+  的 `cancel()` 守卫与 `LivingSetAttackTargetEvent` 清 target 方案；`PlayerInteractEvent.
+  RightClickEmpty/LeftClickEmpty` 不可取消 → guard 跳过、不调 setCanceled）；`mobs` raw（NORMAL
+  僵尸+骷髅）证明不崩、锁定 0 伤害且无 AttackTarget、认证后正常受伤、logout 清既有 target。
+  审计矩阵见 VERIFICATION §9.4。
 - **隔离模式**：默认 `isolationMode=lockdown`（原地锁定、可见地图、操作全拦）。
   **`void` 自定义空维度在本 1.12.2 构建中未实现**：配置 `void` 会被明确拒绝（启动/重载日志 WARN、
   `invalidKeys` 含 `protocol.isolationMode`）并回退 `lockdown`，不会静默假装生效。详见
@@ -162,15 +166,20 @@ Forge 传递依赖来自 Mojang/Forge maven），不依赖本机私有仓库。
 
 ## 已知限制（摘要）
 
-- **raw 1.12.2 协议 E2E 已完成**：真实 1.12.2 protocol-340 客户端经 `unilogin:auth` 完成
-  Challenge/ClientHello/AuthSubmit、`/register`、`/login`、`/logout`、`/changepassword`、
-  ModeSwitch、title/chat/off 提醒、错误密码/轮换/次数、移动拉回、`block_dig`→`block_change`
-  resync、Tab 丢弃等，`raw1212-full5` **56/56 PASS**，提醒三种模式 8/8 + 5/5 + 5/5 PASS
-  （`docs/VERIFICATION.md` §3.1）。该 raw 客户端 Handshake 不带 FML marker（Forge 按 vanilla
-  兼容路径接受，随后真实走 `unilogin:auth` 通道），**FML|HS 握手本身与真实 Forge 客户端 GUI
-  渲染/点击未实测**；真实客户端 GUI 画面、眼睛按钮、物品栏 ghost 等标 UNVERIFIED。
-- raw E2E 首次运行发现并修复：对不可取消的 `LivingSetAttackTargetEvent` 调用 `setCanceled`
-  导致服务端 tick 崩溃（`docs/VERIFICATION.md` §3.2）。
+- **raw 1.12.2 协议 E2E 已完成（task-112 clean Jar `39f9ab3b…`）**：14 个 scenario
+  **174/174 PASS**（full 61、meta 27、mobs 10、locale 9、fail3 7+7、dup 5+5、alias 10、
+  negprotect 10、timeout 4、reminder 9+5+5；`docs/VERIFICATION.md` §9.2–9.4）。raw Handshake
+  不带 FML marker（Forge 按 vanilla 兼容路径接受，随后真实走 `unilogin:auth` 通道），
+  **FML|HS 握手与真实 Forge 客户端 GUI 渲染/点击未实测**；真实客户端 GUI 画面、眼睛按钮、
+  物品栏 ghost、`RightClickEmpty/LeftClickEmpty` 真实事件触发等标 UNVERIFIED。
+- **`setCanceled` 审计（lead 1.8.9-Forge P0 跨分支）**：所有取消经 `Event.isCancelable()` + catch；
+  `LivingSetAttackTargetEvent`/`PlayerSleepInBedEvent` 不可取消 → 分别改用 `setAttackTarget(null)`
+  + 锁定前后清既有 target、`SleepResult.NOT_POSSIBLE_NOW`；`PlayerInteractEvent.RightClickEmpty/
+  LeftClickEmpty` 不可取消被 guard 跳过；客户端只取消 `GuiOpenEvent`；无 `onTarget` 监听
+  （审计矩阵与 NORMAL 难度实机 raw 证据见 VERIFICATION §9.4）。
+- 1.12.2 真实运行时没有 dev-jar 的 `SPacketPlayerListItem`/`SPacketUpdateBossInfo` getter：
+  Tab 过滤与 BossBar 跟踪已改反射私有字段（修复 raw 中 Tab 泄露/`boss=0`）；`isolationMode=void`
+  显式配置 → WARN 并保持 lockdown（§9.3）。
 - `isolationMode=void` 与 `protection.inventoryBackup` / `protection.safeSpawn` /
   `protection.blindness` 在本构建未实现：配置会被明确拒绝并回退默认值（见 VERIFICATION）。
 - TrueUUID 通过反射软集成（`cn.alini.trueuuid.api.TrueuuidApi`），未与真实 TrueUUID 1.12.2

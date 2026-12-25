@@ -2,6 +2,8 @@ package io.github.codfish789.unilogin.server;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
@@ -9,6 +11,7 @@ import net.minecraftforge.event.entity.living.EnderTeleportEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.living.LivingSetAttackTargetEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 import net.minecraftforge.event.entity.player.PlayerDropsEvent;
@@ -43,7 +46,13 @@ public final class ForgeEvents {
      */
     private static void cancel(Event e) {
         if (e != null && e.isCancelable()) {
-            e.setCanceled(true);
+            try {
+                e.setCanceled(true);
+            } catch (UnsupportedOperationException ignored) {
+                // Defence in depth: e.g. PlayerInteractEvent.RightClickEmpty/LeftClickEmpty are
+                // PlayerInteractEvent subclasses but NOT @Cancelable in 1.12.2. The guard above
+                // already skips them; never let an event-bus cancellation crash a tick.
+            }
         }
     }
 
@@ -77,6 +86,38 @@ public final class ForgeEvents {
         if (e.getSource() != null && e.getSource().getTrueSource() instanceof EntityPlayer
                 && locked((EntityPlayer) e.getSource().getTrueSource())) {
             cancel(e);
+        }
+    }
+
+    /**
+     * Forge 1.12.2 {@code LivingSetAttackTargetEvent} is NOT {@code @Cancelable} (verified in
+     * Forge 14.23.5.2860 source and bytecode: no {@code @Cancelable} annotation, and
+     * {@code EventSubscriptionTransformer} only injects {@code isCancelable() -> true} for
+     * annotated classes). Calling {@code setCanceled(true)} here would throw
+     * UnsupportedOperationException and crash the server tick (the 1.8.9 P0 pattern).
+     *
+     * <p>The Forge patch fires this event at the END of
+     * {@code EntityLiving.setAttackTarget(target)} (after the field assignment). Clearing the
+     * target by calling {@code setAttackTarget(null)} is the supported way: the nested call
+     * posts this event again with target null (returns immediately) and writes null, then the
+     * outer call returns without any further field write. Locked players therefore never keep
+     * a mob target; authenticated players are unaffected.</p>
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public void onSetAttackTarget(LivingSetAttackTargetEvent e) {
+        EntityLivingBase target = e.getTarget();
+        if (!(target instanceof EntityPlayerMP) || !locked((EntityPlayer) target)) {
+            return;
+        }
+        EntityLivingBase entity = e.getEntityLiving();
+        if (entity == null || entity == target) {
+            return;
+        }
+        if (entity instanceof EntityLiving) {
+            ((EntityLiving) entity).setAttackTarget(null);
+        }
+        if (entity.getRevengeTarget() == target) {
+            entity.setRevengeTarget(null);
         }
     }
 

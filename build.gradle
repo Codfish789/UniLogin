@@ -45,6 +45,9 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
 
     compileOnly 'org.mindrot:jbcrypt:0.4'
+    // Forge 1.12.2 ships ASM 5.2 (asm-debug-all) for its coremod framework; used by our
+    // pre-login duplicate-login guard transformer (never bundled into the jar).
+    compileOnly 'org.ow2.asm:asm-debug-all:5.2'
 
     bundled 'org.mindrot:jbcrypt:0.4'
     bundled 'org.xerial:sqlite-jdbc:3.46.1.3'
@@ -78,7 +81,12 @@ jar {
             'UniLogin-Spec-Version'      : '1.0',
             'UniLogin-Protocol-Version'  : '1',
             'UniLogin-Schema-Version'    : '1',
-            'UniLogin-API-Version'       : '1.0.0'
+            'UniLogin-API-Version'       : '1.0.0',
+            // Forge 1.12.2 coremod: ASM transformer adds the pre-login duplicate guard to
+            // NetHandlerLoginServer.tryAcceptPlayer (before vanilla's duplicate old-session kick).
+            'FMLCorePlugin'              : 'io.github.codfish789.unilogin.coremod.UniLoginCoremod',
+            'FMLCorePluginContainsFMLMod': 'true',
+            'ForceLoadAsMod'             : 'true'
         ])
     }
     from({ configurations.bundled.collect { zipTree(it) } }) {

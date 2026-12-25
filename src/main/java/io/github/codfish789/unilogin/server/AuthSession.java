@@ -61,7 +61,18 @@ final class AuthSession {
     /** UX standard task-40: persistent chat-mode title reminder state (per player). */
     boolean titleShown;
     int titleForm = -1;
+    /** Locale the persistent title/subtitle/actionbar were last started with (late ClientSettings refresh). */
+    String titleLocale;
+    /** Attempts value shown in the last actionbar (immediate refresh on wrong-password changes). */
+    int titleAttempts = -1;
     long titleNextAt;
+    /**
+     * Deliberate outbound packets (UniLogin chat/title clear/meta resync while locked) that must
+     * pass the locked-info outbound filter exactly once. Keyed by packet identity; removed by
+     * the outbound handler on the Netty thread (hence concurrent).
+     */
+    final java.util.concurrent.ConcurrentHashMap<Object, Boolean> outboundBypass =
+            new java.util.concurrent.ConcurrentHashMap<Object, Boolean>();
     long lastAcceptedAt;
     long lastGuiOpenAt;
     long lastGuiModeAt;
@@ -74,7 +85,7 @@ final class AuthSession {
     boolean guiOpen;
     int form = 1;
     String clientModVersion = "";
-    String locale = null;
+    volatile String locale = null;
 
     // in-flight slot
     boolean inFlight;
