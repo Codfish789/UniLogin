@@ -419,3 +419,49 @@ META tag=relogin tab=[RetroMeta3, MetaOther] objectives={uxobj=UXSidebar} displa
 ### 11.6 证据（scratch `D:\Project\UniLogin-scratch\impl-164-forge\evidence\retrofit\`）
 
 `final-clean-build.log`（77 s，59 tests OK）、`server-runtime.log`（retrofit 全部运行 + guard deny + void WARN + 停服）、`audit.log`、`unilogin-final.db`、`config-final.json`、`server-final-smoke.log`、`audit-final-smoke.log`、`rawclient/retro-final-smoke.log`、`rawclient/retro-{compact2,compacthello,zh,late,meta,dup-*,fail3,protect5,timeout2,watch-chat2,watch-interval02,alias}.log`、`Raw164Client.java`（raw harness 更新）、`retro_meta_test.ps1`、`retro_dup_test.ps1`。测试后服务器已停（25795/25796 无监听）、最终 `-Clean` smoke 后 DB 重置（FinalRetro 账号）；clean 前 `evidence/` 保留完整 meta/DB。
+
+---
+
+## 12. 2026-12-26 安全审计 / 同源缺陷 hotfix 附录（复核必读）
+
+本轮针对 lead 在 1.8.9 / 1.7.10 实测发现的同源问题（`setCanceled` 作用于非 `@Cancelable` 事件、同 JVM 重连客户端状态、Netty 同步等待死锁、击退后重锁 anchorY 悬空）对 1.6.4-Forge 做了静态审计与实测。**先给结论：1.6.4 不存在前两类崩溃/死锁，无需重做；P1 anchorY 悬空是真实同源缺陷，已在本附录对应的提交中修复并重出 jar。**
+
+### 12.1 本次修复（P1：重锁 anchorY 悬空 → “floating too long”踢线）
+
+- **根因**：`UniLoginRuntime` 的上锁锚点直接 `s.anchorY = p.posY`。1.6.4 的 `LivingAttackEvent`/`LivingHurtEvent` 会取消伤害，但僵尸/骷髅的**击退**仍会写 `motionY/posY` 把认证后的玩家打到半空；此时 `/logout` 立即重锁，`doLogout` 置 `anchored=false`，下一 tick 捕获到半空 `posY`，随后每 tick `setPlayerLocation(anchor)` 把玩家钉在 `onGround=true/motion=0` 的空中；原版客户端判断自己悬空（下垫空气）→ 约 8s 后以 floating too long 断开。
+- **修复**：新增 `safeAnchorY(EntityPlayerMP)`：从 `floor(posY)-1` 向下最多 24 格扫描列，取第一个**非液体、solid 材质**方块的 `y+1` 作为 `anchorY`；无地面时退回当前 `posY`（退避）。`enforceProtection` 捕获锚点时用 `s.anchorY = safeAnchorY(p);`。`anchorX/anchorZ/yaw/pitch/dimension` 不变，正常站在实心地面时扫描结果 = 原地块顶（与原 `posY` 相同），不改变正常地面 `/logout` 原位置语义。
+- **正常地面不回归（实测）**：最终 jar 的 `protect` raw 场景在真实 1.6.4 dedicated server（25795）完成：`/register`→移动→`/logout`→`SCENARIO_DONE protect`，日志仍有 `EXPECT logout: true`、`PROTECT relocked ... newAnchor=false`（此场景记录的是原 1.6.4 锁回旧锚点的既有行为，本轮未改动 X/Z 锚点语义），服务器日志无异常/无 watchdog。
+
+### 12.2 `setCanceled(true)` 全量审计矩阵（1.6.4 Forge 源码注解为准）
+
+依据：`impl-164-forge/probe/forge-src-extracted/forge/common/net/minecraftforge/event/`（1.6.4 Forge 9.11.1.1345 源码）。`ForgeEvents.java` 当前每个 `setCanceled(true)` 调用与注解逐一对照：
+
+| 监听事件 | 1.6.4 实际注解 | 代码用法 | 结论 |
+| --- | --- | --- | --- |
+| `ServerChatEvent` | `@Cancelable` | `setCanceled(true)`（锁定聊天过滤） | 安全 |
+| `PlayerInteractEvent` | `@Cancelable`（基类；1.6.4 无嵌套子类） | 按 `useBlock`/`useItem`/`DENY` 走 `setCanceled(true)` | 安全 |
+| `AttackEntityEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `EntityInteractEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `BlockEvent.BreakEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `LivingAttackEvent` | `@Cancelable` | `setCanceled(true)`（锁定免伤） | 安全 |
+| `LivingHurtEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `LivingFallEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `EnderTeleportEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `ItemTossEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `EntityItemPickupEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `PlayerDropsEvent` | `@Cancelable` | `setCanceled(true)` | 安全 |
+| `PlayerOpenContainerEvent` | `@HasResult`（**非** `@Cancelable`） | **未调用 setCanceled**；用 `setResult(DENY)` | 安全（正确） |
+| `PlayerSleepInBedEvent` | 非 `@Cancelable` | **未调用 setCanceled**；置 `result=EnumStatus.OTHER_PROBLEM` | 安全（正确） |
+| `LivingSetAttackTargetEvent` | **非 `@Cancelable`**（1.6.4 事件存在但 1.6.4 的 Forge 仅在 `EntityLivingBase.setAttackTarget` 后触发，无取消语义） | **1.6.4 `ForgeEvents` 未注册该事件**，无任何 `setCanceled` 调用 | 无 1.8.9 同款崩溃路径 |
+
+- 1.6.4 无 `client/` 包/无 `ClientEvents`/无 `PlayerInteractEvent.RightClickEmpty/LeftClickEmpty` 监听 → 1.16.5 客户端 `setCanceled` 崩溃类问题 **N/A**。
+- 同 JVM 重连 `ClientRuntime` 状态问题（`helloSent` 残留等）：1.6.4 分支**无客户端 mod 代码**（纯服务端 + 原版聊天命令，无 GUI/hello/ClientHello），**N/A**。
+- Netty 死锁（`eventLoop().submit(...).syncUninterruptibly()`）：全量 grep 1.6.4 `src/main/java`，无 `eventLoop`/`syncUninterruptibly`/Netty 等待，仅 API 层有 `CompletableFuture`（不阻塞 netty）；1.6.4 网络层为旧 `NetworkManager`/`PacketQueue`，无同源同步等待 → **N/A，无需修改**。
+- **怪物目标侧加固现状（如实）**：1.6.4 的 `LivingSetAttackTargetEvent` 非可取消，当前未注册该事件，也未强制 `capabilities.disableDamage` / 主动清 target；锁定玩家可能被怪选为目标，但 `LivingAttackEvent`+`LivingHurtEvent` 取消伤害，且无任何 `setCanceled` 崩溃路径，**不削弱保护**。1.11.2 分支已额外实现 `disableDamage` + 目标清除；1.6.4 若要同样“不被选为目标”属可选加固，需新动态测试，本轮**未改**。
+
+### 12.3 本轮构建与冒烟实测
+
+- 构建命令（在 `D:\Project\UniLogin-worktrees\1.6.4-Forge`）：`gradlew.bat clean build --console=plain`（Gradle 9.5.0 本身需 JVM17+，**不要**设 `JAVA_HOME` 为 JDK8；编译仍产出 Java 8 字节码）。结果 `BUILD SUCCESSFUL in 2m 10s`，`59 tests, 0 failures`。
+- 产物：`build/libs/UniLogin-1.0.0-1.6.4-Forge.jar`，**26447304 字节**，SHA-256 `B13788936D152977190CA1B0D533A3EE0D109D8B06EA5C0AF9E6F37FCEB16D64`。
+- 真实 1.6.4 dedicated server（`start-server.ps1 -Clean`，端口 25795/25796，RCON `unilogin-smoke-164`）加载新 jar 启动成功，Java raw client 运行 `protect` 场景完成（见 12.1）。
+- **未验证（1.6.4）**：① “认证→击退至半空→立即 `/logout`→13s 不踢/两轮/再 login”的端到端动态测试未做：1.6.4 raw harness 无 RCON `tp` 到半空 + 僵尸击退脚本，且 1.6.4 无 `/summon`；`safeAnchorY` 的结论来自代码审计 + 正常地面 `protect` 回归 + 1.11.2 同算法的 7 项 raw 实测（`raw-e2e-1112-anchor.js` PASS）。② 1.6.4 怪物“不选目标”强化未做（见 12.2）。证据日志：`impl-164-forge\hotfix-164-build2.log`、`impl-164-forge\rawclient\hotfix-protect.log`、`impl-164-forge\server164\logs-runtime.out`。

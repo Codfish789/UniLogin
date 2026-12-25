@@ -1645,11 +1645,51 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     // Protection (1.6.4: Forge events + per-tick anchor enforcement)
     // ==================================================================
 
+    /**
+     * P1 fix (2026-12-26): anchor Y must be the top of real ground (solid block Y + 1),
+     * never whatever mid-air Y the player had when re-locked. An authenticated player
+     * knocked into the air by a zombie and immediately /logout used to capture a floating
+     * anchor: the server then held them at onGround=true/motion=0 in mid-air while the
+     * vanilla client saw air and fired "floating too long" after ~8s. Scan downward (max
+     * 24 blocks) for the first solid, non-liquid block; if none is found fall back to the
+     * current Y (no-ground fallback).
+     */
+    private static double safeAnchorY(EntityPlayerMP p) {
+        try {
+            int bx = net.minecraft.util.MathHelper.floor_double(p.posX);
+            int bz = net.minecraft.util.MathHelper.floor_double(p.posZ);
+            int start = Math.min(254, net.minecraft.util.MathHelper.floor_double(p.posY) - 1);
+            int min = Math.max(1, net.minecraft.util.MathHelper.floor_double(p.posY) - 24);
+            for (int by = start; by >= min; by--) {
+                if (!p.worldObj.blockExists(bx, by, bz)) {
+                    continue;
+                }
+                int id = p.worldObj.getBlockId(bx, by, bz);
+                if (id <= 0 || id >= net.minecraft.block.Block.blocksList.length) {
+                    continue;
+                }
+                net.minecraft.block.Block block = net.minecraft.block.Block.blocksList[id];
+                if (block == null || block.blockMaterial == null) {
+                    continue;
+                }
+                if (block.blockMaterial.isLiquid()) {
+                    continue;
+                }
+                if (block.blockMaterial.isSolid()) {
+                    return by + 1;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // best-effort: fall back to current Y
+        }
+        return p.posY;
+    }
+
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
-            s.anchorY = p.posY;
+            s.anchorY = safeAnchorY(p);
             s.anchorZ = p.posZ;
             s.anchorDim = p.dimension;
             s.anchorYaw = p.rotationYaw;
