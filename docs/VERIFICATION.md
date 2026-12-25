@@ -1,0 +1,254 @@
+# UniLogin 1.13.2-Fabric（Legacy Fabric）实测验证 — task-132
+
+- 分支：`1.13.2-Fabric`（独立 orphan）；最终提交见 `git log --oneline -1`（本文件所在提交）
+- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`
+  - 大小 **21,509,466 字节**；SHA-256 **`d0b176de240bc611f15cae90faa80b38641b501b0900444f46cdac78668bda75`**
+  - **clean build 可复现**：`./gradlew clean build` 产物与 E2E 所用 build5 逐字节相同（同 size/SHA）
+- 自动化测试：**14 测试类 / 53 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`）
+- 证据目录：`D:\Project\UniLogin-scratch\impl-1213-fabric\`（`evidence\`、`e2e\`、`results\`、`server-1132\`、
+  `raw-*.log`、`final-clean-build.log`、`probe\`）
+- 本文件只记录实际运行的结果；未执行/未移植项在 §7 明确列出。所有账号均为一次性本地测试账号，
+  所有数据库/配置/日志/测试口令均在 scratch，不入库、不含真实凭据。
+
+> **范围口径**：用户 2026-12-26 明确“Legacy Fabric 只做 1.13x 的”。本分支即唯一保留的 Legacy Fabric 交付；
+> `1.12.2-Fabric` 已撤出。`unilogin:void` 只能由 datapack 维度 JSON 定义；**1.13.2 无此机制 → void 未实现，
+> 默认 `lockdown`**（与 `UX_STANDARD.md` §5.2 旧版本例外一致）。
+
+## 1. 构建环境与工具链（实查）
+
+- OS Windows；构建 JDK **21.0.12.1**（`options.release=8`）、运行期 **JDK 8u503**（`1.8.0_503`）。
+- Gradle wrapper **9.5.0**（`gradle/wrapper/gradle-wrapper.properties` 入库）。
+- **fabric-loom 1.16.2** + **legacy-looming 1.16.1** + **legacy yarn `1.13.2+build.604`**
+  （`net.legacyfabric:yarn`）+ **fabric-loader 0.18.3**；legacy intermediary **gen 1**
+  （`intermediary-1.13.2-v2.jar`，232,880B，repo.legacyfabric.net）。
+- **无 Fabric API / 无 Legacy Fabric API**：Modrinth 项目 `legacy-fabric-api`（9CJED7xi）与
+  repo.legacyfabric.net maven-metadata 实查——其 1.13.x 构建只对应 `1.12.2` 及更早（`1.13.2+1.12.2` …
+  无 `1.13.2` 变体）；且 `1.13.x` 的 registry-sync-v2 在 1.12.2 启动即 Mixin 崩溃（1.12.2 工具链实查）。
+  → 本分支平台层零 Fabric API 依赖：事件/网络/命令/元数据过滤全部由 **Fabric Loader 自带 Mixin**
+  （`unilogin.mixins.json`）+ 原版 1.13.2 包/Brigadier 实现。
+- 工具链可行性 probe：`scratch\impl-1213-fabric\probe\`（最小 `ModInitializer` + fabric.mod.json）在
+  **2m22s** 内 `BUILD SUCCESSFUL`，产出 major 52 的 remapped jar（`probe-build1.log`）。
+- Mixin remap 实测：`remapJar` 后 jar 内 `ServerPlayNetworkHandlerMixin` 的 `onDisconnected` 已重映射为
+  `method_7456`；`MinecraftServerMixin` 的 `stopServer`→`method_3034`、`method_2971`；`PlayerManagerMixin`
+  的 `method_12827`/`method_21386` 保持。生产运行 Mixin 全部成功应用（无 “Mixin apply failed”）。
+- 依赖版本：jbcrypt 0.4、sqlite-jdbc 3.46.1.3、H2 2.1.214、mysql-connector-j 8.0.33、
+  mariadb-java-client 3.3.3、postgresql 42.7.3、slf4j-api/nop 1.7.36（flat 打包，不重定位）；
+  测试 JUnit Jupiter 5.10.2 + gson 2.10.1。
+- 复现：`$env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'; .\gradlew.bat clean build --console=plain`
+  （日志 `final-clean-build.log`：BUILD SUCCESSFUL in 1m 23s，8 tasks）。
+
+## 2. 自动化测试（`./gradlew clean build`，JVM-only）
+
+- 通过：**53 / 53**（14 类）。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、10 语种/167 keys/密码白名单与
+  哈希（`I18nAndPasswordTest`）、SQLite/H2 存储（`StorageTest`）、配置/UX（`UxStandardConfigTest`）、
+  隔离策略（`IsolationPolicyTest`）、登录/注册/错密轮换/重试/踢出（`AuthFlowTest`、`CommandFlowTest`、
+  `PremiumFlowTest`、`LoginGuardTest`、`IsolationFallbackFlowTest`）、提醒/10 语种（`ReminderFlowTest`、
+  `ReminderStyleTest`、`ClientViewPolicyTest`）、代理 fail-closed（`FabricBridgeProxyTest`）、
+  TrueUUID 反射桩（`PremiumFlowTest` + `cn.alini.trueuuid.api` test stub）。
+- 相对 1.13.2-Forge 的 19 类：`ClientStateResetTest`（客户端未移植）与 forge 专用桥测试未带入；
+  其余 13 类 + 新 `FabricBridgeProxyTest` = 14 类。i18n 10 语种 **167 keys parity** 单测通过。
+
+## 3. 最终产物核查（clean build 产物）
+
+| 项 | 实测 |
+| --- | --- |
+| 文件 | 唯一 `build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`，21,509,466 B |
+| SHA-256 | `d0b176de240bc611f15cae90faa80b38641b501b0900444f46cdac78668bda75` |
+| class major | **52**（`javap -verbose UniLoginFabric` → `major version: 52`） |
+| entries | **3,508** |
+| `io/github/codfish789/unilogin/**` classes | **143**（含 4 个 mixin class） |
+| `net/minecraft/`、`net/minecraftforge/`、`net/legacyfabric/`、`net/fabricmc/`、`org/spongepowered/` 条目 | **0** |
+| 打包依赖 | jbcrypt(2)、sqlite(187)、H2 `org/h2`(1085)、mysql(1108)、postgresql(534)、mariadb(331)、slf4j(42) |
+| 资源 | `fabric.mod.json`（id `unilogin`, version 1.0.0, entrypoint `io.github.codfish789.unilogin.UniLoginFabric`, mixins `unilogin.mixins.json`）、`unilogin.mixins.json`、`assets/unilogin/i18n/*.json`（10）、`assets/unilogin/ddl/*.sql`（4）、`pack.mcmeta`、`META-INF/LICENSE-UniLogin` |
+| 无维度注册 | 无任何 Java 维度/`DimensionType` 注册类或调用；`supportsVoidIsolation()` 返回 false；`unilogin:void` 不可达 |
+
+## 4. 真实 1.13.2 Legacy Fabric 专服
+
+- 目录 `scratch\impl-1213-fabric\server-1132\`：
+  - `minecraft_server.1.13.2.jar`（vanilla 1.13.2 服务端 33,835,116B）+ `fabric-server-launch.jar`
+    （= fabric-loader 0.18.3，Main-Class `FabricServerLauncher`）+ `fabric-server-launcher.properties`
+    （`serverJar=minecraft_server.1.13.2.jar`）
+  - `libraries\fabric\`：asm 9.9 ×5、`sponge-mixin-0.16.5.jar`、`intermediary-1.13.2-v2.jar`（gen1）
+  - `mods\`：**仅 `UniLogin-1.0.0-1.13.2-Fabric.jar`**（无 Fabric API、无 legacy-fabric-api）
+  - `server.properties`：`online-mode=false`、`server-port=25578`、`server-ip=127.0.0.1`、`allow-nether=false`、
+    `view-distance=4`、`difficulty=1`、`spawn-monsters=true`、`spawn-protection=0`、`max-tick-time=120000`、
+    `level-seed=unilogin1132fabric`、`enable-rcon=true`、`rcon.port=25588`、`rcon.password=<一次性本地测试值>`
+- 启动（JDK 8）：
+  ```powershell
+  $cp = 'fabric-server-launch.jar;minecraft_server.1.13.2.jar;' + ((Get-ChildItem libraries\fabric\*.jar).FullName -join ';')
+  & 'C:\Program Files\Java\jdk1.8.0_503\bin\java.exe' -Xms512M -Xmx1G -cp $cp net.fabricmc.loader.impl.launch.server.FabricServerLauncher nogui
+  ```
+- 启动实测（`evidence\server-run1.log`、`server-run5.log`）：
+  `Loading Minecraft 1.13.2 with Fabric Loader 0.18.3` → `Loading 5 mods: fabricloader 0.18.3 (mixinextras 0.5.0),
+  java 8, minecraft 1.13.2, unilogin 1.0.0` → `SpongePowered MIXIN Subsystem Version=0.8.7 … Env=SERVER` →
+  `UniLogin 1.0.0 pre-initialising (mc=1.13.2, Legacy Fabric; spec=1.0 protocol=1 schema=1 api=1.0.0)` →
+  `UniLogin 1.0.0 started: storage=SQLITE status=OK`（fresh config 创建）→ `UniLogin commands registered on the
+  vanilla dispatcher` → `Done (…)! For help, type "help"` → `RCON running on 127.0.0.1:25588`。
+  最终轮 `server-run5.log`：`Done (5.765s)`，日志中无 `[ERROR]`/Exception/“Mixin apply failed”。
+- 开发迭代与 E2E 所用构建：run1（初版平台层）、run2（mob target/bossbar capture/dup 修正）、run3（bossbar
+  管理器 resync）、run4（mob 日志措辞，protect 13/13）、run5（grounded relock 日志，float 12/12 +
+  fallback 24/24）。最终 `clean build` 产物与 run5 所用 build5 jar **逐字节相同**（§3），另新增的只是
+  单元测试 `FabricBridgeProxyTest`（不进 jar）。全套 E2E 的套件与日志对应见 §5 表。
+- 持久化实测（`evidence\db-check.txt`，脚本 `evidence\db-check.py`）：SQLite WAL（`journal_mode=wal`，
+  `-wal` 811,672B）；表 `unilogin_accounts, unilogin_ip_bans, unilogin_meta, unilogin_pending_restore`；
+  16 个一次性 OFFLINE 账号，`length(password_hash)=80`、前缀 `$unilogin$bcrypt-sha256$1`，3 次错密账号
+  `failed_attempts=3`（`faff1`）；`logs/unilogin-audit.log` 51 行 JSONL（`REGISTER`/`LOGIN`/`LOGOUT`/
+  `PASSWORD_CHANGE`/`ADMIN_CMD` 等），无口令/哈希（仅事件名含 `PASSWORD_CHANGE`）；全部日志中搜索测试口令
+  `E2ePass*`/`CmdPass*`/`WrongPass*` **0 命中**。
+- 生成配置（`evidence\config-generated.json`）：`isolationMode="lockdown"`、
+  `chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`、`authTimeoutSeconds=60`、
+  `maxFailuresPerConnection=3`、`defaultLocale="en_us"` 等。显式 `"void"` reload 后仍为 lockdown 行为且仅
+  一条 WARN（见 §8）。
+
+## 5. raw 393 E2E（真实 1.13.2 Fabric 专服 + Node `minecraft-protocol` 1.68.0，`version:'1.13.2'` / protocol 393）
+
+脚本：`scratch\impl-1213-fabric\e2e\`（由 1.13.2-Forge E2E 适配到端口 25578/RCON 25588 与我们的日志路径；
+原 1.13.2-Forge 目录只读复用）。结果：`evidence\e2e-*.json`。
+
+| 套件 | 结果 | 结果文件 | 日志 | 跑在 |
+| --- | --- | --- | --- | --- |
+| raw full（Challenge→Hello→ModeState/OpenGui→LOGIN 未注册→REGISTER→重连→错密轮换→正确；KICK/错误） | **23 / 23 PASS** | `evidence\e2e-full.json` | `evidence\raw-full-1.log` | run1（build1） |
+| command main（chat 全生命周期/别名/权限/无客户端 guide） | **26 / 26 PASS** | `evidence\e2e-command-main.json` | `evidence\raw-cmd-main1.log` | run1 |
+| command fail3（chat `/login` 三次错密 KICK25+disconnect） | **8 / 8 PASS** | `evidence\e2e-command-fail3.json` | `evidence\raw-cmd-fail3-1.log` | run1 |
+| reminder / i18n（title/actionbar/late zh_CN/无 hello/chat 模式/interval=0/RCON reload） | **10 / 10 PASS** | `evidence\e2e-reminder.json` | `evidence\raw-reminder2.log` | run1 |
+| protect / lockdown（spectate/dig/place/负坐标 resync/移动拉回/mob target/认证后攻击+挖放持久/重锁锚点/飞行 `/logout`） | **13 / 13 PASS** | `evidence\e2e-protect.json` | `evidence\raw-protect4.log` | run4（build4） |
+| meta / dup（隐藏→恢复→`/logout` 主动清除→`/login` 恢复；dup 大小写变体） | **23 / 23 PASS** | `evidence\e2e-meta.json` | `evidence\raw-meta3.log` | run3（build3） |
+| alias（`/reg /cp /logout /l /ul`） | **7 / 7 PASS** | `evidence\e2e-alias.json` | `evidence\raw-alias1.log` | run4 |
+| float（受击浮空 `/logout` 重锁锚点落地，两轮 13.5s 不 floating 踢） | **12 / 12 PASS** | `evidence\e2e-float.json` | `evidence\raw-float2.log` | run5（build5=最终） |
+| fallback（默认 lockdown/无 Java void/显式 void 单条 WARN fail-safe 回退/热重载） | **24 / 24 PASS** | `evidence\e2e-fallback.json` | `evidence\raw-fallback1.log` | run5 |
+| **合计** | **146 / 146 PASS** | | | |
+
+> 说明：run1→run5 之间只改了 `fabric/` 下平台层（dup 门提前到 `canPlayerLogin`、bossbar 管理器 resync、
+> mob target 清空与日志措辞、grounded relock 日志）；核心/协议/提醒从未改动。较早套件（full/cmd/reminder）
+> 在 run1 通过后未在 run5 重跑；其覆盖的协议/提醒/命令路径在后续 run3/4/5 的 meta/protect/float/fallback
+> 中仍持续被验证（title/actionbar、/login /register /logout、状态恢复等）。最终 clean build 与 build5 同字节。
+
+### 5.1 raw full（23/23，`raw-full-1.log`）
+- Challenge wire 前缀 `01554c474e000101`；ClientHello `11554c474e000111…`；ModeState(GUI, guiOpen=1, timeout 60)；
+  OpenGui；`C2S_AUTH_SUBMIT` LOGIN 未注册 → `ERR_NOT_REGISTERED(2)`+新 Challenge；REGISTER → OK 自动登录；
+  新连接 LOGIN 错密 → `ERR_INVALID_PASSWORD(1)` remainingAttempts=2、轮换 Challenge、title+actionbar 重发
+  （`Time left: 59s · Attempts left: 2`）→ 正确 → OK + 欢迎语；认证成功前 `CLEAR` + 空 `ACTIONBAR`；
+  标题 `[ Login ]`、subtitle `/login <password>`、actionbar `Time left: 60s · Attempts left: 3` 实测。
+
+### 5.2 command main 26/26 + fail3 8/8（`raw-cmd-main1.log`、`raw-cmd-fail3-1.log`）
+- `/register`、`/login`、`/logout`、`/changepassword`、`/unilogin help/info`（非 OP 权限拒绝）、别名
+  `/reg /cp /l /ul`；无未替换占位符；无 ClientHello 路径 guide 约 2s 到达仅一次；fail3：第 3 次错密
+  `S2C_KICK reason=25`（wire `05554c474e0001050019…`）且服务端断开（实测客户端 socketClosed）。
+
+### 5.3 reminder/i18n 10/10（`raw-reminder2.log`）
+- A（默认 title，无 ClientHello）：`[ Register ]`、subtitle 仅 `/register <password> <confirm>`、actionbar
+  `Time left: 57s · Attempts left: 3`；title 不被每秒 actionbar 重发（TITLE packets=1）；迟到
+  `ClientSettings(zh_CN)` → title `[ 注册 ]`、subtitle `/register <密码> <确认密码>`、actionbar
+  `剩余时间：57 秒 · 剩余尝试次数：3`，且三件套一起重发（TIMES,TITLE,SUBTITLE,ACTIONBAR）。
+- B `display=chat`：仅 1 条初始 Register guide + 10s 单行短 chat（含剩余秒），title/actionbar 包=0。
+- C `interval=0`：仅 1 条初始 guide，无周期提醒；title/actionbar 包=0。RCON `unilogin reload` 三次成功。
+
+### 5.4 protect 13/13（`raw-protect4.log`）
+- 负坐标世界出生点 (-301.5,64,-301.5)：锁定 `block_dig`/`block_place` 被丢弃并收到 `block_change` resync
+  （目标+邻面，含负坐标）；`spectate` 丢弃（无传送、无崩溃）；+4 格跳跃被拉回 anchor（server teleport）。
+- 僵尸贴近锁定玩家：不崩溃；日志 `UniLogin cleared attack target of Zombie (locked player …, …) - Fabric tick
+  enforcement`（每 2s 最多一条）；认证后不再清目标，僵尸造成伤害（health 16.33）；`/logout` 后再次清目标。
+- 认证后：可真实破坏负坐标方块（`execute if block` 为 air，重启持久化由 RCON `data`/`execute` 实测）；
+  可行走 + `/logout` 新 anchor 落在行走位置、锁定跳跃被拉回（walked=-299.10, pulled=-299.10）。
+
+### 5.5 meta / dup 23/23（`raw-meta3.log`）
+- TARGET 锁定：Tab 仅自己；0 objectives/0 teams/0 scores/全 display null/0 bossbar/空 header/footer；title+
+  actionbar 正常；他人聊天、RCON broadcast 隐藏；joiner 不在 Tab 且 join/leave 消息隐藏；死亡消息隐藏。
+- 认证：PlayerList 恢复（self+other）、Team+成员、objective+score+sidebar display、**BossBar 恢复**、RCON/他人聊天
+  恢复、title/actionbar 清除 + 成功行。
+- `/logout`：单行 logout + Login title/actionbar；主动清除 Team/Objective/Score/display/BossBar/他人 PlayerList，
+  Tab 仅自己；RCON/他人聊天再次隐藏。
+- `/login`：PlayerList/Team/Scoreboard/display/**BossBar** 再次恢复。
+- DUP（已认证旧会话，大小写变体）：新连接被拒且收到登录期断开原因 `This account is already online on another
+  connection.`（kicks 记录到该原因）；旧会话保持在线可聊天。DUP（锁定旧会话）：新连接被拒、旧会话在线且
+  title/actionbar 继续；旧会话退出后重连成功。服务器存活（`list` 正常）。
+
+### 5.6 alias 7/7（`raw-alias1.log`）
+- `/reg <pw> <pw>` 注册并自动登录；`/cp <old> <new>` 改密（全部旧会话吊销）；`/logout` 重锁；`/l <new>` 登录
+  成功；`/ul` → UniLogin 命令树；`/ul info` 非 OP 权限拒绝；全程无意外 kick。
+
+### 5.7 float 12/12（`raw-float2.log`；日志 `server-run5.log`）
+- 前置：`forceload add 90 90 115 115` 加载测试区（真 1.13.2 的 `/fill` 需要已加载区块，否则 “That position is
+  not loaded”；Forge 测试服曾预载该区），`fill 99 80 99 103 80 103 minecraft:stone` 建平台（y=80）。
+- round1：认证后 RCON `tp 100.5 86 100.5` 悬空 → `/logout` → anchor=(100.5,**81**,100.5)（平台 Y+1），
+  title 重新显示，13.5s 锁定未踢（closed=false, kicks=[]）。
+- round2：`tp 100.5 90 100.5` → `/logout` → 同样落地 81，13.5s 未踢；再 `/login` 成功。
+- grounded：`tp 103.5 81 100.5` → `/logout` 后位置保持 (103.5,81,100.5)。
+- 服务端日志含 2 条 `UniLogin relock anchor grounded: y … -> … at (…)`，无 floating/flying kick。
+  （`safeAnchorY` 扫描实体地面 + 两格通行空间；`onRespawn`/vanilla floating 计数器复位未移植，见 §7。）
+
+### 5.8 fallback 24/24（`raw-fallback1.log`；`server-run5.log`）
+- 无 `unilogin:void` 维度注册日志；fresh 默认 `isolationMode=lockdown`、`10/title`；无 hello 路径 title
+  `[ Register ]`、命令 subtitle、actionbar（58→57→56 每秒，title 仅 1 次）、TIMES(0,1000000,0)、仅 1 条
+  Register guide（无 /login 字样）。
+- 锁定玩家：overworld、SURVIVAL(0)、正常坐标（非 y=100 void 点）；RCON `tp` 被下一 tick 拉回；raw 移动包
+  无效；`/register` 成功 → CLEAR + 空 actionbar，title 数 10→10；认证后自由移动并停在 (15.5,70,15.5)。
+- 显式写 `"isolationMode":"void"` + RCON `unilogin reload`：玩家仍在 overworld SURVIVAL 正常坐标（非
+  spectator、无传送、无 y=100 点）；title/actionbar 正常；RCON tp 仍被拉回；无重复 WARN/每 tick 重试
+  （join 后匹配日志 0 行）。测试结束配置恢复为 lockdown。
+
+### 5.9 复现命令（scratch 内，一次性测试值）
+```powershell
+cd D:\Project\UniLogin-scratch\impl-1213-fabric\e2e
+node unilogin-e2e-1144.js --port=25578 --user=FAF2            # full
+node command-e2e-1144.js --port=25578 --scenario=main --user=FAFM2
+node command-e2e-1144.js --port=25578 --scenario=fail3 --user=FAFF2
+node reminder-probe-1144.js
+node protect-e2e-1132.js --port=25578 --rconPort=25588 --rconPassword=<test> --serverLog=<server-runN.log>
+node meta-e2e-1132.js --port=25578 --rconPort=25588 --rconPassword=<test>
+node alias-e2e-1132.js ; node float-e2e-1132.js ; node fallback-e2e-1144.js
+```
+（`e2e\` 内 `rcon-1144.js` 的端口/口令与 `float`/`fallback` 的日志路径为本次测试值，非产品配置。）
+
+## 6. 未验证项 / 已知限制 / 偏离（如实）
+
+1. **`void` 未实现**：1.13.2 无 datapack 维度机制；不注册 Java 维度/不用原版维度等效；默认 lockdown，
+   显式 void 单条 WARN + fail-safe。见 §8。未实测 `execute in unilogin:void`（不适用：无任何维度定义）。
+2. **客户端未移植**：`GuiUniLogin`/眼睛按钮/Time+Attempts 输入框、`ClientState`/`ClientEvents`、客户端本地
+   移动/交互输入锁、同 JVM 重连 `ClientState.reset()` —— 全部 **NOT IMPLEMENTED / UNVERIFIED**；
+   `fabric.mod.json` 无 client entrypoint。1.13.2 真客户端画面/操作/GUI 形态 title 显示均未测。
+   `display=title` 的 raw 包已验证；GUI 形态仅验证 OpenGui/ModeState 协议包与客户端锁定拦截（服务端侧）。
+3. **`onRespawn` 未挂接**：玩家死亡重生事件未调用 `AuthManager.onRespawn`；锁定玩家被 `/kill` 后会话保持锁定，
+   重生位置会被 tick 拉回旧 anchor；认证玩家重生后仍认证（未单测）。死亡消息隐藏已通过 meta E2E。
+4. **inventoryBackup 未实现**（`captureInventoryGzip=null`/`restore=false`）；`pending_restore`/`safeSpawn`/
+   `blindness` 未接入（开启被拒，核心行为）。因此锁定玩家 `ClickWindow` 等被丢弃后仅回发方块 resync，
+   未做背包槽位 resync（`onInventoryResync` 未实现）；E2E 未覆盖容器 UI 的背包 ghost。
+5. **Forge 逐事件兜底未移植**：伤害/掉落/拾取/睡眠/传送门/骑乘/使用物品/破坏/放置等事件无 Forge 事件总线；
+   由入站 allowlist（dig/place/use/attack/click/creative/abilities/spectate/vehicle/… 全丢弃）+ tick 强制 +
+   mob target 清空覆盖。环境伤害/着火等 tick 未清零（`enforceLock` 仅清 velocity/fall/onGround）。
+6. **日志脱敏过滤器未移植**：UniLogin 命令/口令在 guard 内消费，不进入原版命令分发/日志（实测无测试口令/
+   哈希）；但普通聊天若玩家自己输入口令会按 vanilla 聊天记录。
+7. **BossBar**：恢复/清除通过 `class_4403` 服务端管理器枚举**全部**自定义 boss bar（不按 viewer 精确过滤）；
+   与 1.13.2-Forge 行为一致；E2E 通过。
+8. **dup 门**：`method_21386`（`canPlayerLogin`）在登录阶段返回拒绝 Text；E2E 记录到 kick reason；旧会话保留。
+   `method_12827` 的加入流程无额外重复门（单一入口）。
+9. TrueUUID 仅反射 + 单测桩，未与真实 TrueUUID 1.13.2 联测；在线模式（`online-mode=true`）未实测；代理
+   非 NONE 仅单测 fail-closed；非 SQLite 后端未连真实实例；`/unilogin` 除 `help`、`info`（非 OP 拒绝）、
+   `reload`（RCON）外的子命令未逐条 raw/E2E 实测（核心单测 `CommandFlowTest`/`Admin*` 覆盖）。
+10. 未做长稳/压力/多玩家并发（>2 连接）/GTNH/整合包/真实客户端测试。
+
+## 7. 隔离模式 `protocol.isolationMode`（`lockdown` 默认；`void` 未实现）
+
+**结论（最终）**：默认且仅支持 `lockdown`；`void` 未实现；不注册 Java 维度、不用原版维度（末地/下界/
+远坐标）等效或冒充 `unilogin:void`；显式 `void` 启动/重载只输出一条 WARN 并 fail-safe 回退 `lockdown`。
+
+**依据**：
+- 用户 2026-12-26 明确：`unilogin:void` 必须只通过**数据包（datapack）维度 JSON** 定义（不得 Java 注册、
+  不得用原版维度）；范围“Legacy Fabric 只做 1.13x”。
+- Minecraft 1.13.2 没有 datapack 维度机制（`data/<ns>/dimension` 自 1.16.2 起；yarn 1.13.2 `DimensionType`
+  为固定 OVERWORLD/THE_NETHER/THE_END）；Legacy Fabric API 无 1.13.2 构建。→ 按 `UX_STANDARD.md` §5.2
+  旧版本例外：**如实标 void 未实现、默认回退 lockdown、不虚报默认 void**。
+- 实现：`Config` 默认 `isolationMode="lockdown"`；`ConfigManager` 接受 `lockdown`（trim/大小写）；`void`
+  在 `AuthManager`/`IsolationPolicy` 为不支持 → 一次性 WARN + 回退；`FabricBridge.supportsVoidIsolation()=false`；
+  无 `DimensionType`/`Registry` 注册代码；无 `unilogin:void` 维度数据文件。
+- 实测：`fallback-e2e` 24/24（默认 lockdown、无维度注册日志、显式 void 行为与单条 WARN/无重试、热重载）；
+  全部 raw E2E 的锁定/传送/移动拉回/元数据行为均为 lockdown 原位语义。曾评估的“原版末地远坐标等效”方案
+  已按 lead/用户裁决完全撤销，未进入任何 commit/产物（1.13.2-Fabric 从首提交起即为 lockdown-only）。
+
+## 8. 提交与证据清单
+
+- 提交（`git log --oneline`）：`74c2383` 核心/测试/Fabric 工具链 → 后续 `feat(fabric)` 平台层（Mixin 桥、
+  guard、命令、提醒、bossbar、dup、mob target、grounded relock）→ `docs:` README/CONTRACT/VERIFICATION。
+- 证据目录 `scratch\impl-1213-fabric\evidence\`：`e2e-*.json`（9）、`raw-*.log`、`server-run1..5.log`、
+  `config-generated.json`、`db-check.py/.txt`、`final-clean-build.log`（顶层）、`probe-build1.log`。
+- 服务端临时目录 `server-1132\`（world、DB、日志；不入库）。最终交付 jar 在 worktree `build\libs\`。
