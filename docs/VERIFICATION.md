@@ -98,6 +98,12 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
   无 `Cancellable`/无 `CancellableEventBus.BUS`；RightClickBlock/LeftClickBlock/RightClickItem/
   AttackEntityEvent/LivingDamageEvent/LivingChangeTargetEvent 均为 `CancellableEventBus` 并提供
   `setNewTarget` 等。
+- **Mixin 目标静态核对**：`tools/verify_mixin_targets.py`（已把 26.4.1-Fabric 的包路径改为 `forge`）
+  对真实 26.4.1 MC client jar 逐条解析 10 个 mixin 的 `@Inject`/`@Shadow`：**56 mixin target checks,
+  0 failure(s)**（含 `LocalPlayerInputMixin.aiStep()`、`ServerPlayNetworkHandlerMixin` 的
+  handleMovePlayer/handleChatCommand/handleCustomCommandSuggestions/handlePlayerAction/…、
+  `ServerLoginPacketListenerMixin.handleHello`、`PlayerManagerMixin.placeNewPlayer` 等）。
+  这是静态目标签名验证；实际注入后的行为未在客户端/玩家连接中运行验证。
 - **`safeAnchorY`**（`ProtectionManager`）：`onLock` 与 `refreshAnchor` 的 `anchorY` 改为
   `safeAnchorY(player)`；64 格向下扫描，下方 full solid + 非液体（`isSolid`、
   `isCollisionShapeFullBlock`、`fluidState.isEmpty`）+ 上方 feet/head 两格 `!isSolid` 且非液体；

@@ -18,8 +18,8 @@ import glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIXIN_DIRS = [
-    os.path.join(ROOT, "src", "main", "java", "io", "github", "codfish789", "unilogin", "fabric", "mixin"),
-    os.path.join(ROOT, "src", "main", "java", "io", "github", "codfish789", "unilogin", "fabric", "client", "mixin"),
+    os.path.join(ROOT, "src", "main", "java", "io", "github", "codfish789", "unilogin", "forge", "mixin"),
+    os.path.join(ROOT, "src", "main", "java", "io", "github", "codfish789", "unilogin", "forge", "client", "mixin"),
 ]
 JAVAP = os.path.join(os.environ.get("JAVA_HOME", r"C:\Program Files\Java\jdk-25.0.4.1"), "bin", "javap.exe")
 
