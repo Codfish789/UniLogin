@@ -11,9 +11,9 @@ import org.objectweb.asm.Opcodes;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * ASM transformer for the 1.8.9 pre-login duplicate-session guard.
+ * ASM transformer for the 1.9.4 pre-login duplicate-session guard.
  *
- * <p>Targets {@code net.minecraft.server.management.ServerConfigurationManager} and the
+ * <p>Targets {@code net.minecraft.server.management.PlayerList} and the
  * unique descriptor {@code (Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;}
  * ({@code allowUserToConnect}; matched by descriptor so SRG method-name remapping is
  * irrelevant). It prepends:</p>
@@ -24,11 +24,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * </pre>
  *
  * <p>The injected branch is tiny; frames are recomputed with COMPUTE_FRAMES so the class
- * verifies on Java 8 even though the original 1.8.9 code targets major 50.</p>
+ * verifies on Java 8 even though the original 1.9.4 code targets major 50.</p>
  */
 public final class LoginGuardTransformer implements IClassTransformer {
 
-    private static final String TARGET = "net.minecraft.server.management.ServerConfigurationManager";
+    private static final String TARGET = "net.minecraft.server.management.PlayerList";
     private static final String HOOK_OWNER = "io/github/codfish789/unilogin/server/LoginDuplicateGuard";
     private static final String ALLOW_DESC =
             "(Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;";

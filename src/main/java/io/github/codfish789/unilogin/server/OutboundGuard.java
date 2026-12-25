@@ -56,6 +56,15 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
     /** Minimal runtime bridge: is this UUID still locked (unauthenticated, not exempt/closed)? */
     interface Sink {
         boolean isLocked(UUID uuid);
+
+        /**
+         * Observes every SPacketUpdateBossInfo written to this connection (dropped or passed).
+         * The runtime uses it to remember active bars so it can actively REMOVE them on
+         * /logout and re-send their ADD snapshot after a later authentication.
+         */
+        default void onBossBar(UUID uuid, net.minecraft.network.play.server.SPacketUpdateBossInfo packet,
+                               boolean dropped) {
+        }
     }
 
     private static final ThreadLocal<Integer> META_BYPASS_DEPTH = new ThreadLocal<Integer>();
@@ -115,8 +124,18 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         if (msg instanceof Packet) {
             try {
-                boolean drop = !isMetaBypass() && sink != null && sink.isLocked(uuid)
+                boolean metaBypass = isMetaBypass();
+                boolean drop = !metaBypass && sink != null && sink.isLocked(uuid)
                         && shouldDropLockedOutbound((Packet<?>) msg, uuid, isOwnChat());
+                if (!metaBypass && sink != null
+                        && msg instanceof net.minecraft.network.play.server.SPacketUpdateBossInfo) {
+                    try {
+                        sink.onBossBar(uuid,
+                                (net.minecraft.network.play.server.SPacketUpdateBossInfo) msg, drop);
+                    } catch (Throwable ignored) {
+                        // observation must never break the outbound pipeline
+                    }
+                }
                 if (drop) {
                     ReferenceCountUtil.release(msg);
                     promise.setSuccess();

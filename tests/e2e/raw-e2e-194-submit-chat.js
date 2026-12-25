@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge GUI (AuthSubmit) success-confirmation raw E2E.
+ * UniLogin 1.9.4-Forge GUI (AuthSubmit) success-confirmation raw E2E.
  *
- * Verifies the 1.7.10 ruling c19aaa1/fab25615 ported to 1.8.9: a successful GUI
+ * Verifies the 1.7.10 ruling c19aaa1/fab25615 ported to 1.9.4: a successful GUI
  * AuthSubmit (REGISTER or LOGIN) must produce exactly ONE green chat line
  * (register.success / login.success) in addition to AuthResult OK, while wrong
  * passwords and unsupported/REAUTH action 0 never emit a green confirmation.
  *
- * Real Forge 1.8.9 dedicated server + vanilla-style minecraft-protocol 1.8.9 client.
+ * Real Forge 1.9.4 dedicated server + vanilla-style minecraft-protocol 1.9.4 client.
  */
 const mc = require('minecraft-protocol');
 const crypto = require('crypto');
@@ -21,7 +21,7 @@ for (let i = 2; i < process.argv.length; i++) {
   if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) args[a.slice(2, eq)] = a.slice(eq + 1); else { args[a.slice(2)] = process.argv[i + 1]; i++; } }
 }
 const opt = {
-  label: args.label || 'submit-chat', host: args.host || '127.0.0.1', port: Number(args.port || 25589),
+  label: args.label || 'submit-chat', host: args.host || '127.0.0.1', port: Number(args.port || 25594),
   user: args.user || ('GUI189' + Date.now().toString(36).toUpperCase().slice(-4)),
   password: args.password || ('Gui' + crypto.randomBytes(5).toString('hex') + '!A'),
   wrongPassword: args.wrongPassword || ('Wrong' + crypto.randomBytes(4).toString('hex') + '!A'),
@@ -84,7 +84,7 @@ function plain(component) {
 function rawText(component) { return typeof component === 'string' ? component : JSON.stringify(component); }
 
 async function connect(username) {
-  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.8.9', auth: 'offline', hideErrors: true });
+  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.9.4', auth: 'offline', hideErrors: true });
   const st = { client, username, frames: [], chats: [], errors: [], closed: false };
   client.on('packet', (data, meta) => {
     try {
@@ -120,7 +120,7 @@ const rec = { label: opt.label, host: opt.host, port: opt.port, user: opt.user, 
 const wd = setTimeout(() => { try { fs.writeFileSync(outFile, JSON.stringify({ ...rec, steps, watchdog: true }, null, 2)); } catch (_) {} log('WATCHDOG TIMEOUT'); process.exit(2); }, opt.timeoutMs);
 
 async function main() {
-  log(`=== UniLogin 1.8.9 GUI AuthSubmit success-confirmation E2E === label=${opt.label} port=${opt.port} user=${opt.user}`);
+  log(`=== UniLogin 1.9.4 GUI AuthSubmit success-confirmation E2E === label=${opt.label} port=${opt.port} user=${opt.user}`);
   let a = null, b = null, c = null;
   try {
     // ---------- Connection A: GUI REGISTER via AuthSubmit => one green register.success

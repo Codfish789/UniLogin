@@ -4,7 +4,7 @@ import com.mojang.authlib.GameProfile;
 
 /**
  * Static hook called by the coremod-injected code at the head of
- * {@code ServerConfigurationManager.allowUserToConnect} (Forge 1.8.9 has no login-stage event
+ * {@code PlayerList.allowUserToConnect} (Forge 1.9.4 has no login-stage event
  * before vanilla's same-name kick). Returns a refusal message (vanilla closes the NEW
  * connection with it) when a live old session for the same name (case-insensitive) or UUID
  * exists; null lets the login proceed.

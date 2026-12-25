@@ -71,7 +71,7 @@ public final class ClientRuntime {
     static String lastUiMode; // null = not remembered
     static String keybind = "NONE";
     private static KeyBinding keyBinding;
-    private static String lastLanguage;
+    static String lastLanguage;
 
     private ClientRuntime() {
     }
@@ -348,6 +348,7 @@ public final class ClientRuntime {
             holding = false;
             guiShown = false;
             challenge = null;
+            helloSent = false;
             pendingRequestId = 0;
             closeGui();
         } else if (msg instanceof Frames.ErrorMessage) {
@@ -711,11 +712,14 @@ public final class ClientRuntime {
             UniLoginPlayerController.ensureInstalled(mc);
             boolean live = mc.thePlayer != null && mc.theWorld != null;
             if (!live) {
-                if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
-                    // left the world: forget session state; next join starts fresh
-                    if (challenge != null || authenticated) {
-                        resetForNewSession();
-                    }
+                // Leaving/kicked: forget the whole session state. The old condition only reset
+                // when challenge!=null||authenticated AND the screen was null/GuiMainMenu; but a
+                // kick already clears challenge/authenticated (setting kickPending=true), so
+                // helloSent/kickPending survived across a same-JVM reconnect: the next Challenge
+                // was ignored (kickPending) or skipped ClientHello (helloSent) -> no GUI/locale.
+                if (challenge != null || authenticated || helloSent || kickPending || incompatible
+                        || guiOpen || guiShown || pendingRequestId != 0 || mode != 0 || errorKey != null || !errorPh.isEmpty()) {
+                    resetForNewSession();
                 }
                 return;
             }
@@ -737,6 +741,17 @@ public final class ClientRuntime {
         }
     }
 
+    /** FML ClientConnectedToServerEvent: every new connection (including same-JVM reconnect) starts clean. */
+    static void onConnectionEstablished() {
+        resetForNewSession();
+        lastLanguage = null;
+    }
+
+    /** FML ClientDisconnectionFromServerEvent: clear state as soon as the socket is gone. */
+    static void onConnectionClosed() {
+        resetForNewSession();
+    }
+
     static void resetForNewSession() {
         challenge = null;
         challengeAt = 0;
@@ -750,6 +765,7 @@ public final class ClientRuntime {
         pendingRequestId = 0;
         retryUntil = 0;
         errorKey = null;
+        errorPh = Collections.emptyMap();
         holding = true;
         guiOpenedAt = 0;
     }

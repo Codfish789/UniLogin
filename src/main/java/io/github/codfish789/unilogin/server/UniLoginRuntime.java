@@ -40,6 +40,7 @@ import net.minecraft.network.play.server.SPacketUpdateScore;
 import net.minecraft.network.play.server.SPacketDisplayObjective;
 import net.minecraft.network.play.server.SPacketTeams;
 import net.minecraft.network.play.server.SPacketTitle;
+import net.minecraft.network.play.server.SPacketUpdateBossInfo;
 import net.minecraft.network.play.server.SPacketPlayerListHeaderFooter;
 import net.minecraft.scoreboard.Score;
 import net.minecraft.scoreboard.ScoreObjective;
@@ -118,6 +119,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     private long tickCount;
 
     private final ConcurrentHashMap<UUID, AuthSession> sessions = new ConcurrentHashMap<UUID, AuthSession>();
+    /** 1.9.4 BossBar tracking: player uuid -> bar uuid -> latest ADD snapshot observed for it. */
+    private final ConcurrentHashMap<UUID, Map<UUID, SPacketUpdateBossInfo>> bossBars =
+            new ConcurrentHashMap<UUID, Map<UUID, SPacketUpdateBossInfo>>();
     private final ConcurrentHashMap<String, UUID> byLower = new ConcurrentHashMap<String, UUID>();
     private final ConcurrentLinkedQueue<Runnable> mainQueue = new ConcurrentLinkedQueue<Runnable>();
     private final ConcurrentHashMap<String, PendingMigration> pendingMigrations = new ConcurrentHashMap<String, PendingMigration>();
@@ -283,7 +287,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (voidRequested) {
             if (!isolationVoidWarned) {
                 isolationVoidWarned = true;
-                LOG.warn("UniLogin: protocol.isolationMode=void is not supported on 1.8.9-Forge "
+                LOG.warn("UniLogin: protocol.isolationMode=void is not supported on 1.9.4-Forge "
                         + "(no datapack/custom-dimension mechanism; no Java dimension or vanilla-dimension "
                         + "substitute is used) — falling back to lockdown (fail-safe; see docs/VERIFICATION.md)");
             }
@@ -297,7 +301,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         boolean unsupported = c.proxy.mode != null && !"NONE".equals(c.proxy.mode);
         proxyModeUnsupported = unsupported;
         if (unsupported) {
-            LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.8.9 build; running with NONE semantics "
+            LOG.error("UniLogin: proxy.mode={} is not implemented in this 1.9.4 build; running with NONE semantics "
                     + "and disabling all IP-dimension features (fail-closed)", c.proxy.mode);
         }
     }
@@ -318,9 +322,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 {"net.minecraft.entity.EntityLivingBase", "func_110138_aP", "()F"},
                 {"net.minecraft.entity.EntityLivingBase", "func_70606_j", "(F)V"},
                 {"net.minecraft.entity.player.EntityPlayer", "func_71024_bL", "()Lnet/minecraft/util/FoodStats;"},
-                {"net.minecraft.entity.player.EntityPlayer", "func_71039_bw", "()Z"},
-                {"net.minecraft.entity.player.EntityPlayer", "func_71041_bz", "()V"},
-                {"net.minecraft.entity.player.EntityPlayerMP", "func_71027_c", "(I)V"},
+                {"net.minecraft.entity.player.EntityPlayer", "func_184587_cr", "()Z"},
+                {"net.minecraft.entity.player.EntityPlayer", "func_184602_cy", "()V"},
+                {"net.minecraft.entity.player.EntityPlayerMP", "func_184204_a", "(I)Lnet/minecraft/entity/Entity;"},
                 {"net.minecraft.entity.player.EntityPlayerMP", "func_71053_j", "()V"},
                 {"net.minecraft.network.NetHandlerPlayServer", "func_147364_a", "(DDDFF)V"}
         };
@@ -641,7 +645,13 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             authPool.execute(new Runnable() {
                 @Override
                 public void run() {
-                    Precheck p = doPrecheck(s, online);
+                    Precheck p;
+                    try {
+                        p = doPrecheck(s, online);
+                    } catch (Throwable tt) {
+                        LOG.error("UniLogin precheck failed ({})", tt.getClass().getSimpleName());
+                        return;
+                    }
                     runOnMain(new Runnable() {
                         @Override
                         public void run() {
@@ -688,6 +698,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     private void removeSession(UUID uuid) {
+        bossBars.remove(uuid);
         AuthSession s = sessions.remove(uuid);
         if (s != null) {
             s.closed = true;
@@ -708,14 +719,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return s;
     }
 
-    /** 1.9.4 PlayerList.playerEntityList is private (no public getPlayers()); read it reflectively. */
-    @SuppressWarnings("unchecked")
+    /** 1.9.4 PlayerList public List accessor (getPlayerList -> func_177434_f). */
     private static List<EntityPlayerMP> playerList(MinecraftServer server) {
         try {
-            java.lang.reflect.Field f = server.getPlayerList().getClass().getDeclaredField("playerEntityList");
-            f.setAccessible(true);
-            Object v = f.get(server.getPlayerList());
-            return v instanceof List ? (List<EntityPlayerMP>) v : Collections.<EntityPlayerMP>emptyList();
+            List<EntityPlayerMP> v = server.getPlayerList().getPlayerList();
+            return v == null ? Collections.<EntityPlayerMP>emptyList() : v;
         } catch (Throwable t) {
             return Collections.<EntityPlayerMP>emptyList();
         }
@@ -727,20 +735,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             return null;
         }
         try {
-            List list = playerList(server);
-            for (int i = 0; i < list.size(); i++) {
-                Object o = list.get(i);
-                if (o instanceof EntityPlayerMP) {
-                    EntityPlayerMP p = (EntityPlayerMP) o;
-                    if (uuid.equals(p.getUniqueID())) {
-                        return p;
-                    }
-                }
-            }
+            // 1.9.4 PlayerList public API (SRG runtime): getPlayerByUUID -> func_177451_a.
+            EntityPlayerMP p = server.getPlayerList().getPlayerByUUID(uuid);
+            return p != null && !p.isDead ? p : null;
         } catch (RuntimeException ignored) {
             return null;
         }
-        return null;
     }
 
     /** Thread-safe online-player lookup for netty guard threads. */
@@ -857,12 +857,19 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * Run a send task on the connection's Netty event loop. 1.8.9's
-     * {@code NetworkManager.sendPacket} schedules off-event-loop writes through
-     * {@code NetworkManager$4} and only then calls {@code channel.writeAndFlush}; ThreadLocal
-     * bypass markers (own chat / metadata cleanup) set on the server thread would already be
-     * gone by the time the outbound filter runs. Executing the sends on the event loop makes
-     * the marker and the actual write synchronous (and the outbound filter thread-consistent).
+     * Run a send task on the connection's Netty event loop.
+     *
+     * <p>1.9.4's {@code NetworkManager.sendPacket} schedules writes through the event loop, so
+     * ThreadLocal bypass markers (own chat / metadata cleanup, including active BossBar
+     * REMOVE/ADD) must be set ON the event loop. When called from the server thread the task is
+     * dispatched fire-and-forget with {@code eventLoop().execute(task)}. <b>Never</b> block the
+     * server thread on the event loop ({@code submit(...).syncUninterruptibly()}): that deadlocked
+     * the real server — the server thread waited for the event loop while the event loop handled
+     * an inbound movement packet (CPacketPlayer) that schedules a task on the main thread's
+     * WorldServer queue and waits for its monitor. With concurrent C03 movement, an
+     * authenticated /logout (lockHideMetadata -> bypass window) froze the whole server until the
+     * watchdog killed it. The wrappers below install the bypass marker inside the event-loop
+     * task itself, so fire-and-forget keeps the filter thread-consistent without any blocking.
      */
     private static void runSendOnEventLoop(EntityPlayerMP p, Runnable task) {
         try {
@@ -871,7 +878,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 if (ch.eventLoop().inEventLoop()) {
                     task.run();
                 } else {
-                    ch.eventLoop().submit(task).syncUninterruptibly();
+                    ch.eventLoop().execute(task);
                 }
                 return;
             }
@@ -2516,6 +2523,60 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         enforceProtection(p, s, cfg);
     }
 
+    /**
+     * Safe feet Y for an anchor: scan downward from the player's current feet position for a
+     * solid full block with two free blocks above it, and return that ground top (blockY + 1).
+     * If no ground is found within 64 blocks (or the chunk is not loaded) fall back to the
+     * current Y — never drop a player into the void or teleport them absurdly far.
+     *
+     * <p>P1 regression (real 1.7.10 client, same pattern in 1.9.4 lockdown): an authenticated
+     * player knocked into the air who runs {@code /logout} used to anchor at the mid-air
+     * {@code posY}. The server then kept the player suspended there with {@code onGround=true}
+     * and zero motion while the client saw only air and kept reporting air / falling, so
+     * vanilla's "floating too long" check kicked the freshly locked player after ~8 seconds.
+     * Anchoring on the ground below removes the mismatch while preserving the normal
+     * on-ground logout semantics (when already standing on ground, the scan returns the
+     * unchanged feet Y).</p>
+     */
+    private static double safeAnchorY(EntityPlayerMP p, double currentY) {
+        try {
+            if (p == null || p.worldObj == null) {
+                return currentY;
+            }
+            int fx = (int) Math.floor(p.posX);
+            int fz = (int) Math.floor(p.posZ);
+            int startY = (int) Math.floor(currentY);
+            int minY = Math.max(1, startY - 64);
+            for (int y = startY; y >= minY; y--) {
+                net.minecraft.util.math.BlockPos feetPos = new net.minecraft.util.math.BlockPos(fx, y, fz);
+                if (!p.worldObj.isBlockLoaded(feetPos)) {
+                    return currentY;
+                }
+                net.minecraft.util.math.BlockPos belowPos = new net.minecraft.util.math.BlockPos(fx, y - 1, fz);
+                net.minecraft.util.math.BlockPos headPos = new net.minecraft.util.math.BlockPos(fx, y + 1, fz);
+                net.minecraft.block.state.IBlockState below = p.worldObj.getBlockState(belowPos);
+                net.minecraft.block.Block under = below.getBlock();
+                if (under == null || !under.getMaterial(below).isSolid() || !under.isFullBlock(below)) {
+                    continue;
+                }
+                net.minecraft.block.state.IBlockState feet = p.worldObj.getBlockState(feetPos);
+                net.minecraft.block.state.IBlockState head = p.worldObj.getBlockState(headPos);
+                boolean feetFree = feet.getBlock() != null
+                        && !feet.getBlock().getMaterial(feet).isSolid();
+                boolean headFree = head.getBlock() != null
+                        && !head.getBlock().getMaterial(head).isSolid();
+                if (feetFree && headFree) {
+                    LOG.info("UniLogin: anchor ground scan posY={} -> feet Y={} at ({},{})", currentY, y, fx, fz);
+                    return (double) y;
+                }
+            }
+        } catch (Throwable tt) {
+            LOG.warn("UniLogin: anchor ground scan failed ({}), keeping posY={}", tt.getClass().getSimpleName(), currentY);
+        }
+        LOG.info("UniLogin: anchor ground scan fallback keeps mid/current posY={}", currentY);
+        return currentY;
+    }
+
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
         // A player riding a horse/minecart/boat when re-locked (/logout) must not be carried
         // around by the vehicle; C02 interact packets are denied while locked, so no new
@@ -2530,7 +2591,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
-            s.anchorY = p.posY;
+            // Never anchor at mid-air Y (floating-kick regression): snap the anchor Y to the
+            // ground below while keeping the player's X/Z and look direction.
+            double groundedY = safeAnchorY(p, p.posY);
+            // Extra safety net: if the scan could not find ground (fallback == current mid-air
+            // Y) but this is the same column as the previous verified ground anchor, keep that
+            // known-good Y instead of re-anchoring in the air.
+            if (groundedY >= p.posY - 0.05 && s.anchorY > 1.0 && s.anchorY < p.posY - 0.05
+                    && Math.abs(p.posX - s.anchorX) < 0.05 && Math.abs(p.posZ - s.anchorZ) < 0.05) {
+                groundedY = s.anchorY;
+            }
+            s.anchorY = groundedY;
             s.anchorZ = p.posZ;
             s.anchorDim = p.dimension;
             s.anchorYaw = p.rotationYaw;
@@ -2884,6 +2955,120 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
      * packets pass. 1.8.9 has no BossBar API (N/A). While locked the outbound guard keeps
      * dropping any new PlayerList(other)/Team/Scoreboard/header-footer packet.
      */
+    // ------------------------------------------------------------------ 1.9.4 BossBar tracking
+
+    @Override
+    public void onBossBar(UUID uuid, SPacketUpdateBossInfo packet, boolean dropped) {
+        if (uuid == null || packet == null || OutboundGuard.isMetaBypass()) {
+            return;
+        }
+        try {
+            AuthSession s = sessions.get(uuid);
+            // 1.9.4 dedicated-server runtime jar omits the client-only getters
+            // getOperation()/getUniqueId() (NoSuchMethodError: func_186902_b); read the
+            // well-known packet fields by type instead (name-agnostic after reobf).
+            Object opObj = fieldOfType(packet, SPacketUpdateBossInfo.Operation.class);
+            Object barObj = fieldOfType(packet, UUID.class);
+            SPacketUpdateBossInfo.Operation op = opObj instanceof SPacketUpdateBossInfo.Operation
+                    ? (SPacketUpdateBossInfo.Operation) opObj : null;
+            UUID barId = barObj instanceof UUID ? (UUID) barObj : null;
+            if (s == null || s.closed) {
+                bossBars.remove(uuid);
+                return;
+            }
+            if (barId == null || op == null) {
+                return;
+            }
+            if (op == SPacketUpdateBossInfo.Operation.ADD) {
+                Map<UUID, SPacketUpdateBossInfo> map = bossBars.get(uuid);
+                if (map == null) {
+                    Map<UUID, SPacketUpdateBossInfo> fresh = Collections.synchronizedMap(
+                            new java.util.LinkedHashMap<UUID, SPacketUpdateBossInfo>());
+                    Map<UUID, SPacketUpdateBossInfo> prev = bossBars.putIfAbsent(uuid, fresh);
+                    map = prev != null ? prev : fresh;
+                }
+                map.put(barId, packet);
+            } else if (op == SPacketUpdateBossInfo.Operation.REMOVE) {
+                Map<UUID, SPacketUpdateBossInfo> map = bossBars.get(uuid);
+                if (map != null) {
+                    map.remove(barId);
+                }
+            }
+        } catch (Throwable tt) {
+            LOG.warn("UniLogin: bossbar observation error ({})", tt.getClass().getSimpleName());
+        }
+    }
+
+    private static Object fieldOfType(Object owner, Class<?> wanted) {
+        if (owner == null || wanted == null) {
+            return null;
+        }
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                if (wanted.isAssignableFrom(f.getType())) {
+                    try {
+                        f.setAccessible(true);
+                        return f.get(owner);
+                    } catch (Throwable ignored) {
+                        // try next field
+                    }
+                }
+            }
+        }
+        return null;
+    }
+    private List<SPacketUpdateBossInfo> bossBarAddPackets(UUID uuid) {
+        Map<UUID, SPacketUpdateBossInfo> map = bossBars.get(uuid);
+        if (map == null) {
+            return Collections.emptyList();
+        }
+        synchronized (map) {
+            return new ArrayList<SPacketUpdateBossInfo>(map.values());
+        }
+    }
+
+    private List<SPacketUpdateBossInfo> bossBarRemovePackets(UUID uuid) {
+        Map<UUID, SPacketUpdateBossInfo> map = bossBars.get(uuid);
+        if (map == null) {
+            return Collections.emptyList();
+        }
+        List<SPacketUpdateBossInfo> out = new ArrayList<SPacketUpdateBossInfo>();
+        synchronized (map) {
+            for (UUID barId : map.keySet()) {
+                SPacketUpdateBossInfo pkt = bossBarRemovePacket(barId);
+                if (pkt != null) {
+                    out.add(pkt);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Builds SPacketUpdateBossInfo(REMOVE) for a bar UUID known from an earlier ADD snapshot.
+     * The constructor only needs a BossInfo for its UUID (a dummy BossInfoServer is used) and
+     * the private uniqueId field is then overwritten reflectively - field names are
+     * mapping-dependent, so it is located by type (UUID), which works after reobf.
+     */
+    private static SPacketUpdateBossInfo bossBarRemovePacket(UUID barId) {
+        try {
+            net.minecraft.world.BossInfo dummy = new net.minecraft.world.BossInfoServer(
+                    new TextComponentString(""), net.minecraft.world.BossInfo.Color.PURPLE,
+                    net.minecraft.world.BossInfo.Overlay.PROGRESS);
+            SPacketUpdateBossInfo pkt = new SPacketUpdateBossInfo(
+                    SPacketUpdateBossInfo.Operation.REMOVE, dummy);
+            for (java.lang.reflect.Field f : SPacketUpdateBossInfo.class.getDeclaredFields()) {
+                if (f.getType() == UUID.class) {
+                    f.setAccessible(true);
+                    f.set(pkt, barId);
+                    return pkt;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: bossbar remove packet unavailable ({})", t.getClass().getSimpleName());
+        }
+        return null;
+    }
     private void lockHideMetadata(final AuthSession s) {
         if (s == null || s.closed || s.exempt || s.metaHidden) {
             return;
@@ -2955,6 +3140,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                                 }
                             }
                         }
+                        // 4) Boss bars (1.9.4): actively remove every tracked bar from this client;
+                        // the server-side BossInfo viewers are untouched (restore re-adds).
+                        for (SPacketUpdateBossInfo removePkt : bossBarRemovePackets(self)) {
+                            try {
+                                p.connection.sendPacket(removePkt);
+                            } catch (Throwable ignored) {
+                                // best-effort per bar
+                            }
+                        }
                     } catch (Throwable t) {
                         LOG.warn("UniLogin: locked metadata hide failed ({})", t.getClass().getSimpleName());
                     }
@@ -2984,6 +3178,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
         final List<EntityPlayerMP> all = onlinePlayersSnapshot();
         final Scoreboard board = scoreboardOf(p);
+        final UUID self = s.uuid;
         try {
             runMetaBypassOnEventLoop(p, new Runnable() {
                 @Override
@@ -3026,6 +3221,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                                 } catch (Throwable ignored) {
                                     // best-effort display slot
                                 }
+                            }
+                        }
+                        // 4) Boss bars: re-send the latest ADD snapshot for every bar tracked as
+                        // active for this player (bars created/changed while locked are observed too).
+                        for (SPacketUpdateBossInfo addPkt : bossBarAddPackets(self)) {
+                            try {
+                                p.connection.sendPacket(addPkt);
+                            } catch (Throwable ignored) {
+                                // best-effort per bar
                             }
                         }
                         try {

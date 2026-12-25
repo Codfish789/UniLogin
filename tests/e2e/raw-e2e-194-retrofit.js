@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge retrofit raw E2E: no-ClientHello (pure vanilla) reminders,
+ * UniLogin 1.9.4-Forge retrofit raw E2E: no-ClientHello (pure vanilla) reminders,
  * late ClientSettings zh_cn trio refresh, actionbar attempts 3->2->1 on chat /login
  * failures with localized disconnect, command aliases (/reg /cp /l /ul) and kick cleanup.
- * Real Forge 1.8.9 dedicated server + vanilla-style minecraft-protocol 1.8.9 client.
+ * Real Forge 1.9.4 dedicated server + vanilla-style minecraft-protocol 1.9.4 client.
  */
 const mc = require('minecraft-protocol');
 const crypto = require('crypto');
@@ -17,7 +17,7 @@ for (let i = 2; i < process.argv.length; i++) {
   if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) args[a.slice(2, eq)] = a.slice(eq + 1); else { args[a.slice(2)] = process.argv[i + 1]; i++; } }
 }
 const opt = {
-  label: args.label || 'retrofit189', host: args.host || '127.0.0.1', port: Number(args.port || 25589),
+  label: args.label || 'retrofit189', host: args.host || '127.0.0.1', port: Number(args.port || 25594),
   user: args.user || ('RTF' + Date.now().toString(36).toUpperCase().slice(-5)),
   password: args.password || ('Rtf' + crypto.randomBytes(5).toString('hex') + '!A'),
   newPassword: args.newPassword || ('RtfNew' + crypto.randomBytes(5).toString('hex') + '!A'),
@@ -67,7 +67,7 @@ function parseActionbar(text) {
 }
 
 async function connect(username) {
-  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.8.9', auth: 'offline', hideErrors: true });
+  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.9.4', auth: 'offline', hideErrors: true });
   const st = { client, username, frames: [], chats: [], actionbars: [], titles: [], kicks: [], position: null, errors: [], closed: false };
   client.on('packet', (data, meta) => {
     try {
@@ -106,7 +106,7 @@ const rec = { label: opt.label, host: opt.host, port: opt.port, user: opt.user, 
 const wd = setTimeout(() => { try { fs.writeFileSync(outFile, JSON.stringify({ ...rec, steps, watchdog: true }, null, 2)); } catch (_) {} log('WATCHDOG TIMEOUT'); process.exit(2); }, opt.timeoutMs);
 
 async function main() {
-  log(`=== UniLogin 1.8.9 no-hello/zh/actionbar-attempts/alias E2E === label=${opt.label} user=${opt.user}`);
+  log(`=== UniLogin 1.9.4 no-hello/zh/actionbar-attempts/alias E2E === label=${opt.label} user=${opt.user}`);
   let a = null, b = null;
   try {
     // ============ A: pure vanilla (NO ClientHello) -> grace -> native title/subtitle/actionbar in en

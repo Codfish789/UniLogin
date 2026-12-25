@@ -1,0 +1,213 @@
+{
+  "label": "final194-",
+  "host": "127.0.0.1",
+  "port": 25594,
+  "user": "LEGMY3IOSIP",
+  "runId": "2026-12-25T21-43-17-857Z",
+  "steps": [
+    {
+      "name": "1.9.4 S2C_AUTH_CHALLENGE(0x01) received & validated",
+      "pass": true,
+      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=fb8176e3f2abdf6a46743e54e473ef61 ttl=30 timeout=118 remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
+    },
+    {
+      "name": "1.9.4 Challenge wire prefix matches s2c_auth_challenge prefix",
+      "pass": true,
+      "detail": "wire[0..8)=01554c474e000101"
+    },
+    {
+      "name": "C2S_CLIENT_HELLO(0x11) wire prefix",
+      "pass": true,
+      "detail": "wireLen=21"
+    },
+    {
+      "name": "S2C_MODE_STATE(0x02) after ClientHello",
+      "pass": true,
+      "detail": "wireLen=13 mode=2 guiOpen=0 reason=1 remaining=118"
+    },
+    {
+      "name": "A: LOGIN unknown => ERR_NOT_REGISTERED(2)",
+      "pass": true,
+      "detail": "action=1 code=2(ERR_NOT_REGISTERED) remainingAttempts=3 retryAfterMs=0 banRemainingMs=0 authMethod=0"
+    },
+    {
+      "name": "ROT: new Challenge with fresh nonce",
+      "pass": true,
+      "detail": "old=fb8176e3f2abdf6a46743e54e473ef61 new=c2decf64ef087a3726804228231dfa96 wireLen=370"
+    },
+    {
+      "name": "A: REGISTER => OK authenticated (action=2, authMethod∈1..4, remainingAttempts=0xFF)",
+      "pass": true,
+      "detail": "action=2 code=0(OK) authMethod=1 remainingAttempts=255 banRemainingMs=0"
+    },
+    {
+      "name": "1.9.4 S2C_AUTH_CHALLENGE(0x01) received & validated",
+      "pass": true,
+      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=990668b3d0790d08f6346121d5fccde9 ttl=30 timeout=120 remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
+    },
+    {
+      "name": "1.9.4 Challenge wire prefix matches s2c_auth_challenge prefix",
+      "pass": true,
+      "detail": "wire[0..8)=01554c474e000101"
+    },
+    {
+      "name": "C2S_CLIENT_HELLO(0x11) wire prefix",
+      "pass": true,
+      "detail": "wireLen=21"
+    },
+    {
+      "name": "S2C_MODE_STATE(0x02) after ClientHello",
+      "pass": true,
+      "detail": "wireLen=13 mode=2 guiOpen=0 reason=1 remaining=120"
+    },
+    {
+      "name": "B: LOGIN registered => OK (authMethod=PASSWORD)",
+      "pass": true,
+      "detail": "action=1 code=0(OK) remainingAttempts=255 retryAfterMs=0 banRemainingMs=0 authMethod=1"
+    },
+    {
+      "name": "1.9.4 S2C_AUTH_CHALLENGE(0x01) received & validated",
+      "pass": true,
+      "detail": "wireLen=370 appFrameLen=369 pubLen=294 nonce=33fac085e7d1a8d5c5f40c88c981b574 ttl=30 timeout=119 remainingAttempts=3 min=6 max=64 defaultUiMode=1 regex=\"^[A-Za-z0-9_.\\\\-!@#%^&*+=?]+$\""
+    },
+    {
+      "name": "1.9.4 Challenge wire prefix matches s2c_auth_challenge prefix",
+      "pass": true,
+      "detail": "wire[0..8)=01554c474e000101"
+    },
+    {
+      "name": "C2S_CLIENT_HELLO(0x11) wire prefix",
+      "pass": true,
+      "detail": "wireLen=21"
+    },
+    {
+      "name": "S2C_MODE_STATE(0x02) after ClientHello",
+      "pass": true,
+      "detail": "wireLen=13 mode=2 guiOpen=0 reason=1 remaining=119"
+    },
+    {
+      "name": "C: wrong password => ERR_INVALID_PASSWORD(1)",
+      "pass": true,
+      "detail": "action=1 code=1(ERR_INVALID_PASSWORD) remainingAttempts=2 retryAfterMs=0 banRemainingMs=0 authMethod=0"
+    },
+    {
+      "name": "C: failure remainingAttempts decreased",
+      "pass": true,
+      "detail": "remainingAttempts=2"
+    },
+    {
+      "name": "ROT: new Challenge with fresh nonce",
+      "pass": true,
+      "detail": "old=33fac085e7d1a8d5c5f40c88c981b574 new=af0120917df0bdb01375356972a5a628 wireLen=370"
+    },
+    {
+      "name": "C: correct password after failure => OK",
+      "pass": true,
+      "detail": "action=1 code=0(OK) remainingAttempts=255 retryAfterMs=0 banRemainingMs=0 authMethod=1"
+    }
+  ],
+  "pass": true,
+  "firstChallenge": {
+    "wireLen": 370,
+    "wireHex": "01554c474e000101fb8176e3f2abdf6a46743e54e473ef61012630820122300d06092a864886f70d",
+    "nonce": "fb8176e3f2abdf6a46743e54e473ef61"
+  },
+  "failedSteps": [],
+  "wireLog": [
+    {
+      "dir": "S2C",
+      "kind": "challenge",
+      "wireHex": "01554c474e000101fb8176e3f2abdf6a46743e54e473ef61012630820122300d06092a864886f70d01010105000382010f003082010a028201010082adfaa1a868b288a0fa4f7cad24bb76ec588610e52a7ac1bfbadd9cedcf8b9e504b789d16b71826441b51b3f1a97b8ff9cb8b819eca23080dddcef4015ed61f60ef7215678a6c84490bf747e122b11aaeb21e363a50246f5220ade37397fa5e5efaf718f219a3218d08b3078bf49467e72196dfaa6111e0ea2a34c51e402c38225be81cfe3cda0f9356e8be3e9b76926c0b1b4ee18cf7417820834458033c4516d2d135436c8240455be5c1f633f17d6b10644b87f975dde15b1ef8b4b52d72411aa3a762d47bda8bc7e7bed28e605c9e1103ce3ff2aa75cfb8e67b181ba8ef60592137a70fa5fefa476a63f0ed99d55048d65afcfef18d95ba9a11796f7053020301000101001e0076030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "dir": "S2C",
+      "kind": "modeState",
+      "wireHex": "02554c474e0001020200010076"
+    },
+    {
+      "dir": "C2S",
+      "kind": "auth_submit_login",
+      "wireLen": 360,
+      "wireHex": "13554c474e0001139b8d839ddf28605a0100326526d91980c8977e0c26806c08c17948f561c5638941b31b8337edc949798e173d132ce89abd269b493791bebc4a2394dedb9abdab572d36504371cce1f7ecb8004d3bf2e19d8a628cf6aef1255f19ab995939a21d54db006bba6acc9673dbddd044ec6015e32940ebe4453efb3b3415714532ea41b26583c644868c92250fae5844a1a00dc8a31caacef65f239f51eb1e89b56b696400569f496b237a23411e2e040a06abe4feaa227ab59d881071d5042a3ba96e2efcada7695e32000690bbb17674690f4ccc8d65f61a7fd5e776dca7fba55c8aebba46e64ce2300464a56a5fa97d1d7555f27f8b8493f002917b685833d11ffa42db0ba83999ef9cb1641b921e49119255c96c7efdfd0048ddfcff8cb3f71916696bdffbb7d13c770edbf1919880371117879a4351b7815a652d3844adc9ba23edb45408fe386a0fa37f9d77edf7c454f4c33305413ede19750c113dca011a7f"
+    },
+    {
+      "dir": "S2C",
+      "kind": "authResult",
+      "wireHex": "04554c474e000104019b8d839ddf28605a00020300000000000000000000000000"
+    },
+    {
+      "dir": "S2C",
+      "kind": "challenge",
+      "wireHex": "01554c474e000101c2decf64ef087a3726804228231dfa96012630820122300d06092a864886f70d01010105000382010f003082010a028201010082adfaa1a868b288a0fa4f7cad24bb76ec588610e52a7ac1bfbadd9cedcf8b9e504b789d16b71826441b51b3f1a97b8ff9cb8b819eca23080dddcef4015ed61f60ef7215678a6c84490bf747e122b11aaeb21e363a50246f5220ade37397fa5e5efaf718f219a3218d08b3078bf49467e72196dfaa6111e0ea2a34c51e402c38225be81cfe3cda0f9356e8be3e9b76926c0b1b4ee18cf7417820834458033c4516d2d135436c8240455be5c1f633f17d6b10644b87f975dde15b1ef8b4b52d72411aa3a762d47bda8bc7e7bed28e605c9e1103ce3ff2aa75cfb8e67b181ba8ef60592137a70fa5fefa476a63f0ed99d55048d65afcfef18d95ba9a11796f7053020301000101001e0073030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "dir": "C2S",
+      "kind": "auth_submit_register",
+      "wireLen": 360,
+      "wireHex": "13554c474e0001135158a2861a1820530100201216bb2b5c863ab8c289c673467d41abfbc943816b514fd5948cadcca856043d8861bcb312747e657276d9c7bbdc9f5e06e2b00ac0180244a8841e5d3288e45d5768dd65e3ea5e7776afd949e998720add211280622297ccf05effab096be45db453755bb126f23b02ea9ee462ad752f780517fed04a8edb80c6caab09d33478e73ac552141394d70b9cd4ae3474b56e06ac769a4c98cddad6b0675eff0fc899920a29f61496468f20bf9a2ffc30392361ecd4c421c7554b7b5fcffab0abc8e0d37ccd11e972b6452a301898cd918e69ebd951c9fc3bee5392bf554dc692eba139960b932beeafe494c277d0a852704319c6307d0a70c1cd684819865e68a3b5fdc8590a7d045894b198220048fc94947bd578d1744edbc34ba338a480be23b420593ac15e1b780a1d30b3363b046ba2b3973f40ed806f65523393cd817e0c558ebfb29119d047035a753e35572622fee4324dc051"
+    },
+    {
+      "dir": "S2C",
+      "kind": "authResult",
+      "wireHex": "04554c474e000104025158a2861a1820530000ff00000000000000000000000001"
+    },
+    {
+      "dir": "S2C",
+      "kind": "challenge",
+      "wireHex": "01554c474e000101990668b3d0790d08f6346121d5fccde9012630820122300d06092a864886f70d01010105000382010f003082010a0282010100803570179ca3c2a28bc69c7364c45417e89df66655237982a6c660c7cef7f14b9613c9efbeac45c9fd80add324a7319c3495fc669033c832dadef4bdf8ee184912dbfbe489c1a967cee80a6bc16d93d16270f827b9f127bc1a18a2c9b63a59cfe5884315f3ce59ace6ea6933a3c72284997c849504ef100ec4648bd23e4c2a73fdd55e0dfc884b5b43b44081c9bcacc0a284ede55c0aef3fd8c1a2babd078c47e6ab4663765f2129fb3e724f01eeb05c5b425774bdc7eb4c4b716d143d1c9af43e23bd83cbe0106ca7535f74ab4300913dbe088bc75869f3d075e7853f41124aca7b724dfd16fab532b8309f7003a7a61b51842be2b325ba04a9d8f99f46285d020301000101001e0078030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "dir": "S2C",
+      "kind": "modeState",
+      "wireHex": "02554c474e0001020200010078"
+    },
+    {
+      "dir": "C2S",
+      "kind": "auth_submit_login",
+      "wireLen": 360,
+      "wireHex": "13554c474e00011355f5afaebdcf642f01007d559b294be509c8b50167a7a743845a37e4ef239f255ba896cac95af34351bf87df8e2660ad8eaf58df927bc7ef010efdeb15ce93239b98866d42f630ea3c539fd53362744a5968631bd89b497f2251506aabe3ff95c170057a43839aad2028f640dd2740fde65f9c80750d53c152e09b6ecf2540ba8b78a2691152a92a36a7b7c107b32c26556cd31ca7e745bada3f34abae9be59c2c73d362a3021d7bd36764f33e685b4de10e15afef976479fdff5e5e29a4254353c94dd889bafcbda8c94ca324c5584503a8cae9e02af5d6931aab2e3dd4a04239bf94c6e80ed35b1786bfe35591cdcae3d9be43f28a29d1f6edf9c73caa0b6acafe46f09bdbb1539f57ca5192928f3e1baeb692dbc70048b47d28bb5d1cd77bbf444c3ab040e060750f1ac803eaa8b35694576608560004b3e10f2ecf7ce3771cd0b743c387bf619b2653dd11edb928c491335db4f1b4324422f1bfe9a8f4f1"
+    },
+    {
+      "dir": "S2C",
+      "kind": "authResult",
+      "wireHex": "04554c474e0001040155f5afaebdcf642f0000ff00000000000000000000000001"
+    },
+    {
+      "dir": "S2C",
+      "kind": "challenge",
+      "wireHex": "01554c474e00010133fac085e7d1a8d5c5f40c88c981b574012630820122300d06092a864886f70d01010105000382010f003082010a02820101008100160dc87055c0fadef3c82b2cf38bf37f110fb6286388b7d9185af17a7492e186c4085d4597b98bd67a40141431ecbcc92cb20ddc1fbf6ccfb5515774c2d9840c9fbcbcfb1489dde424b78664d3eb98b6d2f4af31e0deb6adeedb10243dc36d53a3d3a66597c7669449faedbd820963852dc36a26f61c6c64efd56c6b149e217056b1bf49be56bd8b50c4cb4ae547e9f317ab83191ffe2a50d707bf6ef0dc40d0d0bedb846f1a6ff45c1ee68cacc01adee13c4a32df2a4cd88686a28b8e6d9819e6834ef5acd7ed77bcbe4a5aa33a627df4a23f30430bfe9fd8dba540f0fa0218a8fec00b2bca4624e70ec81dee7850937633736e492b1acdb695e6574dcf020301000101001e0077030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "dir": "S2C",
+      "kind": "modeState",
+      "wireHex": "02554c474e0001020200010077"
+    },
+    {
+      "dir": "C2S",
+      "kind": "auth_submit_login",
+      "wireLen": 357,
+      "wireHex": "13554c474e0001133375143d2521c5f201004b710f08181dc0966a71a6d6baf1466bf5c09f2e930653061cb850ad158701698c68726eb01383e817c60c0555d5f74cc67276ca014d5ca82452fce41e1ac81b4f72661fffcdf375af295fb189df1286243445fa60c4a985c7d0fd02500fc3740ee46ebc12009f7dda9f76c3ab234365aff915ceff9a458d20a97358802206e1e548f7ff6f7df45beed6eb520f2736c16a04e9fc344df094e68fc89fedba79bcebd9b66ff18811b666402a40f8284826940211b7bdd540b19f42943a5ea58f213612fd00cec864a1a64b6d5c32f00794813a796dcd8c781e617396bdb48cf62046c974af3bc03ebcd2b5d16516f05ca52eb67a32cb16766b071a2387dfe551ef420ed99af5025a6ecae5b816004531a065823aa544280d5da9fa0576c656f820411e53b5cdb376a50e91443a31236afaba1972276c0989e36485a2b7973cccdc0bd43272ef61f2cdd77807fe40afc738efa6ed"
+    },
+    {
+      "dir": "S2C",
+      "kind": "authResult",
+      "wireHex": "04554c474e000104013375143d2521c5f200010200000000000000000000000000"
+    },
+    {
+      "dir": "S2C",
+      "kind": "challenge",
+      "wireHex": "01554c474e000101af0120917df0bdb01375356972a5a628012630820122300d06092a864886f70d01010105000382010f003082010a02820101008100160dc87055c0fadef3c82b2cf38bf37f110fb6286388b7d9185af17a7492e186c4085d4597b98bd67a40141431ecbcc92cb20ddc1fbf6ccfb5515774c2d9840c9fbcbcfb1489dde424b78664d3eb98b6d2f4af31e0deb6adeedb10243dc36d53a3d3a66597c7669449faedbd820963852dc36a26f61c6c64efd56c6b149e217056b1bf49be56bd8b50c4cb4ae547e9f317ab83191ffe2a50d707bf6ef0dc40d0d0bedb846f1a6ff45c1ee68cacc01adee13c4a32df2a4cd88686a28b8e6d9819e6834ef5acd7ed77bcbe4a5aa33a627df4a23f30430bfe9fd8dba540f0fa0218a8fec00b2bca4624e70ec81dee7850937633736e492b1acdb695e6574dcf020301000101001e0075020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "dir": "C2S",
+      "kind": "auth_submit_login",
+      "wireLen": 360,
+      "wireHex": "13554c474e00011314b980a4c10163ee010044235e87f37e7562211f39a3ae42c9e1166eb830aadba3ea6effa98d755c3b6d4d0c8369da6cc1b1060eb716d0bd5c586b5e98839c7f4c7345e20b292dcbec894bf3c8db01c0acf53dd953652ef56eb7e34ce0c04dc1400daeb925e7fb9cd510c6a2d057ce3706201230d6acbb4c44d1658f1babb11cd6697f0efa5f390ba821bc644477e526fff8d1ce57e3fc45600a01b2498eac35ca3d1ab614bbdb127dbd0a5d5627398d3ca9baebbd447fd299d2a5f13856fd91bb2f604ccd54d4146fb2cc77712e0e87f56585437ef43b2cff3cc370018ee31f6561bc751c27dbcddb54ddd28cc563b179e9a23b1322b756e480b1ddc26546eda9eb21ce257d618962a72f4c6a22c694e153b3ddb7800048be89553c49be0aeee01b136556494756a30703324679a7c0fbfde3ffe762dcd3a569b3bd762b20d93c55e22a9bc191dc5b8b03d12ec6d23142e30ba804617f91db2908264801844f"
+    },
+    {
+      "dir": "S2C",
+      "kind": "authResult",
+      "wireHex": "04554c474e0001040114b980a4c10163ee0000ff00000000000000000000000001"
+    }
+  ]
+}

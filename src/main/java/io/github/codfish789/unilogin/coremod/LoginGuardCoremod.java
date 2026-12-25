@@ -5,12 +5,12 @@ import net.minecraftforge.fml.relauncher.IFMLLoadingPlugin;
 import java.util.Map;
 
 /**
- * Minimal Forge 1.8.9 coremod (retrofit 2026-12-25, duplicate-login P1 fix).
+ * Minimal Forge 1.9.4 coremod (port of the 1.8.9 duplicate-login P1 fix, 2026-12-26).
  *
- * <p>Forge 1.8.9 has no login-stage event before vanilla
- * {@code ServerConfigurationManager.createPlayerForUser} kicks the old same-name session.
+ * <p>Forge 1.9.4 has no login-stage event before vanilla
+ * {@code PlayerList.createPlayerForUser} kicks the old same-name session.
  * This coremod injects a single static hook at the head of
- * {@code ServerConfigurationManager.allowUserToConnect(SocketAddress, GameProfile)}: when the
+ * {@code PlayerList.allowUserToConnect(SocketAddress, GameProfile)}: when the
  * runtime already has a live session for the same name (case-insensitive) or UUID, the hook
  * returns a localized refusal string. Vanilla's own login handler then calls
  * {@code closeConnection(refusal)} for the NEW connection, and never reaches
@@ -20,7 +20,7 @@ import java.util.Map;
  * <p>No Minecraft classes are referenced here; only ASM and string descriptors, so the
  * coremod loads before the game.</p>
  */
-@IFMLLoadingPlugin.MCVersion("1.8.9")
+@IFMLLoadingPlugin.MCVersion("1.9.4")
 @IFMLLoadingPlugin.TransformerExclusions({"io.github.codfish789.unilogin.coremod"})
 public final class LoginGuardCoremod implements IFMLLoadingPlugin {
 

@@ -19,6 +19,17 @@ public final class ClientEvents {
         }
     }
 
+    /** New connection (including a same-JVM reconnect after a kick): always start with clean state. */
+    @SubscribeEvent
+    public void onClientConnected(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientConnectedToServerEvent e) {
+        ClientRuntime.onConnectionEstablished();
+    }
+
+    @SubscribeEvent
+    public void onClientDisconnected(net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent e) {
+        ClientRuntime.onConnectionClosed();
+    }
+
     @SubscribeEvent
     public void onGuiOpen(GuiOpenEvent e) {
         try {

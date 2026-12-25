@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge retrofit security/meta raw E2E (real Forge 1.8.9 dedicated server).
+ * UniLogin 1.9.4-Forge retrofit security/meta raw E2E (real Forge 1.9.4 dedicated server).
  *
  * Stateful raw client model verifies the locked-player metadata privacy baseline:
  *  - locked (unauthenticated) player only sees themself in Tab; Teams / Scoreboard
@@ -31,7 +31,7 @@ for (let i = 2; i < process.argv.length; i++) {
   if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) args[a.slice(2, eq)] = a.slice(eq + 1); else { args[a.slice(2)] = process.argv[i + 1]; i++; } }
 }
 const opt = {
-  label: args.label || 'meta189', host: args.host || '127.0.0.1', port: Number(args.port || 25589),
+  label: args.label || 'meta189', host: args.host || '127.0.0.1', port: Number(args.port || 25594),
   user: args.user || ('MTG' + Date.now().toString(36).toUpperCase().slice(-5)),
   otherUser: args.otherUser || ('MOT' + Date.now().toString(36).toUpperCase().slice(-5)),
   victimUser: args.victimUser || ('VIC' + Date.now().toString(36).toUpperCase().slice(-5)),
@@ -143,7 +143,7 @@ function attachModel(st) {
           if (data.action === 'remove_player') st.tab.delete(u);
           else if (data.action === 'add_player') st.tab.set(u, e.name || st.tab.get(u) || '');
         }
-      } else if (meta.name === 'scoreboard_team') {
+      } else if (meta.name === 'teams') {
         st.metaPackets++;
         const name = String(data.team || data.name || '');
         log(`${st.username} scoreboard_team ${JSON.stringify(data).slice(0, 160)}`);
@@ -170,7 +170,7 @@ function attachModel(st) {
   return st;
 }
 async function connect(username, hello) {
-  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.8.9', auth: 'offline', hideErrors: true });
+  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.9.4', auth: 'offline', hideErrors: true });
   const st = attachModel(newModel(client, username));
   await sleep(1400);
   if (hello) {
@@ -199,7 +199,7 @@ const rec = { label: opt.label, host: opt.host, port: opt.port, user: opt.user, 
 const wd = setTimeout(() => { try { fs.writeFileSync(outFile, JSON.stringify({ ...rec, steps, watchdog: true }, null, 2)); } catch (_) {} log('WATCHDOG TIMEOUT'); process.exit(2); }, opt.timeoutMs);
 
 async function main() {
-  log(`=== UniLogin 1.8.9 retrofit metadata/dup raw E2E === label=${opt.label} user=${opt.user} other=${opt.otherUser} rcon=${opt.rconPort}`);
+  log(`=== UniLogin 1.9.4 retrofit metadata/dup raw E2E === label=${opt.label} user=${opt.user} other=${opt.otherUser} rcon=${opt.rconPort}`);
   let other = null, target = null, victim = null;
   try {
     // negative world spawn for deterministic negative-coordinate resync (best-effort via RCON).
@@ -258,7 +258,7 @@ async function main() {
 
     // join/leave broadcasts hidden from locked target
     targetChatMark = target.chats.length;
-    const jc = mc.createClient({ host: opt.host, port: opt.port, username: opt.joinerUser, version: '1.8.9', auth: 'offline', hideErrors: true });
+    const jc = mc.createClient({ host: opt.host, port: opt.port, username: opt.joinerUser, version: '1.9.4', auth: 'offline', hideErrors: true });
     let joinerClosed = false; jc.on('end', () => { joinerClosed = true; }); jc.on('error', () => {});
     await sleep(1600); jc.end('bye'); await sleep(1000);
     step('TARGET locked: other player join/leave broadcasts hidden', target.chats.length === targetChatMark && joinerClosed, `chatsAdded=${target.chats.length - targetChatMark} joinerClosed=${joinerClosed}`);
@@ -324,7 +324,7 @@ async function main() {
 
     // ---------- pre-login duplicate guard: same name + lowercase variant refused, old session preserved
     async function tryDup(name) {
-      const d = attachModel(newModel(mc.createClient({ host: opt.host, port: opt.port, username: name, version: '1.8.9', auth: 'offline', hideErrors: true }), name));
+      const d = attachModel(newModel(mc.createClient({ host: opt.host, port: opt.port, username: name, version: '1.9.4', auth: 'offline', hideErrors: true }), name));
       await sleep(2600);
       const logged = d.loggedIn || d.positions.length > 0 || d.frames.length > 0;
       const denied = !logged && (d.closed || d.kicks.length > 0 || d.errors.length > 0);

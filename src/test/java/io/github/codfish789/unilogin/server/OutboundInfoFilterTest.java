@@ -6,10 +6,11 @@ import net.minecraft.network.play.server.SPacketScoreboardObjective;
 import net.minecraft.network.play.server.SPacketUpdateScore;
 import net.minecraft.network.play.server.SPacketDisplayObjective;
 import net.minecraft.network.play.server.SPacketTeams;
-import net.minecraft.network.play.server.S40PacketDisconnect;
+import net.minecraft.network.play.server.SPacketUpdateBossInfo;
+import net.minecraft.network.play.server.SPacketDisconnect;
 import net.minecraft.network.play.server.SPacketTitle;
 import net.minecraft.network.play.server.SPacketPlayerListHeaderFooter;
-import net.minecraft.scoreboard.IScoreObjectiveCriteria;
+import net.minecraft.scoreboard.IScoreCriteria;
 import net.minecraft.scoreboard.ScoreObjective;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.Scoreboard;
@@ -56,7 +57,7 @@ public class OutboundInfoFilterTest {
         Packet<?> systemChat = new SPacketChat(new TextComponentString("Other joined the game"), (byte) 1);
         assertTrue(OutboundGuard.shouldDropLockedOutbound(systemChat, self, false));
         assertFalse(OutboundGuard.shouldDropLockedOutbound(systemChat, self, true));
-        // action bar (type 2): the native 1.8.9 UniLogin reminder, always allowed while locked
+        // action bar (type 2): the native 1.9.4 UniLogin reminder, always allowed while locked
         Packet<?> actionbar = new SPacketChat(new TextComponentString("\u00a77Time left"), (byte) 2);
         assertFalse(OutboundGuard.shouldDropLockedOutbound(actionbar, self, false));
         assertFalse(OutboundGuard.shouldDropLockedOutbound(actionbar, self, true));
@@ -65,7 +66,7 @@ public class OutboundInfoFilterTest {
     @Test
     public void teamScoreboardObjectiveDisplayAndTabHeaderAreDroppedWhileLocked() {
         Scoreboard sb = new Scoreboard();
-        ScoreObjective obj = sb.addScoreObjective("sidebar_obj", IScoreObjectiveCriteria.DUMMY);
+        ScoreObjective obj = sb.addScoreObjective("sidebar_obj", IScoreCriteria.DUMMY);
         ScorePlayerTeam team = new ScorePlayerTeam(sb, "red");
 
         assertTrue(OutboundGuard.shouldDropLockedOutbound(new SPacketScoreboardObjective(obj, 0), self, false));
@@ -80,10 +81,24 @@ public class OutboundInfoFilterTest {
     }
 
     @Test
+    public void bossBarPacketsAreDroppedWhileLockedAndNormalPacketsPass() {
+        net.minecraft.world.BossInfoServer bar = new net.minecraft.world.BossInfoServer(
+                new TextComponentString("Boss"), net.minecraft.world.BossInfo.Color.PURPLE,
+                net.minecraft.world.BossInfo.Overlay.PROGRESS);
+        assertTrue("1.9.4 BossBar ADD must be hidden while locked",
+                OutboundGuard.shouldDropLockedOutbound(new SPacketUpdateBossInfo(
+                        SPacketUpdateBossInfo.Operation.ADD, bar), self, false));
+        assertTrue("1.9.4 BossBar UPDATE must be hidden while locked",
+                OutboundGuard.shouldDropLockedOutbound(new SPacketUpdateBossInfo(
+                        SPacketUpdateBossInfo.Operation.UPDATE_PCT, bar), self, false));
+        assertFalse("deliberate REMOVE packets sent inside the bypass window are handled by callers, not this predicate",
+                OutboundGuard.shouldDropLockedOutbound(new SPacketDisconnect(new TextComponentString("bye")), self, false));
+    }
+    @Test
     public void normalGameplayPacketsAreNeverMatchedByTheInfoFilter() {
         // Title CLEAR + kick/disconnect must pass so reminders are cleared and kicks delivered.
         assertFalse(OutboundGuard.shouldDropLockedOutbound(new SPacketTitle(SPacketTitle.Type.CLEAR, null), self, false));
         assertFalse(OutboundGuard.shouldDropLockedOutbound(
-                new S40PacketDisconnect(new TextComponentString("bye")), self, false));
+                new SPacketDisconnect(new TextComponentString("bye")), self, false));
     }
 }

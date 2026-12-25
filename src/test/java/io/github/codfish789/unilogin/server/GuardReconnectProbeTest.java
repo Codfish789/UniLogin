@@ -10,10 +10,13 @@ import net.minecraft.network.play.client.CPacketChatMessage;
 import net.minecraft.network.play.client.CPacketPlayer;
 import net.minecraft.network.play.client.CPacketPlayerDigging;
 import net.minecraft.network.play.client.CPacketPlayerTryUseItemOnBlock;
+import net.minecraft.network.play.client.CPacketPlayerTryUseItem;
 import net.minecraft.network.play.client.CPacketClientSettings;
 import net.minecraft.network.play.client.CPacketSpectate;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.EnumHandSide;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -131,7 +134,8 @@ public class GuardReconnectProbeTest {
     }
 
     private static CPacketPlayerTryUseItemOnBlock place(int x, int y, int z, int face) {
-        return new CPacketPlayerTryUseItemOnBlock(new BlockPos(x, y, z), face, null, 0f, 0f, 0f);
+        EnumFacing dir = (face >= 0 && face < 6) ? EnumFacing.getFront(face) : null;
+        return new CPacketPlayerTryUseItemOnBlock(new BlockPos(x, y, z), dir, EnumHand.MAIN_HAND, 0.5f, 0.5f, 0.5f);
     }
 
     @Test
@@ -168,7 +172,7 @@ public class GuardReconnectProbeTest {
             assertEquals(-3, sink.resyncs.get(2)[2]);
 
             // C08 item use (-1,-1,-1): dropped, never resynced.
-            write(c, place(-1, -1, -1, 255));
+            write(c, new CPacketPlayerTryUseItem(EnumHand.MAIN_HAND));
             assertTrue(c.forwarded.isEmpty());
             assertEquals("item-use (-1,-1,-1) must not resync", 3, sink.resyncs.size());
 
@@ -184,7 +188,7 @@ public class GuardReconnectProbeTest {
             assertEquals("/login SecretPass!1", sink.chats.get(0));
 
             // C15 late ClientSettings must reach onClientLocale even while locked (and is forwarded).
-            write(c, new CPacketClientSettings("zh_CN", 8, EntityPlayer.EnumChatVisibility.FULL, true, 0));
+            write(c, new CPacketClientSettings("zh_CN", 8, EntityPlayer.EnumChatVisibility.FULL, true, 0, EnumHandSide.RIGHT));
             assertEquals("cycle " + cycle + ": C15 must reach onClientLocale", "zh_CN", sink.locales.get(sink.locales.size() - 1));
             assertEquals("C15 is allowed (forwarded)", 1, c.forwarded.size());
 
@@ -314,7 +318,7 @@ public class GuardReconnectProbeTest {
 
         // C08 item use at (-1,-1,-1) face 255: invalid Y -> no resync at all.
         sink.resyncs.clear();
-        write(c, place(-1, -1, -1, 255));
+        write(c, new CPacketPlayerTryUseItem(EnumHand.MAIN_HAND));
         assertTrue(c.forwarded.isEmpty());
         assertEquals("item-use (-1,-1,-1) must not resync", 0, sink.resyncs.size());
 

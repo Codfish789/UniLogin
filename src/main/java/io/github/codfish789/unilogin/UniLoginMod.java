@@ -11,7 +11,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * UniLogin entry point for Minecraft 1.8.9 / Forge.
+ * UniLogin entry point for Minecraft 1.9.4 / Forge.
  *
  * <p>The same Universal Jar runs on dedicated servers and on clients. Client-only classes
  * ({@code io.github.codfish789.unilogin.client.*}) are referenced exclusively through
@@ -22,7 +22,7 @@ import org.apache.logging.log4j.Logger;
         name = "UniLogin",
         version = UniLoginMod.MOD_VERSION,
         acceptableRemoteVersions = "*",
-        acceptedMinecraftVersions = "[1.8.9]",
+        acceptedMinecraftVersions = "[1.9.4]",
         acceptableSaveVersions = "*"
 )
 public class UniLoginMod {
@@ -45,7 +45,7 @@ public class UniLoginMod {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        LOGGER.info("UniLogin {} pre-initialising (mc=1.8.9, forge; spec={} protocol={} schema={} api={})",
+        LOGGER.info("UniLogin {} pre-initialising (mc=1.9.4, forge; spec={} protocol={} schema={} api={})",
                 MOD_VERSION, SPEC_VERSION, PROTOCOL_VERSION, SCHEMA_VERSION, API_VERSION);
         proxy.preInit(event);
     }

@@ -3,6 +3,8 @@ package io.github.codfish789.unilogin.server;
 import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.item.EntityItem;
@@ -40,7 +42,14 @@ public final class ForgeEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent e) {
         if (locked(e.getEntityPlayer())) {
-            e.setCanceled(true);
+            // 1.9.4's PlayerInteractEvent base class is not @Cancelable (only the concrete
+            // RightClickBlock/RightClickItem/LeftClickBlock/EntityInteract* subclasses are).
+            // Defensive catch: a non-cancelable instance must never crash the event bus.
+            try {
+                e.setCanceled(true);
+            } catch (UnsupportedOperationException ignored) {
+                // not cancelable; the Netty inbound allow-list still drops the interaction
+            }
         }
     }
 
@@ -80,8 +89,35 @@ public final class ForgeEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onTarget(LivingSetAttackTargetEvent e) {
-        if (e.getTarget() instanceof EntityPlayer && locked((EntityPlayer) e.getTarget())) {
-            e.setCanceled(true);
+        if (!(e.getTarget() instanceof EntityPlayer) || !locked((EntityPlayer) e.getTarget())) {
+            return;
+        }
+        // Forge 1.9.4 LivingSetAttackTargetEvent is NOT @Cancelable (verified in the Forge
+        // bytecode: Event.setCanceled throws UnsupportedOperationException). It is fired from
+        // EntityLiving.setAttackTarget / EntityLivingBase.setRevengeTarget AFTER the target
+        // field was assigned. Clear the freshly assigned target back to null (the re-entrant
+        // event with a null target is ignored by this handler) and drop the revenge target.
+        // Vanilla AI then sees no target on its next goal check; no cancellation is needed.
+        EntityLivingBase mob = e.getEntityLiving();
+        if (mob == null) {
+            return;
+        }
+        try {
+            if (mob instanceof EntityLiving) {
+                EntityLiving living = (EntityLiving) mob;
+                if (living.getAttackTarget() != null) {
+                    living.setAttackTarget(null);
+                }
+            }
+        } catch (Throwable ignored) {
+            // best effort; never break the mob tick event loop
+        }
+        try {
+            if (mob.getAITarget() != null) {
+                mob.setRevengeTarget(null);
+            }
+        } catch (Throwable ignored) {
+            // best effort
         }
     }
 

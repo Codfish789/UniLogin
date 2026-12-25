@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge raw protocol client (Minecraft 1.8.9, protocol 47).
+ * UniLogin 1.9.4-Forge raw protocol client (Minecraft 1.9.4, protocol 47).
  * Uses minecraft-protocol 1.68.0 (version '1.7.10') to make a real vanilla-style 1.7.10 connection to the
  * Forge 1.7.10 dedicated server.  Forge's 1.7.10 FML handshake falls back to "vanilla" when the client does
  * not answer FML|HS (the client's own keepalives trigger it), after which the player joins and the
@@ -135,7 +135,7 @@ const inbox = new Inbox();
 let wireLog = [];
 function connect(username) {
   return new Promise((resolve, reject) => {
-    const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.8.9', auth: 'offline', hideErrors: true });
+    const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.9.4', auth: 'offline', hideErrors: true });
     const inbox = new Inbox();
     let resolved = false;
     const timer = setTimeout(() => { if (!resolved) { resolved = true; reject(new Error('connect timeout')); try { client.end('timeout'); } catch (_) {} } }, 15000);
@@ -143,7 +143,7 @@ function connect(username) {
       client, inbox, username, closed: false,
       send(kind, wire, note) {
         if (this.closed) throw new Error('connection closed');
-        log(`C2S(1.8.9 custom_payload) type=0x${kind.toString(16)} wireLen=${wire.length} wireHex=${hex(wire)}${note ? ' ' + note : ''}`);
+        log(`C2S(1.9.4 custom_payload) type=0x${kind.toString(16)} wireLen=${wire.length} wireHex=${hex(wire)}${note ? ' ' + note : ''}`);
         client.write('custom_payload', { channel: CHANNEL, data: wire });
       },
       close(reason) { if (this.closed) return; this.closed = true; try { client.end(reason || 'done'); } catch (_) {} },
@@ -172,7 +172,7 @@ function connect(username) {
     client.on('end', r => { log('EVENT end ' + (r || '')); conn.closed = true; inbox.push({ kind: 'end', reason: r || '' }); });
     client.on('kick_disconnect', p => { log('EVENT kick_disconnect ' + JSON.stringify(p).slice(0, 400)); inbox.push({ kind: 'disconnect', reason: (p && p.reason) || JSON.stringify(p) }); });
     // 1.7.10 minecraft-protocol has no 'login'/'spawn' event here; we are "connected" as soon as the TCP handshake begins.
-    setTimeout(() => { if (!resolved) { resolved = true; clearTimeout(timer); log(`EVENT tcp-connected user=${username} (1.8.9); waiting for FML fallback + UniLogin challenge`); resolve(conn); } }, 800);
+    setTimeout(() => { if (!resolved) { resolved = true; clearTimeout(timer); log(`EVENT tcp-connected user=${username} (1.9.4); waiting for FML fallback + UniLogin challenge`); resolve(conn); } }, 800);
   });
 }
 
@@ -183,8 +183,8 @@ async function handshakeToChat(conn, preferred, rec) {
   try { const k = crypto.createPublicKey({ key: ch.rsaPublicKeyDer, format: 'der', type: 'spki' }); if (k.asymmetricKeyDetails.modulusLength !== 2048) errs.push('modulus bits ' + k.asymmetricKeyDetails.modulusLength); } catch (e) { errs.push('SPKI ' + e.message); }
   if (![1, 2].includes(ch.defaultUiMode)) errs.push('defaultUiMode ' + ch.defaultUiMode);
   if (ch.minPasswordLength < 6 || ch.maxPasswordLength > 128 || ch.minPasswordLength > ch.maxPasswordLength) errs.push('pw len');
-  step('1.8.9 S2C_AUTH_CHALLENGE(0x01) received & validated', errs.length === 0, `wireLen=${ch.wireLen} appFrameLen=${ch.appLen} pubLen=${ch.rsaPublicKeyDer.length} nonce=${hex(ch.nonce)} ttl=${ch.challengeTtlSeconds} timeout=${ch.authTimeoutSeconds} remainingAttempts=${ch.remainingAttempts} min=${ch.minPasswordLength} max=${ch.maxPasswordLength} defaultUiMode=${ch.defaultUiMode} regex=${JSON.stringify(ch.whitelistRegex)}` + (errs.length ? ' ERRS=' + errs.join(';') : ''));
-  step('1.8.9 Challenge wire prefix matches s2c_auth_challenge prefix', ch.wireHex.startsWith('01554c474e000101'), `wire[0..8)=${ch.wireHex.slice(0, 16)}`);
+  step('1.9.4 S2C_AUTH_CHALLENGE(0x01) received & validated', errs.length === 0, `wireLen=${ch.wireLen} appFrameLen=${ch.appLen} pubLen=${ch.rsaPublicKeyDer.length} nonce=${hex(ch.nonce)} ttl=${ch.challengeTtlSeconds} timeout=${ch.authTimeoutSeconds} remainingAttempts=${ch.remainingAttempts} min=${ch.minPasswordLength} max=${ch.maxPasswordLength} defaultUiMode=${ch.defaultUiMode} regex=${JSON.stringify(ch.whitelistRegex)}` + (errs.length ? ' ERRS=' + errs.join(';') : ''));
+  step('1.9.4 Challenge wire prefix matches s2c_auth_challenge prefix', ch.wireHex.startsWith('01554c474e000101'), `wire[0..8)=${ch.wireHex.slice(0, 16)}`);
   if (rec) rec.firstChallenge = { wireLen: ch.wireLen, wireHex: ch.wireHex.slice(0, 80), nonce: hex(ch.nonce) };
   const hello = buildHello('en_us', preferred, '1.0.0');
   conn.send(T.HELLO, hello, `preferredUiMode=${preferred} locale=en_us clientModVersion=1.0.0`);
@@ -219,7 +219,7 @@ function check(ev, exp, name) {
 }
 
 async function main() {
-  log(`=== UniLogin 1.8.9 legacy e2e raw client === label=${opt.label} port=${opt.port} user=${opt.user} passwordLength=${Buffer.byteLength(opt.password)}`);
+  log(`=== UniLogin 1.9.4 legacy e2e raw client === label=${opt.label} port=${opt.port} user=${opt.user} passwordLength=${Buffer.byteLength(opt.password)}`);
   const rec = { label: opt.label, host: opt.host, port: opt.port, user: opt.user, runId: RUN_ID, steps: [], pass: false };
   const wd = setTimeout(() => { log('WATCHDOG TIMEOUT'); try { fs.writeFileSync(outFile, JSON.stringify({ ...rec, steps, watchdog: true }, null, 2)); } catch (_) {} process.exit(2); }, opt.timeoutMs);
   let a = null, b = null, c = null;

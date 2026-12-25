@@ -54,8 +54,8 @@ public final class NetworkChannel {
         try {
             FMLProxyPacket packet = new FMLProxyPacket(new PacketBuffer(Unpooled.wrappedBuffer(wire)), NAME);
             ch.sendTo(packet, player);
-        } catch (RuntimeException e) {
-            UniLoginMod.LOGGER.warn("UniLogin: failed to send wire frame ({})", e.getClass().getSimpleName());
+        } catch (Throwable e) {
+            UniLoginMod.LOGGER.warn("UniLogin: failed to send wire frame ({}: {})", e.getClass().getSimpleName(), String.valueOf(e.getMessage()));
         }
     }
 

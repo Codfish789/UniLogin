@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge UX raw protocol E2E (retrofit 2026-12-25).
+ * UniLogin 1.9.4-Forge UX raw protocol E2E (retrofit 2026-12-25).
  *
- * Real Forge 1.8.9 dedicated server + vanilla-style minecraft-protocol 1.8.9 client (no Mod).
+ * Real Forge 1.9.4 dedicated server + vanilla-style minecraft-protocol 1.9.4 client (no Mod).
  * Verifies the updated reminder UX: persistent coloured title, command-only subtitle, native
- * 1.8.9 action bar (S02PacketChat type 2) with "Time left: Ns · Attempts left: N" every
+ * 1.9.4 action bar (S02PacketChat type 2) with "Time left: Ns · Attempts left: N" every
  * second, initial single short guide, vanilla chat commands (/register, /changepassword,
  * /logout, /login), title CLEAR + empty action bar on auth, negative/no ghost resync and
  * the AuthSubmit 3-wrong-attempts kick (Attempts 3 -> 2 -> 1 -> 0, KICK25).
@@ -21,7 +21,7 @@ for (let i = 2; i < process.argv.length; i++) {
   if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) args[a.slice(2, eq)] = a.slice(eq + 1); else { args[a.slice(2)] = process.argv[i + 1]; i++; } }
 }
 const opt = {
-  label: args.label || 'ux189', host: args.host || '127.0.0.1', port: Number(args.port || 25589),
+  label: args.label || 'ux189', host: args.host || '127.0.0.1', port: Number(args.port || 25594),
   user: args.user || ('UX189' + Date.now().toString(36).toUpperCase().slice(-5)),
   password: args.password || ('Ux' + crypto.randomBytes(5).toString('hex') + '!A'),
   newPassword: args.newPassword || ('UxNew' + crypto.randomBytes(5).toString('hex') + '!A'),
@@ -106,7 +106,7 @@ function parseActionbar(text) {
 }
 
 async function connect(username) {
-  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.8.9', auth: 'offline', hideErrors: true });
+  const client = mc.createClient({ host: opt.host, port: opt.port, username, version: '1.9.4', auth: 'offline', hideErrors: true });
   const st = { client, username, frames: [], chats: [], actionbars: [], titles: [], blockChanges: [], kicks: [], position: null, errors: [], closed: false };
   client.on('packet', (data, meta) => {
     try {
@@ -162,13 +162,13 @@ let rec = { label: opt.label, host: opt.host, port: opt.port, user: opt.user, ru
 const wd = setTimeout(() => { try { fs.writeFileSync(outFile, JSON.stringify({ ...rec, steps, watchdog: true }, null, 2)); } catch (_) {} log('WATCHDOG TIMEOUT'); process.exit(2); }, opt.timeoutMs);
 
 async function main() {
-  log(`=== UniLogin 1.8.9 UX raw E2E (retrofit actionbar) === label=${opt.label} port=${opt.port} user=${opt.user}`);
+  log(`=== UniLogin 1.9.4 UX raw E2E (retrofit actionbar) === label=${opt.label} port=${opt.port} user=${opt.user}`);
   let a = null, b = null;
   try {
     // ============ Connection A: Hello CHAT, title/subtitle/actionbar, commands
     a = await connect(opt.user);
     let ch = await waitFor(() => a.frames.find(f => f.kind === 'challenge'), 15000, 'first Challenge');
-    step('A: Challenge on real 1.8.9 FML channel unilogin:auth', ch.wireLen === 370 && ch.wireHex.startsWith('01554c474e000101') && ch.rsaPublicKeyDer.length === 294 && ch.authTimeoutSeconds >= 118 && ch.authTimeoutSeconds <= 120, `wireLen=${ch.wireLen} nonce=${ch.nonce.toString('hex')} timeout=${ch.authTimeoutSeconds} attempts=${ch.remainingAttempts}`);
+    step('A: Challenge on real 1.9.4 FML channel unilogin:auth', ch.wireLen === 370 && ch.wireHex.startsWith('01554c474e000101') && ch.rsaPublicKeyDer.length === 294 && ch.authTimeoutSeconds >= 118 && ch.authTimeoutSeconds <= 120, `wireLen=${ch.wireLen} nonce=${ch.nonce.toString('hex')} timeout=${ch.authTimeoutSeconds} attempts=${ch.remainingAttempts}`);
     let idx = a.frames.length;
     a.client.write('custom_payload', { channel: CHANNEL, data: buildHello('en_us', 2, '1.0.0') });
     const ms = await waitFor(() => frameAfter(a, idx, 'modeState'), 6000, 'ModeState CHAT');

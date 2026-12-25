@@ -1,0 +1,76 @@
+{
+  "label": "final194-",
+  "host": "127.0.0.1",
+  "port": 25594,
+  "user": "Bby3irkfj",
+  "runId": "2026-12-25T21-45-27-344Z",
+  "pass": true,
+  "steps": [
+    {
+      "name": "server truth: WitherBoss summoned (RCON)",
+      "pass": true,
+      "detail": "Object successfully summoned"
+    },
+    {
+      "name": "server truth: WitherBoss exists (bossbar owner alive, RCON)",
+      "pass": true,
+      "detail": "Found Wither"
+    },
+    {
+      "name": "locked: boss_bar ADD is dropped (client model empty; no boss_bar packet leaked)",
+      "pass": true,
+      "detail": "model=0 packets=0"
+    },
+    {
+      "name": "/register succeeds (green line)",
+      "pass": true,
+      "detail": "[UniLogin] Registration successful. You are now logged in."
+    },
+    {
+      "name": "AUTH restore: tracked bossbar ADD is re-sent (client sees the bar again)",
+      "pass": true,
+      "detail": "model=1 events=[0]"
+    },
+    {
+      "name": "/logout: active REMOVE clears the client bossbar model (single logout line)",
+      "pass": true,
+      "detail": "model=0 events=[0,1]"
+    },
+    {
+      "name": "re-locked: no further bossbar ADD/UPDATE leaks while locked",
+      "pass": true,
+      "detail": "newEvents=0"
+    },
+    {
+      "name": "/login: restore re-adds the tracked bossbar (client model has 1 bar)",
+      "pass": true,
+      "detail": "model=1"
+    },
+    {
+      "name": "authenticated: server REMOVE after WitherBoss death clears the model (forwarded normally)",
+      "pass": true,
+      "detail": "kill=Killed Wither model=0"
+    }
+  ],
+  "failed": 0,
+  "log": [
+    "[2026-12-25T21:45:27.368Z] === UniLogin 1.9.4 stateful BossBar raw E2E label=final194- port=25594 rcon=25595 ===",
+    "[2026-12-25T21:45:31.348Z] RCON effect Bby3irkfj resistance 120 4 => Given Resistance (ID 11) * 4 to Bby3irkfj for 120 seconds",
+    "[2026-12-25T21:45:31.380Z] RCON effect Bby3irkfj regeneration 120 3 => Given Regeneration (ID 10) * 3 to Bby3irkfj for 120 seconds",
+    "[2026-12-25T21:45:31.400Z] RCON effect Bby3irkfj absorption 120 3 => Given Absorption (ID 22) * 3 to Bby3irkfj for 120 seconds",
+    "[2026-12-25T21:45:31.480Z] RCON summon WitherBoss 0 70 0 => Object successfully summoned",
+    "[2026-12-25T21:45:31.481Z] PASS [server truth: WitherBoss summoned (RCON)] Object successfully summoned",
+    "[2026-12-25T21:45:33.119Z] PASS [server truth: WitherBoss exists (bossbar owner alive, RCON)] Found Wither",
+    "[2026-12-25T21:45:33.119Z] PASS [locked: boss_bar ADD is dropped (client model empty; no boss_bar packet leaked)] model=0 packets=0",
+    "[2026-12-25T21:45:35.937Z] Bby3irkfj boss_bar action=0 uuid=206eeec6-e3dd-4889-86c3-062c7bb48bf2",
+    "[2026-12-25T21:45:36.090Z] PASS [/register succeeds (green line)] [UniLogin] Registration successful. You are now logged in.",
+    "[2026-12-25T21:45:36.091Z] PASS [AUTH restore: tracked bossbar ADD is re-sent (client sees the bar again)] model=1 events=[0]",
+    "[2026-12-25T21:45:36.117Z] Bby3irkfj boss_bar action=1 uuid=206eeec6-e3dd-4889-86c3-062c7bb48bf2",
+    "[2026-12-25T21:45:36.272Z] PASS [/logout: active REMOVE clears the client bossbar model (single logout line)] model=0 events=[0,1]",
+    "[2026-12-25T21:45:37.478Z] PASS [re-locked: no further bossbar ADD/UPDATE leaks while locked] newEvents=0",
+    "[2026-12-25T21:45:38.245Z] Bby3irkfj boss_bar action=0 uuid=206eeec6-e3dd-4889-86c3-062c7bb48bf2",
+    "[2026-12-25T21:45:38.422Z] PASS [/login: restore re-adds the tracked bossbar (client model has 1 bar)] model=1",
+    "[2026-12-25T21:45:39.434Z] Bby3irkfj boss_bar action=1 uuid=206eeec6-e3dd-4889-86c3-062c7bb48bf2",
+    "[2026-12-25T21:45:39.450Z] PASS [authenticated: server REMOVE after WitherBoss death clears the model (forwarded normally)] kill=Killed Wither model=0"
+  ]
+}

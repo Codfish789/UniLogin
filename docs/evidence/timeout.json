@@ -1,0 +1,51 @@
+{
+  "label": "final194-",
+  "user": "ToUF4D",
+  "pass": true,
+  "steps": [
+    {
+      "name": "Challenge advertises the configured authTimeoutSeconds",
+      "pass": true,
+      "detail": "authTimeout=10 expected=10"
+    },
+    {
+      "name": "persistent title + actionbar shown before timeout (Attempts left: 3, countdown <= configured)",
+      "pass": true,
+      "detail": "Time left: 10s · Attempts left: 3"
+    },
+    {
+      "name": "timeout: disconnect at the configured deadline (not earlier, <= expected + 4s), localized Login timed out message",
+      "pass": true,
+      "detail": "elapsedSinceChallengeMs=9294 reason=\"Login timed out (10s). Please reconnect and log in.\""
+    },
+    {
+      "name": "timeout: protocol KICK frame reason=26 (ERR_IDLE_TIMEOUT) sent for hello client",
+      "pass": true,
+      "detail": "kickFrame=26"
+    },
+    {
+      "name": "timeout: ClearTitle + empty actionbar delivered before disconnect",
+      "pass": true,
+      "detail": "clear=true emptyActionbar=true closed=true"
+    },
+    {
+      "name": "timeout: no auth success or false green confirmation",
+      "pass": true,
+      "detail": "chats=1"
+    }
+  ],
+  "failed": 0,
+  "log": [
+    "[2026-12-25T21:47:40.430Z] === UniLogin 1.9.4 authTimeout raw E2E label=final194- user=ToUF4D expected=10s ===",
+    "[2026-12-25T21:47:41.719Z] frame kind=1 len=370 authTimeout=10",
+    "[2026-12-25T21:47:41.969Z] frame kind=2 len=13",
+    "[2026-12-25T21:47:42.008Z] PASS [Challenge advertises the configured authTimeoutSeconds] authTimeout=10 expected=10",
+    "[2026-12-25T21:47:42.008Z] PASS [persistent title + actionbar shown before timeout (Attempts left: 3, countdown <= configured)] Time left: 10s · Attempts left: 3",
+    "[2026-12-25T21:47:51.010Z] frame kind=5 len=18 reason=26",
+    "[2026-12-25T21:47:51.013Z] disconnect: {\"reason\":\"{\\\"text\\\":\\\"Login timed out (10s). Please reconnect and log in.\\\"}\"}",
+    "[2026-12-25T21:47:51.027Z] PASS [timeout: disconnect at the configured deadline (not earlier, <= expected + 4s), localized Login timed out message] elapsedSinceChallengeMs=9294 reason=\"Login timed out (10s). Please reconnect and log in.\"",
+    "[2026-12-25T21:47:51.027Z] PASS [timeout: protocol KICK frame reason=26 (ERR_IDLE_TIMEOUT) sent for hello client] kickFrame=26",
+    "[2026-12-25T21:47:51.028Z] PASS [timeout: ClearTitle + empty actionbar delivered before disconnect] clear=true emptyActionbar=true closed=true",
+    "[2026-12-25T21:47:51.028Z] PASS [timeout: no auth success or false green confirmation] chats=1"
+  ]
+}
