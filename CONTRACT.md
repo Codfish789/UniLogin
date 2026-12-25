@@ -85,20 +85,52 @@
   关闭）、`PlayerManagerMixin`（canPlayerLogin 防顶号 + `method_12827` TAIL 装 guard/`onPlayerJoin`/
   `onRelockInfoHide`）、`ServerPlayNetworkHandlerMixin`（onDisconnected → onPlayerQuit）。
 
+## 4.1 客户端层（task-142；Fabric 1.13.2，无 Fabric API）
+
+- 入口：`fabric.mod.json` → `entrypoints.client = io.github.codfish789.unilogin.client.UniLoginFabricClient`；
+  client Mixin 配置 `unilogin.client.mixins.json`（`MinecraftClientMixin`、`KeyboardInputMixin`、
+  `ClientPlayerEntityMixin`、`ClientPlayNetworkHandlerMixin`）；remapJar 后注解目标已重映射为 intermediary。
+- `ClientState`：Challenge/ClientHello（locale/version/preferred UI mode）/ModeState/OpenGui/AuthSubmit/
+  AuthResult/KICK/Error；真实 deadline + remainingAttempts；GUI/CHAT 状态机；`/login gui`（`OpenGui`）重开；
+  认证成功 `CLEAR` title/actionbar、关闭 GUI；`/logout` 新 Challenge 重显；错密 errorKey 本地化。
+- `GuiUniLogin`（`extends Screen`，对照 1.13.2-Forge `UniLoginScreen`）：标题仅表单名；每密码框独立
+  20×20 代码绘制眼睛（未显示 `*` 掩码）；Time left/Attempts left（真实值）；本地化错误/提示；TAB 切框、
+  Enter 提交、**ESC 不关闭（模态）**；Submit / Switch to CHAT / Disconnect 自绘按钮；`/login gui` 打开、
+  server form 变化（NOT_REGISTERED→Register）实时重建；`removed()` 清口令；`shouldPauseGame()=false`。
+- `ClientRuntime`：连接/本地玩家变化与断开 → `ClientState.reset()`（helloSent、challenge、mode、form、
+  error、pending、title/welcome 全清、pendingToken++）；首 Challenge 重发 ClientHello；`onPlayerQuit`/
+  `onDisconnected` 双钩；`onRespawn`。
+- **本地移动输入锁**：1.13.2 `KeyboardInput.tick()` **TAIL**（键盘采样后）清零 `movementForward/
+  movementSideways/pressing*/jumping/sneaking`；`ClientPlayerEntity.tickMovement()` HEAD 与 client tick
+  再清零 velocity / sprint / flying；永不修改 yaw/pitch（look 保留）；仅当 `ClientState.interactionLocked()`
+  （已收 Challenge 且未认证/未不兼容/未断开）。**真客户端**：锁定下强制按 W+Space+Shift+Ctrl 60 tick →
+  `maxHorizontalDev=0.0000`（阈值 0.05），认证后同操作 40 tick → 位移 8.075（正对照）。
+- **交互/攻击预测锁**：`MinecraftClient.doAttack()` / `doUse()` / `handleBlockBreaking(boolean)` /
+  `doPick()` HEAD 取消（locked 时）；服务端入站 guard 仍为权威（raw protect 13/13）。
+- **未认证 GUI 防弹窗**：locked + GUI 模式时 `MinecraftClient.setScreen` 仅放行 `GuiUniLogin`、
+  `DisconnectedScreen`、显式 CHAT 切换（`ChatScreen` → 自动 `ModeSwitch(CHAT)` 并关闭 GUI）；暂停菜单
+  （GameMenuScreen）/背包/其他弹窗被取消并可恢复 `GuiUniLogin`；CHAT 模式/已认证保持 vanilla 行为。
+- 可选键位 `key.unilogin.toggle` 未移植（无 Fabric API 键位注册；GUI 经 `/login gui` 或服务器 `OpenGui` 打开）；
+  AutoClient probe 仅由 `-Dunilogin.autoclient=1` 启用（测试用；正常游玩无影响）。
+- 真客户端实测（Loom `runClient`，1.13.2 Legacy Fabric + legacy yarn，AutoClient probe）：见 VERIFICATION §6。
+
 ## 5. 已知未完成 / 偏离（不构成契约修订，详见 VERIFICATION）
 
 1. **`void` 未实现**（1.13.2 无 datapack 维度机制；按用户裁决不 Java 注册、不用原版维度等效）；默认
    `lockdown`，显式 `void` 单条 WARN + fail-safe lockdown。
-2. **客户端 GUI/平台层未移植**：1.13.2-Forge 的 `GuiUniLogin`/ClientState/ClientEvents 未适配到 Yarn 1.13.2
-   + Mixin；`fabric.mod.json` 无 client entrypoint；本地移动/交互输入锁、同 JVM 重连 ClientState reset、
-   真客户端画面均 **未验证/未实现**。服务端保护与 no-client 路径完整。
+2. **客户端层已补齐（task-142）**；未自动/未验证项：真实鼠标点按 GUI 控件（眼睛/按钮/输入框/ESC/TAB）、
+   交互/攻击预测锁的真实瞄准命中、客户端截图、可选键位 `key.unilogin.toggle`（未移植）。AutoClient probe
+   以程序方式提交 `ClientState.submit`、强制 KeyBinding 按下验证本地移动锁、并用 ConnectScreen 同 JVM
+   重连；详见 VERIFICATION §6/§7。
 3. `protection.inventoryBackup` 未实现（返回 null/false；核心在开启时拒绝）；`pending_restore`/`safeSpawn`/
    `blindness` 未接入（与 1.13.2-Forge 一致，开启被拒）。
 4. 无 Forge 事件总线：伤害/掉落/睡眠/传送等事件未逐项移植；由入站 allowlist+tick 强制+mob target 清空
-   覆盖实测范围。**重生事件 `onRespawn` 未挂接**。
+   覆盖实测范围。`onRespawn` 已挂接：`PlayerManager.method_1985` RETURN → `AuthManager.onRespawn`
+   （锁定会话 anchor=重生点、保持锁定、HUD 延续）；客户端 respawn 保持/恢复 GUI。
 5. `LogRedaction` 未移植（UniLogin 命令口令在 guard 内消费，日志实测不含测试口令/哈希；普通聊天例外）。
 6. BossBar 恢复按服务端管理器全量枚举（非 viewer 精确过滤，与 1.13.2-Forge 相同）。
-7. 真实客户端、在线模式、TrueUUID、非 SQLite 后端、代理模式实测均未做（单测/实现按 fail-closed）；
-   控制台/RCON `unilogin reload` 已实测，其余管理子命令仅单测覆盖 `AuthManager` 级流程。
+7. 真实客户端已由 Loom `runClient` AutoClient probe 实测（§6）；在线模式、TrueUUID、非 SQLite 后端、
+   代理模式实测未做（单测/实现按 fail-closed）；控制台/RCON `unilogin reload` 已实测，其余管理子命令
+   仅单测覆盖 `AuthManager` 级流程。
 8. 本分支 `protocol.isolationMode` 默认 `lockdown` 属用户 2026-12-26 对 1.13.2 的版本例外（`UX_STANDARD.md`
    §5.2 明文允许“无 datapack 维度机制的旧版本如实标未实现，默认回退 lockdown”），不虚报 default void。

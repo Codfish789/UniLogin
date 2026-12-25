@@ -2,7 +2,7 @@
 
 UniLogin 是面向 Minecraft 服务端的权威登录保护 Mod：未认证玩家被锁定在原位（`lockdown`），提供
 RFC 风格加密登录协议（RSA-2048 OAEP-SHA-256 + AES-128-GCM）、`$unilogin$bcrypt-sha256$` 密码存储、
-账号/IP 维度临时封禁、IP 会话、SQLite WAL 持久化与多 JDBC 后端。本分支（task-132）是
+账号/IP 维度临时封禁、IP 会话、SQLite WAL 持久化与多 JDBC 后端。本分支（task-132 服务端/raw；task-142 补齐客户端层）是
 **Legacy Fabric 的唯一保留目标**：Minecraft **1.13.2**（protocol **393**）/ Fabric Loader **0.18.3** /
 Mixin；由 1.13.2-Forge 重建的核心与本分支新写的 Fabric 平台层组成。
 
@@ -50,14 +50,32 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
    即 loader 的 `FabricServerLauncher`）+ ASM 9.9 + sponge-mixin 0.16.5 + legacy intermediary
    `intermediary-1.13.2-v2.jar`；`mods/` **只放 `UniLogin-1.0.0-1.13.2-Fabric.jar`**（不装 Fabric API /
    legacy-fabric-api；详见 VERIFICATION §3/§4 的可复现启动命令）。
-2. 客户端（可选）：同一 jar + Legacy Fabric Loader 即可加载 `main` 入口；**注意：本交付未移植客户端
-   GUI/ClientState 平台层**（见下），raw/原版无客户端路径完整可用并已实测。
+2. 客户端（可选）：同一 jar + Legacy Fabric Loader（`client` entrypoint + `unilogin.client.mixins.json`）
+   提供完整客户端层：`GuiUniLogin` 登录/注册界面（眼睛显隐、Time left/Attempts left、错误提示、ESC 模态、
+   切 CHAT）、Challenge/ClientHello/hello locale/`/login gui`、**本地移动输入锁**（WASD/跳跃/潜行/冲刺/飞行
+   清零+速度，键盘采样之后清零，look 保留）、交互/攻击预测锁、未认证 GUI 防弹窗/暂停菜单恢复、kick/断开
+   后同 JVM 重连 `ClientState.reset()`（helloSent 等全清 → 首 Challenge 重发 ClientHello）、`onRespawn`。
+   真客户端 Loom `runClient` AutoClient probe 已实测（VERIFICATION §6）。无 Mod/raw/原版路径（title/
+   actionbar/chat 命令）同样完整实测。
 3. 首次启动生成 `config/unilogin/config.json`、`config/unilogin/unilogin.db`、`logs/unilogin-audit.log`。
    fresh 默认：`isolationMode="lockdown"`、`chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`。
 
 ## 交付范围与如实说明
 
-已实现并实测（详见 VERIFICATION 的 146 项 raw 393 E2E 断言）：
+已实现并实测（详见 VERIFICATION：**146 项 raw 393 E2E + 4 项 timeout + 真客户端 Loom `runClient` AutoClient probe**）：
+
+- **客户端层（task-142）**：`client/`（ClientConfig、ClientState、ClientRuntime、GuiUniLogin、UniLoginFabricClient、
+  AutoClientProbe）与 4 个 client Mixin（MinecraftClient / KeyboardInput / ClientPlayerEntity /
+  ClientPlayNetworkHandler）；**无 Fabric API**。`GuiUniLogin` 对照 1.13.2-Forge：标题仅表单名、每密码框独立
+  20×20 代码绘制眼睛、Time left/Attempts left（真实 deadline/attempts）、本地化错误、TAB/Enter/ESC、Submit/
+  Disconnect/Switch-to-CHAT 自绘按钮、`/login gui` 打开、关闭/重开。本地移动锁在 `KeyboardInput.tick()`
+  **TAIL**（键盘采样后）清零 `movementForward/movementSideways/pressing*/jumping/sneaking` + velocity/sprint/
+  flying，`tickMovement` HEAD 与 client tick 再兜底；真客户端锁定下强制按下 W+Space+Shift+Ctrl 60 tick →
+  `maxHorizontalDev=0.0000 maxRise=0.0000`，认证后同操作 40 tick → 位移 8.075（正对照）。交互/攻击预测：
+  `doAttack`/`doUse`/`handleBlockBreaking`/`doPick` HEAD 取消。GUI 模式未认证时 `setScreen` 仅放行
+  `GuiUniLogin`/`DisconnectedScreen`/显式 CHAT 切换（ChatScreen → ModeSwitch CHAT），阻止暂停菜单/背包/其他
+  弹窗并可恢复 GUI。`onRespawn`：服务端 `PlayerManager.method_1985` RETURN → `AuthManager.onRespawn`
+  （重设 anchor 到重生点、保持锁定/HUD），客户端 respawn 后保持/恢复 GUI。
 
 - 协议/加密/账号/存储/审计/API：`UniLogin` 核心（BCrypt-SHA256、RSA-OAEP-SHA-256(MGF1-SHA-256)+AES-128-GCM、
   nonce/replay/限流/封禁/IP 会话/代理 fail-closed、SQLite WAL/只读池/队列/多 JDBC、审计脱敏、10 语种、
@@ -83,19 +101,26 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
 
 **未移植 / 未验证（UNVERIFIED，不虚报）**：
 
-- **客户端 GUI/本地平台层未移植**：`GuiUniLogin` 屏幕、眼睛按钮、输入框、`ClientState`/`ClientEvents`、
-  客户端本地封锁、同 JVM 重连 `ClientState.reset()` 等（1.13.2-Forge 客户端源码未适配到 Yarn/Mixin）。
-  因此 1.13.2 真客户端画面/交互/本地输入锁/重连客户端状态 **全部未验证**；客户端 `fabric.mod.json`
-  未声明 client entrypoint。无 Mod/raw/原版路径（title/actionbar/chat 命令）已实测。
-- 真实 1.13.2 客户端未启动；`display` GUI 形态的可见性仅由 raw 协议包（`OpenGui`/`ModeState`）验证。
+- **真客户端已验证范围**：Loom `runClient`（1.13.2 Legacy Fabric + legacy yarn）真实客户端 + AutoClient probe
+  验证 client entrypoint/mixin 加载、自动连服、Challenge→ClientHello（含 locale/version）、ModeState/GUI
+  打开（`GuiUniLogin`）、显式 CHAT 切换、本地移动锁（强制按键 60 tick 0 位移）、GUI 重开、注册/登录、
+  认证后移动正对照（8.075 格）、断开 reset（`helloSent=false`）、同 JVM 重连（新 Challenge → 重发 Hello →
+  GUI 重开 form=LOGIN → 二次登录成功）。**未自动验证**：真实点按/鼠标点击 GUI 控件（眼睛、按钮、输入框）
+  与 ESC/TAB 按键路径（CUA 对 Java 窗口审批不可用；静态/单测+AutoClient 覆盖布局/状态机）；交互/攻击预测锁
+  的真实瞄准命中（Mixin 已取消 doAttack/doUse/handleBlockBreaking/doPick，服务端 raw protect 13/13 验证
+  拦截+resync）；客户端 GUI 截图（无 CUA 窗口截图权限）；可选 `key.unilogin.toggle` 键位未移植（Fabric 无
+  API；GUI 经 `/login gui`/服务器 OpenGui 打开）。
+- **`onRespawn` 已挂接服务端**（`PlayerManager.method_1985` RETURN → `AuthManager.onRespawn`：锁定会话
+  anchor=重生点、保持锁定、HUD 延续；认证会话忽略），客户端 respawn 重新显示 GUI；raw E2E 的 `/kill`
+  死亡消息隐藏路径通过，但「锁定玩家被 kill 后重生→仍锁→拉回新 anchor→HUD」**未单独 raw 断言**，
+  仅实现+编译/客户端 probe 的同一 tick/状态机覆盖。
 - `protection.inventoryBackup` 未实现（1.13.2 playerdata 背包 NBT 读取未移植）：开启会被核心拒绝
   （WARN+invalidKeys+回退 false）；`pending_restore`/`safeSpawn`/`blindness` 同 1.13.2-Forge 为未接入拒绝。
 - Forge 事件兜底（伤害/掉落/睡眠/传送/骑乘等）无 Forge 事件总线，未逐事件移植；由入站 allowlist +
-  tick 强制 + mob target 清空覆盖本次 E2E 范围。**玩家死亡/重生事件（`onRespawn`）未挂接**：锁定玩家被
-  `/kill` 后会话保持锁定并将重生后的位置拉回旧 anchor（E2E 中死亡消息隐藏、join/leave 隐藏通过）；
-  认证玩家死亡重生保持已认证但 anchor/重生回调未显式重置（未单测）。
-- 日志脱敏过滤器（Forge `LogRedaction`）未移植：UniLogin 命令在进入原版命令分发/日志前即被本 Mod
-  拦截（实测日志无测试口令/哈希），但普通聊天里若玩家自行输入口令，仍会按原版聊天记录（同 vanilla）。
+  tick 强制 + mob target 清空 + 客户端预测取消覆盖本次 E2E 范围。
+- 日志脱敏过滤器（Forge `LogRedaction`）仍未移植：UniLogin 命令在进入原版命令分发/日志前即被本 Mod
+  拦截（实测日志无测试口令/哈希）；AutoClient probe 的口令经环境变量传入、不进入 JVM 日志；但普通聊天里
+  若玩家自行输入口令，仍会按原版聊天记录（同 vanilla）。
 - BossBar 恢复/清除通过**服务端管理器（`class_4403`）枚举全部自定义 boss bar** 实现（E2E 通过），
   不是按 viewer 精确过滤；与 1.13.2-Forge 语义一致。
 - TrueUUID 仅反射软集成（未与真实 TrueUUID 1.13.2 联测）；代理模式非 NONE 时 IP 功能 fail-closed
