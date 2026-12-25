@@ -1,10 +1,10 @@
 # UniLogin 1.20.1-Forge — 验证记录（VERIFICATION）
 
-本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6、§11.7、§13.6 与 §14.5 明确列为未验证/限制。
+本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6、§11.7、§13.6、§14.5 与 §15.4 明确列为未验证/限制。
 验证日期：2026-12-23 至 2026-12-25（Asia/Shanghai）。§1–§8 为 2026-12-23 基线记录（代码 `7657182`，jar `4e8be72b…`）；§9 为 2026-12-24 03:15 加固增量（代码 `a807563`，jar `de37f46b…`）；§10 为 cross-loader raw 修复（代码 `fd5d0aa`，jar `24f684f9…`）；§11 为 2026-12-24 10:48 UX_STANDARD 移植（代码 `ef0aaf6`，jar `5f125037…`，50 tests）；§12 为 2026-12-25 01:15 task-64 第 3 次错密 KICK 25 修复（代码 `6f07472`，jar `1e4e70fe…`，51 tests）。
-**§14 为 2026-12-25 05:16 的 task-93 `/logout` 重锁主动清除 Team/Scoreboard/BossBar（对齐 Fabric task-91）与锁定信息过滤补齐，是当前最终状态**（代码 `adb67a8f7b3aef747a7cd521ed7231aa45d671e4`，clean build jar `8e24bdb6…`，61 tests）。**§13 为 task-78 历史状态**（`1cd7959…`，`1a8db4df…`，60 tests）。
-当前最终代码提交：`adb67a8f7b3aef747a7cd521ed7231aa45d671e4`（`fix(security): actively clear scoreboard, teams and bossbars on void relock (task-93)`）；其上 `3042297`（task-78 docs）、`1cd7959`（task-78）等历史；均 push 至 `origin/1.20.1-Forge`；本文件随后以单独 `docs(verification)` 提交。
-当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,643,172` 字节，SHA-256 `8e24bdb6aae033a08cb23e0758192923bc294c1afa038c41874bedf66de83b36`（2026-12-25 05:16:51）。
+**§15 为 2026-12-26 task-122 事件取消安全审计 + 目标清理/客户端空点击 hotfix，是当前最终状态**（代码 `edb0f2068d0b1f26f40c0253dba1e66965f465bc`，clean build jar `c10f8f33…`，61 tests）。**§14 为 task-93 历史状态**（`adb67a8…`，`8e24bdb6…`，61 tests）；**§13 为 task-78 历史**（`1cd7959…`，`1a8db4df…`，60 tests）。
+当前最终代码提交：`edb0f2068d0b1f26f40c0253dba1e66965f465bc`（`fix(security): audit cancellable Forge events and clear mob targets on lock (task-122)`）；其上 `2d22720`（task-93 docs）、`adb67a8`（task-93）等历史；均 push 至 `origin/1.20.1-Forge`；本文件随后以单独 `docs(verification)` 提交。
+当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,644,288` 字节，SHA-256 `c10f8f33990e899acd5eca188ed3c32c7bb4469a6a445e27a3e33cab01da8ecb`（2026-12-26 clean build，2m51s）。
 
 ## 1. 环境与产物
 
@@ -558,3 +558,59 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 
 - 1.20.1-Forge 最终服（`forge-impl-probe\server-chat`，25689/25690）与 1.21.1-Forge 最终服（`1211-forge-server`，25821/25822）均 RCON `stop`、exit 0、端口无监听；无残留 java 进程；scratch world/config fresh 后默认 void/默认别名/authTimeout 60。
 - 证据快照：`D:\Project\UniLogin-scratch\task93-evidence\1201\` 与 `...\1211\`（结果 JSON、console、server log）。未打 tag；待 lead/verifier 复核；真实客户端清除效果按用户要求在 `client-e2e` 复测最佳。
+
+---
+
+## 15. task-122：Forge 事件取消安全审计 + 锁定目标清理 + 客户端空点击 hotfix（2026-12-26，当前最终状态）
+
+> 触发：1.8.9-Forge 真客户端 P0——`ForgeEvents.onTarget` 对 `LivingSetAttackTargetEvent` 调 `setCanceled(true)`，但 1.8.9 该事件非 `@Cancelable` → 僵尸选中锁定玩家时抛 `IllegalArgumentException` 整服崩。lead 要求跨 1.20.1/1.21.1/1.20.2-Forge 审计全部 `setCanceled(true)`；随后 1.16.5 又发现**客户端 `ClientEvents` 直接对 `PlayerInteractEvent` 基类 setCanceled，空点击（RightClickEmpty/LeftClickEmpty）非 @Cancelable 可崩客户端**。本轮对 1.20.1-Forge 审计并 hotfix（1.21.1-Forge `0e969c6`、1.20.2-Forge `2c5488b` 同步）。
+
+### 15.1 代码提交 / 构建 / 产物
+
+- 代码提交：`edb0f2068d0b1f26f40c0253dba1e66965f465bc`（`fix(security): audit cancellable Forge events and clear mob targets on lock (task-122)`）；docs 提交随后；只改本 worktree。
+- clean build：**BUILD SUCCESSFUL in 2m 51s，61/61 tests（15 类）**（`impl-forge3\task122-clean-build-1201.log`）。
+- 最终 jar：`UniLogin-1.0.0-1.20.1-Forge.jar` **21,644,288 B**，SHA-256 **`c10f8f33990e899acd5eca188ed3c32c7bb4469a6a445e27a3e33cab01da8ecb`**（2026-12-26 clean build）。上一版 `8e24bdb6…` 作废（task-122 新增代码）。
+- `docs/UX_STANDARD.md` 仍为 main 最新副本 `274a229f…`。
+
+### 15.2 审计矩阵（Forge 47 字节码实查）
+
+方法：`javap -v` 检查 `forge-1.20.1-47.4.32_mapped_official_1.20.1.jar` 中每个事件类注解；同时审计 `ClientEvents` 的 3 处客户端取消。**结果（1.21.1/1.20.2 同表，分别对 Forge 52/48 验证，三者一致）**：
+
+| 事件 (handler) | @Cancelable | 处理/结论 |
+| --- | --- | --- |
+| `ServerChatEvent` / `CommandEvent`（直接 setCanceled） | **true / true** | 安全（锁定聊天/非白名单命令） |
+| `LivingChangeTargetEvent`（`onTarget`） | **true** | 安全；**`LivingSetAttackTargetEvent` 在 Forge 47/48/52 均不存在（class not found）**，本分支未监听/未使用，1.8.9 P0 无同源 |
+| `LivingAttackEvent` / `LivingHurtEvent` / `LivingDamageEvent` | true | 锁定受害者取消（纵深防御） |
+| `AttackEntityEvent` / `LivingEntityUseItemEvent.Start` / `.Tick` | true | 安全 |
+| `PlayerInteractEvent` 基类 | false（基类不直接触发） | `onInteract` 走 `cancel()`（先判 isCancelable） |
+| ├ `RightClickBlock` / `RightClickItem` / `LeftClickBlock` / `EntityInteract` / `EntityInteractSpecific` | **true** | 取消 + ghost resync |
+| ├ `RightClickEmpty` / `LeftClickEmpty` | **false** | 客户端-only 空点击：**旧 1.20.1 `ClientEvents.onLocalInteract` 直接对基类 setCanceled(true) → 可抛 UOE 崩客户端；本轮 hotfix 改为 `isCancelable()`+UOE 保护，仅可取消子类才 cancel/setCancellationResult**；服务端 onInteract 走 cancel() 自动跳过 |
+| `BlockEvent.BreakEvent` / `EntityPlaceEvent` | true | 安全 |
+| `ItemTossEvent` / `EntityItemPickupEvent` | true | 安全 |
+| `PlayerContainerEvent.Open` | **false** | `cancel()` 跳过；fallback 下一 tick `closeContainer()`+inventory resync（已有） |
+| `EntityMountEvent` / `EntityTravelToDimensionEvent` | true | 安全 |
+| `PlayerSleepInBedEvent` | **false** | `cancel()` 跳过；fallback `setResult(Player.BedSleepingProblem.OTHER_PROBLEM)`（已有） |
+| 客户端 `InputEvent.InteractionKeyMappingTriggered` / `AttackEntityEvent`（ClientEvents） | **true / true** | `onInteractionKey` / `onLocalAttack` 加 `isCancelable()`+UOE 保护；`onLocalInteract` 见上 |
+
+- **`cancel(Event)` 改造**：`if (event == null || !event.isCancelable()) return;` 才 `setCanceled(true)`（保留 UOE catch）。直接 `setCanceled(true)` 仅在已确认可取消的 `ServerChatEvent`/`CommandEvent`；客户端旧 `PlayerInteractEvent` 直接调用已移除。
+- **已有目标清理**：`onServerTick` 增 `LAST_LOCKED` 迁移跟踪；玩家未锁定→锁定（首次 join、`/logout` 重锁、lockdown 重锁）同一 tick 调 `clearMobTargetsForLocked(player)`：遍历全部维度实体，`Mob.getTarget()==player → setTarget(null)`、`getLastHurtByMob()==player → setLastHurtByMob(null)`；新目标获取由可取消的 `LivingChangeTargetEvent` 阻止 + LivingAttack/Hurt/Damage 取消；认证后 `locked=false` 不再阻止/清理，targeting 恢复。`clearMobTargetsForLocked` 为一次性迁移扫描（每玩家一次，非每 tick）；异常 best-effort catch。
+- **1.20.1 特有客户端 hotfix**：`ClientEvents.onLocalInteract`（旧代码无条件 `event.setCanceled(true)`）改为仅 `isCancelable()` 时取消并 setCancellationResult(FAIL)；`onInteractionKey`/`onLocalAttack` 同样加 guard/UOE 保护。1.21.1/1.20.2 客户端交互锁走 `MinecraftMixin`/`MultiPlayerGameModeMixin`，无此 Forge 事件路径。
+
+### 15.3 验证（hotfix jar `c10f8f33…`，flat world + raw 1.20.1，`online-mode=false`）
+
+- **monster-safety（task-122）**：`impl-forge3\task122\monster1201\monster-1.20.1-result.json`（console `impl-forge3\task122\monster1201-console.log`）→ **11/11 PASS**：显式 `isolationMode=lockdown` + reload；默认 `difficulty normal`；认证玩家在 lockdown 中可被僵尸 targeting/伤害；`/logout` 后已有目标被清（僵尸 tp 10 格外不返回、玩家 health 不再下降、服务器不崩、RCON 响应）；`/login` 后僵尸重新 targeting/接近/伤害；新 locked join 附近僵尸不伤害/不选中（tp 远离不返回）；`/register` 后 targeting 恢复。
+- **回归**：security primary **29/29 PASS**（`impl-forge3\task122\primary-1201-console.log`；`task78\logs\task78-void-*.log`）；有状态 meta raw93 **7/7 PASS**（`impl-forge3\task122\raw93-1201b\raw93-result.json`，console `raw93-1201b-console.log`）。首轮 raw93 在 lockdown→void reload 后首跑出现 A 未进 void 而 5/7；同一服务端重跑 7/7（记录为测试编排/reload 时序 flake，非本次代码改动路径）。
+- 自动化 **61/61 tests**；clean build 2m51s。
+- 未重跑：full23/command26/fail3/timeout/lockdown/raw69 等（本轮代码改动仅 ForgeEvents 取消守卫/目标清理 + 1.20.1 ClientEvents 空点击保护，未动网络/认证/隔离/元数据清除；其 task-93 最终 jar 证据仍见 §14 与 `task93-evidence`）。宣称为 hotfix 增量验证而非重跑全套。
+
+### 15.4 未验证/限制
+
+- **真实客户端未实测**：1.20.1 客户端空点击（右/左键空气）不再崩的修复由 Forge 47 注解字节码 + 代码路径审阅确认，**没有真实 1.20.1/1.21.1/1.20.2 客户端实机验证**（无客户端运行/截图）；raw monster-safety 用 raw 客户端 + RCON 真实僵尸验证服务端不崩/targeting/清除/恢复，但真实客户端渲染/延迟 tick 下行为仍未验。
+- monster 探针场景为超平坦世界显式 lockdown（玩家留主世界）；默认 void 下锁定玩家在 void 无怪物，但其 pre-void 窗口/重连进入期间的目标取消由同一 `LivingChangeTargetEvent` 守卫覆盖，未专门 raw 复验。默认 world 地形/其他 mob（骷髅、苦力怕、末影人）未逐个测，机制相同（Mob target 清理 + LivingAttack/Hurt/Damage 取消）。
+- 未测：mod 直接 `mob.setTarget()` 绕过 Forge 事件 / 使用其他目标内存（如 Brain memory）的第三方 mob；`Mob.getLastHurtByPlayer` 独立路径未单独清（`setLastHurtByMob(null)` 会连带清，源码审阅）；真实高延迟/多玩家同时 logout 的 tick 开销未压测。
+- 原有未验项（真实客户端 GUI/ghost/输入锁、跨加载器、JDBC/TrueUUID/online-mode、stale-void 等）沿用 §14.5。
+
+### 15.5 证据
+
+- `impl-forge3\task122\`：`monster1201\monster-1.20.1-result.json`、`monster1201-console.log`、`raw93-1201b\raw93-result.json`、`raw93-1201b-console.log`、`primary-1201-console.log`、`raw93-1201-console.log`（首跑 5/7 记录）；`task122-clean-build-1201.log`。
+- 最终 jar 快照由 `build/libs` 对应 SHA c10f8f33…；服务端验证后已 stop。

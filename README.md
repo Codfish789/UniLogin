@@ -38,8 +38,8 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（task-93 补齐 logout 主动清除 Team/Scoreboard/BossBar + 锁定信息过滤后）：`./gradlew clean build --no-daemon` 通过 **61** 个自动化测试
-（15 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,643,172 B，SHA-256 `8e24bdb6…`，
+当前基线（task-93 + **task-122 事件取消安全审计/目标清理/客户端空点击 hotfix** 后）：`./gradlew clean build --no-daemon` 通过 **61** 个自动化测试
+（15 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,644,288 B，SHA-256 `c10f8f33…`，
 Java 17 / major 61）。真实 Forge 1.20.1-47.4.32 服务端最终 jar raw：**有状态元数据探针 7/7**（初始 locked 无 meta→auth 恢复 Team/Scoreboard/BossBar→logout 主动 clear→locked 改分/改色无新包→login 恢复最新值→二次 logout/login）+ security primary 29/29 + full 23/23 + command 26/26 + fail3 8/8；task-78 的默认 void/nohello/actionbar/i18n/zh/迟到 ClientSettings、移动硬冻结、spectate 0 泄漏、join 0 overworld chunk/entity/position、register 回原位、logout 重进、显式 lockdown 回归等证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§14**（§13 为 task-78 历史）。
 历史任务证据：§11（UX 移植）、§12（task-64 第 3 次错密 KICK 25，保留 8/8 与 command 26/26 复跑）。
 
@@ -85,6 +85,7 @@ P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2
   清除/remove 包走 `listSyncBypass` 放行且不入缓冲；初始 locked 仍无 meta；二次 logout/login 反复成立。
   显式 lockdown 下 hide/clear 为 no-op（锁定信息过滤仅 void 模式生效）。
 - 真实 Forge 客户端 GUI/ghost/弹窗与 logout 后客户端画面实际清除效果仍未实测（raw 仅证明清除包/模型事件），详细未验项见 `docs/VERIFICATION.md` §14.5。
+- **task-122 事件取消审计/hotfix**：`LivingChangeTargetEvent` 在 Forge 47 为 `@Cancelable`（`LivingSetAttackTargetEvent` 不存在，与 1.8.9 P0 无关）；`cancel(event)` 先判 `isCancelable()`；`PlayerContainerEvent.Open`/`PlayerSleepInBedEvent`/空点击事件不可取消，走 `closeContainer`+resync / `BedSleepingProblem` / skip；**1.20.1 客户端 `ClientEvents` 曾直接对 `PlayerInteractEvent` 基类 `setCanceled(true)`（空点击子类不可取消可崩客户端），已 hotfix 为仅取消可取消子类+UOE 保护**。锁定转换清已有 `Mob.target`/`lastHurtByMob`，认证后恢复 targeting；raw **monster-safety 11/11 PASS**（显式 lockdown、默认 difficulty），security primary 29/29、raw93 7/7 回归；详见 `docs/VERIFICATION.md` **§15**。
 
 ## 安装
 
@@ -109,7 +110,7 @@ P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2
 - [docs/contracts/I18N_KEYS.md](docs/contracts/I18N_KEYS.md) — 10 语种键表与渲染规则
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — 试玩反馈后的统一体验标准（增补，不改变主契约）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项（§14 为 task-93 当前最终状态）
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 本分支真实验证记录、命令、证据与未验证项（§15 为 task-122 当前最终状态；§14 为 task-93 历史）
 
 ## 安全边界
 
