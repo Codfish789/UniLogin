@@ -2,6 +2,9 @@ package io.github.codfish789.unilogin.forge;
 
 import java.util.Collections;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.mojang.brigadier.ParseResults;
 
@@ -22,6 +25,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +60,12 @@ import org.slf4j.LoggerFactory;
 /** All Forge event hooks: lifecycle, commands, chat, protections and lock enforcement. */
 public final class ForgeEvents {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    /**
+     * task-126 / 1.20.1-Forge task-122 parity: per-player lock state on the previous tick, used to
+     * detect lock transitions (join lock, /logout relock) and clear EXISTING mob targets. Cleared
+     * for players who are no longer online when the map grows beyond the online count.
+     */
+    private static final Map<UUID, Boolean> LAST_LOCKED = new ConcurrentHashMap<>();
 
     private ForgeEvents() {
     }
@@ -234,12 +244,55 @@ public final class ForgeEvents {
                 if (lang != null && !rm.usesClientHelloLocale(player.getUUID())) {
                     rm.onLocaleUpdate(player.getUUID(), lang);
                 }
-                if (rm.isLocked(player.getUUID())) {
+                boolean locked = rm.isLocked(player.getUUID());
+                Boolean wasLocked = LAST_LOCKED.put(player.getUUID(), locked);
+                if (locked && !Boolean.TRUE.equals(wasLocked)) {
+                    // LivingChangeTargetEvent (@Cancelable in Forge 45.2.16) blocks only NEW target
+                    // changes; a mob that already targeted this player before the join lock / relock
+                    // is cleared here. Uses server-side state only (no client player access).
+                    clearMobTargetsForLocked(player);
+                }
+                if (locked) {
                     enforceLock(player, rm);
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
             }
+        }
+        if (LAST_LOCKED.size() > server.getPlayerList().getPlayerCount() + 8) {
+            LAST_LOCKED.keySet().removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+        }
+    }
+
+    /**
+     * task-126 audit: clear mobs that already had a now-locked player as attack target / last-hurt
+     * memory. {@code Mob#setTarget(null)} fires the (cancelable) target-change events again; the
+     * re-entrant call is ignored by {@link #onTarget} because the new target is null. Best effort
+     * per entity; never lets a mob tick exception escape.
+     */
+    private static void clearMobTargetsForLocked(ServerPlayer player) {
+        if (player == null || player.getServer() == null) {
+            return;
+        }
+        try {
+            for (ServerLevel level : player.getServer().getAllLevels()) {
+                for (Entity entity : level.getAllEntities()) {
+                    if (entity instanceof Mob mob) {
+                        try {
+                            if (mob.getTarget() == player) {
+                                mob.setTarget(null);
+                            }
+                            if (mob.getLastHurtByMob() == player) {
+                                mob.setLastHurtByMob(null);
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per mob
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin clear mob targets failed: {}", t.getClass().getSimpleName());
         }
     }
 
@@ -255,8 +308,11 @@ public final class ForgeEvents {
         if (player == null || !rm.isLocked(player.getUUID())) {
             return;
         }
-        // Cancel only; never rewrite or forge signed chat content.
-        event.setCanceled(true);
+        // Cancel only; never rewrite or forge signed chat content. ServerChatEvent is @Cancelable
+        // in Forge 45.2.16; route through the audited helper (no unguarded setCanceled).
+        if (!cancel(event)) {
+            return;
+        }
         String raw = event.getRawText();
         if (raw == null || !raw.startsWith("/")) {
             rm.sendLocalized(player.getUUID(), "unilogin.chat.missingSlash", "prefix", rm.prefix(player.getUUID()));
@@ -308,7 +364,9 @@ public final class ForgeEvents {
             root = root.substring(root.indexOf(':') + 1);
         }
         if (!preAuthAllowed(rm.config(), root, rest)) {
-            event.setCanceled(true);
+            if (!cancel(event)) {
+                return; // CommandEvent is @Cancelable; defensive, never run a disallowed command
+            }
             rm.sendLocalized(player.getUUID(), "unilogin.error.command_not_allowed");
         }
     }
@@ -351,11 +409,35 @@ public final class ForgeEvents {
         return rm != null && player instanceof ServerPlayer sp && rm.isLocked(sp.getUUID());
     }
 
-    private static void cancel(Event event) {
+    /**
+     * task-126: cancel only events that are really @Cancelable (Forge 45.2.16 audit).
+     *
+     * <p>Forge's {@code Event.setCanceled(true)} throws {@link UnsupportedOperationException} for
+     * non-@Cancelable events. The old helper swallowed that exception; this one also checks
+     * {@link Event#isCancelable()} first and returns whether the event was actually canceled so
+     * callers can avoid side effects (resync/guidance) for informational events.</p>
+     *
+     * <p>1.19.4 audit facts: cancelable — ServerChatEvent, CommandEvent, PlayerInteractEvent</p>
+     * {LeftClickBlock, RightClickBlock, RightClickItem, EntityInteract, EntityInteractSpecific},
+     * AttackEntityEvent, LivingAttackEvent, LivingHurtEvent, LivingDamageEvent,
+     * LivingEntityUseItemEvent.Start/Tick, LivingChangeTargetEvent,
+     * BlockEvent.BreakEvent/EntityPlaceEvent, ItemTossEvent, EntityItemPickupEvent,
+     * EntityMountEvent, EntityTravelToDimensionEvent.
+     * <b>Not cancelable</b> — PlayerInteractEvent base + RightClickEmpty/LeftClickEmpty (client-only),
+     * PlayerContainerEvent.Open, PlayerSleepInBedEvent, LivingSetAttackTargetEvent.
+     * The non-cancelable ones have explicit fallbacks (empty click: no-op; container: deferred
+     * closeContainer + packet deny; sleep: result OTHER_PROBLEM; pre-existing mob target:
+     * clearMobTargetsForLocked on lock transition; new targets: cancelable LivingChangeTargetEvent).
+     */
+    private static boolean cancel(Event event) {
+        if (event == null || !event.isCancelable()) {
+            return false;
+        }
         try {
             event.setCanceled(true);
+            return true;
         } catch (UnsupportedOperationException ignored) {
-            // event is not cancelable in this loader version
+            return false; // defensive: annotation says cancelable but the event refuses
         }
     }
 
@@ -450,7 +532,13 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onInteract(PlayerInteractEvent event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
-            cancel(event);
+            // task-126: PlayerInteractEvent.RightClickEmpty / LeftClickEmpty are NOT @Cancelable in
+            // Forge 45.2.16 (the base class and the block/item/entity-click subclasses are). Only
+            // proceed when the event was really canceled; an informational empty-click event has no
+            // block prediction to resync and must never cause setCanceled to throw on the event bus.
+            if (!cancel(event)) {
+                return;
+            }
             if (event.getEntity() instanceof ServerPlayer p) {
                 try {
                     event.setCancellationResult(InteractionResult.FAIL);
@@ -482,6 +570,9 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public static void onLivingHurt(LivingHurtEvent event) {
+        // AUDIT (Forge 45.2.16): LivingHurtEvent IS @Cancelable (the Forge source uses the
+        // fully-qualified @net.minecraftforge.eventbus.api.Cancelable; verified by runtime
+        // annotation reflection in EventCancelabilityAuditTest). Cancelling here is effective.
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
             cancel(event);
         }
@@ -563,6 +654,9 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onContainerOpen(PlayerContainerEvent.Open event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
+            // AUDIT (Forge 45.2.16): PlayerContainerEvent.Open is NOT @Cancelable -> cancel() is a
+            // no-op. The fallback below is authoritative: resync inventory, then closeContainer on
+            // the next server tick (packet-level container clicks are denied by the mixin as well).
             cancel(event);
             final ServerPlayer p = (ServerPlayer) event.getEntity();
             resyncInventory(p);
@@ -603,6 +697,8 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onSleep(PlayerSleepInBedEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
+            // AUDIT (Forge 45.2.16): PlayerSleepInBedEvent is NOT @Cancelable -> cancel() is a
+            // no-op; the BedSleepingProblem result below is what blocks the sleep.
             try {
                 event.setResult(Player.BedSleepingProblem.OTHER_PROBLEM);
             } catch (Throwable ignored) {
