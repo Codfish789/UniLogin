@@ -2,6 +2,7 @@ package io.github.codfish789.unilogin.client;
 
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 import net.minecraftforge.client.event.GuiOpenEvent;
 
 /**
@@ -16,6 +17,17 @@ public final class ClientEvents {
     public void onClientTick(TickEvent.ClientTickEvent e) {
         if (e.phase == TickEvent.Phase.END) {
             ClientRuntime.onClientTick();
+        }
+    }
+
+    @SubscribeEvent
+    public void onNetworkConnected(FMLNetworkEvent.ClientConnectedToServerEvent e) {
+        try {
+            // task-128: clear helloSent/kickPending/mode/HUD/challenge state from a previous
+            // connection before the new Challenge arrives (same-JVM kick -> reconnect).
+            ClientRuntime.onNetworkConnected();
+        } catch (Throwable ignored) {
+            // never block connecting
         }
     }
 

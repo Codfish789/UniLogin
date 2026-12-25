@@ -714,7 +714,8 @@ public final class ClientRuntime {
             if (!live) {
                 if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
                     // left the world: forget session state; next join starts fresh
-                    if (challenge != null || authenticated) {
+                    // task-130/task-128: helloSent/kickPending/holding/mode/gui flags too
+                    if (hasSessionState()) {
                         resetForNewSession();
                     }
                 }
@@ -746,13 +747,36 @@ public final class ClientRuntime {
         kickPending = false;
         incompatible = false;
         mode = 0;
+        form = Frames.FORM_LOGIN;
         guiOpen = false;
         guiShown = false;
         pendingRequestId = 0;
+        pendingAction = 0;
         retryUntil = 0;
         errorKey = null;
-        holding = true;
+        errorPh = Collections.emptyMap();
+        // A brand-new connection starts idle: holding only becomes true when a Challenge is
+        // received (handleChallenge). This also lets hasSessionState() become false after reset.
+        holding = false;
         guiOpenedAt = 0;
+    }
+
+    /**
+     * task-130/task-128: true when ANY session/hello/HUD/kick flag is left over from a previous
+     * connection. The tick reset uses this rather than only challenge/authenticated: kick
+     * handling clears challenge+authenticated but leaves helloSent=true, so previously the
+     * reset never ran at the main menu and the next connection skipped ClientHello.
+     */
+    static boolean hasSessionState() {
+        return challenge != null || challengeAt != 0 || helloSent || authenticated || kickPending
+                || incompatible || mode != 0 || guiOpen || guiShown || holding
+                || pendingRequestId != 0 || pendingAction != 0 || retryUntil != 0
+                || errorKey != null || !errorPh.isEmpty();
+    }
+
+    /** task-128: FML ClientConnectedToServerEvent -> fresh connection starts with clean state. */
+    static void onNetworkConnected() {
+        resetForNewSession();
     }
 
     static boolean shouldHoldGui(Minecraft mc) {

@@ -47,6 +47,16 @@ fs.mkdirSync(opt.logDir, { recursive: true }); fs.mkdirSync(opt.outDir, { recurs
 const lines = [];
 function log(...a) { const s = `[${new Date().toISOString()}] ` + a.join(' '); console.log(s); lines.push(s); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// task-130: C03 "flying" flood during /logout and re-login (deadlock regression). `flying` is
+// C03PacketPlayer with no position change, so it only stresses PacketThreadUtil scheduling.
+function startC03Flood(st, ms) {
+  let sent = 0;
+  const timer = setInterval(() => {
+    try { if (!st.closed) { st.client.write('flying', { onGround: true }); sent++; } } catch (_) {}
+  }, 3);
+  setTimeout(() => { clearInterval(timer); log(`C03 flood done: sent=${sent}`); }, ms);
+  return timer;
+}
 const CHANNEL = 'unilogin:auth';
 const MAGIC = Buffer.from('ULGN', 'ascii');
 
@@ -305,6 +315,7 @@ async function main() {
     // ---------- /logout: single line + active clear of PlayerList(others)/Team/Scoreboard/header + title Login
     cm = target.chats.length;
     target.client.write('chat', { message: '/logout' });
+    startC03Flood(target, 1500);
     await waitFor(() => target.chats.length > cm, 6000, '/logout reply');
     await sleep(700);
     const logoutLines = target.chats.slice(cm);
@@ -317,6 +328,7 @@ async function main() {
     // ---------- re-login with alias /l -> restore again
     cm = target.chats.length;
     target.client.write('chat', { message: '/l ' + opt.password });
+    startC03Flood(target, 1500);
     await waitFor(() => target.chats.length > cm, 10000, '/l reply');
     step('RE-LOGIN /l alias -> green success', /Login successful|\u767b\u5f55\u6210\u529f/.test(target.chats[cm].text) && /"color":"green"/.test(target.chats[cm].raw), `text=${JSON.stringify(target.chats[cm].text)}`);
     try { await waitFor(() => target.teams.has('red') && target.objectives.has('sidebar') && target.display[1] === 'sidebar' && target.tab.size >= 2, 5000, 'metadata restore after /l'); } catch (_) {}

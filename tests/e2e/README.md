@@ -91,3 +91,30 @@ ephemeral passwords unless `--password`/`--newPassword` is supplied.
 - 1.8.9 raw flow notes: S06 update_health was not emitted in this server flow; the
   authoritative hurt signal is `S1BPacketEntityStatus(self, 2)`. S0B mob swing animation was
   also not emitted for melee; do not use it as the attack proof.
+
+## P0/P1 hotfix 2026-12-26 (task-130 + task-128)
+
+- `raw-e2e-189-anchor.js` (10): `/logout` while airborne (authenticated player moved 3 blocks up,
+  then /logout) must anchor at safe ground top (groundY+1), not mid-air; then 13.5s of
+  `position ... onGround=false` at the anchor must not trigger vanilla "floating too long" kick;
+  2 rounds + re-login; round 0 ground /logout control keeps the original Y. Uses FLAT world,
+  difficulty=1, RCON. Log only prints S08 when Y changes (flood sends many identical packets).
+- `raw-e2e-189-concurrency.js` (9): persistent C03 `flying` flood (3ms) through `/register`,
+  zombie hit, and 3 rounds of `/logout` -> `/login`; checks single logout line, Login title,
+  actionbar attempts=3, RCON responsiveness, 0 `entity_status` hurts in 8s after 1.5s grace,
+  final login, no Watchdog/deadlock/syncUninterruptibly/floating markers. FLAT difficulty=1 RCON.
+- `raw-e2e-189-reconnect.js` (6): server-side companion for the client `helloSent` fix:
+  no-ClientHello `/login gui` unavailable; reconnect with ClientHello zh_cn gives Chinese titles
+  and replies without C15; `/register`, `/logout`, 3 wrong `/login` -> KICK25; reconnect AGAIN
+  with ClientHello zh_cn -> Chinese Login title and `/login gui` returns ModeState(GUI)+OpenGui
+  (not unavailable). No RCON needed.
+- `raw-e2e-189-meta.js` now sends a C03 `flying` flood for 1.5s right after `/logout` and `/l`
+  (deadlock regression under metadata clear); flood sent counts are logged.
+- Client reconnect state unit test: `ClientRuntimeReconnectTest` (5) covers kick state
+  (challenge=null/authenticated=false/helloSent=true), ClientConnectedToServerEvent reset via
+  `ClientEvents.onNetworkConnected(null)`, first-Challenge hello resend, same-connection /logout
+  not resending hello, and hasSessionState coverage for every leftover flag. Hello wire send is
+  observed via `helloSent` toggling (NetworkChannel.sendToServer is a no-op without FML channel).
+- Anchor scan unit test: `SafeLockAnchorTest` (4). No-block unit test:
+  `ServerEventLoopNoBlockTest` (3) holds a real NioEventLoop busy with a latch and asserts
+  `runOnEventLoop` returns immediately (old syncUninterruptibly would deadlock) + source scan.

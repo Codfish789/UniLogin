@@ -848,23 +848,45 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
      * {@code NetworkManager$4} and only then calls {@code channel.writeAndFlush}; ThreadLocal
      * bypass markers (own chat / metadata cleanup) set on the server thread would already be
      * gone by the time the outbound filter runs. Executing the sends on the event loop makes
-     * the marker and the actual write synchronous (and the outbound filter thread-consistent).
+     * the marker and the actual write synchronous on that thread.
+     *
+     * <p><b>P0 deadlock (task-130):</b> NEVER block the server thread waiting for the Netty
+     * event loop. 1.8.9's C03 movement handler ({@code PacketThreadUtil}) holds the main
+     * thread's scheduled-task queue lock and only then enqueues its work for the server
+     * thread; if the server thread blocks here inside a Netty task ({@code syncUninterruptibly}
+     * / {@code get}) the event loop can never finish C03 processing and both threads wait for
+     * each other until the 60s watchdog kills the server. Fire-and-forget: enqueue the task
+     * (the bypass marker is set/restored INSIDE the event-loop task) and return immediately.
      */
     private static void runSendOnEventLoop(EntityPlayerMP p, Runnable task) {
         try {
             io.netty.channel.Channel ch = findGuardChannel(p);
             if (ch != null && ch.eventLoop() != null) {
-                if (ch.eventLoop().inEventLoop()) {
-                    task.run();
-                } else {
-                    ch.eventLoop().submit(task).syncUninterruptibly();
+                if (runOnEventLoop(ch.eventLoop(), task)) {
+                    return;
                 }
-                return;
             }
         } catch (Throwable ignored) {
             // fall back to the calling thread
         }
         task.run();
+    }
+
+    /**
+     * Pure fire-and-forget event-loop dispatch (package-private for the no-block unit test):
+     * runs inline only when already on the event loop; otherwise {@code execute()} and return
+     * immediately. Never waits for the returned future.
+     */
+    static boolean runOnEventLoop(io.netty.util.concurrent.EventExecutor loop, Runnable task) {
+        if (loop == null || task == null) {
+            return false;
+        }
+        if (loop.inEventLoop()) {
+            task.run();
+        } else {
+            loop.execute(task);
+        }
+        return true;
     }
 
     private static void runMetaBypassOnEventLoop(final EntityPlayerMP p, final Runnable sends) {
@@ -2516,7 +2538,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
-            s.anchorY = p.posY;
+            // task-130 audit: if /logout happens while the player is airborne (zombie
+            // knockback), anchoring at the current posY leaves the player floating in mid-air;
+            // 1.8.9's vanilla "floating too long" check (NetHandlerPlayServer, 80 ticks without
+            // block collision below the bounding box) then kicks them ~8s later. Capture the
+            // first safe ground top (ground block Y + 1) by scanning down from the player's
+            // feet. Standing on flat full-block ground gives the identical Y (posY=4.0 -> 4.0);
+            // airborne lock snaps to the ground (documented landing-point difference). If no
+            // safe ground column is found, fall back to the old posY behavior.
+            s.anchorY = safeLockAnchorY(p);
             s.anchorZ = p.posZ;
             s.anchorDim = p.dimension;
             s.anchorYaw = p.rotationYaw;
@@ -2567,6 +2597,106 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 // ignored
             }
         }
+    }
+
+    /**
+     * Safe lock anchor Y: scan straight down from the player's feet for a full solid, non-
+     * liquid block with two passable, non-liquid blocks above (room for the 1.8.9 player
+     * bounding box). Returns groundY + 1.0 (feet on top of that block), or the player's current
+     * posY when no safe ground column exists (fallback, same as the old behavior).
+     */
+    private static double safeLockAnchorY(final EntityPlayerMP p) {
+        final double oldY = p.posY;
+        if (p.worldObj == null) {
+            return oldY;
+        }
+        try {
+            final net.minecraft.world.World w = p.worldObj;
+            final int ix = (int) Math.floor(p.posX);
+            final int iz = (int) Math.floor(p.posZ);
+            int startY = (int) Math.floor(p.posY);
+            if (startY > 255) {
+                startY = 255;
+            }
+            if (startY < 0) {
+                return oldY;
+            }
+            final java.util.function.IntPredicate ground = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int y) {
+                    try {
+                        net.minecraft.util.BlockPos pos = new net.minecraft.util.BlockPos(ix, y, iz);
+                        if (!w.isBlockLoaded(pos)) {
+                            return false;
+                        }
+                        net.minecraft.block.state.IBlockState st = w.getBlockState(pos);
+                        if (st == null) {
+                            return false;
+                        }
+                        net.minecraft.block.Block b = st.getBlock();
+                        if (b == null || !b.isFullBlock()) {
+                            return false;
+                        }
+                        net.minecraft.block.material.Material m = b.getMaterial();
+                        return m != null && m.isSolid() && !m.isLiquid();
+                    } catch (Throwable t) {
+                        throw new RuntimeException(t);
+                    }
+                }
+            };
+            final java.util.function.IntPredicate open = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int y) {
+                    try {
+                        if (y < 0 || y > 255) {
+                            return false;
+                        }
+                        net.minecraft.util.BlockPos pos = new net.minecraft.util.BlockPos(ix, y, iz);
+                        if (!w.isBlockLoaded(pos)) {
+                            return false;
+                        }
+                        net.minecraft.block.state.IBlockState st = w.getBlockState(pos);
+                        if (st == null) {
+                            return false;
+                        }
+                        net.minecraft.block.Block b = st.getBlock();
+                        if (b == null) {
+                            return false;
+                        }
+                        net.minecraft.block.material.Material m = b.getMaterial();
+                        return m != null && !m.isSolid() && !m.isLiquid();
+                    } catch (Throwable t) {
+                        throw new RuntimeException(t);
+                    }
+                }
+            };
+            int groundY = findSafeGroundY(startY, 0, ground, open);
+            if (groundY != Integer.MIN_VALUE) {
+                return groundY + 1.0D;
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: safe lock anchor ground scan failed ({}: {}); falling back to current posY",
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+        return oldY;
+    }
+
+    /**
+     * Pure downward scan (unit-testable): highest y in [minY, startY] where {@code ground} is
+     * true and both {@code open(y+1)} and {@code open(y+2)} are true. Returns Integer.MIN_VALUE
+     * when no safe column exists.
+     */
+    static int findSafeGroundY(int startY, int minY, java.util.function.IntPredicate ground,
+                               java.util.function.IntPredicate open) {
+        if (ground == null || open == null || startY < minY) {
+            return Integer.MIN_VALUE;
+        }
+        for (int y = Math.min(255, startY); y >= minY; y--) {
+            if (ground.test(y) && open.test(y + 1) && open.test(y + 2)) {
+                return y;
+            }
+        }
+        return Integer.MIN_VALUE;
     }
 
     private void sendReminder(AuthSession s, long now) {
