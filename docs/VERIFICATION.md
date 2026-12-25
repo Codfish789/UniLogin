@@ -1,6 +1,7 @@
 # UniLogin 1.20.6-Forge — 验证记录（VERIFICATION）
 
 - 记录日期：2026-12-26（Asia/Shanghai）；worktree `D:\Project\UniLogin-worktrees\1.20.6-Forge`（orphan 独立分支，无共同历史）。
+- 代码/首提交：`8caed4964aeaa4b2a8cacfb252ca034a620126a4`（`feat(ux,security): bootstrap 1.20.6-Forge ...`，含本文件与 `docs/evidence/`；其后 docs 提交仅记录本行哈希）。
 - **本文件记录 task-143 当前最终状态**：MC **1.20.6** / Forge **50.1.51** / **Java 21**（class major 65）；最终 clean build 见 §1。
 - 依据：`main` 契约（`docs/contracts/` 7 文件原样副本）、`docs/UX_STANDARD.md`（main 最新 `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）、
   `docs/RETROFIT_CHECKLIST.md` 全标准；行为参考 1.20.2-Forge `2c5488b` / 1.20.4-Forge `84dd899` / 1.21.1-Forge `864c170`；
