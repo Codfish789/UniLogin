@@ -56,5 +56,6 @@ test accounts and a scratch database only.
 | `raw-e2e-194-extra.js` | 28 | lockdown: title/actionbar/guide and no respawn; negative-coordinate locked `block_dig` + `block_place` dropped and S23 resync (clicked+adjacent) with RCON truth unchanged; locked `use_item` dropped; auth creative break (stone→air) and place (air→stone) at negative coords persist; concurrent C03 movement spam + `/logout` replies <2.5s, RCON main thread responsive, `/login` works (2 rounds, deadlock regression); mid-air `/logout` anchors on ground (teleport Y 71→59, solid below), 13s+ `onGround=false` packets cause no floating kick (2 rounds), ground logout keeps position (anchor unchanged, no vertical jump); `display=chat` single guide + 10s one-line `(Ns)` reminder with zero title/actionbar; `interval=0` guide only; explicit `isolationMode=void` fail-safe lockdown (no respawn/void teleport, title/actionbar work, position/chunks still overworld) |
 | `raw-e2e-194-timeout.js` | 6 | `authTimeoutSeconds=10` (restart config): Challenge advertises 10, title/actionbar countdown, disconnect at deadline with localized "Login timed out" (not earlier), protocol KICK frame reason=26, CLEAR+empty actionbar before disconnect, no false green confirmation |
 
-`rcon.js`: optional minimal RCON client (`node rcon.js <port> <password> <command>` style CLI; see
-source). RCON is a local test convenience only, never a shipped feature.
+`rcon.js`: optional minimal RCON client for graceful-stop checks:
+`node tests/e2e/rcon.js --password=<pw> [--cmd='list'] [--port=25595] [--host=127.0.0.1]`.
+RCON is a local test convenience only, never a shipped feature.

@@ -8,7 +8,7 @@ for (let i = 2; i < process.argv.length; i++) {
   if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) args[a.slice(2, eq)] = a.slice(eq + 1); else { args[a.slice(2)] = process.argv[i + 1]; i++; } }
 }
 const host = args.host || '127.0.0.1';
-const port = Number(args.port || 25590);
+const port = Number(args.port || 25595);
 const password = args.password || '';
 if (!password) { console.error('--password is required'); process.exit(1); }
 const command = args.cmd || 'list';
