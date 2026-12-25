@@ -1,0 +1,129 @@
+package io.github.codfish789.unilogin.core;
+
+
+import io.github.codfish789.unilogin.testutil.J8;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.password.PasswordHasher;
+import io.github.codfish789.unilogin.core.password.PasswordPolicy;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** i18n completeness, BCrypt-SHA256 KAT and password-policy ordering. */
+class I18nAndPasswordTest {
+    @TempDir
+    Path tmp;
+
+    @Test
+    void tenLocalesHaveAll167KeysAndMatchingPlaceholders() {
+        I18n i18n = new I18n("en_us", tmp, null);
+        Map<String, String> en = i18n.snapshot("en_us");
+        assertEquals(167, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys + actionbar)");
+        assertEquals(10, I18n.BUILTIN.size());
+        for (String loc : I18n.BUILTIN) {
+            Map<String, String> m = i18n.snapshot(loc);
+            assertEquals(en.keySet(), m.keySet(), loc + " key set must equal en_us");
+            for (Map.Entry<String, String> e : en.entrySet()) {
+                String v = m.get(e.getKey());
+                assertNotNull(v, loc + " missing " + e.getKey());
+                assertFalse(v.isEmpty(), loc + " empty " + e.getKey());
+                assertEquals(placeholders(e.getValue()), placeholders(v), loc + " placeholders for " + e.getKey());
+            }
+        }
+    }
+
+    /**
+     * UX_STANDARD 2026-12-25: the actionbar carries countdown + remaining attempts for every
+     * locale; the subtitle is command-only and must no longer carry {seconds}.
+     */
+    @Test
+    void actionbarCarriesCountdownAndAttemptsWhileSubtitleIsCommandOnly() {
+        I18n i18n = new I18n("en_us", tmp, null);
+        String subR = i18n.text("en_us", "unilogin.reminder.subtitle.register");
+        String subL = i18n.text("en_us", "unilogin.reminder.subtitle.login");
+        for (String s : new String[]{subR, subL}) {
+            assertFalse(s.contains("{seconds}"), "subtitle must not carry the countdown: " + s);
+            assertFalse(s.contains("\u00b7"), "subtitle is command-only, no countdown separator: " + s);
+        }
+        assertEquals("/register <password> <confirm>", I18n.stripFormatting(subR));
+        assertEquals("/login <password>", I18n.stripFormatting(subL));
+
+        String bar = i18n.text("en_us", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 2);
+        assertEquals("Time left: 49s \u00b7 Attempts left: 2", I18n.stripFormatting(bar));
+        assertTrue(bar.contains("&6&l49&r") && bar.contains("&6&l2&r"), "numbers are gold/bold with reset: " + bar);
+        for (String loc : I18n.BUILTIN) {
+            String b = i18n.text(loc, "unilogin.reminder.actionbar", "seconds", 7, "attempts", 3);
+            assertFalse(b.contains("{seconds}") || b.contains("{attempts}"), loc + " unresolved: " + b);
+            String plain = I18n.stripFormatting(b);
+            assertTrue(plain.contains("7") && plain.contains("3"), loc + " missing numbers: " + plain);
+            assertFalse(i18n.text(loc, "unilogin.reminder.subtitle.register").contains("{seconds}"), loc);
+            assertFalse(i18n.text(loc, "unilogin.reminder.subtitle.login").contains("{seconds}"), loc);
+        }
+    }
+
+    private static String placeholders(String s) {
+        java.util.TreeSet<String> out = new java.util.TreeSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{[a-z_]+\\}").matcher(s);
+        while (m.find()) {
+            out.add(m.group());
+        }
+        return out.toString();
+    }
+
+    @Test
+    void localeNormalizationFallbackAndFormatting() {
+        I18n i18n = new I18n("en_us", tmp, null);
+        assertEquals("zh_cn", I18n.normalize("zh-CN"));
+        assertEquals("zh_cn", i18n.resolveLocale("zh-CN"));
+        assertEquals("en_us", i18n.resolveLocale("xx_yy"));
+        String text = i18n.text("en_us", "unilogin.chat.guide.login", "prefix", "[P] ", "guiButton", "[[B|/login gui]]");
+        assertTrue(text.startsWith("[P] "));
+        assertTrue(text.contains("[[B|/login gui]]"));
+        assertEquals("B", I18n.stripFormatting("[[B|/login gui]]"));
+        String raw = i18n.text("en_us", "unilogin.error.invalid_password");
+        assertTrue(raw.length() > 0);
+    }
+
+    @Test
+    void bcryptSha256KnownAnswerVector() {
+        String canonical = "$unilogin$bcrypt-sha256$12$TU3nRE7lYU3RWUvyKBC0GOj9Lyw6Y5FArvr/z1HyscZQpbRtDWyz.";
+        byte[] password = "TestPass_123!@#".getBytes(StandardCharsets.UTF_8);
+        assertEquals("k9ELbt+gKAoi12aKP3q+xKB2EKStajFhkSepP29T1I4=", PasswordHasher.prehash(password));
+        assertEquals(canonical, PasswordHasher.hashWithRawSalt(password, 12,
+                io.github.codfish789.unilogin.core.util.Bytes.unhex("556e694c6f67696e53616c7430313621")));
+        assertTrue(PasswordHasher.verify(password, canonical));
+        assertTrue(PasswordHasher.isValidFormat(canonical));
+        assertEquals(12, PasswordHasher.costOf(canonical));
+        assertFalse(PasswordHasher.verify("WrongPass_123!".getBytes(StandardCharsets.UTF_8), canonical));
+        String random = PasswordHasher.hash(password, 10);
+        assertTrue(random.startsWith("$unilogin$bcrypt-sha256$"));
+        assertEquals(80, random.length());
+        assertFalse(random.equals(PasswordHasher.hash(password, 10)), "each hash uses an independent random salt");
+    }
+
+    @Test
+    void passwordPolicyChecksInContractOrder() {
+        String regex = PasswordPolicy.DEFAULT_REGEX;
+        String[] weak = {"123456", "password"};
+        java.util.List<String> list = java.util.Arrays.asList(weak);
+        assertEquals(4, PasswordPolicy.checkNewPassword("bob", "abc".getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertEquals(5, PasswordPolicy.checkNewPassword("bob", (J8.repeat("a", 65)).getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertEquals(6, PasswordPolicy.checkNewPassword("bob", "abc def".getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertEquals(6, PasswordPolicy.checkNewPassword("bob", "abc\"def".getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertEquals(6, PasswordPolicy.checkNewPassword("bob", "密码密码密码".getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertEquals(7, PasswordPolicy.checkNewPassword("bobby1", "Bobby1".getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertEquals(8, PasswordPolicy.checkNewPassword("bob", "password".getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertEquals(0, PasswordPolicy.checkNewPassword("bob", "Good_Pass1".getBytes(StandardCharsets.UTF_8), regex, 6, 64, true, list));
+        assertFalse(PasswordPolicy.accepts("Good Pass1", regex), "spaces are never silently trimmed or accepted");
+    }
+}

@@ -1,0 +1,153 @@
+# UniLogin 1.13.2-Forge 实测验证（task-118）
+
+- 分支：`1.13.2-Forge`（orphan；`HEAD （最终提交见交付报告 / `git rev-parse HEAD`）`）
+- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`，`27480878` 字节，SHA-256 `D7D2F4D948C7A2E35F11823E0759926B7CEC9C67818600E354CF90D3DEC7E6D4`，字节码 major 52（Java 8）
+- 自动化测试：**57 tests / 0 failures / 0 skipped**（`./gradlew clean build`，JDK 8）
+- 证据目录：`D:\Project\UniLogin-scratch\impl-1132-forge\`（`results/*.json`、`logs/client-*.log`、`server-1132/server-1132.log`、`raw-full-out.txt`、`cmd-main-out.txt`、`cmd-fail3-out.txt`、`meta-out.txt`、`protect-out.txt`、`reminder-out.txt`、`fallback-out.txt`）
+
+> 本文件只记录实际运行的结果；未执行的项目在「未验证/限制」中明确标注。所有账号均为一次性本地测试账号，所有数据库/配置位于 scratch，不提交凭据/日志/数据库/构建产物。
+
+## 1. 构建环境与复现
+
+- OS：Windows；JDK 8 `C:\Program Files\Java\jdk1.8.0_503`；Gradle wrapper **4.9**；ForgeGradle **3.0.169**；Minecraft **1.13.2** + Forge **25.0.223**；MCP snapshot **20190530-1.13.2**。
+- `gradle.properties` / `build.gradle` 固定上述版本；`reobfJar` 后为 SRG 生产名；唯一产物 `UniLogin-1.0.0-1.13.2-Forge.jar`（无 dev jar）。
+- 复现：`$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"; .\gradlew.bat clean build`
+- ForgeGradle 3.0.197 在 1.13.2 实测报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；3.0.90/150 无 `minecraft.runs.client`；**3.0.169 通过**（FG 配置→compileJava→jar→reobfJar→test）。
+- 最终 build 日志：`D:\Project\UniLogin-scratch\impl-1132-forge\final-clean-build.log`；测试 XML：`impl-1132-forge/final-clean-build/test-results`（提交前最新一次 clean build 的结果）。
+
+## 2. 自动化测试（JUnit 5，JVM-only，`./gradlew clean build`）
+
+- 通过：**57 / 57**。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、密码白名单与哈希（`I18nAndPasswordTest`）、SQLite/H2 存储（`StorageTest`）、配置/UX（`UxStandardConfigTest`）、隔离策略（`IsolationPolicyTest`）、登录/注册/错密轮换/重试/踢出（`AuthFlowTest`、`CommandFlowTest`、`PremiumFlowTest`、`LoginGuardTest`、`IsolationFallbackFlowTest`）、提醒/10 语种（`ReminderFlowTest`、`ReminderStyleTest`、`ClientViewPolicyTest`）、Forge 桥代理与线缆（`ForgeBridgeProxyTest`、`NetworkWireTest`）。
+- 本任务新增：
+  - `AuthFlowTest.lockdownMetadataHooksFireOnAuthLogoutAndQuit`：锁定谓词 `shouldFilterLockedInfo`（未认证/认证后/`/logout` 后）、`listSyncBypass` 翻转、`onAuthInfoResync`（认证成功）、`onRelockInfoHide`（`/logout` 重锁主动清除）、`onInfoDisconnect`（退出）调用点。
+  - `ClientStateResetTest.resetClearsHelloAndAllConnectionScopedState`：同 JVM 重连状态不变量（`helloSent`、`phase`、`challenge`、`form`、`serverMode`、`deadline`、`attempts`、`pending*`、`error/notice`、title/welcome 全清；`pendingToken` 递增）。
+
+## 3. 真实 1.13.2 Forge 专服环境
+
+- 安装：`forge-1.13.2-25.0.223-installer.jar --installServer`（JDK 8，走本机代理）→ `server-1132/forge-1.13.2-25.0.223.jar`；`logs/`、`minecraft_server.1.13.2.jar`、`libraries/` 均在 scratch。
+- `server.properties` 关键项：`online-mode=false`、`server-port=25573`、`enable-rcon=true`、`rcon.port=25583`、`rcon.password=unilogin1132e2e`、`difficulty=1`、`spawn-monsters=true`、`allow-nether=false`、`view-distance=4`、`spawn-protection=0`、`max-tick-time=120000`、`level-seed=unilogin1132`。
+- 模组：`server-1132/mods/UniLogin-1.0.0-1.13.2-Forge.jar`（唯一 jar）。启动日志确认 Forge 25.0.223 加载 `unilogin`（`UniLogin log redaction filter installed`、`UniLogin 1.0.0 started: storage=SQLITE status=OK`）；`config/unilogin/config.json` fresh 默认 `"isolationMode":"lockdown"`。
+- raw 客户端：Node `minecraft-protocol 1.68.0`（`minecraft-data` 1.13.2 / protocol 393），`version: '1.13.2'`、`auth: 'offline'`；脚本在 `impl-1132-forge/client/`（由 1.14.4/1.11.2 基线按 1.13.2 包名/字段适配）。
+
+## 4. 实测结果总表（jar12 = metadata/bossbar 修正后；jar14 = 认证时 floating reset；jar15 = 全托管玩家每 tick floating 计数清零；最终 clean build 重新打包同一源码）
+
+| 套件 | 结果 | 证据 |
+| --- | --- | --- |
+| raw full（Challenge→Hello→ModeState→LOGIN 未注册→REGISTER→重连→LOGIN 失败轮换→正确→KICK/错误） | **23/23 PASS** | `raw-full-out.txt`、`results/raw-full-1132-*.json`、`logs/client-raw-full-1132-*.log` |
+| command main（chat 命令全生命周期 + 别名/权限/no-client guide） | **26/26 PASS** | `cmd-main-out.txt`、`results/command-cmd-main-1132-*.json` |
+| command fail3（chat 三次错密 KICK25 + disconnect） | **8/8 PASS** | `cmd-fail3-out.txt`、`results/command-cmd-fail3-1132-*.json` |
+| meta / dup / chat+join+leave+death 过滤 / logout 主动清除 / login 恢复 | **23/23 PASS PASS** | `meta-out.txt`、`results/meta-1132-*.json` |
+| protect：C2S allowlist（spectate/dig/place/容器）、负坐标 resync、僵尸锁定期不选目标/不崩、认证后可被攻击+挖放持久、/logout 清目标+重新锚定 | **13/13 PASS PASS** | `protect-out.txt`、`results/protect-1132-*.json` |
+| reminder/i18n：title/subtitle/actionbar 每秒、10 语种/167 keys、迟到 zh_CN 三件套、chat 模式、interval=0 | **10/10 PASS PASS** | `reminder-out.txt`、`results/reminder-probe-1132.json` |
+| fallback：默认 lockdown、无 Java void、显式 void fail-safe lockdown、无重复 WARN/重试 | **24/24 PASS PASS** | `fallback-out.txt`、`results/fallback-e2e-1132.json` |
+| 显式 void 启动单条 WARN | **见 §8** | `server-1132/server-void.log`、`void-startup-check.txt` |
+
+> 说明：raw full 23/23、command main 26/26、fail3 8/8 在 jar8 上通过；其后修改仅涉及元数据恢复（header/footer/score/BossBar）、identity 放行标记与 floating reset，不改变协议/命令/提醒语义。meta 23/23 在 jar12；reminder 10/10 在 jar14；protect 13/13、float 12/12、fallback 24/24 在 jar15；最终 clean build jar 由完全相同的源码构建（javap 核对 `hasSession` 与 4 处 `resetVanillaFloating` 调用），并复跑 raw full smoke **23/23 PASS**（E2E1132Y，`raw-full-final-out.txt`、`results/raw-full-final-jar-*.json`、`server-final.log`）。前一次 final-jar smoke 因服务器尚未 Done 即发起连接而 connect timeout（`E2E1132Z`，测试时序，非产品失败）。
+
+## 5. 关键实测细节
+
+### 5.1 raw full（23/23）
+- 真实协议：`CPacketCustomPayload`/`SPacketCustomPayload` 通道 `unilogin:auth`；wire `01 55 4c 47 4e 00 01 01 ...` 等向量逐字节匹配；Challenge/RSA 公钥/nonce/attempts/min-max 正则/title/welcome 校验通过。
+- ClientHello → `MODE_STATE`(GUI/CHAT) + `OPEN_GUI`（GUI 模式）；`ModeSwitch(CHAT)` 成功；LOGIN 未注册 → `ERR_NOT_REGISTERED` + 轮换 Challenge；REGISTER → OK 自动登录；新连接 LOGIN 错误密码 → `ERR_INVALID_PASSWORD` + remaining 3→2 + 轮换 Challenge → 正确 → OK；C 场景 1 次错误后正确登录。标题/actionbar 在锁定期每秒刷新，认证成功 `CLEAR` + 空 `ACTIONBAR`。
+- 无 ClientHello 路径（command-main/fail3/meta/reminder 的无 hello 客户端）：Challenge 照发、title `[ Register ]`/`[ Login ]` + subtitle 命令 + actionbar 每秒 `Time left: Ns · Attempts left: K`，chat guide 正常。
+
+### 5.2 command main（26/26）与 fail3（8/8）
+- 真实聊天命令 `/register`、`/login`、`/logout`、`/changepassword`、`/unregister`（默认禁用）、`/unilogin help`/`info` 权限、别名等；无未替换占位符；无客户端路径首条 guide 在 ~40 ticks 后送达且仅一次。
+- 三次连续错误 `/login` → 第 3 次 `S2C_KICK` reason 25（`05554c474e0001050019...`）且服务端断开连接（断开原因 `Too many failed password attempts...`）；raw fail3 8/8。
+
+### 5.3 锁定期安全（protect）
+- 负坐标 spawn 平台：锁定玩家发 `block_dig`/`block_place`（1.13.2 minecraft-protocol 包名）被入站守卫丢弃，并收到服务端 `SPacketBlockChange` resync（点击坐标 + 邻面）；`spectate`（`CPacketSpectate`）被丢弃、无传送；`position` 跳变被 tick 拉回锚点；`CPacketTabComplete` 整包拒绝。
+- 默认 `difficulty`（E2E 设为 2；默认配置 difficulty=1 同样路径）僵尸被召唤到锁定玩家旁边：**不崩溃**；`LivingSetAttackTargetEvent` 非 `@Cancelable`，不调用 `setCanceled`；清 `attackTarget`/`revengeTarget`/`attackingPlayer` + 清路径，日志 `UniLogin cleared attack target of Zombie (locked player ...) - LivingSetAttackTargetEvent is not cancelable`；每 tick 24 格扫描清目标；服务器 RCON 持续响应。
+- 认证后：不再清目标，僵尸可正常造成伤害；玩家可移动/行走、创造模式真实破坏负坐标方块（`testforblock` 为 air，持久化）；`/logout` 后重新锚定在新位置、僵尸既有目标被清除、重新锁定跳跃被拉回。
+
+### 5.4 元数据隐私 / 防顶号（meta）
+- 锁定目标：Tab 仅自己；0 objectives/teams/scores/display/BossBar；header/footer 空；他人聊天、RCON `say`、加入/离开消息、死亡消息（`SPacketCombatEvent` / `SPacketChat`）不可见；原生 title/subtitle/actionbar 正常。
+- 认证后：PlayerList（自己+其他在线）、Team 及成员、Objective + 分数 + sidebar display、viewer BossBar 从真实服务端状态恢复；他人聊天/RCON 可见；title/actionbar 清除。
+- `/logout`：单行 logout 提示 + 重新显示 `[ Login ]` title/actionbar；主动发送 `REMOVE_PLAYER(other)`、空 header/footer、19 个 display null、分数 REMOVE、Objective REMOVE、Team REMOVE、BossBar REMOVE（全部以 identity 标记通过锁定守卫）；随后他人聊天/RCON 再次隐藏。`/login` 恢复上述全部。
+- 防顶号：`UniLoginPlayerList.canPlayerLogin` 在登录阶段（`tryAcceptPlayer` 首步，早于 vanilla `getPlayerByUUID`/`createPlayerForUser` 踢旧）以 already-online 拒绝新连接；旧会话（已认证或仍锁定）保持在线、继续聊天/刷新 actionbar；大小写变体同样拒绝；旧会话退出后正常重连成功；服务端 list/alive 正常。
+
+### 5.5 提醒与 i18n（reminder）
+- 默认 title 模式：无 hello 路径 title/subtitle/actionbar 均送达；actionbar 每秒更新、秒数递减；title 不随每秒刷新重发；`TIMES(0,1000000,0)`。
+- 迟到 `settings`（ClientSettings）切换 `zh_CN`：title（`注册`）、subtitle（命令中文）、actionbar（`剩余时间`/`剩余尝试次数`）三件套一起刷新为中文。
+- `display=chat`：每 10s 一条单行提醒（`(Ns)` 剩余秒），无 title/actionbar；`interval=0`：仅首条 guide，无提醒/无 title/actionbar；配置经 RCON `unilogin reload` 热加载并在结束时恢复默认。
+
+### 5.6 隔离例外与显式 void
+- 默认配置 `isolationMode=lockdown`；锁定玩家在 overworld 原位置、SURVIVAL；RCON tp / raw position 均被拉回；认证后自由移动。
+- 显式 `isolationMode=void`（热加载）仍保持 lockdown：玩家在 overworld SURVIVAL、无 spectator/无 y=100 魔法点、无 void 传送；title/actionbar 正常；无每 tick 重试 WARN。启动时显式 void 单条 WARN 见 §8。
+- 1.13.2 无 `data/unilogin/dimension` JSON；jar 内无 `VoidDimension`/`ModDimension`；服务端日志无 `unilogin:void` 维度注册。
+
+### 5.7 P1 floating kick 同源审计与重锁落地锚点
+- 1.7.10 同源：认证后僵尸击退把玩家打在半空后立即 `/logout`，旧实现 anchorY=`p.posY` 悬空 → 重锁把玩家冻结在空中，原版 floating 计数到 80 tick 踢线。1.13.2 真服复现到同类现象（首次 protect 尝试中锁定玩家因离开平台 movement 包 + 服务端 clamp 后被 `kicked for floating too long!` 踢线，05:10:01 日志），随后修复并实测。
+- 1.13.2 原版 `NetHandlerPlayServer` 字段实测：`floating`（dev 名）/ `field_184345_D`（SRG 生产名，bytecode `-0.03125d` 碰撞判定处的 putfield 确认）、`floatingTickCount`/`field_147365_f`（`bipush 80` 比较处确认）。`ForgeEvents.enforceLock` 每 locked tick 设置 `onGround=true`、`motion=0`、`fallDistance=0` 并反射清零两者；`onAuthInfoResync`/`onRelockInfoHide` 即时清零；`onServerTick` 对**所有存在 UniLogin 会话的在线玩家**每 tick 保持清零（避免认证瞬间的最后一个 move 包留下 stale floating=true 在 4s 后踢线；protect 中实测复现并修复）。
+- `/logout` 重锁锚点：`RuntimeBridge.safeAnchorY(uuid,x,y,z)`（默认返回 y）；`ForgeBridge` 从 `floor(y+0.5)+1` 向下扫到 y=0，找最高“实心 + 上方两格非实心”的 feet Y；有则 `anchorY=feet`（日志 `UniLogin relock anchor grounded: y X -> Y at (...)`），无地面 fail-safe 保留原 y；同时 motion/fallDistance 清零、onGround=true。
+- **float-e2e-1132.js 12/12 PASS**（`float-out.txt`、`results/float-1132-latest.json`）：注册后 RCON tp 至 y=86（平台 stone y=80、air 81–95）→ `/logout` → relock 后 `Pos=[100.5,81,100.5]`（grounded 日志 2 条）→ 13.5s 锁定期间 `closed=false`、0 kick、仍在 list；第二轮 tp 至 y=90 → `/logout` → 同样落地 81 + 13.5s 无 kick；随后 `/login` 成功；地面位置 (103.5,81,100.5) `/logout` 前后 Pos 完全一致（x/z/y 语义保留）；无 `floating too long|Flying is not enabled` 匹配。
+- **protect-e2e-1132.js 13/13 PASS**（`protect-out.txt`、`results/protect-1132-2026-12-25T21-33-35-639Z.json`）：负坐标 spawn(-300,90,-300) C07/C08 被丢并收 resync（点击块+邻面，含负坐标）；spectate 丢包无传送；position +4 格被拉回 anchor（收到 tp=2 位置包 [-299.5,91,-299.5]）；锁定期间 summon 僵尸不崩、Service 持续响应；`UniLogin cleared attack target of Zombie (locked player ...)` 日志出现（LivingSetAttackTargetEvent 非 @Cancelable，不清 setCanceled）；认证后 `Registration successful` + title CLEAR，僵尸可重新造成伤害（health 20→17）；`/logout` 清除已获得目标并重新锁定（日志出现）；`/logout` 前给 regen/resistance 防止测试中死亡；重新登录+creative 真实破坏负坐标块，`execute if block <pos> minecraft:air run time query daytime` 返回 `The time is ...`（1.13.2 已移除 testforblock）；走 20 步后 `/logout` 新锚点在行走后位置（-297.1）且锁定跳跃被拉回。
+- 测试口径适配（均为 1.13.2 命令/回包差异，非绕过）：`difficulty normal`、`summon minecraft:zombie`、`team add/join`（1.13.2 teams 脱离 scoreboard）、objective 显示名 JSON、`execute if block` 替代 `testforblock`、服务端日志 UTF-16LE 解码。
+- 安全影响说明：为 UniLogin 托管玩家持续清零原版 floating 计数会使其不再因 vanilla “floating too long” 被踢；这是为避免认证瞬间/服务端 clamp 后误踢的必要取舍，UniLogin 锁定移动仍由入站 allowlist + 每 tick 拉回强制；未认证玩家无法借此飞行（位置每 tick 被拉回），认证后玩家仍受原版其它移动/能力检查约束。
+
+## 6. setCanceled 审计矩阵（实查 @Cancelable；1.13.2 Forge 25.0.223）
+
+方法：`javap`/反射检查每个 Forge 事件类上的 `net.minecraftforge.eventbus.api.Cancelable` 注解；运行时 `Event.setCanceled` 对不可取消事件抛 `UnsupportedOperationException`（1.13.2/1.14.4 实测，非 1.8.9 的 IllegalArgumentException）。统一 `cancel(Event)` 先判 `isCancelable()` 再 `setCanceled(true)` 并 catch 异常；客户端 `safeCancel` 同样先判。
+
+| 事件 | @Cancelable | 代码处理 | 说明 |
+| --- | --- | --- | --- |
+| `ServerChatEvent`、`CommandEvent` | 是 | 取消 | 聊天缺 `/` 提示/未授权命令拒绝 |
+| `PlayerInteractEvent` 基类、`LeftClickEmpty`、`RightClickEmpty` | **否** | 不取消；仅 `setCancellationResult(FAIL)` | 客户端空点击走 `safeCancel` → 不会崩客户端；服务端真实交互在可取消子类 |
+| `LeftClickBlock`/`RightClickBlock`/`RightClickItem`/`EntityInteract`/`EntityInteractSpecific` | 是 | 取消 + resync | 阻断挖/放/使用 |
+| `AttackEntityEvent` | 是 | 取消 | |
+| `LivingAttackEvent`/`LivingHurtEvent`/`LivingDamageEvent` | 是 | 取消 | 锁定玩家不受伤害 |
+| `LivingEntityUseItemEvent.Start`/`.Tick` | 是 | 取消 | |
+| `BlockEvent.BreakEvent`/`EntityPlaceEvent` | 是 | 取消 + resync | |
+| `ItemTossEvent`/`EntityItemPickupEvent` | 是 | 取消 + resync | |
+| `EntityMountEvent`/`EntityTravelToDimensionEvent` | 是 | 取消 | |
+| `LivingSetAttackTargetEvent` | **否** | **不调用 setCanceled**；清 target/revenge/attackingPlayer + 清路径 + 每 tick 24 格扫描 + 审计日志 | raw protect 实测僵尸不保留目标、无异常、无崩溃；认证后恢复选敌/伤害 |
+| `PlayerContainerEvent` / `.Open` / `.Close` | **否** | 不调用 setCanceled；resync 背包并下一 tick `closeContainer()` | |
+| `PlayerSleepInBedEvent` | **否** | 不调用 setCanceled；`setResult(OTHER_PROBLEM)` | |
+
+- 1.13.2 无 `LivingEntityUseItemEvent.Finish` 订阅；无其它直接 `setCanceled` 调用点（源码 grep + 编译）。客户端 `ClientEvents.onLocalInteract`/`onLocalAttack` 只在 `isCancelable()` 时取消，`PlayerInteractEvent` 空点击子类不会触发 `UnsupportedOperationException`。
+- **1.14.4-Forge 同源审计（交付分支）**：1.14.4 同样 `LivingSetAttackTargetEvent`、`PlayerInteractEvent` 基类/空点击子类、`PlayerContainerEvent.Open`、`PlayerSleepInBedEvent` 非 `@Cancelable`。其 `ForgeEvents.onTarget` 对不可取消事件 `cancel()`（`cancel` 仅 catch `UnsupportedOperationException`，故不崩服但目标未清，保护不足）；`ClientEvents.onLocalInteract` 直接 `event.setCanceled(true)` 且无 isCancelable 判断，锁定玩家左右键空气存在客户端异常风险；`onContainerOpen`/`onSleep` 对不可取消事件调用 cancel（异常被吞，但无效调用）。**结论：存在同类缺陷，已向 lead 报告；本代理在 1.13.2 已修复；1.14.4 hotfix 见 §9。**
+
+## 7. 未验证 / 已知限制（诚实声明）
+
+1. **真实 1.13.2 客户端（GUI 渲染、眼睛按钮点击、键盘输入、`ClientState` 重连行为、客户端锁定交互预测/ghost）未实机验证**：本环境仅有 headless minecraft-protocol raw 客户端（protocol 393）；无 1.13.2 Forge 客户端启动记录。GUI 类已按 1.13.2 `GuiScreen`/`GuiTextField` API 重写并通过编译；`ClientStateResetTest` 仅证明 reset 不变量；服务端协议流程用 raw 验证。
+2. **`void` 未实现**（1.13.2 无数据包维度机制；用户禁止 Java 维度/ModDimension/原版维度/远坐标）；默认 lockdown；显式 void 单条 WARN + fail-safe lockdown。
+3. **无 Mixin**：1.13.2 Forge 25.0.223 不携带 Mixin；拦截由 Netty pipeline 守卫与 `DedicatedPlayerList` 子类实现；未使用 ASM/字节码转换。
+4. **Tab 补全**：锁定期整包拒绝（不是伪造空结果）；认证后恢复原版。
+5. **远程 JDBC（MySQL/MariaDB/PostgreSQL/H2 网络）**未实机连接；真 TrueUUID 插件、代理 IP 头（proxy.mode）未实机；仅 SQLite 真服/WAL、H2 单测。MariaDB 仅 Unix socket 错误路径受 SLF4J 1.7 固定影响。
+6. **BossBar**：本任务 raw meta 脚本仅对 vanilla `/bossbar` 的 viewer 状态做了锁定隐藏/认证恢复/logout 清除断言（见 5.4）；其它 mod 自建 `BossInfoServer` 不经 `CustomBossEvents` 的 bars 不在快照内（1.13.2 无集中 manager），属已知限制。
+7. 服务器启动时若世界 spawn 位于未生成区块，首次加入会因区块生成导致 >3s 卡顿并偶发原版登录/设置包竞态；E2E 通过预热 spawn 区块规避；生产环境建议预生成 spawn 区块。
+8. `docs/VERIFICATION.md` 中数字/文件均来自 scratch 实际日志；无虚构实机结果。
+
+**1.13.2 Forge 环境稳定性观察（必须知悉 / residual risk）**：
+- **Snooper 崩溃**：在 `snooper-enabled=true`（server.properties 默认）下，服务器运行约 5 分钟首次 Snooper 收集时崩溃：`Snooper.func_76471_b` → `MinecraftServer.func_70000_a` → `PlayerList.getAvailablePlayerDat()`（调用 `server.getWorld(DimensionType.OVERWORLD)`）→ `DimensionManager.getWorld` → `initWorld` → `IllegalArgumentException: Can not hotload overworld. This must be loaded at all times by main Server.`（`crash-reports/crash-2026-12-26_05.00.36-server.txt`，full `server-1132.log` 备份见 `server-before-snooper-fix.log` 如果保留）。**本分支未能根因定位**：可能为 Forge 1.13.2 25.0.223 Snooper/世界表缺陷，也可能与 `UniLoginPlayerList` 替换 `DedicatedPlayerList` 的交互有关；尚无证据表明与协议/安全逻辑相关。E2E 服已设置 `snooper-enabled=false` 后持续稳定。**建议生产关闭 snooper 并请 lead/维护者 triage；这是当前 1.13.2 分支的已知 residual risk。**
+- **密集 RCON setblock 的 CME**：一次用 75 条快速 `setblock` 在玩家周围搭建平台时，`PlayerChunkMap.func_72693_b` 抛 `ConcurrentModificationException` 导致 tick world 崩服（`crash-reports/crash-2026-12-26_05.07.01-server.txt`）；改用 2 条 `/fill` 并留 0.9s 后，protect 连续 2 次 13/13（其中一次失败仅因测试脚本旧命令/死亡，非崩溃）。未在正常 raw full/command/meta/float/reminder/fallback 流程复现；如实记录为 1.13.2 Forge 测试环境稳定性观察，未定位到本 Mod 逻辑。
+- 本分支 E2E 期间 `server.properties` 已设 `snooper-enabled=false`；`server-1132.log` 为当前最后一次运行日志（void 启动检查为 `server-void.log`）。`crash-reports/` 保留两次崩溃报告供 triage。
+
+## 8. 显式 void 启动单条 WARN 检查
+
+- 步骤：停止服务器 → 修改 `server-1132/config/unilogin/config.json` 的 `protocol.isolationMode="void"` → 启动 → 记录 `server-void.log` → 核对 WARN 行数、无 `unilogin:void` 维度注册/无 teleport 尝试 → 玩家加入后仍在 overworld SURVIVAL、title/actionbar 正常、tp 被拉回 → 恢复 `lockdown`。
+- 结果：`PASS：启动日志恰好 **1 条** `UniLogin protocol.isolationMode=void is not supported on Minecraft 1.13.2 ... falling back to lockdown (Fail-Safe)`；0 条 `unilogin:void` 维度注册；raw 客户端（VoidCheck）仍收到 Challenge + title、guard 安装成功（`void-startup-check.txt`、`server-void.log`）。`（详见 `void-startup-check.txt`）。
+
+## 9. 1.14.4-Forge 同源缺陷与 hotfix（跨分支报告）
+
+本次任务写作用域仅为 `1.13.2-Forge`，**未改动 1.14.4-Forge worktree**；以下为对已交付 `1.14.4-Forge`（HEAD `957137b`）的同源审计结论，交给 lead 决定 hotfix：
+
+1. **事件 @Cancelable 实测（1.14.4，`javap`/反射）**：`LivingSetAttackTargetEvent`、`PlayerInteractEvent` 基类/`LeftClickEmpty`/`RightClickEmpty`、`PlayerContainerEvent`(.Open/.Close)、`PlayerSleepInBedEvent` 均**非** `@Cancelable`；`ServerChatEvent`/`CommandEvent`/`AttackEntityEvent`/`LivingAttack|Hurt|DamageEvent`/`LivingEntityUseItemEvent.Start|Tick`/`BlockEvent.Break|EntityPlaceEvent`/`ItemTossEvent`/`EntityItemPickupEvent`/`EntityMountEvent`/`EntityTravelToDimensionEvent` 以及 `PlayerInteractEvent` 的 Left/RightClickBlock、RightClickItem、EntityInteract* 为 `@Cancelable`。
+2. **`ForgeEvents.onTarget`**：对不可取消的 `LivingSetAttackTargetEvent` 调用 `cancel()`。1.14.4 EventBus 对不可取消事件抛 `UnsupportedOperationException`（实测），`ForgeEvents.cancel` 只 catch `UnsupportedOperationException` → **不会像 1.8.9 那样崩服**，但等于没有处理：僵尸仍把锁定玩家作为 attack target（伤害事件仍被取消，故保护未完全失效，但与「不选目标」口径不符）。建议照 1.13.2 改为清 `setAttackTarget(null)` + `setRevengeTarget(null)` + 清路径/周期扫描 + 日志，不调用 setCanceled。
+3. **`ClientEvents.onLocalInteract`（客户端）**：锁定（`ClientState.interactionLocked()` 在 lockdown 也返回 true）时对任意 `PlayerInteractEvent` 直接 `event.setCanceled(true)`；左右键空气触发不可取消的 `LeftClickEmpty`/`RightClickEmpty` 时，1.14.4 EventBus 抛 `UnsupportedOperationException`，存在客户端异常/崩溃风险（与 1.16.5 真客户端发现同源，需真客户端确认；本代理未启动 1.14.4 客户端）。建议加 `isCancelable()` 保护（仅取消可取消子类），空点击只处理取消结果。
+4. **`ForgeEvents.onContainerOpen` / `onSleep`**：对非 `@Cancelable` 的 `PlayerContainerEvent.Open` / `PlayerSleepInBedEvent` 调用 `cancel()`（异常被吞；`closeContainer` 与 `setResult(OTHER_PROBLEM)` 仍生效）。建议移除非法的 setCanceled 调用，保留正确保护方式。
+5. **1.14.4 客户端重连状态**：`ClientEvents` 订阅 `ClientPlayerNetworkEvent.LoggedIn/LoggedOut` 调 `ClientState.reset()`，已覆盖同 JVM 重连；1.8.9 的 `helloSent` 残留问题不适用于 1.14.4。
+6. 结论：1.14.4-Forge **未发现会立即崩服的 1.13.2/1.8.9 式 `setCanceled` 路径**（因 1.14.4 EventBus 抛 `UnsupportedOperationException` 且被 catch）；但存在 `LivingSetAttackTargetEvent` 目标未清与客户端 `onLocalInteract` 未做 `isCancelable()` 的真实缺陷/风险，建议 hotfix（或派新 task）。
+
+## 10. 复现 E2E 命令（脚本在 `impl-1132-forge/client/`）
+
+```powershell
+# 服务器（scratch）：java -Xms1G -Xmx2G -jar forge-1.13.2-25.0.223.jar nogui  （工作目录 server-1132，mods/ 放唯一 jar）
+node unilogin-e2e-1144.js --label=raw-full-1132 --port=25573 --user=<unique> --version=1.13.2
+node command-e2e-1144.js --label=cmd-main-1132 --scenario=main --port=25573 --user=<unique>
+node command-e2e-1144.js --label=cmd-fail3-1132 --scenario=fail3 --port=25573 --user=<unique>
+node meta-e2e-1132.js --label=meta-1132 --port=25573 --rconPort=25583 --rconPassword=unilogin1132e2e --outDir=../results --logDir=../logs
+node protect-e2e-1132.js --label=protect-1132 --port=25573 --rconPort=25583 --rconPassword=unilogin1132e2e --outDir=../results --logDir=../logs
+node reminder-probe-1144.js
+node fallback-e2e-1144.js
+```

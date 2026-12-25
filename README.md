@@ -1,0 +1,134 @@
+# UniLogin — Minecraft 1.13.2 Forge
+
+UniLogin 是面向 Minecraft 服务端的权威登录保护 Mod：未认证玩家被锁定在全维度保护之下，提供 RFC 风格加密登录协议（RSA-2048 OAEP-SHA-256 + AES-128-GCM）、`$unilogin$bcrypt-sha256$` 密码存储、账号/IP 维度临时封禁、IP 会话、SQLite WAL 持久化与多 JDBC 后端。当前任务（task-118）按 1.13.2-Forge 旧 MCP 工具链从零重建。
+
+- 分支：`1.13.2-Forge`（**独立 orphan 分支**，与 main 及其他版本分支无共同历史；禁止跨分支 merge/rebase/cherry-pick）。
+- 当前分支状态与完整实测证据见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+- **本分支是 1.13.2（Forge 25.0.x）受限例外**：**`void` 隔离未实现**。1.13.2 不存在数据包自定义维度（`data/<ns>/dimension` 自 1.16.2 才存在），按用户要求不以 Java 注册维度/ModDimension/原版维度/远坐标冒充。默认 `isolationMode=lockdown`；显式 `void` 启动时只输出 **一条** WARN 并 fail-safe 回退 lockdown。
+- **无 Mixin**：Forge 1.13.2-25.0.223 不携带 SpongePowered Mixin 运行时；本分支不含 Mixin 配置/类/refmap。
+
+## 版本四元组
+
+| 项 | 值 |
+| --- | --- |
+| Spec Version | 1.0 |
+| Protocol Version | 1 |
+| Schema Version | 1 |
+| API Version | 1.0.0 |
+| Mod Version | 1.0.0 |
+| Mod ID | `unilogin` |
+| groupId | `io.github.codfish789` |
+| 基础包 | `io.github.codfish789.unilogin` |
+| API 包 | `io.github.codfish789.unilogin.api` |
+| Minecraft / 加载器 | 1.13.2 / Forge 25.0.223 |
+| 协议通道 | `unilogin:auth` |
+| 线缆封装 | `[discriminator u8 = messageType] \|\| appFrame`；`appFrame = "ULGN" \| u16be(1) \| u8 type \| fields` |
+| Universal Jar | `build/libs/UniLogin-1.0.0-1.13.2-Forge.jar` |
+| 字节码 | Java 8 / class major 52 |
+
+契约基线：`main@406c08b` 的 `docs/contracts/`（原件逐字节副本在 `docs/contracts/`；`protocol-vectors.json` 一致），并叠加 `docs/UX_STANDARD.md`（main 最新副本，`docs/UX_STANDARD.md` 逐字节一致）。
+
+## 构建（真实可复现）
+
+工具链：**JDK 8**（本机 `C:\Program Files\Java\jdk1.8.0_503`）、Gradle **4.9** wrapper（已入库）、ForgeGradle **3.0.169**、Minecraft **1.13.2** + Forge **25.0.223**、MCP snapshot **20190530-1.13.2**。首次构建需联网下载 Forge/MCP；后续离线可复现。
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk1.8.0_503'
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+.\gradlew.bat clean build
+```
+
+- 产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`（**唯一** Universal Jar；无独立 dev jar；`reobfJar` 后为 SRG 生产名）。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**57 tests / 0 failures / 0 skipped**；jar `27480878` 字节，SHA-256 `D7D2F4D948C7A2E35F11823E0759926B7CEC9C67818600E354CF90D3DEC7E6D4`，major 52。
+- ForgeGradle 版本说明：3.0.197 在 1.13.2 报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；实测 3.0.169 可完整完成 FG 配置、编译、reobf 与产物生成。
+
+## 功能与安全基线
+
+- **密码**：白名单 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`，默认长度 6–64（可配上限 128、下限不低于 6），**不静默 trim**；拒绝与用户名相同/弱密码；`$unilogin$bcrypt-sha256$12$...` 存储，cost 12，预哈希 Base64(SHA-256(UTF-8))，恒定时间校验。
+- **协议**：Spec 1.0 / Protocol 1；RSA-2048 OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM（AAD `unilogin:auth:v1`）；nonce 轮换、重放保护、限速；`ProtocolVectorsTest` 全过。
+- **认证后行为**：登录成功清 title/subtitle/actionbar、解除锁定；`/logout` / `/unregister` 重新进入锁定；`/login`、`/register`、`/changepassword`、`/logout`、`/unregister`、`/unilogin` 与别名 `l`、`reg`、`cp`、`ul` 均经真实 1.13.2 服务端 raw 验证。
+- **失败策略**：连续 3 次密码错误 → `S2C_KICK` reason 25 (`ERR_TOO_MANY_ATTEMPTS`) + 原版 disconnect（raw fail3 8/8）。
+- **存储**：SQLite WAL 真实服务端持久化；H2/MySQL/MariaDB/PostgreSQL 驱动打包但远程 JDBC 未实机验证（见 VERIFICATION）。存储故障 fail-closed。
+- **i18n**：10 语种、167 keys（`en_us` / `zh_cn` / `de_de` / `es_es` / `fr_fr` / `ja_jp` / `ko_kr` / `pt_br` / `ru_ru` / `tr_tr`）；默认 `en_us` 回退。
+
+## 统一 UX 标准（actionbar 最终口径）
+
+- **AuthMe 风格 GUI（可选客户端，代码已按 1.13.2 `GuiScreen`/`GuiTextField` 重写）**：标题仅 `Register` / `Login` / `Set Password`，无产品大标题与 `First time` 副标题；每个密码框右侧 20×20 代码绘制眼睛按钮（独立显隐 + Show/Hide tooltip）；`Time left` / `Attempts left` 位于输入框下方、主按钮上方（`Attempts` 仅 Login 且用服务端真实剩余次数）。**真 1.13.2 客户端 GUI 渲染/交互 UNVERIFIED**（无 1.13.2 客户端实机）。
+- **提醒（默认 `chatReminderIntervalSeconds=10`、`chatReminderDisplay=title`）**：常驻彩色渐变标题（`SPacketTitle.TIMES(0,1_000_000,0)` + `TITLE` + `SUBTITLE`）+ 原生 `SPacketTitle.Type.ACTIONBAR` 每秒刷新（`Time left: Ns · Attempts left: K`）；subtitle 只含命令不含秒数；`CLEAR` + 空 ACTIONBAR 清除；迟到 `ClientSettings(locale)` 即时刷新 title+subtitle+actionbar（`zh_CN` 实测中文三件套）；`display=chat` 每 10s 单行短提醒；`interval=0` 仅首条 guide；无 ClientHello（无 Mod/原版）路径同样生效；raw 已实测 title/actionbar/10 语种刷新（见 VERIFICATION）。
+- **首次引导与 /logout**：恰好一条短 guide；`/logout` 单行成功提示（GUI 模式无聊天行）；成功提示绿字，错误红字，无未替换占位符。
+
+## 隔离模式（重要：平台受限例外）
+
+| `protocol.isolationMode` | 行为 |
+| --- | --- |
+| `lockdown`（**1.13.2 默认且唯一真实生效模式**） | 玩家留在主世界原位置（保留原游戏模式/地图可见）；全部移动/交互由服务端每 tick 拉回锚点（无节流）、C2S 交互/移动写入守卫拦截，未认证挖放/容器/交互受保护；负坐标 resync；认证成功解锁并可正常挖放/持久化。 |
+| `void`（仅显式配置） | **1.13.2 未实现**：1.13.2 原生不支持数据包自定义维度（无 `data/<ns>/dimension` / `dimension_type` 加载；1.13.2 仅有 `ModDimension`/Java API，而用户明确禁止 Java 注册维度并要求纯数据包 JSON）。本分支**不注册**任何 Java 维度/`ModDimension`/`VoidDimension`；`ForgeBridge.supportsVoidIsolation()==false`，启动时输出**一条** WARN 并 fail-safe 使用 lockdown，不重试/不每 tick 切换。 |
+
+1.13.2 无 `VoidDimension`、无 Java 维度注册、无原版维度/远坐标替代、无 `data/unilogin` 数据包文件；不提供通过 `enterVoidIsolation` 的路径。
+
+## 锁定期安全与元数据隐私（task-118 新增）
+
+Forge 1.13.2 无 Mixin，因此采用纯 Forge/Netty 机制：
+
+1. **C2S allowlist/deny（Netty 入站守卫，`UniLoginChannelGuard.Inbound`，安装在 `packet_handler` 之前）**：锁定玩家只放行 `CPacketKeepAlive`、`CPacketChatMessage`（交给 `ServerChatEvent`/`CommandEvent` 做命令白名单/聊天过滤/三错踢）、`CPacketPlayer` 及其子类（由 tick 拉回锚点，保留视角）、`CPacketConfirmTeleport`、`CPacketClientSettings`（先刷新 locale 再转发）、`CPacketCustomPayload` 且 channel 必须为 `unilogin:auth`。其余一律丢弃：`CPacketSpectate`、`CPacketPlayerDigging`、`CPacketPlayerTryUseItemOnBlock`、`CPacketPlayerTryUseItem`、`CPacketUseEntity`、`CPacketClickWindow`、`CPacketCreativeInventoryAction`、`CPacketPlayerAbilities`、`CPacketTabComplete`、`CPacketEntityAction`、窗口/附魔/信标/告示牌/命令方块/配方/载具/资源包状态/ClientStatus 及未知未来包。被丢弃的挖/放/使用/容器包会调度权威区块与背包 resync（含负坐标，`SPacketBlockChange` / `SPacketSetSlot`），避免客户端预测残影。
+2. **锁定期出站元数据隐私（`UniLoginChannelGuard.Outbound`，安装在 `encoder` 之后）**：锁定玩家仅看到自己的 PlayerList 条目；他人的 `SPacketPlayerListItem`、`SPacketTeams`、`SPacketScoreboardObjective`、`SPacketDisplayObjective`、`SPacketUpdateScore`、`SPacketUpdateBossInfo`、`SPacketPlayerListHeaderFooter`、`SPacketCombatEvent`（死亡消息）以及非 UniLogin 的 `SPacketChat`（他人聊天、join/leave/RCON say）全部丢弃；`SPacketTitle`（title/subtitle/actionbar）与 UniLogin 自有聊天始终放行（自有聊天以精确 SPacketChat 实例身份标记，跨 NetworkManager 异步 Netty 写线程可靠）。
+3. **加入即隐藏**：`PlayerLoggedInEvent` 安装守卫后调用 `bridge().onRelockInfoHide(uuid)`，主动清除登录首包阶段已送达客户端元数据（他人 Tab、Team/Scoreboard/display/BossBar、Tab header/footer）；后续广播由出站守卫持续拦截。
+4. **认证恢复**：`applyOutcome` 成功 / 无密码自动登录 / 管理员 `forcelogin` 成功后 `bridge.onAuthInfoResync(uuid)` 重放真实状态：在线玩家 PlayerList、Tab header/footer、全部 Team、全部 Objective + 分数、19 个 display slot、可视角 BossBar。
+5. **`/logout` / `/unregister` 主动清除**：`relockAfterLogout` 调用 `bridge.onRelockInfoHide(uuid)`，在 `listSyncBypass` 放行窗口内主动发送：其他在线玩家 `REMOVE_PLAYER`、空 header/footer、全部 display 清空、全部分数 REMOVE、全部 Objective REMOVE、全部 Team REMOVE、可视角 BossBar REMOVE；之后守卫恢复过滤；`/login` 再次恢复。
+6. **防顶号（dup）**：`UniLoginPlayerList extends DedicatedPlayerList` 在 `FMLServerStartingEvent` 通过官方 `MinecraftServer#setPlayerList` 安装；覆写 `canPlayerLogin(SocketAddress, GameProfile)`，在 `super` 白名单/封禁检查后调用 `AuthManager.preJoinReject`。1.13.2 `NetHandlerLoginServer.tryAcceptPlayer` 先调用 `canPlayerLogin`，非空即断开**新连接**，早于 `getPlayerByUUID` / `createPlayerForUser` 的 vanilla duplicate 踢旧，因此旧会话（认证中或锁定中）保持在线，新连接收到 already-online 拒绝；大小写变体同样拒绝；旧会话正常退出后可重连。**无需 Mixin/ASM 转换**。
+7. **Tab 补全**：锁定玩家 `CPacketTabComplete` 被入站守卫拒绝（不发响应）；认证后恢复原版行为。
+
+## 防原版 floating 踢与重锁落地锚点（P1 同源审计，1.7.10 发现）
+
+- **锁定/认证后 floating 计数清零**：1.13.2 原版 `NetHandlerPlayServer` 用私有 `floating` + `floatingTickCount`（80 tick → `kicked for floating too long! / Flying is not enabled on this server`）。`ForgeEvents.enforceLock` 每 tick 在 `onGround=true / motion=0 / fallDistance=0` 之外反射重置两字段（dev 名 `floating`/`floatingTickCount`，SRG 生产名 `field_184345_D`/`field_147365_f`，均实测）；`onAuthInfoResync` / `onRelockInfoHide` 也即时清零；`onServerTick` 对**所有仍有 UniLogin 会话的在线玩家**（认证后、锁定中）每 tick 保持计数清零，避免最后一个 move 包在认证瞬间把 stale floating 留在 true 而在 4 秒后被踢。锁定玩家仍由每 tick 拉回+入站 allowlist 约束移动；这是对 UniLogin 托管玩家的原版反 fly 计数豁免（已如实披露）。
+- **`/logout` 空中锚点落地**：`AuthManager.relockAfterLogout` 使用 `RuntimeBridge.safeAnchorY(uuid,x,y,z)`；`ForgeBridge` 从当前 y 向下扫描到 y=0，取最高“实心地面且上方两格可通过”的 feet Y（提示日志 `UniLogin relock anchor grounded: y <old> -> <feet> at (x,y,z)`）；没有地面则保留原 y（fail-safe，不强制传送到未知位置）。同时 `onGround=true`、清 `motion/fallDistance`。
+- **raw 实测**：`float-e2e-1132.js` 12/12 PASS——注册→RCON tp 到空中(y=86)→`/logout` 重锁到平台 y=81→13.5s 不被 kick→再登录成功→第二轮(y=90)→同样落地/13.5s 无 kick→再登录成功→地面(103.5,81,100.5) `/logout` 保持原位置；日志 2 条 grounded 扫描、无 floating/flying kick。`protect-e2e-1132.js` 认证→受击→`/logout` 无 floating 踢、`/logout` 清僵尸目标并重新锚定行走后位置，13/13 PASS。
+
+## setCanceled 审计（2026-12-25 P0 同源检查）
+
+Forge 1.13.2 事件 API 实测（`javap`/反射校验 `@Cancelable`）后，`ForgeEvents.cancel(Event)` 统一先判 `event.isCancelable()` 再 `setCanceled(true)`，并对不可取消事件改正确方式：
+
+| 事件 | `@Cancelable` (1.13.2) | 处理 |
+| --- | --- | --- |
+| `ServerChatEvent` / `CommandEvent` | 是 | 取消（聊天缺失 `/` 提示、未授权命令拒绝） |
+| `PlayerInteractEvent` 基类 / `LeftClickEmpty` / `RightClickEmpty` | **否** | 不调用 setCanceled；仅 `setCancellationResult(FAIL)`；空点击本就不改变服务端状态 |
+| `PlayerInteractEvent.LeftClickBlock` / `RightClickBlock` / `RightClickItem` / `EntityInteract` / `EntityInteractSpecific` | 是 | 取消 + resync |
+| `AttackEntityEvent`、`LivingAttackEvent`、`LivingHurtEvent`、`LivingDamageEvent` | 是 | 取消 |
+| `LivingEntityUseItemEvent.Start` / `.Tick` | 是 | 取消 |
+| `BlockEvent.BreakEvent` / `EntityPlaceEvent` | 是 | 取消 + resync |
+| `ItemTossEvent` / `EntityItemPickupEvent` | 是 | 取消 + resync 背包 |
+| `EntityMountEvent` / `EntityTravelToDimensionEvent` | 是 | 取消 |
+| `LivingSetAttackTargetEvent` | **否** | **不调用 setCanceled**；清 `EntityLiving.setAttackTarget(null)` + `setRevengeTarget(null)` + `attackingPlayer=null` + `navigator.clearPath()`；`onTarget` 当次 + 下一 tick 再清；`enforceLock` 每 tick 对 24 格内敌对实体做 target 清扫；清到目标时记录 `UniLogin cleared attack target of <mob> ...` 审计行；认证后不再清，怪物可正常选敌/伤害（raw protect 实测） |
+| `PlayerContainerEvent.Open` | **否** | 不调用 setCanceled；resync 背包并安排下一 tick `closeContainer()` |
+| `PlayerSleepInBedEvent` | **否** | 不调用 setCanceled；`setResult(ENTITY_PLAYER.SleepResult.OTHER_PROBLEM)` |
+
+客户端 `ClientEvents.onLocalInteract` / `onLocalAttack` 也统一走 `safeCancel(Event)`（先 `isCancelable()` 再 try/catch），因此右键/左键空气触发的不可取消 `LeftClickEmpty`/`RightClickEmpty` 不会使客户端崩溃（1.8.9 真客户端 P0 同源；1.16.5 审计同源）。1.14.4-Forge 交付分支存在同类问题，已单独审计并报告 lead（见交接/VERIFICATION）。
+
+## 客户端重连状态修复（同源 1.8.9 审计）
+
+`ClientEvents` 在每次 client tick 检测本地玩家/连接对象/世界变化：玩家变 `null`、`world`/`getConnection()` 为空或连接对象（`NetHandlerPlayClient`）变化时调用 `ClientState.reset()` 并重新 `ClientConfig.load()`；`reset()` 清空 `helloSent`、`phase`、`challenge`、`form`、`serverMode`、`deadline`、`remainingAttempts`、`retryUntil`、`pending*`、`errorKey`、`noticeKey`、`serverTitle`、`serverWelcome` 并递增 `pendingToken`。因此第三次错密被踢回主菜单后同 JVM 重连，首个 Challenge 会重新发送 ClientHello，`hello`/locale/`/login gui` 路径恢复正常。`ClientStateResetTest` 证明 reset 不变量；**真实 1.13.2 客户端重连链路 UNVERIFIED**（无真实客户端；服务端 raw 重连/GUI 流程已实测）。
+
+## 1.13.2 平台偏差摘要（必须阅读）
+
+1. **无 Mixin 运行时**：所有拦截用 Netty pipeline 守卫（C2S 入站 allowlist、出站元数据隐私）与官方 `PlayerList#canPlayerLogin`/`setPlayerList` 完成；无 Mixin/ASM/refmap 类。
+2. **`void` 未实现**、默认 `lockdown`、显式 `void` 单条 WARN + fail-safe lockdown（见上）；无任何 Java 维度注册/原版维度/远坐标替代/数据包维度文件。
+3. **Tab 补全**：锁定期间整包拒绝（raw 验证无响应）；认证后原版恢复。
+4. **GUI 真客户端未验证**：代码已按 1.13.2 GUI API 重写（`GuiScreen`/`GuiTextField`/`drawRect`/`drawHoveringText`/`addScheduledTask` 等），但无 1.13.2 客户端实机，渲染/点击/eye 切换仅静态+编译验证。
+5. **真实 1.13.2 服务端 raw 393 已实测**：raw full 23/23、command main 26/26、fail3 8/8、meta/dup、negative-coordinate protect/mob-target、reminder/i18n、void fallback 等（数字见 VERIFICATION）。
+6. 远程 JDBC（MySQL/MariaDB/PostgreSQL/H2）、真 TrueUUID 插件、真实客户端 GUI/语音/渲染未实机；SQLite 真服务端实测。SLF4J 固定 1.7.36（1.13.2 Forge 运行环境带 log4j-slf4j18-impl 无 slf4j-api，同 1.14.4 处理）。
+
+## 已知环境观察（1.13.2 Forge 实测）
+
+- **Snooper**：1.13.2 Forge 25.0.223 在 `snooper-enabled=true`（默认）运行约 5 分钟时，Snooper 的 `PlayerList.getAvailablePlayerDat()` → `MinecraftServer.getWorld(OVERWORLD)` 触发 `DimensionManager.initWorld` 抛 `IllegalArgumentException: Can not hotload overworld` 并崩服（本分支 E2E 实测一次；已把 E2E 服 `server.properties` 置 `snooper-enabled=false` 规避）。尚未根因定位是 Forge 1.13.2 自身缺陷还是与 `DedicatedPlayerList` 替换的交互；**建议生产先关闭 snooper 并由 lead 评估**（详见 VERIFICATION §7）。
+- **密集 RCON `setblock`**：一次 75 连发 `setblock` 搭建测试平台时出现 `PlayerChunkMap.func_72693_b` 的 `ConcurrentModificationException`（tick world）；改为 2 条 `/fill` 后 protect 连续 13/13 稳定。未在正常登录/聊天/元数据/挖放中复现；如实记录为 1.13.2 测试环境稳定性观察。
+
+## 目录
+
+- `src/main/java/io/github/codfish789/unilogin/` — `UniLoginMod`、`api/`、`client/`（可选 GUI/客户端状态机）、`core/`（协议/加密/存储/运行时/配置/i18n/隔离策略）、`forge/`（事件、命令、网络、桥、Netty 守卫、`UniLoginPlayerList`）。
+- `src/main/resources/` — `META-INF/mods.toml`、`pack.mcmeta`、`assets/unilogin/{i18n,ddl}`。
+- `src/test/java/` — JUnit 5 测试（core 状态机/协议向量/存储/配置/隔离/提醒/登录守卫 + Forge 桥/线缆 + client reset 等）。
+- `docs/` — `VERIFICATION.md`、`UX_STANDARD.md`、`contracts/`、`acceptance/`。
+
+## 许可与作者
+
+许可证：MITNC-1.0（SPDX: `LicenseRef-MITNC-1.0`），全文见 `LICENSE`。作者/提交者：`Codfish789 <codfish@codfish.top>`。

@@ -1,0 +1,183 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net' }
+        mavenCentral()
+    }
+    dependencies {
+        // Canonical Minecraft 1.13.2 / Forge 25.0.x toolchain: ForgeGradle 3 + Gradle 4.9 + JDK 8.
+        // Pinned so the build is reproducible; see docs/VERIFICATION.md.
+        classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.169'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'java'
+
+group = 'io.github.codfish789'
+// Produces exactly build/libs/UniLogin-1.0.0-1.13.2-Forge.jar (CONTRACT.md section 1).
+version = '1.0.0'
+
+sourceCompatibility = targetCompatibility = '1.8'
+
+println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
+minecraft {
+    // Final MCP snapshot for 1.13.2.
+    mappings channel: 'snapshot', version: '20190530-1.13.2'
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'info'
+            mods {
+                unilogin {
+                    source sourceSets.main
+                }
+            }
+        }
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'info'
+            args '--nogui'
+            mods {
+                unilogin {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    // Third-party runtime libraries merged unmodified (flat) into the single Universal Jar.
+    // Minecraft/Forge are never part of this configuration.
+    bundled
+}
+
+// Forge 1.13.2's runtime classpath ships log4j-slf4j18-impl (a SLF4J 2.x service provider) but
+// no slf4j-api; slf4j-api 2.0.7 (pulled transitively by mariadb-java-client) inside the mod jar
+// would discover that parent provider, which then cannot see slf4j-api in its own classloader
+// (NoClassDefFoundError: org/slf4j/spi/SLF4JServiceProvider). Pin the SLF4J 1.7 API + NOP binder
+// instead: sqlite-jdbc 3.46.1.3, MySQL and PostgreSQL drivers all use the 1.7 API, and only
+// MariaDB's Unix-domain-socket error path references a 2.x fluent method (TCP paths unaffected).
+configurations.bundled.resolutionStrategy {
+    force 'org.slf4j:slf4j-api:1.7.36'
+}
+configurations.bundled.exclude group: 'org.slf4j', module: 'jcl-over-slf4j'
+
+dependencies {
+    minecraft "net.minecraftforge:forge:1.13.2-25.0.223"
+
+    compileOnly 'org.mindrot:jbcrypt:0.4'
+
+    bundled 'org.xerial:sqlite-jdbc:3.46.1.3'
+    bundled 'com.h2database:h2:2.1.214'
+    bundled 'com.mysql:mysql-connector-j:8.0.33'
+    bundled 'org.mariadb.jdbc:mariadb-java-client:3.3.3'
+    bundled 'org.postgresql:postgresql:42.7.3'
+    bundled 'org.mindrot:jbcrypt:0.4'
+    bundled 'org.slf4j:slf4j-api:1.7.36'
+    bundled 'org.slf4j:slf4j-nop:1.7.36'
+
+    testImplementation 'org.mindrot:jbcrypt:0.4'
+    testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+    testImplementation 'com.h2database:h2:2.1.214'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+// Make the deobfuscated Forge dependency available to the test source set as well.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+def replaceProperties = [
+        minecraft_version      : minecraft_version,
+        minecraft_version_range: minecraft_version_range,
+        forge_version          : forge_version,
+        forge_version_range    : forge_version_range,
+        loader_version_range   : loader_version_range,
+        mod_id                 : mod_id,
+        mod_name               : mod_name,
+        mod_license            : mod_license,
+        mod_version            : mod_version,
+        mod_authors            : mod_authors,
+        mod_description        : mod_description,
+]
+
+processResources {
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+// Only the Universal Jar is written to build/libs (CONTRACT.md section 1). Third-party JDBC/hash
+// libraries are merged flat (unmodified, unrelocated); Storage loads JDBC drivers by class name
+// and the sqlite-jdbc native loader relies on its hard-coded org.sqlite package. No Minecraft,
+// Forge or Mixin classes are ever bundled.
+jar {
+    archiveName = 'UniLogin-1.0.0-1.13.2-Forge.jar'
+    manifest {
+        attributes([
+                'Specification-Title'      : 'UniLogin',
+                'Specification-Vendor'     : 'Codfish789',
+                'Specification-Version'    : '1.0.0',
+                'Implementation-Title'     : 'UniLogin',
+                'Implementation-Version'   : '1.0.0',
+                'Implementation-Vendor'    : 'Codfish789',
+                'UniLogin-Spec-Version'    : '1.0',
+                'UniLogin-Protocol-Version': '1',
+                'UniLogin-Schema-Version'  : '1',
+                'UniLogin-API-Version'     : '1.0.0',
+        ])
+    }
+    from({ configurations.bundled.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'META-INF/versions/**'
+        exclude 'module-info.class'
+        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
+        exclude 'META-INF/maven/**'
+        exclude 'META-INF/services/**'
+    }
+    from('LICENSE') {
+        into 'META-INF'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+// ForgeGradle 3 reobfuscates the merged jar in place to SRG names for production runtime.
+jar.finalizedBy('reobfJar')
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+    // Forge 1.13.2 / 25.0.x ships no Mixin runtime; no annotation processors are used.
+    options.compilerArgs += ['-Xmaxerrs', '600', '-proc:none']
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'unilogin.test', 'true'
+    maxHeapSize = '1g'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+}
+
+tasks.withType(Javadoc) {
+    options.encoding = 'UTF-8'
+    options.addStringOption('Xdoclint:none', '-quiet')
+    exclude 'io/github/codfish789/unilogin/core/**'
+    exclude 'io/github/codfish789/unilogin/forge/**'
+    exclude 'io/github/codfish789/unilogin/client/**'
+}
