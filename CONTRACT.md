@@ -64,3 +64,9 @@
 - 1.7.10 `LivingSetAttackTargetEvent` 实查**非 @Cancelable**（javadoc 明示）；`ForgeEvents.onTarget` 原 `setCanceled(true)` 必抛 `IllegalArgumentException`（与 1.8.9 同源崩服，僵尸等选锁定玩家为目标）。改为清目标（`EntityLiving.setAttackTarget(null)`；`getAITarget()` 为 locked 时 `setRevengeTarget(null)`；ThreadLocal 防递归），并新增 `LivingEvent.LivingUpdateEvent` 每 tick 清已有 locked 目标（不 cancel）；认证后恢复；全部其它 `setCanceled` 事件审计 12 项均 @Cancelable，`ForgeEventCancelabilityTest` 锁定。
 - 客户端补充：`resetForNewSession` 增清 `errorPh/form`；同 JVM kick→主菜单重连经 `ClientConnectedToServerEvent → onNetworkConnected()` 重置 `helloSent` 等全部 UI 状态（`ClientDisconnectStateTest` 第 2 测试）。
 - 验证：73 tests / 0 fail；jar 27,625,654 B SHA-256 `f808e4ccd1820830d6a3d4ff016db1cbc922c63b9be552beb860450c9091d8b7`；`difficulty=1` Java8 smoke 通过；真实默认难度怪/重连真客户端复测见 `docs/VERIFICATION.md` §15。
+
+## task-131 P1 重锁锚点落地（2026-12-26）
+
+- `enforceProtection` 首次捕获锚点改用 `safeLockAnchorY(p)`：当前 x,z 向下扫描最高 full collision cube、非液体、上方 2 格可通行 → `groundY+1.0`；无安全列回退旧 `posY`（1.8.9 task-130 hotfix 的 1.7.10 适配）。修复受击击退中 `/logout` 导致锚点悬空 → 客户端持续 air → vanilla `floating too long` ~8s 踢线；地面 logout anchorY 与旧 posY 相同（不变），空中重锁落到最高安全地面（行为变化记录于 VERIFICATION §16）。
+- anchor 捕获点审计：仅 `enforceProtection` 赋值；初始 join/`doLogout`/`onRespawn` 均经此；认证无传送/无锚点捕获；`forcelogin` 后直接 AUTHENTICATED，后续 logout 再捕获。
+- 验证：`SafeLockAnchorTest` 4 tests；77 tests/0 fail；jar 27,628,795 B SHA-256 `4fd83b7dab4f08f31dd01cb718079f00009d9adeb74bb398ae3378287f1dca53`；difficulty=1 Java8 smoke 通过；真客户端两轮受击 logout 复测见 VERIFICATION §16。

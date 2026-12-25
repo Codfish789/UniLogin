@@ -2441,7 +2441,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
-            s.anchorY = p.posY;
+            // task-131: a /logout (or relock/rejoin/respawn) while airborne after zombie
+            // knockback used to anchor at the current posY in mid-air. Server-side we then
+            // force onGround=true/motion=0 every tick, but the client keeps reporting
+            // onGround=false (no block below) -> vanilla NetHandlerPlayServer
+            // floatingTickCount > 80 kicks ~8s later ("floating too long" / "Flying is not
+            // enabled on this server"). Capture the first safe ground top (ground block Y + 1)
+            // by scanning down from the player's feet at the current x/z; standing on flat
+            // ground yields the identical Y (posY=4.0 -> 4.0), airborne lock snaps to the
+            // landing point (documented behaviour change), no safe column -> old posY fallback.
+            s.anchorY = safeLockAnchorY(p);
             s.anchorZ = p.posZ;
             s.anchorDim = p.dimension;
             s.anchorYaw = p.rotationYaw;
@@ -2492,6 +2501,110 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 // ignored
             }
         }
+    }
+
+    /**
+     * task-131: safe lock anchor Y for 1.7.10. Scans straight down from the player's feet
+     * at the current block column (x,z) for the highest full solid non-liquid block whose
+     * two blocks above are passable non-liquid (room for the 1.7.10 1.8-high player box).
+     * Returns groundY + 1.0 (feet on top of that block) so a player re-locked in mid-air
+     * (zombie knockback then /logout) is teleported to solid ground; the vanilla
+     * "floating too long" check (NetHandlerPlayServer, 80 ticks without block collision
+     * below) then sees onGround=true and does not kick. Standing on flat full-block ground
+     * returns the same Y as the old posY anchor; if no safe column exists (e.g. partial
+     * blocks only, unloaded chunk, void) it falls back to the current posY (old behaviour).
+     *
+     * <p>Only a full 1x1x1 collision cube counts as ground (Block.getCollisionBoundingBoxFromPool
+     * == block box); partial blocks (slabs/fences/stairs) are not used as the anchor surface,
+     * exactly like the 1.8.9 reference's isFullBlock() rule.</p>
+     */
+    private static double safeLockAnchorY(final EntityPlayerMP p) {
+        final double oldY = p.posY;
+        if (p.worldObj == null) {
+            return oldY;
+        }
+        try {
+            final net.minecraft.world.World w = p.worldObj;
+            final int ix = net.minecraft.util.MathHelper.floor_double(p.posX);
+            final int iz = net.minecraft.util.MathHelper.floor_double(p.posZ);
+            int startY = net.minecraft.util.MathHelper.floor_double(p.posY);
+            if (startY > 255) {
+                startY = 255;
+            }
+            if (startY < 0) {
+                return oldY;
+            }
+            final java.util.function.IntPredicate ground = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int y) {
+                    try {
+                        if (y < 0 || y > 255 || !w.blockExists(ix, y, iz)) {
+                            return false;
+                        }
+                        net.minecraft.block.Block b = w.getBlock(ix, y, iz);
+                        if (b == null) {
+                            return false;
+                        }
+                        net.minecraft.block.material.Material m = b.getMaterial();
+                        if (m == null || !m.isSolid() || m.isLiquid()) {
+                            return false;
+                        }
+                        net.minecraft.util.AxisAlignedBB box = b.getCollisionBoundingBoxFromPool(w, ix, y, iz);
+                        return box != null
+                                && box.minX == (double) ix && box.minY == (double) y && box.minZ == (double) iz
+                                && box.maxX == (double) (ix + 1) && box.maxY == (double) (y + 1)
+                                && box.maxZ == (double) (iz + 1);
+                    } catch (Throwable t) {
+                        throw new RuntimeException(t);
+                    }
+                }
+            };
+            final java.util.function.IntPredicate open = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int y) {
+                    try {
+                        if (y < 0 || y > 255 || !w.blockExists(ix, y, iz)) {
+                            return false;
+                        }
+                        net.minecraft.block.Block b = w.getBlock(ix, y, iz);
+                        if (b == null) {
+                            return false;
+                        }
+                        net.minecraft.block.material.Material m = b.getMaterial();
+                        return m != null && !m.isSolid() && !m.isLiquid();
+                    } catch (Throwable t) {
+                        throw new RuntimeException(t);
+                    }
+                }
+            };
+            int groundY = findSafeGroundY(startY, 0, ground, open);
+            if (groundY != Integer.MIN_VALUE) {
+                return groundY + 1.0D;
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: safe lock anchor ground scan failed ({}: {}); falling back to current posY",
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+        return oldY;
+    }
+
+    /**
+     * Pure downward scan (unit-testable): highest y in [minY, startY] where {@code ground(y)}
+     * is true and both {@code open(y+1)} and {@code open(y+2)} are true (two passable blocks
+     * above the ground for the player's 1.8-high bounding box). Returns Integer.MIN_VALUE
+     * when no safe column exists. Scans from min(255, startY) down to minY inclusive.
+     */
+    static int findSafeGroundY(int startY, int minY, java.util.function.IntPredicate ground,
+                               java.util.function.IntPredicate open) {
+        if (ground == null || open == null || startY < minY) {
+            return Integer.MIN_VALUE;
+        }
+        for (int y = Math.min(255, startY); y >= minY; y--) {
+            if (ground.test(y) && open.test(y + 1) && open.test(y + 2)) {
+                return y;
+            }
+        }
+        return Integer.MIN_VALUE;
     }
 
     private void sendReminder(AuthSession s, long now) {
