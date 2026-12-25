@@ -39,7 +39,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`（**唯一** Universal Jar；无独立 dev jar；`reobfJar` 后为 SRG 生产名）。
-- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**57 tests / 0 failures / 0 skipped**；jar `27480878` 字节，SHA-256 `D7D2F4D948C7A2E35F11823E0759926B7CEC9C67818600E354CF90D3DEC7E6D4`，major 52。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**57 tests / 0 failures / 0 skipped**；jar `27481403` 字节，SHA-256 `A1C694FB0501C7636C0CD0AE9B24680ECD3E484DA3ABC8B4928710072BD96F09`，major 52。
 - ForgeGradle 版本说明：3.0.197 在 1.13.2 报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；实测 3.0.169 可完整完成 FG 配置、编译、reobf 与产物生成。
 
 ## 功能与安全基线
@@ -119,7 +119,7 @@ Forge 1.13.2 事件 API 实测（`javap`/反射校验 `@Cancelable`）后，`For
 
 ## 已知环境观察（1.13.2 Forge 实测）
 
-- **Snooper**：1.13.2 Forge 25.0.223 在 `snooper-enabled=true`（默认）运行约 5 分钟时，Snooper 的 `PlayerList.getAvailablePlayerDat()` → `MinecraftServer.getWorld(OVERWORLD)` 触发 `DimensionManager.initWorld` 抛 `IllegalArgumentException: Can not hotload overworld` 并崩服（本分支 E2E 实测一次；已把 E2E 服 `server.properties` 置 `snooper-enabled=false` 规避）。尚未根因定位是 Forge 1.13.2 自身缺陷还是与 `DedicatedPlayerList` 替换的交互；**建议生产先关闭 snooper 并由 lead 评估**（详见 VERIFICATION §7）。
+- **Snooper 崩溃（2026-12-26 已根因并修复）**：原默认 `snooper-enabled=true` 约 5 分钟崩服已定位到 Forge 1.13.2 的 overworld 自动卸载路径，**不是 `UniLoginPlayerList` 替换本身不兼容**：正常 Snooper tick6000 时 `getAvailablePlayerDat()` 成功（jar16 日志 `UniLogin Snooper-safe getAvailablePlayerDat ok (n=51)`，同一替换/同一世界）。Forge 的 `ChunkProviderServer.func_73156_b` 在 loaded-chunk map 为空时会 `DimensionManager.unloadWorld(world)`；`/setworldspawn` 改到新区域且玩家全部离开后，OVERWORLD 可被排队 → `DimensionManager.unloadWorlds` 关闭并从 `server.worlds` 移除 → 下一 tick6000 `MinecraftServer.fillSnooper → PlayerList.getAvailablePlayerDat → server.getWorld(OVERWORLD)` 走 `initWorld` 抛 `Can not hotload overworld`（原 crash 栈 + 同时段新登录 `Internal server error` 一致）。**修复**：`onServerStarting` 调 `DimensionManager.keepLoaded(DimensionType.OVERWORLD, true)`（overworld 不再被排队卸载）＋ `UniLoginPlayerList.getAvailablePlayerDat()` 的 Snooper-only try/catch 空数组兜底（只影响 `players_seen` 统计）。**默认 `snooper-enabled=true` 可直接运行，无需关闭 snooper**。详见 VERIFICATION §5.8 / §7。
 - **密集 RCON `setblock`**：一次 75 连发 `setblock` 搭建测试平台时出现 `PlayerChunkMap.func_72693_b` 的 `ConcurrentModificationException`（tick world）；改为 2 条 `/fill` 后 protect 连续 13/13 稳定。未在正常登录/聊天/元数据/挖放中复现；如实记录为 1.13.2 测试环境稳定性观察。
 
 ## 目录

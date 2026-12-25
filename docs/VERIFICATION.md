@@ -1,7 +1,7 @@
 # UniLogin 1.13.2-Forge 实测验证（task-118）
 
 - 分支：`1.13.2-Forge`（orphan；`HEAD （最终提交见交付报告 / `git rev-parse HEAD`）`）
-- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`，`27480878` 字节，SHA-256 `D7D2F4D948C7A2E35F11823E0759926B7CEC9C67818600E354CF90D3DEC7E6D4`，字节码 major 52（Java 8）
+- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`，`27481403` 字节，SHA-256 `A1C694FB0501C7636C0CD0AE9B24680ECD3E484DA3ABC8B4928710072BD96F09`，字节码 major 52（Java 8）
 - 自动化测试：**57 tests / 0 failures / 0 skipped**（`./gradlew clean build`，JDK 8）
 - 证据目录：`D:\Project\UniLogin-scratch\impl-1132-forge\`（`results/*.json`、`logs/client-*.log`、`server-1132/server-1132.log`、`raw-full-out.txt`、`cmd-main-out.txt`、`cmd-fail3-out.txt`、`meta-out.txt`、`protect-out.txt`、`reminder-out.txt`、`fallback-out.txt`）
 
@@ -13,7 +13,7 @@
 - `gradle.properties` / `build.gradle` 固定上述版本；`reobfJar` 后为 SRG 生产名；唯一产物 `UniLogin-1.0.0-1.13.2-Forge.jar`（无 dev jar）。
 - 复现：`$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"; .\gradlew.bat clean build`
 - ForgeGradle 3.0.197 在 1.13.2 实测报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；3.0.90/150 无 `minecraft.runs.client`；**3.0.169 通过**（FG 配置→compileJava→jar→reobfJar→test）。
-- 最终 build 日志：`D:\Project\UniLogin-scratch\impl-1132-forge\final-clean-build.log`；测试 XML：`impl-1132-forge/final-clean-build/test-results`（提交前最新一次 clean build 的结果）。
+- 最终 build 日志：`D:\Project\UniLogin-scratch\impl-1132-forge\final-clean-build-137.log`；测试 XML：`impl-1132-forge/final-clean-build/test-results`（提交前最新一次 clean build 的结果）。
 
 ## 2. 自动化测试（JUnit 5，JVM-only，`./gradlew clean build`）
 
@@ -87,6 +87,13 @@
 - 测试口径适配（均为 1.13.2 命令/回包差异，非绕过）：`difficulty normal`、`summon minecraft:zombie`、`team add/join`（1.13.2 teams 脱离 scoreboard）、objective 显示名 JSON、`execute if block` 替代 `testforblock`、服务端日志 UTF-16LE 解码。
 - 安全影响说明：为 UniLogin 托管玩家持续清零原版 floating 计数会使其不再因 vanilla “floating too long” 被踢；这是为避免认证瞬间/服务端 clamp 后误踢的必要取舍，UniLogin 锁定移动仍由入站 allowlist + 每 tick 拉回强制；未认证玩家无法借此飞行（位置每 tick 被拉回），认证后玩家仍受原版其它移动/能力检查约束。
 
+### 5.8 1.13.2 Snooper 崩服根因与修复（2026-12-26 task-137）
+- 原始崩溃：`crash-2026-12-26_05.00.36-server.txt`，`Time: 05:00:36`（server Done `04:55:25` 后约 311s = tick6000），`Snooper.func_76471_b`（= `addMemoryStatsToSnooper`）→ `MinecraftServer.func_70000_a`（`fillSnooper`）→ `PlayerList.func_72373_m`（`getAvailablePlayerDat`）→ `MinecraftServer.func_71218_a`（`getWorld`）→ `DimensionManager.getWorld` → `initWorld` → `Validate.isTrue` 失败：`Can not hotload overworld. This must be loaded at all times by main Server.`。
+- 代码路径（1.13.2 Forge 25.0.223 javap）：`MinecraftServer.func_71217_p` 在 `tickCounter % 6000 == 0` 调 `Snooper.addMemoryStatsToSnooper()`；`Snooper` 再调 `DedicatedServer`/`MinecraftServer.fillSnooper`，其中 `this.playerList.getAvailablePlayerDat()` 用 `DimensionType.OVERWORLD` 取 `server.getWorld(OVERWORLD)`。**唯一会从 `server.worlds` 移除 overworld 的路径**：`DimensionManager.unloadWorlds` 对 `unloadQueue` 中的 typed dimension 关闭并从 `forgeGetWorldMap()` remove；加入队列的调用者是 `ChunkProviderServer.func_73156_b` 尾部 —— 当 `field_73244_f`（loaded chunk map）`isEmpty()` 时执行 `DimensionManager.unloadWorld(this.world)`；`canUnloadWorld` 条件为 chunk ticket set 空、`playerEntities` 空、`keepLoaded==false`，**不含 overworld 保护**。原崩溃前 05:00:04 执行了 `/setworldspawn -300`（从 -8 改 spawn）与 05:00:06/11 的两次失败登录（`WarmProt2: Internal server error`，与 overworld 已被移出/不可热加载一致）；之后 05:00:36 tick6000 Snooper 崩。
+- 对照与排除：① **不是 PlayerList 替换不兼容**：jar16（同一 `UniLoginPlayerList` 替换、同一世界、snooper=true）在 06:42:40 tick6000 成功调用并记录 `UniLogin Snooper-safe getAvailablePlayerDat ok (n=51)`；jar15 with-mod 空闲/玩家在线共 15+ 分钟无崩溃；无 mod 控制服（未移动 spawn）7+ 分钟无崩溃。② 说明：后续尝试 `setworldspawn 2000 90 2000` + `SnoopMove` 进入/离开 + 空闲到 tick12000/18000，未在观察窗口内把 loaded-chunk map 清空（overworld 仍可 `time query`，`getAvailablePlayerDat` 继续成功），**未能在本机稳定重放 overworld 卸载**；根因归因基于崩溃栈、唯一移除路径与对照（并非 PlayerList 构造/世界引用错误）。
+- 修复与证据（jar17）：`ForgeEvents.onServerStarting` 首先 `DimensionManager.keepLoaded(DimensionType.OVERWORLD, true)` → 启动日志 `UniLogin kept overworld loaded (Forge 1.13.2 overworld auto-unload guard)`（`server-snooper-fix2.log` 06:51:06；`Done (12.784s)`）；`UniLoginPlayerList.getAvailablePlayerDat()` 覆写：成功原样返回（首次成功记录 `UniLogin Snooper-safe getAvailablePlayerDat ok (n=...)`；jar16 已见 n=51），失败记录 `UniLogin getAvailablePlayerDat failed (Snooper players_seen); safe empty fallback: ...` 并返回空数组（Snooper 只取长度，绝不再让统计崩服）。jar17 上 `raw-full-jar17` **23/23 PASS**（`raw-full-jar17.txt`）、`command main`/`fail3` 在 jar16 上 **26/26、8/8 PASS**；`server.properties` 保持 `snooper-enabled=true`。
+- 结论：**默认 snooper-enabled=true 可用**；残余风险仅为“若未来出现其它使 overworld 被移除的未预见路径，只影响 Snooper players_seen 统计并留 ERROR，不再崩服”；密集 RCON CME 仍是独立的测试环境观察（见 §7）。
+
 ## 6. setCanceled 审计矩阵（实查 @Cancelable；1.13.2 Forge 25.0.223）
 
 方法：`javap`/反射检查每个 Forge 事件类上的 `net.minecraftforge.eventbus.api.Cancelable` 注解；运行时 `Event.setCanceled` 对不可取消事件抛 `UnsupportedOperationException`（1.13.2/1.14.4 实测，非 1.8.9 的 IllegalArgumentException）。统一 `cancel(Event)` 先判 `isCancelable()` 再 `setCanceled(true)` 并 catch 异常；客户端 `safeCancel` 同样先判。
@@ -121,9 +128,9 @@
 8. `docs/VERIFICATION.md` 中数字/文件均来自 scratch 实际日志；无虚构实机结果。
 
 **1.13.2 Forge 环境稳定性观察（必须知悉 / residual risk）**：
-- **Snooper 崩溃**：在 `snooper-enabled=true`（server.properties 默认）下，服务器运行约 5 分钟首次 Snooper 收集时崩溃：`Snooper.func_76471_b` → `MinecraftServer.func_70000_a` → `PlayerList.getAvailablePlayerDat()`（调用 `server.getWorld(DimensionType.OVERWORLD)`）→ `DimensionManager.getWorld` → `initWorld` → `IllegalArgumentException: Can not hotload overworld. This must be loaded at all times by main Server.`（`crash-reports/crash-2026-12-26_05.00.36-server.txt`，full `server-1132.log` 备份见 `server-before-snooper-fix.log` 如果保留）。**本分支未能根因定位**：可能为 Forge 1.13.2 25.0.223 Snooper/世界表缺陷，也可能与 `UniLoginPlayerList` 替换 `DedicatedPlayerList` 的交互有关；尚无证据表明与协议/安全逻辑相关。E2E 服已设置 `snooper-enabled=false` 后持续稳定。**建议生产关闭 snooper 并请 lead/维护者 triage；这是当前 1.13.2 分支的已知 residual risk。**
+- **Snooper 崩溃（2026-12-26 task-137 已根因并修复）**：`snooper-enabled=true` 默认配置在约 5 分钟（tickCounter % 6000 == 0）崩服的路径为 `Snooper.addMemoryStatsToSnooper` → `MinecraftServer.fillSnooper` → `PlayerList.getAvailablePlayerDat()` → `server.getWorld(OVERWORLD)` → `DimensionManager.getWorld` → `initWorld` → `IllegalArgumentException: Can not hotload overworld`（`crash-reports/crash-2026-12-26_05.00.36-server.txt`）。**根因不是 PlayerList 替换本身**：jar16 在 tick6000 正常调用 `getAvailablePlayerDat()` 成功并记录 `UniLogin Snooper-safe getAvailablePlayerDat ok (n=51)`；无 mod 控制服（稳定 spawn、未移动）7+ 分钟不崩；原崩溃前日志出现 `/setworldspawn -300` 后玩家登录 `Internal server error`（overworld 已不可热加载）。真正的唯一移除 overworld 的代码路径是 Forge 1.13.2 `ChunkProviderServer.func_73156_b`：loaded-chunk map 为空时调用 `DimensionManager.unloadWorld(world)`；`canUnloadWorld` 仅检查世界 chunk map/ticket 为空 + 无玩家 + `keepLoaded=false`，**不排除 OVERWORLD**；`DimensionManager.unloadWorlds` 随后 `close()` 并从 `forgeGetWorldMap()`（`server.worlds`）`remove` overworld；之后 `getWorld(OVERWORLD)` 就只能 `initWorld`（被 Validate 拒绝）。**修复**：`ForgeEvents.onServerStarting` 调 `DimensionManager.keepLoaded(DimensionType.OVERWORLD, true)`（overworld `canUnloadWorld=false`，不再排队卸载；启动日志 `UniLogin kept overworld loaded (Forge 1.13.2 overworld auto-unload guard)`）＋ `UniLoginPlayerList.getAvailablePlayerDat()` 覆写：`super` 成功返回真实数据，任何 Throwable 时记录 ERROR 并返回 `new String[0]`（Snooper 只用它取 `players_seen` 长度，不影响登录/存档）；`snooper-enabled=true` 默认配置可运行。**诚实说明**：后续专门尝试用 `setworldspawn 2000` + 玩家进入/离开 + 空闲复现“loaded-chunk map 清空→overworld 卸载”在观察窗口内未触发（tick6000/12000 `getAvailablePlayerDat` 均成功），故根因判定基于原崩溃栈 + Forge 字节码唯一路径 + 对照实验；修复对 Snooper 调用点做兜底，即使该状态再次出现也不会崩服（会留下 ERROR 日志）。
 - **密集 RCON setblock 的 CME**：一次用 75 条快速 `setblock` 在玩家周围搭建平台时，`PlayerChunkMap.func_72693_b` 抛 `ConcurrentModificationException` 导致 tick world 崩服（`crash-reports/crash-2026-12-26_05.07.01-server.txt`）；改用 2 条 `/fill` 并留 0.9s 后，protect 连续 2 次 13/13（其中一次失败仅因测试脚本旧命令/死亡，非崩溃）。未在正常 raw full/command/meta/float/reminder/fallback 流程复现；如实记录为 1.13.2 Forge 测试环境稳定性观察，未定位到本 Mod 逻辑。
-- 本分支 E2E 期间 `server.properties` 已设 `snooper-enabled=false`；`server-1132.log` 为当前最后一次运行日志（void 启动检查为 `server-void.log`）。`crash-reports/` 保留两次崩溃报告供 triage。
+- 2026-12-26 起 `server.properties` 已恢复 `snooper-enabled=true`（默认），jar17 启动日志含 keepLoaded 守卫；`server-snooper-fix2.log` 为最新运行日志；`crash-reports/` 保留原 Snooper 与 CME 崩溃报告供追溯。
 
 ## 8. 显式 void 启动单条 WARN 检查
 
@@ -131,6 +138,8 @@
 - 结果：`PASS：启动日志恰好 **1 条** `UniLogin protocol.isolationMode=void is not supported on Minecraft 1.13.2 ... falling back to lockdown (Fail-Safe)`；0 条 `unilogin:void` 维度注册；raw 客户端（VoidCheck）仍收到 Challenge + title、guard 安装成功（`void-startup-check.txt`、`server-void.log`）。`（详见 `void-startup-check.txt`）。
 
 ## 9. 1.14.4-Forge 同源缺陷与 hotfix（跨分支报告）
+
+> **task-137 更新（2026-12-26）**：以下 1.14.4 同源缺陷已由 task-137 在 `1.14.4-Forge` 修复（P0 事件安全、P1 锚点/重连/登录阶段防顶号、overworld keepLoaded）；本节保留为审计记录，实际修复与 E2E 见 `D:\Project\UniLogin-worktrees\1.14.4-Forge\docs\VERIFICATION.md` 与 `1.14.4-Forge` 新 HEAD。
 
 本次任务写作用域仅为 `1.13.2-Forge`，**未改动 1.14.4-Forge worktree**；以下为对已交付 `1.14.4-Forge`（HEAD `957137b`）的同源审计结论，交给 lead 决定 hotfix：
 

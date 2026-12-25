@@ -39,10 +39,38 @@ import org.apache.logging.log4j.Logger;
 public final class UniLoginPlayerList extends DedicatedPlayerList {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     private final MinecraftServer mcServer;
+    private static volatile boolean snooperSafeLogged;
 
     public UniLoginPlayerList(DedicatedServer server) {
         super(server);
         this.mcServer = server;
+    }
+
+    /**
+     * 1.13.2 Forge Snooper calls {@code MinecraftServer.fillSnooper} every 6000 ticks, which calls
+     * {@code this.playerList.getAvailablePlayerDat()}; that method calls
+     * {@code server.getWorld(DimensionType.OVERWORLD)} and can throw
+     * {@code IllegalArgumentException: Can not hotload overworld} (Snooper crash observed with
+     * this replacement list, crash-2026-12-26_05.00.36-server.txt). Snooper only needs the
+     * {@code players_seen} count, so never let that auxiliary statistic take the server down:
+     * return the real data when available, otherwise log the failure and return an empty array.
+     * This does not affect login, persistence, or any gameplay path (they do not use this
+     * Snooper-only helper).
+     */
+    @Override
+    public String[] getAvailablePlayerDat() {
+        try {
+            String[] result = super.getAvailablePlayerDat();
+            if (!snooperSafeLogged) {
+                snooperSafeLogged = true;
+                LOG.info("UniLogin Snooper-safe getAvailablePlayerDat ok (n={})", result.length);
+            }
+            return result;
+        } catch (Throwable t) {
+            LOG.error("UniLogin getAvailablePlayerDat failed (Snooper players_seen); safe empty fallback: {}: {}",
+                    t.getClass().getName(), t.getMessage());
+            return new String[0];
+        }
     }
 
     @Override

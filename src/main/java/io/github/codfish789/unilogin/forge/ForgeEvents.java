@@ -28,6 +28,7 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameType;
 import net.minecraft.world.dimension.DimensionType;
+import net.minecraftforge.common.DimensionManager;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.ServerChatEvent;
@@ -77,6 +78,20 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onServerStarting(FMLServerStartingEvent event) {
         MinecraftServer s = event.getServer();
+        // 2026-12-26 root cause of the ~5min Snooper crash: Forge 1.13.2
+        // ChunkProviderServer.tick (func_73156_b) calls DimensionManager.unloadWorld(world)
+        // whenever the loaded-chunk map is empty; after a /setworldspawn move + all players
+        // leaving, that can queue the OVERWORLD itself. DimensionManager.unloadWorlds then
+        // removes it from server.worlds; MinecraftServer.fillSnooper -> PlayerList
+        // .getAvailablePlayerDat -> server.getWorld(OVERWORLD) -> DimensionManager.initWorld
+        // throws "Can not hotload overworld" every 6000 ticks and kills the server. Keep the
+        // overworld permanently loaded (canUnloadWorld false) so Forge never queues it.
+        try {
+            DimensionManager.keepLoaded(DimensionType.OVERWORLD, true);
+            LOG.info("UniLogin kept overworld loaded (Forge 1.13.2 overworld auto-unload guard)");
+        } catch (Throwable t) {
+            LOG.warn("UniLogin could not set overworld keepLoaded: {}", t.getClass().getSimpleName());
+        }
         // Forge 1.13.2 provides a public MinecraftServer#setPlayerList hook. Install the login-phase
         // duplicate gate (canPlayerLogin runs before vanilla's getPlayerByUUID/createPlayerForUser
         // duplicate kick) before the runtime starts accepting joins. No Mixin/ASM needed.
