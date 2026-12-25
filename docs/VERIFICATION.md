@@ -4,7 +4,7 @@
 > 日期：2026-12-25（Asia/Shanghai）。作者/提交者：Codfish789 <codfish@codfish.top>。
 > 所有命令都在本机真实执行；本文件只记录实际观察到的结果，未执行项明确列出。
 >
-> **2026-12-25 task-110 retrofit 更新**：§1–§10 为 task-61 初始移植记录（74 tests、默认 lockdown）；**当前状态以 §11 为准**（83 tests、新 jar SHA、默认 void + 冻结、actionbar/167 键、安全加固）；冲突处以 §11 为准。
+> **2026-12-25 task-110 retrofit 更新**：§1–§10 为 task-61 初始移植记录（74 tests、默认 lockdown）；**§11 为 retrofit 最新状态**（83 tests、jar `82EE73F5…`、默认 void + 冻结、actionbar/167 键、安全加固）；**§12 为 task-152 真实 dev 客户端 + dedicated 服运行期验证**（2026-12-26；发现认证后 `LevelLoadingScreen` 缺陷，见 §12.4）；冲突处以 §11/§12 为准。
 
 ## 1. 初始移植结论摘要（task-61；最新状态见 §11）
 
@@ -179,3 +179,47 @@ python tools\verify_mixin_targets.py
 - **别名**：26.4.1 `Commands.ParseBox` 冻结命令树 → 别名改为 `CommandRegistrationCallback` 早读配置注册；`/unilogin reload` 修改别名不会热生效，日志 WARN 需重启（与旧分支“reload 热刷新别名”不同）。`/unilogin reload` 其余配置/语言热重载正常。
 - **其他 26.4.1 API 适配**：`BossBarManager` 已不存在 → `server.getCustomBossEvents()`（`CustomBossEvents`，`getEvents()` / `onPlayerConnect()` / `CustomBossEvent.getPlayers()/getId()`）与 `ClientboundBossEventPacket.createAddPacket/createRemovePacket`；`Scoreboard.getPlayerTeams()/getObjectives()/getDisplayObjective(DisplaySlot)/listPlayerScores(objective)`、`PlayerScoreEntry.owner()`、`ServerScoreboard.getStartTrackingPackets(objective)`、`DisplaySlot.values()`（19 槽）；`ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team,true)` / `createRemovePacket`；`ClientboundSetObjectivePacket.METHOD_REMOVE`；`ClientboundSystemChatPacket.content()` + `TranslatableContents.getKey()`；`ClientboundPlayerInfoUpdatePacket.entries()/Entry.profileId()/createPlayerInitializing(Collection<ServerPlayer>)`；`ClientboundPlayerInfoRemovePacket.profileIds()`；`ServerPlayer.setYRot/setXRot`；`MinecraftServer.isDedicatedServer()/isSameThread()/getCustomBossEvents()`；`Connection.getRemoteAddress()`；`LocalPlayer.input` 类型为 `ClientInput`（`keyPresses`/`moveVector`），`ClientInput.tick()` 在 `LocalPlayer.aiStep()` 中调用，`applyInput` 由 `LivingEntity.tick` 虚调用；`isSneaking/setSneaking` 已移除 → `isShiftKeyDown/setShiftKeyDown`。
 - 残余风险：`shouldHandleMessage` allowlist 可能拦掉未预料的 26.4.1 合法 C2S 流量；pre-void 过滤依赖 Fabric JOIN 时序；真实客户端 `LocalPlayerInputMixin` 注入顺序（AFTER `ClientInput.tick()`）未真机验证；上述均待 raw/真客户端测试确认。
+
+
+---
+
+## 12. 运行期验证（task-152，2026-12-26）— 真实 dev 客户端 + dedicated 服
+
+> 完整报告：[docs/REPORT-26.4.1-Fabric-runtime.md](REPORT-26.4.1-Fabric-runtime.md)。证据：`D:\Project\UniLogin-scratch\runtime-2641\evidence\`（`autoclient-run2.log`、`client-latest-run2.log`、`server-run2.log`、`config-run2.json`、`audit-run2.log`、`runclient-run2.log`）。harness（AutoClient）仅在 scratch；产品代码未改 → jar SHA 仍 `82EE73F525FF61A0CAD8A178F2BB731351866E61A3D8CFAA98FEE4A99B656A35`，HEAD 仍 `6e0ed8c`。
+
+### 12.1 环境（真实执行）
+
+- 服务端：真 **JDK 25.0.4.1** + Fabric Loader 0.20.1 + Fabric API 0.170.1+26.4.1 + 本 jar（mods 仅 UniLogin + 必需 Fabric API）；`online-mode=false`；端口 **25944 / RCON 25946**（25934/25936 被其它任务进程占用，按“自选端口”改用）；fresh world/config；`pause-when-empty-seconds=0`、`white-list=false`。
+- 客户端：**真实 Minecraft 26.4.1 dev client**（Loom 1.20.2 `runClient` → KnotClient，JDK 25，Vulkan/SDL，854×480，`--username Auto2641`）；scratch 拷贝本分支 + test-only `e2e/harness/AutoClient`（`fabric.mod.json` 加 client entrypoint；未提交）。资源包/全部 44 mods 正常加载；无 mixin 注入失败；`[UniLogin] client GUI initialized`。
+- CUA：`cua.getApp(java.exe)` 返回 `APP_APPROVAL_UNAVAILABLE`（子代理不可请求批准）→ **无截图**；断言来自真实客户端 HUD 反射（`Hud.title/subtitle/overlayMessageString`）、`ClientAuthState` 字段/方法反射、玩家位置/维度/gamemode/Screen 与服务端日志。
+- quickPlay CLI 在本环境未自动连接 → AutoClient 用 `ConnectScreen.startConnecting(...)` 连接；fresh run 先出现 `AccessibilityOnboardingScreen`，按其 parent 直接连接成功。首次连接曾遇 vanilla `You are not white-listed`，RCON `whitelist off` 后正常（非 UniLogin 逻辑）。
+
+### 12.2 dedicated 服运行期（PASS）
+
+fresh 启动：`bootstrap` → `hooks registered` → `storage=SQLITE (ready)` → `Done (2.697s)` → `RCON running` → `unilogin:void` 保存 → `isolationMode=void` 日志；无 `ERROR/Exception`/mixin apply failed。生成 `config.json`：`isolationMode="void"`、`chatReminderIntervalSeconds=10`、`chatReminderDisplay="title"`、`authTimeoutSeconds=60`。RCON 正常；`stop` → 四维度保存 → `EXITCODE=0`。`unilogin:void` 仍仅 datapack JSON。
+
+### 12.3 真实 dev 客户端实测（`[AUTO]` 日志；两轮一致）
+
+| 检查 | 结果 | 证据 |
+| --- | --- | --- |
+| 客户端加载 + 无 mixin 失败 | **PASS** | client latest.log：bootstrap / hooks / client GUI initialized；无 mixin 报错 |
+| 自动连接 → 默认 void + SPECTATOR | **PASS** | `t=128 pre-switch dim=unilogin:void gm=SPECTATOR spect=true hello=true locked=true`；server `void isolation: Auto2641 -> unilogin:void at (-457215.5,100.0,292352.5) [return minecraft:overworld (6.5,73.0,4.5) gamemode=SURVIVAL]` |
+| title / subtitle / actionbar 文本 | **PASS（未截图）** | `void_hud: title=[[ Register ]] subtitle=[/register <password> <confirm>] actionbar=[Time left: 59s · Attempts left: 3]`（`·` U+00B7） |
+| **W+SPACE 50 ticks 本地冻结** | **PASS** | `FREEZE_RESULT heldW+SPACE 50ticks maxDev=0.00000`（每 10 tick `dev=0.00000 y=100.000`）→ 26.4.1 `LocalPlayerInputMixin`（HEAD + AFTER `ClientInput.tick()` + TAIL）实测生效 |
+| look 保持 | **PASS** | `look_set yaw 0.0->35.0 pitch 0.0->-10.0` → 20 ticks 后 `LOOK_RESULT yaw=35.0 delta 0.00 pitch=-10.0 delta 0.00` |
+| `/register` 结果状态 + 成功绿字 | **PASS（状态）** | chat `[UniLogin] Registration successful. You are now logged in.`；`REGISTERED dim=minecraft:overworld gm=SURVIVAL spect=false auth=true locked=false`；server `returned to minecraft:overworld at (6.5,73.0,4.5) gamemode=SURVIVAL` + `authenticated (action=2, method=PASSWORD)`；audit REGISTER |
+| **认证后正对照：W 40 ticks 可移动** | **FAIL** | 客户端一直停在 **`LevelLoadingScreen`** 260 ticks（~13s）→ `positive_skipped`；`POSITIVE_RESULT heldW 40ticks maxDev=0.000`。认证后“回原位可动”**未通过**，见 §12.4 |
+| `/logout` 重锁回 void | **PASS** | `t=541 logout_send` → `t=545 RELOGGED_VOID dim=unilogin:void gm=SPECTATOR … locked=true`；chat `[UniLogin] Logged out. [Window login]`；server `void isolation: … -> unilogin:void` |
+| 重锁后 `[ Login ]` + Attempts 3 | **PASS（文本）** | `relock_hud: title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 59s · Attempts left: 3]` |
+| 错密真实 Attempts 3→2→1 + HUD 刷新 | **PASS** | `after_wrong_1 attempts=2 … actionbar=[Time left: 57s · Attempts left: 2]`；`after_wrong_2 attempts=1 … actionbar=[Time left: 56s · Attempts left: 1]` |
+| 第 3 次错密踢出 | **PASS** | `after_wrong_3 screen=DisconnectedScreen`；`screenTitle=[Connection Lost]`；server `lost connection: Too many failed password attempts. Connection closed.`；client latest.log 同句 |
+| 同 JVM 重连（新 hello） | **PASS** | `t=671 connect attempt #2` → `t=679 RECONNECTED_VOID dim=unilogin:void gm=SPECTATOR hello=true auth=false locked=true`；25 ticks 后 `reconnect_settled … mode=2 attempts=3 secs=59`、`title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 59s · Attempts left: 3]`；server 新一轮 `void isolation` |
+
+### 12.4 发现（发布阻断级，未修复）
+
+**认证成功从 void 返回主世界后，真实 26.4.1 客户端停在 `LevelLoadingScreen`（Loading terrain）≥13s 不消失**，`heldW 40 ticks` 位移 `maxDev=0.000`（正对照失败）。客户端状态为 `dim=minecraft:overworld gm=SURVIVAL spect=false auth=true locked=false` 且已收到绿色确认；服务端日志确认 `returned to minecraft:overworld …` + `authenticated`；`/logout` 回 void 后加载屏立即消失（`screen=null`），即只有 void→overworld 方向异常。
+推测：`restoreFromVoid` 在 26.4.1 使用 `player.setGameMode(gm)` + `player.teleportTo(back, x,y,z, Set.of(), yaw,pitch,true)`，跨维度回主世界时未触发 26.4.1 的 chunk 跟踪/客户端加载完成握手（26.4.1 有 `ServerboundPlayerLoadedPacket`/chunk batch）；或某包被认证后本应关闭的过滤误拦（理论应已关闭，需打点）。需下一轮 A/B：`teleport(TeleportTransition)` vs `teleportTo`、对 void 玩家执行 `/execute in minecraft:overworld run tp` 对照、抓包确认 chunk 下发。**本轮未修改产品代码、未验证修复**；默认 void 模式下“认证后可动”必须按 FAIL 记录。
+
+### 12.5 未验证（本轮）
+
+`/login gui` 开 GUI 成功返回；GUI 截图（CUA APP_APPROVAL_UNAVAILABLE）；`display=chat`/`interval=0`/超时踢/显式 lockdown 回归/双客户端；颜色视觉；修复后正对照移动。另观察到切 chat 后出现两条 `Not registered…` guide、断开后 HUD 旧 actionbar 文本残留（客户端显示残留），已记入报告 §4.2。
