@@ -1,17 +1,17 @@
-﻿[04:04:14] [main/INFO] [STDOUT]: [io.github.codfish789.unilogin.coremod.LoginGuardTransformer:transform:86]: [UniLogin] coremod: pre-login duplicate-session guard installed on net.minecraft.server.management.ServerConfigurationManager
-[04:04:24] [Server thread/INFO]: Starting minecraft server version 1.8.9
-[04:04:24] [Server thread/INFO] [FML]: MinecraftForge v11.15.1.2318 Initialized
-[04:04:29] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 pre-initialising (mc=1.8.9, forge; spec=1.0 protocol=1 schema=1 api=1.0.0)
-[04:04:29] [Server thread/INFO] [UniLogin]: UniLogin network channel registered: unilogin:auth
-[04:04:30] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25589
-[04:04:45] [Server thread/INFO]: Done (13.250s)! For help, type "help" or "?"
-[04:04:45] [Server thread/INFO] [UniLogin]: UniLogin storage initialized: type=SQLITE schemaVersion=1 (fresh database)
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin storage read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin storage online (SQLITE)
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin runtime API self-check passed (12 protection methods resolved)
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin runtime initialized (config keys valid, 0 invalid; authTimeout=120s, storage=SQLITE)
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /reg
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /ul
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /l
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /cp
-[04:04:46] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 server runtime ready
+﻿[05:11:39] [main/INFO] [STDOUT]: [io.github.codfish789.unilogin.coremod.LoginGuardTransformer:transform:86]: [UniLogin] coremod: pre-login duplicate-session guard installed on net.minecraft.server.management.ServerConfigurationManager
+[05:12:05] [Server thread/INFO]: Starting minecraft server version 1.8.9
+[05:12:05] [Server thread/INFO] [FML]: MinecraftForge v11.15.1.2318 Initialized
+[05:12:17] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 pre-initialising (mc=1.8.9, forge; spec=1.0 protocol=1 schema=1 api=1.0.0)
+[05:12:17] [Server thread/INFO] [UniLogin]: UniLogin network channel registered: unilogin:auth
+[05:12:18] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25589
+[05:12:38] [Server thread/INFO]: Done (17.671s)! For help, type "help" or "?"
+[05:12:39] [Server thread/INFO] [UniLogin]: UniLogin storage initialized: type=SQLITE schemaVersion=1 (fresh database)
+[05:12:39] [Server thread/INFO] [UniLogin]: UniLogin storage read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)
+[05:12:39] [Server thread/INFO] [UniLogin]: UniLogin storage online (SQLITE)
+[05:12:40] [Server thread/INFO] [UniLogin]: UniLogin runtime API self-check passed (12 protection methods resolved)
+[05:12:40] [Server thread/INFO] [UniLogin]: UniLogin runtime initialized (config keys valid, 0 invalid; authTimeout=120s, storage=SQLITE)
+[05:12:40] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /reg
+[05:12:40] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /ul
+[05:12:40] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /l
+[05:12:40] [Server thread/INFO] [UniLogin]: UniLogin: registered command alias /cp
+[05:12:40] [Server thread/INFO] [UniLogin]: UniLogin 1.0.0 server runtime ready

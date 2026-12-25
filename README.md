@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 .\gradlew.bat --no-daemon clean build
 ```
 
-`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,777,519 字节，SHA-256 `674c03442b200a13e667057a7e46fe0c0fa07c1dc7020cd4cffaf3238f66f0e5`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **81** 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,781,165 字节，SHA-256 `dd443a0ee9bea6c3deef21bd7086a0969f855e6d26492442d473e10a4dfbf99b`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **93** 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -108,3 +108,5 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 
 MITNC-1.0（SPDX `LicenseRef-MITNC-1.0`），原文见 [LICENSE](LICENSE)。作者/提交者：Codfish789 <codfish@codfish.top>。
 - **P0 hotfix（2026-12-26，task-122）**：1.8.9 Forge 的 `LivingSetAttackTargetEvent` 不是 `@Cancelable`（`setAttackTarget` 先写 `attackTarget` 再 post，ForgeHooks 返回 void）；`ForgeEvents.onTarget` 不再 `setCanceled(true)`，改为反射清 `EntityLiving.attackTarget` 字段（不递归）；`/logout` 重锁时 sweep 清已有 target 指向锁定玩家的怪物；认证后恢复正常 targeting/伤害。新增 `EventCancelabilityAuditTest`（81 tests）；默认 difficulty=1 真服务端 31s+ 僵尸/铁傀儡 E2E 19/19、全量 raw 120/120；真客户端复测由 legacy-client 进行（UNVERIFIED）。
+
+- **P0 死锁 / P1 重连 hello / P1 空中锚点（2026-12-26，task-130 合并 task-128）**：`runSendOnEventLoop` 不再 `submit().syncUninterruptibly()`（server 线程等 Netty 与 C03 反等主线程互锁→watchdog），改 `eventLoop.execute()` fire-and-forget（bypass ThreadLocal 在 event-loop task 内）；`ClientRuntime` 增 FML `ClientConnectedToServerEvent → resetForNewSession()` 并扩展 tick 离场 reset 到 `hasSessionState()`（helloSent/kickPending/holding/mode/HUD/error/challenge/authenticated），修复 kick→同 JVM 重连不发 ClientHello→`/login gui` unavailable/hello locale 失效；`enforceProtection` 重锁锚点由当前 posY 改为向下扫描**安全地面 Y+1**（满实心非液体+2 格净空，无地面退避原 posY；平地站立原位语义不变，空中/击退锁定落至地面），清 motion/fallDistance，修复 vanilla floating-too-long 踢线。新增 ServerEventLoopNoBlockTest 3、ClientRuntimeReconnectTest 5、SafeLockAnchorTest 4 → **93 tests**；raw 增 anchor 10、concurrency 9（C03 flood 3 轮 /logout→/login）、reconnect 6，meta 加 C03 flood → **145/145**；真客户端复测由 legacy-client 进行（UNVERIFIED）。

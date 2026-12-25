@@ -1,0 +1,304 @@
+---- Minecraft Crash Report ----
+
+WARNING: coremods are present:
+  LoginGuardCoremod (UniLogin-1.0.0-1.8.9-Forge.jar)
+Contact their authors BEFORE contacting forge
+
+// There are four lights!
+
+Time: 26-12-26 上午4:25
+Description: Watching Server
+
+java.lang.Error
+	at java.lang.Object.wait(Native Method)
+	at java.lang.Object.wait(Object.java:502)
+	at io.netty.util.concurrent.DefaultPromise.awaitUninterruptibly(DefaultPromise.java:286)
+	at io.netty.util.concurrent.DefaultPromise.syncUninterruptibly(DefaultPromise.java:225)
+	at io.netty.util.concurrent.DefaultPromise.syncUninterruptibly(DefaultPromise.java:32)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.runSendOnEventLoop(UniLoginRuntime.java:860)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.runMetaBypassOnEventLoop(UniLoginRuntime.java:871)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.lockHideMetadata(UniLoginRuntime.java:2897)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.doLogout(UniLoginRuntime.java:3739)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.cmdLogout(UniLoginRuntime.java:3718)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.dispatchCommand(UniLoginRuntime.java:3445)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.processPlayerCommand(UniLoginRuntime.java:3410)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.processPlayerCommandBridge(UniLoginRuntime.java:3415)
+	at io.github.codfish789.unilogin.server.UniLoginCommand.func_71515_b(UniLoginCommand.java:59)
+	at net.minecraft.command.CommandHandler.func_175786_a(CommandHandler.java:100)
+	at net.minecraft.command.CommandHandler.func_71556_a(CommandHandler.java:79)
+	at net.minecraft.network.NetHandlerPlayServer.func_147361_d(NetHandlerPlayServer.java:815)
+	at net.minecraft.network.NetHandlerPlayServer.func_147354_a(NetHandlerPlayServer.java:794)
+	at net.minecraft.network.play.client.C01PacketChatMessage.func_148833_a(SourceFile:37)
+	at net.minecraft.network.play.client.C01PacketChatMessage.func_148833_a(SourceFile:9)
+	at net.minecraft.network.PacketThreadUtil$1.run(SourceFile:13)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:511)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+	at net.minecraft.util.Util.func_181617_a(SourceFile:44)
+	at net.minecraft.server.MinecraftServer.func_71190_q(MinecraftServer.java:660)
+	at net.minecraft.server.dedicated.DedicatedServer.func_71190_q(DedicatedServer.java:344)
+	at net.minecraft.server.MinecraftServer.func_71217_p(MinecraftServer.java:605)
+	at net.minecraft.server.MinecraftServer.run(MinecraftServer.java:481)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+
+-- Head --
+Stacktrace:
+	at java.lang.Object.wait(Native Method)
+	at java.lang.Object.wait(Object.java:502)
+	at io.netty.util.concurrent.DefaultPromise.awaitUninterruptibly(DefaultPromise.java:286)
+	at io.netty.util.concurrent.DefaultPromise.syncUninterruptibly(DefaultPromise.java:225)
+	at io.netty.util.concurrent.DefaultPromise.syncUninterruptibly(DefaultPromise.java:32)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.runSendOnEventLoop(UniLoginRuntime.java:860)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.runMetaBypassOnEventLoop(UniLoginRuntime.java:871)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.lockHideMetadata(UniLoginRuntime.java:2897)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.doLogout(UniLoginRuntime.java:3739)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.cmdLogout(UniLoginRuntime.java:3718)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.dispatchCommand(UniLoginRuntime.java:3445)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.processPlayerCommand(UniLoginRuntime.java:3410)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.processPlayerCommandBridge(UniLoginRuntime.java:3415)
+	at io.github.codfish789.unilogin.server.UniLoginCommand.func_71515_b(UniLoginCommand.java:59)
+	at net.minecraft.command.CommandHandler.func_175786_a(CommandHandler.java:100)
+	at net.minecraft.command.CommandHandler.func_71556_a(CommandHandler.java:79)
+	at net.minecraft.network.NetHandlerPlayServer.func_147361_d(NetHandlerPlayServer.java:815)
+	at net.minecraft.network.NetHandlerPlayServer.func_147354_a(NetHandlerPlayServer.java:794)
+	at net.minecraft.network.play.client.C01PacketChatMessage.func_148833_a(SourceFile:37)
+	at net.minecraft.network.play.client.C01PacketChatMessage.func_148833_a(SourceFile:9)
+	at net.minecraft.network.PacketThreadUtil$1.run(SourceFile:13)
+	at java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:511)
+	at java.util.concurrent.FutureTask.run(FutureTask.java:266)
+	at net.minecraft.util.Util.func_181617_a(SourceFile:44)
+	at net.minecraft.server.MinecraftServer.func_71190_q(MinecraftServer.java:660)
+	at net.minecraft.server.dedicated.DedicatedServer.func_71190_q(DedicatedServer.java:344)
+	at net.minecraft.server.MinecraftServer.func_71217_p(MinecraftServer.java:605)
+
+-- Thread Dump --
+Details:
+	Threads: "UniLogin-Audit" Id=118 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@18572013
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@18572013
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.ArrayBlockingQueue.take(ArrayBlockingQueue.java:403)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"UniLogin-Write" Id=117 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@1690dd69
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@1690dd69
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.ArrayBlockingQueue.take(ArrayBlockingQueue.java:403)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"UniLogin-Read-2" Id=116 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@12af4b63
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@12af4b63
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.ArrayBlockingQueue.take(ArrayBlockingQueue.java:403)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"UniLogin-Auth-2" Id=115 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@57add752
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@57add752
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.ArrayBlockingQueue.take(ArrayBlockingQueue.java:403)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"UniLogin-Crypto-1" Id=105 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@765b220c
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@765b220c
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.ArrayBlockingQueue.take(ArrayBlockingQueue.java:403)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"UniLogin-Read-1" Id=104 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@12af4b63
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@12af4b63
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.ArrayBlockingQueue.take(ArrayBlockingQueue.java:403)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"UniLogin-Auth-1" Id=103 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@57add752
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@57add752
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.ArrayBlockingQueue.take(ArrayBlockingQueue.java:403)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"Chunk I/O Executor Thread-1" Id=101 WAITING on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@6630c23b
+	at sun.misc.Unsafe.park(Native Method)
+	-  waiting on java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject@6630c23b
+	at java.util.concurrent.locks.LockSupport.park(LockSupport.java:175)
+	at java.util.concurrent.locks.AbstractQueuedSynchronizer$ConditionObject.await(AbstractQueuedSynchronizer.java:2039)
+	at java.util.concurrent.LinkedBlockingQueue.take(LinkedBlockingQueue.java:442)
+	at java.util.concurrent.ThreadPoolExecutor.getTask(ThreadPoolExecutor.java:1074)
+	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1134)
+	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"Netty Server IO #1" Id=34 BLOCKED on java.util.ArrayDeque@e2c69cd owned by "Server thread" Id=27
+	at net.minecraft.server.MinecraftServer.func_175586_a(MinecraftServer.java:1351)
+	-  blocked on java.util.ArrayDeque@e2c69cd
+	at net.minecraft.server.MinecraftServer.func_152344_a(MinecraftServer.java:1373)
+	at net.minecraft.world.WorldServer.func_152344_a(WorldServer.java:1150)
+	at net.minecraft.network.PacketThreadUtil.func_180031_a(SourceFile:10)
+	at net.minecraft.network.NetHandlerPlayServer.func_147347_a(NetHandlerPlayServer.java:198)
+	at net.minecraft.network.play.client.C03PacketPlayer.func_148833_a(SourceFile:126)
+	at net.minecraft.network.play.client.C03PacketPlayer$C04PacketPlayerPosition.func_148833_a(SourceFile:57)
+	at net.minecraft.network.NetworkManager.channelRead0(NetworkManager.java:151)
+	...
+
+
+"File IO Thread" Id=100 TIMED_WAITING
+	at java.lang.Thread.sleep(Native Method)
+	at net.minecraft.world.storage.ThreadedFileIOBase.func_75736_b(SourceFile:51)
+	at net.minecraft.world.storage.ThreadedFileIOBase.run(SourceFile:30)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"Server Watchdog" Id=99 RUNNABLE
+	at sun.management.ThreadImpl.dumpThreads0(Native Method)
+	at sun.management.ThreadImpl.dumpAllThreads(ThreadImpl.java:454)
+	at net.minecraft.server.dedicated.ServerHangWatchdog.run(ServerHangWatchdog.java:46)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"RCON Listener #1" Id=98 RUNNABLE (in native)
+	at java.net.TwoStacksPlainSocketImpl.socketAccept(Native Method)
+	at java.net.AbstractPlainSocketImpl.accept(AbstractPlainSocketImpl.java:535)
+	at java.net.PlainSocketImpl.accept(PlainSocketImpl.java:189)
+	-  locked java.net.SocksSocketImpl@3782281d
+	at java.net.ServerSocket.implAccept(ServerSocket.java:545)
+	at java.net.ServerSocket.accept(ServerSocket.java:513)
+	at net.minecraft.network.rcon.RConThreadMain.run(SourceFile:65)
+	at java.lang.Thread.run(Thread.java:750)
+
+
+"Netty Server IO #0" Id=33 RUNNABLE (in native)
+	at sun.nio.ch.WindowsSelectorImpl$SubSelector.poll0(Native Method)
+	at sun.nio.ch.WindowsSelectorImpl$SubSelector.poll(WindowsSelectorImpl.java:296)
+	at sun.nio.ch.WindowsSelectorImpl$SubSelector.access$400(WindowsSelectorImpl.java:278)
+	at sun.nio.ch.WindowsSelectorImpl.doSelect(WindowsSelectorImpl.java:159)
+	at sun.nio.ch.SelectorImpl.lockAndDoSelect(SelectorImpl.java:86)
+	-  locked io.netty.channel.nio.SelectedSelectionKeySet@186627a3
+	-  locked java.util.Collections$UnmodifiableSet@78a70f8e
+	-  locked sun.nio.ch.WindowsSelectorImpl@15286356
+	at sun.nio.ch.SelectorImpl.select(SelectorImpl.java:97)
+	at io.netty.channel.nio.NioEventLoop.select(NioEventLoop.java:622)
+	at io.netty.channel.nio.NioEventLoop.run(NioEventLoop.java:310)
+	...
+
+
+"DestroyJavaVM" Id=30 RUNNABLE
+
+
+"Server thread" Id=27 WAITING on io.netty.util.concurrent.PromiseTask@33cc732e
+	at java.lang.Object.wait(Native Method)
+	-  waiting on io.netty.util.concurrent.PromiseTask@33cc732e
+	at java.lang.Object.wait(Object.java:502)
+	at io.netty.util.concurrent.DefaultPromise.awaitUninterruptibly(DefaultPromise.java:286)
+	at io.netty.util.concurrent.DefaultPromise.syncUninterruptibly(DefaultPromise.java:225)
+	at io.netty.util.concurrent.DefaultPromise.syncUninterruptibly(DefaultPromise.java:32)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.runSendOnEventLoop(UniLoginRuntime.java:860)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.runMetaBypassOnEventLoop(UniLoginRuntime.java:871)
+	at io.github.codfish789.unilogin.server.UniLoginRuntime.lockHideMetadata(UniLoginRuntime.java:2897)
+	...
+
+
+"Server Infinisleeper" Id=26 TIMED_WAITING
+	at java.lang.Thread.sleep(Native Method)
+	at net.minecraft.server.dedicated.DedicatedServer$1.run(DedicatedServer.java:69)
+
+
+"Snooper Timer" Id=25 TIMED_WAITING on java.util.TaskQueue@1a3e01cb
+	at java.lang.Object.wait(Native Method)
+	-  waiting on java.util.TaskQueue@1a3e01cb
+	at java.util.TimerThread.mainLoop(Timer.java:552)
+	at java.util.TimerThread.run(Timer.java:505)
+
+
+"Attach Listener" Id=5 RUNNABLE
+
+
+"Signal Dispatcher" Id=4 RUNNABLE
+
+
+"Finalizer" Id=3 WAITING on java.lang.ref.ReferenceQueue$Lock@5aa5a67d
+	at java.lang.Object.wait(Native Method)
+	-  waiting on java.lang.ref.ReferenceQueue$Lock@5aa5a67d
+	at java.lang.ref.ReferenceQueue.remove(ReferenceQueue.java:150)
+	at java.lang.ref.ReferenceQueue.remove(ReferenceQueue.java:171)
+	at java.lang.ref.Finalizer$FinalizerThread.run(Finalizer.java:173)
+
+
+"Reference Handler" Id=2 WAITING on java.lang.ref.Reference$Lock@c414cac
+	at java.lang.Object.wait(Native Method)
+	-  waiting on java.lang.ref.Reference$Lock@c414cac
+	at java.lang.Object.wait(Object.java:502)
+	at java.lang.ref.Reference.tryHandlePending(Reference.java:191)
+	at java.lang.ref.Reference$ReferenceHandler.run(Reference.java:153)
+
+
+
+Stacktrace:
+	at net.minecraft.server.dedicated.ServerHangWatchdog.run(ServerHangWatchdog.java:63)
+	at java.lang.Thread.run(Thread.java:750)
+
+-- System Details --
+Details:
+	Minecraft Version: 1.8.9
+	Operating System: Windows 11 (amd64) version 10.0
+	Java Version: 1.8.0_503, Oracle Corporation
+	Java VM Version: Java HotSpot(TM) 64-Bit Server VM (mixed mode), Oracle Corporation
+	Memory: 540540144 bytes (515 MB) / 769654784 bytes (734 MB) up to 1431830528 bytes (1365 MB)
+	JVM Flags: 2 total; -Xms512M -Xmx1536M
+	IntCache: cache: 0, tcache: 0, allocated: 0, tallocated: 0
+	FML: MCP 9.19 Powered by Forge 11.15.1.2318 4 mods loaded, 4 mods active
+	States: 'U' = Unloaded 'L' = Loaded 'C' = Constructed 'H' = Pre-initialized 'I' = Initialized 'J' = Post-initialized 'A' = Available 'D' = Disabled 'E' = Errored
+	UCHIJAAAA	mcp{9.19} [Minecraft Coder Pack] (minecraft.jar) 
+	UCHIJAAAA	FML{8.0.99.99} [Forge Mod Loader] (forge-1.8.9-11.15.1.2318-1.8.9-universal.jar) 
+	UCHIJAAAA	Forge{11.15.1.2318} [Minecraft Forge] (forge-1.8.9-11.15.1.2318-1.8.9-universal.jar) 
+	UCHIJAAAA	unilogin{1.0.0} [UniLogin] (UniLogin-1.0.0-1.8.9-Forge.jar) 
+	Loaded coremods (and transformers): 
+LoginGuardCoremod (UniLogin-1.0.0-1.8.9-Forge.jar)
+  io.github.codfish789.unilogin.coremod.LoginGuardTransformer
+	Profiler Position: N/A (disabled)
+	Player Count: 1 / 5; [EntityPlayerMP['T127Mob1'/0, l='world', x=-173.18, y=4.30, z=407.35]]
+	Is Modded: Definitely; Server brand changed to 'fml,forge'
+	Type: Dedicated Server (map_server.txt)

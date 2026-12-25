@@ -1,7 +1,7 @@
 # UniLogin 1.8.9-Forge 验证记录（VERIFICATION）
 
 > 本文件只记录**本分支真实执行过**的命令、结果与证据；未执行/不可行项明确标 UNVERIFIED。
-> **最终产物（2026-12-26 P0 hotfix / task-122，含 2026-12-25 retrofit）**：`UniLogin-1.0.0-1.8.9-Forge.jar`，**27,777,519 字节**，SHA-256 `674c03442b200a13e667057a7e46fe0c0fa07c1dc7020cd4cffaf3238f66f0e5`；**81 tests / 0 failures**；真实 Forge 1.8.9 dedicated server 上 **120/120 raw 协议检查 PASS**（含默认 difficulty=1 AI target guard 19 项）。
+> **最终产物（2026-12-26 task-130/128 hotfix，含 task-122 与 2026-12-25 retrofit）**：`UniLogin-1.0.0-1.8.9-Forge.jar`，**27,781,165 字节**，SHA-256 `dd443a0ee9bea6c3deef21bd7086a0969f855e6d26492442d473e10a4dfbf99b`；**93 tests / 0 failures**；真实 Forge 1.8.9 dedicated server 上 **145/145 raw 协议检查 PASS**。
 > 证据在 [`docs/evidence/`](evidence/)；测试数据全部为一次性本地测试账号，数据库/日志/运行目录不入库。
 
 ## 1. 环境
@@ -26,7 +26,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\b
 
 结果：`BUILD SUCCESSFUL`（`docs/evidence/build-summary.txt`）。
 
-- `build/libs/` **唯一文件**：`UniLogin-1.0.0-1.8.9-Forge.jar`，27,777,519 B；未 reobf 的 sources jar 在 `build/devlibs/`，不交付。
+- `build/libs/` **唯一文件**：`UniLogin-1.0.0-1.8.9-Forge.jar`，27,781,165 B；未 reobf 的 sources jar 在 `build/devlibs/`，不交付。
 - 字节码：`javap -verbose` → `major version: 52`（Java 8）。
 - 内容：`UniLoginMod`、`client/*`、`server/*`、`coremod/*`、`mcmod.info`、`META-INF/LICENSE`、`THIRD_PARTY_NOTICES.md`、jBCrypt/sqlite-jdbc/H2/MySQL/MariaDB/PostgreSQL 驱动。
 - Manifest：Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0；**`FMLCorePlugin: io.github.codfish789.unilogin.coremod.LoginGuardCoremod`**、`FMLCorePluginContainsFMLMod: true`（仅用于登录阶段 duplicate 前置拦截，见 §7；不打包 ASM）。
@@ -35,7 +35,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\b
 
 ## 3. 自动化测试（`./gradlew test` / `clean build`）
 
-最终 `clean build`：**81 tests，0 failures/errors**。
+最终 `clean build`：**93 tests，0 failures/errors**。
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -52,6 +52,9 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\b
 | `server.GuardReconnectProbeTest` | 4 | Netty EmbeddedChannel 真管线：同 UUID 重连每连接新 guard、C18/C07/C08/C01/C15/C00/C03 行为、stale 旧通道 inert、认证后放行 |
 | `server.OutboundInfoFilterTest` | 4 | 仅自己 Tab 谓词、S02 own/actionbar 过滤、Team/Scoreboard/Header 丢弃、标题/踢出放行 |
 | `server.EventCancelabilityAuditTest` | 3 | 实查 1.8.9 Forge `@Cancelable` 字节码注解（13 个 handler 事件；`LivingSetAttackTargetEvent` 不可取消）+ 源码扫描禁止 setCanceled 不可取消事件 + `EntityLiving.attackTarget` 字段反射查找 |
+| `server.ServerEventLoopNoBlockTest` | 3 | 真 NioEventLoop 被 latch 占住时 `runOnEventLoop` 必须立即返回（旧 `syncUninterruptibly` 会死锁）；已在本循环内联；源码扫描禁止 `.syncUninterruptibly(`/`.await(`/`.join(` |
+| `client.ClientRuntimeReconnectTest` | 5 | kick 后 helloSent=true 状态可被 tick guard 检出；ClientConnectedToServerEvent 清 helloSent/kickPending/holding/mode/error；首 Challenge 重发 ClientHello（helloSent 置 true）；同连接 /logout 不重发 hello；所有遗留 flag 都 arm hasSessionState |
+| `server.SafeLockAnchorTest` | 4 | 空中锁定锚点=安全地面 Y+1（flat 地面 y3→4.0）；站立原地 Y 不变；无头部空间跳过找下层；无地面返回 sentinel 走退避 |
 
 ## 4. 真实 Forge 1.8.9 dedicated server（最终 jar）
 
@@ -83,7 +86,7 @@ UniLogin 1.0.0 server runtime ready
 
 ## 5. raw 协议 E2E（真实服务端，最终 jar，fresh world/DB）
 
-六个脚本均为 **原始 1.8.9 vanilla-style 协议客户端**（`minecraft-protocol` 1.68.0，不加载本 Mod）：完成 1.8.9 登录/Play 握手、等待 Forge 作为 vanilla 连接放行，在真实 FML 通道 `unilogin:auth` 收发完整 wire，并使用**有状态客户端模型**跟踪 PlayerList/Team/Scoreboard/display/Tab header-footer/chat/title/actionbar。脚本在 `tests/e2e/`，结果 JSON 在 `docs/evidence/`。
+九个脚本均为 **原始 1.8.9 vanilla-style 协议客户端**（`minecraft-protocol` 1.68.0，不加载本 Mod）：完成 1.8.9 登录/Play 握手、等待 Forge 作为 vanilla 连接放行，在真实 FML 通道 `unilogin:auth` 收发完整 wire，并使用**有状态客户端模型**跟踪 PlayerList/Team/Scoreboard/display/Tab header-footer/chat/title/actionbar。脚本在 `tests/e2e/`，结果 JSON 在 `docs/evidence/`。
 
 | 脚本 | 检查数 | 结果 | 证据 |
 | --- | --- | --- | --- |
@@ -92,8 +95,11 @@ UniLogin 1.0.0 server runtime ready
 | `raw-e2e-189-retrofit.js`（no-hello/zh/迟到 locale/chat fail3/别名） | 21 | **PASS 21/21** | `raw-e2e-189-retrofit.json` |
 | `raw-e2e-189-meta.js`（meta 隐藏/恢复/logout 主动清除/dup/C18） | 25 | **PASS 25/25** | `raw-e2e-189-meta.json` |
 | `raw-e2e-189-submit-chat.js`（GUI AuthSubmit 成功绿字） | 9 | **PASS 9/9** | `raw-e2e-189-submit-chat.json` |
+| `raw-e2e-189-anchor.js`（P1：空中 /logout 安全锚点 + 13.5s floating） | 10 | **PASS 10/10** | `raw-e2e-189-anchor.json` |
+| `raw-e2e-189-concurrency.js`（P0：C03 flood + /logout 死锁并发） | 9 | **PASS 9/9** | `raw-e2e-189-concurrency.json` |
+| `raw-e2e-189-reconnect.js`（P1：no-hello/kick→重连 hello→/login gui） | 6 | **PASS 6/6** | `raw-e2e-189-reconnect.json` |
 | `raw-e2e-189-ai-guard.js`（P0：默认 difficulty=1 AI target guard） | 19 | **PASS 19/19** | `raw-e2e-189-ai-guard.json` |
-| **合计** | **120** | **PASS 120/120** | 最终 jar `674c0344…`；AI FLAT/DEFAULT fresh world/DB |
+| **合计** | **145** | **PASS 145/145** | 最终 jar `dd443a0e…`；FLAT（AI/并发/锚点）+ DEFAULT（其余）fresh world/DB |
 
 ### 5.1 协议/加密/账号（`raw-e2e-189.js`，20/20）
 - S2C Challenge `wireLen=370`、`appFrameLen=369`、RSA-2048 DER 294B、`wire[0..8)=01 55 4c 47 4e 00 01 01`、TTL 30s、timeout 120s、attempts 3、密码 6–64、白名单 regex。
@@ -164,7 +170,10 @@ UniLogin 1.0.0 server runtime ready
 | 重连 guard 幂等（真实服务端） | **PASS（unit）** + §5.4 同一账号多轮连接 | `GuardReconnectProbeTest` 3 轮同 UUID 新通道；raw 同一账号多次连接/登录 |
 | **AI target guard：默认 difficulty=1 僵尸/铁傀儡 31s+ 不崩、不选锁定玩家目标** | **PASS（raw+diag；真客户端待复测）** | §11；`raw-e2e-189-ai-guard.json` 19/19；diag 22× cleared=true targetAfter=null |
 | **全仓 `setCanceled` 审计：仅对 1.8.9 @Cancelable 事件调用** | **PASS（unit bytecode audit + source scan）** | `EventCancelabilityAuditTest` 3/3；§11 审计矩阵 |
-| 真实 1.8.9 客户端（legacy-client）回归 | **P0 旧 jar 崩溃已复现；新 jar 待 legacy-client 复测（UNVERIFIED）** | §8.1/§11；旧 jar `70425cd9` crash report 已收 `legacy-client-crash-report-t119.txt` |
+| **P0 死锁：C03 flood 并发 /logout 不卡、无 watchdog** | **PASS（raw+unit；真客户端待复测）** | §12；concurrency 9/9（3 轮 flood ~3ms，RCON 7-18ms，0 hurt 8s，0 crash marker）；ServerEventLoopNoBlockTest 3/3 |
+| **P1 空中 /logout 安全锚点：13.5s 不 floating kick、2 轮、再 login** | **PASS（raw+unit；真客户端待复测）** | §12；anchor 10/10（midY7.0→anchor4.0，13.5s×2 onGround=false；ground 对照 4.0 不变）；SafeLockAnchorTest 4/4 |
+| **P1 kick→同 JVM 重连 hello 复位：重发 ClientHello、/login gui 可用、hello locale** | **PASS（unit+raw 服务端半；真客户端待复测）** | §12；ClientRuntimeReconnectTest 5/5；reconnect 6/6（hello zh 中文 title→kick25→重连 hello→ModeState GUI+OpenGui） |
+| 真实 1.8.9 客户端（legacy-client）回归 | **旧 674c0344：AI 31s PASS；/logout 死锁 + 重连 hello P1 已复现；新 jar `dd443a0e` 待 legacy-client 复测（UNVERIFIED）** | §8.1/§12；legacy-client REPORT-1.8.9-retrofit.md + `legacy-client-deadlock-crash-report.txt` |
 
 ## 8. 偏差、限制与未验证项
 
@@ -190,6 +199,9 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\b
 $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; & "$env:JAVA_HOME\bin\java.exe" -Xmx1G -jar forge-1.8.9-11.15.1.2318-1.8.9-universal.jar nogui
 # 3) raw E2E（Node + minecraft-protocol 1.68.0；见 tests/e2e/README.md）
 node tests/e2e/raw-e2e-189-ai-guard.js --port=25589 --rconPort=<rcon> --rconPassword=<one-time> --user=TESTAI1
+node tests/e2e/raw-e2e-189-anchor.js --port=25589 --rconPort=<rcon> --rconPassword=<one-time> --user=TESTAN1
+node tests/e2e/raw-e2e-189-concurrency.js --port=25589 --rconPort=<rcon> --rconPassword=<one-time> --user=TESTCN1 --rounds=3
+node tests/e2e/raw-e2e-189-reconnect.js --port=25589 --user=TESTRC1
 node tests/e2e/raw-e2e-189-meta.js    --port=25589 --rconPort=<rcon> --rconPassword=<one-time> --user=TESTM1 --otherUser=TESTO1 --victimUser=TESTV1 --joinerUser=TESTJ1
 node tests/e2e/raw-e2e-189-ux.js      --port=25589 --user=TESTU1
 node tests/e2e/raw-e2e-189-retrofit.js --port=25589 --user=TESTR1
@@ -261,3 +273,38 @@ node tests/e2e/raw-e2e-189-submit-chat.js --port=25589 --user=TESTG1
   - 1.8.9 raw 注意：本服流程未发 S06 `update_health`、未发 mob S0B swing animation；受击证据使用 `S1BPacketEntityStatus(self,2)`，无伤则无 hurt。`/testfor @e` 的 RCON 回复不稳定（有时为空），脚本不以其作为通过条件。
 - **全量 raw 回归**（fresh DEFAULT world，difficulty=1，最终 jar，无 diag 参数）：meta 25/25、ux 26/26、retrofit 21/21、baseline 20/20、submit-chat 9/9 = 101/101；连同 AI 19 = **120/120 PASS**。DB 7 账号、audit 13、integrity ok、WAL checkpoint/运行时停止正常。
 - **真实 1.8.9 客户端**：`legacy-client` 在旧 jar 上复现了 P0 并暂用 difficulty=0；新 jar `674c0344` 的默认 difficulty=1 真客户端复测（僵尸 30s+、UX/locale/负坐标/meta/dup）由 legacy-client 进行，结果回传前保持 **UNVERIFIED**。
+## 12. P0 死锁 + P1 重连 hello + P1 空中锚点 hotfix（2026-12-26，task-130 合并 task-128）
+
+> 最终产物改为 jar **27,781,165 B / SHA-256 `dd443a0ee9bea6c3deef21bd7086a0969f855e6d26492442d473e10a4dfbf99b`**；**93 tests / 0 failures**；raw **145/145**。旧 `674c0344` 的 §11/AI 证据仍为当时版本；本节为最终 jar 的重跑。
+
+### 12.1 P0：/logout 死锁（server 线程同步等 Netty event loop × C03 反等主线程）
+- 现场（legacy-client task-127，旧 `674c0344`）：认证后 zombie 击退（C03）期间 `/logout` → 主线程 `doLogout→lockHideMetadata→runMetaBypassOnEventLoop→runSendOnEventLoop` 的 `submit(task).syncUninterruptibly()` WAITING；与此同时 Netty IO 处理 `C03PacketPlayer` → `WorldServer.addScheduledTask → MinecraftServer.func_175586_a` 阻塞在 Server thread 的 ArrayDeque 锁 → 互等，60s 后 `Watching Server` watchdog 杀服（crash report 已收 `docs/evidence/legacy-client-deadlock-crash-report.txt`）。普通移动 C03 也可触发，无需击退。
+- 修复：`runSendOnEventLoop` 改为 **fire-and-forget** `runOnEventLoop(loop, task)`（`inEventLoop()` 才内联，否则 `loop.execute(task)` 立即返回，绝不等 future）；`runMetaBypassOnEventLoop` / `runOwnChatOnEventLoop` 的 ThreadLocal bypass 标记依旧在 **event-loop task 内** 设置/恢复，故 metadata 清除、own chat/reply 仍通过 OutboundGuard；`lockHideMetadata`/`restoreHiddenMetadata`/`sendChat`/`reply` 全部走该非阻塞路径。服务端不再有任何 `.syncUninterruptibly()` / `.sync()` / `.await(` / `.join(`（`ServerEventLoopNoBlockTest.serverHotPathsContainNoBlockingEventLoopWaits` 源码扫描；其余 `.get(` 都是集合读取/工作线程 DB future，非 Netty 等待）。
+- 单测：`ServerEventLoopNoBlockTest` 3/3 —— 用真实 `NioEventLoopGroup` 让 blocker 占住 event loop；旧 sync 会死等，新 `runOnEventLoop` 必须 <1s 返回、任务排队后执行；已在本循环内联分支；源码扫描。
+- 真服并发 probe `raw-e2e-189-concurrency.js` **9/9 PASS**（FLAT difficulty=1 Easy，raw 客户端每 3ms 发 `flying` C03 持续整个认证/受击/多轮循环）：`/register` 在 flood 中成功；zombie 命中（entity_status hurt）；**3 轮** `/logout`→`/login`：flood 期间 logout 行恰 1 条、Login title、actionbar attempts=3、RCON 响应 **7–18ms**、grace 后 8s **0 hurt**、actionbar 7–8 次、最终 `/login` 成功；全程 flood 3167 包+，无 `Watching Server`/deadlock/`syncUninterruptibly`/`Ticking entity`/crash 文件。
+- `raw-e2e-189-meta.js` 现于 `/logout` 与 `/l` 后各发 1.5s C03 `flying` flood（本次 sent=128 / 93）；在 flood 下 meta 25/25 PASS（Tab 仅 self、Team/Scoreboard/display/header 0、logout 单行+Login title+/l 恢复）——覆盖“logout 单条+meta 清+HUD Login”并发路径。
+- 说明：本次 fresh DEFAULT world 启动首轮（世界生成 17.7s 后）遇到宿主 CPU 瞬时过载（日志 `Can't keep up! Running 11624ms behind`），首轮 meta 等 Challenge 超 12s 失败、UX 因 Hello 晚于 2s grace 出现重复 title/guide；世界热身后 **meta 25/25、UX 26/26 重跑通过**，retrofit/baseline/submit 首轮通过。该现象是主机瞬时负载（非死锁/崩溃：无 watchdog/floating/crash marker；之后并发/AI/anchor 均通过），如实记录；正常负载下 UX 的 `graceDeadline` 2s 仍足够（hello 在 Challenge 后立即发送）。
+
+### 12.2 P1：kick→同 JVM 重连 helloSent 未复位（task-128）
+- 根因：1.8.9 `ClientRuntime.onClientTick` 离场 reset 条件仅 `challenge != null || authenticated`；kick 的 `handleKick` 已把二者清空，但 `helloSent` 保持 true → 重连 `handleChallenge` 的 `if (!helloSent) sendHello()` 跳过 → 服务端 `s.hello=false`（无 Mod 语义）→ `/login gui` 回 `unilogin.cmd.gui.unavailable`、hello locale 不生效。
+- 修复（`ClientRuntime`/`ClientEvents`）：
+  - 订阅 `FMLNetworkEvent.ClientConnectedToServerEvent` → `ClientRuntime.onNetworkConnected()` → `resetForNewSession()`（在首个 Challenge 前清状态；与 1.7.10 task-92 对齐）。
+  - 新增 `hasSessionState()`（challenge/challengeAt/helloSent/authenticated/kickPending/incompatible/mode/guiOpen/guiShown/holding/pendingRequestId/pendingAction/retryUntil/errorKey/errorPh 任一），tick 离场 reset 条件改用它；`resetForNewSession` 同时清 errorPh/form/pendingAction 并把 `holding=false`（新连接空闲，收到 Challenge 才 arm），避免 reset 后条件再次成立死循环。
+  - `/logout`（同连接不离开服）：`live` 仍 true，tick reset 不触发；`handleChallenge` 的 wasAuthenticated 分支照旧复位挑战/错误但保留 `helloSent=true`，不会重复 ClientHello。
+- 单测 `ClientRuntimeReconnectTest` 5/5：kick 后 helloSent=true/challenge=null/authenticated=false 可被 hasSessionState 检出；`ClientEvents.onNetworkConnected(null)` 清 helloSent/kickPending/mode/error/errorPh/holding→false 等且 hasSessionState=false；`reset→handleChallenge` 后 helloSent 从 false 变 true（证明 sendHello 再次执行）；同连接 `/logout` 再 Challenge 不重发 hello；每个遗留 flag 都能 arm hasSessionState。
+- 真服服务端半 probe `raw-e2e-189-reconnect.js` 6/6：A 无 hello → `/login gui` 回 unavailable（无 GUI 帧）；B 重连带 ClientHello zh_cn → ModeState CHAT + 中文 `[ 注册 ]`（hello locale 生效，无 C15）、`/register`/`/logout` 中文、chat `/login` 三错 → KICK25+断开；C 被踢后再次重连带 ClientHello zh_cn → 中文 `[ 登录 ]`、`/login gui` 返回 **ModeState(GUI)+OpenGui**（非 unavailable）。客户端 hello 重发本身由上述 unit + legacy-client 真客户端复测确认（**当前仍 UNVERIFIED**）。
+
+### 12.3 P1 审计：空中 /logout 锚点悬空 → vanilla floating too long 踢线
+- 根因：`enforceProtection` 在 `!anchored` 时 `anchorY = p.posY`；认证后 zombie 击退/玩家在空中时 `/logout` 重锁，锚点悬空 → server 每 tick 设 onGround=true/motion=0；vanilla `NetHandlerPlayServer` 的 `floatingTickCount` 在“玩家 bounding box 向下 0.55 无方块碰撞且 ΔY ≥ -0.03125”时递增，>80 tick 踢 “Flying is not enabled on this server/floating too long”（~8s）。1.7.10 同源问题由 legacy-client 发现；1.8.9 已一并修。
+- 修复：`safeLockAnchorY(p)` 从脚部 `floor(posY)` 向下扫描，找“**满实心、非液体**方块（`Block.isFullBlock` + `Material.isSolid && !isLiquid`）且上方 y+1、y+2 均可通行非液体”的最高一列，锚点取 **groundY + 1.0**；找不到安全地面时**退避原 posY**（保持旧语义）；扫描异常（宿主/映射）记录 WARN 并退避。`enforceProtection` 仍会 `setPlayerLocation` 到锚点、清 motionX/Y/Z、fallDistance=0、onGround=true。纯扫描函数 `findSafeGroundY`。
+- 语义：**站在平坦满方块地面**时，posY=4.0→扫描到地面 y=3→锚点 4.0，与旧行为完全一致（raw ground 对照：4.00→4.00）；**空中/击退重锁**会落到下方最近安全地面顶（本次 midY=7.0→anchor 4.0），即文档化的落地点差异；非满方块（半砖/台阶等）或无可站地面列会退避原 posY（站立半砖时 bounding box 下方仍会命中半砖碰撞，不 floating）。
+- 单测 `SafeLockAnchorTest` 4/4：flat 空中→ground+1；站立 4.0/4.5→4.0；无头部空间时跳过找下层；无地面→sentinel 退避。
+- 真服 raw `raw-e2e-189-anchor.js` **10/10 PASS**（FLAT difficulty=1）：Round 0 地面 /logout 锚点 4.00 不变；Round 1/2 认证后 `position` 到 7.0（ground+3）→立即 `/logout` → S08 锚点 **4.00**（非 7.0）→ **13.5s** 持续 `position onGround=false`（每次约 214–227 包）：**0 kick_disconnect、0 断线、actionbar 13 次、RCON 16–22ms**、无 `floating too long`/Watching Server/异常；两轮后 `/login` 成功+CLEAR。旧行为（锚点 7.0）会无 S08（断言失败）且 floating 计数会递增，本 probe 能捕获回归。
+- 真客户端复测（击退中 /logout 13s+、2 轮、再 login）由 legacy-client 进行，**当前 UNVERIFIED**。
+
+### 12.4 最终回归（最终 jar `dd443a0e…`）
+- 单测：`clean build` **93 tests / 0 failures**（81 + ServerEventLoopNoBlockTest 3 + ClientRuntimeReconnectTest 5 + SafeLockAnchorTest 4）。
+- FLAT difficulty=1 fresh world（`-Dunilogin.aiDiag=true`，opt-in）：anchor **10/10**、concurrency **9/9**、AI guard **19/19**（diag：onTarget locked=true cleared=true targetAfter=null 多次；locked=false 认证后；sweep cleared=1；0 crash/floating marker）。
+- DEFAULT difficulty=1 fresh world（无 diag）：meta **25/25**（含 C03 flood）、ux **26/26**、retrofit **21/21**、baseline **20/20**、submit-chat **9/9**、reconnect **6/6**。
+- **raw 合计 145/145 PASS**（ai19 + anchor10 + concurrency9 + reconnect6 + meta25 + ux26 + retrofit21 + baseline20 + submit9）。DB integrity ok / WAL；RCON stop → WAL checkpoint → runtime stopped → exit 0。
+- 未验证：真实 1.8.9 客户端对最终 jar 的默认 difficulty=1 击退中 `/logout` 13s+（2 轮）、同 JVM kick→重连 `/login gui`+zh、anchor/并发/UX 回归；legacy-client 已收到任务并会在 `REPORT-1.8.9-retrofit.md`/新报告记录。旧 `674c0344` 的 legacy 报告：AI 31s 3/3 PASS、/register 后 zombie 命中 20→17.5 PASS、retro 40/40 到迟到 locale zh；`/logout` 死锁与重连 hello P1 已由本 hotfix 修复待复测。`void`/display=chat/interval=0 raw/live JDBC/TrueUUID 等未验证同 §8。

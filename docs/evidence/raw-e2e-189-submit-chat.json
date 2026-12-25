@@ -1,9 +1,9 @@
 {
-  "label": "p0-submit-chat",
+  "label": "p0p1-submit-chat",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "P0GUI1",
-  "runId": "2026-12-25T20-06-31-367Z",
+  "user": "P1GUI1",
+  "runId": "2026-12-25T21-15-23-894Z",
   "steps": [
     {
       "name": "A: GUI mode negotiated (ModeState GUI guiOpen=1 + OpenGui)",

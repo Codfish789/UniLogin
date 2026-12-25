@@ -1,15 +1,21 @@
-﻿=== UniLogin 1.8.9 P0 AI target guard diagnostic excerpt ===
-jar SHA-256 674c03442b200a13e667057a7e46fe0c0fa07c1dc7020cd4cffaf3238f66f0e5; FLAT world, difficulty=1, midnight; JVM -Dunilogin.aiDiag=true (opt-in INFO logging only)
-onTarget locked=true cleared=true lines: 22 (EntityZombie retargeted locked P0AI1 repeatedly; every attempt cleared -> targetAfter=null; no setCanceled, no crash)
-onTarget locked=false lines after /register (normal targeting allowed): 1
-crash/exception markers in run log: 0
-sweep lines (join + /logout lock transition):
-[04:01:33] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=0 lockedMatched=0 cleared=0
-[04:02:44] [Server thread/INFO] [UniLogin]: UniLogin: cleared 1 mob attack target(s) of locked player(s) on lock transition
-[04:02:44] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=1 lockedMatched=1 cleared=1
-sample onTarget locked=true clears:
-[04:01:41] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG onTarget: attacker=EntityZombie target=P0AI1 locked=true cleared=true targetAfter=null
-[04:01:41] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG onTarget: attacker=EntityZombie target=P0AI1 locked=true cleared=true targetAfter=null
-[04:01:44] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG onTarget: attacker=EntityZombie target=P0AI1 locked=true cleared=true targetAfter=null
-sample onTarget locked=false (authenticated):
-[04:02:43] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG onTarget: attacker=EntityZombie target=P0AI1 locked=false (normal targeting allowed)
+﻿=== UniLogin 1.8.9 P0/P1 diagnostic excerpt (final jar dd443a0e...) ===
+FLAT world, difficulty=1, midnight, JVM -Dunilogin.aiDiag=true (opt-in INFO logging only); jar SHA-256 dd443a0ee9bea6c3deef21bd7086a0969f855e6d26492442d473e10a4dfbf99b
+onTarget locked=true cleared=true lines: 590; locked=false after /register: 13; crash/floating markers: 0
+[05:06:18] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=0 lockedMatched=0 cleared=0
+[05:06:22] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=2 lockedMatched=0 cleared=0
+[05:06:27] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=3 lockedMatched=0 cleared=0
+[05:06:44] [Server thread/INFO] [UniLogin]: UniLogin: cleared 1 mob attack target(s) of locked player(s) on lock transition
+[05:06:44] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=186 lockedMatched=1 cleared=1
+[05:07:21] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=196 lockedMatched=0 cleared=0
+[05:07:25] [Server thread/INFO] [UniLogin]: UniLogin: cleared 2 mob attack target(s) of locked player(s) on lock transition
+[05:07:25] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=206 lockedMatched=2 cleared=2
+[05:07:46] [Server thread/INFO] [UniLogin]: UniLogin: cleared 3 mob attack target(s) of locked player(s) on lock transition
+[05:07:46] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=192 lockedMatched=3 cleared=3
+[05:08:01] [Server thread/INFO] [UniLogin]: UniLogin: cleared 3 mob attack target(s) of locked player(s) on lock transition
+[05:08:01] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=187 lockedMatched=3 cleared=3
+[05:08:16] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=170 lockedMatched=0 cleared=0
+[05:09:27] [Server thread/INFO] [UniLogin]: UniLogin: cleared 1 mob attack target(s) of locked player(s) on lock transition
+[05:09:27] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG sweep: lists=13 living=174 lockedMatched=1 cleared=1
+[05:06:40] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG onTarget: attacker=EntitySlime target=ANCH2 locked=true cleared=true targetAfter=null
+[05:06:40] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG onTarget: attacker=EntitySlime target=ANCH2 locked=true cleared=true targetAfter=null
+[05:06:44] [Server thread/INFO] [UniLogin]: UniLogin AI-DIAG onTarget: attacker=EntitySlime target=ANCH2 locked=false (normal targeting allowed)

@@ -1,0 +1,41 @@
+{
+  "label": "p0p1-reconnect",
+  "host": "127.0.0.1",
+  "port": 25589,
+  "user": "RCN1",
+  "runId": "2026-12-25T21-18-56-411Z",
+  "steps": [
+    {
+      "name": "A: no-ClientHello -> reply is unavailable/error (no ModeState GUI / OpenGui frame)",
+      "pass": true,
+      "detail": "reply=\"[UniLogin] Window login is unavailable (no UniLogin client or incompatible protocol). Please use /login <password>.\""
+    },
+    {
+      "name": "B: reconnect with ClientHello zh_cn -> ModeState CHAT + Chinese title (hello locale applied, no C15)",
+      "pass": true,
+      "detail": "modeState=[{\"mode\":2,\"guiOpen\":0}] title=\"[ 注册 ]\""
+    },
+    {
+      "name": "B: Hello zh_cn locale applies to chat replies (/register zh green)",
+      "pass": true,
+      "detail": "注册成功"
+    },
+    {
+      "name": "B: chat /login 3 wrong -> KICK25 + disconnect (as legacy-client kick scenario)",
+      "pass": true,
+      "detail": "kicks=1 kickFrameReason=25 closed=true"
+    },
+    {
+      "name": "C: reconnect after KICK with ClientHello zh_cn -> new Challenge/hello, Chinese [ 登录 ] title",
+      "pass": true,
+      "detail": "Login title zh"
+    },
+    {
+      "name": "C: /login gui after kicked reconnect is available -> ModeState(GUI)+OpenGui frames, NOT unavailable",
+      "pass": true,
+      "detail": "guiFrames=[{\"kind\":2,\"mode\":1},{\"kind\":3,\"form\":3}] chats=[]"
+    }
+  ],
+  "pass": true,
+  "failedSteps": []
+}

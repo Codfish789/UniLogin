@@ -1,14 +1,14 @@
 {
-  "label": "p0-ai-guard",
+  "label": "p0p1-ai-guard",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "P0AI1",
-  "runId": "2026-12-25T20-01-29-656Z",
+  "user": "C0AI2",
+  "runId": "2026-12-25T21-08-15-001Z",
   "steps": [
     {
       "name": "RCON: server runs difficulty=1 (default config; /difficulty 1 applied)",
       "pass": true,
-      "detail": "reply=\"Set game difficulty to Easy\" rtt=74ms"
+      "detail": "reply=\"Set game difficulty to Easy\" rtt=13ms"
     },
     {
       "name": "RCON: world time fixed at night (18000) so mobs do not burn in sunlight",
@@ -18,17 +18,17 @@
     {
       "name": "locked raw player on FLAT world: title/actionbar active and position known",
       "pass": true,
-      "detail": "pos=(659.5,4,-1064.5) healthEvents=[]"
+      "detail": "pos=(660.5,4,-1065.5) healthEvents=[]"
     },
     {
       "name": "Phase Z: Zombie spawned 3 blocks from locked player at difficulty=1",
       "pass": true,
-      "detail": "zombieId=1 spawn=(662.5,4.0,-1061.5)"
+      "detail": "zombieId=273010 spawn=(663.5,4.0,-1062.5)"
     },
     {
       "name": "Phase Z: 31s locked near Zombie -> NO crash, server ticking, actionbar running",
       "pass": true,
-      "detail": "closed=false kicks=0 actionbars=30 zombieTestfor=\"\""
+      "detail": "closed=false kicks=0 actionbars=30 zombieTestfor=\"Found Zombie\""
     },
     {
       "name": "Phase Z: locked player took ZERO hurt events (no damage in 31s)",
@@ -43,12 +43,12 @@
     {
       "name": "Phase G: VillagerGolem spawned 3 blocks from locked player at difficulty=1",
       "pass": true,
-      "detail": "golemId=2 spawn=(656.5,4.0,-1061.5)"
+      "detail": "golemId=273011 spawn=(657.5,4.0,-1062.5)"
     },
     {
       "name": "Phase G: 31s locked near VillagerGolem -> NO crash, server ticking, actionbar running",
       "pass": true,
-      "detail": "closed=false kicks=0 actionbars=31 golemTestfor=\"Found Iron Golem\""
+      "detail": "closed=false kicks=0 actionbars=30 golemTestfor=\"\""
     },
     {
       "name": "Phase G: locked player took ZERO hurt events near VillagerGolem (31s)",
@@ -63,7 +63,7 @@
     {
       "name": "Phase Auth: after authentication Zombie acquires target and DAMAGES the player (entity_status hurt)",
       "pass": true,
-      "detail": "hurtEvents=1 firstHurtAfterMs=3454"
+      "detail": "hurtEvents=1 firstHurtAfterMs=4450"
     },
     {
       "name": "Phase Auth: player alive after first hit (no death message)",
@@ -98,19 +98,19 @@
     {
       "name": "Server alive at end (RCON list)",
       "pass": true,
-      "detail": "\"There are 1/5 players online:P0AI1\""
+      "detail": "\"There are 1/5 players online:C0AI2\""
     }
   ],
   "pass": true,
   "failedSteps": [],
   "evidence": {
-    "zombieId": 1,
+    "zombieId": 273010,
     "lockZombieHurtEvents": 0,
     "lockZombieSwings": 0,
-    "golemId": 2,
+    "golemId": 273011,
     "lockGolemHurtEvents": 0,
     "lockGolemSwings": 0,
-    "zombieAuthId": 7,
+    "zombieAuthId": 273018,
     "authHurtEvents": 1,
     "hurtsAtLogout": 1,
     "hurtsImmediatelyAfterLogout": 0,

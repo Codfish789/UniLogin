@@ -1,9 +1,9 @@
 {
-  "label": "p0-retrofit",
+  "label": "p0p1-retrofit",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "P0RTF1",
-  "runId": "2026-12-25T20-05-54-797Z",
+  "user": "P1RTF1",
+  "runId": "2026-12-25T21-13-38-086Z",
   "steps": [
     {
       "name": "A: no-ClientHello raw client receives Challenge on unilogin:auth",
@@ -23,22 +23,22 @@
     {
       "name": "A: no-hello gets native actionbar \"Time left: Ns · Attempts left: 3\"",
       "pass": true,
-      "detail": "text=\"Time left: 118s · Attempts left: 3\""
+      "detail": "text=\"Time left: 117s · Attempts left: 3\""
     },
     {
       "name": "A: no-hello actionbar countdown decreases while waiting",
       "pass": true,
-      "detail": "seconds 118 -> 117"
+      "detail": "seconds 117 -> 114"
     },
     {
       "name": "A: late C15 zh_cn refreshes title+subtitle+actionbar trio in Chinese",
       "pass": true,
-      "detail": "title=\"[ 注册 ]\" subtitle=\"/register <密码> <确认密码>\" actionbar=\"剩余时间：117 秒 · 剩余次数：3\""
+      "detail": "title=\"[ 注册 ]\" subtitle=\"/register <密码> <确认密码>\" actionbar=\"剩余时间：114 秒 · 剩余次数：3\""
     },
     {
       "name": "A: late zh refresh does NOT reset authDeadline (seconds continue, no 120 reset)",
       "pass": true,
-      "detail": "before=117s after=117s"
+      "detail": "before=114s after=114s"
     },
     {
       "name": "A: late zh refresh does NOT duplicate guide/chat or clear title",
@@ -88,17 +88,17 @@
     {
       "name": "B: chat /login wrong 1 -> zh error line + immediate actionbar Attempts left: 2",
       "pass": true,
-      "detail": "err=\"密码错误。\" actionbar=\"剩余时间：117 秒 · 剩余次数：2\""
+      "detail": "err=\"密码错误。\" actionbar=\"剩余时间：113 秒 · 剩余次数：2\""
     },
     {
       "name": "B: chat /login wrong 2 -> zh error line + immediate actionbar Attempts left: 1",
       "pass": true,
-      "detail": "err=\"密码错误。\" actionbar=\"剩余时间：115 秒 · 剩余次数：1\""
+      "detail": "err=\"密码错误。\" actionbar=\"剩余时间：109 秒 · 剩余次数：1\""
     },
     {
       "name": "B: 3rd chat /login wrong -> KICK25 + localized disconnect",
       "pass": true,
-      "detail": "reason=25 kickText=\"密码错误次数过多，连接已断开，请重新连接后重试。\" closed=true"
+      "detail": "reason=25 kickText=\"密码错误次数过多，连接已断开，请重新连接后重试。\" closed=false"
     },
     {
       "name": "B: chat /login 3rd failure CLEARs title + sends empty actionbar before disconnect",

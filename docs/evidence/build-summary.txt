@@ -1,36 +1,45 @@
-﻿UniLogin 1.8.9-Forge P0 hotfix build (2026-12-26, task-122)
-=============================================================
+﻿UniLogin 1.8.9-Forge P0/P1 hotfix build (2026-12-26, task-130 + task-128)
+=====================================================================
 Command (from D:\Project\UniLogin-worktrees\1.8.9-Forge):
   $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'
   .\gradlew.bat --no-daemon clean build --console=plain
 Result: BUILD SUCCESSFUL
-Test summary: 81 tests, 0 failures/errors
-  (previous 78 + EventCancelabilityAuditTest 3: real 1.8.9 @Cancelable bytecode audit,
-   source scan that forbids setCanceled on non-cancelable handlers, attackTarget field lookup)
+Test summary: 93 tests, 0 failures/errors
+  (81 from task-122 + ServerEventLoopNoBlockTest 3 + ClientRuntimeReconnectTest 5 + SafeLockAnchorTest 4)
 Artifact (only file in build/libs):
-  UniLogin-1.0.0-1.8.9-Forge.jar   27777519 bytes
+  UniLogin-1.0.0-1.8.9-Forge.jar   27781165 bytes
 SHA-256:
-  674c03442b200a13e667057a7e46fe0c0fa07c1dc7020cd4cffaf3238f66f0e5
+  dd443a0ee9bea6c3deef21bd7086a0969f855e6d26492442d473e10a4dfbf99b
 Bytecode: major version 52 (Java 8)
 Gradle: 4.9 | ForgeGradle: 2.1-SNAPSHOT (2.1.3-g6a7c715) | Forge: 1.8.9-11.15.1.2318-1.8.9 | MCP: stable_22
 Manifest: FMLCorePlugin=io.github.codfish789.unilogin.coremod.LoginGuardCoremod, FMLCorePluginContainsFMLMod=true
 
-P0 regression on this exact final jar:
-1) AI guard E2E (FLAT fresh world, difficulty=1 Easy, midnight, -Dunilogin.aiDiag=true):
-   raw-e2e-189-ai-guard.js  19/19 PASS  (docs/evidence/raw-e2e-189-ai-guard.json)
-   - locked + Zombie 31s: no crash/exception, 0 hurt events, actionbar 30 samples
-   - locked + IronGolem (VillagerGolem) 31s: no crash, 0 hurt events, actionbar 31
-   - auth /register: Zombie targets normally and lands damage (entity_status hurt) in ~1.5-3.5s
-   - immediate /logout after first hurt: 0 hurt events in 8s after grace, zombie alive/not destroyed,
-     no death, actionbar resumed; 0 crash markers
-   - opt-in diagnostics: onTarget locked=true cleared=true targetAfter=null 22x (zombie retarget attempts);
-     locked=false 1x after auth; lock-transition sweep living=1 lockedMatched=1 cleared=1
-2) Full raw regression on fresh DEFAULT world, difficulty=1 (final jar):
-   raw-e2e-189-meta.js       25/25 PASS
-   raw-e2e-189-ux.js         26/26 PASS
-   raw-e2e-189-retrofit.js   21/21 PASS
-   raw-e2e-189.js            20/20 PASS
-   raw-e2e-189-submit-chat.js 9/9 PASS
-   TOTAL raw on final jar: 120/120 checks PASS (ai 19 + meta 25 + ux 26 + retrofit 21 + baseline 20 + submit 9)
-Shutdown (regression run): RCON stop -> WAL checkpoint complete (pages=0) -> UniLogin runtime stopped -> exit 0
-Explicit protocol.isolationMode=void: single WARN + fail-safe lockdown (void-warn-excerpt.txt; unchanged)
+RAW E2E on this exact final jar: 145/145 PASS
+  FLAT fresh world, difficulty=1 Easy, midnight, JVM -Dunilogin.aiDiag=true (opt-in logs only):
+    raw-e2e-189-anchor.js       10/10 PASS  (2 mid-air /logout rounds x 13.5s onGround=false: safe
+                                            anchor groundY+1, no floating kick; ground control same Y;
+                                            re-login after both rounds)
+    raw-e2e-189-concurrency.js   9/9 PASS   (C03 flying flood ~3ms through auth + zombie hit +
+                                            3 /logout->/login rounds under load: single logout line,
+                                            Login title, RCON 7-18ms, 0 hurt in 8s after 1.5s grace,
+                                            actionbar ticking, final login OK, 0 crash markers)
+    raw-e2e-189-ai-guard.js     19/19 PASS  (diag: onTarget locked=true cleared=true targetAfter=null;
+                                            zombie 31s locked 0 hurt; golem 31s; auth hurt normal;
+                                            logout sweep cleared 1; 0 crash markers)
+  DEFAULT fresh world, difficulty=1 Easy (no diag):
+    raw-e2e-189-meta.js         25/25 PASS  (now with C03 flying flood during /logout and /l;
+                                            flood sent=128 + 93 packets; meta clear under load)
+    raw-e2e-189-ux.js           26/26 PASS
+    raw-e2e-189-retrofit.js     21/21 PASS
+    raw-e2e-189.js              20/20 PASS
+    raw-e2e-189-submit-chat.js   9/9 PASS
+    raw-e2e-189-reconnect.js     6/6 PASS   (no-hello /login gui unavailable; hello zh reconnect ->
+                                            zh titles/replies; 3-wrong KICK25; reconnect hello zh ->
+                                            Login title zh + /login gui -> ModeState GUI+OpenGui)
+  TOTAL 145/145 checks PASS
+Shutdown (DEFAULT run): RCON stop -> WAL checkpoint complete (pages=0) -> UniLogin runtime stopped -> exit 0
+Notes: on the fresh DEFAULT world the host was transiently overloaded during the first meta/UX
+attempt (server "Can't keep up", meta join Challenge timed out >12s, UX saw pre-hello grace
+duplicate); after the world was warm both scripts passed (meta 25/25, ux 26/26). retrofit/baseline/
+submit-chat passed first try in that same run. This was host load, not a product recurrence: no
+deadlock/floating/crash markers and all later/concurrency/AI runs passed.
