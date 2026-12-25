@@ -17,6 +17,7 @@ import net.minecraft.network.ClientConnection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
 import net.minecraft.text.Text;
+import net.minecraft.world.dimension.DimensionType;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -113,6 +114,26 @@ public abstract class PlayerManagerMixin {
             }
         } catch (Throwable t) {
             unilogin$LOG.error("UniLogin onPlayerJoin failed for {}: {}", name, t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Respawn hook: vanilla {@code PlayerManager.method_1985(oldPlayer, dimension, alive)} returns
+     * the respawned ServerPlayerEntity. Notify AuthManager so a still-locked session adopts the
+     * respawn position as its new anchor (the tick immediately keeps pulling the player to it and
+     * the reminder HUD continues); authenticated sessions are ignored by AuthManager.onRespawn.
+     */
+    @Inject(method = "method_1985", at = @At("RETURN"))
+    private void unilogin$onRespawn(ServerPlayerEntity oldPlayer, DimensionType dimension, boolean alive,
+                                    CallbackInfoReturnable<ServerPlayerEntity> cir) {
+        AuthManager rm = UniLoginFabric.runtime();
+        if (rm == null || oldPlayer == null) {
+            return;
+        }
+        try {
+            rm.onRespawn(oldPlayer.getUuid());
+        } catch (Throwable t) {
+            unilogin$LOG.warn("UniLogin respawn hook failed: {}", t.getClass().getSimpleName());
         }
     }
 }
