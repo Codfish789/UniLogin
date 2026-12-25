@@ -1,0 +1,216 @@
+Starting a Gradle Daemon, 1 busy and 7 stopped Daemons could not be reused, use --status for details
+
+> Configure project :
+This mapping 'stable_32' was designed for MC 1.11! Use at your own peril.
+
+> Task :deobfCompileDummyTask
+> Task :getVersionJson
+> Task :extractUserdev UP-TO-DATE
+> Task :downloadClient SKIPPED
+> Task :downloadServer SKIPPED
+> Task :splitServerJar SKIPPED
+> Task :mergeJars SKIPPED
+> Task :applyBinaryPatches SKIPPED
+> Task :deobfProvidedDummyTask
+> Task :extractDependencyATs SKIPPED
+> Task :extractMcpData SKIPPED
+> Task :extractMcpMappings SKIPPED
+> Task :genSrgs SKIPPED
+> Task :deobfMcMCP SKIPPED
+> Task :sourceApiJava UP-TO-DATE
+> Task :compileApiJava NO-SOURCE
+> Task :processApiResources NO-SOURCE
+> Task :apiClasses UP-TO-DATE
+> Task :sourceMainJava UP-TO-DATE
+
+> Task :compileJava
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :processResources
+> Task :classes
+> Task :jar
+> Task :sourceTestJava
+> Task :compileTestJava FROM-CACHE
+> Task :processTestResources NO-SOURCE
+> Task :testClasses UP-TO-DATE
+
+> Task :test
+
+io.github.codfish789.unilogin.api.ApiTest > queriesFollowContract PASSED
+
+io.github.codfish789.unilogin.api.ApiTest > preAuthCancellationAndSpiRegistration PASSED
+
+io.github.codfish789.unilogin.api.ApiTest > apiVersionAvailableBeforeInitAndQueriesThrowBeforeInit PASSED
+
+io.github.codfish789.unilogin.api.ApiTest > listenersAreOrderedIdempotentIsolatedAndPreAuthCancellable PASSED
+
+io.github.codfish789.unilogin.client.ClientResetStateTest > kickedChatSessionIsDetectedAsDirtyAndResetForNextConnection PASSED
+
+io.github.codfish789.unilogin.client.ClientResetStateTest > anyPerConnectionFlagTriggersResetOnLeave PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > costRangeIsEnforced PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > verifiesContractKat PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > hashWithFixedSaltMatchesContractKat PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > rejectsWrongPassword PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > prehashKat PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > bcryptSaltEncodingKat PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > freshHashesUseIndependentSaltsAndVerify PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > prehashEliminates72ByteTruncation PASSED
+
+io.github.codfish789.unilogin.core.BCryptSha256Test > corruptOrUnknownStorageFailsClosed PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > equalsUsernameIsCaseInsensitiveAndNotTrimmed PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > boundsAreClamped PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > weakPasswordBlacklistCaseInsensitive PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > loginDoesNotApplyNewPasswordPolicy PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > lengthBoundaries PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > acceptsAllHardSafeCharacters PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > inputArrayIsNeverModified PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > acceptsStrongPasswords PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > tightenedWhitelistIsEnforced PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > defaultBounds PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > rejectsEveryDangerousCharacter PASSED
+
+io.github.codfish789.unilogin.core.PasswordPolicyTest > configuredPolicyCanOnlyTighten PASSED
+
+io.github.codfish789.unilogin.core.ReminderStyleTest > gradientSpansTealCyanBlueVioletAndClamps PASSED
+
+io.github.codfish789.unilogin.core.ReminderStyleTest > persistentTitleOnlyForTitleDisplayAndPositiveInterval PASSED
+
+io.github.codfish789.unilogin.core.ReminderStyleTest > remainingSecondsCeilsAndIsMonotonic PASSED
+
+io.github.codfish789.unilogin.core.ReminderStyleTest > timingMatchesPersistentTitleContract PASSED
+
+io.github.codfish789.unilogin.core.ReminderStyleTest > actionbarAttemptsUsesRealServerCountAndUnknownSentinelIsZero PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > unmanagedAndFutureSchemaFailClosed PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > failureWindowBansAccountAndIpIndependently PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > readOnlyPoolConnectionsRejectWrites PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > concurrentReadsAndWritesUseSeparatePoolsAndDrainCleanly PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > loginRejectsBannedAccount PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > ipSessionFieldsFollowSuccessfulLogin PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > freshDatabaseSchemaCrudAndReopen PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > uuidBindingAndPendingRestore PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > closedStorageFailsClosed PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > h2BackendWorksWithSameSchema PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > maintenanceDeletesExpiredIpBans PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > purgeRespectsInactivityOnlineAndActiveBans PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > ddlSplitterHandlesQuotesAndConstraints PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > sqliteUrlUsesImmediateTransactionMode PASSED
+
+io.github.codfish789.unilogin.db.StorageTest > loginSuccessPasswordUpgradeAndRename PASSED
+
+io.github.codfish789.unilogin.i18n.I18nAndConfigTest > configDefaultsGeneratedAndValidated PASSED
+
+io.github.codfish789.unilogin.i18n.I18nAndConfigTest > invalidValuesFallBackPerKeyAndReloadIsAtomic PASSED
+
+io.github.codfish789.unilogin.i18n.I18nAndConfigTest > allTenLocalesCoverEveryKeyWithIdenticalPlaceholders PASSED
+
+io.github.codfish789.unilogin.i18n.I18nAndConfigTest > uxStandardConfigKeysNormaliseAndInvalidFallback PASSED
+
+io.github.codfish789.unilogin.i18n.I18nAndConfigTest > unsupportedProtectionTogglesAreRejectedNotSilentlyIgnored PASSED
+
+io.github.codfish789.unilogin.i18n.I18nAndConfigTest > allTenLocalesShare167KeyParityWithActionbarAndSecondlessSubtitles PASSED
+
+io.github.codfish789.unilogin.i18n.I18nAndConfigTest > localeNormalisationFallbackAndClickRendering PASSED
+
+io.github.codfish789.unilogin.protocol.ProtocolVectorsTest > authSubmitFullFrameDecryptsToKatPlaintext PASSED
+
+io.github.codfish789.unilogin.protocol.ProtocolVectorsTest > aesGcmKatAndTamperRejection PASSED
+
+io.github.codfish789.unilogin.protocol.ProtocolVectorsTest > everyVectorRoundTripsAtWireAndAppFrameLevel PASSED
+
+io.github.codfish789.unilogin.protocol.ProtocolVectorsTest > fullNegativeVectorListIsPresent PASSED
+
+io.github.codfish789.unilogin.protocol.ProtocolVectorsTest > wireLenAndDiscriminatorRejections PASSED
+
+io.github.codfish789.unilogin.protocol.ProtocolVectorsTest > rsaPublicKeyKATAndOaepPolicy PASSED
+
+io.github.codfish789.unilogin.protocol.ProtocolVectorsTest > malformedAuthSubmitFramesAreViolationsWithClearRequestId PASSED
+
+io.github.codfish789.unilogin.server.AuthSessionPrecheckTest > accountIdIsBoundAfterRegisterOrLoginOutcome PASSED
+
+io.github.codfish789.unilogin.server.AuthSessionPrecheckTest > afterPrecheckNormalLockedTickAndTimeoutApply PASSED
+
+io.github.codfish789.unilogin.server.AuthSessionPrecheckTest > exemptAuthenticatedAndClosedSessionsAreSkippedAndFailClosed PASSED
+
+io.github.codfish789.unilogin.server.AuthSessionPrecheckTest > pendingPrecheckIsNeverKickedByZeroDeadline PASSED
+
+io.github.codfish789.unilogin.server.GuardReconnectProbeTest > sameUuidReconnectGetsAFreshGuardEveryTime PASSED
+
+io.github.codfish789.unilogin.server.GuardReconnectProbeTest > staleOldChannelIsInertAndClosingItDoesNotDetachTheNewGuard PASSED
+
+io.github.codfish789.unilogin.server.GuardReconnectProbeTest > installIsDecidedByPipelineNotByUuidFlagAndFailsClosed PASSED
+
+io.github.codfish789.unilogin.server.GuardReconnectProbeTest > cancelledC08ResyncsClickedAndFaceAdjacentPlacementCoordinates PASSED
+
+io.github.codfish789.unilogin.server.OutboundInfoFilterTest > teamScoreboardObjectiveDisplayAndTabHeaderAreDroppedWhileLocked PASSED
+
+io.github.codfish789.unilogin.server.OutboundInfoFilterTest > normalGameplayPacketsAreNeverMatchedByTheInfoFilter PASSED
+
+io.github.codfish789.unilogin.server.OutboundInfoFilterTest > bossBarUpdatesAreDroppedWhileLocked PASSED
+
+io.github.codfish789.unilogin.server.OutboundInfoFilterTest > playerInfoOnlySelfAllowsOnlySelfEntries PASSED
+
+io.github.codfish789.unilogin.server.OutboundInfoFilterTest > chatFilterKeepsOnlyOwnChatAndNativeActionbarPasses PASSED
+
+io.github.codfish789.unilogin.server.ResyncFilterTest > sentinelAndOutOfRangeYAreNotResynced PASSED
+
+io.github.codfish789.unilogin.server.ResyncFilterTest > c08AdjacentPlacementUses188EnumFacingOffsetsAndWorldHeight PASSED
+
+io.github.codfish789.unilogin.server.ResyncFilterTest > negativeXAndZCoordinatesAreResynced PASSED
+
+io.github.codfish789.unilogin.server.UxFlowPolicyTest > successKeysAreDistinctAndNeverFailureOrPromptKeys PASSED
+
+io.github.codfish789.unilogin.server.UxFlowPolicyTest > lateLocaleTrioRefreshAppliesOnlyToShownLockedChatTitleMode PASSED
+
+io.github.codfish789.unilogin.server.UxFlowPolicyTest > guiSubmitSuccessSelectsMatchingGreenChatConfirmation PASSED
+
+io.github.codfish789.unilogin.server.UxFlowPolicyTest > nonSubmitOrReauthActionsNeverEmitASuccessConfirmation PASSED
+
+> Task :reobfJar
+
+> Task :extractRangemapReplacedMain
+D:\Project\UniLogin-worktrees\1.11.2-Forge\build\sources\main\java
+
+> Task :retromapReplacedMain
+remapping source...
+
+> Task :sourceJar
+> Task :assemble
+> Task :check
+> Task :build
+
+BUILD SUCCESSFUL in 1m 26s
+16 actionable tasks: 12 executed, 1 from cache, 3 up-to-date

@@ -1,0 +1,116 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies {
+        // Canonical ForgeGradle 2.x toolchain for Minecraft 1.11.2 + Forge 11.15.x.
+        // Runs on Gradle 4.9 + JDK 8 and produces Java 8 (major 52) bytecode.
+        classpath group: 'net.minecraftforge.gradle', name: 'ForgeGradle', version: '2.2.5'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle.forge'
+apply plugin: 'java-library'
+
+group = 'io.github.codfish789.unilogin'
+def modVersion = '1.0.0'
+version = modVersion
+archivesBaseName = 'UniLogin-1.0.0-1.11.2-Forge'
+
+sourceCompatibility = targetCompatibility = compileJava.sourceCompatibility = compileJava.targetCompatibility = '1.8'
+
+minecraft {
+    version = '1.11.2-13.20.0.2228'
+    runDir = 'run'
+    // Final stable MCP mappings for 1.11.2 (de.oceanlabs.mcp:mcp_stable:22-1.11.2).
+    mappings = 'stable_32'
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    bundled
+}
+
+dependencies {
+    compileOnly 'org.mindrot:jbcrypt:0.4'
+
+    bundled 'org.mindrot:jbcrypt:0.4'
+    bundled 'org.xerial:sqlite-jdbc:3.46.1.3'
+    bundled 'com.h2database:h2:2.1.214'
+    bundled 'com.mysql:mysql-connector-j:8.0.33'
+    bundled 'org.mariadb.jdbc:mariadb-java-client:3.3.3'
+    bundled 'org.postgresql:postgresql:42.7.3'
+    bundled 'org.slf4j:slf4j-api:1.7.36'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mindrot:jbcrypt:0.4'
+    testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+    testImplementation 'com.h2database:h2:2.1.214'
+}
+
+processResources {
+    inputs.property 'version', modVersion
+    filesMatching('mcmod.info') {
+        expand('modVersion': modVersion)
+    }
+}
+
+jar {
+    archiveName = 'UniLogin-1.0.0-1.11.2-Forge.jar'
+    manifest {
+        attributes([
+            'Specification-Title'       : 'UniLogin',
+            'Implementation-Title'      : 'UniLogin',
+            'Implementation-Version'    : modVersion,
+            'Implementation-Vendor'     : 'Codfish789',
+            'UniLogin-Spec-Version'     : '1.0',
+            'UniLogin-Protocol-Version' : '1',
+            'UniLogin-Schema-Version'   : '1',
+            'UniLogin-API-Version'      : '1.0.0',
+            // Forge 1.11.2 coremod: pre-login duplicate-session guard (allowUserToConnect hook).
+            // The coremod classes live in this same jar (FMLCorePluginContainsFMLMod) and only
+            // depend on Forge's bundled ASM (not shaded).
+            'FMLCorePlugin'             : 'io.github.codfish789.unilogin.coremod.LoginGuardCoremod',
+            'FMLCorePluginContainsFMLMod': 'true'
+        ])
+    }
+    from({ configurations.bundled.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'META-INF/versions/**'
+        exclude 'module-info.class'
+        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
+        exclude 'META-INF/maven/**'
+    }
+    from('LICENSE') {
+        into 'META-INF'
+    }
+    from('THIRD_PARTY_NOTICES.md')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+jar.finalizedBy('reobfJar')
+
+// Keep build/libs to the single contract-named Universal Jar.
+sourceJar {
+    destinationDir = file("$buildDir/devlibs")
+}
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '600']
+}
+
+test {
+    useJUnit()
+    systemProperty 'unilogin.test', 'true'
+    maxHeapSize = '1g'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+    }
+}
