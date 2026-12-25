@@ -2871,11 +2871,23 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
      * dropping any new PlayerList(other)/Team/Scoreboard/header-footer packet.
      */
     private void lockHideMetadata(final AuthSession s) {
-        if (s == null || s.closed || s.exempt || s.metaHidden) {
+        if (s == null || s.closed || s.exempt) {
             return;
         }
         final EntityPlayerMP p = onlinePlayer(s.uuid);
         if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        // Lock transition (join lock or /logout relock): clear any mob attackTarget that
+        // already points at a locked player BEFORE hiding metadata, even if metaHidden is
+        // already true. 1.8.9's LivingSetAttackTargetEvent is not cancelable; see ForgeEvents.
+        try {
+            ForgeEvents.clearLoadedLockedAttackTargets(p);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: attack-target sweep failed at lock transition ({}: {})",
+                    t.getClass().getSimpleName(), String.valueOf(t.getMessage()));
+        }
+        if (s.metaHidden) {
             return;
         }
         final List<EntityPlayerMP> all = onlinePlayersSnapshot();

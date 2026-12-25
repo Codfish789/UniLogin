@@ -70,3 +70,24 @@ The suite now has five scripts (101 checks on the final jar):
 `raw-e2e-189-ux.js` and `raw-e2e-189-baseline.js` names/CLI are unchanged; result files are
 copied verbatim into `docs/evidence/raw-e2e-189-*.json`. All scripts default to generated
 ephemeral passwords unless `--password`/`--newPassword` is supplied.
+
+## P0 hotfix 2026-12-26 (task-122): AI target guard
+
+- `raw-e2e-189-ai-guard.js` (19 checks): requires a fresh FLAT world at **difficulty=1**
+  and RCON; runs midnight (`time set 18000` + doDaylightCycle false) so mobs do not burn.
+  - Phase Z (31s locked + Zombie 3 blocks away) and Phase G (31s locked + VillagerGolem):
+    no crash / Ticking entity / Attempted to cancel in the log, no crash-report file,
+    server keeps ticking (actionbar), **zero entity_status(2) hurt events** on the player.
+  - Phase Auth: `/register` then summon a Zombie 2 blocks away; raw `entity_status` hurt event
+    proves normal targeting/damage after auth. `/logout` is sent immediately on the first hurt
+    (so a pre-existing attackTarget exists on relock).
+  - Phase Logout: zero hurt events in the 8s window after a 1.5s grace; Zombie not destroyed
+    (no entity_destroy packet), no death message; actionbar reminders resume.
+  - Start the server with `-Dunilogin.aiDiag=true` to log each target-guard decision
+    (`UniLogin AI-DIAG onTarget: ... locked=true cleared=true targetAfter=null`, the
+    lock-transition sweep count and `locked=false` after auth). Evidence:
+    `docs/evidence/ai-guard-diagnostic-excerpt.txt`.
+  - Optional `--lockSeconds` / `--golemSeconds` (default 31 each) for shorter smoke runs.
+- 1.8.9 raw flow notes: S06 update_health was not emitted in this server flow; the
+  authoritative hurt signal is `S1BPacketEntityStatus(self, 2)`. S0B mob swing animation was
+  also not emitted for melee; do not use it as the attack proof.
