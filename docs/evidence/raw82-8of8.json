@@ -1,0 +1,54 @@
+{
+  "run": "2026-12-25T23-23-03-189Z",
+  "users": {
+    "A": "P82A83188",
+    "B": "P82B83188",
+    "C": "P82C83188",
+    "D": "P82D83188"
+  },
+  "pass": true,
+  "checksPass": 8,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "p2_locked_a_never_receives_b_player_info",
+      "pass": true,
+      "detail": "{\"packets\":2,\"entries\":[\"P82A83188\",\"d91e4dcf-90d0-3042-a318-9c093c556314\"]}"
+    },
+    {
+      "name": "p2_locked_a_has_no_b_name_in_chat",
+      "pass": true,
+      "detail": "[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "p2_locked_a_does_not_see_john_c_player_info_or_join_chat",
+      "pass": true,
+      "detail": "{\"newInfos\":[],\"chats\":[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]}"
+    },
+    {
+      "name": "p2_locked_a_does_not_see_c_leave_chat",
+      "pass": true,
+      "detail": "[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "p2_after_register_full_player_list_restored_contains_b",
+      "pass": true,
+      "detail": "{\"infosAfterReg\":[[\"d91e4dcf-90d0-3042-a318-9c093c556314\"],[\"P82B83188\",\"P82A83188\"]]}"
+    },
+    {
+      "name": "p2_logout_removes_b_from_tab_and_suppresses_new_b_info",
+      "pass": true,
+      "detail": "{\"removes\":[{\"t\":1798240997378,\"ids\":[\"be8f4bf1-9d83-31b5-8db9-73848a4e68f5\"]}],\"infoBAfterLogout\":[],\"dim\":\"unilogin:void\"}"
+    },
+    {
+      "name": "p2_relocked_a_does_not_see_new_d_info_or_join_chat",
+      "pass": true,
+      "detail": "{\"infos\":[],\"chats\":[\"[UniLogin] Not registered. Use /register <password> <confirm>\",\"[UniLogin] Registration successful. You are now logged in.\",\"[UniLogin] Logged out. /login <password> or /login gui\"]}"
+    },
+    {
+      "name": "p2_after_login_full_player_list_restored_again",
+      "pass": true,
+      "detail": "{\"infosAfterLogin\":[[\"d91e4dcf-90d0-3042-a318-9c093c556314\"],[\"P82B83188\",\"P82A83188\"]]}"
+    }
+  ]
+}

@@ -1,0 +1,119 @@
+{
+  "version": "1.20.6",
+  "A": "M122A52135",
+  "A2": "M122B52135",
+  "pass": true,
+  "checksPass": 11,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "lockdown_player_enters_alive_in_overworld_not_void",
+      "pass": true,
+      "detail": "{\"pos\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"health\":20,\"respawns\":[],\"ended\":false}"
+    },
+    {
+      "name": "register_authenticated_in_lockdown_full_health",
+      "pass": true,
+      "detail": "{\"chat\":\"[UniLogin]Registration successful. You are now logged in.\",\"health\":20}"
+    },
+    {
+      "name": "authenticated_player_targeted_and_hurt_by_zombie",
+      "pass": true,
+      "detail": "{\"zombie\":{\"x\":-2.8869186639935744,\"y\":65,\"z\":4.648476401447049},\"player\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"dist\":0.63,\"health\":16}"
+    },
+    {
+      "name": "server_survives_logout_with_mob_present",
+      "pass": true,
+      "detail": "{\"alive\":true,\"ended\":false}"
+    },
+    {
+      "name": "existing_target_cleared_on_logout_mob_stays_away",
+      "pass": true,
+      "detail": "{\"zAway0\":{\"x\":6.5,\"y\":65,\"z\":14.5},\"zAway1\":{\"x\":6.5,\"y\":65,\"z\":14.5},\"lockedPlayer\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"returnDist\":14.14,\"healthAtLogout\":20,\"healthLocked\":20}"
+    },
+    {
+      "name": "locked_player_health_not_reduced_after_logout",
+      "pass": true,
+      "detail": "{\"hAtLogout\":20,\"hLocked\":20}"
+    },
+    {
+      "name": "login_restores_mob_targeting",
+      "pass": true,
+      "detail": "{\"zombie\":{\"x\":-1.8810355527767615,\"y\":65,\"z\":6.118979931377849},\"player\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"dist\":2.29,\"healthLocked\":20,\"healthAfterLogin\":17}"
+    },
+    {
+      "name": "fresh_locked_join_with_nearby_zombie_no_crash_no_damage",
+      "pass": true,
+      "detail": "{\"a2Pos\":{\"x\":-7.5,\"y\":65,\"z\":-3.5},\"health\":20,\"zombie\":{\"x\":-4.5,\"y\":65,\"z\":-2.5},\"ended\":false}"
+    },
+    {
+      "name": "fresh_locked_player_not_targeted_mob_does_not_return",
+      "pass": true,
+      "detail": "{\"zFar0\":{\"x\":2.5,\"y\":65,\"z\":6.5},\"zFar1\":{\"x\":2.5,\"y\":65,\"z\":6.5},\"player\":{\"x\":-7.5,\"y\":65,\"z\":-3.5},\"dist\":14.14,\"health\":20,\"ended\":false}"
+    },
+    {
+      "name": "fresh_register_restores_mob_targeting",
+      "pass": true,
+      "detail": "{\"zombie\":{\"x\":-4.241793261093019,\"y\":65,\"z\":-0.24153799571331086},\"player\":{\"x\":-7.5,\"y\":65,\"z\":-3.5},\"dist\":4.61,\"health\":20}"
+    },
+    {
+      "name": "server_still_alive_at_end",
+      "pass": true,
+      "detail": "rcon list responsive"
+    }
+  ],
+  "logs": [
+    "[2026-12-25T23:27:32.135Z] RUN monster-probe version=1.20.6 A=M122A52135 A2=M122B52135 port=25862",
+    "[2026-12-25T23:27:32.269Z] RCON [\"difficulty normal\"] => RCON_RESPONSE: The difficulty has been set to Normal |  |",
+    "[2026-12-25T23:27:32.365Z] RCON [\"time set midnight\"] => RCON_RESPONSE: Set the time to 18000 |  |",
+    "[2026-12-25T23:27:32.457Z] RCON [\"gamerule doMobSpawning false\"] => RCON_RESPONSE: Gamerule doMobSpawning is now set to: false |  |",
+    "[2026-12-25T23:27:32.567Z] RCON [\"weather clear\"] => RCON_RESPONSE: Set the weather to clear |  |",
+    "[2026-12-25T23:27:32.662Z] RCON [\"kill @e[type=zombie,tag=uni_probe,limit=1]\"] => RCON_RESPONSE: No entity was found |  |",
+    "[2026-12-25T23:27:38.202Z] RCON [\"data get entity M122A52135 Pos\"] => RCON_RESPONSE: M122A52135 has the following entity data: [-3.5d, 65.0d, 4.5d] |  |",
+    "[2026-12-25T23:27:38.342Z] RCON [\"data get entity M122A52135 Health\"] => RCON_RESPONSE: M122A52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:27:38.343Z] CHECK_PASS name=lockdown_player_enters_alive_in_overworld_not_void detail={\"pos\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"health\":20,\"respawns\":[],\"ended\":false}",
+    "[2026-12-25T23:27:40.801Z] RCON [\"data get entity M122A52135 Health\"] => RCON_RESPONSE: M122A52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:27:40.802Z] CHECK_PASS name=register_authenticated_in_lockdown_full_health detail={\"chat\":\"[UniLogin]Registration successful. You are now logged in.\",\"health\":20}",
+    "[2026-12-25T23:27:40.942Z] RCON [\"execute at M122A52135 run summon zombie ~3 ~ ~1 {Tags:[\\\"uni_probe\\\"],PersistenceRequired:1b}\"] => RCON_RESPONSE: Summoned new Zombie |  |",
+    "[2026-12-25T23:27:44.985Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [-2.8869186639935744d, 65.0d, 4.648476401447049d] |  |",
+    "[2026-12-25T23:27:45.203Z] RCON [\"data get entity M122A52135 Pos\"] => RCON_RESPONSE: M122A52135 has the following entity data: [-3.5d, 65.0d, 4.5d] |  |",
+    "[2026-12-25T23:27:45.385Z] RCON [\"data get entity M122A52135 Health\"] => RCON_RESPONSE: M122A52135 has the following entity data: 16.0f |  |",
+    "[2026-12-25T23:27:45.387Z] CHECK_PASS name=authenticated_player_targeted_and_hurt_by_zombie detail={\"zombie\":{\"x\":-2.8869186639935744,\"y\":65,\"z\":4.648476401447049},\"player\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"dist\":0.63,\"health\":16}",
+    "[2026-12-25T23:27:48.151Z] RCON [\"data get entity M122A52135 Health\"] => RCON_RESPONSE: M122A52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:27:48.307Z] RCON [\"execute at M122A52135 run tp @e[type=zombie,tag=uni_probe,limit=1] ~10 ~ ~10\"] => RCON_RESPONSE: Teleported Zombie to 6.500000, 65.000000, 14.500000 |  |",
+    "[2026-12-25T23:27:49.616Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [6.5d, 65.0d, 14.5d] |  |",
+    "[2026-12-25T23:27:49.793Z] RCON [\"data get entity M122A52135 Pos\"] => RCON_RESPONSE: M122A52135 has the following entity data: [-3.5d, 65.0d, 4.5d] |  |",
+    "[2026-12-25T23:27:52.938Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [6.5d, 65.0d, 14.5d] |  |",
+    "[2026-12-25T23:27:53.094Z] RCON [\"data get entity M122A52135 Health\"] => RCON_RESPONSE: M122A52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:27:53.201Z] RCON [\"list\"] => RCON_RESPONSE: There are 1 of a max of 20 players online: M122A52135 |  |",
+    "[2026-12-25T23:27:53.201Z] CHECK_PASS name=server_survives_logout_with_mob_present detail={\"alive\":true,\"ended\":false}",
+    "[2026-12-25T23:27:53.202Z] CHECK_PASS name=existing_target_cleared_on_logout_mob_stays_away detail={\"zAway0\":{\"x\":6.5,\"y\":65,\"z\":14.5},\"zAway1\":{\"x\":6.5,\"y\":65,\"z\":14.5},\"lockedPlayer\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"returnDist\":14.14,\"healthAtLogout\":20,\"healthLocked\":20}",
+    "[2026-12-25T23:27:53.202Z] CHECK_PASS name=locked_player_health_not_reduced_after_logout detail={\"hAtLogout\":20,\"hLocked\":20}",
+    "[2026-12-25T23:28:00.424Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [-1.8810355527767615d, 65.0d, 6.118979931377849d] |  |",
+    "[2026-12-25T23:28:00.533Z] RCON [\"data get entity M122A52135 Pos\"] => RCON_RESPONSE: M122A52135 has the following entity data: [-3.5d, 65.0d, 4.5d] |  |",
+    "[2026-12-25T23:28:00.610Z] RCON [\"data get entity M122A52135 Health\"] => RCON_RESPONSE: M122A52135 has the following entity data: 17.0f |  |",
+    "[2026-12-25T23:28:00.611Z] CHECK_PASS name=login_restores_mob_targeting detail={\"zombie\":{\"x\":-1.8810355527767615,\"y\":65,\"z\":6.118979931377849},\"player\":{\"x\":-3.5,\"y\":65,\"z\":4.5},\"dist\":2.29,\"healthLocked\":20,\"healthAfterLogin\":17}",
+    "[2026-12-25T23:28:01.516Z] RCON [\"kill @e[type=zombie,tag=uni_probe,limit=1]\"] => RCON_RESPONSE: Killed Zombie |  |",
+    "[2026-12-25T23:28:06.836Z] RCON [\"data get entity M122B52135 Pos\"] => RCON_RESPONSE: M122B52135 has the following entity data: [-7.5d, 65.0d, -3.5d] |  |",
+    "[2026-12-25T23:28:06.929Z] RCON [\"data get entity M122B52135 Health\"] => RCON_RESPONSE: M122B52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:28:07.022Z] RCON [\"execute at M122B52135 run summon zombie ~3 ~ ~1 {Tags:[\\\"uni_probe\\\"],PersistenceRequired:1b}\"] => RCON_RESPONSE: Summoned new Zombie |  |",
+    "[2026-12-25T23:28:08.612Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [-4.5d, 65.0d, -2.5d] |  |",
+    "[2026-12-25T23:28:08.690Z] RCON [\"list\"] => RCON_RESPONSE: There are 1 of a max of 20 players online: M122B52135 |  |",
+    "[2026-12-25T23:28:08.769Z] RCON [\"data get entity M122B52135 Health\"] => RCON_RESPONSE: M122B52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:28:08.847Z] RCON [\"data get entity M122B52135 Health\"] => RCON_RESPONSE: M122B52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:28:08.848Z] CHECK_PASS name=fresh_locked_join_with_nearby_zombie_no_crash_no_damage detail={\"a2Pos\":{\"x\":-7.5,\"y\":65,\"z\":-3.5},\"health\":20,\"zombie\":{\"x\":-4.5,\"y\":65,\"z\":-2.5},\"ended\":false}",
+    "[2026-12-25T23:28:08.924Z] RCON [\"execute at M122B52135 run tp @e[type=zombie,tag=uni_probe,limit=1] ~10 ~ ~10\"] => RCON_RESPONSE: Teleported Zombie to 2.500000, 65.000000, 6.500000 |  |",
+    "[2026-12-25T23:28:10.037Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [2.5d, 65.0d, 6.5d] |  |",
+    "[2026-12-25T23:28:12.937Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [2.5d, 65.0d, 6.5d] |  |",
+    "[2026-12-25T23:28:13.016Z] RCON [\"data get entity M122B52135 Health\"] => RCON_RESPONSE: M122B52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:28:13.094Z] RCON [\"data get entity M122B52135 Pos\"] => RCON_RESPONSE: M122B52135 has the following entity data: [-7.5d, 65.0d, -3.5d] |  |",
+    "[2026-12-25T23:28:13.095Z] CHECK_PASS name=fresh_locked_player_not_targeted_mob_does_not_return detail={\"zFar0\":{\"x\":2.5,\"y\":65,\"z\":6.5},\"zFar1\":{\"x\":2.5,\"y\":65,\"z\":6.5},\"player\":{\"x\":-7.5,\"y\":65,\"z\":-3.5},\"dist\":14.14,\"health\":20,\"ended\":false}",
+    "[2026-12-25T23:28:20.324Z] RCON [\"data get entity @e[type=zombie,tag=uni_probe,limit=1] Pos\"] => RCON_RESPONSE: Zombie has the following entity data: [-4.241793261093019d, 65.0d, -0.24153799571331086d] |  |",
+    "[2026-12-25T23:28:20.448Z] RCON [\"data get entity M122B52135 Pos\"] => RCON_RESPONSE: M122B52135 has the following entity data: [-7.5d, 65.0d, -3.5d] |  |",
+    "[2026-12-25T23:28:20.556Z] RCON [\"data get entity M122B52135 Health\"] => RCON_RESPONSE: M122B52135 has the following entity data: 20.0f |  |",
+    "[2026-12-25T23:28:20.557Z] CHECK_PASS name=fresh_register_restores_mob_targeting detail={\"zombie\":{\"x\":-4.241793261093019,\"y\":65,\"z\":-0.24153799571331086},\"player\":{\"x\":-7.5,\"y\":65,\"z\":-3.5},\"dist\":4.61,\"health\":20}",
+    "[2026-12-25T23:28:20.664Z] RCON [\"list\"] => RCON_RESPONSE: There are 1 of a max of 20 players online: M122B52135 |  |",
+    "[2026-12-25T23:28:20.665Z] CHECK_PASS name=server_still_alive_at_end detail=rcon list responsive",
+    "[2026-12-25T23:28:20.804Z] RCON [\"kill @e[type=zombie,tag=uni_probe,limit=1]\"] => RCON_RESPONSE: Killed Zombie |  |"
+  ]
+}

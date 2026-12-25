@@ -1,0 +1,200 @@
+{
+  "label": "t143-timeout",
+  "scenario": "timeout",
+  "host": "127.0.0.1",
+  "port": 25862,
+  "user": "T143TimeA",
+  "node": "v24.21.0",
+  "pass": true,
+  "checks": [
+    {
+      "name": "timeout: after authTimeoutSeconds -> KICK(26 ERR_IDLE_TIMEOUT) frame observed",
+      "pass": true,
+      "detail": "wireHex=05554c474e000105001a0000000000000000"
+    },
+    {
+      "name": "timeout: connection closed / kicked after timeout",
+      "pass": true,
+      "detail": "disconnected=true reason={\"type\":\"compound\",\"value\":{\"extra\":{\"type\":\"list\",\"value\":{\"type\":\"string\",\"value\":[\"Login timed out (10s). Please reconnect and log in.\"]}},\"text\":{\"type\":\"string\",\"value\":\"\"}}} elapsedSinceLogin=10136ms"
+    },
+    {
+      "name": "timeout: disconnect reason mentions timeout",
+      "pass": true,
+      "detail": "reason={\"type\":\"compound\",\"value\":{\"extra\":{\"type\":\"list\",\"value\":{\"type\":\"string\",\"value\":[\"Login timed out (10s). Please reconnect and log in.\"]}},\"text\":{\"type\":\"string\",\"value\":\"\"}}}"
+    },
+    {
+      "name": "chat feedback contains no unreplaced placeholders ({prefix}/{player}/...)",
+      "pass": true,
+      "detail": "none"
+    }
+  ],
+  "transcript": [
+    {
+      "t": 1798241372795,
+      "seq": 1,
+      "text": "[UniLogin]Not registered. Use /register <password> <confirm>",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "yellow"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Not registered. Use "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/register <password> <confirm>"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    }
+  ],
+  "frames": [
+    {
+      "t": 1798241371087,
+      "type": 1,
+      "wireHex": "01554c474e00010185ae7eca26d5785e77cb7f49d50000bb012630820122300d06092a864886f70d01010105000382010f003082010a0282010100c9808bd7aab7a7b32dd2ccbb7310af189a061e426d04d343dcb7126ac2032cccbbbcbbbbb510a801b5cb327fe0c32b419f4a46f53d40cb3ffdf0bf8bfffb09a7a5dbc38483c80cd68aab6f8ac39844f04db89cd7130100290f9ed1f16b172d08c606871bb4f7bcdec25da8515ee636e8e5b025aa42d72504f9029274333f8ce658c6ee6be3fccf70c6bcc7b849160e1e8fa6eb36d2b156110ff139ebb9129669eaea4b813671d94984ba60b5aacf9699f52d0dcc00e9c2789154ba66168771b0e2c28364d6573fddd34552dd6ec9e66c9ce8b8b80964e8e53cb9cbad84033936a4be63b57e58e63bacfb76d866c2adcda4afba52895296b81fbd1fa235f00dc5020301000101000a000a030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798241380794,
+      "type": 5,
+      "wireHex": "05554c474e000105001a0000000000000000"
+    }
+  ],
+  "failedChecks": [],
+  "events": [
+    {
+      "t": 1798241380878,
+      "kind": "kick_disconnect",
+      "reason": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Login timed out (10s). Please reconnect and log in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      }
+    },
+    {
+      "t": 1798241380880,
+      "kind": "kick_disconnect_event",
+      "reason": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Login timed out (10s). Please reconnect and log in."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      }
+    },
+    {
+      "t": 1798241380881,
+      "kind": "end",
+      "reason": "socketClosed"
+    }
+  ],
+  "kickFrame": {
+    "t": 1798241380795,
+    "reason": 26,
+    "wireHex": "05554c474e000105001a0000000000000000"
+  },
+  "disconnectReason": {
+    "type": "compound",
+    "value": {
+      "extra": {
+        "type": "list",
+        "value": {
+          "type": "string",
+          "value": [
+            "Login timed out (10s). Please reconnect and log in."
+          ]
+        }
+      },
+      "text": {
+        "type": "string",
+        "value": ""
+      }
+    }
+  },
+  "elapsedMs": 10554
+}

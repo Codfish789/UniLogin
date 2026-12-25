@@ -1,0 +1,7 @@
+f25bdf4e1c91170d8e7cb9c25a72bcbf8137c401643bf215e77d3c540a8f51ff  UniLogin-1.0.0-1.20.6-Forge.jar
+size=21585227 bytes
+tests=49 (14 classes)
+clean-build=BUILD SUCCESSFUL in 1m 26s
+java=21.0.12.1 (class major 65)
+forge=50.1.51 / minecraft=1.20.6
+

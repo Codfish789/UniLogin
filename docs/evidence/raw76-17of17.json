@@ -1,0 +1,221 @@
+{
+  "run": "2026-12-25T23-21-47-582Z",
+  "A": "S76A07582",
+  "B": "S76B07582",
+  "bUuid": "9114e74c-7f9b-3204-aa06-f84009051121",
+  "pass": true,
+  "checksPass": 17,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "b_join_lands_void_spectator",
+      "pass": true,
+      "detail": "{\"respawns\":[{\"t\":1798240908117,\"dim\":\"unilogin:void\",\"gm\":3}],\"pos\":\"(-112127.50,100.00,-30719.50 unilogin:void)\"}"
+    },
+    {
+      "name": "a_fresh_join_zero_overworld_chunks_spawns_positions_before_void",
+      "pass": true,
+      "detail": "{\"loginDim\":\"minecraft:overworld\",\"overworldChunksBeforeVoid\":0,\"overworldSpawnsBeforeVoid\":0,\"overworldPositionsBeforeVoid\":0,\"overworldRespawnsBeforeVoid\":0,\"voidChunksBeforeVoid\":0,\"voidChunksAfterVoid\":400,\"totalChunksBeforeVoid\":0,\"totalSpawnsBeforeVoid\":0,\"totalPositionsBeforeVoid\":0,\"totalRespawnsBeforeVoid\":0,\"firstPositions\":[{\"t\":1798240914170,\"x\":-357375.5,\"y\":100,\"z\":268288.5,\"yaw\":0,\"pitch\":0,\"dim\":\"unilogin:void\"}],\"firstChunks\":[{\"t\":1798240914197,\"x\":-22336,\"z\":16768,\"dim\":\"unilogin:void\"},{\"t\":1798240914197,\"x\":-22336,\"z\":16769,\"dim\":\"unilogin:void\"},{\"t\":1798240914197,\"x\":-22335,\"z\":16768,\"dim\":\"unilogin:void\"}]}"
+    },
+    {
+      "name": "a_fresh_join_enters_void_with_chunks_title_actionbar",
+      "pass": true,
+      "detail": "{\"dim\":\"unilogin:void\",\"voidChunksAfter\":400,\"titles\":[\"[ Register ]\"],\"bars\":[{\"t\":1798240916046,\"text\":\"Time left: 58s \u00b7 Attempts left: 3\"}],\"guide\":1}"
+    },
+    {
+      "name": "a_void_anchor_on_grid",
+      "pass": true,
+      "detail": "(-357375.50,100.00,268288.50 unilogin:void)"
+    },
+    {
+      "name": "a_void_movement_still_frozen_look_preserved",
+      "pass": true,
+      "detail": "{\"latest\":{\"t\":1798240916775,\"x\":-357375.5,\"y\":100,\"z\":268288.5,\"yaw\":37,\"pitch\":11,\"dim\":\"unilogin:void\"}}"
+    },
+    {
+      "name": "p0_spectate_single_blocked_zero_overworld_leak",
+      "pass": true,
+      "detail": "{\"delta\":{\"chunks\":0,\"spawns\":0,\"positions\":0,\"respawns\":0,\"overworldChunks\":0,\"overworldSpawns\":0,\"overworldPositions\":0,\"overworldRespawns\":0,\"newRespawns\":[],\"newPositions\":[],\"newSpawnDims\":[],\"newChunkDims\":[]},\"dim\":\"unilogin:void\",\"last\":{\"t\":1798240916775,\"x\":-357375.5,\"y\":100,\"z\":268288.5,\"yaw\":37,\"pitch\":11,\"dim\":\"unilogin:void\"}}"
+    },
+    {
+      "name": "p0_spectate_spam30_blocked_zero_overworld_leak",
+      "pass": true,
+      "detail": "{\"delta\":{\"chunks\":0,\"spawns\":0,\"positions\":0,\"respawns\":0,\"overworldChunks\":0,\"overworldSpawns\":0,\"overworldPositions\":0,\"overworldRespawns\":0,\"newRespawns\":[],\"newPositions\":[],\"newSpawnDims\":[],\"newChunkDims\":[]},\"dim\":\"unilogin:void\"}"
+    },
+    {
+      "name": "other_dangerous_c2s_denied_no_leak_no_kick",
+      "pass": true,
+      "detail": "{\"delta\":{\"chunks\":0,\"spawns\":0,\"positions\":0,\"respawns\":0,\"overworldChunks\":0,\"overworldSpawns\":0,\"overworldPositions\":0,\"overworldRespawns\":0,\"newRespawns\":[],\"newPositions\":[],\"newSpawnDims\":[],\"newChunkDims\":[]},\"dim\":\"unilogin:void\",\"ended\":false}"
+    },
+    {
+      "name": "a_register_returns_overworld_gamemode0_clear_green",
+      "pass": true,
+      "detail": "{\"dim\":\"minecraft:overworld\",\"respawns\":[{\"t\":1798240922116,\"dim\":\"minecraft:overworld\",\"gm\":0}],\"pos\":\"(10.50,65.00,-6.50 minecraft:overworld)\",\"lastChat\":[{\"t\":1798240922173,\"text\":\"[UniLogin] Registration successful. You are now logged in.\"}]}"
+    },
+    {
+      "name": "a_auth_movement_allowed_no_snap",
+      "pass": true,
+      "detail": "{\"addedPositions\":0}"
+    },
+    {
+      "name": "a_logout_back_to_void_same_anchor_frozen",
+      "pass": true,
+      "detail": "{\"dim\":\"unilogin:void\",\"pos\":\"(-357375.50,100.00,268288.50 unilogin:void)\",\"anchor\":\"(-357375.50,100.00,268288.50 unilogin:void)\",\"title\":[\"[ Login ]\"]}"
+    },
+    {
+      "name": "a_logout_void_frozen_again",
+      "pass": true,
+      "detail": "{\"t\":1798240926667,\"x\":-357375.5,\"y\":100,\"z\":268288.5,\"yaw\":77,\"pitch\":17,\"dim\":\"unilogin:void\"}"
+    },
+    {
+      "name": "a_login_returns_to_moved_overworld_position",
+      "pass": true,
+      "detail": "{\"got\":\"(18.50,65.00,-0.50 minecraft:overworld)\",\"expected\":{\"x\":18.5,\"y\":65,\"z\":-0.5}}"
+    },
+    {
+      "name": "a_second_move_allowed_no_snap",
+      "pass": true,
+      "detail": "{\"added\":0}"
+    },
+    {
+      "name": "a2_returning_join_zero_overworld_chunks_spawns_positions_before_void",
+      "pass": true,
+      "detail": "{\"loginDim\":\"minecraft:overworld\",\"overworldChunksBeforeVoid\":0,\"overworldSpawnsBeforeVoid\":0,\"overworldPositionsBeforeVoid\":0,\"overworldRespawnsBeforeVoid\":0,\"voidChunksBeforeVoid\":0,\"voidChunksAfterVoid\":387,\"totalChunksBeforeVoid\":0,\"totalSpawnsBeforeVoid\":0,\"totalPositionsBeforeVoid\":0,\"totalRespawnsBeforeVoid\":0,\"firstPositions\":[{\"t\":1798240933381,\"x\":-357375.5,\"y\":100,\"z\":268288.5,\"yaw\":0,\"pitch\":0,\"dim\":\"unilogin:void\"}],\"firstChunks\":[{\"t\":1798240933399,\"x\":-22336,\"z\":16768,\"dim\":\"unilogin:void\"},{\"t\":1798240933399,\"x\":-22336,\"z\":16769,\"dim\":\"unilogin:void\"},{\"t\":1798240933399,\"x\":-22336,\"z\":16767,\"dim\":\"unilogin:void\"}]}"
+    },
+    {
+      "name": "a2_returning_join_void_title_actionbar",
+      "pass": true,
+      "detail": "{\"dim\":\"unilogin:void\",\"titles\":[\"[ Login ]\"],\"bars\":[{\"t\":1798240935199,\"text\":\"Time left: 58s \u00b7 Attempts left: 3\"}],\"voidChunksAfter\":387}"
+    },
+    {
+      "name": "a2_login_restores_saved_moved2_position",
+      "pass": true,
+      "detail": "{\"got\":\"(22.50,65.00,2.50 minecraft:overworld)\",\"expected\":{\"x\":22.5,\"y\":65,\"z\":2.5}}"
+    }
+  ],
+  "anchors": {
+    "aAnchor": {
+      "t": 1798240914170,
+      "x": -357375.5,
+      "y": 100,
+      "z": 268288.5,
+      "yaw": 0,
+      "pitch": 0,
+      "dim": "unilogin:void"
+    },
+    "bAnchor": {
+      "x": -112127.5,
+      "y": 100,
+      "z": -30719.5
+    },
+    "retPos": {
+      "t": 1798240922172,
+      "x": 10.5,
+      "y": 65,
+      "z": -6.5,
+      "yaw": 0,
+      "pitch": 0,
+      "dim": "minecraft:overworld"
+    },
+    "moved1": {
+      "x": 18.5,
+      "y": 65,
+      "z": -0.5
+    },
+    "moved2": {
+      "x": 22.5,
+      "y": 65,
+      "z": 2.5
+    }
+  },
+  "stats": {
+    "freshJoin": {
+      "loginDim": "minecraft:overworld",
+      "overworldChunksBeforeVoid": 0,
+      "overworldSpawnsBeforeVoid": 0,
+      "overworldPositionsBeforeVoid": 0,
+      "overworldRespawnsBeforeVoid": 0,
+      "voidChunksBeforeVoid": 0,
+      "voidChunksAfterVoid": 400,
+      "totalChunksBeforeVoid": 0,
+      "totalSpawnsBeforeVoid": 0,
+      "totalPositionsBeforeVoid": 0,
+      "totalRespawnsBeforeVoid": 0,
+      "firstPositions": [
+        {
+          "t": 1798240914170,
+          "x": -357375.5,
+          "y": 100,
+          "z": 268288.5,
+          "yaw": 0,
+          "pitch": 0,
+          "dim": "unilogin:void"
+        }
+      ],
+      "firstChunks": [
+        {
+          "t": 1798240914197,
+          "x": -22336,
+          "z": 16768,
+          "dim": "unilogin:void"
+        },
+        {
+          "t": 1798240914197,
+          "x": -22336,
+          "z": 16769,
+          "dim": "unilogin:void"
+        },
+        {
+          "t": 1798240914197,
+          "x": -22335,
+          "z": 16768,
+          "dim": "unilogin:void"
+        }
+      ]
+    },
+    "returningJoin": {
+      "loginDim": "minecraft:overworld",
+      "overworldChunksBeforeVoid": 0,
+      "overworldSpawnsBeforeVoid": 0,
+      "overworldPositionsBeforeVoid": 0,
+      "overworldRespawnsBeforeVoid": 0,
+      "voidChunksBeforeVoid": 0,
+      "voidChunksAfterVoid": 387,
+      "totalChunksBeforeVoid": 0,
+      "totalSpawnsBeforeVoid": 0,
+      "totalPositionsBeforeVoid": 0,
+      "totalRespawnsBeforeVoid": 0,
+      "firstPositions": [
+        {
+          "t": 1798240933381,
+          "x": -357375.5,
+          "y": 100,
+          "z": 268288.5,
+          "yaw": 0,
+          "pitch": 0,
+          "dim": "unilogin:void"
+        }
+      ],
+      "firstChunks": [
+        {
+          "t": 1798240933399,
+          "x": -22336,
+          "z": 16768,
+          "dim": "unilogin:void"
+        },
+        {
+          "t": 1798240933399,
+          "x": -22336,
+          "z": 16769,
+          "dim": "unilogin:void"
+        },
+        {
+          "t": 1798240933399,
+          "x": -22336,
+          "z": 16767,
+          "dim": "unilogin:void"
+        }
+      ]
+    }
+  }
+}
