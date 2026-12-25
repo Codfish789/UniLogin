@@ -46,5 +46,11 @@
   `PoseStack`/`Component`/`Button` API；事件/反射/Mixin 用 1.18.2 official+SRG 映射
   （`ClientboundPlayerInfoPacket`、`ClientboundSetScorePacket` 参数顺序、`ClientboundSetActionBarTextPacket`、
   `ConnectionMixin` `f_129470_` 等）；详见 `docs/VERIFICATION.md` §3。
-- 验证入口：`docs/VERIFICATION.md`（真实构建、71 个自动化测试、真实 1.18.2 dedicated server + raw
-  E2E 证据、未验证项与限制）
+- 事件取消安全（task-125 hotfix）：Forge 40.2.34 中 `PlayerInteractEvent.RightClickEmpty` /
+  `LeftClickEmpty`（客户端空点击）、基类、`PlayerContainerEvent.Open`、`PlayerSleepInBedEvent`、
+  `MovementInputUpdateEvent` 等不是 `@Cancelable`；`ClientEvents.onLocalInteract` 只在
+  `event.isCancelable()` 时（UOE 保护）取消可取消的 block/item/entity 子类，不可取消的空点击跳过；
+  `ForgeEvents.cancel(Event)` 增加 `isCancelable()` 守卫并返回是否真正取消；锁定迁移清除现有
+  `Mob` 目标（`LAST_LOCKED`/`clearMobTargetsForLocked`）。详见 `docs/VERIFICATION.md` §12。
+- 验证入口：`docs/VERIFICATION.md`（真实构建；task-105 retrofit 71 tests/207 raw 见 §1–§11；
+  当前 task-125 hotfix 77 tests/175 raw 回归见 §12；未验证项与限制）

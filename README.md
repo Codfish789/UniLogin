@@ -42,10 +42,45 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（H2/MySQL/MariaDB/PostgreSQL
 sqlite-jdbc 不重定位以保留其原生加载器，均不 shade Minecraft/Forge/Mojang 类）。服务端与
 客户端安装的是同一个 jar。
 
-最终基线：`./gradlew clean build --console=plain` 通过 **71** 个自动化测试（16 个测试类，
-0 failed / 0 skipped）；最终产物 `UniLogin-1.0.0-1.18.2-Forge.jar`
-（21,647,757 B，SHA-256 `57554482a032d9114d4a633ee036636f63f9aaf4bd150bb2793ecb7053e68aea`，
+最终基线（含 task-125 hotfix）：`./gradlew clean build --console=plain` 通过 **77** 个自动化测试
+（17 个测试类，0 failed / 0 skipped）；最终产物 `UniLogin-1.0.0-1.18.2-Forge.jar`
+（21,649,441 B，SHA-256 `55ce96b0833e1c27f96b1d6312cdd9c4d09bfd777e10d10b8553255d02657b86`，
 Java 17 / major 61）。
+
+## P0 客户端崩溃 hotfix（task-125，2026-12-26）
+
+- **根因**：`ClientEvents.onLocalInteract(PlayerInteractEvent)` 对锁定玩家无条件
+  `event.setCanceled(true)`；Forge 40.2.34 的 `PlayerInteractEvent.RightClickEmpty` /
+  `LeftClickEmpty`（客户端空点击）**不是 `@Cancelable`**，`setCanceled` 抛
+  `UnsupportedOperationException` → 锁定玩家右键/左键空气崩客户端。
+- **修复**：`onLocalInteract` 仅在 `event.isCancelable()` 时 `try { setCanceled(true) } catch
+  (UnsupportedOperationException) { return; }` 并 `setCancellationResult(FAIL)`；不可取消的空点击
+  直接跳过（debug 记录），无任何服务端副作用。`onLocalAttack(AttackEntityEvent)`、
+  `onInteractionKey(InputEvent.ClickInputEvent)` 同样加 `isCancelable()`+UOE 保护。
+  `ForgeEvents.cancel(Event)` 增加 `event == null || !event.isCancelable()` 守卫并返回是否真正取消；
+  服务端 `onInteract`/`onAttack` 仅在真正取消后才 `setCancellationResult`/ghost resync。
+- **审计矩阵（javap Forge 40.2.34 实查）**：`ServerChatEvent`/`CommandEvent`/`ClickInputEvent`/
+  `AttackEntityEvent`/`LivingAttackEvent`/`LivingHurtEvent`/`LivingDamageEvent`/
+  `LivingChangeTargetEvent`/`LivingEntityUseItemEvent.Start/.Tick`/`BlockEvent.BreakEvent`/
+  `EntityPlaceEvent`/`ItemTossEvent`/`EntityItemPickupEvent`/`EntityMountEvent`/
+  `EntityTravelToDimensionEvent` 与 `PlayerInteractEvent.{RightClickBlock,RightClickItem,LeftClickBlock,
+  EntityInteract,EntityInteractSpecific}` 为 `@Cancelable=true`；`PlayerInteractEvent` 基类、
+  `RightClickEmpty`、`LeftClickEmpty`、`PlayerContainerEvent.Open`、`PlayerSleepInBedEvent`、
+  `MovementInputUpdateEvent`、`LivingSetAttackTargetEvent` 为 `false`（后两者不取消；Open 继续用
+  next-tick `closeContainer` 回退、Sleep 继续用 `BedSleepingProblem.OTHER_PROBLEM` 回退；
+  `LivingSetAttackTargetEvent` 本分支未监听，1.18.2 使用可取消的 `LivingChangeTargetEvent`）。
+- **顺带加固（1.20.1 task-122 对齐）**：`onServerTick` 以 `LAST_LOCKED` 跟踪锁定迁移；玩家进入
+  锁定（join、`/logout` 重锁）时 `clearMobTargetsForLocked` 遍历全部维度清除以该玩家为目标的
+  `Mob`（`setTarget(null)`）与 `lastHurtByMob` 报复记忆（`setLastHurtByMob(null)` +
+  `setLastHurtByPlayer(null)`；新目标由可取消的 `LivingChangeTargetEvent` 阻止，认证后恢复）。
+- **验证**：新增 `ClientEventCancelabilityAuditTest`（6 tests）：`@Cancelable` 注解矩阵、
+  非取消事件安全跳过、`cancel(Event)` 布尔/UOE 保护、用 `Unsafe.allocateInstance` 构造的真实
+  `RightClickEmpty`/`LeftClickEmpty` 上直接 `setCanceled` 必抛 UOE 而新 helper/handler 不抛、
+  锁定策略（CHALLENGE_READY/CHAT_MODE 锁、AUTHENTICATED/INCOMPATIBLE 不锁）与源码顺序守卫。
+  hotfix jar 77/77 tests；真服 raw 回归 10 场景 **175/175**（§下表）。**真实 1.18.2 客户端
+  按空气不崩未实机（UNVERIFIED）**——由 Forge 注解字节码 + 真实事件实例单测证明。
+  raw 的“认证后可移动”断言采用 0.25 格步进并尝试四方向：随机出生点旁可能紧邻树/墙，旧脚本
+  固定 +x 撞地形会被 vanilla 碰撞拒绝（非 UniLogin 锁定；调试证据见 VERIFICATION §12.6）。
 
 ## UX / 安全 retrofit（2026-12-25，`docs/RETROFIT_CHECKLIST.md` / `docs/UX_STANDARD.md`）
 
@@ -81,6 +116,8 @@ Java 17 / major 61）。
     Tab header/footer 置空（清除包在 bypass 窗口放行，服务端状态不改）；再次 login 再次恢复。
   - 命令别名（`/l`、`/reg`、`/cp`、`/ul`）启动后注册可用；聊天 `/login` 第 3 次错密 KICK(25)+
     disconnect；rate-limit 反馈解析真实 `{millis}`；踢出前先 ClearTitle+空 actionbar 再断开。
+  - Forge 事件取消全部审计（`@Cancelable` 注解 + `isCancelable()` 守卫 + UOE 保护）；客户端
+    空点击不崩；锁定迁移清除现有怪物目标（`LAST_LOCKED` + `clearMobTargetsForLocked`）。
 - 真实客户端本地移动锁（InputMixin/MovementInputUpdateEvent）、GUI 视觉、客户端入站 raw 等仍为
   **UNVERIFIED**；详见 `docs/VERIFICATION.md` §8。
 
@@ -88,13 +125,13 @@ Java 17 / major 61）。
 
 真实 Forge `1.18.2-40.2.34` dedicated server（官方 installer 安装；`online-mode=false`，RCON
 本地测试）＋ `minecraft-protocol 1.68.0` 的真实 1.18.2 无 Mod 原始客户端（协议 758）＋ RCON
-服务端真值。**最终 jar `57554482…` 上 14 个场景 207/207 检查通过**：
+服务端真值。**task-125 hotfix jar `55ce96b0…` 上回归 10 个场景 175/175 检查通过**
+（task-105 的 `57554482…` jar 上 14 场景 207/207 为上一版历史记录；hotfix 未重跑
+display=chat/interval=0/alias×2 共 4 个无关路径）：
 
 | 场景 | 结果 |
 | --- | --- |
 | 默认 void 等待室 + actionbar/i18n/迟到语言/冻结/register/logout/3 次错密（`ux-retro.js title`） | 51/51 PASS |
-| `display=chat` 10s 单行（无 title/actionbar） | 7/7 PASS |
-| `interval=0` 仅初始 guide | 5/5 PASS |
 | 显式 `lockdown` 回归（title/actionbar、移动拉回） | 3/3 PASS |
 | 认证超时 10s：KICK(26)+断开+清 title+void 回传 | 5/5 PASS |
 | raw 加密协议全流程 | 23/23 PASS |
@@ -104,8 +141,6 @@ Java 17 / major 61）。
 | 有状态元数据：初始 0 meta、锁定期间新增过滤、auth 恢复 Team/Scoreboard/BossBar/Tab、logout 主动清除、再 login 恢复、两轮循环 | 12/12 PASS |
 | 聊天/join-leave/death 过滤与恢复（B 聊天/加入离开/死亡对锁定 A 隐藏，认证后可见；再 logout 再隐藏；UniLogin 自身系统消息始终保留） | 17/17 PASS |
 | 服务端未认证交互取消 + 方块回发纠正（lockdown）；认证后可破坏；重锁后再纠正 | 9/9 PASS |
-| 别名 `/reg` `/l` `/cp` `/ul` + 默认配置缺失 → void + 全新密码生效 | 10/10 PASS |
-| 非法 `isolationMode` → void+WARN + 别名/登录循环 | 10/10 PASS |
 
 全部命令、日志路径、SHA、限制与**未验证项**见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
@@ -164,7 +199,7 @@ Java 17 / major 61）。
 - [docs/RETROFIT_CHECKLIST.md](docs/RETROFIT_CHECKLIST.md) — retrofit 统一清单（main 原样副本）
 - [docs/contracts/](docs/contracts/) — 冻结契约 `406c08b` 原样副本（CONTRACT/PROTOCOL/SCHEMA/API/RUNTIME/I18N_KEYS/vectors）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实构建、71 测试、207 raw 检查、未验证项与限制
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实构建、历史 task-105（71 tests/207 raw, §1–§11）与当前 task-125 hotfix（77 tests/175 raw, §12）、未验证项与限制
 
 ## 安全边界
 
