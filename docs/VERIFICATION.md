@@ -1,0 +1,208 @@
+# UniLogin 1.8.9-Forge 验证记录（VERIFICATION）
+
+> 本文件只记录**本分支真实执行过**的命令、结果与证据；未执行/不可行项明确标 UNVERIFIED。
+> **最终产物（2026-12-25 retrofit）**：`UniLogin-1.0.0-1.8.9-Forge.jar`，**27,774,311 字节**，SHA-256 `70425cd9249b167fa7d581a52684db3fdb18a9ca29ef2783ddc7d460d077f8e5`；**78 tests / 0 failures**；真实 Forge 1.8.9 dedicated server 上 **101/101 raw 协议检查 PASS**。
+> 证据在 [`docs/evidence/`](evidence/)；测试数据全部为一次性本地测试账号，数据库/日志/运行目录不入库。
+
+## 1. 环境
+
+| 项 | 值 |
+| --- | --- |
+| 工作树 | `D:\Project\UniLogin-worktrees\1.8.9-Forge`（orphan 分支 `1.8.9-Forge`） |
+| 构建 JVM | JDK 8u503（`C:\Program Files\Java\jdk1.8.0_503`） |
+| 构建工具 | Gradle 4.9（wrapper 入库） + ForgeGradle `2.1-SNAPSHOT`（运行期解析 `2.1.3-g6a7c715`） |
+| MC/Forge | `1.8.9-11.15.1.2318-1.8.9`；MCP `stable_22`（`mcp_stable:22-1.8.9`） |
+| 真实服务端 | Forge 1.8.9 官方 installer 安装的 dedicated server（`run/server-kit/`，JDK 8，`online-mode=false`，端口 25589，RCON 本地测试端口） |
+| raw 客户端 | Node.js + `minecraft-protocol` 1.68.0（`version: '1.8.9'`，offline，vanilla-style、不加载 UniLogin Mod） |
+
+说明：ForgeGradle **2.3.10 明确拒绝 1.8.9**（`MIN: 1.12`），因此使用 1.8.9 经典配方 FG `2.1-SNAPSHOT` + Gradle 4.9；RFG 未用于本分支。FG `runServer` 会触发旧资产下载（HTTP 400），故使用官方 installer 安装的真实 dedicated server。
+
+## 2. 构建与产物
+
+```powershell
+$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"
+.\gradlew.bat --no-daemon clean build --console=plain
+```
+
+结果：`BUILD SUCCESSFUL`（`docs/evidence/build-summary.txt`）。
+
+- `build/libs/` **唯一文件**：`UniLogin-1.0.0-1.8.9-Forge.jar`，27,774,311 B；未 reobf 的 sources jar 在 `build/devlibs/`，不交付。
+- 字节码：`javap -verbose` → `major version: 52`（Java 8）。
+- 内容：`UniLoginMod`、`client/*`、`server/*`、`coremod/*`、`mcmod.info`、`META-INF/LICENSE`、`THIRD_PARTY_NOTICES.md`、jBCrypt/sqlite-jdbc/H2/MySQL/MariaDB/PostgreSQL 驱动。
+- Manifest：Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0；**`FMLCorePlugin: io.github.codfish789.unilogin.coremod.LoginGuardCoremod`**、`FMLCorePluginContainsFMLMod: true`（仅用于登录阶段 duplicate 前置拦截，见 §7；不打包 ASM）。
+- 仓库：`docs/contracts/` 与 `main` 副本逐字节一致（最后修改于契约基线 `main@406c08b`）；`docs/UX_STANDARD.md`、`LICENSE` 与 main 一致。
+- 依赖：jBCrypt 0.4、sqlite-jdbc 3.46.1.3、H2 2.1.214、mysql-connector-j 8.0.33、mariadb-java-client 3.3.3、postgresql 42.7.3、slf4j-api 1.7.36。
+
+## 3. 自动化测试（`./gradlew test` / `clean build`）
+
+最终 `clean build`：**78 tests，0 failures/errors**。
+
+| 测试类 | 数量 | 覆盖 |
+| --- | --- | --- |
+| `core.BCryptSha256Test` | 9 | BCrypt-SHA256 KAT、固定盐、75 字符策略/前缀、错误密码、损坏哈希 fail-closed |
+| `core.PasswordPolicyTest` | 12 | 白名单/危险字符拒绝、6–64 边界、不 trim、登录不套策略、只能收紧 |
+| `protocol.ProtocolVectorsTest` | 7 | 16 个契约向量 `wireHex` 逐字节一致、RSA/OAEP-SHA-256+AES-128-GCM、AAD、nonce |
+| `db.StorageTest` | 15 | SQLite WAL/只读池/写串行/排空、H2、DDL、封禁窗口、IP 会话、pending_restore、purge |
+| `i18n.I18nAndConfigTest` | 7 | 10 语种 parity、默认值、新 UX 键回退；**167 key parity / actionbar 模板样式 / 无秒 subtitle / `{prefix}` 渲染** |
+| `api.ApiTest` | 4 | API 版本/初始化前 fail-closed、PreAuth 取消、事件顺序与隔离、SPI |
+| `server.AuthSessionPrecheckTest` | 4 | precheck 前不放行/不误踢、锚点/超时、exempt/已认证/关闭跳过 |
+| `core.ReminderStyleTest` | 5 | title 开关、TIMES/1s 常量、色板渐变、倒计时 ceil 单调、**Attempts 3→2→1 且 0xFF→0** |
+| `server.UxFlowPolicyTest` | 4 | GUI AuthSubmit 成功确认键（register/bindpassword/login；action0→null）；**迟到 locale 三件套刷新仅限已显示 title 的 locked CHAT** |
+| `server.ResyncFilterTest` | 3 | 负 X/Z resync、哨兵/Y 范围；**C08 面相邻坐标 1.8.9 EnumFacing 偏移** |
+| `server.GuardReconnectProbeTest` | 4 | Netty EmbeddedChannel 真管线：同 UUID 重连每连接新 guard、C18/C07/C08/C01/C15/C00/C03 行为、stale 旧通道 inert、认证后放行 |
+| `server.OutboundInfoFilterTest` | 4 | 仅自己 Tab 谓词、S02 own/actionbar 过滤、Team/Scoreboard/Header 丢弃、标题/踢出放行 |
+
+## 4. 真实 Forge 1.8.9 dedicated server（最终 jar）
+
+启动日志证据（`docs/evidence/server-startup-excerpt.txt`）：
+
+```text
+[UniLogin] coremod: pre-login duplicate-session guard installed on net.minecraft.server.management.ServerConfigurationManager
+Starting minecraft server version 1.8.9
+MinecraftForge v11.15.1.2318 Initialized
+UniLogin 1.0.0 pre-initialising (mc=1.8.9, forge; spec=1.0 protocol=1 schema=1 api=1.0.0)
+UniLogin network channel registered: unilogin:auth
+Done (6.065s)! ...
+UniLogin storage initialized: type=SQLITE schemaVersion=1 (fresh database)
+UniLogin storage read pool ready: 4 read-only connection(s) (query_only=ON, busy_timeout=5000ms)
+UniLogin storage online (SQLITE)
+UniLogin runtime API self-check passed (12 protection methods resolved)
+UniLogin runtime initialized (config keys valid, 0 invalid; authTimeout=120s, storage=SQLITE)
+UniLogin: registered command alias /reg
+UniLogin: registered command alias /ul
+UniLogin: registered command alias /l
+UniLogin: registered command alias /cp
+UniLogin 1.0.0 server runtime ready
+```
+
+- 最终 jar 在 **fresh world/DB** 上完成 §5 的全部 5 个 raw 脚本；RCON `stop` → `WAL checkpoint complete (pages=0)` → `UniLogin runtime stopped` → 保存世界 → exit 0（`server-shutdown-excerpt.txt`）。
+- 真实启动生成的 `config.json` 默认：`chatReminderIntervalSeconds:10`、`chatReminderDisplay:"title"`、`isolationMode:"lockdown"`、`authTimeoutSeconds:120`、`maxFailuresPerConnection:3`。
+- **lockdown 例外（1.8.9 无 datapack 维度机制）**：不实现 void、不 Java 注册维度、不用原版维度/远坐标等效。`protocol.isolationMode="void"` 显式开启时启动/重载记 **单条 WARN** 并 fail-safe 运行 lockdown（真实启动验证：WARN 计数=1，见 `docs/evidence/void-warn-excerpt.txt`；不冒充 void 已可用）。
+- BossBar：1.8.9 无 BossBar 包/API → **N/A**。
+
+## 5. raw 协议 E2E（真实服务端，最终 jar，fresh world/DB）
+
+五个脚本均为 **原始 1.8.9 vanilla-style 协议客户端**（`minecraft-protocol` 1.68.0，不加载本 Mod）：完成 1.8.9 登录/Play 握手、等待 Forge 作为 vanilla 连接放行，在真实 FML 通道 `unilogin:auth` 收发完整 wire，并使用**有状态客户端模型**跟踪 PlayerList/Team/Scoreboard/display/Tab header-footer/chat/title/actionbar。脚本在 `tests/e2e/`，结果 JSON 在 `docs/evidence/`。
+
+| 脚本 | 检查数 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| `raw-e2e-189.js`（协议/加密/账号） | 20 | **PASS 20/20** | `raw-e2e-189-baseline.json` |
+| `raw-e2e-189-ux.js`（title/actionbar/命令/保护/踢出） | 26 | **PASS 26/26** | `raw-e2e-189-ux.json` |
+| `raw-e2e-189-retrofit.js`（no-hello/zh/迟到 locale/chat fail3/别名） | 21 | **PASS 21/21** | `raw-e2e-189-retrofit.json` |
+| `raw-e2e-189-meta.js`（meta 隐藏/恢复/logout 主动清除/dup/C18） | 25 | **PASS 25/25** | `raw-e2e-189-meta.json` |
+| `raw-e2e-189-submit-chat.js`（GUI AuthSubmit 成功绿字） | 9 | **PASS 9/9** | `raw-e2e-189-submit-chat.json` |
+| **合计** | **101** | **PASS 101/101** | 最终 jar `70425cd9…`，fresh world/DB |
+
+### 5.1 协议/加密/账号（`raw-e2e-189.js`，20/20）
+- S2C Challenge `wireLen=370`、`appFrameLen=369`、RSA-2048 DER 294B、`wire[0..8)=01 55 4c 47 4e 00 01 01`、TTL 30s、timeout 120s、attempts 3、密码 6–64、白名单 regex。
+- Hello→ModeState；LOGIN 未注册→`ERR_NOT_REGISTERED(2)`+轮换 Challenge；REGISTER→`OK(0), action=2, authMethod=1`（自动登录）；新连接 LOGIN OK；错密→`ERR_INVALID_PASSWORD(1), remaining=2`+轮换→正确密码 OK。
+
+### 5.2 提醒 UX（`raw-e2e-189-ux.js`，26/26）
+- **title**：`S45PacketTitle TIMES(0,1_000_000,0)` + `[ Register ]`（bold；`dark_aqua`/`aqua`/`blue`/`light_purple` 逐字渐变 + 彩色括号）；认证/GUI/踢出 `CLEAR(3)`。
+- **subtitle（仅命令）**：`/register <password> <confirm>`、`/login <password>`，**无秒数/次数**；每秒刷新期间 SUBTITLE 只发 1 次。
+- **actionbar（原生 1.8.9：`S02PacketChat(component, (byte)2)`，快捷栏上方）**：`Time left: 119s · Attempts left: 3`；标签灰、数字金粗、`·` 深灰；每秒递减（119→117），TITLE/TIMES 不重发、chat 仍只有 1 条 guide。
+- 锁定态 C07 → `S23PacketBlockChange` resync（示例 `pos=(8,67,120)`）；`/register` 一行绿色确认 → CLEAR + 空 actionbar → 2.3s 无新增。
+- `/changepassword` 绿色成功；CHAT `/logout` 仅一条 `[UniLogin] Logged out. [Window login]` → Login title + 仅命令 subtitle + actionbar `Attempts left: 3`；2.3s 内 0 新 chat、actionbar 继续刷新。
+- `/login` 新密码绿色成功 → CLEAR + 空 actionbar + 静默。
+- 3 次错密 AuthSubmit：remaining 2→1→0；actionbar 依次出现 Attempts 2、1；第 3 次 `Kick(reason=25)` + disconnect；**踢出前 CLEAR + 空 actionbar**（`CLEAR=true emptyActionbar=true`）。
+
+### 5.3 no-hello / 迟到 locale / chat `/login` 三次 / 别名（`raw-e2e-189-retrofit.js`，21/21）
+- **no-ClientHello（纯原版）**：Challenge 后不发 Hello；宽限后仍收到唯一 1 条 `/register` guide + 原生 `[ Register ]` title + 仅命令 subtitle + `Time left: 118s · Attempts left: 3`；actionbar 每秒递减（118→117）。
+- **迟到 C15 zh_cn**：title→`[ 注册 ]`、subtitle→`/register <密码> <确认密码>`、actionbar→`剩余时间：117 秒 · 剩余次数：3`；**authDeadline 不重置**（117→117）；不重复 guide、不 clear、不误发。
+- **别名**：`/reg` 注册并自动登录（zh 绿色）；`/ul` 进入管理员权限门（非 OP 拒绝，不是未知命令）；`/cp` 改密成功；CHAT `/logout`（no-hello）恰一条 `已登出。`（无 GUI 按钮，不额外发 guide）；`/l` 新密码登录成功 + CLEAR/空 actionbar。
+- **chat `/login` 错密**：第 1/2 次即时返回错误 + **立即** actionbar `剩余次数：2`→`1`（`剩余时间` 连续递减）；第 3 次 `KICK25` + 本地化 disconnect（`密码错误次数过多…`）+ CLEAR + 空 actionbar，无绿色成功消息。
+- 说明：无 ClientHello 的原版客户端没有 GUI，logout 行不带 `[Window login]` 按钮（`/login gui` 对无 Mod 客户端不可用，不误导）；有 hello 的客户端仍带可点击按钮（§5.2）。
+
+### 5.4 元数据隐私 / 主动清除 / 重复登录（`raw-e2e-189-meta.js`，25/25）
+状态模型（S38/S3E/S3B/S3C/S3D/S47/S02）在真实服务器 + RCON 构造的 Team `red`、objective `sidebar`(score 7, display slot 1)/`list` 上验证：
+- **锁定初始 0 meta**：Tab 仅自己（`tab=["FINMTGT"]`）；teams=[]、objectives=[]、display=[null,null,null]、scores=[]、header/footer=""；只有 UniLogin 自己的 guide；OTHER 聊天、JOINER join/leave、VICTIM 被 `/kill` 的死亡消息**全部不可见**。
+- **C18 spectate 被拒**：锁定玩家发 C18；无 teleport/position 包（positions 1→1）。
+- **负坐标 resync**：玩家位于 (-12.5,80,-12.5)，C07 `(-15,79,-15)`（负 X/Z）→ 服务端丢弃并回 `S23 {"x":-15,"y":79,"z":-15}`。
+- **认证恢复**：`/register` 绿字 → Tab 含 self+OTHER；teams=`red`；objectives=`sidebar`,`list`；display[1]=`sidebar`；scores 含 `sidebar|FINMTGO=7`；OTHER 聊天重新可见；同一 C07 不再被强制 resync。
+- **`/logout` 主动清除**：恰一条 `[UniLogin] Logged out. [Window login]`；Tab 回到仅 self（主动 `S38 REMOVE_PLAYER`）；teams/objectives/display/scores 置空；header/footer 空；Login 常驻 title 重现。
+- **`/l` 再登录恢复**：Tab/Team/Scoreboard/display 再次恢复。
+- **重复登录前置拦截**：OTHER 在线时，同名新连接与**小写变体**均在登录阶段被拒（`logged=false closed=true`，无 challenge/position）；旧 OTHER 会话仍在线并能发言（`oldClosed=false`）；旧会话离开后，同名正常重连成功（收到 Challenge + ModeState）。
+
+### 5.5 GUI AuthSubmit 成功确认（`raw-e2e-189-submit-chat.js`，9/9）
+- GUI 注册成功 → AuthResult OK + 恰 1 条绿色 `Registration successful. You are now logged in.`；GUI 登录错密 → 0 条绿字；正确 → 恰 1 条绿色 `Login successful. Welcome back!`；AuthSubmit action 0 → `ERR_UNSUPPORTED_ACTION(19)` + 0 条绿字。
+- 与 §5.2/5.3 的聊天命令路径互不重复（`/register`、`/l` 成功各恰一行）。
+
+## 6. 数据库 / 审计 / 停服排空
+
+`docs/evidence/db-and-audit-summary.txt`（最终停服后检查）：
+- `PRAGMA integrity_check = ok`；`journal_mode = wal`；停服后仅剩 `unilogin.db`（WAL/SHM 已 checkpoint/清理）。
+- 7 个一次性测试账号（`FINMTGO/FINMTGV/FINMTGT/FINUX01/FINRTF01/FINBAS01/FINGUI01`）：`auth_source=OFFLINE`，`password_hash` 前缀 `$unilogin$bcrypt-sha256$`、长度 80；无明文密码；`FINUX01`/`FINRTF01` 的 `failed_attempts=3`。
+- `unilogin_ip_bans=0`。
+- 审计 `logs/unilogin-audit.log` 13 条（`REGISTER`×5、`PASSWORD_CHANGE`、`LOGOUT`、`ADMIN_CMD` 等；含 RCON setworldspawn/scoreboard/kill 的管理记录）；无密码、哈希、盐、密钥或 nonce。
+- RCON `stop`：`WAL checkpoint complete (pages=0)` → `UniLogin runtime stopped` → 保存世界 → 进程 exit 0（`server-shutdown-excerpt.txt`）。
+- 一次性本地测试数据；RCON 仅本地停服/造数验证，测试配置/数据库/日志均在忽略的 `run/` 下。
+
+## 7. Retrofit 合规矩阵（2026-12-25）
+
+| 标准项 | 状态 | 证据 |
+| --- | --- | --- |
+| 主标题常驻彩色渐变、不因刷新重发 | **PASS（raw）** | §5.2：TITLE=1、TIMES=1；subtitle 仅命令 |
+| subtitle 仅命令、10 语种无秒 | **PASS（unit+raw）** | `I18nAndConfigTest` 167 keys parity；zh/en raw |
+| actionbar 原生实现、每秒、Attempts 真实 3→2→1、错密即时 | **PASS（raw）** | §5.2/§5.3：`Time left: Ns · Attempts left: N` / `剩余时间：N 秒 · 剩余次数：N`；S02 pos=2；错密即时 2→1 |
+| 10 语种 167 keys parity / `unilogin.reminder.actionbar` / 样式 | **PASS（unit）** | `I18nAndConfigTest.allTenLocalesShare167KeyParity…`：含 `&7`/`&6&l`/`&8`、`{seconds}`/`{attempts}`、en/zh 精确值、渲染灰/金粗、`.lang` 同步 |
+| 迟到 ClientSettings 三件套刷新（en↔zh）、不重置 deadline/attempts、不重复 guide | **PASS（raw）** | §5.3 |
+| 无 Mod/无 hello 也收 title+subtitle+actionbar | **PASS（raw）** | §5.3 no-ClientHello |
+| 清空/重显：auth/GUI/切 chat/interval0/踢出 → CLEAR+空 actionbar；`/logout` 重显 | **PASS（raw）**；interval=0/display=chat 仅单测 | §5.2 踢出 `CLEAR=true emptyActionbar=true`；§5.4 logout 重显。`display=chat`/`interval=0` 实机未单独跑（`ReminderStyleTest`/`I18nAndConfigTest` 覆盖配置与策略） |
+| 默认 lockdown；显式 void 单条 WARN + fail-safe（不实现/不注册维度/不用原版维度） | **PASS（real startup）** | `docs/evidence/void-warn-excerpt.txt`：void 请求产生 1 条 WARN，仍 lockdown；无 Java dimension/teleport 代码 |
+| 未认证 C2S allowlist/deny（C18、C07/C08、C02、chat、背包/交互/创造等） | **PASS（unit + raw 关键项）** | `GuardReconnectProbeTest`：C18/C07/C08 丢弃、C01 路由、C15 放行、C00/C03 放行、非允许项拒绝；raw C18 无传送；全部 denylist 未逐包 raw 覆盖（见 §8） |
+| 锁定 Tab 仅自己、Team/Scoreboard/display/header 隐藏（初始 0 meta） | **PASS（raw 状态模型）** | §5.4 初始 meta 0；OTHER 在线也不可见 |
+| 他人聊天/join-leave/死亡消息隐藏 | **PASS（raw）** | §5.4：添加 0 条；auth 后可见 |
+| auth 恢复 PlayerList+Team+Scoreboard(score/display)；Tab header 强清空 | **PASS（raw）** | §5.4 |
+| `/logout` 主动清除 Team/Score/Objective/display/PlayerRemove(others)，再 login 恢复 | **PASS（raw 状态模型）** | §5.4：注销后 0 meta → `/l` 恢复 |
+| 强清 Tab header/footer；BossBar N/A | **PASS（raw 空 header/footer）** / **N/A** | `S47` 清空；1.8.9 无 BossBar |
+| dup 同名/大小写旧会话保留（登录阶段早于 vanilla 踢旧） | **PASS（raw）** | §5.4：coremod 注入 `allowUserToConnect`；same/case-variant 被拒；旧会话存活；离开后重连成功 |
+| 别名 `/l /reg /cp /ul` 启动注册，受 gate/权限 | **PASS（raw）** | §5.3 `/reg` `/cp` `/l` 正常；`/ul` 非 OP 权限拒绝；启动日志 4 aliases |
+| chat `/login` 三错踢 KICK25 + disconnect，先清提醒 | **PASS（raw）** | §5.3：3rd → KICK25 + 本地化 disconnect + CLEAR + 空 actionbar |
+| 负坐标 C07/C08 resync、认证后正常（不再强制 resync） | **PASS（raw）** | §5.4 C07 负坐标回 S23；认证后同 C07 无 resync；C08 邻近双坐标由 unit 覆盖 |
+| 重连 guard 幂等（真实服务端） | **PASS（unit）** + §5.4 同一账号多轮连接 | `GuardReconnectProbeTest` 3 轮同 UUID 新通道；raw 同一账号多次连接/登录 |
+| 真实 1.8.9 客户端（legacy-client）回归 | **UNVERIFIED（本分支未执行）** | 见 §8.1；待 `legacy-client`/lead 回归 |
+
+## 8. 偏差、限制与未验证项
+
+1. **真实 Minecraft 1.8.9 客户端**：本分支未自行运行真实客户端。此前 `client-e2e` 真客户端 95/95 基线是 lead 转述；本轮要求由 `legacy-client` 回归（title+actionbar+i18n、错密 3→2→1、HUD/聊天不重叠、负坐标、meta 清除、双开 dup），结果由 lead/legacy-client 记录；本文件只把 raw 协议层证据当作自身证据。客户端 GUI 视觉/眼睛/本地移动锁仍以真客户端报告为准。
+2. **`isolationMode=void` 不实现（1.8.9 例外）**：1.8.9 无 datapack 自定义维度机制；按 RETROFIT_CHECKLIST §2 末尾，不 Java 注册维度、不用原版维度/远坐标等效。默认 `lockdown`；显式 `void` → 单条 WARN + fail-safe lockdown。void 相关验收项全部 UNVERIFIED；`pending_restore`/`safeSpawn`/`inventoryBackup` 组合亦不适用/未测。
+3. **`display=chat` / `interval=0` 实机 raw 未单独跑**：`ReminderStyleTest`/`I18nAndConfigTest` 覆盖判定；默认 `title` 路径已实机全部通过。`/unilogin reload` 的在线会话显示模式切换未实机复测（代码路径沿用并新增 resend trio）。
+4. **C2S deny-by-default 覆盖**：`GuardReconnectProbeTest` 用真实 Netty EmbeddedChannel 验证 C18/C07/C08/C01/C15/C00/C03 及默认拒绝；真实服 raw 探针覆盖 C18（无传送）与 C07 负坐标 resync。C02/C0E/C10/C11/C12/C13/C14/C0D 等逐包真实探针未逐项执行（同一 allowlist 分支由单测保证为丢弃）；建议 sec-auditor 复测。
+5. **多 JDBC/TrueUUID/代理**：SQLite+H2 单测实测；MySQL/MariaDB/PostgreSQL 未连真实库；TrueUUID 反射软集成未在真实环境测；`proxy.mode != NONE` fail-closed 为 NONE；`inventoryBackup/safeSpawn/blindness` 不支持（拒绝+回退+ERROR）。LAN/online-mode 默认不启用认证未真机测。
+6. **`Set Password` 独立表单**未提供（`gui.title.setPassword` 键保留）。
+7. **RCON/测试凭据**：仅本地临时测试（`run/` 忽略），未入库；证据/文档不含真实密码。
+8. **`chat`/`actionbar` 文案重载/自定义资源**：`.lang` 10 语种与 JSON 同步；自定义 lang 覆盖沿用 I18n 逻辑未实测。
+9. **真实客户端截图/双开 dup**：未由本分支执行（见 §8.1）。
+10. **残余风险（沿用 RETROFIT_CHECKLIST §5）**：AuthSubmit action 3/99/255 的 AR19 偏差未改；DB/WAL/审计/config 依赖部署目录 ACL；RT 未处理。
+
+## 9. 复现
+
+```powershell
+# 1) 构建 + 78 单测
+cd D:\Project\UniLogin-worktrees\1.8.9-Forge
+$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"
+.\gradlew.bat --no-daemon clean build
+# 2) 真实服务端（示例；官方 installer 安装 Forge 1.8.9 + 把唯一 jar 放进 mods/，online-mode=false，本地 RCON 测试）
+$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; & "$env:JAVA_HOME\bin\java.exe" -Xmx1G -jar forge-1.8.9-11.15.1.2318-1.8.9-universal.jar nogui
+# 3) raw E2E（Node + minecraft-protocol 1.68.0；见 tests/e2e/README.md）
+node tests/e2e/raw-e2e-189-meta.js    --port=25589 --rconPort=<rcon> --rconPassword=<one-time> --user=TESTM1 --otherUser=TESTO1 --victimUser=TESTV1 --joinerUser=TESTJ1
+node tests/e2e/raw-e2e-189-ux.js      --port=25589 --user=TESTU1
+node tests/e2e/raw-e2e-189-retrofit.js --port=25589 --user=TESTR1
+node tests/e2e/raw-e2e-189.js         --port=25589 --user=TESTB1
+node tests/e2e/raw-e2e-189-submit-chat.js --port=25589 --user=TESTG1
+```
+
+`tests/e2e/rcon.js` 仅用于本地 RCON 停服（`--password` 必填，不提交测试密码）。测试账号/DB/日志/RCON 配置全部在 `.gitignore` 忽略的 `run/` 下。
+
+## 10. 变更与修复记录（2026-12-25）
+
+- **GUI AuthSubmit 成功绿字**（1.7.10 裁决 `c19aaa1`/`fab25615`）：`submitSuccessChatKey` + applySubmitOutcome 成功后恰 1 行；`UxFlowPolicyTest`；此前 §5.5 验证。
+- **负坐标 resync**：`InboundGuard.shouldResyncBlock` 不再错拒负 X/Z；C08 邻近落点双坐标 resync；真实负坐标（-15,79,-15）验证。
+- **Retrofit（本页）**：actionbar/subtitle/167 keys/late locale/no-hello；lockdown 例外 WARN；C2S deny-by-default allowlist；metadata 隐私（初始 0 meta、他人聊天/join-leave/death 隐藏、auth 恢复、`/logout` 主动清除、再登录恢复）；coremod 登录前 dup 旧会话保留；别名启动注册；chat 三错 KICK25。
+- **retrofit 实测中定位并修复的实现缺陷**（均已复测）：
+  1. 1.8.9 Forge 在入站 guard 之前把 `unilogin:auth` 的 C17 包装为 `FMLProxyPacket` → allowlist 加入 FMLProxyPacket（否则 ClientHello/AuthSubmit 被丢）。
+  2. outbound filter 原位于 `encoder` 之前（列表顺序），Netty 出站从 tail→head，先经 encoder 已变 ByteBuf → 移到 `encoder` 之后（列表靠 tail）。
+  3. 服务端主线程调 `NetworkManager.sendPacket` 会异步调度到 event-loop，ThreadLocal own-chat/meta-bypass 会失效 → `runSendOnEventLoop` 在 event-loop 上执行自己的 chat/clear/restore 发送。
+  4. 该 1.8.9 运行时部分 MCP accessor 的 SRG 映射不匹配（实测 `S02PacketChat.getType()`→`NoSuchMethodError func_179841_c`、`ScorePlayerTeam.getMembershipCollection()`）→ outbound filter/恢复用反射按字段类型读取（S02 type、S38 entries、Score.playerName、Team.members），并为 outbound 异常加一次性 WARN（不静默 fail-open）；restore Team 改为 mode0 + mode3。
+  5. 无 ClientHello 的 CHAT `/logout` 曾让 grace 兜底多发一条 guide → doLogout 对 `!priorHello` 直接转 CHAT 并 scheduleReminders（单条 logout 行）。
+  6. `/login` 三错路径无聊天错误行（直接 kick）→ 测试改为验证 KICK25 + 本地化 disconnect；第 1/2 次错误 chat 经 `reply()` 的 own-chat 事件循环通路放行（原 `reply` 直发被 outbound filter 丢）。

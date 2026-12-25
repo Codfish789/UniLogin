@@ -1,0 +1,23 @@
+﻿UniLogin 1.8.9-Forge final retrofit build (2026-12-25)
+========================================================
+Command (from D:\Project\UniLogin-worktrees\1.8.9-Forge):
+  $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'
+  .\gradlew.bat --no-daemon clean build --console=plain
+Result: BUILD SUCCESSFUL
+Test summary: 78 tests, 0 failures/errors
+Artifact (only file in build/libs):
+  UniLogin-1.0.0-1.8.9-Forge.jar   27774311 bytes
+SHA-256:
+  70425cd9249b167fa7d581a52684db3fdb18a9ca29ef2783ddc7d460d077f8e5
+Bytecode: major version 52 (Java 8)
+Gradle: 4.9 | ForgeGradle: 2.1-SNAPSHOT (2.1.3-g6a7c715) | Forge: 1.8.9-11.15.1.2318-1.8.9 | MCP: stable_22
+Manifest: FMLCorePlugin=io.github.codfish789.unilogin.coremod.LoginGuardCoremod, FMLCorePluginContainsFMLMod=true
+Raw E2E on this exact final jar (fresh world/DB, real Forge 1.8.9 dedicated server):
+  raw-e2e-189-meta.js       25/25 PASS  (docs/evidence/raw-e2e-189-meta.json)
+  raw-e2e-189-ux.js         26/26 PASS  (docs/evidence/raw-e2e-189-ux.json)
+  raw-e2e-189-retrofit.js   21/21 PASS  (docs/evidence/raw-e2e-189-retrofit.json)
+  raw-e2e-189.js            20/20 PASS  (docs/evidence/raw-e2e-189-baseline.json)
+  raw-e2e-189-submit-chat.js 9/9 PASS   (docs/evidence/raw-e2e-189-submit-chat.json)
+  TOTAL 101/101 checks PASS
+Shutdown: RCON stop -> WAL checkpoint complete (pages=0) -> UniLogin runtime stopped -> exit 0
+Explicit protocol.isolationMode=void: single WARN + fail-safe lockdown (void-warn-excerpt.txt)
