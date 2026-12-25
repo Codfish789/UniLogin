@@ -1,0 +1,20 @@
+﻿[06:10:40] [Server thread/INFO]: ProtJN7BT lost connection: TranslatableComponent{key='disconnect.genericReason', args=[Internal Exception: java.io.IOException: An existing connection was forcibly closed by the remote host], siblings=[], style=Style{hasParent=false, color=null, bold=null, italic=null, underlined=null, obfuscated=null, clickEvent=null, hoverEvent=null, insertion=null}}
+[06:10:40] [Server thread/INFO]: ProtJN7BT left the game
+[06:11:15] [RCON Listener #1/INFO]: Rcon connection from: /127.0.0.1
+[06:11:15] [RCON Client #180/INFO]: [Rcon: Stopping the server]
+[06:11:15] [Server thread/INFO] [UniLogin]: UniLogin storage: WAL checkpoint complete (pages=0)
+[06:11:15] [Server thread/INFO] [UniLogin]: UniLogin runtime stopped
+[06:11:15] [Server thread/INFO]: Stopping server
+[06:11:15] [Server thread/INFO]: Saving players
+[06:11:15] [Server thread/INFO]: Saving worlds
+[06:11:15] [Server thread/INFO]: Saving chunks for level 'world1102'/Overworld
+[06:11:15] [Server thread/INFO]: Saving chunks for level 'world1102'/Nether
+[06:11:15] [Server thread/INFO]: Saving chunks for level 'world1102'/The End
+[06:11:15] [Server thread/INFO] [FML]: Unloading dimension 0
+[06:11:15] [Server thread/INFO] [FML]: Unloading dimension -1
+[06:11:15] [Server thread/INFO] [FML]: Unloading dimension 1
+[06:11:15] [Server thread/INFO] [FML]: Applying holder lookups
+[06:11:15] [Server thread/INFO] [FML]: Holder lookups applied
+[06:11:15] [Server Shutdown Thread/INFO]: Stopping server
+[06:11:15] [Server Shutdown Thread/INFO]: Saving players
+[06:11:15] [Server Shutdown Thread/INFO]: Saving worlds
