@@ -58,3 +58,9 @@
 ## task-98 真客户端复测结果（2026-12-25 05:34，docs-only 补记）
 
 - jar `cb29624b…` / HEAD `1f100b7`（70 tests）由 legacy-client 真实 Java8 Forge 1.7.10 客户端 + raw 探针聚焦复测全项 PASS（`REPORT-TASK98.md`）：raw C08 双 ghost（clicked support + 相邻 placed，face UP）197ms/159ms 两坐标均恢复 RCON 真值；C07 159ms、raw C02 攻击无伤、controller 无 ghost；认证后挖放+重启持久；GUI 锁定 resync；guardcheck×2、HUD step18、blockcheck 均 checkFail=0、tick error 0。非 UP face 2..5 仅单测覆盖。task-83/88/92/98 全部完成；本分支最终产物仍为该 jar（docs-only 收尾）。
+
+## task-123 P0 事件可取消性审计 / 目标清理（2026-12-26）
+
+- 1.7.10 `LivingSetAttackTargetEvent` 实查**非 @Cancelable**（javadoc 明示）；`ForgeEvents.onTarget` 原 `setCanceled(true)` 必抛 `IllegalArgumentException`（与 1.8.9 同源崩服，僵尸等选锁定玩家为目标）。改为清目标（`EntityLiving.setAttackTarget(null)`；`getAITarget()` 为 locked 时 `setRevengeTarget(null)`；ThreadLocal 防递归），并新增 `LivingEvent.LivingUpdateEvent` 每 tick 清已有 locked 目标（不 cancel）；认证后恢复；全部其它 `setCanceled` 事件审计 12 项均 @Cancelable，`ForgeEventCancelabilityTest` 锁定。
+- 客户端补充：`resetForNewSession` 增清 `errorPh/form`；同 JVM kick→主菜单重连经 `ClientConnectedToServerEvent → onNetworkConnected()` 重置 `helloSent` 等全部 UI 状态（`ClientDisconnectStateTest` 第 2 测试）。
+- 验证：73 tests / 0 fail；jar 27,625,654 B SHA-256 `f808e4ccd1820830d6a3d4ff016db1cbc922c63b9be552beb860450c9091d8b7`；`difficulty=1` Java8 smoke 通过；真实默认难度怪/重连真客户端复测见 `docs/VERIFICATION.md` §15。

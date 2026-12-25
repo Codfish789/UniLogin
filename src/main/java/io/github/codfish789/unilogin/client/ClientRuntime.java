@@ -814,6 +814,8 @@ public final class ClientRuntime {
         pendingRequestId = 0;
         retryUntil = 0;
         errorKey = null;
+        errorPh = Collections.emptyMap();
+        form = Frames.FORM_LOGIN;
         holding = true;
         guiOpenedAt = 0;
     }

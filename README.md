@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 .\gradlew.bat clean build
 ```
 
-`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 70 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` 仅有一个文件：`UniLogin-1.0.0-1.7.10-Forge.jar`（未 reobf 的 `-dev` jar 位于 `build/devlibs/`）。构建时包含 73 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -91,6 +91,7 @@ cd D:\Project\UniLogin-worktrees\1.7.10-Forge
 - **未认证保护**：客户端 `UniLoginPlayerController` 在收到 Challenge 至认证成功期间本地封锁挖/放/使用/攻击/实体交互/窗口点击等预测与发包；服务端 `InboundGuard` 丢弃并拦截全部操作，对被丢弃的 C07/C08 回发真实 `S23PacketBlockChange`（`resyncBlock`）消除 ghost 方块/坑；认证后自动解锁，免验证/自动登录无 Challenge 不误锁；既有 anchor/health/motion/事件/命令白名单保护保留。
 - **隔离**：默认 `lockdown`（当前行为，完全保留）。1.7.10 无数据包/自定义维度机制 → **不实现 void，也不在 Java 注册维度/不用原版维度等效**；显式 `isolationMode=void` 配置被接受但启动时**单条 WARN** 并 fail-safe 运行 lockdown，`void` 全部验收项 **UNVERIFIED**（1.7.10 为文档化例外，不冒充默认 void；详见 `docs/VERIFICATION.md` §12.4）。
 - **残留修复（task-98，真客户端已复测 PASS）**：取消未认证 C08 时除 clicked 坐标外，按 face/side 回发**相邻 placed 坐标**真实 S23（face255 仅 clicked；Y 0..255/非哨兵；负/正 X/Z 同规则；1.7.10 EnumFacing D/U/N/S/E/W 偏移；C07 仅目标、C02/认证后放置不变）；`GuardReconnectProbeTest` 4 tests；真客户端 task-83/88/92 核心 PASS 证据见 `client-e2e-legacy/REPORT-TASK83-88-92.md` 与 `VERIFICATION §13.3`；task-98 聚焦复测（`REPORT-TASK98.md`、`VERIFICATION §14`）：raw C08 双 ghost（clicked support + 相邻 placed）197ms/159ms 两坐标恢复 RCON 真值、无 ghost；protectneg 13 步/blockcheck/guardcheck×2/HUD 18 步 `checkFail=0`、tick error 0；非 UP face 仅单测覆盖；task-83/88/92/98 全部完成。
+- **P0 怪物目标事件修复（task-123）**：1.7.10 `LivingSetAttackTargetEvent` 非 `@Cancelable`（源码/javadoc 实查）→ `onTarget` 不再 `setCanceled`（否则僵尸选锁定玩家为目标时 `IllegalArgumentException` 崩服）；改为清 `attackTarget`/`setRevengeTarget`（1.7.10 getter `getAITarget`）并新增 `LivingUpdateEvent` 每 tick 清已有 locked 目标（不 cancel、不冻结 mob）；认证后恢复正常 target/伤害；`ForgeEventCancelabilityTest` 锁定全部 12 个被 cancel 事件可取消性；客户端 `resetForNewSession` 补清 `errorPh/form` 并单测同 JVM kick→重连 `helloSent` 重置（task-123 补充）。
 - **P0 重连 guard 修复（task-92）**：移除 UUID `guardInstalled` 集合，改用 channel 绑定的 `GuardChannelRegistry`：每次 join/重连均按当前连接 pipeline 安装 `unilogin_guard`（缺则 `addBefore`，失败仍 fail-closed kick）；`InboundGuard` 绑定 channel，旧连接 guard 惰性化（迟到包丢弃），`channelInactive`/离场按 channel 条件清理；`AuthSession.guardChannel` 防止旧连接迟到 `PlayerLoggedOut` 关闭新同 UUID 会话。新增 Netty `EmbeddedChannel` 重连安全探针 `GuardReconnectProbeTest`（3 tests：同 UUID 3 轮重连、负坐标 C07/C08→resync、C01 路由、C15 zh→locale、旧通道惰性/迟到关闭、认证后放行）；真实客户端重连复测见 `VERIFICATION §13`。
 - **HUD 视觉修正（task-88）**：actionbar 由 `sh-22-12`（压聊天末行）上移到 `sh-59`（原生参考位）；KICK/断线后内部态清理（见 `VERIFICATION §12.7`）。
 - **安全补丁（task-83）**：负坐标（负 X/Z）被丢弃的 C07/C08 现回发真实 `S23PacketBlockChange`（修旧 `bx>=0&&bz>=0` 过滤）；`InboundGuard` 安装失败 fail-closed（kick 而非半保护运行）；锁定玩家强制下坐骑；安全自查（命令/聊天/容器/交互/TP/骑乘/防顶号/凭据/负坐标/三错踢/nonce/DoS）见 `docs/VERIFICATION.md` §12.5；Tab/player_info 未隐藏列为已知限制。
