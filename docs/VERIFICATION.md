@@ -1,6 +1,6 @@
 # UniLogin 1.15.2-Forge — 验证记录（真实执行证据）
 
-> 分支：`1.15.2-Forge`（orphan）；验证日期：2026-12-25（Asia/Shanghai）。
+> 分支：`1.15.2-Forge`（orphan）；验证日期：2026-12-25（Asia/Shanghai）；task-138 P0/P1 hotfix 增量：2026-12-26（Asia/Shanghai）。
 > 契约基线：`main@406c08b`（`docs/contracts/`，Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0）+ `docs/UX_STANDARD.md`
 > （main `cfb350b`，含 2026-12-25 "最小标题 = actionbar" 澄清）。
 > 本文只记录**实际执行**的命令与结果；未执行项在 §7 明确标为 UNVERIFIED。所有证据文件保存在
@@ -12,7 +12,8 @@
 | --- | --- |
 | 最终源码提交 | 见本分支 `HEAD`（`feat(ux)` + `docs(verification)`；无未提交改动） |
 | 最终产物 | `build/libs/UniLogin-1.0.0-1.15.2-Forge.jar`（`build/libs/` 仅此一个文件） |
-| 大小 / SHA-256 | **21,281,459 B** / **`c0e03f4560155c0d39ad9193bb47a3198266ba6ce0b5cfbd1027a2a9a41da829`** |
+| 大小 / SHA-256（task-138 hotfix 最终 clean build） | **21,288,590 B** / **`0b81811d9328bb2fba3b6ef2927d702db65c446f32216a8a0e5f82084d3bc2f3`** |
+| 上一基线（task-65 交付） | 21,281,459 B / `c0e03f4560155c0d39ad9193bb47a3198266ba6ce0b5cfbd1027a2a9a41da829`（54 tests；已被本 hotfix 取代） |
 | 字节码 | Java 8，`javap -verbose` → `major version: 52` |
 | 构建 JDK | `C:\Program Files\Java\jdk1.8.0_503`（`java version "1.8.0_503"`） |
 | 工具链 | Gradle **4.9**（wrapper 入库）、ForgeGradle **3.0.197**、Forge **1.15.2-31.2.57**、MCP snapshot **20200514-1.15.1**、Mixin **0.8.2**（compileOnly）、无 Shadow（FG3 `jar` + `reobfJar`） |
@@ -31,7 +32,8 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 ```
 
 结果：`BUILD SUCCESSFUL`；日志 `scratch\impl-1152-forge\final-clean-build2.log`。
-`build/test-results/test/*.xml` 汇总：**54 tests / 14 test classes，0 failures / 0 errors / 0 skipped**。
+`build/test-results/test/*.xml` 汇总：**66 tests / 17 test classes，0 failures / 0 errors / 0 skipped**（hotfix 前 54/14；
+新增 `EventCancelabilityAuditTest` 4、`SafeLockAnchorTest` 4、`ClientStateReconnectTest` 3、`CommandFlowTest.airborneLogout…` 1）。
 
 产物检查（真实读取最终 jar，`jarcheck`）：
 - `entries = 3471`；`net/minecraft/* = 0`，`net/minecraftforge/* = 0`，`org/spongepowered/* = 0`（**未 shade MC/Forge/Mixin**）；
@@ -49,7 +51,7 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 - 备注：`JavaCompile` 使用 `-proc:none`（Mixin AP 无法解析 FG3 snapshot 映射，会报 "No obfuscation mapping
   for @Inject target"）；手写 `unilogin.refmap.json` 为唯一映射源，`MixinWiringTest` 校验其与注解一致。
 
-## 3. 自动化测试（54/54 PASSED）
+## 3. 自动化测试（66/66 PASSED；hotfix 前 54/54）
 
 | 测试类 | 数量 | 覆盖要点 |
 | --- | --- | --- |
@@ -308,8 +310,8 @@ node rcon-1152.js "stop"
 
 ## 10. 结论
 
-- **构建**：真实 `./gradlew clean build`（JDK8）通过 **54/54 tests**，产出唯一 Universal Jar
-  `UniLogin-1.0.0-1.15.2-Forge.jar`（21,281,459 B，SHA-256 `c0e03f45…`，major 52，无 MC/Forge/Mixin shade）。
+- **构建**：真实 `./gradlew clean build`（JDK8）通过 **66/66 tests**，产出唯一 Universal Jar
+  `UniLogin-1.0.0-1.15.2-Forge.jar`（21,288,590 B，SHA-256 `0b81811d…`，major 52，无 MC/Forge/Mixin shade）。
 - **真服**：Forge 1.15.2-31.2.57 dedicated server 正常启动/停服，Mixin connector、日志脱敏、SQLite WAL、
   fresh 默认配置、RCON help/reload 均实测。
 - **核心/安全/UX**：raw full 23/23、command 26/26、fail3 8/8（KICK25+disconnect）、防顶号 4/4、
@@ -318,3 +320,203 @@ node rcon-1152.js "stop"
 - **未实现/受限**：`isolationMode=void`（1.15.2 无 datapack 自定义维度；禁止 Java 注册维度；默认 lockdown，
   显式 void → fail-closed lockdown + WARN）；真实 1.15.2 客户端 GUI/渲染/ghost/本地封锁未实机验证 —— 均已在
   §5.6/§7 如实列出，不宣称通过。
+- **task-138 P0/P1 hotfix（2026-12-26，§11）**：事件可取消性审计与安全兜底（onTarget 清 target + 每 tick 全维度
+  清扫、空点击/容器/睡眠 fallback、客户端 isCancelable 守卫）、锚点落地 `safeLockAnchorY`、重连 reset 核实、
+  Netty/主线程同步审计；66/66 tests；真服 hotfix probe **37/37** 与回归 23/23+26/26+8/8+4/4+26/26+8/8 全通过。
+  真实 1.15.2 客户端仍未实机验证（见 §11.9）。
+
+
+## 11. task-138 P0/P1 hotfix（2026-12-26，最终 clean build + 真服 raw）
+
+触发：1.13.2/1.8.9/1.16.5/1.7.10 真客户端与审计暴露同源缺陷；lead 扫描本分支 `ForgeEvents.onTarget`、
+`ClientEvents.onLocalInteract` 等。基线 commit `43e227f`（54 tests，lockdown-only）。hotfix 提交即本文件所在
+commit（父 `43e227f`）。最终 clean build：**66 tests / 17 classes，0 fail/error/skip**；
+jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,590 B**，SHA-256
+**`0b81811d9328bb2fba3b6ef2927d702db65c446f32216a8a0e5f82084d3bc2f3`**（证据 `hotfix-cleanbuild1.log`）；
+jar 新增 `core/protection/SafeLockAnchor.class`（纯 Java），仍无 `net/minecraft*`/`net/minecraftforge*`/
+`org/spongepowered*`、无 `data/`/dimension JSON、无任何 `ModDimension` 注册代码。
+
+### 11.1 Forge 31.2.57 事件 `@Cancelable` 实测（`javap -v`，mapped jar + `eventbus-2.2.1-service.jar`）
+
+说明：Forge 1.15.2 的 `eventbus-2.2.1-service` 中 `Event.isCancelable()` 基类返回 false，
+`EventSubclassTransformer`（ModLauncher plugin）在真实运行时为 `@Cancelable` 类覆写 `isCancelable()=true`；
+`Event.setCanceled(true)` 对非可取消事件抛 `UnsupportedOperationException`（已反编译确认）。
+普通 JUnit JVM 没有该 transformer，因此单测矩阵断言的是 **注解**（`@Cancelable` 存在性）；真服 E2E 证明运行时
+取消确实生效（锁定玩家 torch-break/stone-place 被取消 + resync；`/logout`/`/login` 正常）。
+
+| 事件 | @Cancelable | 我们的处理（task-138 后） |
+| --- | --- | --- |
+| `LivingSetAttackTargetEvent` | **否** | 不再 cancel；`onTarget` 清 `attackTarget`/`revengeTarget`/`attackingPlayer`/`lastAttackedEntity` + 寻路；`onServerTick` 每 tick 对**所有维度已加载 Mob** 清指向 locked 玩家的引用；认证后不处理 |
+| `PlayerInteractEvent` 基类 / `RightClickEmpty` / `LeftClickEmpty` | **否**（Empty 仅客户端） | 不 cancel、不设 cancellationResult（无预测可取消）；`onInteract` 在 `cancel(event)==false` 时直接 return |
+| `PlayerInteractEvent.LeftClickBlock` / `RightClickBlock` / `RightClickItem` / `EntityInteract` / `EntityInteractSpecific` | 是 | `cancel(event)`（先 `isCancelable()`）→ `setCancellationResult(FAIL)` + block resync（pos!=null）+ inventory resync |
+| `PlayerContainerEvent` / `Open` / `Close` | **否** | `Open`：不再 cancel；立即 `closeContainer()` + `resyncInventory`，并 `server.execute` 下一 tick 再关一次 + resync；`enforceLock` 每 tick 也关闭非 `container` 的 `openContainer` |
+| `PlayerSleepInBedEvent` | **否** | 仅 `setResult(PlayerEntity.SleepResult.OTHER_PROBLEM)`；不调用 setCanceled |
+| `LivingAttackEvent` / `LivingHurtEvent` / `LivingDamageEvent` | 是 | `cancel(event)`（存在性由审计单测固定） |
+| `LivingEntityUseItemEvent.Start` / `Tick` | 是（`Stop` 是，基类/`Finish` 否） | 仅注册并 cancel Start/Tick |
+| `BlockEvent.BreakEvent` / `EntityPlaceEvent` | 是 | cancel + block resync + inventory resync |
+| `ItemTossEvent` / `EntityItemPickupEvent` / `EntityMountEvent` / `EntityTravelToDimensionEvent` / `AttackEntityEvent` | 是 | cancel（+ inventory resync / internal-teleport bypass） |
+| `ServerChatEvent` / `CommandEvent` | 是 | cancel（未认证聊天/非白名单命令） |
+| `InputEvent.ClickInputEvent`（客户端） | 是 | 经 `cancelLocal`（`isCancelable()` + catch UOE），并 `setSwingHand(false)` |
+| `TickEvent.*` / `PlayerEvent.*` / `ClientPlayerNetworkEvent.*` | 否（不取消） | 只读/驱动；`onServerTick` 内做 mob sweep 与 locale 读取 |
+
+`ForgeEvents.cancel(Event)` 改为 `private static boolean`：`!event.isCancelable()` → false；try
+`setCanceled(true)` catch `UnsupportedOperationException` → false；所有服务端取消均走它。
+`ClientEvents.cancelLocal(Event)` 同构；`onLocalInteract` 仅当 `cancelLocal(event)` 为 true 才
+`setCancellationResult(ActionResultType.FAIL)`；`onInteractionKey`/`onLocalAttack` 改走 `cancelLocal`。
+`EventCancelabilityAuditTest`（4 tests）固定：可取消/不可取消注解矩阵、`LivingSetAttackTargetEvent.setCanceled`
+抛 UOE 的前提、`cancel()` 对非可取消返回 false 不抛、对 `isCancelable()=true` 的（模拟运行时 transformed）事件
+真正取消、`onTarget(null,null)` 不抛、以及源码级断言（onTarget 不含 `cancel(` 且清 target/anger/寻路；
+sweep 覆盖 `server.getWorlds()`+`getEntities()`；Open/Sleep 无 cancel 调用、有 closeContainer/resync 与
+OTHER_PROBLEM；`onInteract` 在 `!cancel` 时 return；客户端仅 `cancelLocal` 调用 setCanceled；LoggedIn/Out 调
+`ClientState.reset()`）。
+
+`LivingSetAttackTargetEvent` 的 1.15.2 对应字段：`MobEntity.attackTarget`（`getAttackTarget/setAttackTarget`）、
+`LivingEntity.revengeTarget`（`getRevengeTarget/setRevengeTarget`，≈lastHurtByMob）、`LivingEntity.attackingPlayer`
+（protected；dev `attackingPlayer` / SRG `field_70717_bb`，反射清空，≈lastHurtByPlayer）、
+`LivingEntity.lastAttackedEntity`（`getLastAttackedEntity/setLastAttackedEntity`）；`onTarget` 还会
+`PathNavigator.clearPath()`。1.15.2 无通用 `Angerable`（蜜蜂用 `BeeEntity.setRevengeTarget` 维护 anger，清 revenge
+即清其目标）。`noteTargetClear` 日志限速 1 条/秒，内容不含玩家敏感信息。
+
+### 11.2 P0 真服 raw 证据（`hotfix-probe-1152.js` A 段；最终 jar，`server-1152-hotfix-run3.log`）
+
+测试环境：Forge 1.15.2-31.2.57 dedicated、JDK8、`difficulty=normal`、`allow-flight=false`、
+`spawn-monsters=true`、`online-mode=false`；世界出生点 `setworldspawn -128 72 -160`（负坐标）；因该种子
+出生列在树内，E2E 用 RCON `fill -132 73 -164 -124 80 -156 air` + `fill ... 72 ... stone` 铺出 9×9 石平台
+（清出 647 个方块）；`gamerule doMobSpawning false` 避免自然刷怪干扰，RSON `summon` 显式造怪。玩家无 ClientHello
+（纯原版路径，lockdown）。
+
+- 锁定玩家旁 `summon zombie ~2`、`skeleton ~-2`、`iron_golem ~3`；**6.5s 后 Health=20.0f**（无伤害）、未断线、
+  无异常；服务端日志出现 **5 条** `UniLogin cleared AI/retaliation target of Zombie/Skeleton pointing at a locked
+  player (LivingSetAttackTargetEvent is not cancelable)`；title `[ Register ]` / actionbar 正常。
+- `/register` 认证后（清掉 iron golem，另召唤 zombie/skeleton 到身边）：**Health 20→17**（正常索敌/伤害）。
+- 立刻 `/logout`：settle 1.2s 后 Health=19，再等 5.2s **Health=20**（期间无下降；回血），target-clear 日志
+  7→8 条（重锁清掉了已有 target）；未断线/无异常。
+- 再 `/login`：Health 20→17 再次受伤（正常索敌/伤害恢复）。
+- 全程无 `UnsupportedOperationException`/`Exception ticking`/unexpected exception；玩家存活、RCON 正常。
+（`hotfix-probe-result.json` A 段 10/10 PASS。）
+
+### 11.3 P1 锚点落地（`safeLockAnchorY`）
+
+实现：`core/protection/SafeLockAnchor.findSafeGroundY(startY,minY,ground,open)`（纯 Java，向下扫
+`min(255,startY)..minY`，要求 `ground(y)` 且 `open(y+1)` 且 `open(y+2)`；返回 groundY 或 `NO_GROUND`）。
+`RuntimeBridge.safeLockAnchorY` 默认返回原 y；`ForgeBridge` 用 1.15.2 真实方块 API 实现谓词：
+`world.isBlockPresent` + `getBlockState`；ground = `Material.isSolid() && !isLiquid()` 且
+`getCollisionShape(w,pos).getBoundingBox()` 精确为 [0,0,0]–[1,1,1] 全立方；open = 非 solid、非 liquid 且
+碰撞形状为空（空气/草等）。`AuthManager.safeAnchorY` 在 4 处锚点捕获（`onRespawn`、`setupAnchorAndRestore`
+初次 join、`relockAfterLogout`、leaveVoid）替换 `pos[1]`；无安全列/异常回退原 y。站立于完整地面时结果与旧
+`posY` 相同（groundY+1==posY）；半空则落到 groundY+1。`enforceLock` 仍每 tick 清 motion/fallDistance/air/fire/
+food、关容器；lockdown 位置拉回阈值保持 0.08。
+
+单测 `SafeLockAnchorTest`（4 tests）：平地站立 Y 不变；半空/平台向下取最高安全面；需上方 2 格可通行且不向上扫；
+无安全列/越界/null 回退哨兵；256+ 截断；脚在方块顶时 groundY+1==posY。
+`CommandFlowTest.airborneLogoutAnchorsAtSafeGroundYTwoRoundsAndLoginRestores`：join/首轮/二轮 airborne（y=67.3/
+68.4/70.2；FakeBridge safeAnchorY=64.0）`/logout` 后 `anchorY==64.0`（不是 67.3/68.4/70.2），x/z 保留；两次
+`/login` 正常；锚点捕获不触发 teleport。
+
+真服 raw（`hotfix-probe-1152.js` B 段，`server-1152-hotfix-run3.log`）：
+- 地面基线 `Pos=[-127.5, 73.0, -159.5]`（平台 groundY=72 → anchor 73.0）。
+- Round 1：认证后发送 `position` 包到 `y=77.0, onGround=false` → RCON 确认 airborne；`/logout` → 800ms 内
+  RCON Pos 变为 **`[-127.5, 73.0, -159.5]`**（锚点=地面，不是 77）；随后 **13.5s** 每 60ms 发送锚点坐标
+  `onGround=false` 包：未断线、无 kick、无 `was kicked for floating too long`、位置保持 73.0；
+  actionbar 刷新 1→15 次（提醒持续）；`/login` → 回到 `[-127.5, 73.0, -159.5]`。
+- Round 2：再次击退至 `y=77.5` → `/logout` → 锚点仍为 73.0；13.5s 同样不踢、位置不变、actionbar 15→29；
+  `/login` 回 73.0。
+- **负对照**：同一服、已认证（非锁定）玩家在半空 `y=+6` 连续 6.5s 发送 `onGround=false`（`dbg-float.js`）→
+  收到 `kick_disconnect {"translate":"multiplayer.disconnect.flying"}`（约 66 包/3.5s 后被踢）——证明该服
+  `allow-flight=false` 的 floating 检查确实生效，B 段 13.5s×2 不踢是锚点落地的真实效果。
+（B 段 12/12 PASS。）
+
+### 11.4 负坐标 lockdown 保护 / 认证后持久（C 段）
+
+玩家 `Pos=(-127.5,73.0,-159.5)`；RCON `setblock -126 73 -160 minecraft:torch`（负 x/z 列，眼睛高度）；目标放置位
+`(-125,73,-160)`（下方为石平台）。
+- 锁定：`block_dig` START+STOP → 600ms 后 RCON `execute if block -126 73 -160 torch run seed` 仍返回 Seed（**火把还在**）；
+  期间客户端收到 `block_change` 包 1→17（**resync**）；`give stone` + `block_place` → 目标格仍为空气（**未放置**）；
+  玩家仍锁定、无断线、提醒继续。
+- `/register` 认证后：`block_dig` → RCON 火把消失（**可挖**）；`block_place` → RCON 目标石出现（**可放**）。
+- 断开→重连同用户名（锁定重连）：石仍在（**持久**，chunk 重新加载后 RCON 仍见 stone）；`/login` 成功、石仍在。
+（C 段 11/11 PASS。）
+
+### 11.5 重连 reset 审计与 hello/GUI/locale（D 段 + `ClientStateReconnectTest`）
+
+客户端状态机核实结果（无需改逻辑，补测试固定）：`ClientState.reset()` 清 `phase/challenge/form/serverMode/
+helloSent/deadline/remainingAttempts/retryUntil/errorKey/noticeKey/pendingId/pendingSince/pendingToken/
+serverTitle/serverWelcome`；`onKick` 清 `helloSent=false, challenge=null, pendingId=0`、`phase=INCOMPATIBLE`、
+`closeScreen()`；`ClientPlayerNetworkEvent.LoggedInEvent` → `reset()+ClientConfig.load()`；
+`LoggedOutEvent` → `reset()`；`tick()` 在 `mc.player == null` 时若 phase!=DISCONNECTED 也 reset（兜底）。
+`onChallenge` 在 `!helloSent` 时 `locale()` 现读当前语言 → `ProtocolCodec.clientHello(loc,
+ClientConfig.preferredUiMode(), UniLoginMod.MOD_VERSION)` 并 `helloSent=true`（无缓存 locale 字段）。
+`ClientStateReconnectTest`（3 tests）：reset 清全部字段；`onChallenge→helloSent=true` → `onKick` 清 hello/challenge
+→ reset → 新连接首 Challenge **重发 hello**（helloSent 再次 true、phase CHALLENGE_READY、adopt 新 challenge/
+remainingAttempts）；同连接后续旋转 Challenge 不重发/不丢 hello；源码断言 LoggedIn/Out/tick 兜底/onKick/首
+Challenge fresh locale hello。
+真服 raw（D 段）：`ClientHello(zh_cn, CHAT)` → title `[ 注册 ]`、subtitle `/register <密码> <确认密码>`、
+actionbar `剩余时间：60 秒 · 剩余尝试次数：3`；`/login gui` → 收到 `ModeState(0x02)` + `OpenGui(0x03)` + CLEAR +
+空 actionbar；断开后第二次连接（同用户名）同样本地化 + `/login gui` 可用（服务端无残留状态）；无 ClientHello
+客户端 `/login gui` → `[UniLogin] Window login is unavailable (no UniLogin client or incompatible protocol)...`，
+不产生 OpenGui。（D 段 6/6 PASS。）
+**真实 1.15.2 客户端（同 JVM kick→主菜单→重连）未实机验证**，见 §11.9；客户端 reset 由纯状态单测 + 源码审计
++ 服务端重连 raw 佐证。
+
+### 11.6 线程 / Netty 同步审计
+
+- 主源码 grep（`\.sync\(|\.await\(|\.join\(|Thread\.sleep|syncUninterruptibly|awaitTermination|CountDownLatch`）：
+  仅停服路径有界阻塞 —— `AuditLog.close()` 的 `writer.join(3000)`、`AuthManager.shutdown` 的
+  `authPool/cryptoPool.awaitTermination(3s)`、`Storage.close()` 的 `executor.awaitTermination(timeout)`；
+  **主 tick / Netty 事件循环路径无任何 `.sync/.await/.join/Thread.sleep`**。
+- `ForgeBridge.runOnMain`：`server.isOnExecutionThread()` 时内联，否则 `server.execute(task)`（非阻塞入队，
+  不等待）。`AuthManager` 的异步存储/哈希回调统一 `bridge.runOnMain(...)` 回主线程；无 `CompletableFuture.get()`
+  阻塞（grep 到的 `Optional.get()` 非 future）。
+- `Network.handle`：`ctx.setPacketHandled(true)` 后全部逻辑在 `ctx.enqueueWork(...)`（主线程）执行，无 Netty
+  IO 线程上同步等待主线程的调用。
+- 1.15.2 分支不存在 1.8.9/1.13.2 的 `runSendOnEventLoop` 死锁模式；`/logout` 流程（storage 异步 → runOnMain →
+  relock → 下一 tick）在真服 hotfix probe 中连续多轮 `/logout`→`/login`（含 D 段两次连接）全部成功，无卡顿。
+- 未使用/替换 snooper、PlayerList；无相关兼容问题。
+- 说明：`enforceLock`+mob sweep 每 tick 遍历所有世界已加载实体（仅在至少一个锁定玩家时）；大服负载未压测，已列
+  为未验证/风险（§11.9）。
+
+### 11.7 回归（最终 clean jar `0b81811d…`，真服 `server-1152-hotfix-run3.log`）
+
+| 回归 | 结果 | 证据 |
+| --- | --- | --- |
+| hotfix probe（A/B/C/D + server） | **37/37 PASS** | `hotfix-probe-result.json`、`server-1152-hotfix-run3.log` |
+| raw full（协议 23 步） | **23/23 PASS** | `results\hotfix-full-*.json` |
+| command main（无客户端聊天 26 步） | **26/26 PASS** | `results\command-hotfix-cmd-main-*.json` |
+| fail3（chat 第 3 错密 KICK25+disconnect） | **8/8 PASS** | `results\command-hotfix-fail3-*.json` |
+| 防顶号 | **4/4 PASS** | `dup-probe-result.json` |
+| reminder/title/locale/chat/zero | **26/26 PASS** | `reminder-probe-result.json` |
+| void fallback | **8/8 PASS** | `void-probe-result.json` |
+
+`hotfix-probe-1152.js` 也覆盖了：锁定玩家无 ClientHello 路径的 title/actionbar、`/logout` 重显 Login、
+`/login` 清除；`/login gui` hello 路径与 no-hello 不可用提示。既有回归（full/command/fail3/dup/reminder/void）
+在 hotfix 后重新实跑全部通过。
+
+### 11.8 测试清单增量（66 = 54 + 12）
+
+- `EventCancelabilityAuditTest`（forge，4）：注解矩阵（可取消/不可取消）、不可取消事件直接 setCanceled 抛 UOE、
+  `cancel()` 安全返回、`onTarget` 不 cancel、清 target/revenge/attackingPlayer/lastAttacked/寻路、sweep 全维度、
+  Open/Sleep/Interact 源码级安全、客户端 `cancelLocal` 守卫与 LoggedIn/Out reset 钩子。
+- `SafeLockAnchorTest`（core.protection，4）。
+- `ClientStateReconnectTest`（client，3）。
+- `CommandFlowTest.airborneLogoutAnchorsAtSafeGroundYTwoRoundsAndLoginRestores`（1）。
+- `CommandFlowTest` 原有 8、`AuthFlowTest`、`MixinWiringTest` 等 54 个既有测试全部保持通过。
+
+### 11.9 task-138 新增未验证项 / 风险（仍如实标 UNVERIFIED）
+
+1. **真实 1.15.2 客户端**：本次仍无真实客户端（无显示会话）；以下仅 raw/单测/源码级证据，**未实机**：
+   客户端本地空点击事件不崩（`cancelLocal` isCancelable 守卫）、客户端本地移动封锁/交互封锁与重连后
+   `helloSent` reset 的真实表现（`ClientStateReconnectTest` 纯状态 + 源码；服务端 raw 重连已过）、title/actionbar
+   渲染、GUI 等（沿续 §7 第 1 条）。
+2. **mob sweep 性能**：每 tick 遍历所有世界已加载实体（仅当有锁定玩家时）；未在大规模实体/玩家服压测；典型
+   生存服可接受，但如实体极多可能增加 tick 成本（后续可改为仅附近 AABB 扫描或按需缓存）。
+3. **铁傀儡**：空闲铁傀儡不会主动target玩家（未挑衅），本 E2E 仅验证其不造成伤害；未测试“玩家攻击铁傀儡后
+   `/logout`” 的 anger 路径（1.15.2 铁傀儡无持久 anger 字段，依赖 revengeTarget；`onTarget`/sweep 清 revenge
+   应覆盖）。
+4. **1.15.2 蜜蜂 anger**：通过 `BeeEntity.setRevengeTarget` 覆盖清 revenge；未单独 summon 蜜蜂做 E2E。
+5. **`attackingPlayer` 反射**：dev 名 `attackingPlayer` 与生产 SRG `field_70717_bb` 均覆盖；真服（SRG）E2E 的
+   target 清理由 `getRevengeTarget`/`attackTarget` 主路径保证，`attackingPlayer` 清空为纵深；未单独构造
+   “mob 只记 attackingPlayer 不记 revenge” 的场景。
+6. **floating 检查**：raw 负对照（§11.3）已确认在本服 `allow-flight=false` 下会踢；真实客户端击退→`/logout`
+   的精确时序（客户端发 onGround=true/false 的真实包流）未实机验证；B 段用 `onGround=false` 的锚点包做了更强
+   压力（13.5s×2）。
+7. **重连 reset 的客户端真机**：见第 1 条；raw 只验证服务端对同用户名第二次 hello/`/login gui` 的响应。

@@ -39,6 +39,16 @@ public interface RuntimeBridge {
     /** {x, y, z, yaw, pitch}. */
     double[] position(UUID playerId);
 
+    /**
+     * Ground-safe lockdown anchor Y at the given column (P1 task-138): standing on full ground
+     * keeps the current Y; airborne players snap down to the top of the highest full solid
+     * non-liquid block with two passable blocks above; no safe column falls back to {@code y}.
+     * Default keeps {@code y} (test bridges).
+     */
+    default double safeLockAnchorY(UUID playerId, double x, double y, double z) {
+        return y;
+    }
+
     /** Gzip-compressed vanilla inventory NBT, or null when capture is unsupported/failed. */
     byte[] captureInventoryGzip(UUID playerId);
 

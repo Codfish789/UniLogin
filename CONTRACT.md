@@ -52,3 +52,27 @@
 
 `docs/contracts/` 副本保持冻结基线原样（未改）。`docs/UX_STANDARD.md` 为 main 最新副本。完整证据与未验证项见
 `docs/VERIFICATION.md`。
+
+## task-138 P0/P1 hotfix（2026-12-26）— 不改变契约四元组/线缆/Schema/API/默认值
+
+- **事件安全（P0）**：Forge 31.2.57 的 `LivingSetAttackTargetEvent`、`PlayerInteractEvent` 基类/
+  `RightClickEmpty`/`LeftClickEmpty`、`PlayerContainerEvent.Open`、`PlayerSleepInBedEvent` 均非
+  `@Cancelable`。`onTarget` 改为清 `MobEntity.attackTarget`/`revengeTarget`/`attackingPlayer`/
+  `lastAttackedEntity`+寻路，并在 `onServerTick` 每 tick 清扫所有维度 Mob 指向锁定玩家的引用
+  （认证后不处理、正常索敌/伤害恢复）；`PlayerInteractEvent` 仅取消可取消子类并 resync；
+  容器 Open 用 `closeContainer()+resyncInventory`（立即+下一 tick 兜底）；睡眠仅
+  `setResult(OTHER_PROBLEM)`；客户端 `onLocalInteract` 仅 `isCancelable()` 时取消（catch UOE）。
+  审计矩阵见 `docs/VERIFICATION.md` §11.1。
+- **锚点落地（P1）**：`RuntimeBridge.safeLockAnchorY` + `ForgeBridge` 扫描 + `SafeLockAnchor` 纯策略；
+  `AuthManager` 4 处锚点捕获（onRespawn、初次 join、logout relock、leaveVoid）改用地面安全 Y
+  （groundY+1；站立不变、airborne 落地、无安全列回退原 Y），消除受击击退半空 `/logout` 后
+  vanilla "floating too long" 踢线风险。真服 2 轮 13.5s 验证见 §11.3。
+- **重连 reset（P1）**：`ClientPlayerNetworkEvent.LoggedIn/LoggedOut` 与 `ClientState.tick` 空玩家兜底
+  均 `ClientState.reset()`；`onKick` 清 `helloSent/challenge/pending`；新连接首 Challenge 以现读 locale
+  重发 ClientHello（`ClientStateReconnectTest` 3 tests + 真服 raw 重连 hello/`/login gui` 证据）。
+- **线程审计**：主 tick/Netty 路径无 `.sync/.await/.join/Thread.sleep`；`runOnMain` 用
+  `server.execute` 非阻塞或主线程内联；`Network.handle` 走 `ctx.enqueueWork`；仅停服路径有界等待。
+  无 snooper/PlayerList 替换。详见 §11.6。
+- 交付：66 tests / 17 classes；`UniLogin-1.0.0-1.15.2-Forge.jar` 21,288,590 B / SHA-256
+  `0b81811d9328bb2fba3b6ef2927d702db65c446f32216a8a0e5f82084d3bc2f3`；真服 hotfix probe 37/37 与
+  全部既有 raw 回归（23/23、26/26、8/8、4/4、26/26、8/8）通过；真实 1.15.2 客户端仍 UNVERIFIED（§11.9）。

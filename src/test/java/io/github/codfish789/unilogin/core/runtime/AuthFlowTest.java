@@ -67,6 +67,10 @@ class AuthFlowTest {
         final String name;
         public volatile boolean ipConfirmed = true;
         public volatile boolean supportsVoid = true;
+        /** Current simulated position {x,y,z,yaw,pitch} (mutable for airborne/knockback tests). */
+        public volatile double[] pos = new double[]{0.5, 64.0, 0.5, 0, 0};
+        /** Simulated ground-safe anchor Y; NaN = bridge default (raw pos Y, i.e. no ground scan). */
+        public volatile double safeAnchorY = Double.NaN;
         final List<String> teleports = new CopyOnWriteArrayList<>();
 
         FakeBridge(UUID uuid, String name) {
@@ -119,7 +123,12 @@ class AuthFlowTest {
         }
 
         public double[] position(UUID playerId) {
-            return new double[]{0.5, 64.0, 0.5, 0, 0};
+            return pos.clone();
+        }
+
+        @Override
+        public double safeLockAnchorY(UUID playerId, double x, double y, double z) {
+            return Double.isNaN(safeAnchorY) ? y : safeAnchorY;
         }
 
         public byte[] captureInventoryGzip(UUID playerId) {

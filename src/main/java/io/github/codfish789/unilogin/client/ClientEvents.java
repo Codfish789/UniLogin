@@ -13,6 +13,7 @@ import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -130,12 +131,33 @@ public final class ClientEvents {
         }
     }
 
+    /**
+     * P0 audit (task-138, Forge 31.2.57): Event#setCanceled throws UnsupportedOperationException
+     * on non-@Cancelable events. Forge fires the client-only PlayerInteractEvent.RightClickEmpty /
+     * LeftClickEmpty subclasses (and the base class) which are NOT @Cancelable: calling
+     * setCanceled there crashed/looped the client tick while locked. Only cancel when
+     * isCancelable() is true and guard the call too. Empty clicks carry no prediction, so nothing
+     * needs to be cancelled for them.
+     */
+    private static boolean cancelLocal(Event event) {
+        if (event == null || !event.isCancelable()) {
+            return false;
+        }
+        try {
+            event.setCanceled(true);
+            return true;
+        } catch (UnsupportedOperationException notCancelable) {
+            return false;
+        }
+    }
+
     /** Blocks attack/use/pick key mapping locally while a UniLogin Challenge is pending. */
     @SubscribeEvent
     public void onInteractionKey(InputEvent.ClickInputEvent event) {
         if (ClientState.interactionLocked() && (event.isAttack() || event.isUseItem() || event.isPickBlock())) {
-            event.setCanceled(true);
-            event.setSwingHand(false);
+            if (cancelLocal(event)) {
+                event.setSwingHand(false);
+            }
         }
     }
 
@@ -143,7 +165,12 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
+            // Only cancelable subclasses (LeftClickBlock / RightClickBlock / RightClickItem /
+            // EntityInteract / EntityInteractSpecific). Non-cancelable base/RightClickEmpty/
+            // LeftClickEmpty are left alone (no crash, no prediction to suppress).
+            if (!cancelLocal(event)) {
+                return;
+            }
             try {
                 event.setCancellationResult(ActionResultType.FAIL);
             } catch (Throwable ignored) {
@@ -156,7 +183,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
+            cancelLocal(event);
         }
     }
 

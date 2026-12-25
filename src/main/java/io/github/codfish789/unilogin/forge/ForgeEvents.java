@@ -1,7 +1,10 @@
 package io.github.codfish789.unilogin.forge;
 
 import java.lang.reflect.Field;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 import com.mojang.brigadier.ParseResults;
 
@@ -13,12 +16,14 @@ import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import net.minecraft.command.CommandSource;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.server.SChangeBlockPacket;
 import net.minecraft.network.play.server.SSetSlotPacket;
+import net.minecraft.pathfinding.PathNavigator;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ActionResultType;
 import net.minecraft.util.Direction;
@@ -206,6 +211,7 @@ public final class ForgeEvents {
         if (server == null) {
             return;
         }
+        Set<UUID> lockedIds = new HashSet<>();
         for (ServerPlayerEntity player : server.getPlayerList().getPlayers()) {
             try {
                 String lang = playerLanguage(player);
@@ -213,10 +219,24 @@ public final class ForgeEvents {
                     rm.onLocaleUpdate(player.getUniqueID(), lang);
                 }
                 if (rm.isLocked(player.getUniqueID())) {
+                    lockedIds.add(player.getUniqueID());
                     enforceLock(player, rm);
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
+            }
+        }
+        // P0 (task-138): LivingSetAttackTargetEvent is NOT @Cancelable in Forge 31.2.57 (javap
+        // verified). Besides clearing the target inside onTarget, sweep every loaded mob in every
+        // dimension each tick so mobs that already held a target/revenge/attacking-player reference
+        // when the player got locked (e.g. /logout) - or re-acquired one without firing the event -
+        // drop it. Locked players only; after auth the sweep stops touching them, so normal mob
+        // targeting/damage resumes.
+        if (!lockedIds.isEmpty()) {
+            try {
+                sweepLockedMobTargets(server, lockedIds);
+            } catch (Throwable t) {
+                LOG.error("UniLogin mob target sweep failed: {}", t.getClass().getSimpleName());
             }
         }
     }
@@ -331,11 +351,23 @@ public final class ForgeEvents {
                 && rm.isLocked(((ServerPlayerEntity) entity).getUniqueID());
     }
 
-    private static void cancel(Event event) {
+    /**
+     * P0 audit (task-138): Forge 31.2.57 {@code Event#setCanceled(true)} throws
+     * {@link UnsupportedOperationException} on non-@Cancelable events. Every cancel call goes
+     * through this helper which checks {@link Event#isCancelable()} first and also guards the
+     * call. Returns whether the event was really cancelled so callers can avoid side effects for
+     * informational events (e.g. client-only PlayerInteractEvent.RightClickEmpty/LeftClickEmpty).
+     */
+    private static boolean cancel(Event event) {
+        if (event == null || !event.isCancelable()) {
+            return false;
+        }
         try {
             event.setCanceled(true);
+            return true;
         } catch (UnsupportedOperationException ignored) {
-            // event is not cancelable in this loader version
+            // defensive: annotation says cancelable but this loader refuses the call
+            return false;
         }
     }
 
@@ -440,7 +472,14 @@ public final class ForgeEvents {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
             ServerPlayerEntity p = (ServerPlayerEntity) player;
-            cancel(event);
+            // P0 audit: the PlayerInteractEvent base, RightClickEmpty and LeftClickEmpty are NOT
+            // @Cancelable in Forge 31.2.57; only the concrete server-side subclasses
+            // (LeftClickBlock/RightClickBlock/RightClickItem/EntityInteract/EntityInteractSpecific)
+            // are. Empty clicks are client-only and carry no block/entity prediction, so an
+            // uncancelable event is simply left untouched (no setCanceled -> no crash).
+            if (!cancel(event)) {
+                return;
+            }
             try {
                 event.setCancellationResult(ActionResultType.FAIL);
             } catch (Throwable ignored) {
@@ -501,11 +540,171 @@ public final class ForgeEvents {
         }
     }
 
+    // ------------------------------------------------------------------ mob targeting P0 (task-138)
+
+    /** Cached reflective access to LivingEntity#attackingPlayer (1.15.2: lastHurtByPlayer analog). */
+    private static volatile Field attackingPlayerField;
+    private static volatile boolean attackingPlayerFieldResolved;
+    private static volatile long lastTargetClearLogAt;
+
+    private static Field attackingPlayerField() {
+        if (!attackingPlayerFieldResolved) {
+            synchronized (ForgeEvents.class) {
+                if (!attackingPlayerFieldResolved) {
+                    for (String name : new String[]{"attackingPlayer", "field_70717_bb"}) {
+                        try {
+                            Field f = LivingEntity.class.getDeclaredField(name);
+                            f.setAccessible(true);
+                            attackingPlayerField = f;
+                            break;
+                        } catch (Throwable ignored) {
+                            // try the SRG name next
+                        }
+                    }
+                    attackingPlayerFieldResolved = true;
+                }
+            }
+        }
+        return attackingPlayerField;
+    }
+
+    private static boolean isLockedPlayerRef(Entity e, Set<UUID> lockedIds) {
+        return e instanceof ServerPlayerEntity && lockedIds.contains(((ServerPlayerEntity) e).getUniqueID());
+    }
+
+    /**
+     * Clears every AI/retaliation reference a mob holds to a currently locked player. 1.15.2
+     * equivalents of lastHurtByMob/lastHurtByPlayer: {@code revengeTarget} (getRevengeTarget/
+     * setRevengeTarget) and the protected {@code attackingPlayer} field; {@code lastAttackedEntity}
+     * (the mob's own last victim) is cleared too; bees keep their anger in the revenge/anger state
+     * (BeeEntity overrides setRevengeTarget), and navigation is reset. Returns true if anything
+     * was cleared. Never throws: a single bad mob must not break the server tick.
+     */
+    static boolean clearMobLockedRefs(MobEntity mob, Set<UUID> lockedIds) {
+        if (mob == null || lockedIds == null || lockedIds.isEmpty()) {
+            return false;
+        }
+        boolean cleared = false;
+        try {
+            if (isLockedPlayerRef(mob.getAttackTarget(), lockedIds)) {
+                mob.setAttackTarget(null);
+                cleared = true;
+            }
+        } catch (Throwable ignored) {
+            // never break entity ticking
+        }
+        try {
+            if (isLockedPlayerRef(mob.getRevengeTarget(), lockedIds)) {
+                mob.setRevengeTarget(null);
+                cleared = true;
+            }
+        } catch (Throwable ignored) {
+            // never break entity ticking
+        }
+        try {
+            if (isLockedPlayerRef(mob.getLastAttackedEntity(), lockedIds)) {
+                mob.setLastAttackedEntity(null);
+                cleared = true;
+            }
+        } catch (Throwable ignored) {
+            // never break entity ticking
+        }
+        try {
+            Field f = attackingPlayerField();
+            if (f != null) {
+                Object v = f.get(mob);
+                if (v instanceof ServerPlayerEntity && lockedIds.contains(((ServerPlayerEntity) v).getUniqueID())) {
+                    f.set(mob, null);
+                    cleared = true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // field unavailable: target/revenge clear above is authoritative
+        }
+        if (cleared) {
+            try {
+                PathNavigator nav = mob.getNavigator();
+                if (nav != null) {
+                    nav.clearPath();
+                }
+            } catch (Throwable ignored) {
+                // path API unavailable on this subclass
+            }
+        }
+        return cleared;
+    }
+
+    private static void noteTargetClear(MobEntity mob) {
+        long now = System.currentTimeMillis();
+        if (now - lastTargetClearLogAt < 1000L) {
+            return;
+        }
+        lastTargetClearLogAt = now;
+        String name;
+        try {
+            name = mob.getName().getString();
+        } catch (Throwable t) {
+            name = mob.getClass().getSimpleName();
+        }
+        LOG.info("UniLogin cleared AI/retaliation target of {} pointing at a locked player (LivingSetAttackTargetEvent is not cancelable)",
+                name);
+    }
+
+    /** Every-tick sweep over all loaded mobs in all dimensions; only references to locked players are cleared. */
+    private static void sweepLockedMobTargets(MinecraftServer server, Set<UUID> lockedIds) {
+        if (server == null || lockedIds == null || lockedIds.isEmpty()) {
+            return;
+        }
+        for (ServerWorld world : server.getWorlds()) {
+            if (world == null) {
+                continue;
+            }
+            try {
+                world.getEntities().forEach(e -> {
+                    if (e instanceof MobEntity) {
+                        try {
+                            if (clearMobLockedRefs((MobEntity) e, lockedIds)) {
+                                noteTargetClear((MobEntity) e);
+                            }
+                        } catch (Throwable ignored) {
+                            // never break the server tick for one entity
+                        }
+                    }
+                });
+            } catch (Throwable t) {
+                LOG.debug("UniLogin mob sweep failed for one world: {}", t.getClass().getSimpleName());
+            }
+        }
+    }
+
     @SubscribeEvent
     public void onTarget(LivingSetAttackTargetEvent event) {
         LivingEntity target = event.getTarget();
-        if (target instanceof ServerPlayerEntity && locked(target)) {
-            cancel(event);
+        if (!(target instanceof ServerPlayerEntity) || !locked(target)) {
+            return;
+        }
+        // P0 (task-138 / javap-verified Forge 31.2.57): LivingSetAttackTargetEvent is NOT
+        // @Cancelable. Event#setCanceled throws UnsupportedOperationException and the old
+        // helper call silently swallowed it, leaving zombies/skeletons free to target and hurt
+        // a locked player. The event fires from MobEntity.setAttackTarget AFTER the target field
+        // was assigned: clear the target back to null, drop retaliation memories (revengeTarget =
+        // lastHurtByMob, attackingPlayer = lastHurtByPlayer, lastAttackedEntity), reset the path
+        // and let the next-tick sweep cover every dimension. The re-entrant event triggered by
+        // setAttackTarget(null) has a null target and is ignored above. After auth the player is
+        // no longer locked, so this handler/sweep leave mob AI completely untouched.
+        LivingEntity mob = event.getEntityLiving();
+        if (!(mob instanceof MobEntity)) {
+            return;
+        }
+        try {
+            Set<UUID> ids = new HashSet<>();
+            ids.add(((ServerPlayerEntity) target).getUniqueID());
+            MobEntity m = (MobEntity) mob;
+            if (clearMobLockedRefs(m, ids)) {
+                noteTargetClear(m);
+            }
+        } catch (Throwable ignored) {
+            // best effort; the every-tick sweep retries
         }
     }
 
@@ -554,13 +753,27 @@ public final class ForgeEvents {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
             final ServerPlayerEntity p = (ServerPlayerEntity) player;
-            cancel(event);
+            // P0 audit (Forge 31.2.57): PlayerContainerEvent/Open/Close are NOT @Cancelable, so
+            // there is no cancel to call. Close the container immediately and resync the
+            // inventory; also schedule a close on the next server task as a belt-and-braces
+            // fallback (the per-tick enforceLock closes any still-open non-inventory container).
+            resyncInventory(p);
+            try {
+                p.closeContainer();
+            } catch (Throwable ignored) {
+                // already closed
+            }
             resyncInventory(p);
             if (p.getServer() != null) {
                 p.getServer().execute(() -> {
                     AuthManager rm = rm();
                     if (rm != null && rm.isLocked(p.getUniqueID())) {
-                        p.closeContainer();
+                        try {
+                            p.closeContainer();
+                        } catch (Throwable ignored) {
+                            // already closed
+                        }
+                        resyncInventory(p);
                     }
                 });
             }
@@ -592,12 +805,13 @@ public final class ForgeEvents {
     public void onSleep(PlayerSleepInBedEvent event) {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
+            // P0 audit (Forge 31.2.57): PlayerSleepInBedEvent is NOT @Cancelable. Deny via its
+            // result enum only - no setCanceled here.
             try {
                 event.setResult(PlayerEntity.SleepResult.OTHER_PROBLEM);
             } catch (Throwable ignored) {
                 // not fatal
             }
-            cancel(event);
         }
     }
 }

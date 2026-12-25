@@ -628,6 +628,68 @@ class CommandFlowTest {
         assertTrue(bridge.teleports.isEmpty(), "still no teleport after authentication");
     }
 
+    /**
+     * P1 task-138: an authenticated player knocked into the air (zombie knockback) who runs
+     * /logout must get a GROUNDED lockdown anchor (groundY+1 from the bridge's safe scan), not
+     * the mid-air posY. Two airborne relock rounds are covered; login still works afterwards
+     * and lockdown anchor capture never teleports by itself.
+     */
+    @Test
+    void airborneLogoutAnchorsAtSafeGroundYTwoRoundsAndLoginRestores() throws Exception {
+        start(build("", true, false), name); // default lockdown
+        bridge.safeAnchorY = 64.0;           // simulated safe ground top (block y=63)
+        bridge.pos = new double[]{-97.5, 67.3, -181.5, 0f, 0f}; // airborne at join
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> {
+            manager.tick();
+            return !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty();
+        }, 10000);
+        assertEquals(64.0, manager.anchor(uuid)[1], 1e-9,
+                "join anchor uses the ground-safe Y (groundY+1), not the airborne posY");
+        assertEquals(-97.5, manager.anchor(uuid)[0], 1e-9);
+        assertEquals(-181.5, manager.anchor(uuid)[2], 1e-9);
+
+        // Register -> authenticated on the ground (standing Y == groundY+1 stays identical).
+        Thread.sleep(820);
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        assertEquals(64.0, manager.anchor(uuid)[1], 1e-9, "standing anchor unchanged");
+
+        // Round 1: zombie knockback launches the player to y=68.4; immediate /logout.
+        bridge.pos = new double[]{-97.5, 68.4, -181.5, 15f, -10f};
+        int beforeLogout1 = bridge.sent.size();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
+                && !frames(Protocol.S2C_AUTH_CHALLENGE, beforeLogout1).isEmpty(), 10000);
+        assertEquals(64.0, manager.anchor(uuid)[1], 1e-9,
+                "airborne /logout anchors at groundY+1 (never the floating y=68.4)");
+        assertEquals(-97.5, manager.anchor(uuid)[0], 1e-9);
+        assertEquals(-181.5, manager.anchor(uuid)[2], 1e-9);
+        assertTrue(bridge.teleports.isEmpty(), "lockdown anchor capture never teleports by itself");
+
+        // Login again -> authenticated; round 2: airborne at y=70.2 then /logout.
+        Thread.sleep(820);
+        manager.handleSelfCommand(uuid, "login", password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        assertEquals(64.0, manager.anchor(uuid)[1], 1e-9, "anchor stays grounded after login");
+        bridge.pos = new double[]{-97.5, 70.2, -181.5, 0f, 0f};
+        int beforeLogout2 = bridge.sent.size();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
+                && !frames(Protocol.S2C_AUTH_CHALLENGE, beforeLogout2).isEmpty(), 10000);
+        assertEquals(64.0, manager.anchor(uuid)[1], 1e-9, "second airborne /logout grounded again");
+        assertTrue(bridge.teleports.isEmpty(), "still no anchor-capture teleport");
+
+        // Login after the second grounded relock still works normally.
+        Thread.sleep(820);
+        manager.handleSelfCommand(uuid, "login", password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        assertEquals(64.0, manager.anchor(uuid)[1], 1e-9);
+        assertTrue(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).contains("Login successful")),
+                "login succeeds after grounded relock");
+    }
+
     @Test
     void loginGuiReopensGuiAndAdminCommandsWorkWithAudit() throws Exception {
         start(build("", false, false), "GuiUser");

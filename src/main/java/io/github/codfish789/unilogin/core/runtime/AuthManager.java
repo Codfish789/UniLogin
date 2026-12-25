@@ -433,7 +433,7 @@ public final class AuthManager implements ApiBackend {
         if (pos != null && pos.length >= 5) {
             s.anchorDim = bridge.dimension(playerId);
             s.anchorX = pos[0];
-            s.anchorY = pos[1];
+            s.anchorY = safeAnchorY(playerId, pos);
             s.anchorZ = pos[2];
             s.anchorYaw = (float) pos[3];
             s.anchorPitch = (float) pos[4];
@@ -450,6 +450,25 @@ public final class AuthManager implements ApiBackend {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * P1 task-138: ground-safe anchor Y. The bridge scans the player's current column downward
+     * for a full solid block with room above, so an airborne /logout (zombie knockback) anchors
+     * at the landing point instead of floating in mid-air (which triggered vanilla's "floating
+     * too long" kick). Standing on flat full-block ground returns the identical Y; failures/ no
+     * safe column fall back to the raw posY.
+     */
+    private double safeAnchorY(UUID playerId, double[] pos) {
+        if (pos == null || pos.length < 3) {
+            return 0.0;
+        }
+        try {
+            double y = bridge.safeLockAnchorY(playerId, pos[0], pos[1], pos[2]);
+            return Double.isFinite(y) ? y : pos[1];
+        } catch (Throwable t) {
+            return pos[1];
+        }
+    }
 
     private String locale(Session s) {
         if (s != null && config.language.useClientLocale && s.clientLocale != null) {
@@ -1031,7 +1050,7 @@ public final class AuthManager implements ApiBackend {
         if (pos != null && pos.length >= 5) {
             s.anchorDim = dim;
             s.anchorX = pos[0];
-            s.anchorY = pos[1];
+            s.anchorY = safeAnchorY(s.key, pos);
             s.anchorZ = pos[2];
             s.anchorYaw = (float) pos[3];
             s.anchorPitch = (float) pos[4];
@@ -1452,7 +1471,7 @@ public final class AuthManager implements ApiBackend {
                 if (pos != null && pos.length >= 5) {
                     s.anchorDim = IsolationPolicy.returnDimension(s.returnDim);
                     s.anchorX = pos[0];
-                    s.anchorY = pos[1];
+                    s.anchorY = safeAnchorY(s.key, pos);
                     s.anchorZ = pos[2];
                     s.anchorYaw = (float) pos[3];
                     s.anchorPitch = (float) pos[4];
@@ -3276,7 +3295,7 @@ public final class AuthManager implements ApiBackend {
             if (pos != null && pos.length >= 5) {
                 s.anchorDim = bridge.dimension(s.key);
                 s.anchorX = pos[0];
-                s.anchorY = pos[1];
+                s.anchorY = safeAnchorY(s.key, pos);
                 s.anchorZ = pos[2];
                 s.anchorYaw = (float) pos[3];
                 s.anchorPitch = (float) pos[4];

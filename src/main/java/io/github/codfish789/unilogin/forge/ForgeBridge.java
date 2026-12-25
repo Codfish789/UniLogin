@@ -12,8 +12,11 @@ import java.util.zip.GZIPOutputStream;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.protection.SafeLockAnchor;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
+import net.minecraft.block.BlockState;
+import net.minecraft.block.material.Material;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.Container;
 import net.minecraft.item.ItemStack;
@@ -25,7 +28,10 @@ import net.minecraft.network.play.server.STitlePacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.OpEntry;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.shapes.VoxelShape;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.util.text.Style;
@@ -250,6 +256,92 @@ public final class ForgeBridge implements RuntimeBridge {
             return null;
         }
         return new double[]{p.getPosX(), p.getPosY(), p.getPosZ(), p.rotationYaw, p.rotationPitch};
+    }
+
+    /**
+     * P1 task-138: ground-safe lockdown anchor Y. Scans straight down the current block column
+     * for the highest full solid non-liquid block (collision shape exactly the 1x1x1 block cube)
+     * with two passable non-liquid blocks above, and returns groundY+1 (feet on the ground top).
+     * Standing on flat full-block ground returns the identical Y; an airborne player (zombie
+     * knockback then /logout) snaps to the landing point so vanilla's "floating too long" check
+     * never triggers. No safe column / unloaded chunk / exception -> raw y fallback.
+     */
+    @Override
+    public double safeLockAnchorY(UUID playerId, final double x, final double y, final double z) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || p.world == null) {
+            return y;
+        }
+        try {
+            final net.minecraft.world.World w = p.world;
+            final int ix = MathHelper.floor(x);
+            final int iz = MathHelper.floor(z);
+            int startY = MathHelper.floor(y);
+            if (startY > SafeLockAnchor.MAX_Y) {
+                startY = SafeLockAnchor.MAX_Y;
+            }
+            if (startY < 0) {
+                return y;
+            }
+            final java.util.function.IntPredicate ground = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int yy) {
+                    if (yy < 0 || yy > SafeLockAnchor.MAX_Y) {
+                        return false;
+                    }
+                    BlockPos pos = new BlockPos(ix, yy, iz);
+                    if (!w.isBlockPresent(pos)) {
+                        return false;
+                    }
+                    BlockState st = w.getBlockState(pos);
+                    if (st == null) {
+                        return false;
+                    }
+                    Material mat = st.getMaterial();
+                    if (mat == null || !mat.isSolid() || mat.isLiquid()) {
+                        return false;
+                    }
+                    VoxelShape shape = st.getCollisionShape(w, pos);
+                    if (shape == null || shape.isEmpty()) {
+                        return false;
+                    }
+                    AxisAlignedBB bb = shape.getBoundingBox();
+                    return bb != null && Math.abs(bb.minX) < 1.0E-7D && Math.abs(bb.minY) < 1.0E-7D
+                            && Math.abs(bb.minZ) < 1.0E-7D && Math.abs(bb.maxX - 1.0D) < 1.0E-7D
+                            && Math.abs(bb.maxY - 1.0D) < 1.0E-7D && Math.abs(bb.maxZ - 1.0D) < 1.0E-7D;
+                }
+            };
+            final java.util.function.IntPredicate open = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int yy) {
+                    if (yy < 0 || yy > SafeLockAnchor.MAX_Y) {
+                        return false;
+                    }
+                    BlockPos pos = new BlockPos(ix, yy, iz);
+                    if (!w.isBlockPresent(pos)) {
+                        return false;
+                    }
+                    BlockState st = w.getBlockState(pos);
+                    if (st == null) {
+                        return false;
+                    }
+                    Material mat = st.getMaterial();
+                    if (mat == null || mat.isSolid() || mat.isLiquid()) {
+                        return false;
+                    }
+                    VoxelShape shape = st.getCollisionShape(w, pos);
+                    return shape == null || shape.isEmpty();
+                }
+            };
+            int groundY = SafeLockAnchor.findSafeGroundY(startY, 0, ground, open);
+            if (groundY != SafeLockAnchor.NO_GROUND) {
+                return groundY + 1.0D;
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin safe lock anchor scan failed ({}); falling back to current Y",
+                    t.getClass().getSimpleName());
+        }
+        return y;
     }
 
     @Override
