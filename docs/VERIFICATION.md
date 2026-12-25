@@ -244,3 +244,14 @@ TCP RST 丢弃一次；加入 150ms drain 后在负载下与独立运行均连�
   `phase` ∈ `actionbar nohello fail3 fail3nohello defaultvoid lockdown chat zero timeout alias dup spectate meta`。
 - 服务端启停：`scratch\restart-rt.ps1`（复制当前 `build\libs\UniLogin-1.0.0-1.16.5-Forge.jar` 到 scratch
   服务端并重启）；RCON 停止 `node scratch\client\rt-rcon.js stop`。
+
+## 10. P0 跟进（2026-12-26）：不可取消 Forge 事件审计与修复
+
+背景：真实 1.8.9 客户端发现 `LivingSetAttackTargetEvent.setCanceled(true)`（该事件非 `@Cancelable`）导致整服崩。应 lead 要求，对 1.16.5-Forge 全部 `setCanceled(true)` / `cancel(...)` 调用做 Forge 字节码注解实查（eventbus 4.0.0 `net.minecraftforge.eventbus.api.Cancelable`）并修复：
+
+- **`LivingSetAttackTargetEvent` 非 `@Cancelable`**（1.16.5 字节码确认）：原 `ForgeEvents.cancel(event)` 捕获 `UnsupportedOperationException` 只是避免崩溃，目标锁定实际未生效。事件由 `MobEntity.setTarget` **在赋值后**同步触发，故在 `onTarget` 中改清状态：`MobEntity.setTarget(null)`（重入的 null-target 事件被忽略）+ `setLastHurtByMob(null)` + `setLastHurtByPlayer(null)`；AI 下一 tick 看到无 target，不会攻击锁定玩家。不再调用 `cancel`。
+- **`PlayerInteractEvent` 基类非 `@Cancelable`**，但实际服务端交互子类 `LeftClickBlock`/`RightClickBlock`/`RightClickItem`/`EntityInteract`/`EntityInteractSpecific` 全部 `@Cancelable`；客户端专用 `RightClickEmpty`/`LeftClickEmpty` 非 `@Cancelable` → `ClientEvents.onLocalInteract` 捕获 `UnsupportedOperationException` 直接返回（空点无预测需要取消），避免锁定时右键空气崩客户端。`ForgeEvents.onInteract` 已有 `cancel()` + try/catch。
+- 其它取消调用核验：`AttackEntityEvent`、`LivingAttackEvent`、`LivingHurtEvent`、`LivingDamageEvent`、`LivingEntityUseItemEvent.Start/Tick`、`BlockEvent.BreakEvent`、`BlockEvent.EntityPlaceEvent`、`EntityMountEvent`、`EntityTravelToDimensionEvent`、`ItemTossEvent`、`EntityItemPickupEvent`、`ServerChatEvent`、`CommandEvent`、`InputEvent.ClickInputEvent` 均 `@Cancelable`；`PlayerContainerEvent.Open` 非 `@Cancelable` → 已有 `closeContainer()` + 背包 resync 兜底；`PlayerSleepInBedEvent` 非 `@Cancelable` → `setResult(OTHER_PROBLEM)` 由 try 包裹 + C2S allowlist 拒绝。
+- **测试**：新增 `forge.EventCancelabilityAuditTest`（3 tests：注解矩阵、直调 `setCanceled` 在 target 事件抛 `UnsupportedOperationException` 而 `ForgeEvents.cancel` 吞掉不抛、`onTarget(null,null)` 不抛）；`./gradlew build`（JDK8）→ **73 tests / 0 failed**。
+- **产物**：`UniLogin-1.0.0-1.16.5-Forge.jar`，21,636,842 B，SHA-256 `6fc5afb6573139caa76cc89859cd82c6ccf0d79a4c1570d883f5b69c85f881dc`。本次只改事件处理与新增测试，未改协议/过滤器；§4 的 raw 行为证据见上一版 `7d2adee1…`（同一数据包路径；后续最终 clean build 的 jar 条目内容一致，仅 ZIP 时间戳不同）。
+- **未验证**：本轮没有真实客户端/僵尸场景复测 `onTarget` 进攻抑制（raw/单测只证明不抛异常且注解事实；事件路径清 target 的运行时行为需客户端或集成复测）。1.9.4-Forge 同类审计同步进行中。

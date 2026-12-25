@@ -12,6 +12,7 @@ import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import net.minecraft.command.CommandSource;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.Container;
@@ -482,8 +483,38 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onTarget(LivingSetAttackTargetEvent event) {
         LivingEntity target = event.getTarget();
-        if (target instanceof ServerPlayerEntity && locked(target)) {
-            cancel(event);
+        if (!(target instanceof ServerPlayerEntity) || !locked(target)) {
+            return;
+        }
+        // Forge 1.16.5 LivingSetAttackTargetEvent is NOT @Cancelable (verified in the Forge
+        // bytecode: Event.setCanceled throws UnsupportedOperationException). cancel(event) is a
+        // no-op here and previously left mobs free to target locked players. The event fires
+        // from MobEntity.setTarget AFTER the target field was assigned, so clear the target
+        // back to null (the re-entrant event with a null target is ignored by this handler)
+        // and drop the retaliation memory (lastHurtByMob / lastHurtByPlayer).
+        LivingEntity mob = event.getEntityLiving();
+        if (mob == null) {
+            return;
+        }
+        try {
+            if (mob instanceof MobEntity) {
+                MobEntity m = (MobEntity) mob;
+                if (m.getTarget() != null) {
+                    m.setTarget(null);
+                }
+            }
+        } catch (Throwable ignored) {
+            // best effort; never break the mob tick event loop
+        }
+        try {
+            mob.setLastHurtByMob(null);
+        } catch (Throwable ignored) {
+            // best effort
+        }
+        try {
+            mob.setLastHurtByPlayer(null);
+        } catch (Throwable ignored) {
+            // best effort
         }
     }
 

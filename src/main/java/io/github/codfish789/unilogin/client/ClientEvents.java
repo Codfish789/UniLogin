@@ -108,7 +108,15 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
+            try {
+                event.setCanceled(true);
+            } catch (UnsupportedOperationException notCancelable) {
+                // Forge fires the client-only RightClickEmpty / LeftClickEmpty subclasses from
+                // PlayerInteractEvent; they are NOT @Cancelable and carrying no block/entity
+                // prediction, so there is nothing to cancel (never let setCanceled crash the
+                // client tick loop while locked).
+                return;
+            }
             try {
                 event.setCancellationResult(ActionResultType.FAIL);
             } catch (Throwable ignored) {

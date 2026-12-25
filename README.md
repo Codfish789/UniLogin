@@ -42,8 +42,8 @@ Shadow 7.1.2、Mixin 0.8.4（仅编译期，运行时由 Forge 自带）。首�
 shade 进该 Universal Jar（除 sqlite-jdbc 外均 relocate；sqlite native 包名不可重定位）。
 不 shade Minecraft / Forge / Mixin 运行时。
 
-当前基线：`./gradlew clean build`（JDK 8）通过 **70** 个自动化测试（17 个测试类）；最终产物
-`UniLogin-1.0.0-1.16.5-Forge.jar`（21,636,526 B，SHA-256 `7d2adee1…`，Java 8 / major 52，3525 个条目，
+当前构建（JDK 8；2026-12-25 clean build 后追加 2026-12-26 P0 事件审计修复）：`./gradlew build` 通过 **73** 个自动化测试（18 个测试类，含 2026-12-26 P0 不可取消事件审计 3 tests）；产物
+`UniLogin-1.0.0-1.16.5-Forge.jar`（21,636,842 B，SHA-256 `6fc5afb6…`，Java 8 / major 52，3525 个条目，
 未 shade MC/Forge）。在最终产物上真实 Forge 1.16.5-36.2.42 专用服务端通过：1.16.5 retrofit raw E2E
 **13 phases / 136 步全 PASS**（actionbar/i18n 19、nohello 7、fail3 12、fail3nohello 12、defaultvoid 23、
 lockdown 12、chat 6、zero 3、timeout 5、alias 6、dup 7、spectate 5、meta 19）、旧 raw full **23/23**、
