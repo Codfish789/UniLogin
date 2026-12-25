@@ -1,0 +1,391 @@
+{
+  "A": "T91A62796",
+  "B": "T91B62796",
+  "pass": true,
+  "checksPass": 7,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "locked_initial_no_meta_packets",
+      "pass": true,
+      "detail": "{\"teams\":[],\"objs\":[],\"displays\":[],\"scores\":[],\"bars\":[]}"
+    },
+    {
+      "name": "auth1_register_restores_team_scoreboard_bossbar",
+      "pass": true,
+      "detail": "{\"chat\":\"[UniLogin] Registration successful. You are now logged in.\",\"teamAdd\":[{\"t\":1798228679619,\"team\":\"t91team\",\"mode\":0}],\"objAdd\":[{\"t\":1798228679620,\"name\":\"t91obj\",\"action\":0}],\"display\":[{\"t\":1798228679620,\"pos\":1,\"name\":\"t91obj\"},{\"t\":1798228679620,\"pos\":1,\"name\":\"t91obj\"}],\"score\":[{\"t\":1798228679620,\"item\":\"T91B62796\",\"action\":0,\"obj\":\"t91obj\",\"value\":7}],\"barAdd\":[{\"t\":1798228679620,\"uuid\":\"f295394b-907f-4e17-a7f4-d7406a8ce08c\",\"action\":0}]}"
+    },
+    {
+      "name": "logout_actively_clears_team_objective_display_score_bossbar",
+      "pass": true,
+      "detail": "{\"chat\":\"[UniLogin] Logged out. /login <password> or /login gui\",\"teamRemove\":[{\"t\":1798228680933,\"team\":\"t91team\",\"mode\":1}],\"objRemove\":[{\"t\":1798228680933,\"name\":\"t91obj\",\"action\":1}],\"displayClear\":[{\"t\":1798228680933,\"pos\":1,\"name\":\"\"}],\"scoreRemove\":[{\"t\":1798228680933,\"item\":\"t91obj\",\"action\":1,\"obj\":\"T91B62796\"}],\"barRemove\":[{\"t\":1798228680937,\"uuid\":\"f295394b-907f-4e17-a7f4-d7406a8ce08c\",\"action\":1}]}"
+    },
+    {
+      "name": "locked_after_logout_new_metadata_stays_filtered",
+      "pass": true,
+      "detail": "{\"teams\":[2,2],\"objs\":[2,2],\"displays\":[21,21],\"scores\":[2,2],\"bars\":[2,2]}"
+    },
+    {
+      "name": "login_restores_team_scoreboard_bossbar_again",
+      "pass": true,
+      "detail": "{\"chat\":\"[UniLogin] Login successful. Welcome back!\",\"teamAdd\":[{\"t\":1798228685199,\"team\":\"t91team\",\"mode\":0}],\"objAdd\":[{\"t\":1798228685199,\"name\":\"t91obj\",\"action\":0}],\"display\":[{\"t\":1798228685199,\"pos\":1,\"name\":\"t91obj\"},{\"t\":1798228685199,\"pos\":1,\"name\":\"t91obj\"}],\"score\":[{\"t\":1798228685199,\"item\":\"T91B62796\",\"action\":0,\"obj\":\"t91obj\",\"value\":9}],\"barAdd\":[{\"t\":1798228685199,\"uuid\":\"f295394b-907f-4e17-a7f4-d7406a8ce08c\",\"action\":0}]}"
+    },
+    {
+      "name": "second_logout_clears_again",
+      "pass": true,
+      "detail": "{\"teamRemove\":[{\"t\":1798228686501,\"team\":\"t91team\",\"mode\":1}],\"objRemove\":[{\"t\":1798228686501,\"name\":\"t91obj\",\"action\":1}],\"displayClear\":[{\"t\":1798228686501,\"pos\":1,\"name\":\"\"}],\"scoreRemove\":[{\"t\":1798228686501,\"item\":\"t91obj\",\"action\":1,\"obj\":\"T91B62796\"}],\"barRemove\":[{\"t\":1798228686502,\"uuid\":\"f295394b-907f-4e17-a7f4-d7406a8ce08c\",\"action\":1}]}"
+    },
+    {
+      "name": "second_login_restores_again",
+      "pass": true,
+      "detail": "{\"team\":[{\"t\":1798228689481,\"team\":\"t91team\",\"mode\":0}],\"obj\":[{\"t\":1798228689481,\"name\":\"t91obj\",\"action\":0}],\"display\":[{\"t\":1798228689481,\"pos\":1,\"name\":\"t91obj\"}],\"bar\":[{\"t\":1798228689482,\"uuid\":\"f295394b-907f-4e17-a7f4-d7406a8ce08c\",\"action\":0}]}"
+    }
+  ],
+  "counts": {
+    "teams": 5,
+    "objs": 5,
+    "displays": 44,
+    "scores": 5,
+    "bars": 5
+  },
+  "events": {
+    "teams": [
+      {
+        "t": 1798228679619,
+        "team": "t91team",
+        "mode": 0
+      },
+      {
+        "t": 1798228680933,
+        "team": "t91team",
+        "mode": 1
+      },
+      {
+        "t": 1798228685199,
+        "team": "t91team",
+        "mode": 0
+      },
+      {
+        "t": 1798228686501,
+        "team": "t91team",
+        "mode": 1
+      },
+      {
+        "t": 1798228689481,
+        "team": "t91team",
+        "mode": 0
+      }
+    ],
+    "objs": [
+      {
+        "t": 1798228679620,
+        "name": "t91obj",
+        "action": 0
+      },
+      {
+        "t": 1798228680933,
+        "name": "t91obj",
+        "action": 1
+      },
+      {
+        "t": 1798228685199,
+        "name": "t91obj",
+        "action": 0
+      },
+      {
+        "t": 1798228686501,
+        "name": "t91obj",
+        "action": 1
+      },
+      {
+        "t": 1798228689481,
+        "name": "t91obj",
+        "action": 0
+      }
+    ],
+    "displays": [
+      {
+        "t": 1798228679620,
+        "pos": 1,
+        "name": "t91obj"
+      },
+      {
+        "t": 1798228679620,
+        "pos": 1,
+        "name": "t91obj"
+      },
+      {
+        "t": 1798228680933,
+        "pos": 0,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 1,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 2,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 3,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 4,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 5,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 6,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 7,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 8,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 9,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 10,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 11,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 12,
+        "name": ""
+      },
+      {
+        "t": 1798228680933,
+        "pos": 13,
+        "name": ""
+      },
+      {
+        "t": 1798228680934,
+        "pos": 14,
+        "name": ""
+      },
+      {
+        "t": 1798228680936,
+        "pos": 15,
+        "name": ""
+      },
+      {
+        "t": 1798228680936,
+        "pos": 16,
+        "name": ""
+      },
+      {
+        "t": 1798228680936,
+        "pos": 17,
+        "name": ""
+      },
+      {
+        "t": 1798228680936,
+        "pos": 18,
+        "name": ""
+      },
+      {
+        "t": 1798228685199,
+        "pos": 1,
+        "name": "t91obj"
+      },
+      {
+        "t": 1798228685199,
+        "pos": 1,
+        "name": "t91obj"
+      },
+      {
+        "t": 1798228686501,
+        "pos": 0,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 1,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 2,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 3,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 4,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 5,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 6,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 7,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 8,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 9,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 10,
+        "name": ""
+      },
+      {
+        "t": 1798228686501,
+        "pos": 11,
+        "name": ""
+      },
+      {
+        "t": 1798228686502,
+        "pos": 12,
+        "name": ""
+      },
+      {
+        "t": 1798228686502,
+        "pos": 13,
+        "name": ""
+      },
+      {
+        "t": 1798228686502,
+        "pos": 14,
+        "name": ""
+      },
+      {
+        "t": 1798228686502,
+        "pos": 15,
+        "name": ""
+      },
+      {
+        "t": 1798228686502,
+        "pos": 16,
+        "name": ""
+      },
+      {
+        "t": 1798228686502,
+        "pos": 17,
+        "name": ""
+      },
+      {
+        "t": 1798228686502,
+        "pos": 18,
+        "name": ""
+      },
+      {
+        "t": 1798228689481,
+        "pos": 1,
+        "name": "t91obj"
+      },
+      {
+        "t": 1798228689481,
+        "pos": 1,
+        "name": "t91obj"
+      }
+    ],
+    "scores": [
+      {
+        "t": 1798228679620,
+        "item": "T91B62796",
+        "action": 0,
+        "obj": "t91obj",
+        "value": 7
+      },
+      {
+        "t": 1798228680933,
+        "item": "t91obj",
+        "action": 1,
+        "obj": "T91B62796"
+      },
+      {
+        "t": 1798228685199,
+        "item": "T91B62796",
+        "action": 0,
+        "obj": "t91obj",
+        "value": 9
+      },
+      {
+        "t": 1798228686501,
+        "item": "t91obj",
+        "action": 1,
+        "obj": "T91B62796"
+      },
+      {
+        "t": 1798228689481,
+        "item": "T91B62796",
+        "action": 0,
+        "obj": "t91obj",
+        "value": 9
+      }
+    ],
+    "bars": [
+      {
+        "t": 1798228679620,
+        "uuid": "f295394b-907f-4e17-a7f4-d7406a8ce08c",
+        "action": 0
+      },
+      {
+        "t": 1798228680937,
+        "uuid": "f295394b-907f-4e17-a7f4-d7406a8ce08c",
+        "action": 1
+      },
+      {
+        "t": 1798228685199,
+        "uuid": "f295394b-907f-4e17-a7f4-d7406a8ce08c",
+        "action": 0
+      },
+      {
+        "t": 1798228686502,
+        "uuid": "f295394b-907f-4e17-a7f4-d7406a8ce08c",
+        "action": 1
+      },
+      {
+        "t": 1798228689482,
+        "uuid": "f295394b-907f-4e17-a7f4-d7406a8ce08c",
+        "action": 0
+      }
+    ]
+  }
+}
