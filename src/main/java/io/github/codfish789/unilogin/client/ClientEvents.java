@@ -97,13 +97,30 @@ public final class ClientEvents {
     }
 
     /**
+     * task-124: only cancel an event when Forge says it is cancelable. In 1.17.1
+     * PlayerInteractEvent's LeftClickEmpty / RightClickEmpty subclasses (fired on the client for
+     * clicking air) are NOT @Cancelable, and calling setCanceled(true) on them throws
+     * UnsupportedOperationException. Guarding here keeps the locked client from crashing on
+     * left/right click in air while still cancelling the cancelable block/entity interact events.
+     */
+    private static void tryCancel(net.minecraftforge.eventbus.api.Event event) {
+        try {
+            if (event != null && event.isCancelable()) {
+                event.setCanceled(true);
+            }
+        } catch (Throwable ignored) {
+            // never let a local prediction guard crash the client event loop
+        }
+    }
+
+    /**
      * Blocks attack/use/pick key mapping locally while a UniLogin Challenge is pending.
      * 1.17.1 has no InputEvent.InteractionKeyMappingTriggered; ClickInputEvent is its equivalent.
      */
     @SubscribeEvent
     public static void onInteractionKey(InputEvent.ClickInputEvent event) {
         if (ClientState.interactionLocked() && (event.isAttack() || event.isUseItem() || event.isPickBlock())) {
-            event.setCanceled(true);
+            tryCancel(event);
             event.setSwingHand(false);
         }
     }
@@ -112,7 +129,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
+            tryCancel(event);
             try {
                 event.setCancellationResult(InteractionResult.FAIL);
             } catch (Throwable ignored) {
@@ -125,7 +142,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            event.setCanceled(true);
+            tryCancel(event);
         }
     }
 }

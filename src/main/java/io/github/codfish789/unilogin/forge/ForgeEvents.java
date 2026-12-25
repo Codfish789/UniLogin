@@ -1,7 +1,10 @@
 package io.github.codfish789.unilogin.forge;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 import com.mojang.brigadier.ParseResults;
 
@@ -22,6 +25,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
@@ -175,6 +180,7 @@ public final class ForgeEvents {
         if (server == null) {
             return;
         }
+        Set<UUID> lockedIds = new HashSet<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             try {
                 String lang = player.getLanguage();
@@ -183,10 +189,18 @@ public final class ForgeEvents {
                 }
                 if (rm.isLocked(player.getUUID())) {
                     enforceLock(player, rm);
+                    lockedIds.add(player.getUUID());
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
             }
+        }
+        if (!lockedIds.isEmpty()) {
+            // task-124 P0: LivingSetAttackTargetEvent is NOT cancelable in Forge 37.1.1; clear any
+            // stale target/anger reference to a locked player across all levels every tick
+            // (mobs that were already targeting the player before the lock, or were re-targeted
+            // through a path that does not go through Mob.setTarget's event).
+            clearMobsTargetingLocked(server, lockedIds);
         }
     }
 
@@ -298,11 +312,78 @@ public final class ForgeEvents {
         return rm != null && player instanceof ServerPlayer sp && rm.isLocked(sp.getUUID());
     }
 
-    private static void cancel(Event event) {
+    /**
+     * task-124 P0 audit: Forge 37.1.1 Event.setCanceled(true) throws
+     * {@code UnsupportedOperationException} when the event class is not annotated
+     * {@code @Cancelable} (EventBus 5.0.3 EventSubclassTransformer only injects
+     * isCancelable()=true for @Cancelable classes; see Event.setCanceled bytecode). Never rely on
+     * catching that exception as a control-flow "not cancelable" signal. We check isCancelable()
+     * first, log and return false for non-cancelable events, and only then call setCanceled(true).
+     * Callers of known non-cancelable events use non-cancel mechanisms instead (see onTarget,
+     * onSleep, onContainerOpen). Returns true only when the event was actually cancelled.
+     */
+    static boolean cancel(Event event) {
+        if (event == null) {
+            return false;
+        }
         try {
+            if (!event.isCancelable()) {
+                LOG.debug("UniLogin skip non-cancelable event {}", event.getClass().getSimpleName());
+                return false;
+            }
             event.setCanceled(true);
-        } catch (UnsupportedOperationException ignored) {
-            // event is not cancelable in this loader version
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin event cancel failed for {}: {}", event.getClass().getSimpleName(),
+                    t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * task-124 P0: defense-in-depth sweep for the non-cancelable LivingSetAttackTargetEvent.
+     * Clears every mob (in any level) whose target / lastHurtByMob / lastHurtByPlayer / neutral
+     * anger target points at a locked player. Runs every server tick while at least one player is
+     * locked; Mob.setTarget(null) re-enters onTarget with target==null which returns immediately
+     * (no recursion, no cancel attempt).
+     */
+    private static void clearMobsTargetingLocked(MinecraftServer server, Set<UUID> lockedIds) {
+        for (ServerLevel level : server.getAllLevels()) {
+            try {
+                for (Entity e : level.getAllEntities()) {
+                    if (!(e instanceof Mob mob)) {
+                        continue;
+                    }
+                    try {
+                        boolean matched = false;
+                        LivingEntity target = mob.getTarget();
+                        if (target != null && lockedIds.contains(target.getUUID())) {
+                            mob.setTarget(null);
+                            matched = true;
+                        }
+                        LivingEntity hurtBy = mob.getLastHurtByMob();
+                        if (hurtBy != null && lockedIds.contains(hurtBy.getUUID())) {
+                            mob.setLastHurtByMob(null);
+                            matched = true;
+                        }
+                        if (mob instanceof NeutralMob nm) {
+                            UUID angryAt = nm.getPersistentAngerTarget();
+                            if (angryAt != null && lockedIds.contains(angryAt)) {
+                                nm.setPersistentAngerTarget(null);
+                                nm.setRemainingPersistentAngerTime(0);
+                                matched = true;
+                            }
+                        }
+                        if (matched) {
+                            mob.setLastHurtByPlayer(null);
+                        }
+                    } catch (Throwable ignored) {
+                        // per-mob best effort; never break the server tick
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin locked-target sweep failed: {}", t.getClass().getSimpleName());
+            }
         }
     }
 
@@ -456,8 +537,43 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onTarget(LivingSetAttackTargetEvent event) {
         LivingEntity target = event.getTarget();
-        if (target instanceof ServerPlayer p && locked(p)) {
-            cancel(event);
+        if (!(target instanceof ServerPlayer p) || !locked(p)) {
+            return;
+        }
+        // task-124 P0: 1.17.1 Forge 37.1.1 LivingSetAttackTargetEvent is NOT @Cancelable
+        // (javap: no Cancelable annotation; Event.setCanceled throws UnsupportedOperationException).
+        // It is a post-assignment notification fired by Mob.setTarget AFTER the target field was
+        // written (Mob.setTarget bytecode: putfield target; ForgeHooks.onLivingSetAttackTarget).
+        // Protection therefore clears the attacker's target instead of cancelling the event:
+        // Mob.setTarget(null) re-enters this handler with target==null (returns immediately, no
+        // recursion, no cancel attempt) and leaves the mob with no target. Also drop stale
+        // lastHurtByMob / lastHurtByPlayer / neutral-anger references to the locked player.
+        LivingEntity attacker = event.getEntityLiving();
+        if (attacker instanceof Mob mob) {
+            try {
+                UUID lockedId = p.getUUID();
+                boolean matched = false;
+                LivingEntity current = mob.getTarget();
+                if (current == target || (current != null && lockedId.equals(current.getUUID()))) {
+                    mob.setTarget(null);
+                    matched = true;
+                }
+                LivingEntity hurtBy = mob.getLastHurtByMob();
+                if (hurtBy != null && lockedId.equals(hurtBy.getUUID())) {
+                    mob.setLastHurtByMob(null);
+                    matched = true;
+                }
+                if (mob instanceof NeutralMob nm && lockedId.equals(nm.getPersistentAngerTarget())) {
+                    nm.setPersistentAngerTarget(null);
+                    nm.setRemainingPersistentAngerTime(0);
+                    matched = true;
+                }
+                if (matched) {
+                    mob.setLastHurtByPlayer(null);
+                }
+            } catch (Throwable t) {
+                LOG.debug("UniLogin locked-target clear failed: {}", t.getClass().getSimpleName());
+            }
         }
     }
 
@@ -505,7 +621,10 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onContainerOpen(PlayerContainerEvent.Open event) {
         if (event.getPlayer() != null && locked(event.getPlayer())) {
-            cancel(event);
+            // task-124: PlayerContainerEvent.Open is NOT @Cancelable in Forge 37.1.1 and must not
+            // be cancelled (setCanceled throws UnsupportedOperationException). The lock is enforced
+            // by resyncInventory + closing the container on the next server tick below; all
+            // container-click C2S packets are already dropped by ConnectionMixin's deny-by-default.
             final ServerPlayer p = (ServerPlayer) event.getPlayer();
             resyncInventory(p);
             if (p.getServer() != null) {
@@ -560,12 +679,14 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onSleep(PlayerSleepInBedEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
+            // task-124: PlayerSleepInBedEvent is NOT @Cancelable in Forge 37.1.1; do not call
+            // setCanceled. Setting the result to OTHER_PROBLEM makes vanilla startSleepInBed
+            // return without sleeping (no bed use / no night skip for a locked player).
             try {
                 event.setResult(Player.BedSleepingProblem.OTHER_PROBLEM);
             } catch (Throwable ignored) {
                 // not fatal
             }
-            cancel(event);
         }
     }
 }
