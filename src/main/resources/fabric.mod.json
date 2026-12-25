@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "unilogin_probe1132",
+  "version": "1.0.0",
+  "name": "Probe1132",
+  "environment": "*",
+  "entrypoints": { "main": ["com.example.probe.ProbeMod"] },
+  "depends": { "fabricloader": ">=0.14.0", "minecraft": "1.13.2" }
+}
