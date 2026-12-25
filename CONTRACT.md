@@ -48,18 +48,32 @@
     拉早，永不放宽）；`Attempts left` 仅 Login 表单且真实次数（0xFF/未知隐藏）；密码规则提示；
     854×480（427×240 逻辑）自适应布局；Esc 不关闭；登录/注册成功一行绿色确认；GUI 模式
     `/logout` 直接重开 Login GUI、不叠加聊天行。
-  - 聊天/提醒：首次指引单条短消息；Register 表单切换聊天仍指引 `/register`；CHAT 模式
-    `/logout` 仅一条 `Logged out. [Window login]`（可点击 `/login gui`；无客户端为一条 + `/login`
-    用法）；默认 title 模式常驻彩色标题（方括号 + 逐字 aqua→blue→violet 渐变、加粗、本地化
-    Register/Login）+ 副标题每秒仅重发 subtitle 更新秒数；认证成功/打开 GUI/切回 GUI/断开/
-    `interval=0` `ClearTitle`；`display=chat` 每 N 秒一行短提醒；`interval=0` 仅首次指引。
-    纯原版（无 `ClientHello`）同样经 `noClientGraceTicks` 宽限后进入聊天/标题提醒。
-  - 未登录保护：Netty 入站 guard（1.12.2 `CPacket*`）+ 丢弃挖掘/使用包时回发方块（目标+六邻）
-    与完整背包槽位（ghost 修复）+ Forge 事件兜底（交互/攻击/伤害/击退/丢物/拾取/死亡掉落/
-    睡眠/传送/聊天/命令；所有取消经 `Event.isCancelable()` 守卫，1.12.2 不可取消的
-    `LivingSetAttackTargetEvent` 不监听、`PlayerSleepInBedEvent` 用 `NOT_POSSIBLE_NOW`，
-    避免 `setCanceled` 导致 tick 崩溃）+ tick 锚点/回血/饥饿/氧气/关闭容器 + 聊天命令在任何
-    原版日志前拦截。
+  - 聊天/提醒（2026-12 retrofit，actionbar 标准）：首次指引单条短消息；Register 表单切换聊天仍
+    指引 `/register`；CHAT 模式 `/logout` 仅一条 `Logged out. [Window login]`（可点击 `/login gui`；
+    无客户端为一条 + `/login` 用法）；默认 title 模式常驻彩色标题（方括号 + 逐字 aqua→blue→violet
+    渐变、加粗、本地化 Register/Login）+ **仅命令的 SUBTITLE**（无秒数）+ **原生 ACTIONBAR**
+    （`SPacketTitle.Type.ACTIONBAR`，`Time left: Ns · Attempts left: N` / `剩余时间：N 秒 · 剩余次数：N`），
+    每秒只重发 actionbar、不重置 fade；错密 attempts 即时 3→2→1；认证成功/打开 GUI/切回 GUI/断开/
+    `interval=0` 发 CLEAR + 空 actionbar；`display=chat` 每 N 秒短行；`interval=0` 仅首次指引；
+    迟到 `ClientSettings`/hello 后 en↔zh 三件套刷新；10 语种 167 keys；纯原版（无 `ClientHello`）
+    同样经 `noClientGraceTicks` 宽限后收到。客户端同 JVM 重连：`ClientEvents` FML
+    ClientConnected/Disconnection + tick `needsResetWhenLeavingWorld()` 重置
+    helloSent/kickPending/challenge/authenticated/GUI/mode/pendingAction/errorPh 等，same-connection
+    `/logout` 保留 hello 不重发（`ClientRuntimeReconnectTest` 5 tests）。
+  - 未登录保护：Netty 入站 **fail-closed allowlist**（chat→UniLogin 命令、unilogin:auth 含
+    `FMLProxyPacket`、keepalive/confirm-teleport/client-settings、移动；spectate/挖放/use/容器/背包/
+    动画/技能/tab 等默认丢弃）+ 丢弃挖掘/使用包时回发方块（目标+六邻）与完整背包槽位（ghost 修复）+
+    出站 `OutboundGuard`（Tab 仅自己、Team/Scoreboard(sidebar)/BossBar/header/chat/join-leave/death 隐藏
+    → auth 恢复 → `/logout` 主动清除 → login 再恢复）；Forge 事件兜底（交互/攻击/伤害/击退/丢物/
+    拾取/死亡掉落/睡眠/传送/聊天/命令；所有取消经 `Event.isCancelable()` + catch；不可取消的
+    `LivingSetAttackTargetEvent` 改 `setAttackTarget(null)`+清既有 target/revenge、`PlayerSleepInBedEvent`
+    用 `NOT_POSSIBLE_NOW`；`PlayerInteractEvent.RightClickEmpty/LeftClickEmpty` 不可取消被 guard 跳过；
+    审计矩阵见 VERIFICATION §9.4）+ tick 锚点/回血/饥饿/氧气/关闭容器 + 聊天命令在任何原版日志前拦截。
+  - 安全锚点（task-141 追加）：`safeAnchorY` 向下最多 64 格找 full solid 非液体 + 上方两格可通行 →
+    ground top（blockY+1）；standing 原 feet Y 不变、无安全列/chunk 未加载回退 posY；锁定每 tick
+    清 motion/fall/onGround；修复认证中半空/击退 `/logout` 后锚在半空触发 vanilla floating kick。
+  - 重复登录前置（coremod 在 `tryAcceptPlayer` HEAD 拒绝同名/大小写/UUID，旧会话保留）、chat 三错
+    KICK25+本地化 disconnect、timeout、别名启动注册、负坐标 resync/认证后持久（VERIFICATION §9）。
   - 隔离：默认 `lockdown`；`void` **未实现**（见下）。
 - **传输**：`NetworkRegistry.INSTANCE.newEventDrivenChannel("unilogin:auth")` 原始
   `FMLEventChannel` + 自构造 `FMLProxyPacket(new PacketBuffer(Unpooled.wrappedBuffer(wire)), NAME)`；
@@ -82,13 +96,16 @@
    `NONE` 语义并禁用 IP 维度功能（ERROR 记录），fail-closed。
 4. TrueUUID：使用反射软集成（`cn.alini.trueuuid.api.TrueuuidApi`），无编译/运行强依赖；未与真实
    TrueUUID 1.12.2 联测。默认策略保守（非强可信不自动放行）。
-5. **raw 1.12.2 协议 E2E 已完成**（真实 1.12.2 protocol 340 raw 客户端，无 FML marker 的 vanilla
-   兼容入服 + 真实 `unilogin:auth` 通道）：`raw1212-full5` 56/56 PASS（Challenge/ClientHello/
-   AuthSubmit、注册/登录/改密/登出/REAUTH、ModeSwitch、title/chat/off 提醒、错误密码与次数、
-   移动拉回、`block_dig`→`block_change` resync、Tab 丢弃），提醒模式 8/8 + 5/5 + 5/5 PASS。
-   **未执行**：FML|HS 握手本身、带 FML marker 的真实 Forge 客户端、真实客户端 GUI 画面/点击
-   与物品栏 ghost 的目视验收（raw 客户端模拟兼容客户端发送了 ClientHello/ModeSwitch/AuthSubmit）。
-   本轮已完成真实 2860 dedicated server + RCON 管理命令 + SQLite 持久化 smoke 与 63 个测试。
+5. **raw 1.12.2 协议 E2E 已完成（task-141 clean Jar `748104b3…`，72 tests）**：真实 1.12.2
+   protocol 340 raw 客户端，无 FML marker 的 vanilla 兼容入服 + 真实 `unilogin:auth` 通道。
+   task-112 的 14 个 scenario **174/174 PASS**（§9.2–9.4）；task-141 最终 Jar 上 **121/121 PASS**
+   （reconnect 13、anchor 11、full 61、meta 27、locale 9；§10.3），含 actionbar/i18n、迟到
+   ClientSettings、meta/Team/Scoreboard/BossBar 隐藏→auth 恢复→logout 主动清除→login 恢复、
+   dup/alias/fail3/timeout/负坐标、safeAnchorY 两轮 13.5s air 包无 floating kick。
+   **未执行**：FML|HS 握手本身、带 FML marker 的真实 Forge 1.12.2 客户端、真实客户端 GUI 画面/点击
+   与物品栏 ghost 的目视验收、真实客户端同 JVM 重连/击退物理（客户端 reset 由
+   `ClientRuntimeReconnectTest` 单测覆盖，raw 做服务端等价验证）。真实 2860 dedicated server +
+   RCON + SQLite 已实测。
 6. 非 SQLite JDBC 后端仅代码与单测覆盖，未连真实 MySQL/MariaDB/PostgreSQL 服务实例。
 
 ## 验证入口

@@ -74,6 +74,11 @@ public final class ClientRuntime {
 
     static String lastUiMode; // null = not remembered
     static String keybind = "NONE";
+    /**
+     * Test seam only (null in production): captures ClientHello wire bytes instead of sending
+     * them through NetworkChannel, so unit tests can prove reconnect/kick relogin resends hello.
+     */
+    static volatile java.util.function.Consumer<byte[]> helloWireSink;
     private static KeyBinding keyBinding;
     private static String lastLanguage;
 
@@ -357,7 +362,7 @@ public final class ClientRuntime {
         }
     }
 
-    private static void handleChallenge(Frames.Challenge ch) {
+    static void handleChallenge(Frames.Challenge ch) {
         long now = System.currentTimeMillis();
         boolean wasAuthenticated = authenticated;
         if (kickPending) {
@@ -540,7 +545,12 @@ public final class ClientRuntime {
         int pref = "GUI".equals(lastUiMode) ? 1 : ("CHAT".equals(lastUiMode) ? 2 : 0);
         try {
             byte[] wire = Frames.toWire(new Frames.ClientHello(loc, pref, UniLoginMod.MOD_VERSION));
-            NetworkChannel.sendToServer(wire);
+            java.util.function.Consumer<byte[]> sink = helloWireSink;
+            if (sink != null) {
+                sink.accept(wire);
+            } else {
+                NetworkChannel.sendToServer(wire);
+            }
             helloSent = true;
         } catch (Throwable t) {
             LOG.warn("UniLogin client: could not send ClientHello ({})", t.getClass().getSimpleName());
@@ -694,12 +704,7 @@ public final class ClientRuntime {
     }
 
     static void disconnect() {
-        holding = false;
-        guiShown = false;
-        kickPending = true;
-        challenge = null;
-        pendingRequestId = 0;
-        closeGui();
+        beginLocalDisconnect();
         try {
             Minecraft mc = Minecraft.getMinecraft();
             if (mc.world != null) {
@@ -711,6 +716,21 @@ public final class ClientRuntime {
         } catch (Throwable ignored) {
             // ignore
         }
+    }
+
+    /**
+     * Local state half of the GUI Disconnect button (before the network quit packet). Kept
+     * separate so the reconnect unit tests can exercise the exact state transition without a
+     * live Minecraft client. A subsequent ClientDisconnectionFromServerEvent / tick leave reset
+     * clears this state for the next connection.
+     */
+    static void beginLocalDisconnect() {
+        holding = false;
+        guiShown = false;
+        kickPending = true;
+        challenge = null;
+        pendingRequestId = 0;
+        closeGui();
     }
 
     static void openGui() {
@@ -749,8 +769,12 @@ public final class ClientRuntime {
             boolean live = mc.player != null && mc.world != null;
             if (!live) {
                 if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
-                    // left the world: forget session state; next join starts fresh
-                    if (challenge != null || authenticated) {
+                    // left the world: forget ALL session state. A CHAT 3-wrong-password kick
+                    // clears challenge/authenticated but leaves helloSent/kickPending set; the
+                    // old challenge!=null||authenticated condition then skipped this reset, so
+                    // the next connection's first Challenge believed ClientHello was already
+                    // sent (server s.hello=false -> no /login gui, no hello locale, dead GUI).
+                    if (needsResetWhenLeavingWorld()) {
                         resetForNewSession();
                     }
                 }
@@ -774,6 +798,18 @@ public final class ClientRuntime {
         }
     }
 
+    /**
+     * True when any per-connection client state is still set. Used by the tick leave path and
+     * tests; the FML ClientConnected/ClientDisconnection events also reset unconditionally.
+     */
+    static boolean needsResetWhenLeavingWorld() {
+        return challenge != null || authDeadlineAt != 0L || helloSent || authenticated || kickPending
+                || incompatible || mode != 0 || guiOpen || guiShown || form != Frames.FORM_LOGIN
+                || pendingRequestId != 0 || pendingAction != 0 || retryUntil != 0 || guiOpenedAt != 0
+                || errorKey != null || (errorPh != null && !errorPh.isEmpty())
+                || remainingAttempts != 0xFF || !holding;
+    }
+
     static void resetForNewSession() {
         challenge = null;
         helloSent = false;
@@ -783,13 +819,18 @@ public final class ClientRuntime {
         mode = 0;
         guiOpen = false;
         guiShown = false;
+        form = Frames.FORM_LOGIN;
         pendingRequestId = 0;
+        pendingAction = 0;
         retryUntil = 0;
         errorKey = null;
+        errorPh = Collections.emptyMap();
         holding = true;
         guiOpenedAt = 0;
         authDeadlineAt = 0L;
         remainingAttempts = 0xFF;
+        // lastUiMode is the persisted client preference (client.json), not per-connection state;
+        // keep it so the next connection's ClientHello still expresses the preferred mode.
     }
 
     static boolean shouldHoldGui(Minecraft mc) {

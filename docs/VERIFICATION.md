@@ -429,7 +429,7 @@ scratch\impl-1212-forge\probe-fg3-build.log         # toolchain probe (FG 3.0.19
 | `full`（`r5-full1.log`） | 61/61 | 无 hello 纯原版聊天路径 + ClientHello GUI/AuthSubmit/ModeSwitch/REAUTH/changepassword/保护；**actionbar**：首帧 `Time left: 58s · Attempts left: 3`、每秒 58→57→56、SUBTITLE 静态且无秒数、成功 CLEAR+空 actionbar、logout 重启 attempts=3、错密即时 3→2、`/login gui` CLEAR |
 | `meta`（`r5-meta1.log`） | 27/27 | 有状态 Tab/Team/Scoreboard(sidebar)/BossBar/Header 隐藏→auth 恢复→**logout 主动清除**→login 再恢复（见 §9.3） |
 | `mobs`（`r5-mobs1.log`） | 10/10 | NORMAL 难度僵尸+骷髅近锁定玩家：不崩/无伤害/无 AttackTarget；认证后 20→16；logout 清已有 target；login 后 20→17（§9.4） |
-| `locale`（`r5-locale1.log`） | 9/9 | 迟到 `CPacketClientSettings` en→zh→en 三件套刷新；`剩余时间：58 秒 · 剩余次数：3`（zh 精确）；hello `locale=zh_cn` 首帧即中文 |
+| `locale`（`r5-locale1.log`） | 9/9 | 迟到 `CPacketClientSettings` en→zh→en 三件套刷新；`剩余时间：58 秒 · 剩余次数：3`（zh 精确）；hello `locale=zh_cn` 后中文三件套刷新到达 |
 | `fail3-hello`（`r5-fail3-hello1.log`） | 7/7 | CHAT 三错踢：attempts 3→2→1 即时刷新、倒计时 60→59→58 不回满、第 3 次 **KICK25 帧**（reason=25）+ KICK25 本地化 disconnect、CLEAR+空 actionbar 先于 disconnect |
 | `fail3-vanilla`（`r5-fail3-vanilla1.log`） | 7/7 | 无 hello 同样三错踢/本地化 disconnect（“Too many failed password attempts. Connection closed.”）、CLEAR+空 actionbar 在 disconnect 前 |
 | `dup-locked` / `dup-auth`（`r5-dup-*.log`） | 5+5 | 同名与大小写变体都在**登录阶段**（vanilla duplicate kick 前）被拒；旧 locked/auth 会话保持连接且可继续 register / logout；服务端日志 `refused duplicate login … existing session preserved` |
@@ -445,7 +445,7 @@ scratch\impl-1212-forge\probe-fg3-build.log         # toolchain probe (FG 3.0.19
   `UxPolicy.titleNeedsRestart` 处理 locale/attempts 变化即时重发（错密 3→2 不需等下一秒）。
   10 语种 167 keys（`i18n/*.json` 与标准一致），`ReminderCopyTest` 校验占位符/样式/无秒数在 subtitle。
 - **迟到 locale**：`CPacketClientSettings` 在锁定态也放行并立即刷新 TITLE/SUBTITLE/ACTIONBAR 三件套，
-  不重复 guide、不清 title、不重置倒计时；en↔zh 双向；hello 的 `locale=zh_cn` 首帧即中文
+  不重复 guide、不清 title、不重置倒计时；en↔zh 双向；hello 的 `locale=zh_cn` 后中文三件套刷新到达
   （`r5-locale1.log`: `[ 注册 ]` / `/register <密码> <确认密码>` / `剩余时间：58 秒 · 剩余次数：3`）。
 - **默认 lockdown / 显式 void fail-safe**：scratch 配置默认 `isolationMode=lockdown`；临时改
   `void` + `unilogin reload` 得到
@@ -548,3 +548,122 @@ scratch\impl-1212-forge\probe-fg3-build.log         # toolchain probe (FG 3.0.19
   客户端 `ClientCustomPacketEvent` 分支。coremod 已在真实 2860 服务端启动/拒绝路径验证。
 - `isolationMode=void` 自定义空维度（本构建明确拒绝并 lockdown 回退，已测）；`protection.inventoryBackup`
   /`safeSpawn`/`blindness` 未实现；非 SQLite 后端未连真实 DB；TrueUUID 未实机联测。
+
+## 10. task-141 P1 hotfix：同 JVM 重连状态 reset + safeAnchorY 锚点落地（2026-12-26；最终 Jar `748104b3…`）
+
+### 10.1 缺陷与修复
+
+sec-auditor 二轮静态确认的 P1：`ClientRuntime` 只在 tick 离场时以
+`challenge != null || authenticated` 判断是否 reset。CHAT 三错踢的 `Frames.Kick` 清掉
+`challenge`、把 `kickPending=true`（`authenticated=false`）；GUI Disconnect / 普通离场同样可能留下
+`helloSent=true`/`kickPending=true`。于是同 JVM 重连后的首个 Challenge 被 `if (kickPending) return`
+忽略，`if (!helloSent) sendHello()` 不再发送 ClientHello → 服务端 `s.hello=false` → `/login gui`
+不可用、hello locale 失效、本地锁/GUI 失效，直到重启客户端。
+
+修复（只改客户端文件，服务端行为未变）：
+
+- `ClientEvents` 新增 `@SubscribeEvent onClientConnected(FMLNetworkEvent.ClientConnectedToServerEvent)`
+  与 `onClientDisconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent)`，均调用
+  `ClientRuntime.resetForNewSession()`（与 1.11.2 参考实现同构；ClientEvents 仍注册在
+  `MinecraftForge.EVENT_BUS` + `FMLCommonHandler.bus()`）。
+- `ClientRuntime.onClientTick()` 离场条件改为 `if (needsResetWhenLeavingWorld()) resetForNewSession();`。
+  `needsResetWhenLeavingWorld()` 覆盖：`challenge/authDeadlineAt/helloSent/authenticated/kickPending/
+  incompatible/mode/guiOpen/guiShown/form/pendingRequestId/pendingAction/retryUntil/guiOpenedAt/
+  errorKey/errorPh/remainingAttempts/!holding`。
+- `resetForNewSession()` 清 `helloSent=false`、`kickPending=false`、`challenge=null`、
+  `authenticated=false`、`incompatible=false`、`mode=0`、`guiOpen=false`、`guiShown=false`、
+  `form=FORM_LOGIN`、`pendingRequestId=0`、`pendingAction=0`、`retryUntil=0`、`errorKey=null`、
+  `errorPh=empty`、`holding=true`、`guiOpenedAt=0`、`authDeadlineAt=0`、`remainingAttempts=0xFF`。
+  **保留 `lastUiMode`**：它是 `client.json` 持久化的客户端偏好（非每连接状态），重连 ClientHello
+  仍按偏好携带 GUI/CHAT；也保留 `lastLanguage`。
+- GUI Disconnect 按钮：`disconnect()` 抽出 `beginLocalDisconnect()`（本地状态部分：holding/guiShown/
+  kickPending/challenge/pendingRequestId/closeGui），随后照旧发 quit packet；FML disconnection 事件
+  与 tick 离场路径负责 reset。same-connection `/logout` 走 `handleChallenge` 的 `wasAuthenticated`
+  分支，不触碰 `helloSent`，因此不会重发 ClientHello。
+- 测试缝（package-private，生产为 null）：`ClientRuntime.helloWireSink` 在测试中捕获
+  `sendHello()` 的 wire bytes；`handleChallenge` 放宽为 package-private；`beginLocalDisconnect()`
+  供单元测试走 GUI Disconnect 状态路径（不依赖 Minecraft 实例）。
+- **追加 P1（sec-auditor：anchor 落地）**：`enforceProtection` 的首次锚点由 `s.anchorY = p.posY`
+  改为 `s.anchorY = safeAnchorY(p)`。`safeAnchorY` 从当前 feet Y 向下最多 64 格扫描：要求下方为
+  **full solid 非液体**块，且其上方两格（feet/head）均 `!isSolid() && !isLiquid()`（可通行）；命中则返回
+  ground top = blockY+1。正常站在地面时返回原 feet Y（原地不变）；chunk 未加载或无安全列时回退
+  当前 posY（不把玩家丢进虚空、不远传）。锚定后照旧每 tick 清 `motionX/Y/Z=0`、`fallDistance=0`、
+  `onGround=true` 并 `setPlayerLocation(anchor)`。修复前：认证中玩家被击退/位于半空时 `/logout`，
+  锚点取半空 Y，服务端每 tick 把玩家按在 `onGround=true/motion=0` 的半空，而客户端看到脚下是空气
+  并持续发送 air 移动包 → vanilla floating check（80 个移动包且 0.55 扩张碰撞盒下方无方块）→
+  “Flying is not enabled on this server” 踢出。1.12.2 复用 1.10.2/1.11.2 的 `safeAnchorY` 思路 +
+  1.9.4 的两格净空规则。
+
+### 10.2 单元测试（新增 `ClientRuntimeReconnectTest`，5 tests）
+
+`gradlew test --tests io.github.codfish789.unilogin.client.ClientRuntimeReconnectTest` →
+**5/5 PASSED**（`scratch\impl-1212-forge\r6-reconnect-test1.log`）：
+
+1. `kickedChatThenLeaveResetsAndFirstChallengeResendsHello`：CHAT kick 后的 `helloSent=true,
+   kickPending=true, challenge=null` 状态被 `needsResetWhenLeavingWorld` 捕获→reset→首个 Challenge
+   恰好产出 1 个 `ClientHello`（`Frames.decodeWire` 解码验证，preferredUiMode 来自 lastUiMode）；
+   同一 episode 的 Challenge 轮换不重发。
+2. `fmlClientConnectedEventResetsWithoutWaitingForTick`：dirty 状态经
+   `ClientEvents.onClientConnected(null)` 直接清空，随后首 Challenge 重发 hello。
+3. `sameConnectionLogoutKeepsHelloAndDoesNotResendClientHello`：`authenticated=true, helloSent=true`
+   的同一连接收到 `/logout` 的新 Challenge → `authenticated=false` 但 `helloSent` 仍 true、
+   0 个 ClientHello；再轮换仍 0；只有真实离场 reset 后首 Challenge 才重发（1 个）。
+4. `guiDisconnectThenReconnectResetsAndResendsHello`：`beginLocalDisconnect()`（GUI Disconnect 本地
+   状态）→ `kickPending=true, challenge=null, helloSent` 保留 → `onClientDisconnected(null)` reset →
+   `onClientConnected(null)` 幂等 reset → 首 Challenge 重发 1 个 hello（preferredUiMode=GUI）。
+5. `resetClearsEveryPerConnectionFieldAndNeedsResetDetectsEach`：18 个 per-connection 字段逐一验证
+   `needsResetWhenLeavingWorld()` 能检测、reset 后全清（含显式值断言），`lastUiMode` 不被清。
+
+### 10.3 task-141 最终 clean build 与 raw 验证
+
+- `gradlew clean build`（含 anchor 修复后的最终源码）→ `BUILD SUCCESSFUL in 40s`；
+  **10 test classes / 72 tests / 0 failures / 0 errors**（原 67 + 新
+  `ClientRuntimeReconnectTest` 5）；`r6-clean-build2.log`。此前仅含客户端 reset 的同源构建
+  `0a44f975…` 也是 72 tests（`r6-clean-build.log`），其 raw 结果作为过程记录保留。
+- 唯一产物 `UniLogin-1.0.0-1.12.2-Forge.jar`：**27,635,501 bytes**，SHA-256
+  **`748104b3f33052df882441dbea9adb09de985b3b7d4082d35e8d4b90f09050db`**（取代 §9 的
+  `39f9ab3b…` 与中间构建 `0a44f975…`；含 task-112 全部内容 + 客户端重连 reset + safeAnchorY）。
+- **raw reconnect（最终 Jar，`r6-reconnect2.log`）13/13 PASS**（Java 8 真 2860 服；因 25822/25823 被
+  别的任务占用，本服改 25832/25833；`maxAccountsPerIp` scratch 临时 30）：
+  1. no-hello CHAT：注册→`/logout`→3 次错密（attempts 3→2→1）→ **KICK25 帧**
+     (`reason=25`) + 本地化 disconnect（“Too many failed password attempts. Connection closed.”）；
+  2. 同用户名重连并发送 **ClientHello `zh_cn`, preferred CHAT** → ModeState CHAT + 中文 guide
+     `[UniLogin] 请登录：/login <密码>。[窗口登录]` + TITLE `[ 登录 ]` +
+     ACTIONBAR `剩余时间：60 秒 · 剩余次数：3`（hello 被接受，`s.hello=true`，locale=zh）；无 error/kick；
+  3. 同一 CHAT 会话发 `/login gui` → **ModeState GUI (guiOpen=1) + OpenGui(LOGIN, form=1,
+     remaining=60)**，无 unavailable/error；
+  4. 模拟 GUI Disconnect（GUI 打开时断开连接）→ 重连发 **ClientHello `zh_cn`, preferred GUI** →
+     ModeState GUI + OpenGui(LOGIN) 再次到达；随后 ModeSwitch CHAT 仍见中文 guide/TITLE
+     （hello locale zh 在第二次重连仍生效）；无 error。
+- **raw anchor（最终 Jar，`r6-anchor1.log`）11/11 PASS**（同一 Java 8 2860 服，`difficulty 0`、
+  scratch DB；spawn `(5.5,4,0.5)`，groundY=4）：
+  1. 初始 grounding 锚点日志 `anchor ground scan posY=4.0 -> feet Y=4 at (5,0)`（standing 原地不变）；
+  2. round 1：认证后用 RCON `tp RANX5 5.5 12 0.5` 把玩家置于半空（y=12；等价“受击击退中/半空”），
+     随即 `/logout` → 服务端锚到 **y=4**（ground top，x/z 不变；日志
+     `anchor ground scan posY=12.0 -> feet Y=4 at (5,0)`），raw 收到 position anchor=(5.5,4,0.5)；
+  3. 随后 **13.5s** 按 50ms 间隔发 `position onGround=false` 空气移动包（220 个）→ **无 disconnect/
+     无 floating kick**，RCON `list` 仍见玩家；`/login` 正常成功；
+  4. round 2：再次 tp 半空 y=12 → `/logout` → 锚到 y=4（日志同上）→ 13.5s 空气包（221 个）→
+     仍无 kick，`/login` 正常成功。
+  说明：修复前同样的半空 `/logout` 会把 anchor 置于 y≈12，0.55 扩张碰撞盒下方是空气，
+  vanilla floating check 会在 80 个 air 移动包后踢出；本轮 raw 以 air 包 + 真实 ground anchor
+  等价验证。未用真实 1.12.2 客户端做僵尸真实击退物理（见 §10.4）。
+- **既有 raw 回归（最终 Jar）**：`full` **61/61** (`r6-full2.log`)、`meta` **27/27**
+  (`r6-meta2.log`)、`locale` **9/9** (`r6-locale3.log`)，无回归。最终 Jar 的 raw 合计
+  **121/121 PASS**（reconnect 13 + anchor 11 + full 61 + meta 27 + locale 9）。
+  注：`locale` 曾出现一次 harness 时序性 FAIL（hello 发送与预检默认 en 帧竞争，等了 en 帧）；
+  已把 hello 子用例改为等待 zh 专属帧（不放松断言），重跑 9/9 PASS；默认 en 帧可能先于 hello 处理到达，
+  随后立即刷新为 zh 三件套。
+
+### 10.4 UNVERIFIED（task-141）
+
+- 真实 Forge 1.12.2 客户端（含真实 MainMenu 点击、GUI Disconnect 按钮点击、同 JVM 内真实网络重连）
+  未运行：本分支无 1.12.2 客户端自动化 harness。已用 `ClientRuntimeReconnectTest` 覆盖状态机与
+  `ClientEvents` 两个 FML 钩子（直接调用 handler），并用 raw reconnect 等价验证服务端在重连
+  `ClientHello` 后的 hello/locale/`/login gui`/ModeState/OpenGui 行为；真实客户端目视项保持
+  UNVERIFIED。
+- raw 客户端不加载 `ClientRuntime`，因此 raw 不能直接证明客户端 tick 重置；该部分由上述单测证明。
+- anchor 的 raw 等价测试用 RCON `tp` 进入半空 + 手工 `onGround=false` 空气包，不是真实 1.12.2 客户端
+  的僵尸击退物理/真实漂浮检测；真实客户端击退后 `/logout` 视觉与 13s 体验未实测（UNVERIFIED）。
+  真实 vanilla floating check 只在 0.55 扩张碰撞盒下方无方块且移动包满足条件时计数；本测试通过
+  `anchor=(5.5,4,0.5)` 与日志 `feet Y=4` 证明脚下有实心地面，并实测 220/221 个 air 包无 kick。

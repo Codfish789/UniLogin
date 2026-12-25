@@ -2887,11 +2887,69 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         enforceProtection(p, s, cfg);
     }
 
+    /**
+     * task-141 P1 (same family as 1.10.2/1.11.2 safeAnchorY, using the 1.9.4 two-block
+     * clearance rule): anchor Y must be the top of real ground, never the mid-air Y a player
+     * happened to have when knocked back and re-locked by /logout. Scan downward from the
+     * current feet Y for a full solid non-liquid block whose two cells above are passable
+     * (non-solid, non-liquid); return its top (blockY + 1). Standing on ground returns the
+     * unchanged feet Y; if the chunk is unloaded or no safe column exists within 64 blocks,
+     * fall back to the current posY (never drop a player into the void or teleport far).
+     *
+     * <p>Without this the server set the anchor to the mid-air Y, then every tick called
+     * {@code setPlayerLocation(anchorY)} with {@code onGround=true/motion=0}, while the
+     * vanilla client saw air below and sent air movement packets; vanilla's floating check
+     * (80 move packets with no collision box below the player) then kicked the freshly
+     * locked player ("Flying is not enabled on this server") after a few seconds.</p>
+     */
+    private static double safeAnchorY(EntityPlayerMP p) {
+        try {
+            if (p == null || p.world == null) {
+                return p == null ? 0.0D : p.posY;
+            }
+            int fx = (int) Math.floor(p.posX);
+            int fz = (int) Math.floor(p.posZ);
+            int startY = (int) Math.floor(p.posY);
+            int minY = Math.max(1, startY - 64);
+            for (int y = startY; y >= minY; y--) {
+                net.minecraft.util.math.BlockPos feetPos = new net.minecraft.util.math.BlockPos(fx, y, fz);
+                if (!p.world.isBlockLoaded(feetPos)) {
+                    // unloaded chunk: do not scan through unknown ground, keep current Y.
+                    return p.posY;
+                }
+                net.minecraft.util.math.BlockPos belowPos = new net.minecraft.util.math.BlockPos(fx, y - 1, fz);
+                net.minecraft.util.math.BlockPos headPos = new net.minecraft.util.math.BlockPos(fx, y + 1, fz);
+                net.minecraft.block.state.IBlockState below = p.world.getBlockState(belowPos);
+                net.minecraft.block.Block under = below.getBlock();
+                net.minecraft.block.material.Material underMat = below.getMaterial();
+                if (under == null || underMat == null || !underMat.isSolid() || underMat.isLiquid()
+                        || !under.isFullBlock(below)) {
+                    continue;
+                }
+                net.minecraft.block.material.Material feetMat = p.world.getBlockState(feetPos).getMaterial();
+                net.minecraft.block.material.Material headMat = p.world.getBlockState(headPos).getMaterial();
+                boolean feetFree = feetMat != null && !feetMat.isSolid() && !feetMat.isLiquid();
+                boolean headFree = headMat != null && !headMat.isSolid() && !headMat.isLiquid();
+                if (feetFree && headFree) {
+                    LOG.info("UniLogin: anchor ground scan posY={} -> feet Y={} at ({},{})", p.posY, y, fx, fz);
+                    return (double) y;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: anchor ground scan failed ({}), keeping posY={}",
+                    t.getClass().getSimpleName(), p == null ? 0.0D : p.posY);
+        }
+        LOG.info("UniLogin: anchor ground scan fallback keeps current posY={}", p == null ? 0.0D : p.posY);
+        return p == null ? 0.0D : p.posY;
+    }
+
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
-            s.anchorY = p.posY;
+            // task-141 P1: never anchor at mid-air Y (vanilla floating-kick regression);
+            // snap to the ground top while keeping X/Z and look direction.
+            s.anchorY = safeAnchorY(p);
             s.anchorZ = p.posZ;
             s.anchorDim = p.dimension;
             s.anchorYaw = p.rotationYaw;

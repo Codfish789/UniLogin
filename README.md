@@ -166,12 +166,22 @@ Forge 传递依赖来自 Mojang/Forge maven），不依赖本机私有仓库。
 
 ## 已知限制（摘要）
 
-- **raw 1.12.2 协议 E2E 已完成（task-112 clean Jar `39f9ab3b…`）**：14 个 scenario
-  **174/174 PASS**（full 61、meta 27、mobs 10、locale 9、fail3 7+7、dup 5+5、alias 10、
-  negprotect 10、timeout 4、reminder 9+5+5；`docs/VERIFICATION.md` §9.2–9.4）。raw Handshake
+- **raw 1.12.2 协议 E2E 已完成（task-141 clean Jar `748104b3…`，72 tests）**：task-112 的 14 个
+  scenario **174/174 PASS** 见 §9.2–9.4；task-141 最终 Jar 上 raw 合计 **121/121 PASS**
+  （reconnect 13、anchor 11、full 61、meta 27、locale 9；§10.3）。raw Handshake
   不带 FML marker（Forge 按 vanilla 兼容路径接受，随后真实走 `unilogin:auth` 通道），
   **FML|HS 握手与真实 Forge 客户端 GUI 渲染/点击未实测**；真实客户端 GUI 画面、眼睛按钮、
   物品栏 ghost、`RightClickEmpty/LeftClickEmpty` 真实事件触发等标 UNVERIFIED。
+- **task-141 P1（客户端重连 reset + safeAnchorY）**：`ClientEvents` 订阅 FML
+  `ClientConnectedToServerEvent`/`ClientDisconnectionFromServerEvent` → reset；tick 离场条件扩为
+  `needsResetWhenLeavingWorld()`（helloSent/kickPending/holding/guiShown/guiOpen/mode/pending*/
+  error*/challenge/authenticated/authDeadline/remainingAttempts/form…），`resetForNewSession` 清全部
+  每连接状态但保留持久化的 `lastUiMode` 偏好；same-connection `/logout` 保留 hello 不重发。
+  `new ClientRuntimeReconnectTest` 5 tests 覆盖 kick/MainMenu/Disconnect→首 Challenge 重发 ClientHello、
+  same-conn logout 不重发、GUI Disconnect 路径。`safeAnchorY` 向下扫 64 格找 full solid 非液体 +
+  上方两格可通行→ground top；standing 原 Y 不变、无安全列回退 posY；清 motion/fall。raw：
+  半空(12)→`/logout` 锚到 y=4，两轮 13.5s air 包 220/221 个无 floating kick，再 `/login` 正常
+  （§10.3）；真实客户端击退物理/同 JVM 真重连仍 UNVERIFIED。
 - **`setCanceled` 审计（lead 1.8.9-Forge P0 跨分支）**：所有取消经 `Event.isCancelable()` + catch；
   `LivingSetAttackTargetEvent`/`PlayerSleepInBedEvent` 不可取消 → 分别改用 `setAttackTarget(null)`
   + 锁定前后清既有 target、`SleepResult.NOT_POSSIBLE_NOW`；`PlayerInteractEvent.RightClickEmpty/
