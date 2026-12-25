@@ -491,3 +491,42 @@ powershell -File "$h\run-neoforge.ps1" -Jar $jar -Port 25696 -Label t94f-hardeni
 powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario full -ClientScript 'D:\Project\UniLogin-scratch\cross-e2e\client\unilogin-e2e.js'
 powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario main -ClientScript 'D:\Project\UniLogin-scratch\cross-e2e\client\command-e2e.js'
 ```
+
+---
+
+## 15. 2026-12-26 hotfix：非 `@Cancelable` 事件 `setCanceled`（1.8.9/1.16.5 P0 同类）+ 怪物 targeting 审计（当前最终状态）
+
+> 起因：1.8.9-Forge 真客户端 P0——`ForgeEvents.onTarget` 对非 `@Cancelable` 的 `LivingSetAttackTargetEvent` 调 `setCanceled(true)` 抛 `IllegalArgumentException: Attempted to cancel a uncancelable event` 导致整服崩溃；1.16.5-Forge 另有客户端对非 `@Cancelable` 的 `PlayerInteractEvent$LeftClickEmpty/$RightClickEmpty` 取消的同类问题（lead 通知）。按要求对 Forge 1.20.1（本分支）全量审计并出 hotfix。
+
+### 15.1 审计矩阵（`docs/evidence/hotfix-1201-event-cancelability-audit.txt`）
+
+- 工具：`audit-cancelable.js` 读取 `core/Protection.java` 全部 `.setCanceled(` 代码行（去注释），映射事件类并对**已发布 Forge 1.20.1-47.1.106 universal jar** 执行 `javap -v`；Forge 1.20.1 的可取消判据为类级 `@net.minecraftforge.eventbus.api.Cancelable` 注解（javap 输出中会出现该注解类型；注意成员注解会先于类注解打印，审计脚本已按全输出匹配）。
+- **21 个取消点全部落在 `@Cancelable` 事件上**：`EntityTravelToDimensionEvent`、`ServerChatEvent`、`CommandEvent`、`PlayerInteractEvent$RightClickBlock`/`$RightClickItem`/`$LeftClickBlock`/`$EntityInteract`/`$EntityInteractSpecific`（经通用 `onInteract` 与专门 handler）、`AttackEntityEvent`、`LivingAttackEvent`、`LivingHurtEvent`、`LivingDamageEvent`、`LivingChangeTargetEvent`（BEHAVIOR_TARGET 分支）、`EntityMountEvent`、`BlockEvent$BreakEvent`、`BlockEvent$EntityPlaceEvent`、`ItemTossEvent`、`EntityItemPickupEvent`、`PlayerSetSpawnEvent`。
+- **发现并修复 3 类缺陷**（均为「对不可取消事件/路径调 setCanceled 或置 null」的 P0 同类）：
+  1. **`PlayerContainerEvent$Open` 不是 `@Cancelable`**（javap：无注解），旧 `onContainerOpen` 锁定时 `event.setCanceled(true)` + `closeContainer()` → 一旦锁定玩家打开容器即抛 `IllegalArgumentException: Attempted to cancel a uncancelable event`（服务端线程异常/整服崩溃风险）。修复：删除 `setCanceled(true)`，仅 `p.closeContainer()`（与 1.20.2/1.20.4 同构）。
+  2. **`PlayerInteractEvent$LeftClickEmpty` / `$RightClickEmpty` 不是 `@Cancelable`**（javap 无注解；客户端本地事件），通用 `onInteract(PlayerInteractEvent)` 旧代码对所有子类 `setCanceled(true)`。它们只在客户端触发且 Protection 是服务端监听器，但仍加固：`onInteract` 开头对这两个子类直接 `return`；其余 5 个可取消子类照常取消。
+  3. **`LivingChangeTargetEvent` 的 `BEHAVIOR_TARGET` null-NPE 隐患**：Forge 1.20.1 的 `StartAttacking` 补丁同样调用 `p_258778_.set(changeTargetEvent.getNewTarget())`，`MemoryAccessor#set` 使用 `Optional.of(...)`；旧 `onTarget` 对所有 target type `setNewTarget(null)`，对 `BEHAVIOR_TARGET`（zoglin/hoglin 等 Brain 怪物）会 NPE。修复：`BEHAVIOR_TARGET` → `event.setCanceled(true)`（`StartAttacking` 检查 `isCanceled` 后返回 false）；`MOB_TARGET` → `setNewTarget(null)`。
+  4. 新增 `clearLockedTargets(ServerPlayer)`（`onLockStarted` 调用）：清除 `Mob.getTarget()==player`（`setTarget(null)`）、Brain `ATTACK_TARGET` memory、`getLastHurtByMob()==player`；认证后守卫失效，怪物可重新选目标。
+- 客户端包：`client/*.java` `.setCanceled(` **0 处**（`ClientBootstrap` 仅 `MovementInputUpdateEvent` 输入清零、`ClientTickEvent`/`ClientPlayerNetworkEvent` 状态维护）；`Protection` 仅服务端注册，故不存在 1.16.5 的客户端 empty-click 崩溃面。
+
+### 15.2 hotfix 产物与测试
+
+- `gradlew.bat --offline build` → `BUILD SUCCESSFUL in 51s`；**115 tests / 16 suites / 0 failures / 0 errors / 0 skipped**（原测试集全部通过；本分支 test compile classpath 不含 Forge 类，EventCancelabilityTest 反射类未加入，可取消性以 javap 审计 + E2E 实证）。
+- hotfix jar：`build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar` **23,961,783 B**，SHA-256 `11c824adc44fb2bd03a0af63fb5eff4c66c75f2ae0d4ff312977712ac1da8535`（旧 `5f238b36…`）。
+
+### 15.3 E2E（真实 NeoForge 47.1.106 服，`isolationMode=lockdown`、`difficulty normal`、RCON 25697 真值；`probe-target.js` 1.20.1 适配）
+
+证据：`docs/evidence/hotfix-1201-target-mob-9of9.json`（9/9 PASS；`D:\Project\UniLogin-scratch\impl-1201-neoforge\logs\target-new1201.out`）。
+
+| 检查 | 结果（hotfix jar） |
+| --- | --- |
+| locked 玩家留主世界 SURVIVAL、无 respawn | PASS |
+| locked 僵尸 +5 格 | 不追不攻击：minDist=5.0、health=20 |
+| locked zoglin +5 格（Brain 路径） | 不崩溃/不获取目标：entityAlive=true、minDist 4.93、health=20；服务端无 ERROR/Exception |
+| 认证后僵尸 +3 格 | 获取并追击：minDist=0.59 |
+| 认证后 zoglin +5 格 | 获取目标：minDist=2.42（5→2.42） |
+| 认证中僵尸追至 4.42 格 `/logout` | 已获得目标清除：distAfter3s=**8.59**（远离），health=20 |
+| `/login` 再认证 + 新僵尸 | 再次获取：minDist=0.66 |
+
+- **如实说明**：旧 1.20.1 jar 在替换前未做动态对照（`PlayerContainerEvent.Open` 崩溃需有路径在锁定时打开容器——vanilla 锁定交互先被取消，故通常不可由纯原版客户端触发；`LeftClickEmpty/RightClickEmpty` 为客户端事件且本分支 Protection 仅服务端）。这三项判定依据 `javap -v` 注解实查 + 源码调用点，修复为删除/加 guard；`BEHAVIOR_TARGET` NPE 依据 Forge 1.20.1 源码/字节码静态判定。hotfix 后 9/9 行为探针通过（lockdown 玩家保持 SURVIVAL，因此怪物确实能选其为目标；认证后恢复与重锁清除均实测）。
+- **未验证**：上述不可取消路径的真实旧 jar 崩溃复现；真实 1.20.1 客户端渲染/目标 HUD。

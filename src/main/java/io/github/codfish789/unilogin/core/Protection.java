@@ -17,6 +17,9 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.GameType;
@@ -581,6 +584,12 @@ public final class Protection {
         if (p == null) {
             return;
         }
+        // Security audit 2026-12-26 (task-122 follow-up): a mob that was already chasing this
+        // player before the lock (e.g. /logout while authenticated in explicit lockdown) must
+        // drop the acquired target; blocking only new targets is not enough. Clears Mob.target,
+        // Brain ATTACK_TARGET memory and last-hurt memory. After authentication this guard is
+        // inactive again, so mobs may acquire new targets normally.
+        clearLockedTargets(p);
         // UX standard §5: stale void playerdata is rescued first; void isolation then captures the
         // return anchor + gamemode and enters the empty dimension for this episode when enabled.
         if (IsolationPolicy.isVoidDimension(p.level().dimension().location().toString())) {
@@ -1014,6 +1023,14 @@ public final class Protection {
 
     @SubscribeEvent
     public void onInteract(PlayerInteractEvent event) {
+        // Forge 1.20.1: LeftClickEmpty / RightClickEmpty are PlayerInteractEvent subclasses that are
+        // NOT @Cancelable. Calling setCanceled(true) on them throws IllegalArgumentException
+        // ("Attempted to cancel a uncancelable event") - the same class of crash as the 1.8.9
+        // LivingSetAttackTargetEvent P0. They are client-side-only events and Protection is a
+        // server-side listener, but guard anyway: never cancel a non-cancelable event.
+        if (event instanceof PlayerInteractEvent.LeftClickEmpty || event instanceof PlayerInteractEvent.RightClickEmpty) {
+            return;
+        }
         if (locked(event.getEntity())) {
             event.setCanceled(true);
             event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
@@ -1068,7 +1085,62 @@ public final class Protection {
     public void onTarget(LivingChangeTargetEvent event) {
         LivingEntity target = event.getNewTarget();
         if (target instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
-            event.setNewTarget(null);
+            // Security audit 2026-12-26. Two different vanilla paths fire this event:
+            //  - MOB_TARGET (Mob#setTarget): cancel keeps the current target, so clearing a
+            //    freshly-acquired target requires setNewTarget(null) (sets target = null).
+            //  - BEHAVIOR_TARGET (StartAttacking): the patched vanilla code calls
+            //    memory.set(event.getNewTarget()) where MemoryAccessor#set is Optional.of(...)
+            //    -> a null newTarget would throw NullPointerException on the server thread.
+            //    That path already checks isCanceled() and returns false, so cancel there.
+            if (event.getTargetType() == LivingChangeTargetEvent.LivingTargetType.BEHAVIOR_TARGET) {
+                event.setCanceled(true);
+            } else {
+                event.setNewTarget(null);
+            }
+        }
+    }
+
+    /**
+     * Clears every target reference a mob may hold on this (now) locked player: the Mob target
+     * field, Brain ATTACK_TARGET memory (brain-based mobs), and last-hurt-by memories that would
+     * immediately drive a re-target attempt. Best-effort per entity; never throws out of the
+     * event handler.
+     */
+    private void clearLockedTargets(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        MinecraftServer srv = auth.server();
+        if (srv == null) {
+            return;
+        }
+        try {
+            for (ServerLevel level : srv.getAllLevels()) {
+                if (level == null) {
+                    continue;
+                }
+                for (Entity e : level.getAllEntities()) {
+                    if (!(e instanceof Mob mob)) {
+                        continue;
+                    }
+                    try {
+                        if (mob.getTarget() == player) {
+                            mob.setTarget(null);
+                        }
+                        Brain<?> brain = mob.getBrain();
+                        if (brain != null && brain.getMemory(MemoryModuleType.ATTACK_TARGET).orElse(null) == player) {
+                            brain.eraseMemory(MemoryModuleType.ATTACK_TARGET);
+                        }
+                        if (mob.getLastHurtByMob() == player) {
+                            mob.setLastHurtByMob(null);
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per mob
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: locked-player target clear failed ({})", t.getClass().getSimpleName());
         }
     }
 
@@ -1109,9 +1181,12 @@ public final class Protection {
 
     @SubscribeEvent
     public void onContainerOpen(PlayerContainerEvent.Open event) {
+        // Forge 1.20.1: PlayerContainerEvent.Open is NOT @Cancelable (no annotation). Calling
+        // setCanceled(true) here would throw IllegalArgumentException on the server thread when a
+        // locked player opens any container. Close the freshly opened menu instead, exactly like
+        // the 1.20.2/1.20.4 branches do.
         if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())
                 && event.getContainer() != p.inventoryMenu) {
-            event.setCanceled(true);
             try {
                 p.closeContainer();
             } catch (Throwable ignored) {

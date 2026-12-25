@@ -1,0 +1,80 @@
+UniLogin 2026-12-26 event-cancelability audit (javap -v on the published NeoForge/Forge universal jars)
+Method: every code line calling .setCanceled( in core/Protection.java (comments stripped) is mapped to its
+event class; NeoForge 20.2/20.4 cancelability = implements ICancellableEvent; Forge 1.20.1 = @Cancelable.
+Non-cancelable events that must never be passed to setCanceled are listed separately and checked against the
+source (PlayerContainerEvent.Open -> closeContainer(); PlayerInteractEvent$LeftClickEmpty/$RightClickEmpty -> guard).
+
+===== 1.20.1-NeoForge =====
+  CANCELABLE onTravelDimension (EntityTravelToDimensionEvent) line 946 [@Cancelable]
+  CANCELABLE onChat (ServerChatEvent) line 954 [@Cancelable]
+  CANCELABLE onCommand (CommandEvent) line 972 [@Cancelable]
+  CANCELABLE onInteract (PlayerInteractEvent$RightClickBlock) line 1035 [@Cancelable]
+  CANCELABLE onInteract (PlayerInteractEvent$RightClickItem) line 1035 [@Cancelable]
+  CANCELABLE onInteract (PlayerInteractEvent$LeftClickBlock) line 1035 [@Cancelable]
+  CANCELABLE onInteract (PlayerInteractEvent$EntityInteract) line 1035 [@Cancelable]
+  CANCELABLE onInteract (PlayerInteractEvent$EntityInteractSpecific) line 1035 [@Cancelable]
+  CANCELABLE onInteractEntity (PlayerInteractEvent$EntityInteract) line 1043 [@Cancelable]
+  CANCELABLE onInteractSpecific (PlayerInteractEvent$EntityInteractSpecific) line 1051 [@Cancelable]
+  CANCELABLE onAttack (AttackEntityEvent) line 1059 [@Cancelable]
+  CANCELABLE onLivingAttack (LivingAttackEvent) line 1066 [@Cancelable]
+  CANCELABLE onLivingHurt (LivingHurtEvent) line 1073 [@Cancelable]
+  CANCELABLE onLivingDamage (LivingDamageEvent) line 1080 [@Cancelable]
+  CANCELABLE onTarget (LivingChangeTargetEvent) line 1096 [@Cancelable]
+  CANCELABLE onMount (EntityMountEvent) line 1150 [@Cancelable]
+  CANCELABLE onBreak (BlockEvent$BreakEvent) line 1157 [@Cancelable]
+  CANCELABLE onPlace (BlockEvent$EntityPlaceEvent) line 1164 [@Cancelable]
+  CANCELABLE onToss (ItemTossEvent) line 1171 [@Cancelable]
+  CANCELABLE onPickup (EntityItemPickupEvent) line 1178 [@Cancelable]
+  CANCELABLE onSetSpawn (PlayerSetSpawnEvent) line 1208 [@Cancelable]
+  pin NOT cancelable (must not be cancelled): entity.player.PlayerContainerEvent$Open
+  pin NOT cancelable (must not be cancelled): entity.player.PlayerInteractEvent$LeftClickEmpty
+  pin NOT cancelable (must not be cancelled): entity.player.PlayerInteractEvent$RightClickEmpty
+  client package setCanceled call sites: 0 (client event handlers only mutate movement/tick state; no event is cancelled client-side)
+
+===== 1.20.2-NeoForge =====
+  CANCELABLE onTravelDimension (EntityTravelToDimensionEvent) line 949 [ICancellableEvent]
+  CANCELABLE onChat (ServerChatEvent) line 957 [ICancellableEvent]
+  CANCELABLE onCommand (CommandEvent) line 975 [ICancellableEvent]
+  CANCELABLE onRightClickBlock (PlayerInteractEvent$RightClickBlock) line 1030 [ICancellableEvent]
+  CANCELABLE onRightClickItem (PlayerInteractEvent$RightClickItem) line 1041 [ICancellableEvent]
+  CANCELABLE onLeftClickBlock (PlayerInteractEvent$LeftClickBlock) line 1049 [ICancellableEvent]
+  CANCELABLE onInteractEntity (PlayerInteractEvent$EntityInteract) line 1059 [ICancellableEvent]
+  CANCELABLE onInteractSpecific (PlayerInteractEvent$EntityInteractSpecific) line 1067 [ICancellableEvent]
+  CANCELABLE onAttack (AttackEntityEvent) line 1075 [ICancellableEvent]
+  CANCELABLE onLivingAttack (LivingAttackEvent) line 1082 [ICancellableEvent]
+  CANCELABLE onLivingHurt (LivingHurtEvent) line 1089 [ICancellableEvent]
+  CANCELABLE onLivingDamage (LivingDamageEvent) line 1096 [ICancellableEvent]
+  CANCELABLE onTarget (LivingChangeTargetEvent) line 1112 [ICancellableEvent]
+  CANCELABLE onMount (EntityMountEvent) line 1166 [ICancellableEvent]
+  CANCELABLE onBreak (BlockEvent$BreakEvent) line 1173 [ICancellableEvent]
+  CANCELABLE onPlace (BlockEvent$EntityPlaceEvent) line 1183 [ICancellableEvent]
+  CANCELABLE onToss (ItemTossEvent) line 1190 [ICancellableEvent]
+  CANCELABLE onPickup (EntityItemPickupEvent) line 1197 [ICancellableEvent]
+  CANCELABLE onSetSpawn (PlayerSetSpawnEvent) line 1223 [ICancellableEvent]
+  pin NOT cancelable (must not be cancelled): entity.player.PlayerContainerEvent$Open
+  client package setCanceled call sites: 0 (client event handlers only mutate movement/tick state; no event is cancelled client-side)
+
+===== 1.20.4-NeoForge =====
+  CANCELABLE onTravelDimension (EntityTravelToDimensionEvent) line 947 [ICancellableEvent]
+  CANCELABLE onChat (ServerChatEvent) line 955 [ICancellableEvent]
+  CANCELABLE onCommand (CommandEvent) line 973 [ICancellableEvent]
+  CANCELABLE onRightClickBlock (PlayerInteractEvent$RightClickBlock) line 1028 [ICancellableEvent]
+  CANCELABLE onRightClickItem (PlayerInteractEvent$RightClickItem) line 1039 [ICancellableEvent]
+  CANCELABLE onLeftClickBlock (PlayerInteractEvent$LeftClickBlock) line 1047 [ICancellableEvent]
+  CANCELABLE onInteractEntity (PlayerInteractEvent$EntityInteract) line 1057 [ICancellableEvent]
+  CANCELABLE onInteractSpecific (PlayerInteractEvent$EntityInteractSpecific) line 1065 [ICancellableEvent]
+  CANCELABLE onAttack (AttackEntityEvent) line 1073 [ICancellableEvent]
+  CANCELABLE onLivingAttack (LivingAttackEvent) line 1080 [ICancellableEvent]
+  CANCELABLE onLivingHurt (LivingHurtEvent) line 1087 [ICancellableEvent]
+  CANCELABLE onLivingDamage (LivingDamageEvent) line 1094 [ICancellableEvent]
+  CANCELABLE onTarget (LivingChangeTargetEvent) line 1110 [ICancellableEvent]
+  CANCELABLE onMount (EntityMountEvent) line 1164 [ICancellableEvent]
+  CANCELABLE onBreak (BlockEvent$BreakEvent) line 1171 [ICancellableEvent]
+  CANCELABLE onPlace (BlockEvent$EntityPlaceEvent) line 1181 [ICancellableEvent]
+  CANCELABLE onToss (ItemTossEvent) line 1188 [ICancellableEvent]
+  CANCELABLE onPickup (EntityItemPickupEvent) line 1195 [ICancellableEvent]
+  CANCELABLE onSetSpawn (PlayerSetSpawnEvent) line 1221 [ICancellableEvent]
+  pin NOT cancelable (must not be cancelled): entity.player.PlayerContainerEvent$Open
+  client package setCanceled call sites: 0 (client event handlers only mutate movement/tick state; no event is cancelled client-side)
+
+RESULT: ALL CANCELLED EVENTS CANCELABLE / PINS OK
