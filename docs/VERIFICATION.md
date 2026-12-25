@@ -2,12 +2,12 @@
 
 - 记录日期：2026-12-24 至 2026-12-25（Asia/Shanghai）
 - 分支：`1.21.1-Forge`（orphan 独立历史；worktree `D:\Project\UniLogin-worktrees\1.21.1-Forge`）
-- 代码提交基线：`7c1661c68dba26fa2117f026181e685f1fc438a7`（task-93 `/logout` 重锁主动清除 Team/Scoreboard/BossBar；其上 `ecec6d0` task-85 docs、`7c7da6c` task-85、`9ffaba2` task-64 等）；本文件随后的 docs 提交为纯文档变更。**§1–§6 的 33 tests / `f2050265…` 为 task-64 前历史；§7 为 task-64 状态（34 tests / `8ec466f6…`）；§8 为 task-85 状态（39 tests / `21506661…`）；§9 为当前最终状态（39 tests / `ad3864c1…`）**
+- 代码提交基线：`0e969c6b48309611ce20cbf3f591e340d33b9d7f`（task-122 事件取消安全审计/目标清理 hotfix；其上 `02519df` task-93 docs、`7c1661c` task-93、`ecec6d0`/`7c7da6c` task-85、`9ffaba2` task-64 等）；本文件随后的 docs 提交为纯文档变更。**§1–§6 的 33 tests / `f2050265…` 为 task-64 前历史；§7 为 task-64 状态（34 tests / `8ec466f6…`）；§8 为 task-85 状态（39 tests / `21506661…`）；§9 为 task-93 状态（39 tests / `ad3864c1…`）；§10 为当前最终状态（39 tests / `9ed83541…`）**
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`（`docs/contracts/` 7 文件原样副本，未改）
 - 增补标准：`docs/UX_STANDARD.md`（main 最新 2026-12-25 统一标准，原样副本，SHA-256 `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.21.1-Forge.jar`
-  - 大小：**21,642,508 B**
-  - SHA-256：**`ad3864c16eecb887cc15b350d9a92d286726fbfe0fb4916e3b28a203d7199118`**
+  - 大小：**21,643,479 B**
+  - SHA-256：**`9ed83541315ac1f251bb50e78ffe691e8fe35ec9e6fd9d1792d218023934e550`**
   - 唯一 Universal Jar；Java 21（class major **65**）；不含 `net/minecraft/**`、`net/minecraftforge/**`、`com/mojang/**` 类
   - 仅 shade：`sqlite-jdbc 3.46.1.3`（不 relocate，保 JNI 原生加载）、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`（后五者 relocate 至 `io.github.codfish789.unilogin.libs.*`）
   - 含 `unilogin.mixins.json`（manifest `MixinConfigs`）、`data/unilogin/dimension/void.json`、`data/unilogin/dimension_type/void.json`、10 语种 i18n 资源
@@ -380,3 +380,58 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 
 - 1.21.1-Forge 最终服（`1211-forge-server`，25821/25822）与 1.20.1-Forge 最终服（25689/25690）均 RCON `stop`、exit 0、端口无监听；无残留 java；scratch world/config fresh 后默认 void/默认别名/authTimeout 60。
 - 证据快照：`D:\Project\UniLogin-scratch\task93-evidence\1211\` 与 `...\1201\`（结果 JSON、console、server log）。未打 tag；待 lead/verifier 复核；**真实客户端画面清除效果建议在 `client-e2e` 真客户端复测**。
+
+---
+
+## 10. task-122：Forge 事件取消安全审计 + 锁定目标清理 hotfix（2026-12-26，当前最终状态）
+
+> 触发：1.8.9-Forge 真客户端 P0——`ForgeEvents.onTarget` 对 `LivingSetAttackTargetEvent` 直接 `setCanceled(true)`，但该事件非 `@Cancelable` → 僵尸选中锁定玩家时抛 `IllegalArgumentException` 整服崩溃。lead 要求审计 1.20.1/1.21.1/1.20.2-Forge 全部 `setCanceled(true)`；后续补充审计客户端 `PlayerInteractEvent` 空点击不可取消问题（本分支客户端交互锁走 mixin，无该 Forge 事件路径）。本轮对 1.21.1-Forge 审计并 hotfix（1.20.1-Forge `edb0f20`、1.20.2-Forge `2c5488b` 同步）。
+
+### 10.1 提交 / 构建 / 产物
+
+- 代码提交：`0e969c6b48309611ce20cbf3f591e340d33b9d7f`（`fix(security): audit cancellable Forge events and clear mob targets on lock (task-122)`）；docs 提交随后；只改本 worktree。
+- clean build：**BUILD SUCCESSFUL in 2m 12s，39/39 tests（10 类）**（`impl-forge3\task122-clean-build-1211.log`；构建需代理访问 ForgeGradle mavenizer 时用 `JAVA_TOOL_OPTIONS` 代理；构建本身正常）。
+- 最终 jar：`UniLogin-1.0.0-1.21.1-Forge.jar` **21,643,479 B**，SHA-256 **`9ed83541315ac1f251bb50e78ffe691e8fe35ec9e6fd9d1792d218023934e550`**（2026-12-26 clean build）；上一版 `ad3864c1…` 作废。
+
+### 10.2 审计矩阵（Forge 52 字节码实查；与 Forge 47/48 一致）
+
+方法：`javap -v` 检查 `forge-1.21.1-52.1.22-universal.jar` 中每个事件类的 `@Cancelable` 注解 / `ICancellableEvent`；**结果与 1.20.1(Forge 47)/1.20.2(Forge 48) 逐项一致**（完整表见 1.20.2-Forge `docs/VERIFICATION.md` §4 / 1.20.1-Forge §15.2）：
+
+| 事件 (handler) | @Cancelable | 处理/结论 |
+| --- | --- | --- |
+| `ServerChatEvent` / `CommandEvent`（直接 setCanceled） | **true / true** | 安全（锁定聊天/非白名单命令） |
+| `LivingChangeTargetEvent`（`onTarget`） | **true** | 安全；**`LivingSetAttackTargetEvent` 在 Forge 52 不存在（class not found）**，未监听/未使用，1.8.9 P0 无同源 |
+| `LivingAttackEvent` / `LivingHurtEvent` / `LivingDamageEvent` | true | 锁定受害者取消（纵深防御） |
+| `AttackEntityEvent` / `LivingEntityUseItemEvent.Start` / `.Tick` | true | 安全 |
+| `PlayerInteractEvent` 基类 | false（不直接触发） | `onInteract` 走 `cancel()`（先判 isCancelable） |
+| ├ `RightClickBlock` / `RightClickItem` / `LeftClickBlock` / `EntityInteract` / `EntityInteractSpecific` | **true** | 取消 + ghost resync |
+| ├ `RightClickEmpty` / `LeftClickEmpty` | **false** | 服务端 `onInteract` 走 cancel() 跳过（客户端本分支走 `MultiPlayerGameModeMixin`，不经 Forge PlayerInteractEvent）；无崩溃 |
+| `BlockEvent.BreakEvent` / `EntityPlaceEvent` | true | 安全 |
+| `ItemTossEvent` / `EntityItemPickupEvent` | true | 安全 |
+| `PlayerContainerEvent.Open` | **false** | `cancel()` 跳过；fallback 下一 tick `closeContainer()`+inventory resync |
+| `EntityMountEvent` / `EntityTravelToDimensionEvent` | true | 安全 |
+| `PlayerSleepInBedEvent` | **false** | `cancel()` 跳过；fallback `setResult(Player.BedSleepingProblem.OTHER_PROBLEM)` |
+| 客户端 mixins（`MinecraftMixin`/`MultiPlayerGameModeMixin`） | 非 Forge 事件 | `ci.cancel()`；`ClientEvents.onMovementInput` 仅清 Input，不取消事件 |
+
+- **`cancel(Event)` 改造**：`if (event == null || !event.isCancelable()) return;` 后才 `setCanceled(true)`；直接 setCanceled 仅 `ServerChatEvent`/`CommandEvent`（均已核实 @Cancelable）。
+- **已有目标清理**：`onServerTick` 增 `LAST_LOCKED` 迁移跟踪；玩家变为锁定的同一 tick 调 `clearMobTargetsForLocked`：遍历全部维度实体，`Mob.getTarget()==player → setTarget(null)`、`getLastHurtByMob()==player → setLastHurtByMob(null)`；`LivingChangeTargetEvent` 阻止新目标 + LivingAttack/Hurt/Damage 取消；认证后 `locked=false` 自动恢复正常 targeting。一次性迁移扫描（每玩家一次），异常 best-effort。
+- 1.21.1 客户端交互锁不经过 Forge `PlayerInteractEvent`（用 `MultiPlayerGameModeMixin`），故 1.16.5/1.20.1 的客户端空点击 setCanceled 崩溃在本分支不存在；未修改客户端文件。
+
+### 10.3 验证（hotfix jar `9ed83541…`，flat world + raw 1.21.1，`online-mode=false`）
+
+- **monster-safety（task-122）**：`impl-forge3\task122\monster1211\monster-1.21.1-result.json`（console `impl-forge3\task122\monster1211-console.log`）→ **11/11 PASS**：显式 `isolationMode=lockdown` + reload、默认 `difficulty normal`；认证玩家可被僵尸 targeting/受伤；`/logout` 后已有目标被清（僵尸 tp 10 格外不返回、health 不变、不崩）；`/login` 恢复 targeting；新 locked join 附近僵尸不伤害/不选中；`/register` 后恢复；全程 RCON 正常。
+- **回归**：security primary **31/31 PASS**（`impl-forge3\task122\primary-1211-console.log`）；有状态 meta raw93 **8/8 PASS**（fresh flat world：`impl-forge3\task122\raw93-1211c\raw93-result.json`，console 同目录 `console.log`）。**说明**：在已被前序探针写入 `t93team/t93obj/t93bar` 的旧 world 上 raw93 曾 3/8（@a 选择/旧元数据状态异常）；清空 world 重启后按相同脚本首跑 **8/8**，确认非 hotfix 代码回归（hotfix 仅改 ForgeEvents，未动元数据路径）。
+- 自动化 **39/39 tests**；clean build 2m12s。
+- 未重跑：full23/command26/fail3/timeout/lockdown/raw69 等（本轮代码改动仅 ForgeEvents 取消守卫/目标清理；其 task-93 最终 jar 证据见 §9 与 `task93-evidence`）。宣称为 hotfix 增量验证而非重跑全套。
+
+### 10.4 未验证/限制
+
+- **真实客户端未实测**：1.21.1 Forge 客户端 GUI/actionbar/本地输入锁、以及本次怪物 targeting 场景的客户端观感均未真机验证（无客户端运行/截图）；monster-safety 为 raw 1.21.1 客户端 + RCON 真实僵尸/默认 difficulty/显式 lockdown 验证服务器行为（不崩、目标清除与恢复）。
+- monster 场景为超平坦世界显式 lockdown（玩家留主世界）；默认 void 下锁定玩家在 void 无怪物，pre-void 窗口/重连进入由同一 `LivingChangeTargetEvent` 守卫覆盖但未专门 raw 复验；骷髅/苦力怕等其它 mob 与第三方 mod 绕过事件的目标设置未逐项测；真实高延迟/多玩家同时 logout 的迁移扫描开销未压测。
+- 原有未验项（真实客户端 GUI/ghost/输入锁、logout 真实画面清除、跨加载器、JDBC/TrueUUID/online-mode、stale-void 等）沿用 §9.5。
+- 构建环境提示：本机重建 1.21.1 时 ForgeGradle mavenizer 需要访问 `piston-meta.mojang.com` 等；直连超时时用 `JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=... -Dhttps.proxyHost=..."` 代理后可正常编译/构建（只影响构建环境，不改仓库）。
+
+### 10.5 证据
+
+- `impl-forge3\task122\`：`monster1211\monster-1.21.1-result.json`、`monster1211-console.log`、`raw93-1211c\raw93-result.json`、`raw93-1211c\console.log`、`primary-1211-console.log`、`raw93-1211b-console.log`（旧 world 3/8 记录）、`task122-clean-build-1211.log`。
+- 最终 jar SHA 见文首（9ed83541…）；验证后服务端已 stop。

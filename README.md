@@ -46,8 +46,8 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
-当前基线（task-93 补齐 logout 主动清除 Team/Scoreboard/BossBar 后）：`./gradlew clean build` 通过 **39** 个自动化测试（10 个测试类）；
-最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,642,508 B，SHA-256 `ad3864c1…`，Java 21 / major 65）。
+当前基线（task-93 + **task-122 事件取消安全审计/目标清理 hotfix** 后）：`./gradlew clean build` 通过 **39** 个自动化测试（10 个测试类）；
+最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,643,479 B，SHA-256 `9ed83541…`，Java 21 / major 65）。
 最终 jar 真实 Forge 1.21.1-52.1.22 生产服 raw 实测：**有状态元数据探针 8/8**（初始 locked 无 meta→auth 恢复
 Team/Scoreboard/BossBar→logout 主动 remove/reset/clear→locked 改分/改色无新包→login 恢复最新 score 9/blue→二次
 logout/login）；task-85 回归：security primary **31/31**、command **26/26**、fail3 **8/8**、full **23/23**、
@@ -97,8 +97,9 @@ hardening 22/22（同名/大小写变体旧会话保留）；task-85 的显式 l
   期间新 meta 更新继续过滤/缓冲；认证成功 `onAuthInfoResync` 除重放缓冲+玩家列表外，**全量重发当前
   Team/Scoreboard(startTracking+19 display slot)/可见 BossBar 状态**；显式 lockdown 下 hide/clear no-op。
   二次 logout/login 反复成立（raw 8/8）。
+- **task-122 事件取消审计/hotfix**：`LivingChangeTargetEvent` 为 `@Cancelable`（`LivingSetAttackTargetEvent` 不存在）；`cancel()` 先判 `isCancelable()`；非可取消 `PlayerContainerEvent.Open`/`PlayerSleepInBedEvent` 走 closeContainer/resync 与 BedSleepingProblem；锁定转换清已有 `Mob.target`/`lastHurtByMob`，认证恢复 targeting；raw **monster-safety 11/11 PASS**（显式 lockdown、默认 difficulty），primary 31/31、raw93 8/8 回归；详表见 `docs/VERIFICATION.md` **§10**。
 - 未验证项（真实客户端 GUI/actionbar 渲染与本地输入锁、跨加载器本轮互连、logout 清除包是否在真实客户端画面
-  完全消失等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §9.5。
+  完全消失、真实客户端空点击/怪物场景未实测等）如实列于 [docs/VERIFICATION.md](docs/VERIFICATION.md) §10.4（历史 §9.5）。
 
 ## 安装
 
