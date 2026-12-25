@@ -46,7 +46,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 
 - **密码**：白名单 `^[A-Za-z0-9_.\-!@#%^&*+=?]+$`，默认长度 6–64（可配上限 128、下限不低于 6），**不静默 trim**；拒绝与用户名相同/弱密码；`$unilogin$bcrypt-sha256$12$...` 存储，cost 12，预哈希 Base64(SHA-256(UTF-8))，恒定时间校验。
 - **协议**：Spec 1.0 / Protocol 1；RSA-2048 OAEP-SHA-256(MGF1-SHA-256) + AES-128-GCM（AAD `unilogin:auth:v1`）；nonce 轮换、重放保护、限速；`ProtocolVectorsTest` 全过。
-- **认证后行为**：登录成功清 title/subtitle/actionbar、解除锁定；`/logout` / `/unregister` 重新进入锁定；`/login`、`/register`、`/changepassword`、`/logout`、`/unregister`、`/unilogin` 与别名 `l`、`reg`、`cp`、`ul` 均经真实 1.13.2 服务端 raw 验证。
+- **认证后行为**：登录成功清 title/subtitle/actionbar、解除锁定；`/logout` / `/unregister` 重新进入锁定；`/login`、`/register`、`/changepassword`、`/logout`、`/unregister`、`/unilogin` 与别名 `l`、`reg`、`cp`、`ul` 均经真实 1.13.2 服务端 raw 验证（command main 26/26、alias 7/7、fail3 8/8、timeout 4/4：10s 超时 KICK26 + disconnect；final clean jar 复跑 raw full 23/23、alias 7/7、timeout 4/4）。
 - **失败策略**：连续 3 次密码错误 → `S2C_KICK` reason 25 (`ERR_TOO_MANY_ATTEMPTS`) + 原版 disconnect（raw fail3 8/8）。
 - **存储**：SQLite WAL 真实服务端持久化；H2/MySQL/MariaDB/PostgreSQL 驱动打包但远程 JDBC 未实机验证（见 VERIFICATION）。存储故障 fail-closed。
 - **i18n**：10 语种、167 keys（`en_us` / `zh_cn` / `de_de` / `es_es` / `fr_fr` / `ja_jp` / `ko_kr` / `pt_br` / `ru_ru` / `tr_tr`）；默认 `en_us` 回退。

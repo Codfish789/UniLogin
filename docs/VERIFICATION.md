@@ -36,13 +36,15 @@
 | raw full（Challenge→Hello→ModeState→LOGIN 未注册→REGISTER→重连→LOGIN 失败轮换→正确→KICK/错误） | **23/23 PASS** | `raw-full-out.txt`、`results/raw-full-1132-*.json`、`logs/client-raw-full-1132-*.log` |
 | command main（chat 命令全生命周期 + 别名/权限/no-client guide） | **26/26 PASS** | `cmd-main-out.txt`、`results/command-cmd-main-1132-*.json` |
 | command fail3（chat 三次错密 KICK25 + disconnect） | **8/8 PASS** | `cmd-fail3-out.txt`、`results/command-cmd-fail3-1132-*.json` |
+| command timeout（临时 authTimeoutSeconds=10；无 ClientHello 超时 KICK26 + disconnect） | **4/4 PASS** | `cmd-timeout-out.txt`、`results/command-cmd-timeout-1132-*.json` |
+| alias 启动注册（`/reg` `/cp` `/l` `/ul` + 非 OP 权限守卫） | **7/7 PASS** | `alias-out.txt`、`results/alias-1132-latest.json` |
 | meta / dup / chat+join+leave+death 过滤 / logout 主动清除 / login 恢复 | **23/23 PASS PASS** | `meta-out.txt`、`results/meta-1132-*.json` |
 | protect：C2S allowlist（spectate/dig/place/容器）、负坐标 resync、僵尸锁定期不选目标/不崩、认证后可被攻击+挖放持久、/logout 清目标+重新锚定 | **13/13 PASS PASS** | `protect-out.txt`、`results/protect-1132-*.json` |
 | reminder/i18n：title/subtitle/actionbar 每秒、10 语种/167 keys、迟到 zh_CN 三件套、chat 模式、interval=0 | **10/10 PASS PASS** | `reminder-out.txt`、`results/reminder-probe-1132.json` |
 | fallback：默认 lockdown、无 Java void、显式 void fail-safe lockdown、无重复 WARN/重试 | **24/24 PASS PASS** | `fallback-out.txt`、`results/fallback-e2e-1132.json` |
 | 显式 void 启动单条 WARN | **见 §8** | `server-1132/server-void.log`、`void-startup-check.txt` |
 
-> 说明：raw full 23/23、command main 26/26、fail3 8/8 在 jar8 上通过；其后修改仅涉及元数据恢复（header/footer/score/BossBar）、identity 放行标记与 floating reset，不改变协议/命令/提醒语义。meta 23/23 在 jar12；reminder 10/10 在 jar14；protect 13/13、float 12/12、fallback 24/24 在 jar15；最终 clean build jar 由完全相同的源码构建（javap 核对 `hasSession` 与 4 处 `resetVanillaFloating` 调用），并复跑 raw full smoke **23/23 PASS**（E2E1132Y，`raw-full-final-out.txt`、`results/raw-full-final-jar-*.json`、`server-final.log`）。前一次 final-jar smoke 因服务器尚未 Done 即发起连接而 connect timeout（`E2E1132Z`，测试时序，非产品失败）。
+> 说明：raw full 23/23、command main 26/26、fail3 8/8 在 jar8 上通过；其后修改仅涉及元数据恢复（header/footer/score/BossBar）、identity 放行标记与 floating reset，不改变协议/命令/提醒语义。meta 23/23 在 jar12；reminder 10/10 在 jar14；protect 13/13、float 12/12、fallback 24/24 在 jar15；最终 clean build jar 由完全相同的源码构建（javap 核对 `hasSession` 与 4 处 `resetVanillaFloating` 调用），并复跑 raw full smoke **23/23 PASS**（E2E1132Y，`raw-full-final-out.txt`、`results/raw-full-final-jar-*.json`、`server-final.log`）；同一 final jar 还跑通 alias **7/7**（`alias-out.txt`）与 timeout **4/4**（`cmd-timeout-out.txt`，临时 authTimeoutSeconds=10、随后恢复 60；KICK 26 + Login timed out 断开）。前一次 final-jar smoke 因服务器尚未 Done 即发起连接而 connect timeout（`E2E1132Z`，测试时序，非产品失败）。
 
 ## 5. 关键实测细节
 
