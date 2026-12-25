@@ -454,3 +454,46 @@ cd D:\Project\UniLogin-worktrees\1.20.4-NeoForge
 - `static-checks.txt`（最终 jar 大小/SHA/entries/major/i18n/测试/文档哈希）
 - `db-check.txt`（SQLite 表/schema/哈希格式/无明文测试口令）
 - 旧标准证据 `raw40-title-24of24.json`、`raw43-void-22of22.json`、`raw0-interval0-3of3.json` 已从 `docs/evidence/` 删除（断言描述已被新标准取代；旧运行记录仍在 scratch 日志中）。
+
+---
+
+## 13. 2026-12-26 hotfix：事件可取消性 / 怪物 targeting 审计（task-122 同类检查；当前最终状态）
+
+> 起因：1.8.9-Forge 真客户端 P0（`ForgeEvents.onTarget` 对非 `@Cancelable` 的 `LivingSetAttackTargetEvent` 调 `setCanceled(true)` → `IllegalArgumentException: Attempted to cancel a uncancelable event` → 整服崩溃），以及 1.16.5-Forge 客户端对非 `@Cancelable` 的 `PlayerInteractEvent$LeftClickEmpty/$RightClickEmpty` 取消。lead 要求审计 1.20.1/1.20.2/1.20.4 NeoForge 全部 `setCanceled(true)`。**1.20.4-NeoForge 审计后需修的是怪物 targeting 路径（见下），非取消性事件本身无同类缺陷。**
+
+### 13.1 审计方法与矩阵（`docs/evidence/hotfix-1204-event-cancelability-audit.txt`）
+
+- 工具：scratch `audit-cancelable.js` 读取三分支 `core/Protection.java` 全部 `.setCanceled(` 代码行（去注释），映射到事件类后对**已发布的 NeoForge universal jar** 执行 `javap -v`；NeoForge 20.2/20.4 的可取消判据为类声明 `implements net.neoforged.bus.api.ICancellableEvent`。
+- **1.20.4-NeoForge 结果：所有被取消的事件均为 `ICancellableEvent`**（19 个代码点：`EntityTravelToDimensionEvent`、`ServerChatEvent`、`CommandEvent`、`PlayerInteractEvent$RightClickBlock/RightClickItem/LeftClickBlock/EntityInteract/EntityInteractSpecific`、`AttackEntityEvent`、`LivingAttackEvent`、`LivingHurtEvent`、`LivingDamageEvent`、`LivingChangeTargetEvent`（仅 BEHAVIOR_TARGET 分支）、`EntityMountEvent`、`BlockEvent$BreakEvent`、`BlockEvent$EntityPlaceEvent`、`ItemTossEvent`、`EntityItemPickupEvent`、`PlayerSetSpawnEvent`）。
+- 不可取消事件固定检查：`PlayerContainerEvent$Open` **不是** `ICancellableEvent`（本分支 `onContainerOpen` 用 `p.closeContainer()`，从不 `setCanceled`）；客户端包（`client/*.java`）`.setCanceled(` 0 处：`ClientBootstrap` 的 4 个 `@SubscribeEvent` 只做 `MovementInputUpdateEvent` 输入清零与 `ClientTickEvent`/`ClientPlayerNetworkEvent` 状态维护，客户端不存在事件取消（因此无 1.16.5 的 empty-click 崩溃面；`Protection` 也只在服务端注册）。
+
+### 13.2 发现并修复：`LivingChangeTargetEvent` 的 BEHAVIOR_TARGET 分支（潜在 NPE）+ 已获得目标清除
+
+1. **`StartAttacking` 路径 NPE 隐患（静态证实）**：NeoForge 20.4.253 的 vanilla 补丁（userdev `patches/net/minecraft/world/entity/ai/behavior/StartAttacking.java.patch`）在 `LivingChangeTargetEvent` 后执行
+   `if (changeTargetEvent.isCanceled()) return false; p_258778_.set(changeTargetEvent.getNewTarget());`；
+   而 `MemoryAccessor#set` 实现为 `brain.setMemory(type, Optional.of(value))`（`Optional.of(null)` 抛 NPE）。旧实现 `onTarget` 对所有 target type 一律 `setNewTarget(null)`：`MOB_TARGET`（`Mob#setTarget`）正确，但 `BEHAVIOR_TARGET`（Brain `StartAttacking`，zoglin/hoglin 等）会把 null 交给 `Optional.of` → 服务端线程 NPE。修复：`onTarget` 按 `event.getTargetType()` 分支——`BEHAVIOR_TARGET` → `event.setCanceled(true)`（`StartAttacking` 已检查 `isCanceled()` 并 `return false`，不写 memory）；其余（`MOB_TARGET`）→ `setNewTarget(null)`（`Mob#setTarget` 置空）。
+2. **锁定时清除已获得的目标**：新增 `Protection.clearLockedTargets(ServerPlayer)`，在 `onLockStarted`（新会话锁定、`/logout` 重锁）调用：遍历 `server.getAllLevels()` 的 `getAllEntities()`，对 `Mob` 清除 `mob.getTarget()==player`（`setTarget(null)`）、Brain `MemoryModuleType.ATTACK_TARGET`（`eraseMemory`）、`getLastHurtByMob()==player`（`setLastHurtByMob(null)`）；逐实体 best-effort 不抛出。认证后该守卫随 `auth.isLocked` 失效，怪物可正常重新选目标（无需显式恢复）。
+3. 未发现其它可取消性缺陷；`onTarget` 变更与 `clearLockedTargets` 不削弱既有保护（`onLivingAttack/LivingHurt/LivingDamage` 等仍取消锁定玩家的伤害/攻击事件）。
+
+### 13.3 自动化测试与 hotfix 产物
+
+- `gradlew.bat --offline build` → `BUILD SUCCESSFUL in 38s`；**110 tests / 12 suites / 0 failures**（测试类集不变；本分支 MDG 的 test compile classpath 不含 NeoForge 类，故可取消性以 javap 审计 + E2E 实证，未加 JUnit 反射测试）。
+- hotfix jar：`build/libs/UniLogin-1.0.0-1.20.4-NeoForge.jar` **23,866,294 B**，SHA-256 `96d9b1ae00d61688ce253866a885cd491e8e5a6b67e51e5fc4ff314e7b7e7656`（旧 `71bff7fc…`）。
+
+### 13.4 E2E（真实 NeoForge 20.4.253 服，显式 `isolationMode=lockdown`、`difficulty normal`、RCON 255 真值；`probe-target.js`，1.20.4 适配）
+
+> 锁定时玩家留在主世界 SURVIVAL、可被怪物真实威胁（默认 void 模式下锁定玩家在空维度，怪物不可达）。证据：`docs/evidence/hotfix-1204-target-mob-9of9.json`、`probe-lockdown` 9/9（`docs/evidence/retro-lockdown.json` 同源脚本）。
+
+| 检查 | 结果（新 hotfix jar） |
+| --- | --- |
+| locked 玩家留主世界、无 respawn | PASS |
+| locked 僵尸 +5 格 3.2s | **不追不攻击**：minDist=5.0、health=20 |
+| locked zoglin（Brain `StartAttacking`）+5 格 3.2s | **无 NPE、不获取目标**：entityAlive=true、minDist 5.2→14.8（远离）、health=20；服务端日志无 ERROR/Exception |
+| `/register` 认证后僵尸 +3 格 | 正常获取并追击：minDist=0.59（3.0→0.59） |
+| 认证后 zoglin +5 格 | 正常获取目标：minDist=1.31（3.78→1.31） |
+| 认证中僵尸追击至 4.59 格时 `/logout` 重锁 | 已获得目标被清除：distAfter3s=**8.45**（不再接近），锁定态 health=20 |
+| `/login` 再认证后新僵尸 +5 格 | 再次获取目标：minDist=0.53 |
+
+- **旧 jar 对照（如实）**：旧 `71bff7fc…` 在本环境同样通过该行为探针（`target-old1204d.out` 9/9；旧 jar 无 `clearLockedTargets`，但 `/logout` 后僵尸亦停止接近并停在 ~4.4 格——vanilla 目标失效在该路径上生效，故本探针未在旧 jar 上动态复现出 NPE/持续追击）。`BEHAVIOR_TARGET` null-NPE 的判定基于上述补丁源码 + `MemoryAccessor#set` 字节码（`Optional.of`）静态证据；本次修复为对该路径的安全加固与确定性清除，不宣称已复现旧版崩溃。
+- **harness 注意**：本轮 scratch 共享的 `minecraft-protocol 1.68.0` 副本带有本地 E2E 补丁，会在 configuration 阶段自动回 `pong`；raw 探针若再手工回一次 config ping 会产生**重复 pong**，NeoForge 20.4 的 `ServerConfigurationPacketListenerImpl.handlePong` 会再次 `runConfiguration()` → `EncoderException: Can't serialize unregistered packet`（实测，非 Mod 缺陷）。所有探针已移除手工 config pong（只保留库自动回复），并先做 warm-up 连接；`probe-target.js` 另给测试玩家 `resistance` 以免 authenticated zoglin 对照阶段把玩家打死影响后续阶段。
+- **未验证**：BEHAVIOR_TARGET NPE 的真实旧版崩溃复现、真实客户端下怪物目标显示；不影响本次修复的正确性。

@@ -1,0 +1,54 @@
+{
+  "run": "2026-12-25T20-37-21-475Z",
+  "user": "MobT041474",
+  "pass": true,
+  "checksPass": 9,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "target_locked_player_stays_overworld_survival",
+      "pass": true,
+      "detail": "{\"dim\":\"minecraft:overworld\",\"respawns\":[],\"anchor0\":{\"x\":-3.5,\"y\":-60,\"z\":-2.5}}"
+    },
+    {
+      "name": "target_locked_health_20_before",
+      "pass": true,
+      "detail": "health=20"
+    },
+    {
+      "name": "target_locked_zombie_never_acquires_or_approaches",
+      "pass": true,
+      "detail": "{\"minDist\":5,\"lastDist\":5,\"samples\":[5,5,5,5,5,5,5,5],\"health\":20}"
+    },
+    {
+      "name": "target_locked_zoglin_brain_path_no_npe_no_acquire",
+      "pass": true,
+      "detail": "{\"minDist\":5.197209211721567,\"samples\":[5.2,6.31,7.88,9.41,10.92,12.43,13.77,14.79],\"health\":20,\"entityAlive\":true}"
+    },
+    {
+      "name": "target_register_authenticated_in_lockdown",
+      "pass": true,
+      "detail": "[{\"t\":1798231044508,\"text\":\"[UniLogin] Not registered. Use /register <password> <confirm>\"},{\"t\":1798231054883,\"text\":\"[UniLogin] Registration successful. You are now logged in.\"}]"
+    },
+    {
+      "name": "target_authenticated_zombie_acquires_and_attacks",
+      "pass": true,
+      "detail": "{\"minDist\":0.5911193940384134,\"firstDist\":3,\"lastDist\":0.6172770291152654,\"health\":20,\"samples\":[3,3,2.45,1.54,0.59,0.65,0.65,0.62,0.62]}"
+    },
+    {
+      "name": "target_authenticated_zoglin_acquires",
+      "pass": true,
+      "detail": "{\"minDist\":1.3068852732999099,\"health\":20,\"samples\":[3.78,2.27,1.32,1.31,1.31,1.31,1.31,1.31]}"
+    },
+    {
+      "name": "target_logout_relock_clears_existing_mob_target",
+      "pass": true,
+      "detail": "{\"distBeforeLogout\":4.592824390761017,\"distJustAfter\":4.46348345906299,\"distAfter3s\":8.445510915007183,\"health\":20}"
+    },
+    {
+      "name": "target_relogin_acquires_again",
+      "pass": true,
+      "detail": "{\"minDist\":0.5254129295292551,\"health\":20,\"samples\":[5,5,4.11,3.2,2.28,1.25,0.53,0.67,0.67]}"
+    }
+  ]
+}
