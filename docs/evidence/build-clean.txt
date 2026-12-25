@@ -1,0 +1,13 @@
+1.20.2-NeoForge clean build: gradlew.bat --offline clean build (2026-12-26 04:42-04:52 CST, BUILD SUCCESSFUL in 6m 41s)
+
+> Task :clean
+> Task :compileJava FROM-CACHE
+> Task :jar
+> Task :jarJar SKIPPED
+> Task :testClasses UP-TO-DATE
+> Task :test
+> Task :build
+BUILD SUCCESSFUL in 6m 41s
+
+jar bytes=23866339 sha256=8cffaa27e04a8c669d742cb18da923e2f3610d64d2daebb4eca630af183e49e4
+tests=113 suites=13 failures=0 errors=0 skipped=0

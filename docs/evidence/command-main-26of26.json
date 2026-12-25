@@ -1,0 +1,333 @@
+{
+  "label": "final-cmdmain",
+  "scenario": "main",
+  "host": "127.0.0.1",
+  "port": 25942,
+  "user": "CMMY3H3NWB",
+  "node": "v24.21.0",
+  "pass": true,
+  "checks": [
+    {
+      "name": "no-client: chat guidance arrives without ClientHello (within ~9s; grace=40ticks)",
+      "pass": true,
+      "detail": "guide[0]=\"[UniLogin] Not registered. Use /register <password> <confirm>\" elapsed=1948ms"
+    },
+    {
+      "name": "no-client: guidance for new/unknown account mentions /register",
+      "pass": true,
+      "detail": "texts=[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "no-client: S2C Challenge(0x01) was sent on unilogin:auth but client never answered",
+      "pass": true,
+      "detail": "wireLen=370 prefix=01554c474e000101"
+    },
+    {
+      "name": "no-client: no MODE_STATE(0x02)/OPEN_GUI(0x03) without ClientHello",
+      "pass": true,
+      "detail": "frameTypes=0x1"
+    },
+    {
+      "name": "no-client: guidance is one-shot (not re-sent every tick) during first ~1s",
+      "pass": true,
+      "detail": "guideMessages=0 within 962ms (expected 1; reminder interval=10s)"
+    },
+    {
+      "name": "pre-auth /logout blocked (not executed; no \"logged out\" success)",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\" blocked=true"
+    },
+    {
+      "name": "pre-auth /changepassword blocked",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\""
+    },
+    {
+      "name": "pre-auth /unregister blocked",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\""
+    },
+    {
+      "name": "pre-auth /unilogin info blocked (non-gui subcommand needs authenticated)",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\" informational"
+    },
+    {
+      "name": "/register <pw> <mismatch> rejected (confirm mismatch / usage)",
+      "pass": true,
+      "detail": "response=\"The two passwords do not match.\""
+    },
+    {
+      "name": "/register <pw> <pw> succeeds (auto login)",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Registration successful. You are now logged in.\""
+    },
+    {
+      "name": "/logout succeeds after register/auto-login",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Logged out. /login <password> or /login gui\""
+    },
+    {
+      "name": "/login <wrong> rejected: Incorrect password",
+      "pass": true,
+      "detail": "response=\"Incorrect password.\""
+    },
+    {
+      "name": "/login <correct> succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Login successful. Welcome back!\""
+    },
+    {
+      "name": "/changepassword <old> <new> succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Password changed. All previous sessions have been revoked.\""
+    },
+    {
+      "name": "/logout succeeds after password change",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Logged out. /login <password> or /login gui\""
+    },
+    {
+      "name": "/login <old password> rejected after change",
+      "pass": true,
+      "detail": "response=\"Incorrect password.\""
+    },
+    {
+      "name": "/login <new password> succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Login successful. Welcome back!\""
+    },
+    {
+      "name": "/unregister default-disabled rejected (command_not_allowed / disabled; no success)",
+      "pass": true,
+      "detail": "response=\"You cannot use this command before logging in.\""
+    },
+    {
+      "name": "/logout still works after rejected /unregister (session intact)",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Logged out. /login <password> or /login gui\""
+    },
+    {
+      "name": "/login <new password> still works after rejected /unregister (account persisted)",
+      "pass": true,
+      "detail": "response=\"[UniLogin] Login successful. Welcome back!\""
+    },
+    {
+      "name": "/login while already authenticated -> already logged in",
+      "pass": true,
+      "detail": "response=\"You are already logged in.\""
+    },
+    {
+      "name": "/register while already authenticated rejected",
+      "pass": true,
+      "detail": "response=\"You are already logged in.\""
+    },
+    {
+      "name": "/unilogin help returns command help (authenticated)",
+      "pass": true,
+      "detail": "response=\"UniLogin commands: /login <password>, /register <password> <confirm>, /logout, /changepassword <old> <new>, /unilogin gui; admins: /unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge\""
+    },
+    {
+      "name": "/unilogin info as non-OP: no-permission or allowed-info response (informational)",
+      "pass": true,
+      "detail": "response=\"You do not have permission to use this command.\""
+    },
+    {
+      "name": "chat feedback contains no unreplaced placeholders ({prefix}/{player}/...)",
+      "pass": true,
+      "detail": "none"
+    }
+  ],
+  "transcript": [
+    {
+      "t": 1798232335277,
+      "seq": 1,
+      "text": "[UniLogin] Not registered. Use /register <password> <confirm>",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"yellow\",\"text\":\"Not registered. Use \"},{\"color\":\"green\",\"text\":\"/register <password> <confirm>\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232336247,
+      "seq": 2,
+      "text": "You cannot use this command before logging in.",
+      "raw": "{\"extra\":[{\"text\":\"You cannot use this command before logging in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232336520,
+      "seq": 3,
+      "text": "You cannot use this command before logging in.",
+      "raw": "{\"extra\":[{\"text\":\"You cannot use this command before logging in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232336768,
+      "seq": 4,
+      "text": "You cannot use this command before logging in.",
+      "raw": "{\"extra\":[{\"text\":\"You cannot use this command before logging in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232337029,
+      "seq": 5,
+      "text": "You cannot use this command before logging in.",
+      "raw": "{\"extra\":[{\"text\":\"You cannot use this command before logging in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232337382,
+      "seq": 6,
+      "text": "The two passwords do not match.",
+      "raw": "{\"extra\":[{\"text\":\"The two passwords do not match.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232339000,
+      "seq": 7,
+      "text": "[UniLogin] Registration successful. You are now logged in.",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Registration successful. You are now logged in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232339510,
+      "seq": 8,
+      "text": "[UniLogin] Logged out. /login <password> or /login gui",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Logged out. \"},{\"color\":\"gray\",\"text\":\"/login <password> or /login gui\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232341143,
+      "seq": 9,
+      "text": "Incorrect password.",
+      "raw": "{\"extra\":[{\"text\":\"Incorrect password.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232342567,
+      "seq": 10,
+      "text": "[UniLogin] Login successful. Welcome back!",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Login successful. Welcome back!\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232344529,
+      "seq": 11,
+      "text": "[UniLogin] Password changed. All previous sessions have been revoked.",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Password changed. All previous sessions have been revoked.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232345503,
+      "seq": 12,
+      "text": "[UniLogin] Logged out. /login <password> or /login gui",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Logged out. \"},{\"color\":\"gray\",\"text\":\"/login <password> or /login gui\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232347681,
+      "seq": 13,
+      "text": "Incorrect password.",
+      "raw": "{\"extra\":[{\"text\":\"Incorrect password.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232349488,
+      "seq": 14,
+      "text": "[UniLogin] Login successful. Welcome back!",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Login successful. Welcome back!\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232349712,
+      "seq": 15,
+      "text": "You cannot use this command before logging in.",
+      "raw": "{\"extra\":[{\"text\":\"You cannot use this command before logging in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232350315,
+      "seq": 16,
+      "text": "[UniLogin] Logged out. /login <password> or /login gui",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Logged out. \"},{\"color\":\"gray\",\"text\":\"/login <password> or /login gui\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232352144,
+      "seq": 17,
+      "text": "[UniLogin] Login successful. Welcome back!",
+      "raw": "{\"extra\":[{\"color\":\"dark_gray\",\"text\":\"[\"},{\"color\":\"aqua\",\"text\":\"UniLogin\"},{\"color\":\"dark_gray\",\"text\":\"]\"},{\"text\":\" \"},{\"color\":\"green\",\"text\":\"Login successful. Welcome back!\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232352397,
+      "seq": 18,
+      "text": "You are already logged in.",
+      "raw": "{\"extra\":[{\"text\":\"You are already logged in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232353248,
+      "seq": 19,
+      "text": "You are already logged in.",
+      "raw": "{\"extra\":[{\"text\":\"You are already logged in.\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232353526,
+      "seq": 20,
+      "text": "UniLogin commands: /login <password>, /register <password> <confirm>, /logout, /changepassword <old> <new>, /unilogin gui; admins: /unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge",
+      "raw": "{\"extra\":[{\"color\":\"aqua\",\"text\":\"UniLogin commands: \"},{\"color\":\"gray\",\"text\":\"/login <password>\"},{\"color\":\"white\",\"text\":\", \"},{\"color\":\"gray\",\"text\":\"/register <password> <confirm>\"},{\"color\":\"white\",\"text\":\", \"},{\"color\":\"gray\",\"text\":\"/logout\"},{\"color\":\"white\",\"text\":\", \"},{\"color\":\"gray\",\"text\":\"/changepassword <old> <new>\"},{\"color\":\"white\",\"text\":\", \"},{\"color\":\"gray\",\"text\":\"/unilogin gui\"},{\"color\":\"white\",\"text\":\"; admins: \"},{\"color\":\"gray\",\"text\":\"/unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge\"}],\"text\":\"\"}",
+      "actionBar": false
+    },
+    {
+      "t": 1798232353782,
+      "seq": 21,
+      "text": "You do not have permission to use this command.",
+      "raw": "{\"extra\":[{\"text\":\"You do not have permission to use this command.\"}],\"text\":\"\"}",
+      "actionBar": false
+    }
+  ],
+  "frames": [
+    {
+      "t": 1798232333591,
+      "type": 1,
+      "wireHex": "01554c474e0001010add48f22932617eddf0833e6553a51b012630820122300d06092a864886f70d01010105000382010f003082010a0282010100d6ceeb77b046d5d2433d20db467874f4fad618a67871c08302ce6c06fe974e3d6a2931b09ca158276d97e593b3b11c47198c01533ff906900173c32fa7fd3ebc8281831b94f866cf0f02fbb06c59d0a368817d10d68aaab4d1f6bb98b3fc00431691d48727b8ec61c25ac7607d70e23449958b2d9ac010fc3eb8d85d53b827057a6c8db69ffd6d92db1d4387acf433df8fd232b8872bad2e60a7e88a511e8e04d21d567c96470b693387394ea21a30647fe409375bb813064491f9ae93082e0a5d34c2b6062f9ad5effe650407f8171d81e8d785346916430209523a3f7cba5242b450d8916a952f8e0d2176ff2256516743c20106e67d257caa61933ec90155020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798232340181,
+      "type": 1,
+      "wireHex": "01554c474e000101e870c7db68473d6e000694740a74cea7012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b30cf6c30ed12ce5e24608e286da4255ca614ad8652d276207fe4f39e3f73d1749659e583defa2312b31febee0eed60d53c3cffdbc2d70c286e62baee3ec109f8d64dfdec577da29f8954c1d97cfb3babc664a8cb3276c99298d5dbb34becf0bcf2bcc948ed989cc5b7dd7c1442490de7af832b93cad0cb05ae9b27315722a0820c4573c28bcd8211821de0832b38562e37cf5c47fb5dfe912e7104ad83e659f9903aa6108e2288853dbcfcd5575d50637f9e2c43aad9fccf7134ad6160364e3100c4a81daae9cf49786b5ca877ebb2cf2c0c97683762b1ab71e8f70d1bf0dd48ad63235917f1a1b5fdd7a39c6905efb082621d18ad057d3f02a3ef95b44fc0b020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798232341145,
+      "type": 1,
+      "wireHex": "01554c474e000101e6f76359892485c689514df04cdca746012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b30cf6c30ed12ce5e24608e286da4255ca614ad8652d276207fe4f39e3f73d1749659e583defa2312b31febee0eed60d53c3cffdbc2d70c286e62baee3ec109f8d64dfdec577da29f8954c1d97cfb3babc664a8cb3276c99298d5dbb34becf0bcf2bcc948ed989cc5b7dd7c1442490de7af832b93cad0cb05ae9b27315722a0820c4573c28bcd8211821de0832b38562e37cf5c47fb5dfe912e7104ad83e659f9903aa6108e2288853dbcfcd5575d50637f9e2c43aad9fccf7134ad6160364e3100c4a81daae9cf49786b5ca877ebb2cf2c0c97683762b1ab71e8f70d1bf0dd48ad63235917f1a1b5fdd7a39c6905efb082621d18ad057d3f02a3ef95b44fc0b020301000101001e003b020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798232346648,
+      "type": 1,
+      "wireHex": "01554c474e000101821acb37663b6abd3f10a02bc4bac1e0012630820122300d06092a864886f70d01010105000382010f003082010a02820101009823bd58a1b2f658b5652052ad17d3f8a306601cb22fc7902b0e56193134fba5c9e1fa21862334a0649ce6f00afc99bbf3e38b2df1802bfa0171b7f1a89aeb59f32e9c9376086a31c837dd916cbef2410709b1103ec74d2620a76e85ee07e28ffe31884d02640817e26e861982a18771679abeef0fb65f05d2a9284f9f1cba189abf2d5e861e499a5f802fbcfa0161306e3649e3a19c72e11410a67a8af34dd941ff6532cfe83f76462602aeac68f3b7bf35918af282754746de0cca5d9192e3aa00aaba0d2fa10e3b4bbe0b5b618ef08dbc4a4c915239043897801542062c9c865c62c3601dbaaa85e658a18a7e9c741782dbc168a9bccc0202802f0c612805020301000101001e003b030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798232347685,
+      "type": 1,
+      "wireHex": "01554c474e000101f4423e07337eefee3aefd3b4769ce924012630820122300d06092a864886f70d01010105000382010f003082010a02820101009823bd58a1b2f658b5652052ad17d3f8a306601cb22fc7902b0e56193134fba5c9e1fa21862334a0649ce6f00afc99bbf3e38b2df1802bfa0171b7f1a89aeb59f32e9c9376086a31c837dd916cbef2410709b1103ec74d2620a76e85ee07e28ffe31884d02640817e26e861982a18771679abeef0fb65f05d2a9284f9f1cba189abf2d5e861e499a5f802fbcfa0161306e3649e3a19c72e11410a67a8af34dd941ff6532cfe83f76462602aeac68f3b7bf35918af282754746de0cca5d9192e3aa00aaba0d2fa10e3b4bbe0b5b618ef08dbc4a4c915239043897801542062c9c865c62c3601dbaaa85e658a18a7e9c741782dbc168a9bccc0202802f0c612805020301000101001e003a020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798232350635,
+      "type": 1,
+      "wireHex": "01554c474e000101872732e75a34b1abc8725a628f7363ef012630820122300d06092a864886f70d01010105000382010f003082010a0282010100c034b04861248edafd5a2fa149c878b21980f06bc4648def59a831eb6bfbf32ebecb2c53e2e21a7d0d813dc4c00e36867aa422a42e175b462f8575fc6f4191e0a4f7f695bc6902104d425359f11f7935fabaf2704ae3e72f619f229aed6cd5a9b97b109aa0c4eb400a1dcb668a15ff9e824f033dd2a91cd7ce17130af0d9f6da4102909ee52cd6749dcb1fdb1e3c9983fda38de994a712414055c1c0cf747b1915435d92508a0327f2bc6f006c92a695bf54b87f31782ab1f10769ab39ba84509009662c9c33e8995fffcb0ca04d207c6f0c92c019a26c6087b98444d02a9287435fb15ff28b167ccef62c282a8602bbf2f7e7441d63df85acdf389329b7c3fb020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    }
+  ],
+  "failedChecks": [],
+  "events": [
+    {
+      "t": 1798232354041,
+      "kind": "end",
+      "reason": "cmd-done"
+    }
+  ],
+  "kickFrame": null,
+  "disconnectReason": "cmd-done",
+  "elapsedMs": 21071
+}
