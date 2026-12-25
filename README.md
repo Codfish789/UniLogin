@@ -42,7 +42,7 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 .\gradlew.bat --no-daemon clean build
 ```
 
-`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,774,311 字节，SHA-256 `70425cd9249b167fa7d581a52684db3fdb18a9ca29ef2783ddc7d460d077f8e5`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **78** 个自动化测试（`./gradlew test` 可单独运行）。
+`clean build` 后 `build/libs/` **只有** `UniLogin-1.0.0-1.8.9-Forge.jar`（Universal；本分支最终产物 27,777,519 字节，SHA-256 `674c03442b200a13e667057a7e46fe0c0fa07c1dc7020cd4cffaf3238f66f0e5`）。未 reobf 的 sources jar 位于 `build/devlibs/`，不交付。构建含 **81** 个自动化测试（`./gradlew test` 可单独运行）。
 
 ### 打包说明
 
@@ -107,3 +107,4 @@ cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 ## 许可证
 
 MITNC-1.0（SPDX `LicenseRef-MITNC-1.0`），原文见 [LICENSE](LICENSE)。作者/提交者：Codfish789 <codfish@codfish.top>。
+- **P0 hotfix（2026-12-26，task-122）**：1.8.9 Forge 的 `LivingSetAttackTargetEvent` 不是 `@Cancelable`（`setAttackTarget` 先写 `attackTarget` 再 post，ForgeHooks 返回 void）；`ForgeEvents.onTarget` 不再 `setCanceled(true)`，改为反射清 `EntityLiving.attackTarget` 字段（不递归）；`/logout` 重锁时 sweep 清已有 target 指向锁定玩家的怪物；认证后恢复正常 targeting/伤害。新增 `EventCancelabilityAuditTest`（81 tests）；默认 difficulty=1 真服务端 31s+ 僵尸/铁傀儡 E2E 19/19、全量 raw 120/120；真客户端复测由 legacy-client 进行（UNVERIFIED）。

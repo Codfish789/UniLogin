@@ -45,6 +45,7 @@
 
 ## 已知未验证/限制（详见 docs/VERIFICATION.md）
 
-- **真实 Minecraft 1.8.9 客户端**：本分支自身只完成编译/适配/单测/真实 dedicated server + vanilla-style raw 客户端协议 E2E（78 tests、101 raw 检查）。据 lead 转述，`client-e2e` 真客户端 95/95 基线（补丁前）与 GUI 成功绿字补丁的最小复测由 lead/client-e2e 记录；2026-12-25 retrofit 的 actionbar/i18n/no-hello/meta 清除/dup 真客户端回归由 `legacy-client` 执行并由 lead 记录，证据不在本分支 `docs/evidence/`，本分支如实标 UNVERIFIED。
+- **真实 Minecraft 1.8.9 客户端**：本分支自身只完成编译/适配/单测/真实 dedicated server + vanilla-style raw 客户端协议 E2E（81 tests、120 raw 检查）。据 lead 转述，`client-e2e` 真客户端 95/95 基线（补丁前）与 GUI 成功绿字补丁的最小复测由 lead/client-e2e 记录；2026-12-25 retrofit 的 actionbar/i18n/no-hello/meta 清除/dup 真客户端回归由 `legacy-client` 执行并由 lead 记录，证据不在本分支 `docs/evidence/`，本分支如实标 UNVERIFIED。
 - 多 JDBC：SQLite/H2 已由单测实测；MySQL/MariaDB/PostgreSQL 仅编译与代码路径，未连接真实数据库。代理转发（Bungee/Velocity）未实现（fail-closed）；LAN/online-mode 默认不启用；TrueUUID 软集成未在真 TrueUUID 环境实测。
 - 其余未验证项见 `docs/VERIFICATION.md` §7。
+- **P0 hotfix（2026-12-26，task-122）**：实查 1.8.9 Forge `LivingSetAttackTargetEvent` **非 @Cancelable**、`ForgeHooks.onLivingSetAttackTarget` 返回 void、`EntityLiving.setAttackTarget` 先写字段后 post。`ForgeEvents.onTarget` 删除 `setCanceled(true)`，改反射清 `EntityLiving.attackTarget` 字段（`findFieldByType`；无递归/无事件重投）；锁定转换（join `/logout`）由 `clearLoadedLockedAttackTargets` sweep 清既有 target（反射 World List 字段，不依赖 `getLoadedEntityList` 映射）；认证后 `onTarget` 放行，僵尸可正常选中/伤害。全仓 `setCanceled` 审计见 VERIFICATION §11（其它 12 处 handler + `ClientEvents.onGuiOpen` 均 @Cancelable；参考未订阅事件表）。新增 `EventCancelabilityAuditTest` 3 tests → 81 tests；默认 difficulty=1 AI E2E 19/19（含 `-Dunilogin.aiDiag=true` 诊断：22× cleared=true targetAfter=null、sweep cleared=1）；全量 raw 120/120。真客户端默认 difficulty=1 复测由 legacy-client 执行（UNVERIFIED）。

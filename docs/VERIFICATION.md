@@ -1,7 +1,7 @@
 # UniLogin 1.8.9-Forge 验证记录（VERIFICATION）
 
 > 本文件只记录**本分支真实执行过**的命令、结果与证据；未执行/不可行项明确标 UNVERIFIED。
-> **最终产物（2026-12-25 retrofit）**：`UniLogin-1.0.0-1.8.9-Forge.jar`，**27,774,311 字节**，SHA-256 `70425cd9249b167fa7d581a52684db3fdb18a9ca29ef2783ddc7d460d077f8e5`；**78 tests / 0 failures**；真实 Forge 1.8.9 dedicated server 上 **101/101 raw 协议检查 PASS**。
+> **最终产物（2026-12-26 P0 hotfix / task-122，含 2026-12-25 retrofit）**：`UniLogin-1.0.0-1.8.9-Forge.jar`，**27,777,519 字节**，SHA-256 `674c03442b200a13e667057a7e46fe0c0fa07c1dc7020cd4cffaf3238f66f0e5`；**81 tests / 0 failures**；真实 Forge 1.8.9 dedicated server 上 **120/120 raw 协议检查 PASS**（含默认 difficulty=1 AI target guard 19 项）。
 > 证据在 [`docs/evidence/`](evidence/)；测试数据全部为一次性本地测试账号，数据库/日志/运行目录不入库。
 
 ## 1. 环境
@@ -26,7 +26,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\b
 
 结果：`BUILD SUCCESSFUL`（`docs/evidence/build-summary.txt`）。
 
-- `build/libs/` **唯一文件**：`UniLogin-1.0.0-1.8.9-Forge.jar`，27,774,311 B；未 reobf 的 sources jar 在 `build/devlibs/`，不交付。
+- `build/libs/` **唯一文件**：`UniLogin-1.0.0-1.8.9-Forge.jar`，27,777,519 B；未 reobf 的 sources jar 在 `build/devlibs/`，不交付。
 - 字节码：`javap -verbose` → `major version: 52`（Java 8）。
 - 内容：`UniLoginMod`、`client/*`、`server/*`、`coremod/*`、`mcmod.info`、`META-INF/LICENSE`、`THIRD_PARTY_NOTICES.md`、jBCrypt/sqlite-jdbc/H2/MySQL/MariaDB/PostgreSQL 驱动。
 - Manifest：Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0 / Mod 1.0.0；**`FMLCorePlugin: io.github.codfish789.unilogin.coremod.LoginGuardCoremod`**、`FMLCorePluginContainsFMLMod: true`（仅用于登录阶段 duplicate 前置拦截，见 §7；不打包 ASM）。
@@ -35,7 +35,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\b
 
 ## 3. 自动化测试（`./gradlew test` / `clean build`）
 
-最终 `clean build`：**78 tests，0 failures/errors**。
+最终 `clean build`：**81 tests，0 failures/errors**。
 
 | 测试类 | 数量 | 覆盖 |
 | --- | --- | --- |
@@ -51,6 +51,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\b
 | `server.ResyncFilterTest` | 3 | 负 X/Z resync、哨兵/Y 范围；**C08 面相邻坐标 1.8.9 EnumFacing 偏移** |
 | `server.GuardReconnectProbeTest` | 4 | Netty EmbeddedChannel 真管线：同 UUID 重连每连接新 guard、C18/C07/C08/C01/C15/C00/C03 行为、stale 旧通道 inert、认证后放行 |
 | `server.OutboundInfoFilterTest` | 4 | 仅自己 Tab 谓词、S02 own/actionbar 过滤、Team/Scoreboard/Header 丢弃、标题/踢出放行 |
+| `server.EventCancelabilityAuditTest` | 3 | 实查 1.8.9 Forge `@Cancelable` 字节码注解（13 个 handler 事件；`LivingSetAttackTargetEvent` 不可取消）+ 源码扫描禁止 setCanceled 不可取消事件 + `EntityLiving.attackTarget` 字段反射查找 |
 
 ## 4. 真实 Forge 1.8.9 dedicated server（最终 jar）
 
@@ -82,7 +83,7 @@ UniLogin 1.0.0 server runtime ready
 
 ## 5. raw 协议 E2E（真实服务端，最终 jar，fresh world/DB）
 
-五个脚本均为 **原始 1.8.9 vanilla-style 协议客户端**（`minecraft-protocol` 1.68.0，不加载本 Mod）：完成 1.8.9 登录/Play 握手、等待 Forge 作为 vanilla 连接放行，在真实 FML 通道 `unilogin:auth` 收发完整 wire，并使用**有状态客户端模型**跟踪 PlayerList/Team/Scoreboard/display/Tab header-footer/chat/title/actionbar。脚本在 `tests/e2e/`，结果 JSON 在 `docs/evidence/`。
+六个脚本均为 **原始 1.8.9 vanilla-style 协议客户端**（`minecraft-protocol` 1.68.0，不加载本 Mod）：完成 1.8.9 登录/Play 握手、等待 Forge 作为 vanilla 连接放行，在真实 FML 通道 `unilogin:auth` 收发完整 wire，并使用**有状态客户端模型**跟踪 PlayerList/Team/Scoreboard/display/Tab header-footer/chat/title/actionbar。脚本在 `tests/e2e/`，结果 JSON 在 `docs/evidence/`。
 
 | 脚本 | 检查数 | 结果 | 证据 |
 | --- | --- | --- | --- |
@@ -91,7 +92,8 @@ UniLogin 1.0.0 server runtime ready
 | `raw-e2e-189-retrofit.js`（no-hello/zh/迟到 locale/chat fail3/别名） | 21 | **PASS 21/21** | `raw-e2e-189-retrofit.json` |
 | `raw-e2e-189-meta.js`（meta 隐藏/恢复/logout 主动清除/dup/C18） | 25 | **PASS 25/25** | `raw-e2e-189-meta.json` |
 | `raw-e2e-189-submit-chat.js`（GUI AuthSubmit 成功绿字） | 9 | **PASS 9/9** | `raw-e2e-189-submit-chat.json` |
-| **合计** | **101** | **PASS 101/101** | 最终 jar `70425cd9…`，fresh world/DB |
+| `raw-e2e-189-ai-guard.js`（P0：默认 difficulty=1 AI target guard） | 19 | **PASS 19/19** | `raw-e2e-189-ai-guard.json` |
+| **合计** | **120** | **PASS 120/120** | 最终 jar `674c0344…`；AI FLAT/DEFAULT fresh world/DB |
 
 ### 5.1 协议/加密/账号（`raw-e2e-189.js`，20/20）
 - S2C Challenge `wireLen=370`、`appFrameLen=369`、RSA-2048 DER 294B、`wire[0..8)=01 55 4c 47 4e 00 01 01`、TTL 30s、timeout 120s、attempts 3、密码 6–64、白名单 regex。
@@ -160,11 +162,13 @@ UniLogin 1.0.0 server runtime ready
 | chat `/login` 三错踢 KICK25 + disconnect，先清提醒 | **PASS（raw）** | §5.3：3rd → KICK25 + 本地化 disconnect + CLEAR + 空 actionbar |
 | 负坐标 C07/C08 resync、认证后正常（不再强制 resync） | **PASS（raw）** | §5.4 C07 负坐标回 S23；认证后同 C07 无 resync；C08 邻近双坐标由 unit 覆盖 |
 | 重连 guard 幂等（真实服务端） | **PASS（unit）** + §5.4 同一账号多轮连接 | `GuardReconnectProbeTest` 3 轮同 UUID 新通道；raw 同一账号多次连接/登录 |
-| 真实 1.8.9 客户端（legacy-client）回归 | **UNVERIFIED（本分支未执行）** | 见 §8.1；待 `legacy-client`/lead 回归 |
+| **AI target guard：默认 difficulty=1 僵尸/铁傀儡 31s+ 不崩、不选锁定玩家目标** | **PASS（raw+diag；真客户端待复测）** | §11；`raw-e2e-189-ai-guard.json` 19/19；diag 22× cleared=true targetAfter=null |
+| **全仓 `setCanceled` 审计：仅对 1.8.9 @Cancelable 事件调用** | **PASS（unit bytecode audit + source scan）** | `EventCancelabilityAuditTest` 3/3；§11 审计矩阵 |
+| 真实 1.8.9 客户端（legacy-client）回归 | **P0 旧 jar 崩溃已复现；新 jar 待 legacy-client 复测（UNVERIFIED）** | §8.1/§11；旧 jar `70425cd9` crash report 已收 `legacy-client-crash-report-t119.txt` |
 
 ## 8. 偏差、限制与未验证项
 
-1. **真实 Minecraft 1.8.9 客户端**：本分支未自行运行真实客户端。此前 `client-e2e` 真客户端 95/95 基线是 lead 转述；本轮要求由 `legacy-client` 回归（title+actionbar+i18n、错密 3→2→1、HUD/聊天不重叠、负坐标、meta 清除、双开 dup），结果由 lead/legacy-client 记录；本文件只把 raw 协议层证据当作自身证据。客户端 GUI 视觉/眼睛/本地移动锁仍以真客户端报告为准。
+1. **真实 Minecraft 1.8.9 客户端**：本分支未自行运行真实客户端。**P0**：`legacy-client` 在旧 jar `70425cd9` 默认 difficulty=1 下复现 `Ticking entity / Attempted to cancel a uncancelable event`（crash report 已存 `docs/evidence/legacy-client-crash-report-t119.txt`）；本 hotfix 新 jar `674c0344` 的 raw+默认 difficulty=1 证据见 §11，**真实客户端复测由 legacy-client 进行，回归结果回传前仍标 UNVERIFIED**。此前 `client-e2e` 真客户端 95/95 基线是 lead 转述；本轮要求由 `legacy-client` 回归（title+actionbar+i18n、错密 3→2→1、HUD/聊天不重叠、负坐标、meta 清除、双开 dup），结果由 lead/legacy-client 记录；本文件只把 raw 协议层证据当作自身证据。客户端 GUI 视觉/眼睛/本地移动锁仍以真客户端报告为准。
 2. **`isolationMode=void` 不实现（1.8.9 例外）**：1.8.9 无 datapack 自定义维度机制；按 RETROFIT_CHECKLIST §2 末尾，不 Java 注册维度、不用原版维度/远坐标等效。默认 `lockdown`；显式 `void` → 单条 WARN + fail-safe lockdown。void 相关验收项全部 UNVERIFIED；`pending_restore`/`safeSpawn`/`inventoryBackup` 组合亦不适用/未测。
 3. **`display=chat` / `interval=0` 实机 raw 未单独跑**：`ReminderStyleTest`/`I18nAndConfigTest` 覆盖判定；默认 `title` 路径已实机全部通过。`/unilogin reload` 的在线会话显示模式切换未实机复测（代码路径沿用并新增 resend trio）。
 4. **C2S deny-by-default 覆盖**：`GuardReconnectProbeTest` 用真实 Netty EmbeddedChannel 验证 C18/C07/C08/C01/C15/C00/C03 及默认拒绝；真实服 raw 探针覆盖 C18（无传送）与 C07 负坐标 resync。C02/C0E/C10/C11/C12/C13/C14/C0D 等逐包真实探针未逐项执行（同一 allowlist 分支由单测保证为丢弃）；建议 sec-auditor 复测。
@@ -178,13 +182,14 @@ UniLogin 1.0.0 server runtime ready
 ## 9. 复现
 
 ```powershell
-# 1) 构建 + 78 单测
+# 1) 构建 + 81 单测
 cd D:\Project\UniLogin-worktrees\1.8.9-Forge
 $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"
 .\gradlew.bat --no-daemon clean build
 # 2) 真实服务端（示例；官方 installer 安装 Forge 1.8.9 + 把唯一 jar 放进 mods/，online-mode=false，本地 RCON 测试）
 $env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; & "$env:JAVA_HOME\bin\java.exe" -Xmx1G -jar forge-1.8.9-11.15.1.2318-1.8.9-universal.jar nogui
 # 3) raw E2E（Node + minecraft-protocol 1.68.0；见 tests/e2e/README.md）
+node tests/e2e/raw-e2e-189-ai-guard.js --port=25589 --rconPort=<rcon> --rconPassword=<one-time> --user=TESTAI1
 node tests/e2e/raw-e2e-189-meta.js    --port=25589 --rconPort=<rcon> --rconPassword=<one-time> --user=TESTM1 --otherUser=TESTO1 --victimUser=TESTV1 --joinerUser=TESTJ1
 node tests/e2e/raw-e2e-189-ux.js      --port=25589 --user=TESTU1
 node tests/e2e/raw-e2e-189-retrofit.js --port=25589 --user=TESTR1
@@ -206,3 +211,53 @@ node tests/e2e/raw-e2e-189-submit-chat.js --port=25589 --user=TESTG1
   4. 该 1.8.9 运行时部分 MCP accessor 的 SRG 映射不匹配（实测 `S02PacketChat.getType()`→`NoSuchMethodError func_179841_c`、`ScorePlayerTeam.getMembershipCollection()`）→ outbound filter/恢复用反射按字段类型读取（S02 type、S38 entries、Score.playerName、Team.members），并为 outbound 异常加一次性 WARN（不静默 fail-open）；restore Team 改为 mode0 + mode3。
   5. 无 ClientHello 的 CHAT `/logout` 曾让 grace 兜底多发一条 guide → doLogout 对 `!priorHello` 直接转 CHAT 并 scheduleReminders（单条 logout 行）。
   6. `/login` 三错路径无聊天错误行（直接 kick）→ 测试改为验证 KICK25 + 本地化 disconnect；第 1/2 次错误 chat 经 `reply()` 的 own-chat 事件循环通路放行（原 `reply` 直发被 outbound filter 丢）。
+## 11. P0 hotfix（2026-12-26，task-122）：1.8.9 默认 difficulty=1 AI target 崩服
+
+### 11.1 根因（实查 1.8.9 Forge 字节码）
+`legacy-client` 在旧 jar `70425cd9` / 默认 difficulty=1 实测崩溃（crash report `docs/evidence/legacy-client-crash-report-t119.txt`）：
+`Description: Ticking entity — IllegalArgumentException: Attempted to cancel a uncancelable event at Event.setCanceled ← ForgeEvents.onTarget ← ForgeHooks.onLivingSetAttackTarget ← EntityLiving.setAttackTarget ← EntityAINearestAttackableTarget (Zombie)`。
+`javap` 实查 `forgeBin-1.8.9-11.15.1.2318`：
+- `LivingSetAttackTargetEvent` **没有** `@Cancelable`（`LivingEvent`/`EntityEvent` 继承链上只有 `target` 为 `public final EntityLivingBase`；`LivingHurtEvent`/`LivingAttackEvent`/`LivingFallEvent`/`EnderTeleportEvent`/`ItemTossEvent`/`EntityItemPickupEvent`/`PlayerDropsEvent`/`ServerChatEvent`/`CommandEvent`/`PlayerInteractEvent`/`AttackEntityEvent`/`GuiOpenEvent` 实测均带 `@Cancelable`）。
+- `ForgeHooks.onLivingSetAttackTarget(EntityLivingBase, EntityLivingBase)` 返回 **void**，仅 `EVENT_BUS.post(...)`，不看取消结果。
+- `EntityLiving.setAttackTarget` 字节码：`putfield attackTarget` **先写入** → `invokestatic ForgeHooks.onLivingSetAttackTarget` → return。因此取消既非法也无效。
+
+### 11.2 修复（不递归/不崩/保护不削弱）
+- `ForgeEvents.onTarget`：不再调用 `setCanceled`。若 `e.target` 是锁定玩家且 `e.entity instanceof EntityLivingBase`，调用 `clearAttackTargetField`：反射取 `EntityLiving` 的**唯一** `EntityLivingBase` 型字段 `attackTarget`（`findFieldByType` 从子类向父类；unit 断言 `EntityLiving` 自声明恰好 1 个、`getDeclaringClass()==EntityLiving`），直接 `field.set(attacker, null)`；不 post 事件、不递归；失败才 fallback 到 `setAttackTarget(null)`（第二次事件 target=null 不进入清除分支）。`getAttackTarget()` 就是读该字段（javap 验证）；所有 target/attack AI 读它。
+- **锁定前已有 target 清除（`/logout` 重锁）**：`UniLoginRuntime.lockHideMetadata` 开头（`metaHidden` 早退之前）调用 `ForgeEvents.clearLoadedLockedAttackTargets(p)`；遍历 `World` 所有 List 类型字段（`loadedEntityList`、`unloadedEntityList` 等，反射 by type；**不调用** `World.getLoadedEntityList()`——该运行时 SRG 映射回到另一个 List，diag `living=0`，改为字段后 `living=1 lockedMatched=1 cleared=1`），对 `attackTarget` 指向任一锁定玩家的 `EntityLiving` 清空字段；只清目标，不改服务端其它状态（不伤害、不击杀、不改 AI 清单）。
+- 认证后：`locked()` 变 false，`onTarget` 不干预 → 僵尸正常选中/追击/伤害；`/logout` 后重锁先 sweep 清旧 target，之后 AI 再选→事件清→无 target。
+- 其它保护不变：`LivingAttackEvent`/`LivingHurtEvent`（@Cancelable）仍取消对锁定玩家的伤害；`LivingAttackEvent` 取消 incoming locked attacker；C2S allowlist 等不变。玩家攻击锁定玩家仍被拦截；`LivingAttackEvent` 的伤害抵消不会触发 `entity_status(2)`，所以「不选目标」以 `onTarget cleared=true targetAfter=null` 诊断日志 + 认证后正常受伤为证（见 11.3）。
+- 诊断开关（opt-in，仅日志）：`-Dunilogin.aiDiag=true` → `UniLogin AI-DIAG onTarget ...` / `AI-DIAG sweep ...` INFO；默认关闭，无行为差异。sweep 清除>0 时始终 INFO `cleared N mob attack target(s) ...`。
+
+### 11.3 全仓 setCanceled 审计矩阵（1.8.9 Forge 实查）
+| # | 类/方法 | 事件 | @Cancelable | 处理 |
+| --- | --- | --- | --- | --- |
+| 1 | ForgeEvents.onInteract | PlayerInteractEvent | YES | setCanceled(true)+DENY 保留 |
+| 2 | ForgeEvents.onAttackEntity | AttackEntityEvent | YES | setCanceled(true) 保留 |
+| 3 | ForgeEvents.onLivingAttack | LivingAttackEvent | YES | setCanceled(true)（2 处：目标/攻击源）保留 |
+| 4 | ForgeEvents.onLivingHurt | LivingHurtEvent | YES | ammount=0 + setCanceled(true) 保留 |
+| 5 | ForgeEvents.onLivingFall | LivingFallEvent | YES | distance=0 + setCanceled(true) 保留 |
+| 6 | **ForgeEvents.onTarget** | **LivingSetAttackTargetEvent** | **NO** | **删除 setCanceled；改 clearAttackTargetField** |
+| 7 | ForgeEvents.onEnderTeleport | EnderTeleportEvent | YES | setCanceled(true) 保留 |
+| 8 | ForgeEvents.onItemToss | ItemTossEvent | YES | setCanceled(true) 保留 |
+| 9 | ForgeEvents.onItemPickup | EntityItemPickupEvent | YES | setCanceled(true) 保留 |
+| 10 | ForgeEvents.onPlayerDrops | PlayerDropsEvent | YES | setCanceled(true) 保留 |
+| 11 | ForgeEvents.onServerChat | ServerChatEvent | YES | setCanceled(true) 保留 |
+| 12 | ForgeEvents.onCommand | CommandEvent | YES | setCanceled(true) 保留 |
+| 13 | ClientEvents.onGuiOpen | GuiOpenEvent | YES | setCanceled(true) 保留 |
+| 14 | ClientEvents.onClientTick | TickEvent.ClientTickEvent | n/a（不取消） | 无 setCanceled |
+| 参考 | 未订阅事件：LivingDeathEvent / LivingDropsEvent / LivingEvent.LivingUpdateEvent | YES（实测） | 不订阅 |
+| 参考 | 未订阅：LivingEvent.LivingJumpEvent / LivingSpawnEvent / CheckSpawn / AllowDespawn | **NO**（实测） | 不订阅；未来若用不得 setCanceled |
+| 参考 | 未订阅：LivingSpawnEvent.SpecialSpawn | YES | 不订阅 |
+`EventCancelabilityAuditTest` 固化：真实 `@Cancelable` 注解断言 + 解析 `ForgeEvents.java`/`ClientEvents.java` 的 `@SubscribeEvent` handler 块（去注释后），凡含 `setCanceled(` 必须对应 @Cancelable 事件；`onTarget` 块不得含 setCanceled 且必须含 `clearAttackTargetField`；其它文件出现 setCanceled 直接失败；`EntityLiving.setAttackTarget`/`ForgeHooks.onLivingSetAttackTarget` 返回 void 断言；`attackTarget` 字段唯一性/查找断言。
+
+### 11.4 单测与真服务端回归（最终 jar `674c0344…`，81 tests，120 raw）
+- 单测：`clean build` **81 tests / 0 failures**（新增 `EventCancelabilityAuditTest` 3；原 78 全部通过）。
+- **AI guard E2E**（`raw-e2e-189-ai-guard.js` 19/19 PASS，FLAT fresh world，difficulty=1 Easy、midnight、`-Dunilogin.aiDiag=true`；`raw-e2e-189-ai-guard.json` + `ai-guard-diagnostic-excerpt.txt`）：
+  - Phase Z：锁定 + 3 格外 Zombie 31s → 无 crash、无 `Ticking entity`/`Attempted to cancel`、无 crash-report 文件；actionbar 30 次（服务器 tick 正常）；**0 次 `entity_status(2)` hurt**（未受击）；诊断 `onTarget ... locked=true cleared=true targetAfter=null` 多次（僵尸反复尝试选中→每次清掉）。
+  - Phase G：锁定 + VillagerGolem 31s → 无 crash、0 hurt、actionbar 31。
+  - Phase Auth：`/register` 后 2 格外 Zombie **3454ms 内命中玩家**（`entity_status` hurt=1；无死亡）；诊断出现 `onTarget ... locked=false（normal targeting allowed）`；证明认证后 AI 恢复正常（也证明同场景僵尸本可选中玩家，Z/G 的 0 hurt 不是 AI 不工作）。
+  - Phase Logout：首次 hurt 后立即 `/logout`（保留一个既有 attackTarget 再重锁）→ 1.5s grace 后 8s 内 **0 hurt**、僵尸未销毁（无 `entity_destroy`）、无死亡消息；actionbar 8 次（继续 tick）；sweep 日志 `lists=13 living=1 lockedMatched=1 cleared=1` + `cleared 1 mob attack target(s) of locked player(s) on lock transition`（清掉既有 target）；全程 crash marker=0。
+  - 诊断总计（本次 fresh run）：`locked=true cleared=true` **22 次**（全部 targetAfter=null）、`locked=false` 1 次、sweep cleared 1 次；无任何 `IllegalArgumentException`/`Ticking entity`。
+  - 1.8.9 raw 注意：本服流程未发 S06 `update_health`、未发 mob S0B swing animation；受击证据使用 `S1BPacketEntityStatus(self,2)`，无伤则无 hurt。`/testfor @e` 的 RCON 回复不稳定（有时为空），脚本不以其作为通过条件。
+- **全量 raw 回归**（fresh DEFAULT world，difficulty=1，最终 jar，无 diag 参数）：meta 25/25、ux 26/26、retrofit 21/21、baseline 20/20、submit-chat 9/9 = 101/101；连同 AI 19 = **120/120 PASS**。DB 7 账号、audit 13、integrity ok、WAL checkpoint/运行时停止正常。
+- **真实 1.8.9 客户端**：`legacy-client` 在旧 jar 上复现了 P0 并暂用 difficulty=0；新 jar `674c0344` 的默认 difficulty=1 真客户端复测（僵尸 30s+、UX/locale/负坐标/meta/dup）由 legacy-client 进行，结果回传前保持 **UNVERIFIED**。

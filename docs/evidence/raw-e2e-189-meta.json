@@ -1,25 +1,25 @@
 {
-  "label": "final-meta",
+  "label": "p0-meta",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "FINMTGT",
-  "otherUser": "FINMTGO",
-  "runId": "2026-12-24T23-28-13-328Z",
+  "user": "P0MTGT",
+  "otherUser": "P0MTGO",
+  "runId": "2026-12-25T20-04-48-327Z",
   "steps": [
     {
       "name": "OTHER registered via /register, authenticated & visible to self",
       "pass": true,
-      "detail": "uuid=48c3efb3-62e7-3971-b468-17fd12aa726f reply=\"[UniLogin] Registration successful. You are now logged in.\""
+      "detail": "uuid=e65bc8fb-ae85-31fe-8f47-64145859b158 reply=\"[UniLogin] Registration successful. You are now logged in.\""
     },
     {
       "name": "TARGET locked: Tab contains ONLY self (0 other players)",
       "pass": true,
-      "detail": "tab=[\"FINMTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
+      "detail": "tab=[\"P0MTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
     },
     {
       "name": "TARGET locked: initial metadata empty (0 teams / 0 objectives / display empty / 0 scores / empty header+footer)",
       "pass": true,
-      "detail": "tab=[\"FINMTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
+      "detail": "tab=[\"P0MTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
     },
     {
       "name": "TARGET locked: no other-player chat / join-leave / system chat delivered (only UniLogin guide)",
@@ -34,7 +34,7 @@
     {
       "name": "TARGET locked: C07 at negative coords dropped + S23 resync",
       "pass": true,
-      "detail": "playerPos=(-12.5,69,-12.5) dig=(-15,68,-15) resync={\"x\":-15,\"y\":68,\"z\":-15}"
+      "detail": "playerPos=(-12.5,49,-12.5) dig=(-15,48,-15) resync={\"x\":-15,\"y\":48,\"z\":-15}"
     },
     {
       "name": "TARGET locked: OTHER chat message hidden",
@@ -59,12 +59,12 @@
     {
       "name": "AUTH restore: Tab shows other players again (self + OTHER)",
       "pass": true,
-      "detail": "tab=[\"FINMTGT\",\"FINMTGO\"] teams=[\"red\"] objectives=[\"sidebar\",\"list\"] display=[null,\"sidebar\",null] scores=[[\"sidebar|FINMTGO\",7]] header=\"\" footer=\"\""
+      "detail": "tab=[\"P0MTGT\",\"P0MTGO\"] teams=[\"red\"] objectives=[\"sidebar\",\"list\"] display=[null,\"sidebar\",null] scores=[[\"sidebar|P0MTGO\",7]] header=\"\" footer=\"\""
     },
     {
       "name": "AUTH restore: Team + Scoreboard objective/score/display restored",
       "pass": true,
-      "detail": "tab=[\"FINMTGT\",\"FINMTGO\"] teams=[\"red\"] objectives=[\"sidebar\",\"list\"] display=[null,\"sidebar\",null] scores=[[\"sidebar|FINMTGO\",7]] header=\"\" footer=\"\""
+      "detail": "tab=[\"P0MTGT\",\"P0MTGO\"] teams=[\"red\"] objectives=[\"sidebar\",\"list\"] display=[null,\"sidebar\",null] scores=[[\"sidebar|P0MTGO\",7]] header=\"\" footer=\"\""
     },
     {
       "name": "AUTH restore: display slots show sidebar; header/footer stay empty",
@@ -89,12 +89,12 @@
     {
       "name": "LOGOUT: Tab back to self-only (others actively removed)",
       "pass": true,
-      "detail": "tab=[\"FINMTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
+      "detail": "tab=[\"P0MTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
     },
     {
       "name": "LOGOUT: Team/Scoreboard/display/header actively cleared on client",
       "pass": true,
-      "detail": "tab=[\"FINMTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
+      "detail": "tab=[\"P0MTGT\"] teams=[] objectives=[] display=[null,null,null] scores=[] header=\"\" footer=\"\""
     },
     {
       "name": "LOGOUT: persistent [ Login ] title shown again",
@@ -109,7 +109,7 @@
     {
       "name": "RE-LOGIN restore: PlayerList + Team + Scoreboard/display restored again",
       "pass": true,
-      "detail": "tab=[\"FINMTGT\",\"FINMTGO\"] teams=[\"red\"] objectives=[\"sidebar\",\"list\"] display=[null,\"sidebar\",null] scores=[[\"sidebar|FINMTGO\",7]] header=\"\" footer=\"\""
+      "detail": "tab=[\"P0MTGT\",\"P0MTGO\"] teams=[\"red\"] objectives=[\"sidebar\",\"list\"] display=[null,\"sidebar\",null] scores=[[\"sidebar|P0MTGO\",7]] header=\"\" footer=\"\""
     },
     {
       "name": "DUP: same-name new connection refused while old session online",

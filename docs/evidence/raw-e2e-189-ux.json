@@ -1,19 +1,19 @@
 {
-  "label": "final-ux",
+  "label": "p0-ux",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "FINUX01",
-  "runId": "2026-12-24T23-28-40-975Z",
+  "user": "P0UX1",
+  "runId": "2026-12-25T20-05-26-479Z",
   "steps": [
     {
       "name": "A: Challenge on real 1.8.9 FML channel unilogin:auth",
       "pass": true,
-      "detail": "wireLen=370 nonce=93074076e1f4fa9e280203a37228edae timeout=120 attempts=3"
+      "detail": "wireLen=370 nonce=c0618d6938dbd7fd3b8fd7e2695b6868 timeout=119 attempts=3"
     },
     {
       "name": "A: ClientHello preferred CHAT => ModeState(CHAT, guiOpen=0)",
       "pass": true,
-      "detail": "mode=2 guiOpen=0 remaining=119"
+      "detail": "mode=2 guiOpen=0 remaining=118"
     },
     {
       "name": "A: initial chat guide is ONE short /register-only line",
@@ -38,12 +38,12 @@
     {
       "name": "A: action bar (S02 pos=2) shows \"Time left: Ns · Attempts left: 3\" gray/gold",
       "pass": true,
-      "detail": "text=\"Time left: 119s · Attempts left: 3\" parsed={\"seconds\":119,\"attempts\":3}"
+      "detail": "text=\"Time left: 118s · Attempts left: 3\" parsed={\"seconds\":118,\"attempts\":3}"
     },
     {
       "name": "A: actionbar countdown decreases every second (Attempts stays 3)",
       "pass": true,
-      "detail": "seconds 119 -> 117, actionbars=3"
+      "detail": "seconds 118 -> 116, actionbars=3"
     },
     {
       "name": "A: title/subtitle stay shown across refreshes (TITLE/TIMES/SUBTITLE each sent once)",
@@ -58,7 +58,7 @@
     {
       "name": "A: locked block_dig dropped + S23PacketBlockChange resync for the same block",
       "pass": true,
-      "detail": "pos={\"x\":-13,\"y\":74,\"z\":-12} blockState=296"
+      "detail": "pos={\"x\":-12,\"y\":49,\"z\":-12} blockState=208"
     },
     {
       "name": "A: vanilla /register -> one green success confirmation",
@@ -103,12 +103,12 @@
     {
       "name": "B: wrong password attempt 1 -> ERR_INVALID_PASSWORD, remaining=2",
       "pass": true,
-      "detail": "action=1 code=1 remaining=2 retryAfterMs=42"
+      "detail": "action=1 code=1 remaining=2 retryAfterMs=0"
     },
     {
       "name": "B: wrong password attempt 2 -> ERR_INVALID_PASSWORD, remaining=1",
       "pass": true,
-      "detail": "action=1 code=1 remaining=1 retryAfterMs=404"
+      "detail": "action=1 code=1 remaining=1 retryAfterMs=52"
     },
     {
       "name": "B: wrong password attempt 3 -> ERR_INVALID_PASSWORD, remaining=0",

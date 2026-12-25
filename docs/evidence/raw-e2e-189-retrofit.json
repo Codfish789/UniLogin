@@ -1,9 +1,9 @@
 {
-  "label": "final-retrofit",
+  "label": "p0-retrofit",
   "host": "127.0.0.1",
   "port": 25589,
-  "user": "FINRTF01",
-  "runId": "2026-12-24T23-29-02-686Z",
+  "user": "P0RTF1",
+  "runId": "2026-12-25T20-05-54-797Z",
   "steps": [
     {
       "name": "A: no-ClientHello raw client receives Challenge on unilogin:auth",
@@ -93,7 +93,7 @@
     {
       "name": "B: chat /login wrong 2 -> zh error line + immediate actionbar Attempts left: 1",
       "pass": true,
-      "detail": "err=\"密码错误。\" actionbar=\"剩余时间：116 秒 · 剩余次数：1\""
+      "detail": "err=\"密码错误。\" actionbar=\"剩余时间：115 秒 · 剩余次数：1\""
     },
     {
       "name": "B: 3rd chat /login wrong -> KICK25 + localized disconnect",
