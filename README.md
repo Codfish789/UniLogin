@@ -179,8 +179,12 @@ fresh 默认配置生成实测 `isolationMode=void` 并经 raw 验证默认进�
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build（task-197 后）：20 classes / **81 tests**；jar `UniLogin-1.0.0-1.16.5-Forge.jar` SHA-256 `FAB453BF70B43DD7605BD0AB96608A3AE8755186792D81DED57DD025C12003CC`（21,637,930 B）。
+- 当前 clean build（task-197 后）：21 classes / **88 tests**；jar `UniLogin-1.0.0-1.16.5-Forge.jar` SHA-256 `43436c38a8066008eac64984832ed088a5960d58141ba3b901552c590a4e7a7b`（21,637,973 B）。
 - raw：full 23/23 PASS；command main 26/26 PASS；registered-reconnect 5/5 PASS（`rt-reconnect-leak.js --port 25590`）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
 
 > **task-197（2026-12-26）**：Forge MoveGuard B — ForgeLoginGuard.freezeVoidMovement 加 IsolationPolicy.movedBeyond(..., VOID_MOVE_EPSILON=1e-4) 门控（未变 PosRot / look-only 交 vanilla 不再 teleport；保留 server.execute defer）；新增 MoveGuardPolicy + MoveGuardPolicyTest 4 项（81 tests）；clean jar SHA-256 $(System.Collections.Hashtable.sha)。真 Forge 服 raw 关键回归通过；**真客户端本轮 UNVERIFIED**。详见 docs/VERIFICATION.md §11。
+
+## task-206 更新（2026-12-26）
+- reauth 状态机修复（task-204 ADDENDUM15）：`onChallenge` 在 AUTHENTICATED 收到新 Challenge（/logout、/unregister）一律进入 CHALLENGE_READY（INCOMPATIBLE 除外），`interactionLocked()` 恢复 true；`onOpenGui` 改用 `canOpenGui()`，reauth 后 `/login gui` 重新允许；`onModeState` 保留 AUTHENTICATED/INCOMPATIBLE 守卫（reauth 先经 onChallenge，故不再阻塞 CHAT_MODE/GUI_OPEN）；helloSent/pendingId 语义保留。新增 `ReauthStateMachineTest`（7 tests）。
+- clean build：21 classes / **88 tests**；jar SHA-256 `43436c38a8066008eac64984832ed088a5960d58141ba3b901552c590a4e7a7b`；raw：full **23/23 PASS**；command main **26/26 PASS**。真客户端未复测 → UNVERIFIED（详见 docs/VERIFICATION.md task-206 节）。
