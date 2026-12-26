@@ -38,8 +38,8 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（task-93 + **task-122 事件取消安全审计/目标清理/客户端空点击 hotfix** 后）：`./gradlew clean build --no-daemon` 通过 **77** 个自动化测试
-（19 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,647,054 B，SHA-256 `20BDF767…`，
+当前基线（task-93 + **task-122 事件取消安全审计/目标清理/客户端空点击 hotfix** 后）：`./gradlew clean build --no-daemon` 通过 **80** 个自动化测试
+（20 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,648,481 B，SHA-256 `296920EA…`，
 Java 17 / major 61）。真实 Forge 1.20.1-47.4.32 服务端最终 jar raw：**有状态元数据探针 7/7**（初始 locked 无 meta→auth 恢复 Team/Scoreboard/BossBar→logout 主动 clear→locked 改分/改色无新包→login 恢复最新值→二次 logout/login）+ security primary 29/29 + full 23/23 + command 26/26 + fail3 8/8；task-78 的默认 void/nohello/actionbar/i18n/zh/迟到 ClientSettings、移动硬冻结、spectate 0 泄漏、join 0 overworld chunk/entity/position、register 回原位、logout 重进、显式 lockdown 回归等证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§14**（§13 为 task-78 历史）。
 历史任务证据：§11（UX 移植）、§12（task-64 第 3 次错密 KICK 25，保留 8/8 与 command 26/26 复跑）。
 
@@ -130,7 +130,7 @@ P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build：19 classes / **77 tests**；jar `UniLogin-1.0.0-1.20.1-Forge.jar` SHA-256 `20BDF76783460CFC18A619B2EDFB3FA7243D5DB942DD207C4EE7F2D10DE662D5`。
+- 当前 clean build：20 classes / **80 tests**；jar `UniLogin-1.0.0-1.20.1-Forge.jar` SHA-256 `296920EA08BE751BE90A8C52BC23C96670277F50A9240E108AE35972047E9D19`。
 - raw：cross-e2e full 23/23 PASS；command main 26/26 PASS；`impl-forge3\raw43.js`（-ConfigSource void.json）22 项：18 PASS / 4 FAIL（同上 4 项旧 title/reconnect-rescue 期望漂移；reconnect_login_* 关键步骤 PASS；与 task-179 无关）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
 
@@ -162,3 +162,13 @@ P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2
 - **pre-existing 实证**：旧 jar 86b40ce4 在 fresh kit 复现同样 2 次 WARN（`server-1201-oldjar\server-oldjar3.log` 11:14:15/11:14:19，raw full 23/23 PASS）；旧/新 jar 的 `PlayerListMixin`/`ForgeEvents`/`AuthManager`/`ForgeBridge` 类哈希相同，`PlayerListMixin.java` diff=0；仅 task-199 的 Mixin 不同。故与 task-199/task-202 无关；旧 p19 0 次只是 DB 时序。
 - **影响**：该路径过滤仍生效（`voidIsolationFailed=false`、`inVoid=false`、locked → `shouldFilterPreVoidOutbound=true`）、无泄密/放行/额外 attempts/状态残留；下 tick 重试成功 → **良性，无产品代码改动**。报告 `docs/TASK210-ANALYSIS.md`；可选清理：`beginLockIsolation` 在 `bridge.dimension==null` 时直接 return（不 WARN/不 fallback），由 tick 重试，或仅对真实 teleport 失败 WARN。
 - 未验证（client-e2e）：双人 meta（仅单客户端 A）、blocks、GUI 逐像素/眼睛 tooltip、真实 CUA 鼠标。
+
+
+## task-213 1.20.1-Forge meta 恢复重复 ADD 修复（2026-12-26，当前最终）
+
+- **同源 P1（1.21.1-Forge task-205 / legacy-client task-200）**：1.20.1-Forge 的 locked-info capture/replay 队列（`ForgeIsolationGuard.captureInfo`）会把 Team/Objective/Score/Display/BossBar metadata 也缓冲；认证后 `onAuthInfoResync` 重放 create，随后 `resyncMetadataAfterAuth` 再发 create → 客户端第二次 objective ADD 抛 `An objective with the name '...' already exists!` / team `Requested creation of existing team` → **Network Protocol Error** 断线；join-time 预置 metadata 也因无 pre-clear 可撞。
+- **修复**：新增 `core/isolation/MetadataRestorePolicy`（metadata 6 类：BossEvent/DisplayObjective/Objective/Score/ResetScore/PlayerTeam；`shouldBufferForReplay=false`；`requiresClearBeforeRestore=true`；`restoreSteps=[CLEAR_EXISTING, SEND_CURRENT_STATE]`）；`ForgeLockedPacketFilter.isLockedMetadataPacket(Packet)`；`ServerGamePacketListenerImplMixin` `shouldDropLockedInfo` 分支 metadata 直接 drop（不 `captureInfo`）；`ForgeIsolationGuard.captureInfo` 入口也拒绝 metadata（防御）；`ForgeBridge.onAuthInfoResync` 重放前跳过 metadata；`ForgeBridge.resyncMetadataAfterAuth` 开头 `clearMetadataForLocked(p)` 先清再发当前 team/objective/display/bossbar。locked 隐藏、auth 恢复、logout 清、login 复语义不变；协议/Schema/API 未改。
+- 单测 `MetadataRestorePolicyTest` 3（metadata 不缓冲/非 metadata 可缓冲；CLEAR 先于 SEND；源码序 pin：resync clear 先于 team/objective/bossbar 发包各一次、onAuthInfoResync 跳过 metadata 先于 send、Mixin metadata 早于 captureInfo、captureInfo 入口拒绝 metadata）→ **80 tests / 20 classes**。
+- clean build jar **`21,648,481 B`**，SHA-256 **`296920EA08BE751BE90A8C52BC23C96670277F50A9240E108AE35972047E9D19`**；代码 HEAD `ffe5ace`。
+- raw（fresh world，final jar）：raw93 meta **7/7**、full **23/23**、command main **26/26**、fail3 **8/8**、raw43 **18/22**（旧 4 项 subtitle/reconnect-rescue 漂移，与 task-179 记录一致）；server 日志 0 `already exists`/`Requested creation`/`Network Protocol`/异常；raw93 锁定隐藏→auth 恢复→logout 清→login 复通过。
+- **真客户端 meta**：新 jar 已交 client-e2e 复测 join 后 RCON 创建 + join 前预置（metapre）；本文件撰写时结果待回填（当前标 UNVERIFIED，待 client-e2e 报告）。详见 VERIFICATION §19。

@@ -2,9 +2,9 @@
 
 本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6、§11.7、§13.6、§14.5 与 §15.4 明确列为未验证/限制。
 验证日期：2026-12-23 至 2026-12-25（Asia/Shanghai）。§1–§8 为 2026-12-23 基线记录（代码 `7657182`，jar `4e8be72b…`）；§9 为 2026-12-24 03:15 加固增量（代码 `a807563`，jar `de37f46b…`）；§10 为 cross-loader raw 修复（代码 `fd5d0aa`，jar `24f684f9…`）；§11 为 2026-12-24 10:48 UX_STANDARD 移植（代码 `ef0aaf6`，jar `5f125037…`，50 tests）；§12 为 2026-12-25 01:15 task-64 第 3 次错密 KICK 25 修复（代码 `6f07472`，jar `1e4e70fe…`，51 tests）。
-**§16/§17/§18 为 2026-12-26 task-199（MoveGuard A+P2）/ task-202（reauth 状态机）/ task-210（残余 WARN 根因分析）当前最终状态**（jar `20BDF767…`，77 tests）。**§15 为 task-122 历史状态**（`c10f8f33…`，61 tests）。**§14 为 task-93 历史状态**（`adb67a8…`，`8e24bdb6…`，61 tests）；**§13 为 task-78 历史**（`1cd7959…`，`1a8db4df…`，60 tests）。
+**§16/§17/§18 为 2026-12-26 task-199/202/210 历史状态**（jar `20BDF767…`，77 tests）；**§19 为 task-213（metadata restore 重复 ADD 修复）当前最终状态**（jar `296920EA…`，80 tests）。**§15 为 task-122 历史状态**（`c10f8f33…`，61 tests）。**§14 为 task-93 历史状态**（`adb67a8…`，`8e24bdb6…`，61 tests）；**§13 为 task-78 历史**（`1cd7959…`，`1a8db4df…`，60 tests）。
 当前最终代码提交：`edb0f2068d0b1f26f40c0253dba1e66965f465bc`（`fix(security): audit cancellable Forge events and clear mob targets on lock (task-122)`）；其上 `2d22720`（task-93 docs）、`adb67a8`（task-93）等历史；均 push 至 `origin/1.20.1-Forge`；本文件随后以单独 `docs(verification)` 提交。
-当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,647,054` 字节，SHA-256 `20BDF76783460CFC18A619B2EDFB3FA7243D5DB942DD207C4EE7F2D10DE662D5`（2026-12-26 task-199/202 clean build；Java 17 / major 61）。
+当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,648,481` 字节，SHA-256 `296920EA08BE751BE90A8C52BC23C96670277F50A9240E108AE35972047E9D19`（2026-12-26 task-213 clean build；Java 17 / major 61）。
 
 ## 1. 环境与产物
 
@@ -677,3 +677,17 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 - **安全/状态**：该 WARN 路径 `voidIsolationFailed=false`、`inVoid=false`、锁定未变 → `shouldFilterPreVoidOutbound` 仍为 true（pre-void 过滤与 locked-info 过滤保持生效，无 overworld 泄漏窗口）；无额外 attempts/deadline/踢线/状态残留；下 tick void 成功 → **良性 P3 仅日志**。
 - **处置**：仅 docs，无产品代码改动；`AuthManager`/`ForgeEvents`/`PlayerListMixin`/`ForgeBridge`/`ForgeIsolationGuard` 代码与 jar 20BDF767 不变；临时 debug 已 `git checkout -- AuthManager.java` 还原，`build/libs` 恢复 20BDF jar，worktree 干净。完整报告 `docs/TASK210-ANALYSIS.md`。
 - **可选清理（未做）**：`beginLockIsolation` 在 `bridge.dimension(s.key)==null` 时直接 return（让 tick 重试；不 WARN/不 fallback），或细分 `curDim==null`（可重试 debug）与真实 teleport 失败（WARN）；如后续要做，加纯策略/日志断言并 clean build。
+
+
+## 19. task-213：1.20.1-Forge metadata restore 重复 ADD / already exists 修复（2026-12-26）
+
+- **根因（同 1.21.1-Forge task-205 / legacy-client task-200 P1）**：`ForgeIsolationGuard.INFO_BUFFER` 的 locked-info capture 覆盖 `ForgeLockedPacketFilter.shouldDropLockedInfo` 的**全部**包（含 BossEvent/DisplayObjective/Objective/Score/PlayerTeam metadata）。认证后 `ForgeBridge.onAuthInfoResync` 先重放这些 create，随后 `resyncMetadataAfterAuth` 再发当前 Team/Objective/Display/BossBar → 客户端第二次 objective ADD 抛 `An objective with the name '...' already exists!`、team `Requested creation of existing team` → Network Protocol Error 断线；`resyncMetadataAfterAuth` 无 pre-clear，join-time 预置 metadata 也会撞。
+- **修复**：新增 `core/isolation/MetadataRestorePolicy`（metadata 6 类：ClientboundBossEventPacket/SetDisplayObjectivePacket/SetObjectivePacket/SetScorePacket/ResetScorePacket/SetPlayerTeamPacket；`shouldBufferForReplay=false`；`requiresClearBeforeRestore=true`；`restoreSteps=[CLEAR_EXISTING, SEND_CURRENT_STATE]`）；`ForgeLockedPacketFilter.isLockedMetadataPacket(Packet)`；`ServerGamePacketListenerImplMixin` `shouldDropLockedInfo` 分支 metadata 直接 drop、不 `captureInfo`（非 metadata 继续 buffer）；`ForgeIsolationGuard.captureInfo` 入口也拒绝 metadata（防御 in depth）；`ForgeBridge.onAuthInfoResync` 重放前 `isLockedMetadataPacket → continue`；`ForgeBridge.resyncMetadataAfterAuth` 开头 `if (requiresClearBeforeRestore()) clearMetadataForLocked(p);` 先清再发。锁定隐藏/auth 恢复/logout 清/login 复语义不变；Protocol/Schema/API 字节不变。
+- **单测**：新增 `core/isolation/MetadataRestorePolicyTest` 3 tests（`metadataIsRecognizedAndNeverBufferedForReplay`；`restoreAlwaysClearsExistingClientModelBeforeSendingCurrentState`；`sourcePinsClearBeforeCreateAndNoMetadataBuffering` 源码序 pin：resync clear 先于 createAddOrModifyPacket/getStartTrackingPackets/createAddPacket 且各一次、onAuthInfoResync 跳过 metadata 先于 send、Mixin meta guard 早于 captureInfo、captureInfo 入口拒绝 metadata 早于 INFO_BUFFER）。总 **80 tests / 20 classes / 0 failures**。
+- **clean build**：jar `UniLogin-1.0.0-1.20.1-Forge.jar` **21,648,481 bytes**，SHA-256 **`296920EA08BE751BE90A8C52BC23C96670277F50A9240E108AE35972047E9D19`**，major 61。代码 HEAD `ffe5ace059a2ea618bddc227af6520aa9f1becaf`。
+- **raw 回归**（task-199 server kit，fresh world/config 默认 void，port 25695/RCON 25696，final jar）：
+  - raw93 有状态元数据 **7/7 PASS**（`task213-meta.txt` / `task213-meta\raw93-result.json`：锁定无 meta → auth 恢复 → logout 主动清 → locked 新 meta 过滤 → login 恢复 → 再次 logout/login；clear-before-restore 的额外 remove 不影响 `>=` 断言）；
+  - raw full **23/23 PASS**（`task213-full.txt`）、command main **26/26 PASS**（`task213-main.txt`）、fail3 **8/8 PASS**（`task213-fail3.txt`）；
+  - `raw43.js`（旧 task-43 脚本）：18 PASS / 4 FAIL（与 task-179 记录的旧 subtitle/reconnect-rescue 期望漂移一致，非 task-213 回归）；
+  - server-213.log：0 `already exists` / `Requested creation` / `Network Protocol` / 业务 Exception；仅首次 join benign void WARN（§18）。
+- **真客户端 meta**：新 jar（296920EA…）已交 client-e2e 复测 **join 后 RCON 创建 + join 前预置（metapre）** 与 chat auth/GUI 回归；本文件撰写时结果待回填（当前 **UNVERIFIED**，以 client-e2e 报告为准）。

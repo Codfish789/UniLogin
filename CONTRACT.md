@@ -39,3 +39,11 @@
 - 当前 clean build：16 classes / **65 tests**；jar `UniLogin-1.0.0-1.20.1-Forge.jar` SHA-256 `86b40ce46d72aba835ac6c7a73ffc08c7d8f1a3fcdd2d118401e821666ca86f9`。
 - raw：cross-e2e full 23/23 PASS；command main 26/26 PASS；`impl-forge3\raw43.js`（-ConfigSource void.json）22 项：18 PASS / 4 FAIL（同上 4 项旧 title/reconnect-rescue 期望漂移；reconnect_login_* 关键步骤 PASS；与 task-179 无关）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
+
+
+## task-199 / task-202 / task-210 / task-213 更新（2026-12-26）
+
+- task-199：MoveGuard A+P2 线程修复（`MoveGuardPolicy`/`unilogin$onServerThread`/resync `server.execute`）——协议/Schema/API 不变，移动硬冻结与 look-only 语义不变。
+- task-202：`ClientState` reauth 状态机（AUTHENTICATED + 新 Challenge → CHALLENGE_READY；canOpenGui/onOpenGui；helloSent=false auth 后设计不变）——线缆/协议/API 不变。
+- task-210：new/old jar 均存在的 early-join `void isolation unavailable` benign WARN 根因分析（仅 docs，无代码改动）。
+- **task-213（当前最终）**：1.20.1-Forge metadata restore 重复 ADD 修复——`MetadataRestorePolicy`（metadata 不 buffer replay；CLEAR_EXISTING → SEND_CURRENT_STATE）+ Mixin metadata 不 capture + `onAuthInfoResync` 跳过 metadata + `resyncMetadataAfterAuth` 先 `clearMetadataForLocked` 再发当前 team/objective/display/bossbar；**Protocol 1 线缆字节、Schema 1、API 1.0.0 语义不变**，locked 隐藏/auth 恢复/logout 清/login 复语义不变。当前 clean build **80 tests / 20 classes**；jar 21,648,481 B，SHA-256 `296920EA08BE751BE90A8C52BC23C96670277F50A9240E108AE35972047E9D19`。详见 `docs/VERIFICATION.md` §19。
