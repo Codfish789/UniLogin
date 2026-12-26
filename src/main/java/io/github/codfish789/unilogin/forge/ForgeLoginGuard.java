@@ -9,6 +9,8 @@ import com.mojang.authlib.GameProfile;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.entity.player.PlayerEntity;
@@ -183,6 +185,19 @@ public final class ForgeLoginGuard {
         try {
             double[] a = rm.anchor(player.getUUID());
             if (a != null && a.length >= 5 && player.connection != null) {
+                // task-197 (MoveGuard B): act only when the packet position really moved beyond
+                // the void anchor epsilon. A stationary client still sends PosRot every ~20 ticks
+                // (positionReminder); teleporting for those unchanged packets caused a
+                // teleport <-> PosRot rubber-band loop. Unchanged / look-only PosRot passes to
+                // vanilla so the packet's rotation is applied and no redundant teleport is sent.
+                double px = packet.getX(player.getX());
+                double py = packet.getY(player.getY());
+                double pz = packet.getZ(player.getZ());
+                boolean moved = IsolationPolicy.movedBeyond(px, py, pz, a[0], a[1], a[2],
+                        IsolationPolicy.VOID_MOVE_EPSILON);
+                if (!MoveGuardPolicy.shouldCancelAndSnap(true, moved)) {
+                    return false;
+                }
                 final float yaw = packet.getYRot(player.yRot);
                 final float pitch = packet.getXRot(player.xRot);
                 final double ax = a[0], ay = a[1], az = a[2];
@@ -204,10 +219,12 @@ public final class ForgeLoginGuard {
                 } else {
                     player.connection.teleport(ax, ay, az, yaw, pitch);
                 }
+                return true;
             }
         } catch (Throwable t) {
             LOG.warn("UniLogin void freeze correction failed: {}", t.getClass().getSimpleName());
         }
+        // locked position packet with no anchor/connection yet: freeze it (fail-closed as before)
         return true;
     }
 

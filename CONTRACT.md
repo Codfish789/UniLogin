@@ -35,3 +35,4 @@
 - 当前 clean build：19 classes / **77 tests**；jar `UniLogin-1.0.0-1.16.5-Forge.jar` SHA-256 `87bc139f62079d6c8e1c15e01706fb6a81fe579f385c2caf4d4e8ac0433201b3`。
 - raw：full 23/23 PASS；command main 26/26 PASS；registered-reconnect 5/5 PASS（`rt-reconnect-leak.js --port 25590`）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
+- 2026-12-26 task-197：ForgeLoginGuard.freezeVoidMovement 仅 IsolationPolicy.movedBeyond(packetPos, anchor, 1e-4) 为真才 server.execute defer + teleport（未变 PosRot/look-only 交 vanilla）；新增 IsolationPolicy.VOID_MOVE_EPSILON/movedBeyond、MoveGuardPolicy、MoveGuardPolicyTest（+4；81 tests）；clean jar SHA-256 $(System.Collections.Hashtable.sha)。
