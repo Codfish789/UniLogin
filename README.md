@@ -126,5 +126,8 @@ RCON `list` / `unilogin` / `/l` / `/reg` / `/cp` / `/ul` / `unilogin reload` / `
 
 ## task-196 更新（2026-12-26）
 - Forge MoveGuard A 线程修复（task-194 ADDENDUM14）：ServerPlayNetworkHandlerMixin handleMovePlayer HEAD 非 server 线程只 return（不 cancel/teleport/改状态），server 线程再 guard cancel/snap；UniLoginServer.onMovePacket/onLookPacket 内部线程门控；esyncBlock/resyncInventory off-thread 改 server.execute（P2）；MoveGuardPolicyTest + MoveGuardWiringTest。
-- clean build：19 classes / **97 tests**；jar SHA-256 cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d；真服启动/RCON 通过；task-196 后真 Forge 客户端未重跑（moved+并发 relock UNVERIFIED；task-177 真 client PASS 为 3d8bf4f）。
+- clean build：19 classes / **97 tests**；jar SHA-256 cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d；真服启动/RCON 通过；task-201 真 Forge dev client 回归 PASS（0b0f34b，含 moved+并发 relock ×3；§9）。
 - 详见 docs/VERIFICATION.md §5.4/§8。
+
+## task-201 更新（2026-12-26）
+- task-196 后真 26.4.1 Forge dev client 回归 **PASS**（0b0f34b/jar cc438825…/97 tests，impl-2641-fabric harness）：/register 11 ticks screen=null→W40 maxDev=8.218；freeze 0；/login//login gui 8.375；错密/重连；**moved+并发 relock ×3 PASS**（server Invalid move=0/duplicate position=0/kicked=0）；证据 untime-2641\evidence\task-201\。详见 docs/VERIFICATION.md §9。
