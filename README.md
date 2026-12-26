@@ -152,3 +152,8 @@ legacy-client task-174 真客户端实证（旧 jar E3D5D595… / HEAD 7cec938�
 ## 许可与作者
 
 许可证：MITNC-1.0（SPDX: `LicenseRef-MITNC-1.0`），全文见 `LICENSE`。作者/提交者：`Codfish789 <codfish@codfish.top>`。
+
+## 2026-12-27 vanilla UI 风格 v2 pilot（原版风格）
+
+- 按用户确认的 vanilla v2 改写 GUI/HUD/Chat：原版 dirt 背景、原版灰按钮/黑输入框、纯白 1x 标题；HUD 大标题 gold bold（无渐变）、subtitle/actionbar 非 bold；Chat 原版前缀/色板；默认 60s / 3 attempts；Time left 底部；次按钮宽度按文本实测（158/78 逻辑）。
+- 最终 HEAD `ab634c0`（`6125a5c` UI + dirt 修复）；clean build **76 tests / 20 classes**；jar 27,488,229 B SHA-256 `BFA27102249F1CA4F7EE936D0A2CEB1672E7B5872999703DADC7F4A3F53A34F7`；真客户端 854×480 first 17/17 PASS（`client-v2b-first-854.log`）；截图/详情见 `docs/VERIFICATION.md` §11。

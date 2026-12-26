@@ -182,3 +182,16 @@ node fallback-e2e-1144.js
 
 
 **task-164 真客户端补充（2026-12-26）**：legacy-client 用最终 jar（E3D5D595 / 6201b4f）复测首连修复 17/17 PASS、同连接 `/logout` GUI 重登 PASS、三错重连 GUI 登录 PASS、中文 `剩余尝试次数`→`剩余次数` PASS；hello zh 真客户端因 harness `-x downloadAssets` 的 LanguageManager 空而 UNVERIFIED（详见 §5.9）。zombie 30s/锚点/负坐标/meta/dup 等其余项目仍 UNVERIFIED（本轮时间盒）。
+## 11. 2026-12-27 vanilla UI 风格 v2 pilot（原版风格统一；1.13.2-Forge）
+
+用户明确“要求使用原版风格！”并确认 `scratch/ui-style-example-v2-vanilla/`（VANILLA_PILOT_BRIEF.md、v2-01..05 图）。此前 v1 深色/aurora 方案作废（WIP 已 stash，不回退）；本分支未保留 v1 皮肤代码。
+
+- **代码**：`6125a5c`（vanilla-style UI pilot: GUI/HUD/chat）+ `ab634c0`（drawBackground(0) 原版 dirt 修复）；HEAD `ab634c05b5171ef0f4ca37e83a180fffcefc25ef`；clean build **76 tests / 20 classes / 0 fail**（70 + `VanillaUiStyleTest` 4 + `VanillaTitleTest` 2）；jar `UniLogin-1.0.0-1.13.2-Forge.jar` **27,488,229 B** SHA-256 `BFA27102249F1CA4F7EE936D0A2CEB1672E7B5872999703DADC7F4A3F53A34F7`。
+- **GUI**：`GuiScreen.drawDefaultBackground()` + `drawBackground(0)` 原版 dirt；纯白 1x 非粗标题（带阴影）；白 label；原生 `GuiTextField` 黑框；20×20 原版灰眼按钮+红斜线；原生 `GuiButton` 灰按钮（主按钮 240 宽、次按钮按 `fontRenderer.getStringWidth+16` 实测：Switch to chat commands 158 / Disconnect 78 逻辑 px）；底部状态行（Register 仅 Time left；Login Time left · Attempts left；标签 #AAAAAA / 数字 #FFAA00 / 中点 #555555，非粗；默认 60s / 3）；error/rules 行不重叠；保留 Enter/Tab/Esc/Eye/校验/清空/rebuild 行为。新 `UiTheme` 纯布局/宽度策略。
+- **HUD**：`ForgeBridge.gradientTitle` 改为整串 `[ Register ]`/`[ Login ]` 单色 **gold #FFAA00 + bold**（无 aurora 渐变）；10 语种 `unilogin.reminder.subtitle.*` / `actionbar` 去 `&l`（非粗）：subtitle `&b` 命令 / `&7` args，actionbar `&7` 标签 / `&6` 数字 / `&8` 中点；默认 60s/3。
+- **Chat**：恢复原版前缀 `&8[&bUniLogin&8]&r `（灰括号+青）；legacy 色板（黄 guide、绿 command/success、红 error、灰 args、金数字、青 clickable；无 hex/渐变）；`ForgeBridge.chat` 对缺前缀的玩家消息自动补（不重复；console/log 不加）；en_us/zh_cn 六样例按 v2 图统一句式/标点；`error.invalid_password` 含 `{attempts}`（全语种 stub 已有）；10 语种同步色板/标点；clickable `[Window login]` 保留。
+- **真客户端（1.13.2-Forge fgclient，JDK8，854×480）**：`first` 场景 **17/17 PASS**（新用户 VanillaPilotC；dirt 修正后重跑）：
+  - GUI Register：`scratch/ui-style-pilot/1.13.2-Forge/v2b-e01_first_join_gui_register.png`；eye 切换 `v2b-e01b_...`；同连接 logout 重开 Login GUI `v2b-e03_...`、GUI 登录 `v2b-e04_...`。
+  - HUD/chat（`retro` 场景，已含原版色板）：`scratch/client-e2e-legacy1132/fgclient/run/screenshots/a01..a07`（a01 gold title `[ Register ]` / 青色命令 / 灰参数；a05 错密 `[UniLogin] Incorrect password. 2 attempts left.` 前缀/金数字可见）。
+  - 证据：`scratch/ui-style-pilot/1.13.2-Forge/client-v2b-first-854.log`（HARNESS_DONE tag=v2b-first-854 pass=17 fail=0）；旧 1280×720 未重拍（UNVERIFIED）；raw 本轮未重跑（服务端仅文案/字重变化，客户端/布局改动；原 raw 证据沿用）。
+- **限制**：1.13.2 title 16 色原版色板（gold 单色，无渐变）；1280×720 截图未跑；`v2b-` 图已复制到 `scratch/ui-style-pilot/1.13.2-Forge/`。
