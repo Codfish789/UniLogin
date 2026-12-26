@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.mixin.server;
 import io.github.codfish789.unilogin.core.AuthManager;
 import io.github.codfish789.unilogin.core.UniLoginRuntime;
 import io.github.codfish789.unilogin.core.isolation.LockedPacketFilter;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
@@ -133,7 +134,25 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer p = unilogin$player();
             AuthManager auth = UniLoginRuntime.auth();
-            if (p != null && auth != null && auth.onLockedMovePacket(p, packet)) {
+            if (p == null || auth == null) {
+                return;
+            }
+            // task-251 P2: this HEAD inject runs on the Netty thread BEFORE vanilla's
+            // PacketUtils.ensureRunningOnSameThread(). Calling onLockedMovePacket() here invokes
+            // ServerGamePacketListenerImpl.teleport() (++awaitingTeleport / awaitingPositionFromClient)
+            // off-thread; it races with the server thread's /logout relock teleport -> two position
+            // packets can share one id -> the client's second accept_teleportation hits vanilla
+            // "Invalid move player packet received". Policy: PASS when unlocked; DEFER (return
+            // without cancelling/mutating) off-thread so vanilla ensureRunningOnSameThread
+            // re-dispatches handleMovePlayer onto the server thread; only HANDLE_NOW (locked +
+            // server thread) may cancel/snap. task-178's movedBeyond gate in onLockedMovePacket is
+            // unchanged (only actually-moved positions are snapped; unchanged PosRot passes).
+            boolean locked = auth.isLocked(p.getUUID());
+            MoveGuardPolicy.Decision decision = MoveGuardPolicy.decide(locked, auth.isServerThread());
+            if (decision != MoveGuardPolicy.Decision.HANDLE_NOW) {
+                return;
+            }
+            if (auth.onLockedMovePacket(p, packet)) {
                 ci.cancel();
             }
         } catch (Throwable ignored) {
