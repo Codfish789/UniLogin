@@ -82,7 +82,8 @@ public final class ProtectionManager {
 
     public static void onUnlock(AuthSession s, ServerPlayer player) {
         // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
-        restoreFromVoid(s, player);
+        // task-160: auth-success path only -> resume chunk tracking for the target level.
+        restoreFromVoid(s, player, true);
         s.anchored = false;
         player.getAbilities().mayfly = s.savedAllowFlying;
         player.getAbilities().flying = s.savedFlying && s.savedAllowFlying;
@@ -281,6 +282,18 @@ public final class ProtectionManager {
      * protection tick cannot pull the player back before the lock is released.
      */
     public static boolean restoreFromVoid(AuthSession s, ServerPlayer player) {
+        return restoreFromVoid(s, player, false);
+    }
+
+    /**
+     * task-160: {@code resumeChunkTracking} is true ONLY for the auth-success return
+     * ({@link #onUnlock}, including the admin force-login path). Disconnect/kick/timeout restores
+     * ({@code disconnect()} after the Disconnect packet, {@code onPreDisconnectRestore},
+     * {@code onRelock} / {@code /logout}) keep the old behaviour: restore the game mode and
+     * playerdata position but do NOT re-open chunk streaming before the client is gone (avoids
+     * re-introducing the post-Disconnect ECONNRESET / lost-kick issue).
+     */
+    public static boolean restoreFromVoid(AuthSession s, ServerPlayer player, boolean resumeChunkTracking) {
         if (s == null || !s.isolationVoidActive || player == null) {
             return false;
         }
@@ -325,6 +338,7 @@ public final class ProtectionManager {
                     player.teleportTo(back, x, y, z, java.util.Set.of(), yaw, pitch, true);
                 }
             }
+            boolean moved = player.level() == back;
             player.setDeltaMovement(0.0, 0.0, 0.0);
             player.fallDistance = 0f;
             player.setOnGround(true);
@@ -337,6 +351,25 @@ public final class ProtectionManager {
             s.anchorYaw = yaw;
             s.anchorPitch = pitch;
             s.lastCorrectionAt = 0;
+            // task-160: 26.4.1 no longer calls ServerChunkCache.move from ServerPlayer.teleport
+            // (it is driven by movement/vehicle packets and setCamera). A returning client is still
+            // on LevelLoadingScreen and sends no movement packets, so chunk tracking for the target
+            // level must be started explicitly. Two conditions are required:
+            //  (a) the teleport really moved the player into the target level (ok/fallback check);
+            //  (b) the join-time chunk batch was suppressed by the pre-void outbound filter, so the
+            //      client never sent ServerboundChunkBatchReceivedPacket and PlayerChunkSender is
+            //      stuck at unacknowledgedBatches=1 == maxUnacknowledgedBatches=1. Reset that flow
+            //      state (otherwise sendNextChunks returns forever and no chunk is ever sent again).
+            // Only the auth-success path passes resumeChunkTracking=true; disconnect/kick/logout do
+            // not touch chunk tracking.
+            if (resumeChunkTracking && moved && !s.isolationVoidDisconnecting) {
+                try {
+                    resetSuppressedChunkBatchFlow(player);
+                    back.getChunkSource().move(player);
+                } catch (Throwable ignored) {
+                    // best-effort; the next movement packet will retry the vanilla move
+                }
+            }
             UniLoginFabric.LOGGER.info("[UniLogin] void isolation: {} returned to {} at ({},{},{}) gamemode={}",
                     s.username, s.anchorDimension, x, y, z, gm);
             return true;
@@ -344,6 +377,42 @@ public final class ProtectionManager {
             UniLoginFabric.LOGGER.warn("[UniLogin] void isolation: return failed for {}: {}", s.username,
                     t.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    /**
+     * task-160: the pre-void outbound filter (task-76) drops the join-time chunk batch, including
+     * {@code ClientboundChunkBatchStartPacket} / {@code ClientboundChunkBatchFinishedPacket}. The
+     * client therefore never sends {@code ServerboundChunkBatchReceivedPacket}, leaving
+     * {@code PlayerChunkSender.unacknowledgedBatches == 1 == maxUnacknowledgedBatches} (26.4.1
+     * starts with max=1 and only raises it to 10 once the first ack arrives). From then on
+     * {@code sendNextChunks} returns immediately, so after returning from the void no chunk is
+     * ever sent again and the client stays on LevelLoadingScreen until its 30 s timeout.
+     * Reset the flow-control counters right before resuming tracking for the auth-success return.
+     * Pending chunks are deliberately NOT cleared: the overworld chunks queued at join are still
+     * valid for this player. Best-effort reflection; failure leaves vanilla state untouched.
+     */
+    private static void resetSuppressedChunkBatchFlow(ServerPlayer player) {
+        try {
+            Object connection = player.connection;
+            if (connection == null) {
+                return;
+            }
+            java.lang.reflect.Field senderField = connection.getClass().getDeclaredField("chunkSender");
+            senderField.setAccessible(true);
+            Object sender = senderField.get(connection);
+            if (sender == null) {
+                return;
+            }
+            Class<?> c = sender.getClass();
+            java.lang.reflect.Field ub = c.getDeclaredField("unacknowledgedBatches");
+            ub.setAccessible(true);
+            ub.setInt(sender, 0);
+            java.lang.reflect.Field bq = c.getDeclaredField("batchQuota");
+            bq.setAccessible(true);
+            bq.setFloat(sender, 1.0f);
+        } catch (Throwable ignored) {
+            // vanilla state untouched
         }
     }
 
