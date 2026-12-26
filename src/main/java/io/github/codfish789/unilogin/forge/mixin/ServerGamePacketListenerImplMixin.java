@@ -2,6 +2,7 @@ package io.github.codfish789.unilogin.forge.mixin;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
@@ -109,11 +110,41 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** Hard freeze: look-only passes (anchor rotation follows); any position change snaps back. */
+    /**
+     * Hard freeze: look-only passes (anchor rotation follows); any position change snaps back.
+     *
+     * <p><b>2026-12-26 task-195 P0 (audit ADDENDUM14 A, same root cause as NeoForge task-167):</b>
+     * this HEAD injection runs on the Netty thread <em>before</em> vanilla's
+     * {@code PacketUtils.ensureRunningOnSameThread}. We must NOT cancel, teleport or mutate any
+     * player state on that thread: {@code snap()} -&gt; {@code connection.teleport(...)} racing the
+     * server thread's relock teleport on {@code ++awaitingTeleport} can lose an update and emit two
+     * position packets with the same id; the real client then answers the second
+     * {@code accept_teleportation} against a cleared {@code awaitingPositionFromClient} and is
+     * kicked with "Invalid move player packet received". So: decide via {@link MoveGuardPolicy}
+     * first; off the server thread simply return without cancelling so vanilla
+     * {@code ensureRunningOnSameThread} re-dispatches {@code handleMovePlayer} (bytecode-verified:
+     * {@code executeIfPossible(() -> { if (shouldHandleMessage(packet)) packet.handle(listener); })})
+     * onto the server thread, where this injection runs again and may safely cancel + snap.
+     * Unlocked players always pass through untouched. {@code ForgeIsolationGuard.handleLockedMove}
+     * repeats the same-thread check as defence in depth.</p>
+     */
     @Inject(method = {"handleMovePlayer", "m_7185_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$handleLockedMove(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
         try {
             ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+            if (player == null) {
+                return;
+            }
+            AuthManager rm = UniLoginMod.runtime();
+            if (rm == null || !rm.isLocked(player.getUUID())) {
+                return; // unlocked: vanilla handles the packet (PASS)
+            }
+            boolean onServerThread = player.getServer() != null && player.getServer().isSameThread();
+            if (MoveGuardPolicy.decide(true, onServerThread) != MoveGuardPolicy.Decision.HANDLE_NOW) {
+                // Netty thread: return WITHOUT cancel/teleport/state mutation; vanilla
+                // ensureRunningOnSameThread re-dispatches this handler on the server thread.
+                return;
+            }
             if (ForgeIsolationGuard.handleLockedMove(player, packet)) {
                 ci.cancel();
             }

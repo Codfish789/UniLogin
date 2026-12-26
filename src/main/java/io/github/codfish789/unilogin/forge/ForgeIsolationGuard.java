@@ -183,6 +183,16 @@ public final class ForgeIsolationGuard {
             if (!rm.isLocked(id)) {
                 return false;
             }
+            // 2026-12-26 task-195 P0 defence in depth: NEVER read/mutate player state or
+            // teleport from off the server thread. The mixin HEAD defers to vanilla's
+            // ensureRunningOnSameThread re-dispatch (return without cancel); if this method is
+            // ever reached on Netty anyway, return false (no snap, no cancel) so the same
+            // re-dispatch happens and the server-thread invocation performs the guard. Prevents
+            // lost updates on awaitingTeleport / duplicate ClientboundPlayerPositionPacket ids
+            // -> real-client "Invalid move player packet received".
+            if (player.getServer() == null || !player.getServer().isSameThread()) {
+                return false;
+            }
             float yaw = packet.getYRot(player.getYRot());
             float pitch = packet.getXRot(player.getXRot());
             if (!packet.hasPosition()) {
