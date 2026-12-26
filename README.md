@@ -37,15 +37,15 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 
 官方 MDK（GitHub `NeoForgeMDKs/MDK-26.4.1-ModDevGradle` main）的 Gradle 9.2.1 wrapper + MDG 2.0.151；
 `neo_version=26.4.1.5-beta`；`java.toolchain.languageVersion = 25`。产物唯一：
-`build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`。最终 clean build：**24,244,075 bytes**，SHA-256
-`df477bdfc54b830edf539e00fb66dd160df4cabf9e6aa2f7b119b310ab3b7cfe`，**17 测试类 / 92 tests / 0 failures**；
+`build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`。最终 clean build：**24,244,211 bytes**，SHA-256
+`c680cf4f4df6a50865964ec778e998e84b449a93ea6bd709e2977056c001128a`，**18 测试类 / 94 tests / 0 failures**；
 `javap` major **69**；jar 内无 `net/minecraft`/`net/neoforged` 类（MC/NeoForge 从不 shade）；manifest 带
 版本四元组与 `UniLogin-Mod-Loader: NeoForge`。
 
 > 测试类路径注意：MDG 默认不把 Minecraft 类放入单测 runtime classpath，`IsolationSecurityPolicyTest`
 > 反射真实 26.4.1 packet 类会 `ClassNotFoundException: net.minecraft.network.protocol.Packet`。本分支
 > 在 `build.gradle` 的 `testImplementation` 加入 MDG 产物
-> `build/moddev/artifacts/minecraft-patched-26.4.1.5-beta.jar` 后 92/92 通过（**未删除/跳过测试**）。
+> `build/moddev/artifacts/minecraft-patched-26.4.1.5-beta.jar` 后 94/94 通过（**未删除/跳过测试**）。
 
 ## 运行（开发实测）
 
@@ -64,7 +64,7 @@ bidirectional, version 1, raw wire body)`；`storage=SQLITE (ready)`；`isolatio
 
 生产部署：把 `build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar` 放入 26.4.1 NeoForge 服务端 `mods/`；
 配置在工作目录 `config/unilogin/config.json`。**本分支未做 raw/客户端实机验证；且已知 26.4.1 共享
-`restoreFromVoid` 的 void→overworld 真客户端问题（P0，见 VERIFICATION §5）；task-169 已完整回移两层修复，**真客户端 UNVERIFIED**（§5）。**
+`restoreFromVoid` 的 void→overworld 真客户端问题（P0，见 VERIFICATION §5）；task-169 已完整回移两层修复；task-185 修复 clientbound client handler 注册后，**真 26.4.1 NeoForge dev client 全流程 PASS**（§5/§8）。**
 
 ## 功能（与 26.4.1 三加载器共享核心）
 
@@ -114,8 +114,6 @@ bidirectional, version 1, raw wire body)`；`storage=SQLITE (ready)`；`isolatio
 
 ## 已知限制
 
-- **未验证**：raw 协议 E2E、游戏内玩家/聊天命令路径、客户端 GUI/输入冻结、战斗/void 行为、逐 Mixin
-  运行时行为、客户端 mixin 运行；证据到 clean build + 92 tests + 静态审计 + 真实 NeoForge 26.4.1 专服
-  启动/RCON/优雅停服。
-- **P0（共享 26.4.1 代码）**：真客户端 `/register` 后卡 `LevelLoadingScreen`/不能动（26.4.1-Fabric 实测；task-160 已根因 + 真客户端 PASS）。task-169 已完整回移两层修复：`PlayerChunkSender` 流控重置（精确反射 + 公共 ack fallback + WARN）→ 仅 `onUnlock` 的 `chunkSource.move`、`moved`/disconnect 守卫、`PlayerLoggedOutEvent` 线程守卫；旧仅 `chunkSource.move` 候选不足已移除。**NeoForge 真客户端未复测 → void→overworld UNVERIFIED**（§5）。
+- **未验证**：独立 raw 协议 E2E 脚本（本分支无 26.4.1 raw 客户端库）、非 dev 的安装器生产服、GUI 截图；逐 Mixin 运行时注入断言。真 26.4.1 NeoForge dev client 的默认 void/冻结/register/logout/错密/重连/login/login gui 全流程已 **PASS**（task-185 §8）。
+- **P0（26.4.1 void→overworld + 客户端 payload handler）— 真客户端 PASS**：task-169 完整回移（`PlayerChunkSender` 流控重置 + 仅 `onUnlock` 的 `chunkSource.move` + 线程守卫）+ **task-185** 修复 26.4.1 NeoForge 真客户端启动崩（缺 clientbound client handler：client-only `RegisterClientPayloadHandlersEvent.register(UniLoginPayload.ID, NeoForgeNetwork::handle)`，Dist.CLIENT 守卫）。真 26.4.1 NeoForge dev client 全流程 **PASS**：`/register` LoadingScreen 11 ticks 消失 → W40 maxDev=8.218；freeze 0；`/logout`；错密 3→2→1→DisconnectedScreen；重连；`/login` maxDev=8.375；`/login gui` maxDev=8.375；`RESULT done_all`（task-177/task-185，§5/§8）。
 - `runServer` 为 MDG 开发运行（dev），未单独执行安装器式生产服；NeoForge 26.4.1.5 是 **beta**。

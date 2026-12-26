@@ -55,6 +55,24 @@ public final class NeoForgeNetwork {
         }
     }
 
+    /**
+     * task-185 (26.4.1 NeoForge API): client-only registration for the CLIENTBOUND handler map.
+     *
+     * <p>26.4.1 {@code ClientNetworkRegistry.setup()} posts the client-only
+     * {@code RegisterClientPayloadHandlersEvent} and then requires every CLIENTBOUND payload type to
+     * have an entry in {@code NetworkRegistry.CLIENTBOUND_HANDLERS}. The common
+     * {@code RegisterPayloadHandlersEvent}/{@code PayloadRegistrar.playBidirectional(...)} path
+     * registers advertisement + serverbound handling but does NOT populate that client map, so a
+     * real client crashes at startup with "Some clientbound payloads are missing client-side
+     * handlers: [unilogin:auth]". Register the same handler here, from the client-only event whose
+     * class must only be referenced on the physical client (see UniLoginNeoForge's Dist.CLIENT
+     * guard).</p>
+     */
+    public static void onRegisterClientPayloads(
+            net.neoforged.neoforge.client.network.event.RegisterClientPayloadHandlersEvent event) {
+        event.register(UniLoginPayload.ID, NeoForgeNetwork::handle);
+    }
+
     private static void handle(UniLoginPayload payload, IPayloadContext ctx) {
         try {
             final byte[] wire = payload.oversized() ? new byte[0] : payload.data();
