@@ -103,21 +103,40 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public void chat(UUID playerId, String legacyText) {
-        final String text = legacyText == null ? "" : legacyText;
+        final String raw = legacyText == null ? "" : legacyText;
         if (playerId == null) {
+            // Console/log path: do NOT add the in-game prefix here (LOG already tags UniLogin).
             if (server != null && server.isSameThread()) {
-                server.sendSystemMessage(Components.fromLegacy(text));
+                server.sendSystemMessage(Components.fromLegacy(raw));
             } else {
-                LOG.info("[UniLogin] {}", I18n.stripFormatting(text));
+                LOG.info("[UniLogin] {}", I18n.stripFormatting(raw));
             }
             return;
         }
+        // Vanilla UI style v2: every in-game chat/system feedback line starts with the existing
+        // vanilla legacy prefix. Messages whose template lacks {prefix} (e.g. invalid_password)
+        // get it here; existing-prefixed lines are not duplicated. Clickable markers are untouched.
+        final String text = withChatPrefix(raw);
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
             if (p != null) {
                 p.sendSystemMessage(Components.fromLegacy(text));
             }
         });
+    }
+
+    /**
+     * Adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does not already start
+     * with {@code [UniLogin]}. Package-private for tests; no console/log effect.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
     }
 
     @Override
