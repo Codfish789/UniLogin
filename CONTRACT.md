@@ -74,14 +74,10 @@
   运行时行为、客户端 mixins 运行、lockdown/safeAnchorY 实机；本机无 26.4.1 协议/客户端库。
 - 真服证据：`gradlew runServer`（MDG dev）真实 NeoForge 26.4.1.5-beta 启动、`unilogin:void` datapack
   载入/保存、SQLite ready、RCON 别名/reload/优雅停服；未单独安装生产式 server。
-- **P0 共享 26.4.1 问题未修**：26.4.1-Fabric 真客户端 `/register` 后 server 已 returned
-  overworld/SURVIVAL/auth=true，但客户端卡 LevelLoadingScreen 且认证后 W 40 ticks 不可动；`/logout`
-  回 void 正常。26.4.1-Forge/NeoForge 的 `restoreFromVoid` 使用同一 `player.teleportTo(back, ...)`
-  路径，极可能同 bug。等待 task-160 root cause 后同步修复；已加入候选修复（restoreFromVoid 后显式 back.getChunkSource().move(player)），但未经真客户端验证；VERIFICATION 如实
-  记录，不声称 void→overworld 客户端行为已验收。
+- **P0 共享 26.4.1 问题（task-169 完整回移，真客户端未验证）**：26.4.1-Fabric task-160 已根因 + 真客户端 PASS；本分支完整回移：`restoreFromVoid(..., resumeChunkTracking)` 仅 `onUnlock` 为 true、`moved`/`isolationVoidDisconnecting` 守卫、`PlayerChunkSender` 流控重置（精确反射 + 公共 ack fallback + WARN）后 `chunkSource.move`、`PlayerLoggedOutEvent` 线程守卫；旧仅 `chunkSource.move` 候选不足已移除。**NeoForge 真客户端未复测 → void→overworld UNVERIFIED**；不得声称已通过真客户端。NeoForge 用 PayloadRegistrar（不受 Forge channel 顺序 bug 影响）。见 VERIFICATION §5。
 - `IsolationSecurityPolicyTest.policyNamesResolveToReal2641PacketClasses` 依赖真实 MC packet 类：
   MDG 默认测试类路径没有 MC → 第一次 clean build 1 failed；在 `testImplementation` 加入
-  `build/moddev/artifacts/minecraft-patched-26.4.1.5-beta.jar` 后 83/83 通过（未删/跳过测试）。
+  `build/moddev/artifacts/minecraft-patched-26.4.1.5-beta.jar` 后 92/92 通过（未删/跳过测试）。
 - NeoForge 26.4.1.5 是 beta；`runServer` 日志存在与 mod 无关的 `No key layers` 等噪音。
 
 ## 验证入口

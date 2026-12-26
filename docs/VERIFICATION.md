@@ -1,11 +1,11 @@
 # UniLogin — 26.4.1-NeoForge 验证记录（2026-12-26）
 
-> 结论：**clean build + 83 tests 通过；真实 NeoForge 26.4.1.5-beta（Java 25）专服启动、
+> 结论：**clean build + 92 tests 通过；真实 NeoForge 26.4.1.5-beta（Java 25）专服启动、
 > `unilogin:void` datapack 载入并保存、SQLite ready、`unilogin:auth` optional payload 注册、
 > RCON 命令/别名/reload/优雅停服通过；56/56 mixin target 静态核对通过。**
-> **raw 协议/游戏内玩家/客户端 GUI 未验证（UNVERIFIED）**；**已知 P0：共享 26.4.1
-> `restoreFromVoid` 的 void→overworld 真客户端问题（26.4.1-Fabric 真客户端实测），本分支已加候选修复（未验证），
-> 等待 task-160 root cause。**
+> **raw 协议/游戏内玩家/客户端 GUI 未验证（UNVERIFIED）**；**P0（void→overworld 真客户端）**：
+> 26.4.1-Fabric task-160 已根因 + 真客户端 PASS；本分支 task-169 已完整回移（chunk batch ack 流控重置 +
+> 仅 onUnlock 的 chunkSource.move + 线程守卫），**NeoForge 真客户端未复测 → UNVERIFIED**（§5）。
 
 ## 1. 工具链实查
 
@@ -31,9 +31,9 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 .\gradlew.bat clean build --console=plain
 ```
 
-- `BUILD SUCCESSFUL`；**13 测试类 / 83 tests / 0 failures / 0 errors / 0 skipped**（JUnit 5）。
-- 产物 `build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`：**24,240,984 bytes**，SHA-256
-  **`f63cef322a2c90881e642d70fbbf1d7e98af3f1738349be623b88958b7f782ba`**；`javap -verbose` major
+- `BUILD SUCCESSFUL`；**17 测试类 / 92 tests / 0 failures / 0 errors / 0 skipped**（JUnit 5）。
+- 产物 `build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`：**24,244,075 bytes**，SHA-256
+  **`df477bdfc54b830edf539e00fb66dd160df4cabf9e6aa2f7b119b310ab3b7cfe`**；`javap -verbose` major
   **69**（Java 25）；`entries=5150`，`net/minecraft/` 与 `net/neoforged/` 条目 **0**；manifest：
   `UniLogin-*-Version`、`UniLogin-Minecraft-Version: 26.4.1`、`UniLogin-Mod-Loader: NeoForge`、
   `License: MITNC-1.0`；`META-INF/neoforge.mods.toml`、`pack.mcmeta`、`unilogin.mixins.json`、
@@ -132,25 +132,34 @@ RCON（真实 TCP）实测：
   `new ServerLevel` 注册；两个 datapack JSON；i18n 10 语种 167 keys；`grep net.neoforged` 仅 loader
   适配，无 MC/NeoForge 类进 jar。
 
-## 5. 已知 P0（真客户端 void→overworld；候选修复已加，未验证）
+## 5. 已知 P0（真客户端 void→overworld）：task-169 完整回移（Forge/Neo 真客户端 UNVERIFIED）
 
-lead 通报的 26.4.1-Fabric 真客户端实测：默认 void，`/register` 成功后 server 已 returned overworld /
-SURVIVAL / auth=true，但**客户端卡 `LevelLoadingScreen` ≥13s，认证后强制 W 40 ticks maxDev=0.000
-不能动**；`/logout` 回 void 正常；仅 void→overworld 方向。推测 `restoreFromVoid` 的
-`player.teleportTo(...)` 在 26.4.1 未触发跨维度 chunk 跟踪 / PlayerLoaded / chunk batch 握手，或认证后
-outbound filter 仍拦维度切换/StartChunkSend/ChunkBatch/PlayerLoaded。
+> 26.4.1-Fabric task-160（e28a09b / eb1fde6）已根因 + 修复 + 真客户端 PASS；本分支按 task-169 完整回移其两层修复。
+> **Forge/NeoForge 尚未搭真客户端复测 → 两分支的 void→overworld 真客户端行为仍标 UNVERIFIED，不声称 PASS。**
+> 之前 task-146/156 的候选（仅 `chunkSource.move`）**不足**，已被本修复取代（A/B：loaded 仍 0）。
 
-本分支代码检查（26.4.1-Forge 与 26.4.1-NeoForge 同源 `ProtectionManager.restoreFromVoid`）：
-- `restoreFromVoid` 先 `player.setGameMode(gm)`，再 `player.teleportTo(back, x,y,z, Set.of(), yaw,
-  pitch, true)`；`s.isolationVoidActive=false` 在 teleport **之后**才清（`s.state` 已在
-  `finalizeAuthSuccess` 先设为 AUTHENTICATED）。
-- `shouldFilterPreVoidOutbound` 实查需 `locked && !inVoidDim && !isolationVoidActive`；
-  `shouldFilterLockedInfo` 需 `locked`；即认证后两过滤器按当前代码均返回 false（未发现 filter 仍拦的
-  直接证据）——因此更可能根因在 26.4.1 `player.teleportTo` 跨维度后的 chunk/player-loaded 握手，而非
-  outbound filter（待 task-160 实测确认）。
-- **候选修复已加入（未验证）**：`restoreFromVoid` 末尾（anchor 更新后、log 前）新增 `back.getChunkSource().move(player)`；依据是 26.4.1 bytecode 实查：`ServerPlayer.teleportTo`→`Entity.teleportTo`→`ServerPlayer.teleport(TeleportTransition)` 会发 Respawn/LevelInfo，但 chunk tracking 只由 `ServerChunkCache.move`（客户端移动包/载具/相机）触发；在客户端仍在 LevelLoadingScreen 时显式 move 一次以启动目标维度 chunk/chunk-batch。**未经过真客户端验证**，需 task-160 root cause 确认后保留/调整并复验；在此之前不得声称 void→overworld 真客户端行为已验收。
+### 5.1 根因（两层，由 Fabric task-160 真客户端探针 + 26.4.1 字节码确认）
+1. 26.4.1 `ServerPlayer.teleport(TeleportTransition)` 发 Respawn/Position/LevelInfo，但不调用 `ServerChunkCache.move`；`move` 只由 `handlePlayerPositionChange`/载具包/`setCamera` 触发，客户端卡在 `LevelLoadingScreen` 不发移动包 → chunk tracking 不启动。
+2. 真正阻断：join 首批 `ChunkBatchStart + 9×LevelChunkWithLight + ChunkBatchFinished` 被 pre-void outbound filter（task-76 60 类集合含 ChunkBatchStart/Finished）丢弃 → 客户端从不发 `ServerboundChunkBatchReceivedPacket` ack → `PlayerChunkSender` 构造 `maxUnacknowledgedBatches=1`、`unacknowledgedBatches=1`，`sendNextChunks` 在 `>=` 时永远 return（只有 ack 才 -- 并 max=10）→ 之后任何维度都不再发 chunk → `LevelLoadTracker WaitingForPlayerChunk loaded=0` 30s 超时。void 正常因 SPECTATOR `isReady()` true。
 
-## 6. 未验证项（UNVERIFIED）
+### 5.2 修复（两分支同步）
+- `restoreFromVoid(s, player)` → 重载 `restoreFromVoid(s, player, boolean resumeChunkTracking)`；旧 2 参委派 false。**仅 `onUnlock`（auth 成功，含 admin force-login/auto-login 的 `finalizeAuthSuccess` 路径）传 true**；`disconnect()`（Disconnect 包入队后的 restore）、`onPreDisconnectRestore`、`onRelock`/`/logout`、reconnect rescue 仍 false。
+- teleport + fallback 后实测量 `boolean moved = player.level() == back;`；仅当 `VoidReturnPolicy.shouldResumeChunkTracking(resumeChunkTracking, moved, s.isolationVoidDisconnecting)`（== `resume && moved && !disconnecting`）执行。
+- 先 `resetSuppressedChunkBatchFlow(player)`：主路径为 Fabric e28a09b 精确反射（`ServerGamePacketListenerImpl.chunkSender` → `PlayerChunkSender.unacknowledgedBatches=0`、`batchQuota=1.0f`；不清 `pendingChunks`、不动 `desiredChunksPerTick`/`maxUnacknowledgedBatches`）；核心纯工具 `core/isolation/ChunkBatchFlowReset`。若私有反射不可用，回退公共 26.4.1 ack 方法 `PlayerChunkSender.onChunkBatchReceivedByClient(9.0f)`（javap 实查：unack-- 1→0、unack==0 时 `batchQuota=1.0`、max→10、desired=9.0 与构造默认相同，等于首个真实 ack 的效果）并打 WARN；失败 WARN，不使 restore 失败。
+- 再 `back.getChunkSource().move(player)`；try/catch WARN。
+- `PlayerLoggedOutEvent` listener 加 `isSameThread()` 守卫：非 server 线程 → `server.execute(() -> onDisconnect(sp))`（两分支）；`onPreDisconnectRestore` 原有同线程守卫保留。
+- **未改 pre-void 过滤集合**（安全强度不变）。
+- Forge 额外 P0：`ForgeNetwork` 的 `ChannelBuilder` 改为 `.networkProtocolVersion(1).optional().eventNetworkChannel()`（`optional()` 先调用会按 version 0 缓存 acceptedVersions → 真 Forge 客户端 Configuration 阶段 `mismatched mod channel list` 断线；NeoForge 用 `PayloadRegistrar` 不受影响）。
+
+### 5.3 本分支验证
+- clean build：**17 classes / 92 tests / 0 failures**（83 共享 + 9 新单测：`VoidReturnPolicyTest`、`ChunkBatchFlowResetTest`、`ChunkSender2641ContractTest`、`VoidReturnWiringTest`）；jar SHA/size 见 §2。
+- 真服（task-169 最终 build，log `scratch\impl-2641-neoforge\runserver-p0-full.log`）：启动 `chunk batch flow reset path: reflection (exact Fabric fields)` → NeoForge 模块路径下 `setAccessible` 对 `PlayerChunkSender` 三反射点**真实可用**；RCON/别名/reload/stop 全部通过；`BUILD SUCCESSFUL`。
+- 26.4.1 字节码实查：`ServerGamePacketListenerImpl.chunkSender` 为 public final `net.minecraft.server.network.PlayerChunkSender`；`PlayerChunkSender` 字段 `int unacknowledgedBatches`/`float batchQuota`/`int maxUnacknowledgedBatches`/`LongSet pendingChunks`；`onChunkBatchReceivedByClient(float)` 公开；构造 `maxUnacknowledgedBatches=1`；`PlayerChunkSender.onChunkBatchReceivedByClient` bytecode 实查如 §5.2。`ChunkSender2641ContractTest` 对 class 文件字节做静态断言（避免测试类路径加载完整游戏）。
+- **未做真 Forge/Neo 客户端复测**（未搭 ForgeGradle/MDG AutoClient harness）；因此 Forge/Neo void→overworld 仍 **UNVERIFIED**；真客户端 PASS 仅 26.4.1-Fabric（e28a09b/eb1fde6，evidence `scratch\runtime-2641\evidence\task-160\`）。
+- 残余风险：字段名未来变更（contract test + 启动 probe 可发现；若反射失败则公共 ack fallback，语义为首个真实 ack，但仅 bytecode 推导未真客户端）；`LevelLoadingScreen` 在 Fabric 约 28 ticks 消失（约 1.4s），Forge/Neo 未实测。
+
+## 6. 未验证项（UNVERIFIED，不虚报）
+
 
 1. raw 协议 E2E（无 26.4.1 协议库）、游戏内聊天 `/register` `/login` 路径、actionbar/title 实包、
    GUI AuthSubmit。
@@ -161,7 +170,7 @@ outbound filter 仍拦维度切换/StartChunkSend/ChunkBatch/PlayerLoaded。
 4. 逐 Mixin 运行时变换/行为（只有 56/56 静态 target 检查 + 启动无 injection 错误）。
 5. `runServer` 是 MDG 开发运行，未单独执行安装器式生产服；NeoForge 26.4.1.5 是 beta。
 6. 非 SQLite JDBC 后端仅单测/代码覆盖；未连真实服务器。
-7. **P0 见 §5**：void→overworld 真客户端恢复未通过，候选修复已加但未经真客户端验证。
+7. **P0 见 §5**：void→overworld 完整 task-169 修复已回移（chunk batch ack 流控 + chunkSource.move），但 Forge/Neo 真客户端未复测 → **UNVERIFIED**；真客户端 PASS 仅 26.4.1-Fabric。
 
 ## 7. 复现证据路径（scratch，不入库）
 
@@ -173,7 +182,9 @@ scratch\impl-2641-neoforge\c2.log/c3.log         首次 compile（c2: 2 errors�
 scratch\impl-2641-neoforge\b1.log                首次 clean build（1 test failed: MC test classpath）
 scratch\impl-2641-neoforge\t2.log                MC artifact 加入 test classpath 后 83/83 PASS
 scratch\impl-2641-neoforge\b2.log                最终 clean build SUCCESS + jar SHA
-scratch\impl-2641-neoforge\runserver.log         真实 NeoForge 26.4.1.5-beta 专服（启动/RCON/停服）
+scratch\impl-2641-neoforge\runserver.log         真实 NeoForge 26.4.1.5-beta 专服（task-156，候选前）
+scratch\impl-2641-neoforge\p0-full-build.log    task-169 最终 clean build：92 tests / jar SHA
+scratch\impl-2641-neoforge\runserver-p0-full.log task-169 真服启动/probe/RCON/停服
 ```
 
 `run/`（eula、世界、配置、日志）不入库（`.gitignore` 排除 `run/`、`build/`、`.gradle/`、`logs/` 等）。

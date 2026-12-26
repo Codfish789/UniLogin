@@ -69,6 +69,9 @@ public final class UniLoginNeoForge {
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent e) {
         server.onServerStarted();
+        LOGGER.info("[UniLogin] chunk batch flow reset path: {}",
+                io.github.codfish789.unilogin.core.isolation.ChunkBatchFlowReset.fieldsAccessible()
+                        ? "reflection (exact Fabric fields)" : "public-ack fallback");
     }
 
     @SubscribeEvent
@@ -91,6 +94,22 @@ public final class UniLoginNeoForge {
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer sp) {
+            // task-169: PlayerLoggedOutEvent may fire off the server thread (kick/timeout);
+            // restoreFromVoid mutates world/gamemode, so defer onDisconnect to the server thread.
+            try {
+                net.minecraft.server.MinecraftServer ms =
+                        sp.level() == null ? null : sp.level().getServer();
+                if (ms != null && !ms.isSameThread()) {
+                    try {
+                        ms.execute(() -> server.onDisconnect(sp));
+                    } catch (Throwable ignored) {
+                        // server stopping: vanilla cleanup/reconnect rescue cover the playerdata
+                    }
+                    return;
+                }
+            } catch (Throwable ignored) {
+                // thread check unavailable: preserve the historical direct call
+            }
             server.onDisconnect(sp);
         }
     }
