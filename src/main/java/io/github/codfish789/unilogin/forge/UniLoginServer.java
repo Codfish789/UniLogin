@@ -20,6 +20,7 @@ import io.github.codfish789.unilogin.core.audit.AuditLog;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.db.Database;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -3857,6 +3858,12 @@ public final class UniLoginServer {
      * later position snap-back or tick pull-back never resets the player's view.
      */
     public void onLookPacket(ServerPlayer player, float yaw, float pitch) {
+        // task-196: only the server thread may mutate the anchor look; off-thread callers return.
+        final net.minecraft.server.MinecraftServer lookServer = player == null || player.level() == null
+                ? null : player.level().getServer();
+        if (lookServer == null || !MoveGuardPolicy.mayHandleOnCurrentThread(lookServer.isSameThread())) {
+            return;
+        }
         if (player == null) {
             return;
         }
@@ -3877,6 +3884,14 @@ public final class UniLoginServer {
      * keeps its legacy 250ms correction throttle. Velocity/fall are cleared on void snap-back.
      */
     public void onMovePacket(ServerPlayer player, double x, double y, double z, float yaw, float pitch) {
+        // task-196: HEAD hooks call this from the Netty thread before ensureRunningOnSameThread.
+        // Never mutate anchor/camera or teleport off-thread; the mixin returns without cancelling
+        // so vanilla re-dispatches on the server thread, where this guard runs again.
+        final net.minecraft.server.MinecraftServer moveServer = player == null || player.level() == null
+                ? null : player.level().getServer();
+        if (moveServer == null || !MoveGuardPolicy.mayHandleOnCurrentThread(moveServer.isSameThread())) {
+            return;
+        }
         AuthSession s = sessions.get(player.getUUID());
         if (s == null || s.closed || !s.anchored) {
             return;
@@ -4085,6 +4100,17 @@ public final class UniLoginServer {
         if (player == null || pos == null) {
             return;
         }
+        // task-196 P2: HEAD hooks may call resync from the Netty thread; block-state reads and
+        // packet writes must run on the server thread. Defer off-thread calls.
+        net.minecraft.server.MinecraftServer srv = server;
+        if (srv != null && MoveGuardPolicy.shouldDeferResync(srv.isSameThread())) {
+            try {
+                srv.execute(() -> resyncBlock(player, pos));
+            } catch (Throwable ignored) {
+                // server stopping/connection closing: best-effort resync
+            }
+            return;
+        }
         try {
             ServerLevel world = player.level();
             if (world == null) {
@@ -4100,6 +4126,16 @@ public final class UniLoginServer {
     /** Full player-inventory sync to undo predicted item consumption/placement/swap/drop. */
     public void resyncInventory(ServerPlayer player) {
         if (player == null) {
+            return;
+        }
+        // task-196 P2: defer off-thread inventory resync to the server thread.
+        net.minecraft.server.MinecraftServer srv = server;
+        if (srv != null && MoveGuardPolicy.shouldDeferResync(srv.isSameThread())) {
+            try {
+                srv.execute(() -> resyncInventory(player));
+            } catch (Throwable ignored) {
+                // server stopping/connection closing: best-effort resync
+            }
             return;
         }
         try {

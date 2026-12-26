@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.forge.mixin;
 
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.forge.UniLoginServer;
 import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
 import net.minecraft.network.DisconnectionDetails;
@@ -105,6 +106,15 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handleMovePlayer", at = @At("HEAD"), cancellable = true)
     private void unilogin$onPlayerMove(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
+        // task-196: HEAD runs on the Netty thread BEFORE vanilla ensureRunningOnSameThread.
+        // Off-thread: return WITHOUT cancelling/teleporting/mutating state; vanilla re-dispatches
+        // the packet on the server thread, where this hook runs again and only then cancels/snaps.
+        net.minecraft.server.MinecraftServer ms = player == null || player.level() == null
+                ? null : player.level().getServer();
+        final boolean onServerThread = ms != null && ms.isSameThread();
+        if (!MoveGuardPolicy.mayHandleOnCurrentThread(onServerThread)) {
+            return;
+        }
         if (!unilogin$locked()) {
             return;
         }
@@ -124,7 +134,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         } catch (Throwable ignored) {
             // never let protection fault propagate into vanilla networking
         }
-        if (changesPosition) {
+        if (changesPosition && MoveGuardPolicy.shouldCancel(onServerThread, true)) {
             ci.cancel();
         }
     }

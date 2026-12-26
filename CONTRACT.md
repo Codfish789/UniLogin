@@ -63,16 +63,21 @@ loader 层。**Shared core/protocol/schema/i18n/policy 与 26.4.1-Fabric 保持�
 ## 未验证项 / 偏离（如实）
 
 - **未执行协议 raw E2E、游戏内玩家路径、客户端 GUI/输入冻结、战斗/void 行为验证**：本机没有可用的
-  26.4.1 协议/客户端库；真实证据为 clean build + 92 tests + Forge 26.4.1 专服 `runServer` 启动 /
+  26.4.1 协议/客户端库；真实证据为 clean build + 97 tests + Forge 26.4.1 专服 `runServer` 启动 /
   `isolationMode=void` 数据包装载 / SQLite ready / RCON 命令、别名、reload / 优雅停止。
 - `runServer` 为开发式 26.4.1 Forge 运行（`forge_userdev_server`）；未单独执行安装器生产服。
 - 逐 Mixin 注入结果与客户端 mixins 未做运行断言；`JAVA_21` compatibility level 是 0.8.7 限制下的
   可用选择（Forge 26.4.1 启动成功）。
 - 共享实现/文档中保留的少量 "Fabric" 历史注释不改变 Forge 行为；本分支契约以本文件为准。
-- **P0 共享 26.4.1 问题（task-169 完整回移，真客户端未验证）**：26.4.1-Fabric task-160 已根因 + 真客户端 PASS；本分支完整回移：`restoreFromVoid(..., resumeChunkTracking)` 仅 `onUnlock` 为 true、`moved`/`isolationVoidDisconnecting` 守卫、`PlayerChunkSender` 流控重置（精确反射 + 公共 ack fallback + WARN）后 `chunkSource.move`、`PlayerLoggedOutEvent` 线程守卫；旧仅 `chunkSource.move` 候选不足已移除。**Forge 真客户端未复测 → void→overworld UNVERIFIED**；不得声称已通过真客户端。另修 `ForgeNetwork` `.networkProtocolVersion(1).optional()` 顺序（Configuration mismatched channel list）。见 VERIFICATION §5。
+- **P0（void→overworld）— 真客户端 PASS（task-177）**：task-169 回移（`restoreFromVoid(..., resumeChunkTracking)` 仅 `onUnlock`、`moved`/disconnect 守卫、`PlayerChunkSender` 流控重置 + `chunkSource.move`、`PlayerLoggedOutEvent` 线程守卫）+ `ForgeNetwork` `.networkProtocolVersion(1).optional()` 顺序。真 26.4.1 Forge dev client（3d8bf4f）：`/register` screen=null 15 ticks、W40 maxDev 8.218；freeze 0；`/login`/`/login gui` 8.375；错密/重连 PASS。**task-196**：Forge MoveGuard A 线程修复（mixin HEAD 非 server 线程只 return、server 线程再 cancel/snap；`onMovePacket/onLookPacket` 线程门控；`resyncBlock/resyncInventory` off-thread→`server.execute`）；97 tests；task-196 后真客户端未重跑 → moved+并发 relock UNVERIFIED。见 VERIFICATION §5/§8。
 
 ## 验证入口
 
 - 构建/测试/服务端证据与审计：`docs/VERIFICATION.md`
 - 统一 UX 标准：`docs/UX_STANDARD.md`；retrofit 清单：`docs/RETROFIT_CHECKLIST.md`
 - [LICENSE](LICENSE)、[README.md](README.md)
+
+## task-196 更新（2026-12-26）
+- Forge MoveGuard A 线程修复（task-194 ADDENDUM14）：ServerPlayNetworkHandlerMixin handleMovePlayer HEAD 非 server 线程只 return（不 cancel/teleport/改状态），server 线程再 guard cancel/snap；UniLoginServer.onMovePacket/onLookPacket 内部线程门控；esyncBlock/resyncInventory off-thread 改 server.execute（P2）；MoveGuardPolicyTest + MoveGuardWiringTest。
+- clean build：19 classes / **97 tests**；jar SHA-256 cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d；真服启动/RCON 通过；task-196 后真 Forge 客户端未重跑（moved+并发 relock UNVERIFIED；task-177 真 client PASS 为 3d8bf4f）。
+- 详见 docs/VERIFICATION.md §5.4/§8。

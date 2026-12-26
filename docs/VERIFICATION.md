@@ -1,11 +1,13 @@
 # UniLogin — 26.4.1-Forge 验证记录（2026-12-26）
 
-> 结论先行：**clean build + 92 tests 通过；真实 Forge 26.4.1-68.0.2 `/runServer` 专服启动、
+> 结论先行：**clean build + 97 tests 通过；真实 Forge 26.4.1-68.0.2 `/runServer` 专服启动、
 > 数据包 `unilogin:void` 载入、SQLite ready、RCON 命令/别名/reload/优雅停服通过。**
-> **协议 raw E2E、游戏内玩家路径、客户端 GUI/输入冻结与战斗/void 行为未验证（UNVERIFIED）**——
-> 本机无 26.4.1 协议/客户端库，不虚报。共享行为实现移植自 26.4.1-Fabric（6e0ed8c，83 tests；本分支 92 tests）。
-> **P0（void→overworld）：26.4.1-Fabric task-160 已根因 + 真客户端 PASS；本分支 task-169 已完整回移
-> （chunk batch ack 流控重置 + 仅 onUnlock 的 chunkSource.move + 线程守卫），但 Forge 真客户端未复测 → UNVERIFIED（§5）。**
+> **P0（void→overworld）：真 26.4.1 Forge dev client 全流程 PASS（task-177，§5.4）**：`/register` LoadingScreen
+> **15 ticks** 消失、W40 maxDev **8.218**、FREEZE 0.00000、`/login`/`/login gui` maxDev 8.375、错密 3→2→1/重连通过。
+> **task-196 Forge MoveGuard A 线程修复**（§8）：mixin handleMovePlayer HEAD 非 server 线程只 return，server 线程再
+> cancel/snap；`UniLoginServer.onMovePacket/onLookPacket` 线程门控；`resyncBlock/resyncInventory` off-thread 改
+> `server.execute`（P2）；97 tests + 真服启动/RCON 通过。**仍未验证**：协议 raw 独立脚本、安装器生产服、
+> task-196 后 moved+并发 relock 真客户端复测（真客户端 PASS 为 task-196 前 3d8bf4f 的 task-177 结果）。
 
 ## 1. 工具链实查
 
@@ -31,12 +33,12 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 .\gradlew.bat clean build --console=plain
 ```
 
-- `BUILD SUCCESSFUL in 24s`；**17 个测试类 / 92 tests / 0 failures / 0 errors**（JUnit 5，非空壳）。
+- `BUILD SUCCESSFUL in 24s`；**19 个测试类 / 97 tests / 0 failures / 0 errors**（JUnit 5，非空壳）。
   测试为 26.4.1-Fabric 同源套件：ApiSignatureTest、I18nAuditApiTest、ClientResetPolicyTest、
   ClientViewPolicyTest、ReminderStyleTest、ConfigAndUtilTest、DatabaseTest、IsolationPolicyTest、
   IsolationSecurityPolicyTest、NonceLedgerTest、ProtocolVectorsTest、RestoreCodecTest、SecurityKATTest。
-- 唯一产物 `build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`：**21,712,842 bytes**，SHA-256
-  **`74518897a2f77dbbaed60279ef07bac059f97bcbe6040e5802ee6ceb77bba573`**。
+- 唯一产物 `build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`：**21,714,218 bytes**，SHA-256
+  **`cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d`**。
   `javap -verbose` major **69**（Java 25）。Jar 无 `net/minecraft/`、`net/minecraftforge/` 条目；
   含 `mods.toml`、`pack.mcmeta`、`unilogin.mixins.json`、`unilogin.client.mixins.json`、10 语种
   `assets/unilogin/i18n/*.json`（167 keys）与 `assets/unilogin/lang/*.json`、数据包 void 维度 JSON；
@@ -124,10 +126,10 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
   shade 入唯一 jar（shadowJar，非 relocate；MC/Forge 不打包）；详见 `build.gradle`。
 
 
-## 5. 已知 P0（真客户端 void→overworld）：task-169 完整回移（Forge/Neo 真客户端 UNVERIFIED）
+## 5. P0（void→overworld）：task-169 回移 + 真客户端 PASS（task-177）；task-196 MoveGuard 线程修复
 
 > 26.4.1-Fabric task-160（e28a09b / eb1fde6）已根因 + 修复 + 真客户端 PASS；本分支按 task-169 完整回移其两层修复。
-> **Forge/NeoForge 尚未搭真客户端复测 → 两分支的 void→overworld 真客户端行为仍标 UNVERIFIED，不声称 PASS。**
+> **task-177 真 26.4.1 Forge dev client 全流程 PASS**（3d8bf4f；§5.4）：register screen=null 15 ticks/W40 8.218；login/gui 8.375；freeze 0；错密/重连。
 > 之前 task-146/156 的候选（仅 `chunkSource.move`）**不足**，已被本修复取代（A/B：loaded 仍 0）。
 
 ### 5.1 根因（两层，由 Fabric task-160 真客户端探针 + 26.4.1 字节码确认）
@@ -144,10 +146,10 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 - Forge 额外 P0：`ForgeNetwork` 的 `ChannelBuilder` 改为 `.networkProtocolVersion(1).optional().eventNetworkChannel()`（`optional()` 先调用会按 version 0 缓存 acceptedVersions → 真 Forge 客户端 Configuration 阶段 `mismatched mod channel list` 断线；NeoForge 用 `PayloadRegistrar` 不受影响）。
 
 ### 5.3 本分支验证
-- clean build：**17 classes / 92 tests / 0 failures**（83 共享 + 9 新单测：`VoidReturnPolicyTest`、`ChunkBatchFlowResetTest`、`ChunkSender2641ContractTest`、`VoidReturnWiringTest`）；jar SHA/size 见 §2。
+- clean build（task-196 最新）：**19 classes / 97 tests / 0 failures**（83 共享 + 9 task-169 单测 + 5 task-196 MoveGuard 单测：`MoveGuardPolicyTest`、`MoveGuardWiringTest` 等）；jar SHA/size 见 §2。
 - 真服（task-169 最终 build，log `scratch\impl-2641-forge\runserver-p0-full.log`）：启动 `chunk batch flow reset path: reflection (exact Fabric fields)` → Forge 模块路径下 `setAccessible` 对 `PlayerChunkSender` 三反射点**真实可用**；RCON/别名/reload/stop 全部通过；`BUILD SUCCESSFUL`。
 - 26.4.1 字节码实查：`ServerGamePacketListenerImpl.chunkSender` 为 public final `net.minecraft.server.network.PlayerChunkSender`；`PlayerChunkSender` 字段 `int unacknowledgedBatches`/`float batchQuota`/`int maxUnacknowledgedBatches`/`LongSet pendingChunks`；`onChunkBatchReceivedByClient(float)` 公开；构造 `maxUnacknowledgedBatches=1`；`PlayerChunkSender.onChunkBatchReceivedByClient` bytecode 实查如 §5.2。`ChunkSender2641ContractTest` 对 class 文件字节做静态断言（避免测试类路径加载完整游戏）。
-- **未做真 Forge/Neo 客户端复测**（未搭 ForgeGradle/MDG AutoClient harness）；因此 Forge/Neo void→overworld 仍 **UNVERIFIED**；真客户端 PASS 仅 26.4.1-Fabric（e28a09b/eb1fde6，evidence `scratch\runtime-2641\evidence\task-160\`）。
+- **真 26.4.1 Forge dev client 全流程 PASS**（task-177，impl-2641-fabric harness；§5.4）；task-196 后未重跑真客户端 → moved+并发 relock 场景 UNVERIFIED（A 风险静态/单测覆盖，见 §8）。
 - 残余风险：字段名未来变更（contract test + 启动 probe 可发现；若反射失败则公共 ack fallback，语义为首个真实 ack，但仅 bytecode 推导未真客户端）；`LevelLoadingScreen` 在 Fabric 约 28 ticks 消失（约 1.4s），Forge/Neo 未实测。
 
 ## 6. 未验证项（UNVERIFIED，不虚报）
@@ -165,7 +167,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 5. `runServer` 使用 ForgeGradle 开发运行（`forge_userdev_server`），未单独安装生产式专服；
    未测 `isolationMode=lockdown`、`safeAnchorY` 的半空 `/logout` 行为、僵尸 targeting 等。
 6. 非 SQLite JDBC 后端仅单测/代码覆盖，未连真实服务器。
-7. **P0 见 §5**：void→overworld 完整 task-169 修复已回移（chunk batch ack 流控 + chunkSource.move），但 Forge/Neo 真客户端未复测 → **UNVERIFIED**；真客户端 PASS 仅 26.4.1-Fabric。
+7. **P0 见 §5/§8**：void→overworld task-169 回移 + 真 26.4.1 Forge dev client 全流程 PASS（task-177，task-196 前 3d8bf4f）；task-196 MoveGuard A 线程修复后 moved+并发 relock 真客户端未重跑 → UNVERIFIED（静态/单测/raw 覆盖）；协议 raw 独立脚本未跑。
 
 ## 7. 复现证据路径（scratch，不入库）
 
@@ -186,3 +188,23 @@ scratch\impl-2641-forge\eventbus-7.0.6.jar / eventbus-src   （EventBus 7 predic
 
 测试/RCON 口令均为一次性本地 scratch 数据；`run/`（eula、世界、配置、日志）不入库（`.gitignore`
 排除 `run/`、`build/`、`.gradle/`、`logs/`、`*.db` 等）。
+
+## 5.4 task-177 真 26.4.1 Forge dev client 全流程 PASS（impl-2641-fabric harness，代码 3d8bf4f）
+
+- 日志 `scratch\runtime-2641\evidence\task-177\forge\`（`forge-autoclient.log`、`forge-runclient.log`、`forge-server.log`；报告 `REPORT-26.4.1-Forge-NeoForge-client.md`）：ForgeGradle 7 `runClient`（JDK25/Slime Launcher）。
+- t=26 connect → t=177 JOINED → t=185 `dim=unilogin:void gm=SPECTATOR locked=true`；FREEZE `heldW+SPACE 50ticks maxDev=0.00000`；look `delta 0.00`；
+  `/register` t=297 `REGISTERED screen=LevelLoadingScreen` → **t=312 screen=null（15 ticks）** → t=352 `POSITIVE_RESULT heldW 40ticks xdirs maxDev=8.218`；
+  `/logout` void；错密 attempts 2/1 → `DisconnectedScreen`；同 JVM 重连；`/login` `LOGIN_OK`→`maxDev=8.375`；`/login gui` `gui_submit true`→`mode=1`→`maxDev=8.375`；`RESULT done_all`。
+- **限制**：dev `runClient`（非生产安装客户端）、单客户端一轮、无 GUI 截图；task-196 之后未重跑。
+
+## 8. task-196（2026-12-26）：Forge MoveGuard A 线程修复（Netty 线程 teleport）+ P2 resync 线程安全
+
+- **根因（task-194 ADDENDUM14）**：`handleMovePlayer` HEAD 在 Netty 线程、vanilla `ensureRunningOnSameThread` 之前；旧 `UniLoginServer.onMovePacket` 在 moved 时直接改 anchorYaw/Pitch 并 `player.connection.teleport`（`++awaitingTeleport`/position id），与 server 线程 relock teleport 并发可重复 id → 真客户端 `Invalid move player packet received` 踢；其它 HEAD（handleContainerClick/SetCreativeModeSlot/PlayerAction/UseItemOn/UseItem）→ `onBlocked*`→`resyncBlock`/`resyncInventory` 也在 Netty 线程直接 `connection.send`/`inventoryMenu.sendAllDataToRemote()`。
+- **修复**：新增 `core/isolation/MoveGuardPolicy`（纯线程矩阵）：
+  - `ServerPlayNetworkHandlerMixin` `unilogin$onPlayerMove` (HEAD)：先 `player.level().getServer().isSameThread()`；非 server 线程 **只 return（不 cancel/不 teleport/不改状态）** → vanilla `ensureRunningOnSameThread` 重派 server 线程后再次进入，`ci.cancel()` 走 `MoveGuardPolicy.shouldCancel(onServerThread, true)`。
+  - `UniLoginServer.onMovePacket` / `onLookPacket` 入口再次 `MoveGuardPolicy.mayHandleOnCurrentThread` 拒绝 off-thread（早于任何 anchorYaw/Pitch 或 teleport）；`onBlocked*` 只做 resync，现经线程安全 resync。
+  - `resyncBlock` / `resyncInventory`：`server.isSameThread()` 判断，off-thread 用 `server.execute(...)` 延后（`MoveGuardPolicy.shouldDeferResync`，P2）；server 线程内联。
+- **单测**：`MoveGuardPolicyTest`（2：netty 从不 handle/cancel/snap/resync-inline；server 线程按 guardHandled/moved 执行并 inline resync）+ `MoveGuardWiringTest`（3：mixin 门控/return 先于 guard/cancel；resync 两方法含 shouldDeferResync+execute；onMovePacket/onLookPacket 内部线程门控先于 anchor/teleport）。
+- **clean build**：**19 classes / 97 tests / 0 failures**；jar `UniLogin-1.0.0-26.4.1-Forge.jar` **21,714,218 bytes** SHA-256 `cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d`。
+- **真服回归**：`gradlew runServer`（25842/25843）：`Done (0.420s)`、`storage=SQLITE (ready)`、`isolationMode=void`、`chunk batch flow reset path: reflection (exact Fabric fields)`；RCON `/list`、`/unilogin`、`unilogin reload`、`stop` 通过（log `scratch\impl-1212-forge\t179\t196-2641-runserver.log`）。
+- **未验证**：task-196 后未重跑真 Forge dev client → moved+并发 relock 场景 UNVERIFIED（静态：Netty 线程已不触碰 connection/anchor；单测：线程矩阵/接线；raw：未跑 26.4.1 raw 独立脚本）。其它 HEAD 仅 `ci.cancel()` + 已线程安全 resync；`handleClientInformation` TAIL 在 vanilla ensureRunningOnSameThread 之后（server 线程）。
