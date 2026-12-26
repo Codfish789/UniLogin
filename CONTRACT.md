@@ -21,7 +21,7 @@
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 契约偏离：无
 - 统一 UX 标准（2026-12-24 初版 / 2026-12-25 修订）：按 `main` 的 `docs/UX_STANDARD.md`（副本 `docs/UX_STANDARD.md`，参考 `1.20.1-Fabric` task-69/71/73/76）移植；新增配置键 `protocol.chatReminderDisplay`（`title`/`chat`，默认 `title`）与 `protocol.isolationMode`（`void`/`lockdown`，**默认 `void`**，仅 datapack JSON 的 `unilogin:void`，无 Java 维度注册）及 `unilogin:void` 维度数据；actionbar 承载 Time left/Attempts left、subtitle 仅命令、i18n 167 keys；未改协议字节/Schema/API/审计事件。实现与验证见 `docs/VERIFICATION.md` §12–§13。
-- task-182（2026-12-26）：MoveGuard 双重加固（`MoveGuardPolicy`：Netty 线程不 cancel/不 teleport，交 vanilla `ensureRunningOnSameThread` 重调度；仅 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla；5 个 BlockResync HEAD handler 服务线程 defer）；123 tests / 17 suites；jar 23,964,009 B SHA `3C38A2AD…`；raw hardening 28/28 + ux-title 32/32；真 1.20.1 客户端 `/logout`+look UNVERIFIED。
+- task-182（2026-12-26）：MoveGuard 双重加固（`MoveGuardPolicy`：Netty 线程不 cancel/不 teleport，交 vanilla `ensureRunningOnSameThread` 重调度；仅 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla；5 个 BlockResync HEAD handler 服务线程 defer）；123 tests / 17 suites；jar 23,964,004 B SHA `41CB4A96…`；raw hardening 28/28 + ux-title 32/32；真 1.20.1 客户端 `/logout`+look UNVERIFIED。
 - task-94（2026-12-25）：对齐 Fabric task-82/91 —— 锁定 void 回合过滤/重写其他玩家元数据（player list self-only、Team/Scoreboard/BossBar/chat/join-leave/Tab 头）；`/logout` 主动发 Team/Score 移除、Objective 移除、19 槽 display 清空、viewer CommandBossBar 移除、他人 player list 移除；认证后 resync 恢复；服务端状态不改；无协议/Schema/API 变更。见 `docs/VERIFICATION.md` §14。
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 

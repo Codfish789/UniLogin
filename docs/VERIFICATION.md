@@ -535,8 +535,8 @@ powershell -File "$h\run-cross-private.ps1" -Server neoforge -Jar $jar -Scenario
 
 ## 16. 2026-12-26 task-182：MoveGuard Netty 线程 + 未变 PosRot 双重加固（当前最终状态）
 
-> **当前最终状态（以 §16 为准）**：clean build **123 tests / 17 suites / 0 failures**；最终 jar **23,964,009 B**，
-> SHA-256 `3c38a2ad3689030e93576244a697f56178a2ae03fb276558f3ff16d975cd11cf`。§15 为 12-26 早前 hotfix，保留历史。
+> **当前最终状态（以 §16 为准）**：clean build **123 tests / 17 suites / 0 failures**；最终 jar **23,964,004 B**，
+> SHA-256 `41cb4a96eacd67b2964d3a229f20a92733c69121e683c0a7a00866edcfb1e9f3`。§15 为 12-26 早前 hotfix，保留历史。
 
 ### 16.1 背景（P0 同源 sweep）
 

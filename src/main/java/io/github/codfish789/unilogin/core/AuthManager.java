@@ -3533,11 +3533,6 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * Position-changing movement packet while locked (already cancelled before this call): void
-     * isolation snaps back immediately with no throttle, preserving the packet's look; explicit
-     * lockdown keeps the legacy tick pull-back.
-     */
-        /**
      * task-182: returns true when the move packet must be cancelled (the position actually changed
      * and was snapped back / lockdown-cancelled). Unchanged PosRot / look-only returns false so
      * vanilla applies the rotation.

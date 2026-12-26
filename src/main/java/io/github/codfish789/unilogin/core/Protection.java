@@ -252,11 +252,6 @@ public final class Protection {
     }
 
     /**
-     * Position-changing move packet for a locked player (the packet is already cancelled): in void
-     * hard-freeze mode snap the client back IMMEDIATELY with no 250ms throttle, preserving the
-     * packet's look so the camera never jumps. Explicit lockdown keeps its legacy tick-only pull.
-     */
-        /**
      * task-182: returns true when the move packet must be cancelled. In void hard-freeze the
      * position is snapped back to the anchor only when it actually changed; in explicit lockdown
      * only moved packets are cancelled (legacy tick pull-back snaps the player). An unchanged

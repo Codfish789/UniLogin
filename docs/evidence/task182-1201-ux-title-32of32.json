@@ -1,7 +1,7 @@
 {
   "scenario": "title",
-  "label": "t182-ux-title",
-  "runId": "2026-12-26T01-31-25-292Z",
+  "label": "t182b-ux-title",
+  "runId": "2026-12-26T01-37-16-687Z",
   "port": 25696,
   "checks": [
     {
@@ -42,7 +42,7 @@
     {
       "name": "title fade-in=0, stay>=1000000 (persistent), fade-out=0",
       "pass": true,
-      "detail": "{\"t\":1798248686439,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}"
+      "detail": "{\"t\":1798249037546,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}"
     },
     {
       "name": "subtitle is command-only: /register <password> <confirm>, no seconds/countdown",
