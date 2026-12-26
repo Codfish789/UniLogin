@@ -448,6 +448,15 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
+                // 2026-12-26 task-216: join-time pre-existing metadata fallback. The client may
+                // already hold team/objective/score/display/bossbar objects (they existed on the
+                // server before this locked player joined, or were sent on some earlier path).
+                // Always clear those client-side objects FIRST (metadata-only remove packets,
+                // idempotent; no player-list/Tab change, no server-state change) before the
+                // original restore sends create/add again -> no second ADD onto an existing
+                // object ("Requested creation of existing team"/"already exists"/Network
+                // Protocol Error).
+                clearClientMetadata(p);
                 java.util.List<ServerPlayer> online = new java.util.ArrayList<>(server.getPlayerList().getPlayers());
                 if (!online.isEmpty()) {
                     p.connection.send(net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket
@@ -517,6 +526,81 @@ public final class ForgeBridge implements RuntimeBridge {
                 LOG.debug("UniLogin metadata restore failed: {}", t.getClass().getSimpleName());
             }
         });
+    }
+
+    /**
+     * 2026-12-26 task-216 pre-restore metadata-only clear. Sends remove/reset packets for every
+     * team, objective (+ scores), display slot and every command boss bar this player is a viewer
+     * of, so a client that already holds those objects discards them before
+     * {@link #metadataRestore} re-creates the current server state. Must run on the server thread
+     * (inside metadataRestore's runOnMain); best-effort try/catch per item.
+     *
+     * <p>Deliberately does NOT touch the player list (no ClientboundPlayerInfoRemovePacket), does
+     * NOT touch Tab header/footer, does NOT call beginMetadataSync (this runs on the auth path,
+     * not the relock path) and NEVER changes server-side scoreboard/team/bossbar state or viewer
+     * membership. {@link #metadataClear} (used by /logout) is unchanged and still additionally
+     * removes other players from the player list and empties Tab.</p>
+     */
+    private void clearClientMetadata(ServerPlayer p) {
+        if (p == null || p.connection == null || server == null) {
+            return;
+        }
+        try {
+            net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
+            if (sb != null) {
+                for (net.minecraft.world.scores.PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        p.connection.send(net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
+                                .createRemovePacket(team));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (net.minecraft.world.scores.Objective obj : sb.getObjectives()) {
+                    try {
+                        for (net.minecraft.world.scores.PlayerScoreEntry e : sb.listPlayerScores(obj)) {
+                            p.connection.send(new net.minecraft.network.protocol.game
+                                    .ClientboundResetScorePacket(e.owner(), obj.getName()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort scores
+                    }
+                    try {
+                        p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetObjectivePacket(
+                                obj, net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.METHOD_REMOVE));
+                    } catch (Throwable ignored) {
+                        // best-effort objective removal
+                    }
+                }
+                for (net.minecraft.world.scores.DisplaySlot slot : net.minecraft.world.scores.DisplaySlot.values()) {
+                    try {
+                        p.connection.send(new net.minecraft.network.protocol.game
+                                .ClientboundSetDisplayObjectivePacket(slot, null));
+                    } catch (Throwable ignored) {
+                        // best-effort slot clear
+                    }
+                }
+            }
+            try {
+                net.minecraft.server.bossevents.CustomBossEvents cbe = server.getCustomBossEvents();
+                if (cbe != null) {
+                    for (net.minecraft.server.bossevents.CustomBossEvent bar : cbe.getEvents()) {
+                        try {
+                            if (bar != null && bar.getPlayers().contains(p)) {
+                                p.connection.send(net.minecraft.network.protocol.game
+                                        .ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                            }
+                        } catch (Throwable ignored) {
+                            // best-effort per bar
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+                // boss bars are optional
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin pre-restore metadata clear failed: {}", t.getClass().getSimpleName());
+        }
     }
 
     /**

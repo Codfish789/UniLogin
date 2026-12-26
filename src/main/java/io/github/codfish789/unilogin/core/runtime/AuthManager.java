@@ -1685,6 +1685,25 @@ public final class AuthManager implements ApiBackend {
             timeoutKick(s);
             return;
         }
+        // 2026-12-26 task-219 incidental hardening: recover the anchor when the early-join
+        // finishJoin could not resolve the player position yet (bridge.position null). In void
+        // mode the enter self-heal below also sets an anchor after teleporting, but in explicit
+        // lockdown there is no enter step: without this recovery a locked player would have no
+        // snap target at all (handleLockedMove returns true/cancels with a==null and enforceLock
+        // cannot correct), leaving raw89-lockdown's movement rollback occasionally seeing no
+        // position packet. Retry once the live player is queryable.
+        if (s.state == AuthState.UNAUTHENTICATED && !s.anchorSet) {
+            double[] pos0 = bridge.position(s.key);
+            if (pos0 != null && pos0.length >= 5) {
+                s.anchorDim = bridge.dimension(s.key);
+                s.anchorX = pos0[0];
+                s.anchorY = pos0[1];
+                s.anchorZ = pos0[2];
+                s.anchorYaw = (float) pos0[3];
+                s.anchorPitch = (float) pos0[4];
+                s.anchorSet = true;
+            }
+        }
         // 2026-12-25: self-heal / reload convergence — a live locked session whose datapack void
         // exists and is effectively void-isolated must be inside unilogin:void. This retries when
         // the very first enter could not resolve the player/anchor yet (early join race) and also
