@@ -146,8 +146,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 
 ## 当前验证状态（摘要，详见 `docs/VERIFICATION.md`）
 
-- `--offline clean build --no-build-cache` 成功；**110 tests / 12 suites / 0 failures**；最终产物 **23,865,342 B**、SHA-256
-  `71bff7fcefb74324ef560e3bff130f14187c74753e91425261ff983b760cc06b`；Java 17 / major 61；JAR 4910 entries，
+- `--offline clean build --no-build-cache` 成功；**118 tests / 13 suites / 0 failures**；最终产物 **23,868,467 B**、SHA-256
+  `cc72109fd93f6733b616d7ebaf40af013583400a9fbdca1739caf2fcc7257246`；Java 17 / major 61；JAR 4910 entries，
   无 `net/minecraft`、`net/neoforged`、`com/mojang`、`org/spongepowered` 类；10 语种 × 167 键 0 差异（lang 10×85）。
 - 真实 **NeoForge 20.4.253 Dedicated Server**（JDK 17、offline-mode、flat、port 25924、RCON 25925）启动成功，
   Mixin 应用零错误（`unilogin.mixins.json` 3 个 server mixin）；fresh 配置默认 `isolationMode=void`、
@@ -157,6 +157,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
   raw73 default-void 16、raw76 join/spectate 0 泄漏 17、raw69 actionbar/title/attempts 28、raw69-zh late-locale/hello-zh 27、
   raw81 防顶号+别名 16、raw82 锁定态信息 8、raw97 有状态元数据 10、ghost/resync 5、full 23、command main 26、fail3 8、
   timeout 4、chat 13、interval0 4、hardening 22、lockdown 9；证据入库 `docs/evidence/`，汇总见 `docs/VERIFICATION.md` §12。
+- **2026-12-26 task-182**：MoveGuard 双重加固——`guardMovePlayer` HEAD 注入在 Netty 线程只 return（`MoveGuardPolicy`，让 vanilla 重调度到服务线程后才 cancel+回锚，杜绝与 relock teleport 并发 `++awaitingTeleport` 的重复 position id 竞态）；仅位置真正 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla；5 个 BlockResync HEAD handler 同时改为服务线程 defer。118 tests；最终 jar raw73 16/16、raw69 28/28、raw97 10/10；**raw full / command main 本轮在 config-phase 既有 `EncoderException` 上失败（旧基线 jar 同样复现，非本改动引入）**；详见 `docs/VERIFICATION.md` §14。
 - **未验证**：真实 Minecraft 1.20.4 NeoForge 客户端 GUI / 本地移动冻结（`MovementInputUpdateEvent`）/ 本地 ghost / title+actionbar
   画面（未跑 `runClient`；客户端 mixin 仅编译 + 静态接线测试）；跨加载器实机互连；外部 MySQL/MariaDB/PostgreSQL、
   TrueUUID/正版、非回环 IP 功能、`pending_restore`/`safeSpawn`/`inventoryBackup` 实机、服务端强杀后的 stale-void 恢复；

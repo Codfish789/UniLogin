@@ -1,0 +1,24 @@
+1.20.4-NeoForge task-182 raw full/cmd-main failure is PRE-EXISTING (not task-182).
+Both new and pre-change baseline jars fail during ServerConfigurationPacketListenerImpl.runConfiguration with
+io.netty.handler.codec.EncoderException: java.io.IOException: Can't serialize unregistered packet
+
+=== NEW FINAL JAR (cc72109f...) ===
+[09:45:27] [Server thread/INFO] [minecraft/MinecraftServer]: T97A98033 left the game
+[09:45:28] [Netty Server IO #6/ERROR] [minecraft/Connection]: Exception caught in connection
+io.netty.handler.codec.EncoderException: java.io.IOException: Can't serialize unregistered packet
+	at io.netty.handler.codec.MessageToByteEncoder.write(MessageToByteEncoder.java:125) ~[netty-codec-4.1.97.Final.jar%23108!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.invokeWrite0(AbstractChannelHandlerContext.java:881) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.invokeWrite(AbstractChannelHandlerContext.java:863) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.write(AbstractChannelHandlerContext.java:968) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.write(AbstractChannelHandlerContext.java:856) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+
+=== BASELINE OLD JAR (23,866,294 B, 12-26 04:13) ===
+[09:38:50] [Netty Server IO #1/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.4.1).
+[09:38:50] [Netty Server IO #1/ERROR] [minecraft/Connection]: Exception caught in connection
+io.netty.handler.codec.EncoderException: java.io.IOException: Can't serialize unregistered packet
+	at io.netty.handler.codec.MessageToByteEncoder.write(MessageToByteEncoder.java:125) ~[netty-codec-4.1.97.Final.jar%23108!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.invokeWrite0(AbstractChannelHandlerContext.java:881) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.invokeWrite(AbstractChannelHandlerContext.java:863) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.write(AbstractChannelHandlerContext.java:968) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+	at io.netty.channel.AbstractChannelHandlerContext.write(AbstractChannelHandlerContext.java:856) ~[netty-transport-4.1.97.Final.jar%23112!/:4.1.97.Final] {}
+

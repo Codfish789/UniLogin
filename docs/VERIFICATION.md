@@ -497,3 +497,52 @@ cd D:\Project\UniLogin-worktrees\1.20.4-NeoForge
 - **旧 jar 对照（如实）**：旧 `71bff7fc…` 在本环境同样通过该行为探针（`target-old1204d.out` 9/9；旧 jar 无 `clearLockedTargets`，但 `/logout` 后僵尸亦停止接近并停在 ~4.4 格——vanilla 目标失效在该路径上生效，故本探针未在旧 jar 上动态复现出 NPE/持续追击）。`BEHAVIOR_TARGET` null-NPE 的判定基于上述补丁源码 + `MemoryAccessor#set` 字节码（`Optional.of`）静态证据；本次修复为对该路径的安全加固与确定性清除，不宣称已复现旧版崩溃。
 - **harness 注意**：本轮 scratch 共享的 `minecraft-protocol 1.68.0` 副本带有本地 E2E 补丁，会在 configuration 阶段自动回 `pong`；raw 探针若再手工回一次 config ping 会产生**重复 pong**，NeoForge 20.4 的 `ServerConfigurationPacketListenerImpl.handlePong` 会再次 `runConfiguration()` → `EncoderException: Can't serialize unregistered packet`（实测，非 Mod 缺陷）。所有探针已移除手工 config pong（只保留库自动回复），并先做 warm-up 连接；`probe-target.js` 另给测试玩家 `resistance` 以免 authenticated zoglin 对照阶段把玩家打死影响后续阶段。
 - **未验证**：BEHAVIOR_TARGET NPE 的真实旧版崩溃复现、真实客户端下怪物目标显示；不影响本次修复的正确性。
+
+---
+
+## 14. 2026-12-26 task-182：MoveGuard Netty 线程 + 未变 PosRot 双重加固（当前最终状态）
+
+> **当前最终状态（以 §14 为准）**：clean build **118 tests / 13 suites / 0 failures**；最终 jar **23,868,467 B**，
+> SHA-256 `cc72109fd93f6733b616d7ebaf40af013583400a9fbdca1739caf2fcc7257246`。§13 为 12-26 早前 hotfix，保留历史。
+
+### 14.1 背景（P0 同源 sweep）
+
+1.20.6-NeoForge task-167 真客户端根因：`ServerGamePacketListenerImplMixin.guardMovePlayer` 的 `@Inject(HEAD)` 在 **Netty 线程**
+（vanilla `PacketUtils.ensureRunningOnSameThread` 之前）执行；`/logout`→void 时在途旧位置 MOVE 触发 `onLockedMove`→
+`connection.teleport`，与服务线程 relock teleport 并发 `++awaitingTeleport`（lost update）→ 两个同 id
+`ClientboundPlayerPositionPacket` → 客户端两次 `accept_teleportation` → 第二个命中 vanilla `handleAcceptTeleportPacket`
+（`id==awaitingTeleport && awaitingPositionFromClient==null`）→ `Invalid move player packet received` 被踢。
+1.21.11-NeoForge task-178 另发现同源第二缺陷：`onLockedMovePacket` 对**未变位置**的 PosRot 也 cancel+teleport →
+teleport↔PosRot 紧密循环（18,832 move/60s）重置 yaw/pitch → 真鼠标 look 恒 0。本分支与 1.20.1/1.20.2/1.21.1 一并加固。
+
+### 14.2 修复
+
+- 新增纯策略 `core/isolation/MoveGuardPolicy`：`decide(locked, onServerThread)` → PASS / DEFER_TO_SERVER_THREAD / HANDLE_NOW；
+  `shouldCancelAndSnap(hasPosition, movedBeyondAnchor)`。`MoveGuardPolicyTest` **8 项**（线程矩阵 4 + 未变 PosRot / look-only /
+  移动 / 锚点 eps 边界 4，并直接断言 `IsolationPolicy.movedBeyond` 的 eps 语义）。
+- `guardMovePlayer`：`MoveGuardPolicy.decide(true, player.serverLevel().getServer().isSameThread()) != HANDLE_NOW` 时直接 return
+  （Netty 线程不 cancel 不 teleport；vanilla `ensureRunningOnSameThread` 重调度到服务线程后守卫再执行才 cancel）。
+  **仅当 `auth.onLockedMove(...)` 返回 true（位置真正 movedBeyond anchor）才 `ci.cancel()` + 回锚**；未变 PosRot / look-only：
+  `onLockedMove` 先同步 anchor look 并返回 false → 不 cancel → 交 vanilla 应用 rotation。
+- `Protection.onLockedMove` 改为 `boolean`（movedBeyond → teleport 返回 true；未变 → false）。`AuthManager.onLockedMove`
+  透传 boolean；异常 fail-closed 返回 true（取消）。
+- 其它 HEAD 注入线程审计：`handlePlayerAction` / `handleUseItemOn` / `handleUseItem` / `handleContainerClick` /
+  `handleSetCreativeModeSlot` 这 5 个调用 `BlockResync.*`（读世界/发 resync）的 handler 加 same-thread defer（Netty 线程
+  return 让 vanilla 重调度；服务线程再 cancel+resync）；其余 HEAD handler 仅 `ci.cancel()`（纯取消，Netty 线程安全）；
+  `onClientInformation` @RETURN、`onDisconnect` HEAD、构造器均在服务线程。未改 wire/协议/Schema，无新增配置键。
+
+### 14.3 验证
+
+- `gradlew.bat build` → BUILD SUCCESSFUL；**118 tests / 13 suites / 0 fail**（原 110 + 8）。
+- 最终 jar raw 回归（真 NeoForge 20.4.253 服，25924/25925）：`neo-raw73.js` **16/16**、`neo-raw69.js` **28/28**、
+  `neo-raw97.js` **10/10** PASS（证据 `docs/evidence/task182-1204-raw*.json`）。
+- ⚠️ **`neo-unilogin-e2e-1204.js`（full raw）与 `neo-command-e2e-1204.js --scenario main` 本轮 FAIL**：连接在
+  `ServerConfigurationPacketListenerImpl.runConfiguration` 配置阶段即被踢 ——
+  `io.netty.handler.codec.EncoderException: java.io.IOException: Can't serialize unregistered packet`（未进入 play）。
+  **用改动前的基线 jar**（`security-audit-round2\server-1204neoforge\mods\UniLogin-1.0.0-1.20.4-NeoForge.jar`，23,866,294 B，
+  12-26 04:13）**复现完全相同的失败** → **非 task-182 引入**（既有/环境性；12-25 06:51 的 `logs/final` 曾有 full/cmd PASS）。
+  本轮未能定位该环境差异；该两项在最终 jar 上未通过，**不以旧记录冒充通过**。证据
+  `docs/evidence/task182-1204-preexisting-configphase-fail.txt`、`task182-1204-full-FAIL-*.json`、
+  `task182-1204-baseline-oldjar-full-FAIL-same.json`、`task182-1204-command-main-FAIL-*.json`。
+- **真 NeoForge 1.20.4 客户端 `/logout` + 真鼠标 look：UNVERIFIED**（无 1.20.4 真客户端 harness；1.20.6 task-167 50/50、87/87
+  与 1.21.11 task-178 look 保持 52/0 仅作同源对照，不计本分支实测）。静态 + 单测 + raw73/69/97 已验。

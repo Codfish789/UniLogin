@@ -3461,18 +3461,19 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * Position-changing movement packet while locked (already cancelled before this call): void
-     * isolation snaps back immediately with no throttle, preserving the packet's look; explicit
-     * lockdown keeps the legacy tick pull-back.
+     * task-182: returns true when the move packet must be cancelled (the position actually changed
+     * and was snapped back / lockdown-cancelled). Unchanged PosRot / look-only returns false so
+     * vanilla applies the rotation.
      */
-    public void onLockedMove(ServerPlayer player, double x, double y, double z, float yaw, float pitch) {
+    public boolean onLockedMove(ServerPlayer player, double x, double y, double z, float yaw, float pitch) {
         if (player == null) {
-            return;
+            return false;
         }
         try {
-            protection.onLockedMove(player, x, y, z, yaw, pitch);
+            return protection.onLockedMove(player, x, y, z, yaw, pitch);
         } catch (Throwable ignored) {
-            // tick enforcement remains authoritative
+            // tick enforcement remains authoritative; fail-closed: cancel the packet
+            return true;
         }
     }
 
