@@ -530,3 +530,26 @@ $eb='D:\Project\UniLogin-scratch\impl-1182-forge\server\libraries\net\minecraftf
 
 > 历史：task-125 修复前的最终 jar 为 `57554482…`（task-105）；hotfix 提交 `63dcf0c`（代码+测试）
 > 与其后的文档提交见 `git log`。
+
+## task-179（2026-12-26）：ProtocolCodec.parseAuthResult 主动 OK P1 修复
+
+- **根因**：chat `/register` / `/login` / `/l` 成功后 `AuthManager.applyOutcome` 的 `viaProtocol=false` 分支发送
+  `sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod)`（action=0, requestId=0, code=OK, authMethod 1..4；契约 §3.4）。
+  `ProtocolCodec.parseAuthResult` 旧校验仅在 action==LOGIN/REGISTER 时允许 authMethod!=0，抛
+  `OK with authMethod requires login/register action`；`ClientState.onServerFrame` catch 丢帧 → `onAuthResult`
+  未执行 → 客户端仍 CHAT_MODE / locked=true（服务端已认证）。真客户端实证见 1.13.2/1.20.6-Forge task-175/task-157。
+- **修复**（`core/protocol/ProtocolCodec.java`）：放行 **`requestId==0 && action==0`** 的 proactive OK（authMethod 1..4）；
+  request-based GUI（action LOGIN/REGISTER）路径不变；其它非法形状仍拒（action=0+requestId!=0+authMethod!=0、
+  OK authMethod=0 action=0、OK remaining!=0xFF、非 OK authMethod!=0）。
+- **服务端路径核对**：本分支 `AuthManager.applyOutcome` 在 chat 成功（viaProtocol=false）发 action=0/requestId=0 的
+  proactive OK（上面源码行），**未改服务端**；GUI AuthSubmit 仍发回显 action/requestId。
+- **新增单测** `client/ChatAuthResultAcceptanceTest`（4 tests）：proactive OK parse → `ClientState.onAuthResult` →
+  AUTHENTICATED / locked=false / challenge=null；authMethod 1..4；request-based GUI 仍 parse 并认证；非法形状仍拒；
+  chat `/register` / `/login` / `/l` 共用同一 proactive 帧。
+- **clean build**：18 classes / **81 tests / 0 failures**；jar `UniLogin-1.0.0-1.18.2-Forge.jar`
+  **21,649,447 bytes**，SHA-256 `b8dc1c6d3ada88254ca69b8150d727e23860d8557598007cf561d6d83069a573`。
+- **raw 回归**（真 Java Forge 专服 + raw 客户端；证据 `scratch\impl-1212-forge\t179\` 与各支 scratch runs）：
+  full 23/23 PASS；command main 26/26 PASS；`raw43-1194.js` 22 项：18 PASS / 4 FAIL（4 项为旧脚本 title-persistence/reconnect-rescue 期望漂移：void_title_persistent_register、logout_login_title_persistent、reconnect_rescued_to_overworld_before_void、reconnect_void_title_login_form；auth=/register==/logout==/login==/reconnect login green 等关键步骤 PASS；与 task-179 parser 无关）。
+- **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
+  GUI/actionbar 实包与真客户端未重新验证 → 真客户端行为 UNVERIFIED。旧 4 项 raw43 失败为 title/rescue 旧期望漂移，
+  不是 task-179 的 auth 回归，未在本次范围内修改旧脚本。
