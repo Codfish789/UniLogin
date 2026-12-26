@@ -335,8 +335,8 @@ class ReminderFlowTest {
         assertTrue(sub.startsWith("/register"), "subtitle command re-sent: " + sub);
         assertTrue(sub.contains("确认密码"), "subtitle refreshed to the new locale, not just actionbar: " + sub);
         String bar = I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1));
-        assertTrue(bar.contains("剩余时间") && bar.contains("剩余尝试次数"),
-                "actionbar refreshed to the new locale: " + bar);
+        assertTrue(bar.contains("剩余时间") && bar.contains("剩余次数") && !bar.contains("尝试次数"),
+                "actionbar refreshed to the new locale (UX_STANDARD: 剩余次数): " + bar);
         assertTrue(bar.contains("3"), "attempts still shown: " + bar);
 
         int titles = bridge.reminderTitles.size();

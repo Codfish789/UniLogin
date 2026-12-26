@@ -178,7 +178,8 @@ public final class ClientState {
         long now = System.currentTimeMillis();
         // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
-        boolean freshEpisode = phase == Phase.AUTHENTICATED || challenge == null;
+        boolean reauth = phase == Phase.AUTHENTICATED;
+        boolean freshEpisode = reauth || challenge == null;
         deadline = ClientViewPolicy.adoptOrClampDeadline(freshEpisode ? 0L : deadline, now,
                 c.authTimeoutSeconds);
         challenge = c;
@@ -190,6 +191,11 @@ public final class ClientState {
             pendingId = 0;
             pendingToken++;
         }
+        // helloSent is connection-scoped and is kept true after an auth success: a same-connection
+        // /logout sends a new Challenge on the SAME connection (server keeps s.hello=true and
+        // delivers ModeState/OpenGui via pendingPostChallenge), so no second ClientHello is needed.
+        // Only a fresh connection (after disconnect -> ClientState.reset() -> helloSent=false)
+        // sends ClientHello on its first Challenge.
         if (!helloSent) {
             String loc = locale();
             if (loc.length() > 32) {
@@ -199,9 +205,12 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        if (phase != Phase.AUTHENTICATED) {
-            phase = Phase.CHALLENGE_READY;
-        }
+        // P1 task-159: a Challenge while AUTHENTICATED is a REAUTH episode (server /logout,
+        // /unregister). The old code deliberately kept phase=AUTHENTICATED here; with the
+        // first-tick reset fixed this left the client "authenticated" after /logout -> local
+        // interaction lock off and onOpenGui returning early. Always enter CHALLENGE_READY
+        // (a following ModeState/OpenGui moves on to CHAT_MODE/GUI_OPEN as usual).
+        phase = Phase.CHALLENGE_READY;
     }
 
     private static void onModeState(Messages.ModeState ms) {
@@ -220,7 +229,7 @@ public final class ClientState {
     }
 
     private static void onOpenGui(Messages.OpenGui og) {
-        if (phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE || challenge == null) {
+        if (!canOpenGui()) {
             return;
         }
         form = og.form;
@@ -230,13 +239,26 @@ public final class ClientState {
         }
         phase = Phase.GUI_OPEN;
         // 1.13.2: Minecraft#addScheduledTask, currentScreen + displayGuiScreen.
-        Minecraft.getInstance().addScheduledTask(() -> {
-            if (Minecraft.getInstance().currentScreen instanceof UniLoginScreen) {
-                ((UniLoginScreen) Minecraft.getInstance().currentScreen).onServerForm(form);
-            } else {
-                Minecraft.getInstance().displayGuiScreen(new UniLoginScreen());
-            }
-        });
+        try {
+            Minecraft.getInstance().addScheduledTask(() -> {
+                if (Minecraft.getInstance().currentScreen instanceof UniLoginScreen) {
+                    ((UniLoginScreen) Minecraft.getInstance().currentScreen).onServerForm(form);
+                } else {
+                    Minecraft.getInstance().displayGuiScreen(new UniLoginScreen());
+                }
+            });
+        } catch (Throwable ignored) {
+            // no client instance (unit tests / shutdown): phase stays GUI_OPEN
+        }
+    }
+
+    /**
+     * Whether a server OpenGui should be accepted. False when the Challenge was wiped (the P1
+     * first-tick-reset bug: challenge == null made every first-connect /login gui a silent no-op).
+     * Package-visible for the ClientStateTest regression.
+     */
+    static boolean canOpenGui() {
+        return phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE && challenge != null;
     }
 
     private static void onAuthResult(Messages.AuthResult ar) {
@@ -255,7 +277,10 @@ public final class ClientState {
             if (ar.authMethod >= 1 && ar.authMethod <= 4) {
                 phase = Phase.AUTHENTICATED;
                 challenge = null;
-                helloSent = false;
+                // Keep helloSent=true: ClientHello is connection-scoped (server s.hello stays
+                // true after authentication). A same-connection /logout reauth Challenge must
+                // NOT re-send hello; only ClientState.reset() on disconnect flips it to false.
+                helloSent = true;
                 remainingAttempts = 0xFF;
                 closeScreen();
                 return;
@@ -446,8 +471,9 @@ public final class ClientState {
                     phase = serverMode == Protocol.UI_MODE_CHAT ? Phase.CHAT_MODE : Phase.GUI_OPEN;
                 }
             }
-            if (phase == Phase.AUTHENTICATED && !helloSent && challenge != null) {
-                // server relocked this connection (e.g. after /logout): follow the new challenge
+            if (phase == Phase.AUTHENTICATED && challenge != null) {
+                // Defensive: server relocked this connection (e.g. after /logout); onChallenge now
+                // already moves to CHALLENGE_READY, this covers any late state setter.
                 phase = Phase.CHALLENGE_READY;
             }
             if (phase == Phase.INCOMPATIBLE && !helloSent) {

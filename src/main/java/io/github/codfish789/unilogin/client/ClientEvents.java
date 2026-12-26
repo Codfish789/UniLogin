@@ -23,8 +23,7 @@ import org.lwjgl.glfw.GLFW;
 public final class ClientEvents {
     private static KeyBinding guiKey;
     private static boolean guiKeyWasDown;
-    private static java.util.UUID lastClientPlayer;
-    private static Object lastClientConnection;
+    private static final ClientSessionResetTracker SESSION_TRACKER = new ClientSessionResetTracker();
 
     public ClientEvents() {
     }
@@ -53,27 +52,30 @@ public final class ClientEvents {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
-        // 1.13.2 has no ClientPlayerNetworkEvent: detect session login/logout from the local
-        // player identity each tick and reset the auth client state + reload the client config
-        // for every new world join.
+        // 1.13.2 has no ClientPlayerNetworkEvent: ClientSessionResetTracker decides whether this
+        // tick is a first observation, a same-connection tick, a new connection, or a real
+        // disconnect. The old inline logic reset on the very first connected tick (comparing a
+        // UUID with null), which wiped a freshly processed Challenge/ModeState (P1 task-159:
+        // CHAT_MODE -> DISCONNECTED one tick later, first-connect /login gui never opened, local
+        // lock off). First observation and "handshake already started" never reset.
         try {
             Minecraft mc = Minecraft.getInstance();
             Object connection = mc == null ? null : mc.getConnection();
-            if (mc == null || mc.player == null || mc.world == null || connection == null) {
-                // Kick -> main menu / disconnect: reset the whole connection-scoped auth state,
-                // including helloSent. Without this a same-JVM reconnect would skip ClientHello
-                // (server stays s.hello=false: no locale, /login gui unavailable).
-                if (lastClientPlayer != null) {
-                    lastClientPlayer = null;
-                    lastClientConnection = null;
-                    ClientState.reset();
-                }
-            } else if (!mc.player.getUniqueID().equals(lastClientPlayer) || connection != lastClientConnection) {
-                // New login OR a new NetHandlerPlayClient instance (reconnect even if no tick saw
-                // the null gap): always reset before the first Challenge of the new session.
-                lastClientPlayer = mc.player.getUniqueID();
-                lastClientConnection = connection;
+            boolean connected = mc != null && mc.player != null && mc.world != null && connection != null;
+            java.util.UUID currentPlayer = connected ? mc.player.getUniqueID() : null;
+            boolean handshakeStarted = ClientState.helloSent || ClientState.challenge != null
+                    || ClientState.phase != ClientState.Phase.DISCONNECTED;
+            ClientSessionResetTracker.Action action = SESSION_TRACKER.onTick(
+                    connected, currentPlayer, connection, handshakeStarted);
+            if (action == ClientSessionResetTracker.Action.RESET) {
+                // Real disconnect (or a new connection before any handshake): clear the whole
+                // connection-scoped auth state, including helloSent, so a same-JVM reconnect
+                // answers its first Challenge with ClientHello (hello locale / /login gui).
                 ClientState.reset();
+                ClientConfig.load();
+            } else if (action == ClientSessionResetTracker.Action.REMEMBER_ONLY) {
+                // First observation / new identity with handshake already in progress: record the
+                // identity and reload config, but NEVER reset the freshly accepted Challenge.
                 ClientConfig.load();
             }
         } catch (Throwable ignored) {

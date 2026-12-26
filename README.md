@@ -39,7 +39,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`（**唯一** Universal Jar；无独立 dev jar；`reobfJar` 后为 SRG 生产名）。
-- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**57 tests / 0 failures / 0 skipped**；jar `27481403` 字节，SHA-256 `A1C694FB0501C7636C0CD0AE9B24680ECD3E484DA3ABC8B4928710072BD96F09`，major 52。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**66 tests / 0 failures / 0 skipped**；jar `27483816` 字节，SHA-256 `E3D5D59508F91BFF4B9081ADB3D84122CFB1972914C106DDE16770FEF94F6ABA`，major 52。
 - ForgeGradle 版本说明：3.0.197 在 1.13.2 报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；实测 3.0.169 可完整完成 FG 配置、编译、reobf 与产物生成。
 
 ## 功能与安全基线
@@ -107,6 +107,16 @@ Forge 1.13.2 事件 API 实测（`javap`/反射校验 `@Cancelable`）后，`For
 ## 客户端重连状态修复（同源 1.8.9 审计）
 
 `ClientEvents` 在每次 client tick 检测本地玩家/连接对象/世界变化：玩家变 `null`、`world`/`getConnection()` 为空或连接对象（`NetHandlerPlayClient`）变化时调用 `ClientState.reset()` 并重新 `ClientConfig.load()`；`reset()` 清空 `helloSent`、`phase`、`challenge`、`form`、`serverMode`、`deadline`、`remainingAttempts`、`retryUntil`、`pending*`、`errorKey`、`noticeKey`、`serverTitle`、`serverWelcome` 并递增 `pendingToken`。因此第三次错密被踢回主菜单后同 JVM 重连，首个 Challenge 会重新发送 ClientHello，`hello`/locale/`/login gui` 路径恢复正常。`ClientStateResetTest` 证明 reset 不变量；**真实 1.13.2 客户端重连链路 UNVERIFIED**（无真实客户端；服务端 raw 重连/GUI 流程已实测）。
+
+## 2026-12-26 task-159：真客户端首连 ClientState 被首 tick reset 清空修复
+
+legacy-client task-155 真 1.13.2 客户端实证（旧 jar `A1C694FB…` / `bc89d98`）：首连 tick171 `PHASE_CHANGE 0→4 CHAT_MODE`（hello=true, ch=true, locked=true, attempts=3）→ tick172 `4→0 DISCONNECTED`（无操作）；首连 `/login gui` 因 `challenge==null` 永不打开；chat `/login` 成功但 state 仍 CHALLENGE_READY/hello=false/locked=false，直到 `/logout` 新 Challenge 才恢复。根因：`ClientEvents.onClientTick` 用 `lastClientPlayer==null → !uuid.equals(null)` 判“首 tick 新会话”→ `ClientState.reset()`，而该 tick END 之前 Challenge/ModeState 已处理完。
+
+**修复（无 Mixin，2026-12-26）**：新增纯策略 `ClientSessionResetTracker`（`NONE`/`REMEMBER_ONLY`/`RESET`）：首次观察只记 identity + `ClientConfig.load()` **不 reset**；握手已开始（helloSent||challenge!=null||phase!=DISCONNECTED）不 reset；同 UUID+连接不 reset；新 identity 且握手已开始只记 identity；新 identity 且无握手才 reset；真正断开 tick reset+清 refs（重复菜单 tick 不重复 reset）。`ClientState.onChallenge` 在 `AUTHENTICATED` 收到 reauth Challenge（同连接 `/logout`）→ `CHALLENGE_READY`（原代码保持 AUTHENTICATED → 本地锁/GUI 失效）；`helloSent` 改为连接级（认证成功保留 true → same-conn `/logout` 不重发 ClientHello；服务端 `pendingPostChallenge` 发 ModeState(GUI)+OpenGui 重开 GUI）；`canOpenGui()` + onOpenGui 调度 try/catch；tick 防御分支 `AUTHENTICATED && challenge!=null` → CHALLENGE_READY。单测 `ClientSessionResetPolicyTest` 8 条（首 tick 已收 Challenge/ModeState 不 reset、先 tick 后 Challenge 保留、disconnect reset+清 refs、重连首 tick 保留、无 null gap 重连保留新 Challenge、无握手新连接 reset、首连 GUI 前置条件/`onOpenGui`→GUI_OPEN、同连接 `/logout` 不重发 hello+GUI 重开）。
+
+**zh-CN 文案合规**：`zh_cn.json` 的 `unilogin.reminder.actionbar` 由 `剩余尝试次数` 改为 `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`（样式/占位符保留；`I18nAndPasswordTest` 加精确断言、`ReminderFlowTest` 同步）；raw reminder 实测 `剩余时间：57 秒 · 剩余次数：3`。
+
+最终 clean build **66 tests / 17 classes / 0 fail**；raw 回归见 VERIFICATION §5.9；真客户端 task-159 复测由 legacy-client 用最终 jar 执行。
 
 ## 1.13.2 平台偏差摘要（必须阅读）
 

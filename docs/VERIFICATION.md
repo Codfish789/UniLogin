@@ -1,8 +1,8 @@
 # UniLogin 1.13.2-Forge 实测验证（task-118）
 
 - 分支：`1.13.2-Forge`（orphan；`HEAD （最终提交见交付报告 / `git rev-parse HEAD`）`）
-- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`，`27481403` 字节，SHA-256 `A1C694FB0501C7636C0CD0AE9B24680ECD3E484DA3ABC8B4928710072BD96F09`，字节码 major 52（Java 8）
-- 自动化测试：**57 tests / 0 failures / 0 skipped**（`./gradlew clean build`，JDK 8）
+- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`，`27483816` 字节，SHA-256 `E3D5D59508F91BFF4B9081ADB3D84122CFB1972914C106DDE16770FEF94F6ABA`，字节码 major 52（Java 8）
+- 自动化测试：**66 tests / 0 failures / 0 skipped**（`./gradlew clean build`，JDK 8）
 - 证据目录：`D:\Project\UniLogin-scratch\impl-1132-forge\`（`results/*.json`、`logs/client-*.log`、`server-1132/server-1132.log`、`raw-full-out.txt`、`cmd-main-out.txt`、`cmd-fail3-out.txt`、`meta-out.txt`、`protect-out.txt`、`reminder-out.txt`、`fallback-out.txt`）
 
 > 本文件只记录实际运行的结果；未执行的项目在「未验证/限制」中明确标注。所有账号均为一次性本地测试账号，所有数据库/配置位于 scratch，不提交凭据/日志/数据库/构建产物。
@@ -13,11 +13,11 @@
 - `gradle.properties` / `build.gradle` 固定上述版本；`reobfJar` 后为 SRG 生产名；唯一产物 `UniLogin-1.0.0-1.13.2-Forge.jar`（无 dev jar）。
 - 复现：`$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"; .\gradlew.bat clean build`
 - ForgeGradle 3.0.197 在 1.13.2 实测报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；3.0.90/150 无 `minecraft.runs.client`；**3.0.169 通过**（FG 配置→compileJava→jar→reobfJar→test）。
-- 最终 build 日志：`D:\Project\UniLogin-scratch\impl-1132-forge\final-clean-build-137.log`；测试 XML：`impl-1132-forge/final-clean-build/test-results`（提交前最新一次 clean build 的结果）。
+- 最终 build 日志：`D:\Project\UniLogin-scratch\impl-1132-forge\final-clean-build-159.log`；测试 XML：`impl-1132-forge/final-clean-build/test-results`（提交前最新一次 clean build 的结果）。
 
 ## 2. 自动化测试（JUnit 5，JVM-only，`./gradlew clean build`）
 
-- 通过：**57 / 57**。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、密码白名单与哈希（`I18nAndPasswordTest`）、SQLite/H2 存储（`StorageTest`）、配置/UX（`UxStandardConfigTest`）、隔离策略（`IsolationPolicyTest`）、登录/注册/错密轮换/重试/踢出（`AuthFlowTest`、`CommandFlowTest`、`PremiumFlowTest`、`LoginGuardTest`、`IsolationFallbackFlowTest`）、提醒/10 语种（`ReminderFlowTest`、`ReminderStyleTest`、`ClientViewPolicyTest`）、Forge 桥代理与线缆（`ForgeBridgeProxyTest`、`NetworkWireTest`）。
+- 通过：**66 / 66**（2026-12-26 task-159 新增 `ClientSessionResetPolicyTest` 8 tests 与 zh 文案断言）。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、密码白名单与哈希（`I18nAndPasswordTest`）、SQLite/H2 存储（`StorageTest`）、配置/UX（`UxStandardConfigTest`）、隔离策略（`IsolationPolicyTest`）、登录/注册/错密轮换/重试/踢出（`AuthFlowTest`、`CommandFlowTest`、`PremiumFlowTest`、`LoginGuardTest`、`IsolationFallbackFlowTest`）、提醒/10 语种（`ReminderFlowTest`、`ReminderStyleTest`、`ClientViewPolicyTest`）、Forge 桥代理与线缆（`ForgeBridgeProxyTest`、`NetworkWireTest`）。
 - 本任务新增：
   - `AuthFlowTest.lockdownMetadataHooksFireOnAuthLogoutAndQuit`：锁定谓词 `shouldFilterLockedInfo`（未认证/认证后/`/logout` 后）、`listSyncBypass` 翻转、`onAuthInfoResync`（认证成功）、`onRelockInfoHide`（`/logout` 重锁主动清除）、`onInfoDisconnect`（退出）调用点。
   - `ClientStateResetTest.resetClearsHelloAndAllConnectionScopedState`：同 JVM 重连状态不变量（`helloSent`、`phase`、`challenge`、`form`、`serverMode`、`deadline`、`attempts`、`pending*`、`error/notice`、title/welcome 全清；`pendingToken` 递增）。
@@ -70,7 +70,7 @@
 
 ### 5.5 提醒与 i18n（reminder）
 - 默认 title 模式：无 hello 路径 title/subtitle/actionbar 均送达；actionbar 每秒更新、秒数递减；title 不随每秒刷新重发；`TIMES(0,1000000,0)`。
-- 迟到 `settings`（ClientSettings）切换 `zh_CN`：title（`注册`）、subtitle（命令中文）、actionbar（`剩余时间`/`剩余尝试次数`）三件套一起刷新为中文。
+- 迟到 `settings`（ClientSettings）切换 `zh_CN`：title（`注册`）、subtitle（命令中文）、actionbar（`剩余时间`/`剩余次数`）三件套一起刷新为中文。
 - `display=chat`：每 10s 一条单行提醒（`(Ns)` 剩余秒），无 title/actionbar；`interval=0`：仅首条 guide，无提醒/无 title/actionbar；配置经 RCON `unilogin reload` 热加载并在结束时恢复默认。
 
 ### 5.6 隔离例外与显式 void
@@ -93,6 +93,13 @@
 - 对照与排除：① **不是 PlayerList 替换不兼容**：jar16（同一 `UniLoginPlayerList` 替换、同一世界、snooper=true）在 06:42:40 tick6000 成功调用并记录 `UniLogin Snooper-safe getAvailablePlayerDat ok (n=51)`；jar15 with-mod 空闲/玩家在线共 15+ 分钟无崩溃；无 mod 控制服（未移动 spawn）7+ 分钟无崩溃。② 说明：后续尝试 `setworldspawn 2000 90 2000` + `SnoopMove` 进入/离开 + 空闲到 tick12000/18000，未在观察窗口内把 loaded-chunk map 清空（overworld 仍可 `time query`，`getAvailablePlayerDat` 继续成功），**未能在本机稳定重放 overworld 卸载**；根因归因基于崩溃栈、唯一移除路径与对照（并非 PlayerList 构造/世界引用错误）。
 - 修复与证据（jar17）：`ForgeEvents.onServerStarting` 首先 `DimensionManager.keepLoaded(DimensionType.OVERWORLD, true)` → 启动日志 `UniLogin kept overworld loaded (Forge 1.13.2 overworld auto-unload guard)`（`server-snooper-fix2.log` 06:51:06；`Done (12.784s)`）；`UniLoginPlayerList.getAvailablePlayerDat()` 覆写：成功原样返回（首次成功记录 `UniLogin Snooper-safe getAvailablePlayerDat ok (n=...)`；jar16 已见 n=51），失败记录 `UniLogin getAvailablePlayerDat failed (Snooper players_seen); safe empty fallback: ...` 并返回空数组（Snooper 只取长度，绝不再让统计崩服）。jar17 上 `raw-full-jar17` **23/23 PASS**（`raw-full-jar17.txt`）、`command main`/`fail3` 在 jar16 上 **26/26、8/8 PASS**；`server.properties` 保持 `snooper-enabled=true`。
 - 结论：**默认 snooper-enabled=true 可用**；残余风险仅为“若未来出现其它使 overworld 被移除的未预见路径，只影响 Snooper players_seen 统计并留 ERROR，不再崩服”；密集 RCON CME 仍是独立的测试环境观察（见 §7）。
+
+### 5.9 真客户端首连 ClientState 被首 tick reset 清空（task-155 实证 → task-159 修复，2026-12-26）
+- **真客户端实证（legacy-client task-155，旧 jar bc89d98/A1C694FB）**：`logs/evidence-t155/ux1132-t155-diag.log`：`tick=171 PHASE_CHANGE 0→4 CHAT_MODE (mode=2 hello=true ch=true locked=true attempts=3)` → `tick=172 4→0 DISCONNECTED (mode=0 hello=false ch=false locked=false attempts=0)`；首连 `/login gui` 70 tick 无 UniLoginScreen（server 已切 mode=1），chat `/login` 成功但 state 仍 CHALLENGE_READY/hello=false/locked=false；`/logout` 新 Challenge 后才恢复（GUI 登录/eye/绿字随后 PASS）。根因：`ClientEvents.onClientTick` 首 tick 比较 `mc.player.getUniqueID()/mc.getConnection()` 与 null → `ClientState.reset()`，发生在该 tick END（Challenge/ModeState 已处理）→ 清掉刚到的 CHAT_MODE/hello/challenge/deadline。
+- **修复（无 Mixin）**：① 新增 `ClientSessionResetTracker`（纯 Java，8 单测）：首次观察只记 identity + `ClientConfig.load()` 不 reset；握手已开始（`helloSent||challenge!=null||phase!=DISCONNECTED`）不 reset；同 identity+connection → NONE；新 identity+握手已开始 → 仅更新 identity；新 identity 无握手 → RESET；断开 tick → RESET + 清 refs（重复空 tick 不重复 RESET）。`ClientEvents.onClientTick` 改用它并按 Action 调 `ClientState.reset()` / `ClientConfig.load()`。② `ClientState.onChallenge`：`AUTHENTICATED` 时收到 reauth Challenge（同连接 `/logout`）→ `CHALLENGE_READY`（旧码保持 AUTHENTICATED → 本地锁失效/OpenGui 早退）；③ `helloSent` 连接级：认证成功不再置 false（`onAuthResult` 保留 true）→ same-conn `/logout` **不重发 ClientHello**（server `s.hello` 保留，`pendingPostChallenge` 直接发 `ModeState(GUI)+OpenGui` 重开 GUI；仅 disconnect → `ClientState.reset()` 才清 false，新连接首 Challenge 重发 hello）；④ `canOpenGui()` helper + `onOpenGui` 调度 try/catch；tick 防御分支改 `phase==AUTHENTICATED && challenge!=null → CHALLENGE_READY`。⑤ `zh_cn.json` actionbar `剩余尝试次数`→`剩余次数`（`&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`），`I18nAndPasswordTest` + `ReminderFlowTest` 断言同步。
+- **单测**：`ClientSessionResetPolicyTest` 8/8 PASS（首 tick 已收 Challenge/ModeState 不 reset；先 tick 后 Challenge 保留；disconnect 重置+清 identity；重连首 tick 保留新 Challenge；无 null-gap 重连保留；无握手新连接 reset；首连 `canOpenGui`/`onOpenGui→GUI_OPEN`；同连接 `/logout` 不重发 hello+phase→CHALLENGE_READY+GUI 重开）；总计 **66 tests / 17 classes / 0 fail**。
+- **raw 回归（jar19 04EDCCEA…，最终 clean build 同源）**：reminder `10/10 PASS`（`reminder-out-159.txt`，zh actionbar `剩余时间：57 秒 · 剩余次数：3`）；raw full `23/23`；command main `26/26`；fail3 `8/8`；reconnect `5/5`（3 错踢→新连接首 Challenge→ClientHello (zh_CN, GUI)→ModeState+OpenGui→CHAT 中文 `[ 登录 ]` + actionbar `剩余时间：60 秒 · 剩余次数：3`）；float `12/12`；meta `23/23`；protect `13/13`（最终重跑，见 `protect-159d.txt`；先前两次 12/13 是 PowerShell 重定向 server log 刷盘滞后导致断言 slice 未含日志，server log 实际有 cleared target；测试脚本改为轮询日志≤15s）。
+- **真客户端复测**：最终 jar 已交 legacy-client task-159（lead 转交）复测首连 CHAT_MODE 保持、首连 `/login gui` 打开、首连本地锁、同连接 `/logout` GUI 再登录、三错踢→重连 hello zh、中文 `剩余次数`。本代理未启动图形客户端；以 legacy-client 报告为准。
 
 ## 6. setCanceled 审计矩阵（实查 @Cancelable；1.13.2 Forge 25.0.223）
 
