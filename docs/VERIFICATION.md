@@ -546,3 +546,33 @@ teleport↔PosRot 紧密循环（18,832 move/60s）重置 yaw/pitch → 真鼠�
   `task182-1204-baseline-oldjar-full-FAIL-same.json`、`task182-1204-command-main-FAIL-*.json`。
 - **真 NeoForge 1.20.4 客户端 `/logout` + 真鼠标 look：UNVERIFIED**（无 1.20.4 真客户端 harness；1.20.6 task-167 50/50、87/87
   与 1.21.11 task-178 look 保持 52/0 仅作同源对照，不计本分支实测）。静态 + 单测 + raw73/69/97 已验。
+
+---
+
+## 15. 2026-12-26 task-226：干净环境补跑 raw（解除 §14.3 的 raw 受限；当前最终状态）
+
+> 最终状态不变：HEAD `2023121`、118 tests / 13 suites、jar `cc72109f…`（23,868,467 B）。**产品代码未改**（本轮仅补验证 + docs/evidence）。
+
+### 15.1 task-182 raw 受限的根因（已定位，非产品、非 server kit）
+- scratch 共享 `node_modules\minecraft-protocol` 被本地补丁污染：`impl-1211-fabric\client\node_modules\minecraft-protocol\src\client\play.js:73-79` 与
+  `cross-e2e\client\node_modules\…` 都含 `client.on('ping', …) { write('pong') }`（注释 "UniLogin 1.20.2 E2E harness"）→ **自动 pong**。
+- 1.20.4 raw 探针（full/cmd/hardening/raw38/40/43/interval0）又在 config ping 时**手动写 pong** → 每个 ping 发 2 个 pong；
+  服务端 `ServerConfigurationPacketListenerImpl.handlePong` 无重复防护 → 第二次 `runConfiguration()` 时连接/协议已推进 →
+  `ClientboundUpdateEnabledFeaturesPacket`（`ServerConfigurationPacketListenerImpl.java:80`）在 `PacketEncoder` 中 `packetId == -1` →
+  `IOException: Can't serialize unregistered packet` → `EncoderException` 踢人（`PacketEncoder.java:34`）。
+- 另：`neo-hardening-1204.js` 直接 `require('…/cross-e2e/…/minecraft-protocol')`；`raw38/40/43/interval0-1204` 用
+  `createRequire('…/cross-e2e/client/package.json')` → 即使 NODE_PATH 指向干净库**仍加载补丁库** → 仍 double pong；
+  `raw73/69/97` 同用 createRequire 但不手动 pong（依赖 auto-pong）→ 旧环境也能过。
+
+### 15.2 干净环境（`scratch\t226-clean-neoforge\`）
+全新 `npm install`（**minecraft-protocol 1.68.0 / minecraft-data 3.120.0，无补丁**）；新 server kit（NeoForge 20.4.253 libraries、无 world/config/logs、
+fresh 默认 **void / title / 10s / 60s**）、JDK17、端口 **25984/25985**、EULA、online-mode=false、RCON；硬编码 cross-e2e 的探针用 clean-lib 副本
+（仅把 require 路径改为 `t226-clean-neoforge\client`，其余未改）。脚本 `t226-clean-neoforge\run-t226.ps1` / `t226-rest.ps1`。
+
+### 15.3 干净环境结果（final jar `cc72109f…`）
+`raw73` **16/16**、`raw69` **28/28**、`raw97` **10/10**、`full` **23/23 PASS**（原 FAIL）、`command main` **26/26 PASS**（原 FAIL）、
+`command fail3` **8/8 PASS**、`hardening` **22/22 PASS**、`raw-interval0` **3/3 PASS**（config=0）→ **§14.3 的 "raw full/cmd 受限" 已解除**。
+残留如实：`raw38` 12/13 ×2（两次各差 1 个时序断言且失败项不同：`logout_single_short_line` / `reminders_stop_after_auth`；其余 12 项稳定过；
+与 double-pong 无关）；`raw40` 16/24、`raw43` 18/22 为 retrofit 前旧探针（旧 subtitle 倒计时期望），不在现行套件。
+证据：`docs/evidence/task226-1204-*.json`、`task226-1204-summary.txt`、`task226-1204-cleanenv-root-cause.txt`、
+`task226-cleanenv-report.md`；完整报告 `scratch\REPORT-neoforge-raw-cleanenv.md`。真 1.20.4 客户端仍 UNVERIFIED。

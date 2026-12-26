@@ -1,0 +1,449 @@
+{
+  "label": "t226-fail3",
+  "scenario": "fail3",
+  "host": "127.0.0.1",
+  "port": 25984,
+  "user": "CMMY42SJD7",
+  "node": "v24.21.0",
+  "pass": true,
+  "checks": [
+    {
+      "name": "fail3 setup: /register succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Registration successful. You are now logged in.\""
+    },
+    {
+      "name": "fail3 setup: /logout succeeds",
+      "pass": true,
+      "detail": "response=\"[UniLogin]Logged out. [Window login]\""
+    },
+    {
+      "name": "fail3: wrong /login #1 responds with failure",
+      "pass": true,
+      "detail": "response=\"Incorrect password.\""
+    },
+    {
+      "name": "fail3: wrong /login #2 responds with failure",
+      "pass": true,
+      "detail": "response=\"Incorrect password.\""
+    },
+    {
+      "name": "fail3: wrong /login #3 responds with failure",
+      "pass": true,
+      "detail": "response=\"Incorrect password.\" disconnected=true"
+    },
+    {
+      "name": "fail3: after 3rd failure -> KICK(25 ERR_TOO_MANY_ATTEMPTS) frame or server disconnect",
+      "pass": true,
+      "detail": "kickFrame=05554c474e00010500190000000000000000 disconnected=true reason={\"type\":\"string\",\"value\":\"Too many failed password attempts. Connection closed.\"}"
+    },
+    {
+      "name": "fail3: KICK(25) frame observed (wire type=0x05 reason=25)",
+      "pass": true,
+      "detail": "wireHex=05554c474e00010500190000000000000000"
+    },
+    {
+      "name": "chat feedback contains no unreplaced placeholders ({prefix}/{player}/...)",
+      "pass": true,
+      "detail": "none"
+    }
+  ],
+  "transcript": [
+    {
+      "t": 1798268765462,
+      "seq": 1,
+      "text": "[UniLogin]Not registered. Use /register <password> <confirm>",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "yellow"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Not registered. Use "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "/register <password> <confirm>"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798268765885,
+      "seq": 2,
+      "text": "[UniLogin]Registration successful. You are now logged in.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Registration successful. You are now logged in."
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798268766424,
+      "seq": 3,
+      "text": "[UniLogin]Logged out. [Window login]",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "compound",
+              "value": [
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "["
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "UniLogin"
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "dark_gray"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "]"
+                  }
+                },
+                {
+                  "": {
+                    "type": "string",
+                    "value": " "
+                  }
+                },
+                {
+                  "color": {
+                    "type": "string",
+                    "value": "green"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "Logged out. "
+                  }
+                },
+                {
+                  "hoverEvent": {
+                    "type": "compound",
+                    "value": {
+                      "contents": {
+                        "type": "string",
+                        "value": "Click to run /login gui"
+                      },
+                      "action": {
+                        "type": "string",
+                        "value": "show_text"
+                      }
+                    }
+                  },
+                  "clickEvent": {
+                    "type": "compound",
+                    "value": {
+                      "action": {
+                        "type": "string",
+                        "value": "run_command"
+                      },
+                      "value": {
+                        "type": "string",
+                        "value": "/login gui"
+                      }
+                    }
+                  },
+                  "color": {
+                    "type": "string",
+                    "value": "aqua"
+                  },
+                  "text": {
+                    "type": "string",
+                    "value": "[Window login]"
+                  }
+                }
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798268767292,
+      "seq": 4,
+      "text": "Incorrect password.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Incorrect password."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798268768220,
+      "seq": 5,
+      "text": "Incorrect password.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Incorrect password."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    },
+    {
+      "t": 1798268769200,
+      "seq": 6,
+      "text": "Incorrect password.",
+      "raw": {
+        "type": "compound",
+        "value": {
+          "extra": {
+            "type": "list",
+            "value": {
+              "type": "string",
+              "value": [
+                "Incorrect password."
+              ]
+            }
+          },
+          "text": {
+            "type": "string",
+            "value": ""
+          }
+        }
+      },
+      "actionBar": false
+    }
+  ],
+  "frames": [
+    {
+      "t": 1798268765440,
+      "type": 1,
+      "wireHex": "01554c474e000101f32e03886aed1992ec13461de3cd2a8b012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b28638749df2bbbc3787b77ed571a6f51a74468b79ade0963d019d43b235865dbce7603de4e9e70153df5a81231fe5017da56c9138ac1ddfe54aaa76d38c85156d7c3cdc52e009e9be8271d21c9c627e7922b3bfc15cf0c9d8c0594fd05c867d778fb959fcd5a5b2b86b91158b6e6ffed67066ae6f300323be2a24643981f878f1ad5741242b04b3770f87715028c004ec18525e3c6a1a27a65019a3418f90c5cda7684298e120a5782631ac3d928faa464cff7a3abe38d67687820086fcda24a2d69653cdbb5f2622bb23ae7e40b3e1c4d192e9c87bfb2274f24ba87a56faf4bb90b6f5a1f01c17dcf9bcaed4307a8ec094ebbb8bd5bb61bc820cc7128fa88f020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798268765461,
+      "type": 2,
+      "wireHex": "02554c474e000102020001003c"
+    },
+    {
+      "t": 1798268765831,
+      "type": 4,
+      "wireHex": "04554c474e0001040000000000000000000000ff00000000000000000000000001"
+    },
+    {
+      "t": 1798268766519,
+      "type": 1,
+      "wireHex": "01554c474e000101ca91e87d0d4e685c9d65d2699d427ccf012630820122300d06092a864886f70d01010105000382010f003082010a0282010100a7c012c6263067a49a7eb5dde05df39ad89c6bee66b84ec9d8944ea862f721871541f077de4e50d9bf546a56eb224539ad885055d943495084975e1a3263d098bfca720b4f069475e754ce0f34648067f4531f0873d716ab76964b3cef6d6c573e1dac86c18da52b2394f8a849c1dffb1ff4661336825aca574de5bd01416dd90e02ab52e604d1b60b919d8a186810658bbee07c3fb5df2cd606cfaa636a0e8d11a1bb23f709344cc2cb5c0c22ff6725a693e62b098cdb0924f041f1593d15b50a95f4b6739a48794149532c7ed8382d823351eb01ba18da4f83fed4c947e25e2b185ac8f7551d3f981807a7c5ee8e143724e3943bec83d4c7f42c9f834e8be9020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798268767294,
+      "type": 1,
+      "wireHex": "01554c474e0001018af7cb4d986457e3da489067e6a1b8e6012630820122300d06092a864886f70d01010105000382010f003082010a0282010100a7c012c6263067a49a7eb5dde05df39ad89c6bee66b84ec9d8944ea862f721871541f077de4e50d9bf546a56eb224539ad885055d943495084975e1a3263d098bfca720b4f069475e754ce0f34648067f4531f0873d716ab76964b3cef6d6c573e1dac86c18da52b2394f8a849c1dffb1ff4661336825aca574de5bd01416dd90e02ab52e604d1b60b919d8a186810658bbee07c3fb5df2cd606cfaa636a0e8d11a1bb23f709344cc2cb5c0c22ff6725a693e62b098cdb0924f041f1593d15b50a95f4b6739a48794149532c7ed8382d823351eb01ba18da4f83fed4c947e25e2b185ac8f7551d3f981807a7c5ee8e143724e3943bec83d4c7f42c9f834e8be9020301000101001e003b020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798268768222,
+      "type": 1,
+      "wireHex": "01554c474e000101f06231a8fce18e190f045e69bcd5ea4f012630820122300d06092a864886f70d01010105000382010f003082010a0282010100a7c012c6263067a49a7eb5dde05df39ad89c6bee66b84ec9d8944ea862f721871541f077de4e50d9bf546a56eb224539ad885055d943495084975e1a3263d098bfca720b4f069475e754ce0f34648067f4531f0873d716ab76964b3cef6d6c573e1dac86c18da52b2394f8a849c1dffb1ff4661336825aca574de5bd01416dd90e02ab52e604d1b60b919d8a186810658bbee07c3fb5df2cd606cfaa636a0e8d11a1bb23f709344cc2cb5c0c22ff6725a693e62b098cdb0924f041f1593d15b50a95f4b6739a48794149532c7ed8382d823351eb01ba18da4f83fed4c947e25e2b185ac8f7551d3f981807a7c5ee8e143724e3943bec83d4c7f42c9f834e8be9020301000101001e003a010640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+    },
+    {
+      "t": 1798268769201,
+      "type": 5,
+      "wireHex": "05554c474e00010500190000000000000000"
+    }
+  ],
+  "failedChecks": [],
+  "events": [
+    {
+      "t": 1798268769260,
+      "kind": "kick_disconnect",
+      "reason": {
+        "type": "string",
+        "value": "Too many failed password attempts. Connection closed."
+      }
+    },
+    {
+      "t": 1798268769262,
+      "kind": "kick_disconnect_event",
+      "reason": {
+        "type": "string",
+        "value": "Too many failed password attempts. Connection closed."
+      }
+    },
+    {
+      "t": 1798268769264,
+      "kind": "end",
+      "reason": "socketClosed"
+    }
+  ],
+  "kickFrame": {
+    "t": 1798268769202,
+    "reason": 25,
+    "wireHex": "05554c474e00010500190000000000000000"
+  },
+  "disconnectReason": {
+    "type": "string",
+    "value": "Too many failed password attempts. Connection closed."
+  },
+  "elapsedMs": 5546
+}

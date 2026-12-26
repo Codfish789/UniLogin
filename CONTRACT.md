@@ -22,6 +22,7 @@
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 契约偏离/增补：UX_STANDARD.md 增补配置（`chatReminderIntervalSeconds`=10、`chatReminderDisplay`=title、`isolationMode`=**void**；缺失/非法→void，显式 `lockdown` 保留）与新界面/提醒行为（actionbar 倒计时+真实 attempts、命令副标题、167 键）、默认 void 硬冻结/look-only、42 项 C2S deny + 8 项 allow、pre-void 出站闸门、锁定态其他玩家信息过滤与认证/登出 resync、`BlockResync`、client-only ghost/移动冻结 Mixin、通用服务端 Tab/防顶号/出站 Mixin、`void` 数据维度；NeoForge 20.4 网络协商/adhoc 行为（optional play payload；`minecraft:register` adhoc；1.20.4 chunk batch 流控帧放行）与未验证项见 `docs/VERIFICATION.md` §12
 - task-182（2026-12-26）：MoveGuard 双重加固（`MoveGuardPolicy`：Netty 线程不 cancel/不 teleport，交 vanilla `ensureRunningOnSameThread` 重调度；仅 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla；5 个 BlockResync HEAD handler 服务线程 defer）；118 tests / 13 suites；jar 23,868,467 B SHA `CC72109F…`；最终 jar raw73 16/16、raw69 28/28、raw97 10/10；raw full/cmd 本轮 config-phase 既有 EncoderException（旧 jar 同现）；真 1.20.4 客户端 `/logout`+look UNVERIFIED。
+- task-226（2026-12-26）：干净环境（fresh npm minecraft-protocol 1.68.0 无补丁 + fresh NeoForge 20.4.253 kit + fresh world/config；25984/25985）补跑 raw —— full 23/23、command main 26/26、fail3 8/8、raw73 16、raw69 28、raw97 10、hardening 22、interval0 3 全 PASS；根因=共享 node_modules 被 patch 自动 pong + 探针手动 pong 双重应答（非产品）。详见 VERIFICATION §15。
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。

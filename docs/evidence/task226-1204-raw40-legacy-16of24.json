@@ -1,0 +1,208 @@
+{
+  "user": "T40358007",
+  "runId": "2026-12-26T07-15-58-007Z",
+  "pass": false,
+  "checksPass": 16,
+  "checksFail": 8,
+  "checks": [
+    {
+      "name": "initial_guide_single_register",
+      "pass": true,
+      "detail": "[\"[UniLogin] Not registered. Use /register <password> <confirm>\"]"
+    },
+    {
+      "name": "persistent_title_started",
+      "pass": true,
+      "detail": "{\"titles\":[\"[ Register ]\"],\"subs\":[\"/register <password> <confirm>\"]}"
+    },
+    {
+      "name": "title_text_design",
+      "pass": true,
+      "detail": "[ Register ]"
+    },
+    {
+      "name": "title_multi_color_gradient_brackets",
+      "pass": true,
+      "detail": "[\"#38bdf8\",\"#5eead4\",\"#62e9e4\",\"#66e8f4\",\"#6ecef9\",\"#7aa6f8\",\"#8a8bf9\",\"#a587fa\",\"#c084fc\",\"#a78bfa\"]"
+    },
+    {
+      "name": "title_fade_persistent_zero_fade",
+      "pass": true,
+      "detail": "{\"t\":1798269363369,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}"
+    },
+    {
+      "name": "subtitle_text_compact_register",
+      "pass": false,
+      "detail": "/register <password> <confirm>"
+    },
+    {
+      "name": "subtitle_multi_color_and_gold_bold_countdown",
+      "pass": false,
+      "detail": "{\"colors\":[\"aqua\",\"gray\"],\"goldBold\":false}"
+    },
+    {
+      "name": "title_never_cleared_or_reshown_over_24s",
+      "pass": true,
+      "detail": "{\"clears\":0,\"extraTitles\":0}"
+    },
+    {
+      "name": "subtitle_updates_every_second_24s",
+      "pass": false,
+      "detail": "{\"updates\":1,\"avgGap\":0,\"maxGap\":99999}"
+    },
+    {
+      "name": "countdown_decrements_never_increases",
+      "pass": false,
+      "detail": "{\"first\":null,\"last\":null,\"decCount\":0,\"minDiff\":99,\"maxDiff\":-99}"
+    },
+    {
+      "name": "countdown_keeps_updating_after_old_10s_and_20s_boundaries",
+      "pass": false,
+      "detail": "{\"lastAgeMs\":12}"
+    },
+    {
+      "name": "subtitle_still_coloured_every_tick",
+      "pass": false,
+      "detail": "n=1"
+    },
+    {
+      "name": "register_clears_persistent_title",
+      "pass": true,
+      "detail": "[{\"t\":1798269390308,\"reset\":true}]"
+    },
+    {
+      "name": "register_success_green_line",
+      "pass": true,
+      "detail": "[UniLogin] Registration successful. You are now logged in."
+    },
+    {
+      "name": "no_title_after_auth",
+      "pass": true,
+      "detail": "{\"extraTitles\":0,\"extraSubs\":0,\"extraClears\":0}"
+    },
+    {
+      "name": "logout_single_short_line",
+      "pass": true,
+      "detail": "[\"[UniLogin] Logged out. /login <password> or /login gui\"]"
+    },
+    {
+      "name": "logout_starts_persistent_login_title",
+      "pass": false,
+      "detail": "{\"title\":[\"[ Login ]\"],\"subs\":[\"/login <password>\"]}"
+    },
+    {
+      "name": "login_title_same_persistent_fade",
+      "pass": true,
+      "detail": "{\"t\":1798269395436,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}"
+    },
+    {
+      "name": "logout_chat_still_single_line",
+      "pass": true,
+      "detail": "[\"[UniLogin] Logged out. /login <password> or /login gui\"]"
+    },
+    {
+      "name": "login_title_countdown_updates_each_second",
+      "pass": false,
+      "detail": "{\"count\":1,\"secs\":[null]}"
+    },
+    {
+      "name": "login_title_not_cleared",
+      "pass": true,
+      "detail": "{\"clears\":1,\"before\":1}"
+    },
+    {
+      "name": "login_clears_title",
+      "pass": true,
+      "detail": "[{\"t\":1798269390308,\"reset\":true},{\"t\":1798269400190,\"reset\":true}]"
+    },
+    {
+      "name": "login_success_green_line",
+      "pass": true,
+      "detail": "[UniLogin] Login successful. Welcome back!"
+    },
+    {
+      "name": "no_title_after_login",
+      "pass": true,
+      "detail": "{\"extraTitles\":0,\"extraSubs\":0,\"extraClears\":0}"
+    }
+  ],
+  "chats": [
+    "[UniLogin] Not registered. Use /register <password> <confirm>",
+    "[UniLogin] Registration successful. You are now logged in.",
+    "[UniLogin] Logged out. /login <password> or /login gui",
+    "[UniLogin] Login successful. Welcome back!"
+  ],
+  "titles": [
+    {
+      "text": "[ Register ]",
+      "colors": [
+        "#38bdf8",
+        "#5eead4",
+        "#62e9e4",
+        "#66e8f4",
+        "#6ecef9",
+        "#7aa6f8",
+        "#8a8bf9",
+        "#a587fa",
+        "#c084fc",
+        "#a78bfa"
+      ],
+      "raw": "{\"type\":\"compound\",\"value\":{\"extra\":{\"type\":\"list\",\"value\":{\"type\":\"compound\",\"value\":[{\"color\":{\"type\":\"string\",\"value\":\"#38BDF8\"},\"text\":{\"type\":\"string\",\"value\":\"[\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"\":{\"type\":\"string\",\"value\":\" \"}},{\"color\":{\"type\":\"string\",\"value\":\"#5EEAD4\"},\"text\":{\"type\":\"string\",\"value\":\"R\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#62E9E4\"},\"text\":{\"type\":\"string\",\"value\":\"e\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#66E8F4\"},\"text\":{\"type\":\"string\",\"value\":\"g\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#6ECEF9\"},\"text\":{\"type\":\"string\",\"value\":\"i\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#7AA6F8\"},\"text\":{\"type\":\"string\",\"value\":\"s\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#8A8BF9\"},\"text\":{\"type\":\"string\",\"value\":\"t\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#A587FA\"},\"text\":{\"type\":\"string\",\"value\":\"e\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#C084FC\"},\"text\":{\"type\":\"string\",\"value\":\"r\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"\":{\"type\":\"string\",\"value\":\" \"}},{\"color\":{\"type\":\"string\",\"value\":\"#A78BFA\"},\"text\":{\"type\":\"string\",\"value\":\"]\"},\"bold\":{\"type\":\"byte\",\"value\":1}}]}},\"text\":{\"type\":\"string\",\"value\":\"\"}}}"
+    },
+    {
+      "text": "[ Login ]",
+      "colors": [
+        "#38bdf8",
+        "#5eead4",
+        "#65e9f0",
+        "#74baf9",
+        "#918af9",
+        "#c084fc",
+        "#a78bfa"
+      ],
+      "raw": "{\"type\":\"compound\",\"value\":{\"extra\":{\"type\":\"list\",\"value\":{\"type\":\"compound\",\"value\":[{\"color\":{\"type\":\"string\",\"value\":\"#38BDF8\"},\"text\":{\"type\":\"string\",\"value\":\"[\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"\":{\"type\":\"string\",\"value\":\" \"}},{\"color\":{\"type\":\"string\",\"value\":\"#5EEAD4\"},\"text\":{\"type\":\"string\",\"value\":\"L\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#65E9F0\"},\"text\":{\"type\":\"string\",\"value\":\"o\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#74BAF9\"},\"text\":{\"type\":\"string\",\"value\":\"g\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#918AF9\"},\"text\":{\"type\":\"string\",\"value\":\"i\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"color\":{\"type\":\"string\",\"value\":\"#C084FC\"},\"text\":{\"type\":\"string\",\"value\":\"n\"},\"bold\":{\"type\":\"byte\",\"value\":1}},{\"\":{\"type\":\"string\",\"value\":\" \"}},{\"color\":{\"type\":\"string\",\"value\":\"#A78BFA\"},\"text\":{\"type\":\"string\",\"value\":\"]\"},\"bold\":{\"type\":\"byte\",\"value\":1}}]}},\"text\":{\"type\":\"string\",\"value\":\"\"}}}"
+    }
+  ],
+  "subtitles": [
+    {
+      "text": "/register <password> <confirm>",
+      "colors": [
+        "aqua",
+        "gray"
+      ],
+      "gold": false
+    },
+    {
+      "text": "/login <password>",
+      "colors": [
+        "aqua",
+        "gray"
+      ],
+      "gold": false
+    }
+  ],
+  "fades": [
+    {
+      "t": 1798269363369,
+      "fadeIn": 0,
+      "stay": 1000000,
+      "fadeOut": 0
+    },
+    {
+      "t": 1798269395436,
+      "fadeIn": 0,
+      "stay": 1000000,
+      "fadeOut": 0
+    }
+  ],
+  "clears": [
+    {
+      "t": 1798269390308,
+      "reset": true
+    },
+    {
+      "t": 1798269400190,
+      "reset": true
+    }
+  ]
+}
