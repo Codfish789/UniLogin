@@ -69,7 +69,7 @@
 
 ## task-196 更新（2026-12-26）
 - Forge MoveGuard A 线程修复：mixin handleMovePlayer HEAD 非 server 线程只 return（不 cancel/teleport/改状态），server 线程再 cancel/snap；MoveGuardPolicy 线程矩阵 + ForgeEvents.resyncBlock/resyncInventory off-thread 改 server.execute（P2）。
-- clean build：21 classes / **88 tests**；jar SHA-256 $(System.Collections.Hashtable.sha)；raw full 23/23 + command 26/26 PASS；真 Forge 客户端未复测（UNVERIFIED）。
+- clean build：21 classes / **88 tests**；jar SHA-256 `23d9f261657086aac22a2129d03ad91c90adf34ff42fe4fc100684f8951511e6`；raw full 23/23 + command 26/26 PASS；真 Forge 客户端未复测（UNVERIFIED）。
 - 详见 docs/VERIFICATION.md task-196 节。
 
 ## task-206 更新（2026-12-26）
@@ -79,3 +79,6 @@
 ## task-212 更新（2026-12-26）
 - metadata 恢复 P1：locked-info 分支 metadata（Team/Objective/Display/Score/BossBar）不再 `captureInfo` 入 INFO_BUFFER（cancel 后直接 return）；`onAuthInfoResync` 重放跳过 metadata；`resyncMetadataAfterAuth` 先 `clearMetadataForLocked(p)` 再发当前状态（含 join 前预置，幂等）；新增 `MetadataRestorePolicy` + `MetadataRestorePolicyTest` 3 tests；非 metadata replay、locked 隐藏/auth 恢复/logout 清/login 复不变。
 - clean build：21 classes / **88 tests**；jar SHA-256 `a25fc63c557648af14485b15cd3d6207aae413490ced616899a9c049dd229718`；raw：full **23/23 PASS**；command main **26/26 PASS**（该支无 meta-retro raw 脚本）。真客户端 meta 场景 UNVERIFIED（无 harness；1.21.1 task-205 真客户端已 PASS）。详见 VERIFICATION task-212 节。
+
+## task-241 更新（2026-12-26）
+- 真 Forge dev client 收尾全 PASS：main 42/42（含 wrong#2/#3→DisconnectedScreen、同 JVM 重连→GUI 登录→W）、metapre 39/39 / 23/23、meta 39/39 / 19/19、zh 15/15 / 15/15（854×480+迟到中文）、lockdown 11/11 / 11/11；产品代码未改；证据 scratch\impl-1212-forge\oldforge-client\runs\，截图 client-e2e\screenshots\preview20b-1.18.2-1.19.4\；报告 client-e2e\REPORT-old-forge-1819-client.md task-241 节。详见 VERIFICATION task-241 节。
