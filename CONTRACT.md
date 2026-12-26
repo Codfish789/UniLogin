@@ -47,3 +47,8 @@
 ## task-253 更新（2026-12-26，当前最终）
 
 - 1.14.4-Forge 冻结条件修正（P2 闭环）：1.14.4 默认/仅 lockdown（无 void）；`ClientEvents.enforceVoidMovementLock` 冻结改为仅 `ClientState.interactionLocked()`（移除 void-only `isVoidClient` 门控），lockdown 锁定期间替换 `FrozenMovementInput`（override tick 恒清零）+ 恢复 `savedNormalInput`；look/auth/断线语义不变；协议/Schema/API 不变。`ClientFreezeMovementTest` 2 tests 更新（lockdown 条件 pin）；clean build **69 tests / 20 classes**；jar 27,466,547 B SHA-256 `EE1DB73E265FA974746030C030C5ED70650B611AAB9920A5C309D34A1F80DDF2`。隔离描述更正：1.14.4/1.15.2 无 void，默认 lockdown。详见 `docs/VERIFICATION.md` §12。
+
+
+## task-255 更新（2026-12-26，当前最终）
+
+- 1.14.4-Forge 冻结真客户端复测修正（stale-client 同步）：T255A 仅换 server jar 时 fg1144 客户端仍旧 ClientEvents（无 FrozenMovementInput）；同步 f0f300b `client/ClientEvents.java` 并重编译后 9 项 freeze **maxDev/endDist 全 0.0**、look 37/-13 保持、`/register`→AUTH、W moved 3.686，**13/13 PASS**；产品代码/jar 不变（HEAD f0f300b / EE1DB73E… / 69 tests），仅 docs 记录。详见 VERIFICATION §13。
