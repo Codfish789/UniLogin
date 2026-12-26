@@ -59,6 +59,11 @@
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build：18 classes / **81 tests**；jar `UniLogin-1.0.0-1.18.2-Forge.jar` SHA-256 `b8dc1c6d3ada88254ca69b8150d727e23860d8557598007cf561d6d83069a573`。
+- 当前 clean build：20 classes / **86 tests**；jar `UniLogin-1.0.0-1.18.2-Forge.jar` SHA-256 `327297dca13b0266aa1c9b5224e8bb9e7360062dbef357993f9239800c11b54f`。
 - raw：full 23/23 PASS；command main 26/26 PASS；`raw43-1194.js` 22 项：18 PASS / 4 FAIL（4 项为旧脚本 title-persistence/reconnect-rescue 期望漂移：void_title_persistent_register、logout_login_title_persistent、reconnect_rescued_to_overworld_before_void、reconnect_void_title_login_form；auth=/register==/logout==/login==/reconnect login green 等关键步骤 PASS；与 task-179 parser 无关）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
+
+## task-196 更新（2026-12-26）
+- Forge MoveGuard A 线程修复：mixin handleMovePlayer HEAD 非 server 线程只 return（不 cancel/teleport/改状态），server 线程再 cancel/snap；MoveGuardPolicy 线程矩阵 + ForgeEvents.resyncBlock/resyncInventory off-thread 改 server.execute（P2）。
+- clean build：20 classes / **86 tests**；jar SHA-256 $(System.Collections.Hashtable.sha)；raw full 23/23 + command 26/26 PASS；真 Forge 客户端未复测（UNVERIFIED）。
+- 详见 docs/VERIFICATION.md task-196 节。

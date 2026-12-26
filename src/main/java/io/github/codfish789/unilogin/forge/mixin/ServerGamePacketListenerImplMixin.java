@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
 import io.github.codfish789.unilogin.forge.ForgeLockedPacketFilter;
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
@@ -207,7 +208,17 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handleMovePlayer", "m_7185_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$handleLockedMove(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
-        if (ForgeIsolationGuard.handleLockedMove(((ServerGamePacketListenerImpl) (Object) this).player, packet)) {
+        // task-196: HEAD runs on the Netty thread BEFORE vanilla ensureRunningOnSameThread.
+        // Off-thread: return WITHOUT cancelling/teleporting/mutating state; vanilla re-dispatches
+        // the packet on the server thread, where this hook runs again and only then cancels/snaps.
+        ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+        net.minecraft.server.MinecraftServer srv = player == null ? null : player.getServer();
+        final boolean onServerThread = srv != null && srv.isSameThread();
+        if (!MoveGuardPolicy.mayHandleOnCurrentThread(onServerThread)) {
+            return;
+        }
+        boolean handled = ForgeIsolationGuard.handleLockedMove(player, packet);
+        if (MoveGuardPolicy.shouldCancel(onServerThread, handled)) {
             ci.cancel();
         }
     }
