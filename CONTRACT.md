@@ -37,3 +37,8 @@
   3. SLF4J 强制 1.7.36（运行环境兼容，详见 README/VERIFICATION）；MariaDB 仅 Unix socket 错误路径受影响。
   4. 远程 JDBC、真实 TrueUUID 插件、真实客户端 GUI/语音/渲染等未实机验证项均已列于 VERIFICATION。
 - 未修改 main、任务书原文、冻结契约或其他分支/worktree；所有测试使用一次性本地测试账号/数据库，未提交凭据、日志、数据库或构建产物。
+
+
+## task-249 更新（2026-12-26，当前最终）
+
+- 1.14.4-Forge 锁定 void 客户端冻结补强（P2）：`ClientEvents.FrozenMovementInput extends MovementInput` override `tick(boolean,boolean)` 恒清零 + 锁定时替换 `mc.player.movementInput`（auth/断线恢复 `savedNormalInput`）；保留 `setMotion(0)/look` 不动；协议/Schema/API 不变。新增 `ClientFreezeMovementTest` 2 tests；clean build **69 tests / 20 classes**；jar 27,466,839 B SHA-256 `E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`。详见 `docs/VERIFICATION.md` §11。

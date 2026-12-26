@@ -25,6 +25,30 @@ import org.lwjgl.glfw.GLFW;
 public final class ClientEvents {
     private static KeyBinding guiKey;
     private static boolean guiKeyWasDown;
+    /** Original KeyboardInput replaced by FrozenMovementInput while the local lock is active. */
+    private static MovementInput savedNormalInput;
+
+    /**
+     * task-249 P2 (legacy-client task-245): 1.14.4 previously only zeroed the fields of the live
+     * KeyboardInput from ClientTick/PlayerTick events. Vanilla's KeyboardInput.tick() runs again
+     * after those hooks and before travel, overwriting moveForward/moveStrafe/jump/sprint ->
+     * transient client-side displacement (maxDev up to 0.86 for W+SPACE+SPRINT) before the server
+     * snap pulled back. Same fix as 1.15.2/1.20.1: replace the input object with a frozen subclass
+     * whose tick() always zeroes every movement field, so later key sampling cannot write into it.
+     */
+    static final class FrozenMovementInput extends MovementInput {
+        @Override
+        public void tick(boolean forward, boolean jump) {
+            this.moveStrafe = 0.0F;
+            this.moveForward = 0.0F;
+            this.forwardKeyDown = false;
+            this.backKeyDown = false;
+            this.leftKeyDown = false;
+            this.rightKeyDown = false;
+            this.jump = false;
+            this.sneak = false;
+        }
+    }
 
     public ClientEvents() {
     }
@@ -104,21 +128,39 @@ public final class ClientEvents {
     private static void enforceVoidMovementLock() {
         try {
             Minecraft mc = Minecraft.getInstance();
-            if (mc == null || mc.player == null || !ClientState.interactionLocked() || !isVoidClient(mc)) {
+            if (mc == null || mc.player == null) {
                 return;
             }
-            MovementInput input = mc.player.movementInput;
-            if (input != null) {
-                input.moveForward = 0.0F;
-                input.moveStrafe = 0.0F;
-                input.forwardKeyDown = false;
-                input.backKeyDown = false;
-                input.leftKeyDown = false;
-                input.rightKeyDown = false;
-                input.jump = false;
-                input.sneak = false;
+            if (ClientState.interactionLocked() && isVoidClient(mc)) {
+                // task-249 P2: replace KeyboardInput with a frozen MovementInput subclass whose
+                // tick(boolean,boolean) always zeroes every field. Merely zeroing the current
+                // KeyboardInput fields was overwritten by the next vanilla input tick before
+                // travel (transient 0.08-0.86 block displacement in legacy-client task-245).
+                MovementInput cur = mc.player.movementInput;
+                if (!(cur instanceof FrozenMovementInput)) {
+                    savedNormalInput = cur;
+                    mc.player.movementInput = new FrozenMovementInput();
+                }
+                // Belt-and-braces immediate zero + zero velocity for the current tick; the
+                // subclass override keeps it zero across vanilla's own tick() call.
+                MovementInput input = mc.player.movementInput;
+                if (input != null) {
+                    input.moveForward = 0.0F;
+                    input.moveStrafe = 0.0F;
+                    input.forwardKeyDown = false;
+                    input.backKeyDown = false;
+                    input.leftKeyDown = false;
+                    input.rightKeyDown = false;
+                    input.jump = false;
+                    input.sneak = false;
+                }
+                mc.player.setMotion(0.0D, 0.0D, 0.0D);
+            } else if (mc.player.movementInput instanceof FrozenMovementInput) {
+                // Auth success / leave void / disconnect / exempt: restore normal WASD input.
+                if (savedNormalInput != null) {
+                    mc.player.movementInput = savedNormalInput;
+                }
             }
-            mc.player.setMotion(0.0D, 0.0D, 0.0D);
         } catch (Throwable ignored) {
             // never break the client tick loop
         }

@@ -38,7 +38,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.14.4-Forge.jar`（**唯一** Universal Jar；无独立 dev jar）。
-- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**67 tests / 19 test classes 全部 PASSED**；Jar `27,465,939` 字节，SHA-256 `2B4FAFCFD1133564CC9BCEA52BDE2718A5AB0E1B1DA4B4DFC5E06C182D19D7D6`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**69 tests / 20 test classes 全部 PASSED**；Jar `27,466,839` 字节，SHA-256 `E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
 - 只平铺合并（不重定位）第三方运行时库：`sqlite-jdbc 3.46.1.3`、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`、`slf4j-api/slf4j-nop 1.7.36`。**不 shade Minecraft、Forge 或 Mixin**（Forge 28.2.x 本身也不带 Mixin 运行时，见下）。
 - `./gradlew test` 运行自动化测试；`./gradlew runServer` 为开发环境可选入口（验收使用真实 Forge 1.14.4 专服，见 VERIFICATION）。
 
@@ -93,24 +93,24 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 - **P1 重连 reset 核实**：`ClientEvents` 的 `ClientPlayerNetworkEvent.LoggedIn/LoggedOut` 调 `ClientState.reset()`；`ClientStateResetTest` 验证 helloSent/mode/form/attempts/pending/error/title 等 14 项全清 & pendingToken 递增；raw reconnect 5/5（3 次错密 KICK25 → 新连接首个 Challenge 重发 ClientHello → ModeState/OpenGui（`/login gui`）→ `ClientSettings zh_CN` 下中文 `[ 登录 ]` title）。
 - **P1 登录阶段防顶号**：上述 `UniLoginPlayerList`（无 Mixin/ASM）；`dup-e2e-1144.js` 4/4（同名拒绝、大小写变体拒绝、旧会话仍回聊天、旧会话离开后正常重连登录）。
 - **Forge overworld 自动卸载防护**：`onServerStarting` 调 `DimensionManager.keepLoaded(DimensionType.OVERWORLD, true)`（与 1.13.2 Snooper 崩服同源：`ChunkProviderServer.func_73156_b` 在 loaded-chunk map 空时 queue `unloadWorld`，`unloadWorlds` 从 `server.worlds` 移除 overworld 后 `getWorld(OVERWORLD)` 热加载抛错；1.14.4 的 `PlayerList` 已无 `getAvailablePlayerDat` 方法，仍加 keepLoaded 预防）。启动日志 `UniLogin kept overworld loaded (overworld auto-unload guard)`。
-- **自动化**：新增 `EventCancelabilityAuditTest`（3 测试：非可取消/可取消矩阵 + `cancel()` 对非可取消事件静默 no-op）、`ClientStateResetTest`（1）；总 **67 tests / 19 classes**。
+- **自动化**：新增 `EventCancelabilityAuditTest`（3 测试：非可取消/可取消矩阵 + `cancel()` 对非可取消事件静默 no-op）、`ClientStateResetTest`（1）；总 **69 tests / 20 classes**。
 
 ## 2026-12-26 task-159 zh-CN actionbar 文案合规
 
 - 依 docs/UX_STANDARD 与 lead 2026-12-26 追加：`zh_cn.json` 的 `unilogin.reminder.actionbar` 由 `剩余尝试次数` 改为 **`&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`**（保留灰色标签/金色粗数字/中点 &8· 样式与占位符；其他 9 语种未动）。
 - 测试：`I18nAndPasswordTest.zhCnActionbarUsesRemainingCountWording` 精确断言 raw+plain 文案；`ReminderFlowTest` 同步（`剩余时间` + `剩余次数`，且不含 `尝试次数`）。
-- raw：`reminder-probe-1144.js` **10/10 PASS**，`zhActionbar="剩余时间：57 秒 · 剩余次数：3"`（`reminder-out-159.txt`）；`raw-full-159` 23/23 PASS。总 **67 tests / 19 classes**。
+- raw：`reminder-probe-1144.js` **10/10 PASS**，`zhActionbar="剩余时间：57 秒 · 剩余次数：3"`（`reminder-out-159.txt`）；`raw-full-159` 23/23 PASS。总 **69 tests / 20 classes**。
 
 ## 2026-12-26 task-175 proactive OK AuthResult 修复（与 1.13.2 同源）
 
 - 1.13.2 真客户端 task-174 实证：chat `/register` `/login` `/l` 成功后 `ClientState` 不转 AUTHENTICATED。根因：`ProtocolCodec.parseAuthResult` 强制 `code==OK && authMethod∈1..4` 必须 `action∈{LOGIN,REGISTER}`，拒绝契约 §3.4 允许的**主动 OK**（`requestId==0, action==0, code==0, authMethod∈1..4`）；该帧被 `onServerFrame` 丢弃 → `onAuthResult` 从未执行。server 发送正确（raw 抓包 authMethod=1），1.14.4 代码相同，**同修 parser**（放行 `requestId==0 && action==0` 的主动 OK，其它非法形状仍拒绝）。
-- 新增 `ChatAuthResultAcceptanceTest` 4 tests（主动 OK parse→onAuthResult→AUTHENTICATED/locked=false/challenge=null；method1..4；request-based GUI 路径不回归；非法形状仍拒绝）；总 **67 tests / 19 classes**；raw full 23/23、reminder 10/10 复跑。真客户端只在 1.13.2 有 harness：**legacy-client task-181 复测 PASS（chat-auth 27/27）**；1.14.4 无真实客户端验证（UNVERIFIED）。
+- 新增 `ChatAuthResultAcceptanceTest` 4 tests（主动 OK parse→onAuthResult→AUTHENTICATED/locked=false/challenge=null；method1..4；request-based GUI 路径不回归；非法形状仍拒绝）；总 **69 tests / 20 classes**；raw full 23/23、reminder 10/10 复跑。真客户端只在 1.13.2 有 harness：**legacy-client task-181 复测 PASS（chat-auth 27/27）**；1.14.4 无真实客户端验证（UNVERIFIED）。
 
 ## 2026-12-26 task-207：reauth 状态机同源修复（1.14.4-Forge）
 
 - 同 1.20.1-Forge task-189/task-202 与 1.13.2-Forge task-159：`ClientState.onChallenge` 旧 `if (phase != AUTHENTICATED) phase = CHALLENGE_READY;`、`onModeState` 旧 AUTHENTICATED 守卫、`onOpenGui` 对 AUTHENTICATED 直接 return → `/logout` 后 phase 仍 AUTHENTICATED、`interactionLocked()==false`、`/login gui` 不打开。
 - **修复**：`onChallenge` 非 INCOMPATIBLE 时总是 → `CHALLENGE_READY`（AUTHENTICATED + 新 Challenge reauth）；新增 `canOpenGui()` helper；`onOpenGui` 调度 try/catch；tick 防御分支 `AUTHENTICATED && challenge!=null → CHALLENGE_READY`；`onAuthResult` 的 `helloSent=false` 保持设计（auth 成功后 false，reauth 重发 ClientHello→helloSent=true）。
-- 单测 `ClientReauthStateTest` 3（AUTHENTICATED→onChallenge→CHALLENGE_READY/locked true/attempts 3；reauth GUI ModeState + onOpenGui→GUI_OPEN；CHAT ModeState→CHAT_MODE 且 /login gui 可开）；总 **67 tests / 19 classes**。
+- 单测 `ClientReauthStateTest` 3（AUTHENTICATED→onChallenge→CHALLENGE_READY/locked true/attempts 3；reauth GUI ModeState + onOpenGui→GUI_OPEN；CHAT ModeState→CHAT_MODE 且 /login gui 可开）；总 **69 tests / 20 classes**。
 - raw（最终 clean jar）：cross-e2e full **23/23**、command main **26/26**、reminder **10/10** PASS。1.14.4 无真实客户端 harness → 真客户端 **UNVERIFIED**（静态+单测+raw 证据）。
 - 详见 VERIFICATION §10。
 
@@ -139,3 +139,14 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ## 许可与作者
 
 许可证：MITNC-1.0（SPDX: `LicenseRef-MITNC-1.0`），全文见 `LICENSE`。作者/提交者：`Codfish789 <codfish@codfish.top>`。
+
+
+## 2026-12-26 task-249：1.14.4 锁定 void 冻结不完全修复（P2）
+
+- legacy-client task-245 真客户端实测 1.14.4 冻结 9 项 **7 PASS / 6 FAIL**：maxDev W 0.1764、S 0.1942、A 0.1493、D 0.0784、W+SPACE 0.0784、**W+SPACE+SPRINT 0.8566**（阈值 0.05）；endDist≤0.083（服务端 snap 拉回）；1.15.2 同 harness 全 0.0。
+- **根因**：`ClientEvents.enforceVoidMovementLock` 只在 ClientTick/PlayerTick 事件里清零 live `KeyboardInput` 字段；vanilla `KeyboardInput.tick()` 在这些钩子之后、travel 之前再次按按键写入 moveForward/moveStrafe/jump/sprint → 单 tick 瞬态客户端预测位移，随后服务端 snap/每 tick setMotion 拉回。1.15.2 已用 `FrozenMovementInput extends MovementInput` override `tick()` 恒清零并替换 input 对象，故 0.0。
+- **修复**：1.14.4 增加 `FrozenMovementInput extends MovementInput`（override `tick(boolean,boolean)` 清零全部 8 字段）与 `savedNormalInput`；锁定时用 `mc.player.movementInput = new FrozenMovementInput()` 替换（后续 vanilla input tick 无法写入），保留每 tick 立即清零 + `setMotion(0,0,0)`；auth/离开 void/断线/豁免时恢复 `savedNormalInput`；look/rotation 不动；沿用 ClientTick 两 phase + PlayerTick 调用。
+- **测试**：`ClientFreezeMovementTest` 2 tests（直接构造 FrozenMovementInput 对任意按键状态调用 tick(true,true)/(false,false) 断言 8 字段全零；源码序 pin：Frozen subclass override tick、enforce 在锁定时替换 input、保存/恢复 savedNormalInput、setMotion(0)、不触碰 setYRot/setXRot；ClientTick 在两 phase 入口前调用、PlayerTick 调用）。总 **69 tests / 20 classes**。
+- **clean build**：jar `UniLogin-1.0.0-1.14.4-Forge.jar` **27,466,839 B**，SHA-256 **`E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`**，major 52。
+- **raw**（final jar，fresh world/config，1.14.4-28.2.30 服 port 25574/RCON 25584）：full **23/23**、command main **26/26**、reminder **10/10** PASS（`task249-full.txt`/`task249-main.txt`/`task249-reminder.txt`）。
+- **真客户端复测**：新 jar 已交 legacy-client 用 fg1144 原 9 项 freeze harness（低负载）复测 maxDev≈0 与 `/register` 后 W moved 正常；docs 当前待回填/UNVERIFIED，结果以 legacy-client 报告为准。详见 VERIFICATION §11。

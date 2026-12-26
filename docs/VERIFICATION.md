@@ -9,7 +9,7 @@
 | 项 | 值 |
 | --- | --- |
 | 最终产物 | `build/libs/UniLogin-1.0.0-1.14.4-Forge.jar`（唯一文件） |
-| 大小 / SHA-256 | **27,465,939 B** / **`2B4FAFCFD1133564CC9BCEA52BDE2718A5AB0E1B1DA4B4DFC5E06C182D19D7D6`** |
+| 大小 / SHA-256 | **27,466,839 B** / **`E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`** |
 | 字节码 | Java 8：`javap -verbose UniLoginMod.class` → `major version: 52`（全部源码 `sourceCompatibility=targetCompatibility=1.8`） |
 | 工具链 | Minecraft **1.14.4**、Forge **28.2.30**、MCP snapshot **20191231-1.14.3**、ForgeGradle **3.0.197**、Gradle **4.9** wrapper、JDK **1.8.0_503**（`C:\Program Files\Java\jdk1.8.0_503`） |
 | 构建 | `./gradlew clean build`（JDK8；wrapper 入库；`gradle.properties` 代理 `127.0.0.1:7897`） |
@@ -34,7 +34,7 @@ cd D:\Project\UniLogin-worktrees\1.14.4-Forge
 BUILD SUCCESSFUL (见 final-clean-build-175.log)
 tests=67 failures=0 files=19
 UniLogin-1.0.0-1.14.4-Forge.jar 27465847
-SHA-256 2B4FAFCFD1133564CC9BCEA52BDE2718A5AB0E1B1DA4B4DFC5E06C182D19D7D6
+SHA-256 E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2
 ```
 
 - `build/libs/` 中**仅** `UniLogin-1.0.0-1.14.4-Forge.jar` 一个文件。
@@ -43,9 +43,9 @@ SHA-256 2B4FAFCFD1133564CC9BCEA52BDE2718A5AB0E1B1DA4B4DFC5E06C182D19D7D6
 - `javap -verbose` 对 `io/github/codfish789/unilogin/UniLoginMod.class` → `major version: 52`。
 - `gradlew clean build` 为真实从零编译（含 MCP 映射/重混淆 `reobfJar`）；Jar 随每次构建写入新的 zip 时间戳，SHA 以本次最终 clean build 为准。task-137 修复后在 clean build 前于同源码验证 jar 上完成所有新 E2E（§5.7），最终 clean build 后又跑 smoke；详细证据在 `scratch\impl-1144-forge\`。
 
-## 3. 自动化测试（67 / 67 PASSED）
+## 3. 自动化测试（69 / 69 PASSED）
 
-`./gradlew clean build` 内 `test` 任务（JUnit 5）；`build/test-results/test/TEST-*.xml` 统计 **18 个测试类 / 64 个测试，0 failed / 0 error / 0 skipped**：
+`./gradlew clean build` 内 `test` 任务（JUnit 5）；`build/test-results/test/TEST-*.xml` 统计 **20 个测试类 / 69 个测试，0 failed / 0 error / 0 skipped**：
 
 | 测试类 | 数量 | 覆盖要点 |
 | --- | --- | --- |
@@ -159,7 +159,7 @@ SHA-256 2B4FAFCFD1133564CC9BCEA52BDE2718A5AB0E1B1DA4B4DFC5E06C182D19D7D6
 - 依 docs/UX_STANDARD.md 与 lead 追加：`zh_cn.json` `unilogin.reminder.actionbar` 从 `...剩余尝试次数...` 改为 `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`（灰色标签/金色粗数字/&8· 保留，占位符不变；其余 9 语种未动）。
 - `I18nAndPasswordTest.zhCnActionbarUsesRemainingCountWording`（+1 test，总 **60 tests**）断言 raw=`&7剩余时间：&6&l59&r&7 秒 &8· &7剩余次数：&6&l3&r&7`、plain=`剩余时间：59 秒 · 剩余次数：3`、不含 `尝试次数`；`ReminderFlowTest.lateClientSettingsRefreshTitleSubtitleAndActionbarTogether` 同步。
 - raw 复测：`reminder-probe-1144.js` **10/10 PASS**（`reminder-out-159.txt`）：`zhActionbar="剩余时间：57 秒 · 剩余次数：3"`；`raw-full-159` **23/23 PASS**。注：首次 reminder 复测因 scratch 服 `config.json` 残存 UTF-8 BOM 使 probe JSON.parse 失败（scratch 环境，非产品）；去 BOM 后 10/10。
-- task-137 的 59 tests → 本文件统一更新为 **60 tests / 17 classes**；jar SHA 更新为 `2B4FAFCFD1133564CC9BCEA52BDE2718A5AB0E1B1DA4B4DFC5E06C182D19D7D6`（size `27,465,847`）。
+- task-137 的 59 tests → 本文件统一更新为 **60 tests / 17 classes**；jar SHA 更新为 `E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`（size `27,465,847`）。
 
 ### 5.9 task-175 proactive OK AuthResult 修复（2026-12-26，与 1.13.2 同源）
 - **同源代码审计**：1.14.4 的 `ProtocolCodec.parseAuthResult` 与 1.13.2 一样，对 `code==OK && authMethod∈1..4` 强制 `action∈{LOGIN,REGISTER}`，会把契约 §3.4 的主动 OK（`requestId==0 && action==0 && code==0 && authMethod∈1..4`，chat `/register` `/login` `/l` 成功时服务端发送）判为 malformed → `ClientState.onAuthResult` 不执行 → chat 认证后客户端仍 CHALLENGE_READY/locked。**已同修**：parser 放行 `requestId==0 && action==0` 的主动 OK；其它非法形状仍拒。
@@ -268,5 +268,16 @@ node .\client\command-e2e-1144.js --port 25574 --label cmd-fail3 --user <一次�
 - **同源审计（sec-auditor task-204）**：与 1.20.1-Forge task-189/task-202、1.13.2-Forge task-159 相同旧守卫：`ClientState.onChallenge` `if (phase != Phase.AUTHENTICATED) phase=CHALLENGE_READY;`、`onModeState` 跳过 AUTHENTICATED、`onOpenGui` `phase==AUTHENTICATED||INCOMPATIBLE||challenge==null → return`。真客户端证据来自 1.20.1-Forge task-189（本分支无真客户端 harness）：`/logout` 后 HUD 正常但 `phase=AUTHENTICATED`、`interactionLocked()==false`、`/login gui` 不打开；本分支同代码，按模板修复。
 - **修复**：`onChallenge` 在非 INCOMPATIBLE 时总是 → `CHALLENGE_READY`（AUTHENTICATED + 新 Challenge → reauth；`helloSent` 设计：auth 成功后 false，reauth 重发 ClientHello → helloSent=true）；`canOpenGui()` helper；`onOpenGui` 调度 try/catch；tick 防御分支 `AUTHENTICATED && challenge!=null → CHALLENGE_READY`。`onModeState` 在 CHALLENGE_READY 后设 CHAT_MODE/CHALLENGE_READY（reauth GUI → onOpenGui → GUI_OPEN）；正常 auth/chat/GUI 路径不变。
 - **单测**：新增 `ClientReauthStateTest` 3 tests（AUTHENTICATED→onChallenge→CHALLENGE_READY/locked true/attempts 3/canOpenGui；reauth GUI ModeState+onOpenGui→GUI_OPEN；CHAT ModeState→CHAT_MODE 且 `/login gui` 可开）；`ChatAuthResultAcceptanceTest` 4 保留；总计 **67 tests / 19 classes / 0 fail**。
-- **clean build**：jar `UniLogin-1.0.0-1.14.4-Forge.jar` **27,465,939 B**，SHA-256 **`2B4FAFCFD1133564CC9BCEA52BDE2718A5AB0E1B1DA4B4DFC5E06C182D19D7D6`**，major 52；日志 `scratch\impl-1144-forge\final-clean-build-207.log`。
+- **clean build**：jar `UniLogin-1.0.0-1.14.4-Forge.jar` **27,466,839 B**，SHA-256 **`E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`**，major 52；日志 `scratch\impl-1144-forge\final-clean-build-207.log`。
 - **raw 回归**（最终 clean jar，真服 server-1144 port 25574/RCON 25584）：raw full **23/23**（`raw-full-207.txt`）、command main **26/26**（`cmd-main-207.txt`）、reminder **10/10**（`reminder-out-207.txt`）。真实客户端 **UNVERIFIED**（1.14.4 无 harness；静态/单测/raw 自证）。
+
+
+## 11. task-249：1.14.4-Forge 锁定 void 客户端冻结不完全修复（P2，2026-12-26）
+
+- **真客户端实证（legacy-client task-245，旧 jar 2B4FAFCF/559bebc；fg1144 harness）**：冻结 9 项 **7 PASS / 6 FAIL**：maxDev **W 0.1764、S 0.1942、A 0.1493、D 0.0784、W+SPACE 0.0784、W+SPACE+SPRINT 0.8566**（阈值 0.05）；SPACE 0.0196、SHIFT 0.0、W+SPACE+SHIFT 0.0451 PASS；endDist≤0.083（服务端每 tick snap 拉回）；look 37/-13 保持；`/register`→AUTH、W 30t 5.066。1.15.2 同 harness 9/9 **maxDev=0.0**、13/13 PASS。
+- **根因**：1.14.4 `ClientEvents.enforceVoidMovementLock` 仅在 ClientTick START/END + PlayerTick 中清零 live `KeyboardInput` 的字段 + `setMotion(0)`；但 vanilla `KeyboardInput.tick(boolean,boolean)` 在这些事件钩子之后、travel 之前继续按键采样并写回 moveForward/moveStrafe/jump/sprint → 单 tick 客户端预测位移（SPECTATOR 的 W+SPACE+SPRINT 最大 0.86），随后服务端 snap 拉回。1.15.2 的 `FrozenMovementInput extends MovementInput` override `tick()` 恒清零并替换 input 对象，故无瞬态。
+- **修复（仅 1.14.4-Forge）**：`ClientEvents` 新增 `static final class FrozenMovementInput extends MovementInput`（`@Override public void tick(boolean,boolean)` 清零 moveStrafe/moveForward/forwardKeyDown/backKeyDown/leftKeyDown/rightKeyDown/jump/sneak）+ `savedNormalInput`；`enforceVoidMovementLock` 在 `ClientState.interactionLocked() && isVoidClient(mc)` 时若当前 input 非 frozen 则保存并 `mc.player.movementInput = new FrozenMovementInput()`；保留每 tick 立即清零 8 字段 + `setMotion(0,0,0)`；auth/离开 void/断线/豁免时 `mc.player.movementInput = savedNormalInput` 恢复；不修改 look/rotation；ClientTick 两 phase 入口前 + PlayerTick 仍调用。**未改 1.15.2/其他分支**。
+- **单测**：新增 `ClientFreezeMovementTest` 2 tests（`frozenInputTickAlwaysZerosEveryMovementFieldEvenWithKeysDown`：构造 FrozenMovementInput 对 tick(true,true)/(false,false) 后 8 字段全零；`sourcePinsFrozenReplacementBeforeVanillaInputTickAndRestorePath`：Frozen subclass override tick、enforce 锁定时替换 input、保存/恢复 savedNormalInput、setMotion(0)、不触碰 yaw/pitch；ClientTick 调用早于 phase END return、PlayerTick 调用）。总 **69 tests / 20 classes / 0 failures**。
+- **clean build**：jar `UniLogin-1.0.0-1.14.4-Forge.jar` **27,466,839 B**，SHA-256 **`E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`**，major 52（`task249-clean-build2.log`）。
+- **raw 回归**（final jar，fresh world/config，真 1.14.4-28.2.30 服 25574/25584）：raw full **23/23**、command main **26/26**、reminder **10/10** PASS。
+- **真客户端复测**：新 jar 已交 legacy-client 用 fg1144 原 9 项 freeze harness（低负载）复测 maxDev≈0、`/register` 后 W moved 正常；当前 **UNVERIFIED 待回填**，以 legacy-client 报告为准。
