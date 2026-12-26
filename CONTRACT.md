@@ -69,6 +69,9 @@ loader 层。**Shared core/protocol/schema/i18n/policy 与 26.4.1-Fabric 保持�
 - 逐 Mixin 注入结果与客户端 mixins 未做运行断言；`JAVA_21` compatibility level 是 0.8.7 限制下的
   可用选择（Forge 26.4.1 启动成功）。
 - 共享实现/文档中保留的少量 "Fabric" 历史注释不改变 Forge 行为；本分支契约以本文件为准。
+- **P0 共享 26.4.1 问题（候选修复未验证）**：真客户端 `/register` 后卡 LevelLoadingScreen/不能动；本分支
+  `restoreFromVoid` 已加 `back.getChunkSource().move(player)` 候选修复（见 VERIFICATION §5），等待
+  task-160 root cause 真客户端验证；不得声称已修复。
 
 ## 验证入口
 

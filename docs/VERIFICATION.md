@@ -33,8 +33,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
   测试为 26.4.1-Fabric 同源套件：ApiSignatureTest、I18nAuditApiTest、ClientResetPolicyTest、
   ClientViewPolicyTest、ReminderStyleTest、ConfigAndUtilTest、DatabaseTest、IsolationPolicyTest、
   IsolationSecurityPolicyTest、NonceLedgerTest、ProtocolVectorsTest、RestoreCodecTest、SecurityKATTest。
-- 唯一产物 `build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`：**21,709,645 bytes**，SHA-256
-  **`7ae5d0cbb366be84208152b67efb42c6961388717f0d7401c2ef76977ac812f3`**。
+- 唯一产物 `build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`：**21,709,727 bytes**，SHA-256
+  **`3020eb15a36a9fd83cb3c8434283075b51248462677f82687a5f410328b821ce`**。
   `javap -verbose` major **69**（Java 25）。Jar 无 `net/minecraft/`、`net/minecraftforge/` 条目；
   含 `mods.toml`、`pack.mcmeta`、`unilogin.mixins.json`、`unilogin.client.mixins.json`、10 语种
   `assets/unilogin/i18n/*.json`（167 keys）与 `assets/unilogin/lang/*.json`、数据包 void 维度 JSON；
@@ -121,7 +121,31 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 - **依赖/Universal**：`build.gradle` 将 sqlite/H2/MySQL/MariaDB/PostgreSQL/HikariCP/BCrypt 依赖
   shade 入唯一 jar（shadowJar，非 relocate；MC/Forge 不打包）；详见 `build.gradle`。
 
-## 5. 未验证项（UNVERIFIED，不虚报）
+
+## 5. 已知 P0（真客户端 void→overworld；候选修复已加，未验证）
+
+lead 通报的 26.4.1-Fabric 真客户端实测：默认 void，`/register` 成功后 server 已 returned overworld /
+SURVIVAL / auth=true，但**客户端卡 `LevelLoadingScreen` ≥13s，认证后强制 W 40 ticks maxDev=0.000
+不能动**；`/logout` 回 void 正常；仅 void→overworld 方向。
+
+26.4.1-Fabric 与 26.4.1-Forge/NeoForge 共享同一 `ProtectionManager.restoreFromVoid`。本分支代码检查：
+- `restoreFromVoid` 先 `player.setGameMode(gm)` 再 `player.teleportTo(back, x,y,z, Set.of(), yaw,pitch,true)`；
+  `s.isolationVoidActive=false` 在 teleport 之后才清（`s.state` 在 `finalizeAuthSuccess` 开头已设为
+  AUTHENTICATED）。
+- outbound filter 实查：`shouldFilterPreVoidOutbound` 需 `locked && !inVoidDim && !isolationVoidActive`，
+  `shouldFilterLockedInfo` 需 `locked`；认证后两者按当前代码均 false，**未发现 filter 在 restore 中仍拦
+  的直接证据**。
+- 26.4.1 bytecode 实查（`javap -c -p`）：`ServerPlayer.teleportTo(ServerLevel,...)` → `Entity.teleportTo`
+  → `ServerPlayer.teleport(TeleportTransition)`，后者发送 `ClientboundRespawnPacket`、改难度/权限/
+  `sendLevelInfo`/`sendAllPlayerInfo`、`addDuringTeleport`；但 **chunk tracking 的
+  `ServerChunkCache.move(ServerPlayer)` 只在 `handlePlayerPositionChange`（客户端移动/载具包）与
+  `setCamera` 时调用**，`ServerPlayer.teleport` 内没有调用。客户端在 `LevelLoadingScreen` 期间若不发
+  移动包，目标维度的 chunk 追踪/发送可能无法启动 → 卡加载/不能动（与现象一致）。
+- **候选修复（已加入，未验证）**：`restoreFromVoid` 末尾 `back.getChunkSource().move(player)`（幂等、
+  try/catch，失败不影响 restore）。此修复仅基于上述 bytecode 推导，**没有真客户端验证**；需 task-160
+  root cause 实测确认后保留/调整，不能声称已修复 void→overworld 真客户端行为。
+
+## 6. 未验证项（UNVERIFIED，不虚报）
 
 1. **协议级 raw E2E / 无客户端聊天登录 / GUI AuthSubmit / mode 切换 / actionbar 实包**：无可用
    26.4.1 协议库或客户端；本轮仅编译/单测/静态审计/服务端启动/RCON。
@@ -135,8 +159,9 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 5. `runServer` 使用 ForgeGradle 开发运行（`forge_userdev_server`），未单独安装生产式专服；
    未测 `isolationMode=lockdown`、`safeAnchorY` 的半空 `/logout` 行为、僵尸 targeting 等。
 6. 非 SQLite JDBC 后端仅单测/代码覆盖，未连真实服务器。
+7. **P0 见 §5**：void→overworld 真客户端候选修复（`ServerChunkCache.move`）未验证。
 
-## 6. 复现证据路径（scratch，不入库）
+## 7. 复现证据路径（scratch，不入库）
 
 ```
 scratch\impl-2641-forge\mdk\                  官方 MDK 解压

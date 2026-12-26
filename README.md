@@ -40,8 +40,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 ```
 
 产物唯一：`build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`（`jar` 中间产物在 `build/devlibs`）。
-最终 clean build：**21,709,645 bytes**，SHA-256
-`7ae5d0cbb366be84208152b67efb42c6961388717f0d7401c2ef76977ac812f3`，**13 测试类 / 83 tests / 0 failures**。
+最终 clean build：**21,709,727 bytes**，SHA-256
+`3020eb15a36a9fd83cb3c8434283075b51248462677f82687a5f410328b821ce`，**13 测试类 / 83 tests / 0 failures**。
 Jar 内无 `net/minecraft`/`net/minecraftforge` 类；Java 25（major 69）；manifest 带
 `MixinConfigs: unilogin.mixins.json,unilogin.client.mixins.json`。
 
@@ -122,3 +122,5 @@ RCON `list` / `unilogin` / `/l` / `/reg` / `/cp` / `/ul` / `unilogin reload` / `
   两者使用同一 Forge 26.4.1-68.0.2 jar。
 - 共享实现中保留少量 "Fabric" 历史注释/文案（协议/行为不变）；本文件与 CONTRACT/VERIFICATION
   按 Forge 实况描述。
+- **P0（共享 26.4.1 代码）**：真客户端 `/register` 后卡 LevelLoadingScreen/不能动（26.4.1-Fabric 实测）；
+  本分支已加候选修复 `restoreFromVoid` → `back.getChunkSource().move(player)`（未验证，待 task-160）。
