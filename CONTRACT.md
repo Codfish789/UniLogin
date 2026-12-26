@@ -52,4 +52,4 @@
 ## vanilla UI 风格 v2 pilot 更新（2026-12-27，当前最终）
 
 - 1.20.1-Forge 按用户确认的原版风示例重做视觉层（不改协议/Schema/API/认证/安全逻辑）：原版 dirt 背景、白 1x 非粗标题、原版 EditBox/灰 Button/眼睛按钮、底部 Time left·Attempts 状态行（灰标签/金数字）、次按钮 `font.width+16` 实测（158:78）；HUD 标题单色 gold #FFAA00 bold、subtitle/actionbar 非粗 legacy 色板；Chat 回原版 `&8[&bUniLogin&8]&r ` 前缀+legacy 色板+en/zh 六样例（error 含 attempts）；v1 深色/aurora 已 revert（0df867c），不在本分支。
-- 代码 HEAD `724c00f64d0abb54c7d8f08045e364622721a542`；clean build **87 tests / 21 classes**；jar 21,651,328 B SHA-256 `CF73C1E23D012BA1F55695F2C63D11B4774A14027F36AB9D7733CDF03D1F442F`；raw full 23/23 + command main 26/26 + fail3 8/8 PASS；真客户端截图见 `docs/VERIFICATION.md` §20（待回填/UNVERIFIED-pending）。
+- 代码 HEAD `d022b0a3352a6e3c8bed83f4b904a0e32d082e7e`；clean build **90 tests / 22 classes**；jar 21,651,468 B SHA-256 `792A62F429AD602DADEBD20D9320485F43A18493B84E0D75824DB9EE08468B62`；raw full 23/23 + command main 26/26 + fail3 8/8 PASS；真客户端截图见 `docs/VERIFICATION.md` §20（待回填/UNVERIFIED-pending）。

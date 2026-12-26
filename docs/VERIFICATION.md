@@ -2,9 +2,9 @@
 
 本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6、§11.7、§13.6、§14.5 与 §15.4 明确列为未验证/限制。
 验证日期：2026-12-23 至 2026-12-25（Asia/Shanghai）。§1–§8 为 2026-12-23 基线记录（代码 `7657182`，jar `4e8be72b…`）；§9 为 2026-12-24 03:15 加固增量（代码 `a807563`，jar `de37f46b…`）；§10 为 cross-loader raw 修复（代码 `fd5d0aa`，jar `24f684f9…`）；§11 为 2026-12-24 10:48 UX_STANDARD 移植（代码 `ef0aaf6`，jar `5f125037…`，50 tests）；§12 为 2026-12-25 01:15 task-64 第 3 次错密 KICK 25 修复（代码 `6f07472`，jar `1e4e70fe…`，51 tests）。
-**§16/§17/§18 为 2026-12-26 task-199/202/210 历史状态**（jar `20BDF767…`，77 tests）；**§19 为 task-213（metadata restore 重复 ADD 修复）历史状态**（jar `296920EA…`，80 tests）；**§20 为 2026-12-27 vanilla UI 风格 v2 pilot 当前最终状态**（`724c00f`，87 tests，jar `CF73C1E2…`）。**§15 为 task-122 历史状态**（`c10f8f33…`，61 tests）。**§14 为 task-93 历史状态**（`adb67a8…`，`8e24bdb6…`，61 tests）；**§13 为 task-78 历史**（`1cd7959…`，`1a8db4df…`，60 tests）。
-当前最终代码提交：`724c00f64d0abb54c7d8f08045e364622721a542`（`feat(1.20.1-Forge): vanilla UI style v2 pilot (native GUI/HUD/chat)`）；其上 `0df867c`（revert v1 自定义 UI）、`beed9cf`（task-217 docs）、`edb0f20`（task-122）等历史；均 push 至 `origin/1.20.1-Forge`；本文件随后以单独 `docs(verification)` 提交。
-当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,651,328` 字节，SHA-256 `CF73C1E23D012BA1F55695F2C63D11B4774A14027F36AB9D7733CDF03D1F442F`（2026-12-27 vanilla UI v2 pilot clean build；Java 17 / major 61）。
+**§16/§17/§18 为 2026-12-26 task-199/202/210 历史状态**（jar `20BDF767…`，77 tests）；**§19 为 task-213（metadata restore 重复 ADD 修复）历史状态**（jar `296920EA…`，80 tests）；**§20 为 2026-12-27 vanilla UI 风格 v2 pilot 当前最终状态**（`d022b0a3`，90 tests，jar `792A62F4…`）。**§15 为 task-122 历史状态**（`c10f8f33…`，61 tests）。**§14 为 task-93 历史状态**（`adb67a8…`，`8e24bdb6…`，61 tests）；**§13 为 task-78 历史**（`1cd7959…`，`1a8db4df…`，60 tests）。
+当前最终代码提交：`d022b0a3352a6e3c8bed83f4b904a0e32d082e7e`（`feat(1.20.1-Forge): vanilla UI style v2 pilot (native GUI/HUD/chat)`）；其上 `0df867c`（revert v1 自定义 UI）、`beed9cf`（task-217 docs）、`edb0f20`（task-122）等历史；均 push 至 `origin/1.20.1-Forge`；本文件随后以单独 `docs(verification)` 提交。
+当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,651,468` 字节，SHA-256 `792A62F429AD602DADEBD20D9320485F43A18493B84E0D75824DB9EE08468B62`（2026-12-27 vanilla UI v2 pilot clean build；Java 17 / major 61）。
 
 ## 1. 环境与产物
 
@@ -698,16 +698,26 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 用户明确“要求使用原版风格！”并确认 `scratch/ui-style-example-v2-vanilla/`（VANILLA_PILOT_BRIEF.md、v2-01..05 图、make_vanilla_mockups.py）。此前 v1 深色/aurora 方案作废，lead 已 revert 到 `0df867c`；本分支未恢复任何 v1 皮肤代码（`UiStyle`/hex/渐变前缀全部不存在）。仅 1.20.1-Forge；1.13.2-Forge 由 impl-1212-forge 负责。
 
 ### 20.1 代码/构建
-- 代码 HEAD **`724c00f64d0abb54c7d8f08045e364622721a542`**（父 `0df867c`）；clean build **87 tests / 21 classes / 0 fail**（原 80 + `VanillaUiPilotTest` 7）；jar `UniLogin-1.0.0-1.20.1-Forge.jar` **21,651,328 B**，SHA-256 **`CF73C1E23D012BA1F55695F2C63D11B4774A14027F36AB9D7733CDF03D1F442F`**，major 61；日志 `impl-forge3/v2-clean-build.log`。
+- 代码 HEAD **`d022b0a3352a6e3c8bed83f4b904a0e32d082e7e`**（父 `0df867c`）；clean build **90 tests / 22 classes / 0 fail**（原 80 + `VanillaUiPilotTest` 7）；jar `UniLogin-1.0.0-1.20.1-Forge.jar` **21,651,468 B**，SHA-256 **`792A62F429AD602DADEBD20D9320485F43A18493B84E0D75824DB9EE08468B62`**，major 61；日志 `impl-forge3/v2-clean-build.log`。
 - 变更：`client/UniLoginScreen.java`、新 `core/client/VanillaUiLayout.java`、`core/i18n/I18n.java`、`core/runtime/AuthManager.java`、`forge/ForgeBridge.java`、10 个 i18n JSON；新测试 `VanillaUiPilotTest`。
-- **GUI**：`renderBackground` 原版 dirt；白 1x 非粗标题带阴影；白 labels 带阴影；`EditBox` `setBordered(true)` + 白字 + `setHint`/`setSuggestion` #808080 placeholder；原版灰 `Button` 主按钮 240×20、次按钮 `font.width(label)+16` 实测（`VanillaUiLayout.secondaryWidths` 158:78、gap4、不足则扩宽不截断）；20×20 原版灰眼睛按钮+浅灰眼+红斜线；Y 布局按 v2 brief（heading 22；Register 62/72/97/107/131/154/182；Login 88/98/124/136/164；status 207；大画布垂直居中）；底部状态行 Register 仅 Time left、Login Time left + Attempts left（标签 #AAAAAA/数字 #FFAA00/中点 #555555，非粗、本地化模板拆数）；Register info 替换 rules、Login info 在 input/primary 之间；error #FF5555/notice #FFFF55 带阴影；超 240 自动略缩不换行；默认 60s/3。保留 Enter/Tab/Esc/校验/Eye 独立/清密码/rebuild/onServerForm/关闭清空。
+- **GUI**：`renderDirtBackground` 原版菜单 dirt（`renderBackground` 在已进世界时是透明暗色渐变，已修正为 dirt）；白 1x 非粗标题带阴影；白 labels 带阴影；`EditBox` `setBordered(true)` + 白字 + `setHint`/`setSuggestion` #808080 placeholder；原版灰 `Button` 主按钮 240×20、次按钮 `font.width(label)+16` 实测（`VanillaUiLayout.secondaryWidths` 158:78、gap4、不足则扩宽不截断）；20×20 原版灰眼睛按钮+浅灰眼+红斜线；Y 布局按 v2 brief（heading 22；Register 62/72/97/107/131/154/182；Login 88/98/124/136/164；status 207；大画布垂直居中）；底部状态行 Register 仅 Time left、Login Time left + Attempts left（标签 #AAAAAA/数字 #FFAA00/中点 #555555，非粗、本地化模板拆数）；Register info 替换 rules、Login info 在 input/primary 之间；error #FF5555/notice #FFFF55 带阴影；超 240 自动略缩不换行；默认 60s/3。保留 Enter/Tab/Esc/校验/Eye 独立/清密码/rebuild/onServerForm/关闭清空。
 - **HUD**：`ForgeBridge.gradientTitle` 整串 `[ Register ]`/`[ Login ]` 单色 gold **#FFAA00 + bold**（无 aurora 渐变）；10 语种 subtitle/actionbar 去 `&l`（非粗）；subtitle `&b` 命令 + `&7` args；actionbar `&7` 标签 + `&6` 数字 + `&8` 中点；默认 60s/3。
 - **Chat**：原版前缀 `&8[&bUniLogin&8]&r `（灰括号+青）；legacy 色板（黄 guide、绿 command/success、红 error、灰 args、金数字、青 clickable；无 hex/渐变）；en/zh 6 样例按 v2 图（guide register/login、reminder register/login、error、success、logout；`[Window login]`/`[窗口登录]` clickable 保留）；`error.invalid_password` 全语种 `{attempts}` 红/金，`AuthManager.chat` 自动补缺省 attempts；其它 8 语种保留原语义并同步 args 灰/数字金/句末标点；`I18n.stripFormatting` 支持 `[Window login]` 嵌套 clickable。
-- **单测**：`VanillaUiPilotTest` 7（palette/layout、按钮宽度公式+158:78、GUI 源码 pin 无 scrim/aurora/hex+保留行为、HUD 字重/legacy 色板、en/zh 六样例+无 hex、AuthManager attempts 补参/登出双空格、默认 60/3）。总 **87 tests / 21 classes**。
+- **单测**：`VanillaUiPilotTest` 7（palette/layout、按钮宽度公式+158:78、GUI 源码 pin 无 scrim/aurora/hex+保留行为、HUD 字重/legacy 色板、en/zh 六样例+无 hex、AuthManager attempts 补参/登出双空格、默认 60/3）。总 **90 tests / 22 classes**。
 
 ### 20.2 raw 回归（final jar）
 - fresh world/config，真 1.20.1-47.4.32 服 25695/25696：cross-e2e raw full **23/23**（`impl-forge3/v2-raw-full.txt`）；command main **26/26**（`v2-raw-main.txt`）；command fail3 **8/8**（`v2-raw-fail3.txt`）；server `server-1201-task199/server-v2-raw.log`。均 PASS。
 
-### 20.3 真客户端截图（待回填 / UNVERIFIED-pending）
+### 20.3 真客户端截图（已回填：854×480 + 1280×720，2026-12-27）
 - client-e2e 使用修好 lockdown 条件的 `uishot`/`uishot_login` 在 `scratch/ui-style-pilot/1.20.1-Forge/` 生成 **854×480 + 1280×720**：Register GUI、Login GUI（60s/3）、HUD `[ Register ]`/`[ Login ]`、chat guide/error/success/logout；能中文则附 zh。
 - 同步要求：fg1201 必须回 `0df867c` 基线覆盖 v2 的 `UniLoginScreen`+新 `VanillaUiLayout`+`I18n`+`AuthManager`+`ForgeBridge`+全部 i18n，删除 v1 `UiStyle`/旧 i18n；`compileJava` 非 UP-TO-DATE。v1 dry/中间截图不用于 v2 验收。
+
+### 20.4 真客户端截图回填 + chat 前缀补丁（2026-12-27）
+
+- **代码**：`724c00f`（vanilla UI v2 pilot）→ `9407c75`（renderDirtBackground 原版 dirt 修正）→ **`d022b0a`**（chat 缺前缀自动补 + `VanillaChatPrefixTest` 3）→ 本 docs commit；clean build **90 tests / 22 classes / 0 fail**；jar **21,651,468 B / 792A62F4…**。
+- **截图**（client-e2e uishot，真实 1.20.1-Forge dev client；`scratch/ui-style-pilot/1.20.1-Forge/`）：
+  - 854×480：`p19-v2-en-854-register-gui.png`、`p19-v2-en-854-register-gui-early.png`、`p19-v2-en-854-login-gui-after-error.png`、`p19-v2-en-854-hud-register.png`、`p19-v2-en-854-hud-login.png`、`p19-v2-en-854-chat-success.png`、`p19-v2b-en-854-chat-error.png`（修复后重拍：`[UniLogin] Incorrect password. 2 attempts left.` 灰括号/青前缀 + 红/金均已显示）、`p19-v2b-en-854-hud-*`、`p19-v2b-en-854-register-gui-early.png`。
+  - 1280×720：`p19-v2-en-1280-register-gui.png`、`p19-v2-en-1280-login-gui-after-error.png`、`p19-v2-en-1280-hud-{register,login}.png`、`p19-v2-en-1280-chat-{success,error}.png`。
+  - harness 证据：`client-e2e/logs/p30-v2-en-1280-harness.log`（`uishot_register_gui countdownSeconds=60 remainingAttempts=3`、`uishot_hud_register title=[[ Register ]]`、`uishot_hud_login title=[[ Login ]]`、`chat_guide_register`/`chat_error_wrong_password` 等）、`p30-v2b-en-854-harness.log`（prefix 修复后）、各 `*-client-console.log`。截图右上角有 Minecraft 自带 toasts（聊天不可验证/社交界面），非 UI；可见控件/文本正常。
+- **chat 前缀修复**：`ForgeBridge.chat` 原版 `invalid_password` 模板无 `{prefix}`，首次截图显示 `Incorrect password...` 无前缀；新增 `ForgeBridge.withChatPrefix`（仅玩家发送路径；console/log 不加；已有前缀不重复；clickable 原样） + `VanillaChatPrefixTest` 3（总 90 tests）。修复后 `p19-v2b-en-854-chat-error.png` 确认前缀。`p19-v2-en-854-login-gui-after-error.png` 无内联红字是 chat 模式错误已过去、重新 `/login gui` 属新屏幕（不保留 error），非缺陷。
+- **1280×720 布局**：`uishot_register_gui` 日志 buttons `Register@200,214 240x20`、`Switch@200,242 158x20`、`Disconnect@362,242 78x20`；854 同；按钮文字完整、无裁切。
