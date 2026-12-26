@@ -695,3 +695,26 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
   `3d5b5931cb67a936ff6c6f40706169df589d6c0bdf2199b44cdf0324fd4dc646`。
 - 本轮**未重跑 raw**（tests + 静态 + 新 jar 资源核对）：1.17.1 的 scratch raw 脚本 `ux-1171.js` 仍含旧 zh 措辞
   断言（scratch，不在仓库），未在本次时限内改跑；本分支 zh 字面由 JUnit 渲染断言直接固定。
+
+## task-179（2026-12-26）：ProtocolCodec.parseAuthResult 主动 OK P1 修复
+
+- **根因**：chat `/register` / `/login` / `/l` 成功后 `AuthManager.applyOutcome` 的 `viaProtocol=false` 分支发送
+  `sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod)`（action=0, requestId=0, code=OK, authMethod 1..4；契约 §3.4）。
+  `ProtocolCodec.parseAuthResult` 旧校验仅在 action==LOGIN/REGISTER 时允许 authMethod!=0，抛
+  `OK with authMethod requires login/register action`；`ClientState.onServerFrame` catch 丢帧 → `onAuthResult`
+  未执行 → 客户端仍 CHAT_MODE / locked=true（服务端已认证）。真客户端实证见 1.13.2/1.20.6-Forge task-175/task-157。
+- **修复**（`core/protocol/ProtocolCodec.java`）：放行 **`requestId==0 && action==0`** 的 proactive OK（authMethod 1..4）；
+  request-based GUI（action LOGIN/REGISTER）路径不变；其它非法形状仍拒（action=0+requestId!=0+authMethod!=0、
+  OK authMethod=0 action=0、OK remaining!=0xFF、非 OK authMethod!=0）。
+- **服务端路径核对**：本分支 `AuthManager.applyOutcome` 在 chat 成功（viaProtocol=false）发 action=0/requestId=0 的
+  proactive OK（上面源码行），**未改服务端**；GUI AuthSubmit 仍发回显 action/requestId。
+- **新增单测** `client/ChatAuthResultAcceptanceTest`（4 tests）：proactive OK parse → `ClientState.onAuthResult` →
+  AUTHENTICATED / locked=false / challenge=null；authMethod 1..4；request-based GUI 仍 parse 并认证；非法形状仍拒；
+  chat `/register` / `/login` / `/l` 共用同一 proactive 帧。
+- **clean build**：19 classes / **78 tests / 0 failures**；jar `UniLogin-1.0.0-1.17.1-Forge.jar`
+  **21,632,972 bytes**，SHA-256 `73de72a771ff963ea934b645548c2a447fbe3c33a3c5c0e1d281912a31a8065e`。
+- **raw 回归**（真 Java Forge 专服 + raw 客户端；证据 `scratch\impl-1212-forge\t179\` 与各支 scratch runs）：
+  full 23/23 PASS；`ux-1171.js --scenario chat` 7/7 PASS。该支 scratch 无独立 command-e2e 26 项脚本、无独立 reconnect 脚本（full 覆盖多连接注册/登录）；二者单独 raw 未跑（UNVERIFIED）。
+- **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
+  GUI/actionbar 实包与真客户端未重新验证 → 真客户端行为 UNVERIFIED。旧 4 项 raw43 失败为 title/rescue 旧期望漂移，
+  不是 task-179 的 auth 回归，未在本次范围内修改旧脚本。
