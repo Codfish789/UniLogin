@@ -329,3 +329,45 @@ cd D:\Project\UniLogin-worktrees\1.20.2-NeoForge
 - 1.20.1/1.20.4 hotfix：`23593c3`（1.20.1，jar `11C824AD…`）、`b7a2752`（1.20.4，jar `96D9B1AE…`）均已推送；
   本分支同源修复已包含在最终 Jar `8cffaa27…` 中。
 - 未决：§6 的 raw69-zh 初始 title 重复时序竞态（外观，未修）；§10 未验证清单。
+
+---
+
+## 13. 2026-12-26 task-182：MoveGuard Netty 线程 + 未变 PosRot 双重加固（当前最终状态）
+
+> **当前最终状态（以 §13 为准）**：clean build **121 tests / 14 suites / 0 failures**；最终 jar **23,868,515 B**，
+> SHA-256 `df7e229616710c31abc0997413e413b2847f1dc4bf4b13b29437465b1d13732e`。§1–§12 为 12-26 05:0x 初次交付记录（113 tests、jar `8cffaa27…`），保留历史。
+
+### 13.1 背景（P0 同源 sweep）
+
+1.20.6-NeoForge task-167 真客户端根因：`ServerGamePacketListenerImplMixin.guardMovePlayer` 的 `@Inject(HEAD)` 在 **Netty 线程**
+（vanilla `PacketUtils.ensureRunningOnSameThread` 之前）执行；`/logout`→void 时在途旧位置 MOVE 触发 `onLockedMove`→
+`connection.teleport`，与服务线程 relock teleport 并发 `++awaitingTeleport`（lost update）→ 两个同 id
+`ClientboundPlayerPositionPacket` → 客户端两次 `accept_teleportation` → 第二个命中 vanilla `handleAcceptTeleportPacket`
+（`id==awaitingTeleport && awaitingPositionFromClient==null`）→ `Invalid move player packet received` 被踢。
+1.21.11-NeoForge task-178 另发现同源第二缺陷：`onLockedMovePacket` 对**未变位置**的 PosRot 也 cancel+teleport →
+teleport↔PosRot 紧密循环（18,832 move/60s）重置 yaw/pitch → 真鼠标 look 恒 0。本分支与 1.20.1/1.20.4/1.21.1 一并加固。
+
+### 13.2 修复
+
+- 新增纯策略 `core/isolation/MoveGuardPolicy`：`decide(locked, onServerThread)` → PASS / DEFER_TO_SERVER_THREAD / HANDLE_NOW；
+  `shouldCancelAndSnap(hasPosition, movedBeyondAnchor)`。`MoveGuardPolicyTest` **8 项**（线程矩阵 4 + 未变 PosRot / look-only /
+  移动 / 锚点 eps 边界 4，并直接断言 `IsolationPolicy.movedBeyond` 的 eps 语义）。
+- `guardMovePlayer`：`MoveGuardPolicy.decide(true, player.serverLevel().getServer().isSameThread()) != HANDLE_NOW` 时直接 return
+  （Netty 线程不 cancel 不 teleport；vanilla `ensureRunningOnSameThread` 重调度到服务线程后守卫再执行才 cancel）。
+  **仅当 `auth.onLockedMove(...)` 返回 true（位置真正 movedBeyond anchor）才 `ci.cancel()` + 回锚**；未变 PosRot / look-only：
+  `onLockedMove` 先同步 anchor look 并返回 false → 不 cancel → 交 vanilla 应用 rotation。
+- `Protection.onLockedMove` 改为 `boolean`（movedBeyond → teleport 返回 true；未变 → false；锚点缺失/session 关闭 → false）。
+  `AuthManager.onLockedMove` 透传 boolean；异常 fail-closed 返回 true（取消）。
+- 其它 HEAD 注入线程审计：`handlePlayerAction` / `handleUseItemOn` / `handleUseItem` / `handleContainerClick` /
+  `handleSetCreativeModeSlot` 这 5 个调用 `BlockResync.*`（读世界/发 resync）的 handler 加 same-thread defer（Netty 线程
+  return 让 vanilla 重调度；服务线程再 cancel+resync）；其余 HEAD handler 仅 `ci.cancel()`（纯取消，Netty 线程安全）；
+  `onClientInformation` @RETURN、`onDisconnect` HEAD、构造器均在服务线程。未改 wire/协议/Schema，无新增配置键。
+
+### 13.3 验证
+
+- `gradlew.bat build` → BUILD SUCCESSFUL；**121 tests / 14 suites / 0 fail**（原 113 + 8）。clean build 后仅清理了 task-182 新 javadoc 的重复/缩进（无逻辑改动），jar SHA 由 `0faf7ed7…` 变为 `df7e2296…`，**下列 raw 回归在最终 jar `df7e2296…` 上重跑**。
+- 真 Java NeoForge 20.2.93 服 raw 回归（新 jar，25942/25943）：`neo-raw73.js` **16/16**、`neo-raw69.js` **28/28**、
+  `neo-raw97.js` **10/10**、`neo-unilogin-e2e-1204.js` **23/23**、`neo-command-e2e-1204.js --scenario main` **26/26**。
+  证据 `docs/evidence/task182-1202-*.json` / `task182-1202-summary.txt`。
+- **真 NeoForge 1.20.2 客户端 `/logout` + 真鼠标 look：UNVERIFIED**（本轮无 1.20.2 真客户端 harness；1.20.6 真客户端
+  task-167 50/50、87/87 与 1.21.11 真客户端 task-178 look 保持 52/0 仅作同源对照，不计本分支实测）。静态 + 单测 + raw 已验。

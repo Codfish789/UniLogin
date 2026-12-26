@@ -23,6 +23,7 @@
 - 许可证：MITNC-1.0（SPDX：LicenseRef-MITNC-1.0），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 契约偏离/增补：UX_STANDARD.md 增补配置（`chatReminderIntervalSeconds`=10、`chatReminderDisplay`=title、`isolationMode`=**void**；缺失/非法→void，显式 `lockdown` 保留）与新界面/提醒行为（actionbar 倒计时+真实 attempts、命令副标题、i18n 10 语种 167 键并集 + lang 10×85 键）、默认 void 硬冻结/look-only、41 项 C2S deny + 8 项 allow、pre-void 出站闸门、锁定态其他玩家信息过滤与认证/登出 resync、`BlockResync`、client-only ghost/移动冻结 Mixin、通用服务端 Tab/防顶号/出站/入站 Mixin、`void` 数据维度；安全审计修复（2026-12-26）：`LivingChangeTargetEvent` 按 target type 安全清除（`BEHAVIOR_TARGET` cancel、`MOB_TARGET` `setNewTarget(null)`）、锁定/重锁时 `clearLockedTargets`（Mob target/Brain ATTACK_TARGET/last-hurt）、认证后恢复目标获取；1.20.2 与 1.20.4 的差异（记分板 `ClientboundSetScorePacket` 参数序/无 ResetScore、无 ContainerSlotStateChanged、`NbtIo.readCompressed(InputStream)`、mods.toml mandatory/javafml 1.x、NeoGradle userdev）与未验证项见 `docs/VERIFICATION.md`
+- task-182（2026-12-26）：MoveGuard 双重加固（`MoveGuardPolicy`：Netty 线程不 cancel/不 teleport，交 vanilla `ensureRunningOnSameThread` 重调度；仅 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla；5 个 BlockResync HEAD handler 服务线程 defer）；121 tests / 14 suites；jar 23,868,515 B SHA `DF7E2296…`；raw 16/28/10 + full 23/23 + command main 26/26；真 1.20.2 客户端 `/logout`+look UNVERIFIED。
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制、E2E 证据与事件可取消性审计矩阵）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md`、`docs/RETROFIT_CHECKLIST.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。

@@ -4,6 +4,7 @@ import io.github.codfish789.unilogin.core.AuthManager;
 import io.github.codfish789.unilogin.core.BlockResync;
 import io.github.codfish789.unilogin.core.LoginGuard;
 import io.github.codfish789.unilogin.core.UniLoginRuntime;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
@@ -164,15 +165,34 @@ public abstract class ServerGamePacketListenerImplMixin {
             if (auth == null || !auth.isLockedPlayer(player)) {
                 return;
             }
+            // task-182 P0 (same root cause as 1.20.6 task-167): mixin HEAD injects run on the Netty
+            // thread BEFORE vanilla PacketUtils.ensureRunningOnSameThread(). Do NOT cancel or
+            // teleport here: onLockedMove -> connection.teleport off-thread races the server
+            // thread's own relock teleport on ++awaitingTeleport (lost update -> duplicate position
+            // id -> real client "Invalid move player packet received"). Return without cancelling so
+            // vanilla ensureRunningOnSameThread re-dispatches handleMovePlayer onto the server
+            // thread, where this guard is invoked again and cancels/snaps safely.
+            if (MoveGuardPolicy.decide(true, player.serverLevel().getServer().isSameThread())
+                    != MoveGuardPolicy.Decision.HANDLE_NOW) {
+                return;
+            }
             changesPosition = packet.hasPosition();
+            float yaw = packet.getYRot(player.getYRot());
+            float pitch = packet.getXRot(player.getXRot());
             if (changesPosition) {
-                // Position change: cancel, and in void mode snap back immediately (no throttle).
-                ci.cancel();
-                auth.onLockedMove(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
-                        packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()));
+                double x = packet.getX(player.getX());
+                double y = packet.getY(player.getY());
+                double z = packet.getZ(player.getZ());
+                // task-182: only cancel + snap when the position actually moved. An unchanged
+                // PosRot (emitted while only looking / at the anchor) returns false and passes to
+                // vanilla so the camera rotation is applied (a teleport<->PosRot loop would reset
+                // yaw/pitch; 1.20.6/1.21.1 real-client defect task-178).
+                if (auth.onLockedMove(player, x, y, z, yaw, pitch)) {
+                    ci.cancel();
+                }
             } else {
                 // Look-only (or on-ground-only): let vanilla turn the camera, keep anchor look in sync.
-                auth.onLockedLook(player, packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()));
+                auth.onLockedLook(player, yaw, pitch);
             }
         } catch (Throwable t) {
             LOG.error("UniLogin movement guard failed: {}", t.getClass().getSimpleName());
@@ -203,6 +223,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                }
                 ci.cancel();
                 BlockResync.onBlockedPlayerAction(player, packet.getAction(), packet.getPos());
             }
@@ -217,6 +240,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                }
                 ci.cancel();
                 BlockResync.onBlockedInteractBlock(player, packet.getHitResult());
             }
@@ -231,6 +257,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                }
                 ci.cancel();
                 BlockResync.onBlockedInteractItem(player);
             }
@@ -250,6 +279,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                }
                 ci.cancel();
                 BlockResync.inventory(player);
             }
@@ -269,6 +301,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                }
                 ci.cancel();
                 BlockResync.inventory(player);
             }

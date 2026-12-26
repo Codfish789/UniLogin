@@ -37,7 +37,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 
 产物：`build/libs/UniLogin-1.0.0-1.20.2-NeoForge.jar`（字节码 Java 17 / major 61；内含
 SQLite/H2/MySQL/MariaDB/PostgreSQL 驱动与 JBCrypt，不打包任何 Minecraft/NeoForge 类）。
-自动化测试：`.\gradlew.bat test`（**113 tests / 13 suites**）。真实验证记录见 `docs/VERIFICATION.md`
+自动化测试：`.\gradlew.bat test`（**121 tests / 14 suites**）。真实验证记录见 `docs/VERIFICATION.md`
 （含 final E2E、审计矩阵、未验证项）。
 
 ## 安装与使用
@@ -112,6 +112,8 @@ SQLite/H2/MySQL/MariaDB/PostgreSQL 驱动与 JBCrypt，不打包任何 Minecraft
     `PlayerInteractEvent.LeftClickEmpty/RightClickEmpty` 上的 `setCanceled` 隐患，已在 `1.20.1-NeoForge` 分支
     hotfix（`11C824AD…`，见该分支 VERIFICATION）；1.20.4-NeoForge 同步补 `clearLockedTargets` + target-type 分支
     （hotfix `96D9B1AE…`）。本分支源码已包含同等修复，不涉及旧 jar。
+
+**2026-12-26 task-182**：MoveGuard 双重加固——`guardMovePlayer` HEAD 注入在 Netty 线程只 return（`MoveGuardPolicy`，让 vanilla 重调度到服务线程后才 cancel+回锚，杜绝与 relock teleport 并发 `++awaitingTeleport` 的重复 position id 竞态）；仅位置真正 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla（防 teleport↔PosRot 循环重置 look）；5 个 BlockResync HEAD handler 同时改为服务线程 defer。121 tests；raw 16/28/10 + full 23/23 + command main 26/26；详见 `docs/VERIFICATION.md` §13。
 
 ## 新 UX 标准（`docs/UX_STANDARD.md`）
 
