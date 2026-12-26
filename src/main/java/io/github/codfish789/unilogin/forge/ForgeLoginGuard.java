@@ -190,8 +190,17 @@ public final class ForgeLoginGuard {
                 if (!MoveGuardPolicy.shouldCancelAndSnap(true, moved)) {
                     return false;
                 }
-                float yaw = packet.getYRot(player.getYRot());
-                float pitch = packet.getXRot(player.getXRot());
+                double movedDistance = Math.sqrt(
+                        (px - a[0]) * (px - a[0]) + (py - a[1]) * (py - a[1]) + (pz - a[2]) * (pz - a[2]));
+                // follow-up G: a cross-dimension relock can make the client briefly send a
+                // respawn/stale PosRot at the void dimension spawn ((8.5,65,8.5), default yaw
+                // -180) before the anchor teleport is applied. Adopting that rotation flipped the
+                // void look 0 -> -180 (r1/r2 lookStableDiff=180, racing the baseline). Only trust
+                // the packet rotation for a plausible near-anchor movement; a far stale teleport
+                // artifact is snapped with the server's current (anchor) look, ignoring its yaw.
+                boolean adoptPacketLook = MoveGuardPolicy.shouldAdoptPacketLook(movedDistance);
+                float yaw = adoptPacketLook ? packet.getYRot(player.getYRot()) : player.getYRot();
+                float pitch = adoptPacketLook ? packet.getXRot(player.getXRot()) : player.getXRot();
                 // This hook runs at HEAD of handleMovePlayer, i.e. on the netty thread BEFORE
                 // PacketUtils.ensureRunningOnSameThread. Never mutate the player from the netty
                 // thread: schedule the authoritative correction on the server thread (the tick

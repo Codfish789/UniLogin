@@ -23,4 +23,20 @@ public final class MoveGuardPolicy {
     public static boolean shouldCancelAndSnap(boolean hasPosition, boolean movedBeyondAnchor) {
         return hasPosition && movedBeyondAnchor;
     }
+
+    /**
+     * follow-up G: a cross-dimension relock (/logout -> unilogin:void) can make the client briefly
+     * send a respawn/stale PosRot at the target dimension spawn (observed (8.5, 65.0, 8.5) with the
+     * default yaw -180, hasRot=true) before the follow-up anchor teleport is processed. That packet
+     * is far from the anchor (hundreds of thousands of blocks) and is NOT a mouse-look. If the snap
+     * adopts its yaw, the locked look flips 0 -> -180 (real client: relock r1/r2 lookStableDiff=180,
+     * intermittent because it races the harness baseline). Only trust the packet's rotation for a
+     * plausible near-anchor movement; a far/stale teleport artifact must be snapped with the server's
+     * current (anchor) look and its yaw/pitch ignored. NaN/Infinity distances never adopt.
+     */
+    public static final double STALE_TELEPORT_DISTANCE = 64.0;
+
+    public static boolean shouldAdoptPacketLook(double movedDistanceFromAnchor) {
+        return movedDistanceFromAnchor <= STALE_TELEPORT_DISTANCE;
+    }
 }

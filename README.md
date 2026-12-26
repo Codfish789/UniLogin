@@ -180,7 +180,7 @@ MITNC-1.0，完整原文见 [LICENSE](LICENSE)。作者：Codfish789。
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build（task-252 后）：23 classes / **97 tests**；jar `UniLogin-1.0.0-1.17.1-Forge.jar` SHA-256 `68A30F57F91DAA91C24E6BD9A84DC28DD384FD5E3C0AB9BE5336D4E387F068F6`（21,634,959 B）。
+- 当前 clean build（task-252 后）：24 classes / **101 tests**；jar `UniLogin-1.0.0-1.17.1-Forge.jar` SHA-256 `1F1C53F15A6D81F692E2159929E1332BF2189FF2E13AEE8851FB115CC1BA34F5`（21,635,226 B）。
 - raw：full 23/23 PASS；`ux-1171.js --scenario chat` 7/7 PASS。该支 scratch 无独立 command-e2e 26 项脚本、无独立 reconnect 脚本（full 覆盖多连接注册/登录）；二者单独 raw 未跑（UNVERIFIED）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
 
@@ -188,14 +188,16 @@ MITNC-1.0，完整原文见 [LICENSE](LICENSE)。作者：Codfish789。
 
 ## task-206 更新（2026-12-26）
 - reauth 状态机修复（task-204 ADDENDUM15）：`onChallenge` 在 AUTHENTICATED 收到新 Challenge（/logout、/unregister）一律进入 CHALLENGE_READY（INCOMPATIBLE 除外），`interactionLocked()` 恢复 true；`onOpenGui` 改用 `canOpenGui()`，reauth 后 `/login gui` 重新允许；`onModeState` 保留 AUTHENTICATED/INCOMPATIBLE 守卫（reauth 先经 onChallenge，故不再阻塞 CHAT_MODE/GUI_OPEN）；helloSent/pendingId 语义保留。新增 `ReauthStateMachineTest`（7 tests）。
-- clean build（task-252 后）：23 classes / **97 tests**；jar SHA-256 `68A30F57F91DAA91C24E6BD9A84DC28DD384FD5E3C0AB9BE5336D4E387F068F6`；raw：full **23/23 PASS**；`ux-1171.js --scenario chat` **7/7 PASS**（task-230，本轮 server 未变未重跑）。真客户端：task-248 metapre20/20+meta20/20 PASS；9 项冻结小偏差已修（InputMixin→KeyboardInput），首次 logout 26t 确认为 harness settle 太短；待 client-e2e 新 jar 复测（详见 docs/VERIFICATION.md 最新 task-252 节）。
+- clean build（task-252 后）：24 classes / **101 tests**；jar SHA-256 `1F1C53F15A6D81F692E2159929E1332BF2189FF2E13AEE8851FB115CC1BA34F5`；raw：full **23/23 PASS**；`ux-1171.js --scenario chat` **7/7 PASS**（task-230，本轮 server 未变未重跑）。真客户端：task-248 metapre20/20+meta20/20 PASS；9 项冻结小偏差已修（InputMixin→KeyboardInput），首次 logout 26t 确认为 harness settle 太短；待 client-e2e 新 jar 复测（详见 docs/VERIFICATION.md 最新 task-252 节）。
 
 > **task-230（2026-12-26）**：① ForgeBridge.restoreScoreboardAndBossBars 开头加 metadata-only pre-clear（team/obj/scores/display/bossbar；不动 player list/Tab/server/bypass）→ 幂等 create，修 join-time 预置 meta 的 RISK-B；② ClientEvents.onLoggedIn/onLoggingIn 改 ClientResetPolicy.shouldResetOnJoin(...) 门控（不再清掉 Challenge→hello→ModeState/OpenGui 后的状态），ClientState.tick/onClientTick stale reset 仅 getConnection()==null；ClientLoginResetOrderTest +4、MetadataRestoreOrderTest +3 → 96 tests；clean jar SHA-256 $(System.Collections.Hashtable.sha)。raw 关键回归通过；真客户端由 client-e2e 用新 jar 复测中（本分支 UNVERIFIED-pending）。详见 docs/VERIFICATION.md §14。
 
 > **task-240 复核（2026-12-26，1.17.1）**：client-e2e interim 真客户端用的是旧 jar 209D2B59…（client-e2e worktree build/libs + servers/forge-1171-224/mods，21,634,589 B，pre-onLoggedIn-reset-fix）；interim 49/13（冻结小偏差/首次 logout phase AUTH/重连卡屏）与旧 reset P1 同源，非正式 jar 回归。**正式 jar 3EBC2225…（96 tests）的 main 真客户端复测待 client-e2e 用同步后客户端源码/jar 重跑 → UNVERIFIED-pending**；本轮 1.17.1 无代码改动，raw/单测保持 task-230 结果。
 
-> **task-252（2026-12-26）**：① 9 项冻结小偏差根因：1.17.1 `KeyboardInput` override `tick(boolean)` 不调 super → 原 `@Mixin(Input.class)` TAIL 注入从不执行，只剩 onClientTick 事后兜底；改 `@Mixin(KeyboardInput.class)` + `MixinWiringTest` 更新/新增源码 pin；tests 96→**97**；clean jar SHA `68A30F57…`（21,634,959 B）。② 首次 `/logout` 26t：日志实证 logout(tick595)→24t 时 title 已现但 Challenge 未到→tick637 GUI 登录成功（≤42t 到）→首轮冷 RSA keygen 异步使 26t settle 太短，非状态丢失；建议 client-e2e 条件等待/加长至 60–80t。待真客户端复测。
+> **task-252（2026-12-26）**：① 9 项冻结小偏差根因：1.17.1 `KeyboardInput` override `tick(boolean)` 不调 super → 原 `@Mixin(Input.class)` TAIL 注入从不执行，只剩 onClientTick 事后兜底；改 `@Mixin(KeyboardInput.class)` + `MixinWiringTest` 更新/新增源码 pin；tests 96→**97**；clean jar SHA `68A30F57…`（21,635,226 B）。② 首次 `/logout` 26t：日志实证 logout(tick595)→24t 时 title 已现但 Challenge 未到→tick637 GUI 登录成功（≤42t 到）→首轮冷 RSA keygen 异步使 26t settle 太短，非状态丢失；建议 client-e2e 条件等待/加长至 60–80t。待真客户端复测。
 
 > **task-252 终复测（2026-12-26）**：1.17.1-Forge `aa622cc` / `68A30F57…`（97 tests）flat 真客户端 **main 67/67 + metapre 20/20 + meta 20/20 = 107/107 PASS**；9 项冻结 finalDev=0.00；首次 `/logout` 条件等待（hudWaitTicks=26 stateOk=true, phase=CHAT_MODE, locked=true, challenge=true）；`/l` 5.75、重连 W30=6.00 无 ReceivingLevelScreen；meta/metapre 全 PASS。与 1.16.5 合计 214/214；task-224/task-248 complete。详见 docs/VERIFICATION.md §17。
 
 > **follow-up C 分析（2026-12-26，无代码改动）**：zh `/logout` title `[ 注册 ]` FAIL = zh 场景未注册/未登录就发 `/logout`，服务器回 `未登录时不允许使用该命令。`（client console 18:03:03 + audit 无 zh LOGOUT 佐证）→ 状态未变、title 与 REGISTER 表单一致，非 i18n 产品 bug（已登录后中文 `/logout` 代码路径给 `[ 登录 ]`，待 register→logout 复测）；relock W=0.00×3 = logout 锚点地形阻挡（r0 W 使 y64→65；level.dat SpawnY=69 vs 1.16.5 flat SpawnY=4；待 `/tp` 开阔地复测）；r2 look diff=180 单次（r0/r1=0、无 kick），若复现开 `-Dunilogin.debug.look=true` 抓日志。详见 docs/VERIFICATION.md §18。
+
+> **follow-up G（2026-12-26）**：1.17.1 relock `look 0→180` 根因：跨维度 relock 后客户端短暂发出 void 维度 spawn 的 stale respawn PosRot（(8.5,65,8.5), yaw=-180），`freezeVoidMovement` 采用其 yaw 传送把锁定期 look 翻成 -180（与 baseline 竞速→r1/r2 间歇）。修：`MoveGuardPolicy.STALE_TELEPORT_DISTANCE=64` + `shouldAdoptPacketLook`；仅近锚点 moved 采用包 look，远距 stale 用 server 当前 look。`RelockStaleLookPolicyTest` +4 → **101 tests**；clean jar `1F1C53F1…`（21,635,226 B）；真客户端 relock **21/21 PASS**（3 轮 lookStableDiff=0.00、dev=0.00）。详见 docs/VERIFICATION.md §19。
