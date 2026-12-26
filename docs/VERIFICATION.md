@@ -336,3 +336,13 @@ TCP RST 丢弃一次；加入 150ms drain 后在负载下与独立运行均连�
 2. **reauth 后 W moved=0.00 4 项 = 地形阻挡伪影（非产品缺陷）**：client-e2e 截图 `p22-1165b-main-06-overworld-moved.png` 显示首次 /register 后 W40 的 6.20 格移动到的是**茂密树叶/树干内部**（画面被树叶方块填满；玩家停在树冠/树前）；/logout 锚点=该处，GUI/chat//l/重连登录均返回同一 logout 锚点并朝同一方向按 W → 被树叶阻挡 → moved 0.00。客户端 `cs{phase=AUTHENTICATED,authenticated=true,interactionLocked=false,challenge=false,helloSent=false}`、server `isLocked=false/isVoidFrozen=false`，非冻结/非服务器回拉。**建议 client-e2e**：换 flat 世界（如 1.17.1/N Neo harness 的 flat）或每次 move 前 `/tp` 到开阔地/改按 S 或 A 方向；4 项移动 FAIL 不应记为产品回归。
 3. **验证**：clean build 成功（`--offline clean build -x test`；`--offline test` 通过）；raw 重跑（含 RESET title 修复的 jar）：1.16.5 full **23/23 PASS**、command main **26/26 PASS**（新世界/默认 void；`forge-raw-r2\240-1165\`）。新 jar：**`UniLogin-1.0.0-1.16.5-Forge.jar`，21,638,827 B，SHA-256 `1BC959A25278C2310D74A2F6B4724709FD10EB258D0A81C0428D442D8A7F1C51`**。
 4. **真客户端复测**：title RESET 修复 + meta/metapre（task-230 pre-clear）待 client-e2e 用新 jar 复测（本支未自行运行真客户端）→ **UNVERIFIED-pending**。预期：初始 GUI/`/register`/`/login gui`/GUI 登录/GUI logout/chat 登录后 `mc.gui.title`/subtitle 字段为空（actionbar 已空）；meta/metapre join 不 existing team/objective。
+
+## 14. task-248/task-252 终复测：1.16.5-Forge 真客户端 107/107 PASS（2026-12-26）
+
+- 对象：`ca70261` / jar `1BC959A2…`（21,638,827 B，97 tests）；client-e2e flat 世界真客户端。
+- **main 67/67 + metapre 20/20 + meta 20/20 = 107/107 PASS，0 FAIL**。
+  - 9 项冻结 finalDev=0.00；title 清除 6 项全 PASS（`@Mixin` RESET 修复确认）；reauth 后 W：GUI 登录 6.00、chat `/login` 6.00、`/l` 6.00、重连 GUI 6.00（flat 开阔地；上轮 W=0 确为森林树叶地形）；错密第 3 次 DisconnectedScreen；同 JVM 重连 helloSent→GUI 登录全 PASS。
+  - metapre 20/20 + meta 20/20：join 前预置 / join 后 RCON 创建均锁定隐藏→`/register` 不断线、无 already exists/Requested creation/Network Protocol/Invalid move→恢复→logout 清→login 复。
+  - server+3 client 日志扫描：上述错误串及 `duplicate`/`void isolation unavailable` 全 0。
+- 证据：`client-e2e\REPORT-old-forge-1617-client.md §8`、`logs\p25-evidence-1165-1bc959a2\`、截图 `screenshots\preview20b-1.16.5-1.17.1\`（104 张）；`tools\Forge1165AutoClient-preview20c.java`。未验：zh/lockdown/relock、双人 meta、blocks、逐像素/CUA。
+- 连同 1.17.1 的 107/107：两支最终 **214/214**；task-224/task-248 complete。
