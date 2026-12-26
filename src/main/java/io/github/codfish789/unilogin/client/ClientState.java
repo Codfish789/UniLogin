@@ -255,14 +255,10 @@ public final class ClientState {
 
     private static void onAuthResult(Messages.AuthResult ar) {
         long rid = ar.requestId;
-        // task-173 real-client probe: a CHAT command auth (/register, /login, /l) is submitted with
-        // requestId=0 and action=ACTION_LOGIN(1)/ACTION_REGISTER(2) (AuthManager.submitCommandAuth ->
-        // submitBusiness(..., 0L, action, ...)). The old proactive guard only accepted action==0, so
-        // the AuthResult OK of a successful chat command was ignored: the server authenticated the
-        // player (chat "Registration successful") while the client stayed CHALLENGE_READY /
-        // locally locked. Accept the command-auth actions too (still rid==0, code==0, authMethod 1..4).
-        boolean proactiveOk = rid == 0 && ar.code == 0 && ar.authMethod >= 1 && ar.authMethod <= 4
-                && (ar.action == 0 || ar.action == Protocol.ACTION_LOGIN || ar.action == Protocol.ACTION_REGISTER);
+        // PROTOCOL §3.4: the server-initiated proactive OK is requestId==0, action==0, code==0,
+        // authMethod 1..4 (e.g. a successful CHAT command auth / auto-login). Only that exact shape
+        // is accepted outside pending-request matching; any other rid==0 result is ignored.
+        boolean proactiveOk = rid == 0 && ar.action == 0 && ar.code == 0 && ar.authMethod >= 1 && ar.authMethod <= 4;
         if (rid != 0 && rid != pendingId) {
             return;
         }

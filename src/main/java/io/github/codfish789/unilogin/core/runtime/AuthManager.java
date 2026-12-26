@@ -2747,12 +2747,11 @@ public final class AuthManager implements ApiBackend {
                     chat(s, ClientViewPolicy.authSuccessChatKey(action == Protocol.ACTION_REGISTER));
                 } else {
                     if (s.hello && s.clientCompatible) {
-                        // task-173: command-auth success (viaProtocol=false) must carry the actual
-                        // action (ACTION_LOGIN/ACTION_REGISTER) with requestId=0. action=0 with
-                        // authMethod>=1 is malformed per ProtocolCodec.parseAuthResult ("OK with
-                        // authMethod requires login/register action"), so the old frame was rejected
-                        // by the client codec and chat-command auth never reached AUTHENTICATED.
-                        sendAuthResult(s, action, 0, 0, 0xFF, 0, 0, o.authMethod);
+                        // PROTOCOL §6.8: non-AuthSubmit success sends the proactive OK notification
+                        // action=0, requestId=0, code=0, remaining=0xFF, retry/ban=0, authMethod 1..4.
+                        // (The client codec was rejecting this contract shape; fixed in
+                        // ProtocolCodec.parseAuthResult, not by changing the wire shape.)
+                        sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod);
                     }
                     if (o.premiumAuto) {
                         chat(s, "unilogin.chat.login.success");

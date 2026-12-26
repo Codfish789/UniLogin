@@ -482,7 +482,13 @@ public final class ProtocolCodec {
                 if (action != Protocol.ACTION_REGISTER) {
                     throw malformed("OK with authMethod=0 requires action=REGISTER");
                 }
-            } else if (action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
+            } else if (action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER
+                    && !(requestId == 0 && action == 0)) {
+                // PROTOCOL §6.8/§3.4: the server-initiated proactive OK notification is
+                // action=0, requestId=0, code=0, remainingAttempts=0xFF, authMethod 1..4 (used for
+                // non-AuthSubmit success such as a CHAT command /register or /login). The old
+                // validation rejected action=0+authMethod>=1, so the client dropped those valid
+                // contract frames and stayed locally locked after a successful chat command.
                 throw malformed("OK with authMethod requires login/register action");
             }
             if (remaining != 0xFF) {
