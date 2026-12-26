@@ -28,3 +28,5 @@
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制、E2E 证据、事件可取消性审计矩阵）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md`、`docs/RETROFIT_CHECKLIST.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。
+
+- task-232（2026-12-26）：join-time pre-existing metadata pre-clear（`AuthManager.clearClientMetadataBeforeRestore` metadata-only：team remove / score reset+objective remove / display slot null / viewer bossbar remove；auth 两处 resync 入口 clear→player-list→metadata；`MetadataRestoreOrderTest` 2）；123 tests / 16 suites；jar 23,872,003 B SHA `4C2E7743…`；raw 73/69/97；真客户端 metapre UNVERIFIED。
