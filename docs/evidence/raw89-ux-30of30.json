@@ -1,6 +1,6 @@
 {
-  "user": "T89U16836",
-  "runId": "2026-12-26T03-56-56-836Z",
+  "user": "T89U04076",
+  "runId": "2026-12-26T04-13-24-076Z",
   "pass": true,
   "checksPass": 30,
   "checksFail": 0,
@@ -13,7 +13,7 @@
     {
       "name": "void_grid_y100",
       "pass": true,
-      "detail": "pos={\"x\":-223743.5,\"y\":100,\"z\":-243711.5}"
+      "detail": "pos={\"x\":-185343.5,\"y\":100,\"z\":-238079.5}"
     },
     {
       "name": "initial_guide_single_register",
@@ -28,7 +28,7 @@
     {
       "name": "title_persistent_fade",
       "pass": true,
-      "detail": "{\"t\":1798257419068,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}"
+      "detail": "{\"t\":1798258406262,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}"
     },
     {
       "name": "subtitle_command_only_no_seconds",
@@ -43,7 +43,7 @@
     {
       "name": "actionbar_updates_per_second",
       "pass": true,
-      "detail": "{\"n\":5,\"secs\":[57,56,55,54,53],\"dec\":4,\"avgGap\":1001}"
+      "detail": "{\"n\":5,\"secs\":[57,56,55,54,53],\"dec\":4,\"avgGap\":1000}"
     },
     {
       "name": "title_subtitle_not_resent",
@@ -58,7 +58,7 @@
     {
       "name": "position_snapped_immediately_each_time",
       "pass": true,
-      "detail": "[{\"x\":-223743.5,\"y\":100,\"z\":-243711.5,\"yaw\":90},{\"x\":-223743.5,\"y\":100,\"z\":-243711.5,\"yaw\":95},{\"x\":-223743.5,\"y\":100,\"z\":-243711.5,\"yaw\":100}]"
+      "detail": "[{\"x\":-185343.5,\"y\":100,\"z\":-238079.5,\"yaw\":90},{\"x\":-185343.5,\"y\":100,\"z\":-238079.5,\"yaw\":95},{\"x\":-185343.5,\"y\":100,\"z\":-238079.5,\"yaw\":100}]"
     },
     {
       "name": "snap_preserves_look_yaw",
@@ -78,12 +78,12 @@
     {
       "name": "register_returns_overworld_original_pos",
       "pass": true,
-      "detail": "{\"respawn\":{\"t\":1798257426748,\"dim\":\"minecraft:overworld\",\"worldName\":\"minecraft:overworld\",\"gamemode\":0},\"pos\":{\"x\":7.5,\"y\":71,\"z\":80.5}}"
+      "detail": "{\"respawn\":{\"t\":1798258413945,\"dim\":\"minecraft:overworld\",\"worldName\":\"minecraft:overworld\",\"gamemode\":0},\"pos\":{\"x\":10.5,\"y\":71,\"z\":76.5}}"
     },
     {
       "name": "register_clears_title_and_actionbar",
       "pass": true,
-      "detail": "{\"clears\":[{\"t\":1798257426785,\"reset\":true}],\"emptyBars\":1}"
+      "detail": "{\"clears\":[{\"t\":1798258413979,\"reset\":true}],\"emptyBars\":1}"
     },
     {
       "name": "register_green_line",
@@ -93,7 +93,7 @@
     {
       "name": "movement_allowed_after_register",
       "pass": true,
-      "detail": "extraPos=0 base={\"x\":7.5,\"y\":71,\"z\":80.5}"
+      "detail": "extraPos=0 base={\"x\":10.5,\"y\":71,\"z\":76.5}"
     },
     {
       "name": "logout_single_short_line",
@@ -103,7 +103,7 @@
     {
       "name": "logout_reenters_void_spectator",
       "pass": true,
-      "detail": "{\"t\":1798257429867,\"dim\":\"unilogin:void\",\"worldName\":\"unilogin:void\",\"gamemode\":3}"
+      "detail": "{\"t\":1798258417078,\"dim\":\"unilogin:void\",\"worldName\":\"unilogin:void\",\"gamemode\":3}"
     },
     {
       "name": "logout_login_title_subtitle",
@@ -118,17 +118,17 @@
     {
       "name": "logout_void_frozen_again",
       "pass": true,
-      "detail": "{\"snaps\":[[-223743.5,100,-243711.5]]}"
+      "detail": "{\"snaps\":[[-185343.5,100,-238079.5]]}"
     },
     {
       "name": "wrong1_attempts_2_immediate",
       "pass": true,
-      "detail": "delayMs=242 text=Time left: 58s · Attempts left: 2"
+      "detail": "delayMs=217 text=Time left: 58s · Attempts left: 2"
     },
     {
       "name": "wrong2_attempts_1_immediate",
       "pass": true,
-      "detail": "delayMs=242 text=Time left: 57s · Attempts left: 1"
+      "detail": "delayMs=228 text=Time left: 57s · Attempts left: 1"
     },
     {
       "name": "wrong3_kicked_vanilla_path",
@@ -138,7 +138,7 @@
     {
       "name": "wrong3_kick_clears_actionbar",
       "pass": true,
-      "detail": "{\"clears\":[{\"t\":1798257426785,\"reset\":true},{\"t\":1798257434718,\"reset\":true}],\"emptyBars\":2}"
+      "detail": "{\"clears\":[{\"t\":1798258413979,\"reset\":true},{\"t\":1798258421812,\"reset\":true}],\"emptyBars\":2}"
     },
     {
       "name": "reconnect_login_form_attempts3",
@@ -148,7 +148,7 @@
     {
       "name": "reconnect_login_returns_moved_overworld_anchor",
       "pass": true,
-      "detail": "{\"back\":{\"x\":9,\"y\":71,\"z\":82},\"target\":{\"x\":9,\"y\":71,\"z\":82}}"
+      "detail": "{\"back\":{\"x\":12,\"y\":71,\"z\":78},\"target\":{\"x\":12,\"y\":71,\"z\":78}}"
     },
     {
       "name": "no_title_actionbar_after_login",
@@ -158,40 +158,40 @@
   ],
   "respawns": [
     {
-      "t": 1798257417113,
+      "t": 1798258404286,
       "dim": "unilogin:void",
       "worldName": "unilogin:void",
       "gamemode": 3
     },
     {
-      "t": 1798257426748,
+      "t": 1798258413945,
       "dim": "minecraft:overworld",
       "worldName": "minecraft:overworld",
       "gamemode": 0
     },
     {
-      "t": 1798257429867,
+      "t": 1798258417078,
       "dim": "unilogin:void",
       "worldName": "unilogin:void",
       "gamemode": 3
     },
     {
-      "t": 1798257434720,
+      "t": 1798258421814,
       "dim": "minecraft:overworld",
       "worldName": "minecraft:overworld",
       "gamemode": 0
     }
   ],
   "target": {
-    "x": 9,
+    "x": 12,
     "y": 71,
-    "z": 82
+    "z": 78
   },
   "back": {
-    "t": 1798257438364,
-    "x": 9,
+    "t": 1798258425468,
+    "x": 12,
     "y": 71,
-    "z": 82,
+    "z": 78,
     "yaw": 0,
     "pitch": 0,
     "teleportId": 3

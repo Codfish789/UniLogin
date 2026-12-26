@@ -17,7 +17,7 @@
   - 不含 `net/minecraft/**` / `net/minecraftforge/**`；含 `unilogin.refmap.json`、`unilogin.mixins.json`、
     `data/unilogin/dimension/void.json` + `dimension_type/void.json`、10 语种 167 键 i18n
   - §0 的真实客户端证据与 §4 的全部真实服务端 raw E2E 均针对该最终 SHA 的 jar 执行
-    （`.work/e2e/t219/`；结果 JSON 已入库 `docs/evidence/`）。
+    （`.work/e2e/t219final/`；结果 JSON 已入库 `docs/evidence/`）。
 
 > 2026-12-24 的首次交付验证（`e6355c6`/`ff00ef94…`；旧 subtitle 秒数、默认 lockdown）、2026-12-25
 > task-90 的 `50a1e8f3…`（39 tests）、task-171 的 `7d576f1b…`（44 tests）与 task-195 的 `59696d13…`（55 tests）均已被
@@ -227,7 +227,7 @@ score/sidebar/bossbar（join 前预置的服务器元数据、或已有世界带
   login 复；0 错误。
 - 服务器/客户端未出现重复 ADD 的协议错误；锁定隐藏、认证恢复、logout 清、login 复全部符合；**原有 `metadataClear`
   语义未变**（logout 后 null/0）。
-- **最终 jar（`91335a61…`）raw E2E**（`.work/e2e/t219/`）：raw full **23/23**、command main **26/26**、raw89-ux **30/30**、
+- **最终 jar（`91335a61…`）raw E2E**（最终-SHA 全量重跑 `.work/e2e/t219final/`）：raw full **23/23**、command main **26/26**、raw89-ux **30/30**、
   raw89-meta **9/9**、raw89-i18n **11/11**、raw89-sec **15/15**、raw89-alias **6/6**、raw89-lockdown **9/9**（配合上述 anchor
   自愈；未加自愈前 3 次 `lockdown_movement_snapped_back=[]`）、raw38 chat **13/13**、raw0 **3/3**。
 - **限制（如实）**：真实客户端仍为 dev `runClient`（非 installer 生产客户端），无截图（子代理 CUA 审批不可用）；

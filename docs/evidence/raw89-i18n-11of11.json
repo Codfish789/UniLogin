@@ -1,6 +1,6 @@
 {
-  "user": "T89I65649",
-  "runId": "2026-12-26T03-57-45-649Z",
+  "user": "T89I43779",
+  "runId": "2026-12-26T04-14-03-779Z",
   "pass": true,
   "checksPass": 11,
   "checksFail": 0,
@@ -43,7 +43,7 @@
     {
       "name": "zh_wrong_password_attempts_2",
       "pass": true,
-      "detail": "delay=210 bar=剩余时间：59 秒 · 剩余次数：2"
+      "detail": "delay=213 bar=剩余时间：59 秒 · 剩余次数：2"
     },
     {
       "name": "en_switch_keeps_real_attempts_2",
