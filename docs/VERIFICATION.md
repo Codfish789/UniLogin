@@ -388,3 +388,17 @@ fresh 默认 **void / title / 10s / 60s**）、JDK21、端口 **25994/25995**、
 `unilogin-e2e-1211 --scenario full` 仍 watchdog timeout（`C2S neoforge:register` 后无 Challenge）—— 与历史记录一致的 1.21.1 协商限制，未变。
 证据：`docs/evidence/task226-1211-*.json`、`task226-1211-summary.txt`、`task226-1211-cleanenv-root-cause.txt`、
 `task226-cleanenv-report.md`；完整报告 `scratch\REPORT-neoforge-raw-cleanenv.md`。真 1.21.1 客户端仍 UNVERIFIED。
+
+
+---
+
+## 13. task-236：join-time 预置 metadata 泄漏 + auth resync 前 pre-clear（2026-12-26）
+
+- 缺陷来源：task-222 RISK-B 静态（`AuthManager.resyncVisibilityAfterAuth` 直接 create、无 pre-clear）+ task-227 26.4.1-NeoForge 真客户端实证同类（join 前 RCON 预置 team/objective/sidebar/bossbar → locked 可见 `sidebar=kills objectives=1` 泄漏；chat `/register` 后 5~9 ticks 踢出 `Connection Lost`：`Requested creation of existing team 'red'` → `Failed to handle packet ClientboundSetObjectivePacket…` → `IllegalArgumentException: An objective with the name 'kills' already exists!` → `Network Protocol Error`）。
+- 修复（`src/main/java/io/github/codfish789/unilogin/core/AuthManager.java`，+109 行，不触其他文件）：
+  1. 新增 `clearClientMetadataBeforeAuthRestore(ServerPlayer p)`：metadata-only pre-clear。team `ClientboundSetPlayerTeamPacket.createRemovePacket(team)`；每 objective `listPlayerScores(obj)` → `ClientboundResetScorePacket(owner, obj.getName())` + `ClientboundSetObjectivePacket(obj, 1)`；全部 `DisplaySlot.values()` → `ClientboundSetDisplayObjectivePacket(slot, null)`；viewer bossbar `ClientboundBossEventPacket.createRemovePacket(bar.getId())`。`isVoidIsolationEnabled()` 门控；逐项/分块 try-catch best-effort。**不发 `ClientboundPlayerInfoRemovePacket`/`PlayerInfoUpdatePacket`，不动 Tab header/footer、不调 beginMetadataSync、不修改服务端 scoreboard/team/bossbar 状态与 viewer 集合**。
+  2. `resyncVisibilityAfterAuth`：在 bypass 置位、`srv` 非空后、任何 resync 包（player list / `getStartTrackingPackets` / team `createAddOrModifyPacket(team,true)` / bossbar `createAddPacket`）之前调用 `clearClientMetadataBeforeAuthRestore(p)` → 幂等重发；原恢复逻辑不变。
+  3. `handleJoin`：`sessions.put(uuid, s)`（`State.UNAUTHENTICATED`）之后、`submitAuth` 之前，在 `s.isolationListSyncBypass=true`（try/finally 恢复）下调用同一 helper → 清除 `PlayerEvent.PlayerLoggedInEvent` 早于 session 建立已下发到客户端的 join-time 预置 metadata（locked 不可见）。EXEMPT 路径不变；`/logout` 的 `hideOtherInfoOnRelock`（含 PlayerInfoRemove(others)）不变。
+- 测试：新增 `src/test/java/io/github/codfish789/unilogin/MetadataPreclearOrderTest.java` 4 tests：`preclearRunsBeforeEveryResyncCreate`（源码序 preclear 在 list/startTracking/team/bossbar create 之前）、`preclearHelperIsMetadataOnly`（必需清包 + 禁止 PlayerInfoRemove/Update、beginMetadataSync、server 状态修改；helper 编译类存在）、`joinTimeClearRunsAfterSessionRegistrationAndBeforeAuthWork`（sessions.put 后、submitAuth 前、bypass 中、不 Send PlayerInfoRemove）、`relockClearAndJoinRegistrationStayUnchanged`（relock 清不变、exempt/locked join 路径分离）。`gradlew test --offline` → **125 tests / 0 failed**（121+4）。
+- 构建：`gradlew clean build --offline` → `build/libs/UniLogin-1.0.0-1.21.1-NeoForge.jar` **23,857,978 B**，SHA-256 `E4C04CD2D96226B347C1F60523492ABF89F86DDFC3669ED478AA25A96E634FCB`（test 125；本轮 `test` 结果由刚执行的同源码 `test` 任务缓存复用）。
+- 未验证（本轮 time-box）：**未重跑 raw（ux-title18/void11/meta31/command/fail3 等）与真客户端**；task-227 的 metapre/meta 真客户端实证是 26.4.1-NeoForge（同源缺陷/同源修复思路），本分支修复后 metapre/meta 真客户端与 raw 回归 **UNVERIFIED**，待后续 harness/raw 复测。同源已修：26.4.1-NeoForge（192a959 / task-231，真客户端 metapre+meta PASS）、26.4.1-Forge（192a959）；1.21.11-NeoForge 本次同改动。
