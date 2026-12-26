@@ -533,6 +533,14 @@ public final class AuthManager implements ApiBackend {
             all.add("guiButton");
             all.add(i18n.text(loc, "unilogin.chat.button.gui"));
         }
+        // Unified UI style v1: invalid_password now includes "{attempts} attempts left". Some
+        // secondary flows (changepassword/bindpassword/unregister wrong password) call chat()
+        // without that argument; fill it from the session's real remaining count so the literal
+        // placeholder can never leak to a player.
+        if (template.contains("{attempts}") && !hasArg(all, "attempts")) {
+            all.add("attempts");
+            all.add(ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts));
+        }
         bridge.chat(s.key, i18n.text(loc, key, all.toArray()));
     }
 
@@ -1907,7 +1915,8 @@ public final class AuthManager implements ApiBackend {
         String line = i18n.text(loc, "unilogin.chat.logout.success", "prefix",
                 i18n.text(loc, "unilogin.chat.prefix"));
         if (kind == ClientViewPolicy.LogoutChat.WINDOW_BUTTON) {
-            line = line + " " + i18n.text(loc, "unilogin.chat.button.gui");
+            // Unified UI style v1 sample: two spaces before the clickable [Window login].
+            line = line + "  " + i18n.text(loc, "unilogin.chat.button.gui");
         } else {
             String usage = i18n.text(loc, "unilogin.cmd.usage.login");
             if (!usage.isEmpty()) {

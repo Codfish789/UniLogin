@@ -48,10 +48,10 @@ public final class ReminderStyle {
     public static final int TITLE_OPEN_BRACKET_RGB = 0x38BDF8; // sky
     public static final int TITLE_CLOSE_BRACKET_RGB = 0xA78BFA; // violet
 
-    /** Multi-stop gradient for the big title letters: teal -> cyan -> indigo -> violet. */
+    /** Unified UI style v1 aurora gradient (title including brackets + chat prefix): teal -> sky -> indigo -> violet. */
     public static final int TITLE_FROM_RGB = 0x5EEAD4;
     public static final int TITLE_TO_RGB = 0xC084FC;
-    private static final int[] TITLE_STOPS = {0x5EEAD4, 0x67E8F9, 0x818CF8, 0xC084FC};
+    private static final int[] TITLE_STOPS = {0x5EEAD4, 0x38BDF8, 0x818CF8, 0xC084FC};
 
     /**
      * Title mode is persistent + per-second countdown only when display is title-like (default for
