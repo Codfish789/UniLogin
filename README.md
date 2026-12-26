@@ -113,6 +113,7 @@ SQLite/H2/MySQL/MariaDB/PostgreSQL 驱动与 JBCrypt，不打包任何 Minecraft
     hotfix（`11C824AD…`，见该分支 VERIFICATION）；1.20.4-NeoForge 同步补 `clearLockedTargets` + target-type 分支
     （hotfix `96D9B1AE…`）。本分支源码已包含同等修复，不涉及旧 jar。
 
+**2026-12-26 task-232**：auth 元数据恢复前加 **metadata-only pre-clear**（team remove / 每 objective score reset + remove / 全 display slot null / viewer bossbar remove），join-time 预置同名 team/objective 时恢复幂等、不再可能 "existing team"/"objective already exists"；新增 `MetadataRestoreOrderTest`；**123 tests**；raw 73/69/97 + full 23/23 + command main 26/26；join-time 预置 meta 锁定可见性静态核查未发现泄漏；详见 `docs/VERIFICATION.md` §14。
 **2026-12-26 task-182**：MoveGuard 双重加固——`guardMovePlayer` HEAD 注入在 Netty 线程只 return（`MoveGuardPolicy`，让 vanilla 重调度到服务线程后才 cancel+回锚，杜绝与 relock teleport 并发 `++awaitingTeleport` 的重复 position id 竞态）；仅位置真正 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla（防 teleport↔PosRot 循环重置 look）；5 个 BlockResync HEAD handler 同时改为服务线程 defer。121 tests；raw 16/28/10 + full 23/23 + command main 26/26；详见 `docs/VERIFICATION.md` §13。
 
 ## 新 UX 标准（`docs/UX_STANDARD.md`）
