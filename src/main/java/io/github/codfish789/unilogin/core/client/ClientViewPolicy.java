@@ -101,4 +101,19 @@ public final class ClientViewPolicy {
                                             boolean kickPending) {
         return authPending && !authenticated && !incompatible && !kickPending;
     }
+
+    /**
+     * task-157 / task-175: whether an S2C AuthResult may be accepted by the client state machine.
+     * Request-based GUI/auto auth must match the pending request id (or requestId=0 proactive OK
+     * with action=0, code=OK, authMethod 1..4 sent after chat-command / auto-login success).
+     * A proactive OK must not carry a request id, and a non-zero request id with action=0 is not a
+     * proactive OK either. Other malformed shapes are rejected earlier by ProtocolCodec.
+     */
+    public static boolean authResultAccepted(int action, long requestId, int code, int authMethod, long pendingId) {
+        boolean proactiveOk = requestId == 0 && action == 0 && code == 0 && authMethod >= 1 && authMethod <= 4;
+        if (requestId != 0 && requestId != pendingId) {
+            return false;
+        }
+        return requestId != 0 || proactiveOk;
+    }
 }

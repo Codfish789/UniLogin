@@ -52,8 +52,8 @@ public final class Network {
             return;
         }
         CHANNEL = ChannelBuilder.named(CHANNEL_ID)
-                .optional()
                 .networkProtocolVersion(Protocol.VERSION)
+                .optional()
                 .eventNetworkChannel();
         CHANNEL.addListener((CustomPayloadEvent event) -> onPayload(event));
     }
