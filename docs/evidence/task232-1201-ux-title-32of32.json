@@ -1,0 +1,170 @@
+{
+  "scenario": "title",
+  "label": "t232-ux-title",
+  "runId": "2026-12-26T07-54-47-056Z",
+  "port": 25696,
+  "checks": [
+    {
+      "name": "A login OK",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "first Challenge: attempts=3 timeout=60 defaultTitle",
+      "pass": true,
+      "detail": "attempts=3 timeout=60"
+    },
+    {
+      "name": "initial guide = exactly one short Register line, no /login hint",
+      "pass": true,
+      "detail": "§8[§bUniLogin§8]§r §eNot registered. Use §a/register <password> <confirm>"
+    },
+    {
+      "name": "initial guide line has no newline",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "persistent big title arrives",
+      "pass": true,
+      "detail": "[ Register ]"
+    },
+    {
+      "name": "big title is [ Register ] (not UniLogin, not Login)",
+      "pass": true,
+      "detail": "[ Register ]"
+    },
+    {
+      "name": "big title is multi-colour gradient (>=5 distinct hex colours)",
+      "pass": true,
+      "detail": "#38bdf8,#5eead4,#62e9e4,#66e8f4,#6ecef9,#7aa6f8,#8a8bf9,#a587fa,#c084fc,#a78bfa"
+    },
+    {
+      "name": "title fade-in=0, stay>=1000000 (persistent), fade-out=0",
+      "pass": true,
+      "detail": "{\"t\":1798271690510,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}"
+    },
+    {
+      "name": "subtitle is command-only: /register <password> <confirm>, no seconds/countdown",
+      "pass": true,
+      "detail": "§b§l/register§r §7<password> <confirm>"
+    },
+    {
+      "name": "actionbar (smallest title) shows Time left + Attempts left: 3, gray labels/gold bold numbers",
+      "pass": true,
+      "detail": "§7Time left: §6§l59s §8· §7Attempts left: §6§l3"
+    },
+    {
+      "name": "actionbar seconds strictly decrease per second (no reset)",
+      "pass": true,
+      "detail": "actionbar seconds=[59,58,57,56,55]"
+    },
+    {
+      "name": "title is not resent by per-second actionbar refresh",
+      "pass": true,
+      "detail": "titles=1"
+    },
+    {
+      "name": "register success emits exactly one green confirmation line",
+      "pass": true,
+      "detail": "§8[§bUniLogin§8]§r §7Verifying, please wait... | §8[§bUniLogin§8]§r §aRegistration successful. You are now logged in."
+    },
+    {
+      "name": "auth success clears the persistent title",
+      "pass": true,
+      "detail": "clears=1"
+    },
+    {
+      "name": "no title/subtitle packets after authentication",
+      "pass": true,
+      "detail": "lateTitles=0 lateSubs=0"
+    },
+    {
+      "name": "auth success clears actionbar with an empty overlay",
+      "pass": true,
+      "detail": "barsAfter=[\"\"]"
+    },
+    {
+      "name": "/logout emits exactly one chat line",
+      "pass": true,
+      "detail": "§8[§bUniLogin§8]§r §aLogged out. §b[Window login]§r"
+    },
+    {
+      "name": "/logout line is single-line and contains clickable [Window login] -> /login gui",
+      "pass": true,
+      "detail": "§8[§bUniLogin§8]§r §aLogged out. §b[Window login]§r"
+    },
+    {
+      "name": "after /logout persistent Login title appears ([ Login ])",
+      "pass": true,
+      "detail": "[ Login ]"
+    },
+    {
+      "name": "Login subtitle is command-only /login <password> (no seconds)",
+      "pass": true,
+      "detail": "§b§l/login§r §7<password>"
+    },
+    {
+      "name": "/logout re-shows actionbar with attempts reset to 3",
+      "pass": true,
+      "detail": " | §7Time left: §6§l60s §8· §7Attempts left: §6§l3 | §7Time left: §6§l59s §8· §7Attempts left: §6§l3"
+    },
+    {
+      "name": "second guide not duplicated after /logout (still only logout line)",
+      "pass": true,
+      "detail": "§8[§bUniLogin§8]§r §aLogged out. §b[Window login]§r"
+    },
+    {
+      "name": "/login gui sends ModeState(GUI, guiOpen=1) + OpenGui(LOGIN)",
+      "pass": true,
+      "detail": "modeState1,openGui1"
+    },
+    {
+      "name": "OpenGui(LOGIN form=1) carries a live remaining countdown (1..60s, <= original 60)",
+      "pass": true,
+      "detail": "{\"form\":1,\"remaining\":58,\"reason\":1}"
+    },
+    {
+      "name": "reopening GUI clears persistent title",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "reopening GUI clears actionbar with an empty overlay (no non-empty actionbar while GUI open)",
+      "pass": true,
+      "detail": "[\"\"]"
+    },
+    {
+      "name": "after wrong#1: rotated Challenge keeps reduced attempts (2) and remaining authTimeout (no reset to 60)",
+      "pass": true,
+      "detail": "new attempts=2 authTimeout=56s (prev 60s)"
+    },
+    {
+      "name": "after wrong#2: rotated Challenge keeps reduced attempts (1) and remaining authTimeout (no reset to 60)",
+      "pass": true,
+      "detail": "new attempts=1 authTimeout=54s (prev 56s)"
+    },
+    {
+      "name": "real remaining attempts sequence is 3->2->1 (then kick)",
+      "pass": true,
+      "detail": "remainingAttempts after each wrong=[2,1,0]"
+    },
+    {
+      "name": "third wrong password triggers KICK ERR_TOO_MANY_ATTEMPTS(25) / disconnect",
+      "pass": true,
+      "detail": "kick reason=25"
+    },
+    {
+      "name": "no title/subtitle leaks while GUI open (no extra title after GUI clear)",
+      "pass": true,
+      "detail": "titles=2 atGui=2"
+    },
+    {
+      "name": "no actionbar leaks while GUI open (no non-empty actionbar after GUI clear)",
+      "pass": true,
+      "detail": "bars=10"
+    }
+  ],
+  "pass": true,
+  "failedChecks": []
+}

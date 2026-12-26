@@ -573,3 +573,29 @@ teleport↔PosRot 紧密循环（18,832 move/60s）重置 yaw/pitch → 真鼠�
   register/login/logout 单行 `[Window login]`、认证清 HUD、重新锁定提醒等）。证据 `docs/evidence/task182-1201-*.json/summary.txt`。
 - **真 NeoForge 1.20.1 客户端 `/logout` + 真鼠标 look：UNVERIFIED**（本轮无 1.20.1 真客户端 harness；1.20.6 真客户端
   task-167 50/50、87/87 与 1.21.11 真客户端 task-178 look 65/-22 保持 52/0 仅作同源对照，不计本分支实测）。静态 + 单测 + raw 已验。
+
+---
+
+## 17. 2026-12-26 task-232：join-time pre-existing metadata pre-clear（sec-auditor task-222 RISK-B；当前最终状态）
+
+> **当前最终状态（以 §17 为准）**：clean build **125 tests / 18 suites / 0 failures**；最终 jar **23,964,524 B**，SHA-256 `6fb98fc6c59aacc64697e96b547760af60fd47a0e2aa6ec31dc4106495a9eebb`；HEAD `TBD1201`。产品代码仅 `AuthManager`（pre-clear helper + auth resync 入口调用）+ 新测试 `MetadataRestoreOrderTest`。
+
+### 17.1 背景
+sec-auditor task-222 静态 RISK-B：`AuthManager.resyncScoreboardAndBossBarsAfterAuth` 的 auth 恢复**只发一次 create**（team `createAddOrModifyPacket`、objective `getStartTrackingPackets`（含 ADD）、bossbar `createAddPacket`/`bbm.onPlayerConnect`），无 pre-clear：join-time 预置/残留的同名 team/objective 会使客户端（vanilla）在重复 create 时抛 `Requested creation of existing team` / `objective already exists` → Network Protocol Error。参照 1.20.2/1.20.4/1.20.6-Forge task-216/219/205 的 `clearClientMetadata` 模板。
+
+### 17.2 修复
+- 新增 `AuthManager.clearClientMetadataBeforeRestore(ServerPlayer)`：**metadata-only 同步 pre-clear**（逐对象 best-effort）——当前 server 每个 team → `ClientboundSetPlayerTeamPacket.createRemovePacket(team)`；每个 objective 已有 score → `ClientboundSetScorePacket(ServerScoreboard.Method.REMOVE, objective.getName(), score.getOwner(), 0)`（Mojmap 参数序 method, objectiveName, owner, score），再 `ClientboundSetObjectivePacket(objective, 1)`（remove）；所有 display slot → `ClientboundSetDisplayObjectivePacket(slot, null)`（1.20.1 用 `for (int slot = 0; slot < 19; slot++)` 循环）；viewer 的 bossbar → `ClientboundBossEventPacket.createRemovePacket(bar.getId())`。**不动 player list / Tab header-footer / 服务端状态（不调 `onPlayerConnect`）/ 不调 `beginMetadataSync`**。
+- 两处 auth resync 入口（`try { resyncPlayerListAfterAuth(p); resyncScoreboardAndBossBarsAfterAuth(p); }`）在 try 首行加 `clearClientMetadataBeforeRestore(p);` → **clear → player-list restore → metadata restore**；原 restore 逻辑未改（幂等）；`/logout` 的 `clearScoreboardTeamBossBarForLocked` 未改。
+- 新增 `MetadataRestoreOrderTest`（2 tests，源码序 pin）：两处入口 clear 在 player-list/scoreboard 恢复前；clear 调用在 team/objective/bossbar create 前且三路 create 仍各 1 处；helper metadata-only（无 PlayerInfoUpdate/Remove、TabList、beginMetadataSync、onPlayerConnect、create…）；logout clear 行为不变。
+- 未改 wire/协议/Schema/配置。
+
+### 10.4 join-time 预置 meta 锁定可见性核查（静态审计）
+- NeoForge 该 4 支在 `ServerGamePacketListenerImpl` 构造器 RETURN 处注入 `auth.onConnectionCreated(player)` → `preVoidGates.add(id)`（**早于** vanilla `placeNewPlayer` 的任何 join 包）；出站过滤器 `ServerCommonPacketListenerImplMixin` 对 `preVoid || shouldFilterLockedInfo` 取消 `LockedPacketFilter.LOCKED_INFO_DROP`（BossEvent、SetDisplayObjective、SetObjective、SetScore、SetPlayerTeam、TabList 等）；`shouldFilterPreVoidOutbound` 在 session 尚未创建时显式 `return true`（"Connection created but the join event has not created the session yet: still filter"），进 void 后由 `shouldFilterLockedInfo`（UNAUTHENTICATED/AUTHENTICATING）继续过滤。
+- 结论：**未发现 join-time 预置 meta 在锁定态可见（无 leak）**，无需额外隐藏修复（与 26.4.1-Forge 实证 leak 不同）。**未做真客户端预置 meta 实测 → UNVERIFIED**（静态 + raw 为证）。
+
+### 17.3 验证
+
+> 注：raw 回归在紧邻的上一构建（与最终源码仅差 helper javadoc 顺序 + 1 处缩进，无逻辑差异）上执行；整理格式后重建最终 jar（上列 SHA），**tests 在最终构建上全部通过**（125/123/120/123）。
+- `gradlew.bat build` → BUILD SUCCESSFUL；**125 tests / 18 suites / 0 fail**（原 123 + MetadataRestoreOrderTest 2 → 实际 +2 见上）。
+- raw 回归（新 jar；1.20.4 用 task-226 的 t226 干净 kit；1.20.6 用 impl-1206 服；1.20.2 用 impl-1202 服；1.20.1 用 hardening-e2e runner）：`hardening-e2e.js` **28/28 PASS**、`ux-e2e.js --scenario title` **32/32 PASS**（`t232-hardening-*` / `t232-ux-title-*`）；raw 证据 `docs/evidence/task232-1201-*.json`。
+- 真客户端 metapre/meta：**UNVERIFIED**（1.20.6 有 harness 但本轮未跑真客户端 metapre；1.20.1/1.20.2/1.20.4 无 harness）。静态 + 单测 + raw 已验。

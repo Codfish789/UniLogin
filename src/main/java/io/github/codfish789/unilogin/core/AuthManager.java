@@ -2994,6 +2994,7 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         // task-82/94: restore full player list + team/scoreboard/bossbar state after auth.
         try {
+            clearClientMetadataBeforeRestore(p);
             resyncPlayerListAfterAuth(p);
             resyncScoreboardAndBossBarsAfterAuth(p);
         } catch (Throwable t) {
@@ -3045,6 +3046,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
             }
             try {
+                clearClientMetadataBeforeRestore(p);
                 resyncPlayerListAfterAuth(p);
                 resyncScoreboardAndBossBarsAfterAuth(p);
             } catch (Throwable t) {
@@ -3290,6 +3292,73 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         Session s = sessions.get(player.getUUID());
         return s != null && s.isolationListSyncBypass;
+    }
+
+    /**
+     * task-232 (sec-auditor task-222 RISK-B): metadata-only synchronous pre-clear at the auth
+     * resync entry, BEFORE any team/objective/display/bossbar packet is re-sent. Join-time
+     * pre-existing client metadata objects (team/objective/score/display/bossbar already known to
+     * the client) would otherwise collide with the restore's create packets ("existing team" /
+     * "objective already exists" -> Network Protocol Error). Removes every client-side metadata
+     * object for the current server state; the restore that follows is then idempotent.
+     * Deliberately metadata-only: no player-list / Tab header-footer / server-state mutation and
+     * no beginMetadataSync (that is the /logout relock path). Best-effort per object; called on
+     * the server thread right before resyncPlayerListAfterAuth/resyncScoreboardAndBossBarsAfterAuth.
+     */
+    private void clearClientMetadataBeforeRestore(ServerPlayer player) {
+        if (player == null || server == null || cfg == null
+                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+            return;
+        }
+        try {
+            ServerScoreboard sb = server.getScoreboard();
+            if (sb != null) {
+                for (PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        player.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (Objective objective : sb.getObjectives()) {
+                    try {
+                        for (Score score : sb.getPlayerScores(objective)) {
+                            // Mojmap constructor order: (method, objectiveName, owner, score)
+                            player.connection.send(new ClientboundSetScorePacket(ServerScoreboard.Method.REMOVE,
+                                    objective.getName(), score.getOwner(), 0));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort score reset
+                    }
+                    try {
+                        player.connection.send(new ClientboundSetObjectivePacket(objective, 1));
+                    } catch (Throwable ignored) {
+                        // best-effort objective remove
+                    }
+                }
+                for (int slot = 0; slot < 19; slot++) {
+                    try {
+                        player.connection.send(new ClientboundSetDisplayObjectivePacket(slot, null));
+                    } catch (Throwable ignored) {
+                        // best-effort display slot clear
+                    }
+                }
+            }
+            CustomBossEvents bbm = server.getCustomBossEvents();
+            if (bbm != null) {
+                for (CustomBossEvent bar : bbm.getEvents()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(player)) {
+                            player.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: metadata pre-clear before restore failed ({})", t.getClass().getSimpleName());
+        }
     }
 
     /**
