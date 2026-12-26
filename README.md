@@ -143,8 +143,15 @@ hardening 22/22（同名/大小写变体旧会话保留）；task-85 的显式 l
 
 > **task-184（2026-12-26）**：修复 P0 ChannelBuilder 顺序（`.networkProtocolVersion(Protocol.VERSION).optional()`）与 P1 chat 命令主动 OK AuthResult 被拒；新增 `NetworkChannelOrderTest`+`ChatAuthResultAcceptanceTest`（39→44 tests）；clean build jar SHA-256 `12ACB33467537DC13BAE5B1AC8240ACEDE7B29B8AAD91677BBA7FDEAC5DF8C64`（21643638 B）。真实 Forge 专服 raw 回归通过（raw69 28/28、meta、full 23/23、command main 26/26、fail3 8/8）；**真实 Forge 客户端本轮 UNVERIFIED**。详见 docs/VERIFICATION.md §11。
 
-## task-198 MoveGuard A（当前最终）
+## task-198 MoveGuard A（历史；jar 已被 task-205 覆盖）
 
 - sec-auditor task-194 A：`handleMovePlayer` HEAD 注入在 vanilla `ensureRunningOnSameThread` 前运行于 Netty 线程；旧 guard 的 `snap()→connection.teleport()` 与 server 线程 relock teleport 竞争 `++awaitingTeleport`，可致重复 position id → 客户端 `Invalid move player packet received`。
 - 修复：新增 `core/isolation/MoveGuardPolicy`（`decide(locked,onServerThread)=PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW`）；`ForgeIsolationGuard.handleLockedMove` 入口按 `player.getServer().isSameThread()` 门控：**Netty 线程只 return（不 cancel/不 teleport/不改 yaw/pitch/delta/onGround/anchor）**，vanilla ensureRunningOnSameThread 重派 server 线程后才 cancel+snap；look-only 交 vanilla。
 - **当前最终 clean build**：47 tests（13 类，新增 `MoveGuardPolicyTest` 3）；jar 21,645,582 B，SHA-256 `16840fe58a10cc9841e6e914bdf5669a742e5b8ceb48a12b1efc1c7f8c19b596`（JDK21 / Gradle 9.3.1，55s）。raw 关键回归：raw93 有状态元数据 **8/8**、raw69 **28/28**、full **23/23**、command main **26/26**。真客户端 moved+relock UNVERIFIED（task-192 修复前 main PASS；本支仅静态+单测+raw）。 详见 VERIFICATION §12。
+
+## task-205 1.21.1-Forge meta 恢复重复 ADD 修复（当前最终）
+
+- legacy-client task-200 P1：锁定期间 team/objective/sidebar/bossbar 在 chat `/register` 认证成功瞬间重复 create → `already exists` / Network Protocol Error 断线。根因：1.21.1 独有 locked-info capture/replay 队列把 metadata 也缓冲重放，随后 `resyncMetadataAfterAuth` 再发一次 create/add。
+- 修复：新增 `core/isolation/MetadataRestorePolicy`（metadata 不缓冲 replay；restore=CLEAR_EXISTING→SEND_CURRENT_STATE）；`ForgeLockedPacketFilter.isLockedMetadataPacket`；`ServerCommonPacketListenerImplMixin` metadata 不 capture；`onAuthInfoResync` 跳过 buffered metadata；`resyncMetadataAfterAuth` 开头 `clearMetadataForLocked(p)` 先清客户端已有对象再发当前状态（幂等）。新增 `MetadataRestorePolicyTest` 3 tests（含源码静态顺序 pin）→ **50 tests（14 类）**。
+- **当前最终 clean build**：jar **21,646,964 B**，SHA-256 `001df916de2c3219fff8e3eaa102bfa818a35d52509388353dc5b4eeef8107e7`（`1m5s`）。raw 关键：raw93 8/8、raw69 28/28、full 23/23、command 26/26。真客户端：**meta 15/15**（join 后 RCON）、**metapre 15/15**（join 前预置）、**gui 4/4**（regex→logout→`/login gui` 打开 UniLoginScreen）全 PASS，无 `already exists`/断线。
+- 同源静态风险：1.18.2/1.19.4/1.20.1-Forge 有同款 captureInfo+resync 无 pre-clear（已报 lead/impl-1212-forge，未改）；1.20.2/1.20.4/1.20.6 无 metadata buffer；join-time 预置 1.20.2/1.20.6 未测。详见 VERIFICATION §13。

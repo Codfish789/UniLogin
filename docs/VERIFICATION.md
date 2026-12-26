@@ -454,7 +454,7 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 
 ---
 
-## 12. task-198：MoveGuard A Netty 线程安全修复（2026-12-26，当前最终状态）
+## 12. task-198：MoveGuard A Netty 线程安全修复（2026-12-26；历史，jar 已由 task-205 覆盖）
 
 - 依据：sec-auditor task-194 `REPORT-ADDENDUM14-forge-moveguard.md`（A 风险）：`ServerGamePacketListenerImplMixin` 的 `handleMovePlayer` `@Inject(HEAD)` 在 vanilla `PacketUtils.ensureRunningOnSameThread(...)` **之前**运行于 Netty 线程；旧 `ForgeIsolationGuard.handleLockedMove` 在该线程上直接 `setYRot/setXRot`（look-only）或 `snap()` → `connection.teleport(...)`+`setDeltaMovement/setOnGround`（moved），与 server 线程 relock teleport 并发对 `++awaitingTeleport` 的 lost update → 两个相同 position id → 真实客户端 `Invalid move player packet received` 被踢（与 Neo 1.20.6 task-167 / 1.21.1 task-178 / 20.1 task-182 同源）。
 - 修复：
@@ -467,3 +467,27 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
 - 真实 Forge 1.21.1 客户端 moved+并发 relock **UNVERIFIED**：task-192（独立 owner）真客户端 main 43/1（唯一 FAIL=harness 解析、server log 证 PASS）为**修复前**；其 harness 未含 moved+relock 场景，本轮未改其 scratch。静态审查确认同一路径已修复（MoveGuardPolicy + isSameThread 门控）并由 MoveGuardPolicyTest 3 tests + raw 关键回归覆盖。
 - 未验/限制沿用 §9.6 / §7.6：生产 SRG/正式启动器加载生产 jar（真客户端为 dev runClient）；交互锁 mixin 攻击/挖掘/放置/使用逐键；GUI 真实坐标点击；双人真客户端；其它 locale/分辨率；OS 物理键鼠。1.20.6/1.20.2 的 task-157/task-193 全量场景为修复前通过；修复后已重跑 main（44/44）+ 新增 moveguard（12/12）+ raw 关键回归。
 - 证据：`docs/evidence/moveguard-task198/`（moveguard harness、post-fix main harness、client-latest、raw runner 日志、jar sha）；scratch `impl-1206-forge\clientprobe\logs\client-moveguard-harness.log`、`client-main198-harness.log`、`impl-1202-forge\clientprobe\logs\...`、`final198\`、`task198-raw-*-runner.log`、`impl-1206-forge\task198-build-1.21.1-Forge.log`。
+
+---
+
+## 13. task-205：1.21.1-Forge meta 恢复重复 ADD 修复（2026-12-26，当前最终状态）
+
+- 依据：legacy-client **task-200** 真 1.21.1 客户端（jar 12ACB334/ebb7435）P1 实证：fresh 服锁定期间 RCON 设 team/objective/sidebar/bossbar → 锁定隐藏 6/6 OK，chat `/register` 认证成功瞬间客户端 `Requested creation of existing team 't157team'` → `ClientboundSetObjectivePacket: An objective with the name 't157obj' already exists!` → **Network Protocol Error** 断线（server 无异常，仅 lost connection）。1.20.2/1.20.6 真客户端 meta 15/15 不含此路径。
+- **根因（已定位，和初判略不同）**：1.21.1 独有的 locked-info **capture/replay 队列**（task-85）把被过滤的 **metadata 包**也缓冲了：`ServerCommonPacketListenerImplMixin.unilogin$filterLockedOutbound` 的 `shouldDropLockedInfo(packet)` 通用分支对 team/objective/score/display/bossbar 也做了 `ForgeIsolationGuard.captureInfo(self, packet)`。认证后 `ForgeBridge.onAuthInfoResync` **先重放**缓冲的 metadata（team create、objective ADD、bossbar add），随后 `resyncMetadataAfterAuth` 又对同一当前状态 **再发一次** create/add → 客户端第二次 create 触发 already-exists / Network Protocol Error。即「客户端锁定期已持有对象」是重放后持有，并非初始 join 已有；Join-time 预置对象同样会在 auth 时被重复 ADD（本次新增 `metapre` 场景覆盖）。1.20.6/1.20.2 无 INFO_BUFFER（无 metadata capture），仅 resync 一次。
+- **修复**：
+  - 新增 `core.isolation.MetadataRestorePolicy`：metadata 类集合（BossEvent/SetDisplayObjective/SetObjective/SetScore/ResetScore/SetPlayerTeam）；`isLockedMetadataPacket(name)`；`shouldBufferForReplay(name)=!metadata`；`requiresClearBeforeRestore()=true`；`restoreSteps()=[CLEAR_EXISTING, SEND_CURRENT_STATE]`。
+  - `ForgeLockedPacketFilter.isLockedMetadataPacket(Packet)`（委托 policy，按 simpleName）。
+  - `ServerCommonPacketListenerImplMixin`：`shouldDropLockedInfo` 分支取消后，**若为 metadata 直接 return、不 captureInfo**；非 metadata（player info/chat/tab…）仍 capture/replay。
+  - `ForgeBridge.onAuthInfoResync`：重放缓冲前 **防御性跳过 metadata 包**（`isLockedMetadataPacket(packet) ? continue`）；其余缓冲仍重放 → player-list 快照 → resync。
+  - `ForgeBridge.resyncMetadataAfterAuth`：开头 `if (MetadataRestorePolicy.requiresClearBeforeRestore()) clearMetadataForLocked(p);` —— 先 remove 客户端已有 team/objective/score/display/bossbar，再发送当前状态的 create/update/display/bossbar add；对「join 前已存在」或任何客户端已持有对象幂等，不再 already-exists。`clearMetadataForLocked` 沿用原逻辑（bypass 保护、server 状态不改）。
+- **测试**：新增 `MetadataRestorePolicyTest` **3 tests**：metadata 类识别且不缓冲 replay（player info/chat/tab 可缓冲）；restore 必先 CLEAR_EXISTING 后 SEND_CURRENT_STATE；**源码静态序 pin**：`resyncMetadataAfterAuth` 内 `clearMetadataForLocked(p)` 在 team create/objective start-tracking/bossbar add 之前且各仅 1 处、`onAuthInfoResync` 在重放 send 前跳过 metadata、mixin 的 metadata gate 在 `captureInfo` 之前。**50 tests（14 类）** PASS（47+3）。
+- **构建/产物**：`./gradlew clean build --no-daemon`（JDK21/Gradle 9.3.1）→ `BUILD SUCCESSFUL in 1m5s`；jar **21,646,964 B**，SHA-256 **`001df916de2c3219fff8e3eaa102bfa818a35d52509388353dc5b4eeef8107e7`**（覆盖 task-198 的 `16840fe5…`；新 HEAD 见 README/CONTRACT/提交）。
+- **raw 关键回归（新 jar，fresh world，25821/25822）**：raw93 meta **8/8**、raw69 **28/28**、full **23/23**、command main **26/26** — 全 PASS。
+- **真客户端 meta 回归（新 jar；harness 复用/拷贝 `client-e2e-legacy1211` 的 fgclient，CHAT 模式，scratch）**：
+  - **meta（join 后 RCON 创建）**：**15/15 PASS**（task-200 原为 6/7 + 断线）—— join void 初始 sidebar=null/bossBars=0/team=null → 锁定 RCON team/objective/sidebar/bossbar 仍 hidden 3/3 → **chat `/register` 认证成功不再断线**：sidebar=t157obj、bossBars=1、team=t157team → `/logout` 全清（null/0/null）→ `/login` 全恢复；无 `already exists`/Network Protocol Error。
+  - **metapre（join 前预置，fresh 世界外部 RCON 先建 team t157team:red / objective t157obj / sidebar / bossbar t157bar，再启动客户端；join 后 locked 再 team join+score+bossbar viewers）**：**15/15 PASS** —— 锁定隐藏 6/6 → `/register` 不断线、恢复 sidebar/team/bossBars=1 → logout 清 → login 恢复。
+  - **gui（post-fix，同一含预置 metadata 的世界）**：**4/4 PASS** —— register→logout→void Login HUD→`/login gui` 打开 `UniLoginScreen`、HUD 清空、仍 void SPECTATOR（chat auth/GUI 不回归）。
+  - 说明：首次 meta 运行因 scratch 未写 CHAT client.json（默认 GUI）导致 login timeout（非产品问题）；写入 `run/config/unilogin/client.json` CHAT 后通过。`metapre` 首次尝试把 7 个 RCON 预置放在客户端已开始的 BOOT（5s/命令）→ 客户端 Configuration 超时（harness 时序），改为 runner 在启动客户端**前**预置后通过；并将 harness rconstdin.js 改为响应后 ~120ms 退出（原来固定等 5s）。
+- **同源风险（未改，仅报告）**：静态扫描 `captureInfo`+resync：**1.18.2-Forge / 1.19.4-Forge / 1.20.1-Forge** 有同款 `ForgeIsolationGuard.captureInfo` 通用 metadata 分支 + `resyncMetadataAfterAuth` 无 pre-clear，与 1.21.1 修复前同构 → 疑同 P1；已报 lead + impl-1212-forge（未直接改）。1.20.2/1.20.4/1.20.6 无 INFO_BUFFER metadata capture；**join-time 预置 meta 未在 1.20.2/1.20.6 真客户端覆盖**（静态 resync 仅一次 create，风险较低，待后续/owner 补测）；1.17.1/1.21.11/Neo/26.4.1/Fabric 未逐支比对。
+- **未验**：zh/late 本轮未重跑（task-200 修复前 gui/zh/late PASS；本轮 gui + meta/metapre 已复测）；1.21.1 main/relogin/reconnect 本轮未重跑（task-192 修复前 PASS；本次只改 metadata 路径）；探索性 /login gui submit/eye/reconnect 等仍 UNVERIFIED（task-200 §3）。
+- **证据**：`docs/evidence/meta-restore-task205/`（client-meta / client-metapre / client-gui harness、client-metapre-client-latest、task205-raw-1211-runner.log、build log、jar sha）；scratch `impl-1211-forge\clientprobe\`（worktree = fgclient 拷贝 + task-205 修复源 + metapre harness；logs/screenshots）；`client-e2e\REPORT-1.21.1-Forge-meta-restore-task205.md`。
