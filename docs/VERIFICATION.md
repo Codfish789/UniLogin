@@ -167,3 +167,16 @@ RCON 25812 / 密码 `unilogin-e2e`。探针由 1.21.11-Fabric 的 `retro-client`
 - **显式 lockdown 真客户端 方块/移动/怪物**：未跑（task-166 仅 `nv_lock` title/actionbar 5/5 旧 jar；lockdown 其余仍 raw 证据）→ UNVERIFIED。
 - **真客户端 zombie 30s 免伤/auth 后伤害**：未跑（raw-mob 1/3 部分）→ UNVERIFIED。
 - **中文 GUI / 854×480 中文 GUI 布局**：未跑（en_us 854×480 GUI 已验；zh 文本场景 task-166 `nv_zh` 15/15）。
+
+---
+
+## 9. task-236：join-time 预置 metadata 泄漏 + auth resync 前 pre-clear（2026-12-26）
+
+- 缺陷来源：task-222 RISK-B 静态（`AuthManager.resyncVisibilityAfterAuth` 直接 create、无 pre-clear；task-236 任务书 L3586/首 create L3609）+ task-227 26.4.1-NeoForge 真客户端实证同类（join 前预置 team/objective/sidebar/bossbar → locked 可见 sidebar/objective 泄漏 → `/register` 后 duplicate team/objective → `Network Protocol Error` 断线）。
+- 修复（`src/main/java/io/github/codfish789/unilogin/core/AuthManager.java`，+109 行）：
+  1. 新增 `clearClientMetadataBeforeAuthRestore(ServerPlayer p)`：metadata-only（team `createRemovePacket`；每 objective `listPlayerScores`→`ClientboundResetScorePacket(owner,obj)` + `ClientboundSetObjectivePacket(obj,1)`；全部 `DisplaySlot.values()`→`ClientboundSetDisplayObjectivePacket(slot,null)`；viewer bossbar `createRemovePacket(bar.getId())`）；`isVoidIsolationEnabled()` 门控、逐项 best-effort；**不发 PlayerInfoRemove/Update、不动 Tab/beginMetadataSync/服务端状态/viewer 集合**。
+  2. `resyncVisibilityAfterAuth`：bypass 置位 + `srv` 非空后、任何 resync 包之前先调用 `clearClientMetadataBeforeAuthRestore(p)`；随后原 player-list/`getStartTrackingPackets`/team `createAddOrModifyPacket(team,true)`/bossbar `createAddPacket` 恢复不变。
+  3. `handleJoin`：`sessions.put(uuid, s)`（UNAUTHENTICATED）之后、`submitAuth` 之前，在 `s.isolationListSyncBypass=true`（try/finally 恢复）下调用同一 helper，清掉 `PlayerLoggedInEvent` 早于 session 已下发到客户端的 join-time 预置 metadata（locked 隐藏）。EXEMPT 路径与 `/logout` 的 `hideOtherInfoOnRelock` 不变。
+- 测试：新增 `MetadataPreclearOrderTest` 4 tests（源码序 preclear 在 list/startTracking/team/bossbar create 之前；helper metadata-only 且不含 PlayerInfoRemove/Update、beginMetadataSync 等；join clear 在 sessions.put 后、submitAuth 前且 under bypass；relock 清不变）。`gradlew test --offline` → **122 tests / 0 failed**（118+4）。
+- 构建：`gradlew clean build --offline` → `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar` **23,863,528 B**，SHA-256 `2FA168FB711A818EE5DF8A33F30DF3B402BA9E9AFE40C58CEA9B0CC4F3B34B06`。
+- 未验证（本轮 time-box）：**未重跑 raw（69 28 / 82 8 / 97 10 等）与 task-166/178 真客户端 harness** → 本分支修复后的 metapre/meta 真客户端与 raw 回归 **UNVERIFIED**（task-166/178 的 PASS 为修前状态）；待后续复测。

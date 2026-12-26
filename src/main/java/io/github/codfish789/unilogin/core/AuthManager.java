@@ -1509,6 +1509,24 @@ public final class AuthManager implements ApiBridge.Backend {
         // the very next tick before any Challenge is sent.
         armJoinDeadline(s, System.currentTimeMillis(), cfg.authTimeoutSeconds);
         sessions.put(uuid, s);
+        // task-236: Forge/Neo players join via PlayerLoggedInEvent, which fires AFTER vanilla has
+        // already sent join-time pre-existing Team/Scoreboard(sidebar/objective)/BossBar state to
+        // this client. With the session now registered the locked-info filter covers later
+        // updates; clear the already-delivered metadata once (under bypass) so the locked void
+        // view does not leak sidebar/team/bossbar. Metadata-only: server state/player list stay.
+        try {
+            if (isVoidIsolationEnabled()) {
+                boolean prevBypass = s.isolationListSyncBypass;
+                s.isolationListSyncBypass = true;
+                try {
+                    clearClientMetadataBeforeAuthRestore(player);
+                } finally {
+                    s.isolationListSyncBypass = prevBypass;
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: join-time metadata clear failed ({})", t.getClass().getSimpleName());
+        }
 
         final ServerPlayer playerRef = player;
         boolean submitted = submitAuth(() -> resolveArrivalAsync(s, playerRef, onlineForcedStrong));
@@ -3596,6 +3614,12 @@ public final class AuthManager implements ApiBridge.Backend {
             if (srv == null) {
                 return;
             }
+            // task-236: metadata-only pre-clear of any team/objective/score/display-slot/bossbar
+            // objects the client may already hold (join-time pre-existing server metadata, or a
+            // previous episode) BEFORE re-creating the current state. Without this the create
+            // packets hit "Requested creation of existing team" / "objective already exists" ->
+            // Network Protocol Error. Does not touch the player list/Tab or server-side state.
+            clearClientMetadataBeforeAuthRestore(p);
             try {
                 java.util.List<ServerPlayer> online = new java.util.ArrayList<>(srv.getPlayerList().getPlayers());
                 p.connection.send(new ClientboundPlayerInfoUpdatePacket(
@@ -3638,6 +3662,91 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
+    /**
+     * task-236: metadata-only pre-clear used in two places:
+     * <ol>
+     *   <li>{@link #resyncVisibilityAfterAuth} before the auth restore sends create/add packets;</li>
+     *   <li>{@link #handleJoin} right after the locked session is registered (Forge/Neo fire the
+     *       join event after vanilla already sent join-time pre-existing team / scoreboard /
+     *       bossbar state, so the outbound filter alone cannot hide it).</li>
+     * </ol>
+     * Sends team removes, per-score resets + objective removes, all DisplaySlot clears and viewer
+     * bossbar removes. Best-effort per item. Deliberately does NOT send ClientboundPlayerInfoRemove
+     * (other players in Tab are handled by the relock path / the auth resync), does NOT touch Tab
+     * header/footer, does NOT call beginMetadataSync and NEVER mutates server-side scoreboard /
+     * team / bossbar state or viewer membership. Caller must hold isolationListSyncBypass (or
+     * already be authenticated) so the clear packets pass the locked-info filter.
+     */
+    public void clearClientMetadataBeforeAuthRestore(ServerPlayer p) {
+        if (p == null || !isVoidIsolationEnabled()) {
+            return;
+        }
+        MinecraftServer srv = server;
+        if (srv == null) {
+            return;
+        }
+        try {
+            net.minecraft.server.ServerScoreboard sb = srv.getScoreboard();
+            for (PlayerTeam team : new java.util.ArrayList<>(sb.getPlayerTeams())) {
+                try {
+                    p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
+                } catch (Throwable ignored) {
+                    // best effort per team
+                }
+            }
+            for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                try {
+                    for (net.minecraft.world.scores.PlayerScoreEntry entry : new java.util.ArrayList<>(sb.listPlayerScores(obj))) {
+                        try {
+                            p.connection.send(new ClientboundResetScorePacket(entry.owner(), obj.getName()));
+                        } catch (Throwable ignored) {
+                            // best effort per score
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // best effort scores
+                }
+                try {
+                    p.connection.send(new ClientboundSetObjectivePacket(obj, 1));
+                } catch (Throwable ignored) {
+                    // best effort objective
+                }
+            }
+            // Clear all 19 display slots (LIST, SIDEBAR, BELOW_NAME + 16 team-colour slots).
+            for (DisplaySlot slot : DisplaySlot.values()) {
+                try {
+                    p.connection.send(new ClientboundSetDisplayObjectivePacket(slot, null));
+                } catch (Throwable ignored) {
+                    // best effort display slot
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: pre-restore metadata clear (scoreboard) failed ({})", t.getClass().getSimpleName());
+        }
+        try {
+            var bbm = srv.getCustomBossEvents();
+            if (bbm != null) {
+                for (CustomBossEvent bar : bbm.getEvents()) {
+                    if (bar == null) {
+                        continue;
+                    }
+                    // Remove only bars this player is actually a viewer of; server viewer sets are
+                    // untouched so the auth resync re-adds the bar.
+                    boolean viewer = bar.getPlayers().stream()
+                            .anyMatch(v -> v != null && v.getUUID().equals(p.getUUID()));
+                    if (viewer) {
+                        try {
+                            p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                        } catch (Throwable ignored) {
+                            // best effort per bar
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: pre-restore metadata clear (bossbar) failed ({})", t.getClass().getSimpleName());
+        }
+    }
     /**
      * task-82/100: actively clear the client's locked-player metadata model on /logout relock.
      *
