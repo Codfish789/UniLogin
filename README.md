@@ -19,7 +19,7 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 | Mod Version | 1.0.0 |
 | Mod ID | `unilogin` |
 | 通道 | `unilogin:auth` |
-| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-follow-upF clean build SHA-256 `5462FA33…`（132 tests）） |
+| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-follow-upH clean build SHA-256 `60D6B5C7…`（136 tests）） |
 | 许可证 | MITNC-1.0（`LICENSE` 全文） |
 
 ## 构建
@@ -116,3 +116,5 @@ MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），完整原文见 [LICENSE](LICENSE
 v_void_main stress **3/3 轮 52/0 PASS**（新用户 A/B/C）。1.21.11 raw 本轮未跑（UNVERIFIED-pending）。详见 docs/VERIFICATION.md §11。
 
 > **follow-up F（2026-12-26）**：`issueChallenge` suppressNextGuide 仅 `!clientCompatible` 时置 `graceDelivered=true`（修 CHAT→`/login gui` clearTitle 后 stale grace 重发 HUD）；`LoginGuiGraceDeliveryTest` +4 → **132 tests**；clean jar `5462FA33…`（23,865,483 B）；真客户端 `nv_void_main` **52/0 PASS**（`nv_login_gui_clears_hud` PASS）；metapre/meta 本 jar 未重跑（UNVERIFIED-pending），1.21.11 raw 未跑。详见 docs/VERIFICATION.md §12。
+
+> **follow-up H（2026-12-26）**：移植 1.17.1 G 的 stale-teleport look guard 到 1.21.11 `onLockedMovePacket`（moved 判定前不再无条件 setYRot/用包 yaw 传送；`MoveGuardPolicy.STALE_TELEPORT_DISTANCE=64` + `shouldAdoptPacketLook`；near-anchor 保留 mouse look，远距/NaN/Inf stale respawn PosRot 用 server 当前 look）；task-251 线程门控/task-178 only-moved snap 保留；`RelockStaleLookPolicyTest` +4，既有 2 pin 适配 → **136 tests**；clean jar `60D6B5C7…`（23,865,851 B）；真客户端 `nv_void_main` **2/2 轮 52/0 PASS**；metapre/meta 本 jar 待复测、raw 未跑。详见 docs/VERIFICATION.md §13。

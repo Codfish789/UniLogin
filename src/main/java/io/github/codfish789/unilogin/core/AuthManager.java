@@ -20,6 +20,7 @@ import io.github.codfish789.unilogin.core.AuthLogic.ArrivalPlan;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.crypto.CryptoUtil;
 import io.github.codfish789.unilogin.crypto.PasswordHasher;
 import io.github.codfish789.unilogin.protocol.Messages;
@@ -3578,24 +3579,45 @@ public final class AuthManager implements ApiBridge.Backend {
             LOG.info("UniLogin: [diag][look] uid={} hasPos={} hasRot={} yaw={} pitch={} serverYawBefore={}",
                     s.username, packet.hasPosition(), packet.hasRotation(), yaw, pitch, player.getYRot());
         }
-        if (packet.hasRotation() && Float.isFinite(yaw) && Float.isFinite(pitch)) {
-            player.setYRot(yaw);
-            player.setXRot(pitch);
-        }
-        if (packet.hasPosition()) {
-            IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
+        boolean hasPosition = packet.hasPosition();
+        IsolationPolicy.VoidSpot spot = hasPosition ? IsolationPolicy.voidSpot(s.uuid) : null;
+        boolean moved = false;
+        boolean adoptPacketLook = true;
+        if (hasPosition) {
+            double px = packet.getX(player.getX());
+            double py = packet.getY(player.getY());
+            double pz = packet.getZ(player.getZ());
             // task-178 real client: vanilla sends a PosRot every ~20 ticks even when only looking /
             // standing still (positionReminder). Teleporting back for an UNCHANGED position caused
             // a tight teleport<->PosRot loop (18832 inbound move packets in ~60 s) and kept
             // resetting the client rotation, so looks never persisted. Only cancel+snap when the
             // packet actually moved beyond the void-spot epsilon; otherwise let vanilla apply the
             // rotation like a look-only packet.
-            boolean moved = IsolationPolicy.movedBeyond(
-                    packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
+            moved = IsolationPolicy.movedBeyond(px, py, pz,
                     spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON);
-            if (!moved) {
-                return false;
+            if (moved) {
+                double movedDistance = Math.sqrt(
+                        (px - spot.x()) * (px - spot.x())
+                                + (py - spot.y()) * (py - spot.y())
+                                + (pz - spot.z()) * (pz - spot.z()));
+                // follow-up H: a cross-dimension relock can make the client briefly send a
+                // respawn/stale PosRot at the void dimension spawn ((8.5,65,8.5), default yaw
+                // -180) before the anchor teleport is applied. Do NOT adopt that rotation; only a
+                // plausible near-anchor movement keeps packet yaw/pitch (so mouse-look while
+                // walking still works). Far stale teleport artifacts snap with the server's
+                // current (anchor) look.
+                adoptPacketLook = MoveGuardPolicy.shouldAdoptPacketLook(movedDistance);
+                if (!adoptPacketLook) {
+                    yaw = player.getYRot();
+                    pitch = player.getXRot();
+                }
             }
+        }
+        if (adoptPacketLook && packet.hasRotation() && Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+        }
+        if (hasPosition && moved) {
             try {
                 player.connection.teleport(spot.x(), spot.y(), spot.z(), yaw, pitch);
             } catch (Throwable ignored) {
@@ -3606,7 +3628,7 @@ public final class AuthManager implements ApiBridge.Backend {
             player.setOnGround(true);
             return true;
         }
-        return false; // look-only packet: let vanilla apply the new view
+        return false; // look-only / unchanged PosRot: let vanilla apply the new view
     }
 
     /** task-82: after successful authentication restore the full player list / scoreboard / bossbar state. */

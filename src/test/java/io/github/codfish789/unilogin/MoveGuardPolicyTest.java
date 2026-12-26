@@ -93,9 +93,9 @@ class MoveGuardPolicyTest {
         int end = src.indexOf("/** task-82", i);
         String body = end > i ? src.substring(i, end) : src.substring(i);
         int moved = body.indexOf("IsolationPolicy.movedBeyond(");
-        int notMoved = body.indexOf("if (!moved) {");
+        int notMoved = body.indexOf("if (hasPosition && moved) {");
         int teleport = body.indexOf("player.connection.teleport(");
-        assertTrue(moved > 0 && notMoved > moved, "task-178 movedBeyond gate must stay present");
+        assertTrue(moved > 0 && notMoved > moved, "task-178 movedBeyond gate must stay present (moved-only snap: if (hasPosition && moved))");
         assertTrue(teleport > notMoved, "teleport must be after the !moved early return (only moved snap)");
         assertFalse(body.contains("new Thread") || body.contains("Thread.currentThread"), "no ad-hoc threads in move handling");
     }

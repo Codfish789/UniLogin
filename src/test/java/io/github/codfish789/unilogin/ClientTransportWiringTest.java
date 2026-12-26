@@ -54,9 +54,9 @@ class ClientTransportWiringTest {
     void lockedMoveOnlyTeleportsWhenPositionActuallyChanged() throws Exception {
         String src = source("src/main/java/io/github/codfish789/unilogin/core/AuthManager.java");
         String m = src.substring(src.indexOf("public boolean onLockedMovePacket"), src.indexOf("public void resyncVisibilityAfterAuth"));
-        assertTrue(m.contains("IsolationPolicy.movedBeyond(") && m.contains("if (!moved) {"),
+        assertTrue(m.contains("IsolationPolicy.movedBeyond(") && m.contains("if (hasPosition && moved) {"),
                 "unchanged-position PosRot must pass through to vanilla (otherwise teleport<->PosRot loop resets look)");
-        int movedCheck = m.indexOf("if (!moved) {");
+        int movedCheck = m.indexOf("if (hasPosition && moved) {");
         int teleport = m.indexOf("player.connection.teleport(spot.x(), spot.y(), spot.z(), yaw, pitch)");
         assertTrue(movedCheck > 0 && teleport > movedCheck, "teleport only after the moved-beyond-epsilon guard");
     }
