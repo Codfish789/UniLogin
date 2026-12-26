@@ -3,7 +3,11 @@
 - 分支：`1.20.4-Forge`（orphan 独立分支，无共同历史；由 `main` 的文档与 1.21.1/1.20.1-Forge 源码文件级适配）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0；7 文件原样副本，哈希与 main 一致）
 - 体验增补：`docs/UX_STANDARD.md`（已同步 main 最新，2026-12-25：actionbar 口径、默认 void+完全冻结）；
-  执行 `main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）
+  执行 `main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）与 2026-12-26 **task-171** P0/P1 热修：
+  Forge `ChannelBuilder` 顺序（`networkProtocolVersion` 必须早于 `optional()`，否则真实 Forge 客户端
+  Configuration `mismatched mod channel list`）；`parseAuthResult` 接受契约主动 OK（`requestId==0 && action==0 &&
+  code==OK && authMethod 1..4`）；真实 Forge 1.20.4 dev 客户端已验证连接→Challenge→chat register/GUI submit→
+  AUTHENTICATED→可移动（详见 `docs/VERIFICATION.md` §0）
   - `protocol.chatReminderDisplay` 默认 `title`；`protocol.chatReminderIntervalSeconds` 默认 10（0–300）；
     `protocol.isolationMode` 默认 **`void`**（缺失/非法→void+WARN；显式 `lockdown` 保留；`safeSpawn`/`inventoryBackup`
     同开回退 lockdown）
@@ -33,8 +37,8 @@
 - 字节码目标：Java 17（class major 61）
 - Minecraft / 加载器：1.20.4 / Forge 49.2.13（ForgeGradle 6.0.54，official 1.20.4 mappings，Gradle 8.8 wrapper）
 - 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一 Universal Jar；
-  最终 2026-12-25 clean build：**21,644,054 B**，SHA-256 `50a1e8f3670116c0e355f19a391afb559d54ef153a772d8402614ef730189ade`，
-  **39 tests** PASS）
+  最终 2026-12-26 task-171 clean build：**21,644,093 B**，SHA-256 `7d576f1b377ce97cc01644e69f8d085d120873432d35a0b5dd4e5ca4d2767b28`，
+  **44 tests** PASS；此前 ≤`50a1e8f3…` 的 1.20.4-Forge jar 对真实 Forge 客户端不可连，已作废）
 - 许可证：MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 &lt;codfish@codfish.top&gt;
 - 契约偏离：无（如有，必须逐条列出 lead 批准的修订编号与影响；未批准偏离禁止合入）
@@ -56,3 +60,7 @@
    同名顶号前置、metadata 隐藏/恢复/主动清除、别名补注册、踢出清 HUD。
 6. 2026-12-24 工具链适配：Gradle 8.8（8.1.1 在 1.20.4 MCP `ExecuteFunction` 失败）；Forge 49 SRG runtime →
    refmap；Forge 49 `ChannelBuilder`/`EventNetworkChannel`；1.20.4 `ResourceLocation`/`getSharedSpawnPos` 等 API。
+7. 2026-12-26 task-171（契约不变，修正实现）：`ChannelBuilder.networkProtocolVersion(...)` 先于 `optional()`
+   （真实 Forge 客户端 Configuration 通道协商）；`ProtocolCodec.parseAuthResult` 按 PROTOCOL.md §3.4/§6.8 接受
+   服务端主动 OK（`requestId==0 && action==0 && code==OK && authMethod 1..4`），其余非法形状仍拒。旧 jar
+   （≤`50a1e8f3…`）作废。

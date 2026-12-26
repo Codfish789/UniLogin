@@ -1,24 +1,108 @@
 # UniLogin — 1.20.4-Forge 验证记录（VERIFICATION）
 
-- 记录日期：2026-12-25（Asia/Shanghai；task-90 retrofit，基于 2026-12-24 首次交付）
+- 记录日期：**2026-12-26**（Asia/Shanghai；**task-171 P0/P1 热修**，基于 2026-12-25 task-90 retrofit / 2026-12-24 首次交付）
 - 分支：`1.20.4-Forge`（orphan 独立历史）；worktree `D:\Project\UniLogin-worktrees\1.20.4-Forge`
-- **代码基线**：`ddcfa57`（`fix(security): allow 1.20.2+ chunk-batch ACK for locked void spectators`），
-  前序 `9ba8d4d`（retrofit 主体）、`632d156`（actionbar/i18n/默认 void 配置）；均已 push。
+- **代码基线**：`ac02f87`（`fix(client): Forge channel version order + accept proactive OK auth result`，task-171）；
+  前序 `84dd899`（task-90 docs）、`ddcfa57`（chunk-batch ACK）、`9ba8d4d`（retrofit 主体）、`632d156`（actionbar/i18n/默认 void）；均已 push。
 - 契约基线：`main@406c08b…` 的 `docs/contracts/`（7 文件，未改，哈希与 main 一致）；
   `docs/UX_STANDARD.md` 已同步为 main 最新（2026-12-25 默认 void / actionbar 口径）；
   `LICENSE`（MITNC-1.0）、`docs/acceptance/FIRST_BATCH.md` 与 main 原文一致。
-- 判定标准：`main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）。
-- **最终产物**：`build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一文件）
-  - 大小 **21,644,054 B**；SHA-256 **`50a1e8f3670116c0e355f19a391afb559d54ef153a772d8402614ef730189ade`**
+- 判定标准：`main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）+ task-171（P0/P1 热修）。
+- **最终产物**（2026-12-26 task-171 clean build；**此前 1.20.4-Forge jar（≤ `50a1e8f3…`）对真实 Forge 客户端不可连，已作废**）：
+  `build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一文件）
+  - 大小 **21,644,093 B**；SHA-256 **`7d576f1b377ce97cc01644e69f8d085d120873432d35a0b5dd4e5ca4d2767b28`**
   - `UniLoginMod.class` major **61**（Java 17）；`./gradlew clean build` → **BUILD SUCCESSFUL**，
-    **39/39 tests PASSED**（11 个测试类，0 failure/0 error/0 skipped）
+    **44/44 tests PASSED**（13 个测试类，0 failure/0 error/0 skipped）
   - 不含 `net/minecraft/**` / `net/minecraftforge/**`；含 `unilogin.refmap.json`、`unilogin.mixins.json`、
     `data/unilogin/dimension/void.json` + `dimension_type/void.json`、10 语种 167 键 i18n
-  - 下节全部真实服务端 E2E 均针对该最终 SHA 的 jar 执行（`.work/e2e/finalfinal/`；
-    结果 JSON 已入库 `docs/evidence/`）。
+  - §0 的真实客户端证据与 §4 的全部真实服务端 raw E2E 均针对该最终 SHA 的 jar 执行
+    （`.work/e2e/p1final/`；结果 JSON 已入库 `docs/evidence/`）。
 
-> 2026-12-24 的首次交付验证（`e6355c6`/`ff00ef94…`；旧 subtitle 秒数、默认 lockdown）已被本轮 retrofit
-> 取代；旧结论保留在 git 历史与 `.work/e2e/`（如 `raw40/raw43/raw89` 非最终版）。本文件只陈述最终状态。
+> 2026-12-24 的首次交付验证（`e6355c6`/`ff00ef94…`；旧 subtitle 秒数、默认 lockdown）与 2026-12-25
+> task-90 的 `50a1e8f3…`（39 tests）均已被 2026-12-26 task-171 取代（旧 jar 真实 Forge 客户端不可连）。
+> 历史结论保留在 git 历史与 `.work/e2e/`（如 `raw40/raw43/raw89` 非最终版）。本文件只陈述最终状态。
+
+---
+
+## 0. 2026-12-26 task-171 P0/P1 热修（真实 Forge 客户端不可连 → 可连；chat 成功不解锁 → 解锁）
+
+### 0.1 P0：`ChannelBuilder` 调用顺序导致 Configuration 阶段 `mismatched mod channel list`
+
+**现象（1.20.6-Forge 真客户端实证，lead 全仓确认同构）**：真实 Forge 客户端连接 Forge 服务端时在
+Configuration 阶段断线（`mismatched mod channel list` / `Channels [unilogin:auth] rejected their server side
+version number`），未进 Play、未收 Challenge；raw/无 Mod 客户端不参与 Forge 通道协商，所以此前 raw E2E
+（1.20.4-Forge `50a1e8f3…`）全过却未暴露。
+
+**根因（1.20.4 Forge 49.2.13 字节码静态核对，`.work/ChannelBuilder-1204.txt`）**：
+`ChannelBuilder.named(...).optional().networkProtocolVersion(Protocol.VERSION).eventNetworkChannel()` 中
+`optional()` = `optionalServer()+optionalClient()`，它们在**调用时**用当前 `networkProtocolVersion`（构造器默认 0，
+`getClientAcceptedVersions()`/`getServerAcceptedVersions()` 在字段为 null 时返回 `VersionTest.exact(version)`）
+生成并**缓存** `acceptedVersions = exact(0) | ACCEPT_VANILLA | ACCEPT_MISSING`；之后
+`networkProtocolVersion(1)` 只写 advertised 字段（`putfield networkProtocolVersion`），不会更新已缓存的
+acceptedVersions。双方 advertised=1 互相拒绝 → Configuration 断线。
+
+**修复（`Network.java`）**：`ChannelBuilder.named(CHANNEL_ID).networkProtocolVersion(Protocol.VERSION).optional()
+.eventNetworkChannel()`（`Protocol.VERSION` 先于 `optional()`）；注释记录原因。新增
+`NetworkChannelOrderTest`（源码顺序回归 pin：version 在 optional 之前、链中恰一个 optional、无
+optionalServer/optionalClient、eventNetworkChannel 最后）。
+
+### 0.2 P1：chat `/register`/`/login`/`/l` 成功后 ClientState 仍未认证（本地锁不释放）
+
+**现象**：真实 Forge 客户端（CHAT 模式）发 `/register` 后服务端成功（绿字 `Registration successful. You are
+now logged in.`、离开 void 回主世界），但客户端 `ClientState.phase` 仍 `CHAT_MODE`、`authPending=true`、
+`isInteractionLocked()=true`（本地移动冻结）；无 `onAuthResult` 日志；直到重连。1.13.2–1.21.1 Forge 同构
+（1.20.6-Forge 真客户端已命中；1.20.4-Forge 本次 real7 复现）。
+
+**根因**：`ProtocolCodec.parseAuthResult` 对 `code==OK` 且 `authMethod 1..4` 强制
+`action == LOGIN|REGISTER`，把契约定义的**服务端主动 OK 通知**（`requestId==0, action==0, code==OK,
+authMethod∈1..4`；PROTOCOL.md §3.4 / §6.8，聊天/自动登录/forcelogin 走此形状）抛
+`ProtocolFormatException`；`ClientState.onServerFrame` 捕获后静默丢弃 → `onAuthResult` 不执行。
+
+**修复（`ProtocolCodec.parseAuthResult`）**：`code==OK && authMethod!=0 && action==0` 时要求 `requestId==0`
+（仅主动 OK）；其他仍拒：`action==0 && requestId!=0 && method∈1..4`、`OK+method==0+action==0`、
+`OK+remaining!=0xFF`、非 OK `method!=0`、`method>4`。`method==0` 仍仅 `action==REGISTER`（注册未认证形状）。
+
+新增 **`ChatAuthResultAcceptanceTest`**（4 tests，驱动真实客户端路径 `parseAuthResult →
+ClientState.onServerFrame → onAuthResult`）：
+- proactive OK（action=0/rid=0/code=0/remaining=0xFF）**method 1..4 全部** → parse 成功 →
+  `phase=AUTHENTICATED`、`isAuthenticated()=true`、`isInteractionLocked()=false`、`authPending=false`、`challenge=null`；
+- request-based GUI OK（action=1/2、rid=pendingId）→ AUTHENTICATED / unlocked / pendingId 清零；
+- 非法形状仍拒（见上）；malformed 帧不会解锁客户端（仍 CHAT_MODE/locked）。
+
+### 0.3 真实 Forge 1.20.4 客户端实测（task-171 验收核心）
+
+用 **真实 Minecraft 1.20.4 + Forge 49.2.13 客户端**（ForgeGradle 6.0.54 `runClient`，JDK 17，scratch worktree
+`D:\Project\UniLogin-scratch\impl-1204-forge\clientprobe\worktree`，真实客户端线程/连接/Forge 通道协商）对真实
+Forge 服务端（仅本 jar）实测。详见 `docs/evidence/real-client-1204-evidence.md` + `real-client-1204-*.log`
+（含 harness 的 dev 适配：`mixin.env.remapRefMap`+`output.srg`、`resourcesDir`、排除重复 `commons-logging`、
+`options.txt` 关闭 onboarding、scratch-only `E2E` 探针/驱动器 — 均只在 scratch 副本，不影响产品 jar）：
+
+| run | 验证点 | 结果 |
+| --- | --- | --- |
+| real6 | **P0**：Configuration 成功 → Play → Challenge → ClientHello → ModeState → GUI | 客户端 `Connecting to 127.0.0.1, 25904` → `Connected to a modded server.`；`[E2E] onChallenge phase=DISCONNECTED attempts=3 timeout=60` → `sent ClientHello ... preferredUiMode=0` → `onModeState mode=1 guiOpen=1` → `onOpenGui form=2`；服务端 `DevPlayer logged in`/`joined the game`/`void isolation -> unilogin:void`；无 `mismatched`。 |
+| real7 | **P1 修复前**（旧 `parseAuthResult`） | CHAT 模式 `/register` → 服务端回主世界 + 绿字；客户端 **无 onAuthResult**，持续 `phase=CHAT_MODE locked=true`（卡住）——真客户端复现。 |
+| real9 | **P1 修复后**：chat register → 解锁 → 移动 | `onAuthResult action=0 rid=0 code=0 method=1 proactive=true phase=CHAT_MODE` → `onAuthResult -> AUTHENTICATED locked=false`；`ReceivingLevelScreen` 结束后注入 W（`MovementInputUpdateEvent`，KeyboardInput.tick 之后）60 ticks → **dz=1.2**（25.5,71,83.5 → 84.7），locked=false，服务端接受。 |
+| real10 | **GUI submit 正常** + 请求型 AuthResult | `onOpenGui form=2` → `ClientState.submit(register) returned null` → `onAuthResult action=2 rid=3578739676869755110 code=0 method=1 proactive=false phase=SUBMITTING` → AUTHENTICATED locked=false → W 60 ticks **dz=2.2**（6.5,71,78.5 → 6.5,69,80.7）。 |
+| real5 | 修复后连接 + 60s 超时踢出 | 连接成功；未认证 60s 后服务端 `Login timed out (60s). Please reconnect and log in.` 到达客户端（`Client disconnected with reason`）。 |
+
+### 0.4 最终 jar（`7d576f1b…`，44 tests）真实服务端 raw E2E 回归
+
+针对最终 clean-build SHA `7d576f1b377ce97cc01644e69f8d085d120873432d35a0b5dd4e5ca4d2767b28`（`.work/e2e/p1final/`；证据
+JSON 已覆盖 `docs/evidence/`）：raw full **23/23**、command main **26/26**、raw89-ux **30/30**、raw89-i18n **11/11**、
+raw89-sec **15/15**、raw89-meta **9/9**、raw89-alias **6/6**、raw89-lockdown **9/9**、raw38 chat **13/13**、raw0 **3/3**。
+（P0 是 Forge 通道协商层、P1 是客户端解析层，raw 无 Mod 客户端不经过这两条路径，故 raw 数字与 task-90 相同；
+但已用最终 jar 全部重跑。）
+
+### 0.5 未验证 / 偏差（task-171 新增）
+- **无真实客户端截图**：本会话为子代理，`cua.getApp` 的 Java 应用审批不可用（`APP_APPROVAL_UNAVAILABLE`），
+  未取得 `[ Register ]`/actionbar/GUI 屏幕截图；客户端状态以**真实客户端日志 + scratch-only `System.out` 探针**
+  为证（真实客户端线程内）。视觉渲染仍未验证。
+- **runClient 为 dev 客户端（Mojmap 运行时）**，非官方 installer 生产客户端；生产 jar 走 reobf/SRG+refmap。
+  dev 测试需 `mixin.env.remapRefMap` 才能加载既有 refmap 客户端 Mixin（scratch 专属）；未启动“安装器生产客户端”
+  （P0 通道逻辑与 dev 相同，已由真实客户端日志证实无 mismatched）。
+- chat `/register` 与 GUI submit 由 scratch 驱动器调用**真实客户端 API 路径**（`sendCommand` /
+  `ClientState.submit`）触发，非人工在屏幕上键入；GUI 渲染/按钮/眼睛图标等交互外观未验。
+- 其余 §6 限制不变（void 视觉、跨加载器互连、真实 TrueUUID/JDBC/代理、raw timeout 等）。
 
 ---
 
@@ -46,7 +130,7 @@
 
 ---
 
-## 2. 最终 clean build 与自动化测试（39/39）
+## 2. 最终 clean build 与自动化测试（44/44）
 
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
@@ -54,10 +138,14 @@ cd D:\Project\UniLogin-worktrees\1.20.4-Forge
 .\gradlew.bat --console=plain clean build
 ```
 
-- `BUILD SUCCESSFUL in 1m 10s`、`12 actionable tasks`；日志 `.work/retro-final-cleanbuild2.log`。
-- **39 tests / 11 classes 全部 PASS**：`UxPolicyTest`(7)、`UxConfigTest`(4)、`I18nAndPasswordTest`(4)、
+- `BUILD SUCCESSFUL in 1m 25s`、`12 actionable tasks`；日志 `.work/p0p1-final-cleanbuild.log`（2026-12-26 task-171 final）。
+- **44 tests / 13 classes 全部 PASS**：`UxPolicyTest`(7)、`UxConfigTest`(4)、`I18nAndPasswordTest`(4)、
   `ProtocolVectorsTest`(3)、`AuthFlowTest`(3)、`CommandFlowTest`(4)、`PremiumFlowTest`(4)、`StorageTest`(4)、
-  `ForgeBridgeProxyTest`(1)、`MixinWiringTest`(2)、`IsolationSecurityPolicyTest`(3)。
+  `ForgeBridgeProxyTest`(1)、`MixinWiringTest`(2)、`IsolationSecurityPolicyTest`(3)、
+  `NetworkChannelOrderTest`(1)（task-171 P0）、`ChatAuthResultAcceptanceTest`(4)（task-171 P1）。
+- 2026-12-26 task-171 新增断言：`NetworkChannelOrderTest`（`networkProtocolVersion` 先于 `optional()` 的源码顺序
+  pin）；`ChatAuthResultAcceptanceTest`（见 §0.2：proactive OK 1..4 → AUTHENTICATED/unlocked、request-based GUI OK、
+  非法形状仍拒、malformed 不解锁）。
 - 2026-12-25 新增/强化的断言：
   - `I18nAndPasswordTest`：10 语种 **167 键** parity；subtitle 无 `{seconds}` / 无“秒”；actionbar 占位符恰为
     `{attempts},{seconds}`、含 `&7`/`&6&l`/`&8·`；en 精确 `&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}`；
@@ -72,7 +160,7 @@ cd D:\Project\UniLogin-worktrees\1.20.4-Forge
     重复同 locale 为 no-op**。
   - `AuthFlowTest.chatThirdWrongPasswordKicksWithTooManyAttempts`：ClientHello 会话第 3 次错密 → KICK(25)+disconnect。
   - `IsolationSecurityPolicyTest`：见 §1/§5。
-- 构建产物清单：`build/libs/` 仅 `UniLogin-1.0.0-1.20.4-Forge.jar`（21,644,054 B，SHA 见文首）。
+- 构建产物清单：`build/libs/` 仅 `UniLogin-1.0.0-1.20.4-Forge.jar`（21,644,093 B，SHA 见文首）。
 
 ---
 
@@ -132,7 +220,8 @@ cd D:\Project\UniLogin-worktrees\1.20.4-Forge
   潜行、left/right/up/down 等（该事件由 Forge 在 LocalPlayer.aiStep 中 **KeyboardInput.tick 之后**触发，
   避免 HEAD 清了又被键盘重填的 1.20.1 坑）；`ClientTickEvent` END 同时清零 deltaMovement/fallDistance/
   sprinting，并保留既有的 `MinecraftMixin`/`MultiPlayerGameModeMixin` 攻击/交互/弹窗守卫。鼠标视角不受影响。
-  **未在真实 1.20.4 客户端验证 `maxDev=0.00`（UNVERIFIED，见 §6）。**
+  **未做真实 1.20.4 客户端全套逐键 `maxDev=0.00` 测量（UNVERIFIED，见 §6）；task-171 §0.3 已验解锁后 W 移动
+  （dz=1.2/2.2）与解锁前静止。**
 
 ### 3.3 安全（对齐 1.20.1-Fabric f3976b5/742bbb1/810d6c2 口径）
 
@@ -216,7 +305,8 @@ Login + Configuration `ping/pong` + Play）。脚本来自 1.20.4-Fabric 的 `ra
 - `raw89-ux` 的 `movement_allowed_after_register` 在 raw 客户端以每 120ms +0.5 格对角“瞬移”时偶发被
   原版 `handleMovePlayer` 的 “moved wrongly!” 拉回（`extraPos=1..3` 或 `moved wrongly` 告警），重跑 30/30；
   与前次没有进入 void/`snap` 的缺陷不同（当前 void 内 3 次位置包 3 次即时回拉、look yaw=90/pitch=12 保留均已 PASS）。
-  raw 客户端非正常行走流，真实客户端正常移动不受影响（但真实客户端未验，见 §6）。
+  raw 客户端非正常行走流；真实客户端在解锁后 W 移动已验（§0.3 real9/real10，dz=1.2/2.2），但未做全套逐键
+  `maxDev=0.00` 测量（见 §6）。
 - `raw89-sec` 曾出现客户端脚本 `Cannot read properties of undefined (reading 'x')` 的偶发解析/事件异常（15/15 重跑通过）；
   未发现服务端异常或泄漏。
 - `raw89-*` 的 `DISCONNECT` 计数可能重复（packet + event 各记一次），判定用 `>0`；非产品问题。
@@ -247,16 +337,23 @@ Login + Configuration `ping/pong` + Play）。脚本来自 1.20.4-Fabric 的 `ra
 ## 6. 未验证项、限制与偏差（如实）
 
 ### 6.1 未验证 / 仅编译或静态
-- **真实 Minecraft 1.20.4 客户端 GUI 与本地移动锁**：本分支**没有**在真实 1.20.4 客户端上按住
-  W/A/S/D/SPACE/SHIFT/疾跑/飞行测 `maxDev=0.00`，也没有真实屏幕截图验证 AuthMe GUI（Register/Login 标题、每密码框
-  眼睛按钮、Time/Attempts 行、854×480 小窗）与 void 干净天空（nonAir=0/entityCount=1）。`UniLoginScreen`、
-  `ClientState`、`MinecraftMixin`、`MultiPlayerGameModeMixin`、本次新增的 `ClientEvents.onMovementInput`
-  （`MovementInputUpdateEvent`）仅通过编译、refmap 静态校验、策略单测；**实际客户端渲染/输入冻结 UNVERIFIED**，
-  需 client-e2e 在真实 1.20.4 客户端补验（服务端 clamp 已由 raw89-ux 证明）。
+- **真实 Minecraft 1.20.4 客户端**：2026-12-26 task-171 已用真实 Forge 1.20.4 **dev runClient** 客户端验证
+  P0/P1（§0.3：连接→Challenge→GUI open；chat `/register`→proactive OK→AUTHENTICATED/locked=false→W 移动
+  dz=1.2；GUI submit→request-based OK→AUTHENTICATED→W 移动 dz=2.2；60s 超时踢出）。**仍未验证**：
+  (a) 任何屏幕截图/视觉渲染（子代理会话 CUA `getApp` 审批不可用，无 `[Register]`/actionbar/GUI/void 天空截图；
+  屏幕像素、眼睛按钮、854×480 小窗布局、void nonAir=0/entityCount=1 未看）；
+  (b) W/A/S/D/SPACE/SHIFT/疾跑/飞行的全套 `maxDev=0.00` 逐键测量（仅验证解锁后 W 注入驱动下移动 1.2/2.2 格、
+  解锁前无移动；输入冻结的服务端 clamp 由 raw89-ux 证明；`MovementInputUpdateEvent` 清除输入路径只在锁前期
+  raw 测试/代码层验证，未在真实客户端按住实体键测 maxDev）；
+  (c) 官方 installer 生产客户端（dev runClient 为 Mojmap 运行时 + scratch 专属 `mixin.env.remapRefMap`/
+  `resourcesDir`/commons-logging 排除等；生产 jar = reobf/SRG+refmap 未以 installer 客户端启动）;
+  (d) chat register 与 GUI submit 由 scratch 驱动器调用真实客户端 API 触发，非人工键入。
 - **跨加载器实机互连**：未与 1.20.4-Fabric / 1.20.4-NeoForge 服务端实机互跑；相同 raw 协议字节/167 键/行为已分别
   由各分支自测（同版本三加载器同协议）。需集成/verifier 补跨加载器 raw/真实客户端验证。
-- **超时（authTimeoutSeconds=60）raw**：未跑专门 timeout 脚本；`timeoutKick` 单测路径与代码审阅（先清 title+actionbar
-  再本地化 disconnect，`s.hello` 才发 KICK）未真实等待 60s。`command-e2e --scenario timeout` 未跑。
+- **超时（authTimeoutSeconds=60）**：raw `command-e2e --scenario timeout` 未跑；但 2026-12-26 真实 Forge 客户端
+  real5 未认证等待 60s 后实测收到服务端 `Login timed out (60s). Please reconnect and log in.` 并断开
+  （`Client disconnected with reason`），`timeoutKick` 的 ClearTitles→disconnect 路径已真实客户端验证。
+  `s.hello` 的 KICK 帧分支仍未在真实 Mod 客户端触发过 timeout（工具类路径已单测）。
 - **协议 AuthSubmit 第 3 次错密**：chat `/login` 三错已被 raw89-ux 完整覆盖；协议 AuthSubmit 的 exhausted 分支与
   chat 共用 `sendKick` 逻辑但只做过 1 次错密的 raw full + 单测；未单独 raw 复测第 3 次协议错密（UNVERIFIED）。
 - **真实客户端 metadata 视觉（Tab/BossBar/计分板）**：raw89-meta 从包层验证隐藏/恢复/清除；真实客户端渲染未验。
@@ -289,7 +386,7 @@ Login + Configuration `ping/pong` + Play）。脚本来自 1.20.4-Fabric 的 `ra
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
 cd D:\Project\UniLogin-worktrees\1.20.4-Forge
-.\gradlew.bat --console=plain clean build          # 39 tests；build/libs/UniLogin-1.0.0-1.20.4-Forge.jar
+.\gradlew.bat --console=plain clean build          # 44 tests；build/libs/UniLogin-1.0.0-1.20.4-Forge.jar
 
 # 服务端（.work/server-1.20.4 已安装 Forge 49.2.13；mods 仅本 jar；默认配置 void/title/10）
 #   启动：java @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.4-49.2.13/win_args.txt nogui
@@ -309,8 +406,11 @@ node raw89-sec.js --port 25904 --rconPort 25905 --rconPass <pw> --outDir <out> -
 - `632d156` `feat(ux): actionbar countdown/attempts, command-only subtitle, default void config`（Phase A）
 - `9ba8d4d` `feat(ux,security): retrofit actionbar/i18n, default void hard-freeze and locked packet security`（Phase B/C）
 - `ddcfa57` `fix(security): allow 1.20.2+ chunk-batch ACK for locked void spectators`
-- 本 VERIFICATION/README/CONTRACT/UX_STANDARD/证据随后的 `docs(verification): record 1.20.4-Forge retrofit ...` 提交；
-  `origin/1.20.4-Forge` 已 push。最终 HEAD 见 `git log -1` 与回报消息。
+- `84dd899` `docs(verification): record 1.20.4-Forge task-90 retrofit, final jar and raw E2E`
+- **`ac02f87` `fix(client): Forge channel version order + accept proactive OK auth result`**（task-171 P0+P1 代码+回归测试+最终 raw 证据）
+- 本 VERIFICATION/README/CONTRACT/`docs/evidence/real-client-1204-*` 随后的
+  `docs(verification): record task-171 P0/P1 real-client fix ...` 提交；`origin/1.20.4-Forge` 已 push。
+  最终 HEAD 见 `git log -1` 与回报消息（代码 commit `ac02f87`；docs commit 为其子提交）。
 - 工作区干净；`build/`、`.work/`、测试库/日志/密钥不入库；作者 `Codfish789 <codfish@codfish.top>`；
   分支 orphan（无 main 共同历史）；未修改 main 或其他分支/预览包。
 

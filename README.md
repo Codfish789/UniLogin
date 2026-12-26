@@ -36,7 +36,7 @@ Fabric / 其他加载器分支共享同一套 Protocol 1 线上字节、`schemaV
 ```bash
 export JAVA_HOME="C:/Program Files/Java/jdk-17.0.20.1"   # Windows Git Bash / PowerShell: $env:JAVA_HOME=...
 ./gradlew clean build          # -> build/libs/UniLogin-1.0.0-1.20.4-Forge.jar（唯一 Universal Jar）
-./gradlew test                 # 39 个自动化测试（协议向量、BCrypt KAT、配置、存储、i18n、UX/安全策略……）
+./gradlew test                 # 44 个自动化测试（协议向量、BCrypt KAT、配置、存储、i18n、UX/安全策略、客户端验收……）
 ./gradlew runServer            # 开发环境专用服务端（可选）
 ./gradlew runClient            # 开发环境客户端（可选）
 ```
@@ -50,24 +50,40 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
 `DefaultToolchainSpec` / `ProjectScopeServices has been closed` 失败；改用 Gradle 8.8 后同一
 ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-当前基线（**2026-12-25 task-90 retrofit 最终 `clean build`**，代码 `ddcfa57`）：**39 个自动化测试（11 个测试类）全部通过**；
-产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,644,054 B**，SHA-256 `50a1e8f3670116c0e355f19a391afb559d54ef153a772d8402614ef730189ade`。
+当前基线（**2026-12-26 task-171 P0/P1 热修最终 `clean build`**，代码 `ac02f87`）：**44 个自动化测试（13 个测试类）全部通过**；
+产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,644,093 B**，SHA-256 `7d576f1b377ce97cc01644e69f8d085d120873432d35a0b5dd4e5ca4d2767b28`。
+**此前 1.20.4-Forge jar（≤ `50a1e8f3…`）对真实 Forge 客户端不可连，已作废。**
+
+**task-171 P0/P1**（详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0 与 `docs/evidence/real-client-1204-*`）：
+- **P0 通道顺序**：`ChannelBuilder.named(...).networkProtocolVersion(Protocol.VERSION).optional().eventNetworkChannel()`
+  —— `optional()` 会用**当时**的 version（默认 0）缓存 acceptedVersions，之前在 `optional()` 之后设 1 只改 advertised，
+  真实 Forge 客户端在 Configuration 阶段 `mismatched mod channel list` 断线（raw 不协商 Forge 通道所以未暴露）。新增
+  `NetworkChannelOrderTest`。
+- **P1 主动 OK 被过度校验**：`ProtocolCodec.parseAuthResult` 放行契约的主动 OK（`requestId==0 && action==0 && code==OK
+  && authMethod 1..4`，chat/自动登录/forcelogin 用）；其余非法形状仍拒。之前 chat `/register` 服务端成功但客户端把
+  AuthResult 抛掉 → 仍 `CHAT_MODE`/本地锁死。新增 `ChatAuthResultAcceptanceTest`（4 tests）。
+- **真实 Forge 1.20.4 客户端**（dev `runClient`，真实客户端/通道协商）实测：Configuration 成功→Play→Challenge→
+  GUI open；chat `/register`→proactive OK→`AUTHENTICATED locked=false`→W 移动 dz=1.2；GUI submit→request-based OK
+  →AUTHENTICATED→W dz=2.2；未认证 60s 超时踢出。证据见 `docs/evidence/real-client-1204-evidence.md`。
+
 真实 Forge 1.20.4-49.2.13 专用服务端上（最终 jar）：raw 协议 full **23/23**、无客户端命令 **26/26**、
-retrofit 验收 **raw89-ux 30/30**（默认 void、actionbar 每秒递减+真实 Attempts 3→2→1、立即回拉/look-only、无 hello、
-register/logout/重连）、**raw89-i18n 11/11**（zh/迟到 ClientSettings/ClientHello）、**raw89-sec 15/15**
-（join 0 泄漏、spectate 拒绝、同名顶号、player_info 仅自己）、**raw89-meta 9/9**（Team/Scoreboard/BossBar 隐藏+
-认证恢复+logout 主动清除）、**raw89-alias 6/6**、**raw89-lockdown 9/9**（显式 lockdown 回归）、`display=chat` **13/13**、
-`interval=0` **3/3**。证据见 `docs/evidence/` 与 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
-**未验证**：真实 Minecraft 1.20.4 客户端 GUI / 客户端本地移动冻结 `maxDev=0.00` / void 视觉截图 / 真实客户端
-metadata 渲染、跨加载器实机互连、raw timeout、真实 TrueUUID/MySQL/MariaDB/PostgreSQL/代理链路——详见
-[docs/VERIFICATION.md](docs/VERIFICATION.md) §6。
+**raw89-ux 30/30**、**raw89-i18n 11/11**、**raw89-sec 15/15**、**raw89-meta 9/9**、**raw89-alias 6/6**、
+**raw89-lockdown 9/9**、`display=chat` **13/13**、`interval=0` **3/3**（与 task-90 相同，已用最终 jar 重跑；
+证据 `docs/evidence/`）。
+**未验证**：真实客户端截图/视觉渲染（子代理 CUA 审批不可用）、全套逐键 `maxDev=0.00`、官方 installer 生产客户端、
+void 视觉截图、真实客户端 metadata 渲染、跨加载器实机互连、raw timeout 脚本、真实 TrueUUID/MySQL/MariaDB/PostgreSQL/
+代理链路——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0.5 / §6。
 
 ## 1.20.4 / Forge 49 适配要点
 
 - **网络**：1.20.2+ 的 Forge 49 使用新的 `net.minecraftforge.network.ChannelBuilder` /
   `EventNetworkChannel` / `net.minecraftforge.event.network.CustomPayloadEvent`（与 1.20.1 的
-  `SimpleChannel` 不同）。`unilogin:auth` 通过 `ChannelBuilder.named(...).optional()
-  .networkProtocolVersion(1).eventNetworkChannel()` 注册；`optional()` 使纯原版/其他加载器客户端
+  `SimpleChannel` 不同）。`unilogin:auth` 通过 `ChannelBuilder.named(...)
+  .networkProtocolVersion(Protocol.VERSION).optional().eventNetworkChannel()` 注册；**顺序必须是 version 先于
+  `optional()`**（2026-12-26 P0：`optional()`/`optionalServer()`/`optionalClient()` 在调用时把当前 version
+  （默认 0）的 acceptedVersions 缓存为 `exact(0)|ACCEPT_VANILLA|ACCEPT_MISSING`，之后再设 1 只改 advertised，
+  真实 Forge 客户端会在 Configuration 报 `mismatched mod channel list`/`rejected their server side version number`；
+  raw 客户端不经过 Forge 通道协商，故 raw 测试发现不了）。`optional()` 使纯原版/其他加载器客户端
   可正常登录并在宽限期后收到聊天指引。payload body 为 `[messageType u8] || appFrame`，
   无额外 wrapper 或长度前缀，与 `protocol-vectors.json` 和同版本 Fabric/NeoForge 约定一致。
 - **Mixin**：Forge 49.2.13 运行时自带 Mixin 0.8.5；`unilogin.mixins.json` 将
