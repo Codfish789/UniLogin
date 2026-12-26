@@ -235,4 +235,11 @@ public final class ForgeLockedPacketFilter {
     public static int lockedC2SAllowClassCount() {
         return LOCKED_C2S_ALLOW.size();
     }
+
+    /** task-212: true for team/scoreboard/display/bossbar packets (never buffered for replay). */
+    public static boolean isLockedMetadataPacket(net.minecraft.network.protocol.Packet<?> packet) {
+        return packet != null
+                && io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy.isLockedMetadataPacket(
+                        packet.getClass().getSimpleName());
+    }
 }

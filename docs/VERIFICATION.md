@@ -547,7 +547,7 @@ $eb='D:\Project\UniLogin-scratch\impl-1182-forge\server\libraries\net\minecraftf
   AUTHENTICATED / locked=false / challenge=null；authMethod 1..4；request-based GUI 仍 parse 并认证；非法形状仍拒；
   chat `/register` / `/login` / `/l` 共用同一 proactive 帧。
 - **clean build**：20 classes / **86 tests / 0 failures**；jar `UniLogin-1.0.0-1.18.2-Forge.jar`
-  **21,650,906 bytes**，SHA-256 `a863f715294d9944a10d9a901036af647d3f8e4ff9beb615025d89f28e4a6dfb`。
+  **21,652,269 bytes**，SHA-256 `9bb1d170a9a12a6423b64c6ffeae7d0a08a7d5428011155f1a09d7d1190ee105`。
 - **raw 回归**（真 Java Forge 专服 + raw 客户端；证据 `scratch\impl-1212-forge\t179\` 与各支 scratch runs）：
   full 23/23 PASS；command main 26/26 PASS；`raw43-1194.js` 22 项：18 PASS / 4 FAIL（4 项为旧脚本 title-persistence/reconnect-rescue 期望漂移：void_title_persistent_register、logout_login_title_persistent、reconnect_rescued_to_overworld_before_void、reconnect_void_title_login_form；auth=/register==/logout==/login==/reconnect login green 等关键步骤 PASS；与 task-179 parser 无关）。
 - **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
@@ -561,7 +561,7 @@ $eb='D:\Project\UniLogin-scratch\impl-1182-forge\server\libraries\net\minecraftf
   - ServerGamePacketListenerImplMixin handleMovePlayer HEAD 先算 player.getServer().isSameThread()；非 server 线程 **只 return（不 cancel/不 teleport/不改状态）** → vanilla 重派到 server 线程后 guard 再 cancel/snap；ci.cancel() 走 MoveGuardPolicy.shouldCancel(onServerThread, handled)。
   - ForgeIsolationGuard.handleLockedMove 内部再次拒绝 off-thread（mayHandleOnCurrentThread，早于 onLookPacket/snap）；snap 走 shouldSnap(onServerThread, moved)（movedBeyond 保留，B 不回归）。
   - ForgeEvents.resyncBlock/resyncInventory 入口 server.isSameThread() 判断；off-thread 时 server.execute(...) 延后（P2；server 线程内联）。
-- **单测**：MoveGuardPolicyTest（2，netty/server 线程矩阵）+ MoveGuardWiringTest（3，mixin 线程门控先于 guard/cancel、resync shouldDeferResync+execute、guard/onMove 内部线程门控先于状态变更/teleport；兼容 26.4.1 命名）。clean build：**20 classes / 86 tests / 0 failures**；jar UniLogin-1.0.0-1.18.2-Forge.jar **21,650,906 bytes**，SHA-256 $(System.Collections.Hashtable.sha)。
+- **单测**：MoveGuardPolicyTest（2，netty/server 线程矩阵）+ MoveGuardWiringTest（3，mixin 线程门控先于 guard/cancel、resync shouldDeferResync+execute、guard/onMove 内部线程门控先于状态变更/teleport；兼容 26.4.1 命名）。clean build：**20 classes / 86 tests / 0 failures**；jar UniLogin-1.0.0-1.18.2-Forge.jar **21,652,269 bytes**，SHA-256 $(System.Collections.Hashtable.sha)。
 - **raw 回归（真 Forge 服 + raw 客户端）**：full **23/23 PASS**；command main **26/26 PASS**（scratch\impl-1212-forge\t179\t196-raw-*.log / 各支 uns\t196-*）。reconnect/raw43 本次未重跑；真 1.18.2/1.19.4 Forge 客户端未复测 → **UNVERIFIED**（task-177 真客户端 PASS 仅 26.4.1-Forge；本修复的 moved+并发 relock 仅静态/单测）。
 - **未验证**：真客户端 moved+并发 relock 场景未动态复现（无 harness 时间）；但 A 线程门控已从根上使 Netty 线程不触碰 connection/anchor；raw full/cmd 回归通过。
 
@@ -574,6 +574,20 @@ $eb='D:\Project\UniLogin-scratch\impl-1182-forge\server\libraries\net\minecraftf
   - `onModeState`：保留 AUTHENTICATED/INCOMPATIBLE 守卫（防迟到 ModeState 反认证；INCOMPATIBLE 永不降级）；reauth 时 onChallenge 已先置 CHALLENGE_READY，随后 ModeState(CHAT)→CHAT_MODE、ModeState(GUI)→CHALLENGE_READY 再接受 OpenGui。已加注释说明。
   - 正常首次 auth / chat / GUI 路径不变；`helloSent=false` 后 onChallenge 重发 ClientHello 保留。
 - **新增单测** `client/ReauthStateMachineTest`（7 tests）：AUTHENTICATED→onChallenge→CHALLENGE_READY + interactionLocked true + canOpenGui；pendingId 清除/helloSent 语义；reauth onModeState CHAT_MODE/GUI；INCOMPATIBLE 不降级；onOpenGui after reauth → GUI_OPEN；reauth chat proactive OK（/login /l）→ AUTHENTICATED；reauth GUI pending request-based AuthResult → AUTHENTICATED。
-- **clean build**：**21 classes / 93 tests / 0 failures**；jar `UniLogin-1.0.0-1.18.2-Forge.jar` **21,650,906 bytes**，SHA-256 `a863f715294d9944a10d9a901036af647d3f8e4ff9beb615025d89f28e4a6dfb`。
+- **clean build**：**21 classes / 93 tests / 0 failures**；jar `UniLogin-1.0.0-1.18.2-Forge.jar` **21,652,269 bytes**，SHA-256 `9bb1d170a9a12a6423b64c6ffeae7d0a08a7d5428011155f1a09d7d1190ee105`。
 - **raw 回归（真 Forge 专服 + raw 客户端，task-206 新 jar）**：full **23/23 PASS**；command main **26/26 PASS**。证据 `scratch\impl-1212-forge\t179\t206-raw-*.log` / 各支 `runs\t206-*`。
 - **未验证**：本分支无 Forge 真客户端 harness，/logout→void→/login gui 真客户端路径未复测 → **UNVERIFIED**（reauth 修复逻辑与 1.13.2/1.20.1 真客户端实证同构；单测覆盖状态机、raw 覆盖协议路径）。1.14.4/1.15.2 由 impl-1144 task-207。
+
+## task-212（2026-12-26）：metadata 恢复 P1（locked-info 不再缓冲 metadata + resync 先 clear 再发送；同 1.21.1 task-205）
+
+- **根因（task-205 / 1.21.1-Forge 真客户端实证同源）**：locked-info 过滤分支对 `shouldDropLockedInfo` 包（Team/Objective/Display/Score/BossBar）也 `captureInfo` 进 `INFO_BUFFER`；认证后 `onAuthInfoResync` 先 drain/replay（team create/objective ADD/bossbar add），随后 `resyncMetadataAfterAuth` 再发同样 create → 第二次 ADD `already exists` / `Requested creation of existing team` → 客户端 Network Protocol Error 踢。join 时客户端也可能已持有 metadata（预置），仅不缓冲不足以覆盖。
+- **修复**（与 1.21.1 `2871221` 同法移植）：
+  - 新增 `core/isolation/MetadataRestorePolicy`（6 类 metadata 名；`isLockedMetadataPacket`；`shouldBufferForReplay=!metadata`；`requiresClearBeforeRestore=true`；`restoreSteps=[CLEAR_EXISTING,SEND_CURRENT_STATE]`）。
+  - `ForgeLockedPacketFilter.isLockedMetadataPacket(Packet)`（simple-name 判定）。
+  - `ServerGamePacketListenerImplMixin` 的 `shouldDropLockedInfo` 分支：cancel 后若 metadata **直接 return，不 captureInfo**；非 metadata（player info/chat/tab 等）继续缓冲重放。
+  - `ForgeBridge.onAuthInfoResync` replay 循环：`isLockedMetadataPacket(packet)` → `continue`（防御，即使旧队列有残留也不重放 metadata）。
+  - `ForgeBridge.resyncMetadataAfterAuth` 开头（`requiresClearBeforeRestore()`）调用 `clearMetadataForLocked(p)`（先 remove 现有 team/score/objective/display/bossbar，含 join 前预置），再发当前状态 → 幂等，仍是唯一 metadata 恢复来源；locked 隐藏 / auth 恢复 / logout 清除 / login 恢复语义不变。
+- **新增单测** `MetadataRestorePolicyTest`（3）：metadata 识别且不缓冲（非 metadata 可重放）；restore 先 CLEAR 后 SEND；源码静态序 pin（resync 先 `requiresClearBeforeRestore`+`clearMetadataForLocked` 再 team/objective/bossbar 各一次；onAuthInfoResync skip metadata 在 send 前；mixin metadata gate 在 captureInfo 前）。
+- **clean build**：**22 classes / 96 tests / 0 failures**；jar `UniLogin-1.0.0-1.18.2-Forge.jar` **21,652,269 bytes**，SHA-256 `9bb1d170a9a12a6423b64c6ffeae7d0a08a7d5428011155f1a09d7d1190ee105`。
+- **raw 回归（真 Forge 专服 + raw 客户端，task-212 新 jar）**：full **23/23 PASS**；command main **26/26 PASS**；`meta-retro.js`（Team/Scoreboard/Display/Score/BossBar 状态恢复/清除 raw）**12/12 PASS**。证据 `scratch\impl-1212-forge\t179\t212-raw-*.log` / 各支 `runs\t212-*`。
+- **未验证**：本分支无真客户端 harness，join 后 RCON 创建 / join 前预置 metadata 的真客户端 **meta 场景 UNVERIFIED**（1.21.1-Forge task-205 已真客户端 meta 15/15 + metapre 15/15 + gui 4/4 PASS；本支 raw meta 12/12 覆盖状态恢复/清除协议路径，单测锁行为与源码序）。1.20.1-Forge 同源归 impl-1144 task-213。
