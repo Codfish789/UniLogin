@@ -1,0 +1,5 @@
+server=clientprobe-server-203.log
+moved_too_quickly=5
+invalid_move_or_duplicate=0
+n_kick_or_disconnect=2 (harness scenario end / client close)
+

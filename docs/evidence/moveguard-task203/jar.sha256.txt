@@ -1,0 +1,4 @@
+70948fbc935567027960b1a8b49d87e75413d6e16bba336a6f13bba5cd9dc4c5  UniLogin-1.0.0-1.20.2-Forge.jar
+size=21647132
+tests=48
+

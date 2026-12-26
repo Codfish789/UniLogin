@@ -170,8 +170,13 @@ metadata 渲染与清除画面、跨加载器实机互连、真实 TrueUUID/MySQ
 
 > **task-184（2026-12-26）**：修复 P0 ChannelBuilder 顺序（`.networkProtocolVersion(Protocol.VERSION).optional()`）与 P1 chat 命令主动 OK AuthResult 被拒；新增 `NetworkChannelOrderTest`+`ChatAuthResultAcceptanceTest`（39→44 tests）；clean build jar SHA-256 `B2BD2182A310E568665D06011FC7D48350DE6F81C180AA620223BA67CBDF9C30`（21645258 B）。真实 Forge 专服 raw 回归通过（raw69 28/28、meta、full 23/23、command main 26/26、fail3 8/8）；**真实 Forge 客户端本轮 UNVERIFIED**。详见 docs/VERIFICATION.md §7。
 
-## task-198 MoveGuard A（当前最终）
+## task-198 MoveGuard A（初次提交；gate 误置，已由 task-203 更正）
 
 - sec-auditor task-194 A：`handleMovePlayer` HEAD 注入在 vanilla `ensureRunningOnSameThread` 前运行于 Netty 线程；旧 guard 的 `snap()→connection.teleport()` 与 server 线程 relock teleport 竞争 `++awaitingTeleport`，可致重复 position id → 客户端 `Invalid move player packet received`。
 - 修复：新增 `core/isolation/MoveGuardPolicy`（`decide(locked,onServerThread)=PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW`）；`ForgeIsolationGuard.handleLockedMove` 入口按 `player.getServer().isSameThread()` 门控：**Netty 线程只 return（不 cancel/不 teleport/不改 yaw/pitch/delta/onGround/anchor）**，vanilla ensureRunningOnSameThread 重派 server 线程后才 cancel+snap；look-only 交 vanilla。
 - **当前最终 clean build**：47 tests（14 类，新增 `MoveGuardPolicyTest` 3）；jar 21,647,130 B，SHA-256 `503724cb83731bba552d23774466950b810db3c94e248ba7e09aeaf900e79b73`（JDK17 / Gradle 8.8，1m41s）。raw 关键回归：raw69 **28/28**、raw91 meta **7/7**、full **23/23**、command main **26/26**。真客户端 moved+并发 relock（`moveguard`）12/12 PASS（moved=9.253）+ post-fix main 44/44 PASS。 详见 VERIFICATION §8。
+
+## task-203 MoveGuard A 返工（当前最终）
+
+- sec-auditor 复核：task-198 的 gate 误落在 `shouldDropOutbound`，`handleLockedMove` 仍无 isSameThread（A 仍 OPEN；moveguard 12/12 不能清）。已把 gate 移入 `handleLockedMove` 开头（`rm` 后、`rm.isLocked`/yaw/onLookPacket/setYRot/setXRot/movedBeyond/snap/teleport 之前）：`onServerThread=player.getServer()!=null && player.getServer().isSameThread(); if (MoveGuardPolicy.decide(rm.isLocked(id),onServerThread)!=HANDLE_NOW) return false;`；`shouldDropOutbound` 还原。静态顺序测试 `gateIsInHandleLockedMoveBeforeAnyStateChangeAndNotOnlyInOutboundFilter` 读源码 pin（`shouldDropOutbound` 无 gate；`handleLockedMove` gate 在 onLookPacket/setYRot/setXRot/snap/teleport/movedBeyond/hasPosition 前）。
+- **当前最终 clean build**：**48 tests（14 类）**；jar **21,647,132 B**，SHA-256 `70948fbc935567027960b1a8b49d87e75413d6e16bba336a6f13bba5cd9dc4c5`。raw 关键回归：raw69 **28/28**、raw91 meta **7/7**、full **23/23**、command main **26/26** 全 PASS；真客户端（新 jar）**moveguard 12/12 + main 44/44 PASS**（1.20.6 最终 W moved=2.372，server moved-too-quickly=5；1.20.2 moved=2.372）。1.21.1 未改（其 gate 正确）。详见 VERIFICATION §8 的 task-203 更正。
