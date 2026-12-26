@@ -449,6 +449,11 @@ public final class AuthManager implements ApiBridge.Backend {
     /** `/login &lt;password&gt;` chat command (same in-flight lock/cooldown/business logic as AuthSubmit LOGIN). */
     public void commandLogin(ServerPlayer player, String password) {
         Session s = sessions.get(player.getUUID());
+        if (s != null && Boolean.getBoolean("unilogin.debug.auth")) {
+            LOG.info("UniLogin: [diag][auth] cmdLogin uid={} state={} inFlight={} challengeSent={} remain={} sinceAcceptedMs={}",
+                    s.username, s.state, s.inFlight, s.challengeSent, s.remainingAttempts,
+                    s.lastAcceptedAt > 0 ? System.currentTimeMillis() - s.lastAcceptedAt : -1L);
+        }
         if (s == null) {
             return;
         }
@@ -506,6 +511,10 @@ public final class AuthManager implements ApiBridge.Backend {
         s.attemptToken++;
         final long token = s.attemptToken;
         s.lastAcceptedAt = now;
+        if (Boolean.getBoolean("unilogin.debug.auth")) {
+            LOG.info("UniLogin: [diag][auth] submitCommandAuth accepted uid={} action={} attemptToken={}",
+                    s.username, action, s.attemptToken);
+        }
         s.pendingRequestId = 0;
         s.pendingAction = action;
         final Config cfgSnapshot = cfg;
@@ -545,6 +554,11 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     private void applyCommandResult(Session s, long token, boolean register, AuthLogic.SubmitResult result) {
+        if (Boolean.getBoolean("unilogin.debug.auth")) {
+            LOG.info("UniLogin: [diag][auth] applyResult uid={} state={} token={}/{} sameSession={} kind={} remAfter={}",
+                    s.username, s.state, token, s.attemptToken, sessions.get(s.uuid) == s,
+                    result == null ? null : result.kind, result == null ? -1 : result.remainingAttemptsAfter);
+        }
         if (s.state != State.AUTHENTICATING || s.attemptToken != token || sessions.get(s.uuid) != s) {
             return;
         }
@@ -1106,7 +1120,9 @@ public final class AuthManager implements ApiBridge.Backend {
             clearTitle(s, p);
             return;
         }
-        boolean chatActive = s.graceDelivered || s.mode == Protocol.MODE_CHAT;
+        // task-166 real client: after wrong-password guides graceDelivered stays true; opening the
+        // login GUI (mode=GUI) must clear the HUD and not let a stale chat grace re-show title/subtitle.
+        boolean chatActive = s.mode != Protocol.MODE_GUI && (s.graceDelivered || s.mode == Protocol.MODE_CHAT);
         if (ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, interval)) {
             if (chatActive) {
                 if (!s.titleShown || s.titleForm != s.form) {
@@ -2266,6 +2282,7 @@ public final class AuthManager implements ApiBridge.Backend {
         NetworkHandler.sendToPlayer(p, Protocol.S2C_OPEN_GUI, g.encode());
         s.lastGuiOpenAt = System.currentTimeMillis();
         // UX_STANDARD §3: opening the GUI clears the persistent reminder title; no chat line.
+        s.graceDelivered = false;
         clearTitle(s, p);
         s.nextReminderAt = 0;
     }
@@ -2515,6 +2532,7 @@ public final class AuthManager implements ApiBridge.Backend {
         s.attemptToken++;
         final long token = s.attemptToken;
         s.lastAcceptedAt = now;
+
         s.pendingRequestId = clearId;
         s.pendingAction = 0;
         final KeyPair keyPair = s.rsaKeyPair;
@@ -3529,6 +3547,10 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         float yaw = packet.hasRotation() ? packet.getYRot(player.getYRot()) : player.getYRot();
         float pitch = packet.hasRotation() ? packet.getXRot(player.getXRot()) : player.getXRot();
+        if (Boolean.getBoolean("unilogin.debug.look")) {
+            LOG.info("UniLogin: [diag][look] uid={} hasPos={} hasRot={} yaw={} pitch={} serverYawBefore={}",
+                    s.username, packet.hasPosition(), packet.hasRotation(), yaw, pitch, player.getYRot());
+        }
         if (packet.hasRotation() && Float.isFinite(yaw) && Float.isFinite(pitch)) {
             player.setYRot(yaw);
             player.setXRot(pitch);
