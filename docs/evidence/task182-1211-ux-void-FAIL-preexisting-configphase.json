@@ -1,0 +1,15 @@
+{
+  "scenario": "void",
+  "user": "TB2VOID",
+  "port": 25801,
+  "at": "2026-12-26T01:46:51.921Z",
+  "checks": 1,
+  "failed": 1,
+  "results": [
+    {
+      "name": "completed without exception",
+      "pass": false,
+      "detail": "login timeout for TB2VOIDA"
+    }
+  ]
+}

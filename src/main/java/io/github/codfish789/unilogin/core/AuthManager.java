@@ -19,6 +19,7 @@ import io.github.codfish789.unilogin.core.AuthLogic.ArrivalPlan;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.crypto.CryptoUtil;
 import io.github.codfish789.unilogin.crypto.PasswordHasher;
 import io.github.codfish789.unilogin.protocol.Messages;
@@ -3525,6 +3526,18 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         if (packet.hasPosition()) {
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
+            double px = packet.getX(player.getX());
+            double py = packet.getY(player.getY());
+            double pz = packet.getZ(player.getZ());
+            // task-182: only cancel + teleport when the position actually changed. An unchanged
+            // PosRot (same anchor position, e.g. emitted while only looking / per-tick anchor
+            // maintenance) must NOT be cancelled/teleported: a teleport<->PosRot feedback loop
+            // (~18k moves/60s in the 1.21.11 real-client finding) resets yaw/pitch and locks
+            // real-mouse look at 0. Return false so vanilla applies the rotation.
+            if (!MoveGuardPolicy.shouldCancelAndSnap(true,
+                    IsolationPolicy.movedBeyond(px, py, pz, spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON))) {
+                return false;
+            }
             try {
                 player.connection.teleport(spot.x(), spot.y(), spot.z(), yaw, pitch);
             } catch (Throwable ignored) {

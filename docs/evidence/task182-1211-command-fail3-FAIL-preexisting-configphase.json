@@ -1,0 +1,36 @@
+{
+  "label": "t182f",
+  "scenario": "fail3",
+  "host": "127.0.0.1",
+  "port": 25801,
+  "user": "TB2FAIL",
+  "node": "v24.21.0",
+  "pass": false,
+  "checks": [
+    {
+      "name": "scenario completed without exception",
+      "pass": false,
+      "detail": "connect/login timeout"
+    },
+    {
+      "name": "chat feedback contains no unreplaced placeholders ({prefix}/{player}/...)",
+      "pass": true,
+      "detail": "none"
+    }
+  ],
+  "transcript": [],
+  "frames": [],
+  "failedChecks": [
+    "scenario completed without exception"
+  ],
+  "events": [
+    {
+      "t": 1798249634154,
+      "kind": "end",
+      "reason": "socketClosed"
+    }
+  ],
+  "kickFrame": null,
+  "disconnectReason": "socketClosed",
+  "elapsedMs": 1798249654472
+}

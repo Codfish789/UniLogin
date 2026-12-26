@@ -43,6 +43,21 @@ public abstract class ServerGamePacketListenerImplMixin {
         return LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), unilogin$player());
     }
 
+    /**
+     * task-182: HEAD injects run on the Netty thread BEFORE vanilla ensureRunningOnSameThread().
+     * Never resync world state (or rotate/teleport) off the server thread: return without
+     * cancelling and let vanilla re-dispatch the handler onto the server thread, where this
+     * guard runs again and cancels on the server thread.
+     */
+    private boolean unilogin$onServerThread() {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            return auth == null || auth.isServerThread();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** Hard-denied C2S handlers for locked players (all but the specially handled ones below). */
     @Inject(method = {
             "handlePlayerInput", "handleMoveVehicle", "handleRecipeBookSeenRecipePacket",
@@ -71,6 +86,9 @@ public abstract class ServerGamePacketListenerImplMixin {
     private void unilogin$denyPlayerAction(ServerboundPlayerActionPacket packet, CallbackInfo ci) {
         try {
             ServerPlayer p = unilogin$player();
+            if (!unilogin$onServerThread()) {
+                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+            }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 LockedPacketFilter.resyncBlock(p, packet.getPos());
                 ci.cancel();
@@ -84,6 +102,9 @@ public abstract class ServerGamePacketListenerImplMixin {
     private void unilogin$denyUseItemOn(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
         try {
             ServerPlayer p = unilogin$player();
+            if (!unilogin$onServerThread()) {
+                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+            }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 if (packet.getHitResult() != null) {
                     LockedPacketFilter.resyncBlock(p, packet.getHitResult().getBlockPos());
@@ -99,6 +120,9 @@ public abstract class ServerGamePacketListenerImplMixin {
     private void unilogin$denyContainerClick(ServerboundContainerClickPacket packet, CallbackInfo ci) {
         try {
             ServerPlayer p = unilogin$player();
+            if (!unilogin$onServerThread()) {
+                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+            }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 LockedPacketFilter.resyncInventory(p);
                 ci.cancel();
@@ -112,6 +136,9 @@ public abstract class ServerGamePacketListenerImplMixin {
     private void unilogin$denyCreativeSlot(ServerboundSetCreativeModeSlotPacket packet, CallbackInfo ci) {
         try {
             ServerPlayer p = unilogin$player();
+            if (!unilogin$onServerThread()) {
+                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+            }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 LockedPacketFilter.resyncInventory(p);
                 ci.cancel();
@@ -130,7 +157,17 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer p = unilogin$player();
             AuthManager auth = UniLoginRuntime.auth();
-            if (p != null && auth != null && auth.onLockedMovePacket(p, packet)) {
+            if (auth == null || !auth.isServerThread()) {
+                // task-182 P0 (same root cause as 1.20.6 task-167): HEAD injects run on the Netty
+                // thread BEFORE vanilla PacketUtils.ensureRunningOnSameThread(). Never
+                // teleport/rotate here: onLockedMovePacket -> connection.teleport off-thread races
+                // the server thread's relock teleport on ++awaitingTeleport (lost update ->
+                // duplicate position id -> real client "Invalid move player packet received").
+                // Return without cancelling so vanilla re-dispatches handleMovePlayer onto the
+                // server thread, where this guard runs again and cancels safely.
+                return;
+            }
+            if (p != null && auth.onLockedMovePacket(p, packet)) {
                 ci.cancel();
             }
         } catch (Throwable ignored) {

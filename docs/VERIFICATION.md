@@ -310,3 +310,53 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
 3. **Tab header**：`ClientboundTabListPacket` 在 locked-info 过滤中被丢弃（锁定期新 header 不下发），但 `/logout` 不主动发送空 header 清除——若认证期已设置 header，重锁后客户端可能保留旧 header 直到下次 header 更新；任务允许“可过滤但不必强清”，记录为限制（未 raw 断言 retained header）。
 4. **逐包 C2S deny**、server-only Mixin 仅专用服、stale void 强杀、TrueUUID/真库/跨加载器本轮未重跑（沿用 §9.5）。
 5. `command main` / `fail3` 的 custom-payload 期望项在 raw NeoForge 上无法通过（协商限制）；本轮确认 server 侧 3 次错密断开行为正确、仅自定义 KICK 帧不可达（chat 路径回归 25/26、7/8）。
+
+---
+
+## 11. 2026-12-26 task-182：MoveGuard Netty 线程 + 未变 PosRot 双重加固（当前最终状态）
+
+> **当前最终状态（以 §11 为准）**：clean build **121 tests / 14 suites / 0 failures**；最终 jar **23,857,070 B**，
+> SHA-256 `4958d70daad1461fc54821752ffab9607ad5359ffb620d259ad7a39abaa13794`。§10 为 12-24 task-100 记录，保留历史。
+
+### 11.1 背景（P0 同源 sweep；本分支含 task-178 同源第二缺陷）
+
+1.20.6-NeoForge task-167 真客户端根因：`guardMovePlayer` 的 `@Inject(HEAD)` 在 **Netty 线程**（vanilla
+`PacketUtils.ensureRunningOnSameThread` 之前）执行；`/logout`→void 时在途旧位置 MOVE 触发 `onLockedMove`→
+`connection.teleport`，与服务线程 relock teleport 并发 `++awaitingTeleport`（lost update）→ 两个同 id
+`ClientboundPlayerPositionPacket` → 客户端两次 `accept_teleportation` → 第二个命中 vanilla
+`handleAcceptTeleportPacket`（`id==awaitingTeleport && awaitingPositionFromClient==null`）→
+`Invalid move player packet received` 被踢。1.21.11-NeoForge task-178 真客户端另发现同源第二缺陷：
+`onLockedMovePacket` 对**未变位置**的 PosRot 也 cancel+teleport → teleport↔PosRot 紧密循环（18,832 move/60s）
+重置 yaw/pitch → 真鼠标 look 恒 0。本分支两者都是同源代码，一并修复。
+
+### 11.2 修复
+
+- 新增纯策略 `core/isolation/MoveGuardPolicy`：`decide(locked, onServerThread)` → PASS / DEFER_TO_SERVER_THREAD /
+  HANDLE_NOW；`shouldCancelAndSnap(hasPosition, movedBeyondAnchor)`。`MoveGuardPolicyTest` **8 项**（线程矩阵 4 +
+  未变 PosRot / look-only / 移动 / 锚点 eps 边界 4，并直接断言 `IsolationPolicy.movedBeyond` 的 eps 语义）。
+- `mixin/server/ServerGamePacketListenerImplMixin.unilogin$lockedMove`：先 `if (auth == null || !auth.isServerThread()) return;` —
+  Netty 线程不调用 `onLockedMovePacket`（不 cancel、不 rotate、不 teleport），返回让 vanilla `ensureRunningOnSameThread`
+  重调度到服务线程后再执行。
+- `AuthManager.onLockedMovePacket`：`packet.hasPosition()` 时先算 `packet.getX/getY/getZ(player...)` 与
+  `IsolationPolicy.voidSpot(s.uuid)` 的 `movedBeyond(..., VOID_MOVE_EPSILON)`；**只有 movedBeyond 才 cancel + teleport + 清速度**；
+  未变 PosRot / look-only `return false` → 交 vanilla 应用 rotation（task-178 修复；原实现无条件 teleport 导致
+  teleport↔PosRot 反馈循环）。rotation 更新仍然保留。
+- 其它 HEAD 注入线程审计：`handlePlayerAction` / `handleUseItemOn` / `handleContainerClick` / `handleSetCreativeModeSlot`
+  这 4 个调用 `LockedPacketFilter.resyncBlock/resyncInventory`（读世界/发 resync）的 handler 加 `unilogin$onServerThread()`
+  defer（Netty 线程 return 让 vanilla 重调度；服务线程再 cancel+resync）；纯 cancel 的 deny 列表（35 个 handler）保持
+  Netty 线程取消（仅 `ci.cancel()`，无线程状态）；`handleClientInformation` TAIL、`onDisconnect`、构造器均在服务线程。
+- 未改 wire/协议/Schema，无新增配置键。
+
+### 11.3 验证
+
+- `gradlew.bat build` → BUILD SUCCESSFUL；**121 tests / 14 suites / 0 fail**（原 113 + 8）。
+- ⚠️ **raw 回归本轮被既有环境问题阻塞（非 task-182 引入）**：`ux-probe-1211.js` title/void、`command-e2e-1211.js`
+  main/fail3、`meta-1211-neoforge.js` 均在登录/配置阶段超时；服务端
+  `java.lang.IllegalStateException: Task synchronize_registries has not finished yet`
+  （`ServerConfigurationPacketListenerImpl.startNextTask:203 ← runConfiguration:99 ← handlePong:134`，在 play 之前、
+  vanilla/NeoForge 配置任务调度器内，无 UniLogin 栈帧）。**用改动前基线 jar**
+  （`impl-1211-neoforge\wip\UniLogin-1.0.0-1.21.1-NeoForge.jar`，23,802,912 B，12-24 03:40）**复现同样失败** →
+  环境性/既有（疑 scratch 共享 node_modules/minecraft-protocol 的 1.21.1 配置阶段行为自 12-24 漂移），**非本改动**；
+  本轮不虚报 raw PASS（12-24 的 raw 记录保留为历史）。证据 `docs/evidence/task182-1211-*`。
+- 因此本分支 task-182 实测证据 = clean build 121 tests / 静态线程审计 / MoveGuardPolicyTest 8 项（含 movedBeyond eps 与
+  look-only 语义）。**真 NeoForge 1.21.1 客户端 `/logout` + 真鼠标 look：UNVERIFIED**（1.21.11 真客户端 task-178 结果仅作同源对照）。

@@ -85,6 +85,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
   `layers: []`；无 Java 维度注册）；未认证玩家切 SPECTATOR、按 UUID 分布到 ≥512 格间隔的专属 void 坐标；
   服务端硬冻结（`handleMovePlayer` 取消带位置的包并立即 `teleport` 回锚点，无 250ms 节流；每 tick 兜底；仅 look 包放行）
   并配合客户端本地输入锁；认证成功或 `/logout`→`/login` 恢复原 gamemode 并回原位置；断开/超时回传；重连检测 stale void 先回主世界出生点。
+- **2026-12-26 task-182**：MoveGuard 双重加固——`unilogin$lockedMove` 在 Netty 线程只 return（`MoveGuardPolicy` + `auth.isServerThread()`，让 vanilla 重调度到服务线程后才处理；杜绝与 relock teleport 并发 `++awaitingTeleport` 的重复 position id 竞态）；`onLockedMovePacket` 只在 `IsolationPolicy.movedBeyond(..., VOID_MOVE_EPSILON)` 为真时才 cancel+teleport，未变 PosRot/look-only 交 vanilla（task-178 同源修复，防 teleport↔PosRot 循环重置 look）；4 个 resync HEAD handler 同时改为服务线程 defer。**121 tests / 14 suites**；raw 回归本轮因既有 config-phase `synchronize_registries` 环境问题被阻塞（旧基线 jar 同现，非本改动）；详见 `docs/VERIFICATION.md` §11。
 - **平台限制**：NeoForge 21.1 配置阶段强制 payload channel negotiation，raw/Forge/Fabric/原版客户端不能收发
   `unilogin:auth` 自定义载荷（只能走纯原版聊天命令路径）；线上应用字节仍与同版本 Forge/Fabric 一致。详见 `docs/VERIFICATION.md` §5.1/§6.1。
   安全过滤/C2S deny 等 server-only Mixin 仅在专用服务器生效（物理客户端内置服务器/LAN 不加载该配置，避免客户端 `MixinTargetAlreadyLoaded`）；
