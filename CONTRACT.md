@@ -63,3 +63,6 @@
 7. 2026-12-26 task-122（跨 Forge 分支事件取消审计）：本分支全部 `setCanceled(true)`/`cancel(event)` 事件经 Forge 48
    字节码核对；`LivingSetAttackTargetEvent` 在 47/48/52 不存在，改用 `@Cancelable` 的 `LivingChangeTargetEvent`；
    锁定转换主动清除 mob 既有目标并清 `lastHurtByMob`；认证后 target 恢复；详表见 `docs/VERIFICATION.md` §5。
+
+
+- 2026-12-26 task-184：`Network.register()` 改为 `.networkProtocolVersion(Protocol.VERSION).optional()`；`ProtocolCodec.parseAuthResult` 放行主动 OK `rid=0/action=0/code=OK/authMethod1..4`，新增 `ClientViewPolicy.authResultAccepted` 并接入 `ClientState.onAuthResult`；`NetworkChannelOrderTest` + `ChatAuthResultAcceptanceTest`（44 tests）；clean jar SHA-256 `B2BD2182A310E568665D06011FC7D48350DE6F81C180AA620223BA67CBDF9C30`。

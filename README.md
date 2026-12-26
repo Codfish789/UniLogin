@@ -36,7 +36,7 @@ Fabric / 其他加载器分支共享同一套 Protocol 1 线上字节、`schemaV
 ```bash
 export JAVA_HOME="C:/Program Files/Java/jdk-17.0.20.1"   # Windows Git Bash / PowerShell: $env:JAVA_HOME=...
 ./gradlew clean build          # -> build/libs/UniLogin-1.0.0-1.20.2-Forge.jar（唯一 Universal Jar）
-./gradlew test                 # 39 个自动化测试（协议向量、BCrypt KAT、配置、存储、i18n、UX/安全策略……）
+./gradlew test                 # 44 个自动化测试（+ ChatAuthResultAcceptanceTest 4 / NetworkChannelOrderTest 1）
 ./gradlew runServer            # 开发环境专用服务端（可选）
 ./gradlew runClient            # 开发环境客户端（可选）
 ```
@@ -50,7 +50,7 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
 2026-12-25/26 实测 Forge 1.20.2-48.1.0 的 setup、compile、39 tests、shadow/reobf 与真实专用服务端启动全部通过
 （未用 Gradle 8.1.1 对 1.20.2 单独验收）。
 
-当前基线（**2026-12-26 task-116 + task-122 最终 `clean build`**）：**39 个自动化测试（11 个测试类）全部通过**；
+当前基线（**2026-12-26 task-116 + task-122 最终 `clean build`**）：**44 个自动化测试（13 个测试类）全部通过（task-184 后）**；
 产物 `UniLogin-1.0.0-1.20.2-Forge.jar`（字节数/SHA-256 见 [docs/VERIFICATION.md](docs/VERIFICATION.md) 文首与 §1，
 与证据目录 `docs/evidence/` 的最终 jar 快照一致）。
 真实 Forge 1.20.2-48.1.0 专用服务端 + 1.20.2(raw 764) 客户端上（最终 jar）：raw 协议 full **23/23**、
@@ -166,3 +166,6 @@ metadata 渲染与清除画面、跨加载器实机互连、真实 TrueUUID/MySQ
 
 [MITNC-1.0](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）。完整原文见根目录 [LICENSE](LICENSE)。
 作者：Codfish789 &lt;codfish@codfish.top&gt;。
+
+
+> **task-184（2026-12-26）**：修复 P0 ChannelBuilder 顺序（`.networkProtocolVersion(Protocol.VERSION).optional()`）与 P1 chat 命令主动 OK AuthResult 被拒；新增 `NetworkChannelOrderTest`+`ChatAuthResultAcceptanceTest`（39→44 tests）；clean build jar SHA-256 `B2BD2182A310E568665D06011FC7D48350DE6F81C180AA620223BA67CBDF9C30`（21645258 B）。真实 Forge 专服 raw 回归通过（raw69 28/28、meta、full 23/23、command main 26/26、fail3 8/8）；**真实 Forge 客户端本轮 UNVERIFIED**。详见 docs/VERIFICATION.md §7。
