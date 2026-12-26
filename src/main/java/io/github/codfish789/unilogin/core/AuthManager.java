@@ -3547,12 +3547,11 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         float yaw = packet.hasRotation() ? packet.getYRot(player.getYRot()) : player.getYRot();
         float pitch = packet.hasRotation() ? packet.getXRot(player.getXRot()) : player.getXRot();
-        if (packet.hasRotation() && Float.isFinite(yaw) && Float.isFinite(pitch)) {
-            player.setYRot(yaw);
-            player.setXRot(pitch);
-        }
-        if (packet.hasPosition()) {
-            IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
+        boolean hasPosition = packet.hasPosition();
+        IsolationPolicy.VoidSpot spot = hasPosition ? IsolationPolicy.voidSpot(s.uuid) : null;
+        boolean moved = false;
+        boolean adoptPacketLook = true;
+        if (hasPosition) {
             double px = packet.getX(player.getX());
             double py = packet.getY(player.getY());
             double pz = packet.getZ(player.getZ());
@@ -3561,10 +3560,31 @@ public final class AuthManager implements ApiBridge.Backend {
             // maintenance) must NOT be cancelled/teleported: a teleport<->PosRot feedback loop
             // (~18k moves/60s in the 1.21.11 real-client finding) resets yaw/pitch and locks
             // real-mouse look at 0. Return false so vanilla applies the rotation.
-            if (!MoveGuardPolicy.shouldCancelAndSnap(true,
-                    IsolationPolicy.movedBeyond(px, py, pz, spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON))) {
-                return false;
+            moved = IsolationPolicy.movedBeyond(px, py, pz,
+                    spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON);
+            if (MoveGuardPolicy.shouldCancelAndSnap(true, moved)) {
+                double movedDistance = Math.sqrt(
+                        (px - spot.x()) * (px - spot.x())
+                                + (py - spot.y()) * (py - spot.y())
+                                + (pz - spot.z()) * (pz - spot.z()));
+                // follow-up H: a cross-dimension relock can make the client briefly send a
+                // respawn/stale PosRot at the void dimension spawn ((8.5,65,8.5), default yaw
+                // -180) before the anchor teleport is applied. Do NOT adopt that rotation; only a
+                // plausible near-anchor movement keeps packet yaw/pitch (so mouse-look while
+                // walking still works). Far stale teleport artifacts snap with the server's
+                // current (anchor) look.
+                adoptPacketLook = MoveGuardPolicy.shouldAdoptPacketLook(movedDistance);
+                if (!adoptPacketLook) {
+                    yaw = player.getYRot();
+                    pitch = player.getXRot();
+                }
             }
+        }
+        if (adoptPacketLook && packet.hasRotation() && Float.isFinite(yaw) && Float.isFinite(pitch)) {
+            player.setYRot(yaw);
+            player.setXRot(pitch);
+        }
+        if (hasPosition && MoveGuardPolicy.shouldCancelAndSnap(true, moved)) {
             try {
                 player.connection.teleport(spot.x(), spot.y(), spot.z(), yaw, pitch);
             } catch (Throwable ignored) {
@@ -3575,7 +3595,7 @@ public final class AuthManager implements ApiBridge.Backend {
             player.setOnGround(true);
             return true;
         }
-        return false; // look-only packet: let vanilla apply the new view
+        return false; // look-only / unchanged PosRot: let vanilla apply the new view
     }
 
     /** task-82: after successful authentication restore the full player list / scoreboard / bossbar state. */
