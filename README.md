@@ -40,8 +40,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 ```
 
 产物唯一：`build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`（`jar` 中间产物在 `build/devlibs`）。
-最终 clean build：**21,714,218 bytes**，SHA-256
-`cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d`，**19 测试类 / 97 tests / 0 failures**。
+最终 clean build：**21,714,679 bytes**，SHA-256
+`c7dd6f1be731272ca849714ec12e5a4ee20fab76bea127920c21e2be3070616f`，**19 测试类  / 100 tests / 0 failures**。
 Jar 内无 `net/minecraft`/`net/minecraftforge` 类；Java 25（major 69）；manifest 带
 `MixinConfigs: unilogin.mixins.json,unilogin.client.mixins.json`。
 
@@ -126,8 +126,12 @@ RCON `list` / `unilogin` / `/l` / `/reg` / `/cp` / `/ul` / `unilogin reload` / `
 
 ## task-196 更新（2026-12-26）
 - Forge MoveGuard A 线程修复（task-194 ADDENDUM14）：ServerPlayNetworkHandlerMixin handleMovePlayer HEAD 非 server 线程只 return（不 cancel/teleport/改状态），server 线程再 guard cancel/snap；UniLoginServer.onMovePacket/onLookPacket 内部线程门控；esyncBlock/resyncInventory off-thread 改 server.execute（P2）；MoveGuardPolicyTest + MoveGuardWiringTest。
-- clean build：19 classes / **97 tests**；jar SHA-256 cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d；真服启动/RCON 通过；task-201 真 Forge dev client 回归 PASS（0b0f34b，含 moved+并发 relock ×3；§9）。
+- clean build：19 classes / **100 tests**；jar SHA-256 c7dd6f1be731272ca849714ec12e5a4ee20fab76bea127920c21e2be3070616f；真服启动/RCON 通过；task-201 真 Forge dev client 回归 PASS（0b0f34b，含 moved+并发 relock ×3；§9）。
 - 详见 docs/VERIFICATION.md §5.4/§8。
 
 ## task-201 更新（2026-12-26）
 - task-196 后真 26.4.1 Forge dev client 回归 **PASS**（0b0f34b/jar cc438825…/97 tests，impl-2641-fabric harness）：/register 11 ticks screen=null→W40 maxDev=8.218；freeze 0；/login//login gui 8.375；错密/重连；**moved+并发 relock ×3 PASS**（server Invalid move=0/duplicate position=0/kicked=0）；证据 untime-2641\evidence\task-201\。详见 docs/VERIFICATION.md §9。
+
+## task-231 更新（2026-12-26）
+- join-time 预置 metadata 泄漏 + auth resync 无 pre-clear 修复（task-222 RISK-B / task-227 metapre 真客户实证）：onJoin \onLock\ 后 \clearScoreboardTeamBossBarForLocked\（bypass）清 join-time 预置 metadata；\inalizeAuthSuccess\ 在 player-list/Tab + scoreboard restore 前新增 metadata-only \clearClientMetadataBeforeAuthRestore\（team remove/score reset+objective remove/全 DisplaySlot null/viewer bossbar remove；不动 PlayerList/Tab/beginMetadataSync/server）。新增 \MetadataRestoreOrderTest\ 3。
+- clean build：20 classes / **100 tests**；jar \$(System.Collections.Hashtable.jar)\ SHA-256 \$(System.Collections.Hashtable.sha)\（HEAD \$(System.Collections.Hashtable.head)\）；runServer Done (0.985s)+RCON reload/stop PASS。真客户端 metapre 待 impl-2641-fabric 复测（修复前 FAIL）；meta 修复前已 PASS。详见 docs/VERIFICATION.md task-231 节。

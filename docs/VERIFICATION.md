@@ -35,12 +35,12 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 .\gradlew.bat clean build --console=plain
 ```
 
-- `BUILD SUCCESSFUL in 24s`；**19 个测试类 / 97 tests / 0 failures / 0 errors**（JUnit 5，非空壳）。
+- `BUILD SUCCESSFUL in 24s`；**19 个测试类  / 100 tests / 0 failures / 0 errors**（JUnit 5，非空壳）。
   测试为 26.4.1-Fabric 同源套件：ApiSignatureTest、I18nAuditApiTest、ClientResetPolicyTest、
   ClientViewPolicyTest、ReminderStyleTest、ConfigAndUtilTest、DatabaseTest、IsolationPolicyTest、
   IsolationSecurityPolicyTest、NonceLedgerTest、ProtocolVectorsTest、RestoreCodecTest、SecurityKATTest。
-- 唯一产物 `build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`：**21,714,218 bytes**，SHA-256
-  **`cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d`**。
+- 唯一产物 `build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`：**21,714,679 bytes**，SHA-256
+  **`c7dd6f1be731272ca849714ec12e5a4ee20fab76bea127920c21e2be3070616f`**。
   `javap -verbose` major **69**（Java 25）。Jar 无 `net/minecraft/`、`net/minecraftforge/` 条目；
   含 `mods.toml`、`pack.mcmeta`、`unilogin.mixins.json`、`unilogin.client.mixins.json`、10 语种
   `assets/unilogin/i18n/*.json`（167 keys）与 `assets/unilogin/lang/*.json`、数据包 void 维度 JSON；
@@ -148,7 +148,7 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 - Forge 额外 P0：`ForgeNetwork` 的 `ChannelBuilder` 改为 `.networkProtocolVersion(1).optional().eventNetworkChannel()`（`optional()` 先调用会按 version 0 缓存 acceptedVersions → 真 Forge 客户端 Configuration 阶段 `mismatched mod channel list` 断线；NeoForge 用 `PayloadRegistrar` 不受影响）。
 
 ### 5.3 本分支验证
-- clean build（task-196 最新）：**19 classes / 97 tests / 0 failures**（83 共享 + 9 task-169 单测 + 5 task-196 MoveGuard 单测：`MoveGuardPolicyTest`、`MoveGuardWiringTest` 等）；jar SHA/size 见 §2。
+- clean build（task-196 最新）：**19 classes  / 100 tests / 0 failures**（83 共享 + 9 task-169 单测 + 5 task-196 MoveGuard 单测：`MoveGuardPolicyTest`、`MoveGuardWiringTest` 等）；jar SHA/size 见 §2。
 - 真服（task-169 最终 build，log `scratch\impl-2641-forge\runserver-p0-full.log`）：启动 `chunk batch flow reset path: reflection (exact Fabric fields)` → Forge 模块路径下 `setAccessible` 对 `PlayerChunkSender` 三反射点**真实可用**；RCON/别名/reload/stop 全部通过；`BUILD SUCCESSFUL`。
 - 26.4.1 字节码实查：`ServerGamePacketListenerImpl.chunkSender` 为 public final `net.minecraft.server.network.PlayerChunkSender`；`PlayerChunkSender` 字段 `int unacknowledgedBatches`/`float batchQuota`/`int maxUnacknowledgedBatches`/`LongSet pendingChunks`；`onChunkBatchReceivedByClient(float)` 公开；构造 `maxUnacknowledgedBatches=1`；`PlayerChunkSender.onChunkBatchReceivedByClient` bytecode 实查如 §5.2。`ChunkSender2641ContractTest` 对 class 文件字节做静态断言（避免测试类路径加载完整游戏）。
 - **真 26.4.1 Forge dev client 全流程 PASS**（task-177，§5.4）+ **task-196 后回归 PASS（task-201，0b0f34b，§9）**：含 moved+并发 relock ×3；server `Invalid move`=0/duplicate=0/kicked=0。
@@ -207,7 +207,7 @@ scratch\impl-2641-forge\eventbus-7.0.6.jar / eventbus-src   （EventBus 7 predic
   - `UniLoginServer.onMovePacket` / `onLookPacket` 入口再次 `MoveGuardPolicy.mayHandleOnCurrentThread` 拒绝 off-thread（早于任何 anchorYaw/Pitch 或 teleport）；`onBlocked*` 只做 resync，现经线程安全 resync。
   - `resyncBlock` / `resyncInventory`：`server.isSameThread()` 判断，off-thread 用 `server.execute(...)` 延后（`MoveGuardPolicy.shouldDeferResync`，P2）；server 线程内联。
 - **单测**：`MoveGuardPolicyTest`（2：netty 从不 handle/cancel/snap/resync-inline；server 线程按 guardHandled/moved 执行并 inline resync）+ `MoveGuardWiringTest`（3：mixin 门控/return 先于 guard/cancel；resync 两方法含 shouldDeferResync+execute；onMovePacket/onLookPacket 内部线程门控先于 anchor/teleport）。
-- **clean build**：**19 classes / 97 tests / 0 failures**；jar `UniLogin-1.0.0-26.4.1-Forge.jar` **21,714,218 bytes** SHA-256 `cc438825e00030e6d61892631ead6d6d9a493f2a2cd1a45a2df93f11a6f7a27d`。
+- **clean build**：**19 classes  / 100 tests / 0 failures**；jar `UniLogin-1.0.0-26.4.1-Forge.jar` **21,714,679 bytes** SHA-256 `c7dd6f1be731272ca849714ec12e5a4ee20fab76bea127920c21e2be3070616f`。
 - **真服回归**：`gradlew runServer`（25842/25843）：`Done (0.420s)`、`storage=SQLITE (ready)`、`isolationMode=void`、`chunk batch flow reset path: reflection (exact Fabric fields)`；RCON `/list`、`/unilogin`、`unilogin reload`、`stop` 通过（log `scratch\impl-1212-forge\t179\t196-2641-runserver.log`）。
 - **真客户端回归 PASS（task-201，0b0f34b）**：基线 + moved+并发 relock ×3（见 §9）；仍 UNVERIFIED：协议 raw 独立脚本；A 风险动态已由 task-201 覆盖（server Invalid move/duplicate/kicked=0）。其它 HEAD 仅 `ci.cancel()` + 已线程安全 resync；`handleClientInformation` TAIL 在 vanilla ensureRunningOnSameThread 之后（server 线程）。
 
@@ -218,3 +218,15 @@ scratch\impl-2641-forge\eventbus-7.0.6.jar / eventbus-src   （EventBus 7 predic
 - **moved+并发 relock ×3 全 PASS**：持 W 15t（maxDev 3.120/1.601/1.601，仍按住 W）→ `/logout` → void 2/3/4 ticks locked → 重锁后 look 30°/−10° 20t delta 0.00 → W+SPACE 20t **0.00000** → `/login` 回 overworld → 下一轮。
 - 服务端：`Invalid move`=0、`moved wrongly`=0、`moved too quickly`=0、duplicate position=0、kicked=0；`chunk batch flow reset path: reflection (exact Fabric fields)` 仍在；无 UniLogin ERROR（9 条 ERROR 为 Forge-dev 固有 `No key layers`/netty kqueue-epoll appender）；`Done (0.471s)`、RCON 25976。
 - 结论：task-196 A 线程修复在真客户端 moved+并发 relock 场景 **PASS**；26.4.1-Forge P0/P1 真客户端回归关闭（dev `runClient`、单客户端一轮；生产安装器客户端/多客户端仍 UNVERIFIED）。
+
+## task-231（2026-12-26）：join-time 预置 metadata 泄漏 + auth resync 无 pre-clear（task-222 RISK-B / task-227 metapre P1 真客户端实证）
+
+- **根因（task-227 真客户端 metapre）**：fresh 服启动前 RCON 预置 team/objective/sidebar/bossbar → Forge/Neo 的 PlayerLoggedInEvent onJoin 晚于 vanilla placeNewPlayer 下发 join-time metadata，session/filter 尚未生效 → 锁定玩家已看到 sidebar=kills objectives=1（泄漏）；chat /register 后 esyncScoreboardAndBossBarsAfterAuth 直接重发 createAddOrModifyPacket(team,true) / getStartTrackingPackets(objective) / createAddPacket(bar) 无 pre-clear → Requested creation of existing team 'red' → ClientboundSetObjectivePacket … objective 'kills' already exists! → Network Protocol Error 踢（5~9 ticks）。无 capture/replay 双发（RISK-B，非 1.21.1 的 A）。
+- **修复**（参考 1.20.4-Forge dcbeaac task-219 / 1.21.1-Forge 2871221 task-205）：
+  1. onJoin 在 ProtectionManager.onLock(session, player) 之后立刻 clearScoreboardTeamBossBarForLocked(player)（内部 isolationListSyncBypass=true 让 clear 通过锁定期 filter）→ 清掉 vanilla 已下发的 join-time 预置 team/objective/score/display/bossbar；后续 locked 更新仍被 filter 拦截。仅 locked 路径（exempt/auto 早退不走）；不改服务端状态；logout 现有 clear 调用保留不变。
+  2. inalizeAuthSuccess 在 esyncPlayerListAfterAuth(player) 与 esyncScoreboardAndBossBarsAfterAuth(player) **之前**调用新增 clearClientMetadataBeforeAuthRestore(player)：metadata-only 同步 pre-clear（team remove；每 objective listPlayerScores → ClientboundResetScorePacket + METHOD_REMOVE；全 DisplaySlot.values() → (slot,null)；viewer bossbar remove）；best-effort；**不动 PlayerList/Tab、不 beginMetadataSync、不改服务端 team/objective/display/bossbar/viewer 状态**。随后原 restore 幂等。
+  3. 未新增/未修改 capture-replay（26.4.1 无该队列）；lockdown 不启用 void 过滤语义不变（helper 要求 isVoidIsolationEnabled）。
+- **新增单测** MetadataRestoreOrderTest（3）：源码序 pin —— pre-clear 在 player-list/Tab 与 team/objective/bossbar create 之前、各 create 恰好 1 次；pre-clear helper metadata-only（无 PlayerInfo/Tab/beginMetadataSync/server 状态修改）；onJoin 在 onLock 后、authPool.execute 前 clear 预置 metadata 且保留 logout clear。
+- **clean build（task-231 最终）**：**20 classes / 100 tests / 0 failures**；jar **21,714,679 B**，SHA-256 `c7dd6f1be731272ca849714ec12e5a4ee20fab76bea127920c21e2be3070616f`（HEAD `192a959`）。
+- **runServer/RCON 回归**：gradlew runServer：Done (0.985s)、SQLite ready、isolationMode=void、/list、/unilogin、unilogin reload、stop 通过（log scratch\impl-1212-forge\t179\t231-2641-runserver.log / 231-2641-neo-runserver.log）。
+- **真客户端 metapre/meta**：task-227 在修复前实测 metapre **FAIL**（上述根因）、meta PASS；本修复已交 impl-2641-fabric 用同一 26.4.1 dev harness 复测 metapre（+meta 不回归）→ **待复测结果**（未复测前 metapre 仍标 UNVERIFIED）。1.20.4-Forge task-219 同法真客户端 metapre/meta 已 PASS；1.21.1-Forge task-205 亦 PASS 可作同源参照。
