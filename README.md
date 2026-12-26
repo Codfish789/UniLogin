@@ -30,7 +30,7 @@ task-139 锚点落地 / hello reset / mob 目标保护等最新要求。不与�
 ```bash
 export JAVA_HOME="C:/Program Files/Java/jdk-21.0.12.1"
 ./gradlew clean build       # -> build/libs/UniLogin-1.0.0-1.20.6-Forge.jar（唯一 Universal Jar）
-./gradlew test              # 52 个自动化测试 / 15 个测试类
+./gradlew test              # 55 个自动化测试 / 16 个测试类
 ```
 
 - Forge 50（1.20.5+）以 official Mojang 名在运行时运行：`minecraft.reobf = false`，**不再生成/使用 `unilogin.refmap.json`**；
@@ -40,7 +40,7 @@ export JAVA_HOME="C:/Program Files/Java/jdk-21.0.12.1"
   **8.3.8**（`com.gradleup.shadow`）；jar = `shadowJar`，`build`/`assemble` 直接依赖它（无 reobf 任务）。
 - sqlite-jdbc 不 relocate（JNI 原生加载），其余 JDBC/BCrypt 依赖 relocated shade；jar 不含 `net/minecraft/**` 或 Forge 类；
   Dedicated Server 不加载客户端 Mixin（`DistExecutor` + server/client 列表拆分）。
-- **当前最终构建（task-157 真客户端 P0 修复后，提交 `482698c`）**：`gradlew build --no-daemon` → `BUILD SUCCESSFUL in 56s`，
+- **task-157 构建（`482698c`，后被 task-198 覆盖）**：`gradlew build --no-daemon` → `BUILD SUCCESSFUL in 56s`，
   **52/52 tests（15 类）**；jar `0de8d8067f174734e7ec7b79e39412302428fff69fd29bd45ef0907f2756ca30`，21,585,387 B
   （`docs/evidence/final-jar.sha256.txt`）。task-143 初始 clean build 49 tests / `f25bdf4e…` 见 VERIFICATION §1
   ——**旧 jar 真实 Forge 客户端无法完成 channel 握手，已作废**。
@@ -176,3 +176,10 @@ export JAVA_HOME="C:/Program Files/Java/jdk-21.0.12.1"
 ## 许可证
 
 [MITNC-1.0](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）；作者 Codfish789 &lt;codfish@codfish.top&gt;。
+
+
+## task-198 MoveGuard A（当前最终）
+
+- sec-auditor task-194 A：`handleMovePlayer` HEAD 注入在 vanilla `ensureRunningOnSameThread` 前运行于 Netty 线程；旧 guard 的 `snap()→connection.teleport()` 与 server 线程 relock teleport 竞争 `++awaitingTeleport`，可致重复 position id → 客户端 `Invalid move player packet received`。
+- 修复：新增 `core/isolation/MoveGuardPolicy`（`decide(locked,onServerThread)=PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW`）；`ForgeIsolationGuard.handleLockedMove` 入口按 `player.getServer().isSameThread()` 门控：**Netty 线程只 return（不 cancel/不 teleport/不改 yaw/pitch/delta/onGround/anchor）**，vanilla ensureRunningOnSameThread 重派 server 线程后才 cancel+snap；look-only 交 vanilla。
+- **当前最终 clean build**：55 tests（16 类，新增 `MoveGuardPolicyTest` 3）；jar 21,587,255 B，SHA-256 `2496ef7691f4165d2e7fbc5bcb98174c6fd509f208097893b8287b4f0bee737e`（JDK21 / Gradle 8.12.1，1m41s）。raw 关键回归：raw69 **28/28**、raw97 有状态 meta **10/10**、full **23/23**。真客户端 moved+并发 relock（`moveguard`）12/12 PASS（moved=7.357）+ post-fix main 44/44 PASS。 详见 VERIFICATION §10。

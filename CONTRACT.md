@@ -100,3 +100,5 @@
      +1 行绿/可动/logout 单条+Login/W freeze/错密 2→1→DisconnectedScreen）、zh 12（854×480）、late 8（迟到 zh 74ms）、gui 4（`/login gui` 开屏+HUD 清空）、
      meta 15（sidebar/bossbar/team hidden→auth 恢复→logout 清→login 恢复；单 A）、lockdown 10。证据 `docs/evidence/client/`；详表 VERIFICATION §9。
    - 未验：交互锁 mixin 攻击/使用真实逐键、GUI 控件逐点击、双人真实客户端、其它 locale/分辨率、OS 真实启动器生产 jar、真实键鼠事件；见 VERIFICATION §9.6。
+
+- 2026-12-26 task-198（MoveGuard A，sec-auditor task-194）：新增 `core/isolation/MoveGuardPolicy` + `MoveGuardPolicyTest` 3 tests；`ForgeIsolationGuard.handleLockedMove` 在 Netty 线程（`!player.getServer().isSameThread()`）只 return（不 cancel/teleport/改状态），vanilla `ensureRunningOnSameThread` 重派到 server 线程后再 cancel+snap。**当前最终产物：21,587,255 B，SHA-256 `2496ef7691f4165d2e7fbc5bcb98174c6fd509f208097893b8287b4f0bee737e`，55 tests / 16 类 PASS**（JDK21 / Gradle 8.12.1，clean build 1m41s）；raw 关键回归 raw69 **28/28**、raw97 有状态 meta **10/10**、full **23/23**。
