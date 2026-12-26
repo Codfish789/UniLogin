@@ -100,3 +100,14 @@ RCON（端口 25946）：`whitelist off` 等可用；停服 `stop` → 四维度
    `runtime-2641\autoclient.log`；结束后 `Minecraft.stop()`。
 4. 结果：`evidence/autoclient-run2.log`、`client-latest-run2.log`、`server-run2.log`、
    `config-run2.json`、`audit-run2.log`、`runclient-run2.log`。
+
+
+---
+
+## 7. task-160 修复（2026-12-26）：§4.1 的 P0 已修复并真客户端复测通过
+
+- **根因（双层）**：① 26.4.1 `ServerPlayer.teleport` 不再触发 `ServerChunkCache.move`，回到 overworld 时客户端在 LevelLoadingScreen 不发移动包 → chunk tracking 没启动；② 真正阻断点：join 时首批 `ChunkBatchStart/ChunkFinished/LevelChunkWithLight` 被 task-76 pre-void outbound filter 丢弃 → 客户端从未发 `ServerboundChunkBatchReceivedPacket` ack → `PlayerChunkSender.unacknowledgedBatches(1) == maxUnacknowledgedBatches(1)` 永久不降 → `sendNextChunks` 永远提前返回（`PlayerChunkSender` 只在收到首个 ack 后把 max 提到 10）。反射 `LevelLoadTracker.clientState` 实测停在 `WaitingForPlayerChunk`；30 s 后客户端才 `Timed out while waiting for the client to load chunks, letting the player into the world anyway`。void 正常是因为 `WaitingForPlayerChunk.isReady()` 对 SPECTATOR 立即 true。
+- **修复（仅 `ProtectionManager.java`，+70/-1）**：`restoreFromVoid(s, player, boolean resumeChunkTracking)`；仅 `onUnlock`（认证成功，含 admin force-login）传 `true`，`disconnect()`/`onPreDisconnectRestore`/`onRelock`/rescue 仍 `false`（不改断开/踢出/重锁语义，线程守卫沿用既有 `!isSameThread → server.execute`）；仅 `moved && player.level() == back && !isolationVoidDisconnecting` 时：先 `resetSuppressedChunkBatchFlow`（反射 `chunkSender.unacknowledgedBatches=0`、`batchQuota=1.0`，不清 pending），再 `back.getChunkSource().move(player)`；全 try/catch，best-effort。
+- **真客户端复测（最终 jar，`clean build` 27s，83 tests，SHA `B984F41628ED9EB6D0A27152761C14A13C23783F2DAB4FCC5FBF5FF2EB5E2FE5`，21,724,814 B）**：`/register` → 28 ticks（~1.4 s）后 `screen=null`（`loaded=35`），W 40 ticks `maxDev=8.035`（修复前 ≥260 ticks/30 s 超时、maxDev=0）；`/logout`→void 6 ticks；错密 3→2→1、第 3 次 DisconnectedScreen；同 JVM 重连；`/login` 正确密码 → 15 ticks `screen=null` → W 40 ticks `maxDev=10.656`；再 `/logout` → void；`/login gui` → LoginScreen → `submit=true` → `GUI_LOGIN_OK mode=1` → W 40 ticks `maxDev=10.875`；冻结仍 `0.00000`、look delta 0.00、HUD/actionbar/attempts 不回归；server.log 0 ERROR/Exception。证据：`runtime-2641\evidence\task-160\`；详见 VERIFICATION §13。
+- **给 26.4.1-Forge/NeoForge**：单独加 `chunkSource.move` 不够——必须同时重置被 pre-void 过滤打死的 `PlayerChunkSender` 流控（unacknowledgedBatches/batchQuota），且只在 auth 成功路径调用（断开/踢出/logout 不 move）。
+- 未变：纯 datapack `unilogin:void`、167 keys、83 tests、mixin 56/0。

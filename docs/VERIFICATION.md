@@ -4,7 +4,7 @@
 > 日期：2026-12-25（Asia/Shanghai）。作者/提交者：Codfish789 <codfish@codfish.top>。
 > 所有命令都在本机真实执行；本文件只记录实际观察到的结果，未执行项明确列出。
 >
-> **2026-12-25 task-110 retrofit 更新**：§1–§10 为 task-61 初始移植记录（74 tests、默认 lockdown）；**§11 为 retrofit 最新状态**（83 tests、jar `82EE73F5…`、默认 void + 冻结、actionbar/167 键、安全加固）；**§12 为 task-152 真实 dev 客户端 + dedicated 服运行期验证**（2026-12-26；发现认证后 `LevelLoadingScreen` 缺陷，见 §12.4）；冲突处以 §11/§12 为准。
+> **2026-12-25 task-110 retrofit 更新**：§1–§10 为 task-61 初始移植记录（74 tests、默认 lockdown）；**§11 为 retrofit 最新状态**（83 tests、jar `82EE73F5…`、默认 void + 冻结、actionbar/167 键、安全加固）；**§12 为 task-152 真实 dev 客户端 + dedicated 服运行期验证**（2026-12-26；发现认证后 `LevelLoadingScreen` 缺陷，见 §12.4）；**§13 为 task-160 修复该 P0 并真客户端复测通过**（新 jar `B984F416…`，见 §13）；冲突处以 §11/§12/§13 为准。
 
 ## 1. 初始移植结论摘要（task-61；最新状态见 §11）
 
@@ -218,8 +218,58 @@ fresh 启动：`bootstrap` → `hooks registered` → `storage=SQLITE (ready)` �
 ### 12.4 发现（发布阻断级，未修复）
 
 **认证成功从 void 返回主世界后，真实 26.4.1 客户端停在 `LevelLoadingScreen`（Loading terrain）≥13s 不消失**，`heldW 40 ticks` 位移 `maxDev=0.000`（正对照失败）。客户端状态为 `dim=minecraft:overworld gm=SURVIVAL spect=false auth=true locked=false` 且已收到绿色确认；服务端日志确认 `returned to minecraft:overworld …` + `authenticated`；`/logout` 回 void 后加载屏立即消失（`screen=null`），即只有 void→overworld 方向异常。
-推测：`restoreFromVoid` 在 26.4.1 使用 `player.setGameMode(gm)` + `player.teleportTo(back, x,y,z, Set.of(), yaw,pitch,true)`，跨维度回主世界时未触发 26.4.1 的 chunk 跟踪/客户端加载完成握手（26.4.1 有 `ServerboundPlayerLoadedPacket`/chunk batch）；或某包被认证后本应关闭的过滤误拦（理论应已关闭，需打点）。需下一轮 A/B：`teleport(TeleportTransition)` vs `teleportTo`、对 void 玩家执行 `/execute in minecraft:overworld run tp` 对照、抓包确认 chunk 下发。**本轮未修改产品代码、未验证修复**；默认 void 模式下“认证后可动”必须按 FAIL 记录。
+推测：`restoreFromVoid` 在 26.4.1 使用 `player.setGameMode(gm)` + `player.teleportTo(back, x,y,z, Set.of(), yaw,pitch,true)`，跨维度回主世界时未触发 26.4.1 的 chunk 跟踪/客户端加载完成握手（26.4.1 有 `ServerboundPlayerLoadedPacket`/chunk batch）；或某包被认证后本应关闭的过滤误拦（理论应已关闭，需打点）。需下一轮 A/B：`teleport(TeleportTransition)` vs `teleportTo`、对 void 玩家执行 `/execute in minecraft:overworld run tp` 对照、抓包确认 chunk 下发。**本轮未修改产品代码、未验证修复**（→ 已由 §13 task-160 修复并真客户端复测通过，以 §13 为准）；默认 void 模式下“认证后可动”必须按 FAIL 记录。
 
 ### 12.5 未验证（本轮）
 
 `/login gui` 开 GUI 成功返回；GUI 截图（CUA APP_APPROVAL_UNAVAILABLE）；`display=chat`/`interval=0`/超时踢/显式 lockdown 回归/双客户端；颜色视觉；修复后正对照移动。另观察到切 chat 后出现两条 `Not registered…` guide、断开后 HUD 旧 actionbar 文本残留（客户端显示残留），已记入报告 §4.2。
+
+
+---
+
+## 13. task-160：P0 修复 — 默认 void 认证返回主世界后卡 `LevelLoadingScreen`（2026-12-26）
+
+> 状态：**已修复并真客户端复测通过**（26.4.1-Fabric 单分支；仅改 `fabric/ProtectionManager.java`）。证据：`D:\Project\UniLogin-scratch\runtime-2641\evidence\task-160\`（`autoclient-task160-final.log`、`client-latest-task160-final.log`、`server-task160-final.log`、`config-task160-final.json`、`audit-task160-final.log`、`runclient-task160-final.log`、`clean-build-task160.log`）。§12.4 的 FAIL 记录保留为修复前实证；以本节为当前状态。
+
+### 13.1 根因（真实客户端探针 + 26.4.1 字节码定位）
+
+1. **客户端停在 `LevelLoadTracker = WaitingForPlayerChunk`**：修复前 `/register` 成功、状态已是 `overworld/SURVIVAL/auth=true/locked=false`，但 `Minecraft.gui.screen()` 一直为 `LevelLoadingScreen`；反射 `ClientPacketListener.levelLoadTracker.clientState` 显示 `WaitingForPlayerChunk`（不是 `WaitingForServer`），(a) 客户端确实收到了 `ClientboundGameEventPacket(LEVEL_CHUNKS_LOAD_START)`（来自 `PlayerList.sendLevelInfo`）；(b) 等待的是“玩家脚下 chunk section 完成编译”（`playerCompiledSectionCallback` → `WaitingForPlayerChunk.playerSectionReady`）。客户端 chunk 计数 `getLoadedChunksCount()`=0；30 s 后客户端打印 `Timed out while waiting for the client to load chunks, letting the player into the world anyway` 才放行（此时才能移动一点点）。`/logout` 回 void 正常，因为 `WaitingForPlayerChunk.isReady()` 对 **SPECTATOR** 立即返回 true。
+2. **`ServerChunkCache.move` 不在 teleport 里**：26.4.1 `ServerPlayer.teleport(TeleportTransition)`（`teleportTo` → `Entity.teleportTo` → `teleport`）发 Respawn/Position/LevelInfo 等，但不再调用 `ServerChunkCache.move(player)`；`move` 只由 `handleMovePlayer`/`handleMoveVehicle`/`setCamera` 驱动。回传时客户端在 LevelLoadingScreen 不发移动包 ⇒ overworld chunk tracking 从未启动（修复前 trace：return 后只有 SetChunkCacheCenter，无 batch/chunk）。
+3. **根因（真正阻断点）：`PlayerChunkSender` 流控被 pre-void 过滤打成永久死锁**。26.4.1 `PlayerChunkSender` 构造时 `maxUnacknowledgedBatches=1`；`sendNextChunks` 在 `unacknowledgedBatches >= maxUnacknowledgedBatches` 时直接 return；只有收到客户端 `ServerboundChunkBatchReceivedPacket`（`onChunkBatchReceivedByClient`）才会 `unacknowledgedBatches--` 并把 max 提到 10。而 join 时的第一批 `ChunkBatchStart + 9×LevelChunkWithLight + ChunkBatchFinished`（trace 实测发送）被 task-76 **PRE_VOID_S2C_DROP** 拦截（该 60 类集合包含 `ClientboundChunkBatchStartPacket`/`ClientboundChunkBatchFinishedPacket` 及 chunk 包）；客户端从未收到学到的 `ChunkBatchFinished`，因此 **从不发送 ChunkBatchReceived ack**（服务端 TRACE-IN 只见 AcceptTeleportation/PlayerLoaded/ClientTickEnd，无 ChunkBatchReceived）。`unacknowledgedBatches` 永远 =1=max ⇒ `sendNextChunks` 永远提前返回 ⇒ 之后任何维度都不再发 chunk。即使补 `move(player)`，也因为没有 batch 而收不到 chunk（实测：补 move 后 loaded 仍 0、仍 WaitingForPlayerChunk）。
+
+### 13.2 修复（仅 `src/main/java/.../fabric/ProtectionManager.java`，+70/-1 行）
+
+- 重载 `restoreFromVoid(AuthSession, ServerPlayer, boolean resumeChunkTracking)`；旧 2 参重载委派 `false`。
+  - **仅认证成功路径** `onUnlock()` 传 `true`（含 `FabricCommands` 的 admin force-login）；`disconnect()`（Disconnect 包已入队后的 restore）、`onPreDisconnectRestore`、`onRelock`/`/logout`、reconnect rescue 仍 `false` → 不在断开/踢出/重锁时重启 chunk 流（保留“先发包再 restore”的 ECONNRESET/KICK 语义）。
+  - 线程守卫沿用既有实现：`onPreDisconnectRestore` 仍在 `!server.isSameThread()` 时 `server.execute` 递归；认证成功经命令/`server.execute` 回调在 server 线程；`move`/reset 仅在 server 线程。
+  - 仅当 `resumeChunkTracking && moved && !s.isolationVoidDisconnecting`（`moved = player.level() == back`，teleport 及 fallback 之后实测）才执行；全部包在 try/catch 内，幂等，失败退回 vanilla（下一次移动包会重试 move）。
+- 新增 `resetSuppressedChunkBatchFlow(player)`：反射 `ServerGamePacketListenerImpl.chunkSender` → `unacknowledgedBatches=0`、`batchQuota=1.0f`（不动 `pendingChunks`，overworld 排队 chunk 仍有效；不动 desired/max）。随后 `back.getChunkSource().move(player)` 启动目标维度 tracking。
+- 说明：未改动 pre-void 过滤集合（安全强度不变）；未引入新依赖/新 API；唯一反射点为 26.4.1 javap 确认的 `PlayerChunkSender` 私有字段（best-effort，失败静默）。
+
+### 13.3 真客户端复测（最终 jar；`autoclient-task160-final.log`）
+
+构建：`clean build` → BUILD SUCCESSFUL in 27s，7 tasks executed；13 suites / **83 tests** / 0 fail / 0 skipped；`verify_mixin_targets.py` 56/0；jar **21,724,814 B**，SHA-256 `B984F41628ED9EB6D0A27152761C14A13C23783F2DAB4FCC5FBF5FF2EB5E2FE5`。环境同 §12.1（真 26.4.1 dev client + 真 Fabric 26.4.1 服，fresh world/config，端口 25944/25946）；AutoClient 为 directional walk（yaw 0/90/180/270 逐向 W 40 ticks，取最大位移；避免出生点/朝向被地形挡住导致假阴性）与旧断言全部保留。
+
+| 检查 | 结果 | 证据（`[AUTO]` tick） |
+| --- | --- | --- |
+| `/register` 后 LoadingScreen 消失 | **PASS** | `t=290 REGISTERED … screen=LevelLoadingScreen` → `t=310 post_auth_wait … tracker=WaitingForPlayerChunk loaded=35` → `t=318 screen=null tracker=null`（约 28 ticks≈1.4 s 内消失；修复前 ≥260 ticks/30 s 超时） |
+| **/register → overworld 可动（正对照）** | **PASS** | `t=318 positive_start` → `t=358 POSITIVE_RESULT heldW 40ticks xdirs maxDev=8.035`（y 78→76，实际走动） |
+| `/logout` → void 重锁 | **PASS** | `t=364 RELOGGED_VOID dim=unilogin:void gm=SPECTATOR locked=true`（6 ticks）；HUD `[ Login ]`/actionbar 正常（t≈371） |
+| 错密 3→2→1 → 第 3 次踢出 | **PASS** | `after_wrong_1 attempts=2 …`、`after_wrong_2 attempts=1`；`t=489 DisconnectedScreen`、`AFTER_3_WRONG screenTitle=[Connection Lost]` |
+| 同 JVM 重连 | **PASS** | `t=504 RECONNECTED_VOID … hello=true locked=true`；`t=529 reconnect_settled … mode=2 attempts=3` HUD `[ Login ]` |
+| **`/login` 正确密码 → overworld 可动** | **PASS** | `t=549 login_send` → `t=564 LOGIN_OK dim=overworld gm=SURVIVAL screen=null locked=false`（15 ticks）→ `t=614 LOGIN_POSITIVE_RESULT heldW 40ticks xdirs maxDev=10.656` |
+| `/logout` 再次回 void | **PASS** | `t=619 RELOGGED_VOID_2 dim=unilogin:void gm=SPECTATOR locked=true`（5 ticks） |
+| **`/login gui` → GUI 打开 → 提交 → overworld 可动** | **PASS** | `t=649 login_gui_send` → LoginScreen 分支（`ClientAuthState.submit(1,PASS,"")` 返回 `true`，t=654）→ `t=662 GUI_LOGIN_OK dim=overworld gm=SURVIVAL mode=1 screen=null locked=false` → `t=712 GUI_POSITIVE_RESULT heldW 40ticks xdirs maxDev=10.875`；提交时 `screen` 为 `LoginScreen`（branch 条件） |
+| void 冻结 / look / HUD / actionbar / attempts | **PASS（不回归）** | `FREEZE_RESULT heldW+SPACE 50ticks maxDev=0.00000`；look `delta 0.00`；`void_hud: [[ Register ]] / /register <password> <confirm> / Time left: 59s · Attempts left: 3`；`after_wrong_1/2` actionbar 同步 `57s·2`、`56s·1` |
+| 服务端 | **PASS** | server.log 全程 `ERROR/Exception/Caused by` 计数 **0**；`authenticated (action=2)`、`authenticated (action=1)` ×2、`returned to minecraft:overworld at (…)`；无异常 |
+| 修复前 vs 修复后 trace | 已核对 | 修复前 TRACE-IN 无 ChunkBatchReceived、return 后无 chunk；修复后 TRACE-IN 有 `ServerboundChunkBatchReceivedPacket locked=true vanilla=true`，return 后 `ChunkBatchStart + 9×LevelChunkWithLight + ChunkBatchFinished` 正常下发（临时 trace 已从最终代码移除） |
+
+（注：本最终轮 `GUI_SCREEN` 那行日志因 `waitTicks` 被前一阶段占用未打印，但 `gui_submit -> true` 只在 `s17` 为 `LoginScreen` 分支内发生，且 `mode=1` 证明 GUI 模式会话；GUI 画面截图仍因 CUA `APP_APPROVAL_UNAVAILABLE` 未做。）
+
+### 13.4 残余风险 / 未验证
+
+- `PlayerChunkSender` 字段名为 26.4.1 javap 实查；若未来 26.x 改名，`resetSuppressedChunkBatchFlow` 静默失效 → 很可能回到 30 s LoadingScreen 超时（无编译期保护）。建议在升级时用单测/反射断言字段存在。
+- `move(player)` 依赖 26.4.1 `ServerChunkCache.move` 语义；仅 auth 成功路径调用；`/logout`→void 方向的 `move` 未加（该方向 spectator 即可、且已有测试正常）。
+- 断开/踢出路径未重新做 raw ECONNRESET 抓包（本轮无 raw harness）；但 `resumeChunkTracking=false` 使其行为与修复前完全一致（trace 未再验证这些路径的新差异）。
+- `LevelLoadingScreen` 消失耗时 ~28 ticks（约 1.4 s，chunk 编译）；不是“几 tick”，但远小于 30 s 超时，且期内不再卡死。
+- 26.4.1-Forge / NeoForge 候选（impl-1212-forge 的 `chunkSource.move`）**仅补 move 不够**：必须先重置被 pre-void 过滤打死的 `PlayerChunkSender` 流控（unacknowledgedBatches），并只在 auth 成功路径 move；请见 §13.2 同步。
