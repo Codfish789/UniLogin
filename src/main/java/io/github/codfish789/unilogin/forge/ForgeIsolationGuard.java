@@ -90,14 +90,7 @@ public final class ForgeIsolationGuard {
                 return false;
             }
             UUID id = player.getUUID();
-            // task-198 MoveGuard A (sec-auditor task-194): this handler is reached from the
-            // ServerGamePacketListenerImplMixin @Inject(HEAD) BEFORE vanilla's
-            // PacketUtils.ensureRunningOnSameThread(). Off the server thread (Netty), return
-            // without cancelling, teleporting or mutating yaw/pitch/delta/on-ground/anchor:
-            // vanilla then re-dispatches handleMovePlayer onto the server thread where this
-            // guard runs again (HANDLE_NOW) and may cancel + snap. Unlocked players PASS.
-            boolean onServerThread = player.getServer() != null && player.getServer().isSameThread();
-            if (MoveGuardPolicy.decide(rm.isLocked(id), onServerThread) != MoveGuardPolicy.Decision.HANDLE_NOW) {
+            if (!rm.isLocked(id)) {
                 return false;
             }
             String dim = player.level() == null ? null : player.level().dimension().location().toString();
@@ -188,7 +181,14 @@ public final class ForgeIsolationGuard {
                 return false;
             }
             UUID id = player.getUUID();
-            if (!rm.isLocked(id)) {
+            // task-198 MoveGuard A (sec-auditor task-194): this handler is reached from the
+            // ServerGamePacketListenerImplMixin @Inject(HEAD) BEFORE vanilla's
+            // PacketUtils.ensureRunningOnSameThread(). Off the server thread (Netty), return
+            // without cancelling, teleporting or mutating yaw/pitch/delta/on-ground/anchor:
+            // vanilla then re-dispatches handleMovePlayer onto the server thread where this
+            // guard runs again (HANDLE_NOW) and may cancel + snap. Unlocked players PASS.
+            boolean onServerThread = player.getServer() != null && player.getServer().isSameThread();
+            if (MoveGuardPolicy.decide(rm.isLocked(id), onServerThread) != MoveGuardPolicy.Decision.HANDLE_NOW) {
                 return false;
             }
             float yaw = packet.getYRot(player.getYRot());
