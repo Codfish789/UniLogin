@@ -64,7 +64,13 @@ public final class NetworkHandler {
      */
     public static synchronized void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(CHANNEL_VERSION).optional();
-        registrar.playBidirectional(PAYLOAD_TYPE, UniLoginPayload.STREAM_CODEC, NetworkHandler::handle);
+        // NeoForge 21.11.48: the 3-arg playBidirectional(type, codec, serverHandler) overload
+        // registers a CLIENTBOUND payload with a NULL client handler, and
+        // ClientNetworkRegistry.setup() then hard-crashes the real client at startup with
+        // "Some clientbound payloads are missing client-side handlers: [unilogin:auth]".
+        // Pass the same flow-dispatching handler for both directions (the 4-arg overload).
+        registrar.playBidirectional(PAYLOAD_TYPE, UniLoginPayload.STREAM_CODEC,
+                NetworkHandler::handle, NetworkHandler::handle);
         LOG.info("UniLogin: payload {} registered (optional, play, bidirectional, version {}, raw wire body)", CHANNEL_NAME, CHANNEL_VERSION);
     }
 

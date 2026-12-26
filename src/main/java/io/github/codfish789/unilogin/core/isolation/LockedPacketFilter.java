@@ -63,6 +63,34 @@ public final class LockedPacketFilter {
         if (!auth.shouldFilterLockedInfo(player)) {
             return packet;
         }
+        // sec-auditor addendum6 (task-166): the locked-info path must also handle
+        // ClientboundBundlePacket. Vanilla bundles Team/Score/Objective/BossBar/Waypoint packets
+        // (and player_info updates) together; dropping only standalone packets let a bundled
+        // metadata update bypass the hidden-info filter. Recursively apply the same locked-info
+        // rules to every sub-packet, keep unaffected sub-packets, and drop the bundle only if it
+        // becomes empty. PRE_VOID already drops whole bundles (0-leak window).
+        if (packet instanceof ClientboundBundlePacket bundle) {
+            boolean changed = false;
+            List<Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener>> kept = new java.util.ArrayList<>();
+            for (Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener> sub : bundle.subPackets()) {
+                Packet<?> filteredSub = filterOutbound(auth, player, sub);
+                if (filteredSub == null) {
+                    changed = true;
+                    continue;
+                }
+                if (filteredSub != sub) {
+                    changed = true;
+                }
+                @SuppressWarnings("unchecked")
+                Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener> castSub =
+                        (Packet<? super net.minecraft.network.protocol.game.ClientGamePacketListener>) filteredSub;
+                kept.add(castSub);
+            }
+            if (!changed) {
+                return packet;
+            }
+            return kept.isEmpty() ? null : new ClientboundBundlePacket(kept);
+        }
         UUID self = player.getUUID();
         if (packet instanceof ClientboundPlayerInfoUpdatePacket info) {
             boolean hasOther = info.entries().stream().anyMatch(e -> !e.profileId().equals(self));
