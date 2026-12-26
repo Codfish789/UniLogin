@@ -37,7 +37,7 @@
   - `ConfigI18nTest` / `UxStandardTest` / `RelockMetadataWiringTest` 继承并保持通过（167 键、默认 void、actionbar、meta 清除）。
 - **最终 jar**：`build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`
   - **23,862,476 B，class major 65**（`javap -verbose` 验证；task-166 后最终 jar）
-  - **SHA-256 `B4371AB351EFC9C8DD3A58355F0C0FC78B789D8E175E4DD45741203A0DBEC555`**（task-145 交付 C48564A1… → 真客户端 P0/P2 修复 A0CF0B8E… → GUI HUD 修复 B4371AB3…）
+  - **clean build SHA-256 `275BE6A49A6F784AAB347F4F9F6D44A599DBC52A633800B894CC0569F87F8E3D`**（23,862,476 B；真客户端测试轮增量 jar `B4371AB3…`，同源码同大小；task-145 交付 C48564A1… → P0/P2 修复 A0CF0B8E… → GUI HUD 修复 B4371AB3…）
 
 ## 2. 真实专用服务器启动（官方 NeoForge 21.11.48）
 
@@ -125,7 +125,7 @@ RCON 25812 / 密码 `unilogin-e2e`。探针由 1.21.11-Fabric 的 `retro-client`
 ## 7. task-166：真实 1.21.11 NeoForge 客户端验证（2026-12-26；补 raw 的 UNVERIFIED）
 
 完整报告：`D:\Project\UniLogin-scratch\client-e2e\REPORT-1.21.11-NeoForge-client.md`；证据目录 `client-e2e\screenshots\preview17-1.21.11-NeoForge-C48564A1\`（19 张真客户端截图 + harness/console/server logs + `NeoAutoClient-1211.java`）。
-真实 NeoForge **21.11.48 / MC 1.21.11 / JDK21** dev client（ModDevGradle 2.0.151 `runClient` + 进程内 AutoClient，真实配置阶段协商/`unilogin:auth`/GUI/输入/tick），官方 21.11.48 专服 fresh world/DB，端口 **25974/RCON 25976**；最终 HEAD `be48684…`、jar **`B4371AB3…`**、**117 tests**。
+真实 NeoForge **21.11.48 / MC 1.21.11 / JDK21** dev client（ModDevGradle 2.0.151 `runClient` + 进程内 AutoClient，真实配置阶段协商/`unilogin:auth`/GUI/输入/tick），官方 21.11.48 专服 fresh world/DB，端口 **25974/RCON 25976**；最终 HEAD `49f93b9…`（代码 `be48684…`）、clean build jar **`275BE6A4…`**（测试轮 `B4371AB3…`）、**117 tests**。
 
 ### 7.1 真客户端修复（真实缺陷）
 1. **P0 真客户端启动崩（commit `e6a6a70`）**：`ClientNetworkRegistry.setup` 抛 `IllegalStateException: Some clientbound payloads are missing client-side handlers: [unilogin:auth]`。根因：NeoForge 21.11 `playBidirectional(type, codec, serverHandler)` 3 参重载把 `clientHandler=null`；改 4 参（`NetworkHandler::handle` 双向）。→ 真客户端正常加载、Challenge→hello 成功。

@@ -19,7 +19,7 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 | Mod Version | 1.0.0 |
 | Mod ID | `unilogin` |
 | 通道 | `unilogin:auth` |
-| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-166 后 SHA-256 `B4371AB3…`） |
+| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-166 clean build SHA-256 `275BE6A4…`） |
 | 许可证 | MITNC-1.0（`LICENSE` 全文） |
 
 ## 构建
