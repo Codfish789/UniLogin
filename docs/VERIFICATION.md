@@ -25,8 +25,8 @@
 ### 1.1 构建 / 测试 / 产物（最终）
 
 - `gradlew.bat clean build` → **BUILD SUCCESSFUL in 44s**（`scratch\impl-1211-neoforge\clean-build-1211.log`）。
-- 测试：**117/117 passed（15 类，0 failed / 0 skipped）**：
-  `AnchorTargetPolicyTest` 2、`ClientTransportWiringTest` 2、`ApiContractTest` 7、`AuditLogTest` 6、`AuthLogicFlowTest` 15、`ConfigI18nTest` 11、`CryptoKatTest` 12、
+- 测试：**118/118 passed（15 类，0 failed / 0 skipped；task-178 后）**：
+  `AnchorTargetPolicyTest` 2、`ClientTransportWiringTest` 3、`ApiContractTest` 7、`AuditLogTest` 6、`AuthLogicFlowTest` 15、`ConfigI18nTest` 11、`CryptoKatTest` 12、
   `DeadlinePolicyTest` 3、`IsolationSecurityPolicyTest` 4、`MixinWiringTest` 6、`PasswordHasherTest` 7、`ProtocolVectorTest` 13、
   `RelockMetadataWiringTest` 2、`StorageTest` 10、`UxStandardTest` 17。
   - 新增 `AnchorTargetPolicyTest`：`IsolationPolicy.safeAnchorY`（落地锚点/空中重锁/24 格上限/两格净空/无效输入回退）。
@@ -36,8 +36,8 @@
   - `IsolationSecurityPolicyTest` 更新为 1.21.11 表（ALLOW 17 + DENY 46 = 63 个真实 handler；含新 handler）。
   - `ConfigI18nTest` / `UxStandardTest` / `RelockMetadataWiringTest` 继承并保持通过（167 键、默认 void、actionbar、meta 清除）。
 - **最终 jar**：`build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`
-  - **23,862,476 B，class major 65**（`javap -verbose` 验证；task-166 后最终 jar）
-  - **clean build SHA-256 `275BE6A49A6F784AAB347F4F9F6D44A599DBC52A633800B894CC0569F87F8E3D`**（23,862,476 B；真客户端测试轮增量 jar `B4371AB3…`，同源码同大小；task-145 交付 C48564A1… → P0/P2 修复 A0CF0B8E… → GUI HUD 修复 B4371AB3…）
+  - **23,862,624 B，class major 65**（task-178 clean build 最终 jar；23,862,476 B 为 task-166 jar）
+  - **clean build SHA-256 `DD9780F0CF42BF3A0ADFCE35477D292C260464B5400713951A7C0F13E38C4F8D`**（23,862,624 B，118 tests；task-178 后最终；task-178 测试轮增量 jar `38533DCB…` 同源码；task-166 clean `275BE6A4…`；task-145 交付 C48564A1… → P0/P2 修复 A0CF0B8E… → GUI HUD 修复 B4371AB3…）
 
 ## 2. 真实专用服务器启动（官方 NeoForge 21.11.48）
 
@@ -143,3 +143,27 @@ RCON 25812 / 密码 `unilogin-e2e`。探针由 1.21.11-Fabric 的 `retro-client`
 
 ### 7.3 仍未验证（真客户端）
 真鼠标 look；3 次错密→DisconnectedScreen（被 harness 限流时序卡住）；GUI/chat 登录后 W 位移（地形阻挡，round2 `/register` 正对照 PASS）；真客户端 bundle 场景；GUI 眼睛按钮/854×480 GUI 布局/中文 GUI；双人 meta 真客户端（raw82/97 PASS）；怪物 targeting（raw-mob 1/3）；lockdown 方块/移动/怪物真客户端；1.20.6-NeoForge 的 `/logout` 修复（task-167 另一分支）。
+## 8. task-178：真客户端第二轮补齐（2026-12-26；flat 世界，854×480）
+
+报告 `client-e2e\REPORT-1.21.11-NeoForge-client-round2.md`；证据 `client-e2e\screenshots\preview17b-1.21.11-NeoForge-275BE6A4\`（15 张截图 + 52/0 harness log + console + server logs + flood 证据）。最终 clean-build jar **`DD9780F0…`**（23,862,624 B，**118 tests**）；真客户端测试轮增量 jar `38533DCB…`（同源码）。flat 世界、端口 26874/26876、user NeoR2C。
+
+### 8.1 新发现并修复的真实缺陷（P1，真客户端）
+**锁定 void 时 `onLockedMovePacket` 对“位置未变的 PosRot”也 cancel+teleport → teleport↔PosRot 紧密循环**：
+- 修前证据：flat 主场景 50 PASS/2 FAIL；`server log` **18,832 条 `[diag][look]` 入站 move 包/约 60s**（≈300/s，全部 yaw=0），客户端设 look 后下一 tick 被服务器 teleport 重置为 0；`nv_look_*` FAIL。
+- 根因：1.21.11 客户端静止也每 ~20 tick 发送 PosRot（positionReminder）；旧 handler 对任何 `hasPosition()` 都 `connection.teleport(spot)`+cancel → 客户端收到 teleport 又发 PosRot → 永动；每次 teleport 把 server yaw(=0) 写回 → 真鼠标 look 永不生效。
+- 修：`AuthManager.onLockedMovePacket` 仅 `IsolationPolicy.movedBeyond(packetX,Y,Z, spot, eps)` 为真时才 cancel+teleport；位置未变（只转视角/静止维护包）`return false` 交 vanilla（同 look-only）。测试 `ClientTransportWiringTest.lockedMoveOnlyTeleportsWhenPositionActuallyChanged` → 118 tests。
+- 复测：`[diag][look]` 总 **76 条**（修前 18832），**8 条非零**（`hasPos=false hasRot=true yaw=65.00001 pitch=-22.000002`）；`look_after yaw=65.00 pitch=-22.00 yawDiff=0 pitchDiff=0 posDev=0.00`。
+
+### 8.2 第二轮真客户端 `nv_void_main`：**52 PASS / 0 FAIL**（flat、854×480、user NeoR2C）
+- **真鼠标 look**（`mc.player.turn((Δyaw)/0.15, (Δpitch)/0.15)` = MouseHandler.turnPlayer 同一 `Entity.turn` 路径；非 setYRot）：yaw 0→65 / pitch 0→-22 保持（+3/6/12/20 tick 与 25 tick 后一致），位置 dev=0，look-only 保持冻结，`[diag][look]` 非零 → **PASS**。
+- **3 错踢**（错密间隔按响应后 1.3s；`sinceAcceptedMs` 2443/2050 > 750）：attempts 3→2（1103ms）→1（771ms）→第 3 次 **`DisconnectedScreen`**（`nv_kick_wrong3_kicked`/`nv_kick_wrong3_disconnected_screen` PASS；server `lost connection: Too many failed password attempts. Connection closed.`）。
+- **认证后可动（flat）**：`/register` W→ **moved=6.00**；GUI 登录后 W→ **4.92**；CHAT 登录后 W→ **4.49**；FREEZE 9 项仍全 **maxDev=0.00** → 全 PASS（round3 的 MOVE_OK/GUI_MOVE/CHAT_MOVE FAIL 全部解决）。
+- **GUI/眼睛/布局**：`/login gui`→AuthScreen+HUD 清；`passwordEye` 点击 `passwordRevealed` false→true→false、label Show→Hide→Show、值保留 → PASS；854×480 logical 427×240、5 children 全在界内（fieldW=220 inputW=198）→ PASS。
+- 其余（Challenge→hello/title 10 色/subtitle/actionbar3/void/SPECTATOR/nonAir=0/entities=0/players=1/RCON tp 回锚/logout→void+Login HUD+单条/register green/错密 2→1/GUI 登录/GUI 后 logout AuthScreen/chat switch/chat login/LOGOUT2）全部保持 PASS；`/logout` 无 Invalid move/无被踢。
+
+### 8.3 仍未验证（task-178）
+- **true bundle 动态**：未构造/强制真客户端 bundled metadata → 递归 Bundle 仍仅静态/单测 + raw82/97 非 bundle 路径 → 动态 UNVERIFIED。
+- **双人 meta 真客户端**（Tab only self / sidebar / bossbar / team → auth → logout → login）：未跑（raw82/97 已验非真客户端）→ UNVERIFIED。
+- **显式 lockdown 真客户端 方块/移动/怪物**：未跑（task-166 仅 `nv_lock` title/actionbar 5/5 旧 jar；lockdown 其余仍 raw 证据）→ UNVERIFIED。
+- **真客户端 zombie 30s 免伤/auth 后伤害**：未跑（raw-mob 1/3 部分）→ UNVERIFIED。
+- **中文 GUI / 854×480 中文 GUI 布局**：未跑（en_us 854×480 GUI 已验；zh 文本场景 task-166 `nv_zh` 15/15）。

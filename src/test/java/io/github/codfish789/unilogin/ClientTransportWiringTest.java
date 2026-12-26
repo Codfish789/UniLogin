@@ -49,4 +49,15 @@ class ClientTransportWiringTest {
         assertTrue(src.contains("ClientboundBundlePacket") && src.contains("isPreVoidDrop"),
                 "PRE_VOID bundle drop must remain intact");
     }
+
+    @Test
+    void lockedMoveOnlyTeleportsWhenPositionActuallyChanged() throws Exception {
+        String src = source("src/main/java/io/github/codfish789/unilogin/core/AuthManager.java");
+        String m = src.substring(src.indexOf("public boolean onLockedMovePacket"), src.indexOf("public void resyncVisibilityAfterAuth"));
+        assertTrue(m.contains("IsolationPolicy.movedBeyond(") && m.contains("if (!moved) {"),
+                "unchanged-position PosRot must pass through to vanilla (otherwise teleport<->PosRot loop resets look)");
+        int movedCheck = m.indexOf("if (!moved) {");
+        int teleport = m.indexOf("player.connection.teleport(spot.x(), spot.y(), spot.z(), yaw, pitch)");
+        assertTrue(movedCheck > 0 && teleport > movedCheck, "teleport only after the moved-beyond-epsilon guard");
+    }
 }

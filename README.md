@@ -19,7 +19,7 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 | Mod Version | 1.0.0 |
 | Mod ID | `unilogin` |
 | 通道 | `unilogin:auth` |
-| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-166 clean build SHA-256 `275BE6A4…`） |
+| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-178 clean build SHA-256 `DD9780F0…`（118 tests）） |
 | 许可证 | MITNC-1.0（`LICENSE` 全文） |
 
 ## 构建
@@ -33,7 +33,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
 ```
 
 产物：`build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（Java 21，major 65；内含 SQLite/H2/MySQL/MariaDB/PostgreSQL 驱动与 JBCrypt）。
-自动化测试：`.\gradlew.bat test`（**117/117**，15 类）。真实验证记录与未验证项见 `docs/VERIFICATION.md`。
+自动化测试：`.\gradlew.bat test`（**118/118**，15 类）。真实验证记录与未验证项见 `docs/VERIFICATION.md`。
 
 ## 安装与使用
 
@@ -85,7 +85,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
   会触发 `EntityTravelToDimensionEvent`（同维度也触发）导致 lockdown 回锚被自己取消的问题（仅取消真实跨维度）。
 - **平台限制**：NeoForge 21.11 配置阶段强制 modded channel negotiation；raw/原版客户端不能收发 `unilogin:auth` 自定义载荷
   （只能走纯原版聊天命令路径）；线上应用层字节仍与同版本 Fabric/Forge 一致。`server-only` Mixin 仅专用服务器生效。
-  真实 Java 21 1.21.11 NeoForge dev 客户端已做 AutoClient 验证（task-166：Challenge/hello/GUI、默认 void/9 项冻结、/logout、zh、lockdown；见 `docs/VERIFICATION.md` §7）；真鼠标 look/3 错踢等仍有 UNVERIFIED 项。
+  真实 Java 21 1.21.11 NeoForge dev 客户端已做 AutoClient 验证（task-166/178：Challenge/hello/GUI、默认 void/9 项冻结、真鼠标 look、3 错踢、flat 认证后可动、/logout、zh、lockdown 最小；见 `docs/VERIFICATION.md` §7–8）；真鼠标 look/3 错踢等仍有 UNVERIFIED 项。
 
 ## 安全边界（摘要）
 

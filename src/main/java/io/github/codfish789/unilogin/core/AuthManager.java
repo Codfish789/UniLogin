@@ -3557,6 +3557,18 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         if (packet.hasPosition()) {
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
+            // task-178 real client: vanilla sends a PosRot every ~20 ticks even when only looking /
+            // standing still (positionReminder). Teleporting back for an UNCHANGED position caused
+            // a tight teleport<->PosRot loop (18832 inbound move packets in ~60 s) and kept
+            // resetting the client rotation, so looks never persisted. Only cancel+snap when the
+            // packet actually moved beyond the void-spot epsilon; otherwise let vanilla apply the
+            // rotation like a look-only packet.
+            boolean moved = IsolationPolicy.movedBeyond(
+                    packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
+                    spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON);
+            if (!moved) {
+                return false;
+            }
             try {
                 player.connection.teleport(spot.x(), spot.y(), spot.z(), yaw, pitch);
             } catch (Throwable ignored) {
