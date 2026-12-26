@@ -483,7 +483,14 @@ public final class ProtocolCodec {
                     throw malformed("OK with authMethod=0 requires action=REGISTER");
                 }
             } else if (action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
-                throw malformed("OK with authMethod requires login/register action");
+                // PROTOCOL 3.4/6: the server's unsolicited OK notification (requestId=0, action=0,
+                // code=OK, authMethod 1..4) is valid and MUST be accepted in any unauthenticated
+                // state. It is what chat /register, /login and /l success send (viaProtocol=false).
+                // The old check rejected it as malformed -> ClientState.onAuthResult never ran and
+                // chat auth left the client CHALLENGE_READY/locked=true (task-175).
+                if (!(requestId == 0L && action == 0)) {
+                    throw malformed("OK with authMethod requires login/register action or proactive requestId=0 action=0");
+                }
             }
             if (remaining != 0xFF) {
                 throw malformed("OK remainingAttempts must be 0xFF");

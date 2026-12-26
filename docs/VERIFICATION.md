@@ -1,8 +1,8 @@
 # UniLogin 1.13.2-Forge 实测验证（task-118）
 
 - 分支：`1.13.2-Forge`（orphan；`HEAD （最终提交见交付报告 / `git rev-parse HEAD`）`）
-- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`，`27483816` 字节，SHA-256 `E3D5D59508F91BFF4B9081ADB3D84122CFB1972914C106DDE16770FEF94F6ABA`，字节码 major 52（Java 8）
-- 自动化测试：**66 tests / 0 failures / 0 skipped**（`./gradlew clean build`，JDK 8）
+- 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`，`27483816` 字节，SHA-256 `FC3301266B913B51E0DCB29046428D0B350448148E7B2539EF82E03B2D668599`，字节码 major 52（Java 8）
+- 自动化测试：**70 tests / 0 failures / 0 skipped**（`./gradlew clean build`，JDK 8）
 - 证据目录：`D:\Project\UniLogin-scratch\impl-1132-forge\`（`results/*.json`、`logs/client-*.log`、`server-1132/server-1132.log`、`raw-full-out.txt`、`cmd-main-out.txt`、`cmd-fail3-out.txt`、`meta-out.txt`、`protect-out.txt`、`reminder-out.txt`、`fallback-out.txt`）
 
 > 本文件只记录实际运行的结果；未执行的项目在「未验证/限制」中明确标注。所有账号均为一次性本地测试账号，所有数据库/配置位于 scratch，不提交凭据/日志/数据库/构建产物。
@@ -13,11 +13,11 @@
 - `gradle.properties` / `build.gradle` 固定上述版本；`reobfJar` 后为 SRG 生产名；唯一产物 `UniLogin-1.0.0-1.13.2-Forge.jar`（无 dev jar）。
 - 复现：`$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'; $env:Path="$env:JAVA_HOME\bin;$env:Path"; .\gradlew.bat clean build`
 - ForgeGradle 3.0.197 在 1.13.2 实测报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；3.0.90/150 无 `minecraft.runs.client`；**3.0.169 通过**（FG 配置→compileJava→jar→reobfJar→test）。
-- 最终 build 日志：`D:\Project\UniLogin-scratch\impl-1132-forge\final-clean-build-159.log`；测试 XML：`impl-1132-forge/final-clean-build/test-results`（提交前最新一次 clean build 的结果）。
+- 最终 build 日志：`D:\Project\UniLogin-scratch\impl-1132-forge\final-clean-build-175.log`；测试 XML：`impl-1132-forge/final-clean-build/test-results`（提交前最新一次 clean build 的结果）。
 
 ## 2. 自动化测试（JUnit 5，JVM-only，`./gradlew clean build`）
 
-- 通过：**66 / 66**（2026-12-26 task-159 新增 `ClientSessionResetPolicyTest` 8 tests 与 zh 文案断言）。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、密码白名单与哈希（`I18nAndPasswordTest`）、SQLite/H2 存储（`StorageTest`）、配置/UX（`UxStandardConfigTest`）、隔离策略（`IsolationPolicyTest`）、登录/注册/错密轮换/重试/踢出（`AuthFlowTest`、`CommandFlowTest`、`PremiumFlowTest`、`LoginGuardTest`、`IsolationFallbackFlowTest`）、提醒/10 语种（`ReminderFlowTest`、`ReminderStyleTest`、`ClientViewPolicyTest`）、Forge 桥代理与线缆（`ForgeBridgeProxyTest`、`NetworkWireTest`）。
+- 通过：**70 / 70**（2026-12-26 task-159 新增 `ClientSessionResetPolicyTest` 8 tests 与 zh 文案断言；task-175 新增 `ChatAuthResultAcceptanceTest` 4 tests）。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、密码白名单与哈希（`I18nAndPasswordTest`）、SQLite/H2 存储（`StorageTest`）、配置/UX（`UxStandardConfigTest`）、隔离策略（`IsolationPolicyTest`）、登录/注册/错密轮换/重试/踢出（`AuthFlowTest`、`CommandFlowTest`、`PremiumFlowTest`、`LoginGuardTest`、`IsolationFallbackFlowTest`）、提醒/10 语种（`ReminderFlowTest`、`ReminderStyleTest`、`ClientViewPolicyTest`）、Forge 桥代理与线缆（`ForgeBridgeProxyTest`、`NetworkWireTest`）。
 - 本任务新增：
   - `AuthFlowTest.lockdownMetadataHooksFireOnAuthLogoutAndQuit`：锁定谓词 `shouldFilterLockedInfo`（未认证/认证后/`/logout` 后）、`listSyncBypass` 翻转、`onAuthInfoResync`（认证成功）、`onRelockInfoHide`（`/logout` 重锁主动清除）、`onInfoDisconnect`（退出）调用点。
   - `ClientStateResetTest.resetClearsHelloAndAllConnectionScopedState`：同 JVM 重连状态不变量（`helloSent`、`phase`、`challenge`、`form`、`serverMode`、`deadline`、`attempts`、`pending*`、`error/notice`、title/welcome 全清；`pendingToken` 递增）。
@@ -100,6 +100,14 @@
 - **单测**：`ClientSessionResetPolicyTest` 8/8 PASS（首 tick 已收 Challenge/ModeState 不 reset；先 tick 后 Challenge 保留；disconnect 重置+清 identity；重连首 tick 保留新 Challenge；无 null-gap 重连保留；无握手新连接 reset；首连 `canOpenGui`/`onOpenGui→GUI_OPEN`；同连接 `/logout` 不重发 hello+phase→CHALLENGE_READY+GUI 重开）；总计 **66 tests / 17 classes / 0 fail**。
 - **raw 回归（jar19 04EDCCEA…，最终 clean build 同源）**：reminder `10/10 PASS`（`reminder-out-159.txt`，zh actionbar `剩余时间：57 秒 · 剩余次数：3`）；raw full `23/23`；command main `26/26`；fail3 `8/8`；reconnect `5/5`（3 错踢→新连接首 Challenge→ClientHello (zh_CN, GUI)→ModeState+OpenGui→CHAT 中文 `[ 登录 ]` + actionbar `剩余时间：60 秒 · 剩余次数：3`）；float `12/12`；meta `23/23`；protect `13/13`（最终重跑，见 `protect-159d.txt`；先前两次 12/13 是 PowerShell 重定向 server log 刷盘滞后导致断言 slice 未含日志，server log 实际有 cleared target；测试脚本改为轮询日志≤15s）。
 - **真客户端复测（legacy-client task-164，最终 jar E3D5D595… / HEAD 6201b4f，fresh DB/world、difficulty=1、snooper=true、25795/25796）— PASS**：① 首连 **17/17**：`PHASE_CHANGE` 仅 `0→4 CHAT_MODE tick=173`；30 tick 后 phase=CHAT_MODE/mode2/hello=true/ch=true/locked=true/attempts=3（`first_join_state_preserved=true`）；首连 W 50tick dist=0.0196≈0（本地锁生效），auth 后 W 40tick dist=1.2；首连 `/login gui`→GUI_OPEN(mode=1,form=2)→UniLoginScreen(registerForm=true, eyeX=303/passBoxY=67/inputW=196)→eye false→true→submit(true)→SUBMITTING→AUTHENTICATED、恰1绿字、closed/HUD清。② 同连接 `/logout`：6→3 GUI_OPEN(form=1)、hello=true/ch=true/locked=true/attempts=3、UniLoginScreen(registerForm=false) 重开→submit(false)→AUTHENTICATED、1绿字、closed。③ 三错 kick→同 JVM 重连：CHAT_MODE/hello=true/ch=true/locked=true/attempts=3、title/subtitle/overlay 正常、`/login gui` 打开 UniLoginScreen→submit→AUTHENTICATED、1绿字、closed（hello 复位 & GUI 登录 PASS）。④ 中文文案：overlay **`剩余时间：56 秒 · 剩余次数：3`**（58→56 不回满）、title `[ 注册 ]`、subtitle `/register <密码> <确认密码>`、854 中文截图、`/reg` 1绿字、`/l` 成功、`/login gui` GUI 登录 PASS。**`recon_hello_locale_zh=false` 为 harness 限制**：`-x downloadAssets` 致 `LanguageManager.getLanguages()==[]`，反射 new Language("zh_cn") 后 getCurrentLanguage() 仍 null → `ClientState.locale()` 回落 en_us → hello 发 en_us、无 C15 → 回英文；**hello zh 真客户端 UNVERIFIED**（非产品失败；raw reconnect 5/5 以 ClientHello zh_CN 验证服务端三件套 PASS）。证据：`scratch\client-e2e-legacy1132\REPORT-1.13.2-Forge.md` §task-164、`logs\evidence-t164\`、`screenshots\preview15c-1.13.2-Forge-E3D5D595\`。
+
+### 5.10 chat 命令认证成功 ClientState 不转 AUTHENTICATED（task-174 实证 → task-175 修复，2026-12-26）
+- **真客户端实证（legacy-client task-174，旧 jar E3D5D595 / 7cec938）**：`logs/evidence-t174/ux1132-t174-mobs.log`：chat `/register` 绿字成功、server 已认证（fresh zombie 41tick 20→17.5，T174Mob1 被僵尸杀死）；但 `ClientState` 仍 `CHALLENGE_READY/CHAT_MODE, hello=true, ch=true, auth=false, locked=true, attempts=3`，`PHASE_CHANGE` 无 6 AUTHENTICATED；只 GUI `submit()` 5→6。`/register` `/login` `/l` 均复现。
+- **根因（raw 抓包 + parser 校验）**：server 对 chat 成功按 PROTOCOL §3.4 发主动 OK：`S2C_AUTH_RESULT(action=0, requestId=0, code=0, remaining=0xFF, authMethod=1)`（wire `04554c474e0001040000000000000000000000ff00000000000000000000000001`，`probe-authresult-1132.js` 原始 `authresult-probe.txt`；`/register`/`/login`/`/l` 都相同，authMethod 均为 1）。`ProtocolCodec.parseAuthResult` 的 `code==OK` 规则强制 `action==LOGIN||REGISTER`，把 `requestId==0 && action==0 && authMethod 1..4` 的契约主动 OK 抛 `ProtocolFormatException` → `ClientState.onServerFrame` catch 丢弃 → `onAuthResult` 从未执行。1.14.4 同源同修。
+- **修复**：parser 仅在 `requestId==0 && action==0` 时放行主动 OK（method 1..4）；其它非法形状仍抛异常（`action=0 + rid!=0 + method1`、`OK method0 action0`、`OK remaining!=0xFF`、非 OK `method!=0`）。server 不改（契约 §3.4 主动 OK 规则：`requestId == 0, action == 0, code == 0, authMethod ∈ {1..4}` 任何未认证状态接受）。客户端 `onAuthResult` `proactiveOk` 即接受该形状 → `phase=AUTHENTICATED; challenge=null; helloSent=true; remainingAttempts=0xFF; closeScreen()`，本地锁释放。
+- **单测**：`ChatAuthResultAcceptanceTest` 4/4（主动 OK parse→AUTHENTICATED/isAuthenticated/challenge=null/interactionLocked=false/attempts 0xFF；method 1..4；GUI request-based rid 路径仍认证；非法形状仍拒）；总计 **70 tests / 18 classes / 0 fail**。
+- **raw/回归**（最终 clean build 同源 jar）：raw full 23/23、command main 26/26、fail3 8/8、reconnect 5/5、meta 23/23、protect 13/13、float 12/12、reminder 10/10（完整列表见 `*-175*.txt` / `results`）；1.14.4 同源 parser 同修 + 64 tests。
+- **真客户端复测（legacy-client task-175）**：待复测/回填：chat `/register`→AUTHENTICATED/locked=false、本地锁释放 W moved>0、zombie 正常伤害；`/logout`→chat `/login` `/l` 同样 AUTHENTICATED；GUI submit 正常；三错/重连不回归。最终 jar 已交 lead 转 legacy-client。
 
 ## 6. setCanceled 审计矩阵（实查 @Cancelable；1.13.2 Forge 25.0.223）
 

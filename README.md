@@ -39,7 +39,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.13.2-Forge.jar`（**唯一** Universal Jar；无独立 dev jar；`reobfJar` 后为 SRG 生产名）。
-- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**66 tests / 0 failures / 0 skipped**；jar `27483816` 字节，SHA-256 `E3D5D59508F91BFF4B9081ADB3D84122CFB1972914C106DDE16770FEF94F6ABA`，major 52。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**70 tests / 0 failures / 0 skipped**；jar `27483816` 字节，SHA-256 `FC3301266B913B51E0DCB29046428D0B350448148E7B2539EF82E03B2D668599`，major 52。
 - ForgeGradle 版本说明：3.0.197 在 1.13.2 报 `MinecraftUserRepo ... Could not create task of type 'JavaExec'; ProjectScopeServices has been closed`；实测 3.0.169 可完整完成 FG 配置、编译、reobf 与产物生成。
 
 ## 功能与安全基线
@@ -116,7 +116,15 @@ legacy-client task-155 真 1.13.2 客户端实证（旧 jar `A1C694FB…` / `bc8
 
 **zh-CN 文案合规**：`zh_cn.json` 的 `unilogin.reminder.actionbar` 由 `剩余尝试次数` 改为 `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`（样式/占位符保留；`I18nAndPasswordTest` 加精确断言、`ReminderFlowTest` 同步）；raw reminder 实测 `剩余时间：57 秒 · 剩余次数：3`。
 
-最终 clean build **66 tests / 17 classes / 0 fail**；raw 回归见 VERIFICATION §5.9。**真客户端复测（legacy-client task-164，最终 jar E3D5D595… / HEAD 6201b4f）PASS**：首连 17/17 —— `PHASE_CHANGE` 仅 0→4 CHAT_MODE（tick=173），30 tick 保持 CHAT_MODE/mode2/hello=true/ch=true/locked=true/attempts=3；首连 W 50tick dist=0.0196≈0（本地锁生效）、auth 后 W 40tick dist=1.2；首连 `/login gui`→GUI_OPEN→UniLoginScreen(registerForm=true)→eye→submit→AUTHENTICATED 单绿字/HUD清；同连接 `/logout`→GUI_OPEN form=1→重新登录 AUTHENTICATED；三错 kick→同 JVM 重连→CHAT_MODE/hello=true/ch=true/locked=true/attempts=3→`/login gui` GUI 登录 PASS；中文 overlay `剩余时间：56 秒 · 剩余次数：3`。`recon_hello_locale_zh` 因 harness `-x downloadAssets` 致 LanguageManager 空→locale() 回落 en_us，属 harness 限制（raw reconnect 5/5 验证 hello zh_CN 服务端 PASS）；hello zh 真客户端仍 UNVERIFIED。报告 `scratch\client-e2e-legacy1132\REPORT-1.13.2-Forge.md` §task-164、证据 `logs\evidence-t164\`、截图 `screenshots\preview15c-1.13.2-Forge-E3D5D595\`。
+最终 clean build **70 tests / 18 classes / 0 fail**；raw 回归见 VERIFICATION §5.9。**真客户端复测（legacy-client task-164，最终 jar E3D5D595… / HEAD 6201b4f）PASS**：首连 17/17 —— `PHASE_CHANGE` 仅 0→4 CHAT_MODE（tick=173），30 tick 保持 CHAT_MODE/mode2/hello=true/ch=true/locked=true/attempts=3；首连 W 50tick dist=0.0196≈0（本地锁生效）、auth 后 W 40tick dist=1.2；首连 `/login gui`→GUI_OPEN→UniLoginScreen(registerForm=true)→eye→submit→AUTHENTICATED 单绿字/HUD清；同连接 `/logout`→GUI_OPEN form=1→重新登录 AUTHENTICATED；三错 kick→同 JVM 重连→CHAT_MODE/hello=true/ch=true/locked=true/attempts=3→`/login gui` GUI 登录 PASS；中文 overlay `剩余时间：56 秒 · 剩余次数：3`。`recon_hello_locale_zh` 因 harness `-x downloadAssets` 致 LanguageManager 空→locale() 回落 en_us，属 harness 限制（raw reconnect 5/5 验证 hello zh_CN 服务端 PASS）；hello zh 真客户端仍 UNVERIFIED。报告 `scratch\client-e2e-legacy1132\REPORT-1.13.2-Forge.md` §task-164、证据 `logs\evidence-t164\`、截图 `screenshots\preview15c-1.13.2-Forge-E3D5D595\`。
+
+## 2026-12-26 task-175：chat 命令认证成功 ClientState 不转 AUTHENTICATED（主动 OK AuthResult 被 parser 拒绝）修复
+
+legacy-client task-174 真客户端实证（旧 jar E3D5D595… / HEAD 7cec938）：chat `/register` 绿字成功、server 已认证（新僵尸 41tick 命中 health 20→17.5），但 `ClientState` 仍 `CHALLENGE_READY`/`CHAT_MODE`、hello=true/ch=true/auth=false/locked=true/attempts=3，`PHASE_CHANGE` 从未到 6 AUTHENTICATED；仅 GUI `submit()` 能转 AUTHENTICATED → chat 成功后本地锁不释放/GUI 状态错，直到 `/logout` 新 Challenge。
+
+**根因**：server 对 chat 成功按 PROTOCOL §3.4 发**主动 OK** `S2C_AUTH_RESULT(action=0, requestId=0, code=0, remaining=0xFF, authMethod=1)`（raw 抓包 wire `04554c474e0001040000000000000000000000ff00000000000000000000000001`；`/register` `/login` `/l` 均同）。`ProtocolCodec.parseAuthResult` 原先对 `code==OK && authMethod 1..4` 强制 `action∈{1,2}`，把契约明确允许的主动 OK（`requestId==0 && action==0`）抛 `ProtocolFormatException("OK with authMethod requires login/register action")` → `ClientState.onServerFrame` catch 丢弃 → `onAuthResult` 从未执行。**1.14.4 同源代码同修**。
+
+**修复**：parser 放行 `code==OK && authMethod 1..4 && requestId==0 && action==0` 的主动 OK；其它非法形状仍拒绝（`action=0 + requestId!=0 + authMethod`、`OK method=0 action=0`、`OK remaining!=0xFF`、非 OK `method!=0`）。server 不改（帧符合契约）。新增 `ChatAuthResultAcceptanceTest` 4 tests：主动 OK `parseAuthResult → onAuthResult → AUTHENTICATED`、`isAuthenticated()=true`、`challenge=null`、`interactionLocked()=false`、attempts=0xFF；method 1..4 均可解析；GUI request-based `rid==pendingId` 路径仍认证；非法形状仍拒绝。总 **70 tests / 18 classes**。
 
 ## 1.13.2 平台偏差摘要（必须阅读）
 
