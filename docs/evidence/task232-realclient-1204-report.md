@@ -45,7 +45,8 @@ fresh 世界、无预置 → join locked 初始 hidden；locked 状态下 harnes
   `tickReminders.chatActive = graceDelivered || mode==MODE_CHAT` → `/login gui` 切 GUI+`clearTitle` 后 `!titleShown` 又触发 `sendPersistentTitleStart` 重发整组持久 title。
   **已修（1.20.4-NeoForge）**：同 1.20.6 task-167 —— 仅 `!s.clientCompatible`（no-hello/vanilla）时置 `graceDelivered=true`；`graceStartTick=-1` 已足够抑制延迟 guide。
 - 修复后 clean build：**120 tests / 14 suites / 0 fail**；**新 jar 23,868,957 B / SHA-256 `3296732aaa8390d924b8312d617e148806114c616e3b92cb9c049f798caf3a5c`**。
-- 修复后重跑（p204main3）：**`nv_login_gui_clears_hud` PASS**（`login_gui_open title=[] actionbar=[]` → 修复确认）。但该次运行被**桌面输入干扰**（look 测试时鼠标/按键被外部移动：yaw 被改成 342.94 而非设定 331.85、pitch 2.45 vs -22；随后 screen=PauseScreen 使 `nv_gui_login_returns_overworld` 超时）→ 36/50，非产品缺陷、非干净复跑；**未取得无干扰的 50/50 复跑**（如实记录，不虚报）。修复前 p204main2 的其余 49 项（含 9 项冻结/register/logout/HUD 等）为 PASS。
+- 修复后重跑（p204main3）：**`nv_login_gui_clears_hud` PASS**（`login_gui_open title=[] actionbar=[]` → 修复确认）；但该次被**桌面输入干扰**（look yaw/pitch 被外部鼠标改、PauseScreen 致 GUI 登录超时）→ 36/50。
+- **无干扰重跑（p204main4）：`nv_void_main` 50/50 PASS，0 FAIL**（9 项冻结 maxDev=0.00、look 65/-22 保持、`/register` W moved、`/logout`→void Login HUD、错密、`/login gui` 打开+HUD 清、GUI 登录→overworld、GUI logout→AuthScreen、chat login、第 3 次错密 DisconnectedScreen）→ **1.20.4-NeoForge 真客户端 main 50/50 PASS**（证据 `docs/evidence/task232-realclient-1204-main-clean-50of50.txt`，原 `scratch\t204-realclient\logs\harness-p204main4.log`）。
 - **同源代码检查**：1.20.2-NeoForge `AuthManager` 有同样 `suppressNextGuide → graceDelivered=true` 段落（未修，超出本轮授权）→ 疑同缺陷；1.20.1-NeoForge 无 `suppressNextGuide` 结构（`graceDelivered` 仅 nohello 分支置 true）→ 需单独确认。已报 lead。
 
 ## 3. 结论 / 遗留

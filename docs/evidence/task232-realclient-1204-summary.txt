@@ -10,6 +10,7 @@ RESULTS (1.20.4-NeoForge real client, fresh world, JDK17 runClient, server 25984
   nv_metapre  20/20 PASS (p204)  : preset team t157team:red + t157obj sidebar + t157bar before client start; locked hidden (sidebar=- bossBars=0 team=null userTeam=-), post-join RCON team join/score7/bossbar players @a still hidden -> NO join-time leak; chat /register no disconnect; overworld restored sidebar=t157obj bossBars=1 team=present userTeam=t157team; /logout clears; /login restores; error strings 0.
   nv_meta     20/20 PASS (p204meta): RCON create after join, same loop.
   nv_void_main pre-fix  49/50 (p204main2): only fail nv_login_gui_clears_hud -> same graceDelivered defect as 1.20.6 task-167; FIXED (graceDelivered only when !clientCompatible).
-  nv_void_main post-fix (p204main3): nv_login_gui_clears_hud PASS (fix confirmed); run contaminated by desktop input interference (look yaw/pitch changed externally, PauseScreen -> gui login timeout) -> 36/50; no clean 50/50 rerun claimed.
+  nv_void_main post-fix (p204main3): nv_login_gui_clears_hud PASS (fix confirmed); run contaminated by desktop input interference -> 36/50.
+  nv_void_main post-fix CLEAN rerun (p204main4): 50/50 PASS, 0 FAIL (9 freeze maxDev=0.00, look 65/-22, register moved, logout Login HUD, wrong pw, login gui HUD cleared, GUI login, GUI logout AuthScreen, chat login, 3rd wrong DisconnectedScreen).
 
 1.20.2-NeoForge has the same suppressNextGuide->graceDelivered code (not fixed, out of scope); 1.20.1-NeoForge differs (no suppressNextGuide). reported to lead.
