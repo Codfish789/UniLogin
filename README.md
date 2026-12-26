@@ -38,10 +38,10 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（task-93 + **task-122 事件取消安全审计/目标清理/客户端空点击 hotfix** 后）：`./gradlew clean build --no-daemon` 通过 **80** 个自动化测试
-（20 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,648,481 B，SHA-256 `296920EA…`，
+当前基线（**2026-12-27 vanilla UI 风格 v2 pilot** 后）：`./gradlew clean build --no-daemon` 通过 **87** 个自动化测试
+（21 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,651,328 B，SHA-256 `CF73C1E23D012BA1F55695F2C63D11B4774A14027F36AB9D7733CDF03D1F442F`，
 Java 17 / major 61）。真实 Forge 1.20.1-47.4.32 服务端最终 jar raw：**有状态元数据探针 7/7**（初始 locked 无 meta→auth 恢复 Team/Scoreboard/BossBar→logout 主动 clear→locked 改分/改色无新包→login 恢复最新值→二次 logout/login）+ security primary 29/29 + full 23/23 + command 26/26 + fail3 8/8；task-78 的默认 void/nohello/actionbar/i18n/zh/迟到 ClientSettings、移动硬冻结、spectate 0 泄漏、join 0 overworld chunk/entity/position、register 回原位、logout 重进、显式 lockdown 回归等证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§14**（§13 为 task-78 历史）。
-历史任务证据：§11（UX 移植）、§12（task-64 第 3 次错密 KICK 25，保留 8/8 与 command 26/26 复跑）。
+历史任务证据：§11（UX 移植）、§12（task-64 第 3 次错密 KICK 25，保留 8/8 与 command 26/26 复跑）；**§20 为 2026-12-27 vanilla UI v2 pilot 当前最终状态**（`724c00f`，87 tests，jar `CF73C1E2…`）。
 
 > task-64 安全修复：聊天命令 `/login` 连续第 3 次错密此前因通用 terminal 分支提前 `closeSession`
 > 而不发 KICK/不断开；现于 terminal 分支前处理 `ERR_INVALID_PASSWORD && remainingAttempts==0`，
@@ -172,3 +172,16 @@ P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2
 - clean build jar **`21,648,481 B`**，SHA-256 **`296920EA08BE751BE90A8C52BC23C96670277F50A9240E108AE35972047E9D19`**；代码 HEAD `ffe5ace`。
 - raw（fresh world，final jar）：raw93 meta **7/7**、full **23/23**、command main **26/26**、fail3 **8/8**、raw43 **18/22**（旧 4 项 subtitle/reconnect-rescue 漂移，与 task-179 记录一致）；server 日志 0 `already exists`/`Requested creation`/`Network Protocol`/异常；raw93 锁定隐藏→auth 恢复→logout 清→login 复通过。
 - **真客户端 meta（client-e2e task-217，jar 296920EA，110/110 PASS，0 FAIL）**：**meta（join 后 RCON 创建）20/20** + **metapre（fresh 世界、启动客户端前 RCON 预置）20/20** + **main 回归 70/70**（带 metadata 的 metapre 世界）。meta：初始 locked 无 meta → RCON team/objective/sidebar/bossbar → 45t 仍隐藏 → chat `/register` 不断线/overworld/AUTHENTICATED → 无 `already exists`/`Requested creation`/`Network Protocol`/`Invalid move` → 全恢复（sidebar=t157obj、bossBars=1、team=present、userTeam=t157team）→ `/logout` 全清 → chat `/login` 全复。metapre：fresh 世界先预置 → join 初始 locked 全隐藏 → join 后 RCON team join/score/bossbar → 45t 仍隐藏 → `/register` 不断线/无重复 create→恢复→logout 清→login 复。main 70/70：reauth/GUI/EyeButton submit/GUI logout 重开/chat `/login`/`/l`/错密 2→1→Disconnected/同 JVM 重连/9 项冻结/look 65/-22/RCON tp dev=0/register W40 moved=8.16 全 PASS。证据 `scratch\client-e2e\REPORT-1.20.1-Forge-client.md` task-217、`logs\p21-evidence-296920ea\`（19）、`tools\ForgeAutoClient-preview18c-1201.java`、截图 `preview18c-1.20.1-Forge-296920EA` 28 张。残余 1 次 void WARN 为 task-210 benign/P3；**UNVERIFIED**：双人 meta（单客户端 A）、blocks、GUI 逐像素/眼睛 tooltip、真实 CUA 鼠标。详见 VERIFICATION §19。
+
+
+## 2026-12-27 vanilla UI 风格 v2 pilot（原版风格统一；1.20.1-Forge，仅此分支）
+
+用户明确“要求使用原版风格！”并确认 `scratch/ui-style-example-v2-vanilla/` 的 v2 示例；此前深色卡片/aurora 方案（v1，6f42487）已由 lead revert 到 `0df867c`，本分支未恢复任何 v1 皮肤代码。
+
+- **代码 HEAD `724c00f64d0abb54c7d8f08045e364622721a542`**（父 `0df867c`）；clean build **87 tests / 21 classes / 0 fail**（原 80 + `VanillaUiPilotTest` 7）；jar `UniLogin-1.0.0-1.20.1-Forge.jar` **21,651,328 B**，SHA-256 **`CF73C1E23D012BA1F55695F2C63D11B4774A14027F36AB9D7733CDF03D1F442F`**，major 61；worktree clean。
+- **GUI（原版风）**：保留 `Screen.renderBackground` 原版 dirt 背景（无 scrim/卡片/aurora/hex）；标题仅本地化表单名、纯白 1x 非粗带阴影；labels 白带阴影；**原版 `EditBox`**（`setBordered(true)`、黑底灰边、白字、`setHint`+`setSuggestion` #808080 placeholder）；**原版灰 `Button`**（主按钮 240×20；次按钮宽度 `font.width(label)+16` 实测，`VanillaUiLayout.secondaryWidths` 158:78 样例、gap4、最小不足则扩宽不截断；20×20 原版灰眼睛按钮+浅灰眼+红斜线+tooltip）；布局按 v2 brief：heading 22，Register label1 62/input1 72/label2 97/input2 107/rules 131/primary 154/secondary 182，Login label 88/input 98/info 124/primary 136/secondary 164，**底部状态行 207**（Register 仅 Time left；Login `Time left: 60s  ·  Attempts left: 3`；标签 #AAAAAA/数字 #FFAA00/中点 #555555，非粗，数字从本地化模板拆出）；Register info 替换 rules 行、Login info 位于 input 与 primary 间；错误 #FF5555/notice #FFFF55、居中带阴影、超 240 自动略缩不换行；默认 60s/3 未改。保留 Enter/Tab/Esc/校验/Eye 独立/清密码/rebuild/onServerForm/关闭清空。
+- **HUD**：`ForgeBridge.gradientTitle` 改为整串 `[ Register ]`/`[ Login ]`（含括号）单色 **gold #FFAA00 + bold**（无 aurora 渐变，方法名保留）；10 语种 `unilogin.reminder.subtitle.*`/`actionbar` 全部去 `&l`（非粗）；subtitle 命令 `&b` aqua、参数 `&7` gray；actionbar 标签 `&7` gray、数字 `&6` gold、中点 `&8` dark gray；默认 60s/3。
+- **Chat**：回原版前缀 `&8[&bUniLogin&8]&r `（灰括号+青）；legacy 色板（无 hex/渐变）：黄 guide、绿 command/success、红 error、灰 args、金数字、青 clickable；en_us/zh_cn 6 样例按 v2 图统一句式/标点（guide register/login、reminder register/login、error、success、logout；`[Window login]`/`[窗口登录]` 可点击保留）；`unilogin.error.invalid_password` 全语种加 `{attempts}` 并红/金着色，`AuthManager.chat` 自动用 session 真实 remainingAttempts 补缺省参数（其他调用点不泄漏 placeholder）；其它 8 语种保留原语义并同步 args 灰/数字金/句末标点/前缀（不重译英文）；`I18n.stripFormatting` 支持 `[Window login]` 嵌套 clickable 纯文本。
+- **单测**：新增 `VanillaUiPilotTest` 7 tests（vanilla 色板/布局常量与 427×240 不重叠、按钮宽度实测+158:78+不截断、`UniLoginScreen` 无 scrim/aurora/hex 且保留行为源码 pin、HUD gold bold + subtitle/actionbar 非粗/legacy 色板、en/zh 六样例文案+色板无 hex、AuthManager attempts 自动补/登出双空格、默认 60s/3）。总 **87 tests / 21 classes**。
+- **raw**（final jar fresh world/config，真 1.20.1-47.4.32 服 25695/25696）：cross-e2e full **23/23**、command main **26/26**、command fail3 **8/8** PASS（`impl-forge3/v2-raw-full.txt`、`v2-raw-main.txt`、`v2-raw-fail3.txt`；日志 `server-v2-raw.log`）。
+- **真客户端截图**：client-e2e 在 `scratch/ui-style-pilot/1.20.1-Forge/` 生成 **854×480 + 1280×720** 的 Register/Login GUI、HUD Register/Login、chat guide/error/success/logout；**当前待 client-e2e 回填**（fg1201 必须回到 0df867c 基线覆盖 v2 的 `UniLoginScreen`+`VanillaUiLayout`+`I18n`+`AuthManager`+`ForgeBridge`+全部 i18n，删 v1 `UiStyle`；stale-client 无效）。真客户端当前 **UNVERIFIED-pending**，以 client-e2e 报告为准。

@@ -2,9 +2,9 @@
 
 本文件只记录**实际执行过**的命令、结果与证据路径；未执行或未确认的项目在 §6、§11.7、§13.6、§14.5 与 §15.4 明确列为未验证/限制。
 验证日期：2026-12-23 至 2026-12-25（Asia/Shanghai）。§1–§8 为 2026-12-23 基线记录（代码 `7657182`，jar `4e8be72b…`）；§9 为 2026-12-24 03:15 加固增量（代码 `a807563`，jar `de37f46b…`）；§10 为 cross-loader raw 修复（代码 `fd5d0aa`，jar `24f684f9…`）；§11 为 2026-12-24 10:48 UX_STANDARD 移植（代码 `ef0aaf6`，jar `5f125037…`，50 tests）；§12 为 2026-12-25 01:15 task-64 第 3 次错密 KICK 25 修复（代码 `6f07472`，jar `1e4e70fe…`，51 tests）。
-**§16/§17/§18 为 2026-12-26 task-199/202/210 历史状态**（jar `20BDF767…`，77 tests）；**§19 为 task-213（metadata restore 重复 ADD 修复）当前最终状态**（jar `296920EA…`，80 tests）。**§15 为 task-122 历史状态**（`c10f8f33…`，61 tests）。**§14 为 task-93 历史状态**（`adb67a8…`，`8e24bdb6…`，61 tests）；**§13 为 task-78 历史**（`1cd7959…`，`1a8db4df…`，60 tests）。
-当前最终代码提交：`edb0f2068d0b1f26f40c0253dba1e66965f465bc`（`fix(security): audit cancellable Forge events and clear mob targets on lock (task-122)`）；其上 `2d22720`（task-93 docs）、`adb67a8`（task-93）等历史；均 push 至 `origin/1.20.1-Forge`；本文件随后以单独 `docs(verification)` 提交。
-当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,648,481` 字节，SHA-256 `296920EA08BE751BE90A8C52BC23C96670277F50A9240E108AE35972047E9D19`（2026-12-26 task-213 clean build；Java 17 / major 61）。
+**§16/§17/§18 为 2026-12-26 task-199/202/210 历史状态**（jar `20BDF767…`，77 tests）；**§19 为 task-213（metadata restore 重复 ADD 修复）历史状态**（jar `296920EA…`，80 tests）；**§20 为 2026-12-27 vanilla UI 风格 v2 pilot 当前最终状态**（`724c00f`，87 tests，jar `CF73C1E2…`）。**§15 为 task-122 历史状态**（`c10f8f33…`，61 tests）。**§14 为 task-93 历史状态**（`adb67a8…`，`8e24bdb6…`，61 tests）；**§13 为 task-78 历史**（`1cd7959…`，`1a8db4df…`，60 tests）。
+当前最终代码提交：`724c00f64d0abb54c7d8f08045e364622721a542`（`feat(1.20.1-Forge): vanilla UI style v2 pilot (native GUI/HUD/chat)`）；其上 `0df867c`（revert v1 自定义 UI）、`beed9cf`（task-217 docs）、`edb0f20`（task-122）等历史；均 push 至 `origin/1.20.1-Forge`；本文件随后以单独 `docs(verification)` 提交。
+当前最终 clean build 产物：`build/libs/UniLogin-1.0.0-1.20.1-Forge.jar`，`21,651,328` 字节，SHA-256 `CF73C1E23D012BA1F55695F2C63D11B4774A14027F36AB9D7733CDF03D1F442F`（2026-12-27 vanilla UI v2 pilot clean build；Java 17 / major 61）。
 
 ## 1. 环境与产物
 
@@ -691,3 +691,23 @@ if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
   - `raw43.js`（旧 task-43 脚本）：18 PASS / 4 FAIL（与 task-179 记录的旧 subtitle/reconnect-rescue 期望漂移一致，非 task-213 回归）；
   - server-213.log：0 `already exists` / `Requested creation` / `Network Protocol` / 业务 Exception；仅首次 join benign void WARN（§18）。
 - **真客户端 meta（client-e2e task-217，jar 296920EA…，110/110 PASS，0 FAIL）**：**meta（join 后 RCON 创建）20/20** + **metapre（fresh 世界、启动客户端前 RCON 预置）20/20** + **main 70/70**（带 metadata 的 metapre 世界）。meta：初始 locked 无 meta；RCON `team add t157team`(red+成员)+`scoreboard objectives add t157obj`(score7, sidebar)+`bossbar add t157bar`(red, players@a, max100, value42) → 45t 仍 `sidebar=- bossBars=0 team=missing userTeam=-`（锁定隐藏）；chat `/register` → 不断线/overworld/AUTHENTICATED/locked=false/helloSent=false；client latest.log + server 日志 `already exists`=0、`Requested creation`=0、`Network Protocol`=0、`Invalid move`=0；恢复 `sidebar=t157obj bossBars=1 team=present userTeam=t157team`；`/logout` 全清（sidebar=-/bossBars=0/team=missing/userTeam=-）；chat `/login` 全复。metapre：fresh 世界先 RCON 建 team/objective/sidebar/bossbar → 客户端 join → 初始 locked 全隐藏；join 后 RCON `team join`+score7+`bossbar set players @a` → 45t 仍全隐藏；`/register` 不断线、无重复 create/Protocol Error → 恢复 → logout 清 → login 复。main 70/70：reauth（`/logout`→void Login HUD/CHAT_MODE locked/CHALLENGE_READY）、`/login gui` 打开+EyeButton submit→overworld W moved、GUI logout→AuthScreen 重开、chat `/login`、`/l`、错密 2→1→第3次 DisconnectedScreen、同 JVM 重连→helloSent 重发→`/login gui`→submit→overworld→W moved 全 PASS；9 项冻结 maxDev=0.00、look 65/-22、RCON tp dev=0、`/register` W40 moved=8.16。备注：`void isolation unavailable` 1 次（Forge213Pre fresh 首进，task-210 benign/P3）；`lost connection` 3=错密第3次 kick+正常结束；`Too many failed` 1；harness 首跑 meta 18/20 仅尾部空格断言 bug，已修 fresh 重跑 20/20（非产品）。证据：`scratch\client-e2e\REPORT-1.20.1-Forge-client.md` task-217（32.1KB）、`REPORT.md §0.15`、`logs\p21-evidence-296920ea\`（19）、`tools\ForgeAutoClient-preview18c-1201.java`、截图 `preview18c-1.20.1-Forge-296920EA` 28 张。**UNVERIFIED**：双人 meta（单客户端 A）、blocks、GUI 逐像素/眼睛 tooltip、真实 CUA 鼠标。
+
+
+## 20. 2026-12-27 vanilla UI 风格 v2 pilot（原版风格统一；1.20.1-Forge）
+
+用户明确“要求使用原版风格！”并确认 `scratch/ui-style-example-v2-vanilla/`（VANILLA_PILOT_BRIEF.md、v2-01..05 图、make_vanilla_mockups.py）。此前 v1 深色/aurora 方案作废，lead 已 revert 到 `0df867c`；本分支未恢复任何 v1 皮肤代码（`UiStyle`/hex/渐变前缀全部不存在）。仅 1.20.1-Forge；1.13.2-Forge 由 impl-1212-forge 负责。
+
+### 20.1 代码/构建
+- 代码 HEAD **`724c00f64d0abb54c7d8f08045e364622721a542`**（父 `0df867c`）；clean build **87 tests / 21 classes / 0 fail**（原 80 + `VanillaUiPilotTest` 7）；jar `UniLogin-1.0.0-1.20.1-Forge.jar` **21,651,328 B**，SHA-256 **`CF73C1E23D012BA1F55695F2C63D11B4774A14027F36AB9D7733CDF03D1F442F`**，major 61；日志 `impl-forge3/v2-clean-build.log`。
+- 变更：`client/UniLoginScreen.java`、新 `core/client/VanillaUiLayout.java`、`core/i18n/I18n.java`、`core/runtime/AuthManager.java`、`forge/ForgeBridge.java`、10 个 i18n JSON；新测试 `VanillaUiPilotTest`。
+- **GUI**：`renderBackground` 原版 dirt；白 1x 非粗标题带阴影；白 labels 带阴影；`EditBox` `setBordered(true)` + 白字 + `setHint`/`setSuggestion` #808080 placeholder；原版灰 `Button` 主按钮 240×20、次按钮 `font.width(label)+16` 实测（`VanillaUiLayout.secondaryWidths` 158:78、gap4、不足则扩宽不截断）；20×20 原版灰眼睛按钮+浅灰眼+红斜线；Y 布局按 v2 brief（heading 22；Register 62/72/97/107/131/154/182；Login 88/98/124/136/164；status 207；大画布垂直居中）；底部状态行 Register 仅 Time left、Login Time left + Attempts left（标签 #AAAAAA/数字 #FFAA00/中点 #555555，非粗、本地化模板拆数）；Register info 替换 rules、Login info 在 input/primary 之间；error #FF5555/notice #FFFF55 带阴影；超 240 自动略缩不换行；默认 60s/3。保留 Enter/Tab/Esc/校验/Eye 独立/清密码/rebuild/onServerForm/关闭清空。
+- **HUD**：`ForgeBridge.gradientTitle` 整串 `[ Register ]`/`[ Login ]` 单色 gold **#FFAA00 + bold**（无 aurora 渐变）；10 语种 subtitle/actionbar 去 `&l`（非粗）；subtitle `&b` 命令 + `&7` args；actionbar `&7` 标签 + `&6` 数字 + `&8` 中点；默认 60s/3。
+- **Chat**：原版前缀 `&8[&bUniLogin&8]&r `（灰括号+青）；legacy 色板（黄 guide、绿 command/success、红 error、灰 args、金数字、青 clickable；无 hex/渐变）；en/zh 6 样例按 v2 图（guide register/login、reminder register/login、error、success、logout；`[Window login]`/`[窗口登录]` clickable 保留）；`error.invalid_password` 全语种 `{attempts}` 红/金，`AuthManager.chat` 自动补缺省 attempts；其它 8 语种保留原语义并同步 args 灰/数字金/句末标点；`I18n.stripFormatting` 支持 `[Window login]` 嵌套 clickable。
+- **单测**：`VanillaUiPilotTest` 7（palette/layout、按钮宽度公式+158:78、GUI 源码 pin 无 scrim/aurora/hex+保留行为、HUD 字重/legacy 色板、en/zh 六样例+无 hex、AuthManager attempts 补参/登出双空格、默认 60/3）。总 **87 tests / 21 classes**。
+
+### 20.2 raw 回归（final jar）
+- fresh world/config，真 1.20.1-47.4.32 服 25695/25696：cross-e2e raw full **23/23**（`impl-forge3/v2-raw-full.txt`）；command main **26/26**（`v2-raw-main.txt`）；command fail3 **8/8**（`v2-raw-fail3.txt`）；server `server-1201-task199/server-v2-raw.log`。均 PASS。
+
+### 20.3 真客户端截图（待回填 / UNVERIFIED-pending）
+- client-e2e 使用修好 lockdown 条件的 `uishot`/`uishot_login` 在 `scratch/ui-style-pilot/1.20.1-Forge/` 生成 **854×480 + 1280×720**：Register GUI、Login GUI（60s/3）、HUD `[ Register ]`/`[ Login ]`、chat guide/error/success/logout；能中文则附 zh。
+- 同步要求：fg1201 必须回 `0df867c` 基线覆盖 v2 的 `UniLoginScreen`+新 `VanillaUiLayout`+`I18n`+`AuthManager`+`ForgeBridge`+全部 i18n，删除 v1 `UiStyle`/旧 i18n；`compileJava` 非 UP-TO-DATE。v1 dry/中间截图不用于 v2 验收。

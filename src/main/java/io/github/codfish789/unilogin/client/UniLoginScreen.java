@@ -357,8 +357,10 @@ public final class UniLoginScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        // Vanilla menu dirt background (no scrim, no card).
-        this.renderBackground(g);
+        // Vanilla menu dirt background. Screen.renderBackground() draws a transparent dark
+        // gradient when a world is loaded; the approved v2 sample uses the actual menu dirt
+        // texture, so call renderDirtBackground() directly.
+        this.renderDirtBackground(g);
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientState.text(ClientViewPolicy.headingKey(ClientState.form));

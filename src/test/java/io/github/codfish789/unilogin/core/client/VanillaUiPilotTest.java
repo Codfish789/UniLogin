@@ -93,7 +93,7 @@ class VanillaUiPilotTest {
         String src = new String(Files.readAllBytes(Path.of(
                 "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")),
                 StandardCharsets.UTF_8);
-        assertTrue(src.contains("this.renderBackground(g)"), "vanilla dirt menu background");
+        assertTrue(src.contains("this.renderDirtBackground(g)"), "vanilla dirt menu background");
         assertFalse(src.contains("fillGradient") || src.contains("0x050A14") || src.contains("0x0E7490")
                         || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle"),
                 "no dark scrim/card/aurora/custom teal-red buttons");
