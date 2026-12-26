@@ -291,7 +291,7 @@ raw89-lockdown 由 1.20.2 脚本改 version 1.20.6；monster 用通用 `monster-
 
 ---
 
-## 10. task-198：MoveGuard A Netty 线程安全修复（2026-12-26，当前最终状态）
+## 10. task-198：MoveGuard A 初次提交（2026-12-26；gate 误置 shouldDropOutbound，已由 task-203 更正）
 
 - 依据：sec-auditor task-194 `REPORT-ADDENDUM14-forge-moveguard.md`（A 风险）：`ServerGamePacketListenerImplMixin` 的 `handleMovePlayer` `@Inject(HEAD)` 在 vanilla `PacketUtils.ensureRunningOnSameThread(...)` **之前**运行于 Netty 线程；旧 `ForgeIsolationGuard.handleLockedMove` 在该线程上直接 `setYRot/setXRot`（look-only）或 `snap()` → `connection.teleport(...)`+`setDeltaMovement/setOnGround`（moved），与 server 线程 relock teleport 并发对 `++awaitingTeleport` 的 lost update → 两个相同 position id → 真实客户端 `Invalid move player packet received` 被踢（与 Neo 1.20.6 task-167 / 1.21.1 task-178 / 20.1 task-182 同源）。
 - 修复：
@@ -304,3 +304,17 @@ raw89-lockdown 由 1.20.2 脚本改 version 1.20.6；monster 用通用 `monster-
 - 真实 Forge 客户端 moved+并发 relock 回归（新 jar；task-193 的 `clientprobe` harness 新增 `moveguard` 场景）：**12/12 PASS** —— 锁定 void 中强制发送 `ServerboundMovePlayerPacket.PosRot`×12（anchor+2.5,+1.5）→ 无断开、位置回锚 **dev=0.0000**、look **yaw=37.0/pitch=-15.0 保留**（look-only/PosRot 的 look 不重置）；register→overworld；**3 轮**「W 移动中（第 10 tick）发 `/logout`，随后 15 tick 连续强制 PosRot（overworld 坐标+0.25）」→ 每轮均 **无 DisconnectedScreen / 无 Invalid move / 无 duplicate position id**（screen=null；phase CHALLENGE_READY/CHAT_MODE→chat `/login` 成功）；最终 W 30 tick **moved=7.357**。client-latest 无 `Invalid move`；server log 仅有刻意伪造大坐标触发的 vanilla `moved too quickly!` WARN（非 disconnect，harness 强制包所致）。修复后另重跑 `main` 场景 **44/44 PASS**（post-fix）。
 - 未验/限制沿用 §9.6 / §7.6：生产 SRG/正式启动器加载生产 jar（真客户端为 dev runClient）；交互锁 mixin 攻击/挖掘/放置/使用逐键；GUI 真实坐标点击；双人真客户端；其它 locale/分辨率；OS 物理键鼠。1.20.6/1.20.2 的 task-157/task-193 全量场景为修复前通过；修复后已重跑 main（44/44）+ 新增 moveguard（12/12）+ raw 关键回归。
 - 证据：`docs/evidence/moveguard-task198/`（moveguard harness、post-fix main harness、client-latest、raw runner 日志、jar sha）；scratch `impl-1206-forge\clientprobe\logs\client-moveguard-harness.log`、`client-main198-harness.log`、`impl-1202-forge\clientprobe\logs\...`、`final198\`、`task198-raw-*-runner.log`、`impl-1206-forge\task198-build-1.20.6-Forge.log`。
+
+### task-203 返工更正（2026-12-26，当前最终）
+
+> **更正声明**：sec-auditor 10:40 复核发现 task-198 的 `onServerThread` / `MoveGuardPolicy.decide(...) != HANDLE_NOW` gate 被误放入 **`shouldDropOutbound`（出站过滤）** 而非 `handleLockedMove`：当时 `handleLockedMove` 仍直接 `rm.isLocked(id)`→读 yaw/pitch→`onLookPacket`/`setYRot`/`setXRot`→`movedBeyond`→`snap()→connection.teleport`，**A 仍 OPEN**；真客户端 `moveguard` 12/12 PASS 是 timing-dependent，不能清 A。**已返工，以下为当前最终状态；上文 task-198 的 gate 位置、旧 HEAD/jar/测试数作废（保留历史）。**
+
+- **正确位置（gate 在 `handleLockedMove` 开头）**：`ForgeIsolationGuard.handleLockedMove()` 在 `rm`/null 检查后、`rm.isLocked(id)` 与任何 `setYRot/setXRot/onLookPacket/movedBeyond/snap/teleport` 之前：
+  `UUID id = player.getUUID(); boolean onServerThread = player.getServer()!=null && player.getServer().isSameThread(); if (MoveGuardPolicy.decide(rm.isLocked(id), onServerThread) != MoveGuardPolicy.Decision.HANDLE_NOW) return false;`
+  → **Netty 线程只 return false（不 cancel、不 teleport、不改 yaw/pitch/delta/onGround/anchor）**；vanilla `ensureRunningOnSameThread` 重派到 server 线程后 HEAD 再入 → locked 才 cancel+snap，look-only 交 vanilla；unlocked PASS。`shouldDropOutbound` 已还原原逻辑（不再含 `MoveGuardPolicy`/`onServerThread`）。
+- **静态顺序测试**：`MoveGuardPolicyTest` 新增第 4 test `gateIsInHandleLockedMoveBeforeAnyStateChangeAndNotOnlyInOutboundFilter`（读 `ForgeIsolationGuard.java` 源码）：断言 `shouldDropOutbound` 无 gate；`handleLockedMove` 内 `isSameThread()`/`onServerThread` 与 `MoveGuardPolicy.decide(...)` 位于 `onLookPacket(`/`setYRot(`/`setXRot(`/`snap(`/`teleport(`/`movedBeyond(`/`hasPosition` 分支之前，且含 `HANDLE_NOW` + `return false`。**56 tests（16 类）PASS**（47+1 / 55+1）。
+- **构建/产物**：`gradlew clean build --no-daemon` → `BUILD SUCCESSFUL in 48s`；jar **21,587,260 B**，SHA-256 **`b573e35e14c9efda01f537b24f31cf5e2240faec05d3209e8552957ce4dd0c52`**（新 HEAD 见文首/README；覆盖 task-198 旧 jar）。
+- **raw 关键回归（新 jar，fresh world）**：raw69 **28/28**、raw97 **10/10**、full **23/23** — 全 PASS。
+- **真客户端复测（新 jar；task-198 的 `moveguard` + `main` 重跑）**：**moveguard 12/12 PASS + main 44/44 PASS**。moveguard 关键：锁定强制 PosRot×12 → 回锚 **dev=0.0000**、look **yaw37/pitch-15 保留**；3 轮 W 移动中 `/logout`+连续 PosRot → 无 DisconnectedScreen、无 `Invalid move player packet received`/duplicate id、`/login` 成功；最终 W **moved=7.850**（>0.3）。client-latest 无 Invalid move/duplicate；server 日志 `moved too quickly!` **0 次**（1.20.6 gate 位置正确后为 0；1.20.2 仍 0 次，系 harness 刻意伪造大坐标造成 vanilla WARN，无 Invalid move/kick、无 DisconnectedScreen）。**1.20.6：此前 task-198 误置版同场景曾出现 5 次 `moved too quickly!` WARN，正是 Netty 线程先于 ensure 处理的特征；修正后 0 次。**
+- **1.21.1-Forge 未改**（task-198 起 gate 即在 `handleLockedMove` 正确位置；保持 `4969409` / `16840fe5…` / 47 tests）。
+- **证据**：`docs/evidence/moveguard-task203/`（moveguard+main harness、client-latest、build log、raw runner、jar sha、server warn 摘要）；scratch `clientprobe\logs\client-moveguard203-*`、`client-main203-*`、`task203-raw-*-runner.log`、`task203-build-*-Forge.log`、`clientprobe-server-203.log`。

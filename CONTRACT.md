@@ -102,3 +102,5 @@
    - 未验：交互锁 mixin 攻击/使用真实逐键、GUI 控件逐点击、双人真实客户端、其它 locale/分辨率、OS 真实启动器生产 jar、真实键鼠事件；见 VERIFICATION §9.6。
 
 - 2026-12-26 task-198（MoveGuard A，sec-auditor task-194）：新增 `core/isolation/MoveGuardPolicy` + `MoveGuardPolicyTest` 3 tests；`ForgeIsolationGuard.handleLockedMove` 在 Netty 线程（`!player.getServer().isSameThread()`）只 return（不 cancel/teleport/改状态），vanilla `ensureRunningOnSameThread` 重派到 server 线程后再 cancel+snap。**当前最终产物：21,587,255 B，SHA-256 `2496ef7691f4165d2e7fbc5bcb98174c6fd509f208097893b8287b4f0bee737e`，55 tests / 16 类 PASS**（JDK21 / Gradle 8.12.1，clean build 1m41s）；raw 关键回归 raw69 **28/28**、raw97 有状态 meta **10/10**、full **23/23**。
+
+- 2026-12-26 **task-203（返工，当前最终）**：task-198 的 gate 误置 `shouldDropOutbound` → 移入 `handleLockedMove` 开头（`isSameThread` 早退；Netty 线程不 cancel/teleport/改状态）；`MoveGuardPolicyTest` 加静态顺序断言（第 4 test）。**当前最终产物：21,587,260 B，SHA-256 `b573e35e14c9efda01f537b24f31cf5e2240faec05d3209e8552957ce4dd0c52`，56 tests / 16 类 PASS**；raw 关键回归 raw69 **28/28**、raw97 **10/10**、full **23/23**；真客户端 moveguard 12/12 + main 44/44（新 jar）。1.21.1-Forge 未改（gate 自始正确）。

@@ -178,8 +178,13 @@ export JAVA_HOME="C:/Program Files/Java/jdk-21.0.12.1"
 [MITNC-1.0](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）；作者 Codfish789 &lt;codfish@codfish.top&gt;。
 
 
-## task-198 MoveGuard A（当前最终）
+## task-198 MoveGuard A（初次提交；gate 误置，已由 task-203 更正）
 
 - sec-auditor task-194 A：`handleMovePlayer` HEAD 注入在 vanilla `ensureRunningOnSameThread` 前运行于 Netty 线程；旧 guard 的 `snap()→connection.teleport()` 与 server 线程 relock teleport 竞争 `++awaitingTeleport`，可致重复 position id → 客户端 `Invalid move player packet received`。
 - 修复：新增 `core/isolation/MoveGuardPolicy`（`decide(locked,onServerThread)=PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW`）；`ForgeIsolationGuard.handleLockedMove` 入口按 `player.getServer().isSameThread()` 门控：**Netty 线程只 return（不 cancel/不 teleport/不改 yaw/pitch/delta/onGround/anchor）**，vanilla ensureRunningOnSameThread 重派 server 线程后才 cancel+snap；look-only 交 vanilla。
 - **当前最终 clean build**：55 tests（16 类，新增 `MoveGuardPolicyTest` 3）；jar 21,587,255 B，SHA-256 `2496ef7691f4165d2e7fbc5bcb98174c6fd509f208097893b8287b4f0bee737e`（JDK21 / Gradle 8.12.1，1m41s）。raw 关键回归：raw69 **28/28**、raw97 有状态 meta **10/10**、full **23/23**。真客户端 moved+并发 relock（`moveguard`）12/12 PASS（moved=7.357）+ post-fix main 44/44 PASS。 详见 VERIFICATION §10。
+
+## task-203 MoveGuard A 返工（当前最终）
+
+- sec-auditor 复核：task-198 的 gate 误落在 `shouldDropOutbound`，`handleLockedMove` 仍无 isSameThread（A 仍 OPEN；moveguard 12/12 不能清）。已把 gate 移入 `handleLockedMove` 开头（`rm` 后、`rm.isLocked`/yaw/onLookPacket/setYRot/setXRot/movedBeyond/snap/teleport 之前）：`onServerThread=player.getServer()!=null && player.getServer().isSameThread(); if (MoveGuardPolicy.decide(rm.isLocked(id),onServerThread)!=HANDLE_NOW) return false;`；`shouldDropOutbound` 还原。静态顺序测试 `gateIsInHandleLockedMoveBeforeAnyStateChangeAndNotOnlyInOutboundFilter` 读源码 pin（`shouldDropOutbound` 无 gate；`handleLockedMove` gate 在 onLookPacket/setYRot/setXRot/snap/teleport/movedBeyond/hasPosition 前）。
+- **当前最终 clean build**：**56 tests（16 类）**；jar **21,587,260 B**，SHA-256 `b573e35e14c9efda01f537b24f31cf5e2240faec05d3209e8552957ce4dd0c52`。raw 关键回归：raw69 **28/28**、raw97 **10/10**、full **23/23** 全 PASS；真客户端（新 jar）**moveguard 12/12 + main 44/44 PASS**（1.20.6 最终 W moved=7.850，server moved-too-quickly=0；1.20.2 moved=7.850）。1.21.1 未改（其 gate 正确）。详见 VERIFICATION §10 的 task-203 更正。
