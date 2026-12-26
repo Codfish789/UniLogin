@@ -456,7 +456,10 @@ public final class ClientState {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null) {
-                if (phase != Phase.DISCONNECTED) {
+                // task-224/230 P1: do not wipe an accepted Challenge / hello while the connection
+                // is still being established (player not spawned yet). Only reset when fully
+                // disconnected; disconnect also resets via onLoggedOut.
+                if (mc.getConnection() == null && phase != Phase.DISCONNECTED) {
                     reset();
                 }
                 return;
