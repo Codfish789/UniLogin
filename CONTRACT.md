@@ -108,8 +108,14 @@
 - **交互/攻击预测锁**：`MinecraftClient.doAttack()` / `doUse()` / `handleBlockBreaking(boolean)` /
   `doPick()` HEAD 取消（locked 时）；服务端入站 guard 仍为权威（raw protect 13/13）。
 - **未认证 GUI 防弹窗**：locked + GUI 模式时 `MinecraftClient.setScreen` 仅放行 `GuiUniLogin`、
-  `DisconnectedScreen`、显式 CHAT 切换（`ChatScreen` → 自动 `ModeSwitch(CHAT)` 并关闭 GUI）；暂停菜单
-  （GameMenuScreen）/背包/其他弹窗被取消并可恢复 `GuiUniLogin`；CHAT 模式/已认证保持 vanilla 行为。
+  `DisconnectedScreen`、显式 CHAT 切换（`ChatScreen` → 自动 `ModeSwitch(CHAT)` 并在同一按键打开聊天屏）；
+  暂停菜单（GameMenuScreen）/背包/其他弹窗被取消并可恢复 `GuiUniLogin`；CHAT 模式/已认证保持 vanilla 行为。
+- **task-158 P1 修复**：所有 anchor 捕获点（初始 join / onRespawn / pendingRestore / `/logout` / 模式回落）均走
+  `safeAnchorY`；锁定玩家免疫非 OUT_OF_WORLD 伤害（`ProtectionPolicy.cancelsDamage` + `ServerPlayerEntityMixin`），
+  `OUT_OF_WORLD`（`/kill`）保留以支持重生；`MobEntity.setTarget` 禁止选锁定玩家 + tick sweep；guard 放行
+  `ClientStatusC2SPacket PERFORM_RESPAWN`；首次 T 同时切 CHAT 并打开 ChatScreen（原两次 T 流程废弃）；
+  `zh_cn unilogin.reminder.actionbar` = `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`
+  （`剩余时间：N 秒 · 剩余次数：N`，UX_STANDARD 精确要求）。
 - 可选键位 `key.unilogin.toggle` 未移植（无 Fabric API 键位注册；GUI 经 `/login gui` 或服务器 `OpenGui` 打开）；
   AutoClient probe 仅由 `-Dunilogin.autoclient=1` 启用（测试用；正常游玩无影响）。
 - 真客户端实测（Loom `runClient`，1.13.2 Legacy Fabric + legacy yarn，AutoClient probe）：见 VERIFICATION §6。

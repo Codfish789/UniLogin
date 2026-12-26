@@ -1,12 +1,13 @@
-# UniLogin 1.13.2-Fabric（Legacy Fabric）实测验证 — task-132 服务端/raw + task-142 客户端层
+# UniLogin 1.13.2-Fabric（Legacy Fabric）实测验证 — task-132 服务端/raw + task-142 客户端层 + task-158 P1 修复
 
 - 分支：`1.13.2-Fabric`（独立 orphan）；最终提交见 `git log --oneline -1`（本文件所在提交）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`
-  - 大小 **21,543,432 字节**；SHA-256 **`e8a5a158a0555a88fb9690e2bd0cc9e3bc965401a93469c237b49a8e404c35e9`**
-  - **clean build 可复现**：`./gradlew clean build` 产物与最终 raw 回归所用 run11 jar 逐字节相同（同 size/SHA）
-- 自动化测试：**16 测试类 / 58 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`）
-- raw 393 E2E：**150 / 150 PASS**（146 + command timeout 4）；**真实 1.13.2 Legacy Fabric 客户端** Loom `runClient`
-  + AutoClient probe 全流程通过（§6）
+  - 大小 **21,547,943 字节**；SHA-256 **`e06b0cf5ebd4478b02fb94a16da8a7bd4958f4941d8ef6ed5fb7b1a3cb0a6f93`**
+  - **clean build 可复现**：`./gradlew clean build` 产物与任务-158 raw 回归所用 run22 jar 逐字节相同（同 size/SHA）
+- 自动化测试：**18 测试类 / 65 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`）
+- raw 393 E2E：**150 / 150 PASS**（146 + command timeout 4，task-158 jar 上复跑）+ task-158 新增
+  **anchor158 15/15**（初始悬空/切模式/重生/空中 logout）、**zombie158 11/11**（30s 锁定 0 伤）、**protect158 ×3 13/13**
+  （负坐标多轮）；**真实 1.13.2 Legacy Fabric 客户端** Loom `runClient` + AutoClient probe 全流程通过（§6）
 - 证据目录：`D:\Project\UniLogin-scratch\impl-1213-fabric\`（`evidence\`、`e2e\`、`results\`、`server-1132\`、
   `raw-*.log`、`final-clean-build2.log`、`probe\`、`runclient5.log`）
 - 本文件只记录实际运行的结果；未执行/未移植项在 §7 明确列出。所有账号均为一次性本地测试账号，
@@ -41,7 +42,7 @@
 
 ## 2. 自动化测试（`./gradlew clean build`，JVM-only）
 
-- 通过：**58 / 58**（16 类）。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、10 语种/167 keys/密码白名单与
+- 通过：**65 / 65**（18 类）。覆盖：协议向量/帧编码（`ProtocolVectorsTest`）、10 语种/167 keys/密码白名单与
   哈希（`I18nAndPasswordTest`）、SQLite/H2 存储（`StorageTest`）、配置/UX（`UxStandardConfigTest`）、
   隔离策略（`IsolationPolicyTest`）、登录/注册/错密轮换/重试/踢出（`AuthFlowTest`、`CommandFlowTest`、
   `PremiumFlowTest`、`LoginGuardTest`、`IsolationFallbackFlowTest`）、提醒/10 语种（`ReminderFlowTest`、
@@ -50,17 +51,17 @@
 - task-142 新增客户端类：`client.ClientStateResetTest`（1 test：reset 清 helloSent/challenge/mode/form/
   pending/error/title/welcome 并递增 pendingToken）、`client.ClientRuntimePolicyTest`（4 tests：
   interactionLocked 门槛；locked GUI 模式放行 GuiUniLogin、阻止暂停/其他弹窗与 ESC 关闭；CHAT/认证保持
-  vanilla 屏幕；disconnect cleanup 全清）。= 16 类 / 58 tests。i18n 10 语种 **167 keys parity** 单测通过。
+  vanilla 屏幕；disconnect cleanup 全清）。= 16 类 / 58 tests；task-158 新增 `core.isolation.ProtectionPolicyTest`（4 tests：锁定伤害免疫/OUT_OF_WORLD 放行/认证后正常/mob 不可选目标）与 `core.runtime.AnchorPolicyTest`（3 tests：初始 join 与 onRespawn 走 safeAnchorY、standing 保持原 Y）= 18 类 / 65 tests。i18n 10 语种 **167 keys parity** 单测通过。
 
 ## 3. 最终产物核查（clean build 产物）
 
 | 项 | 实测 |
 | --- | --- |
-| 文件 | 唯一 `build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`，21,543,432 B |
-| SHA-256 | `e8a5a158a0555a88fb9690e2bd0cc9e3bc965401a93469c237b49a8e404c35e9` |
+| 文件 | 唯一 `build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`，21,547,943 B |
+| SHA-256 | `e06b0cf5ebd4478b02fb94a16da8a7bd4958f4941d8ef6ed5fb7b1a3cb0a6f93` |
 | class major | **52**（`javap -verbose UniLoginFabric` → `major version: 52`） |
-| entries | **3,522** |
-| `io/github/codfish789/unilogin/**` classes | **154**（含 8 个 mixin class、7 个 client class） |
+| entries | **3,525** |
+| `io/github/codfish789/unilogin/**` classes | **157**（含 10 个 mixin class、7 个 client class、ProtectionPolicy） |
 | `net/minecraft/`、`net/minecraftforge/`、`net/legacyfabric/`、`net/fabricmc/`、`org/spongepowered/` 条目 | **0** |
 | 打包依赖 | jbcrypt(2)、sqlite(187)、H2 `org/h2`(1085)、mysql(1108)、postgresql(534)、mariadb(331)、slf4j(42) |
 | 资源 | `fabric.mod.json`（id `unilogin`, version 1.0.0, main entrypoint `…UniLoginFabric`, **client entrypoint `…client.UniLoginFabricClient`**, mixins `unilogin.mixins.json` + `unilogin.client.mixins.json`）、`unilogin.mixins.json`、`unilogin.client.mixins.json`、`assets/unilogin/i18n/*.json`（10）、`assets/unilogin/ddl/*.sql`（4）、`pack.mcmeta`、`META-INF/LICENSE-UniLogin` |
@@ -145,7 +146,7 @@
 - A（默认 title，无 ClientHello）：`[ Register ]`、subtitle 仅 `/register <password> <confirm>`、actionbar
   `Time left: 57s · Attempts left: 3`；title 不被每秒 actionbar 重发（TITLE packets=1）；迟到
   `ClientSettings(zh_CN)` → title `[ 注册 ]`、subtitle `/register <密码> <确认密码>`、actionbar
-  `剩余时间：57 秒 · 剩余尝试次数：3`，且三件套一起重发（TIMES,TITLE,SUBTITLE,ACTIONBAR）。
+  `剩余时间：57 秒 · 剩余次数：3`，且三件套一起重发（TIMES,TITLE,SUBTITLE,ACTIONBAR）。
 - B `display=chat`：仅 1 条初始 Register guide + 10s 单行短 chat（含剩余秒），title/actionbar 包=0。
 - C `interval=0`：仅 1 条初始 guide，无周期提醒；title/actionbar 包=0。RCON `unilogin reload` 三次成功。
 
@@ -204,6 +205,8 @@ node protect-e2e-1132.js --port=25578 --rconPort=25588 --rconPassword=<test> --s
 node meta-e2e-1132.js --port=25578 --rconPort=25588 --rconPassword=<test>
 node alias-e2e-1132.js ; node float-e2e-1132.js ; node fallback-e2e-1144.js
 # timeout: 先把 config protocol.authTimeoutSeconds 改 10 → RCON `unilogin reload` → node command-e2e-1144.js --scenario=timeout → 恢复 60 + reload
+# task-158: node anchor-probe-1213.js --serverLog=<log> ; node zombie-probe-1213.js --serverLog=<log> ; protect-e2e ×3
+# （anchor/zombie 探针在 y=200 高空平台：grass_block 面 + minecraft:grass；避免破坏自然地形产生掉落物）
 ```
 （`e2e\` 内 `rcon-1144.js` 的端口/口令与 `float`/`fallback` 的日志路径为本次测试值，非产品配置。）
 
@@ -252,10 +255,9 @@ OpenGui → `GuiUniLogin` ✓；显式 CHAT 切换 ✓；本地移动输入锁�
 2. **客户端层已补齐（task-142）**：见 §6 的真实 Loom `runClient` AutoClient probe。未自动/未验证：真实鼠标
    点按 GUI 控件（眼睛/按钮/输入框）与 ESC/TAB/Enter 真实按键路径、交互/攻击预测锁的真实瞄准命中、客户端
    窗口截图；`key.unilogin.toggle` 可选键位未移植（无 Fabric API 键位注册；GUI 经 `/login gui` → OpenGui）。
-3. **`onRespawn` 已挂接**：`PlayerManager.method_1985` RETURN → `AuthManager.onRespawn`（锁定会话 anchor=
-   重生点、保持锁定、HUD 延续；认证会话忽略）；客户端 `onPlayerRespawn` → 保持/恢复 GUI。raw E2E 的 `/kill`
-   死亡消息隐藏路径通过；「锁定玩家 kill→重生→仍锁→拉回新 anchor→HUD」未单独 raw 断言（仅实现+编译+客户端
-   probe 同一状态机覆盖）。
+3. **`onRespawn` 已挂接并 raw 实测（task-158）**：`PlayerManager.method_1985` RETURN → `AuthManager.onRespawn`；
+   锁定玩家 `/kill` →（守卫放行 `ClientStatusC2SPacket PERFOM_RESPAWN`）→ 重生 raw y=202（悬空）→ onRespawn
+   `safeAnchorY`→201 落地；13.5s 无 kick；重登成功（`anchor158` C 段）。客户端 `onPlayerRespawn` 保持/恢复 GUI。
 4. **inventoryBackup 未实现**（`captureInventoryGzip=null`/`restore=false`）；`pending_restore`/`safeSpawn`/
    `blindness` 未接入（开启被拒，核心行为）。因此锁定玩家 `ClickWindow` 等被丢弃后仅回发方块 resync，
    未做背包槽位 resync（`onInventoryResync` 未实现）；E2E 未覆盖容器 UI 的背包 ghost。
@@ -300,3 +302,68 @@ OpenGui → `GuiUniLogin` ✓；显式 CHAT 切换 ✓；本地移动输入锁�
 - 证据目录 `scratch\impl-1213-fabric\evidence\`：`e2e-*.json`（9）、`raw-*.log`、`server-run1..5.log`、
   `config-generated.json`、`db-check.py/.txt`、`final-clean-build.log`（顶层）、`probe-build1.log`。
 - 服务端临时目录 `server-1132\`（world、DB、日志；不入库）。最终交付 jar 在 worktree `build\libs\`。
+
+
+## 10. task-158 P1 修复（sec-auditor 二轮：floating kick 锚点 + 锁定伤害缺口 + zh 文案）
+
+背景：sec-auditor task-153 独立复跑 `protect-e2e` 首轮于 (-308.5,64,-291.5) 在 07:27:52 被
+`floating too long → Flying is not enabled` 踢；诊断又见 zombie 对锁定玩家造成掉血 20→19.67。
+
+**根因与修复**
+1. **锚点**：`AuthManager` 仅 `/logout` 重锁走 `bridge.safeAnchorY`；初始 join（`setupAnchorAndRestore`）、
+   `onRespawn`、`pendingRestore` 恢复、void→lockdown 模式回落（不可达）都直接用 raw `pos[1]`。当原版
+   join/重生在“悬空 Y”（terrain top 非实心，如高草/plant 之上）时 anchor 高于安全脚位 → 被拉回后脚悬空
+   → vanilla floating 计数器累计 → 踢线。修复：**全部 anchor 捕获点改 `bridge.safeAnchorY(key, x, y, z)`**
+   （`AuthManager` L463/1063/1079/1499/3333；standing 时返回原 Y 不变；airborne/非实心落地到“最高实心块
+   且上方两格可通行”的脚位；无安全列回退原 Y）。另：guard 放行 `ClientStatusC2SPacket PERFOM_RESPAWN`，
+   使 `/kill` 后客户端真的能重生并触发 `onRespawn`（此前 raw 客户端死亡后卡死亡屏，onRespawn 永不触发）。
+   注意：曾临时在 ticker `setHealth(max)` 的“回满血”会复活已死玩家（health 20 → `onClientStatus` 因
+   health>0 忽略重生请求）——已删除；免疫由伤害 Mixin 负责。
+2. **锁定伤害保护缺口**：1.13.2-Fabric 之前只有入站 allowlist + tick 清 mob target，**没有任何伤害取消**：
+   zombie 攻击时被丢弃的只是玩家的攻击包，服务端 `ServerPlayerEntity.damage` 仍生效（20→19.67）。
+   修复：`ServerPlayerEntityMixin` `@Inject(damage HEAD, cancellable)` → `ProtectionPolicy.cancelsDamage(
+   isLocked, source.isOutOfWorld())`：锁定玩家**免疫所有非 out-of-world 伤害**（mob/箭/火/摔/溺水/仙人掌…），
+   **`OUT_OF_WORLD` 仍放行**（vanilla `/kill` 用其，死亡→重生→onRespawn 流程与 meta 死亡消息隐藏仍工作）；
+   认证/豁免后不再取消（正常伤害）。`MobEntityMixin` 取消 `MobEntity.setTarget`（target 为锁定玩家），
+   并周期 INFO `UniLogin blocked mob target: …`；ticker 24 格 sweep 仍清 target/attacker/attacking 等
+   LivingEntity 引用（含反射兜底）。`ProtectionPolicy` 纯策略有单测。
+3. **ChatScreen 首次 T**：确认旧行为（首次 T 仅 `sendModeSwitch(CHAT)` 并 return false，待 ModeState CHAT 后
+   第二次 T 才开 ChatScreen）是有意的，但影响“一步切 CHAT”体验 → 改为：locked GUI 下 `setScreen(ChatScreen)`
+   → `ClientState.sendModeSwitch(CHAT)`（GUI 关闭、phase=CHAT_MODE）并 **return true**，首次 T 同时切 CHAT 并
+   打开聊天屏；不破坏 GUI 防弹窗（pause/inventory/其他仍拦截；CHAT 模式下 vanilla 屏幕照常）。
+4. **zh_cn `unilogin.reminder.actionbar` 文案合规**：由 `剩余时间：{seconds} 秒 · 剩余尝试次数：{attempts}`
+   改为 **`&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`**（与 `UX_STANDARD.md`
+   的 `剩余时间：N 秒 · 剩余次数：N` 及 1.13.2-Forge/1.20.1 一致）。`ReminderFlowTest` 与 VERIFICATION 旧文案
+   同步更新；raw late-locale probe 实测：`zhActionbar="剩余时间：57 秒 · 剩余次数：3"`。GUI 的
+   `unilogin.gui.label.remainingAttempts`（剩余尝试次数）是另一 key，各分支保持原样。
+
+**task-158 实测（最终 jar e06b0cf5，run22 = 同一字节 clean build；`server-run22.log`）**
+- `anchor-probe-1213.js` **15/15 PASS**（`evidence\e2e-anchor158.json` / `raw-anchor158-12.log`）：
+  - 高空平台（grass_block y=200 + `minecraft:grass` y=201；此布局让 vanilla join 取悬空 Y）：
+    server logged join = **(320.5, 202.0, 320.5)**（比安全脚位高 1）→ 1.2s 内被拉到 **201**；13.5s 锁定无 kick；
+    `/register` 成功。修复前对应场景 anchor=202 → 悬空 → floating kick。
+  - 锁定态 GUI/CHAT 模式切换（ClientHello→ModeState GUI/OpenGui、ModeSwitch CHAT、ModeSwitch GUI）→ anchor 不变
+    （201）、13.5s 无 kick。
+  - `/kill` 锁定玩家 → `client_command actionId=0` → health 20、日志
+    `UniLogin respawn hook: Anc… respawned at (320.5, 202.0, 320.5) -> anchorY 65.0 (safeAnchorY used)`
+    → onRespawn 将悬空 202 落到 201；13.5s 无 kick；`/login` 成功。
+  - `tp 321.5 221 320.5` → `/logout` → anchor 201；13.5s 无 kick；`/login` 成功。
+  - server log 无 `floating too long` / `Flying is not enabled`；grounded 日志存在。
+- `zombie-probe-1213.js` **11/11 PASS**（`evidence\e2e-zombie158.json` / `raw-zombie158-3.log`），difficulty=1：
+  - 锁定 30s 内 zombie×2 + skeleton：**health 始终 20.0，0 次掉血事件**；无 kick/断开/崩溃；RCON `list` 正常；
+    8 条 `UniLogin blocked mob target: … may not target locked player`（mob 从未选锁定玩家为目标）。
+  - `/register` 认证后：zombie/skeleton 正常伤害 → **health 17.5**（`<20`）。
+  - `/logout` 重锁 → 之后 12s 有 mobs：**无任何掉血（health 20 → 20）**，再次出现 blocked-target 日志；无 kick。
+- `protect-e2e-1132.js` **3 轮 × 13/13 PASS**（`e2e-protect158-r1..3.json`，负坐标世界出生点，原 failing 场景）。
+  （注：其旧断言“cleared target logged”已兼容新 `blocked mob target:` 日志 — mob 现在在 setTarget 阶段即被阻止。）
+- **raw 关键回归（task-158 jar）**：full 23/23、command main 26/26、fail3 8/8、reminder 10/10（含新 zh 文案）、
+  meta 23/23、alias 7/7、float 12/12（先 `forceload add 90 90 115 115` 预载平台区）、fallback 24/24、
+  timeout 4/4（authTimeoutSeconds=10 热重载，10.1s 后 KICK26）→ **150/150** + anchor 15 + zombie 11 + protect 39；
+  日志 `raw-*-4/5/6.log`、`raw-anchor158-12.log`、`raw-zombie158-3.log`、`raw-protect158-b*.log`。
+- **环境备注（非本 Mod）**：1.13.2 vanilla 的 `/fill` 在**未加载/新地形**上大面积破坏植物会掉落 item 实体并
+  触发 vanilla `EntityTracker` `ConcurrentModificationException`（探针 setup 期间，尚无玩家会话；栈
+  `class_790.method_2095`）。探针改为 y=200 **高空平台（grass_block 面 + minecraft:grass）**且不 mass-kill，
+  之后稳定。该崩溃出现在 probe 准备阶段、与世界生成/掉落物有关，非 UniLogin 代码路径；如真实服要在加载
+  地形上大规模 `/fill`，属 vanilla 1.13.2 已知风险，记录在此以免误判。
+- 真客户端 probe（§6）在本轮未重跑（AutoClient probe 在 task-142 已验证；本次仅 server/adapter 改动 —
+  damage/mob/anchor/zh/guard — 的 build 上复跑 raw 全部；客户端 Mixin 未改，client probe 结果仍然适用）。

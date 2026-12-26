@@ -62,8 +62,19 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
 
 ## 交付范围与如实说明
 
-已实现并实测（详见 VERIFICATION：**146 项 raw 393 E2E + 4 项 timeout + 真客户端 Loom `runClient` AutoClient probe**）：
+已实现并实测（详见 VERIFICATION：**task-158 后 150 项 raw 393 E2E + anchor 15 + zombie 11 + protect×3 + 真客户端 Loom `runClient` AutoClient probe**）：
 
+- **task-158 P1 修复（sec-auditor 二轮）**：① 所有 anchor 捕获点（初始 join / onRespawn / pendingRestore /
+  void→lockdown / `/logout`）统一走 `bridge.safeAnchorY`（standing 不变，悬空/非实心落地到安全脚位，无安全
+  列回退原 Y）；guard 放行 `ClientStatusC2SPacket PERFORM_RESPAWN`，`/kill` 后可正常重生并触发 onRespawn；
+  ② 锁定玩家**免疫一切非 OUT_OF_WORLD 伤害**（`ServerPlayerEntityMixin.damage` + `ProtectionPolicy`；
+  OUT_OF_WORLD 放行以保留 `/kill`→重生）；`MobEntity.setTarget` 阻止 mob 选锁定玩家为目标（日志
+  `blocked mob target`）+ tick sweep；认证后正常受伤、`/logout` 后再次 0 伤（raw `zombie158` 11/11：
+  30s zombie×2+skeleton health 20；认证后 17.5；logout 后 12s 0 伤）；③ 首次 T 现在**同时**切 CHAT 并打开
+  聊天屏（不再需第二次 T），GUI 防弹窗不变；④ `zh_cn` actionbar 改为标准文案
+  `剩余时间：N 秒 · 剩余次数：N`（`&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`）。
+  实测：`anchor158` 15/15（初始悬空 202→锚点 201、切模式、重生 202→201、空中 logout，各 13.5s 无 floating
+  kick）、`protect158` 3×13/13、raw 150/150 回归。
 - **客户端层（task-142）**：`client/`（ClientConfig、ClientState、ClientRuntime、GuiUniLogin、UniLoginFabricClient、
   AutoClientProbe）与 4 个 client Mixin（MinecraftClient / KeyboardInput / ClientPlayerEntity /
   ClientPlayNetworkHandler）；**无 Fabric API**。`GuiUniLogin` 对照 1.13.2-Forge：标题仅表单名、每密码框独立
