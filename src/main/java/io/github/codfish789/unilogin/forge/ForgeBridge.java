@@ -19,6 +19,7 @@ import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.core.BlockPos;
@@ -464,6 +465,11 @@ public final class ForgeBridge implements RuntimeBridge {
             List<Packet<?>> buffered = ForgeIsolationGuard.drainInfo(playerId);
             for (Packet<?> packet : buffered) {
                 try {
+                    // task-205: metadata is rebuilt from current server state by resyncMetadataAfterAuth;
+                    // replaying buffered team/objective/bossbar creates here would duplicate the ADD.
+                    if (ForgeLockedPacketFilter.isLockedMetadataPacket(packet)) {
+                        continue;
+                    }
                     p.connection.send(packet);
                 } catch (Throwable t) {
                     LOG.debug("UniLogin info resync packet failed: {}", t.getClass().getSimpleName());
@@ -541,6 +547,12 @@ public final class ForgeBridge implements RuntimeBridge {
             return;
         }
         try {
+            // task-205: a client may already hold team/objective/bossbar objects (buffered replay was
+            // removed below; join-time pre-existing metadata is also possible). Clear the client-side
+            // model first so the current-state ADD packets below never hit "already exists".
+            if (MetadataRestorePolicy.requiresClearBeforeRestore()) {
+                clearMetadataForLocked(p);
+            }
             ServerScoreboard sb = server.getScoreboard();
             if (sb != null) {
                 for (PlayerTeam team : sb.getPlayerTeams()) {

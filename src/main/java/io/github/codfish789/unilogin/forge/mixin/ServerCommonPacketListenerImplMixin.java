@@ -111,6 +111,11 @@ public abstract class ServerCommonPacketListenerImplMixin {
                 }
                 if (ForgeLockedPacketFilter.shouldDropLockedInfo(packet)) {
                     ci.cancel();
+                    if (ForgeLockedPacketFilter.isLockedMetadataPacket(packet)) {
+                        // task-205: never buffer team/objective/score/display/bossbar for replay;
+                        // auth resync clears the client model and sends current state once.
+                        return;
+                    }
                     ForgeIsolationGuard.captureInfo(self, packet);
                     return;
                 }
