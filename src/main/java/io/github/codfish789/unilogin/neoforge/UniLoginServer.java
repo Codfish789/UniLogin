@@ -594,6 +594,76 @@ public final class UniLoginServer {
     }
 
     /**
+     * task-231 (same source as 1.20.4-Forge task-219 / 1.21.1-Forge task-205): metadata-only
+     * client-side pre-clear before the auth restore. Removes any team / score / objective /
+     * display-slot / viewer-bossbar objects the client may already hold (join-time pre-existing
+     * metadata or a previous episode), so the subsequent current-state create/add packets in
+     * {@link #resyncScoreboardAndBossBarsAfterAuth(ServerPlayer)} never hit "already exists" /
+     * "Requested creation of existing team". Deliberately does NOT touch the player list/Tab
+     * (resyncPlayerListAfterAuth runs after this), does not call beginMetadataSync and never
+     * mutates server-side state or bossbar viewer membership. Best-effort per item; runs on the
+     * server thread inside finishAuthSuccess.
+     */
+    public void clearClientMetadataBeforeAuthRestore(ServerPlayer player) {
+        if (player == null || server == null || config == null || !isVoidIsolationEnabled()) {
+            return;
+        }
+        try {
+            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
+            if (id == null || server.getLevel(ResourceKey.create(Registries.DIMENSION, id)) == null) {
+                return;
+            }
+            ServerScoreboard sb = player.level() instanceof ServerLevel sl ? sl.getScoreboard() : null;
+            if (sb != null) {
+                for (PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        player.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (Objective objective : sb.getObjectives()) {
+                    try {
+                        for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
+                            player.connection.send(new ClientboundResetScorePacket(
+                                    entry.owner(), objective.getName()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort score reset
+                    }
+                    try {
+                        player.connection.send(new ClientboundSetObjectivePacket(
+                                objective, ClientboundSetObjectivePacket.METHOD_REMOVE));
+                    } catch (Throwable ignored) {
+                        // best-effort objective remove
+                    }
+                }
+                for (DisplaySlot slot : DisplaySlot.values()) {
+                    try {
+                        player.connection.send(new ClientboundSetDisplayObjectivePacket(slot, null));
+                    } catch (Throwable ignored) {
+                        // best-effort display slot clear
+                    }
+                }
+            }
+            CustomBossEvents bbm = server.getCustomBossEvents();
+            if (bbm != null) {
+                for (CustomBossEvent bar : bbm.getEvents()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(player)) {
+                            player.connection.send(
+                                    ClientboundBossEventPacket.createRemovePacket(bar.getId()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("[UniLogin] pre-restore metadata clear failed: {}", t.getClass().getSimpleName());
+        }
+    }
+    /**
      * task-82: /logout relock removes all other online players from the locked player's Tab (the
      * locked view only contains self again). Other-player info channels are dropped by the outbound
      * filter while locked; auth resync re-adds everyone.
@@ -994,6 +1064,12 @@ public final class UniLoginServer {
 
         // Lock the player immediately (protection is active from the first tick).
         ProtectionManager.onLock(session, player);
+        // task-231: Forge fires PlayerLoggedInEvent AFTER vanilla already sent join-time
+        // Team/Scoreboard/BossBar state (pre-existing server metadata) to this client. With the
+        // session now registered the outbound filter covers later updates, but those initial
+        // packets need an explicit metadata-only clear (bypass is set inside the helper) or the
+        // locked void view leaks sidebar/objective/team. No server-side state is changed.
+        clearScoreboardTeamBossBarForLocked(player);
 
         if (!storageOk || db == null || !db.isReady()) {
             emitFailure(session, 28, AuthMethod.PASSWORD, 0, 0);
@@ -1952,6 +2028,12 @@ public final class UniLoginServer {
         ProtectionManager.onUnlock(s, player);
         // task-82: locked void episodes only show self in Tab and suppress team/scoreboard/bossbar;
         // after auth re-send the full player list + current scoreboard/team/bossbar state.
+        // task-231 (task-222 RISK-B): metadata-only pre-clear BEFORE any auth resync (incl.
+        // player-list/Tab + team/objective/display/bossbar current-state create/add): a client
+        // may already hold join-time pre-existing metadata during the locked episode, so the
+        // restore below must clear first or the second ADD throws "already exists"/Network
+        // Protocol Error.
+        clearClientMetadataBeforeAuthRestore(player);
         resyncPlayerListAfterAuth(player);
         resyncScoreboardAndBossBarsAfterAuth(player);
         if (autoPath) {
