@@ -3,8 +3,9 @@
 - 分支：`1.20.4-Forge`（orphan 独立分支，无共同历史；由 `main` 的文档与 1.21.1/1.20.1-Forge 源码文件级适配）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0；7 文件原样副本，哈希与 main 一致）
 - 体验增补：`docs/UX_STANDARD.md`（已同步 main 最新，2026-12-25：actionbar 口径、默认 void+完全冻结）；
-  执行 `main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）、2026-12-26 **task-171** P0/P1 热修与
-  **task-195** Forge MoveGuard A 修复（sec-auditor task-194 ADDENDUM14）：
+  执行 `main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）、2026-12-26 **task-171** P0/P1 热修、
+  **task-195** Forge MoveGuard A 修复（sec-auditor task-194 ADDENDUM14）与 **task-219** join-time 预置 meta pre-clear
+  （同源 1.20.2/1.20.6 task-216）：
   Forge `ChannelBuilder` 顺序（`networkProtocolVersion` 必须早于 `optional()`，否则真实 Forge 客户端
   Configuration `mismatched mod channel list`）；`parseAuthResult` 接受契约主动 OK（`requestId==0 && action==0 &&
   code==OK && authMethod 1..4`）；`handleMovePlayer` HEAD 线程门禁（Netty 线程只 defer/不 cancel 不改状态，
@@ -40,8 +41,9 @@
 - 字节码目标：Java 17（class major 61）
 - Minecraft / 加载器：1.20.4 / Forge 49.2.13（ForgeGradle 6.0.54，official 1.20.4 mappings，Gradle 8.8 wrapper）
 - 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一 Universal Jar；
-  最终 2026-12-26 task-195 clean build：**21,646,125 B**，SHA-256 `59696d13356acb59693ca535aea38266345f4b48d7a374e576a18af60d697b87`，
-  **55 tests** PASS；此前 ≤`50a1e8f3…` 的 jar 对真实 Forge 客户端不可连、`7d576f1b…` 有 MoveGuard A 风险，均已作废）
+  最终 2026-12-26 task-219 clean build：**21,646,741 B**，SHA-256 `91335a61ed10f5c90b6c880ef68f7fb4c7a0abeca250ae2f0d7d991567916073`，
+  **57 tests** PASS；此前 ≤`50a1e8f3…` 的 jar 对真实 Forge 客户端不可连、`7d576f1b…` 有 MoveGuard A 风险、
+  ≤`59696d13…` 缺 join-time 预置 meta pre-clear，均已作废）
 - 许可证：MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 &lt;codfish@codfish.top&gt;
 - 契约偏离：无（如有，必须逐条列出 lead 批准的修订编号与影响；未批准偏离禁止合入）
@@ -71,3 +73,7 @@
    —— Netty 线程只 return（不 cancel/不 teleport/不改状态），vanilla `ensureRunningOnSameThread` 重派 server 线程后
    再 cancel+snap；`ForgeIsolationGuard.handleLockedMove` 加 `isSameThread` 纵深防御；`onDeniedPacket` 三支 resync
    已确认走 `schedule→server.execute`。旧 jar `7d576f1b…` 作废。
+9. 2026-12-26 task-219（契约不变，幂等 meta 恢复兜底）：`ForgeBridge.metadataRestore` 开头 metadata-only
+   `clearClientMetadata(p)`（team remove；objective ResetScore+remove；display null；viewer bossbar remove；不动
+   player list/Tab/server/不 beginMetadataSync）后原 restore；`metadataClear`（/logout）未改；`tickSession` 增加
+   anchor 自愈（early-join 未取到 position 时 lockdown 无 snap 目标）。旧 jar ≤`59696d13…` 作废。

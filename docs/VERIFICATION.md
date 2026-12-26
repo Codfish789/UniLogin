@@ -1,35 +1,36 @@
 # UniLogin — 1.20.4-Forge 验证记录（VERIFICATION）
 
-- 记录日期：**2026-12-26**（Asia/Shanghai；**task-171 P0/P1 热修** + **task-195 Forge MoveGuard A 线程竞态修复**，基于 2026-12-25 task-90 retrofit / 2026-12-24 首次交付）
+- 记录日期：**2026-12-26**（Asia/Shanghai；**task-171 P0/P1 热修** + **task-195 Forge MoveGuard A 线程竞态修复** + **task-219 join-time 预置 meta pre-clear 兜底**，基于 2026-12-25 task-90 retrofit / 2026-12-24 首次交付）
 - 分支：`1.20.4-Forge`（orphan 独立历史）；worktree `D:\Project\UniLogin-worktrees\1.20.4-Forge`
-- **代码基线**：`8bdb90b`（`fix(security): defer move guard off the Netty thread (Forge MoveGuard A)`，task-195）；
-  前序 `ac02f87`（task-171 channel 顺序 + proactive OK）、`84dd899`（task-90 docs）、`ddcfa57`（chunk-batch ACK）、
-  `9ba8d4d`（retrofit 主体）、`632d156`（actionbar/i18n/默认 void）；均已 push。
+- **代码基线**：`dcbeaac`（`fix(security): pre-clear client metadata before restore; recover lockdown anchor`，task-219）；
+  前序 `8bdb90b`（task-195 MoveGuard A）、`ac02f87`（task-171 channel 顺序 + proactive OK）、`84dd899`（task-90 docs）、
+  `ddcfa57`（chunk-batch ACK）、`9ba8d4d`（retrofit 主体）、`632d156`（actionbar/i18n/默认 void）；均已 push。
 - 契约基线：`main@406c08b…` 的 `docs/contracts/`（7 文件，未改，哈希与 main 一致）；
   `docs/UX_STANDARD.md` 已同步为 main 最新（2026-12-25 默认 void / actionbar 口径）；
   `LICENSE`（MITNC-1.0）、`docs/acceptance/FIRST_BATCH.md` 与 main 原文一致。
-- 判定标准：`main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）+ task-171（P0/P1 热修）+ task-195（sec-auditor task-194 ADDENDUM14 A）。
-- **最终产物**（2026-12-26 task-195 clean build；**此前 1.20.4-Forge jar ≤ `7d576f1b…` 有 MoveGuard A 风险、≤ `50a1e8f3…` 真实 Forge 客户端不可连，均已作废**）：
+- 判定标准：`main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）+ task-171（P0/P1 热修）+ task-195（sec-auditor task-194 ADDENDUM14 A）+ task-219（task-216 同源 meta pre-clear 兜底）。
+- **最终产物**（2026-12-26 task-219 clean build；**此前 1.20.4-Forge jar ≤ `59696d13…` 无 join-time 预置 meta pre-clear、≤ `7d576f1b…` 有 MoveGuard A 风险、≤ `50a1e8f3…` 真实 Forge 客户端不可连，均已作废**）：
   `build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一文件）
-  - 大小 **21,646,125 B**；SHA-256 **`59696d13356acb59693ca535aea38266345f4b48d7a374e576a18af60d697b87`**
+  - 大小 **21,646,741 B**；SHA-256 **`91335a61ed10f5c90b6c880ef68f7fb4c7a0abeca250ae2f0d7d991567916073`**
   - `UniLoginMod.class` major **61**（Java 17）；`./gradlew clean build` → **BUILD SUCCESSFUL**，
-    **55/55 tests PASSED**（14 个测试类，0 failure/0 error/0 skipped）
+    **57/57 tests PASSED**（15 个测试类，0 failure/0 error/0 skipped）
   - 不含 `net/minecraft/**` / `net/minecraftforge/**`；含 `unilogin.refmap.json`、`unilogin.mixins.json`、
     `data/unilogin/dimension/void.json` + `dimension_type/void.json`、10 语种 167 键 i18n
   - §0 的真实客户端证据与 §4 的全部真实服务端 raw E2E 均针对该最终 SHA 的 jar 执行
-    （`.work/e2e/t195/`；结果 JSON 已入库 `docs/evidence/`）。
+    （`.work/e2e/t219/`；结果 JSON 已入库 `docs/evidence/`）。
 
 > 2026-12-24 的首次交付验证（`e6355c6`/`ff00ef94…`；旧 subtitle 秒数、默认 lockdown）、2026-12-25
-> task-90 的 `50a1e8f3…`（39 tests）与 task-171 的 `7d576f1b…`（44 tests）均已被 2026-12-26 task-195 取代
-> （≤ `50a1e8f3…` 真实 Forge 客户端不可连；`7d576f1b…` 有 MoveGuard Netty-thread teleport A 风险）。
-> 历史结论保留在 git 历史与 `.work/e2e/`（如 `raw40/raw43/raw89` 非最终版）。本文件只陈述最终状态。
+> task-90 的 `50a1e8f3…`（39 tests）、task-171 的 `7d576f1b…`（44 tests）与 task-195 的 `59696d13…`（55 tests）均已被
+> 2026-12-26 task-219 取代（≤ `50a1e8f3…` 真实 Forge 客户端不可连；`7d576f1b…` 有 MoveGuard A 风险；≤`59696d13…`
+> 缺 join-time 预置 meta pre-clear）。历史结论保留在 git 历史与 `.work/e2e/`（如 `raw40/raw43/raw89` 非最终版）。
+> 本文件只陈述最终状态。
 
 ---
 
-## 0. 2026-12-26 task-171 P0/P1 热修 + task-195 MoveGuard A 线程修复
+## 0. 2026-12-26 task-171 P0/P1 热修 + task-195 MoveGuard A 线程修复 + task-219 meta pre-clear
 
-> 0.1–0.5 为 task-171（`ac02f87`，jar `7d576f1b…`，44 tests）记录；**0.6 为 task-195（`8bdb90b`，最终 jar `59696d13…`，55 tests）**，
-> 其真实客户端/raw 证据取代 task-171 的对应数字（结论仍成立）。
+> 0.1–0.5 为 task-171（`ac02f87`，jar `7d576f1b…`，44 tests）记录；**0.6 为 task-195（`8bdb90b`，jar `59696d13…`，55 tests）**；
+> **0.7 为 task-219（`dcbeaac`，最终 jar `91335a61…`，57 tests）**。后一节取代前一节的最终数字，结论仍成立。
 
 ### 0.1 P0：`ChannelBuilder` 调用顺序导致 Configuration 阶段 `mismatched mod channel list`
 
@@ -177,6 +178,63 @@ server 线程，再由 guard 安全 cancel+snap。
   无 Invalid move 共同支撑。真实客户端仍为 dev `runClient`（非 installer 生产客户端）、无截图（子代理 CUA 审批
   不可用）；chat/GUI 与 W 注入由 scratch 驱动真实客户端 API；look 微调在真实客户端不采信（见上）。
 
+### 0.7 task-219：join-time 预置 metadata 的 pre-clear 兜底（同源 1.20.2/1.20.6 task-216、1.21.1 task-200）
+
+**审计/同源**：sec-auditor task-194/ADDENDUM20 + impl-1211-forge task-216 报告：1.20.4-Forge 无 `INFO_BUFFER`/`captureInfo`；
+`ForgeBridge.metadataRestore(UUID)` 直接发 team `createAddOrModifyPacket` / objective start-tracking ADD / bossbar
+`createAddPacket`，**开头无 pre-clear**；`metadataClear` 只在 `/logout` 清理。若客户端 join 时已持有 team/objective/
+score/sidebar/bossbar（join 前预置的服务器元数据、或已有世界带来的对象），auth 后再次 ADD 可能触发客户端
+`Requested creation of existing team`/`objective already exists` → Network Protocol Error（1.20.6 task-216 前实证同型）。
+
+**修复（`dcbeaac`）**：
+- `ForgeBridge.metadataRestore` 的 `runOnMain` try **最前面**调用新的私有同步 helper `clearClientMetadata(p)`：
+  - 当前 server `PlayerTeam` → `ClientboundSetPlayerTeamPacket.createRemovePacket(team)`；
+  - 每个 `Objective` → 遍历 `sb.listPlayerScores(obj)` 发 1.20.4 `ClientboundResetScorePacket(e.owner(), obj.getName())`
+    + `ClientboundSetObjectivePacket(obj, METHOD_REMOVE)`；
+  - 所有 `DisplaySlot.values()` → `ClientboundSetDisplayObjectivePacket(slot, null)`；
+  - `CustomBossEvents.getEvents()` 中 `bar.getPlayers().contains(p)` 的 → `ClientboundBossEventPacket.createRemovePacket(bar.getId())`；
+  - 全部 per-item best-effort try/catch。**metadata-only**：不含 `ClientboundPlayerInfoRemovePacket` / `ClientboundTabListPacket` /
+    `beginMetadataSync`；不改 server 计分板/队伍/bossbar 状态或 viewer；不调用 `metadataClear`。
+- 随后原 restore 原样执行（player-list `createPlayerInitializing` → `sendPlayerPermissionLevel` → team `createAddOrModifyPacket`
+  → objective `getStartTrackingPackets` → display → viewer bossbar `createAddPacket` → Tab header/footer）→ 幂等，
+  不出现对已存在对象的第二次 ADD。
+- `metadataClear(UUID)`（`/logout`）**未改**：仍 `beginMetadataSync` + 移除其他玩家 + teams/objectives/scores/display/
+  bossbars + 清空 Tab。
+- **incidental hardening（同 commit）**：`tickSession` 在 `s.anchorSet==false` 且 UNAUTH 时从 `bridge.position(s.key)`
+  恢复 anchor（若 early-join `finishJoin` 早于 player 可查询、position 为 null → lockdown 没有 snap 目标：`handleLockedMove`
+  以 a==null 取消但无 POSITION，`enforceLock` 亦无目标）。现象：task-219 首版 jar 上 raw89-lockdown 连续 3 次
+  `lockdown_movement_snapped_back=[]`（void 模式被已有 enter 自愈掩盖）；加 anchor 恢复后 raw89-lockdown 立即 **9/9 PASS**。
+- 新增 **`MetadataRestoreOrderTest` 2 tests**（`dcbeaac`）：
+  1. `restoreClearsExistingClientMetadataBeforeAnyCreate`：`clearClientMetadata(p)` 位于 team `createAddOrModifyPacket(` /
+     objective `getStartTrackingPackets(` / bossbar `createAddPacket(` 之前，三者各恰 1 处；player-list
+     `createPlayerInitializing` / `sendPlayerPermissionLevel` / `ClientboundTabListPacket` 仍在 clear 之后；helper 含
+     team `createRemovePacket(team)`、`METHOD_REMOVE`、`ClientboundResetScorePacket`、
+     `ClientboundSetDisplayObjectivePacket(slot, null)`、`createRemovePacket(bar.getId())`。
+  2. `preclearIsMetadataOnlyAndLogoutClearBehaviourIsUnchanged`：helper 无 PlayerInfoRemove/TabList/`beginMetadataSync`/
+     `metadataClear(`，不改 `setDisplayObjective(` / `addPlayer(`/`removePlayer(` / `removePlayerTeam(`/`removeObjective(`；`metadataClear`
+     仍含 PlayerInfoRemove、team remove、METHOD_REMOVE、ResetScore、display clear、bossbar remove、TabList、beginMetadataSync。
+- clean build：**57/57 tests（15 类）**；jar **21,646,741 B**，SHA-256
+  **`91335a61ed10f5c90b6c880ef68f7fb4c7a0abeca250ae2f0d7d991567916073`**；日志 `.work/task219-final-cleanbuild2.log`。
+
+**真实 Forge 1.20.4 dev 客户端 metapre / meta（`docs/evidence/real-client-1204-meta-preclear-evidence.md`、`real-client-1204-meta-*.log`）**：
+- **real14 metapre**（启动客户端前 RCON 预置 `t219team`/`t219obj`+sidebar/`t219bar`；join 后 RCON 只 `team join`/score 7/
+  `bossbar players @a`，不重建对象）：锁定等待 `team=null sidebar=null score=null bossbars=0` → chat `/register` →
+  `onAuthResult action=0 rid=0 method=1` → `AUTHENTICATED locked=false` → **after-auth `team=t219team sidebar=t219obj
+  score=E2EChat8=7 bossbars=1`** → `/logout` → **`null/null/null/0`** → `/login` → **恢复 `t219team/t219obj/E2EChat8=7/1`**；
+  client `latest.log` 与 server console 扫描 `Requested creation|already exists|Network Protocol|Invalid move|Invalid player|
+  Disconnected|Exception` **0 匹配**；无断线/踢出。
+- **real15 meta（join 后 RCON 才创建全部对象）**：同循环 `t219bteam/t219bobj/E2EChat9=7/bossbars=1` → logout 清 →
+  login 复；0 错误。
+- 服务器/客户端未出现重复 ADD 的协议错误；锁定隐藏、认证恢复、logout 清、login 复全部符合；**原有 `metadataClear`
+  语义未变**（logout 后 null/0）。
+- **最终 jar（`91335a61…`）raw E2E**（`.work/e2e/t219/`）：raw full **23/23**、command main **26/26**、raw89-ux **30/30**、
+  raw89-meta **9/9**、raw89-i18n **11/11**、raw89-sec **15/15**、raw89-alias **6/6**、raw89-lockdown **9/9**（配合上述 anchor
+  自愈；未加自愈前 3 次 `lockdown_movement_snapped_back=[]`）、raw38 chat **13/13**、raw0 **3/3**。
+- **限制（如实）**：真实客户端仍为 dev `runClient`（非 installer 生产客户端），无截图（子代理 CUA 审批不可用）；
+  metapre/meta 的“客户端元数据”用 scratch-only 客户端探针读取（`level.getScoreboard().getPlayersTeam`/
+  `getDisplayObjective(SIDEBAR)`/`listPlayerScores` + 反射 `BossHealthOverlay.events`）；metapre 世界未重建（沿用测试世界
+  遗留 teams/objectives/bossbars，另新建 `t219team`/`t219bteam` 等）；`t219*` 为按名断言，其余为当时实际客户端值。
+
 ---
 
 ## 1. 工具链（沿用并实测）
@@ -203,7 +261,7 @@ server 线程，再由 guard 安全 cancel+snap。
 
 ---
 
-## 2. 最终 clean build 与自动化测试（55/55）
+## 2. 最终 clean build 与自动化测试（57/57）
 
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
@@ -211,12 +269,14 @@ cd D:\Project\UniLogin-worktrees\1.20.4-Forge
 .\gradlew.bat --console=plain clean build
 ```
 
-- `BUILD SUCCESSFUL in 41s`、`12 actionable tasks`；日志 `.work/task195-final-cleanbuild.log`（2026-12-26 task-195 final）。
-- **55 tests / 14 classes 全部 PASS**：`UxPolicyTest`(7)、`UxConfigTest`(4)、`I18nAndPasswordTest`(4)、
+- `BUILD SUCCESSFUL in 40s`、`12 actionable tasks`；日志 `.work/task219-final-cleanbuild2.log`（2026-12-26 task-219 final）。
+- **57 tests / 15 classes 全部 PASS**：`UxPolicyTest`(7)、`UxConfigTest`(4)、`I18nAndPasswordTest`(4)、
   `ProtocolVectorsTest`(3)、`AuthFlowTest`(3)、`CommandFlowTest`(4)、`PremiumFlowTest`(4)、`StorageTest`(4)、
   `ForgeBridgeProxyTest`(1)、`MixinWiringTest`(2)、`IsolationSecurityPolicyTest`(3)、
   `NetworkChannelOrderTest`(1)（task-171 P0）、`ChatAuthResultAcceptanceTest`(4)（task-171 P1）、
-  `MoveGuardPolicyTest`(11)（task-195 MoveGuard A）。
+  `MoveGuardPolicyTest`(11)（task-195 MoveGuard A）、`MetadataRestoreOrderTest`(2)（task-219 meta pre-clear）。
+- 2026-12-26 task-219 新增断言：`MetadataRestoreOrderTest`（pre-clear 先于 team create/objective start-tracking/bossbar add；
+  player-list/permission/Tab 在 clear 之后；helper metadata-only 且不改 server 状态；`metadataClear` 仍清 player list/Tab）。见 §0.7。
 - 2026-12-26 task-195 新增断言：`MoveGuardPolicyTest`（决策矩阵：off-thread→DEFER/不 cancel 不改状态、server→HANDLE、
   未锁→PASS；look-only/未变 PosRot 不取消、moved 取消、eps；mixin 源码顺序 `decide` 先于 `handleLockedMove`/`ci.cancel`；
   guard 的 `isSameThread` 先于读 yaw/snap；onDeniedPacket 三支 resync 全走 `schedule`→`execute`）。见 §0.6。
@@ -237,7 +297,7 @@ cd D:\Project\UniLogin-worktrees\1.20.4-Forge
     重复同 locale 为 no-op**。
   - `AuthFlowTest.chatThirdWrongPasswordKicksWithTooManyAttempts`：ClientHello 会话第 3 次错密 → KICK(25)+disconnect。
   - `IsolationSecurityPolicyTest`：见 §1/§5。
-- 构建产物清单：`build/libs/` 仅 `UniLogin-1.0.0-1.20.4-Forge.jar`（21,646,125 B，SHA 见文首）。
+- 构建产物清单：`build/libs/` 仅 `UniLogin-1.0.0-1.20.4-Forge.jar`（21,646,741 B，SHA 见文首）。
 
 ---
 
@@ -463,7 +523,7 @@ Login + Configuration `ping/pong` + Play）。脚本来自 1.20.4-Fabric 的 `ra
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
 cd D:\Project\UniLogin-worktrees\1.20.4-Forge
-.\gradlew.bat --console=plain clean build          # 55 tests；build/libs/UniLogin-1.0.0-1.20.4-Forge.jar
+.\gradlew.bat --console=plain clean build          # 57 tests；build/libs/UniLogin-1.0.0-1.20.4-Forge.jar
 
 # 服务端（.work/server-1.20.4 已安装 Forge 49.2.13；mods 仅本 jar；默认配置 void/title/10）
 #   启动：java @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.4-49.2.13/win_args.txt nogui
@@ -487,6 +547,8 @@ node raw89-sec.js --port 25904 --rconPort 25905 --rconPass <pw> --outDir <out> -
 - **`ac02f87` `fix(client): Forge channel version order + accept proactive OK auth result`**（task-171 P0+P1 代码+回归测试）
 - `fee41de`/`769105d` task-171 docs/real-client 证据（`real-client-1204-*`）
 - **`8bdb90b` `fix(security): defer move guard off the Netty thread (Forge MoveGuard A)`**（task-195 代码+`MoveGuardPolicyTest`）
+- `1d0e3d7` task-195 docs/real-client 证据（`real-client-1204-moveguard-*`）
+- **`dcbeaac` `fix(security): pre-clear client metadata before restore; recover lockdown anchor`**（task-219 代码+`MetadataRestoreOrderTest`+anchor 自愈）
 - 本 VERIFICATION/README/CONTRACT/`docs/evidence/real-client-1204-moveguard-*` 随后的
   `docs(verification): record task-195 MoveGuard A fix ...` 提交；`origin/1.20.4-Forge` 已 push。
   最终 HEAD 见 `git log -1` 与回报消息（代码 commit `8bdb90b`；docs commit 为其子提交）。

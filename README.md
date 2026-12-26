@@ -50,9 +50,21 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
 `DefaultToolchainSpec` / `ProjectScopeServices has been closed` 失败；改用 Gradle 8.8 后同一
 ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-当前基线（**2026-12-26 task-195 MoveGuard A 最终 `clean build`**，代码 `8bdb90b`）：**55 个自动化测试（14 个测试类）全部通过**；
-产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,646,125 B**，SHA-256 `59696d13356acb59693ca535aea38266345f4b48d7a374e576a18af60d697b87`。
-**此前 jar ≤ `50a1e8f3…` 对真实 Forge 客户端不可连；`7d576f1b…` 有 MoveGuard A（Netty 线程 teleport）风险——均已作废。**
+当前基线（**2026-12-26 task-219 meta pre-clear 最终 `clean build`**，代码 `dcbeaac`）：**57 个自动化测试（15 个测试类）全部通过**；
+产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,646,741 B**，SHA-256 `91335a61ed10f5c90b6c880ef68f7fb4c7a0abeca250ae2f0d7d991567916073`。
+**此前 jar ≤ `50a1e8f3…` 对真实 Forge 客户端不可连；`7d576f1b…` 有 MoveGuard A（Netty 线程 teleport）风险；≤ `59696d13…` 缺 join-time 预置 meta pre-clear——均已作废。**
+
+**task-219 join-time 预置 metadata pre-clear**（同源 1.20.2/1.20.6 task-216；详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0.7 与
+`docs/evidence/real-client-1204-meta-preclear-evidence.md`）：
+- `ForgeBridge.metadataRestore` 开头新增 metadata-only `clearClientMetadata(p)`（team `createRemovePacket`；objective
+  `ClientboundResetScorePacket` + `METHOD_REMOVE`；全 display `(slot,null)`；viewer bossbar remove；不动 player list/Tab/
+  server 状态/不 `beginMetadataSync`，`metadataClear` 未改）→ 再原 restore → 幂等，避免客户端已持有 join-time 预置对象时
+  重复 ADD 的 `Requested creation of existing team`/Network Protocol Error。新增 `MetadataRestoreOrderTest` 2 tests。
+- 同 commit 附带 `tickSession` anchor 自愈：early-join `finishJoin` 早于 player 可查询时 lockdown 无 snap 目标（raw89-lockdown
+  `snapped_back=[]` 偶发）→ 从 live player 恢复 anchor；修复后 raw89-lockdown 9/9。
+- 真 Forge 1.20.4 dev 客户端：**metapre**（启动前 RCON 预置 team/objective/sidebar/bossbar）与 **meta**（join 后 RCON 创建）均：
+  锁定 `null/null/null/0` → chat `/register` 不断线/`Requested creation|already exists|Network Protocol|Invalid` 0 匹配 →
+  after-auth `team=t219team sidebar=t219obj score=E2EChat8=7 bossbars=1`（另一轮 `t219b*`）→ `/logout` 全清 → `/login` 全恢复。
 
 **task-195 MoveGuard A 修复**（sec-auditor task-194 ADDENDUM14；详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0.6 与
 `docs/evidence/real-client-1204-moveguard-evidence.md`）：
@@ -79,11 +91,11 @@ ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIF
   GUI open；chat `/register`→proactive OK→`AUTHENTICATED locked=false`→W 移动 dz=1.2；GUI submit→request-based OK
   →AUTHENTICATED→W dz=2.2；未认证 60s 超时踢出。证据见 `docs/evidence/real-client-1204-evidence.md`。
 
-真实 Forge 1.20.4-49.2.13 专用服务端上（最终 jar `59696d13…`）：raw 协议 full **23/23**、无客户端命令 **26/26**、
+真实 Forge 1.20.4-49.2.13 专用服务端上（最终 jar `91335a61…`）：raw 协议 full **23/23**、无客户端命令 **26/26**、
 **raw89-ux 30/30**、**raw89-i18n 11/11**、**raw89-sec 15/15**、**raw89-meta 9/9**、**raw89-alias 6/6**、
 **raw89-lockdown 9/9**、`display=chat` **13/13**、`interval=0` **3/3**（已用最终 jar 重跑；证据 `docs/evidence/`）。
-**未验证**：真实客户端截图/视觉渲染（子代理 CUA 审批不可用）、全套逐键 `maxDev=0.00`、官方 installer 生产客户端、
-void 视觉截图、真实客户端 metadata 渲染、真实客户端 look 微调（不采信；以 raw 为准）、MoveGuard A 修复前动态复现
+**未验证**：真实客户端截图/视觉渲染（子代理 CUA 审批不可用；metapre/meta 的 team/sidebar/score/bossbars 客户端状态已用
+scratch 探针验证）、全套逐键 `maxDev=0.00`、官方 installer 生产客户端、void 视觉截图、真实客户端 look 微调（不采信；以 raw 为准）、MoveGuard A 修复前动态复现
 （静态线程分析 + 单测/源码 + real11 moved+logout 通过）、跨加载器实机互连、raw timeout 脚本、真实
 TrueUUID/MySQL/MariaDB/PostgreSQL/代理链路——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0.5 / §0.6 / §6。
 
