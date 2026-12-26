@@ -799,3 +799,16 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
   - 日志扫描：上述错误串及 `duplicate`/`void isolation unavailable` 全 0；`lost connection` 1（错密第 3 次 kick，预期）。
 - 证据：`client-e2e\REPORT-old-forge-1617-client.md §10`、`REPORT.md §0.16`、`logs\p26-evidence-1171-68a30f57\`（20 files）、截图（新增 `p22-1171d-*` 28 张）、`tools\Forge1171AutoClient-preview20d.java`。未验：zh/lockdown/relock、双人 meta、blocks、逐像素/CUA。
 - 连同 1.16.5 的 107/107：两支最终 **214/214**；task-224/task-248 complete。
+
+## 18. follow-up C 分析：zh `/logout` title 与 relock 异常定位（1.17.1-Forge，无产品代码改动；2026-12-26）
+
+- 对象：`d7f7785` / jar `68A30F57…`（97 tests）；client-e2e follow-up A 的 zh 15/16 与 relock 17/21。
+- **zh `forge_zh_logout_login_title` FAIL（title 仍 `[ 注册 ]`）= harness 场景未登录，`/logout` 被正确拒绝（非 i18n/产品 bug）**：
+  - scenario `Forge1171AutoClient-preview20f.java` OBSERVE：fresh CHAT（只切 locale en→zh，**从未 `/register`/`/login`**）直接 `sendCmd("logout")`。`cmdLogout` 首句 `if (!requireAuthenticated(s)) return;` → chat `unilogin.error.not_authenticated`，不 logout/不 relock/不改 form。
+  - 证据：`client-e2e\logs\p27-evidence-1171-68a30f57\p22-1171f-zh-client-console.log` 18:03:03 有 `[CHAT] 未登录时不允许使用该命令。`；`unilogin-audit.log` 的 LOGOUT 仅 3 条且 actor 全是 `Forge1171Relock`（relock 场景 10:07），zh 用户 **0 条 LOGOUT** → 根本没发生 logout/relock。
+  - 因此 server `s.form` 仍 REGISTER，title `[ 注册 ]` 与 form 一致（`relockAfterLogout` 保留 REGISTER 表单：`s.form == FORM_REGISTER ? FORM_REGISTER : FORM_LOGIN`）；client log 的 `form=1` 只是 `ClientState.form` 默认值（CHAT 模式无 OpenGui/AuthResult 设 form），不是 server form。
+  - **已登录后的中文 `/logout` 路径（代码核对）**：`cmdLogout` 先 `s.form = Protocol.FORM_LOGIN`（AuthManager:3340）→ `relockAfterLogout` chat 分支 → `startPersistentTitle(s, now)`（locale=zh、register=false）→ title `[ 登录 ]`、subtitle `/login <密码>`、actionbar `剩余时间：… 秒 · 剩余次数：3`。请 client-e2e 先 register/login 再 `/logout` 复测（英文对照 follow-up D 应同样出现未登录拒绝 + `[ Register ]`，可确认断言口径）。
+- **relock 1.17.1 `W_moved_after_login=0.00` ×3 = logout 锚点地形阻挡（非产品；同 task-240 1.16.5 森林伪影）**：
+  - r0 start=(154.5,64,-154.5) → W25t → (151.3,65,-153.3)：y 64→65 说明有台阶/非平面；`/logout` 锚点即该处，`/login` 返回 (151.30,65.00,-153.30) 后 W20t 全 0.00（继续撞同一阻挡）。`forge-1171-224\world\level.dat` SpawnY=69，而 1.16.5 flat relock 世界 SpawnY=4（W 后 moved=3.84）→ 该 relock 世界不是 y=4 平面（虽 level.dat 含 `minecraft:flat`；疑 1.17.1 flat 预设/世界生成差异）；client-e2e 计划 `/tp` 到空旷高空复测。
+  - **r2 `look_stable_during_lock diff=180` 单次**（r0/r1=0.00；无 kick；之后 login look=65/-22 正常、W 失败属地形）。无证据表明产品缺陷；若复现建议加 `-Dunilogin.debug.look=true`（`onLockedMovePacket` 已有 yaw/pitch 诊断日志）抓包定位。
+- **结论**：本轮 **无产品代码改动**；jar `68A30F57…` / 97 tests 不变。待 client-e2e follow-up D（英文对照）+ 修正后的 zh 已登录 `/logout` + `/tp` 开阔地 relock 3 轮复测确认。
