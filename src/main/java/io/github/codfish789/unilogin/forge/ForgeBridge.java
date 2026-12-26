@@ -491,7 +491,14 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                p.connection.send(new STitlePacket(STitlePacket.Type.CLEAR, null));
+                // task-240: 1.16.5 STitlePacket.read only fills text/times for TITLE/SUBTITLE/
+                // ACTIONBAR/TIMES; a CLEAR packet is decoded with text=null and fade/stay=0 so
+                // ClientPlayNetHandler.handleSetTitles falls into the default setTitles(null,null,0,0,0)
+                // branch, which leaves GuiIngame.title/subtitle pointing at the old text (only titleTime
+                // becomes 0, so a later times/subtitle update can even re-show it). RESET is the one
+                // action explicitly mapped to setTitles(null,null,-1,-1,-1) + resetTitleTimes(), which
+                // nulls both fields. Use RESET (then the empty actionbar) to reliably clear the HUD.
+                p.connection.send(new STitlePacket(STitlePacket.Type.RESET, null));
                 // Also clear the actionbar/overlay (empty ACTIONBAR overlay message).
                 p.connection.send(new STitlePacket(STitlePacket.Type.ACTIONBAR, new StringTextComponent("")));
             } catch (Throwable t) {

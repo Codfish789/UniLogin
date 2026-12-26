@@ -179,7 +179,7 @@ fresh 默认配置生成实测 `isolationMode=void` 并经 raw 验证默认进�
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build（task-230 后）：23 classes / **95 tests**；jar `UniLogin-1.0.0-1.16.5-Forge.jar` SHA-256 `7848A1FAF72259052E0E99E78BE92C47FF0672C0E8F5273E01B8EAB3CDAFEDFF`（21,638,831 B）。
+- 当前 clean build（task-240 后）：24 classes / **97 tests**；jar `UniLogin-1.0.0-1.16.5-Forge.jar` SHA-256 `1BC959A25278C2310D74A2F6B4724709FD10EB258D0A81C0428D442D8A7F1C51`（21,638,827 B）。
 - raw：full 23/23 PASS；command main 26/26 PASS；registered-reconnect 5/5 PASS（`rt-reconnect-leak.js --port 25590`）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
 
@@ -187,6 +187,8 @@ fresh 默认配置生成实测 `isolationMode=void` 并经 raw 验证默认进�
 
 ## task-206 更新（2026-12-26）
 - reauth 状态机修复（task-204 ADDENDUM15）：`onChallenge` 在 AUTHENTICATED 收到新 Challenge（/logout、/unregister）一律进入 CHALLENGE_READY（INCOMPATIBLE 除外），`interactionLocked()` 恢复 true；`onOpenGui` 改用 `canOpenGui()`，reauth 后 `/login gui` 重新允许；`onModeState` 保留 AUTHENTICATED/INCOMPATIBLE 守卫（reauth 先经 onChallenge，故不再阻塞 CHAT_MODE/GUI_OPEN）；helloSent/pendingId 语义保留。新增 `ReauthStateMachineTest`（7 tests）。
-- clean build（task-230 后）：23 classes / **95 tests**；jar SHA-256 `7848A1FAF72259052E0E99E78BE92C47FF0672C0E8F5273E01B8EAB3CDAFEDFF`；raw：full **23/23 PASS**；command main **26/26 PASS**。真客户端 P1（task-224 onLoggedIn reset）已修，待 client-e2e 新 jar 复测（详见 docs/VERIFICATION.md 最新 task-230 节）。
+- clean build（task-240 后）：24 classes / **97 tests**；jar SHA-256 `1BC959A25278C2310D74A2F6B4724709FD10EB258D0A81C0428D442D8A7F1C51`；raw：full **23/23 PASS**；command main **26/26 PASS**。真客户端残余 title 残留已修（CLEAR→RESET；TitleClearPacketTest 2）；reauth W=0.00 经截图查明为森林地形阻挡；meta/metapre + title 修复待 client-e2e 新 jar 复测（详见 docs/VERIFICATION.md 最新 task-240 节）。
 
 > **task-230（2026-12-26）**：① ForgeBridge.restoreScoreboardAndBossBars 开头加 metadata-only pre-clear（team/obj/scores/display/bossbar；不动 player list/Tab/server/bypass）→ 幂等 create，修 join-time 预置 meta 的 RISK-B；② ClientEvents.onLoggedIn/onLoggingIn 改 ClientResetPolicy.shouldResetOnJoin(...) 门控（不再清掉 Challenge→hello→ModeState/OpenGui 后的状态），ClientState.tick/onClientTick stale reset 仅 getConnection()==null；ClientLoginResetOrderTest +4、MetadataRestoreOrderTest +3 → 95 tests；clean jar SHA-256 $(System.Collections.Hashtable.sha)。raw 关键回归通过；真客户端由 client-e2e 用新 jar 复测中（本分支 UNVERIFIED-pending）。详见 docs/VERIFICATION.md §12。
+
+> **task-240（2026-12-26）**：① 1.16.5 title 残留修：clearReminderTitle 改发 STitlePacket.Type.RESET（1.16.5 vanilla 把 CLEAR 解码成 fade/stay=0 → 走 default setTitles(null,null,0,0,0) 不清 GuiIngame.title 字段；RESET 走 setTitles(null,null,-1,-1,-1) 真正 null）+ 空 ACTIONBAR；TitleClearPacketTest +2 → 97 tests；jar SHA 1BC959A2…（21,638,827 B）。② reauth W=0.00 经截图确认是森林树叶/树干地形阻挡（首次 W 走进树冠），非产品回归；建议 client-e2e 用 flat 世界/开阔地复测。③ raw：full 23/23 + command main 26/26 重跑 PASS。真客户端 title+meta/metapre 待 client-e2e 新 jar 复测。
