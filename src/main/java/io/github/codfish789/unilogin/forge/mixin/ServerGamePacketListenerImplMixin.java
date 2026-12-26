@@ -189,6 +189,12 @@ public abstract class ServerGamePacketListenerImplMixin {
                 }
                 if (ForgeLockedPacketFilter.shouldDropLockedInfo(packet)) {
                     ci.cancel();
+                    // task-213: metadata is drop-only while locked and never enters the replay
+                    // queue; resyncMetadataAfterAuth clears + sends the current state exactly once
+                    // after auth (prevents duplicate ADD / "already exists" Network Protocol Error).
+                    if (ForgeLockedPacketFilter.isLockedMetadataPacket(packet)) {
+                        return;
+                    }
                     ForgeIsolationGuard.captureInfo(self, packet);
                     return;
                 }

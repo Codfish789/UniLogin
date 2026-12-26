@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy;
 import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
@@ -84,6 +85,13 @@ public final class ForgeIsolationGuard {
 
     public static void captureInfo(UUID playerId, Packet<?> packet) {
         if (playerId == null || packet == null) {
+            return;
+        }
+        // task-213: metadata (team/objective/score/display/bossbar) must never enter the replay
+        // queue - resyncMetadataAfterAuth rebuilds it from current server state exactly once.
+        // Drop-only is authoritative; a second ADD of an existing objective would disconnect the
+        // real client with "already exists" / Network Protocol Error.
+        if (MetadataRestorePolicy.isLockedMetadataPacket(packet.getClass().getSimpleName())) {
             return;
         }
         try {
