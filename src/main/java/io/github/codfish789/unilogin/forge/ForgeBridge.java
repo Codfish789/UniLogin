@@ -132,7 +132,13 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public void chat(UUID playerId, String legacyText) {
-        final String text = legacyText == null ? "" : legacyText;
+        String raw = legacyText == null ? "" : legacyText;
+        // Vanilla UI style v2: every chat/system feedback line starts with the existing vanilla
+        // [UniLogin] legacy prefix (message keys that do not carry {prefix} get it here).
+        if (!raw.isEmpty() && !I18n.stripFormatting(raw).startsWith("[UniLogin]")) {
+            raw = "&8[&bUniLogin&8]&r " + raw;
+        }
+        final String text = raw;
         if (playerId == null) {
             if (server != null && server.isCallingFromMinecraftThread()) {
                 server.sendMessage(Components.fromLegacy(text));
@@ -704,25 +710,10 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     private static ITextComponent gradientTitle(String text) {
-        TextComponentString out = new TextComponentString("");
-        out.appendSibling(new TextComponentString("[")
-                .setStyle(new Style().setColor(TextFormatting.AQUA).setBold(true)));
-        out.appendSibling(new TextComponentString(" "));
-        int len = text.codePointCount(0, text.length());
-        int idx = 0;
-        for (int off = 0; off < text.length(); ) {
-            int cp = text.codePointAt(off);
-            String ch = new String(Character.toChars(cp));
-            off += Character.charCount(cp);
-            int rgb = ReminderStyle.gradientRgb(idx, len);
-            out.appendSibling(new TextComponentString(ch)
-                    .setStyle(new Style().setColor(gradientFormatting(rgb)).setBold(true)));
-            idx++;
-        }
-        out.appendSibling(new TextComponentString(" "));
-        out.appendSibling(new TextComponentString("]")
-                .setStyle(new Style().setColor(TextFormatting.LIGHT_PURPLE).setBold(true)));
-        return out;
+        // Vanilla UI style v2: the whole [ Register ] / [ Login ] title is one gold, bold string
+        // (brackets included); no aurora gradient/hex. Name kept for source compatibility.
+        return new TextComponentString("[ " + (text == null ? "" : text) + " ]")
+                .setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true));
     }
 
     /**

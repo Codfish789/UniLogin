@@ -60,7 +60,8 @@ class I18nAndPasswordTest {
 
         String bar = i18n.text("en_us", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 2);
         assertEquals("Time left: 49s \u00b7 Attempts left: 2", I18n.stripFormatting(bar));
-        assertTrue(bar.contains("&6&l49&r") && bar.contains("&6&l2&r"), "numbers are gold/bold with reset: " + bar);
+        assertTrue(bar.contains("&649&r") && bar.contains("&62&r"), "numbers are gold (not bold) with reset: " + bar);
+        assertFalse(bar.contains("&l"), "vanilla v2: actionbar must not be bold: " + bar);
         for (String loc : I18n.BUILTIN) {
             String b = i18n.text(loc, "unilogin.reminder.actionbar", "seconds", 7, "attempts", 3);
             assertFalse(b.contains("{seconds}") || b.contains("{attempts}"), loc + " unresolved: " + b);
@@ -68,6 +69,9 @@ class I18nAndPasswordTest {
             assertTrue(plain.contains("7") && plain.contains("3"), loc + " missing numbers: " + plain);
             assertFalse(i18n.text(loc, "unilogin.reminder.subtitle.register").contains("{seconds}"), loc);
             assertFalse(i18n.text(loc, "unilogin.reminder.subtitle.login").contains("{seconds}"), loc);
+            assertFalse(i18n.text(loc, "unilogin.reminder.subtitle.register").contains("&l"), loc + " subtitle must not be bold");
+            assertFalse(i18n.text(loc, "unilogin.reminder.subtitle.login").contains("&l"), loc + " subtitle must not be bold");
+            assertFalse(i18n.text(loc, "unilogin.reminder.actionbar", "seconds", 7, "attempts", 3).contains("&l"), loc + " actionbar must not be bold");
         }
     }
 
@@ -76,10 +80,11 @@ class I18nAndPasswordTest {
     void zhCnActionbarUsesRemainingCountWording() {
         I18n i18n = new I18n("en_us", tmp, null);
         String bar = i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 59, "attempts", 3);
-        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6&l59&r&7 \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6&l3&r&7", bar);
+        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&659&r&7 \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&63&r&7", bar);
         assertEquals("\u5269\u4f59\u65f6\u95f4\uff1a59 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3", I18n.stripFormatting(bar));
         assertFalse(I18n.stripFormatting(bar).contains("\u5c1d\u8bd5\u6b21\u6570"), "UX_STANDARD zh wording is 剩余次数");
-        assertTrue(bar.contains("&6&l59&r") && bar.contains("&6&l3&r"), "gold/bold numbers + reset kept");
+        assertTrue(bar.contains("&659&r") && bar.contains("&63&r"), "gold (not bold) numbers + reset kept");
+        assertFalse(bar.contains("&l"), "vanilla v2: zh actionbar must not be bold");
     }
 
     private static String placeholders(String s) {

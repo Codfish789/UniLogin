@@ -293,7 +293,7 @@ class ReminderFlowTest {
         pumpUntil(() -> bridge.chats.size() >= 2, 3000);
         String reminder = I18n.stripFormatting(bridge.chats.get(bridge.chats.size() - 1));
         assertTrue(reminder.contains("/register <password> <confirm>"), "chat reminder short line: " + reminder);
-        assertTrue(reminder.contains("s)"), "chat reminder keeps its short countdown: " + reminder);
+        assertTrue(reminder.contains("s left)"), "chat reminder keeps its short countdown: " + reminder);
         assertTrue(bridge.reminderTitles.isEmpty() && bridge.reminderActionbars.isEmpty(),
                 "display=chat never sends title/actionbar");
 
