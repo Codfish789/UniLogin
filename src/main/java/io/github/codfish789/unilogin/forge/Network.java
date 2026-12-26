@@ -51,9 +51,16 @@ public final class Network {
         if (CHANNEL != null) {
             return;
         }
+        // 2026-12-26 P0: networkProtocolVersion MUST be set BEFORE optional().
+        // optional() == optionalServer()+optionalClient(), and those build + cache the accepted
+        // version test from the CURRENT networkProtocolVersion (default 0): exact(0) | ACCEPT_VANILLA |
+        // ACCEPT_MISSING. Calling networkProtocolVersion(1) afterwards only changes the advertised
+        // version, leaving accepted=0 -> a real Forge client/server advertising 1 rejects the other's
+        // "1" and disconnects during Configuration with "mismatched mod channel list". Raw/minimal
+        // clients never do Forge channel negotiation, so raw E2E could not see it.
         CHANNEL = ChannelBuilder.named(CHANNEL_ID)
-                .optional()
                 .networkProtocolVersion(Protocol.VERSION)
+                .optional()
                 .eventNetworkChannel();
         CHANNEL.addListener((CustomPayloadEvent event) -> onPayload(event));
     }

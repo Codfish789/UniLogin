@@ -1,16 +1,16 @@
 {
-  "label": "final-command",
+  "label": "p1-command",
   "scenario": "main",
   "host": "127.0.0.1",
   "port": 25904,
-  "user": "FC4060429",
+  "user": "P1C091109",
   "node": "v24.21.0",
   "pass": true,
   "checks": [
     {
       "name": "no-client: chat guidance arrives without ClientHello (within ~9s; grace=40ticks)",
       "pass": true,
-      "detail": "guide[0]=\"[UniLogin]Not registered. Use /register <password> <confirm>\" elapsed=1978ms"
+      "detail": "guide[0]=\"[UniLogin]Not registered. Use /register <password> <confirm>\" elapsed=1954ms"
     },
     {
       "name": "no-client: guidance for new/unknown account mentions /register",
@@ -30,7 +30,7 @@
     {
       "name": "no-client: guidance is one-shot (not re-sent every tick) during first ~1s",
       "pass": true,
-      "detail": "guideMessages=0 within 959ms (expected 1; reminder interval=10s)"
+      "detail": "guideMessages=0 within 912ms (expected 1; reminder interval=10s)"
     },
     {
       "name": "pre-auth /logout blocked (not executed; no \"logged out\" success)",
@@ -140,7 +140,7 @@
   ],
   "transcript": [
     {
-      "t": 1798149872584,
+      "t": 1798247472761,
       "seq": 1,
       "text": "[UniLogin]Not registered. Use /register <password> <confirm>",
       "raw": {
@@ -219,7 +219,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149873557,
+      "t": 1798247473687,
       "seq": 2,
       "text": "You cannot use this command before logging in.",
       "raw": {
@@ -243,7 +243,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149873802,
+      "t": 1798247473939,
       "seq": 3,
       "text": "You cannot use this command before logging in.",
       "raw": {
@@ -267,7 +267,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149874051,
+      "t": 1798247474191,
       "seq": 4,
       "text": "You cannot use this command before logging in.",
       "raw": {
@@ -291,7 +291,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149874301,
+      "t": 1798247474436,
       "seq": 5,
       "text": "You cannot use this command before logging in.",
       "raw": {
@@ -315,7 +315,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149874670,
+      "t": 1798247474809,
       "seq": 6,
       "text": "The two passwords do not match.",
       "raw": {
@@ -339,7 +339,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149875958,
+      "t": 1798247476145,
       "seq": 7,
       "text": "[UniLogin]Registration successful. You are now logged in.",
       "raw": {
@@ -408,7 +408,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149876373,
+      "t": 1798247476584,
       "seq": 8,
       "text": "[UniLogin]Logged out. /login <password> or /login gui",
       "raw": {
@@ -487,7 +487,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149877302,
+      "t": 1798247477477,
       "seq": 9,
       "text": "Incorrect password.",
       "raw": {
@@ -511,7 +511,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149878392,
+      "t": 1798247478397,
       "seq": 10,
       "text": "[UniLogin]Login successful. Welcome back!",
       "raw": {
@@ -580,7 +580,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149879550,
+      "t": 1798247479613,
       "seq": 11,
       "text": "[UniLogin]Password changed. All previous sessions have been revoked.",
       "raw": {
@@ -649,7 +649,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149880122,
+      "t": 1798247480221,
       "seq": 12,
       "text": "[UniLogin]Logged out. /login <password> or /login gui",
       "raw": {
@@ -728,7 +728,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149881105,
+      "t": 1798247481161,
       "seq": 13,
       "text": "Incorrect password.",
       "raw": {
@@ -752,7 +752,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149882196,
+      "t": 1798247482214,
       "seq": 14,
       "text": "[UniLogin]Login successful. Welcome back!",
       "raw": {
@@ -821,7 +821,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149882418,
+      "t": 1798247482461,
       "seq": 15,
       "text": "You cannot use this command before logging in.",
       "raw": {
@@ -845,7 +845,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149883125,
+      "t": 1798247483018,
       "seq": 16,
       "text": "[UniLogin]Logged out. /login <password> or /login gui",
       "raw": {
@@ -924,7 +924,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149884296,
+      "t": 1798247484025,
       "seq": 17,
       "text": "[UniLogin]Login successful. Welcome back!",
       "raw": {
@@ -993,7 +993,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149884600,
+      "t": 1798247484463,
       "seq": 18,
       "text": "You are already logged in.",
       "raw": {
@@ -1017,7 +1017,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149885465,
+      "t": 1798247485310,
       "seq": 19,
       "text": "This account is already registered. Please log in.",
       "raw": {
@@ -1041,7 +1041,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149885717,
+      "t": 1798247485562,
       "seq": 20,
       "text": "UniLogin commands: /login <password>, /register <password> <confirm>, /logout, /changepassword <old> <new>, /unilogin gui; admins: /unilogin register|unregister|changepassword|forcelogin|unban|info|binduuid|migrate|reload|purge",
       "raw": {
@@ -1184,7 +1184,7 @@
       "actionBar": false
     },
     {
-      "t": 1798149885995,
+      "t": 1798247485821,
       "seq": 21,
       "text": "You do not have permission to use this command.",
       "raw": {
@@ -1210,45 +1210,45 @@
   ],
   "frames": [
     {
-      "t": 1798149870945,
+      "t": 1798247471243,
       "type": 1,
-      "wireHex": "01554c474e000101ba5329a51755578c1a3798b7c6d23dcb012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b0d865772f191df154a8c032a017963e885a92a4824984170513ebd1fb1db220e2fb6e3e4b03613d01623dd3d58a3a8518088bc0d63556bd7bc5ef786522802ae05f3f34debee4032614840f59d34e7965a2832f548bfa8b23fc82c9d782d64b9c46b25bcdd8119d8e8ab22202745a959626e4d2201c40e1382c1b8b268dbec38ef8b3a7bc0034bf44bc6b892b9d9669724b9755a357f082b6dd0b7f0e638408cf9646892cd0d3091e4f865f668243b1cf984105762b57d15629201c0cd3c69618cc018ce7cb3ec0fd9c6d5a9d7c06367983b6864c8797f762feea3b8e740d13a4f1dab87f4505631590a4701764190f42769ba4903218be33525cef846c8f23020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e00010142d0403d38bfa190dd3e633ee9639523012630820122300d06092a864886f70d01010105000382010f003082010a0282010100a6b280d3b3e564f97883c0ee1d800c65de48afab60271ef869953eb8b10642339d913a4f2e40038c078a2bb3551d81985cb72ea0763302c3ae8d5a97b4723931d89818216706952a3cfb050af7b0aa719091bd662fc66f0c84f2956003199293ce8e603d247c3c3f9cec99f6200159eebb22f18783cb9fc3d827026ffd4f740da402fd72fe3318ad1963c902369c051c6a44cbfcfddd40bb2f22a352e8ed9ad9b61ba1cdc7f7defbfe164990ab3570d1756cc7a88565aecd78cdd99e74ab5c8f114c41106783946b675cc91089f9caa3c3145e427654a9ccb44532a10d2cefc5aa5cfdc5e1ab548f5f7be4c43a683b3bbdab36e12284f35567e8f80cc4942eed020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798149876494,
+      "t": 1798247476728,
       "type": 1,
-      "wireHex": "01554c474e0001014ab002b1f8c687f09b60e51aa744e4f8012630820122300d06092a864886f70d01010105000382010f003082010a02820101008a0d8e272f0c0e4f5dd2db397ea4e52ea58908a4ca73d2cd4283f618da8a9d6bc5c3fc5fe54cd43a196dab4d5703dc67f0c765b24c791b9ce40a309d27cefafc654eead3088c7ff27cb672872f605fd872a5864f4ca0c43cc7a784f353d6348e290e542ce859872c368634031de191f42bb01cf1c1a8156f82b56ce174429c18b799e76045bb7808806ff36a688cd5da5e6812cfd19dbf9a69197bc6b3a86dd950b4aaf05d74b1f85a02e03a33e29b0bc4542b4e1ab958e083d71902c0ca5762bc58a61a4441bcb6e47b4d3290bbc32c0add131a3b84d6e294ea4b33924ae6d5bc5b985c83c80471df32b687932c0c91fa1bb70e489874d0582d271fca740f59020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e000101c23ae6d269a9ac91eb61bb1ade05191a012630820122300d06092a864886f70d01010105000382010f003082010a0282010100acfd4e668c958abecba54b4a5ca2a9526c3600542dd872ab2360842cabc1cf12b47f6696d384ff83eb25f1bad431647299cd73b69e7a9be6e0a8d50a8b2cb1a65ab1ba506e6284e21eab0133fcead3f7abdaff98b4f97444431d8dfda15e874dfee7fde8076b1ab83f837785534dd732a8c03a7b33c5a80f028695c5fa1021d9c8ea26fa92308241ec48435dd7f73d19d94a6b2fc6e9913b825e449e0ab95b6ac4f35576f63b0f93c129cf19b0bc31ffb716143c21e566c7672242be05b531274c2265796fd92f8fba14d97b1d45a96bddddc8b7cb1ee61a7f4f47f1ef20dfcbd6551587c913af146c6fe41f57d1efa44a1545124ec50429e96f355b7b9a6c4d020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798149877303,
+      "t": 1798247477478,
       "type": 1,
-      "wireHex": "01554c474e000101ab3d4871297a89dce52cbd0bb092efd9012630820122300d06092a864886f70d01010105000382010f003082010a02820101008a0d8e272f0c0e4f5dd2db397ea4e52ea58908a4ca73d2cd4283f618da8a9d6bc5c3fc5fe54cd43a196dab4d5703dc67f0c765b24c791b9ce40a309d27cefafc654eead3088c7ff27cb672872f605fd872a5864f4ca0c43cc7a784f353d6348e290e542ce859872c368634031de191f42bb01cf1c1a8156f82b56ce174429c18b799e76045bb7808806ff36a688cd5da5e6812cfd19dbf9a69197bc6b3a86dd950b4aaf05d74b1f85a02e03a33e29b0bc4542b4e1ab958e083d71902c0ca5762bc58a61a4441bcb6e47b4d3290bbc32c0add131a3b84d6e294ea4b33924ae6d5bc5b985c83c80471df32b687932c0c91fa1bb70e489874d0582d271fca740f59020301000101001e003c020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e0001013007072aa562cd16d9a17bdc52af1157012630820122300d06092a864886f70d01010105000382010f003082010a0282010100acfd4e668c958abecba54b4a5ca2a9526c3600542dd872ab2360842cabc1cf12b47f6696d384ff83eb25f1bad431647299cd73b69e7a9be6e0a8d50a8b2cb1a65ab1ba506e6284e21eab0133fcead3f7abdaff98b4f97444431d8dfda15e874dfee7fde8076b1ab83f837785534dd732a8c03a7b33c5a80f028695c5fa1021d9c8ea26fa92308241ec48435dd7f73d19d94a6b2fc6e9913b825e449e0ab95b6ac4f35576f63b0f93c129cf19b0bc31ffb716143c21e566c7672242be05b531274c2265796fd92f8fba14d97b1d45a96bddddc8b7cb1ee61a7f4f47f1ef20dfcbd6551587c913af146c6fe41f57d1efa44a1545124ec50429e96f355b7b9a6c4d020301000101001e003b020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798149880191,
+      "t": 1798247480287,
       "type": 1,
-      "wireHex": "01554c474e000101138be21545251cbc3f183b5ad4eee20c012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b2f8aef8733eaa398682b6e9fab844488b77f266d9770be0752135a7bc8a2ab170111c40dd43dc2371ef287daf3ff48365d8073ca1909b68c6b19bd591aa668bb521195853a8ca57126fd63dfe9a159a7213e89c61844d1092660849453b5fdef27392aa6930c927074f402d5f1680cd7ba1ee3f752e7a793dd5e43fa26f08a95b9b92e903bcf4fad289dfe3e44ee5bbd4c997e2372d63ca50d18f173c801edfac709041e550095f46f8917dc2a54ce45e5b6a70a8d31b274e79ab9c5dd9b65ccc48dc1fcdeac4920fd5314adedaf571d764331a6a7adb7a62aa9d6f2da61e06852fb6277d7da60863a5912417c8e59698078ade32a7551edaf0e7099ae93ea9020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e0001012f44c35521bcf90a572e819a43ca9a1c012630820122300d06092a864886f70d01010105000382010f003082010a02820101009c233a90a28d41700702035dc855de4329f591a1cff2e139c4a938f7d5ad6b834bfbd6eed40921023166f1d4f6719b8277f62c3684d0c908238a7f77aae49524ab0a4b5e148ac2285b0db8d7a95509021b7bc2a9e7b20da4cd2ab2e6a0c246ec9f692119d7b784936062ca8b9d819868d64284a087aebcfa36ce0405ef516c3e0c1478fee2ff482880f40c70adae70c19ba06210e1a128c0835f3798527ada845db3d38afafa78fcdf097991bfec7e6b1ee853d319a382faba332003707467c811e3d76214d4cef612ab4f17f05e6add399b9162f776b66c01cecadc6d0ff8c3d6d35dedae666cc5d1bfe8a47cf143d6a51b356cb3fb404eb0d112f9a1fcebab020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798149881108,
+      "t": 1798247481162,
       "type": 1,
-      "wireHex": "01554c474e00010198f7cbed7841bdf99fbdddd3d69f966a012630820122300d06092a864886f70d01010105000382010f003082010a0282010100b2f8aef8733eaa398682b6e9fab844488b77f266d9770be0752135a7bc8a2ab170111c40dd43dc2371ef287daf3ff48365d8073ca1909b68c6b19bd591aa668bb521195853a8ca57126fd63dfe9a159a7213e89c61844d1092660849453b5fdef27392aa6930c927074f402d5f1680cd7ba1ee3f752e7a793dd5e43fa26f08a95b9b92e903bcf4fad289dfe3e44ee5bbd4c997e2372d63ca50d18f173c801edfac709041e550095f46f8917dc2a54ce45e5b6a70a8d31b274e79ab9c5dd9b65ccc48dc1fcdeac4920fd5314adedaf571d764331a6a7adb7a62aa9d6f2da61e06852fb6277d7da60863a5912417c8e59698078ade32a7551edaf0e7099ae93ea9020301000101001e003c020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e0001018dc639104509cee96f4cadd111ee48c2012630820122300d06092a864886f70d01010105000382010f003082010a02820101009c233a90a28d41700702035dc855de4329f591a1cff2e139c4a938f7d5ad6b834bfbd6eed40921023166f1d4f6719b8277f62c3684d0c908238a7f77aae49524ab0a4b5e148ac2285b0db8d7a95509021b7bc2a9e7b20da4cd2ab2e6a0c246ec9f692119d7b784936062ca8b9d819868d64284a087aebcfa36ce0405ef516c3e0c1478fee2ff482880f40c70adae70c19ba06210e1a128c0835f3798527ada845db3d38afafa78fcdf097991bfec7e6b1ee853d319a382faba332003707467c811e3d76214d4cef612ab4f17f05e6add399b9162f776b66c01cecadc6d0ff8c3d6d35dedae666cc5d1bfe8a47cf143d6a51b356cb3fb404eb0d112f9a1fcebab020301000101001e003c020640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798149883294,
+      "t": 1798247483188,
       "type": 1,
-      "wireHex": "01554c474e0001013cc43caaae6c19b8f93661142235349b012630820122300d06092a864886f70d01010105000382010f003082010a0282010100a28bdf5ef3d3f8ccf077e9ba028ca6d7aa77f9d74f0894038c4b978d60a6190e211deb34baead73183affc4e8d15bbb5f3b77867de1edc4d095cf1ad6498b6900c22a74d09603144f0e25990b9b60eeb9f0a596ede653fe16c0a2670725d9a19a409dd316e7474585cf97431e35d44737234f0cf2a1d94912c1731ca884e9b2f2ea06b28b9d1ebd4f353790491d9121ca0e3ebe4ac3a4731f2baf6f0951df006937f908ed365bee8b200d622dc1e48b4033a85d4052fca7f2230f769fa30fe5a00b5e6e503e6854f150be250e774efca9c4cd937101ff95bdaf22638a2b234cac3705790b7edd331534ff47f0e6b0dc422caf3993f7a00c9972062903d9cf179020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e0001015590f736bc4320627e76f4fd57b24eb1012630820122300d06092a864886f70d01010105000382010f003082010a0282010100c069662c619ef9ce2bc56db1f1a3bfac6dc044b12909a524d7a380d037855411786d5c2b7731513533507b2fa837e7481d3161afaeefca0817cea37960dd1050531b12bfb37848b0a10fd635094bf08b4c0ea09fc27dc1b2d85b1063bfc63dd128fbbc39403ca4a883d6e5c6aac74a9c55da4bbf352b98d4aab62d93b645d1c2b6afc3da2edf3bb8f3289183a30d6dfc57496c5ee2b802671c3e68bccdc7731003024fee0bcca07579e2e52f809360cbc5ef3b01579db0493ba72af9fb4ab4c4df193017b3715ab13d95dda1607a33f5469d38e5b5f2a1d89076ed35f947bdbae5e15cba5a373de84d617861b29ac1c767be39c5137f95c171f2b19a23bd94c5020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     }
   ],
   "failedChecks": [],
   "events": [
     {
-      "t": 1798149886229,
+      "t": 1798247486070,
       "kind": "end",
       "reason": "cmd-done"
     }
   ],
   "kickFrame": null,
   "disconnectReason": "cmd-done",
-  "elapsedMs": 15969
+  "elapsedMs": 15662
 }

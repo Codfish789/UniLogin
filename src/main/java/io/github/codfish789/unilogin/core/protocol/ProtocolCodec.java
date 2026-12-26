@@ -482,6 +482,16 @@ public final class ProtocolCodec {
                 if (action != Protocol.ACTION_REGISTER) {
                     throw malformed("OK with authMethod=0 requires action=REGISTER");
                 }
+            } else if (action == 0) {
+                // 2026-12-26 P1: the server's PROACTIVE OK notification (chat `/register`,
+                // `/login`, `/l`, auto-login/premium and admin forcelogin) is defined by the
+                // contract as requestId==0 && action==0 && code==OK && authMethod in 1..4.
+                // Rejecting action==0 here made ClientState drop the frame (parse threw) and
+                // stay CHAT_MODE/locked after a successful chat command. Only that exact
+                // proactive shape is allowed; action==0 with a non-zero requestId stays invalid.
+                if (requestId != 0) {
+                    throw malformed("OK action=0 with authMethod requires requestId=0");
+                }
             } else if (action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
                 throw malformed("OK with authMethod requires login/register action");
             }

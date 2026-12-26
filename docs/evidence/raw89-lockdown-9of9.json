@@ -1,6 +1,6 @@
 {
-  "runId": "2026-12-24T22-07-57-087Z",
-  "user": "T89K77087",
+  "runId": "2026-12-26T01-13-12-039Z",
+  "user": "T89K92039",
   "pass": true,
   "checksPass": 9,
   "checksFail": 0,
@@ -13,7 +13,7 @@
     {
       "name": "lockdown_stays_overworld_y_below_50",
       "pass": true,
-      "detail": "{\"x\":10.5,\"y\":71,\"z\":75.5}"
+      "detail": "{\"x\":15.5,\"y\":70,\"z\":70.5}"
     },
     {
       "name": "lockdown_guide_title_actionbar",
@@ -23,7 +23,7 @@
     {
       "name": "lockdown_movement_snapped_back",
       "pass": true,
-      "detail": "[[10.5,71,75.5]]"
+      "detail": "[[15.5,70,70.5]]"
     },
     {
       "name": "lockdown_look_allowed",
@@ -48,7 +48,7 @@
     {
       "name": "lockdown_login_after_logout",
       "pass": true,
-      "detail": "[{\"t\":1798150085589,\"text\":\"[UniLogin] Login successful. Welcome back!\"}]"
+      "detail": "[{\"t\":1798247601161,\"text\":\"[UniLogin] Login successful. Welcome back!\"}]"
     }
   ]
 }
