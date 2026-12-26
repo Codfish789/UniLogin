@@ -230,11 +230,7 @@ public final class ClientState {
 
     private static void onAuthResult(Messages.AuthResult ar) {
         long rid = ar.requestId;
-        boolean proactiveOk = rid == 0 && ar.action == 0 && ar.code == 0 && ar.authMethod >= 1 && ar.authMethod <= 4;
-        if (rid != 0 && rid != pendingId) {
-            return;
-        }
-        if (rid == 0 && !proactiveOk) {
+        if (!ClientViewPolicy.authResultAccepted(ar.action, rid, ar.code, ar.authMethod, pendingId)) {
             return;
         }
         remainingAttempts = ar.remainingAttempts;
