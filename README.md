@@ -116,7 +116,7 @@ legacy-client task-155 真 1.13.2 客户端实证（旧 jar `A1C694FB…` / `bc8
 
 **zh-CN 文案合规**：`zh_cn.json` 的 `unilogin.reminder.actionbar` 由 `剩余尝试次数` 改为 `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`（样式/占位符保留；`I18nAndPasswordTest` 加精确断言、`ReminderFlowTest` 同步）；raw reminder 实测 `剩余时间：57 秒 · 剩余次数：3`。
 
-最终 clean build **66 tests / 17 classes / 0 fail**；raw 回归见 VERIFICATION §5.9；真客户端 task-159 复测由 legacy-client 用最终 jar 执行。
+最终 clean build **66 tests / 17 classes / 0 fail**；raw 回归见 VERIFICATION §5.9。**真客户端复测（legacy-client task-164，最终 jar E3D5D595… / HEAD 6201b4f）PASS**：首连 17/17 —— `PHASE_CHANGE` 仅 0→4 CHAT_MODE（tick=173），30 tick 保持 CHAT_MODE/mode2/hello=true/ch=true/locked=true/attempts=3；首连 W 50tick dist=0.0196≈0（本地锁生效）、auth 后 W 40tick dist=1.2；首连 `/login gui`→GUI_OPEN→UniLoginScreen(registerForm=true)→eye→submit→AUTHENTICATED 单绿字/HUD清；同连接 `/logout`→GUI_OPEN form=1→重新登录 AUTHENTICATED；三错 kick→同 JVM 重连→CHAT_MODE/hello=true/ch=true/locked=true/attempts=3→`/login gui` GUI 登录 PASS；中文 overlay `剩余时间：56 秒 · 剩余次数：3`。`recon_hello_locale_zh` 因 harness `-x downloadAssets` 致 LanguageManager 空→locale() 回落 en_us，属 harness 限制（raw reconnect 5/5 验证 hello zh_CN 服务端 PASS）；hello zh 真客户端仍 UNVERIFIED。报告 `scratch\client-e2e-legacy1132\REPORT-1.13.2-Forge.md` §task-164、证据 `logs\evidence-t164\`、截图 `screenshots\preview15c-1.13.2-Forge-E3D5D595\`。
 
 ## 1.13.2 平台偏差摘要（必须阅读）
 
