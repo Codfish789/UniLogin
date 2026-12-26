@@ -19,7 +19,7 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 | Mod Version | 1.0.0 |
 | Mod ID | `unilogin` |
 | 通道 | `unilogin:auth` |
-| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-251 clean build SHA-256 `B980EAE8…`（128 tests）） |
+| 产物 | `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar；task-follow-upF clean build SHA-256 `5462FA33…`（132 tests）） |
 | 许可证 | MITNC-1.0（`LICENSE` 全文） |
 
 ## 构建
@@ -114,3 +114,5 @@ MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），完整原文见 [LICENSE](LICENSE
 
 > **task-251（2026-12-26）**：① relock/move race 修复：新增 MoveGuardPolicy（PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW）；unilogin HEAD 在 Netty 线程只 return（不对 onLockedMovePacket/teleport/cancel），靠 vanilla ensureRunningOnSameThread 重调度到服务端线程后才 cancel+snap；task-178 only-moved snap 保留。MoveGuardPolicyTest +6 → **128 tests**；clean jar SHA-256 B980EAE8…（23,865,480 B）；真客户端 
 v_void_main stress **3/3 轮 52/0 PASS**（新用户 A/B/C）。1.21.11 raw 本轮未跑（UNVERIFIED-pending）。详见 docs/VERIFICATION.md §11。
+
+> **follow-up F（2026-12-26）**：`issueChallenge` suppressNextGuide 仅 `!clientCompatible` 时置 `graceDelivered=true`（修 CHAT→`/login gui` clearTitle 后 stale grace 重发 HUD）；`LoginGuiGraceDeliveryTest` +4 → **132 tests**；clean jar `5462FA33…`（23,865,483 B）；真客户端 `nv_void_main` **52/0 PASS**（`nv_login_gui_clears_hud` PASS）；metapre/meta 本 jar 未重跑（UNVERIFIED-pending），1.21.11 raw 未跑。详见 docs/VERIFICATION.md §12。

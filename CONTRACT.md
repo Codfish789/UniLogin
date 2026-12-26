@@ -25,3 +25,4 @@
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。
 - 2026-12-26 task-251：1.21.11 MoveGuardPolicy 线程门控（HEAD unilogin 只在 uth.isServerThread() 的 HANDLE_NOW 调 onLockedMovePacket/cancel；Netty 线程 DEFER 给 vanilla 重调度）修 relock/move race（Invalid move player packet received）；MoveGuardPolicyTest +6（128 tests）；clean jar SHA-256 B980EAE8BE2EC2A2D55B3CD48FF7CA572475FEE0F3C8096622BFF2096051F444（23,865,480 B）；真客户端 stress 3/3 轮 52/0。
+- 2026-12-26 follow-up F：1.21.11 `issueChallenge` suppressNextGuide 分支仅 `!clientCompatible` 置 `graceDelivered=true`；`LoginGuiGraceDeliveryTest` +4（132 tests）；clean jar SHA-256 `5462FA330B470E0454C10161F6D7B2D71F34FCCB421B1E89C5594B171C636F1E`（23,865,483 B）；真客户端 `nv_void_main` 52/0（`nv_login_gui_clears_hud` PASS）。
