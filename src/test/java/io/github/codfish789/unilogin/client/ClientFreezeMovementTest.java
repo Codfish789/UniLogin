@@ -21,6 +21,11 @@ import org.junit.jupiter.api.Test;
  * {@code mc.player.movementInput} with a {@code FrozenMovementInput extends MovementInput}
  * whose {@code tick(boolean,boolean)} always zeroes every field, restoring the original input
  * after auth/leave.</p>
+ *
+ * <p>task-253 follow-up: 1.14.4 has no void dimension and defaults to lockdown. The original
+ * task-249 condition {@code ClientState.interactionLocked() && isVoidClient(mc)} was inert for
+ * real clients (lockdown freeze still measured W 0.1746 / S 0.1568 / ...). The freeze must apply
+ * on {@code ClientState.interactionLocked()} alone, exactly like 1.15.2/1.20.1.</p>
  */
 class ClientFreezeMovementTest {
     @Test
@@ -73,8 +78,10 @@ class ClientFreezeMovementTest {
         int enforce = src.indexOf("private static void enforceVoidMovementLock()");
         assertTrue(enforce > 0, "enforceVoidMovementLock anchor");
         String body = src.substring(enforce, Math.min(src.length(), enforce + 3600));
-        assertTrue(body.contains("ClientState.interactionLocked() && isVoidClient(mc)"),
-                "lock applies only while locked and in void");
+        assertTrue(body.indexOf("if (ClientState.interactionLocked()) {") > 0,
+                "lock applies whenever ClientState.interactionLocked() (lockdown - 1.14.4 has no void)");
+        assertFalse(body.contains("interactionLocked() && isVoidClient") || body.contains("isVoidClient(mc)"),
+                "task-253: no void-only gate may remain; 1.14.4 defaults to lockdown");
         int replace = body.indexOf("mc.player.movementInput = new FrozenMovementInput()");
         assertTrue(replace > 0, "must replace the live KeyboardInput with FrozenMovementInput");
         assertTrue(body.indexOf("savedNormalInput = cur") > 0, "must remember original input");

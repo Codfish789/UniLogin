@@ -42,3 +42,8 @@
 ## task-249 更新（2026-12-26，当前最终）
 
 - 1.14.4-Forge 锁定 void 客户端冻结补强（P2）：`ClientEvents.FrozenMovementInput extends MovementInput` override `tick(boolean,boolean)` 恒清零 + 锁定时替换 `mc.player.movementInput`（auth/断线恢复 `savedNormalInput`）；保留 `setMotion(0)/look` 不动；协议/Schema/API 不变。新增 `ClientFreezeMovementTest` 2 tests；clean build **69 tests / 20 classes**；jar 27,466,839 B SHA-256 `E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`。详见 `docs/VERIFICATION.md` §11。
+
+
+## task-253 更新（2026-12-26，当前最终）
+
+- 1.14.4-Forge 冻结条件修正（P2 闭环）：1.14.4 默认/仅 lockdown（无 void）；`ClientEvents.enforceVoidMovementLock` 冻结改为仅 `ClientState.interactionLocked()`（移除 void-only `isVoidClient` 门控），lockdown 锁定期间替换 `FrozenMovementInput`（override tick 恒清零）+ 恢复 `savedNormalInput`；look/auth/断线语义不变；协议/Schema/API 不变。`ClientFreezeMovementTest` 2 tests 更新（lockdown 条件 pin）；clean build **69 tests / 20 classes**；jar 27,466,547 B SHA-256 `EE1DB73E265FA974746030C030C5ED70650B611AAB9920A5C309D34A1F80DDF2`。隔离描述更正：1.14.4/1.15.2 无 void，默认 lockdown。详见 `docs/VERIFICATION.md` §12。

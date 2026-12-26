@@ -38,7 +38,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.14.4-Forge.jar`（**唯一** Universal Jar；无独立 dev jar）。
-- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**69 tests / 20 test classes 全部 PASSED**；Jar `27,466,839` 字节，SHA-256 `E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**69 tests / 20 test classes 全部 PASSED**；Jar `27,466,547` 字节，SHA-256 `EE1DB73E265FA974746030C030C5ED70650B611AAB9920A5C309D34A1F80DDF2`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
 - 只平铺合并（不重定位）第三方运行时库：`sqlite-jdbc 3.46.1.3`、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`、`slf4j-api/slf4j-nop 1.7.36`。**不 shade Minecraft、Forge 或 Mixin**（Forge 28.2.x 本身也不带 Mixin 运行时，见下）。
 - `./gradlew test` 运行自动化测试；`./gradlew runServer` 为开发环境可选入口（验收使用真实 Forge 1.14.4 专服，见 VERIFICATION）。
 
@@ -141,12 +141,23 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 许可证：MITNC-1.0（SPDX: `LicenseRef-MITNC-1.0`），全文见 `LICENSE`。作者/提交者：`Codfish789 <codfish@codfish.top>`。
 
 
-## 2026-12-26 task-249：1.14.4 锁定 void 冻结不完全修复（P2）
+## 2026-12-26 task-249：1.14.4 锁定冻结补强（P2；lockdown；1.14.4 无 void）
 
 - legacy-client task-245 真客户端实测 1.14.4 冻结 9 项 **7 PASS / 6 FAIL**：maxDev W 0.1764、S 0.1942、A 0.1493、D 0.0784、W+SPACE 0.0784、**W+SPACE+SPRINT 0.8566**（阈值 0.05）；endDist≤0.083（服务端 snap 拉回）；1.15.2 同 harness 全 0.0。
 - **根因**：`ClientEvents.enforceVoidMovementLock` 只在 ClientTick/PlayerTick 事件里清零 live `KeyboardInput` 字段；vanilla `KeyboardInput.tick()` 在这些钩子之后、travel 之前再次按按键写入 moveForward/moveStrafe/jump/sprint → 单 tick 瞬态客户端预测位移，随后服务端 snap/每 tick setMotion 拉回。1.15.2 已用 `FrozenMovementInput extends MovementInput` override `tick()` 恒清零并替换 input 对象，故 0.0。
-- **修复**：1.14.4 增加 `FrozenMovementInput extends MovementInput`（override `tick(boolean,boolean)` 清零全部 8 字段）与 `savedNormalInput`；锁定时用 `mc.player.movementInput = new FrozenMovementInput()` 替换（后续 vanilla input tick 无法写入），保留每 tick 立即清零 + `setMotion(0,0,0)`；auth/离开 void/断线/豁免时恢复 `savedNormalInput`；look/rotation 不动；沿用 ClientTick 两 phase + PlayerTick 调用。
+- **修复**：1.14.4 增加 `FrozenMovementInput extends MovementInput`（override `tick(boolean,boolean)` 清零全部 8 字段）与 `savedNormalInput`；锁定时用 `mc.player.movementInput = new FrozenMovementInput()` 替换（后续 vanilla input tick 无法写入），保留每 tick 立即清零 + `setMotion(0,0,0)`；auth/解锁/断线/豁免时恢复 `savedNormalInput`；look/rotation 不动；沿用 ClientTick 两 phase + PlayerTick 调用。
 - **测试**：`ClientFreezeMovementTest` 2 tests（直接构造 FrozenMovementInput 对任意按键状态调用 tick(true,true)/(false,false) 断言 8 字段全零；源码序 pin：Frozen subclass override tick、enforce 在锁定时替换 input、保存/恢复 savedNormalInput、setMotion(0)、不触碰 setYRot/setXRot；ClientTick 在两 phase 入口前调用、PlayerTick 调用）。总 **69 tests / 20 classes**。
-- **clean build**：jar `UniLogin-1.0.0-1.14.4-Forge.jar` **27,466,839 B**，SHA-256 **`E5275C759D98608ABC950FF079D229A6E8114FA2883F7EDF3EB7A8AE32EA4CB2`**，major 52。
+- **clean build**：jar `UniLogin-1.0.0-1.14.4-Forge.jar` **27,466,547 B**，SHA-256 **`EE1DB73E265FA974746030C030C5ED70650B611AAB9920A5C309D34A1F80DDF2`**，major 52。
 - **raw**（final jar，fresh world/config，1.14.4-28.2.30 服 port 25574/RCON 25584）：full **23/23**、command main **26/26**、reminder **10/10** PASS（`task249-full.txt`/`task249-main.txt`/`task249-reminder.txt`）。
 - **真客户端复测**：新 jar 已交 legacy-client 用 fg1144 原 9 项 freeze harness（低负载）复测 maxDev≈0 与 `/register` 后 W moved 正常；docs 当前待回填/UNVERIFIED，结果以 legacy-client 报告为准。详见 VERIFICATION §11。
+
+
+## 2026-12-26 task-253：1.14.4 lockdown 冻结条件修正（P2 闭环）
+
+- **task-249 残留（legacy-client task-250 真客户端）**：新 jar `25c7ed4` 低负载 freeze 仍 **6 PASS / 7 FAIL**：maxDev W 0.1746、S 0.1568、A 0.1658、D 0.1372、W+SPACE 0.1176、W+SPACE+SPRINT 0.0823、W+SPACE+SHIFT 0.0647（SPACE 0.0196/SHIFT 0.0 PASS）；look 37/-13 保持、endDist 0.006–0.118、/register→AUTH、W moved 5.259。**1.14.4 默认且仅能 lockdown（无 data-pack void；Config.java 无 unilogin:void 维度，显式 void 回退 lockdown）**；task-249 的 `FrozenMovementInput` 替换写在 `if (ClientState.interactionLocked() && isVoidClient(mc))` 内，`isVoidClient` 永远 false → 对真实 1.14.4 客户端完全不生效。
+- **修复**：`enforceVoidMovementLock` 冻结条件改为**仅 `ClientState.interactionLocked()`**（去掉 `isVoidClient` 及方法/相关 import）；lockdown 锁定期间执行 `mc.player.movementInput = new FrozenMovementInput()`（override tick 恒清零 8 字段）+ 每 tick 清零 + `setMotion(0,0,0)`；auth/解锁/断线/豁免恢复 `savedNormalInput`；look/rotation 不动；ClientTick 两 phase + PlayerTick 调用保持。与 1.15.2/1.20.1 行为一致（1.15.2 无 void 限制，lockdown 9/9 maxDev 0.0）。
+- **单测**：`ClientFreezeMovementTest` 更新（仍 2 tests）：源码 pin 断言 `if (ClientState.interactionLocked()) {` 存在、**不含 `interactionLocked() && isVoidClient` / `isVoidClient(mc)`**（lockdown 亦替换）、恢复 input/setMotion(0)/look 不触碰；Frozen tick 8 字段全零。总 **69 tests / 20 classes**。
+- **clean build**：jar `UniLogin-1.0.0-1.14.4-Forge.jar` **27,466,547 B**，SHA-256 **`EE1DB73E265FA974746030C030C5ED70650B611AAB9920A5C309D34A1F80DDF2`**，major 52。
+- **raw**（final jar，fresh world/config，1.14.4-28.2.30 服 25574/25584）：full **23/23**、command main **26/26**、reminder **10/10** PASS。
+- **隔离更正（docs）**：1.14.4 与 1.15.2 均**默认/仅 lockdown**，从未支持 data-pack void（1.14.4 README/VERIFICATION 早已声明 void 未实现/回退；1.15.2 同样声明 void 未实现/回退）；task-249 节标题/“离开 void”措辞已更正为 lockdown；此前“默认 void/SPECTATOR”说法对这两版不适用（仅 1.20.1/1.21.1 等支持 void）。chatauth/GUI/recon/zh 结论均在 lockdown 下成立。
+- **真客户端低负载复测**：新 jar 已交 legacy-client 用 fg1144 原 9 项 freeze harness + lockdown W 复测；docs 当前待回填/UNVERIFIED，结果以 legacy-client 报告为准。

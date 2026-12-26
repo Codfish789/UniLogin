@@ -1,7 +1,6 @@
 package io.github.codfish789.unilogin.client;
 
 import io.github.codfish789.unilogin.UniLoginMod;
-import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
@@ -9,7 +8,6 @@ import net.minecraft.client.util.InputMappings;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.ActionResultType;
 import net.minecraft.util.MovementInput;
-import net.minecraft.world.dimension.DimensionType;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
@@ -109,21 +107,12 @@ public final class ClientEvents {
         enforceVoidMovementLock();
     }
 
-    private static boolean isVoidClient(Minecraft mc) {
-        try {
-            return mc != null && mc.world != null
-                    && IsolationPolicy.VOID_DIMENSION.equals(
-                            DimensionType.getKey(mc.world.dimension.getType()).toString());
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
     /**
-     * UX P0 2026-12-25: unauthenticated players in {@code unilogin:void} must be completely
-     * unable to move (2b2t waiting-room style). The server pulls back every tick; this client-side
-     * lock stops local movement prediction/input so the screen stays stable. View rotation is
-     * never modified and players outside void (lockdown / authenticated) are not affected.
+     * UX P0 2026-12-25 / task-253: unauthenticated locked players (1.14.4 is lockdown-only;
+     * there is no void dimension) must be completely unable to move. The server pulls back every
+     * tick; this client-side lock replaces the movement input so local prediction stays at zero.
+     * View rotation is never modified; unlocked / authenticated / exempt players are unaffected
+     * and get their original input restored.
      */
     private static void enforceVoidMovementLock() {
         try {
@@ -131,11 +120,14 @@ public final class ClientEvents {
             if (mc == null || mc.player == null) {
                 return;
             }
-            if (ClientState.interactionLocked() && isVoidClient(mc)) {
-                // task-249 P2: replace KeyboardInput with a frozen MovementInput subclass whose
-                // tick(boolean,boolean) always zeroes every field. Merely zeroing the current
+            if (ClientState.interactionLocked()) {
+                // task-249/task-253 P2: replace KeyboardInput with a frozen MovementInput subclass
+                // whose tick(boolean,boolean) always zeroes every field. Merely zeroing the current
                 // KeyboardInput fields was overwritten by the next vanilla input tick before
-                // travel (transient 0.08-0.86 block displacement in legacy-client task-245).
+                // travel (transient 0.08-0.86 block displacement in legacy-client task-245/250).
+                // task-253: condition MUST be interactionLocked() only - 1.14.4 has no void
+                // dimension and defaults to lockdown; gating on isVoidClient made this whole fix
+                // inert for real 1.14.4 clients (lockdown maxDev W 0.1746 / S 0.1568 / ...).
                 MovementInput cur = mc.player.movementInput;
                 if (!(cur instanceof FrozenMovementInput)) {
                     savedNormalInput = cur;
