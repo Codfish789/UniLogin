@@ -180,3 +180,20 @@ RCON 25812 / 密码 `unilogin-e2e`。探针由 1.21.11-Fabric 的 `retro-client`
 - 测试：新增 `MetadataPreclearOrderTest` 4 tests（源码序 preclear 在 list/startTracking/team/bossbar create 之前；helper metadata-only 且不含 PlayerInfoRemove/Update、beginMetadataSync 等；join clear 在 sessions.put 后、submitAuth 前且 under bypass；relock 清不变）。`gradlew test --offline` → **122 tests / 0 failed**（118+4）。
 - 构建：`gradlew clean build --offline` → `build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar` **23,863,528 B**，SHA-256 `2FA168FB711A818EE5DF8A33F30DF3B402BA9E9AFE40C58CEA9B0CC4F3B34B06`。
 - 未验证（本轮 time-box）：**未重跑 raw（69 28 / 82 8 / 97 10 等）与 task-166/178 真客户端 harness** → 本分支修复后的 metapre/meta 真客户端与 raw 回归 **UNVERIFIED**（task-166/178 的 PASS 为修前状态）；待后续复测。
+
+
+---
+
+## 10. task-246：task-236 运行期复测（1.21.11-NeoForge，2026-12-26）
+
+- 被测：HEAD `55d8879585ede8810601b4a8e2600353aaf3f4` / jar `2FA168FB711A818EE5DF8A33F30DF3B402BA9E9AFE40C58CEA9B0CC4F3B34B06`；真实 **NeoForge 21.11.48 / MC 1.21.11 / JDK21** `runClient`（scratch `impl-1211-neoforge\client-run`，同步 task-236 `AuthManager.java`；`NeoAutoClient` 新增 `nv_metapre` / `nv_meta` 场景）＋官方 21.11.48 专服（端口 26874 / RCON 26876，`unilogin-e2e`，fresh world/DB，新 jar 装入 `runtime-1211-neo\server\mods`）。
+- 证据：`D:\Project\UniLogin-scratch\runtime-2641\evidence\task-246\12111\`（harness.log/result/client console/server log/rcon）。
+
+| 场景 | 结果 | 关键观测（harness META 行） |
+| --- | --- | --- |
+| **metapre** `nv_metapre` / tag t246pre：启动前 RCON 预置 team red/objective kills/sidebar kills/bossbar TestBoss；join 后 locked 再 RCON `team join red NeoMeta` + `kills 7` + `bossbar set test players NeoMeta` | **5/5 PASS** | `META_JOINED` teams=0 sidebar=null objectives=0 bossbars=0；`t=171 META_LOCKED_BEFORE team=null teams=0 sidebar=null objectives=0 sidebarScores=0 bossbars=0`；`t=331 META_LOCKED_AFTER_RCON` 全 0（**无 leak**）；`t=359 META_AUTH_OK`（无 kick）；`t=384 META_RESTORED team=red teams=1 sidebar=kills objectives=1 sidebarScores=1 bossbars=1`；`t=387 void`；`t=417 META_AFTER_LOGOUT` 全 0；`t=433 relogin OK`；`t=463 META_AFTER_LOGIN` 全恢复 → `SCENARIO_RESULT checksPass=5 checksFail=0` |
+| **meta** `nv_meta` / t246meta：join 后 locked 才 RCON 创建全部（含 join/score/viewers） | **5/5 PASS** | `t=133 META_LOCKED_BEFORE` 全 0；`t=293 META_LOCKED_AFTER_RCON` 全 0；`t=311 META_AUTH_OK`；`t=336 META_RESTORED` 全 1；`t=338 void`；`t=368` 全 0；`t=412` 全恢复 → `checksPass=5 checksFail=0` |
+| **main** `nv_void_main` / t246main（`/register`、`/logout`、错密 2→1、`/login gui`、GUI 后 `/logout`、chat 切换、look/freeze 等） | **首跑 43 PASS / 1 FAIL；同配置重跑 52 PASS / 0 FAIL** | 首跑唯一 FAIL：`nv_gui_logout_reopens_authscreen_in_void` timeout — client `Client disconnected with reason: Invalid move player packet received`（`/logout` 紧接 GUI_MOVE 后，relock→void teleport 与客户端 move 包竞态；task-166/178 记录过的同类 relock/move race，非 task-236 改动路径）；重跑 `t246main2` 同配置 **52/0 PASS**（包含 `nv_gui_logout_reopens_authscreen_in_void` PASS）。 |
+- 客户端日志：metapre/meta 两轮 `already exists` / `Requested creation` / `Network Protocol Error` / `Failed to handle packet` = **0**；main 重跑 **0**（首跑为上述 Invalid move 断线）。
+- 依旧未验证：1.21.11 raw 套件（69 28 / 82 8 / 97 10 等）本轮未跑；1.21.1 真客户端未跑（无 harness）。
+- 另见 task-246 报告 `runtime-2641\REPORT-2641-meta-preclear.md` §7。
