@@ -591,3 +591,10 @@ $eb='D:\Project\UniLogin-scratch\impl-1182-forge\server\libraries\net\minecraftf
 - **clean build**：**22 classes / 96 tests / 0 failures**；jar `UniLogin-1.0.0-1.18.2-Forge.jar` **21,652,269 bytes**，SHA-256 `9bb1d170a9a12a6423b64c6ffeae7d0a08a7d5428011155f1a09d7d1190ee105`。
 - **raw 回归（真 Forge 专服 + raw 客户端，task-212 新 jar）**：full **23/23 PASS**；command main **26/26 PASS**；`meta-retro.js`（Team/Scoreboard/Display/Score/BossBar 状态恢复/清除 raw）**12/12 PASS**。证据 `scratch\impl-1212-forge\t179\t212-raw-*.log` / 各支 `runs\t212-*`。
 - **未验证**：本分支无真客户端 harness，join 后 RCON 创建 / join 前预置 metadata 的真客户端 **meta 场景 UNVERIFIED**（1.21.1-Forge task-205 已真客户端 meta 15/15 + metapre 15/15 + gui 4/4 PASS；本支 raw meta 12/12 覆盖状态恢复/清除协议路径，单测锁行为与源码序）。1.20.1-Forge 同源归 impl-1144 task-213。
+
+## task-241（2026-12-26）：真 Forge dev client 收尾 — reauth / 错密 / 重连 / meta+metapre / zh / lockdown 全 PASS
+
+- 自建 scratch real Forge dev client harness（详见 scratch\client-e2e\REPORT-old-forge-1819-client.md task-241 节 + scratch\impl-1212-forge\oldforge-client\）；**产品代码未改**（worktree 仍 clean，无本 task 产品缺陷）。
+- 每支 5 场景全 PASS：main **42/42**（wrong#1 3→2、wrong#2 2→1、wrong#3→DisconnectedScreen、同 JVM 重连 helloSent=true→locked→GUI 登录→AUTHENTICATED→overworld→W moved；baseline freeze 0.0、/register→overworld W、/logout→void+HUD、/login gui+eye+submit→W、GUI logout 重开、chat /login + /l）；metapre **39/39**（1.18.2）/ **23/23**（1.19.4）（fresh 服启动前 RCON 预置 + join 后 team join/bossbar players；locked 全 0→auth 恢复 1/1/1/1→logout 清 0→login 复，无 already exists/Network Protocol）；meta **39/39** / **19/19**（join 后 RCON 创建同流程）；zh **15/15** / **15/15**（854×480、中文注册 GUI 注册、迟到 en→zh、freeze 0.0、register→overworld→W）；lockdown **11/11** / **11/11**（非 void、freeze 0.0、auth→overworld→W）。
+- 证据：scratch\impl-1212-forge\oldforge-client\runs\{1182,1194}-{main,metapre,meta,zh,lockdown}\result.json+logs；截图 scratch\client-e2e\screenshots\preview20b-1.18.2-1.19.4\（6 张：main reauth-gui、wrong3-disconnected、zh-gui ×2 版本）。
+- 结论：task-206 reauth 与 task-212 meta pre-clear 的真实 1.18.2/1.19.4 Forge 客户端 **UNVERIFIED 解除**；限制：zh login actionbar 剩余次数 与 lockdown title/actionbar 文本未单独截图/断言（normal-en HUD 已在 main 验），dev unClient 单客户端，非生产安装器客户端。
