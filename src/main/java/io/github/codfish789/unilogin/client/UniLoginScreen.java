@@ -400,8 +400,12 @@ public final class UniLoginScreen extends GuiScreen {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
 
-        // Vanilla dirt menu background (no scrim/panel/custom theme).
+        // Vanilla dirt menu background (no scrim/panel/custom theme). In-world 1.13.2
+        // drawDefaultBackground() darkens the world; drawBackground(0) paints the vanilla dirt
+        // tiled menu texture like the approved v2 mockup. Calling both keeps the original
+        // screen's default background plus the vanilla dirt menu surface.
         this.drawDefaultBackground();
+        this.drawBackground(0);
         int cx = this.contentX + UiTheme.CONTENT_W / 2;
 
         // White 1x non-bold title with shadow (form name only).
