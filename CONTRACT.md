@@ -1,4 +1,4 @@
-﻿# UniLogin 分支契约声明 — 1.21.1-Forge
+# UniLogin 分支契约声明 — 1.21.1-Forge
 
 - 分支：`1.21.1-Forge`（orphan 独立分支，无共同历史）
 - 契约基线：`main@406c08b129661d6e4a100897a3e172309221819c`，`docs/contracts/`（Spec 1.0）
@@ -33,3 +33,6 @@
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 契约偏离：无（如有，必须逐条列出 lead 批准的修订编号与影响；未批准偏离禁止合入）
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+
+
+- 2026-12-26 task-184：`Network.register()` 改为 `.networkProtocolVersion(Protocol.VERSION).optional()`；`ProtocolCodec.parseAuthResult` 放行主动 OK `rid=0/action=0/code=OK/authMethod1..4`，新增 `ClientViewPolicy.authResultAccepted` 并接入 `ClientState.onAuthResult`；`NetworkChannelOrderTest` + `ChatAuthResultAcceptanceTest`（44 tests）；clean jar SHA-256 `12ACB33467537DC13BAE5B1AC8240ACEDE7B29B8AAD91677BBA7FDEAC5DF8C64`。

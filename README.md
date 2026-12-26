@@ -46,8 +46,8 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
-当前基线（task-93 + **task-122 事件取消安全审计/目标清理 hotfix** 后）：`./gradlew clean build` 通过 **39** 个自动化测试（10 个测试类）；
-最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,643,479 B，SHA-256 `9ed83541…`，Java 21 / major 65）。
+当前基线（task-93 + task-122 + **task-184 ChannelBuilder 顺序 / 主动 AuthResult 接受修复** 后）：`./gradlew clean build` 通过 **44** 个自动化测试（12 个测试类）；
+最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,643,638 B，SHA-256 `12ACB334…`，Java 21 / major 65；task-184）。
 最终 jar 真实 Forge 1.21.1-52.1.22 生产服 raw 实测：**有状态元数据探针 8/8**（初始 locked 无 meta→auth 恢复
 Team/Scoreboard/BossBar→logout 主动 remove/reset/clear→locked 改分/改色无新包→login 恢复最新 score 9/blue→二次
 logout/login）；task-85 回归：security primary **31/31**、command **26/26**、fail3 **8/8**、full **23/23**、
@@ -139,3 +139,6 @@ hardening 22/22（同名/大小写变体旧会话保留）；task-85 的显式 l
 
 [MITNC-1.0](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）。完整原文见根目录 [LICENSE](LICENSE)。
 作者：Codfish789 &lt;codfish@codfish.top&gt;。
+
+
+> **task-184（2026-12-26）**：修复 P0 ChannelBuilder 顺序（`.networkProtocolVersion(Protocol.VERSION).optional()`）与 P1 chat 命令主动 OK AuthResult 被拒；新增 `NetworkChannelOrderTest`+`ChatAuthResultAcceptanceTest`（39→44 tests）；clean build jar SHA-256 `12ACB33467537DC13BAE5B1AC8240ACEDE7B29B8AAD91677BBA7FDEAC5DF8C64`（21643638 B）。真实 Forge 专服 raw 回归通过（raw69 28/28、meta、full 23/23、command main 26/26、fail3 8/8）；**真实 Forge 客户端本轮 UNVERIFIED**。详见 docs/VERIFICATION.md §11。
