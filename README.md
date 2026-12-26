@@ -182,3 +182,11 @@ raw91 有状态 meta 7/7、chat 14/14、zero 7/7、full 23/23、command 26/26、
 
 [MITNC-1.0](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）。完整原文见根目录 [LICENSE](LICENSE)。
 作者：Codfish789 &lt;codfish@codfish.top&gt;。
+
+## task-179 更新（2026-12-26）
+
+- 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
+  放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
+- 当前 clean build：17 classes / **73 tests**；jar `UniLogin-1.0.0-1.19.4-Forge.jar` SHA-256 `05ace09c056b7c623616c856a9d7f8a8399c8c6d45c2281f5f4f1844b6427486`。
+- raw：full 23/23 PASS；command main 26/26 PASS；`raw43-1194.js`（void fixture）22 项：18 PASS / 4 FAIL（同上 4 项旧 title/reconnect-rescue 期望漂移；auth/reconnect-login 关键步骤 PASS；与 task-179 无关）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
+- 详见 `docs/VERIFICATION.md` 的 task-179 节。

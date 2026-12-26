@@ -794,3 +794,26 @@ logout 后 server 存活；已有僵尸目标被清除、传送 10 格外不再�
 - 最终 HEAD（本节随 docs 提交）见 `git log -1`；代码提交 `0deae34`，已 push `origin/1.19.4-Forge`；工作区 clean；仅修改本 worktree；main/其他分支/契约未改。
 - 证据：`D:\Project\UniLogin-scratch\impl-1194-forge\runs\`（上述 18 run + `retro-raw73-dbg*` 重跑）、`hotfix-build-final.log`、`retro-client\monster-1194.js`、`raw73-dbg.js`；未入库。
 - 待 lead/verifier 复核；建议在真实 1.19.4 Forge 客户端做锁定右键/左键空气点击的最终 P0 验收，并在真客户端确认 `/logout` 后僵尸/目标与元数据屏幕清除。
+
+## task-179（2026-12-26）：ProtocolCodec.parseAuthResult 主动 OK P1 修复
+
+- **根因**：chat `/register` / `/login` / `/l` 成功后 `AuthManager.applyOutcome` 的 `viaProtocol=false` 分支发送
+  `sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod)`（action=0, requestId=0, code=OK, authMethod 1..4；契约 §3.4）。
+  `ProtocolCodec.parseAuthResult` 旧校验仅在 action==LOGIN/REGISTER 时允许 authMethod!=0，抛
+  `OK with authMethod requires login/register action`；`ClientState.onServerFrame` catch 丢帧 → `onAuthResult`
+  未执行 → 客户端仍 CHAT_MODE / locked=true（服务端已认证）。真客户端实证见 1.13.2/1.20.6-Forge task-175/task-157。
+- **修复**（`core/protocol/ProtocolCodec.java`）：放行 **`requestId==0 && action==0`** 的 proactive OK（authMethod 1..4）；
+  request-based GUI（action LOGIN/REGISTER）路径不变；其它非法形状仍拒（action=0+requestId!=0+authMethod!=0、
+  OK authMethod=0 action=0、OK remaining!=0xFF、非 OK authMethod!=0）。
+- **服务端路径核对**：本分支 `AuthManager.applyOutcome` 在 chat 成功（viaProtocol=false）发 action=0/requestId=0 的
+  proactive OK（上面源码行），**未改服务端**；GUI AuthSubmit 仍发回显 action/requestId。
+- **新增单测** `client/ChatAuthResultAcceptanceTest`（4 tests）：proactive OK parse → `ClientState.onAuthResult` →
+  AUTHENTICATED / locked=false / challenge=null；authMethod 1..4；request-based GUI 仍 parse 并认证；非法形状仍拒；
+  chat `/register` / `/login` / `/l` 共用同一 proactive 帧。
+- **clean build**：17 classes / **73 tests / 0 failures**；jar `UniLogin-1.0.0-1.19.4-Forge.jar`
+  **21,645,096 bytes**，SHA-256 `05ace09c056b7c623616c856a9d7f8a8399c8c6d45c2281f5f4f1844b6427486`。
+- **raw 回归**（真 Java Forge 专服 + raw 客户端；证据 `scratch\impl-1212-forge\t179\` 与各支 scratch runs）：
+  full 23/23 PASS；command main 26/26 PASS；`raw43-1194.js`（void fixture）22 项：18 PASS / 4 FAIL（同上 4 项旧 title/reconnect-rescue 期望漂移；auth/reconnect-login 关键步骤 PASS；与 task-179 无关）。
+- **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
+  GUI/actionbar 实包与真客户端未重新验证 → 真客户端行为 UNVERIFIED。旧 4 项 raw43 失败为 title/rescue 旧期望漂移，
+  不是 task-179 的 auth 回归，未在本次范围内修改旧脚本。
