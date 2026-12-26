@@ -158,7 +158,7 @@ SHA-256 D7B056700F599D33D4CDADD15CE112D7659A4CC5D1376B362229DF2422BF85DC
 - 依 docs/UX_STANDARD.md 与 lead 追加：`zh_cn.json` `unilogin.reminder.actionbar` 从 `...剩余尝试次数...` 改为 `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`（灰色标签/金色粗数字/&8· 保留，占位符不变；其余 9 语种未动）。
 - `I18nAndPasswordTest.zhCnActionbarUsesRemainingCountWording`（+1 test，总 **60 tests**）断言 raw=`&7剩余时间：&6&l59&r&7 秒 &8· &7剩余次数：&6&l3&r&7`、plain=`剩余时间：59 秒 · 剩余次数：3`、不含 `尝试次数`；`ReminderFlowTest.lateClientSettingsRefreshTitleSubtitleAndActionbarTogether` 同步。
 - raw 复测：`reminder-probe-1144.js` **10/10 PASS**（`reminder-out-159.txt`）：`zhActionbar="剩余时间：57 秒 · 剩余次数：3"`；`raw-full-159` **23/23 PASS**。注：首次 reminder 复测因 scratch 服 `config.json` 残存 UTF-8 BOM 使 probe JSON.parse 失败（scratch 环境，非产品）；去 BOM 后 10/10。
-- task-137 的 59 tests → 本文件统一更新为 **60 tests / 17 classes**；jar SHA 更新为 `SHA`（size 不变 `27,465,847`）。
+- task-137 的 59 tests → 本文件统一更新为 **60 tests / 17 classes**；jar SHA 更新为 `D7B056700F599D33D4CDADD15CE112D7659A4CC5D1376B362229DF2422BF85DC`（size `27,465,847`）。
 
 ## 6. 统一 UX 标准逐项对照（1.14.4 实况）
 
