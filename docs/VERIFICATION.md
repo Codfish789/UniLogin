@@ -397,3 +397,11 @@ sec-auditor task-222 静态 RISK-B：`AuthManager.resyncScoreboardAndBossBarsAft
 - `gradlew.bat build` → BUILD SUCCESSFUL；**123 tests / 15 suites / 0 fail**（原 121 + MetadataRestoreOrderTest 2 → 实际 +2 见上）。
 - raw 回归（新 jar；1.20.4 用 task-226 的 t226 干净 kit；1.20.6 用 impl-1206 服；1.20.2 用 impl-1202 服；1.20.1 用 hardening-e2e runner）：raw73 **16/16**（重跑通过；首次 15/16 为探针时序 flake：RESPAWN 与紧随 0.5ms 的 POSITION 包采样竞态）、raw69 **28/28**、raw97 **10/10**、full **23/23**、command main **26/26**（重跑通过；首次因服务器 "Can't keep up!" 过载 connect timeout）。
 - 真客户端 metapre/meta：**UNVERIFIED**（1.20.6 有 harness 但本轮未跑真客户端 metapre；1.20.1/1.20.2/1.20.4 无 harness）。静态 + 单测 + raw 已验。
+
+### 14.4 2026-12-26 follow-up E：同源 `graceDelivered` / `nv_login_gui_clears_hud` 缺陷修复 + 1.20.1 核查
+
+> **发现**：1.20.4-NeoForge 真客户端 `nv_void_main` 修复前 49/50，唯一 fail `nv_login_gui_clears_hud` → 定位到 `AuthManager.issueChallenge` 的 `suppressNextGuide` 分支（本分支 L1826–1834）对**兼容客户端**也置 `s.graceDelivered = true`（同 1.20.6 task-167 的次生缺陷）；`tickReminders` 的 `chatActive = s.graceDelivered || s.mode == Protocol.MODE_CHAT`（L1101）→ `/logout`(CHAT)→`/login gui` 切 GUI + `clearTitle` 后又重发整组持久 title/subtitle/actionbar。
+> **修复**：同 1.20.6 task-167 / 1.20.4 `76f60c5` —— 仅 `!s.clientCompatible`（no-hello/vanilla）时置 `graceDelivered=true`；`graceStartTick=-1` 已足够抑制延迟 guide。新增 `LoginGuiHudClearTest`（源码 pin：suppressNextGuide 分支含 `if (!s.clientCompatible) { s.graceDelivered = true; }`、无 `graceStartTick=-1; graceDelivered=true` 无条件段、chatActive 定义保留、sendOpenGui 仍 clearTitle）。
+> **验证**：clean build **124 tests / 16 suites / 0 fail**（原 123/15 + LoginGuiHudClearTest 1）；**新 jar 23,869,024 B / SHA-256 `20b99d24b3af85e7bda199cdd40f42c94bf6da62da03a116e3a41003d6fa632b`**；raw（新 jar）raw69 **28/28**、raw97 **10/10**、full **23/23**、command main **26/26**、raw73 **16/16** 全 PASS。证据 `docs/evidence/task232-followupE-1202-*`。
+> **真 1.20.2 客户端：UNVERIFIED**（无 1.20.2 harness；缺陷由源码同一性 + 1.20.4 真客户端复现确认）。
+> **1.20.1-NeoForge 核查（静态，无代码改动）**：无 `suppressNextGuide`；`issueChallenge` 在 `!rotation` 时置 `graceDelivered=false`；CHAT /logout 虽在 relock 设 `graceDelivered=true`（L3905），但随后 `requestRsa→issueChallenge(false)` 会复位为 false → 正常 `/login gui` 路径不触发重发 → **未发现同缺陷**（无真客户端确认，UNVERIFIED；jar/HEAD 不变 `505f8db`/`6fb98fc6…`，task-232 raw hardening 28 + ux-title 32 仍适用）。

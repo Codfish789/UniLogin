@@ -28,3 +28,5 @@
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制、E2E 证据与事件可取消性审计矩阵）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md`、`docs/RETROFIT_CHECKLIST.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。
+
+- follow-up E（2026-12-26）：同源 `graceDelivered`/`nv_login_gui_clears_hud` 缺陷修复（1.20.4 真客户端 49/50 定位 → 本支同代码段确认 → 仅 `!clientCompatible` 置 `graceDelivered=true`；`LoginGuiHudClearTest` 1）；124 tests / 16 suites；jar 23,869,024 B SHA `20B99D24…`；raw 69/97/full/cmd/73 全过；真 1.20.2 客户端 UNVERIFIED；1.20.1 静态核查未发现同缺陷。

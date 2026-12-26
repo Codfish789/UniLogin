@@ -1,0 +1,287 @@
+{
+  "user": "T73334567",
+  "runId": "2026-12-26T10-35-34-567Z",
+  "pass": true,
+  "checksPass": 16,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "t73_default_void_spectator_grid",
+      "pass": true,
+      "detail": "{\"respawns\":[{\"t\":1798281334965,\"dim\":\"unilogin:void\",\"gamemode\":3}],\"loginDim\":\"minecraft:overworld\",\"firstPositions\":[{\"t\":1798281335086,\"x\":214528.5,\"y\":100,\"z\":-416255.5,\"yaw\":0,\"pitch\":0,\"dim\":\"unilogin:void\",\"teleportId\":2}],\"anchor\":\"(214528.50,100.00,-416255.50) yaw=0.0 pitch=0.0\"}"
+    },
+    {
+      "name": "t73_default_title_subtitle_actionbar_in_void",
+      "pass": true,
+      "detail": "{\"title\":[\"[ Register ]\"],\"sub\":[\"/register <password> <confirm>\"],\"bar\":[\"Time left: 57s \u00b7 Attempts left: 3\"],\"guide\":1}"
+    },
+    {
+      "name": "t73_anchor_y100_grid",
+      "pass": true,
+      "detail": "(214528.50,100.00,-416255.50) yaw=0.0 pitch=0.0"
+    },
+    {
+      "name": "t73_look_only_no_position_snap",
+      "pass": true,
+      "detail": "{\"before\":1,\"after\":1,\"latest\":\"(214528.50,100.00,-416255.50) yaw=0.0 pitch=0.0\"}"
+    },
+    {
+      "name": "t73_move_snapped_back_immediately_and_look_preserved",
+      "pass": true,
+      "detail": "{\"added\":1,\"latest\":\"(214528.50,100.00,-416255.50) yaw=37.0 pitch=11.0\",\"anchor\":\"(214528.50,100.00,-416255.50) yaw=0.0 pitch=0.0\"}"
+    },
+    {
+      "name": "t73_every_move_snapped_no_throttle",
+      "pass": true,
+      "detail": "{\"corrections\":6,\"allAtAnchor\":true,\"latest\":\"(214528.50,100.00,-416255.50) yaw=45.0 pitch=15.0\"}"
+    },
+    {
+      "name": "t73_repeated_snap_keeps_latest_camera",
+      "pass": true,
+      "detail": "{\"sent\":{\"yaw\":45,\"pitch\":15},\"got\":{\"yaw\":45,\"pitch\":15}}"
+    },
+    {
+      "name": "t73_huge_move_snapped_and_look_preserved",
+      "pass": true,
+      "detail": "{\"added\":1,\"latest\":\"(214528.50,100.00,-416255.50) yaw=90.0 pitch=-45.0\"}"
+    },
+    {
+      "name": "t73_no_idle_correction_spam_and_actionbar_ticks",
+      "pass": true,
+      "detail": "{\"extraPositions\":0,\"bars\":[\"Time left: 53s \u00b7 Attempts left: 3\",\"Time left: 52s \u00b7 Attempts left: 3\"],\"guide\":1}"
+    },
+    {
+      "name": "t73_register_returns_overworld_gamemode0_clear_green",
+      "pass": true,
+      "detail": "{\"respawn\":{\"t\":1798281344316,\"dim\":\"minecraft:overworld\",\"gamemode\":0},\"pos\":\"(-1.50,-60.00,-6.50) yaw=0.0 pitch=0.0\",\"lastChat\":\"[UniLogin] Registration successful. You are now logged in.\"}"
+    },
+    {
+      "name": "t73_authenticated_movement_allowed_no_snap",
+      "pass": true,
+      "detail": "{\"corrections\":0,\"posSent\":\"(6.50,-60.00,-0.50) yaw=10.0 pitch=0.0\"}"
+    },
+    {
+      "name": "t73_logout_back_to_void_same_spot_frozen_title",
+      "pass": true,
+      "detail": "{\"respawn\":{\"t\":1798281347301,\"dim\":\"unilogin:void\",\"gamemode\":3},\"pos\":\"(214528.50,100.00,-416255.50) yaw=0.0 pitch=0.0\",\"anchor\":\"(214528.50,100.00,-416255.50) yaw=0.0 pitch=0.0\",\"title\":\"[ Login ]\",\"sub\":\"/login <password>\"}"
+    },
+    {
+      "name": "t73_logout_void_movement_frozen_again_look_preserved",
+      "pass": true,
+      "detail": "{\"lookNoSnap\":true,\"added\":1,\"latest\":\"(214528.50,100.00,-416255.50) yaw=120.0 pitch=20.0\"}"
+    },
+    {
+      "name": "t73_login_returns_to_moved_overworld_position",
+      "pass": true,
+      "detail": "{\"respawn\":{\"t\":1798281350329,\"dim\":\"minecraft:overworld\",\"gamemode\":0},\"got\":\"(6.50,-60.00,-0.50) yaw=10.0 pitch=0.0\",\"expected\":\"(6.50,-60.00,-0.50) yaw=10.0 pitch=0.0\",\"lastChat\":\"[UniLogin] Login successful. Welcome back!\"}"
+    },
+    {
+      "name": "t73_movement_allowed_again_after_relogin",
+      "pass": true,
+      "detail": "{\"corrections\":0}"
+    },
+    {
+      "name": "t73_second_move_also_accepted_no_snap",
+      "pass": true,
+      "detail": "{\"corrections\":0}"
+    }
+  ],
+  "anchor": {
+    "t": 1798281335086,
+    "x": 214528.5,
+    "y": 100,
+    "z": -416255.5,
+    "yaw": 0,
+    "pitch": 0,
+    "dim": "unilogin:void",
+    "teleportId": 2
+  },
+  "moved1": {
+    "x": 6.5,
+    "y": -60,
+    "z": -0.5
+  },
+  "titles": [
+    "[ Register ]",
+    "[ Login ]"
+  ],
+  "subs": [
+    "/register <password> <confirm>",
+    "/login <password>"
+  ],
+  "bars": [
+    "Time left: 58s \u00b7 Attempts left: 3",
+    "Time left: 57s \u00b7 Attempts left: 3",
+    "Time left: 56s \u00b7 Attempts left: 3",
+    "Time left: 55s \u00b7 Attempts left: 3",
+    "Time left: 54s \u00b7 Attempts left: 3",
+    "Time left: 53s \u00b7 Attempts left: 3",
+    "Time left: 52s \u00b7 Attempts left: 3",
+    "",
+    "Time left: 60s \u00b7 Attempts left: 3",
+    "Time left: 59s \u00b7 Attempts left: 3",
+    "Time left: 58s \u00b7 Attempts left: 3",
+    ""
+  ],
+  "respawns": [
+    {
+      "t": 1798281334965,
+      "dim": "unilogin:void",
+      "gamemode": 3
+    },
+    {
+      "t": 1798281344316,
+      "dim": "minecraft:overworld",
+      "gamemode": 0
+    },
+    {
+      "t": 1798281347301,
+      "dim": "unilogin:void",
+      "gamemode": 3
+    },
+    {
+      "t": 1798281350329,
+      "dim": "minecraft:overworld",
+      "gamemode": 0
+    }
+  ],
+  "chats": [
+    "[UniLogin] Not registered. Use /register <password> <confirm>",
+    "[UniLogin] Registration successful. You are now logged in.",
+    "[UniLogin] Logged out. /login <password> or /login gui",
+    "[UniLogin] Login successful. Welcome back!"
+  ],
+  "clears": 2,
+  "positions": [
+    {
+      "t": 1798281335086,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 0,
+      "pitch": 0,
+      "dim": "unilogin:void",
+      "teleportId": 2
+    },
+    {
+      "t": 1798281338702,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 37,
+      "pitch": 11,
+      "dim": "unilogin:void",
+      "teleportId": 3
+    },
+    {
+      "t": 1798281339166,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 20,
+      "pitch": 5,
+      "dim": "unilogin:void",
+      "teleportId": 4
+    },
+    {
+      "t": 1798281339347,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 25,
+      "pitch": 7,
+      "dim": "unilogin:void",
+      "teleportId": 5
+    },
+    {
+      "t": 1798281339531,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 30,
+      "pitch": 9,
+      "dim": "unilogin:void",
+      "teleportId": 6
+    },
+    {
+      "t": 1798281339724,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 35,
+      "pitch": 11,
+      "dim": "unilogin:void",
+      "teleportId": 7
+    },
+    {
+      "t": 1798281339931,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 40,
+      "pitch": 13,
+      "dim": "unilogin:void",
+      "teleportId": 8
+    },
+    {
+      "t": 1798281340094,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 45,
+      "pitch": 15,
+      "dim": "unilogin:void",
+      "teleportId": 9
+    },
+    {
+      "t": 1798281340805,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 90,
+      "pitch": -45,
+      "dim": "unilogin:void",
+      "teleportId": 10
+    },
+    {
+      "t": 1798281344478,
+      "x": -1.5,
+      "y": -60,
+      "z": -6.5,
+      "yaw": 0,
+      "pitch": 0,
+      "dim": "minecraft:overworld",
+      "teleportId": 11
+    },
+    {
+      "t": 1798281347754,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 0,
+      "pitch": 0,
+      "dim": "unilogin:void",
+      "teleportId": 12
+    },
+    {
+      "t": 1798281349170,
+      "x": 214528.5,
+      "y": 100,
+      "z": -416255.5,
+      "yaw": 120,
+      "pitch": 20,
+      "dim": "unilogin:void",
+      "teleportId": 13
+    },
+    {
+      "t": 1798281350480,
+      "x": 6.5,
+      "y": -60,
+      "z": -0.5,
+      "yaw": 10,
+      "pitch": 0,
+      "dim": "minecraft:overworld",
+      "teleportId": 14
+    }
+  ]
+}
