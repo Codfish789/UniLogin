@@ -337,33 +337,17 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    /**
+     * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
+     * single gold #FFAA00, bold, with the vanilla shadow. No gradient. Method name is kept for
+     * the reminder call site / source pins.
+     */
     private static net.minecraft.network.chat.MutableComponent gradientTitle(String text) {
-        net.minecraft.network.chat.MutableComponent out = net.minecraft.network.chat.Component.empty();
-        out.append(net.minecraft.network.chat.Component.literal("[")
+        String full = "[" + " " + (text == null ? "" : text) + " " + "]";
+        return net.minecraft.network.chat.Component.literal(full)
                 .withStyle(net.minecraft.network.chat.Style.EMPTY
-                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
-                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_OPEN_BRACKET_RGB))
-                        .withBold(true)));
-        out.append(net.minecraft.network.chat.Component.literal(" "));
-        int len = text.codePointCount(0, text.length());
-        int idx = 0;
-        for (int off = 0; off < text.length(); ) {
-            int cp = text.codePointAt(off);
-            String ch = new String(Character.toChars(cp));
-            off += Character.charCount(cp);
-            int rgb = io.github.codfish789.unilogin.core.client.ReminderStyle.gradientRgb(idx, len);
-            out.append(net.minecraft.network.chat.Component.literal(ch)
-                    .withStyle(net.minecraft.network.chat.Style.EMPTY
-                            .withColor(net.minecraft.network.chat.TextColor.fromRgb(rgb)).withBold(true)));
-            idx++;
-        }
-        out.append(net.minecraft.network.chat.Component.literal(" "));
-        out.append(net.minecraft.network.chat.Component.literal("]")
-                .withStyle(net.minecraft.network.chat.Style.EMPTY
-                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
-                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_CLOSE_BRACKET_RGB))
-                        .withBold(true)));
-        return out;
+                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(0xFFAA00))
+                        .withBold(true));
     }
 
     @Override
