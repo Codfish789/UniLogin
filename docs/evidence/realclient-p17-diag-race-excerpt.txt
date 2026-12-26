@@ -1,0 +1,36 @@
+1.20.6-NeoForge task-167 P0 root-cause diagnostic excerpt (instrumented build, -Dunilogin.debug.move=true; user NeoVoidDiag)
+Diagnostic jar = source of fix before/after (diag logging only; gated by unilogin.debug.move).
+
+KEY OBSERVATIONS:
+- Server thread: void-isolation relock teleport -> awaitingTeleport=9, position packet id=9 sent once.
+- Netty thread: an in-flight stale MOVE (raw=(8.5,65.0,8.5), old position) hits guardMovePlayer HEAD *before*
+  vanilla ensureRunningOnSameThread; guard then calls onLockedMove -> connection.teleport on the NETTY thread.
+- That off-thread teleport races the server-thread ++awaitingTeleport: both read 8 and write 9 (lost update),
+  so TWO ClientboundPlayerPositionPacket are sent with the SAME id=9.
+- Client accepts each: ACCEPT id=9 (awaitingPos=(spot)) clears awaitingPositionFromClient; the second
+  ACCEPT id=9 then sees awaitingTeleport==9 && awaitingPos==null -> vanilla handleAcceptTeleportPacket ->
+  disconnect("multiplayer.disconnect.invalid_player_movement") = "Invalid move player packet received".
+- After the disconnect: onDisconnect HEAD -> onPreDisconnectRestore -> restoreFromVoid logs "returned to overworld"
+  (stack below); that log is a CONSEQUENCE of the kick, not a relock restore bug.
+
+EXCERPT:
+
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][mob] cleared 7 locked target link(s) for NeoVoidDiag
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][move] teleport() called -> (102400.5,100.0,-263167.5) from pos=(102400.5,100.0,-263167.5) locked=true dim=unilogin:void
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] MOVE hasPos=true raw=(8.5,65.0,8.5) yaw=-180.0 awaitingTeleport=8 awaitingPos=(102400.5, 100.0, -263167.5) cur=(102400.5,100.0,-263167.5) dim=unilogin:void
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] onLockedMove teleport to anchor (102400.5,100.0,-263167.5) from (8.5,65.0,8.5)
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] teleport() called -> (102400.5,100.0,-263167.5) from pos=(102400.5,100.0,-263167.5) locked=true dim=unilogin:void
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: NeoVoidDiag -> unilogin:void at (102400.5,100.0,-263167.5) [return minecraft:overworld (-5.5,-60.0,5.785747907450056) gamemode=SURVIVAL]
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] ACCEPT id=9 awaitingTeleport=9 awaitingPos=(102400.5, 100.0, -263167.5) pos=(102400.5,100.0,-263167.5) locked=true dim=unilogin:void
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][move] ACCEPT id=9 awaitingTeleport=9 awaitingPos=(102400.5, 100.0, -263167.5) pos=(102400.5,100.0,-263167.5) locked=true dim=unilogin:void
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] MOVE hasPos=true raw=(102400.5,100.0,-263167.5) yaw=-180.0 awaitingTeleport=9 awaitingPos=(102400.5, 100.0, -263167.5) cur=(102400.5,100.0,-263167.5) dim=unilogin:void
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] MOVE hasPos=true raw=(102400.5,100.0,-263167.5) yaw=-180.0 awaitingTeleport=9 awaitingPos=null cur=(102400.5,100.0,-263167.5) dim=unilogin:void
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] ACCEPT id=9 awaitingTeleport=9 awaitingPos=null pos=(102400.5,100.0,-263167.5) locked=true dim=unilogin:void
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][move] ACCEPT id=9 awaitingTeleport=9 awaitingPos=null pos=(102400.5,100.0,-263167.5) locked=true dim=unilogin:void
+[08:34:06] [Netty Server IO #1/INFO] [UniLogin/]: UniLogin: [diag][move] MOVE hasPos=true raw=(102400.5,100.0,-263167.5) yaw=0.0 awaitingTeleport=9 awaitingPos=null cur=(102400.5,100.0,-263167.5) dim=unilogin:void
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][move] restoreFromVoid called for NeoVoidDiag (stack below)
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][move]   at io.github.codfish789.unilogin.core.Protection.restoreFromVoid:544
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][move]   at io.github.codfish789.unilogin.core.AuthManager.onPreDisconnectRestore:3086
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: [diag][move] teleport() called -> (-5.5,-60.0,5.785747907450056) from pos=(-5.5,-60.0,5.785747907450056) locked=true dim=minecraft:overworld
+[08:34:06] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: NeoVoidDiag returned to minecraft:overworld at (-5.5,-60.0,5.785747907450056) gamemode=SURVIVAL
+[08:34:06] [Server thread/INFO] [minecraft/ServerGamePacketListenerImpl]: NeoVoidDiag lost connection: Invalid move player packet received

@@ -1,0 +1,53 @@
+{
+  "user": "TAnc48394",
+  "mode": "lockdown",
+  "pass": true,
+  "checksPass": 4,
+  "checksFail": 0,
+  "checks": [
+    {
+      "name": "locked_in_expected_mode",
+      "pass": true,
+      "detail": "{\"mode\":\"lockdown\",\"dim\":\"minecraft:overworld\",\"respawns\":[]}"
+    },
+    {
+      "name": "player_airborne_before_logout",
+      "pass": true,
+      "detail": "{\"x\":7.5,\"y\":-40,\"z\":7.5}"
+    },
+    {
+      "name": "lockdown_relock_pulls_to_grounded_anchor",
+      "pass": true,
+      "detail": "{\"t\":1798246666322,\"x\":7.5,\"y\":-60,\"z\":7.5,\"dim\":\"minecraft:overworld\"}"
+    },
+    {
+      "name": "lockdown_login_position_grounded",
+      "pass": true,
+      "detail": "{\"x\":7.5,\"y\":-60,\"z\":7.5}"
+    }
+  ],
+  "positions": [
+    {
+      "t": 1798246648929,
+      "x": 3.5,
+      "y": -60,
+      "z": -9.5,
+      "dim": "minecraft:overworld"
+    },
+    {
+      "t": 1798246665916,
+      "x": 7.5,
+      "y": -40,
+      "z": 7.5,
+      "dim": "minecraft:overworld"
+    },
+    {
+      "t": 1798246666322,
+      "x": 7.5,
+      "y": -60,
+      "z": 7.5,
+      "dim": "minecraft:overworld"
+    }
+  ],
+  "respawns": []
+}

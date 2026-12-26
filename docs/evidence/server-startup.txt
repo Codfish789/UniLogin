@@ -1,16 +1,10 @@
-1.20.6-NeoForge final clean-build jar (sha256 5548817f11271e96c0e68cc300eb5aa93474ad2dea0f383f1d17a4fefb6d64d5) startup excerpt - logs/final/server.out, 2026-12-26 07:31+ CST
-Java 21 (jdk-21.0.12.1); NeoForge 20.6.144; MC 1.20.6; -Dunilogin.debug.mobs=true in scratch JVM args for the mob probe only
+1.20.6-NeoForge P0 hotfix jar (sha256 391cfa7b...) startup excerpt - logs/p0-server.out, 2026-12-26 08:54+ CST
+Java 21 (jdk-21.0.12.1); NeoForge 20.6.144; MC 1.20.6; -Dunilogin.debug.mobs=true (scratch JVM args)
 
-[07:31:48.341] [main/INFO] [mixin/]: Compatibility level set to JAVA_21 
-[07:31:57] [modloading-worker-0/INFO] [UniLogin/]: UniLogin 1.0.0 (1.0.0) constructed
-[07:31:57] [modloading-sync-worker/INFO] [UniLogin/]: UniLogin: payload unilogin:auth registered (optional, play, bidirectional, version 1, raw wire body)
-[07:31:59] [Worker-Main-3/INFO] [UniLogin/]: UniLogin: commands registered
-[07:32:01] [Server thread/INFO] [minecraft/DedicatedServer]: Done (1.219s)! For help, type "help"
-[07:32:01] [Server thread/INFO] [UniLogin/]: UniLogin: storage ready (backend=SQLITE, schemaVersion=1, writeQueueCapacity=1024)
-[07:32:01] [Server thread/INFO] [UniLogin/]: UniLogin: server core started (protocolVersion=1, apiVersion=1.0.0, modVersion=1.0.0, backend=SQLITE, schemaVersion=1)
-[07:32:05] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: Warm524295 -> unilogin:void at (11264.5,100.0,-218623.5) [return minecraft:overworld (-6.5,-60.0,3.5) gamemode=SURVIVAL]
-[07:32:05] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: Warm524295 returned to minecraft:overworld at (-6.5,-60.0,3.5) gamemode=SURVIVAL
-[07:32:07] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: T73526188 -> unilogin:void at (-504831.5,100.0,-272383.5) [return minecraft:overworld (-8.5,-60.0,5.5) gamemode=SURVIVAL]
-[07:32:15] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: T73526188 returned to minecraft:overworld at (-8.5,-60.0,5.5) gamemode=SURVIVAL
-[07:32:19] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: T73526188 -> unilogin:void at (-504831.5,100.0,-272383.5) [return minecraft:overworld (-0.5,-60.0,11.5) gamemode=SURVIVAL]
-[07:32:21] [Server thread/INFO] [UniLogin/]: UniLogin: void isolation: T73526188 returned to minecraft:overworld at (-0.5,-60.0,11.5) gamemode=SURVIVAL
+[08:54:51.323] [main/INFO] [mixin/]: Compatibility level set to JAVA_21 
+[08:55:02] [modloading-worker-0/INFO] [UniLogin/]: UniLogin 1.0.0 (1.0.0) constructed
+[08:55:03] [modloading-sync-worker/INFO] [UniLogin/]: UniLogin: payload unilogin:auth registered (optional, play, bidirectional, version 1, raw wire body)
+[08:55:05] [Worker-Main-3/INFO] [UniLogin/]: UniLogin: commands registered
+[08:55:08] [Server thread/INFO] [minecraft/DedicatedServer]: Done (1.649s)! For help, type "help"
+[08:55:09] [Server thread/INFO] [UniLogin/]: UniLogin: storage ready (backend=SQLITE, schemaVersion=1, writeQueueCapacity=1024)
+[08:55:09] [Server thread/INFO] [UniLogin/]: UniLogin: server core started (protocolVersion=1, apiVersion=1.0.0, modVersion=1.0.0, backend=SQLITE, schemaVersion=1)

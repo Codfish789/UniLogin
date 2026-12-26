@@ -1202,6 +1202,9 @@ public final class AuthManager implements ApiBridge.Backend {
             return;
         }
         boolean wasShown = s.titleShown;
+        if (Boolean.getBoolean("unilogin.debug.title")) {
+            LOG.info("UniLogin: [diag][title] clearTitle wasShown={} mode={} state={} user={}", wasShown, s.mode, s.state, s.username);
+        }
         s.titleShown = false;
         s.titleForm = -1;
         s.titleSeconds = -1;
@@ -1210,7 +1213,13 @@ public final class AuthManager implements ApiBridge.Backend {
             try {
                 p.connection.send(new ClientboundClearTitlesPacket(true));
                 p.connection.send(new ClientboundSetActionBarTextPacket(Component.empty()));
+                if (Boolean.getBoolean("unilogin.debug.title")) {
+                    LOG.info("UniLogin: [diag][title] clearTitle packets sent for {}", s.username);
+                }
             } catch (Throwable t) {
+                if (Boolean.getBoolean("unilogin.debug.title")) {
+                    LOG.info("UniLogin: [diag][title] clearTitle send FAILED: {}: {}", t.getClass().getName(), t.getMessage());
+                }
                 LOG.debug("UniLogin: clear title/actionbar failed ({})", t.getClass().getSimpleName());
             }
         }
@@ -1827,7 +1836,17 @@ public final class AuthManager implements ApiBridge.Backend {
                 // CHAT /logout already produced its single feedback/guide; do not schedule the
                 // delayed no-client grace guide again for this fresh episode.
                 s.graceStartTick = -1;
-                s.graceDelivered = true;
+                // task-167 (follow-up): do NOT flag graceDelivered for compatible clients here.
+                // tickReminders uses graceDelivered as "chat reminder active" (chatActive =
+                // graceDelivered || mode == CHAT); after /login gui switched mode to GUI and
+                // clearTitle() hid the HUD, a stale graceDelivered=true made tickReminders
+                // re-send the whole persistent title/subtitle/actionbar group, so the login GUI
+                // was shown with the old HUD still behind it. graceStartTick=-1 already prevents
+                // the delayed no-client guide; only vanilla/no-hello clients (which never use the
+                // GUI and whose relock sets mode CHAT/graceDelivered) keep graceDelivered=true.
+                if (!s.clientCompatible) {
+                    s.graceDelivered = true;
+                }
             } else {
                 s.graceStartTick = (int) tickCount;
                 s.graceDelivered = false;
@@ -2257,6 +2276,9 @@ public final class AuthManager implements ApiBridge.Backend {
         g.form = form;
         g.remainingAuthTimeoutSeconds = remaining;
         g.reason = reason;
+        if (Boolean.getBoolean("unilogin.debug.title")) {
+            LOG.info("UniLogin: [diag][title] sendOpenGui form={} reason={} mode={} titleShown={} user={}", form, reason, s.mode, s.titleShown, s.username);
+        }
         NetworkHandler.sendToPlayer(p, Protocol.S2C_OPEN_GUI, g.encode());
         s.lastGuiOpenAt = System.currentTimeMillis();
         // UX_STANDARD §3: opening the GUI clears the persistent reminder title; no chat line.

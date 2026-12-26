@@ -4,10 +4,12 @@ import io.github.codfish789.unilogin.core.AuthManager;
 import io.github.codfish789.unilogin.core.BlockResync;
 import io.github.codfish789.unilogin.core.LoginGuard;
 import io.github.codfish789.unilogin.core.UniLoginRuntime;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQueryPacket;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.ServerboundChatAckPacket;
@@ -57,10 +59,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.world.phys.Vec3;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -101,6 +105,38 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+
+    // TEMP task-167 diagnostics: inspect vanilla teleport accept state (debug property unilogin.debug.move)
+    @Shadow private int awaitingTeleport;
+    @Shadow private Vec3 awaitingPositionFromClient;
+
+    private void unilogin$diag(String msg) {
+        if (Boolean.getBoolean("unilogin.debug.move")) {
+            LOG.info("UniLogin: [diag][move] " + msg);
+        }
+    }
+
+    @Inject(method = "handleAcceptTeleportPacket", at = @At("HEAD"))
+    private void unilogin$diagAccept(ServerboundAcceptTeleportationPacket packet, CallbackInfo ci) {
+        try {
+            ServerPlayer p = unilogin$player();
+            unilogin$diag("ACCEPT id=" + packet.getId() + " awaitingTeleport=" + awaitingTeleport
+                    + " awaitingPos=" + awaitingPositionFromClient + " pos=(" + p.getX() + "," + p.getY() + "," + p.getZ() + ")"
+                    + " locked=" + unilogin$locked(p) + " dim=" + p.level().dimension().location());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Inject(method = "teleport(DDDFF)V", at = @At("HEAD"))
+    private void unilogin$diagTeleportHead(double x, double y, double z, float yaw, float pitch, CallbackInfo ci) {
+        try {
+            ServerPlayer p = unilogin$player();
+            unilogin$diag("teleport() called -> (" + x + "," + y + "," + z + ") from pos=(" + p.getX() + "," + p.getY() + "," + p.getZ() + ")"
+                    + " locked=" + unilogin$locked(p) + " dim=" + p.level().dimension().location());
+        } catch (Throwable ignored) {
+        }
+    }
+
 
     private ServerPlayer unilogin$player() {
         return ((ServerGamePacketListenerImpl) (Object) this).player;
@@ -163,10 +199,27 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             AuthManager auth = UniLoginRuntime.auth();
-            if (auth == null || !auth.isLockedPlayer(player)) {
+            boolean locked = auth != null && auth.isLockedPlayer(player);
+            // task-167 P0: mixin HEAD injects run on the Netty thread BEFORE vanilla's
+            // PacketUtils.ensureRunningOnSameThread(). Calling onLockedMove() (which calls
+            // ServerGamePacketListenerImpl.teleport -> ++awaitingTeleport + absMoveTo + send)
+            // from here races with the server thread's own relock teleport: both can increment
+            // the same awaitingTeleport value and send TWO ClientboundPlayerPositionPacket with
+            // the same id. The client accepts each, so the second accept_teleportation matches
+            // awaitingTeleport while awaitingPositionFromClient is already null -> vanilla
+            // handleAcceptTeleportPacket disconnects with "Invalid move player packet received".
+            // Policy (MoveGuardPolicy): PASS when unlocked; DEFER (return without cancelling)
+            // off-thread so vanilla ensureRunningOnSameThread re-dispatches handleMovePlayer onto
+            // the server thread; only HANDLE_NOW (locked + server thread) cancels / snaps.
+            MoveGuardPolicy.Decision decision = MoveGuardPolicy.decide(locked,
+                    player.serverLevel().getServer().isSameThread());
+            if (decision == MoveGuardPolicy.Decision.PASS || decision == MoveGuardPolicy.Decision.DEFER_TO_SERVER_THREAD) {
                 return;
             }
             changesPosition = packet.hasPosition();
+            unilogin$diag("MOVE hasPos=" + changesPosition + " raw=(" + packet.getX(player.getX()) + "," + packet.getY(player.getY()) + "," + packet.getZ(player.getZ()) + ")"
+                    + " yaw=" + packet.getYRot(player.getYRot()) + " awaitingTeleport=" + awaitingTeleport + " awaitingPos=" + awaitingPositionFromClient
+                    + " cur=(" + player.getX() + "," + player.getY() + "," + player.getZ() + ") dim=" + player.level().dimension().location());
             if (changesPosition) {
                 // Position change: cancel, and in void mode snap back immediately (no throttle).
                 ci.cancel();

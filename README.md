@@ -29,13 +29,12 @@ NeoForge 20.6.144 提供 `moddev-config.json`（spec 2）/ userdev / universal�
 
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
-.\gradlew.bat build            # 编译 + 117 tests + Universal Jar（首次在线拉取 MC/NeoForge 元数据）
+.\gradlew.bat build            # 编译 + 121 tests + Universal Jar（首次在线拉取 MC/NeoForge 元数据）
 .\gradlew.bat clean build      # clean 构建（证据见 docs/VERIFICATION.md）
 ```
 
 产物：`build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar`（Java 21 / major 65；内含 SQLite/H2/MySQL/MariaDB/PostgreSQL/JBCrypt，
-不打包任何 Minecraft/NeoForge 类）。自动化测试：**117 tests / 14 suites**（新增 `AnchorLandingPolicyTest` 5 项、
-`ClientResetPolicyTest` 2 项；`EventCancelabilityTest` 在 MDG test classpath 不含 MC/NeoForge 类，故本分支用 javap 审计）。
+不打包任何 Minecraft/NeoForge 类）。自动化测试：**121 tests / 15 suites**（新增 `AnchorLandingPolicyTest` 5 项、`ClientResetPolicyTest` 2 项、`MoveGuardPolicyTest` 4 项；`EventCancelabilityTest` 在 MDG test classpath 不含 MC/NeoForge 类，故本分支用 javap 审计）。
 真实验证记录见 `docs/VERIFICATION.md`（含 final E2E、审计矩阵、未验证项）。
 
 ## 安装与使用
@@ -111,6 +110,25 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
     “play-packet Challenge 已被处理，JOIN 回调无条件 reset 把已接受 Challenge/ClientHello 冲掉”的时序缺陷）；
     `tickClient` 在无 connection/player 时重置 stale 的 helloSent/challenge/authenticated/kickPending/pendingRequestId，
     使同 JVM 内 kick/断开后的下一次连接首个 Challenge 能重新触发 ClientHello。`ClientResetPolicyTest` 2 项。
+- **task-167 P0 热修（真实 1.20.6 NeoForge 客户端 overworld `/logout` → `Invalid move player packet received` 被踢）**：
+  - 根因：`ServerGamePacketListenerImplMixin.unilogin$guardMovePlayer` 的 `@Inject(HEAD)` 在 **Netty 线程**（vanilla
+    `PacketUtils.ensureRunningOnSameThread` 之前）执行；真客户端 `/logout`→void 时有一个在途旧位置 MOVE 包，守卫在 Netty 线程
+    调用 `onLockedMove`→`connection.teleport`，与服务线程 relock 的 `teleport()` 并发 `++awaitingTeleport`（丢失更新），
+    发出两个 **同 id** 的 `ClientboundPlayerPositionPacket`（实测 id=9 ×2）→ 客户端两次 `accept_teleportation(9)`；
+    第一次清空 `awaitingPositionFromClient`，第二次命中 vanilla `handleAcceptTeleportPacket` 的
+    `id==awaitingTeleport && awaitingPositionFromClient==null` → `disconnect("Invalid move player packet received")`。
+    日志里的 `returned to overworld` 是断开后 `onDisconnect → onPreDisconnectRestore → restoreFromVoid` 的预断开恢复（栈已证）。
+  - 修复：新增纯策略 `core/isolation/MoveGuardPolicy`（`PASS` / `DEFER_TO_SERVER_THREAD` / `HANDLE_NOW`）+ `MoveGuardPolicyTest` 4 项；
+    `guardMovePlayer` 只在**服务线程**才 cancel + `onLockedMove`；Netty 线程直接返回，让 vanilla `ensureRunningOnSameThread`
+    重新调度到服务线程（届时守卫再执行）→ 所有连接/传送状态只在服务线程变动。`unilogin.debug.move` 可开诊断日志。
+  - 次生（同一真客户端跑出的第 2 个失败）：`/logout`（CHAT 兼容客户端）→ `issueChallenge` 为抑制 no-client grace guide 把
+    `graceDelivered=true`，而 `tickReminders.chatActive = graceDelivered || mode==CHAT` → `/login gui` 切 GUI 并 `clearTitle`
+    后，`tickReminders` 又因 `!titleShown` 重发整组持久 title → `nv_login_gui_clears_hud` 失败。修复：`suppressNextGuide`
+    分支只在 `!clientCompatible`（no-hello/vanilla）时置 `graceDelivered=true`；`graceStartTick=-1` 已足以抑制延迟 guide。
+  - 真客户端复测（client-e2e harness `neoforge-preview14c-1206`，`nv_void_main`）：**50/50 PASS, 0 fail**（修复前 29/1 在
+    `/logout` 处 Invalid move 被踢；同线程修复后 49/1 仅剩 login-gui-HUD；graceDelivered 修复后 50/50）；含：`/logout`→void+Login
+    title/actionbar、错密 2→1、`/login gui` 打开并清 HUD、GUI 登录→overworld 可动（moved=4.92）、GUI `/logout` 重开 AuthScreen、
+    第 3 次错密 DisconnectedScreen/KICK。证据 `docs/evidence/realclient-p17-*`。
 - 其余 1.20.4 retrofitted 能力原样保留：默认 void + 硬冻结/look-only；actionbar + 命令副标题 + i18n 10 语种 167 键并集
   + lang 10×85；pre-void 出站闸门（含 chunk batch 流控放行）；锁定态其他玩家信息过滤 + 认证 resync + `/logout`
   主动清除 Team/Score/Objective/display/BossBar/PlayerRemove；42→ 危险 C2S 处理器 deny-by-default；真实 root 别名；locale
@@ -134,7 +152,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
 
 ## 当前验证状态（摘要，详见 `docs/VERIFICATION.md`）
 
-- `gradlew build`：BUILD SUCCESSFUL；**117 tests / 14 suites / 0 failures**；最终产物 SHA 见 VERIFICATION 与
+- `gradlew clean build`（task-167 后）：BUILD SUCCESSFUL；**121 tests / 15 suites / 0 failures**；最终产物 23,871,525 B / SHA-256 `391CFA7B8B08221804D3B77C90E61A6D1C899BA3E0A3F34E3BFF48A08164B874`（E2E/真客户端实测 jar `FFC27A78…` 与其 4912 个 ZIP entry 的 CRC/大小逐一相同）；详见 VERIFICATION §13 与
   `docs/evidence/static-checks.txt`（major 65、无 MC/NeoForge 类、i18n 10 语种 167 键并集 0 差异 + lang 10×85 0 差异）。
 - 真实 **NeoForge 20.6.144 + Java 21 Dedicated Server**（MC 1.20.6、flat 预设带 layers、port 25962、RCON 25963）以最终 jar 启动成功：
   `payload unilogin:auth registered (optional, play, bidirectional, version 1, raw wire body)`、`commands registered`、
@@ -142,9 +160,8 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
 - 真实 raw 766 E2E（minecraft-protocol 1.68.0；**无客户端/vanilla 路径**）：raw73 16、raw69 28、raw69-zh 24（hello-only
   4 项因平台约束 SKIP 并单列 note）、raw76 17、raw81 16、raw82 8、raw97 10、raw38 chat 13、interval0 4、anchor-void 5、
   anchor-lockdown 4、mob 3、lockdown-raw69 28、command main/fail3/timeout …（逐项数字见 VERIFICATION §5 表）。
-- **未验证**：真实 Minecraft 1.20.6 NeoForge 客户端 GUI / 本地移动冻结 / ghost / title 渲染；**`unilogin:auth`
-  Challenge→ClientHello→AuthSubmit→GUI 协议路径在 20.6 上无 raw 通道（平台禁止向未协商客户端发 modded payload）→ 本轮未实机验证**
-  （需真实 NeoForge 客户端或模拟 NeoForge config-phase 协商的 raw 客户端）；跨加载器实机；外部 DB/正版/非回环 IP 等。详见 VERIFICATION §10。
+- **真实 1.20.6 NeoForge 客户端（task-167）**：client-e2e harness 的 `nv_void_main` **50/50 PASS**（协议协商→AuthScreen、void 冻结 9 项、`/register`→overworld 可动、`/logout`→void+Login HUD（P0 修复）、错密 2→1、`/login gui` 打开+清 HUD、GUI 登录→overworld 可动、GUI `/logout` 重开 AuthScreen、第 3 次错密 DisconnectedScreen/KICK）。证据 `docs/evidence/realclient-p17-fix4-*`。
+  **仍未实机验证**：`nv_zh` / `nv_lock`（lockdown）/ 双人 meta / blocks 场景的本轮复测（client-e2e task-162 后续复测）、其他语种视觉、跨加载器实机、外部 DB/正版/非回环 IP 等；raw 客户端仍无法走 `unilogin:auth`（NeoForge 20.6 平台禁止向未协商客户端发 modded payload）→ 该协议路径现由真实 NeoForge 客户端 `nv_void_main` 实测覆盖。详见 VERIFICATION §10/§13。
 
 ## 契约与文档
 

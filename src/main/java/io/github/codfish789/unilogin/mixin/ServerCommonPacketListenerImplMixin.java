@@ -73,6 +73,10 @@ public abstract class ServerCommonPacketListenerImplMixin {
             // scoreboard/teams and bossbar packets before PlayerLoggedInEvent creates the session).
             boolean preVoid = auth.shouldFilterPreVoidOutbound(player);
             boolean lockedInfo = auth.shouldFilterLockedInfo(player) || preVoid;
+            if (Boolean.getBoolean("unilogin.debug.title") && (packet instanceof net.minecraft.network.protocol.game.ClientboundClearTitlesPacket
+                    || packet instanceof net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket)) {
+                LOG.info("UniLogin: [diag][title] filter sees {} preVoid={} lockedInfo={} name={}", packet.getClass().getSimpleName(), preVoid, lockedInfo, player.getGameProfile().getName());
+            }
             if (lockedInfo && !auth.isIsolationListSyncBypass(player)) {
                 if (packet instanceof ClientboundPlayerInfoUpdatePacket pl) {
                     UUID self = player.getUUID();
@@ -86,7 +90,7 @@ public abstract class ServerCommonPacketListenerImplMixin {
                         }
                     }
                     if (hasOther) {
-                        ci.cancel();
+                        ci.cancel(); if (Boolean.getBoolean("unilogin.debug.title")) { LOG.info("UniLogin: [diag][title] filter CANCEL {}", packet.getClass().getSimpleName()); }
                         if (hasSelf) {
                             try {
                                 player.connection.send(new ClientboundPlayerInfoUpdatePacket(
@@ -107,7 +111,7 @@ public abstract class ServerCommonPacketListenerImplMixin {
                         }
                     }
                     if (keep.size() != pr.profileIds().size()) {
-                        ci.cancel();
+                        ci.cancel(); if (Boolean.getBoolean("unilogin.debug.title")) { LOG.info("UniLogin: [diag][title] filter CANCEL {}", packet.getClass().getSimpleName()); }
                         if (!keep.isEmpty()) {
                             try {
                                 player.connection.send(new ClientboundPlayerInfoRemovePacket(keep));
@@ -120,12 +124,12 @@ public abstract class ServerCommonPacketListenerImplMixin {
                 }
                 if (LockedPacketFilter.isOtherPlayerJoinLeaveMessage(packet)
                         || LockedPacketFilter.shouldDropLockedInfo(packet)) {
-                    ci.cancel();
+                    ci.cancel(); if (Boolean.getBoolean("unilogin.debug.title")) { LOG.info("UniLogin: [diag][title] filter CANCEL {}", packet.getClass().getSimpleName()); }
                     return;
                 }
             }
             if (preVoid && LockedPacketFilter.shouldDropPreVoid(packet)) {
-                ci.cancel();
+                ci.cancel(); if (Boolean.getBoolean("unilogin.debug.title")) { LOG.info("UniLogin: [diag][title] filter CANCEL {}", packet.getClass().getSimpleName()); }
             }
         } catch (Throwable t) {
             LOG.error("UniLogin outbound isolation filter failed: {}", t.getClass().getSimpleName());

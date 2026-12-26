@@ -4,6 +4,8 @@
 > 最终状态：2026-12-26 07:5x CST。本文件只记录**本分支实际执行**的命令、结果与证据；不复制其他分支数字。
 > 真实服务端实验均在 scratch `D:\Project\UniLogin-scratch\impl-1206-neoforge\`（不入库）执行；入库证据在 `docs/evidence/`。
 
+> **2026-12-26 task-167 P0 热修后的最终状态（以 §13 为准）**：clean build **121 tests / 15 suites / 0 failures**；最终 jar **23,871,525 B**，SHA-256 `391cfa7b8b08221804d3b77c90e61a6d1c899ba3e0a3f34e3bff48a08164b874`；真实 1.20.6 NeoForge 客户端 `nv_void_main` **50/50 PASS**（client-e2e harness）。§1–§12 是 07:xx 初次交付（jar `5548817f…`、117 tests）的历史记录。
+
 ## 1. 结论摘要
 
 - 构建：`gradlew.bat clean build` → **BUILD SUCCESSFUL in 12s**；**117 tests / 14 suites / 0 failures / 0 errors / 0 skipped**。
@@ -283,3 +285,94 @@ cd D:\Project\UniLogin-worktrees\1.20.6-NeoForge
 
 - 分支：`1.20.6-NeoForge`（orphan，首个提交）；作者/提交者 Codfish789 <codfish@codfish.top>。
 - 未决/限制：见 §4 平台约束与 §10 未验证项（`unilogin:auth` 协议/GUI 在 20.6 raw 上不可验证）。
+
+---
+
+## 13. 2026-12-26 task-167 P0 热修：真实 1.20.6 NeoForge 客户端 overworld `/logout` → `Invalid move player packet received`（当前最终状态）
+
+> **最终状态（以本节为准）**：clean build **121 tests / 15 suites / 0 failures**；最终 jar **23,871,525 B**，
+> SHA-256 `391cfa7b8b08221804d3b77c90e61a6d1c899ba3e0a3f34e3bff48a08164b874`；真实 1.20.6 NeoForge 客户端
+> `nv_void_main` **50/50 PASS**（client-e2e harness）。§1–§12 为 07:xx 初次交付记录（jar `5548817f…`、117 tests），保留作历史。
+
+### 13.1 现象（client-e2e task-162 真客户端实测，基线 `ee05a99`/`5548817f…`）
+
+- 真实 NeoForge 1.20.6 客户端（`neoforge-preview14c-1206` harness）：协议协商/GUI/冻结/`/register` 均 PASS；
+  **已认证 overworld（可动）后 `/logout` → 客户端 `Client disconnected with reason: Invalid move player packet received` 被踢（3/3）**。
+- 服务端日志同秒：`void isolation: X -> unilogin:void at (anchor)` → `void isolation: X returned to minecraft:overworld at (return anchor)` → `X lost connection: Invalid move player packet received`。
+- Fabric 1.20.6 真客户端与 raw 766 同功能正常 → NeoForge 20.6 特有。
+
+### 13.2 根因（诊断构建 `-Dunilogin.debug.move=true`；证据 `docs/evidence/realclient-p17-diag-race-excerpt.txt`）
+
+1. **P0：`guardMovePlayer` 的 `@Inject(HEAD)` 在 Netty 线程执行 → 与 relock 的服务器线程 teleport 竞态（`awaitingTeleport` 丢失更新）**。
+   - Mixin `HEAD` 注入在 vanilla `PacketUtils.ensureRunningOnSameThread(...)` **之前**运行（即 Netty IO 线程）。
+   - 真客户端 `/logout` 时仍有一个在途的旧位置 MOVE 包（诊断：`raw=(8.5,65.0,8.5)`，来自认证态移动/此前 RCON 传送后的旧客户端位置）。
+     服务线程正在处理 `/logout`→`enterVoidIsolation`→`teleportTo`（`awaitingTeleport` 8→9，发出 position id=9）。
+     同时 Netty 线程执行 `guardMovePlayer`→`onLockedMove`→`connection.teleport(anchor)` → 也 `++awaitingTeleport`：
+     **两线程都从 8 读到 8 写回 9（lost update）→ 各发一个 `ClientboundPlayerPositionPacket`，id 都是 9**。
+   - 客户端对每个 position 包都回 `accept_teleportation(id)`（vanilla `ClientPacketListener.handleMovePlayer` 还紧接着发一个 PosRot）。
+     第一个 `ACCEPT id=9` 使 `awaitingPositionFromClient=null`；第二个 `ACCEPT id=9` 命中 vanilla `ServerGamePacketListenerImpl.handleAcceptTeleportPacket`：
+     `id == awaitingTeleport(9) && awaitingPositionFromClient == null` → `disconnect(Component.translatable("multiplayer.disconnect.invalid_player_movement"))`
+     = **"Invalid move player packet received"**。诊断日志确证：`ACCEPT id=9 awaitingTeleport=9 awaitingPos=(spot)` ×2（第二个 `awaitingPos=null`）→ `lost connection: Invalid move player packet received`。
+   - 为何 raw/Fabric 未触发：raw 探针只回 `teleport_confirm`，不回 `PosRot`，且在 `/logout` 瞬间没有在途旧位置包；Fabric 分支没有 NeoForge 的 HEAD-inject 线程模型（其网络 handler 在服务线程）。
+2. **`returned to overworld` 不是 relock 误 restore**：断开之后 `ServerGamePacketListenerImplMixin.onDisconnect` HEAD → `AuthManager.onPreDisconnectRestore`
+   → `Protection.restoreFromVoid`（诊断栈：`restoreFromVoid:544 ← onPreDisconnectRestore:3086`），是与任何断开相同的预保存恢复，仅因日志顺序出现在 `lost connection` 之前。修复后正常 `/logout` 不再出现该行（除正常断开时）。
+3. **次生缺陷（同一真客户端流程的第 2 个失败 `nv_login_gui_clears_hud`）**：`/logout`（CHAT 兼容客户端）→ `issueChallenge` 的
+   `suppressNextGuide` 分支把 `s.graceDelivered = true`（本意是抑制 no-client 延迟 guide）；而
+   `tickReminders` 的 `chatActive = s.graceDelivered || s.mode == MODE_CHAT` → `/login gui` 把 mode 切到 GUI 并 `clearTitle()`
+   后，下一 tick `tickReminders` 因 `chatActive=true && !titleShown` 又调用 `sendPersistentTitleStart` 重发整组
+   title/subtitle/actionbar → AuthScreen 打开时 HUD 仍在（`nv_login_gui_clears_hud` 失败，title `[ Login ]` + actionbar 仍显示）。
+
+### 13.3 修复
+
+- **`core/isolation/MoveGuardPolicy`（新纯策略）+ `MoveGuardPolicyTest`（4 tests）**：
+  `decide(locked, onServerThread)` → `PASS`（未锁定）/ `DEFER_TO_SERVER_THREAD`（锁定但非服务线程）/ `HANDLE_NOW`（锁定+服务线程）。
+  `ServerGamePacketListenerImplMixin.unilogin$guardMovePlayer` 按策略执行：**在 Netty 线程只 return（不 cancel、不调用 onLockedMove）**，
+  vanilla `ensureRunningOnSameThread` 会把 `handleMovePlayer` 重新调度到服务线程，守卫再次执行（`HANDLE_NOW`）才 cancel + 立即回锚。
+  这样 `connection.teleport`/`awaitingTeleport`/`absMoveTo` 全部只在服务线程发生，不再有丢失更新 / 重复 id。
+  `unilogin.debug.move` 诊断日志（`@Shadow awaitingTeleport/awaitingPositionFromClient`、accept/teleport/move 打印）默认关闭。
+- **`AuthManager.issueChallenge` 的 `suppressNextGuide` 分支**：仅当 `!s.clientCompatible`（no-hello/vanilla）时 `graceDelivered=true`；
+  兼容客户端保持 `graceDelivered=false`（`graceStartTick=-1` 已足以不触发延迟 guide），`chatActive` 由 `mode==CHAT` 决定 →
+  `/login gui` 切 GUI 后 clearTitle 不再被 tickReminders 重发。`unilogin.debug.title` 调试日志默认关闭。
+- 未改 wire/协议/Schema；未改其它分支。
+- **同源提示（给 lead）**：1.20.2/1.20.4/1.20.1 NeoForge（*及 1.21.1-NeoForge*）的 `ServerGamePacketListenerImplMixin` 也是 HEAD 注入直接
+  `onLockedMove`→`connection.teleport`（同一线程模型，未经真客户端 `/logout` 验证）；1.21.1-NeoForge 的 `onLockedMovePacket` 同样如此。
+  **它们可能同 P0（已按 lead 提示另行通知），本任务只改 1.20.6-NeoForge。**
+
+### 13.4 真客户端复测（client-e2e harness `neoforge-preview14c-1206`，场景 `nv_void_main`，NeoForge 20.6.144 + Java 21 服 25964/25966）
+
+| 运行 | 构建 | 结果 | 说明 |
+| --- | --- | --- | --- |
+| 基线（task-162） | `ee05a99` / `5548817f…` | **29 pass / 1 fail** | 在 `/logout` 后 Invalid move 被踢；后续 Login HUD/错密/GUI/回 overworld/kick 等未达 |
+| 诊断（修复前+move/title 日志） | 诊断构建（见 §13.2 证据） | 复现 | 捕获 duplicate `ACCEPT id=9`、`returned` 栈；`nv_login_gui_clears_hud` 另因 graceDelivered |
+| 修复 1：仅 same-thread guard | fix1 构建 | **49 pass / 1 fail** | `/logout`→void+Login HUD、错密、GUI 登录/移动、GUI logout、kick 全部 PASS；仅剩 `nv_login_gui_clears_hud` |
+| 修复 2（+graceDelivered） | `FFC27A78…`（= 最终源码，仅 ZIP 时间戳与 clean jar 不同） | **50 pass / 0 fail** | 见证据 `realclient-p17-fix4-harness.txt` / `-result.txt` / `-client-console.log` / `-server-stdout.log` |
+
+`nv_void_main`（50 项）修复后 PASS 覆盖：`/logout`→`unilogin:void` SPECTATOR + `[ Login ]` title/纯命令 subtitle/`Time left: 60s · Attempts left: 3`
+单行 `Logged out. [Window login]`；错密 1→attempts 2、错密 2→attempts 1（≤2s 刷新、title/sub 保持）；`/login gui` → `AuthScreen` in void
+且 **title/subtitle/actionbar 全清**；GUI 登录→overworld（清 HUD、`moved=4.92` 可动）；GUI 模式 `/logout`→void 重开 AuthScreen（HUD 无残留）；
+第 3 次错密→`DisconnectedScreen`（`nv_kick_wrong3_kicked` / `nv_kick_wrong3_disconnected_screen` PASS）。
+另：先前真客户端已验证的协议协商（Challenge→ClientHello→AuthScreen/ModeState/OpenGui）、默认 void、9 项冻结（maxDev=0.00）、
+`/register`→overworld 可动（moved=6.00）、zh 854×480 等未回退（同 harness 同一流程内再次全过）。
+**待 client-e2e task-162 复测**：`nv_zh`、`nv_lock`（显式 lockdown）、双人 meta、blocks 等本轮未跑场景（见 §13.7）。
+
+### 13.5 raw 766 关键回归（新 clean-build jar `391CFA7B…`，scratch `impl-1206-neoforge\server` 25962/25963；日志 `logs\p0-regression.txt`）
+
+- raw73 **16/16**、raw69 **28/28**、raw97 **10/10**、anchor-void **5/5**、anchor-lockdown **4/4**、mob **3/3**
+  （lockdown、difficulty hard、`protection.damageImmunity=false`、`-Dunilogin.debug.mobs=true`：blocked logs >0、locked health=20、认证后受伤）。
+- command main **25/26**（预期 fail=无 Challenge）、fail3 **7/8**（预期 fail=无 KICK25 帧）、timeout **2/4**（预期 fail=无 KICK26 帧 + 文本断言）
+  — 与 §5 的 NeoForge 20.6 非协商 raw 平台约束一致，无回归。
+- 无新增服务端 ERROR/Exception；诊断日志默认关闭（仅测试 JVM 参数开启）。
+
+### 13.6 构建/测试/静态检查
+
+- `gradlew.bat clean build` → BUILD SUCCESSFUL；**121 tests / 15 suites / 0 failures**（+`MoveGuardPolicyTest` 4 tests；`test-results.txt`）。
+- jar 23,871,525 B；SHA-256 `391cfa7b8b08221804d3b77c90e61a6d1c899ba3e0a3f34e3bff48a08164b874`；entries 4912、classes 4491、
+  project classes 130（major 65）、无 MC/NeoForge/ASM/Netty 类；i18n 10×167 并集 0 差异、lang 10×85 0 差异；`static-checks.txt` 已重生成。
+- 真客户端实测 jar `FFC27A78…` 与 clean-build jar 的 **4912 个 ZIP entry CRC32/压缩大小逐一相同**（仅 ZIP 时间戳不同）。
+
+### 13.7 未验证 / 限制（本轮新增）
+
+- client-e2e task-162 的其余场景（`nv_zh`、`nv_lock` 显式 lockdown、双人 meta、blocks）未在本热修后由我方复跑 → 交 client-e2e 复测。
+- 真实客户端下的 `/logout`→`/login` 多轮（≥2）已在 `nv_void_main` 内的 GUI 模式 logout/login 与 CHAT→GUI 流程覆盖；纯 CHAT `/login` 多轮在 raw 766 覆盖；未另跑独立脚本。
+- 真实 20.6 NeoForge 客户端下的 `ModdedNetworkQuery/Config` 协商细节、其他语种视觉等仍按 §10。
+- `unilogin.debug.move`/`unilogin.debug.title` 为默认关闭的诊断日志（本次排障用；`@Shadow` 字段仅在开启时读取）。

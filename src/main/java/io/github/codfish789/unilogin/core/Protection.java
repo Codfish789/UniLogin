@@ -163,6 +163,9 @@ public final class Protection {
                 ? IsolationPolicy.movedBeyond(p.getX(), p.getY(), p.getZ(), a.x, a.y, a.z, IsolationPolicy.VOID_MOVE_EPSILON)
                 : distSq > 0.0004;
         if (wrongDim || drifted) {
+            if (Boolean.getBoolean("unilogin.debug.move")) {
+                LOG.info("UniLogin: [diag][move] enforce teleportToAnchor wrongDim={} drifted={} to ({},{},{}) from ({},{},{})", wrongDim, drifted, a.x, a.y, a.z, p.getX(), p.getY(), p.getZ());
+            }
             teleportToAnchor(p, a);
         }
         p.setDeltaMovement(Vec3.ZERO);
@@ -291,6 +294,9 @@ public final class Protection {
         }
         float useYaw = finiteLook ? yaw : a.yaw;
         float usePitch = finiteLook ? pitch : a.pitch;
+        if (Boolean.getBoolean("unilogin.debug.move")) {
+            LOG.info("UniLogin: [diag][move] onLockedMove teleport to anchor ({},{},{}) from ({},{},{})", a.x, a.y, a.z, x, y, z);
+        }
         try {
             p.setYRot(useYaw);
             p.setXRot(usePitch);
@@ -532,6 +538,14 @@ public final class Protection {
     public boolean restoreFromVoid(Session s, ServerPlayer p) {
         if (s == null || !s.isolationVoidActive || p == null) {
             return false;
+        }
+        if (Boolean.getBoolean("unilogin.debug.move")) {
+            LOG.info("UniLogin: [diag][move] restoreFromVoid called for {} (stack below)", s.username);
+            for (StackTraceElement e : new Throwable().getStackTrace()) {
+                if (e.getClassName().startsWith("io.github.codfish789.unilogin") && (e.getMethodName().contains("restore") || e.getMethodName().contains("Disconnect") || e.getMethodName().contains("relock") || e.getMethodName().contains("onLock"))) {
+                    LOG.info("UniLogin: [diag][move]   at {}.{}:{}", e.getClassName(), e.getMethodName(), e.getLineNumber());
+                }
+            }
         }
         try {
             MinecraftServer srv = auth.server();
