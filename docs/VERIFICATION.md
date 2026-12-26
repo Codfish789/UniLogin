@@ -2,9 +2,9 @@
 
 - 分支：`1.13.2-Fabric`（独立 orphan）；最终提交见 `git log --oneline -1`（本文件所在提交）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`
-  - 大小 **21,548,526 字节**；SHA-256 **`1d107b527f46943d645e4b2ce1b668d29309311cd1fd2bb64e1256c941d5a230`**（task-173 后）
-  - **clean build 可复现**：`./gradlew clean build` 产物与任务-173 真客户端 probe / protect 复跑所用 jar 逐字节相同（同 size/SHA）
-- 自动化测试：**19 测试类 / 70 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`；task-173 新增 `client.ClientStateAuthSyncTest` 5 tests）
+  - 大小 **21,548,520 字节**；SHA-256 **`b6ad3d5f232d7ca373f5caec560920a4fa54928edf8bc415d6a75f8ae9ba5a8e`**（task-190 返工后最终 clean build）
+  - **clean build 可复现**：`./gradlew clean build` 产物 SHA `b6ad3d5f…`（19 类 / 73 tests；raw 150/150 在其上复跑）。真客户端 audit158 用含临时 harness 的 build `a6789e5c…`（产品代码与最终 jar 相同，仅多 audit158 harness 类/一行 tick 分发）；protect run27 用 task-173 的 `1d107b52…`（B/C 修复相同，A 返工只动 AuthResult parser/ClientState/AuthManager，不影响 anchor/zombie/floating 路径）
+- 自动化测试：**19 测试类 / 73 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`；`client.ClientStateAuthSyncTest` 8 tests）
 - raw 393 E2E：**150 / 150 PASS**（146 + command timeout 4，task-158 jar 上复跑）+ task-158 新增
   **anchor158 15/15**（初始悬空/切模式/重生/空中 logout）、**zombie158 11/11**（30s 锁定 0 伤）、**protect158 ×3 13/13**
   （负坐标多轮）；**真实 1.13.2 Legacy Fabric 客户端** Loom `runClient` + AutoClient probe 全流程通过（§6）
@@ -378,16 +378,20 @@ OpenGui → `GuiUniLogin` ✓；显式 CHAT 切换 ✓；本地移动输入锁�
    - 真客户端复现：hello=true 客户端切 CHAT，按聊天引导发 `/register <pw> <confirm>` → 服务端成功（audit
      REGISTER SUCCESS + 聊天 "Registration successful…"），但 `ClientState.phase` 停在 CHALLENGE_READY /
      `isAuthenticated()=false` → 本地 movement lock 不解除（GUI 提交路径正常，task-142 只测了 GUI submit）。
-   - 根因：命令认证 `submitCommandAuth → submitBusiness(..., rid=0, action, ...)` 成功时，服务端
-     `applyOutcome` 的 `!viaProtocol` 分支发送 `sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod)` —
-     **action=0 且 authMethod>=1 是协议非法形状**（`ProtocolCodec.parseAuthResult`: "OK with authMethod
-     requires login/register action"）→ 客户端 codec 抛 ProtocolFormatException 被吞掉（帧被丢弃）。
-   - 修复：`AuthManager.applyOutcome` 命令认证成功改发 `sendAuthResult(s, action, 0, 0, 0xFF, 0, 0, o.authMethod)`
-     （action=ACTION_LOGIN/ACTION_REGISTER，rid=0）；`ClientState.onAuthResult` proactive 分支放宽为
-     `rid==0 && code==0 && authMethod 1..4 && (action==0 || ACTION_LOGIN || ACTION_REGISTER)`（非法 action/
-     code/authMethod 仍拒绝；GUI pending-rid 路径不变）。单测 `ClientStateAuthSyncTest`（5 tests）：register/
-     login rid0 action1/2 OK → AUTHENTICATED、helloSent=false、challenge=null、interactionLocked=false；
-     非法形状拒绝；GUI pending rid 仍通过；认证后 Challenge→CHALLENGE_READY。
+   - 根因：命令认证成功时服务端按主契约 `PROTOCOL §6.8` 发主动 OK `S2C_AUTH_RESULT(action=0, requestId=0, code=0,
+     remaining=0xFF, authMethod=1..4)`；而 Fabric 的 `ProtocolCodec.parseAuthResult` 校验写成了
+     "OK with authMethod requires login/register action" → 把 **action=0 的合法主动 OK** 当 malformed 丢弃。
+   - 修复（**task-190 返工最终版，契约对齐/与 Forge 各支一致**）：服务端**不改**（保持 `action=0, rid=0`）；
+     `ProtocolCodec.parseAuthResult` 放行 `requestId==0 && action==0` 的 proactive OK（其余 action/rid/authMethod
+     非法形状仍拒）；`ClientState.onAuthResult` proactiveOk 仍只认 `action==0`（不接受 action 1/2 作为主动 OK）。
+     **返工记录**：0cd9d0a 的中间修法曾把服务端改成 `action=LOGIN/REGISTER + rid=0` 并放宽客户端收 action 1/2，
+     被 sec-auditor 判 FAIL（偏离冻结主契约 + Forge 客户端 proactiveOk 只认 action==0 → Fabric 服务端→Forge 客户端
+     chat-auth 丢帧）；task-190 已撤回该改法并改为本段所述的 parser 修复。单测 `ClientStateAuthSyncTest`
+     （8 tests）：契约形状 `action=0, rid=0, authMethod=1`（register/login 上下文）→ AUTHENTICATED、
+     helloSent=false、challenge=null、interactionLocked=false；`codecAcceptsContractProactiveOkShape`；
+     非契约形状（rid0+action1/2、action0+rid≠0、action=3、authMethod=9、code!=0+method!=0、rid mismatch）
+     仍被拒/忽略；`codecRejectsMalformedAuthResultShapes`；GUI pending-rid 回显正常；REGISTER-only authMethod=0
+     不认证；认证后 Challenge→CHALLENGE_READY。
 2. **`/logout` 重锁后客户端不再进入锁定（P1）**
    - 真客户端复现：认证后 `/logout` → 服务端 relock 并发新 Challenge；客户端 `onChallenge` 里
      `freshEpisode = phase==AUTHENTICATED` 预算了新 deadline，但 `if (phase != AUTHENTICATED) phase =
@@ -434,7 +438,35 @@ OpenGui → `GuiUniLogin` ✓；显式 CHAT 切换 ✓；本地移动输入锁�
      T 键用 vanilla 的 `setScreen(new ChatScreen(""))` 入口等价验证；`/kill` 后锁定 GUI 下 vanilla DeathScreen
      会被 GUI 防弹窗拦截（设计），故 respawn 走 `ClientPlayerEntity.requestRespawn()`（即 DeathScreen 的
      Respawn 按钮调用的同一方法）；如需"锁定态死亡显示 DeathScreen"可另行评估。
-   - 回归：task-173 修复后 clean build 70 tests；真客户端 audit 30/30；raw 150/150（build 96dc428：full23、
-     command main26、fail3 8、reminder10、meta23、alias7、float12、fallback24、timeout4，日志 raw173-*.log）；
-     protect 修复后 4 轮（run27，含 floating reset）见上；`anchor-probe`/`zombie-probe` 与 task-158 相同代码路径
-     （未在 1d107b52 上重跑，仅 floating reset 改动触及 ServerPlayNetworkHandler.tick，anchor/zombie 路径未变）。
+   - 回归：task-173 中间版 (1d107b52) clean build 70 tests；真客户端 audit 30/30；raw 150/150（build 96dc428）；
+     protect 修复后 4 轮（run27，含 floating reset）见上；`anchor-probe`/`zombie-probe` 与 task-158 相同代码路径。
+     **task-190 返工后最终 jar `b6ad3d5f`：clean build 19 类 / 73 tests；raw 150/150 复跑通过**（`raw190-full23`、
+     `command main26`、`fail3 8`、`reminder10`、`meta23`、`alias7`、`float12`、`fallback24`、`timeout4` + protect
+     13/13 PASS，日志 `raw190-*.log`）；**真客户端 audit158 30/30 PASS**（契约-compliant harness build `a6789e5c`，
+     `runclient-audit158-15.log` / `server-run28.log`，AutoAud9：chat `/register`/auth/`/login`/`/login gui`/GUI submit/
+     重连 chat `/login` 全部通过）。
+
+
+## 12. task-190：修复 A 返工（契约对齐：主动 OK action=0/rid=0；改 parseAuthResult 而非服务端形状）
+
+sec-auditor task-188 复核指出 task-173 的 A 修法偏离 `docs/contracts/PROTOCOL.md §6.8/§3.4` 并造成跨加载器
+chat-auth 回归（Forge 各支 `proactiveOk` 只接受 action==0）。返工内容：
+
+- `AuthManager.applyOutcome` 命令认证成功**恢复** `sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod)`
+  （契约主动 OK：action=0, requestId=0, code=0, remaining=0xFF, retry/ban=0, authMethod 1..4）。
+- `ProtocolCodec.parseAuthResult`：OK 且 authMethod∈1..4 时，除 action∈{LOGIN,REGISTER} 的 AuthSubmit 回显外，
+  额外放行 **`requestId==0 && action==0`** 的主动 OK；其余（action=3、action=0 且 rid≠0、authMethod>4、
+  remaining≠0xFF、非 OK 带 authMethod≠0 等）仍 `ProtocolFormatException`。
+- `ClientState.onAuthResult` proactiveOk 恢复为契约形状 `rid==0 && action==0 && code==0 && authMethod 1..4`；
+  AuthSubmit 回显路径（pending rid 匹配）不变。
+- `CONTRACT.md` 撤回 0cd9d0a 的错误表述（“action=0+authMethod>=1 为非法/必须 action=LOGIN/REGISTER”），
+  改为与主契约一致的描述；README/VERIFICATION 同步更正。
+- 跨加载器依据：Fabric 服务端现在发出的 wire 形状与 Forge 服务端一致（action=0/rid=0），Forge 1.13.2/1.14.4/
+  1.20.2/1.20.4/1.20.6 的 `ClientState`/`ClientViewPolicy` proactiveOk 只接受 action==0 → 可正常接受；
+  Fabric 客户端自身的新 parser 也接受同一形状。Forge 客户端实机未在本次运行（静态形状一致 + 契约对齐）。
+- 验证（契约-compliant 新 jar）：`clean build` **19 类 / 73 tests / 0 failures**；**真客户端 audit158 = 30/30 PASS**
+  （`runclient-audit158-15.log`，AutoAud9，run28：含 chat `/register` 路径是 GUI submit；auth 后 `/logout`→chat
+  `/login`（rid0 action=0 主动 OK）→AUTHENTICATED 共 4 次（respawn 后、两轮高空 logout 后、重连后）+ `/login gui`
+  + GUI submit 全部通过；其余 30 项同 §11）；raw 回归见 `raw190-*.log`；protect/anchor/zombie 见 §11。
+- 备注：raw “reconnect” 无独立脚本（1.13.2-Fabric 的 `unilogin-e2e-1144.js` = full 23 步），重连用真客户端
+  same-JVM reconnect + `/login` 验证（§11 ⑥）。

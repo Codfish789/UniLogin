@@ -75,16 +75,18 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
   `剩余时间：N 秒 · 剩余次数：N`（`&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`）。
   实测：`anchor158` 15/15（初始悬空 202→锚点 201、切模式、重生 202→201、空中 logout，各 13.5s 无 floating
   kick）、`protect158` 3×13/13、raw 150/150 回归。
-- **task-173 真客户端复测 + 3 个真客户端缺陷修复**：① CHAT 命令认证（`/register`、`/login`、`/l`）成功后
-  客户端仍本地锁定 → 服务端命令认证 AuthResult 改发 `action=ACTION_LOGIN/REGISTER, rid=0`（旧 action=0 是
-  协议非法形状被 codec 丢弃）+ `ClientState.onAuthResult` proactive 分支接受 action 1/2；② `/logout` 重锁后
+- **task-173/task-190 真客户端复测 + 3 个真客户端缺陷修复**：① CHAT 命令认证（`/register`、`/login`、`/l`）成功后
+  客户端仍本地锁定 → 按主契约 `PROTOCOL §6.8` 服务端保持主动 OK `action=0/rid=0`；修复 Fabric
+  `ProtocolCodec.parseAuthResult` 放行 `rid==0 && action==0` 的主动 OK，`ClientState.onAuthResult` proactive
+  仍只认 `action==0`（0cd9d0a 曾误改服务端为 action=1/2 被 sec-auditor 判 FAIL，task-190 已撤回并改 parser）；
+  ② `/logout` 重锁后
   客户端 phase 保持 AUTHENTICATED → `onChallenge` 在 AUTHENTICATED 下收到新 Challenge 归位 CHALLENGE_READY；
   ③ floating kick 第二触发点：vanilla `ServerPlayNetworkHandler.tick` 的 floating 计数在锁定玩家移动包
   停止后卡 true → 80 ticks 踢；锁定玩家每 tick 清零 `field_13878/field_8932`。真 1.13.2 Legacy Fabric
   客户端 audit158 **30/30 PASS**：en CHAT 三件套、CHAT 60tick 位移 0.0000、zombie×2+skeleton 30s health 20、
   auth 后 16.0/17.5 伤害、logout 13.5s 0 伤、`/kill`→respawn (health20, raw 202→anchor 201, 13.5s 无 kick)、
   高空 tp→logout ×2 各 13.5s 无 kick、ChatScreen 首次 T 同按键打开+切 CHAT、GUI 防弹窗、zh 迟到 locale
-  `剩余时间：44 秒 · 剩余次数：3`、`/login gui`、logout GUI 重开、同 JVM 重连 hello+chat login。70 tests；4 张游戏内截图见 `scratch\impl-1213-fabric\preview15d-1.13.2-Fabric-e06b0cf5`。
+  `剩余时间：44 秒 · 剩余次数：3`、`/login gui`、logout GUI 重开、同 JVM 重连 hello+chat login。73 tests（task-190 返工后）；4 张游戏内截图见 `scratch\impl-1213-fabric\preview15d-1.13.2-Fabric-e06b0cf5`。
 - **客户端层（task-142）**：`client/`（ClientConfig、ClientState、ClientRuntime、GuiUniLogin、UniLoginFabricClient、
   AutoClientProbe）与 4 个 client Mixin（MinecraftClient / KeyboardInput / ClientPlayerEntity /
   ClientPlayNetworkHandler）；**无 Fabric API**。`GuiUniLogin` 对照 1.13.2-Forge：标题仅表单名、每密码框独立

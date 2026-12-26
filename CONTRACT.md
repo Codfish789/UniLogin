@@ -116,10 +116,15 @@
   `ClientStatusC2SPacket PERFORM_RESPAWN`；首次 T 同时切 CHAT 并打开 ChatScreen（原两次 T 流程废弃）；
   `zh_cn unilogin.reminder.actionbar` = `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`
   （`剩余时间：N 秒 · 剩余次数：N`，UX_STANDARD 精确要求）。
-- **task-173 真客户端修复**：命令认证成功 AuthResult 必须 `action=LOGIN/REGISTER, requestId=0`（`action=0 +
-  authMethod>=1` 为协议非法形状）；`ClientState.onAuthResult` proactive 接受 action 1/2 rid0，`onChallenge`
-  在 AUTHENTICATED 时（/logout 重锁）回 CHALLENGE_READY；`ServerPlayNetworkHandlerMixin.tick` 对锁定玩家清零
-  vanilla floating 计数（`field_13878/field_8932`），防止锁定玩家移动包停止后的 `floating too long` 踢线。
+- **task-173/task-190 真客户端修复**：命令认证（`/register`、`/login`、`/l`）成功后服务端按主契约
+  `PROTOCOL.md §6.8/§3.4` 发**主动 OK 通知** `S2C_AUTH_RESULT(action=0, requestId=0, code=0,
+  remainingAttempts=0xFF, retryAfterMs=0, banRemainingMs=0, authMethod=1..4)`（**action=0/rid=0 不是非法形状**；
+  服务端 `AuthManager.applyOutcome` 的 `!viaProtocol` 分支保持契约形状）。修复在 Fabric 客户端：
+  `ProtocolCodec.parseAuthResult` 放行 `requestId==0 && action==0` 的主动 OK（旧逻辑误拒 `action=0+authMethod>=1`），
+  `ClientState.onAuthResult` proactive 仍只认 `rid==0 && action==0 && code==0 && authMethod∈1..4`（不接受 action 1/2
+  作为主动 OK；AuthSubmit 回显仍按 pending requestId 匹配）；`onChallenge` 在 AUTHENTICATED 时（/logout 重锁）
+  回 CHALLENGE_READY；`ServerPlayNetworkHandlerMixin.tick` 对锁定玩家清零 vanilla floating 计数
+  （`field_13878/field_8932`），防止锁定玩家移动包停止后的 `floating too long` 踢线。
 - 可选键位 `key.unilogin.toggle` 未移植（无 Fabric API 键位注册；GUI 经 `/login gui` 或服务器 `OpenGui` 打开）；
   AutoClient probe 仅由 `-Dunilogin.autoclient=1` 启用（测试用；正常游玩无影响）。
 - 真客户端实测（Loom `runClient`，1.13.2 Legacy Fabric + legacy yarn，AutoClient probe）：见 VERIFICATION §6。
