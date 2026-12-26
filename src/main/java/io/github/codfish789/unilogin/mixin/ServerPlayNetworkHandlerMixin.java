@@ -19,6 +19,38 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerPlayNetworkHandler.class)
 public abstract class ServerPlayNetworkHandlerMixin {
+    /**
+     * task-173 real-client/raw protect probe: vanilla {@code ServerPlayNetworkHandler.tick()}
+     * increments its floating counter whenever the last movement packet left {@code floating}=true
+     * (dy >= -0.03125) and kicks after 80 ticks ("floating too long -> Flying is not enabled").
+     * A locked player cannot move: its movement packets are dropped/clamped and may stop arriving
+     * after a jump attempt, leaving the flag stuck true (reproduced: protect-e2e at spawn y=65,
+     * kicked 8s after join even though the anchor was grounded). Reset the handler's floating
+     * flag/counter for locked players every tick; the anchor enforcement is authoritative.
+     */
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void unilogin$clearLockedFloating(CallbackInfo ci) {
+        try {
+            ServerPlayNetworkHandler self = (ServerPlayNetworkHandler) (Object) this;
+            ServerPlayerEntity player = self.player;
+            AuthManager rm = UniLoginFabric.runtime();
+            if (player == null || rm == null || !rm.isLocked(player.getUuid())) {
+                return;
+            }
+            for (java.lang.reflect.Field f : self.getClass().getDeclaredFields()) {
+                if (f.getType() == boolean.class && "field_13878".equals(f.getName())) {
+                    f.setAccessible(true);
+                    f.setBoolean(self, false);
+                } else if (f.getType() == int.class && "field_8932".equals(f.getName())) {
+                    f.setAccessible(true);
+                    f.setInt(self, 0);
+                }
+            }
+        } catch (Throwable ignored) {
+            // never break the network tick
+        }
+    }
+
     @Inject(method = "onDisconnected", at = @At("HEAD"))
     private void unilogin$onDisconnected(Text reason, CallbackInfo ci) {
         ServerPlayerEntity player = ((ServerPlayNetworkHandler) (Object) this).player;

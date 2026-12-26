@@ -206,7 +206,12 @@ public final class ClientState {
             helloSent = true;
             LOG.info("UniLogin client: Challenge received; ClientHello sent (locale={}, uiMode={}, version={})", loc, ClientConfig.preferredUiMode(), UniLoginFabric.MOD_VERSION);
         }
-        if (phase != Phase.AUTHENTICATED) {
+        if (phase != Phase.INCOMPATIBLE) {
+            // task-173 real-client probe: after /logout the server re-locks and sends a fresh
+            // Challenge while the client is still AUTHENTICATED (freshEpisode above). The old
+            // `phase != AUTHENTICATED` guard kept the client AUTHENTICATED, so /logout never
+            // re-engaged the local lock / GUI (server locked, client locally "authenticated").
+            // A Challenge received while AUTHENTICATED is exactly the REAUTH-after-/logout episode.
             phase = Phase.CHALLENGE_READY;
         }
     }
@@ -250,7 +255,14 @@ public final class ClientState {
 
     private static void onAuthResult(Messages.AuthResult ar) {
         long rid = ar.requestId;
-        boolean proactiveOk = rid == 0 && ar.action == 0 && ar.code == 0 && ar.authMethod >= 1 && ar.authMethod <= 4;
+        // task-173 real-client probe: a CHAT command auth (/register, /login, /l) is submitted with
+        // requestId=0 and action=ACTION_LOGIN(1)/ACTION_REGISTER(2) (AuthManager.submitCommandAuth ->
+        // submitBusiness(..., 0L, action, ...)). The old proactive guard only accepted action==0, so
+        // the AuthResult OK of a successful chat command was ignored: the server authenticated the
+        // player (chat "Registration successful") while the client stayed CHALLENGE_READY /
+        // locally locked. Accept the command-auth actions too (still rid==0, code==0, authMethod 1..4).
+        boolean proactiveOk = rid == 0 && ar.code == 0 && ar.authMethod >= 1 && ar.authMethod <= 4
+                && (ar.action == 0 || ar.action == Protocol.ACTION_LOGIN || ar.action == Protocol.ACTION_REGISTER);
         if (rid != 0 && rid != pendingId) {
             return;
         }
