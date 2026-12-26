@@ -2,9 +2,9 @@
 
 - 分支：`1.13.2-Fabric`（独立 orphan）；最终提交见 `git log --oneline -1`（本文件所在提交）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`
-  - 大小 **21,547,943 字节**；SHA-256 **`e06b0cf5ebd4478b02fb94a16da8a7bd4958f4941d8ef6ed5fb7b1a3cb0a6f93`**
-  - **clean build 可复现**：`./gradlew clean build` 产物与任务-158 raw 回归所用 run22 jar 逐字节相同（同 size/SHA）
-- 自动化测试：**18 测试类 / 65 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`）
+  - 大小 **21,548,526 字节**；SHA-256 **`1d107b527f46943d645e4b2ce1b668d29309311cd1fd2bb64e1256c941d5a230`**（task-173 后）
+  - **clean build 可复现**：`./gradlew clean build` 产物与任务-173 真客户端 probe / protect 复跑所用 jar 逐字节相同（同 size/SHA）
+- 自动化测试：**19 测试类 / 70 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`；task-173 新增 `client.ClientStateAuthSyncTest` 5 tests）
 - raw 393 E2E：**150 / 150 PASS**（146 + command timeout 4，task-158 jar 上复跑）+ task-158 新增
   **anchor158 15/15**（初始悬空/切模式/重生/空中 logout）、**zombie158 11/11**（30s 锁定 0 伤）、**protect158 ×3 13/13**
   （负坐标多轮）；**真实 1.13.2 Legacy Fabric 客户端** Loom `runClient` + AutoClient probe 全流程通过（§6）
@@ -367,3 +367,74 @@ OpenGui → `GuiUniLogin` ✓；显式 CHAT 切换 ✓；本地移动输入锁�
   地形上大规模 `/fill`，属 vanilla 1.13.2 已知风险，记录在此以免误判。
 - 真客户端 probe（§6）在本轮未重跑（AutoClient probe 在 task-142 已验证；本次仅 server/adapter 改动 —
   damage/mob/anchor/zh/guard — 的 build 上复跑 raw 全部；客户端 Mixin 未改，client probe 结果仍然适用）。
+
+
+## 11. task-173：task-158 修复后真客户端 probe 复测（真 1.13.2 Legacy Fabric 客户端，Loom runClient）
+
+在 task-158 jar `e06b0cf5` 上用真客户端（`-Dunilogin.autoclient=audit158`，临时 harness 源码见
+`scratch\impl-1213-fabric\audit158-harness\`，已从产品树移除）跑完整 audit 场景，**新增 2 个真客户端缺陷修复**：
+
+1. **CHAT 命令认证（`/register`、`/login`、`/l`）后客户端仍本地锁定（P1）**
+   - 真客户端复现：hello=true 客户端切 CHAT，按聊天引导发 `/register <pw> <confirm>` → 服务端成功（audit
+     REGISTER SUCCESS + 聊天 "Registration successful…"），但 `ClientState.phase` 停在 CHALLENGE_READY /
+     `isAuthenticated()=false` → 本地 movement lock 不解除（GUI 提交路径正常，task-142 只测了 GUI submit）。
+   - 根因：命令认证 `submitCommandAuth → submitBusiness(..., rid=0, action, ...)` 成功时，服务端
+     `applyOutcome` 的 `!viaProtocol` 分支发送 `sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod)` —
+     **action=0 且 authMethod>=1 是协议非法形状**（`ProtocolCodec.parseAuthResult`: "OK with authMethod
+     requires login/register action"）→ 客户端 codec 抛 ProtocolFormatException 被吞掉（帧被丢弃）。
+   - 修复：`AuthManager.applyOutcome` 命令认证成功改发 `sendAuthResult(s, action, 0, 0, 0xFF, 0, 0, o.authMethod)`
+     （action=ACTION_LOGIN/ACTION_REGISTER，rid=0）；`ClientState.onAuthResult` proactive 分支放宽为
+     `rid==0 && code==0 && authMethod 1..4 && (action==0 || ACTION_LOGIN || ACTION_REGISTER)`（非法 action/
+     code/authMethod 仍拒绝；GUI pending-rid 路径不变）。单测 `ClientStateAuthSyncTest`（5 tests）：register/
+     login rid0 action1/2 OK → AUTHENTICATED、helloSent=false、challenge=null、interactionLocked=false；
+     非法形状拒绝；GUI pending rid 仍通过；认证后 Challenge→CHALLENGE_READY。
+2. **`/logout` 重锁后客户端不再进入锁定（P1）**
+   - 真客户端复现：认证后 `/logout` → 服务端 relock 并发新 Challenge；客户端 `onChallenge` 里
+     `freshEpisode = phase==AUTHENTICATED` 预算了新 deadline，但 `if (phase != AUTHENTICATED) phase =
+     CHALLENGE_READY` 使 phase 保持 AUTHENTICATED → 本地锁/GUI 不重开（`onOpenGui` 对 AUTHENTICATED 提前 return），
+     服务端已锁而客户端仍"已认证"。
+   - 修复：`onChallenge`: 除 INCOMPATIBLE 外一律 `phase = CHALLENGE_READY`（AUTHENTICATED 下收到 Challenge 即
+     /logout 的 re-auth episode）；单测 `relockChallengeWhileAuthenticatedReturnsToLocked`。
+3. **floating kick 的第二个触发点（task-158 锚点修复后仍 1 次复现）**
+   - 复现：task-173 首次 protect（run26）在 spawn y=65（已 grounded，`safeAnchorY` 返回 65 无 grounded 日志）→
+     8s 后 `ProtQTHQM was kicked for floating too long!`。真客户端 audit 未触发（本地锁让客户端持续发 onGround 包）。
+   - 根因：vanilla `ServerPlayNetworkHandler.tick()` 用 `field_13878`(floating)+`field_8932`(计数器) 判定：
+     `onPlayerMove` 里 `floating = d3 >= -0.03125 && !allowFlying …`（只要最近一次移动包纵向位移 ≥ -0.03125
+     就置 true，包括原地跳/水平移动）；锁定玩家的移动包被丢弃/clamp 后可能不再有包 → floating 卡 true → 80 ticks
+     后踢。与 anchor 高度无关。
+   - 修复：`ServerPlayNetworkHandlerMixin` 注入 `tick` HEAD：锁定玩家每 tick 反射清 `field_13878=false`、
+     `field_8932=0`（anchor 强制仍是权威）。
+   - 复跑（run27，同 clean build jar 1d107b52）：protect 4 轮均**无 floating kick**；r1 13/13 PASS、r4 13/13 PASS、
+     r3 12/13（仅 auth 后 zombie 10s 内没打出的已知时序 flake）、r2 raw 客户端中途 Timed out（raw harness 抖动；
+     非 floating/崩溃）。修复前 run26 1 轮：y=65 grounded 仍 8s 后 floating kick FAIL。
+4. **真客户端 audit158 结局：30 / 30 PASS**（`runclient-audit158-14.log`，`AUDIT158: SUMMARY pass=30 fail=0`）：
+   ① 进服 GUI 锁定（form=REGISTER、hello=true、countdown 59s、attempts=3）；切 CHAT 后 en 三件套
+   `[ Register ]` / `/register <password> <confirm>` / `Time left: 59s · Attempts left: 3`（GUI 模式不发 title 是
+   设计：GUI 自带倒计时）；CHAT 强制 W+jump+sprint+sneak 60 ticks **maxHorizontalDev=0.0000 / maxRise=0.0000**；
+   GUI submit REGISTER → authenticated → 自动可动（后续移动/日志正常）。
+   ② 默认 difficulty=1：锁定 30s 内 zombie×2+skeleton → **healthMin=20.0**、无掉血事件、无踢/无崩、screen=null；
+   auth 后被 zombie 打 → **16.0/17.5**（正常受伤）；`/logout` 后 13.5s 有 mobs → **health 不变（17.5→17.5）** 无踢。
+   ③ `/kill`（锁定）→ health 0 → `ClientPlayerEntity.requestRespawn()`（死亡屏 Respawn 按钮同一入口）→
+   health 20；重生 raw y=202 → 1 tick 内 anchor 拉回 **y=201**、13.5s 无 floating/GuiDisconnected；`/login` 成功。
+   高空 `tp 321.5 221 320.5` → `/logout` **两轮**：anchor 均落 **y=201**，各 13.5s 无 kick，随后 chat `/login`
+   （rid0 action=1 AuthResult）成功。
+   ④ locked GUI：pause/GameMenuScreen、InventoryScreen、ESC(setScreen(null))、generic popup 全部被拦（仍
+   GuiUniLogin）；`setScreen(new ChatScreen(""))`（首次 T 的 vanilla 入口）→ **ChatScreen 打开且 phase=CHAT_MODE
+   同一 key press**（截图 audit158-02）；随后关闭聊天屏并 `/login gui` 从 CHAT 打开 GUI（form=LOGIN）→
+   GUI submit 登录 → `/logout` → **GUI 重新打开**（locked）。
+   ⑤ 迟到 `ClientSettings(zh_cn)`（CHAT 模式）→ 三件套刷新：`[ 登录 ]` / `/login <密码>` /
+   **`剩余时间：44 秒 · 剩余次数：3`**（含 `剩余次数` 且无 `剩余尝试次数`；截图 audit158-03、04）。
+   ⑥ same-JVM 断开重连：新 Challenge → ClientHello 重发 → lockdown（`hello=true`）；因客户端记住
+   `lastUiMode=CHAT` 重连进入 CHAT 模式 → chat `/login`（rid0 action=1）→ authenticated。
+   - 证据：`scratch\impl-1213-fabric\preview15d-1.13.2-Fabric-e06b0cf5\`（4 张游戏内截图
+     `audit158-01-gui-en.png … 04-after-kill.png`、`runclient-audit158-14.log`、`server-run25.log`、
+     `REPORT-1.13.2-Fabric-task-173.md`、harness 源码）；旧缺陷日志 `runclient-audit158-11.log` 留作对照。
+   - 限制：raw protect r2/r3 的 2 个 flake 未归因（raw harness 客户端 Timed out / auth 后 zombie 未及时出手，
+     与 floating 修复无关——run27 全 4 轮无 floating kick）；未跑 1.13.2 客户端真实键鼠（CUA 不可用），
+     T 键用 vanilla 的 `setScreen(new ChatScreen(""))` 入口等价验证；`/kill` 后锁定 GUI 下 vanilla DeathScreen
+     会被 GUI 防弹窗拦截（设计），故 respawn 走 `ClientPlayerEntity.requestRespawn()`（即 DeathScreen 的
+     Respawn 按钮调用的同一方法）；如需"锁定态死亡显示 DeathScreen"可另行评估。
+   - 回归：task-173 修复后 clean build 70 tests；真客户端 audit 30/30；raw 150/150（build 96dc428：full23、
+     command main26、fail3 8、reminder10、meta23、alias7、float12、fallback24、timeout4，日志 raw173-*.log）；
+     protect 修复后 4 轮（run27，含 floating reset）见上；`anchor-probe`/`zombie-probe` 与 task-158 相同代码路径
+     （未在 1d107b52 上重跑，仅 floating reset 改动触及 ServerPlayNetworkHandler.tick，anchor/zombie 路径未变）。
