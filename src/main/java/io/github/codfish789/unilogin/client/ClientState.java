@@ -199,9 +199,13 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        if (phase != Phase.AUTHENTICATED) {
-            phase = Phase.CHALLENGE_READY;
-        }
+        // Reauth (server /logout while AUTHENTICATED; same defect as 1.20.1-Forge task-189 /
+        // 1.13.2 task-159): a new Challenge during AUTHENTICATED starts a fresh unauthenticated
+        // episode. The old guard kept AUTHENTICATED, so interactionLocked() stayed false and
+        // onOpenGui returned early -> /login gui never opened until another login. Always follow
+        // the new Challenge; helloSent=false after auth success means ClientHello is re-sent and
+        // the server answers ModeState + pendingPostChallenge OpenGui.
+        phase = Phase.CHALLENGE_READY;
     }
 
     private static void onModeState(Messages.ModeState ms) {
@@ -220,7 +224,7 @@ public final class ClientState {
     }
 
     private static void onOpenGui(Messages.OpenGui og) {
-        if (phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE || challenge == null) {
+        if (!canOpenGui()) {
             return;
         }
         form = og.form;
@@ -229,14 +233,26 @@ public final class ClientState {
                     og.remainingAuthTimeoutSeconds);
         }
         phase = Phase.GUI_OPEN;
-        // 1.15.2: Minecraft#execute (RecursiveEventLoop), currentScreen + displayGuiScreen.
-        Minecraft.getInstance().execute(() -> {
-            if (Minecraft.getInstance().currentScreen instanceof UniLoginScreen) {
-                ((UniLoginScreen) Minecraft.getInstance().currentScreen).onServerForm(form);
-            } else {
-                Minecraft.getInstance().displayGuiScreen(new UniLoginScreen());
-            }
-        });
+        try {
+            // 1.15.2: Minecraft#execute (RecursiveEventLoop), currentScreen + displayGuiScreen.
+            Minecraft.getInstance().execute(() -> {
+                if (Minecraft.getInstance().currentScreen instanceof UniLoginScreen) {
+                    ((UniLoginScreen) Minecraft.getInstance().currentScreen).onServerForm(form);
+                } else {
+                    Minecraft.getInstance().displayGuiScreen(new UniLoginScreen());
+                }
+            });
+        } catch (Throwable ignored) {
+            // no client instance (unit tests / shutdown): phase stays GUI_OPEN
+        }
+    }
+
+    /**
+     * Whether a server OpenGui may be accepted. False while authenticated/incompatible or when no
+     * Challenge is held (the old reauth bug kept AUTHENTICATED + challenge -> GUI suppressed).
+     */
+    static boolean canOpenGui() {
+        return phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE && challenge != null;
     }
 
     private static void onAuthResult(Messages.AuthResult ar) {
@@ -446,7 +462,7 @@ public final class ClientState {
                     phase = serverMode == Protocol.UI_MODE_CHAT ? Phase.CHAT_MODE : Phase.GUI_OPEN;
                 }
             }
-            if (phase == Phase.AUTHENTICATED && !helloSent && challenge != null) {
+            if (phase == Phase.AUTHENTICATED && challenge != null) {
                 // server relocked this connection (e.g. after /logout): follow the new challenge
                 phase = Phase.CHALLENGE_READY;
             }

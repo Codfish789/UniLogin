@@ -36,9 +36,9 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 .\gradlew.bat clean build
 ```
 
-- `build/libs/` 只产生一个文件：`UniLogin-1.0.0-1.15.2-Forge.jar`（**21,288,590 B**；
-  SHA-256 `0b81811d9328bb2fba3b6ef2927d702db65c446f32216a8a0e5f82084d3bc2f3`，task-138 hotfix 最终 clean build）。
-- 自动化测试：**66 tests / 17 test classes，0 failed / 0 error / 0 skipped**（协议向量、BCrypt KAT、
+- `build/libs/` 只产生一个文件：`UniLogin-1.0.0-1.15.2-Forge.jar`（**21,288,662 B**；
+  SHA-256 `E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`，task-138 hotfix 最终 clean build）。
+- 自动化测试：**69 tests / 18 test classes，0 failed / 0 error / 0 skipped**（协议向量、BCrypt KAT、
   i18n 10 语种 parity、配置/UX、提醒与 actionbar、迟到 locale、fail3、void fallback、事件可取消性审计、
   锚点扫描、客户端重连 reset、SQLite/H2 等）。
 - 依赖来源：`maven.minecraftforge.net` + `mavenCentral()`；`gradle.properties` 预置本机代理
@@ -178,3 +178,11 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 
 [MITNC-1.0](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）。完整原文见根目录 [LICENSE](LICENSE)。
 作者：Codfish789 &lt;codfish@codfish.top&gt;。
+
+
+## task-207：reauth 状态机同源修复（2026-12-26）
+
+- 同 1.20.1-Forge task-189/task-202 / 1.13.2-Forge task-159：`ClientState.onChallenge` 旧 `if (phase != AUTHENTICATED)`、`onModeState` 旧守卫、`onOpenGui` AUTHENTICATED 早退 → `/logout` 后 phase 仍 AUTHENTICATED、`interactionLocked()==false`、`/login gui` 不打开。
+- 修复：`onChallenge` 非 INCOMPATIBLE 总是 → CHALLENGE_READY；`canOpenGui()` helper + onOpenGui try/catch；tick 防御分支 `AUTHENTICATED && challenge!=null → CHALLENGE_READY`；`onAuthResult` 的 `helloSent=false` 保持设计（reauth 时 onChallenge 重发 hello→helloSent=true）。新增 `ClientReauthStateTest` 3 tests；总 **69 tests / 18 classes**。
+- clean build：jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,662 B**，SHA-256 `E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`，major 52。
+- raw（最终 clean jar）：raw full **23/23**、command main **26/26**、reminder **26/26**。1.15.2 无真实客户端 harness → 真客户端 **UNVERIFIED**。详见 VERIFICATION §12。

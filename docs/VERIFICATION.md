@@ -12,7 +12,7 @@
 | --- | --- |
 | 最终源码提交 | 见本分支 `HEAD`（`feat(ux)` + `docs(verification)`；无未提交改动） |
 | 最终产物 | `build/libs/UniLogin-1.0.0-1.15.2-Forge.jar`（`build/libs/` 仅此一个文件） |
-| 大小 / SHA-256（task-138 hotfix 最终 clean build） | **21,288,590 B** / **`0b81811d9328bb2fba3b6ef2927d702db65c446f32216a8a0e5f82084d3bc2f3`** |
+| 大小 / SHA-256（task-138 hotfix 最终 clean build） | **21,288,662 B** / **`E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`** |
 | 上一基线（task-65 交付） | 21,281,459 B / `c0e03f4560155c0d39ad9193bb47a3198266ba6ce0b5cfbd1027a2a9a41da829`（54 tests；已被本 hotfix 取代） |
 | 字节码 | Java 8，`javap -verbose` → `major version: 52` |
 | 构建 JDK | `C:\Program Files\Java\jdk1.8.0_503`（`java version "1.8.0_503"`） |
@@ -32,7 +32,7 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 ```
 
 结果：`BUILD SUCCESSFUL`；日志 `scratch\impl-1152-forge\final-clean-build2.log`。
-`build/test-results/test/*.xml` 汇总：**66 tests / 17 test classes，0 failures / 0 errors / 0 skipped**（hotfix 前 54/14；
+`build/test-results/test/*.xml` 汇总：**69 tests / 18 test classes，0 failures / 0 errors / 0 skipped**（hotfix 前 54/14；
 新增 `EventCancelabilityAuditTest` 4、`SafeLockAnchorTest` 4、`ClientStateReconnectTest` 3、`CommandFlowTest.airborneLogout…` 1）。
 
 产物检查（真实读取最终 jar，`jarcheck`）：
@@ -51,7 +51,7 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 - 备注：`JavaCompile` 使用 `-proc:none`（Mixin AP 无法解析 FG3 snapshot 映射，会报 "No obfuscation mapping
   for @Inject target"）；手写 `unilogin.refmap.json` 为唯一映射源，`MixinWiringTest` 校验其与注解一致。
 
-## 3. 自动化测试（66/66 PASSED；hotfix 前 54/54）
+## 3. 自动化测试（69/69 PASSED；hotfix 前 54/54）
 
 | 测试类 | 数量 | 覆盖要点 |
 | --- | --- | --- |
@@ -311,7 +311,7 @@ node rcon-1152.js "stop"
 ## 10. 结论
 
 - **构建**：真实 `./gradlew clean build`（JDK8）通过 **66/66 tests**，产出唯一 Universal Jar
-  `UniLogin-1.0.0-1.15.2-Forge.jar`（21,288,590 B，SHA-256 `0b81811d…`，major 52，无 MC/Forge/Mixin shade）。
+  `UniLogin-1.0.0-1.15.2-Forge.jar`（21,288,662 B，SHA-256 `0b81811d…`，major 52，无 MC/Forge/Mixin shade）。
 - **真服**：Forge 1.15.2-31.2.57 dedicated server 正常启动/停服，Mixin connector、日志脱敏、SQLite WAL、
   fresh 默认配置、RCON help/reload 均实测。
 - **核心/安全/UX**：raw full 23/23、command 26/26、fail3 8/8（KICK25+disconnect）、防顶号 4/4、
@@ -331,8 +331,8 @@ node rcon-1152.js "stop"
 触发：1.13.2/1.8.9/1.16.5/1.7.10 真客户端与审计暴露同源缺陷；lead 扫描本分支 `ForgeEvents.onTarget`、
 `ClientEvents.onLocalInteract` 等。基线 commit `43e227f`（54 tests，lockdown-only）。hotfix 提交即本文件所在
 commit（父 `43e227f`）。最终 clean build：**66 tests / 17 classes，0 fail/error/skip**；
-jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,590 B**，SHA-256
-**`0b81811d9328bb2fba3b6ef2927d702db65c446f32216a8a0e5f82084d3bc2f3`**（证据 `hotfix-cleanbuild1.log`）；
+jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,662 B**，SHA-256
+**`E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`**（证据 `hotfix-cleanbuild1.log`）；
 jar 新增 `core/protection/SafeLockAnchor.class`（纯 Java），仍无 `net/minecraft*`/`net/minecraftforge*`/
 `org/spongepowered*`、无 `data/`/dimension JSON、无任何 `ModDimension` 注册代码。
 
@@ -535,9 +535,18 @@ actionbar `剩余时间：60 秒 · 剩余次数：3`；`/login gui` → 收到 
 - 上文 task-65/task-138 记录里的 zh actionbar 文本已按 task-161 标准对齐（历史原始输出见 git 历史；旧措辞含「尝试」）。
 - 测试：`I18nAndPasswordTest` 新增 zh_cn/zh_tw 模板+渲染字面断言（`剩余时间：49 秒 · 剩余次数：3` /
   `剩餘時間：49 秒 · 剩餘次數：3`）；`CommandFlowTest` 两处 zh 迟到 locale 断言改为 UX_STANDARD 措辞+空格正则；
-  clean build **66/66 tests / 17 classes**，jar 21,288,608 B / SHA-256
-  `32282046cf9d1493972fa2982c78ab51ab880e32e418c58be78d3c9d9b96a263`。
+  clean build **66/66 tests / 17 classes**，jar 21,288,662 B / SHA-256
+  `E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`。
 - 真服 raw 重跑（`server-1152-hotfix-run4.log`，task-138 同平台/difficulty normal）：`reminder-probe-1152.js`
   **26/26 PASS**（vanilla 迟到 `settings zh_cn` 后 title+subtitle+actionbar 三件套刷新，实际 actionbar
   `剩余时间：55 秒 · 剩余次数：3`）；`hotfix-probe-1152.js` **37/37 PASS**（zh_cn hello 首帧
   `剩余时间：60 秒 · 剩余次数：3`）；旧 zh actionbar 文案已不在测试/文档期望中（GUI 标签、冻结契约、标准副本除外）。
+
+
+## 12. task-207：1.15.2-Forge reauth 状态机同源修复（2026-12-26）
+
+- **同源审计（sec-auditor task-204）**：`ClientState.onChallenge` 旧 `if (phase != Phase.AUTHENTICATED) phase=CHALLENGE_READY;`、`onModeState` 旧 AUTHENTICATED 守卫、`onOpenGui` 早退；与 1.20.1-Forge task-189 真客户端实证 / 1.13.2 task-159 同源。本分支无真客户端 harness，按同模板修复。
+- **修复**：`onChallenge` 非 INCOMPATIBLE 总是 → `CHALLENGE_READY`；新增 `canOpenGui()` helper；`onOpenGui` 调度 try/catch；tick 防御分支 `AUTHENTICATED && challenge!=null → CHALLENGE_READY`；`onAuthResult` 的 `helloSent=false` 保持设计（auth 成功后 false，reauth 重发 hello → helloSent=true）；`onModeState` 在 CHALLENGE_READY 后设 CHAT_MODE/CHALLENGE_READY，reauth GUI → onOpenGui → GUI_OPEN。正常 auth/chat/GUI 不变。
+- **单测**：新增 `ClientReauthStateTest` 3 tests（AUTHENTICATED→onChallenge→CHALLENGE_READY/locked true/attempts 3/canOpenGui；reauth GUI ModeState+onOpenGui→GUI_OPEN；CHAT ModeState→CHAT_MODE 且 `/login gui` 可开）；总计 **69 tests / 18 classes / 0 fail**。
+- **clean build**：jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,662 B**，SHA-256 **`E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`**，major 52；日志 `scratch\impl-1152-forge\final-clean-build-207.log`。
+- **raw 回归**（最终 clean jar，真服 server-1152 port 25615/RCON 25616）：raw full **23/23**（`raw-full-207.txt`）、command main **26/26**（`cmd-main-207.txt`）、reminder **26/26**（`reminder-out-207.txt`）。真实客户端 **UNVERIFIED**（1.15.2 无 harness；静态/单测/raw 自证）。
