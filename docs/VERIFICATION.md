@@ -360,3 +360,31 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
   本轮不虚报 raw PASS（12-24 的 raw 记录保留为历史）。证据 `docs/evidence/task182-1211-*`。
 - 因此本分支 task-182 实测证据 = clean build 121 tests / 静态线程审计 / MoveGuardPolicyTest 8 项（含 movedBeyond eps 与
   look-only 语义）。**真 NeoForge 1.21.1 客户端 `/logout` + 真鼠标 look：UNVERIFIED**（1.21.11 真客户端 task-178 结果仅作同源对照）。
+
+---
+
+## 12. 2026-12-26 task-226：干净环境补跑 raw（解除 §11.3 的 raw 环境阻塞；当前最终状态）
+
+> 最终状态不变：HEAD `e684b5b`、121 tests / 14 suites、jar `4958d70d…`（23,857,070 B）。**产品代码未改**（本轮仅补验证 + docs/evidence）。
+
+### 12.1 task-182 raw 阻塞的根因（已定位，非产品、非 server kit）
+- scratch 共享 `node_modules\minecraft-protocol` 被本地补丁污染：`impl-1211-fabric\client\node_modules\minecraft-protocol\src\client\play.js:73-79`
+  与 `cross-e2e\client\node_modules\…` 都含 `client.on('ping', …) { write('pong') }`（注释 "UniLogin 1.20.2 E2E harness"）→ **自动 pong**。
+- 1.21.1 探针（ux-probe/command-e2e/meta/unilogin-e2e）又**手动写 pong** → 每个 config ping 发 2 个 pong；服务端 `handlePong` 无重复防护 →
+  第二个 pong 再走 `runConfiguration()` → `startNextTask()` → **`IllegalStateException: Task synchronize_registries has not finished yet`**
+  （`ServerConfigurationPacketListenerImpl.java:203 ← runConfiguration:99 ← handlePong:134`，play 之前、无 UniLogin 栈帧）。
+- `meta-1211-neoforge.js` 用 `createRequire('…/cross-e2e/client/package.json')` → 即使 NODE_PATH 指向干净库仍加载补丁库 → 仍 double pong。
+
+### 12.2 干净环境（`scratch\t226-clean-neoforge\`）
+全新 `npm install`（**minecraft-protocol 1.68.0 / minecraft-data 3.120.0，无补丁**）；新 server kit（NeoForge 21.1.268 libraries、无 world/config/logs、
+fresh 默认 **void / title / 10s / 60s**）、JDK21、端口 **25994/25995**、EULA、online-mode=false、RCON；meta 用 clean-lib 副本
+（仅 require 路径改到 `t226-clean-neoforge\client`）。脚本 `t226-clean-neoforge\run-t226.ps1` / `t226-rest.ps1`。
+
+### 12.3 干净环境结果（final jar `4958d70d…`）
+`ux-probe-1211 --scenario title` **18/18 PASS**、`--scenario void` **11/11 PASS**、`--scenario chat` 4 项 3 PASS / 1 时序
+（`count=1` reminder（11.5s 窗口内只到 ~10s 的第 1 条；需更长 wait）、无 title 等其余 3 项 PASS）；`command main` **25/26（预期）**、
+`command fail3` **7/8（预期）**（唯一 fail 均为已知 raw 协商限制：无 Challenge / 无 KICK 帧）；`meta-1211-neoforge` **31/31 PASS**。
+→ **§11.3 的 `synchronize_registries` 阻塞在干净环境已解除**。
+`unilogin-e2e-1211 --scenario full` 仍 watchdog timeout（`C2S neoforge:register` 后无 Challenge）—— 与历史记录一致的 1.21.1 协商限制，未变。
+证据：`docs/evidence/task226-1211-*.json`、`task226-1211-summary.txt`、`task226-1211-cleanenv-root-cause.txt`、
+`task226-cleanenv-report.md`；完整报告 `scratch\REPORT-neoforge-raw-cleanenv.md`。真 1.21.1 客户端仍 UNVERIFIED。

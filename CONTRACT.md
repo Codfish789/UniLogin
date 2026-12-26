@@ -22,6 +22,7 @@
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 契约偏离/增补：UX_STANDARD.md 增补配置（`chatReminderIntervalSeconds`=10、`chatReminderDisplay`=title、`isolationMode`=void 默认；缺失/非法→void，显式 lockdown 保留）、actionbar 提醒（167 键 i18n）与迟到语种刷新、client-only ghost/移动输入 Mixin、server-only 安全过滤 Mixin（C2S allow/deny、pre-void outbound、重复登录、可见性重同步）、void 纯数据包维度与硬冻结、重锁元数据主动清除（Team/每分 reset/Objective/19 display slot 置空/viewer-only CommandBossBar remove/PlayerInfoRemove(others)）与有状态 raw 探针（31 项，113 tests）；NeoForge 21.1 网络协商限制与未验证项见 `docs/VERIFICATION.md`
 - task-182（2026-12-26）：MoveGuard 双重加固（`MoveGuardPolicy` + `auth.isServerThread()`：Netty 线程不 cancel/不 teleport；`onLockedMovePacket` 仅 movedBeyond 锚点才 cancel+teleport，未变 PosRot/look-only 交 vanilla；4 个 resync HEAD handler 服务线程 defer）；121 tests / 14 suites；jar 23,857,070 B SHA `4958D70D…`；raw 本轮被既有 config-phase 环境问题阻塞（旧 jar 同现）；真 1.21.1 客户端 `/logout`+look UNVERIFIED。
+- task-226（2026-12-26）：干净环境（fresh npm minecraft-protocol 1.68.0 无补丁 + fresh NeoForge 21.1.268 kit + fresh world/config；25994/25995）补跑 raw —— ux-title 18/18、ux-void 11/11、meta 31/31、command main 25/26（预期）、fail3 7/8（预期）PASS；根因=共享 node_modules 被 patch 自动 pong + 探针手动 pong 双重应答（非产品）。详见 VERIFICATION §12。
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。

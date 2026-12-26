@@ -1,0 +1,14 @@
+1.21.1-NeoForge task-226 clean-environment raw rerun (2026-12-26; HEAD e684b5b, jar 4958d70d..., 121 tests; product code unchanged)
+root cause: shared node_modules/minecraft-protocol locally patched to auto-pong config pings (play.js:73-79); probes also send pong manually -> duplicate pong -> second handlePong/runConfiguration -> startNextTask -> IllegalStateException: Task synchronize_registries has not finished yet (ServerConfigurationPacketListenerImpl:203).
+clean env: t226-clean-neoforge (fresh npm minecraft-protocol 1.68.0 unpatched; fresh server kit NeoForge 21.1.268; fresh world/config default void; 25994/25995; JDK21).
+
+CLEAN ENV RESULTS (final jar):
+  ux-probe-1211 --scenario title    18/18 PASS
+  ux-probe-1211 --scenario void     11/11 PASS
+  ux-probe-1211 --scenario chat     4 checks: 3 PASS / 1 timing (count=1 reminder within 11.5s wait)
+  command main                      25/26 (expected: no Challenge on raw)
+  command fail3                     7/8 (expected: no KICK frame on raw)
+  meta-1211-neoforge                31/31 PASS  (clean-lib probe copy; old createRequire -> patched lib)
+  unilogin-e2e-1211 --scenario full  still watchdog timeout: known 1.21.1 negotiation limitation (C2S neoforge:register then no Challenge)
+
+Raw sync_registries block from task-182 is resolved in the clean environment. Real 1.21.1 client /logout+look remains UNVERIFIED.

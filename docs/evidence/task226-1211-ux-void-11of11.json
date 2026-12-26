@@ -1,0 +1,65 @@
+{
+  "scenario": "void",
+  "user": "T226VOID",
+  "port": 25994,
+  "at": "2026-12-26T07:09:54.795Z",
+  "checks": 11,
+  "failed": 0,
+  "results": [
+    {
+      "name": "void: unauthenticated player is in unilogin:void",
+      "pass": true,
+      "detail": "dimension=unilogin:void gameMode=spectator"
+    },
+    {
+      "name": "void: unauthenticated player is SPECTATOR",
+      "pass": true,
+      "detail": "spectator"
+    },
+    {
+      "name": "void: player at void Y=100 (empty sky)",
+      "pass": true,
+      "detail": "pos=-85503.5,100.0,245760.5"
+    },
+    {
+      "name": "void: players spread >=512 blocks (cannot see each other)",
+      "pass": true,
+      "detail": "a=(-85503.5,245760.5) b=(-316415.5,-54783.5) maxd=300544.0"
+    },
+    {
+      "name": "void: persistent [ Register ] title still shown",
+      "pass": true,
+      "detail": "[ Register ]"
+    },
+    {
+      "name": "void: register success returns to overworld",
+      "pass": true,
+      "detail": "dimension=minecraft:overworld gameMode=survival"
+    },
+    {
+      "name": "void: original gamemode restored (SURVIVAL)",
+      "pass": true,
+      "detail": "survival"
+    },
+    {
+      "name": "void: returned to overworld anchor away from the void spot (not at void Y=100)",
+      "pass": true,
+      "detail": "voidSpot=-85503.5,100.0,245760.5 after=41.5,64.0,32.5"
+    },
+    {
+      "name": "void: other unauthenticated player stays isolated in void",
+      "pass": true,
+      "detail": "unilogin:void"
+    },
+    {
+      "name": "void: /logout re-isolates the player in void as spectator",
+      "pass": true,
+      "detail": "dimension=unilogin:void gameMode=spectator"
+    },
+    {
+      "name": "void: /login returns again to overworld + SURVIVAL",
+      "pass": true,
+      "detail": "dimension=minecraft:overworld gameMode=survival"
+    }
+  ]
+}
