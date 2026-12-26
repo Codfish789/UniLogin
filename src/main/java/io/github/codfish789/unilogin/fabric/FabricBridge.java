@@ -57,6 +57,9 @@ public final class FabricBridge implements RuntimeBridge {
     private static final ConcurrentLinkedQueue<Runnable> MAIN_QUEUE = new ConcurrentLinkedQueue<>();
 
     private final MinecraftServer server;
+    /** task-237: per-connection flag: the client's metadata model is known-cleared (hide ran). */
+    private final java.util.Set<UUID> clientMetadataCleared = java.util.Collections.newSetFromMap(
+            new java.util.concurrent.ConcurrentHashMap<UUID, Boolean>());
     private final String proxyMode;
     private static volatile boolean proxyWarned;
     private static volatile boolean inventoryUnsupportedLogged;
@@ -467,6 +470,91 @@ public final class FabricBridge implements RuntimeBridge {
         return new Text[]{header, footer};
     }
 
+    /**
+     * task-237 (sec-auditor task-222 RISK-B): metadata-only pre-clear used by onAuthInfoResync
+     * BEFORE the authoritative snapshot is re-sent. Vanilla 1.13.2 PlayerManager.method_12827
+     * calls sendScoreboard(...) before our join TAIL hook installs the guards / runs the
+     * join-time hide; auto-auth-at-join paths (beginPremiumProvision) call onAuthInfoResync
+     * inside onPlayerJoin, i.e. before onRelockInfoHide -> the client can already hold the
+     * vanilla-sent team/objective/score/display/bossbar objects. Re-sending plain "create"
+     * packets (TeamS2CPacket mode 0 / ScoreboardObjectiveUpdateS2CPacket mode 0 / bossbar ADD)
+     * on top of existing objects triggers "Requested creation of existing team" /
+     * "objective already exists". This pre-clear removes teams, objective scores, objectives,
+     * display slots and viewer bossbars first so the restore below is idempotent.
+     * Metadata-only: does NOT touch the player list / Tab header-footer / server state and does
+     * NOT open/close the metadata-bypass window. Best-effort per packet.
+     */
+    private void clearClientMetadata(ServerPlayerEntity p, UUID playerId) {
+        try {
+            ServerScoreboard sb = server.method_20333();
+            if (sb != null) {
+                for (Team team : sb.getTeams()) {
+                    try {
+                        sendMeta(p, new TeamS2CPacket(team, 1));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (ScoreboardObjective obj : sb.getObjectives()) {
+                    try {
+                        Collection<ScoreboardPlayerScore> scores = sb.getAllPlayerScores(obj);
+                        if (scores != null) {
+                            for (ScoreboardPlayerScore sc : scores) {
+                                try {
+                                    sendMeta(p, new ScoreboardPlayerUpdateS2CPacket(
+                                            ServerScoreboard.class_4401.REMOVE, obj.getName(),
+                                            sc.getPlayerName(), sc.getScore()));
+                                } catch (Throwable ignored) {
+                                    // best-effort per score
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort score clear
+                    }
+                    try {
+                        sendMeta(p, new ScoreboardObjectiveUpdateS2CPacket(obj, 1));
+                    } catch (Throwable ignored) {
+                        // best-effort objective remove
+                    }
+                }
+                for (int i = 0; i < DISPLAY_SLOTS; i++) {
+                    try {
+                        sendMeta(p, new ScoreboardDisplayS2CPacket(i, null));
+                    } catch (Throwable ignored) {
+                        // best-effort display-slot clear
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin auth metadata pre-clear (scoreboard) failed: {}", t.getClass().getSimpleName());
+        }
+        try {
+            net.minecraft.class_4403 bars = server.method_20336();
+            if (bars != null) {
+                for (net.minecraft.class_4402 bar : bars.method_20483()) {
+                    try {
+                        sendMeta(p, new BossBarS2CPacket(BossBarS2CPacket.Action.REMOVE, bar));
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin auth metadata pre-clear (bossbar manager) failed: {}", t.getClass().getSimpleName());
+        }
+        try {
+            for (BossBarS2CPacket bp : UniLoginChannelGuard.barsOf(playerId)) {
+                BossBarS2CPacket removePkt = UniLoginChannelGuard.bossBarRemovePacket(bp);
+                if (removePkt != null) {
+                    sendMeta(p, removePkt);
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin auth metadata pre-clear (captured bossbar) failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
     @Override
     public void onAuthInfoResync(UUID playerId) {
         runOnMain(() -> {
@@ -481,6 +569,15 @@ public final class FabricBridge implements RuntimeBridge {
             boolean prev = rm.isListSyncBypass(playerId);
             rm.setListSyncBypass(playerId, true);
             try {
+                // task-237 (RISK-B): metadata-only pre-clear BEFORE the snapshot re-send, so the
+                // creates below are idempotent even if the client still holds join-time/pre-set
+                // teams/objectives/scores/display slots/bossbars. Only when the client is not
+                // known-cleared: after the normal locked-phase hide the client model is empty and
+                // blindly removing absent teams hits a vanilla 1.13.2 client NPE in
+                // Scoreboard.removeTeam (onTeam mode 1 calls removeTeam(getTeam(name)) if absent).
+                if (!clientMetadataCleared.contains(playerId)) {
+                    clearClientMetadata(p, playerId);
+                }
                 List<ServerPlayerEntity> all = new ArrayList<>(server.getPlayerManager().getPlayers());
                 if (!all.isEmpty()) {
                     sendMeta(p, new PlayerListS2CPacket(PlayerListS2CPacket.Action.ADD_PLAYER, all));
@@ -527,6 +624,9 @@ public final class FabricBridge implements RuntimeBridge {
                         sendMeta(p, bp);
                     }
                 }
+                // The client holds the authoritative snapshot again; a later re-resync (without
+                // an intervening hide) will pre-clear first.
+                clientMetadataCleared.remove(playerId);
             } catch (Throwable t) {
                 LOG.warn("UniLogin auth metadata resync failed: {}", t.getClass().getSimpleName());
             } finally {
@@ -600,12 +700,15 @@ public final class FabricBridge implements RuntimeBridge {
                 LOG.warn("UniLogin relock metadata hide failed: {}", t.getClass().getSimpleName());
             } finally {
                 rm.setListSyncBypass(playerId, prev);
+                // client model is now empty (hide removes teams/objectives/scores/display/bossbars)
+                clientMetadataCleared.add(playerId);
             }
         });
     }
 
     @Override
     public void onInfoDisconnect(UUID playerId) {
+        clientMetadataCleared.remove(playerId);
         UniLoginChannelGuard.forget(playerId);
     }
 
