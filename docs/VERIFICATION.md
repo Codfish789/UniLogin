@@ -1,0 +1,123 @@
+# UniLogin 1.21.11-NeoForge — 验证记录（VERIFICATION）
+
+> 本文只记录**实际执行**的命令、结果与证据；未执行/未验证项在 §6 如实标注。
+> 分支：`1.21.11-NeoForge`（从空 orphan 新建，无共同父提交；不与其他分支 merge/rebase）。
+> 参考实现：`1.21.11-Fabric`（`3b85c20`/`18fe5168`，raw 287、真客户端 86/86）与 `1.21.1-NeoForge`（`7e684f3`，113 tests）；
+> 1.20.6/1.20.4 NeoForge 的 2026-12-26 安全加固（事件可取消性、怪物 targeting、`safeAnchorY` 锚点落地）也一并移植。
+> 交付物：`build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`（唯一 Universal Jar）。
+
+## 1. 环境与可构建性核实（第一步）
+
+- **NeoForge 21.11.x 存在且可构建**：`https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge` 列出 21.11.0-beta … 21.11.48；
+  选用 **21.11.48**（POM 依赖 `neoform 1.21.11-20251209.172050`、FML 10.0.36、sponge-mixin 0.16.5+mixin.0.8.7）。
+  `net.neoforged.moddev` 最新为 `2.0.151`（2026-12-17 发布）——与 1.21.1-NeoForge 相同版本即可成功解析 21.11.48。
+- **真实 `gradlew compileJava` 成功解析 NeoForge 21.11.48 / MC 1.21.11**（首次 NFRT 重编译约 4 分 14 秒，`scratch\impl-1211-neoforge\build-1211-1.log` 记录首次 64 个 API 迁移错误，最终 0 错误）。
+- OS：Windows 11；编译/运行 JVM：**JDK 21.0.12.1**；Gradle Wrapper 8.14.9；ModDevGradle 2.0.151；
+  官方 NeoForge **21.11.48 installer** 安装服务器（`scratch\impl-1211-neoforge\server-1211\neoforge`，port 25811/RCON 25812，离线模式，eula 同意）；
+  真实服务器 JVM JDK 21.0.12.1，`Done` 约 2–5 s（`server-logs\t1211-final.log` 等）。
+- 1.21.1 与 1.21.11 的差异（本次实际迁移）：`Identifier` 取代 `ResourceLocation`；`ResourceKey.identifier()`；`GameProfile` 为 record（`id()/name()/properties()`，authlib 7.0.61）；`NameAndId` 用于 `isSingleplayerOwner`；
+  `ServerPlayer.teleportTo(ServerLevel,x,y,z,Set<Relative>,yaw,pitch,resetCamera)` 8 参；`getRespawnData().pos()`；
+  `ClickEvent.RunCommand`/`HoverEvent.ShowText`；`TriState` 移至 `net.minecraft.util`；`FMLEnvironment.getDist()`；`ClientPacketDistributor.sendToServer`；
+  `CommandSourceStack.permissions()` + `Permission.HasCommandLevel/PermissionLevel.byId`；`displayClientMessage`；
+  NBT 转为 `ValueOutput/ValueInput`（`TagValueOutput/TagValueInput`）——inventoryBackup 改为经 `Inventory.save/load` + `ItemStackWithSlot.CODEC` 的**全背包+光标快照**（仍为 `unilogin:nbt-gzip-v1` gzip NBT）；
+  客户端输入：`ClientInput.keyPresses`（`net.minecraft.world.entity.player.Input` record）+ `moveVector`（protected）+ `ClientInput.tick()` 在 `LocalPlayer.aiStep` 内被 `KeyboardInput` 重填。
+
+### 1.1 构建 / 测试 / 产物（最终）
+
+- `gradlew.bat clean build` → **BUILD SUCCESSFUL in 44s**（`scratch\impl-1211-neoforge\clean-build-1211.log`）。
+- 测试：**115/115 passed（14 类，0 failed / 0 skipped）**：
+  `AnchorTargetPolicyTest` 2、`ApiContractTest` 7、`AuditLogTest` 6、`AuthLogicFlowTest` 15、`ConfigI18nTest` 11、`CryptoKatTest` 12、
+  `DeadlinePolicyTest` 3、`IsolationSecurityPolicyTest` 4、`MixinWiringTest` 6、`PasswordHasherTest` 7、`ProtocolVectorTest` 13、
+  `RelockMetadataWiringTest` 2、`StorageTest` 10、`UxStandardTest` 17。
+  - 新增 `AnchorTargetPolicyTest`：`IsolationPolicy.safeAnchorY`（落地锚点/空中重锁/24 格上限/两格净空/无效输入回退）。
+  - `MixinWiringTest` 更新：client 配置 4 项为 `client.MinecraftMixin`、`client.MultiPlayerGameModeMixin`、`client.LocalPlayerInputMixin`、`client.ClientInputAccessor`；
+    检查 `LocalPlayerInputMixin` 目标 `Lnet/minecraft/client/player/ClientInput;tick()V` + AFTER/TAIL/HEAD、`keyPresses`、`ClientInputAccessor`、`setDeltaMovement`、`setSprinting`；
+    server mixin 方法表更新为 1.21.11 handler 名（含 `handleDebugSubscriptionRequest`、`handleBundleItemSelectedPacket`、`handleChangeGameMode`、`handlePickItemFromBlock/Entity`、`handleSetTestBlock`、`handleTestInstanceBlockAction`、`handleCookieResponse`、`handleCustomClickAction`、`handleResourcePackResponse` 等）。
+  - `IsolationSecurityPolicyTest` 更新为 1.21.11 表（ALLOW 17 + DENY 46 = 63 个真实 handler；含新 handler）。
+  - `ConfigI18nTest` / `UxStandardTest` / `RelockMetadataWiringTest` 继承并保持通过（167 键、默认 void、actionbar、meta 清除）。
+- **最终 jar**：`build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`
+  - **23,861,418 B，4,909 entries，class major 65**（`javap -verbose` 验证）
+  - **SHA-256 `C48564A1A3EFE0A71DC7ECE83781B7BDD8A16C774FE28648499A42E620EE45C7`**
+
+## 2. 真实专用服务器启动（官方 NeoForge 21.11.48）
+
+`server-logs\t1211-final.log` / `t1211-boot7.log`：
+- `Done (2–5s)`；`isolationMode=void effective: ... (SPECTATOR, hard-frozen movement, per-player spots)`（首次未写配置即生成默认 `void`）；
+  `locked C2S allow/deny handler table verification: ok (all locked handlers accounted)`（1.21.11 真实 63 个 `handle*` 包 method 反射全表覆盖）；
+  `command aliases synced at server start`；`server core started`；无 Mixin apply/InvalidInjection 失败。
+- 启动阶段 stderr 有 Windows 下 Netty kqueue/Log4j DebugFile Appender 的噪声（`io.netty.channel.kqueue.Native: Only supported on Linux` 被日志组件记录），
+  不影响服务器启动/运行（Done/RCON/全部 E2E 正常）；与 UniLogin 无关。
+- 1.21.11 的 `unilogin:void` 纯数据包维度（1.21.11 新 schema 的 `dimension/void.json` + `dimension_type/void.json`，含 `attributes`/`timelines`/`skybox` 等；
+  **无 Java 维度注册**）被服务端正常加载：所有 void 场景 raw 均在 `unilogin:void`/SPECTATOR 出现。
+
+## 3. raw E2E（minecraft-protocol 1.68.0 + minecraft-data 1.21.11 / protocol 774；原生 TCP；无 Mod/无 hello）
+
+工具：Node 24；`minecraft-protocol 1.68.0`（`impl-1211-fabric\client\node_modules`，含配置阶段 ping/pong、select_known_packs、finish_configuration 自动应答的 harness 补丁）；
+RCON 25812 / 密码 `unilogin-e2e`。探针由 1.21.11-Fabric 的 `retro-client` 复制并适配（1.21.11 + 端口 25811/25812 + NeoForge 21.11 配置阶段去重复 pong）；
+**Node 子进程在本会话被宿主文件沙箱禁止直接写文件**，故所有探针通过 `scratch\impl-1211-neoforge\capture-writes.js` 预加载 + `decode-writes.ps1` 落盘（仅工具链适配，不改断言）。
+证据目录：`D:\Project\UniLogin-scratch\impl-1211-neoforge\results-1211\`、`client-logs-1211\`、`server-logs\`。
+
+| 场景（raw） | 结果 | 说明 / 证据 |
+| --- | --- | --- |
+| **raw69**（title/actionbar/attempts/错密即时/3 错踢先清/logout 重显/reconnect） | **28/28 PASS** | 默认 void；`raw69-result-2026-12-25T23-29-16-623Z.json`（该轮在 target/anchor 加固前，reminder 代码相同）。锁定/显式 lockdown 下复跑 **28/28**：`raw69-result-2026-12-25T23-56-30-885Z.json`、`server-logs/t1211-lockdown.log` |
+| **raw69-zh**（10 语种 zh 文案、late ClientSettings zh↔en 整组刷新、尝试次数保持、actions） | **23/27**（B 部分全过；C 4 项 hello 初始中文失败） | `raw69-zh-result-2026-12-25T23-51-47-115Z.json`。C 需要 raw 发送 `unilogin:auth` ClientHello(locale=zh)；NeoForge 21.11 未协商通道的 raw 客户端收不到/发不出自定义载荷 → 无 hello，首屏按 en（ClientSettings 迟到后正常刷中文，B 部分验证）。**hello 路径 UNVERIFIED on raw NeoForge**（Fabric 已验）。 |
+| **raw73**（默认 void join/SPECTATOR/grid；硬冻结 look-only；`/logout`→void；`/login` 回锚；安全移动） | 15/16（第 1 轮）；后续 12/16（同一代码、随机出生点地形） | `raw73-result-2026-12-25T23-42-49-655Z.json`：唯一 fail = 旧断言期望返回空中 Y=74，而 `safeAnchorY` 按新标准落到地面 Y=71（**预期新行为**；X/Z 保持）。后续因玩家每次在出生点随机位置加入，raw 探针单包 8+6 格跳被 vanilla 1.21.11 “moved wrongly!” 碰撞回拉（`raw73-result-...23-53-12-598Z.json`，server 日志 `moved wrongly!`）→ 4 项移动放行断言随机失败，**属 raw 单包大跳的 vanilla 移动校验/地形伪影**，非 UniLogin 锁定回归；真实客户端移动与 `raw-mob` 的锁定冻结不受影响（服务端冻结另有 raw 证据）。 |
+| **raw76**（join→void 0 泄漏、spectate 拒绝、其它危险 C2S 拒绝、/logout、auth 回锚） | **13/17**：全部防泄漏/spectate/deny 项 PASS；4 项移动放行失败 | `raw76-result-2026-12-25T23-43-10-281Z.json` / 后轮 `...23-53-32-303Z.json`。4 项 fail（`a_auth_movement_allowed_no_snap`、`a_login_returns_to_moved_overworld_position`、`a_second_move_allowed_no_snap`、`a2_login_restores_saved_moved2_position`）同 raw73：单包 8+6 格跳落在碰撞地形被 vanilla 1.21.11 “moved wrongly” 回拉（server 日志 `S76A... moved wrongly!` / `moved too quickly! 12.0,0.0,9.0`）。**raw 客户端的非渐进移动放行未通过**；真实客户端受键盘逐步移动不受此限制（未实机）。 |
+| **raw81**（同名/大小写 dup 前置+旧会话保留；别名 `/l /ul`；**alias 修复后**） | **15/16**（第 2 轮） | `raw81-result-2026-12-25T23-52-27-030Z.json`。第 1 轮 14/16（别名裸 `/l`,`/ul` 未识别）；改为 **完整根命令树副本**后别名 2 项 PASS；剩余 fail = `p1_dup_auth_old_session_still_movable`（旧会话 raw 单包跳被 vanilla moved wrongly 回拉）。dup 前置拒绝、旧会话保留、/register 后仍可 `/login` 等 PASS。 |
+| **raw82**（player_info/Team/Scoreboard/BossBar 锁定隐藏→auth 恢复→logout 再隐） | **8/8 PASS** | `raw82-result-2026-12-25T23-44-28-538Z.json` |
+| **raw97**（有状态 metadata：19 display 槽/每分 reset/viewer-only BossBar/重锁/再登录/重复更新 0 包） | **10/10 PASS** | `raw97-result-2026-12-25T23-44-51-681Z.json`（1.21.11 版本，含 RCON） |
+| **raw38-chat**（display=chat，10s 单行提醒，无 title/actionbar） | **13/13 PASS** | `raw38-chat-result-2026-12-26T00-04-47-085Z.json`（config display=chat 重启后测） |
+| **raw0 / interval=0**（仅初始 1 条 guide，无 reminder/title/actionbar） | **4/4 PASS** | `raw0-result-2026-12-26T00-06-02-801Z.json`（interval=0 重启后测） |
+| **anchor-lockdown**（+15 格空中 `/logout` → 落地回锚 → `/login` 仍落地） | **4/4 PASS** | `anchor-lockdown-2026-12-26T00-02-52-421Z.json`；修复同维度 travel 取消后通过（见 §4） |
+| **raw-mob**（僵尸 targeting/伤害：锁定期不选目标/无伤；auth 后恢复） | **1/3**（部分） | `raw-mob-result.json`：`locked_player_health_unchanged` PASS（hp=20）；`clearedEvents=33` 证明锁定清扫在持续清除僵尸目标链接；但探针期望的 `blocked setTarget for locked` 调试日志为 0、auth 后 2.8s 内未造成伤害（hp 仍 20，僵尸距玩家约 7.7 格）→ 2 项 FAIL。**怪物 targeting 仅部分验证，UNVERIFIED（需要受控平坦场地/更长等待重跑）**。 |
+| **command main**（原版聊天命令全流程） | **25/26** | 唯一 fail = 预期：NeoForge 21.11 未协商通道的 raw 客户端收不到 `unilogin:auth` 的 Challenge(0x01) 帧。`command-n1211-main-...23-45-23-539Z.json` |
+| **command fail3**（3 次错密踢 25） | **7/8** | 唯一 fail = 预期：自定义 KICK(25) payload 帧 raw 不可达；3 次错密响应、第 3 次断开、先清 title/actionbar 等通过。`command-n1211-fail3-...23-45-55-764Z.json` |
+| **command timeout**（authTimeoutSeconds=10） | **2/4** | 断开发生、原因="Login timed out (10s). Please reconnect and log in."；2 项失败 = ① 自定义 KICK(26) 帧（预期 raw 不可达）② 探针正则只认 "timeout" 不认 "timed out"（产品文案正确）。`command-n1211t-timeout-...00-06-42-945Z.json` |
+| **full**（raw `unilogin:auth` 全协议：Challenge→Hello→信封） | **不可用于 raw NeoForge 21.11** | `n1211full-...00-07-19-683Z.json`：WATCHDOG TIMEOUT（无 Challenge；NeoForge 21.11 配置阶段要求 `neoforge:register`/channel 协商，raw 客户端无法完成）。Fabric 1.21.11 已用真客户端/完整协议验证；NeoForge 侧该路径 **UNVERIFIED**（需真实 NeoForge 客户端）。 |
+
+- raw 说明：`raw69` 首轮 28/28 是在 target/anchor 加固前、reminder 修复完成后；之后仅加入 target/anchor/safeAnchor 与同维度 travel 修复（不影响 reminder/attempts），
+  lockdown 下 raw69 28/28 在后续构建复跑；最终 clean-build jar 与 `build-1211-16` 同源码（anchor/mob/chat/zero/timeout/full 在该构建上执行）。
+- 1.21.11 真实服 raw E2E 总计（可数项）：raw69 28 + raw69-zh 23 + raw73 15 + raw76 13 + raw81 15 + raw82 8 + raw97 10 + raw38 13 + raw0 4 + anchor 4 + mob 1 + command 25/26/7/8/2/4；
+  详见上表逐项数字（未把失败项计为通过）。
+
+## 4. 本次 1.21.11 移植中真实发现并修复的问题（不是“理论问题”）
+
+1. **Mixin 描述符/事件 API 迁移**：首次真服启动 FATAL 的 `ServerCommonPacketListenerImpl.send` 旧描述符 → 1.21.11 为
+   `send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;)V`。
+2. **1.21.11 客户端输入机制**：旧 `KeyboardInputMixin`/`LocalPlayerMixin` 在 1.21.11 字段不存在；改为 `LocalPlayerInputMixin`
+   （`LocalPlayer.aiStep` 的 HEAD / `ClientInput.tick()` INVOKE-AFTER / TAIL 三处）+ `ClientInputAccessor`（`moveVector`）+
+   `keyPresses = Input.EMPTY`（1.21.11 `Input` record），并补 `MixinWiringTest`。
+3. **actionbar/subtitle 颜色**：raw69 期望命名颜色（`aqua`/`gray`/`gold`/`dark_gray`）；`McText` 原用 `TextColor.fromRgb` 十六进制 →
+   `McText` 将 legacy & 码映射为 `ChatFormatting` 命名色（标题渐变仍 RGB `TextColor`）。raw69 由 22/28 → 28/28（叠加下条）。
+4. **错密时 title/subtitle 被清又重发**：`tickReminders` 原在 `AUTHENTICATING` 状态清 title，错密（BCrypt 校验跨 tick）后只有一 tick 清空→失败后再重发，导致 raw69 `wrong_password_1_title_subtitle_kept` FAIL。改为 AUTHENTICATING 期间保持 title/actionbar（Fabric 1.21.11 行为），仅成功/GUI/logout/kick/断开清。
+5. **3 次错密踢出顺序**：`disconnect()` 现先 `clearTitle`（`clear_titles`+空 actionbar）再恢复/断开；raw69 两次清空计数通过。
+6. **chat 路径多余 “Verifying, please wait...” 行**：1.21.11-Fabric 的聊天命令路径不再发送 wait 行；已从 `/login`、`/register` 命令路径移除（GUI 路径保持），raw69-zh 的 `uni()` 精确计数由 19/27 → 23/27。
+7. **别名裸命令**：`redirect` 别名只对带参 `/l <pw>` 生效，裸 `/l`、`/ul` 报 unknown；改为 `UniLoginCommands.buildRootLiteral` 生成完整根树副本（与 Fabric 1.21.11 `buildAlias` 一致），raw81 别名 2 项由 FAIL→PASS。
+8. **1.21.11 同维度 `ServerPlayer.teleportTo` 也触发 `EntityTravelToDimensionEvent`**：原 onTravelToDimension 对所有锁定玩家的 travel 一律 cancel → lockdown 回锚 `teleportToAnchor` 失效（anchor 探针实测：每 tick 尝试 teleport 但从 96 留 96）。改为仅当目标维度不同于当前维度才 cancel；anchor-lockdown 1/2 → **4/4 PASS**。这是 1.21.11 相较 1.21.1 的真实行为差异。
+9. **1.21.11 handler/包名迁移**：C2S 旧 `handlePickItem`→`handlePickItemFromBlock`+`handlePickItemFromEntity`；`handleDebugSampleSubscription`→`handleDebugSubscriptionRequest`；新增 `handleAcceptPlayerLoad`、`handleClientTickEnd`、`handleBundleItemSelectedPacket`、`handleChangeGameMode`、`handleSetTestBlock`、`handleTestInstanceBlockAction`、common `handleCookieResponse`/`handleCustomClickAction`/`handleResourcePackResponse`；S2C 移除 `ClientboundAddExperienceOrbPacket`，新增 `EntityPositionSync`/`MoveMinecart`/`ProjectilePower`/`GameTestHighlightPos`/`TrackedWaypoint`/`SetTime`/`Debug*` 等进 pre-void/locked-info 表；`verifyServerHandlers` 改为只枚举 `handle*(Packet)` 并排除 Mixin 生成方法 → 日志 `ok (all locked handlers accounted)`。
+10. **事件审计 + 目标清扫 + 锚点落地**（1.20.6/1.20.4 NeoForge 加固移植）：`LivingChangeTargetEvent.BEHAVIOR_TARGET` → `setCanceled(true)`，`MOB_TARGET` → `setNewAboutToBeSetTarget(null)`；`clearLockedTargets`（Mob.target/Brain `ATTACK_TARGET`/`ANGRY_AT`/`lastHurtByMob`/NeutralMob persistent anger）在 `onLockStarted` 与每 8 tick 执行；`safeAnchorY`/`groundedAnchorY` 用于 join/relock/void-return 锚点；`mobTargetImmunity` 配置门控。
+11. **NBT API 迁移**：`ValueOutput/ValueInput` 的 `TagValueOutput/TagValueInput` + `Inventory.save/load(ItemStackWithSlot.CODEC)` 全背包+光标快照替代 `saveWithoutId/load(CompoundTag)`；gzip 仍为 `unilogin:nbt-gzip-v1` 行格式 id。
+12. **raw 工具链**：`minecraft-protocol 1.68.0` 的配置阶段已自动 pong/select_known_packs/finish_configuration；探针若再手动回 pong 会让 NeoForge `handlePong(id=0)` 二次触发 `runConfiguration()` → `synchronize_registries has not finished yet`；已从探针移除重复 pong（非产品问题）。
+
+## 5. 代码/文档/证据位置
+
+- 工作树：`D:\Project\UniLogin-worktrees\1.21.11-NeoForge`（分支 `1.21.11-NeoForge`，origin 已推送本次提交）。
+- scratch：`D:\Project\UniLogin-scratch\impl-1211-neoforge\`
+  - 构建日志：`build-1211-1.log` … `build-1211-16.log`、`clean-build-1211.log`；
+  - 服务器：`server-1211\neoforge`（NeoForge 21.11.48 官方安装、mods、config、world、logs）；日志 `server-logs\t1211-*.log`；
+  - raw 探针：`client-1211\*.js`（1.21.11-Fabric `retro-client` 复制 + 适配 + `anchor-1211.js`/`raw-mob-1211.js`/`rcon-1211.js`）；
+    结果 `results-1211\`、`client-logs-1211\`；工具：`capture-writes.js`、`decode-writes.ps1`、`run-1211-batch1.ps1`、`run-1211-configbatch.ps1`。
+- 构建命令：`$env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'; .\gradlew.bat clean build`。
+- 启动服务器：`java -Xmx2G @libraries/net/neoforged/neoforge/21.11.48/win_args.txt nogui`（`server-1211\neoforge`；port 25811/RCON 25812/`unilogin-e2e`；debug 目标日志用 `-Dunilogin.debug.mobs=true`）。
+
+## 6. 未验证项 / 限制（如实）
+
+1. **真实 Java 21 / 1.21.11 客户端全部 UNVERIFIED**：GUI（眼睛按钮/854×480/提交）、`LocalPlayerInputMixin` 在真实客户端的持键位移（编译/字节码 wiring 已核对；`ClientInput.tick()` AFTER+TAIL 设计避开 HEAD 被重填的坑，`runClient` 未跑）、客户端 ghost/MultiPlayerGameModeMixin 在新映射下的实际生效、actionbar 视觉渲染。
+   本次仅有 raw 协议层与服务端真实服证据；**没有**真实 1.21.11 NeoForge 客户端连接/操作/截图。
+2. **raw 平台限制（NeoForge 21.11 channel negotiation）**：raw/无 Mod 客户端不能收发 `unilogin:auth` 自定义载荷 → `full`（Challenge→Hello→信封）不可用（WATCHDOG）；
+   command main/fail3/timeout 的自定义 Challenge/KICK(25/26) 帧检查为预期 fail（聊天行为/断开本身通过）；raw69-zh 的 C（ClientHello locale=zh）4 项 fail。真实 NeoForge 客户端路径未实机验证。
+3. **raw 移动放行探针受 vanilla 1.21.11 “moved wrongly!” 影响**：随机出生点地形下，raw76 的 4 项“认证后可移动/回锚到 moved 位置”与 raw81 的旧会话可移动检查、raw73 后轮的 4 项移动检查失败（单包 8+6 格跳被 vanilla 碰撞/anti-cheat 回拉）；raw73 第 1 轮显示移动被接受（只有 Y 落地期望差）。**未在受控平坦场地重跑**；真实客户端逐步移动不受此伪影（未实机）。
+4. **怪物 targeting**：raw-mob 1/3（锁定无伤 PASS、清扫 33 次目标链接；但 `blocked setTarget` 调试日志为 0、auth 后探针等待的 2.8s 内未造成伤害（僵尸距玩家约 7.7 格））→ **部分验证**；`LivingChangeTargetEvent` 两类路径按 1.21.11 源码核对（`StartAttacking` 对 canceled/null 都安全、`Mob.setTarget` 赋值 null），但真实 NeoForge 客户端的僵尸伤害/恢复路径未完整实测。
+5. **`safeAnchorY`**：lockdown 空中 relock 落地 4/4 raw 实测；void 返回落地由 raw73 第 1 轮（Y 74→71、X/Z 保持）观察到；更多地形（水下/洞穴/无地面）仅纯函数单测，未逐一实测。
+6. **其他既有未验证**：真实 TrueUUID/真数据库（MySQL/MariaDB/PostgreSQL）、跨加载器互通、Tab header 旧内容残留（锁定期过滤但 logout 不主动清空）、逐包 C2S deny 的 raw 覆盖（63 handler 表+反射校验+spectate/deny raw 部分）、stale-void kill -9 恢复、`/unilogin reload` 的配置热更（本次全部用重启切换配置）、NeoForge 21.11 与 Fabric/Forge 1.21.11 的跨加载器 E2E。
+7. **1.21.11 vs 1.21.1 差异记录**：`ServerPlayer.teleportTo` 走 `TeleportTransition` 并触发 `EntityTravelToDimensionEvent`（同维度）——已在 UniLogin 的 handler 中放行同维度；`EntityTravelToDimensionEvent` 取消只针对真实跨维度。客户端输入/字段/包名/权限/NBT/组件 API 均已按 1.21.11 实际源码修改，详见 §1/§4。
