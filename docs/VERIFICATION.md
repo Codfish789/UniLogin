@@ -423,3 +423,15 @@ fresh 默认 **void / title / 10s / 60s**）、JDK21、端口 **25994/25995**、
 - `meta` clean 副本的 28 项 PASS 覆盖：`/register` 后 resync 恢复（team/objective/sidebar/score/bossbar/player list）、`/logout` active clear（team remove、19 display clears、reset、bossbar remove、model EMPTY）、locked 更新零泄漏（A locked 时 B/C 改分/颜色/objective 名/bossbar → 0 新包）、login2/3 更新值恢复、logout2/3 再清、第三轮 locked spam 0 新包。
 - **判定**：task-236 修复在 1.21.1 raw 上行为正确（模型 empty、恢复/清正常）；唯一不一致是旧 probe 的“zero meta packets”断言（现按设计改为发送 clear 包）。**建议 follow-up**：更新 `meta-1211-neoforge.js` 断言（允许 clear-only，禁止非 clear 的 create/add/set），或按需把 join-time clear 仅在服务器端存在待清 metadata 时才发（可进一步减少无害 clear 包）。真客户端 1.21.1 **UNVERIFIED**（无 harness，未跑）。
 - 另：1.21.1-NeoForge 真客户端未跑；1.21.11 raw 未跑。
+
+## 15. task-251 ②：1.21.1-NeoForge raw meta probe 旧断言更新（clear-only locked join）→ 31/31（2026-12-26）
+
+### task-251 ② 1.21.1-NeoForge raw meta probe 旧断言更新（clear-only locked join）→ 31/31 PASS
+- **背景**：task-236 的 join-time metadata pre-clear 使 locked join 会发 metadata **clear** 包（team remove mode 1 / reset_score / objective action 1 / 19 display null / bossbar remove），client 模型仍 EMPTY/无泄漏。task-246 clean-env raw 为 meta 28/3：3 FAIL 全是旧 task-100 probe 的「locked 期间 0 meta 包」断言（`locked initial A: ZERO ...`、`locked A after server adds ...: still ZERO`、`C locked initial view: ZERO ...`）。
+- **更新 scratch probe**（`D:\Project\UniLogin-scratch\runtime-2641\meta-1211-neoforge-clean.js`，不进产品代码）：
+  - 新增 `isClearOnlyMetaEvent(e)`：仅允许 `teams mode===1`、`scoreboard_objective action===1`、`scoreboard_display_objective` name 为空/null、`reset_score`、`boss_bar action===1`；任何 create/update/add 包仍判泄漏。
+  - `locked initial A` / `C locked initial view`：由“零 meta 包”改为“**仅 metadata CLEAR 包**（clear-only）+ 玩家列表仅自己 + `metaEmpty`”；detail 输出 `nonClear` 列表供审计。
+  - `afterSetupEv`：在 setup 命令前取 `tSetup = Date.now()`（join clear 已 settle 之后）作为 baseline，断言新增 meta 包为 0（原实现从 `tAJoin` 起算把初始 clear 包也计入）。
+  - 其余“locked 更新 0 新 meta 包”断言与时序不变。
+- **重跑**（clean-env 1.21.1-NeoForge 服务端 `t226-clean-neoforge\1211-server`，25994/25995，jar `E4C04CD2…` 23,857,978 B，全新 world/config，`META_PORT=25994 META_RCON_PORT=25995 META_RCON_PASS=t226-rcon-1211`）：**meta 31/31 PASS，0 FAIL**（`SCENARIO_RESULT meta checksPass=31 checksFail=0 failures=[]`；日志 `impl-1211-neoforge\results-251\meta-251.log`，client logs `client-logs-251\`）。
+- **结论**：1.21.1-NeoForge 产品代码无需改动（行为正确：locked join clear-only + model EMPTY；恢复/清/更新/spam 均 PASS）。1.21.1 真客户端仍 UNVERIFIED（无 harness）；1.21.11 raw 未跑。1.21.1-NeoForge jar/HEAD 未变（`E4C04CD2…` / `df9aeca`→本 docs commit）。

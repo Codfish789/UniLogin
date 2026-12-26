@@ -26,3 +26,4 @@
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。
+- 2026-12-26 task-251 ②：1.21.1 scratch meta probe 断言更新（locked join 允许 clear-only metadata 包 + model EMPTY；afterSetup baseline 后移），clean-env 重跑 meta 31/31 PASS；产品代码/ jar 未变（E4C04CD2…）。
