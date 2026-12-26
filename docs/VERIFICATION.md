@@ -827,3 +827,11 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
 - **测试**：新增 `RelockStaleLookPolicyTest` **4**（near-anchor 0/0.3/3/threshold adopt；far 65/500000/NaN/Inf not adopt；源码序 pin：movedBeyond → movedDistance → shouldAdoptPacketLook → 条件 yaw/pitch → teleport，packet yaw/pitch 各只出现 1 次且在三元内，moved gate/线程保持；enforceLock frozenVoid 保留 p.getYRot/p.getXRot）。tests 97→**101**。
 - **验证**：`--offline clean build` **BUILD SUCCESSFUL，101/101 tests PASS**。**真客户端 relock 复测**：修复同步进 client-e2e 1.17.1 client worktree（`forge-preview20-1171`，仅 `MoveGuardPolicy.java`/`ForgeLoginGuard.java`），新 jar 入 `servers\forge-1171-224\mods`，sky-TP 世界 + 新用户 `Forge1171G` 跑 `run-p22-1171-scenario.ps1 -Scenario relock -Tag gfix-relock`：**21 PASS / 0 FAIL**，3 轮 `relocked_hold_done dev=0.00`、`lookStableDiff=0.00/0.00`（r0/r1/r2 全部 0；无 kick/Invalid move）——`client-e2e\logs\p22-gfix-relock-harness.log`、`impl-1211-neoforge\logs\gfix-relock-runner.log`、`server-logs\gfix-relock-1171.log`。raw 本轮未重跑（server 改动仅锁定期 void 位置包路径；task-230 full23/ux7 保持先前结果）。1.16.5 不受影响。
 - 新 jar：**`UniLogin-1.0.0-1.17.1-Forge.jar`，21,635,226 B，SHA-256 `1F1C53F15A6D81F692E2159929E1332BF2189FF2E13AEE8851FB115CC1BA34F5`**。
+
+## 20. follow-up G 终复测：1.17.1 relock ×2 21/21 PASS、zh 20/20、lockdown 10/10（client-e2e，2026-12-26）
+
+- 对象：`7412d12` / jar `1F1C53F1…`（101 tests）。
+- **relock ×2**（新账号 Forge1171Relock4/5；sky TP 100,120,100 + slow_falling/resistance）：**两次均 21/21 PASS**；`lookStableDiff=0.00/0.00` 全部 6 小轮（此前 r1/r2 的 180 未再出现）；`dev=0.00`（relock1 r1=0.05）；W after login=2.30/3.84/3.84；无 kick/Invalid move/duplicate → G 修复确认（stale respawn PosRot yaw 不再被采纳）。
+- **zh 20/20 PASS**（先 register→`/logout`：`[ 登录 ]`、`/login <密码>`、`剩余时间：60 秒 · 剩余次数：3`）；**lockdown 10/10 PASS**；1.16.5 未动（`1BC959A2…` 107 PASS）。
+- **main 63/67**：4 FAIL 全为 post-login W moved=0.00（GUI login / chat login / `/l` / reconnect），其余 63 PASS（9 项冻结全 0.00、初始 AuthScreen、title 清、`/register`→overworld W40=6.16、`/login gui`+EyeButton+submit、GUI logout 重开、错密第 3 次 DisconnectedScreen、重连 helloSent 等）。原因：复用**旧世界**，register 后 W40 走进地形阻挡点（anchor=该处），logout/login 回锚点同向 W 被挡 → 0.00（与 follow-up A 地形锚点同模式；非 G 回归；建议 flat / 每段 MOVE 前 `/tp` 后正式回归）。如实记录为 FAIL（不虚报）。
+- 证据：`client-e2e\REPORT-old-forge-1617-client.md §13`、`logs\p29-evidence-1171-1f1c53f1\`、`tools\Forge1171AutoClient-preview20h.java`。
