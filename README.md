@@ -121,3 +121,5 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
 MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），完整原文见 [LICENSE](LICENSE)。作者：Codfish789 &lt;codfish@codfish.top&gt;。
 
 > **task-251 ②（2026-12-26）**：1.21.1-NeoForge 产品代码无改动（jar E4C04CD2… 23,857,978 B / 125 tests 不变）。更新 scratch untime-2641\meta-1211-neoforge-clean.js：locked join 允许 **clear-only** metadata 包（team remove/reset/objective remove/19 display null/bossbar remove）且要求 model EMPTY；fterSetupEv baseline 改在 join clear 之后；clean-env 重跑 **meta 31/31 PASS**。详见 docs/VERIFICATION.md §15。
+
+> **follow-up F（2026-12-26）**：`issueChallenge` suppressNextGuide 仅 `!clientCompatible` 置 `graceDelivered=true`（同 1.20.4/1.20.6、1.21.11）；`LoginGuiGraceDeliveryTest` +4 → **129 tests**；clean jar `83C219C7…`（23,857,981 B）；clean-env raw 新 jar：meta **31/31**、ux-title **18/18**、ux-void **11/11**；1.21.1 真客户端无 harness → UNVERIFIED。详见 docs/VERIFICATION.md §16。

@@ -435,3 +435,11 @@ fresh 默认 **void / title / 10s / 60s**）、JDK21、端口 **25994/25995**、
   - 其余“locked 更新 0 新 meta 包”断言与时序不变。
 - **重跑**（clean-env 1.21.1-NeoForge 服务端 `t226-clean-neoforge\1211-server`，25994/25995，jar `E4C04CD2…` 23,857,978 B，全新 world/config，`META_PORT=25994 META_RCON_PORT=25995 META_RCON_PASS=t226-rcon-1211`）：**meta 31/31 PASS，0 FAIL**（`SCENARIO_RESULT meta checksPass=31 checksFail=0 failures=[]`；日志 `impl-1211-neoforge\results-251\meta-251.log`，client logs `client-logs-251\`）。
 - **结论**：1.21.1-NeoForge 产品代码无需改动（行为正确：locked join clear-only + model EMPTY；恢复/清/更新/spam 均 PASS）。1.21.1 真客户端仍 UNVERIFIED（无 harness）；1.21.11 raw 未跑。1.21.1-NeoForge jar/HEAD 未变（`E4C04CD2…` / `df9aeca`→本 docs commit）。
+
+## 16. follow-up F：1.21.1-NeoForge `issueChallenge` suppressNextGuide 的 `graceDelivered` guard（同 1.20.4/1.20.6 task-167 follow-up；2026-12-26）
+
+- **缺陷**：`issueChallenge` 的 `if (s.suppressNextGuide)` 分支原无条件 `s.graceDelivered = true;`；`tickReminders` 的 `chatActive = s.graceDelivered || s.mode == MODE_CHAT` → 兼容客户端 CHAT→`/login gui`（mode=GUI + clearTitle）后陈旧 `graceDelivered=true` 使 `chatActive` 恒真 → 重发持久 title/subtitle/actionbar（`nv_login_gui_clears_hud` 类 FAIL；1.20.4/1.20.6 已修，1.21.1 漏移植）。
+- **修复**（AuthManager `issueChallenge`）：保留 `s.graceStartTick = -1;`；仅 **`if (!s.clientCompatible) { s.graceDelivered = true; }`**；兼容客户端不置位（CHAT 提醒由 `mode == MODE_CHAT` 驱动；GUI 后 `chatActive=false` → 不重发）；`else` 正常 grace 路径与 nohello 保持。其它 `graceDelivered=true` 站点已本就有 guard。
+- **测试**：新增 `LoginGuiGraceDeliveryTest` **4**（同 1.21.11 断言矩阵，`chatActive = s.graceDelivered || s.mode == Protocol.MODE_CHAT` 分支 pin）；tests 125→**129**。
+- **验证**：`--offline test` **129/129 PASS**；clean build。**clean-env raw（新 jar + 新 world/config，`t226-clean-neoforge\1211-server` 25994/25995）**：**meta 31/31 PASS**（`results-followupF\meta-251f.log`）、**ux-title 18/18 PASS**（`ux-title.log`）、**ux-void 11/11 PASS**（`ux-void.log`）。**1.21.1 真客户端无 harness → UNVERIFIED**；1.21.11 raw 未跑。
+- 新 jar：**`UniLogin-1.0.0-1.21.1-NeoForge.jar`，23,857,981 B，SHA-256 `83C219C781B991A28A1E3BBCA7E4778AA22CB76689965532762B0524FCD99A10`**。
