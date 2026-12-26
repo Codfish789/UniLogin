@@ -9,7 +9,7 @@
 | 项 | 值 |
 | --- | --- |
 | 最终产物 | `build/libs/UniLogin-1.0.0-1.14.4-Forge.jar`（唯一文件） |
-| 大小 / SHA-256 | **27,465,847 B** / **`4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0`** |
+| 大小 / SHA-256 | **27,465,847 B** / **`D7B056700F599D33D4CDADD15CE112D7659A4CC5D1376B362229DF2422BF85DC`** |
 | 字节码 | Java 8：`javap -verbose UniLoginMod.class` → `major version: 52`（全部源码 `sourceCompatibility=targetCompatibility=1.8`） |
 | 工具链 | Minecraft **1.14.4**、Forge **28.2.30**、MCP snapshot **20191231-1.14.3**、ForgeGradle **3.0.197**、Gradle **4.9** wrapper、JDK **1.8.0_503**（`C:\Program Files\Java\jdk1.8.0_503`） |
 | 构建 | `./gradlew clean build`（JDK8；wrapper 入库；`gradle.properties` 代理 `127.0.0.1:7897`） |
@@ -17,7 +17,7 @@
 | 未打包 | Minecraft/Forge 类、Mixin（源码/refmap/mixins.json 均已移除）、`VoidDimension`（已移除）、`data/unilogin/**`（已移除） |
 | 真实服务端 | Forge 1.14.4-28.2.30 官方 installer 安装（`server-1144/`）；`online-mode=false`；`127.0.0.1:25574`，RCON `127.0.0.1:25584`；world seed 1144；EULA 本地接受 |
 | Raw 客户端 | Node v24.21.0 + `minecraft-protocol` 1.68.0（`version: '1.14.4'`，offline）；脚本位于 `scratch\impl-1144-forge\client\` |
-| 最终 clean build 日志 | `scratch\impl-1144-forge\final-clean-build-137.log` |
+| 最终 clean build 日志 | `scratch\impl-1144-forge\final-clean-build-159.log` |
 
 ## 2. 构建与产物验证（实际执行）
 
@@ -28,13 +28,13 @@ cd D:\Project\UniLogin-worktrees\1.14.4-Forge
 .\gradlew.bat --console=plain clean build
 ```
 
-结果（`final-clean-build-137.log`）：
+结果（`final-clean-build-159.log`）：
 
 ```
-BUILD SUCCESSFUL (见 final-clean-build-137.log)
-tests=59 failures=0 files=17
+BUILD SUCCESSFUL (见 final-clean-build-159.log)
+tests=60 failures=0 files=17
 UniLogin-1.0.0-1.14.4-Forge.jar 27465847
-SHA-256 4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0
+SHA-256 D7B056700F599D33D4CDADD15CE112D7659A4CC5D1376B362229DF2422BF85DC
 ```
 
 - `build/libs/` 中**仅** `UniLogin-1.0.0-1.14.4-Forge.jar` 一个文件。
@@ -43,13 +43,13 @@ SHA-256 4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0
 - `javap -verbose` 对 `io/github/codfish789/unilogin/UniLoginMod.class` → `major version: 52`。
 - `gradlew clean build` 为真实从零编译（含 MCP 映射/重混淆 `reobfJar`）；Jar 随每次构建写入新的 zip 时间戳，SHA 以本次最终 clean build 为准。task-137 修复后在 clean build 前于同源码验证 jar 上完成所有新 E2E（§5.7），最终 clean build 后又跑 smoke；详细证据在 `scratch\impl-1144-forge\`。
 
-## 3. 自动化测试（59 / 59 PASSED）
+## 3. 自动化测试（60 / 60 PASSED）
 
-`./gradlew clean build` 内 `test` 任务（JUnit 5）；`build/test-results/test/TEST-*.xml` 统计 **17 个测试类 / 59 个测试，0 failed / 0 error / 0 skipped**：
+`./gradlew clean build` 内 `test` 任务（JUnit 5）；`build/test-results/test/TEST-*.xml` 统计 **17 个测试类 / 60 个测试，0 failed / 0 error / 0 skipped**：
 
 | 测试类 | 数量 | 覆盖要点 |
 | --- | --- | --- |
-| `core.I18nAndPasswordTest` | 5 | 10 语种 167 key 对齐/占位符；**actionbar 10 语种齐全**（`{seconds}`/`{attempts}`、数字 `&6&l…&r`、标签灰）；**subtitle 10 语种无秒数/无分隔符**；BCrypt-SHA256 KAT（`$unilogin$bcrypt-sha256$12$…`，80 字符存储格式）；密码策略顺序/白名单/不 trim |
+| `core.I18nAndPasswordTest` | 6 | 10 语种 167 key 对齐/占位符；**actionbar 10 语种齐全**（`{seconds}`/`{attempts}`、数字 `&6&l…&r`、标签灰）；**subtitle 10 语种无秒数/无分隔符**；BCrypt-SHA256 KAT（`$unilogin$bcrypt-sha256$12$…`，80 字符存储格式）；密码策略顺序/白名单/不 trim |
 | `core.client.ClientViewPolicyTest` | 7 | guide/成功/失败文案选择；reminder 策略；logout 单行策略；中文/英文 key 分支 |
 | `core.client.ReminderStyleTest` | 4 | title 常驻/倒计时取整；渐变调色板；`ACTIONBAR_REFRESH_TICKS=20`/`MS=1000` |
 | `core.config.UxStandardConfigTest` | 4 | **默认 `isolationMode=lockdown`**、`chatReminderIntervalSeconds=10`、`chatReminderDisplay=title`；生成/回读；大小写/trim/非法值回退 + WARN；缺失键默认；reload 生效（显式 `void` 可被配置接受） |
@@ -134,7 +134,7 @@ SHA-256 4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0
 结果：`results\reminder-probe-1144.json`。
 
 - **A 默认 title（无 ClientHello 原版路径）**：`[ Register ]` + `/register <password> <confirm>` + `Time left: 57s · Attempts left: 3`；actionbar 刷新 ≥2 次而 `TITLE` 仅 1 次。
-- **A 迟到 ClientSettings `zh_CN`**：发送 `settings` 包后 1.7s 内收到新语言三件套：`[ 注册 ]`（新 TITLE）、`/register <密码> <确认密码>`（新 SUBTITLE，仍无秒数）、`剩余时间：57 秒 · 剩余尝试次数：3`（新 ACTIONBAR）；同一个刷新动作内 title+subtitle+actionbar 全部重发（观察到的 fresh title 包顺序 0,1,2…），不是只更新 actionbar。
+- **A 迟到 ClientSettings `zh_CN`**：发送 `settings` 包后 1.7s 内收到新语言三件套：`[ 注册 ]`（新 TITLE）、`/register <密码> <确认密码>`（新 SUBTITLE，仍无秒数）、`剩余时间：57 秒 · 剩余次数：3`（新 ACTIONBAR）；同一个刷新动作内 title+subtitle+actionbar 全部重发（观察到的 fresh title 包顺序 0,1,2…），不是只更新 actionbar。
 - **B `display=chat`**：`2053ms` 收到 1 条 guide `[UniLogin] Not registered. Use /register <password> <confirm>`；`12099ms` 收到单行短提醒 `[UniLogin] /register <password> <confirm> (48s)`；title/subtitle/actionbar 包数 = **0**。
 - **C `interval=0`（title 模式）**：仅 `2008ms` 一条 guide；无周期提醒；title/subtitle/actionbar 包数 = **0**。
 - 探针结束恢复默认 `title/10/lockdown` 并 reload 成功。
@@ -153,6 +153,12 @@ SHA-256 4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0
 - **login-phase duplicate gate（`dup-e2e-1144.js`）— 4/4 PASS**（`dup-out.txt`, `results\dup-1144-latest.json`）：同名新连接在登录阶段被拒（服务端日志 `UniLogin login-phase duplicate refused (old session preserved): ...`）旧会话保持在线并继续回聊天；大小写变体新连接也被拒、旧会话在线；旧会话断开后同名正常重连获 Challenge 并 `/login` 成功。
 - **既有回归在 task-137 修复 jar 上重跑**：`raw-full-final3` **23/23 PASS**（`raw-full-out.txt`）、`cmd-fail3-final2` **8/8 PASS**（`cmd-fail3-out.txt`）、`cmd-main-final3`（见 `cmd-main-out.txt`）；1.14.4 `/login` GUI/hello 等见上。task-68 的 command main/reminder/fallback 证据保留在 `final-*.out`（其源码路径本轮未改 reminder/fallback/UX）。
 - **崩溃/限制说明**：`protect` 在 `difficulty=normal` 下正常；1.14.4 默认 peaceful 时 mob 不主动攻击，故 E2E 明确设 normal。真实 1.14.4 客户端（GUI/渲染/重连）仍 **UNVERIFIED**。
+
+### 5.8 task-159 zh-CN actionbar 文案合规（2026-12-26）
+- 依 docs/UX_STANDARD.md 与 lead 追加：`zh_cn.json` `unilogin.reminder.actionbar` 从 `...剩余尝试次数...` 改为 `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`（灰色标签/金色粗数字/&8· 保留，占位符不变；其余 9 语种未动）。
+- `I18nAndPasswordTest.zhCnActionbarUsesRemainingCountWording`（+1 test，总 **60 tests**）断言 raw=`&7剩余时间：&6&l59&r&7 秒 &8· &7剩余次数：&6&l3&r&7`、plain=`剩余时间：59 秒 · 剩余次数：3`、不含 `尝试次数`；`ReminderFlowTest.lateClientSettingsRefreshTitleSubtitleAndActionbarTogether` 同步。
+- raw 复测：`reminder-probe-1144.js` **10/10 PASS**（`reminder-out-159.txt`）：`zhActionbar="剩余时间：57 秒 · 剩余次数：3"`；`raw-full-159` **23/23 PASS**。注：首次 reminder 复测因 scratch 服 `config.json` 残存 UTF-8 BOM 使 probe JSON.parse 失败（scratch 环境，非产品）；去 BOM 后 10/10。
+- task-137 的 59 tests → 本文件统一更新为 **60 tests / 17 classes**；jar SHA 更新为 `SHA`（size 不变 `27,465,847`）。
 
 ## 6. 统一 UX 标准逐项对照（1.14.4 实况）
 
@@ -210,7 +216,7 @@ SHA-256 4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0
 7. **超时踢出（authTimeoutSeconds 到点）**、**IP 临时封禁**、**账号临时封禁** 的真实服 raw 场景：未跑（核心由单测/共享基线覆盖）；`command-e2e` 的 `timeout` 场景未在 1.14.4 执行（需等待 60s）。
 8. **void 空维度/默认虚空的 2b2t 等待室**：**未实现**（1.14.4 无 datapack 维度；见 §7.1）。之前中间试验曾用 Forge `ModDimension` 做出可见的 void 并跑过 raw，但该实现已按用户要求**全部移除**，最终产物不含 Java 维度注册/数据 JSON；`void-e2e-1144.js` 的旧结果（ModDimension 试验）**不代表最终分支支持 void**，不得作为验收依据。
 9. **GUI 文本 key 的部分本地化细节**（如本地化标签在真实客户端的换行/宽度）：仅 key/占位符单测 + raw flatten 英文/中文；未像素级验证。
-10. **安全渗透/压力/大规模并发**：仅 59 个单测中的并发/限流/有界队列逻辑与真实服小规模 raw；未做 DoS 压测。
+10. **安全渗透/压力/大规模并发**：仅 60 个单测中的并发/限流/有界队列逻辑与真实服小规模 raw；未做 DoS 压测。
 
 ## 8. 复现步骤（scratch 全路径）
 
@@ -234,15 +240,17 @@ node .\client\command-e2e-1144.js --port 25574 --label cmd-main --user <一次�
 node .\client\command-e2e-1144.js --port 25574 --label cmd-fail3 --user <一次性用户名> --scenario fail3 --timeout 150000
 ```
 
-- 证据文件：`scratch\impl-1144-forge\results\`、`logs\`、`server-final-default.log`、`server-final-explicit-void.log`、`final-clean-build-137.log`、`final-*.out`。
+- 证据文件：`scratch\impl-1144-forge\results\`、`logs\`、`server-final-default.log`、`server-final-explicit-void.log`、`final-clean-build-159.log`、`final-*.out`。
 - 原始数据包探针：`server-1144\world\datapacks\unilogin_void_probe\`（仅 scratch，用于证明 1.14.4 不支持 datapack 维度；**不在产品 Jar 内**）。
 - 测试账号均为一次性本地账号（用户名 `Rt1144*`/`Fall*`/`Rem*`/`Void*`，密码为测试值），**未收集真实凭据**；scratch 的 SQLite/日志/配置不提交。
 
 ## 9. 结论
 
-- **可构建/可交付**：最终 `./gradlew clean build` 成功，59/59 自动化测试通过；唯一 Jar 名/字节码/Manifest 合规；真实 Forge 1.14.4-28.2.30 专服加载运行成功，SQLite 正常。
+- **可构建/可交付**：最终 `./gradlew clean build` 成功，60/60 自动化测试通过；唯一 Jar 名/字节码/Manifest 合规；真实 Forge 1.14.4-28.2.30 专服加载运行成功，SQLite 正常。
 - **核心安全/UX 真实 E2E**：raw 协议 23/23、无客户端命令 26/26、chat 三错踢 8/8、隔离/数据包探针/回退 26/26、提醒/actionbar/迟到语言/chat/0 10/10 全部在最终 Jar 上通过。
 - **受限例外（必须向用户披露）**：**1.14.4 无数据包自定义维度 → `void` 未实现；默认 `lockdown`；显式 `void` 单条 WARN + Fail-Safe 回退 lockdown**；不冒充 void、不保留 Java 维度注册。**真实 1.14.4 客户端 GUI/ghost/本地锁未验证**；**无 Mixin → 登录阶段防顶号与 Tab 补全拦截不可用/未实现**。其余未验证项见 §7.2。
 
 
 **task-137 最终结论（2026-12-26）**：P0 事件安全（onTarget 清目标/每 tick 清扫、空点击 safeCancel、container/sleep 非 cancel）＋ P1 锚点落地（safeAnchorY、floating reset、float 12/12）＋ P1 重连 reset 核实（5/5）＋ 登录阶段防顶号（`UniLoginPlayerList.canPlayerLogin`，dup 4/4）＋ overworld keepLoaded 守卫均已修复并在真实 1.14.4 服 + raw 回归（raw full 23/23、fail3 8/8、main 见 §5.7）验证；clean build **59 tests / 17 classes**；最终 Jar SHA/大小见 §1。
+
+**task-159 追加结论（2026-12-26）**：zh-CN actionbar 已按 UX_STANDARD/lead 口径改为 `剩余时间：N 秒 · 剩余次数：N`；`I18nAndPasswordTest` 精确断言 + `ReminderFlowTest` 同步，clean build **60 tests / 17 classes**；raw reminder 10/10、raw full 23/23；与 1.13.2-Forge 同源文案一致。

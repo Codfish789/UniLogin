@@ -71,6 +71,17 @@ class I18nAndPasswordTest {
         }
     }
 
+    /** UX_STANDARD zh-CN wording (2026-12-26): actionbar must say 剩余次数, not 剩余尝试次数. */
+    @Test
+    void zhCnActionbarUsesRemainingCountWording() {
+        I18n i18n = new I18n("en_us", tmp, null);
+        String bar = i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 59, "attempts", 3);
+        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6&l59&r&7 \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6&l3&r&7", bar);
+        assertEquals("\u5269\u4f59\u65f6\u95f4\uff1a59 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3", I18n.stripFormatting(bar));
+        assertFalse(I18n.stripFormatting(bar).contains("\u5c1d\u8bd5\u6b21\u6570"), "UX_STANDARD zh wording is 剩余次数");
+        assertTrue(bar.contains("&6&l59&r") && bar.contains("&6&l3&r"), "gold/bold numbers + reset kept");
+    }
+
     private static String placeholders(String s) {
         java.util.TreeSet<String> out = new java.util.TreeSet<>();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{[a-z_]+\\}").matcher(s);

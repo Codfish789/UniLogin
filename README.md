@@ -38,7 +38,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ```
 
 - 产物：`build/libs/UniLogin-1.0.0-1.14.4-Forge.jar`（**唯一** Universal Jar；无独立 dev jar）。
-- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**59 tests / 17 test classes 全部 PASSED**；Jar `27,465,847` 字节，SHA-256 `4CDD021F56FC47B437C6EC9F9D64EA9590BBF1F51D57D63F490DB299A6E7E2D0`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
+- 当前最终构建：`./gradlew clean build` **BUILD SUCCESSFUL**，**60 tests / 17 test classes 全部 PASSED**；Jar `27,465,847` 字节，SHA-256 `D7B056700F599D33D4CDADD15CE112D7659A4CC5D1376B362229DF2422BF85DC`，`javap -verbose` → `major version: 52`（完整日志/命令见 `docs/VERIFICATION.md`）。
 - 只平铺合并（不重定位）第三方运行时库：`sqlite-jdbc 3.46.1.3`、`h2 2.1.214`、`mysql-connector-j 8.0.33`、`mariadb-java-client 3.3.3`、`postgresql 42.7.3`、`jbcrypt 0.4`、`slf4j-api/slf4j-nop 1.7.36`。**不 shade Minecraft、Forge 或 Mixin**（Forge 28.2.x 本身也不带 Mixin 运行时，见下）。
 - `./gradlew test` 运行自动化测试；`./gradlew runServer` 为开发环境可选入口（验收使用真实 Forge 1.14.4 专服，见 VERIFICATION）。
 
@@ -93,7 +93,13 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 - **P1 重连 reset 核实**：`ClientEvents` 的 `ClientPlayerNetworkEvent.LoggedIn/LoggedOut` 调 `ClientState.reset()`；`ClientStateResetTest` 验证 helloSent/mode/form/attempts/pending/error/title 等 14 项全清 & pendingToken 递增；raw reconnect 5/5（3 次错密 KICK25 → 新连接首个 Challenge 重发 ClientHello → ModeState/OpenGui（`/login gui`）→ `ClientSettings zh_CN` 下中文 `[ 登录 ]` title）。
 - **P1 登录阶段防顶号**：上述 `UniLoginPlayerList`（无 Mixin/ASM）；`dup-e2e-1144.js` 4/4（同名拒绝、大小写变体拒绝、旧会话仍回聊天、旧会话离开后正常重连登录）。
 - **Forge overworld 自动卸载防护**：`onServerStarting` 调 `DimensionManager.keepLoaded(DimensionType.OVERWORLD, true)`（与 1.13.2 Snooper 崩服同源：`ChunkProviderServer.func_73156_b` 在 loaded-chunk map 空时 queue `unloadWorld`，`unloadWorlds` 从 `server.worlds` 移除 overworld 后 `getWorld(OVERWORLD)` 热加载抛错；1.14.4 的 `PlayerList` 已无 `getAvailablePlayerDat` 方法，仍加 keepLoaded 预防）。启动日志 `UniLogin kept overworld loaded (overworld auto-unload guard)`。
-- **自动化**：新增 `EventCancelabilityAuditTest`（3 测试：非可取消/可取消矩阵 + `cancel()` 对非可取消事件静默 no-op）、`ClientStateResetTest`（1）；总 **59 tests / 17 classes**。
+- **自动化**：新增 `EventCancelabilityAuditTest`（3 测试：非可取消/可取消矩阵 + `cancel()` 对非可取消事件静默 no-op）、`ClientStateResetTest`（1）；总 **60 tests / 17 classes**。
+
+## 2026-12-26 task-159 zh-CN actionbar 文案合规
+
+- 依 docs/UX_STANDARD 与 lead 2026-12-26 追加：`zh_cn.json` 的 `unilogin.reminder.actionbar` 由 `剩余尝试次数` 改为 **`&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`**（保留灰色标签/金色粗数字/中点 &8· 样式与占位符；其他 9 语种未动）。
+- 测试：`I18nAndPasswordTest.zhCnActionbarUsesRemainingCountWording` 精确断言 raw+plain 文案；`ReminderFlowTest` 同步（`剩余时间` + `剩余次数`，且不含 `尝试次数`）。
+- raw：`reminder-probe-1144.js` **10/10 PASS**，`zhActionbar="剩余时间：57 秒 · 剩余次数：3"`（`reminder-out-159.txt`）；`raw-full-159` 23/23 PASS。总 **60 tests / 17 classes**。
 
 ## 配置速览（`config/unilogin/config.json` → `protocol`）
 
