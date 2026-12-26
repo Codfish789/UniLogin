@@ -1,6 +1,6 @@
 {
-  "user": "T69797722",
-  "runId": "2026-12-25T23-19-57-723Z",
+  "user": "T69757092",
+  "runId": "2026-12-26T01-32-37-092Z",
   "pass": true,
   "checksPass": 28,
   "checksFail": 0,
@@ -13,7 +13,7 @@
     {
       "name": "title_register_persistent_design",
       "pass": true,
-      "detail": "{\"title\":\"[ Register ]\",\"colors\":[\"#38bdf8\",\"#5eead4\",\"#62e9e4\",\"#66e8f4\",\"#6ecef9\",\"#7aa6f8\",\"#8a8bf9\",\"#a587fa\",\"#c084fc\",\"#a78bfa\"],\"fade\":{\"t\":1798240800825,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}}"
+      "detail": "{\"title\":\"[ Register ]\",\"colors\":[\"#38bdf8\",\"#5eead4\",\"#62e9e4\",\"#66e8f4\",\"#6ecef9\",\"#7aa6f8\",\"#8a8bf9\",\"#a587fa\",\"#c084fc\",\"#a78bfa\"],\"fade\":{\"t\":1798248759807,\"fadeIn\":0,\"stay\":1000000,\"fadeOut\":0}}"
     },
     {
       "name": "subtitle_command_only_no_seconds",
@@ -53,7 +53,7 @@
     {
       "name": "actionbar_still_updates_after_old_10s_20s_boundaries",
       "pass": true,
-      "detail": "lastAgeMs=24967"
+      "detail": "lastAgeMs=24982"
     },
     {
       "name": "chat_remains_single_guide_in_title_mode",
@@ -103,7 +103,7 @@
     {
       "name": "wrong_password_1_actionbar_attempts_2_quick",
       "pass": true,
-      "detail": "{\"bar\":\"Time left: 54s · Attempts left: 2\",\"delayMs\":1021}"
+      "detail": "{\"bar\":\"Time left: 54s · Attempts left: 2\",\"delayMs\":926}"
     },
     {
       "name": "wrong_password_1_title_subtitle_kept",
@@ -113,7 +113,7 @@
     {
       "name": "wrong_password_2_actionbar_attempts_1_quick",
       "pass": true,
-      "detail": "{\"bar\":\"Time left: 53s · Attempts left: 1\",\"delayMs\":658}"
+      "detail": "{\"bar\":\"Time left: 53s · Attempts left: 1\",\"delayMs\":612}"
     },
     {
       "name": "wrong_password_3_kicked",

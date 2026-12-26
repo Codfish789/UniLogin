@@ -1,10 +1,10 @@
 {
-  "run": "2026-12-25T23-23-03-189Z",
+  "run": "2026-12-26T01-35-39-743Z",
   "users": {
-    "A": "P82A83188",
-    "B": "P82B83188",
-    "C": "P82C83188",
-    "D": "P82D83188"
+    "A": "P82A39743",
+    "B": "P82B39743",
+    "C": "P82C39743",
+    "D": "P82D39743"
   },
   "pass": true,
   "checksPass": 8,
@@ -13,7 +13,7 @@
     {
       "name": "p2_locked_a_never_receives_b_player_info",
       "pass": true,
-      "detail": "{\"packets\":2,\"entries\":[\"P82A83188\",\"d91e4dcf-90d0-3042-a318-9c093c556314\"]}"
+      "detail": "{\"packets\":2,\"entries\":[\"P82A39743\",\"5157ec09-1f4e-343d-8db6-71cf2bd2afbe\"]}"
     },
     {
       "name": "p2_locked_a_has_no_b_name_in_chat",
@@ -33,12 +33,12 @@
     {
       "name": "p2_after_register_full_player_list_restored_contains_b",
       "pass": true,
-      "detail": "{\"infosAfterReg\":[[\"d91e4dcf-90d0-3042-a318-9c093c556314\"],[\"P82B83188\",\"P82A83188\"]]}"
+      "detail": "{\"infosAfterReg\":[[\"5157ec09-1f4e-343d-8db6-71cf2bd2afbe\"],[\"P82B39743\",\"P82A39743\"]]}"
     },
     {
       "name": "p2_logout_removes_b_from_tab_and_suppresses_new_b_info",
       "pass": true,
-      "detail": "{\"removes\":[{\"t\":1798240997378,\"ids\":[\"be8f4bf1-9d83-31b5-8db9-73848a4e68f5\"]}],\"infoBAfterLogout\":[],\"dim\":\"unilogin:void\"}"
+      "detail": "{\"removes\":[{\"t\":1798248953302,\"ids\":[\"16d95ec0-2b44-3030-93ae-44661b5ec4c3\"]}],\"infoBAfterLogout\":[],\"dim\":\"unilogin:void\"}"
     },
     {
       "name": "p2_relocked_a_does_not_see_new_d_info_or_join_chat",
@@ -48,7 +48,7 @@
     {
       "name": "p2_after_login_full_player_list_restored_again",
       "pass": true,
-      "detail": "{\"infosAfterLogin\":[[\"d91e4dcf-90d0-3042-a318-9c093c556314\"],[\"P82B83188\",\"P82A83188\"]]}"
+      "detail": "{\"infosAfterLogin\":[[\"5157ec09-1f4e-343d-8db6-71cf2bd2afbe\"],[\"P82B39743\",\"P82A39743\"]]}"
     }
   ]
 }

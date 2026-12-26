@@ -1,6 +1,6 @@
 {
-  "user": "T71850654",
-  "runId": "2026-12-25T23-20-50-654Z",
+  "user": "T71809436",
+  "runId": "2026-12-26T01-33-29-436Z",
   "pass": true,
   "checksPass": 27,
   "checksFail": 0,
@@ -28,7 +28,7 @@
     {
       "name": "a5_late_zh_actionbar_immediate_chinese",
       "pass": true,
-      "detail": "{\"delayMs\":20,\"before\":57,\"first\":\"\u5269\u4f59\u65f6\u95f4\uff1a57 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3\",\"info\":{\"sec\":57,\"att\":3,\"colors\":[\"gray\",\"gold\",\"dark_gray\"],\"goldSec\":true,\"goldAtt\":true,\"labelSecGray\":true,\"labelAttGray\":true,\"dotDark\":true}}"
+      "detail": "{\"delayMs\":14,\"before\":57,\"first\":\"\u5269\u4f59\u65f6\u95f4\uff1a57 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3\",\"info\":{\"sec\":57,\"att\":3,\"colors\":[\"gray\",\"gold\",\"dark_gray\"],\"goldSec\":true,\"goldAtt\":true,\"labelSecGray\":true,\"labelAttGray\":true,\"dotDark\":true}}"
     },
     {
       "name": "a6_late_zh_no_duplicate_guide_no_clear_no_reset",
@@ -48,7 +48,7 @@
     {
       "name": "a9_zh_to_en_actionbar_immediate_no_reset",
       "pass": true,
-      "detail": "{\"delayMs\":9,\"before\":54,\"first\":\"Time left: 54s \u00b7 Attempts left: 3\"}"
+      "detail": "{\"delayMs\":8,\"before\":54,\"first\":\"Time left: 54s \u00b7 Attempts left: 3\"}"
     },
     {
       "name": "a10_en_actionbar_updates_every_second_after_switch_no_guide",
@@ -78,7 +78,7 @@
     {
       "name": "b5_late_zh_login_actionbar_chinese_no_reset_guide",
       "pass": true,
-      "detail": "{\"delayMs\":11,\"first\":\"\u5269\u4f59\u65f6\u95f4\uff1a58 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3\",\"info\":{\"sec\":58,\"att\":3,\"colors\":[\"gray\",\"gold\",\"dark_gray\"],\"goldSec\":true,\"goldAtt\":true,\"labelSecGray\":true,\"labelAttGray\":true,\"dotDark\":true},\"guide\":3}"
+      "detail": "{\"delayMs\":4,\"first\":\"\u5269\u4f59\u65f6\u95f4\uff1a58 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3\",\"info\":{\"sec\":58,\"att\":3,\"colors\":[\"gray\",\"gold\",\"dark_gray\"],\"goldSec\":true,\"goldAtt\":true,\"labelSecGray\":true,\"labelAttGray\":true,\"dotDark\":true},\"guide\":3}"
     },
     {
       "name": "b6_zh_login_actionbar_updates_every_second",
@@ -88,12 +88,12 @@
     {
       "name": "b7_wrong_password_zh_actionbar_attempts_2_quick",
       "pass": true,
-      "detail": "{\"delayMs\":338,\"last\":\"\u5269\u4f59\u65f6\u95f4\uff1a54 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a2\"}"
+      "detail": "{\"delayMs\":305,\"last\":\"\u5269\u4f59\u65f6\u95f4\uff1a54 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a2\"}"
     },
     {
       "name": "b8_locale_switch_keeps_real_attempts_2_and_refreshes_title",
       "pass": true,
-      "detail": "{\"title\":\"[ Login ]\",\"sub\":\"/login <password>\",\"first\":\"Time left: 54s \u00b7 Attempts left: 2\",\"delayMs\":7,\"guide\":3}"
+      "detail": "{\"title\":\"[ Login ]\",\"sub\":\"/login <password>\",\"first\":\"Time left: 54s \u00b7 Attempts left: 2\",\"delayMs\":3,\"guide\":3}"
     },
     {
       "name": "b9_en_login_actionbar_attempts_stays_2",

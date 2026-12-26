@@ -2,7 +2,8 @@
 
 - 记录日期：2026-12-26（Asia/Shanghai）；worktree `D:\Project\UniLogin-worktrees\1.20.6-Forge`（orphan 独立分支，无共同历史）。
 - 代码/首提交：`8caed4964aeaa4b2a8cacfb252ca034a620126a4`（`feat(ux,security): bootstrap 1.20.6-Forge ...`，含本文件与 `docs/evidence/`；其后 docs 提交仅记录本行哈希）。
-- **本文件记录 task-143 当前最终状态**：MC **1.20.6** / Forge **50.1.51** / **Java 21**（class major 65）；最终 clean build 见 §1。
+- **task-157 当前最终提交**：`482698cd19cff7f985fd6c1e79565003d5247e9a`（两处真客户端 P0 修复：ChannelBuilder 顺序 + proactive AuthResult 解析）；`gradlew build --no-daemon` **52 tests / 15 类**；**最终 jar `0de8d806…` 21,585,387 B**；旧 `f25bdf4e…` 真实 Forge 客户端无法握手，作废。详见 **§9**。
+- **本文件记录 task-143 初始交付 + task-157 真客户端修复后的当前最终状态**（最终状态见 §9）：MC **1.20.6** / Forge **50.1.51** / **Java 21**（class major 65）；初始 clean build 见 §1。
 - 依据：`main` 契约（`docs/contracts/` 7 文件原样副本）、`docs/UX_STANDARD.md`（main 最新 `274a229fe500358704e8b6917c0b02c9885f11f512bce395c4d2ff14114611ad`）、
   `docs/RETROFIT_CHECKLIST.md` 全标准；行为参考 1.20.2-Forge `2c5488b` / 1.20.4-Forge `84dd899` / 1.21.1-Forge `864c170`；
   并移植 1.20.6-Fabric WIP 的 task-139 新要求（safeAnchorY 锚点落地、hello reset、mob target/anger/brain 清理、mobTargetImmunity、netty 线程 logout 守卫）。
@@ -209,3 +210,81 @@ raw89-lockdown 由 1.20.2 脚本改 version 1.20.6；monster 用通用 `monster-
   - 服务端：`java -Xms1G -Xmx3G @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.6-50.1.51/win_args.txt nogui`（`impl-1206-forge\server`）
   - 套件：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:\Project\UniLogin-scratch\impl-1206-forge\run-final2-1206.ps1`
 - 未验证/限制如上；任何未实际执行的客户端/跨加载器/数据库断言不得视为已验证。
+
+---
+
+## 9. task-157：真实 1.20.6-Forge 客户端验证 + 两处真客户端 P0 修复（当前最终状态）
+
+> task-143 交付时真实 1.20.6 客户端为 UNVERIFIED。task-157 用 **Forge 50.1.51 `runClient`**（真实客户端，MDK/Gradle 8.12.1/FG `[6.0.24,6.2)`/JDK 21）+ test-only `ForgeAutoClient` harness 实跑，暴露并修复两处 **raw 766 完全无法发现** 的 P0：
+> **(1)** `ChannelBuilder.optional().networkProtocolVersion(...)` 顺序 → Forge client/server channel 握手互拒；
+> **(2)** `ProtocolCodec.parseAuthResult` 过度校验拒绝契约 §3.4 proactive chat-OK → 聊天 `/register` 成功后客户端 `ClientState` 卡 `CHAT_MODE/authPending=true/locked=true`（服务端已认证、玩家回 overworld，但客户端 `MovementInputUpdateEvent` 本地锁一直清 input，W 不动）。
+> 修复前 **1.20.2/1.20.4/1.20.6/1.21.1/26.4.1-Forge 同构**（lead 全仓扫描确认；1.20.1-Forge/NeoForge 旧 SimpleChannel 不受影响）。
+
+### 9.1 最终产物（task-157 修复后）
+
+- 代码提交：**`482698cd19cff7f985fd6c1e79565003d5247e9a`**（`fix(client,protocol): fix real Forge client channel handshake and proactive AuthResult acceptance (task-157)`）；其上 `945d5c7`（task-143 docs）/`8caed49`（task-143 首提交）。
+- 构建：`gradlew build --no-daemon`（本机 JDK 21.0.12.1 + 代理）→ **BUILD SUCCESSFUL in 56s，52/52 tests（15 个测试类）**；新增 `ChatAuthResultAcceptanceTest`（3 tests：proactive OK method 1..4 → parse 成功 + `authResultAccepted` true + `interactionLocked(false,true,...)`=false；request-based GUI 匹配 pendingId；非法形状仍拒）。
+- **最终 jar**：`build/libs/UniLogin-1.0.0-1.20.6-Forge.jar`，**21,585,387 字节**，SHA-256 **`0de8d8067f174734e7ec7b79e39412302428fff69fd29bd45ef0907f2756ca30`**（覆盖旧 `f25bdf4e…`；旧 jar 真实 Forge 客户端无法握手，**作废**）。SHA 快照 `docs/evidence/final-jar.sha256.txt` 已更新。
+- 修复后 raw 766 回归（新 jar + fresh world，`final3`）：见 §9.5（**229/229 PASS，final3**）。
+- 说明：task-143 的 §1–§7 记录 `8caed49`/`f25bdf4e…`/49 tests 为历史（raw 229 全过仍成立，raw 无 Forge 通道握手与 Java parser）；真实客户端相关结论以本节 + §9.4/§9.5 为准。task-157 修复构建为 `gradlew build --no-daemon`（不是 clean；前一 clean build 在此 build 目录基础上，class 重新编译 52 tests 全过）。
+
+### 9.2 P0-1：Forge client/server channel 握手互拒（ChannelBuilder 顺序）
+
+- **现象**：真实 Forge 50 runClient 连接专用服（最终 task-143 jar）在 Configuration 阶段即被断开：
+  客户端 `NetworkRegistry: Channels [unilogin:auth] rejected their server side version number` → `ForgePacketHandler: Terminating connection with server, mismatched channel list` → `Client disconnected with reason: Connection closed - mismatched mod channel list`。未进入 Play、未收到 Challenge。raw 客户端无 Forge channel 协商 → 不影响。
+- **根因**：`Network.register()`：`ChannelBuilder.named(CHANNEL_ID).optional().networkProtocolVersion(Protocol.VERSION).eventNetworkChannel()`。Forge 50 的 `ChannelBuilder.optional()` = `optionalServer()` + `optionalClient()`：二者在**调用时**用当前 `networkProtocolVersion`（默认 **0**）构造并缓存 `acceptedVersions = exact(0).or(ACCEPT_VANILLA).or(ACCEPT_MISSING)`（javap `ChannelBuilder.optional/getClientAcceptedVersions` 确认）；随后 `.networkProtocolVersion(1)` 只改 advertised version=1，accepted 集仍 exact(0) → 双方 advertised 1 却只接受 0，互拒（服务端也可观察到对称报错 `rejected their client side version number`）。
+- **修复（一行顺序）**：`ChannelBuilder.named(CHANNEL_ID).networkProtocolVersion(Protocol.VERSION).optional().eventNetworkChannel()`（`forge/Network.java`）。
+- **验证**：修复后的 client（scratch）+ 同顺序修复的 server（scratch）→ 成功握手进 Play、进入 `unilogin:void`；含对角证据：仅修 client 时旧 server 报 `rejected their client side version number`（对称）。最终 0de8d806 服务端 + 同步源码的 scratch client 全套真实客户端场景通过。
+- **影响范围**：1.20.2/1.20.4/1.20.6/1.21.1/26.4.1-Forge 同构（lead 全仓扫描）；本分支已修；其他分支由各自 owner 按 lead 调度同修。
+
+### 9.3 P0-2：proactive chat-OK AuthResult 被 Java parser 拒绝 → 客户端本地锁不释放
+
+- **现象**：P0-1 修后真实客户端可进 void & 显示 title/actionbar、9 键 maxDev=0.00、look/RCON tp 正常；chat `/register` 后服务端日志 `void isolation: ... returned to minecraft:overworld`、客户端收到 1 条绿色成功 chat、HUD 清空、位置回原位 SURVIVAL——但 **客户端 `ClientState.phase=CHAT_MODE, authPending=true, locked=true`**，`MovementInputUpdateEvent` 仍持续清 input，W 2s 位移 0.000（`forwardImpulse=0.0`）；且 `onAuthResult` 未执行（诊断：S2C type=4 len=32 `checkHeader=OK` 到达，但 `onAuthResult` 无日志 → `ProtocolCodec.parseAuthResult` 抛异常被 `onServerFrame` catch 吞掉）。
+- **根因**：chat-command/auto-login 成功时 server 发契约 §3.4 的 **proactive OK**：`action=0, requestId=0, code=0(OK), remaining=0xFF, authMethod=1`；`ProtocolCodec.parseAuthResult` 旧逻辑：`if (code == OK && method != 0 && action != LOGIN && action != REGISTER) throw malformed("OK with authMethod requires login/register action")` → 抛 `ProtocolFormatException`。raw 766 用 Node parser，未走该 Java parser，故 229 全过也未暴露。
+- **修复**：`ProtocolCodec.parseAuthResult` 放行 `requestId==0 && action==0` 的 OK+authMethod1..4（其它仍拒：`action=0+requestId!=0+method1`、`OK method0 action0`、`OK remaining!=0xFF`、`non-OK method!=0`、`action>2`、`method>4`）；新增 `ClientViewPolicy.authResultAccepted(action, requestId, code, authMethod, pendingId)`（proactive OK 或 requestId 匹配 pendingId；`requestId!=0` 时仍需 LOGIN/REGISTER 由 parser 保证）并在 `ClientState.onAuthResult` 使用；`ChatAuthResultAcceptanceTest` 3 tests 固化（含 `interactionLocked(false,true,...)`=false）。
+- **验证**：修复后 `client-main` 场景：`phase=AUTHENTICATED authPending=false helloSent=false locked=false`，W 位移 **6.216 格**（`forwardImpulse=1.0`），`overworld_movement_allowed_after_register` PASS；后续 `/logout` REAUTH / Login / 错误密码全部正常。
+
+### 9.4 真实 Forge 1.20.6 客户端验证结果（最终 jar `0de8d806…`，Forge 50.1.51 runClient，JDK 21）
+
+**Harness（test-only，scratch）**：`impl-1206-forge\clientprobe\worktree` = 1.20.6-Forge 源码拷贝 + test-only `e2e/harness/ForgeAutoClient.java`（**不进产品 jar/worktree**）。
+- Forge 50 dev runClient 适配（均为 scratch）：`sourceSets.main.output.resourcesDir = build/classes/java/main`（Forge 50 runClient 只把 resourcesDir 当 mod 文件扫描；不合并会 `constructed 0 mods`）；dev 目录加 `META-INF/MANIFEST.MF`（`MixinConfigs: unilogin.mixins.json`）以让 `MinecraftMixin`/`MultiPlayerGameModeMixin` 早加载（否则 dev 无 manifest → `MixinTargetAlreadyLoadedException`；生产 jar manifest 已有 MixinConfigs，server manifest 路径已由专用服使用验证）；runtimeClasspath 排除重复 `commons-logging:1.2`（Forge 50 runClient module `org.apache.commons.logging`/`commons.logging` 冲突，mod 无关）；`-DignoreList=commons-logging-1.1.3.jar`；`--no-daemon`；`-PclientUser=<user>` 覆盖 `--username`；`--args=--quickPlayMultiplayer 127.0.0.1:25864 --width W --height H`。
+- Harness 能力：真实 client 逻辑（自动 quickPlay；`KeyMapping.setDown` 真按键；`mc.player.getYRot/setYRot` 模拟鼠标 look；`Screenshot.grab` 真实 framebuffer 截图；`ClientState` / `Gui` 字段经反射读真实状态；ChatComponent `allMessages` 读真实聊天；`Screenshot` PNG 存 `run/screenshots`）；RCON（node helper）做 `/tp` 与 team/objective/bossbar 建态；输出 `run/e2e-harness.log` → `logs/client-*-harness.log`。
+- 场景由 runner 驱动（`run-forge-client.ps1`, `run-client-suite2.ps1`）；client 用 CHAT 模式（`run/config/unilogin/client.json` lastUiMode=CHAT）测 chat/title/actionbar/冻结；`/login gui` 场景亦然（默认 GUI 客户端自动开屏另行在 GUI 场景说明）。
+
+| 场景（user 示例） | 结果 | 关键实测（真实 client 状态/截图） |
+| --- | --- | --- |
+| **client-main**（Forge157N, 1280×720, CHAT） | **44/44 PASS** | void=unilogin:void, SPECTATOR, nonAir17=0, entities=1, worldPlayers=1, tab=[仅自己]；title `[ Register ]` colors=10, subtitle `/register <password> <confirm>`, actionbar `Time left: 59s · Attempts left: 3`；**9 键全 maxDev=0.00**（W 2s / S,A,D 1s / SPACE 1.5s / SHIFT 1s / W+SPACE 1.75s / W+SPACE+SPRINT 1.5s / W+SPACE+SHIFT 1.5s；anchor/pos 不变）；look yaw 65.0/pitch -22.0 保持且 dev 0.00；RCON `tp 10 90 10` → 1 tick 回 void anchor dev 0.00；`/register` → overworld SURVIVAL at server return anchor (2.50,65.00,6.50)（RCON 原锚点）title/subtitle/actionbar 空；1 条绿色 `Registration successful.`；W 30 ticks **moved=6.216**（AUTHENTICATED/locked=false）；`/logout` → void SPECTATOR、`[ Login ]` colors=7、`/login <password>`、Attempts 3、1 条 `Logged out. [Window login]`；logout 后 W 2s **maxDev=0.00**；错密 1→attempts 2（303ms）/错密 2→attempts 1（296ms）/第 3 次→**DisconnectedScreen `Connection Lost`**（558ms，KICK25）。 |
+| **client-zh**（Forge157Zh2, 854×480, zh_cn, CHAT） | **12/12 PASS** | WINDOW 854×480 / logical 427×240；`unilogin:void` SPECTATOR nonAir0；title `[ 注册 ]` 彩色（4 个渐变色，较英文短标题少）、subtitle `/register <密码> <确认密码>`、actionbar `剩余时间：60 秒 · 剩余次数：3`；三件套 `font.width` 均 ≤427-8；约 3s 内 2+ 次逐秒递减；截图。 |
+| **client-late**（Forge157Late2, en_us→迟到 zh_cn, CHAT） | ****8/8 PASS**** | 初始 en_us 三件套 → 游戏内发 `ServerboundClientInformationPacket(language=zh_cn)` → title/subtitle/actionbar 全部切 zh（three refreshed at **74ms**; titleMs=74, subMs=74, abMs=74），倒计时继续递减（未重置）、仍 void SPECTATOR；截图。 |
+| **client-gui**（Forge157Gui2, CHAT→`/login gui`） | **4/4 PASS** | CHAT 模式下 register→logout 回 void 显示 Login；发送 `/login gui` → 打开 `UniLoginScreen`（真实 GUI 屏），`title/subtitle/actionbar` 文本为空、titleTime=0，仍 `unilogin:void` SPECTATOR；截图 `client-gui-01-login-gui-void-cleared.png`。 |
+| **client-meta**（Forge157Meta2, 单客户端 A，CHAT） | ****15/15 PASS**** | RCON 建 `t157team`(A)+`t157obj`(sidebar, score A=7)+`t157bar`（viewers @a）：locked 时 sidebar=null/bossBars=0/team=null；`/register` 后 sidebar=t157obj / **bossBars=1** / team=t157team；`/logout` 后全清（null/0/null）；再次 `/login` 后全部恢复；截图 4 张。（本轮只 A 在线；B 未上线 → 单客户端 A 的 meta 状态化；服务端 A/B 双人 raw97 10/10 已另测。） |
+| **client-lockdown**（Forge157Lock2, 显式 lockdown，CHAT） | ****10/10 PASS**** | 进服 `minecraft:overworld` SURVIVAL（非 void）、nonAir=324、title `[ Register ]` colors=10、subtitle `/register <password> <confirm>`、actionbar Attempts 3、nonAir17=2312；W 2s **maxDev=0.00**；`/register` 后 HUD 清空、1 条成功 chat、overworld 可动 **moved=6.216**；截图。 |
+
+- 合计真实客户端检查 **93 项**（44+12+8+4+15+10）**全 PASS**（最终 har log 在 `docs/evidence/client/`；截图 `docs/evidence/client/screenshots/` 与 scratch `clientprobe\screenshots\preview14b-1.20.6-Forge-f25bdf4e`）。
+- 截图说明：`*-01` 在标题刚到但客户端 terrain 仍在 loading 时捕获（`Loading terrain...` 画面；harness 条件在 title/actionbar 到达即满足）；`*-02` 起（以及各场景后续截图）是真实 void/overworld 渲染画面：`client-main-02-default-void-frozen-after-inputs.png` 清晰显示 void 背景 + 彩色 `[ Register ]` + 纯命令 subtitle + `Time left: 47s · Attempts left: 3`；`client-main-05-overworld-after-register.png`/`06` 为 overworld SURVIVAL 可动；`client-main-11-wrong3-disconnected-screen.png` 为 DisconnectedScreen。
+- Chat 计数说明：respawn/维度切换后 `ChatComponent.allMessages` 会把进入时旧 guide 行重新纳入快照（如 `main_register_chat count=2` = 成功行 + 旧 `Not registered` guide；`main_logout_chat count=3` = `Logged out.` + 旧 success + 旧 guide）；**新增的成功行恰 1 条、`Logged out. [Window login]` 恰 1 条**（client-latest.log 中每条系统聊天只记录一次）；harness 以「包含成功/登出文本的行数 == 1」判定「1 行绿/单条 logout」，而不把历史重放当新消息。
+- 时区/时间：所有 harness 日志为本地 09:xx。
+
+### 9.5 修复后 raw 766 回归（新 jar `0de8d806…`，fresh world，`final3`）
+
+- **最终修复 jar（0de8d806…）在 fresh world 上重跑 raw 766 全套 17 套件：229/229 PASS**（与 task-143 旧 jar 的 229/229 完全一致；`final3`）：
+  raw69 28/28、raw69-zh 27/27、raw73 16/16、raw76 17/17、raw81 16/16、raw82 8/8、raw97 10/10、raw-anchor-void 5/5、raw38-chat 13/13、raw0 4/4、
+  raw89-lockdown 9/9、raw-anchor-lockdown 4/4、monster 11/11、full 23/23、command main 26/26、fail3 8/8、timeout 4/4。
+- 证据：`docs/evidence/*.json` 全部已替换为 final3 结果；`final-run.log`（final3 runner 输出）、`server-console-final.log`（新 jar 专服日志）、`build-task157-fix.log`（`gradlew build --no-daemon`，56s，52 tests）。scratch `impl-1206-forge\final3\` 为原始结果。
+- 运行：final3 runner 按客户端验证端口 25864/25866 传参（raw 脚本本身与端口无关），fresh world（删除 world/config/unilogin/logs 后重启），最终配置恢复 `void/title/10/60/mob=true`。
+- 未出现 CHECK_FAIL；raw97 在 fresh world（含 A/B 双人 meta）10/10，证明两处客户端修复不影响服务端协议/元数据路径（client/server channel 顺序与 Java parser 均只在真实 Forge 客户端路径生效）。
+
+### 9.6 未验证项 / 限制（task-157 后）
+
+1. **交互锁 mixin 的真实客户端逐键验证**：已实测 **移动冻结**（9 键 maxDev=0.00，真正通过 `MovementInputUpdateEvent` 路径）与 look/回锚；但 `MinecraftMixin`/`MultiPlayerGameModeMixin` 的**攻击/挖掘/放置/使用物品**本地锁没有在真实客户端逐项触发（仅启动时成功加载 & 之前 raw/单测）；`/login gui` 只验证打开屏+HUD 清空，未逐一点击 GUI 文本框/眼睛/按钮（Fabric 真客户端已另行验证 UI 结构，本分支 GUI 布局为同源移植但本轮未逐控件点）。
+2. **双人真实客户端**：meta 场景只 A 在线（team/objective/bossbar 均为 A 自身）；B 在线的真客户端 Tab/他人玩家渲染未测（B 在线 meta 由 raw97 服务端 10/10 覆盖）。`/logout` 后 sidebar 空/bossBars=0/team null 已实测。
+3. **真实键鼠**：harness 用 `KeyMapping.setDown` 与 `setYRot/setXRot` 注入，不是 OS 级键盘/鼠标事件；物理输入延迟/按键冲突/其他键位未测；`pauseOnLostFocus:false`。截图 01 为 loading 画面（见上）；未做逐像素视觉比对。
+4. **其它 locale/分辨率**：只测 en_us 1280×720、zh_cn 854×480 与迟到 zh；其他 8 语种真实渲染/其他分辨率/小窗口缩放未测（i18n keys 单测 + raw 覆盖）。
+5. 真实客户端仅 Forge **dev runClient**（源码 + 手工 dev manifest 补丁）；**生产 Universal Jar 在真实 Forge 客户端上的 GUI 加载**尚未单独用正式启动器验证（server 端同 jar 已跑；manifest MixinConfigs 已在 shadowJar 中）。`runClient` 为 scratch 环境，manifest/resourcesDir/commons-logging 排除等不进入产品。
+6. 其它原有未验项（跨加载器、TrueUUID/online-mode/JDBC 多库/代理、真实高延迟/多玩家并发、非平坦世界 anchor、怪物类型）沿用 §6。
+
+### 9.7 证据
+
+- `docs/evidence/client/`：`client-main-harness.log`、`client-zh-harness.log`、`client-late-harness.log`、`client-gui-harness.log`、`client-meta-harness.log`、`client-lockdown-harness.log`、对应 `client-*-client-latest.log`（含 ChatComponent/连接日志）、`screenshots/client-*.png`。
+- scratch：`impl-1206-forge\clientprobe\`（`worktree\` harness 源码与 run、`logs\`、`screenshots\preview14b-1.20.6-Forge-f25bdf4e\`、`run-forge-client.ps1`、`run-client-suite2.ps1`、`REPORT-1.20.6-Forge-client.md`）；`D:\Project\UniLogin-scratch\client-e2e\screenshots\preview14b-1.20.6-Forge-f25bdf4e\` 副本。
+- 复现：`java`/gradle 见 §9.1；服务端 `impl-1206-forge\server`（端口 25864/RCON 25866，最终 jar 0de8d806）→ `powershell -File clientprobe\run-forge-client.ps1 -Scenario main -User Forge157N -W 1280 -H 720 -Tag client-main -Preferred CHAT`。

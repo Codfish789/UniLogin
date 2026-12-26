@@ -2,7 +2,7 @@
   "label": "t143-timeout",
   "scenario": "timeout",
   "host": "127.0.0.1",
-  "port": 25862,
+  "port": 25864,
   "user": "T143TimeA",
   "node": "v24.21.0",
   "pass": true,
@@ -15,7 +15,7 @@
     {
       "name": "timeout: connection closed / kicked after timeout",
       "pass": true,
-      "detail": "disconnected=true reason={\"type\":\"compound\",\"value\":{\"extra\":{\"type\":\"list\",\"value\":{\"type\":\"string\",\"value\":[\"Login timed out (10s). Please reconnect and log in.\"]}},\"text\":{\"type\":\"string\",\"value\":\"\"}}} elapsedSinceLogin=10136ms"
+      "detail": "disconnected=true reason={\"type\":\"compound\",\"value\":{\"extra\":{\"type\":\"list\",\"value\":{\"type\":\"string\",\"value\":[\"Login timed out (10s). Please reconnect and log in.\"]}},\"text\":{\"type\":\"string\",\"value\":\"\"}}} elapsedSinceLogin=10047ms"
     },
     {
       "name": "timeout: disconnect reason mentions timeout",
@@ -30,7 +30,7 @@
   ],
   "transcript": [
     {
-      "t": 1798241372795,
+      "t": 1798249316739,
       "seq": 1,
       "text": "[UniLogin]Not registered. Use /register <password> <confirm>",
       "raw": {
@@ -111,12 +111,12 @@
   ],
   "frames": [
     {
-      "t": 1798241371087,
+      "t": 1798249314906,
       "type": 1,
-      "wireHex": "01554c474e00010185ae7eca26d5785e77cb7f49d50000bb012630820122300d06092a864886f70d01010105000382010f003082010a0282010100c9808bd7aab7a7b32dd2ccbb7310af189a061e426d04d343dcb7126ac2032cccbbbcbbbbb510a801b5cb327fe0c32b419f4a46f53d40cb3ffdf0bf8bfffb09a7a5dbc38483c80cd68aab6f8ac39844f04db89cd7130100290f9ed1f16b172d08c606871bb4f7bcdec25da8515ee636e8e5b025aa42d72504f9029274333f8ce658c6ee6be3fccf70c6bcc7b849160e1e8fa6eb36d2b156110ff139ebb9129669eaea4b813671d94984ba60b5aacf9699f52d0dcc00e9c2789154ba66168771b0e2c28364d6573fddd34552dd6ec9e66c9ce8b8b80964e8e53cb9cbad84033936a4be63b57e58e63bacfb76d866c2adcda4afba52895296b81fbd1fa235f00dc5020301000101000a000a030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
+      "wireHex": "01554c474e000101d43f0f7ee955f2181cf5f39cc0b5c298012630820122300d06092a864886f70d01010105000382010f003082010a0282010100da34ba27ab8da80ed161db830fb2a8256fd4b45ac3deff60ad23d19fa606fec1180db163cf59195e5c0b0cd8ab8651e0051a22e9bc9bd139b24acb3425a44f7eca2c276ad525e10cb1c4def203c63554fe27bf5b5fe787d51637d4fcc7cfdca41e321fd84fbc2693cbfedcd2193f36564a3e5a9473bf69913f74f0fe1a98084c4125303155f7a0ca012a20bcf232007c410cb583b583a97e40433cec3e95bd993501c694c2da35474a0c7637edf9c187b1b88887b898f83a58b985752630a5bd5cbfb4e6bc8f8ee7ed254048593cd0c3433364035ae522c31898cea3ba23100eed262d9ba3b72fb5c703fa7806bce52ce5291664a9138dfcefeea39f7844c4cd020301000101000a000a030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e0000"
     },
     {
-      "t": 1798241380794,
+      "t": 1798249324739,
       "type": 5,
       "wireHex": "05554c474e000105001a0000000000000000"
     }
@@ -124,7 +124,7 @@
   "failedChecks": [],
   "events": [
     {
-      "t": 1798241380878,
+      "t": 1798249324772,
       "kind": "kick_disconnect",
       "reason": {
         "type": "compound",
@@ -146,7 +146,7 @@
       }
     },
     {
-      "t": 1798241380880,
+      "t": 1798249324773,
       "kind": "kick_disconnect_event",
       "reason": {
         "type": "compound",
@@ -168,13 +168,13 @@
       }
     },
     {
-      "t": 1798241380881,
+      "t": 1798249324774,
       "kind": "end",
       "reason": "socketClosed"
     }
   ],
   "kickFrame": {
-    "t": 1798241380795,
+    "t": 1798249324745,
     "reason": 26,
     "wireHex": "05554c474e000105001a0000000000000000"
   },
@@ -196,5 +196,5 @@
       }
     }
   },
-  "elapsedMs": 10554
+  "elapsedMs": 10452
 }

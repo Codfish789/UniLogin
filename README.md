@@ -30,7 +30,7 @@ task-139 锚点落地 / hello reset / mob 目标保护等最新要求。不与�
 ```bash
 export JAVA_HOME="C:/Program Files/Java/jdk-21.0.12.1"
 ./gradlew clean build       # -> build/libs/UniLogin-1.0.0-1.20.6-Forge.jar（唯一 Universal Jar）
-./gradlew test              # 49 个自动化测试 / 14 个测试类
+./gradlew test              # 52 个自动化测试 / 15 个测试类
 ```
 
 - Forge 50（1.20.5+）以 official Mojang 名在运行时运行：`minecraft.reobf = false`，**不再生成/使用 `unilogin.refmap.json`**；
@@ -40,13 +40,15 @@ export JAVA_HOME="C:/Program Files/Java/jdk-21.0.12.1"
   **8.3.8**（`com.gradleup.shadow`）；jar = `shadowJar`，`build`/`assemble` 直接依赖它（无 reobf 任务）。
 - sqlite-jdbc 不 relocate（JNI 原生加载），其余 JDBC/BCrypt 依赖 relocated shade；jar 不含 `net/minecraft/**` 或 Forge 类；
   Dedicated Server 不加载客户端 Mixin（`DistExecutor` + server/client 列表拆分）。
-- **最终 clean build**：`BUILD SUCCESSFUL`，**49/49 tests（14 类）**；jar 大小/SHA-256 见
-  [docs/VERIFICATION.md](docs/VERIFICATION.md) 文首与 §1（`docs/evidence/final-jar.sha256.txt`）。
+- **当前最终构建（task-157 真客户端 P0 修复后，提交 `482698c`）**：`gradlew build --no-daemon` → `BUILD SUCCESSFUL in 56s`，
+  **52/52 tests（15 类）**；jar `0de8d8067f174734e7ec7b79e39412302428fff69fd29bd45ef0907f2756ca30`，21,585,387 B
+  （`docs/evidence/final-jar.sha256.txt`）。task-143 初始 clean build 49 tests / `f25bdf4e…` 见 VERIFICATION §1
+  ——**旧 jar 真实 Forge 客户端无法完成 channel 握手，已作废**。
 
-## 真实服 raw 766 E2E（最终 clean jar，Forge 1.20.6-50.1.51 专服）
+## 真实服 raw 766 E2E（当前最终修复 jar，Forge 1.20.6-50.1.51 专服）
 
 超平坦世界（surface y=64、feet y=65）、`online-mode=false`、Java 21 专服 + raw 1.20.6 客户端（无 Mod、不答 ClientHello）。
-最终 clean jar 上实测（完整表/细节见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §3）：
+最终修复 jar（`0de8d806…`）上任务 task-157 后全量重跑 `final3`（完整表/细节见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §3、§9.5）：
 
 - **raw full 23/23**（Challenge→Hello→ModeState/OpenGui→AuthSubmit LOGIN/REGISTER/错密/正确密码；RSA+AEAD）
 - **command main 26/26**、**fail3 8/8**（第 3 次错密 KICK25 + 断开）、**timeout 4/4**（KICK26 + 断开）
@@ -64,12 +66,38 @@ export JAVA_HOME="C:/Program Files/Java/jdk-21.0.12.1"
 - **raw38-chat 13/13**、**raw0-interval0 4/4**
 - **monster-safety 11/11**（默认 difficulty 僵尸：lockdown 下锁定玩家不被选中/不受伤、`/logout` 清已有 target/anger、
   `/login` 恢复 targeting 与伤害、不崩；默认 `protection.mobTargetImmunity=true`）
-- 合计 **raw 766 检查 229/229 PASS**（不含单测；最终 clean jar 上完整重跑）。
+- 合计 **raw 766 检查 229/229 PASS**（不含单测；最终修复 jar 上完整重跑）。
 
-**未验证**：本轮**没有启动真实 1.20.6 客户端**——GUI/眼睛/title 彩色/actionbar 真实渲染、客户端本地移动冻结
-`MovementInputUpdateEvent`（`maxDev=0.00`）、真实客户端交互锁/ghost、客户端 metadata 画面清除、真实客户端
-anchor/hello 重连行为均 **UNVERIFIED**；跨加载器实机互连、TrueUUID/online-mode、MySQL/MariaDB/PostgreSQL/代理、
-其它 mob 类型与高延迟压测等见 VERIFICATION §6。
+## 真实 1.20.6 Forge 客户端验证（task-157，最终修复 jar）
+
+用 **Forge 50.1.51 `runClient`**（真实客户端，JDK 21 / Gradle 8.12.1）+ test-only `ForgeAutoClient` harness 实跑（仅 scratch，不进产品）：
+**93/93 真实客户端检查 PASS**（6 场景）——完整结果/截图/未验项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§9** 与
+[REPORT-1.20.6-Forge-client.md](docs/evidence/client/REPORT-1.20.6-Forge-client.md)。
+
+- **client-main 44/44**：进服 `unilogin:void` SPECTATOR、nonAir17=0、entities=1、Tab 仅自己；真实渲染 `[ Register ]` 彩色 title +
+  `/register <password> <confirm>` 纯命令 subtitle + `Time left: 59s · Attempts left: 3` actionbar；**9 项按键**（W 2s / S / A / D /
+  SPACE 1.5s / SHIFT 1s / W+SPACE / W+SPACE+SPRINT / W+SPACE+SHIFT）逐项 **maxDev=0.00**（`MovementInputUpdateEvent` 在 `Input.tick`
+  之后清零生效）；look yaw+65/pitch-22 保持；RCON `/tp 10 90 10` 回锚 dev=0.00；`/register` 回 overworld SURVIVAL 原 RCON 锚点、
+  HUD 清空、1 条绿色成功行；W 30 tick **moved=6.216** 且 `phase=AUTHENTICATED/locked=false`；`/logout` → void `[ Login ]` +
+  `Logged out. [Window login]` 单条；logout 后 W 2s maxDev=0.00；错密 1→Attempts 2（303ms）、2→1（296ms）、第 3 次
+  **DisconnectedScreen `Connection Lost`**（558ms）。
+- **client-zh 12/12**：854×480（logical 427×240）`[ 注册 ]` 彩色（4 色）/ `/register <密码> <确认密码>` / `剩余时间：N 秒 · 剩余次数：3`，
+  三件套宽度均 fit，逐秒递减；**client-late 8/8**：en_us→迟到 ClientSettings zh_cn 于 **74ms** 三件套全切、倒计时 60→58 不重置；
+  **client-gui 4/4**：`/login gui` 打开真实 `UniLoginScreen`（Login/密码框/眼睛/Time left/Attempts left/Login/Switch to chat commands/Disconnect），
+  HUD 清空仍 void；**client-meta 15/15**：locked 隐藏 → auth 恢复 sidebar `t157obj`+bossBars=1+team `t157team` → `/logout` 全清 →
+  `/login` 恢复；**client-lockdown 10/10**：显式 lockdown 留在 overworld SURVIVAL，title/actionbar 正常、W 2s maxDev=0.00、
+  register 清 HUD+可动 moved=6.216。
+- **暴露并修复的两处真客户端 P0（raw 766 无法发现）**：
+  1. `forge/Network.java`：`.optional().networkProtocolVersion(...)` 顺序导致 `optional()` 先以默认 0 缓存 acceptedVersions →
+     Forge 客户端/服务端 channel 握手互拒（`mismatched channel list`，进不了 Play）。修为 `.networkProtocolVersion(Protocol.VERSION).optional()`。
+     同构影响 1.20.2/1.20.4/1.21.1/26.4.1-Forge（lead 全仓扫描；各 owner 同修）。
+  2. `ProtocolCodec.parseAuthResult` 拒绝契约 §3.4 proactive OK（`action=0 requestId=0 code=OK remaining=0xFF authMethod=1..4`）→
+     聊天 `/register` 成功后 `ClientState` 卡 `CHAT_MODE/authPending/locked=true`（服务端已认证回 overworld 但客户端本地锁不放、W 不动）。
+     放行该精确形状（其它非法形状仍拒）；`ClientViewPolicy.authResultAccepted` + `ChatAuthResultAcceptanceTest` 3 tests 固化。
+  修复提交 **`482698cd19cff7f985fd6c1e79565003d5247e9a`**；`gradlew build --no-daemon` 52 tests；新 jar `0de8d806…`。
+- **仍未验证**：交互锁 mixin 的攻击/挖掘/放置/UseItem 真实客户端逐键；GUI 控件逐一点击（仅 `/login gui` 打开与 HUD 清空）；
+  双人真实客户端（meta 为单 A 在线；B 在线见 raw97）；其它 locale/分辨率；真实键鼠（harness 用 KeyMapping/setYRot 注入）；
+  OS 级真实启动器加载生产 jar（本轮为 dev runClient + dev manifest 补丁）；跨加载器/TrueUUID/JDBC/代理/其它 mob 等见 VERIFICATION §9.6/§6。
 
 ## 1.20.6 / Forge 50 适配要点
 
@@ -132,11 +160,11 @@ anchor/hello 重连行为均 **UNVERIFIED**；跨加载器实机互连、TrueUUI
 ## 文档
 
 - [CONTRACT.md](CONTRACT.md) — 分支契约声明、版本/工具链、1.20.6 适配与增补
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录、命令、证据、未验证项（当前 task-143）
+- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录、命令、证据、未验证项（当前 task-157，§9 真实客户端）
 - [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — UX 标准（main 最新 `274a229f…` 原样副本）
 - `docs/contracts/` — Spec 1.0 契约 7 文件原样副本（PROTOCOL/RUNTIME/SCHEMA/API/I18N_KEYS/CONTRACT/vectors）
 - [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- `docs/evidence/` — 最终 clean jar 的 raw 结果 JSON、clean build 日志、服务端日志、jar SHA 快照
+- `docs/evidence/` — 最终修复 jar 的 raw 结果 JSON、服务端日志、jar SHA 快照；`docs/evidence/client/` 为真客户端 harness 日志 + 截图 + 报告
 
 ## 安全边界
 

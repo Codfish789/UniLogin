@@ -21,7 +21,10 @@
 - 字节码目标：**Java 21（class major 65）**；`options.release = 21`，`java.toolchain.languageVersion = 21`
 - Minecraft / 加载器：**1.20.6 / Forge 50.1.51**（ForgeGradle `[6.0.24,6.2)`，official 1.20.6 mappings，Gradle **8.12.1** wrapper，JDK 21）
 - 构建：`./gradlew clean build` → `build/libs/UniLogin-1.0.0-1.20.6-Forge.jar`（唯一 Universal Jar；无 MC/Forge shade）
-- 最终 clean build 产物：**21,585,227 B**，SHA-256 `f25bdf4e1c91170d8e7cb9c25a72bcbf8137c401643bf215e77d3c540a8f51ff`，**49 tests / 14 类** PASS
+- **当前最终产物（task-157 真客户端 P0 修复后，提交 `482698c`）**：**21,585,387 B**，SHA-256
+  `0de8d8067f174734e7ec7b79e39412302428fff69fd29bd45ef0907f2756ca30`，**52 tests / 15 类** PASS
+  （`gradlew build --no-daemon`，56s；新增 `ChatAuthResultAcceptanceTest` 3 tests）。task-143 初始 clean build
+  49 tests / `f25bdf4e…`（21,585,227 B）作废：旧 jar 真实 Forge 客户端无法完成 channel 握手。
 - 许可证：MITNC-1.0（SPDX：`LicenseRef-MITNC-1.0`），根目录 `LICENSE` 原文
 - 作者/提交者：Codfish789 &lt;codfish@codfish.top&gt;
 - 契约偏离：无
@@ -87,3 +90,13 @@
    踢出/超时先 ClearTitle + 空 actionbar 再 disconnect（1.20.6 disconnect 顺序适用）。
 8. 构建工具链适配：Forge 50.1.51 MDK 指定 Gradle 8.12.1 / ForgeGradle `[6.0.24,6.2)` / Java 21 / `reobf=false`；
    旧 Shadow 8.1.1 的 ASM 不支持 class major 65 → 使用 GradleUp Shadow **8.3.8**（`com.gradleup.shadow`）；jar = `shadowJar`（无 reobf 任务）。
+9. **task-157 真实 1.20.6-Forge 客户端验证（Forge 50.1.51 runClient 实测）**：两处 raw 766 无法发现的真客户端 P0 修复：
+   - `forge/Network.java`：`ChannelBuilder.named(...).networkProtocolVersion(Protocol.VERSION).optional().eventNetworkChannel()`
+     （`optional()` 必须在 `networkProtocolVersion` 之后：Forge 50 `optional()` 当场缓存 `acceptedVersions=exact(当前版本)`；旧顺序缓存 exact(0)，
+     真实 Forge client/server channel 互拒 `mismatched channel list`、进不了 Play）。1.20.2/1.20.4/1.21.1/26.4.1-Forge 同构（其他 owner 同修；1.20.1 旧 SimpleChannel 不受影响）。
+   - `ProtocolCodec.parseAuthResult` 放行契约 §3.4 proactive OK（`action=0 requestId=0 code=OK remaining=0xFF authMethod=1..4`；chat `/register`/auto-login 成功），
+     其余非法形状仍拒；新增 `ClientViewPolicy.authResultAccepted(...)` 并在 `ClientState.onAuthResult` 使用，防止成功后卡 `CHAT_MODE/authPending/locked`（本地移动锁不释放）。
+   - 真实客户端 6 场景 **93/93**：main 44（默认 void/颜色 title/纯命令 subtitle/actionbar/9 键 maxDev=0.00/look/RCON tp/register 回原位 SURVIVAL
+     +1 行绿/可动/logout 单条+Login/W freeze/错密 2→1→DisconnectedScreen）、zh 12（854×480）、late 8（迟到 zh 74ms）、gui 4（`/login gui` 开屏+HUD 清空）、
+     meta 15（sidebar/bossbar/team hidden→auth 恢复→logout 清→login 恢复；单 A）、lockdown 10。证据 `docs/evidence/client/`；详表 VERIFICATION §9。
+   - 未验：交互锁 mixin 攻击/使用真实逐键、GUI 控件逐点击、双人真实客户端、其它 locale/分辨率、OS 真实启动器生产 jar、真实键鼠事件；见 VERIFICATION §9.6。

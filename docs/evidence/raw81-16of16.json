@@ -1,9 +1,9 @@
 {
-  "run": "2026-12-25T23-22-18-634Z",
+  "run": "2026-12-26T01-34-55-638Z",
   "users": {
-    "VOIDUSER": "DupV38634",
-    "AUTHUSER": "DupA38634",
-    "ALIASUSER": "Ali38634"
+    "VOIDUSER": "DupV95638",
+    "AUTHUSER": "DupA95638",
+    "ALIASUSER": "Ali95638"
   },
   "pass": true,
   "checksPass": 16,
@@ -22,7 +22,7 @@
     {
       "name": "p1_dup_void_old_session_still_functional",
       "pass": true,
-      "detail": "{\"ended\":false,\"addedPos\":1,\"latest\":\"(169472.50,100.00,-349183.50 unilogin:void)\",\"barsAdded\":2}"
+      "detail": "{\"ended\":false,\"addedPos\":1,\"latest\":\"(-310783.50,100.00,493056.50 unilogin:void)\",\"barsAdded\":2}"
     },
     {
       "name": "p1_dup_case_variant_rejected_old_kept",
@@ -32,7 +32,7 @@
     {
       "name": "p1_normal_reconnect_after_close_works",
       "pass": true,
-      "detail": "{\"respawns\":[{\"t\":1798240954649,\"dim\":\"unilogin:void\",\"gm\":3}],\"dim\":\"unilogin:void\"}"
+      "detail": "{\"respawns\":[{\"t\":1798248911448,\"dim\":\"unilogin:void\",\"gm\":3}],\"dim\":\"unilogin:void\"}"
     },
     {
       "name": "p1_dup_exact_auth_new_connection_rejected",
@@ -42,7 +42,7 @@
     {
       "name": "p1_dup_exact_auth_old_session_kept",
       "pass": true,
-      "detail": "{\"ended\":false,\"dim\":\"minecraft:overworld\",\"respawns\":[{\"t\":1798240955574,\"dim\":\"unilogin:void\",\"gm\":3},{\"t\":1798240955948,\"dim\":\"minecraft:overworld\",\"gm\":0}]}"
+      "detail": "{\"ended\":false,\"dim\":\"minecraft:overworld\",\"respawns\":[{\"t\":1798248912287,\"dim\":\"unilogin:void\",\"gm\":3},{\"t\":1798248912595,\"dim\":\"minecraft:overworld\",\"gm\":0}]}"
     },
     {
       "name": "p1_dup_auth_old_session_still_movable",
@@ -67,12 +67,12 @@
     {
       "name": "p2_alias_reg_registers_and_returns_overworld",
       "pass": true,
-      "detail": "{\"respawns\":[{\"t\":1798240965335,\"dim\":\"unilogin:void\",\"gm\":3},{\"t\":1798240969522,\"dim\":\"minecraft:overworld\",\"gm\":0}],\"lastChat\":[{\"t\":1798240969583,\"text\":\"[UniLogin] Registration successful. You are now logged in.\"}]}"
+      "detail": "{\"respawns\":[{\"t\":1798248921888,\"dim\":\"unilogin:void\",\"gm\":3},{\"t\":1798248926085,\"dim\":\"minecraft:overworld\",\"gm\":0}],\"lastChat\":[{\"t\":1798248926135,\"text\":\"[UniLogin] Registration successful. You are now logged in.\"}]}"
     },
     {
       "name": "p2_alias_l_logs_in",
       "pass": true,
-      "detail": "{\"respawns\":[{\"t\":1798240973562,\"dim\":\"minecraft:overworld\",\"gm\":0}],\"chats\":[\"[UniLogin] Login successful. Welcome back!\"]}"
+      "detail": "{\"respawns\":[{\"t\":1798248930099,\"dim\":\"minecraft:overworld\",\"gm\":0}],\"chats\":[\"[UniLogin] Login successful. Welcome back!\"]}"
     },
     {
       "name": "p2_alias_cp_changes_password",
