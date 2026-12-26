@@ -346,3 +346,14 @@ TCP RST 丢弃一次；加入 150ms drain 后在负载下与独立运行均连�
   - server+3 client 日志扫描：上述错误串及 `duplicate`/`void isolation unavailable` 全 0。
 - 证据：`client-e2e\REPORT-old-forge-1617-client.md §8`、`logs\p25-evidence-1165-1bc959a2\`、截图 `screenshots\preview20b-1.16.5-1.17.1\`（104 张）；`tools\Forge1165AutoClient-preview20c.java`。未验：zh/lockdown/relock、双人 meta、blocks、逐像素/CUA。
 - 连同 1.17.1 的 107/107：两支最终 **214/214**；task-224/task-248 complete。
+
+## 15. follow-up C 分析：zh `/logout` title 与 relock 异常定位（1.16.5-Forge，无产品代码改动；2026-12-26）
+
+- 对象：`17f05be` / jar `1BC959A2…`（97 tests）；client-e2e follow-up A 的 zh 15/16 与 relock 19/21。
+- **zh `forge_zh_logout_login_title` FAIL（title 仍 `[ 注册 ]`）= harness 场景未登录，`/logout` 被正确拒绝（非 i18n/产品 bug）**：
+  - scenario `Forge1165AutoClient-preview20f.java` 的 OBSERVE 步骤：fresh CHAT（只切 locale en→zh，**从未 `/register`/`/login`**）直接 `sendCmd("logout")`。`cmdLogout` 首句 `if (!requireAuthenticated(s)) return;` → 回 chat `unilogin.error.not_authenticated`，不 logout/不 relock/不改 form。
+  - 证据：`client-e2e\logs\p27-evidence-1165-1bc959a2\p22-1165f-zh-client-console.log` 17:54:29 有 `[CHAT] 未登录时不允许使用该命令。`；`unilogin-audit.log` 的 LOGOUT 仅 3 条且 actor 全是 `Forge1165Relock`（relock 场景），zh 用户 **0 条 LOGOUT**。
+  - 因此 server `s.form` 仍 REGISTER，title `[ 注册 ]` 与 form 一致（`relockAfterLogout` 设计：`s.form == FORM_REGISTER ? FORM_REGISTER : FORM_LOGIN` 保留注册表单）；client log 的 `form=1` 只是 `ClientState.form` 默认值（CHAT 模式没有 OpenGui/AuthResult 把它改成 2），不是 server form。
+  - **已登录后的中文 `/logout` 路径（代码核对）**：`cmdLogout` 先 `s.form = Protocol.FORM_LOGIN`（AuthManager:3385）→ `relockAfterLogout` chat 分支 → `startPersistentTitle(s, now)`（locale=当前 zh、register=false）→ title `[ 登录 ]`、subtitle `/login <密码>`、actionbar `剩余时间：… 秒 · 剩余次数：3`。请 client-e2e 先 register/login 再 `/logout` 复测（或英文同流程对照 follow-up D 确认断言口径）。
+- **relock `position_snapped_stable dev=0.09`（r0/r1；阈值 0.05）**：`ROUND_LOCK` 在 W 仍按住（`pressKeys(true…)`）时取 baseline，0.09 ≈ 锁定输入冻结/服务端 snap 生效前 **1 tick 的 W 加速位移**；r2=0.00、1.17.1 同类 r1=0.05；随后 hold 稳定、无 kick、无 Invalid move、login 后 look/W 正常 → 阈值 0.05 比 1-tick 瞬态更严；建议 harness hold 检查忽略前 3–5t 或阈值放宽到 0.15，非产品缺陷。
+- **结论**：本轮 **无产品代码改动**；jar `1BC959A2…` / 97 tests 不变。待 client-e2e follow-up D（英文对照）+ 修正后的 zh 已登录 `/logout` + 开阔地 relock 复测确认。
