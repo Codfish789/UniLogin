@@ -255,3 +255,26 @@ TCP RST 丢弃一次；加入 150ms drain 后在负载下与独立运行均连�
 - **测试**：新增 `forge.EventCancelabilityAuditTest`（3 tests：注解矩阵、直调 `setCanceled` 在 target 事件抛 `UnsupportedOperationException` 而 `ForgeEvents.cancel` 吞掉不抛、`onTarget(null,null)` 不抛）；`./gradlew build`（JDK8）→ **73 tests / 0 failed**。
 - **产物**：`UniLogin-1.0.0-1.16.5-Forge.jar`，21,636,842 B，SHA-256 `6fc5afb6573139caa76cc89859cd82c6ccf0d79a4c1570d883f5b69c85f881dc`。本次只改事件处理与新增测试，未改协议/过滤器；§4 的 raw 行为证据见上一版 `7d2adee1…`（同一数据包路径；后续最终 clean build 的 jar 条目内容一致，仅 ZIP 时间戳不同）。
 - **未验证**：本轮没有真实客户端/僵尸场景复测 `onTarget` 进攻抑制（raw/单测只证明不抛异常且注解事实；事件路径清 target 的运行时行为需客户端或集成复测）。1.9.4-Forge 同类审计同步进行中。
+
+## task-179（2026-12-26）：ProtocolCodec.parseAuthResult 主动 OK P1 修复
+
+- **根因**：chat `/register` / `/login` / `/l` 成功后 `AuthManager.applyOutcome` 的 `viaProtocol=false` 分支发送
+  `sendAuthResult(s, 0, 0, 0, 0xFF, 0, 0, o.authMethod)`（action=0, requestId=0, code=OK, authMethod 1..4；契约 §3.4）。
+  `ProtocolCodec.parseAuthResult` 旧校验仅在 action==LOGIN/REGISTER 时允许 authMethod!=0，抛
+  `OK with authMethod requires login/register action`；`ClientState.onServerFrame` catch 丢帧 → `onAuthResult`
+  未执行 → 客户端仍 CHAT_MODE / locked=true（服务端已认证）。真客户端实证见 1.13.2/1.20.6-Forge task-175/task-157。
+- **修复**（`core/protocol/ProtocolCodec.java`）：放行 **`requestId==0 && action==0`** 的 proactive OK（authMethod 1..4）；
+  request-based GUI（action LOGIN/REGISTER）路径不变；其它非法形状仍拒（action=0+requestId!=0+authMethod!=0、
+  OK authMethod=0 action=0、OK remaining!=0xFF、非 OK authMethod!=0）。
+- **服务端路径核对**：本分支 `AuthManager.applyOutcome` 在 chat 成功（viaProtocol=false）发 action=0/requestId=0 的
+  proactive OK（上面源码行），**未改服务端**；GUI AuthSubmit 仍发回显 action/requestId。
+- **新增单测** `client/ChatAuthResultAcceptanceTest`（4 tests）：proactive OK parse → `ClientState.onAuthResult` →
+  AUTHENTICATED / locked=false / challenge=null；authMethod 1..4；request-based GUI 仍 parse 并认证；非法形状仍拒；
+  chat `/register` / `/login` / `/l` 共用同一 proactive 帧。
+- **clean build**：19 classes / **77 tests / 0 failures**；jar `UniLogin-1.0.0-1.16.5-Forge.jar`
+  **21,636,852 bytes**，SHA-256 `87bc139f62079d6c8e1c15e01706fb6a81fe579f385c2caf4d4e8ac0433201b3`。
+- **raw 回归**（真 Java Forge 专服 + raw 客户端；证据 `scratch\impl-1212-forge\t179\` 与各支 scratch runs）：
+  full 23/23 PASS；command main 26/26 PASS；registered-reconnect 5/5 PASS（`rt-reconnect-leak.js --port 25590`）。
+- **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
+  GUI/actionbar 实包与真客户端未重新验证 → 真客户端行为 UNVERIFIED。旧 4 项 raw43 失败为 title/rescue 旧期望漂移，
+  不是 task-179 的 auth 回归，未在本次范围内修改旧脚本。

@@ -27,3 +27,11 @@
 - 作者/提交者：Codfish789 <codfish@codfish.top>
 - 契约偏离：无（UX 增补项按 `docs/UX_STANDARD.md` 实施；版本适配与验证边界逐条见 `docs/VERIFICATION.md`）
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
+
+## task-179 更新（2026-12-26）
+
+- 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
+  放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
+- 当前 clean build：19 classes / **77 tests**；jar `UniLogin-1.0.0-1.16.5-Forge.jar` SHA-256 `87bc139f62079d6c8e1c15e01706fb6a81fe579f385c2caf4d4e8ac0433201b3`。
+- raw：full 23/23 PASS；command main 26/26 PASS；registered-reconnect 5/5 PASS（`rt-reconnect-leak.js --port 25590`）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
+- 详见 `docs/VERIFICATION.md` 的 task-179 节。
