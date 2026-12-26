@@ -36,7 +36,7 @@ Fabric / 其他加载器分支共享同一套 Protocol 1 线上字节、`schemaV
 ```bash
 export JAVA_HOME="C:/Program Files/Java/jdk-17.0.20.1"   # Windows Git Bash / PowerShell: $env:JAVA_HOME=...
 ./gradlew clean build          # -> build/libs/UniLogin-1.0.0-1.20.2-Forge.jar（唯一 Universal Jar）
-./gradlew test                 # 44 个自动化测试（+ ChatAuthResultAcceptanceTest 4 / NetworkChannelOrderTest 1）
+./gradlew test                 # 47 个自动化测试（+ ChatAuthResultAcceptanceTest 4 / NetworkChannelOrderTest 1）
 ./gradlew runServer            # 开发环境专用服务端（可选）
 ./gradlew runClient            # 开发环境客户端（可选）
 ```
@@ -169,3 +169,9 @@ metadata 渲染与清除画面、跨加载器实机互连、真实 TrueUUID/MySQ
 
 
 > **task-184（2026-12-26）**：修复 P0 ChannelBuilder 顺序（`.networkProtocolVersion(Protocol.VERSION).optional()`）与 P1 chat 命令主动 OK AuthResult 被拒；新增 `NetworkChannelOrderTest`+`ChatAuthResultAcceptanceTest`（39→44 tests）；clean build jar SHA-256 `B2BD2182A310E568665D06011FC7D48350DE6F81C180AA620223BA67CBDF9C30`（21645258 B）。真实 Forge 专服 raw 回归通过（raw69 28/28、meta、full 23/23、command main 26/26、fail3 8/8）；**真实 Forge 客户端本轮 UNVERIFIED**。详见 docs/VERIFICATION.md §7。
+
+## task-198 MoveGuard A（当前最终）
+
+- sec-auditor task-194 A：`handleMovePlayer` HEAD 注入在 vanilla `ensureRunningOnSameThread` 前运行于 Netty 线程；旧 guard 的 `snap()→connection.teleport()` 与 server 线程 relock teleport 竞争 `++awaitingTeleport`，可致重复 position id → 客户端 `Invalid move player packet received`。
+- 修复：新增 `core/isolation/MoveGuardPolicy`（`decide(locked,onServerThread)=PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW`）；`ForgeIsolationGuard.handleLockedMove` 入口按 `player.getServer().isSameThread()` 门控：**Netty 线程只 return（不 cancel/不 teleport/不改 yaw/pitch/delta/onGround/anchor）**，vanilla ensureRunningOnSameThread 重派 server 线程后才 cancel+snap；look-only 交 vanilla。
+- **当前最终 clean build**：47 tests（14 类，新增 `MoveGuardPolicyTest` 3）；jar 21,647,130 B，SHA-256 `503724cb83731bba552d23774466950b810db3c94e248ba7e09aeaf900e79b73`（JDK17 / Gradle 8.8，1m41s）。raw 关键回归：raw69 **28/28**、raw91 meta **7/7**、full **23/23**、command main **26/26**。真客户端 moved+并发 relock（`moveguard`）12/12 PASS（moved=9.253）+ post-fix main 44/44 PASS。 详见 VERIFICATION §8。
