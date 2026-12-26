@@ -460,7 +460,8 @@ public final class AuthManager implements ApiBackend {
         if (pos != null && pos.length >= 5) {
             s.anchorDim = bridge.dimension(playerId);
             s.anchorX = pos[0];
-            s.anchorY = pos[1];
+            // P1 task-158: respawn anchor must land on safe ground (same safeAnchorY as /logout).
+            s.anchorY = bridge.safeAnchorY(playerId, pos[0], pos[1], pos[2]);
             s.anchorZ = pos[2];
             s.anchorYaw = (float) pos[3];
             s.anchorPitch = (float) pos[4];
@@ -1059,7 +1060,8 @@ public final class AuthManager implements ApiBackend {
         if (pos != null && pos.length >= 5) {
             s.anchorDim = dim;
             s.anchorX = pos[0];
-            s.anchorY = pos[1];
+            // P1 task-158: initial join anchor must land on safe ground (not the raw raw y which may be airborne / a block above the ground -> vanilla floating kick).
+            s.anchorY = bridge.safeAnchorY(s.key, pos[0], pos[1], pos[2]);
             s.anchorZ = pos[2];
             s.anchorYaw = (float) pos[3];
             s.anchorPitch = (float) pos[4];
@@ -1075,7 +1077,7 @@ public final class AuthManager implements ApiBackend {
                 s.pendingRow = r;
                 s.anchorDim = r.dimension;
                 s.anchorX = r.posX;
-                s.anchorY = r.posY;
+                s.anchorY = bridge.safeAnchorY(s.key, r.posX, r.posY, r.posZ);
                 s.anchorZ = r.posZ;
                 s.anchorYaw = r.yaw;
                 s.anchorPitch = r.pitch;
@@ -1495,7 +1497,7 @@ public final class AuthManager implements ApiBackend {
                 if (pos != null && pos.length >= 5) {
                     s.anchorDim = IsolationPolicy.returnDimension(s.returnDim);
                     s.anchorX = pos[0];
-                    s.anchorY = pos[1];
+                    s.anchorY = bridge.safeAnchorY(s.key, pos[0], pos[1], pos[2]);
                     s.anchorZ = pos[2];
                     s.anchorYaw = (float) pos[3];
                     s.anchorPitch = (float) pos[4];

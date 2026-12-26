@@ -245,14 +245,19 @@ public final class ClientRuntime {
             return true; // real disconnect / connection lost must always be shown
         }
         if (screen instanceof ChatScreen) {
-            // active user request to use chat commands: switch the server to CHAT mode. The mode
-            // switch closes the GUI (setScreen(null) is permitted because phase is now CHAT_MODE).
+            // active user request to use chat commands (T): switch the server to CHAT mode AND
+            // let the chat screen open in the same key press (task-158 audit clarification: the
+            // first T now both sends ModeSwitch(CHAT) and opens the chat screen instead of only
+            // switching; the previous two-press flow was intentional but unnecessary).
+            // sendModeSwitch closes the old GUI via setScreen(null) — allowed because phase is
+            // now CHAT_MODE — and returns true so the outer setScreen(ChatScreen) proceeds.
             try {
                 ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
             } catch (Throwable ignored) {
-                // fall through: block the screen
+                // even if the switch send fails locally, still allow the chat screen (commands are
+                // routed by the server-side guard and the mode is re-synced on ModeState)
             }
-            return false;
+            return true;
         }
         // pause menu (ESC), inventory, crafting, sign editing, other mod popups: block them all.
         return false;

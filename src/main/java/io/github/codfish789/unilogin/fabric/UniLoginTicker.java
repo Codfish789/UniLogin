@@ -113,6 +113,10 @@ public final class UniLoginTicker {
         p.velocityZ = 0.0D;
         p.fallDistance = 0.0F;
         p.onGround = true;
+        // NOTE (task-158): no unconditional heal here. It would resurrect a /kill'ed locked player
+        // (health 0 -> 20) and the vanilla PERFORM_RESPAWN request would then be ignored because
+        // health > 0. Damage immunity is enforced by the ServerPlayerEntity.damage Mixin instead;
+        // out-of-world damage (/kill) stays allowed so death -> respawn -> onRespawn works.
         try {
             p.velocityModified = true;
         } catch (Throwable ignored) {
@@ -146,6 +150,12 @@ public final class UniLoginTicker {
                     mob.setAttacker(null);
                     changed = true;
                 }
+                // Clear any other LivingEntity/PlayerEntity reference fields pointing at the locked
+                // player (attacking, attackingPlayer, ...) via type-based reflection so this also
+                // works in the intermediary-remapped production jar.
+                if (clearLivingRefs(mob, p)) {
+                    changed = true;
+                }
                 if (changed) {
                     long now = System.currentTimeMillis();
                     if (now - lastMobClearLogAt > 2000L) {
@@ -158,5 +168,30 @@ public final class UniLoginTicker {
         } catch (Throwable t) {
             LOG.debug("UniLogin mob target clear failed: {}", t.getClass().getSimpleName());
         }
+    }
+
+    /** Nulls every LivingEntity/PlayerEntity-typed field of the mob that references the locked player. */
+    private static boolean clearLivingRefs(LivingEntity mob, ServerPlayerEntity p) {
+        boolean changed = false;
+        for (Class<?> c = mob.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) {
+                    continue;
+                }
+                if (!LivingEntity.class.isAssignableFrom(f.getType())) {
+                    continue;
+                }
+                try {
+                    f.setAccessible(true);
+                    if (f.get(mob) == p) {
+                        f.set(mob, null);
+                        changed = true;
+                    }
+                } catch (Throwable ignored) {
+                    // final or inaccessible field: skip
+                }
+            }
+        }
+        return changed;
     }
 }

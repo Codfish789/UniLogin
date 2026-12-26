@@ -131,7 +131,15 @@ public abstract class PlayerManagerMixin {
             return;
         }
         try {
+            double[] before = rm.bridge().position(oldPlayer.getUuid());
             rm.onRespawn(oldPlayer.getUuid());
+            double[] after = rm.bridge().position(oldPlayer.getUuid());
+            unilogin$LOG.info("UniLogin respawn hook: {} respawned at ({}, {}, {}) -> anchorY {} (safeAnchorY used)",
+                    oldPlayer.getGameProfile().getName(),
+                    after == null ? "?" : String.format(java.util.Locale.ROOT, "%.1f", after[0]),
+                    after == null ? "?" : String.format(java.util.Locale.ROOT, "%.1f", after[1]),
+                    after == null ? "?" : String.format(java.util.Locale.ROOT, "%.1f", after[2]),
+                    before == null ? "?" : String.format(java.util.Locale.ROOT, "%.1f", before[1]));
         } catch (Throwable t) {
             unilogin$LOG.warn("UniLogin respawn hook failed: {}", t.getClass().getSimpleName());
         }

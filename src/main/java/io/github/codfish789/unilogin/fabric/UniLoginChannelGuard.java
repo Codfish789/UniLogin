@@ -27,6 +27,7 @@ import net.minecraft.network.ClientConnection;
 import net.minecraft.network.Packet;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
 import net.minecraft.network.packet.c2s.play.ClientSettingsC2SPacket;
+import net.minecraft.network.packet.c2s.play.ClientStatusC2SPacket;
 import net.minecraft.network.packet.c2s.play.CustomPayloadC2SPacket;
 import net.minecraft.network.packet.c2s.play.KeepAliveC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
@@ -311,6 +312,16 @@ public final class UniLoginChannelGuard {
         if (packet instanceof KeepAliveC2SPacket || packet instanceof PlayerMoveC2SPacket
                 || packet instanceof TeleportConfirmC2SPacket || packet instanceof ClientSettingsC2SPacket) {
             return true;
+        }
+        if (packet instanceof ClientStatusC2SPacket) {
+            // task-158: a locked player who died (e.g. /kill) must be able to send the vanilla
+            // PERFORM_RESPAWN request; otherwise they stay stuck on the death screen and onRespawn
+            // never runs. REQUEST_STATS stays blocked.
+            try {
+                return ((ClientStatusC2SPacket) packet).getMode() == ClientStatusC2SPacket.Mode.PERFORM_RESPAWN;
+            } catch (Throwable t) {
+                return false;
+            }
         }
         if (packet instanceof CustomPayloadC2SPacket) {
             try {
