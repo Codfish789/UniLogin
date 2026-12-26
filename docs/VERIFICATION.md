@@ -788,3 +788,14 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
 #### ③ 验证
 - clean build 通过；`--offline test` **97/97 PASS**；新 jar **`UniLogin-1.0.0-1.17.1-Forge.jar`，21,634,959 B，SHA-256 `68A30F57F91DAA91C24E6BD9A84DC28DD384FD5E3C0AB9BE5336D4E387F068F6`**（仅 client-side InputMixin + 测试变化；server 代码与 task-230 相同，raw full23/ux7 在 task-230 已 PASS、本轮未重跑）。
 - **真客户端复测待 client-e2e 用新 jar**（`68A30F57…`），预期 9 项冻结 maxDev→0.00（与 1.16.5 一样由具体 Input 子类 TAIL 清零），首次 logout 若加长/条件等待应 PASS；meta/metapre 20/20 不回归。
+
+## 17. task-252 终复测：1.17.1-Forge 真客户端 107/107 PASS（2026-12-26）
+
+- 对象：`aa622cc` / jar `68A30F57…`（21,634,959 B，97 tests；client 源码同步 `@Mixin(KeyboardInput.class)` 修复）；client-e2e flat 世界真客户端。
+- **main 67/67 + metapre 20/20 + meta 20/20 = 107/107 PASS，0 FAIL**。
+  - **9 项冻结全 PASS，finalDev=0.00**（W/S/A/D/SPACE/SHIFT/W+SPACE/W+SPACE+SPRINT/W+SPACE+SHIFT；testsDone=9）→ `@Mixin(KeyboardInput.class)` 修复确认。
+  - **首次 `/logout` 条件等待**（上限 80t）：hudWaitTicks=26 时 `stateOk=true, phase=CHAT_MODE, locked=true, challenge=true, helloSent=true`（上轮固定 26t 为 harness settle 太短，按建议改条件等待；未虚报产品已修）。`/login gui` 打开、EyeButton、submit→AUTH→overworld、GUI 登录 W30=6.00；GUI logout→AuthScreen 重开；chat `/login` W30=6.00；`/l` moved=5.75；错密 1→2→1→第 3 次 DisconnectedScreen；同 JVM 重连→helloSent 重发→CHAT Login HUD→`/login gui`→submit→overworld→W30=6.00（ReceivingLevelScreen 未再出现）；`/register`→overworld、title/HUD 清空、W40 moved=7.94；初始 AuthScreen in void、look 65/-22、RCON tp dev=0。
+  - metapre 20/20 + meta 20/20：join 前预置 / join 后 RCON 创建均锁定隐藏→`/register` 不断线、无 already exists/Requested creation/Network Protocol/Invalid move→恢复→logout 全清→login 全复。
+  - 日志扫描：上述错误串及 `duplicate`/`void isolation unavailable` 全 0；`lost connection` 1（错密第 3 次 kick，预期）。
+- 证据：`client-e2e\REPORT-old-forge-1617-client.md §10`、`REPORT.md §0.16`、`logs\p26-evidence-1171-68a30f57\`（20 files）、截图（新增 `p22-1171d-*` 28 张）、`tools\Forge1171AutoClient-preview20d.java`。未验：zh/lockdown/relock、双人 meta、blocks、逐像素/CUA。
+- 连同 1.16.5 的 107/107：两支最终 **214/214**；task-224/task-248 complete。
