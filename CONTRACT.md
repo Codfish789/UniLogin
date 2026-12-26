@@ -36,3 +36,5 @@
 
 
 - 2026-12-26 task-184：`Network.register()` 改为 `.networkProtocolVersion(Protocol.VERSION).optional()`；`ProtocolCodec.parseAuthResult` 放行主动 OK `rid=0/action=0/code=OK/authMethod1..4`，新增 `ClientViewPolicy.authResultAccepted` 并接入 `ClientState.onAuthResult`；`NetworkChannelOrderTest` + `ChatAuthResultAcceptanceTest`（44 tests）；clean jar SHA-256 `12ACB33467537DC13BAE5B1AC8240ACEDE7B29B8AAD91677BBA7FDEAC5DF8C64`。
+
+- 2026-12-26 task-198（MoveGuard A，sec-auditor task-194）：新增 `core/isolation/MoveGuardPolicy` + `MoveGuardPolicyTest` 3 tests；`ForgeIsolationGuard.handleLockedMove` 在 Netty 线程（`!player.getServer().isSameThread()`）只 return（不 cancel/teleport/改状态），vanilla `ensureRunningOnSameThread` 重派到 server 线程后再 cancel+snap。**当前最终产物：21,645,582 B，SHA-256 `16840fe58a10cc9841e6e914bdf5669a742e5b8ceb48a12b1efc1c7f8c19b596`，47 tests / 13 类 PASS**（JDK21 / Gradle 9.3.1，clean build 55s）；raw 关键回归 raw93 有状态元数据 **8/8**、raw69 **28/28**、full **23/23**、command main **26/26**。

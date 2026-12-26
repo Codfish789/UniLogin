@@ -46,7 +46,7 @@ BCrypt 依赖 relocated shade 进该 Universal Jar（sqlite-jdbc 不 relocate �
 服务端与客户端安装的是同一个 jar；Dedicated Server 不加载客户端类（`DistExecutor` 门控）。
 jar 不包含 `net/minecraft/**` 或 Forge 类。
 
-当前基线（task-93 + task-122 + **task-184 ChannelBuilder 顺序 / 主动 AuthResult 接受修复** 后）：`./gradlew clean build` 通过 **44** 个自动化测试（12 个测试类）；
+当前基线（task-93 + task-122 + **task-184 ChannelBuilder 顺序 / 主动 AuthResult 接受修复** 后）：`./gradlew clean build` 通过 **47** 个自动化测试（13 个测试类）；
 最终产物 `UniLogin-1.0.0-1.21.1-Forge.jar`（21,643,638 B，SHA-256 `12ACB334…`，Java 21 / major 65；task-184）。
 最终 jar 真实 Forge 1.21.1-52.1.22 生产服 raw 实测：**有状态元数据探针 8/8**（初始 locked 无 meta→auth 恢复
 Team/Scoreboard/BossBar→logout 主动 remove/reset/clear→locked 改分/改色无新包→login 恢复最新 score 9/blue→二次
@@ -142,3 +142,9 @@ hardening 22/22（同名/大小写变体旧会话保留）；task-85 的显式 l
 
 
 > **task-184（2026-12-26）**：修复 P0 ChannelBuilder 顺序（`.networkProtocolVersion(Protocol.VERSION).optional()`）与 P1 chat 命令主动 OK AuthResult 被拒；新增 `NetworkChannelOrderTest`+`ChatAuthResultAcceptanceTest`（39→44 tests）；clean build jar SHA-256 `12ACB33467537DC13BAE5B1AC8240ACEDE7B29B8AAD91677BBA7FDEAC5DF8C64`（21643638 B）。真实 Forge 专服 raw 回归通过（raw69 28/28、meta、full 23/23、command main 26/26、fail3 8/8）；**真实 Forge 客户端本轮 UNVERIFIED**。详见 docs/VERIFICATION.md §11。
+
+## task-198 MoveGuard A（当前最终）
+
+- sec-auditor task-194 A：`handleMovePlayer` HEAD 注入在 vanilla `ensureRunningOnSameThread` 前运行于 Netty 线程；旧 guard 的 `snap()→connection.teleport()` 与 server 线程 relock teleport 竞争 `++awaitingTeleport`，可致重复 position id → 客户端 `Invalid move player packet received`。
+- 修复：新增 `core/isolation/MoveGuardPolicy`（`decide(locked,onServerThread)=PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW`）；`ForgeIsolationGuard.handleLockedMove` 入口按 `player.getServer().isSameThread()` 门控：**Netty 线程只 return（不 cancel/不 teleport/不改 yaw/pitch/delta/onGround/anchor）**，vanilla ensureRunningOnSameThread 重派 server 线程后才 cancel+snap；look-only 交 vanilla。
+- **当前最终 clean build**：47 tests（13 类，新增 `MoveGuardPolicyTest` 3）；jar 21,645,582 B，SHA-256 `16840fe58a10cc9841e6e914bdf5669a742e5b8ceb48a12b1efc1c7f8c19b596`（JDK21 / Gradle 9.3.1，55s）。raw 关键回归：raw93 有状态元数据 **8/8**、raw69 **28/28**、full **23/23**、command main **26/26**。真客户端 moved+relock UNVERIFIED（task-192 修复前 main PASS；本支仅静态+单测+raw）。 详见 VERIFICATION §12。
