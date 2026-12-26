@@ -811,7 +811,7 @@ logout 后 server 存活；已有僵尸目标被清除、传送 10 格外不再�
   AUTHENTICATED / locked=false / challenge=null；authMethod 1..4；request-based GUI 仍 parse 并认证；非法形状仍拒；
   chat `/register` / `/login` / `/l` 共用同一 proactive 帧。
 - **clean build**：19 classes / **78 tests / 0 failures**；jar `UniLogin-1.0.0-1.19.4-Forge.jar`
-  **21,646,540 bytes**，SHA-256 `fc1126f88bbbbd0729b60d84fb982572d5246cdb76cd44d0c4f10cdd5e48a238`。
+  **21,646,578 bytes**，SHA-256 `23d9f261657086aac22a2129d03ad91c90adf34ff42fe4fc100684f8951511e6`。
 - **raw 回归**（真 Java Forge 专服 + raw 客户端；证据 `scratch\impl-1212-forge\t179\` 与各支 scratch runs）：
   full 23/23 PASS；command main 26/26 PASS；`raw43-1194.js`（void fixture）22 项：18 PASS / 4 FAIL（同上 4 项旧 title/reconnect-rescue 期望漂移；auth/reconnect-login 关键步骤 PASS；与 task-179 无关）。
 - **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
@@ -825,6 +825,19 @@ logout 后 server 存活；已有僵尸目标被清除、传送 10 格外不再�
   - ServerGamePacketListenerImplMixin handleMovePlayer HEAD 先算 player.getServer().isSameThread()；非 server 线程 **只 return（不 cancel/不 teleport/不改状态）** → vanilla 重派到 server 线程后 guard 再 cancel/snap；ci.cancel() 走 MoveGuardPolicy.shouldCancel(onServerThread, handled)。
   - ForgeIsolationGuard.handleLockedMove 内部再次拒绝 off-thread（mayHandleOnCurrentThread，早于 onLookPacket/snap）；snap 走 shouldSnap(onServerThread, moved)（movedBeyond 保留，B 不回归）。
   - ForgeEvents.resyncBlock/resyncInventory 入口 server.isSameThread() 判断；off-thread 时 server.execute(...) 延后（P2；server 线程内联）。
-- **单测**：MoveGuardPolicyTest（2，netty/server 线程矩阵）+ MoveGuardWiringTest（3，mixin 线程门控先于 guard/cancel、resync shouldDeferResync+execute、guard/onMove 内部线程门控先于状态变更/teleport；兼容 26.4.1 命名）。clean build：**19 classes / 78 tests / 0 failures**；jar UniLogin-1.0.0-1.19.4-Forge.jar **21,646,540 bytes**，SHA-256 $(System.Collections.Hashtable.sha)。
+- **单测**：MoveGuardPolicyTest（2，netty/server 线程矩阵）+ MoveGuardWiringTest（3，mixin 线程门控先于 guard/cancel、resync shouldDeferResync+execute、guard/onMove 内部线程门控先于状态变更/teleport；兼容 26.4.1 命名）。clean build：**19 classes / 78 tests / 0 failures**；jar UniLogin-1.0.0-1.19.4-Forge.jar **21,646,578 bytes**，SHA-256 $(System.Collections.Hashtable.sha)。
 - **raw 回归（真 Forge 服 + raw 客户端）**：full **23/23 PASS**；command main **26/26 PASS**（scratch\impl-1212-forge\t179\t196-raw-*.log / 各支 uns\t196-*）。reconnect/raw43 本次未重跑；真 1.18.2/1.19.4 Forge 客户端未复测 → **UNVERIFIED**（task-177 真客户端 PASS 仅 26.4.1-Forge；本修复的 moved+并发 relock 仅静态/单测）。
 - **未验证**：真客户端 moved+并发 relock 场景未动态复现（无 harness 时间）；但 A 线程门控已从根上使 Netty 线程不触碰 connection/anchor；raw full/cmd 回归通过。
+
+## task-206（2026-12-26）：reauth 状态机同源修复（/logout 后新 Challenge → CHALLENGE_READY；/login gui 重新打开）
+
+- **根因（task-204 ADDENDUM15）**：旧 `ClientState.onChallenge` 用 `if (phase != Phase.AUTHENTICATED) phase = Phase.CHALLENGE_READY;`；`/logout` 后 server 发的新 Challenge 被忽略 → phase 仍 AUTHENTICATED、`interactionLocked()` 仍 false、`onOpenGui` 的 AUTHENTICATED 早退使 `/login gui` 不打开（1.20.1-Forge task-189 真机 3 FAIL 同源；1.13.2 task-159 已修）。
+- **修复**（参考 1.13.2 task-159 / 1.20.1 task-189 / 1.20.2-Forge）：
+  - `onChallenge`：AUTHENTICATED 时的新 Challenge 是 REAUTH episode → 一律 `phase = CHALLENGE_READY`（`INCOMPATIBLE` 提前 return 不降级）；`freshEpisode` deadline 重置、pendingId/token 清、`helloSent` 保留（auth success 后为 false → 重发 ClientHello）。
+  - `onOpenGui` 改用 `canOpenGui()`（`phase != AUTHENTICATED && phase != INCOMPATIBLE && challenge != null`）；reauth 的 onChallenge 已把 phase 置 CHALLENGE_READY，故 OpenGui 重新被接受并置 GUI_OPEN。
+  - `onModeState`：保留 AUTHENTICATED/INCOMPATIBLE 守卫（防迟到 ModeState 反认证；INCOMPATIBLE 永不降级）；reauth 时 onChallenge 已先置 CHALLENGE_READY，随后 ModeState(CHAT)→CHAT_MODE、ModeState(GUI)→CHALLENGE_READY 再接受 OpenGui。已加注释说明。
+  - 正常首次 auth / chat / GUI 路径不变；`helloSent=false` 后 onChallenge 重发 ClientHello 保留。
+- **新增单测** `client/ReauthStateMachineTest`（7 tests）：AUTHENTICATED→onChallenge→CHALLENGE_READY + interactionLocked true + canOpenGui；pendingId 清除/helloSent 语义；reauth onModeState CHAT_MODE/GUI；INCOMPATIBLE 不降级；onOpenGui after reauth → GUI_OPEN；reauth chat proactive OK（/login /l）→ AUTHENTICATED；reauth GUI pending request-based AuthResult → AUTHENTICATED。
+- **clean build**：**20 classes / 85 tests / 0 failures**；jar `UniLogin-1.0.0-1.19.4-Forge.jar` **21,646,578 bytes**，SHA-256 `23d9f261657086aac22a2129d03ad91c90adf34ff42fe4fc100684f8951511e6`。
+- **raw 回归（真 Forge 专服 + raw 客户端，task-206 新 jar）**：full **23/23 PASS**；command main **26/26 PASS**。证据 `scratch\impl-1212-forge\t179\t206-raw-*.log` / 各支 `runs\t206-*`。
+- **未验证**：本分支无 Forge 真客户端 harness，/logout→void→/login gui 真客户端路径未复测 → **UNVERIFIED**（reauth 修复逻辑与 1.13.2/1.20.1 真客户端实证同构；单测覆盖状态机、raw 覆盖协议路径）。1.14.4/1.15.2 由 impl-1144 task-207。

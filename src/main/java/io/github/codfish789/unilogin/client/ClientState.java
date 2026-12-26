@@ -198,12 +198,21 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        if (phase != Phase.AUTHENTICATED) {
+        // P1 task-206 (same source as 1.13.2 task-159 / 1.20.1 task-189): a Challenge arriving
+        // while AUTHENTICATED is a REAUTH episode (server /logout, /unregister). Keeping
+        // AUTHENTICATED left interactionLocked()==false and onOpenGui returning early; always
+        // follow the new episode. helloSent was cleared on auth success, so ClientHello is re-sent.
+        if (phase != Phase.INCOMPATIBLE) {
             phase = Phase.CHALLENGE_READY;
         }
     }
 
     private static void onModeState(Messages.ModeState ms) {
+        // task-206: a reauth (/logout) always delivers a new Challenge first; onChallenge moves
+        // phase to CHALLENGE_READY, so the AUTHENTICATED guard below no longer blocks the
+        // following ModeState -> CHAT_MODE / CHALLENGE_READY (then OpenGui is accepted).
+        // The guard is kept so a late ModeState while already AUTHENTICATED cannot deauthenticate;
+        // INCOMPATIBLE is never downgraded.
         serverMode = ms.mode;
         if (phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE && ms.remainingAuthTimeoutSeconds > 0) {
             // Authoritative server snapshot may only pull the deadline earlier (never extend).
@@ -219,7 +228,7 @@ public final class ClientState {
     }
 
     private static void onOpenGui(Messages.OpenGui og) {
-        if (phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE || challenge == null) {
+        if (!canOpenGui()) {
             return;
         }
         form = og.form;
@@ -235,6 +244,15 @@ public final class ClientState {
                 Minecraft.getInstance().setScreen(new UniLoginScreen());
             }
         });
+    }
+
+    /**
+     * Whether a server OpenGui should be accepted. False while authenticated/incompatible or when
+     * no Challenge is held. A reauth Challenge first moves phase to CHALLENGE_READY (task-206),
+     * after which OpenGui is accepted again. Package-visible for ReauthStateMachineTest.
+     */
+    static boolean canOpenGui() {
+        return phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE && challenge != null;
     }
 
     private static void onAuthResult(Messages.AuthResult ar) {
