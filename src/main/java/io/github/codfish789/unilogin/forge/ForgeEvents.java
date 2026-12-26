@@ -11,6 +11,7 @@ import com.mojang.brigadier.ParseResults;
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -504,6 +505,17 @@ public final class ForgeEvents {
         if (p == null || pos == null || p.connection == null || p.getLevel() == null) {
             return;
         }
+        // task-196 P2: HEAD hooks may call this on the Netty thread; packet writes/level reads
+        // must run on the server thread. Defer off-thread calls via server.execute.
+        net.minecraft.server.MinecraftServer srv = p.getServer();
+        if (srv != null && MoveGuardPolicy.shouldDeferResync(srv.isSameThread())) {
+            try {
+                srv.execute(() -> resyncBlock(p, pos));
+            } catch (Throwable ignored) {
+                // server stopping/connection closing: best-effort resync
+            }
+            return;
+        }
         try {
             p.connection.send(new ClientboundBlockUpdatePacket(p.getLevel(), pos));
             for (Direction d : Direction.values()) {
@@ -517,6 +529,16 @@ public final class ForgeEvents {
     /** Re-sends the authoritative inventory/menu contents after a cancelled use/attack/toss. */
     public static void resyncInventory(ServerPlayer p) {
         if (p == null || p.connection == null) {
+            return;
+        }
+        // task-196 P2: defer off-thread inventory resync to the server thread.
+        net.minecraft.server.MinecraftServer srv = p.getServer();
+        if (srv != null && MoveGuardPolicy.shouldDeferResync(srv.isSameThread())) {
+            try {
+                srv.execute(() -> resyncInventory(p));
+            } catch (Throwable ignored) {
+                // server stopping/connection closing: best-effort resync
+            }
             return;
         }
         try {

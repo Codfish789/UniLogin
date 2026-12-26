@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.network.chat.Component;
@@ -146,6 +147,14 @@ public final class ForgeIsolationGuard {
             if (player == null || packet == null || rm == null) {
                 return false;
             }
+            // task-196: HEAD hooks call this on the Netty thread before ensureRunningOnSameThread.
+            // Never mutate/teleport/cancel off-thread: return false so vanilla re-dispatches to
+            // the server thread, where the mixin calls this guard again.
+            final net.minecraft.server.MinecraftServer srv = player.getServer();
+            final boolean onServerThread = srv != null && srv.isSameThread();
+            if (!MoveGuardPolicy.mayHandleOnCurrentThread(onServerThread)) {
+                return false;
+            }
             UUID id = player.getUUID();
             if (!rm.isLocked(id)) {
                 return false;
@@ -173,7 +182,7 @@ public final class ForgeIsolationGuard {
             }
             double eps = rm.isVoidLocked(id) ? IsolationPolicy.VOID_MOVE_EPSILON : 0.001;
             boolean moved = IsolationPolicy.movedBeyond(x, y, z, a[0], a[1], a[2], eps);
-            if (moved) {
+            if (MoveGuardPolicy.shouldSnap(onServerThread, moved)) {
                 snap(player, a, safeYaw, safePitch);
             }
             return true;
