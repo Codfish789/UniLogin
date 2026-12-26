@@ -1,0 +1,35 @@
+[16:24:22.928][E2E][243-metapre] tick=1 step=BOOT event=scenario_metapre 1.20.6 NeoForge metadata restore (pre-created before join): locked hidden -> chat /register no disconnect/already exists -> overworld restore -> logout clear -> login restore
+[16:24:28.551][E2E][243-metapre] tick=100 step=WAIT_CHAT event=metapre_initial title=[[ Register ]] actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=59 colors=[11184810, 16755200, 5592405] sidebar=- bossBars=0 team=null userTeam=- cs{helloSent=true,authenticated=false,mode=2,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[16:24:28.554][E2E][243-metapre] tick=100 step=WAIT_CHAT event=CHECK_PASS name=metapre_initial_sidebar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:28.556][E2E][243-metapre] tick=100 step=WAIT_CHAT event=CHECK_PASS name=metapre_initial_bossbar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:28.557][E2E][243-metapre] tick=100 step=WAIT_CHAT event=CHECK_PASS name=metapre_initial_team_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:28.559][E2E][243-metapre] tick=100 step=WAIT_CHAT event=metapre_post_join_rcon team join / score 7 / bossbar players @a
+[16:24:30.855][E2E][243-metapre] tick=150 step=AFTER_SETUP event=metapre_locked_after_setup sidebar=- bossBars=0 team=null userTeam=- cs{helloSent=true,authenticated=false,mode=2,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[16:24:30.856][E2E][243-metapre] tick=150 step=AFTER_SETUP event=CHECK_PASS name=metapre_lock_sidebar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:30.857][E2E][243-metapre] tick=150 step=AFTER_SETUP event=CHECK_PASS name=metapre_lock_bossbar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:30.857][E2E][243-metapre] tick=150 step=AFTER_SETUP event=CHECK_PASS name=metapre_lock_team_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:30.858][E2E][243-metapre] tick=150 step=AFTER_SETUP event=CHECK_PASS name=metapre_lock_user_team_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:30.886][E2E][243-metapre] tick=150 step=AFTER_SETUP event=screenshot metapre-01-locked-hidden
+[16:24:30.891][E2E][243-metapre] tick=150 step=AFTER_SETUP event=sent_chat_command command=/register <redacted> <redacted>
+[16:24:32.867][E2E][243-metapre] tick=190 step=WAIT_REG event=metapre_after_register dim=minecraft:overworld sidebar=t157obj bossBars=1 team=present userTeam=t157team cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,} clientLogErrors=false
+[16:24:32.868][E2E][243-metapre] tick=190 step=WAIT_REG event=CHECK_PASS name=metapre_register_no_disconnect detail=player=true screen=null
+[16:24:32.871][E2E][243-metapre] tick=190 step=WAIT_REG event=CHECK_PASS name=metapre_register_clientstate_authenticated detail=cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[16:24:32.872][E2E][243-metapre] tick=190 step=WAIT_REG event=CHECK_PASS name=metapre_no_duplicate_create_or_protocol_error detail=already exists/Requested creation/Network Protocol/Invalid move in client latest.log=false
+[16:24:32.873][E2E][243-metapre] tick=190 step=WAIT_REG event=CHECK_PASS name=metapre_auth_sidebar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:24:32.874][E2E][243-metapre] tick=190 step=WAIT_REG event=CHECK_PASS name=metapre_auth_bossbar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:24:32.874][E2E][243-metapre] tick=190 step=WAIT_REG event=CHECK_PASS name=metapre_auth_team_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:24:32.903][E2E][243-metapre] tick=190 step=WAIT_REG event=screenshot metapre-02-auth-restored
+[16:24:32.970][E2E][243-metapre] tick=192 step=LOGOUT event=sent_chat_command command=/logout
+[16:24:34.360][E2E][243-metapre] tick=220 step=LOGOUT event=metapre_after_logout sidebar=- bossBars=0 team=null userTeam=- cs{helloSent=true,authenticated=false,mode=0,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[16:24:34.362][E2E][243-metapre] tick=220 step=LOGOUT event=CHECK_PASS name=metapre_logout_sidebar_cleared detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:34.362][E2E][243-metapre] tick=220 step=LOGOUT event=CHECK_PASS name=metapre_logout_bossbar_cleared detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:34.363][E2E][243-metapre] tick=220 step=LOGOUT event=CHECK_PASS name=metapre_logout_team_cleared detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:24:34.371][E2E][243-metapre] tick=220 step=LOGOUT event=screenshot metapre-03-logout-cleared
+[16:24:34.655][E2E][243-metapre] tick=226 step=LOGIN event=sent_chat_command command=/login <redacted>
+[16:24:36.159][E2E][243-metapre] tick=256 step=LOGIN event=metapre_after_login dim=minecraft:overworld sidebar=t157obj bossBars=1 team=present userTeam=t157team cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[16:24:36.162][E2E][243-metapre] tick=256 step=LOGIN event=CHECK_PASS name=metapre_login_authenticated detail=cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[16:24:36.163][E2E][243-metapre] tick=256 step=LOGIN event=CHECK_PASS name=metapre_login_sidebar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:24:36.164][E2E][243-metapre] tick=256 step=LOGIN event=CHECK_PASS name=metapre_login_bossbar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:24:36.164][E2E][243-metapre] tick=256 step=LOGIN event=CHECK_PASS name=metapre_login_team_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:24:36.176][E2E][243-metapre] tick=256 step=LOGIN event=screenshot metapre-04-login-restored
+[16:24:36.185][E2E][243-metapre] tick=256 step=LOGIN event=SCENARIO_RESULT scenario=nv_metapre tag=243-metapre checksPass=20 checksFail=0 failures=[]

@@ -152,7 +152,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.12.1'
 
 ## 当前验证状态（摘要，详见 `docs/VERIFICATION.md`）
 
-- **2026-12-26 task-232**：auth 元数据恢复前加 **metadata-only pre-clear**（team remove / 每 objective score reset + remove / 全 display slot null / viewer bossbar remove），join-time 预置同名 team/objective 时恢复幂等；新增 `MetadataRestoreOrderTest`；**123 tests**；raw 73/69/97 全过；join-time 预置 meta 锁定可见性静态核查未发现泄漏；详见 `docs/VERIFICATION.md` §14。
+- **2026-12-26 task-232**：auth 元数据恢复前加 **metadata-only pre-clear**（team remove / 每 objective score reset + remove / 全 display slot null / viewer bossbar remove），join-time 预置同名 team/objective 时恢复幂等；新增 `MetadataRestoreOrderTest`；**123 tests**；raw 73/69/97 全过；join-time 预置 meta 锁定可见性静态核查未发现泄漏；**真客户端 task-243：90/90 PASS（metapre 20/20 + meta 20/20 + main 50/50，无 join-time leak、register 不断线、恢复/清/复全过）**；详见 `docs/VERIFICATION.md` §14/§14.4。
 
 - `gradlew clean build`（task-167 后）：BUILD SUCCESSFUL；**121 tests / 15 suites / 0 failures**；最终产物 23,871,525 B / SHA-256 `391CFA7B8B08221804D3B77C90E61A6D1C899BA3E0A3F34E3BFF48A08164B874`（E2E/真客户端实测 jar `FFC27A78…` 与其 4912 个 ZIP entry 的 CRC/大小逐一相同）；详见 VERIFICATION §13 与
   `docs/evidence/static-checks.txt`（major 65、无 MC/NeoForge 类、i18n 10 语种 167 键并集 0 差异 + lang 10×85 0 差异）。

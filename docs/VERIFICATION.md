@@ -394,11 +394,22 @@ sec-auditor task-222 静态 RISK-B：`AuthManager.resyncScoreboardAndBossBarsAft
 
 ### 10.4 join-time 预置 meta 锁定可见性核查（静态审计）
 - NeoForge 该 4 支在 `ServerGamePacketListenerImpl` 构造器 RETURN 处注入 `auth.onConnectionCreated(player)` → `preVoidGates.add(id)`（**早于** vanilla `placeNewPlayer` 的任何 join 包）；出站过滤器 `ServerCommonPacketListenerImplMixin` 对 `preVoid || shouldFilterLockedInfo` 取消 `LockedPacketFilter.LOCKED_INFO_DROP`（BossEvent、SetDisplayObjective、SetObjective、SetScore、SetPlayerTeam、TabList 等）；`shouldFilterPreVoidOutbound` 在 session 尚未创建时显式 `return true`（"Connection created but the join event has not created the session yet: still filter"），进 void 后由 `shouldFilterLockedInfo`（UNAUTHENTICATED/AUTHENTICATING）继续过滤。
-- 结论：**未发现 join-time 预置 meta 在锁定态可见（无 leak）**，无需额外隐藏修复（与 26.4.1-Forge 实证 leak 不同）。**未做真客户端预置 meta 实测 → UNVERIFIED**（静态 + raw 为证）。
+- 结论：**未发现 join-time 预置 meta 在锁定态可见（无 leak）**，无需额外隐藏修复（与 26.4.1-Forge 实证 leak 不同）。**真客户端 task-243 实测确认无 leak（§14.4）**。
 
 ### 14.3 验证
 
 > 注：raw 回归在紧邻的上一构建（与最终源码仅差 helper javadoc 顺序 + 1 处缩进，无逻辑差异）上执行；整理格式后重建最终 jar（上列 SHA），**tests 在最终构建上全部通过**（125/123/120/123）。
 - `gradlew.bat build` → BUILD SUCCESSFUL；**123 tests / 16 suites / 0 fail**（原 121 + MetadataRestoreOrderTest 2 → 实际 +2 见上）。
 - raw 回归（新 jar；1.20.4 用 task-226 的 t226 干净 kit；1.20.6 用 impl-1206 服；1.20.2 用 impl-1202 服；1.20.1 用 hardening-e2e runner）：raw73 **16/16**、raw69 **28/28**、raw97 **10/10** PASS（impl-1206 服 25962/25963；新 jar）。
-- 真客户端 metapre/meta：**UNVERIFIED**（1.20.6 有 harness 但本轮未跑真客户端 metapre；1.20.1/1.20.2/1.20.4 无 harness）。静态 + 单测 + raw 已验。
+- **真客户端 metapre/meta（task-243，client-e2e）**：1.20.6-NeoForge 真客户端 **90/90 PASS**（`metapre` 20/20 + `meta` 20/20 + main 50/50）—— 见 §14.4。1.20.1/1.20.2/1.20.4 无 harness → 仍 UNVERIFIED。静态 + 单测 + raw 已验。
+
+### 14.4 task-243 真客户端复测（client-e2e；HEAD `1303a58` / jar `7d338858…`）：**90/90 PASS, 0 FAIL**
+
+> 由 client-e2e task-243 在 1.20.6 NeoForge 真客户端 harness 上执行（fresh 世界）；报告 `scratch\client-e2e\REPORT-1.20.6-NeoForge-client.md`（task-243 追加）与 `REPORT.md §0.14`。
+
+- **metapre 20/20**：启动客户端前 RCON 预置 `t157team`（red）/ `t157obj`+sidebar / `t157bar` → join locked 全隐藏（`sidebar=-`、`bossBars=0`、`team=null`、`userTeam=-`；初始 3/3 + RCON `team join`+score 7+`bossbar players @a` 后 4/4）；chat `/register` **不断线**、`clientLogErrors=false`（client latest.log + server `already exists` / `Requested creation` / `Network Protocol` / `Invalid move` 全 0）→ overworld 恢复 `sidebar=t157obj bossBars=1 team=present userTeam=t157team` → `/logout` 全清 → chat `/login` 全恢复。**无 join-time leak**（验证 §14.2 静态结论）。
+- **meta 20/20**：fresh 世界、join 后 RCON 建 team/objective/sidebar/bossbar → 同循环（锁定隐藏 → register 不断线 → 恢复 → logout 清 → login 复）全 PASS。
+- **main 回归 50/50**：`nv_void_main` 全 PASS（默认 void、9 项冻结 maxDev=0.00、look、RCON tp、`/register`→overworld W moved=6.00、`/logout`→void Login HUD、错密、`/login gui` 打开+HUD 清+submit→overworld、GUI logout→AuthScreen、chat login、第 3 次错密 DisconnectedScreen）。
+- 日志：`already exists` / `Requested creation` / `Network Protocol` / `Invalid move` / `duplicate` / `Exception` / `void isolation unavailable` 全 0；`lost connection` 1（main 第 3 次错密预期 kick）。
+- 证据：`docs/evidence/task243-1206-{metapre,meta,main}-result.txt`、`task243-1206-*-harness.txt`、`task243-1206-summary.txt`（原目录 `scratch\client-e2e\logs\p24-evidence-7d338858` 20 文件；截图 `preview14e-1.20.6-NeoForge-1303a58` 23 张）。
+- 未复跑：zh/lockdown（旧 jar 已 PASS）、双人 meta、blocks、逐像素/CUA → 仍按前述未验证项。

@@ -1,0 +1,35 @@
+[16:27:26.133][E2E][243-meta] tick=1 step=BOOT event=scenario_meta 1.20.6 NeoForge metadata restore (RCON after join): locked hidden -> chat /register no disconnect/already exists -> overworld restore -> logout clear -> login restore
+[16:27:33.749][E2E][243-meta] tick=161 step=WAIT_CHAT event=meta_initial title=[[ Register ]] actionbar=[Time left: 58s · Attempts left: 3] overlayRemaining=59 colors=[11184810, 16755200, 5592405] sidebar=- bossBars=0 team=null userTeam=- cs{helloSent=true,authenticated=false,mode=2,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[16:27:33.750][E2E][243-meta] tick=161 step=WAIT_CHAT event=CHECK_PASS name=meta_initial_sidebar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:33.751][E2E][243-meta] tick=161 step=WAIT_CHAT event=CHECK_PASS name=meta_initial_bossbar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:33.751][E2E][243-meta] tick=161 step=WAIT_CHAT event=CHECK_PASS name=meta_initial_team_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:33.752][E2E][243-meta] tick=161 step=WAIT_CHAT event=meta_rcon_create team/objective/sidebar/bossbar created via rcon_watch
+[16:27:36.241][E2E][243-meta] tick=211 step=AFTER_SETUP event=meta_locked_after_setup sidebar=- bossBars=0 team=null userTeam=- cs{helloSent=true,authenticated=false,mode=2,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[16:27:36.242][E2E][243-meta] tick=211 step=AFTER_SETUP event=CHECK_PASS name=meta_lock_sidebar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:36.242][E2E][243-meta] tick=211 step=AFTER_SETUP event=CHECK_PASS name=meta_lock_bossbar_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:36.242][E2E][243-meta] tick=211 step=AFTER_SETUP event=CHECK_PASS name=meta_lock_team_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:36.243][E2E][243-meta] tick=211 step=AFTER_SETUP event=CHECK_PASS name=meta_lock_user_team_hidden detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:36.257][E2E][243-meta] tick=211 step=AFTER_SETUP event=screenshot meta-01-locked-hidden
+[16:27:36.260][E2E][243-meta] tick=211 step=AFTER_SETUP event=sent_chat_command command=/register <redacted> <redacted>
+[16:27:38.240][E2E][243-meta] tick=251 step=WAIT_REG event=meta_after_register dim=minecraft:overworld sidebar=t157obj bossBars=1 team=present userTeam=t157team cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,} clientLogErrors=false
+[16:27:38.241][E2E][243-meta] tick=251 step=WAIT_REG event=CHECK_PASS name=meta_register_no_disconnect detail=player=true screen=null
+[16:27:38.241][E2E][243-meta] tick=251 step=WAIT_REG event=CHECK_PASS name=meta_register_clientstate_authenticated detail=cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[16:27:38.242][E2E][243-meta] tick=251 step=WAIT_REG event=CHECK_PASS name=meta_no_duplicate_create_or_protocol_error detail=already exists/Requested creation/Network Protocol/Invalid move in client latest.log=false
+[16:27:38.242][E2E][243-meta] tick=251 step=WAIT_REG event=CHECK_PASS name=meta_auth_sidebar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:27:38.242][E2E][243-meta] tick=251 step=WAIT_REG event=CHECK_PASS name=meta_auth_bossbar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:27:38.242][E2E][243-meta] tick=251 step=WAIT_REG event=CHECK_PASS name=meta_auth_team_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:27:38.252][E2E][243-meta] tick=251 step=WAIT_REG event=screenshot meta-02-auth-restored
+[16:27:38.342][E2E][243-meta] tick=253 step=LOGOUT event=sent_chat_command command=/logout
+[16:27:39.740][E2E][243-meta] tick=281 step=LOGOUT event=meta_after_logout sidebar=- bossBars=0 team=null userTeam=- cs{helloSent=true,authenticated=false,mode=0,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[16:27:39.740][E2E][243-meta] tick=281 step=LOGOUT event=CHECK_PASS name=meta_logout_sidebar_cleared detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:39.740][E2E][243-meta] tick=281 step=LOGOUT event=CHECK_PASS name=meta_logout_bossbar_cleared detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:39.742][E2E][243-meta] tick=281 step=LOGOUT event=CHECK_PASS name=meta_logout_team_cleared detail=sidebar=- bossBars=0 team=null userTeam=-
+[16:27:39.745][E2E][243-meta] tick=281 step=LOGOUT event=screenshot meta-03-logout-cleared
+[16:27:40.045][E2E][243-meta] tick=287 step=LOGIN event=sent_chat_command command=/login <redacted>
+[16:27:41.543][E2E][243-meta] tick=317 step=LOGIN event=meta_after_login dim=minecraft:overworld sidebar=t157obj bossBars=1 team=present userTeam=t157team cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[16:27:41.543][E2E][243-meta] tick=317 step=LOGIN event=CHECK_PASS name=meta_login_authenticated detail=cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[16:27:41.544][E2E][243-meta] tick=317 step=LOGIN event=CHECK_PASS name=meta_login_sidebar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:27:41.544][E2E][243-meta] tick=317 step=LOGIN event=CHECK_PASS name=meta_login_bossbar_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:27:41.544][E2E][243-meta] tick=317 step=LOGIN event=CHECK_PASS name=meta_login_team_restored detail=sidebar=t157obj bossBars=1 team=present userTeam=t157team
+[16:27:41.546][E2E][243-meta] tick=317 step=LOGIN event=screenshot meta-04-login-restored
+[16:27:41.548][E2E][243-meta] tick=317 step=LOGIN event=SCENARIO_RESULT scenario=nv_meta tag=243-meta checksPass=20 checksFail=0 failures=[]
