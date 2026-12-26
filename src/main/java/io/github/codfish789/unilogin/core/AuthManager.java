@@ -1827,7 +1827,17 @@ public final class AuthManager implements ApiBridge.Backend {
                 // CHAT /logout already produced its single feedback/guide; do not schedule the
                 // delayed no-client grace guide again for this fresh episode.
                 s.graceStartTick = -1;
-                s.graceDelivered = true;
+                // task-232 follow-up (same as 1.20.6 task-167): do NOT flag graceDelivered for
+                // compatible clients here. tickReminders uses graceDelivered as "chat reminder
+                // active" (chatActive = graceDelivered || mode == CHAT); after /login gui switched
+                // mode to GUI and clearTitle() hid the HUD, a stale graceDelivered=true made
+                // tickReminders re-send the whole persistent title/subtitle/actionbar group, so
+                // the login GUI was shown with the old HUD still behind it. graceStartTick=-1
+                // already prevents the delayed no-client guide; only vanilla/no-hello clients
+                // (which never use the GUI) keep graceDelivered=true.
+                if (!s.clientCompatible) {
+                    s.graceDelivered = true;
+                }
             } else {
                 s.graceStartTick = (int) tickCount;
                 s.graceDelivered = false;

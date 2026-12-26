@@ -1,0 +1,115 @@
+[18:13:09.301][E2E][p204main2] tick=1 step=BOOT event=scenario_nv_void_main 1.20.6 NeoForge real client: auth payload Challenge->hello->ModeState/OpenGui->title/actionbar; default void; 9 freeze tests; register/logout/wrong/GUI login; kick
+[18:13:14.550][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=void_joined dim=unilogin:void spectator=true pos=(-266751.50,100.00,283136.50) nonAir17=0 otherEntities=0 worldPlayers=1 actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=59 colors=[11184810, 16755200, 5592405] cs{helloSent=true,authenticated=false,mode=2,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[18:13:14.561][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=hud title=[[ Register ]] colors=10 subtitle=[/register <password> <confirm>] actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:14.561][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_default_void_dimension detail=dim=unilogin:void
+[18:13:14.562][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_default_void_spectator detail=spectator=true
+[18:13:14.562][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_default_void_empty_area detail=nonAir17=0
+[18:13:14.562][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_default_void_only_self_entities detail=otherEntities=0
+[18:13:14.562][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_default_void_only_self_players detail=worldPlayers=1
+[18:13:14.562][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_auth_payload_hello_sent detail=cs{helloSent=true,authenticated=false,mode=2,form=1,remainingAttempts=3,incompatible=false,kickPending=false,errorKey=null,challenge=true,}
+[18:13:14.562][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_register_title_colored detail=title=[[ Register ]] colors=10
+[18:13:14.563][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_register_subtitle_pure_command detail=subtitle=[/register <password> <confirm>]
+[18:13:14.563][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_register_actionbar_attempts3 detail=actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:14.563][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=CHECK_PASS name=nv_actionbar_visible detail=actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:14.577][E2E][p204main2] tick=109 step=WAIT_VOID_TITLE event=screenshot 01-void-register
+[18:13:16.551][E2E][p204main2] tick=149 step=FREEZE event=freeze_test test=0 name=hold_W_2s ticks=40 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:16.552][E2E][p204main2] tick=149 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_W_2s detail=maxDev=0.00 finalDev=0.00
+[18:13:17.547][E2E][p204main2] tick=169 step=FREEZE event=freeze_test test=1 name=hold_S_1s ticks=20 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:17.548][E2E][p204main2] tick=169 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_S_1s detail=maxDev=0.00 finalDev=0.00
+[18:13:18.547][E2E][p204main2] tick=189 step=FREEZE event=freeze_test test=2 name=hold_A_1s ticks=20 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:18.549][E2E][p204main2] tick=189 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_A_1s detail=maxDev=0.00 finalDev=0.00
+[18:13:19.547][E2E][p204main2] tick=209 step=FREEZE event=freeze_test test=3 name=hold_D_1s ticks=20 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:19.547][E2E][p204main2] tick=209 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_D_1s detail=maxDev=0.00 finalDev=0.00
+[18:13:21.045][E2E][p204main2] tick=239 step=FREEZE event=freeze_test test=4 name=hold_SPACE_1.5s ticks=30 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:21.046][E2E][p204main2] tick=239 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_SPACE_1.5s detail=maxDev=0.00 finalDev=0.00
+[18:13:22.047][E2E][p204main2] tick=259 step=FREEZE event=freeze_test test=5 name=hold_SHIFT_1s ticks=20 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:22.048][E2E][p204main2] tick=259 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_SHIFT_1s detail=maxDev=0.00 finalDev=0.00
+[18:13:23.797][E2E][p204main2] tick=294 step=FREEZE event=freeze_test test=6 name=hold_W+SPACE_fly_1.75s ticks=35 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:23.797][E2E][p204main2] tick=294 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_W+SPACE_fly_1.75s detail=maxDev=0.00 finalDev=0.00
+[18:13:25.292][E2E][p204main2] tick=324 step=FREEZE event=freeze_test test=7 name=hold_W+SPACE+SPRINT_1.5s ticks=30 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:25.293][E2E][p204main2] tick=324 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_W+SPACE+SPRINT_1.5s detail=maxDev=0.00 finalDev=0.00
+[18:13:26.797][E2E][p204main2] tick=354 step=FREEZE event=freeze_test test=8 name=hold_W+SPACE+SHIFT_1.5s ticks=30 maxDev=0.00 finalDev=0.00 pos=(-266751.50,100.00,283136.50) ok=true
+[18:13:26.799][E2E][p204main2] tick=354 step=FREEZE event=CHECK_PASS name=nv_zero_displacement_hold_W+SPACE+SHIFT_1.5s detail=maxDev=0.00 finalDev=0.00
+[18:13:26.850][E2E][p204main2] tick=355 step=FREEZE event=freeze_done tests=9 anchor=(-266751.50,100.00,283136.50) finalDev=0.00
+[18:13:26.851][E2E][p204main2] tick=355 step=FREEZE event=CHECK_PASS name=nv_freeze_anchor_unchanged_after_all_tests detail=finalDev=0.00 pos=(-266751.50,100.00,283136.50)
+[18:13:26.851][E2E][p204main2] tick=355 step=FREEZE event=CHECK_PASS name=nv_freeze_all_9_tests_zero_displacement detail=testsDone=9
+[18:13:26.858][E2E][p204main2] tick=355 step=FREEZE event=screenshot 02-frozen-after-inputs
+[18:13:26.946][E2E][p204main2] tick=357 step=LOOK event=look_set yaw0=-180.00 pitch0=0.00 targetYaw=-115.00 targetPitch=-22.00
+[18:13:28.194][E2E][p204main2] tick=382 step=LOOK event=look_after yaw=-115.00 pitch=-22.00 yawDiff=0.00 pitchDiff=0.00 posDev=0.00
+[18:13:28.195][E2E][p204main2] tick=382 step=LOOK event=CHECK_PASS name=nv_look_yaw_persists detail=yaw=-115.00
+[18:13:28.195][E2E][p204main2] tick=382 step=LOOK event=CHECK_PASS name=nv_look_pitch_persists detail=pitch=-22.00
+[18:13:28.195][E2E][p204main2] tick=382 step=LOOK event=CHECK_PASS name=nv_look_only_keeps_position_frozen detail=posDev=0.00
+[18:13:28.200][E2E][p204main2] tick=382 step=LOOK event=screenshot 03-look-changed
+[18:13:28.297][E2E][p204main2] tick=384 step=RCON_TP event=rcon_tp_requested tp NeoMain204 10 90 10
+[18:13:30.195][E2E][p204main2] tick=422 step=RCON_TP event=after_rcon_tp pos=(-266751.50,100.00,283136.50) anchor=(-266751.50,100.00,283136.50) dev=0.00 dim=unilogin:void spectator=true
+[18:13:30.195][E2E][p204main2] tick=422 step=RCON_TP event=CHECK_PASS name=nv_rcon_tp_snapped_back_to_anchor detail=dev=0.00 dim=unilogin:void spectator=true
+[18:13:30.200][E2E][p204main2] tick=422 step=RCON_TP event=screenshot 04-after-rcon-tp
+[18:13:30.496][E2E][p204main2] tick=428 step=REGISTER event=sent_chat_command command=/register <redacted> <redacted>
+[18:13:31.701][E2E][p204main2] tick=452 step=REGISTER event=after_register dim=minecraft:overworld spectator=false pos=(-3.50,-60.00,9.50) cs=cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,} title=[] actionbar=[] overlayRemaining=49 colors=[] newChat=[[UniLogin] Not registered. Use /register <password> <confirm>]
+[18:13:31.701][E2E][p204main2] tick=452 step=REGISTER event=CHECK_PASS name=nv_register_returns_overworld_survival detail=dim=minecraft:overworld spectator=false
+[18:13:31.702][E2E][p204main2] tick=452 step=REGISTER event=CHECK_PASS name=nv_register_clears_hud detail=title=[] subtitle=[] actionbar=[] overlayRemaining=49 colors=[]
+[18:13:31.703][E2E][p204main2] tick=452 step=REGISTER event=CHECK_PASS name=nv_register_green_one_line detail=allChat=[[UniLogin] Registration successful. You are now logged in., [UniLogin] Not registered. Use /register <password> <confirm>]
+[18:13:31.713][E2E][p204main2] tick=452 step=REGISTER event=screenshot 05-overworld-after-register
+[18:13:32.194][E2E][p204main2] tick=462 step=MOVE_OK event=move_probe keyUpDown=true inputClass=net.minecraft.client.player.KeyboardInput forwardImpulse=null leftImpulse=null jumping=null onGround=true delta=(0.0, -0.0784000015258789, 0.11735079181837918)
+[18:13:33.193][E2E][p204main2] tick=482 step=MOVE_OK event=move_after_auth start=(-3.50,-60.00,9.50) now=(-3.50,-60.00,15.50) moved=6.00
+[18:13:33.194][E2E][p204main2] tick=482 step=MOVE_OK event=CHECK_PASS name=nv_overworld_movement_allowed_after_register detail=moved=6.00
+[18:13:33.202][E2E][p204main2] tick=482 step=MOVE_OK event=screenshot 06-overworld-moved
+[18:13:33.298][E2E][p204main2] tick=484 step=LOGOUT event=sent_chat_command command=/logout
+[18:13:34.397][E2E][p204main2] tick=506 step=LOGOUT event=after_logout hud title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=58 colors=[11184810, 16755200, 5592405] newChat=[[UniLogin] Not registered. Use /register <password> <confirm>]
+[18:13:34.398][E2E][p204main2] tick=506 step=LOGOUT event=CHECK_PASS name=nv_logout_returns_void_spectator detail=dim=unilogin:void spectator=true
+[18:13:34.398][E2E][p204main2] tick=506 step=LOGOUT event=CHECK_PASS name=nv_logout_login_title_subtitle_actionbar detail=title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=58 colors=[11184810, 16755200, 5592405]
+[18:13:34.398][E2E][p204main2] tick=506 step=LOGOUT event=CHECK_PASS name=nv_logout_single_line_click detail=allChat=[[UniLogin] Logged out. [Window login], [UniLogin] Registration successful. You are now logged in., [UniLogin] Not registered. Use /register <password> <confirm>]
+[18:13:34.406][E2E][p204main2] tick=506 step=LOGOUT event=screenshot 07-void-login-reminder
+[18:13:34.493][E2E][p204main2] tick=508 step=WRONG1_READY event=sent_chat_command command=/login <redacted>
+[18:13:35.297][E2E][p204main2] tick=524 step=WRONG1_RESULT event=wrong1 attempts=2 elapsedMs=803 title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 59s · Attempts left: 2] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:35.297][E2E][p204main2] tick=524 step=WRONG1_RESULT event=CHECK_PASS name=nv_wrong1_attempts2 detail=actionbar=[Time left: 59s · Attempts left: 2] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:35.297][E2E][p204main2] tick=524 step=WRONG1_RESULT event=CHECK_PASS name=nv_wrong1_refresh_within_2s detail=ms=803
+[18:13:35.302][E2E][p204main2] tick=524 step=WRONG1_RESULT event=screenshot 08-wrong1-attempts2
+[18:13:35.796][E2E][p204main2] tick=534 step=WRONG2_READY event=sent_chat_command command=/login <redacted>
+[18:13:36.794][E2E][p204main2] tick=554 step=WRONG2_RESULT event=wrong2 attempts=1 elapsedMs=999 title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:36.795][E2E][p204main2] tick=554 step=WRONG2_RESULT event=CHECK_PASS name=nv_wrong2_attempts1 detail=actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:36.795][E2E][p204main2] tick=554 step=WRONG2_RESULT event=CHECK_PASS name=nv_wrong2_refresh_within_2s detail=ms=999
+[18:13:36.804][E2E][p204main2] tick=554 step=WRONG2_RESULT event=screenshot 09-wrong2-attempts1
+[18:13:37.094][E2E][p204main2] tick=560 step=LOGIN_GUI event=sent_chat_command command=/login gui
+[18:13:37.593][E2E][p204main2] tick=570 step=LOGIN_GUI event=login_gui_open screen=io.github.codfish789.unilogin.client.AuthScreen dim=unilogin:void spectator=true title=[[ Login ]] actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=51 colors=[11184810, 16755200, 5592405] children=5
+[18:13:37.594][E2E][p204main2] tick=570 step=LOGIN_GUI event=CHECK_PASS name=nv_login_gui_opens_in_void detail=screen=io.github.codfish789.unilogin.client.AuthScreen dim=unilogin:void spectator=true
+[18:13:37.594][E2E][p204main2] tick=570 step=LOGIN_GUI event=CHECK_FAIL name=nv_login_gui_clears_hud detail=title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=51 colors=[11184810, 16755200, 5592405]
+[18:13:37.602][E2E][p204main2] tick=570 step=LOGIN_GUI event=screenshot 10-login-gui-open
+[18:13:37.792][E2E][p204main2] tick=574 step=GUI_LOGIN event=gui_login_fill passwordBoxSet=true
+[18:13:37.999][E2E][p204main2] tick=578 step=GUI_LOGIN event=gui_login_submit submitButtonPressed=true
+[18:13:39.295][E2E][p204main2] tick=604 step=GUI_LOGIN event=gui_login_success dim=minecraft:overworld spectator=false pos=(-3.50,-60.00,15.68) title=[] actionbar=[] overlayRemaining=50 colors=[] cs{helloSent=true,authenticated=true,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[18:13:39.296][E2E][p204main2] tick=604 step=GUI_LOGIN event=CHECK_PASS name=nv_gui_login_returns_overworld detail=dim=minecraft:overworld spectator=false
+[18:13:39.297][E2E][p204main2] tick=604 step=GUI_LOGIN event=CHECK_PASS name=nv_gui_login_clears_hud detail=title=[] actionbar=[] overlayRemaining=50 colors=[]
+[18:13:39.307][E2E][p204main2] tick=604 step=GUI_LOGIN event=screenshot 11-overworld-after-gui-login
+[18:13:40.499][E2E][p204main2] tick=628 step=GUI_MOVE event=gui_login_move moved=4.92
+[18:13:40.499][E2E][p204main2] tick=628 step=GUI_MOVE event=CHECK_PASS name=nv_gui_login_overworld_movable detail=moved=4.92
+[18:13:40.592][E2E][p204main2] tick=630 step=LOGOUT_GUI event=sent_chat_command command=/logout
+[18:13:41.897][E2E][p204main2] tick=656 step=LOGOUT_GUI event=logout_gui_reopen screen=io.github.codfish789.unilogin.client.AuthScreen title=[] actionbar=[] overlayRemaining=0 colors=[]
+[18:13:41.899][E2E][p204main2] tick=656 step=LOGOUT_GUI event=CHECK_PASS name=nv_gui_logout_reopens_authscreen_in_void detail=screen=io.github.codfish789.unilogin.client.AuthScreen dim=unilogin:void spectator=true
+[18:13:41.899][E2E][p204main2] tick=656 step=LOGOUT_GUI event=CHECK_PASS name=nv_gui_logout_no_hud detail=title=[] actionbar=[] overlayRemaining=0 colors=[]
+[18:13:41.907][E2E][p204main2] tick=656 step=LOGOUT_GUI event=screenshot 12-gui-logout-loginscreen
+[18:13:41.910][E2E][p204main2] tick=656 step=LOGOUT_GUI event=gui_switch_chat chatButtonPressed=true
+[18:13:42.393][E2E][p204main2] tick=666 step=CHAT_SWITCH event=chat_after_switch title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 59s · Attempts left: 3] overlayRemaining=50 colors=[11184810, 16755200, 5592405]
+[18:13:42.393][E2E][p204main2] tick=666 step=CHAT_SWITCH event=CHECK_PASS name=nv_switch_chat_login_hud detail=title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 59s · Attempts left: 3] overlayRemaining=50 colors=[11184810, 16755200, 5592405]
+[18:13:42.402][E2E][p204main2] tick=666 step=CHAT_SWITCH event=screenshot 13-chat-login-reminder
+[18:13:42.698][E2E][p204main2] tick=672 step=LOGIN_CHAT event=sent_chat_command command=/login <redacted>
+[18:13:43.694][E2E][p204main2] tick=692 step=LOGIN_CHAT event=chat_login_success dim=minecraft:overworld spectator=false pos=(-3.50,-60.00,20.79) title=[] actionbar=[] overlayRemaining=52 colors=[]
+[18:13:43.695][E2E][p204main2] tick=692 step=LOGIN_CHAT event=CHECK_PASS name=nv_chat_login_returns_overworld detail=dim=minecraft:overworld
+[18:13:43.695][E2E][p204main2] tick=692 step=LOGIN_CHAT event=CHECK_PASS name=nv_chat_login_clears_hud detail=title=[] actionbar=[] overlayRemaining=52 colors=[]
+[18:13:43.706][E2E][p204main2] tick=692 step=LOGIN_CHAT event=screenshot 14-overworld-after-chat-login
+[18:13:44.795][E2E][p204main2] tick=714 step=CHAT_MOVE event=chat_login_move moved=4.49
+[18:13:44.796][E2E][p204main2] tick=714 step=CHAT_MOVE event=CHECK_PASS name=nv_chat_login_overworld_movable detail=moved=4.49
+[18:13:44.896][E2E][p204main2] tick=716 step=LOGOUT2 event=sent_chat_command command=/logout
+[18:13:45.797][E2E][p204main2] tick=734 step=LOGOUT2 event=logout2 title=[[ Login ]] actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=49 colors=[11184810, 16755200, 5592405]
+[18:13:45.797][E2E][p204main2] tick=734 step=LOGOUT2 event=CHECK_PASS name=nv_logout2_void_login_reminder detail=dim=unilogin:void actionbar=[Time left: 60s · Attempts left: 3] overlayRemaining=49 colors=[11184810, 16755200, 5592405]
+[18:13:45.897][E2E][p204main2] tick=736 step=KICK1_READY event=sent_chat_command command=/login <redacted>
+[18:13:46.643][E2E][p204main2] tick=751 step=KICK1_RESULT event=kick_wrong1 attempts=2 elapsedMs=745 actionbar=[Time left: 59s · Attempts left: 2] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:47.243][E2E][p204main2] tick=763 step=KICK2_READY event=sent_chat_command command=/login <redacted>
+[18:13:47.999][E2E][p204main2] tick=778 step=KICK2_RESULT event=kick_wrong2 attempts=1 elapsedMs=754 actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=59 colors=[11184810, 16755200, 5592405]
+[18:13:48.546][E2E][p204main2] tick=789 step=KICK3_READY event=sent_chat_command command=/login <redacted>
+[18:13:49.322][E2E][p204main2] tick=804 step=KICK3_RESULT event=kick_wrong3 screen=net.minecraft.client.gui.screens.DisconnectedScreen afterMs=774 title=[[ Login ]] actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=33 colors=[11184810, 16755200, 5592405] cs{helloSent=false,authenticated=false,mode=0,form=1,remainingAttempts=255,incompatible=false,kickPending=false,errorKey=null,challenge=false,}
+[18:13:49.322][E2E][p204main2] tick=804 step=KICK3_RESULT event=CHECK_PASS name=nv_kick_wrong3_kicked detail=screen=net.minecraft.client.gui.screens.DisconnectedScreen
+[18:13:50.804][E2E][p204main2] tick=834 step=KICK_SETTLE event=kick_settle screen=net.minecraft.client.gui.screens.DisconnectedScreen title=[[ Login ]] actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=3 colors=[11184810, 16755200, 5592405]
+[18:13:50.804][E2E][p204main2] tick=834 step=KICK_SETTLE event=CHECK_PASS name=nv_kick_wrong3_disconnected_screen detail=screen=net.minecraft.client.gui.screens.DisconnectedScreen
+[18:13:50.816][E2E][p204main2] tick=834 step=KICK_SETTLE event=screenshot 15-third-wrong-disconnected
+[18:13:50.818][E2E][p204main2] tick=834 step=KICK_SETTLE event=SCENARIO_RESULT scenario=nv_void_main tag=p204main2 checksPass=49 checksFail=1 failures=[nv_login_gui_clears_hud (title=[[ Login ]] subtitle=[/login <password>] actionbar=[Time left: 57s · Attempts left: 1] overlayRemaining=51 colors=[11184810, 16755200, 5592405])]

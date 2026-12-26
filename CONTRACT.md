@@ -27,3 +27,5 @@
 - 验证入口：`docs/VERIFICATION.md`（含未验证项与限制）
 
 > 本分支的 `docs/contracts/` 是 main 基线的只读副本；契约语义以 main 为准（`docs/UX_STANDARD.md` 为其增补）。实现与验证证据见 `docs/VERIFICATION.md`。
+
+- task-232 真客户端补完（2026-12-26）：1.20.4-NeoForge **真客户端 metapre 20/20 + meta 20/20 PASS**（无 join-time leak、register 不断线、恢复/清/复全过）；真客户端 main 发现同源 `graceDelivered`/`nv_login_gui_clears_hud` 缺陷（同 1.20.6 task-167）并已修 → **新 jar 23,868,957 B / SHA `3296732A…`**（120 tests）；修复后 `nv_login_gui_clears_hud` PASS（该次运行被桌面输入干扰，未取无干扰 50/50）；1.20.2 同代码段疑同缺陷、1.20.1 不同结构（已报 lead）。
