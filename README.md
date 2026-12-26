@@ -87,6 +87,13 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-21.0.12.1'
   auth 后 16.0/17.5 伤害、logout 13.5s 0 伤、`/kill`→respawn (health20, raw 202→anchor 201, 13.5s 无 kick)、
   高空 tp→logout ×2 各 13.5s 无 kick、ChatScreen 首次 T 同按键打开+切 CHAT、GUI 防弹窗、zh 迟到 locale
   `剩余时间：44 秒 · 剩余次数：3`、`/login gui`、logout GUI 重开、同 JVM 重连 hello+chat login。73 tests（task-190 返工后）；4 张游戏内截图见 `scratch\impl-1213-fabric\preview15d-1.13.2-Fabric-e06b0cf5`。
+- **task-237 meta pre-clear 兜底（task-222 RISK-B）**：1.13.2 vanilla JOIN 的 `sendScoreboard` 在 `method_12827` 内、
+  早于我们 TAIL 的 guard/隐藏 → 普通路径靠 join `onRelockInfoHide` 清空后再 create（实测无 duplicate）；
+  为“hide 未跑就 resync”的条件路径加 `FabricBridge.clearClientMetadata` metadata-only pre-clear（team remove、
+  score/objective remove、display null、bossbar remove；在 onAuthInfoResync 最前），并按 per-connection
+  `clientMetadataCleared` 门控（hide 后为已清→跳过；否则 pre-clear）。**无门控版真客户端出现 12× removeTeam NPE**
+  （vanilla onTeam 对不存在 team 也 remove → NPE），门控后 metapre 真客户端 audit158 **30/30 PASS、0 NPE、0 already-exists**。
+  `MetadataRestoreOrderTest` 4 tests → **20 类 / 77 tests**；jar `ff6a055d…`。
 - **客户端层（task-142）**：`client/`（ClientConfig、ClientState、ClientRuntime、GuiUniLogin、UniLoginFabricClient、
   AutoClientProbe）与 4 个 client Mixin（MinecraftClient / KeyboardInput / ClientPlayerEntity /
   ClientPlayNetworkHandler）；**无 Fabric API**。`GuiUniLogin` 对照 1.13.2-Forge：标题仅表单名、每密码框独立

@@ -2,9 +2,9 @@
 
 - 分支：`1.13.2-Fabric`（独立 orphan）；最终提交见 `git log --oneline -1`（本文件所在提交）
 - 最终产物：`build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar`
-  - 大小 **21,548,520 字节**；SHA-256 **`b6ad3d5f232d7ca373f5caec560920a4fa54928edf8bc415d6a75f8ae9ba5a8e`**（task-190 返工后最终 clean build）
+  - 大小 **21,549,478 字节**；SHA-256 **`ff6a055d48abbfd69d9c65dcdec52c91f52752c748977029d5d5f0c679bea7e2`**（task-237 后最终 clean build；task-190 的 b6ad3d5f 作废）
   - **clean build 可复现**：`./gradlew clean build` 产物 SHA `b6ad3d5f…`（19 类 / 73 tests；raw 150/150 在其上复跑）。真客户端 audit158 用含临时 harness 的 build `a6789e5c…`（产品代码与最终 jar 相同，仅多 audit158 harness 类/一行 tick 分发）；protect run27 用 task-173 的 `1d107b52…`（B/C 修复相同，A 返工只动 AuthResult parser/ClientState/AuthManager，不影响 anchor/zombie/floating 路径）
-- 自动化测试：**19 测试类 / 73 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`；`client.ClientStateAuthSyncTest` 8 tests）
+- 自动化测试：**20 测试类 / 77 tests / 0 failures / 0 skipped**（`build/test-results/test/TEST-*.xml`；task-237 新增 `fabric.MetadataRestoreOrderTest` 4 tests）
 - raw 393 E2E：**150 / 150 PASS**（146 + command timeout 4，task-158 jar 上复跑）+ task-158 新增
   **anchor158 15/15**（初始悬空/切模式/重生/空中 logout）、**zombie158 11/11**（30s 锁定 0 伤）、**protect158 ×3 13/13**
   （负坐标多轮）；**真实 1.13.2 Legacy Fabric 客户端** Loom `runClient` + AutoClient probe 全流程通过（§6）
@@ -470,3 +470,54 @@ chat-auth 回归（Forge 各支 `proactiveOk` 只接受 action==0）。返工内
   + GUI submit 全部通过；其余 30 项同 §11）；raw 回归见 `raw190-*.log`；protect/anchor/zombie 见 §11。
 - 备注：raw “reconnect” 无独立脚本（1.13.2-Fabric 的 `unilogin-e2e-1144.js` = full 23 步），重连用真客户端
   same-JVM reconnect + `/login` 验证（§11 ⑥）。
+
+
+## 13. task-237：1.13.2-Fabric meta pre-clear 兜底（task-222 额外 RISK-B）
+
+**静态核查（① 是否 JOIN 早于 scoreboard）**：1.13.2 vanilla `PlayerManager.method_12827`（initializeConnectionToPlayer）
+字节码在返回前调用 `sendScoreboard(ServerScoreboard, ServerPlayerEntity)`（offset 415-419），其中发
+`TeamS2CPacket(team, 0)` / `ScoreboardObjectiveUpdateS2CPacket(obj, 0)` / `createChangePackets(obj)` /
+display slots；而我们的 `PlayerManagerMixin.unilogin$onJoined` 注入在 `method_12827` **TAIL**（安装 guard →
+`rm.onPlayerJoin` → `onRelockInfoHide`）。即 **JOIN 早于我们的过滤/隐藏**：这些 vanilla scoreboard 包以未过滤
+状态到达客户端，再由 TAIL 的 `onRelockInfoHide`（bypass）逐个 remove 清掉。因此普通 locked→auth 路径下客户端
+在 resync 时是空的（实测 metapre 无 "already exists" 报错）；但 `onAuthInfoResync` 本身仍是**裸 create 序列**
+（team 0 / objective 0 / bossbar ADD），一旦走 "hide 尚未执行就 resync" 的路径（如 `AuthManager.beginPremiumProvision`
+等 auto-auth 在 join 阶段先于 TAIL hide 完成）或任何 hide/resync 交错，就会对客户端已有的对象再 create →
+"Requested creation of existing team"/"objective already exists"。→ **RISK-B 成立（条件性），加 pre-clear 兜底**。
+
+**实现**（`FabricBridge`）：
+- 新增 `clearClientMetadata(ServerPlayerEntity p, UUID playerId)`：**metadata-only** pre-clear（best-effort per packet）：
+  每 team `TeamS2CPacket(team, 1)`；每 objective 先 `ScoreboardPlayerUpdateS2CPacket(REMOVE, …)` 所有 score 再
+  `ScoreboardObjectiveUpdateS2CPacket(obj, 1)`；全 `DISPLAY_SLOTS` → `ScoreboardDisplayS2CPacket(i, null)`；
+  bossbar manager 每 bar `BossBarS2CPacket(REMOVE)` + `UniLoginChannelGuard.barsOf` 捕获的 remove 兜底。
+  不动 player list / Tab header-footer / server 状态 / `setListSyncBypass`。
+- `onAuthInfoResync` 在 `setListSyncBypass(true)` 后、任何 restore 包（PlayerListS2CPacket/header-footer/team
+  create/objective create/bossbar ADD）**之前**调用；**门控**：仅当 `clientMetadataCleared` 不包含该玩家时执行
+  （该 per-connection 集合：`onRelockInfoHide` 完成后 add——客户端模型已空；resync 成功发完快照后 remove——
+  客户端又持有 metadata；`onInfoDisconnect` remove）。
+- **为何门控（实测）**：无门控版本（先加的无条件 pre-clear）真客户端 metapre 出现 **12 次**
+  `Error executing task java.lang.NullPointerException: Cannot invoke "net.minecraft.scoreboard.Team.getName()"
+  because "teamName" is null at Scoreboard.removeTeam(Scoreboard.java:199) ← ClientPlayNetworkHandler.onTeam(1809)`：
+  vanilla 1.13.2 `onTeam(mode=1)` 对“客户端不存在的 team”也直接 `removeTeam(getTeam(name))`（无 null 检查）→
+  hide 之后客户端已无 team，再盲发 remove 会 NPE。门控后：普通路径（hide 已跑）跳过 pre-clear（与 task-190 行为
+  一致，幂等由 hide 顺序保证）；未清路径（客户端可能仍持有 vanilla metadata）先 pre-clear 再 create。
+- 测试：`fabric.MetadataRestoreOrderTest`（4 tests，源码序 pin）：pre-clear 调用在 onAuthInfoResync 所有 restore
+  包之前；pre-clear 为 metadata-only（不含 PlayerList/headerFooter/setListSyncBypass/sendToAll 等）且覆盖 team/
+  score/objective/display/bossbar/捕获 bars；仅一个调用点 + `clientMetadataCleared` 门控（hide add / resync 成功后
+  remove / disconnect remove）；onRelockInfoHide 仍原样清除。→ **20 类 / 77 tests**。
+
+**真客户端 metapre 实测**（audit158 harness + RCON 预置：`team add mp_team`、`team modify …`、
+`scoreboard objectives add mp_obj dummy`、`scoreboard players set FakeOne mp_obj 7`、`setdisplay sidebar mp_obj`、
+`bossbar add mp_bar` value 42；world161 另有既有 `UXSidebar`/`uxred`）：
+- 无门控 build（2257c99，AutoAud10，`runclient-audit158-16-metapre.log`）：audit158 **30/30 PASS**、0 条
+  already exists 消息，但 **12 次 removeTeam NPE**（见上）→ 证明无条件 pre-clear 不可用。
+- **门控后最终 build（ff6a055d，AutoAud11，`runclient-audit158-17-metapre-gated.log`）**：audit158 **30/30 PASS**、
+  `removeTeam` NPE **0** / `Error executing task` **0** / already-exists 类消息 **0**；锁定隐藏→GUI register→
+  restore→logout→login→两轮高空 logout→同 JVM 重连全程无断线/协议错误。
+- 另：首轮真客户端 metapre（AutoAud10）30/30 也确认普通 locked→auth 路径原本无 duplicate 报错（因此 pre-clear 只
+  对未清路径生效；RISK-B 为条件性兜底）。
+
+**回归**：build1（2257c99，无条件 pre-clear）raw 150/150（full23/main26/fail3 8/reminder10/meta23/alias7/float12/
+fallback24/timeout4）+ protect 13/13（`raw237-*.log`）；门控后最终 jar ff6a055d：clean build 77 tests、`meta`
+23/23 + `full` 23/23 复跑通过（`raw237b-*.log`），其余 raw 套件与 task-190 同代码路径（pre-clear 在普通路径被门控
+跳过，行为等同 task-190；未在最终 jar 上逐套重跑，如实记录）。证据：`scratch\impl-1213-fabric\preview15e-1.13.2-Fabric-ff6a055d\`。

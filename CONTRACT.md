@@ -125,6 +125,12 @@
   作为主动 OK；AuthSubmit 回显仍按 pending requestId 匹配）；`onChallenge` 在 AUTHENTICATED 时（/logout 重锁）
   回 CHALLENGE_READY；`ServerPlayNetworkHandlerMixin.tick` 对锁定玩家清零 vanilla floating 计数
   （`field_13878/field_8932`），防止锁定玩家移动包停止后的 `floating too long` 踢线。
+- **task-237 meta pre-clear 兜底**：`FabricBridge.onAuthInfoResync` 在发出权威快照（player list/Tab/team create/
+  objective create/display/bossbar ADD）之前，若该连接客户端尚未被 join/relock 的 `onRelockInfoHide` 清空
+  （`clientMetadataCleared` 门控），先发 metadata-only pre-clear（team remove；score REMOVE + objective remove；
+  全 display slot null；bossbar remove manager+captured；best-effort；不动 player list/Tab/server）。门控原因：
+  1.13.2 vanilla client `onTeam(mode=1)` 对不存在的 team 也调用 `removeTeam(null)` → NPE（实测 12 次），
+  故 hide 之后不得再盲发 remove。`onRelockInfoHide` 完成置位、resync 成功清位、disconnect 清位。
 - 可选键位 `key.unilogin.toggle` 未移植（无 Fabric API 键位注册；GUI 经 `/login gui` 或服务器 `OpenGui` 打开）；
   AutoClient probe 仅由 `-Dunilogin.autoclient=1` 启用（测试用；正常游玩无影响）。
 - 真客户端实测（Loom `runClient`，1.13.2 Legacy Fabric + legacy yarn，AutoClient probe）：见 VERIFICATION §6。
