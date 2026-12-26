@@ -25,8 +25,8 @@
 ### 1.1 构建 / 测试 / 产物（最终）
 
 - `gradlew.bat clean build` → **BUILD SUCCESSFUL in 44s**（`scratch\impl-1211-neoforge\clean-build-1211.log`）。
-- 测试：**115/115 passed（14 类，0 failed / 0 skipped）**：
-  `AnchorTargetPolicyTest` 2、`ApiContractTest` 7、`AuditLogTest` 6、`AuthLogicFlowTest` 15、`ConfigI18nTest` 11、`CryptoKatTest` 12、
+- 测试：**117/117 passed（15 类，0 failed / 0 skipped）**：
+  `AnchorTargetPolicyTest` 2、`ClientTransportWiringTest` 2、`ApiContractTest` 7、`AuditLogTest` 6、`AuthLogicFlowTest` 15、`ConfigI18nTest` 11、`CryptoKatTest` 12、
   `DeadlinePolicyTest` 3、`IsolationSecurityPolicyTest` 4、`MixinWiringTest` 6、`PasswordHasherTest` 7、`ProtocolVectorTest` 13、
   `RelockMetadataWiringTest` 2、`StorageTest` 10、`UxStandardTest` 17。
   - 新增 `AnchorTargetPolicyTest`：`IsolationPolicy.safeAnchorY`（落地锚点/空中重锁/24 格上限/两格净空/无效输入回退）。
@@ -36,8 +36,8 @@
   - `IsolationSecurityPolicyTest` 更新为 1.21.11 表（ALLOW 17 + DENY 46 = 63 个真实 handler；含新 handler）。
   - `ConfigI18nTest` / `UxStandardTest` / `RelockMetadataWiringTest` 继承并保持通过（167 键、默认 void、actionbar、meta 清除）。
 - **最终 jar**：`build/libs/UniLogin-1.0.0-1.21.11-NeoForge.jar`
-  - **23,861,418 B，4,909 entries，class major 65**（`javap -verbose` 验证）
-  - **SHA-256 `C48564A1A3EFE0A71DC7ECE83781B7BDD8A16C774FE28648499A42E620EE45C7`**
+  - **23,862,476 B，class major 65**（`javap -verbose` 验证；task-166 后最终 jar）
+  - **SHA-256 `B4371AB351EFC9C8DD3A58355F0C0FC78B789D8E175E4DD45741203A0DBEC555`**（task-145 交付 C48564A1… → 真客户端 P0/P2 修复 A0CF0B8E… → GUI HUD 修复 B4371AB3…）
 
 ## 2. 真实专用服务器启动（官方 NeoForge 21.11.48）
 
@@ -121,3 +121,25 @@ RCON 25812 / 密码 `unilogin-e2e`。探针由 1.21.11-Fabric 的 `retro-client`
 5. **`safeAnchorY`**：lockdown 空中 relock 落地 4/4 raw 实测；void 返回落地由 raw73 第 1 轮（Y 74→71、X/Z 保持）观察到；更多地形（水下/洞穴/无地面）仅纯函数单测，未逐一实测。
 6. **其他既有未验证**：真实 TrueUUID/真数据库（MySQL/MariaDB/PostgreSQL）、跨加载器互通、Tab header 旧内容残留（锁定期过滤但 logout 不主动清空）、逐包 C2S deny 的 raw 覆盖（63 handler 表+反射校验+spectate/deny raw 部分）、stale-void kill -9 恢复、`/unilogin reload` 的配置热更（本次全部用重启切换配置）、NeoForge 21.11 与 Fabric/Forge 1.21.11 的跨加载器 E2E。
 7. **1.21.11 vs 1.21.1 差异记录**：`ServerPlayer.teleportTo` 走 `TeleportTransition` 并触发 `EntityTravelToDimensionEvent`（同维度）——已在 UniLogin 的 handler 中放行同维度；`EntityTravelToDimensionEvent` 取消只针对真实跨维度。客户端输入/字段/包名/权限/NBT/组件 API 均已按 1.21.11 实际源码修改，详见 §1/§4。
+
+## 7. task-166：真实 1.21.11 NeoForge 客户端验证（2026-12-26；补 raw 的 UNVERIFIED）
+
+完整报告：`D:\Project\UniLogin-scratch\client-e2e\REPORT-1.21.11-NeoForge-client.md`；证据目录 `client-e2e\screenshots\preview17-1.21.11-NeoForge-C48564A1\`（19 张真客户端截图 + harness/console/server logs + `NeoAutoClient-1211.java`）。
+真实 NeoForge **21.11.48 / MC 1.21.11 / JDK21** dev client（ModDevGradle 2.0.151 `runClient` + 进程内 AutoClient，真实配置阶段协商/`unilogin:auth`/GUI/输入/tick），官方 21.11.48 专服 fresh world/DB，端口 **25974/RCON 25976**；最终 HEAD `be48684…`、jar **`B4371AB3…`**、**117 tests**。
+
+### 7.1 真客户端修复（真实缺陷）
+1. **P0 真客户端启动崩（commit `e6a6a70`）**：`ClientNetworkRegistry.setup` 抛 `IllegalStateException: Some clientbound payloads are missing client-side handlers: [unilogin:auth]`。根因：NeoForge 21.11 `playBidirectional(type, codec, serverHandler)` 3 参重载把 `clientHandler=null`；改 4 参（`NetworkHandler::handle` 双向）。→ 真客户端正常加载、Challenge→hello 成功。
+2. **P1 `/login gui` HUD 未清（commit `be48684`）**：错密后 `s.graceDelivered=true`，切 GUI 后 `tickReminders` 仍按 chatActive 重发 title/actionbar → 真客户端 `nv_login_gui_clears_hud` FAIL。修：`chatActive = s.mode != MODE_GUI && (…)` + `sendOpenGui` 清 `graceDelivered`。→ round3 真客户端 PASS。
+3. **P2 locked-info Bundle（sec-auditor addendum6，commit `e6a6a70`）**：`LockedPacketFilter.filterOutbound` locked-info 路径递归过滤 `ClientboundBundlePacket` 子包（无变化原样、有变化重建、全丢才 null；PRE_VOID 整包 drop 保留）；`ClientTransportWiringTest` 静态断言。**真客户端 bundle 场景未实测**。
+4. 新增 `ClientTransportWiringTest`（2）→ 117 tests；`-Dunilogin.debug.auth` / `-Dunilogin.debug.look` 仅调试用日志（默认关闭）。
+
+### 7.2 真客户端断言结果
+- **`nv_void_main`**（1280×720 en，user Neo1211A，fresh world，final jar）：**43 PASS / 6 FAIL**；round2（修 GUI 前，另随机世界）**46 PASS / 6 FAIL**。
+  - PASS：Challenge→hello（`challenge=true, helloSent=true, mode=2,form=1`）→ModeState/OpenGui→title 10 色/subtitle 纯命令/actionbar attempts 3；default void/SPECTATOR/nonAir=0/otherEntities=0/players=1；**9 项真实按键冻结全部 maxDev=0.00**（W/S/A/D/SPACE/SHIFT/W+SPACE/W+SPACE+SPRINT/W+SPACE+SHIFT）；look-only 位置冻结；RCON `tp 10 90 10` 回锚 dev=0.00；`/register`→overworld/SURVIVAL、HUD 清空、绿字（round2 其后 W moved=6.00）；错密 2→1（1004ms/698ms）；**overworld `/logout` → void/SPECTATOR + Login HUD + 单条 logout + 无踢**（round2/3 均 PASS，无 `Invalid move player packet received`/无 `moved wrongly`）；`/login gui` 打开 AuthScreen in void 且 HUD 清空（round3 修复后）；GUI 填密+submit→overworld；GUI 后 logout 重开 AuthScreen；切 chat→Login HUD；chat `/login`→overworld；LOGOUT2→void；KICK1 attempts 2。
+  - FAIL 6：`nv_look_yaw_persists`/`nv_look_pitch_persists`（**harness `setYRot` 在 1.21.11 不生效**：下一 tick 本地 yaw=0；server `[diag][look]` 入站全 yaw=0 → 服务端从未收到非零 look；真鼠标 look **UNVERIFIED**，raw73 look-only PASS）；`nv_overworld_movement_allowed_after_register`（round3 moved=0.20；**round2 同代码 PASS moved=6.00** → 随机出生点地形阻挡）；`nv_gui_login_overworld_movable`（0.02/0.00）、`nv_chat_login_overworld_movable`（0.00）（同一锚点/朝向被地形挡；冻结仍 0.00 → 非输入锁；**部分验证/UNVERIFIED**）；`nv_kick_wrong2_attempts1`（harness 1.3s 发送间隔 → server `[diag][auth] cmdLogin … sinceAcceptedMs=671` < `minSubmitIntervalMs=750` → 按设计限流不减次数；**harness 时序伪影**；副作用：真客户端 KICK3/DisconnectedScreen **UNVERIFIED**，raw command fail3 已验）。
+- **`nv_zh`**（854×480、`lang:zh_cn`、user NeoZ1211）：**15/15 PASS** — window=854x480/logical=427x240、nonAir=0、`[ 注册 ]` 4 色、`/register <密码> <确认密码>`、`剩余时间：60 秒 · 剩余次数：3`、titleW/subW/abW 适配；迟到 `en_us`→整组英文、再 `zh_cn`→整组中文、attempts 3 保持、仍 void/SPECTATOR。**中文错密次数 2→1 / 中文 GUI 布局未在真客户端断言**（raw69-zh 已验）。
+- **`nv_lock`**（`isolationMode=lockdown` 重启，user NeoLock1211）：**5/5 PASS** — title 10 色、subtitle、actionbar attempts3、1 秒后 59s 更新。（lockdown 方块/移动/怪物仍由 raw 覆盖：raw-lockdown 69 28/28 + anchor 4/4。）
+- **`/logout` P0 预警**：1.20.6-NeoForge 真客户端被踢在同源移植 1.21.11 上 **未复现**；relock→void 正常、不调用 `restoreFromVoid`、只一次 teleport；真客户端 PASS（见 §7.1/报告 §2.4）。
+
+### 7.3 仍未验证（真客户端）
+真鼠标 look；3 次错密→DisconnectedScreen（被 harness 限流时序卡住）；GUI/chat 登录后 W 位移（地形阻挡，round2 `/register` 正对照 PASS）；真客户端 bundle 场景；GUI 眼睛按钮/854×480 GUI 布局/中文 GUI；双人 meta 真客户端（raw82/97 PASS）；怪物 targeting（raw-mob 1/3）；lockdown 方块/移动/怪物真客户端；1.20.6-NeoForge 的 `/logout` 修复（task-167 另一分支）。
