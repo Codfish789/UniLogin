@@ -104,7 +104,7 @@ $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 ## 2026-12-26 task-175 proactive OK AuthResult 修复（与 1.13.2 同源）
 
 - 1.13.2 真客户端 task-174 实证：chat `/register` `/login` `/l` 成功后 `ClientState` 不转 AUTHENTICATED。根因：`ProtocolCodec.parseAuthResult` 强制 `code==OK && authMethod∈1..4` 必须 `action∈{LOGIN,REGISTER}`，拒绝契约 §3.4 允许的**主动 OK**（`requestId==0, action==0, code==0, authMethod∈1..4`）；该帧被 `onServerFrame` 丢弃 → `onAuthResult` 从未执行。server 发送正确（raw 抓包 authMethod=1），1.14.4 代码相同，**同修 parser**（放行 `requestId==0 && action==0` 的主动 OK，其它非法形状仍拒绝）。
-- 新增 `ChatAuthResultAcceptanceTest` 4 tests（主动 OK parse→onAuthResult→AUTHENTICATED/locked=false/challenge=null；method1..4；request-based GUI 路径不回归；非法形状仍拒绝）；总 **64 tests / 18 classes**；raw full 23/23、reminder 10/10 复跑。真客户端只在 1.13.2 有 harness；1.14.4 无真实客户端验证（UNVERIFIED）。
+- 新增 `ChatAuthResultAcceptanceTest` 4 tests（主动 OK parse→onAuthResult→AUTHENTICATED/locked=false/challenge=null；method1..4；request-based GUI 路径不回归；非法形状仍拒绝）；总 **64 tests / 18 classes**；raw full 23/23、reminder 10/10 复跑。真客户端只在 1.13.2 有 harness：**legacy-client task-181 复测 PASS（chat-auth 27/27）**；1.14.4 无真实客户端验证（UNVERIFIED）。
 
 ## 配置速览（`config/unilogin/config.json` → `protocol`）
 

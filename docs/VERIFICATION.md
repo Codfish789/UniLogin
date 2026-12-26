@@ -164,7 +164,7 @@ SHA-256 9C607C0587EB5A4A93BA3E437DE7FCFACAC2502FD33AD62CE6DBD1070BAE2B18
 ### 5.9 task-175 proactive OK AuthResult 修复（2026-12-26，与 1.13.2 同源）
 - **同源代码审计**：1.14.4 的 `ProtocolCodec.parseAuthResult` 与 1.13.2 一样，对 `code==OK && authMethod∈1..4` 强制 `action∈{LOGIN,REGISTER}`，会把契约 §3.4 的主动 OK（`requestId==0 && action==0 && code==0 && authMethod∈1..4`，chat `/register` `/login` `/l` 成功时服务端发送）判为 malformed → `ClientState.onAuthResult` 不执行 → chat 认证后客户端仍 CHALLENGE_READY/locked。**已同修**：parser 放行 `requestId==0 && action==0` 的主动 OK；其它非法形状仍拒。
 - **测试**：`ChatAuthResultAcceptanceTest` 4 tests（主动 OK parse→onAuthResult→AUTHENTICATED/isAuthenticated/challenge=null/interactionLocked=false/attempts=0xFF；method 1..4；GUI request-based `rid==pendingId` 仍认证；非法形状仍拒）；总 **64 tests / 18 classes**。
-- **raw**：`raw-full-175` 23/23 PASS、`reminder-out-175.txt` 10/10 PASS（jar5）；1.14.4 无真实客户端 harness，chat-auth 真客户端验证只在 1.13.2 完成（task-175）；1.14.4 的 client/chat 路径为单测 + raw 服务端帧自证（UNVERIFIED 真实客户端）。
+- **raw**：`raw-full-175` 23/23 PASS、`reminder-out-175.txt` 10/10 PASS（jar5）；1.14.4 无真实客户端 harness，chat-auth 真客户端验证只在 1.13.2 完成（**legacy-client task-181：chatauth 27/27 PASS、recon 12/13（唯一 false 为 harness LanguageManager 空），见 1.13.2 VERIFICATION §5.10**）；1.14.4 的 client/chat 路径为单测 + raw 服务端帧自证（UNVERIFIED 真实客户端）。
 
 ## 6. 统一 UX 标准逐项对照（1.14.4 实况）
 
@@ -261,4 +261,4 @@ node .\client\command-e2e-1144.js --port 25574 --label cmd-fail3 --user <一次�
 
 **task-159 追加结论（2026-12-26）**：zh-CN actionbar 已按 UX_STANDARD/lead 口径改为 `剩余时间：N 秒 · 剩余次数：N`；`I18nAndPasswordTest` 精确断言 + `ReminderFlowTest` 同步，clean build **60 tests / 17 classes**；raw reminder 10/10、raw full 23/23；与 1.13.2-Forge 同源文案一致。
 
-**task-175 追加结论（2026-12-26）**：同源 parser 过度校验已修（1.13.2 + 1.14.4），新增 `ChatAuthResultAcceptanceTest`；1.13.2 70 tests / 18 classes、1.14.4 64 tests / 18 classes；1.13.2 真客户端 task-175 复测由 legacy-client 完成（待回填）。
+**task-175 追加结论（2026-12-26）**：同源 parser 过度校验已修（1.13.2 + 1.14.4），新增 `ChatAuthResultAcceptanceTest`；1.13.2 70 tests / 18 classes、1.14.4 64 tests / 18 classes；1.13.2 真客户端 task-181 复测 PASS（chatauth 27/27、recon 12/13 仅 harness LanguageManager 空 false；见 1.13.2 VERIFICATION §5.10）。
