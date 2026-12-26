@@ -214,7 +214,7 @@ class MixinWiringTest {
         assertEquals("tick", inject.method()[0], "targets Input.tick(boolean)");
         assertEquals("TAIL", inject.at()[0].value(), "zeroes input after vanilla computed it");
         String pool = new String(classBytes(mixin), StandardCharsets.ISO_8859_1);
-        assertTrue(pool.contains("net/minecraft/client/player/Input"), "targets the vanilla Input class");
+        assertTrue(pool.contains("net/minecraft/client/player/KeyboardInput"), "targets the concrete KeyboardInput subclass (its tick(boolean) overrides Input.tick without super)");
         assertTrue(pool.contains("io/github/codfish789/unilogin/client/ClientState"), "gated by ClientState");
     }
 
@@ -223,5 +223,17 @@ class MixinWiringTest {
         assertFalse(ForgeLoginGuard.isLocked(null));
         assertFalse(ForgeLoginGuard.rejectDuplicateLogin(null, null));
         assertFalse(ForgeLoginGuard.rejectDuplicateLogin(null, new com.mojang.authlib.GameProfile(null, "DupUser")));
+    }
+
+    @Test
+    void inputFreezeTargetsConcreteKeyboardInputSubclass() throws Exception {
+        String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/io/github/codfish789/unilogin/client/mixin/InputMixin.java")), StandardCharsets.UTF_8);
+        assertTrue(src.contains("@Mixin(KeyboardInput.class)"),
+                "1.17.1 KeyboardInput overrides Input.tick(boolean) without super -> must target KeyboardInput");
+        assertTrue(src.contains("import net.minecraft.client.player.KeyboardInput;"));
+        assertFalse(src.contains("@Mixin(Input.class)"), "base Input.tick injection is bypassed by KeyboardInput.tick");
+        assertTrue(src.contains("@Inject(method = \"tick\", at = @At(\"TAIL\"))"), "zeroes after vanilla computed the input");
+        assertTrue(src.contains("ClientState.movementLocked()"), "still gated by the client locked state");
     }
 }

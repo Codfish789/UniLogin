@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.client.mixin;
 import io.github.codfish789.unilogin.client.ClientState;
 
 import net.minecraft.client.player.Input;
+import net.minecraft.client.player.KeyboardInput;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <p>Loaded only on the physical client via {@code unilogin.client.mixins.json} (registered by
  * {@code UniLoginMod} in the non-dedicated branch); dedicated servers never load this class.</p>
  */
-@Mixin(Input.class)
+@Mixin(KeyboardInput.class)
 public abstract class InputMixin {
     @Inject(method = "tick", at = @At("TAIL"))
     private void unilogin$freezeMovementInput(boolean sneak, CallbackInfo ci) {
