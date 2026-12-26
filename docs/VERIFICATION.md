@@ -295,6 +295,8 @@ node .\client\command-e2e-1144.js --port 25574 --label cmd-fail3 --user <一次�
 - **真客户端低负载复测（task-255，PASS / 闭环）**：**同步 fg1144 客户端源码后 13/13 PASS**——9 项 freeze 全部 **maxDev=0.0 / endDist=0.0**；look 37/-13 保持；`/register`→AUTHENTICATED/locked=false；auth 后 W 30t **moved=3.686**。**stale-client 假阴性**：T255A 仅换 server jar 时 fg1144 客户端仍跑旧 ClientEvents（旧源 05:57，无 FrozenMovementInput 类，compileJava UP-TO-DATE）→ 6 PASS/7 FAIL；同步 `f0f300b` 的 `client/ClientEvents.java` 并重编译后 `run-1144-t255-freeze2.log` 13/13 PASS。产品未变（`f0f300b`/EE1DB73E/69 tests）。详见 §13。
 
 
+- **legacy-client T255B/T255C 最终确认**：`freeze` **13/13 PASS**（9 项 maxDev=0.0/endDist=0.0）；`lockdown` **9/9 PASS**（dim=overworld/non-spectator/title+subtitle+actionbar、**W 60t maxDev=0.0**、`/register`→AUTH、仍 overworld、HUD 清、W moved **6.000**）；look 37/-13 保持；fg1144 同步后与 f0f300b 仅客户端 2 文件差异（`client/ClientEvents.java` + `UniLoginMod.java` hook）均已补齐；证据 `logs\evidence-t255retest\`、截图 `preview20e-1.14.4-task253-retest`；**task-253/255 P2 CLOSED**。
+
 ## 13. task-255：1.14.4 冻结真客户端复测修正（stale client 同步；13/13 PASS，P2 闭环）
 
 - **T255A 结果（task-253 新 jar f0f300b/EE1DB73E）**：freeze 仍 6 PASS/7 FAIL：maxDev W 0.7498、S 0.1891、A 0.0784、D 0.0784、W+SPACE 0.0784、W+SPACE+SPRINT 0.1019、W+SPACE+SHIFT 0.0588；SPACE/SHIFT 0；endDist 0.006–0.150；look 37/-13 保持；/register→AUTH、W moved 5.105。
