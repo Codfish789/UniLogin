@@ -1,0 +1,5 @@
+1.20.4-NeoForge task-232 join-time preset meta audit (static, 2026-12-26)
+- gate armed: ServerGamePacketListenerImplMixin <init> RETURN -> auth.onConnectionCreated(player) -> preVoidGates.add(profile.getId())
+- outbound filter: ServerCommonPacketListenerImplMixin -> preVoid || shouldFilterLockedInfo -> LockedPacketFilter.LOCKED_INFO_DROP (BossEvent, SetDisplayObjective, SetObjective, SetScore, SetPlayerTeam, TabList, ...)
+- shouldFilterPreVoidOutbound: session==null -> return true; after void entry lockedInfo(UNAUTHENTICATED/AUTHENTICATING) keeps filtering.
+- conclusion: join-time preset metadata is not delivered to the locked client on this branch (no leak found; static only).

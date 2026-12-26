@@ -1,0 +1,5 @@
+1.20.4-NeoForge task-232 join-time metadata pre-clear (2026-12-26)
+clean build: 120 tests / 14 suites / 0 failures (baseline 118 + MetadataRestoreOrderTest 2)
+jar: 23,868,958 B sha256 8185559892bddfad7892905364306284908e5648a1780f245006eca2858e1099
+raw (t226 clean kit, fresh world; NODE_PATH clean): raw69 28/28, raw97 10/10, raw73 16/16 (retry; first run 15/16 timing flake t73_login_returns_to_moved_overworld_position: RESPAWN arrived before the following POSITION packet by <1ms).
+join-time preset meta visibility: static audit -> filtered (preVoid gate armed in listener <init>; LOCKED_INFO_DROP); no leak found; real-client metapre UNVERIFIED
