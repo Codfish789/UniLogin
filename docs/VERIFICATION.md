@@ -402,3 +402,24 @@ fresh 默认 **void / title / 10s / 60s**）、JDK21、端口 **25994/25995**、
 - 测试：新增 `src/test/java/io/github/codfish789/unilogin/MetadataPreclearOrderTest.java` 4 tests：`preclearRunsBeforeEveryResyncCreate`（源码序 preclear 在 list/startTracking/team/bossbar create 之前）、`preclearHelperIsMetadataOnly`（必需清包 + 禁止 PlayerInfoRemove/Update、beginMetadataSync、server 状态修改；helper 编译类存在）、`joinTimeClearRunsAfterSessionRegistrationAndBeforeAuthWork`（sessions.put 后、submitAuth 前、bypass 中、不 Send PlayerInfoRemove）、`relockClearAndJoinRegistrationStayUnchanged`（relock 清不变、exempt/locked join 路径分离）。`gradlew test --offline` → **125 tests / 0 failed**（121+4）。
 - 构建：`gradlew clean build --offline` → `build/libs/UniLogin-1.0.0-1.21.1-NeoForge.jar` **23,857,978 B**，SHA-256 `E4C04CD2D96226B347C1F60523492ABF89F86DDFC3669ED478AA25A96E634FCB`（test 125；本轮 `test` 结果由刚执行的同源码 `test` 任务缓存复用）。
 - 未验证（本轮 time-box）：**未重跑 raw（ux-title18/void11/meta31/command/fail3 等）与真客户端**；task-227 的 metapre/meta 真客户端实证是 26.4.1-NeoForge（同源缺陷/同源修复思路），本分支修复后 metapre/meta 真客户端与 raw 回归 **UNVERIFIED**，待后续 harness/raw 复测。同源已修：26.4.1-NeoForge（192a959 / task-231，真客户端 metapre+meta PASS）、26.4.1-Forge（192a959）；1.21.11-NeoForge 本次同改动。
+
+
+---
+
+## 14. task-246：task-236 运行期复测（1.21.1-NeoForge raw，2026-12-26）
+
+- 被测：HEAD `4ef51c748027e9203566bb1f16134540891c8e78` / jar `E4C04CD2D96226B347C1F60523492ABF89F86DDFC3669ED478AA25A96E634FCB`；**clean-env raw**：`NODE_PATH=t226-clean-neoforge\client\node_modules`（无补丁 minecraft-protocol **1.68.0**，play.js `15CDDF37…`；区别于被 patch 的 cross-e2e `E9EDD95C…`），1.21.1-NeoForge 专服 25994 / RCON 25995（`t226-rcon-1211`，`t226-clean-neoforge\1211-server`，新 jar 已替换、fresh world/config 默认值）。
+- 证据：`runtime-2641\evidence\task-246\1211\raw\`（结果 JSON）、`…\raw-log\`（probe 日志）、`runtime-2641\raw-1211-*.log`（stdout）。
+
+| raw 套件 | 结果 | 备注 |
+| --- | --- | --- |
+| `ux-probe-1211 --scenario title` | **首跑 17/18 → 重跑 18/18 PASS** | 首跑唯一 FAIL `actionbar refresh ~1000ms apart` 样本 606,1007,1007,1042,1005,1050（首拍 606ms 计时抖动）；同配置重跑 18/18 |
+| `ux-probe-1211 --scenario void` | **11/11 PASS** | — |
+| `command-e2e-1211 --scenario main` | **25/26**（1 FAIL 与 task-226 基线相同） | FAIL = `no-client: S2C Challenge(0x01) was sent on unilogin:auth but client never answered`（no-client raw 无法应答 Challenge，历史预期/已知限制） |
+| `command-e2e-1211 --scenario fail3` | **7/8**（1 FAIL 与 task-226 基线相同） | 同 no-client Challenge 已知限制（task-226 记录 8/1） |
+| `meta-1211-neoforge.js`（原脚本，createRequire 指向 cross-e2e 被 patch 的 mc-protocol） | **exit=2 / login timeout**（同 task-226） | double-pong 环境问题；非本修复 |
+| `meta-1211-neoforge.js` 的 **clean 副本**（仅把 createRequire 指到 `t226-clean-neoforge\client\package.json`；`runtime-2641\meta-1211-neoforge-clean.js`） | **28 PASS / 3 FAIL** | 3 FAIL 均为 `locked … ZERO … meta packets` 断言：修复后 join 时会对 locked 玩家发 metadata **clear** 包（team remove / reset_score / objective remove / 19 display null / bossbar remove），客户端模型保持 EMPTY、无信息泄漏；旧 task-100 raw probe 以“locked 期间 0 个 meta 包”为断言 → 需按新行为更新（接受 clear-only 包 + 断言 model empty）。**非泄漏/非回归**，见下。 |
+
+- `meta` clean 副本的 28 项 PASS 覆盖：`/register` 后 resync 恢复（team/objective/sidebar/score/bossbar/player list）、`/logout` active clear（team remove、19 display clears、reset、bossbar remove、model EMPTY）、locked 更新零泄漏（A locked 时 B/C 改分/颜色/objective 名/bossbar → 0 新包）、login2/3 更新值恢复、logout2/3 再清、第三轮 locked spam 0 新包。
+- **判定**：task-236 修复在 1.21.1 raw 上行为正确（模型 empty、恢复/清正常）；唯一不一致是旧 probe 的“zero meta packets”断言（现按设计改为发送 clear 包）。**建议 follow-up**：更新 `meta-1211-neoforge.js` 断言（允许 clear-only，禁止非 clear 的 create/add/set），或按需把 join-time clear 仅在服务器端存在待清 metadata 时才发（可进一步减少无害 clear 包）。真客户端 1.21.1 **UNVERIFIED**（无 harness，未跑）。
+- 另：1.21.1-NeoForge 真客户端未跑；1.21.11 raw 未跑。
