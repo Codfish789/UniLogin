@@ -63,15 +63,19 @@
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build：20 classes / **85 tests**；jar `UniLogin-1.0.0-1.19.4-Forge.jar` SHA-256 `23d9f261657086aac22a2129d03ad91c90adf34ff42fe4fc100684f8951511e6`。
+- 当前 clean build：21 classes / **88 tests**；jar `UniLogin-1.0.0-1.19.4-Forge.jar` SHA-256 `a25fc63c557648af14485b15cd3d6207aae413490ced616899a9c049dd229718`。
 - raw：full 23/23 PASS；command main 26/26 PASS；`raw43-1194.js`（void fixture）22 项：18 PASS / 4 FAIL（同上 4 项旧 title/reconnect-rescue 期望漂移；auth/reconnect-login 关键步骤 PASS；与 task-179 无关）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
 
 ## task-196 更新（2026-12-26）
 - Forge MoveGuard A 线程修复：mixin handleMovePlayer HEAD 非 server 线程只 return（不 cancel/teleport/改状态），server 线程再 cancel/snap；MoveGuardPolicy 线程矩阵 + ForgeEvents.resyncBlock/resyncInventory off-thread 改 server.execute（P2）。
-- clean build：20 classes / **85 tests**；jar SHA-256 $(System.Collections.Hashtable.sha)；raw full 23/23 + command 26/26 PASS；真 Forge 客户端未复测（UNVERIFIED）。
+- clean build：21 classes / **88 tests**；jar SHA-256 $(System.Collections.Hashtable.sha)；raw full 23/23 + command 26/26 PASS；真 Forge 客户端未复测（UNVERIFIED）。
 - 详见 docs/VERIFICATION.md task-196 节。
 
 ## task-206 更新（2026-12-26）
 - reauth 状态机修复（task-204 ADDENDUM15）：`onChallenge` 在 AUTHENTICATED 收到新 Challenge（/logout、/unregister）一律进入 CHALLENGE_READY（INCOMPATIBLE 除外），`interactionLocked()` 恢复 true；`onOpenGui` 改用 `canOpenGui()`，reauth 后 `/login gui` 重新允许；`onModeState` 保留 AUTHENTICATED/INCOMPATIBLE 守卫（reauth 先经 onChallenge，故不再阻塞 CHAT_MODE/GUI_OPEN）；helloSent/pendingId 语义保留。新增 `ReauthStateMachineTest`（7 tests）。
-- clean build：20 classes / **85 tests**；jar SHA-256 `23d9f261657086aac22a2129d03ad91c90adf34ff42fe4fc100684f8951511e6`；raw：full **23/23 PASS**；command main **26/26 PASS**。真客户端未复测 → UNVERIFIED（详见 docs/VERIFICATION.md task-206 节）。
+- clean build：21 classes / **88 tests**；jar SHA-256 `a25fc63c557648af14485b15cd3d6207aae413490ced616899a9c049dd229718`；raw：full **23/23 PASS**；command main **26/26 PASS**。真客户端未复测 → UNVERIFIED（详见 docs/VERIFICATION.md task-206 节）。
+
+## task-212 更新（2026-12-26）
+- metadata 恢复 P1：locked-info 分支 metadata（Team/Objective/Display/Score/BossBar）不再 `captureInfo` 入 INFO_BUFFER（cancel 后直接 return）；`onAuthInfoResync` 重放跳过 metadata；`resyncMetadataAfterAuth` 先 `clearMetadataForLocked(p)` 再发当前状态（含 join 前预置，幂等）；新增 `MetadataRestorePolicy` + `MetadataRestorePolicyTest` 3 tests；非 metadata replay、locked 隐藏/auth 恢复/logout 清/login 复不变。
+- clean build：21 classes / **88 tests**；jar SHA-256 `a25fc63c557648af14485b15cd3d6207aae413490ced616899a9c049dd229718`；raw：full **23/23 PASS**；command main **26/26 PASS**（该支无 meta-retro raw 脚本）。真客户端 meta 场景 UNVERIFIED（无 harness；1.21.1 task-205 真客户端已 PASS）。详见 VERIFICATION task-212 节。

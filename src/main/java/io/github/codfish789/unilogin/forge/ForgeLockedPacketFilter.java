@@ -149,4 +149,11 @@ public final class ForgeLockedPacketFilter {
                 || packet instanceof net.minecraft.network.protocol.game.ClientboundSetScorePacket
                 || packet instanceof net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
     }
+
+    /** task-212: true for team/scoreboard/display/bossbar packets (never buffered for replay). */
+    public static boolean isLockedMetadataPacket(net.minecraft.network.protocol.Packet<?> packet) {
+        return packet != null
+                && io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy.isLockedMetadataPacket(
+                        packet.getClass().getSimpleName());
+    }
 }
