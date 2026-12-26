@@ -76,3 +76,7 @@
 - 交付：66 tests / 17 classes；`UniLogin-1.0.0-1.15.2-Forge.jar` 21,288,590 B / SHA-256
   `0b81811d9328bb2fba3b6ef2927d702db65c446f32216a8a0e5f82084d3bc2f3`；真服 hotfix probe 37/37 与
   全部既有 raw 回归（23/23、26/26、8/8、4/4、26/26、8/8）通过；真实 1.15.2 客户端仍 UNVERIFIED（§11.9）。
+
+## task-233 更新（2026-12-26，当前最终）
+
+- 1.15.2-Forge `ProtocolCodec.parseAuthResult` 补齐 PROTOCOL §3.4/6 chat proactive-OK 放行：`requestId==0 && action==0 && code=OK && authMethod 1..4` 接受（chat `/register`/`/login`/`/l` 成功通知）；request-based GUI AuthResult 与其它非法形状语义不变；协议字节/枚举/Schema/API 未改。新增 `ChatAuthResultAcceptanceTest` 4 tests；clean build **73 tests / 19 classes**，jar 21,288,697 B SHA-256 `2A71C8B0523CDEFFE7CB86038BFC78566DA87B3BF2147F33017EE2EF428C1086`。详见 `docs/VERIFICATION.md` §13。

@@ -36,9 +36,9 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 .\gradlew.bat clean build
 ```
 
-- `build/libs/` 只产生一个文件：`UniLogin-1.0.0-1.15.2-Forge.jar`（**21,288,662 B**；
-  SHA-256 `E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`，task-138 hotfix 最终 clean build）。
-- 自动化测试：**69 tests / 18 test classes，0 failed / 0 error / 0 skipped**（协议向量、BCrypt KAT、
+- `build/libs/` 只产生一个文件：`UniLogin-1.0.0-1.15.2-Forge.jar`（**21,288,697 B**；
+  SHA-256 `2A71C8B0523CDEFFE7CB86038BFC78566DA87B3BF2147F33017EE2EF428C1086`，task-138 hotfix 最终 clean build）。
+- 自动化测试：**73 tests / 19 test classes，0 failed / 0 error / 0 skipped**（协议向量、BCrypt KAT、
   i18n 10 语种 parity、配置/UX、提醒与 actionbar、迟到 locale、fail3、void fallback、事件可取消性审计、
   锚点扫描、客户端重连 reset、SQLite/H2 等）。
 - 依赖来源：`maven.minecraftforge.net` + `mavenCentral()`；`gradle.properties` 预置本机代理
@@ -184,5 +184,14 @@ cd D:\Project\UniLogin-worktrees\1.15.2-Forge
 
 - 同 1.20.1-Forge task-189/task-202 / 1.13.2-Forge task-159：`ClientState.onChallenge` 旧 `if (phase != AUTHENTICATED)`、`onModeState` 旧守卫、`onOpenGui` AUTHENTICATED 早退 → `/logout` 后 phase 仍 AUTHENTICATED、`interactionLocked()==false`、`/login gui` 不打开。
 - 修复：`onChallenge` 非 INCOMPATIBLE 总是 → CHALLENGE_READY；`canOpenGui()` helper + onOpenGui try/catch；tick 防御分支 `AUTHENTICATED && challenge!=null → CHALLENGE_READY`；`onAuthResult` 的 `helloSent=false` 保持设计（reauth 时 onChallenge 重发 hello→helloSent=true）。新增 `ClientReauthStateTest` 3 tests；总 **69 tests / 18 classes**。
-- clean build：jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,662 B**，SHA-256 `E0838AE64055B49AC4BB3EBA8BFC7FBEB4CCDC7634D428D13C2ABA4D9925C669`，major 52。
+- clean build：jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,697 B**，SHA-256 `2A71C8B0523CDEFFE7CB86038BFC78566DA87B3BF2147F33017EE2EF428C1086`，major 52。
 - raw（最终 clean jar）：raw full **23/23**、command main **26/26**、reminder **26/26**。1.15.2 无真实客户端 harness → 真客户端 **UNVERIFIED**。详见 VERIFICATION §12。
+
+
+## task-233：1.15.2-Forge parser 补齐 chat proactive-OK（2026-12-26，当前最终）
+
+- legacy-client task-223 真客户端 P1：1.15.2 chat `/register`/`/login`/`/l` 绿字、HUD 清、server 已认证（zombie hurt 17.0），但客户端 `phase=CHAT_MODE/auth=false/locked=true`、W dist=0；root cause `ProtocolCodec.parseAuthResult` L482-486 仍 `action != LOGIN && action != REGISTER` 拒绝主动 OK AuthResult（task-179 sweep 漏 1.15.2）；GUI path 正常。
+- 修：同 1.14.4 task-175/181，OK + authMethod 1..4 在 `requestId==0 && action==0` 时放行（其它 action0+rid!=0+method1、OK method0 action0、OK remaining!=0xFF、非 OK method!=0、method>4 仍拒）；新增 `ChatAuthResultAcceptanceTest` 4 tests（proactive parse→onAuthResult→AUTHENTICATED/locked=false/challenge=null；method1..4；GUI request-based 不回归；非法形状仍拒）。
+- clean build：**73 tests / 19 classes / 0 fail**；jar `UniLogin-1.0.0-1.15.2-Forge.jar` **21,288,697 B**，SHA-256 `2A71C8B0523CDEFFE7CB86038BFC78566DA87B3BF2147F33017EE2EF428C1086`，major 52。
+- raw（final jar，fresh world/config）：full **23/23**、command main **26/26**、reminder **26/26** PASS。
+- **真客户端复测**：新 jar 已交 legacy-client（task-223 owner）用 1.15.2 harness 复测 chat `/register`→AUTHENTICATED/locked=false/W moved、`/logout`→`/login`/`/l`、GUI 回归；docs 当前标待回填（UNVERIFIED），结果以 legacy-client 报告为准。
