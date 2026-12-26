@@ -56,3 +56,10 @@ fresh 世界、无预置 → join locked 初始 hidden；locked 状态下 harnes
 - 未复跑：zh/lockdown/双人 meta/blocks/逐像素（旧 raw 已过）。
 - 产品代码未改（harness 为 scratch-only；`t204-realclient\wt` 是产品副本 + test harness，不入库）。
 - 清理：run 结束已 RCON stop + 杀 server 进程；25984/25985 无监听。
+
+
+## 4. follow-up E 补充（2026-12-26 18:2x–18:4x；1.20.2/1.20.1-NeoForge 同步 + 1.20.4 clean rerun）
+
+- **1.20.4-NeoForge 无干扰 nv_void_main 重跑（p204main4，jar 3296732a…）→ 50/50 PASS, 0 FAIL**（9 项冻结 maxDev=0.00、look 65/-22、/register moved、/logout→void Login HUD、错密、/login gui 打开+HUD 清、GUI 登录→overworld、GUI logout→AuthScreen、chat login、第 3 次错密 DisconnectedScreen）。VERIFICATION §16.4 + evidence task232-realclient-1204-main-clean-50of50.txt；docs-only commit c39a306（父 76f60c5）。
+- **1.20.2-NeoForge 同源缺陷确认并修复**：AuthManager issueChallenge suppressNextGuide 分支（L1826-1834）同样对兼容客户端置 graceDelivered=true → 按 1.20.4/1.20.6 修法仅 !clientCompatible 置 true；新增 LoginGuiHudClearTest（源码 pin）。clean build 124 tests/16 suites；新 jar 23,869,024 B SHA 20b99d24b3af85e7bda199cdd40f42c94bf6da62da03a116e3a41003d6fa632b；raw 69 28/97 10/full 23/cmd-main 26/raw73 16 全 PASS；新 HEAD cf2a902。真 1.20.2 客户端 UNVERIFIED（无 harness）。
+- **1.20.1-NeoForge 静态核查**：无 suppressNextGuide；issueChallenge(!rotation) 置 graceDelivered=false 会复位 CHAT logout 所设的 graceDelivered=true → 正常 /login gui 路径不触发重发 → 未发现同缺陷；无代码改动（HEAD 505f8db / jar 6fb98fc6…）；无真客户端确认（UNVERIFIED）。
