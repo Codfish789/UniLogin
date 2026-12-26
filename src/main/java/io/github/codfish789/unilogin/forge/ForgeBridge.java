@@ -533,6 +533,74 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
+     * task-230 (task-222 RISK-B): metadata-only synchronous pre-clear used by
+     * restoreScoreboardAndBossBars BEFORE the current server state is re-sent. Removes
+     * team/objective/score/display/bossbar objects that may already exist on the client
+     * (join-time pre-existing metadata, or a previous restore), so the post-auth creates are
+     * idempotent and cannot trigger "Requested creation of existing team" / "objective already
+     * exists" -> Network Protocol Error. Does NOT touch the player list, Tab header/footer or any
+     * server-side state, and does NOT open a metadata-bypass window. Best-effort per packet.
+     * Must be called on the server thread inside runOnMain.
+     */
+    private void clearClientMetadata(ServerPlayer p) {
+        if (p == null || p.connection == null || server == null) {
+            return;
+        }
+        try {
+            net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
+            if (sb != null) {
+                for (net.minecraft.world.scores.PlayerTeam team : sb.getPlayerTeams()) {
+                    try {
+                        p.connection.send(net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket
+                                .createRemovePacket(team));
+                    } catch (Throwable ignored) {
+                        // best-effort per team
+                    }
+                }
+                for (net.minecraft.world.scores.Objective objective : sb.getObjectives()) {
+                    try {
+                        for (net.minecraft.world.scores.Score score : sb.getPlayerScores(objective)) {
+                            p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetScorePacket(
+                                    net.minecraft.server.ServerScoreboard.Method.REMOVE, objective.getName(),
+                                    score.getOwner(), 0));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort score clear
+                    }
+                    try {
+                        p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetObjectivePacket(
+                                objective, net.minecraft.network.protocol.game.ClientboundSetObjectivePacket.METHOD_REMOVE));
+                    } catch (Throwable ignored) {
+                        // best-effort objective remove
+                    }
+                }
+                for (int slot = 0; slot < net.minecraft.world.scores.Scoreboard.DISPLAY_SLOTS; slot++) {
+                    try {
+                        p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetDisplayObjectivePacket(
+                                slot, null));
+                    } catch (Throwable ignored) {
+                        // best-effort display-slot clear
+                    }
+                }
+            }
+            net.minecraft.server.bossevents.CustomBossEvents bars = server.getCustomBossEvents();
+            if (bars != null) {
+                for (net.minecraft.server.bossevents.CustomBossEvent bar : bars.getEvents()) {
+                    try {
+                        if (bar != null && bar.getPlayers().contains(p)) {
+                            p.connection.send(net.minecraft.network.protocol.game.ClientboundBossEventPacket
+                                    .createRemovePacket(bar.getId()));
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per bar
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            LOG.debug("UniLogin pre-restore metadata clear failed: {}", t.getClass().getSimpleName());
+        }
+    }
+    /**
      * task-96: after a successful authentication in void mode, re-send the metadata that the
      * locked-phase filter dropped / the relock clear removed: all Teams, every displayed objective
      * with its scores and display slot, and add packets for command boss bars the player views.
@@ -551,6 +619,11 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
+                // task-230 (task-222 RISK-B): metadata-only sync pre-clear BEFORE re-sending the
+                // current server state: removes join-time pre-existing team/objective/score/display/
+                // bossbar objects so the creates below are idempotent and cannot hit
+                // "existing team"/"objective already exists" -> Network Protocol Error.
+                clearClientMetadata(p);
                 net.minecraft.server.ServerScoreboard sb = server.getScoreboard();
                 if (sb != null) {
                     for (net.minecraft.world.scores.PlayerTeam team : sb.getPlayerTeams()) {
