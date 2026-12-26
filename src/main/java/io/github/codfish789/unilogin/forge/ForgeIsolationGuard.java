@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.network.chat.Component;
@@ -148,7 +149,14 @@ public final class ForgeIsolationGuard {
                 return false;
             }
             UUID id = player.getUUID();
-            if (!rm.isLocked(id)) {
+            // task-198 MoveGuard A (sec-auditor task-194): this handler is reached from the
+            // ServerGamePacketListenerImplMixin @Inject(HEAD) BEFORE vanilla's
+            // PacketUtils.ensureRunningOnSameThread(). Off the server thread (Netty), return
+            // without cancelling, teleporting or mutating yaw/pitch/delta/on-ground/anchor:
+            // vanilla then re-dispatches handleMovePlayer onto the server thread where this
+            // guard runs again (HANDLE_NOW) and may cancel + snap. Unlocked players PASS.
+            boolean onServerThread = player.getServer() != null && player.getServer().isSameThread();
+            if (MoveGuardPolicy.decide(rm.isLocked(id), onServerThread) != MoveGuardPolicy.Decision.HANDLE_NOW) {
                 return false;
             }
             float yaw = packet.getYRot(player.getYRot());
