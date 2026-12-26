@@ -11,6 +11,7 @@ GUI 加密信封（RSA-2048 OAEP-SHA-256 + AES-128-GCM）与纯原版可用的�
 subtitle 只保留命令；**默认 `isolationMode=void`**（仅 datapack JSON 维度的空世界、SPECTATOR 且
 移动完全冻结/只能环顾）；join→void 前过滤主世界 chunk/entity/position（0 泄漏）；拒绝
 `SpectatorTeleport` 等全部危险 C2S；详见 `docs/VERIFICATION.md` §13 与副本 `docs/UX_STANDARD.md`。
+**2026-12-26 task-182**：MoveGuard 双重加固——`guardMovePlayer` HEAD 注入在 Netty 线程只 return（`MoveGuardPolicy`，让 vanilla 重调度到服务线程后才 cancel+回锚，杜绝与 relock teleport 并发 `++awaitingTeleport` 的重复 position id 竞态）；仅位置真正 movedBeyond 锚点才 cancel+snap，未变 PosRot/look-only 交 vanilla（防 teleport↔PosRot 循环重置 look）；5 个 BlockResync HEAD handler 同时改为服务线程 defer。123 tests；raw 28/28 + 32/32；详见 `docs/VERIFICATION.md` §16。
 **2026-12-25 task-94**：锁定 void 回合额外过滤/重写其他玩家信息（player list 仅自己、Team/Scoreboard/
 BossBar/他聊/加入离开消息/Death 消息/Tab 头）；`/logout` 重锁主动清除客户端已收到的 Team、
 Score/Objective/Sidebar 19 槽、viewer CommandBossBar 与其它玩家 player list；认证后完整 resync
@@ -102,7 +103,7 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17.0.20.1'
 - 分支契约声明：[CONTRACT.md](CONTRACT.md)；验收基线：[docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md)。
 - 真实验证记录：[docs/VERIFICATION.md](docs/VERIFICATION.md)。
 - 统一 UX 标准实现与 E2E/真实 dev 客户端 smoke：`docs/VERIFICATION.md` §12（第一轮）与 §13
-  （2026-12-25：115 tests、默认 void/actionbar/安全 E2E、dev 客户端日志；GUI 视觉、真实客户端
+  （2026-12-26：123 tests、默认 void/actionbar/安全 E2E、dev 客户端日志；GUI 视觉、真实客户端
   按键位移未用机器人实测，明确标注未验证）。标准副本：`docs/UX_STANDARD.md`。
 - 公共 API 包：`io.github.codfish789.unilogin.api`（`UniLoginAPI`、枚举、事件、`spi.PremiumVerifier`）。
 

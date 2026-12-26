@@ -2,6 +2,7 @@ package io.github.codfish789.unilogin.core;
 
 import io.github.codfish789.unilogin.core.AuthManager.Session;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.storage.PendingRestore;
 import io.github.codfish789.unilogin.storage.PendingRestoreDao;
 import io.github.codfish789.unilogin.storage.StorageException;
@@ -255,28 +256,39 @@ public final class Protection {
      * hard-freeze mode snap the client back IMMEDIATELY with no 250ms throttle, preserving the
      * packet's look so the camera never jumps. Explicit lockdown keeps its legacy tick-only pull.
      */
-    public void onLockedMove(ServerPlayer p, double x, double y, double z, float yaw, float pitch) {
+        /**
+     * task-182: returns true when the move packet must be cancelled. In void hard-freeze the
+     * position is snapped back to the anchor only when it actually changed; in explicit lockdown
+     * only moved packets are cancelled (legacy tick pull-back snaps the player). An unchanged
+     * PosRot / look-only packet returns false and passes to vanilla so the camera can turn
+     * (a teleport<->PosRot loop would reset yaw/pitch; 1.20.6/1.21.1 real-client defect task-178).
+     */
+    public boolean onLockedMove(ServerPlayer p, double x, double y, double z, float yaw, float pitch) {
         if (p == null) {
-            return;
+            return false;
         }
         Session s = auth.session(p.getUUID());
         if (s == null || s.state == AuthManager.State.CLOSED) {
-            return;
+            return false;
         }
         Anchor a = anchors.get(p.getUUID());
         if (a == null) {
-            return;
+            return false;
         }
         boolean finiteLook = Float.isFinite(yaw) && Float.isFinite(pitch);
         if (finiteLook) {
             a.yaw = yaw;
             a.pitch = pitch;
         }
+        boolean moved = MoveGuardPolicy.shouldCancelAndSnap(true,
+                IsolationPolicy.movedBeyond(x, y, z, a.x, a.y, a.z, IsolationPolicy.VOID_MOVE_EPSILON));
         if (!IsolationPolicy.movementFrozen(true, s.isolationVoidActive)) {
-            return; // explicit lockdown: legacy tick pull-back only
+            // explicit lockdown: cancel moved packets only (legacy tick pull-back snaps the player);
+            // unchanged PosRot / look-only must reach vanilla so the camera can turn.
+            return moved;
         }
-        if (!IsolationPolicy.movedBeyond(x, y, z, a.x, a.y, a.z, IsolationPolicy.VOID_MOVE_EPSILON)) {
-            return;
+        if (!moved) {
+            return false;
         }
         float useYaw = finiteLook ? yaw : a.yaw;
         float usePitch = finiteLook ? pitch : a.pitch;
@@ -290,6 +302,7 @@ public final class Protection {
         p.setDeltaMovement(Vec3.ZERO);
         p.resetFallDistance();
         p.setOnGround(true);
+        return true;
     }
 
     private void runAllowingTravel(Runnable action) {

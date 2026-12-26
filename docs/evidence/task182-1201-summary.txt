@@ -1,0 +1,10 @@
+1.20.1-NeoForge task-182 verification summary (2026-12-26)
+clean build: BUILD SUCCESSFUL; 123 tests / 17 suites / 0 failures / 0 errors / 0 skipped (baseline 115 + MoveGuardPolicyTest 8)
+final jar: build/libs/UniLogin-1.0.0-1.20.1-NeoForge.jar 23,964,009 B sha256 3c38a2ad3689030e93576244a697f56178a2ae03fb276558f3ff16d975cd11cf
+
+raw regression (fresh world/config/db via hardening-e2e/run-neoforge.ps1 -Port 25696):
+  hardening-e2e.js              28/28 PASS   (logs/t182-hardening-20261226-092954)
+  ux-e2e.js --scenario title    32/32 PASS   (logs/t182-ux-title-20261226-093052)
+
+Real 1.20.1 NeoForge client /logout + real-mouse look: UNVERIFIED (no 1.20.1 real-client harness in this round).
+Static + unit tests (MoveGuardPolicyTest 8) + raw E2E only; same-root 1.20.6 (task-167) / 1.21.11 (task-178) real-client results are cited as cross-version evidence only.
