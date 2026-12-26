@@ -100,6 +100,21 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
+    /**
+     * task-199 P0/P2: @Inject(HEAD) handlers run on the Netty thread before vanilla's
+     * PacketUtils.ensureRunningOnSameThread. Side-effecting guards (teleport/snap, inventory or
+     * block resyncs) must never run there: they return without cancelling and vanilla re-dispatches
+     * the handler onto the server thread, where this method is true and the guard runs again.
+     */
+    private boolean unilogin$onServerThread() {
+        try {
+            ServerPlayer p = ((ServerGamePacketListenerImpl) (Object) this).player;
+            return p != null && p.getServer() != null && p.getServer().isSameThread();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     // ------------------------------------------------------------------ P1-2 outbound filter
 
     @Inject(method = {"send(Lnet/minecraft/network/protocol/Packet;)V", "m_9829_(Lnet/minecraft/network/protocol/Packet;)V"}, at = @At("HEAD"), cancellable = true, remap = false)
@@ -187,6 +202,9 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handleMovePlayer", "m_7185_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$handleLockedMove(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
+        if (!unilogin$onServerThread()) {
+            return; // task-199 P0: Netty thread -> vanilla ensureRunningOnSameThread re-dispatches
+        }
         if (ForgeIsolationGuard.handleLockedMove(((ServerGamePacketListenerImpl) (Object) this).player, packet)) {
             ci.cancel();
         }
@@ -204,40 +222,46 @@ public abstract class ServerGamePacketListenerImplMixin {
     /** P0: vanilla spectator teleport-to-entity must never run for a locked spectator. */
     @Inject(method = {"handleTeleportToEntityPacket", "m_6936_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyTeleportToEntity(ServerboundTeleportToEntityPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) {
+        if (unilogin$onServerThread() && unilogin$locked()) {
             ci.cancel();
         }
     }
 
     @Inject(method = {"handleCustomCommandSuggestions", "m_7741_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$blockLockedCommandSuggestions(ServerboundCommandSuggestionPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) {
+        if (unilogin$onServerThread() && unilogin$locked()) {
             ci.cancel();
         }
     }
 
     @Inject(method = {"handleSeenAdvancements", "m_6947_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySeenAdvancements(ServerboundSeenAdvancementsPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handlePaddleBoat", "m_5938_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPaddleBoat(ServerboundPaddleBoatPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleEditBook", "m_6829_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyEditBook(ServerboundEditBookPacket packet, CallbackInfo ci) {
+        // vanilla handler does NOT call PacketUtils.ensureRunningOnSameThread: it runs on
+        // the Netty thread. This guard is cancel-only (no teleport/resync/state mutation), so
+        // cancel directly while locked (task-199 audit exception).
         if (unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleContainerButtonClick", "m_6557_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyContainerButtonClick(ServerboundContainerButtonClickPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleContainerClick", "m_5914_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyContainerClick(ServerboundContainerClickPacket packet, CallbackInfo ci) {
+        if (!unilogin$onServerThread()) {
+            return; // task-199 P2: never resync inventory on the Netty thread
+        }
         if (unilogin$locked()) {
             ci.cancel();
             ServerPlayer p = ((ServerGamePacketListenerImpl) (Object) this).player;
@@ -247,26 +271,29 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handlePlayerCommand", "m_5681_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPlayerCommand(ServerboundPlayerCommandPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleClientCommand", "m_6272_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyClientCommand(ServerboundClientCommandPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleContainerClose", "m_7951_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyContainerClose(ServerboundContainerClosePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handlePlaceRecipe", "m_7191_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPlaceRecipe(ServerboundPlaceRecipePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSetCreativeModeSlot", "m_5964_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyCreativeSlot(ServerboundSetCreativeModeSlotPacket packet, CallbackInfo ci) {
+        if (!unilogin$onServerThread()) {
+            return; // task-199 P2: never resync inventory on the Netty thread
+        }
         if (unilogin$locked()) {
             ci.cancel();
             ForgeIsolationGuard.onBlockedInventory(((ServerGamePacketListenerImpl) (Object) this).player);
@@ -275,31 +302,40 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handleAnimate", "m_7953_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySwing(ServerboundSwingPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleJigsawGenerate", "m_6449_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyJigsawGenerate(ServerboundJigsawGeneratePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleChatAck", "m_241885_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyChatAck(ServerboundChatAckPacket packet, CallbackInfo ci) {
+        // vanilla handler does NOT call PacketUtils.ensureRunningOnSameThread: it runs on
+        // the Netty thread. This guard is cancel-only (no teleport/resync/state mutation), so
+        // cancel directly while locked (task-199 audit exception).
         if (unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handlePickItem", "m_7965_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPickItem(ServerboundPickItemPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handlePong", "m_142110_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPong(ServerboundPongPacket packet, CallbackInfo ci) {
+        // vanilla handler does NOT call PacketUtils.ensureRunningOnSameThread: it runs on
+        // the Netty thread. This guard is cancel-only (no teleport/resync/state mutation), so
+        // cancel directly while locked (task-199 audit exception).
         if (unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handlePlayerAction", "m_7502_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPlayerAction(ServerboundPlayerActionPacket packet, CallbackInfo ci) {
+        if (!unilogin$onServerThread()) {
+            return; // task-199 P2: never resync block/inventory on the Netty thread
+        }
         if (unilogin$locked()) {
             ci.cancel();
             ForgeIsolationGuard.onBlockedPlayerAction(((ServerGamePacketListenerImpl) (Object) this).player, packet);
@@ -308,11 +344,14 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handlePlayerInput", "m_5918_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPlayerInput(ServerboundPlayerInputPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleUseItemOn", "m_6371_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyUseItemOn(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
+        if (!unilogin$onServerThread()) {
+            return; // task-199 P2: never resync block/inventory on the Netty thread
+        }
         if (unilogin$locked()) {
             ci.cancel();
             ForgeIsolationGuard.onBlockedUseItemOn(((ServerGamePacketListenerImpl) (Object) this).player, packet);
@@ -321,6 +360,9 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handleUseItem", "m_5760_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyUseItem(ServerboundUseItemPacket packet, CallbackInfo ci) {
+        if (!unilogin$onServerThread()) {
+            return; // task-199 P2: never resync inventory on the Netty thread
+        }
         if (unilogin$locked()) {
             ci.cancel();
             ForgeIsolationGuard.onBlockedInventory(((ServerGamePacketListenerImpl) (Object) this).player);
@@ -329,6 +371,9 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handleInteract", "m_6946_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyInteract(ServerboundInteractPacket packet, CallbackInfo ci) {
+        if (!unilogin$onServerThread()) {
+            return; // task-199 P2: never resync inventory on the Netty thread
+        }
         if (unilogin$locked()) {
             ci.cancel();
             ForgeIsolationGuard.onBlockedInteract(((ServerGamePacketListenerImpl) (Object) this).player, packet);
@@ -337,96 +382,99 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handleChatSessionUpdate", "m_252797_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyChatSessionUpdate(ServerboundChatSessionUpdatePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleBlockEntityTagQuery", "m_6780_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyBlockEntityQuery(ServerboundBlockEntityTagQuery packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleEntityTagQuery", "m_7548_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyEntityQuery(ServerboundEntityTagQuery packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleRecipeBookSeenRecipePacket", "m_7411_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyRecipeSeen(ServerboundRecipeBookSeenRecipePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleRecipeBookChangeSettingsPacket", "m_7982_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyRecipeSettings(ServerboundRecipeBookChangeSettingsPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleRenameItem", "m_5591_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyRenameItem(ServerboundRenameItemPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleResourcePackResponse", "m_7529_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyResourcePack(ServerboundResourcePackPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSetCarriedItem", "m_7798_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySetCarriedItem(ServerboundSetCarriedItemPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSelectTrade", "m_6321_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySelectTrade(ServerboundSelectTradePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSetBeaconPacket", "m_5712_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySetBeacon(ServerboundSetBeaconPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSetCommandBlock", "m_7192_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySetCommandBlock(ServerboundSetCommandBlockPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSetCommandMinecart", "m_6629_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySetCommandMinecart(ServerboundSetCommandMinecartPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleChangeDifficulty", "m_7477_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyChangeDifficulty(ServerboundChangeDifficultyPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleLockDifficulty", "m_7728_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyLockDifficulty(ServerboundLockDifficultyPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSetJigsawBlock", "m_8019_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySetJigsawBlock(ServerboundSetJigsawBlockPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handlePlayerAbilities", "m_6828_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPlayerAbilities(ServerboundPlayerAbilitiesPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSetStructureBlock", "m_7424_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySetStructureBlock(ServerboundSetStructureBlockPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleMoveVehicle", "m_5659_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyMoveVehicle(ServerboundMoveVehiclePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
+        if (unilogin$onServerThread() && unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleSignUpdate", "m_5527_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denySignUpdate(ServerboundSignUpdatePacket packet, CallbackInfo ci) {
+        // vanilla handler does NOT call PacketUtils.ensureRunningOnSameThread: it runs on
+        // the Netty thread. This guard is cancel-only (no teleport/resync/state mutation), so
+        // cancel directly while locked (task-199 audit exception).
         if (unilogin$locked()) ci.cancel();
     }
 }

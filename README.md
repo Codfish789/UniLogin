@@ -38,8 +38,8 @@ UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：为未认证�
 `build/libs/` 中只应存在 `UniLogin-1.0.0-1.20.1-Forge.jar` 一个产物；构建把第三方 JDBC /
 BCrypt 依赖 relocated shade 进该 Universal Jar。服务端与客户端安装的是同一个 jar。
 
-当前基线（task-93 + **task-122 事件取消安全审计/目标清理/客户端空点击 hotfix** 后）：`./gradlew clean build --no-daemon` 通过 **61** 个自动化测试
-（15 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,644,288 B，SHA-256 `c10f8f33…`，
+当前基线（task-93 + **task-122 事件取消安全审计/目标清理/客户端空点击 hotfix** 后）：`./gradlew clean build --no-daemon` 通过 **77** 个自动化测试
+（19 个测试类）；最终产物 `UniLogin-1.0.0-1.20.1-Forge.jar`（21,647,054 B，SHA-256 `20BDF767…`，
 Java 17 / major 61）。真实 Forge 1.20.1-47.4.32 服务端最终 jar raw：**有状态元数据探针 7/7**（初始 locked 无 meta→auth 恢复 Team/Scoreboard/BossBar→logout 主动 clear→locked 改分/改色无新包→login 恢复最新值→二次 logout/login）+ security primary 29/29 + full 23/23 + command 26/26 + fail3 8/8；task-78 的默认 void/nohello/actionbar/i18n/zh/迟到 ClientSettings、移动硬冻结、spectate 0 泄漏、join 0 overworld chunk/entity/position、register 回原位、logout 重进、显式 lockdown 回归等证据与未验证项见 [docs/VERIFICATION.md](docs/VERIFICATION.md) **§14**（§13 为 task-78 历史）。
 历史任务证据：§11（UX 移植）、§12（task-64 第 3 次错密 KICK 25，保留 8/8 与 command 26/26 复跑）。
 
@@ -130,6 +130,26 @@ P0 已拦）。join→void 前对锁定玩家过滤世界数据/实体/位置 S2
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build：16 classes / **65 tests**；jar `UniLogin-1.0.0-1.20.1-Forge.jar` SHA-256 `86b40ce46d72aba835ac6c7a73ffc08c7d8f1a3fcdd2d118401e821666ca86f9`。
+- 当前 clean build：19 classes / **77 tests**；jar `UniLogin-1.0.0-1.20.1-Forge.jar` SHA-256 `20BDF76783460CFC18A619B2EDFB3FA7243D5DB942DD207C4EE7F2D10DE662D5`。
 - raw：cross-e2e full 23/23 PASS；command main 26/26 PASS；`impl-forge3\raw43.js`（-ConfigSource void.json）22 项：18 PASS / 4 FAIL（同上 4 项旧 title/reconnect-rescue 期望漂移；reconnect_login_* 关键步骤 PASS；与 task-179 无关）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
+
+
+## task-199 + task-202 更新（2026-12-26）
+
+### task-199 MoveGuard A（P0/P1）+ P2 线程安全
+
+- **A**：`ServerGamePacketListenerImplMixin` 的 `handleMovePlayer` HEAD 在 Netty 线程（vanilla `PacketUtils.ensureRunningOnSameThread` 之前）调用 `ForgeIsolationGuard.handleLockedMove`；`movedBeyond` 时直接 `snap` → `connection.teleport` + 旋转/速度/onGround 写入，无 `isSameThread` 判断 → 与 server 线程 relock teleport 并发 `++awaitingTeleport` 可能 lost update → 重复 position id → 真客户端 `Invalid move player packet received` 被踢（同 Neo task-167/182；1.20.1 静止 `/logout` moved=false 未覆盖）。**修复**：`MoveGuardPolicy`（纯策略 `PASS`/`DEFER_TO_SERVER_THREAD`/`HANDLE_NOW`）；Mixin 新增 `unilogin$onServerThread()`（`player.getServer()!=null && isSameThread()`），**Netty 线程只 return，不 cancel/不 teleport/不改状态**，vanilla `ensureRunningOnSameThread` 重派到 server 线程后再次进入 HEAD → cancel+snap；`handleLockedMove` 自身也在读 AuthManager 之前先做线程判定，异常回退 `onServerThread && isLocked`；只对 `movedBeyond` 调 `snap`，look-only 仍透传 vanilla（B 保持）。**审计发现并处理**：`handleEditBook`/`handleChatAck`/`handlePong`/`handleSignUpdate` 的 vanilla handler **不调用** `ensureRunningOnSameThread`（javap 实查 49 个 handle* 中 9 个无 ensure），这 4 个注入点保持 Netty 线程直接 `if (unilogin$locked()) ci.cancel();`（仅取消、无外部状态写入），其余 35 个简单 HEAD 取消守卫与 6 个有副作用 handler 全部先 `unilogin$onServerThread()`/`if (!...) return`。
+- **P2**：`handleContainerClick`/`handleSetCreativeModeSlot`/`handlePlayerAction`/`handleUseItemOn`/`handleUseItem`/`handleInteract` 的 HEAD 先 `if (!unilogin$onServerThread()) return;`（vanilla 重派），再 cancel + resync；`ForgeIsolationGuard.onBlocked*` 全部经 `runOnServerThread(player, action)`（server 线程直接执行；其它线程 `server.execute` 兜底），不再在 Netty 线程 `sendAllDataToRemote()`/`connection.send`。
+- **测试**：`MoveGuardPolicyTest`（7：`decide` 线程矩阵/PASS/DEFER/HANDLE_NOW；`shouldCancelPosition`/`shouldSnap` moved/look-only/unchanged；void 1e-4 与 lockdown 0.001 eps 边界）+ `MoveGuardThreadingTest`（2：源码审计全部 inbound HEAD 守卫；4 个 no-ensure 例外；guard 使用 policy、线程判定先于 AuthManager、`server.execute` 兜底）。
+- **raw**：1.20.1-Forge 独立服（从 cross-e2e kit 复制 → `impl-forge3\server-1201-task199`，port 25695/RCON 25696，fresh world/config default void；启用 RCON 后）final jar：full **23/23**、command main **26/26**、fail3 **8/8**、raw93 有状态元数据 **7/7**。`raw43.js` 为 task-43 旧脚本（期望旧 subtitle 带秒/reconnect-rescue），本轮 18 PASS/4 FAIL 与 task-179 记录的旧期望漂移一致（非 task-199 回归）；`raw69` 无 1.20.1-Forge 脚本（不适用）。详见 VERIFICATION §16。
+- **真客户端 moved+并发 relock**：**UNVERIFIED**（client-e2e task-189 正在用旧快照独立服务器；不得干扰；新 jar 已交 lead/client-e2e 复测：移动中/刚移动后立即 `/logout` 多次无 Invalid move/重复 position id、look 保持、W moved）。
+
+### task-202 真客户端 reauth 状态机（client-e2e task-189）
+
+- **实证**（旧 jar 9768f2b/86b40ce4，真 1.20.1-Forge 客户端 37 PASS/5 FAIL）：`/logout` 后 void/Login HUD 正常但 `ClientState.phase=AUTHENTICATED`、`interactionLocked()=false`；第二次 `/logout` 后 challenge=true/helloSent=true/attempts=3/serverMode=2 但 phase 仍 AUTHENTICATED；`/login gui` 140 tick 超时 screen=null（`onOpenGui` 早退）。
+- **根因**：`ClientState.onChallenge` `if (phase != Phase.AUTHENTICATED) phase=CHALLENGE_READY;`、`onModeState` 同样跳过 AUTHENTICATED、`onOpenGui` `phase == AUTHENTICATED` 直接 return。`freshEpisode` 已把 AUTHENTICATED 视为 reauth，但状态降级守卫遗漏。
+- **修复**：`onChallenge` 在非 INCOMPATIBLE 时**总是** `phase=CHALLENGE_READY`（AUTHENTICATED + 新 Challenge → reauth；`helloSent` 保持设计：auth 成功后为 false，故 reauth 重发 ClientHello → helloSent=true）；`onModeState` 随后（phase 已 CHALLENGE_READY）设置 CHAT_MODE/CHALLENGE_READY，`onOpenGui` → GUI_OPEN；新增 `canOpenGui()` helper + `onOpenGui` 调度 try/catch；tick 防御分支 `AUTHENTICATED && challenge!=null → CHALLENGE_READY`。不改 `onAuthResult` 的 helloSent=false（设计）。
+- **单测**：`ClientReauthStateTest` 3（AUTHENTICATED→onChallenge→CHALLENGE_READY/locked true/attempts 3/canOpenGui；reauth GUI ModeState + onOpenGui→GUI_OPEN；reauth CHAT ModeState→CHAT_MODE 且 /login gui 可开）；`ChatAuthResultAcceptanceTest` 4 保留；总 **77 tests / 19 classes**。
+- **任务书期望偏差**：task-202 原文“helloSent 保留”按 1.13.2 task-159 写法不适用于 1.20.1-Forge 设计；本分支认证成功 `helloSent=false`（client-e2e 确认的设计，非产品缺陷），reauth Challenge 重新发送 hello；task-189 的 2 个 helloSent==true 断言 FAIL 是 harness 语义，已由 client-e2e 调整，不计产品失败。
+- **真客户端**：新 jar 已交 lead → client-e2e（task-189 owner）复测 `/logout`→CHALLENGE_READY/locked、`/login gui` 打开/眼睛/提交、GUI logout 重开、`/l`、错密 2→1→Disconnected、同 JVM 重连、zh/late、lockdown、meta、moved+并发 logout。本文件撰写时复测尚未回填（结果以 client-e2e 报告为准）。

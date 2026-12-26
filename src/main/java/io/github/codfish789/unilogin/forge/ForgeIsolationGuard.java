@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.network.chat.Component;
@@ -20,6 +21,7 @@ import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -141,9 +143,24 @@ public final class ForgeIsolationGuard {
      * window) cannot move either: position packets are dropped until the anchor exists.
      */
     public static boolean handleLockedMove(ServerPlayer player, ServerboundMovePlayerPacket packet) {
+        boolean onServerThread = false;
         try {
+            if (player == null || packet == null) {
+                return false;
+            }
+            MinecraftServer server = player.getServer();
+            onServerThread = server != null && server.isSameThread();
+            // task-199 P0: @Inject(HEAD) runs on the Netty thread before vanilla's
+            // PacketUtils.ensureRunningOnSameThread. Never read/mutate auth state, cancel or
+            // teleport off-thread (connection.teleport ++awaitingTeleport races the server
+            // thread's relock teleport -> duplicate position ids -> "Invalid move player packet"
+            // kick). Return false and let vanilla re-dispatch onto the server thread, where this
+            // guard runs again and may cancel + snap safely.
+            if (MoveGuardPolicy.decide(true, onServerThread) != MoveGuardPolicy.Decision.HANDLE_NOW) {
+                return false;
+            }
             AuthManager rm = rm();
-            if (player == null || packet == null || rm == null) {
+            if (rm == null) {
                 return false;
             }
             UUID id = player.getUUID();
@@ -156,7 +173,7 @@ public final class ForgeIsolationGuard {
                 if (packet.hasRotation()) {
                     rm.onLookPacket(id, yaw, pitch); // look-only: allowed through to vanilla
                 }
-                return false;
+                return MoveGuardPolicy.shouldCancelPosition(false);
             }
             double x = packet.getX(player.getX());
             double y = packet.getY(player.getY());
@@ -173,13 +190,14 @@ public final class ForgeIsolationGuard {
             }
             double eps = rm.isVoidLocked(id) ? IsolationPolicy.VOID_MOVE_EPSILON : 0.001;
             boolean moved = IsolationPolicy.movedBeyond(x, y, z, a[0], a[1], a[2], eps);
-            if (moved) {
+            if (MoveGuardPolicy.shouldSnap(packet.hasPosition(), moved)) {
                 snap(player, a, safeYaw, safePitch);
             }
-            return true;
+            return MoveGuardPolicy.shouldCancelPosition(packet.hasPosition());
         } catch (Throwable t) {
             LOG.debug("UniLogin locked movement guard fault: {}", t.getClass().getSimpleName());
-            return ForgeLoginGuard.isLocked(player);
+            // Never cancel off-thread on a guard fault; on the server thread remain fail-closed.
+            return onServerThread && ForgeLoginGuard.isLocked(player);
         }
     }
 
@@ -211,10 +229,34 @@ public final class ForgeIsolationGuard {
 
     /** Denied block action: resync the real block state(s) + inventory so no ghost hole remains. */
     public static void onBlockedPlayerAction(ServerPlayer player, ServerboundPlayerActionPacket packet) {
+        // task-199 P2: inventory/block resync may only touch world/player state on the server
+        // thread. The Mixin already defers off-thread packets via vanilla re-dispatch; this
+        // defensive hop keeps any other caller safe too (never send/read world data on Netty).
+        runOnServerThread(player, () -> {
+            try {
+                if (player != null && packet != null) {
+                    ForgeEvents.resyncBlock(player, packet.getPos());
+                    ForgeEvents.resyncInventory(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort ghost protection; the cancel is authoritative
+            }
+        });
+    }
+
+    private static void runOnServerThread(ServerPlayer player, Runnable action) {
         try {
-            if (player != null && packet != null) {
-                ForgeEvents.resyncBlock(player, packet.getPos());
-                ForgeEvents.resyncInventory(player);
+            if (player == null || action == null) {
+                return;
+            }
+            MinecraftServer server = player.getServer();
+            if (server == null) {
+                return;
+            }
+            if (server.isSameThread()) {
+                action.run();
+            } else {
+                server.execute(action);
             }
         } catch (Throwable ignored) {
             // best-effort ghost protection; the cancel is authoritative
@@ -223,28 +265,32 @@ public final class ForgeIsolationGuard {
 
     /** Denied block use/place: resync the clicked block + neighbours + inventory. */
     public static void onBlockedUseItemOn(ServerPlayer player, ServerboundUseItemOnPacket packet) {
-        try {
-            if (player != null && packet != null) {
-                BlockHitResult hit = packet.getHitResult();
-                if (hit != null) {
-                    ForgeEvents.resyncBlock(player, hit.getBlockPos());
+        runOnServerThread(player, () -> {
+            try {
+                if (player != null && packet != null) {
+                    BlockHitResult hit = packet.getHitResult();
+                    if (hit != null) {
+                        ForgeEvents.resyncBlock(player, hit.getBlockPos());
+                    }
+                    ForgeEvents.resyncInventory(player);
                 }
-                ForgeEvents.resyncInventory(player);
+            } catch (Throwable ignored) {
+                // best-effort ghost protection
             }
-        } catch (Throwable ignored) {
-            // best-effort ghost protection
-        }
+        });
     }
 
     /** Denied item use / entity interact: resync the inventory (to undo any predicted use). */
     public static void onBlockedInventory(ServerPlayer player) {
-        try {
-            if (player != null) {
-                ForgeEvents.resyncInventory(player);
+        runOnServerThread(player, () -> {
+            try {
+                if (player != null) {
+                    ForgeEvents.resyncInventory(player);
+                }
+            } catch (Throwable ignored) {
+                // best-effort ghost protection
             }
-        } catch (Throwable ignored) {
-            // best-effort ghost protection
-        }
+        });
     }
 
     public static void onBlockedInteract(ServerPlayer player, ServerboundInteractPacket packet) {
