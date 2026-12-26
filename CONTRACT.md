@@ -136,3 +136,4 @@ online-mode/TrueUUID/IP 会话/MySQL·MariaDB·PostgreSQL·H2 运行期、LAN、
 - 当前 clean build：19 classes / **78 tests**；jar `UniLogin-1.0.0-1.17.1-Forge.jar` SHA-256 `73de72a771ff963ea934b645548c2a447fbe3c33a3c5c0e1d281912a31a8065e`。
 - raw：full 23/23 PASS；`ux-1171.js --scenario chat` 7/7 PASS。该支 scratch 无独立 command-e2e 26 项脚本、无独立 reconnect 脚本（full 覆盖多连接注册/登录）；二者单独 raw 未跑（UNVERIFIED）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
+- 2026-12-26 task-197：ForgeLoginGuard.freezeVoidMovement 仅 IsolationPolicy.movedBeyond(packetPos, anchor, 1e-4) 为真才 server.execute defer + teleport（未变 PosRot/look-only 交 vanilla）；新增 IsolationPolicy.VOID_MOVE_EPSILON/movedBeyond、MoveGuardPolicy、MoveGuardPolicyTest（+4；82 tests）；clean jar SHA-256 $(System.Collections.Hashtable.sha)。

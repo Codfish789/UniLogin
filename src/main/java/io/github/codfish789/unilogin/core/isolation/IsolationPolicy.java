@@ -131,4 +131,16 @@ public final class IsolationPolicy {
         }
         return d;
     }
-}
+
+    /**
+     * task-197 (MoveGuard B): position epsilon of the frozen void anchor. Matches the every-tick
+     * void snap tolerance in ForgeEvents.enforceLock (frozenVoid ? 1.0e-4 : 0.08) and the
+     * 1.20.x Forge MoveGuardPolicy.
+     */
+    public static final double VOID_MOVE_EPSILON = 1.0e-4;
+
+    /** True when a position differs from the anchor by more than {@code eps} on any axis. */
+    public static boolean movedBeyond(double x, double y, double z, double anchorX, double anchorY,
+                                      double anchorZ, double eps) {
+        return Math.abs(x - anchorX) > eps || Math.abs(y - anchorY) > eps || Math.abs(z - anchorZ) > eps;
+    }}

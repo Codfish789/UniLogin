@@ -718,3 +718,21 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
 - **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
   GUI/actionbar 实包与真客户端未重新验证 → 真客户端行为 UNVERIFIED。旧 4 项 raw43 失败为 title/rescue 旧期望漂移，
   不是 task-179 的 auth 回归，未在本次范围内修改旧脚本。
+
+## 13. task-197：Forge MoveGuard B — freezeVoidMovement 加 movedBeyond 门控（2026-12-26）
+
+**clean build**：BUILD SUCCESSFUL；**82/82 tests**（+4 MoveGuardPolicyTest）；新 jar UniLogin-1.0.0-1.17.1-Forge.jar（**21634034 B，SHA-256 $(System.Collections.Hashtable.sha)**）。
+
+### task-197 修复内容（sec-auditor task-194 ADDENDUM14 Forge MoveGuard B）
+- **问题**：`ForgeLoginGuard.freezeVoidMovement`（`ServerGamePacketListenerImplMixin.handleMovePlayer` HEAD）对**所有 hasPosition 包**（含位置未变的 PosRot / 只改 look 的 PosRot）都 cancel 并向 `server.execute` 调度 `teleport(anchor, packetYaw, packetPitch)`。静止的 vanilla 客户端每 ~20 ticks 仍发 PosRot（positionReminder）→ 每 ~20 tick 一次多余 teleport = teleport↔PosRot 橡皮筋/包风暴（与 NeoForge 1.21.11 task-178 同源；传 packet yaw/pitch 故 look 不被重置，但循环/多余 teleport 仍在）。A（线程）修复保留：`server.execute` 延后到 server thread，不在 netty 线程 mutate。
+- **修复**：
+  1. `IsolationPolicy` 新增 `public static final double VOID_MOVE_EPSILON = 1.0e-4;`（与 `ForgeEvents.enforceLock` 的 frozenVoid tolerance 1.0e-4 一致，实测）与 `movedBeyond(x,y,z,anchorX,anchorY,anchorZ,eps)`（任一轴 `Math.abs(diff) > eps`，同 1.20.x Forge / Neo 1.21.11）。
+  2. 新增 `core.isolation.MoveGuardPolicy.shouldCancelAndSnap(hasPosition, movedBeyondAnchor)`；`ForgeLoginGuard.freezeVoidMovement` 现在：look-only（hasPosition=false）→ 直接 `return false` 交 vanilla；hasPosition 时先 `packet.getX/Y/Z(player.getX/Y/Z)` 算 `moved = IsolationPolicy.movedBeyond(..., a[0..2], VOID_MOVE_EPSILON)`；**`!moved` → `return false` 交 vanilla（保留 rotation、不再 teleport）**；仅 `moved` 才保持原逻辑（`server.execute` defer → `connection.teleport(anchor, yaw, pitch)`；已在 server thread 则直接 teleport）并 `return true`（mixin cancel）。anchor 尚未建立/connection null 时仍 `return true`（fail-closed 冻结，保持原行为）。
+  3. 线程审计：保留 A 的 `MinecraftServer server = player.getServer(); if (server != null && !server.isSameThread()) server.execute(...) else teleport(...)`；mixin 仍只在 `freezeVoidMovement` 返回 true 时 `ci.cancel()`，catch 仍 fail-closed `ci.cancel()`；其它 HEAD 注入没有新增 netty 线程 teleport。
+- **单测**（`core.isolation.MoveGuardPolicyTest`，+4 tests）：`movedBeyondUsesVoidEpsilonPerAxis`（eps=1e-4、exact→false、sub-eps→false、equal→false、x/y/z >eps→true）、`onlyPositionPacketsThatMovedBeyondAnchorAreCancelledAndSnapped`（look-only→false、未变 PosRot→false、moved→true）、`guardGatesTeleportOnMovedBeyondAndKeepsDeferredServerExecute`（源码顺序：movedBeyond → shouldCancelAndSnap → teleport；保留 `server.execute(`；look-only return false）、`mixinCancelsOnlyWhenGuardReportsHandledAndFailsClosed`。
+- **验证**：clean build 通过；测试数 1.16.5 77→**81**、1.17.1 78→**82**（0 failed）。
+- **真 Java Forge 服 raw 关键回归（新 jar，fresh world/默认 void）**：
+  - **1.16.5-Forge**（Forge 36.2.42 / JDK8）：`unilogin-e2e-1165.js --scenario full --preferred 0` **23/23 PASS**；`command-e2e-1165.js --scenario main` **26/26 PASS**。**reconnect5 本轮未重跑**：`rt-reconnect-leak.js` 不支持 `--port` 且硬编码/轮换 25581/25580 端口（本轮统一 25590），不为此改探针/换端口；`full` 的注册/重连 23 步已 PASS，旧轮 reconnect 5/5 记录保留（未在新 jar 复测，标注 UNVERIFIED）。
+  - **1.17.1-Forge**（Forge 37.1.1 / JDK17）：`client/unilogin-e2e.js` full **23/23 PASS**（`=== RESULT label=server PASS steps=23 failed=0`）；`client/ux-1171.js --scenario chat`（fixtures/chat.json）**7/7 PASS**（无 title/actionbar、初始 guide 1、~10s 单行 chat 提醒、void 冻结 snap 4 次）。
+  - 证据：`D:\Project\UniLogin-scratch\impl-1211-neoforge\forge-raw-r2\{1165,1171}\`（console + 解码 JSON；Node 写盘被宿主沙箱拒绝时经 `capture-writes.js` 预加载捕获 + `decode-writes.ps1` 落盘，断言输出不变）；1.17.1 结果 `impl-1171-forge\runs\{f1171full,f1171chat}\`；server log `server-logs\t1165-forge-raw.log`；构建/测试日志 `clean-build-1165-forge-197.log` / `clean-build-1171-forge-197.log` / `test-forge-197-1165.log` / `test-forge-197-1171.log`。
+- **真客户端（1.16.5 / 1.17.1 Forge）本轮 UNVERIFIED**：未搭对应 Forge/ModLauncher 真客户端 AutoClient harness；由 `MoveGuardPolicyTest` 4 项（含源码顺序 pin：movedBeyond 门控在 teleport 前、保留 server.execute defer、mixin 仅 guard-true cancel）+ raw full/command/chat 回归覆盖。后续真客户端复测点：静止 ~20tick PosRot 不触发 teleport（无橡皮筋）、look 保持、moved 后 logout 不出现 `Invalid move player packet received`。
