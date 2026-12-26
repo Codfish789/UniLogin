@@ -103,10 +103,7 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public void chat(UUID playerId, String legacyText) {
-        // Unified UI style v1: every chat/system line carries the gradient [UniLogin] prefix even
-        // when its template does not contain {prefix} (errors, admin feedback, wait notices...).
-        final String raw = legacyText == null ? "" : legacyText;
-        final String text = Components.hasChatPrefix(raw) ? raw : Components.CHAT_PREFIX + raw;
+        final String text = legacyText == null ? "" : legacyText;
         if (playerId == null) {
             if (server != null && server.isSameThread()) {
                 server.sendSystemMessage(Components.fromLegacy(text));
@@ -340,17 +337,18 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    /**
-     * Unified UI style v1: bold aurora gradient across the whole "[ Register ]" / "[ Login ]"
-     * title (brackets included), teal -> sky -> indigo -> violet. No scaling/position change.
-     */
     private static net.minecraft.network.chat.MutableComponent gradientTitle(String text) {
-        String full = "[" + " " + (text == null ? "" : text) + " " + "]";
         net.minecraft.network.chat.MutableComponent out = net.minecraft.network.chat.Component.empty();
-        int len = full.codePointCount(0, full.length());
+        out.append(net.minecraft.network.chat.Component.literal("[")
+                .withStyle(net.minecraft.network.chat.Style.EMPTY
+                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
+                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_OPEN_BRACKET_RGB))
+                        .withBold(true)));
+        out.append(net.minecraft.network.chat.Component.literal(" "));
+        int len = text.codePointCount(0, text.length());
         int idx = 0;
-        for (int off = 0; off < full.length(); ) {
-            int cp = full.codePointAt(off);
+        for (int off = 0; off < text.length(); ) {
+            int cp = text.codePointAt(off);
             String ch = new String(Character.toChars(cp));
             off += Character.charCount(cp);
             int rgb = io.github.codfish789.unilogin.core.client.ReminderStyle.gradientRgb(idx, len);
@@ -359,6 +357,12 @@ public final class ForgeBridge implements RuntimeBridge {
                             .withColor(net.minecraft.network.chat.TextColor.fromRgb(rgb)).withBold(true)));
             idx++;
         }
+        out.append(net.minecraft.network.chat.Component.literal(" "));
+        out.append(net.minecraft.network.chat.Component.literal("]")
+                .withStyle(net.minecraft.network.chat.Style.EMPTY
+                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
+                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_CLOSE_BRACKET_RGB))
+                        .withBold(true)));
         return out;
     }
 

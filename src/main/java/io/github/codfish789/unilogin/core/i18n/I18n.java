@@ -213,30 +213,15 @@ public final class I18n {
         StringBuilder sb = new StringBuilder(legacy.length());
         for (int i = 0; i < legacy.length(); i++) {
             char c = legacy.charAt(i);
-            // Unified UI style v1: &#RRGGBB true-colour tokens (also stripped for plain text).
-            if (c == '&' && i + 8 <= legacy.length() && legacy.charAt(i + 1) == '#') {
-                boolean hex = true;
-                for (int j = i + 2; j < i + 8; j++) {
-                    char h = legacy.charAt(j);
-                    if (!((h >= '0' && h <= '9') || (h >= 'a' && h <= 'f') || (h >= 'A' && h <= 'F'))) {
-                        hex = false;
-                        break;
-                    }
-                }
-                if (hex) {
-                    i += 7;
-                    continue;
-                }
-            }
             if (c == '&' && i + 1 < legacy.length() && isFormatCode(legacy.charAt(i + 1))) {
                 i++;
                 continue;
             }
             sb.append(c);
         }
-        // Button markers: [[label|/command]] -> label (label may itself be "[Window login]").
+        // Button markers: [[label|/command]] -> label
         String s = sb.toString();
-        s = java.util.regex.Pattern.compile("\\[\\[(.*?)\\|([^\\[\\]]*?)\\]\\]").matcher(s).replaceAll("$1");
+        s = java.util.regex.Pattern.compile("\\[\\[([^\\]]*?)\\|[^\\]]*?\\]\\]").matcher(s).replaceAll("$1");
         s = s.replace("[[", "").replace("]]", "");
         return s;
     }
