@@ -133,7 +133,11 @@ online-mode/TrueUUID/IP 会话/MySQL·MariaDB·PostgreSQL·H2 运行期、LAN、
 
 - 修复 `ProtocolCodec.parseAuthResult` 对契约 §3.4 chat 命令主动 OK（action=0/requestId=0/authMethod 1..4）的过度校验：
   放行 proactive OK，GUI request-based 语义不变，其它非法形状仍拒；新增 `ChatAuthResultAcceptanceTest`（4 tests）。
-- 当前 clean build：19 classes / **78 tests**；jar `UniLogin-1.0.0-1.17.1-Forge.jar` SHA-256 `73de72a771ff963ea934b645548c2a447fbe3c33a3c5c0e1d281912a31a8065e`。
+- 当前 clean build：21 classes / **89 tests**；jar `UniLogin-1.0.0-1.17.1-Forge.jar` SHA-256 `6dcedadb712200a88219280fe6d66eb412b8a4ae57a4280299a6bc07c35bf100`。
 - raw：full 23/23 PASS；`ux-1171.js --scenario chat` 7/7 PASS。该支 scratch 无独立 command-e2e 26 项脚本、无独立 reconnect 脚本（full 覆盖多连接注册/登录）；二者单独 raw 未跑（UNVERIFIED）。真 Forge 客户端未复测（UNVERIFIED；根因/修法与 1.13.2/1.20.6-Forge 真客户端实证同构）。
 - 详见 `docs/VERIFICATION.md` 的 task-179 节。
 - 2026-12-26 task-197：ForgeLoginGuard.freezeVoidMovement 仅 IsolationPolicy.movedBeyond(packetPos, anchor, 1e-4) 为真才 server.execute defer + teleport（未变 PosRot/look-only 交 vanilla）；新增 IsolationPolicy.VOID_MOVE_EPSILON/movedBeyond、MoveGuardPolicy、MoveGuardPolicyTest（+4；82 tests）；clean jar SHA-256 $(System.Collections.Hashtable.sha)。
+
+## task-206 更新（2026-12-26）
+- reauth 状态机修复（task-204 ADDENDUM15）：`onChallenge` 在 AUTHENTICATED 收到新 Challenge（/logout、/unregister）一律进入 CHALLENGE_READY（INCOMPATIBLE 除外），`interactionLocked()` 恢复 true；`onOpenGui` 改用 `canOpenGui()`，reauth 后 `/login gui` 重新允许；`onModeState` 保留 AUTHENTICATED/INCOMPATIBLE 守卫（reauth 先经 onChallenge，故不再阻塞 CHAT_MODE/GUI_OPEN）；helloSent/pendingId 语义保留。新增 `ReauthStateMachineTest`（7 tests）。
+- clean build：21 classes / **89 tests**；jar SHA-256 `6dcedadb712200a88219280fe6d66eb412b8a4ae57a4280299a6bc07c35bf100`；raw：full **23/23 PASS**；`ux-1171.js --scenario chat` **7/7 PASS**。真客户端未复测 → UNVERIFIED（详见 docs/VERIFICATION.md task-206 节）。

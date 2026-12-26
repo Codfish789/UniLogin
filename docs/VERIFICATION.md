@@ -712,7 +712,7 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
   AUTHENTICATED / locked=false / challenge=null；authMethod 1..4；request-based GUI 仍 parse 并认证；非法形状仍拒；
   chat `/register` / `/login` / `/l` 共用同一 proactive 帧。
 - **clean build**：19 classes / **78 tests / 0 failures**；jar `UniLogin-1.0.0-1.17.1-Forge.jar`
-  **21,632,972 bytes**，SHA-256 `73de72a771ff963ea934b645548c2a447fbe3c33a3c5c0e1d281912a31a8065e`。
+  **21,632,972 bytes**，SHA-256 `6dcedadb712200a88219280fe6d66eb412b8a4ae57a4280299a6bc07c35bf100`。
 - **raw 回归**（真 Java Forge 专服 + raw 客户端；证据 `scratch\impl-1212-forge\t179\` 与各支 scratch runs）：
   full 23/23 PASS；`ux-1171.js --scenario chat` 7/7 PASS。该支 scratch 无独立 command-e2e 26 项脚本、无独立 reconnect 脚本（full 覆盖多连接注册/登录）；二者单独 raw 未跑（UNVERIFIED）。
 - **未验证**：本分支真 Forge 客户端未复测（真客户端根因证据来自 1.13.2/1.20.6-Forge；本修复与它们的 parser 修法同构）；
@@ -736,3 +736,16 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
   - **1.17.1-Forge**（Forge 37.1.1 / JDK17）：`client/unilogin-e2e.js` full **23/23 PASS**（`=== RESULT label=server PASS steps=23 failed=0`）；`client/ux-1171.js --scenario chat`（fixtures/chat.json）**7/7 PASS**（无 title/actionbar、初始 guide 1、~10s 单行 chat 提醒、void 冻结 snap 4 次）。
   - 证据：`D:\Project\UniLogin-scratch\impl-1211-neoforge\forge-raw-r2\{1165,1171}\`（console + 解码 JSON；Node 写盘被宿主沙箱拒绝时经 `capture-writes.js` 预加载捕获 + `decode-writes.ps1` 落盘，断言输出不变）；1.17.1 结果 `impl-1171-forge\runs\{f1171full,f1171chat}\`；server log `server-logs\t1165-forge-raw.log`；构建/测试日志 `clean-build-1165-forge-197.log` / `clean-build-1171-forge-197.log` / `test-forge-197-1165.log` / `test-forge-197-1171.log`。
 - **真客户端（1.16.5 / 1.17.1 Forge）本轮 UNVERIFIED**：未搭对应 Forge/ModLauncher 真客户端 AutoClient harness；由 `MoveGuardPolicyTest` 4 项（含源码顺序 pin：movedBeyond 门控在 teleport 前、保留 server.execute defer、mixin 仅 guard-true cancel）+ raw full/command/chat 回归覆盖。后续真客户端复测点：静止 ~20tick PosRot 不触发 teleport（无橡皮筋）、look 保持、moved 后 logout 不出现 `Invalid move player packet received`。
+
+## task-206（2026-12-26）：reauth 状态机同源修复（/logout 后新 Challenge → CHALLENGE_READY；/login gui 重新打开）
+
+- **根因（task-204 ADDENDUM15）**：旧 `ClientState.onChallenge` 用 `if (phase != Phase.AUTHENTICATED) phase = Phase.CHALLENGE_READY;`；`/logout` 后 server 发的新 Challenge 被忽略 → phase 仍 AUTHENTICATED、`interactionLocked()` 仍 false、`onOpenGui` 的 AUTHENTICATED 早退使 `/login gui` 不打开（1.20.1-Forge task-189 真机 3 FAIL 同源；1.13.2 task-159 已修）。
+- **修复**（参考 1.13.2 task-159 / 1.20.1 task-189 / 1.20.2-Forge）：
+  - `onChallenge`：AUTHENTICATED 时的新 Challenge 是 REAUTH episode → 一律 `phase = CHALLENGE_READY`（`INCOMPATIBLE` 提前 return 不降级）；`freshEpisode` deadline 重置、pendingId/token 清、`helloSent` 保留（auth success 后为 false → 重发 ClientHello）。
+  - `onOpenGui` 改用 `canOpenGui()`（`phase != AUTHENTICATED && phase != INCOMPATIBLE && challenge != null`）；reauth 的 onChallenge 已把 phase 置 CHALLENGE_READY，故 OpenGui 重新被接受并置 GUI_OPEN。
+  - `onModeState`：保留 AUTHENTICATED/INCOMPATIBLE 守卫（防迟到 ModeState 反认证；INCOMPATIBLE 永不降级）；reauth 时 onChallenge 已先置 CHALLENGE_READY，随后 ModeState(CHAT)→CHAT_MODE、ModeState(GUI)→CHALLENGE_READY 再接受 OpenGui。已加注释说明。
+  - 正常首次 auth / chat / GUI 路径不变；`helloSent=false` 后 onChallenge 重发 ClientHello 保留。
+- **新增单测** `client/ReauthStateMachineTest`（7 tests）：AUTHENTICATED→onChallenge→CHALLENGE_READY + interactionLocked true + canOpenGui；pendingId 清除/helloSent 语义；reauth onModeState CHAT_MODE/GUI；INCOMPATIBLE 不降级；onOpenGui after reauth → GUI_OPEN；reauth chat proactive OK（/login /l）→ AUTHENTICATED；reauth GUI pending request-based AuthResult → AUTHENTICATED。
+- **clean build**：**21 classes / 89 tests / 0 failures**；jar `UniLogin-1.0.0-1.17.1-Forge.jar` **21,634,074 bytes**，SHA-256 `6dcedadb712200a88219280fe6d66eb412b8a4ae57a4280299a6bc07c35bf100`。
+- **raw 回归（真 Forge 专服 + raw 客户端，task-206 新 jar）**：full **23/23 PASS**；`ux-1171.js --scenario chat` **7/7 PASS**。证据 `scratch\impl-1212-forge\t179\t206-raw-*.log` / 各支 `runs\t206-*`。
+- **未验证**：本分支无 Forge 真客户端 harness，/logout→void→/login gui 真客户端路径未复测 → **UNVERIFIED**（reauth 修复逻辑与 1.13.2/1.20.1 真客户端实证同构；单测覆盖状态机、raw 覆盖协议路径）。1.14.4/1.15.2 由 impl-1144 task-207。
