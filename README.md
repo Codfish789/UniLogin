@@ -36,7 +36,7 @@ Fabric / 其他加载器分支共享同一套 Protocol 1 线上字节、`schemaV
 ```bash
 export JAVA_HOME="C:/Program Files/Java/jdk-17.0.20.1"   # Windows Git Bash / PowerShell: $env:JAVA_HOME=...
 ./gradlew clean build          # -> build/libs/UniLogin-1.0.0-1.20.4-Forge.jar（唯一 Universal Jar）
-./gradlew test                 # 44 个自动化测试（协议向量、BCrypt KAT、配置、存储、i18n、UX/安全策略、客户端验收……）
+./gradlew test                 # 55 个自动化测试（协议向量、BCrypt KAT、配置、存储、i18n、UX/安全策略、MoveGuard、客户端验收……）
 ./gradlew runServer            # 开发环境专用服务端（可选）
 ./gradlew runClient            # 开发环境客户端（可选）
 ```
@@ -50,9 +50,22 @@ jar 不包含 `net/minecraft/**` 或 Forge 类。
 `DefaultToolchainSpec` / `ProjectScopeServices has been closed` 失败；改用 Gradle 8.8 后同一
 ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
-当前基线（**2026-12-26 task-171 P0/P1 热修最终 `clean build`**，代码 `ac02f87`）：**44 个自动化测试（13 个测试类）全部通过**；
-产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,644,093 B**，SHA-256 `7d576f1b377ce97cc01644e69f8d085d120873432d35a0b5dd4e5ca4d2767b28`。
-**此前 1.20.4-Forge jar（≤ `50a1e8f3…`）对真实 Forge 客户端不可连，已作废。**
+当前基线（**2026-12-26 task-195 MoveGuard A 最终 `clean build`**，代码 `8bdb90b`）：**55 个自动化测试（14 个测试类）全部通过**；
+产物 `UniLogin-1.0.0-1.20.4-Forge.jar` **21,646,125 B**，SHA-256 `59696d13356acb59693ca535aea38266345f4b48d7a374e576a18af60d697b87`。
+**此前 jar ≤ `50a1e8f3…` 对真实 Forge 客户端不可连；`7d576f1b…` 有 MoveGuard A（Netty 线程 teleport）风险——均已作废。**
+
+**task-195 MoveGuard A 修复**（sec-auditor task-194 ADDENDUM14；详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0.6 与
+`docs/evidence/real-client-1204-moveguard-evidence.md`）：
+- `handleMovePlayer` HEAD 注入在 **Netty 线程**（早于 vanilla `ensureRunningOnSameThread`）直接
+  `handleLockedMove→snap→connection.teleport`，与 server 线程 relock teleport 并发 `++awaitingTeleport` 可 lost update →
+  重复 position id → 真客户端 `Invalid move player packet received` 踢出。修复：新增 `MoveGuardPolicy`；
+  **非 server 线程只 return（不 cancel/不 teleport/不改状态）**，vanilla 重派 server 线程后再 `HANDLE_NOW` cancel+snap；
+  `ForgeIsolationGuard.handleLockedMove` 加 `isSameThread` 纵深防御；`onDeniedPacket` 三支 resync 已确认走
+  `schedule→server.execute`。`MoveGuardPolicyTest` 11 tests（决策矩阵 + 源码顺序 + resync 断言）。
+- 真 Forge 1.20.4 dev 客户端复测：**moved+并发 relock ×2**（按住 W 中 `/logout`→锁定期持续发位置包→`/login`→再按 W 再
+  `/logout`→`/login`）两轮均无 `Invalid move`/无踢出/无重复 teleport、回世界与再认证正常；`real12` GUI submit 回归、
+  `real13` chat register 回归 PASS。look 的 real11 微调结果不采信（共享桌面前台/鼠标干扰），look 以 raw89-ux 30/30
+  （`snap_preserves_look_yaw` yaw=90/pitch=12）为准。
 
 **task-171 P0/P1**（详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0 与 `docs/evidence/real-client-1204-*`）：
 - **P0 通道顺序**：`ChannelBuilder.named(...).networkProtocolVersion(Protocol.VERSION).optional().eventNetworkChannel()`
@@ -66,13 +79,13 @@ ForgeGradle 6.0.54 正常完成 setup。详见 [docs/VERIFICATION.md](docs/VERIF
   GUI open；chat `/register`→proactive OK→`AUTHENTICATED locked=false`→W 移动 dz=1.2；GUI submit→request-based OK
   →AUTHENTICATED→W dz=2.2；未认证 60s 超时踢出。证据见 `docs/evidence/real-client-1204-evidence.md`。
 
-真实 Forge 1.20.4-49.2.13 专用服务端上（最终 jar）：raw 协议 full **23/23**、无客户端命令 **26/26**、
+真实 Forge 1.20.4-49.2.13 专用服务端上（最终 jar `59696d13…`）：raw 协议 full **23/23**、无客户端命令 **26/26**、
 **raw89-ux 30/30**、**raw89-i18n 11/11**、**raw89-sec 15/15**、**raw89-meta 9/9**、**raw89-alias 6/6**、
-**raw89-lockdown 9/9**、`display=chat` **13/13**、`interval=0` **3/3**（与 task-90 相同，已用最终 jar 重跑；
-证据 `docs/evidence/`）。
+**raw89-lockdown 9/9**、`display=chat` **13/13**、`interval=0` **3/3**（已用最终 jar 重跑；证据 `docs/evidence/`）。
 **未验证**：真实客户端截图/视觉渲染（子代理 CUA 审批不可用）、全套逐键 `maxDev=0.00`、官方 installer 生产客户端、
-void 视觉截图、真实客户端 metadata 渲染、跨加载器实机互连、raw timeout 脚本、真实 TrueUUID/MySQL/MariaDB/PostgreSQL/
-代理链路——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0.5 / §6。
+void 视觉截图、真实客户端 metadata 渲染、真实客户端 look 微调（不采信；以 raw 为准）、MoveGuard A 修复前动态复现
+（静态线程分析 + 单测/源码 + real11 moved+logout 通过）、跨加载器实机互连、raw timeout 脚本、真实
+TrueUUID/MySQL/MariaDB/PostgreSQL/代理链路——详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) §0.5 / §0.6 / §6。
 
 ## 1.20.4 / Forge 49 适配要点
 

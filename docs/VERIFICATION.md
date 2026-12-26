@@ -1,30 +1,35 @@
 # UniLogin — 1.20.4-Forge 验证记录（VERIFICATION）
 
-- 记录日期：**2026-12-26**（Asia/Shanghai；**task-171 P0/P1 热修**，基于 2026-12-25 task-90 retrofit / 2026-12-24 首次交付）
+- 记录日期：**2026-12-26**（Asia/Shanghai；**task-171 P0/P1 热修** + **task-195 Forge MoveGuard A 线程竞态修复**，基于 2026-12-25 task-90 retrofit / 2026-12-24 首次交付）
 - 分支：`1.20.4-Forge`（orphan 独立历史）；worktree `D:\Project\UniLogin-worktrees\1.20.4-Forge`
-- **代码基线**：`ac02f87`（`fix(client): Forge channel version order + accept proactive OK auth result`，task-171）；
-  前序 `84dd899`（task-90 docs）、`ddcfa57`（chunk-batch ACK）、`9ba8d4d`（retrofit 主体）、`632d156`（actionbar/i18n/默认 void）；均已 push。
+- **代码基线**：`8bdb90b`（`fix(security): defer move guard off the Netty thread (Forge MoveGuard A)`，task-195）；
+  前序 `ac02f87`（task-171 channel 顺序 + proactive OK）、`84dd899`（task-90 docs）、`ddcfa57`（chunk-batch ACK）、
+  `9ba8d4d`（retrofit 主体）、`632d156`（actionbar/i18n/默认 void）；均已 push。
 - 契约基线：`main@406c08b…` 的 `docs/contracts/`（7 文件，未改，哈希与 main 一致）；
   `docs/UX_STANDARD.md` 已同步为 main 最新（2026-12-25 默认 void / actionbar 口径）；
   `LICENSE`（MITNC-1.0）、`docs/acceptance/FIRST_BATCH.md` 与 main 原文一致。
-- 判定标准：`main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）+ task-171（P0/P1 热修）。
-- **最终产物**（2026-12-26 task-171 clean build；**此前 1.20.4-Forge jar（≤ `50a1e8f3…`）对真实 Forge 客户端不可连，已作废**）：
+- 判定标准：`main@8290abf` 的 `docs/RETROFIT_CHECKLIST.md`（task-90）+ task-171（P0/P1 热修）+ task-195（sec-auditor task-194 ADDENDUM14 A）。
+- **最终产物**（2026-12-26 task-195 clean build；**此前 1.20.4-Forge jar ≤ `7d576f1b…` 有 MoveGuard A 风险、≤ `50a1e8f3…` 真实 Forge 客户端不可连，均已作废**）：
   `build/libs/UniLogin-1.0.0-1.20.4-Forge.jar`（唯一文件）
-  - 大小 **21,644,093 B**；SHA-256 **`7d576f1b377ce97cc01644e69f8d085d120873432d35a0b5dd4e5ca4d2767b28`**
+  - 大小 **21,646,125 B**；SHA-256 **`59696d13356acb59693ca535aea38266345f4b48d7a374e576a18af60d697b87`**
   - `UniLoginMod.class` major **61**（Java 17）；`./gradlew clean build` → **BUILD SUCCESSFUL**，
-    **44/44 tests PASSED**（13 个测试类，0 failure/0 error/0 skipped）
+    **55/55 tests PASSED**（14 个测试类，0 failure/0 error/0 skipped）
   - 不含 `net/minecraft/**` / `net/minecraftforge/**`；含 `unilogin.refmap.json`、`unilogin.mixins.json`、
     `data/unilogin/dimension/void.json` + `dimension_type/void.json`、10 语种 167 键 i18n
   - §0 的真实客户端证据与 §4 的全部真实服务端 raw E2E 均针对该最终 SHA 的 jar 执行
-    （`.work/e2e/p1final/`；结果 JSON 已入库 `docs/evidence/`）。
+    （`.work/e2e/t195/`；结果 JSON 已入库 `docs/evidence/`）。
 
-> 2026-12-24 的首次交付验证（`e6355c6`/`ff00ef94…`；旧 subtitle 秒数、默认 lockdown）与 2026-12-25
-> task-90 的 `50a1e8f3…`（39 tests）均已被 2026-12-26 task-171 取代（旧 jar 真实 Forge 客户端不可连）。
+> 2026-12-24 的首次交付验证（`e6355c6`/`ff00ef94…`；旧 subtitle 秒数、默认 lockdown）、2026-12-25
+> task-90 的 `50a1e8f3…`（39 tests）与 task-171 的 `7d576f1b…`（44 tests）均已被 2026-12-26 task-195 取代
+> （≤ `50a1e8f3…` 真实 Forge 客户端不可连；`7d576f1b…` 有 MoveGuard Netty-thread teleport A 风险）。
 > 历史结论保留在 git 历史与 `.work/e2e/`（如 `raw40/raw43/raw89` 非最终版）。本文件只陈述最终状态。
 
 ---
 
-## 0. 2026-12-26 task-171 P0/P1 热修（真实 Forge 客户端不可连 → 可连；chat 成功不解锁 → 解锁）
+## 0. 2026-12-26 task-171 P0/P1 热修 + task-195 MoveGuard A 线程修复
+
+> 0.1–0.5 为 task-171（`ac02f87`，jar `7d576f1b…`，44 tests）记录；**0.6 为 task-195（`8bdb90b`，最终 jar `59696d13…`，55 tests）**，
+> 其真实客户端/raw 证据取代 task-171 的对应数字（结论仍成立）。
 
 ### 0.1 P0：`ChannelBuilder` 调用顺序导致 Configuration 阶段 `mismatched mod channel list`
 
@@ -104,6 +109,74 @@ raw89-sec **15/15**、raw89-meta **9/9**、raw89-alias **6/6**、raw89-lockdown 
   `ClientState.submit`）触发，非人工在屏幕上键入；GUI 渲染/按钮/眼睛图标等交互外观未验。
 - 其余 §6 限制不变（void 视觉、跨加载器互连、真实 TrueUUID/JDBC/代理、raw timeout 等）。
 
+### 0.6 task-195：Forge MoveGuard A（`handleMovePlayer` HEAD 在 Netty 线程 `connection.teleport`）修复
+
+**审计来源**：sec-auditor task-194 `security-audit-round2\REPORT-ADDENDUM14-forge-moveguard.md` — 1.20.4-Forge 命中 **A RISK**
+（同 NeoForge 1.20.6 task-167 / 1.20.4-Neo task-182）：`ServerGamePacketListenerImplMixin` 的 `handleMovePlayer`
+`@Inject(HEAD)` 直接 `ForgeIsolationGuard.handleLockedMove`，而 HEAD 注入运行在 **Netty 线程**、早于 vanilla
+`PacketUtils.ensureRunningOnSameThread`；`movedBeyond` 为真时 `snap()` 直接
+`player.connection.teleport(...)` + `setYRot/setXRot/setDeltaMovement/setOnGround`，与 **server 线程的 relock
+teleport**（如 `/logout`）并发 `++awaitingTeleport` → 可能 lost update → 两个同 id 的
+`ClientboundPlayerPositionPacket` → 真客户端第二次 `accept_teleportation` 命中 vanilla
+`handleAcceptTeleportPacket(awaitingTeleport==id && awaitingPositionFromClient==null)` → `Invalid move player
+packet received` 被踢。此前 task-171 real6–10 的 `/logout` 在静止时触发（moved=false）未覆盖该并发。
+
+**1.20.4 字节码核对**（`javap -c`）：`PacketUtils.ensureRunningOnSameThread(...)`：`isSameThread()` 为 false 时
+`executeIfPossible(lambda$ensureRunningOnSameThread$0)` 并抛 `RunningOnDifferentThreadException`；该 lambda 在
+server 线程执行 `if (listener.shouldHandleMessage(packet)) packet.handle(listener)` → `handleMovePlayer` HEAD
+注入在 server 线程**再次运行**。因此「Netty 线程不 cancel/不改状态、直接 return」会让 vanilla 把同一包重派到
+server 线程，再由 guard 安全 cancel+snap。
+
+**修复（`8bdb90b`）**：
+- 新增 `core/isolation/MoveGuardPolicy`（同 Neo task-182 模式）：`decide(locked, onServerThread)` →
+  `PASS`（未锁）/`DEFER_TO_SERVER_THREAD`（锁定但非 server 线程）/`HANDLE_NOW`（锁定且 server 线程）；
+  `shouldCancelAndSnap(hasPosition, movedBeyondAnchor)`（仅 moved 才 cancel+snap；look-only/未变 PosRot 放行，
+  B 保持 OK）。
+- `ServerGamePacketListenerImplMixin.unilogin$handleLockedMove`：先取 player → 未锁/无 runtime 直接 return；
+  `onServerThread = player.getServer()!=null && player.getServer().isSameThread()`；
+  `MoveGuardPolicy.decide(true, onServerThread) != HANDLE_NOW` → **return（不 cancel/不 teleport/不改 yaw/pitch/速度/
+  onGround）**；仅 `HANDLE_NOW` 才调 `ForgeIsolationGuard.handleLockedMove` 并在返回 true 时 `ci.cancel()`。
+- `ForgeIsolationGuard.handleLockedMove` 纵深防御：在读取/修改任何玩家状态或 `snap()` 之前
+  `if (player.getServer()==null || !player.getServer().isSameThread()) return false;`（即使 mixin 门禁回归也不会
+  off-thread teleport；返回 false 即不 cancel，让 vanilla 重派）。
+- **其它 HEAD resync 审查**：`shouldHandleMessage`（Netty 线程）→ `ForgeIsolationGuard.onDeniedPacket` 的 3 个分支
+  （PlayerAction→resyncBlock、UseItemOn→resyncBlock+resyncInventory、UseItem/Interact→resyncInventory）全部
+  `schedule(player, task)` → `player.getServer().execute(task)`（server 线程）；`handleTeleportToEntityPacket`
+  仅 `ci.cancel()`（无状态修改/teleport）；`handleCustomCommandSuggestions` 仅 `ci.cancel()`（无状态修改）；
+  `handleClientInformation` TAIL 在 vanilla `ensureRunningOnSameThread` 之后 → server 线程。均不需要改动，
+  由 `MoveGuardPolicyTest.blockedInteractionResyncIsScheduledOntoTheServerThread` 源码断言锁定。
+- 新增 **`MoveGuardPolicyTest`（11 tests）**：决策矩阵（off-thread→defer、server→handle、未锁→pass）、
+  `shouldCancelAndSnap`（unchanged PosRot / look-only 不取消；moved 取消）、`movedBeyond` eps 边界；源码顺序断言：
+  mixin 中 `MoveGuardPolicy.decide` 必须先于 `handleLockedMove`/`ci.cancel`、DEFER 分支在 guard 调用前 `return;`、
+  `onServerThread` 来自 `player.getServer().isSameThread()`；guard 的 `isSameThread` 检查先于首次读 packet yaw 与
+  `snap()`；resync 三支均走 `schedule` 且 `schedule` 用 `getServer().execute(task)`。
+- clean build：**55/55 tests（14 类）**；jar **21,646,125 B**，SHA-256
+  **`59696d13356acb59693ca535aea38266345f4b48d7a374e576a18af60d697b87`**；日志 `.work/task195-final-cleanbuild.log`。
+
+**真实 Forge 1.20.4 客户端复测（`docs/evidence/real-client-1204-moveguard-evidence.md`，真实 dev runClient，scratch-only 驱动）**：
+- **real11 moved + 并发 relock ×2**（CHAT 注册→AUTH→按住 W→`/logout` 时 `moving=true`→锁定期继续注入 W 使位置包持续
+  触发 snap→chat `/login`→再按 W→第二次 `/logout`→`/login`）：两轮均成功 `onChallenge attempts=3 timeout=60`→
+  `CHAT_MODE locked=true`→锚点位置保持 `345088.5,100,388608.45`（snap 每 tick 拉回）→ 服务端 void→overworld 返回
+  正常；客户端/服务端 **无 `Invalid move player packet received` / `Invalid move`（server log 0 匹配）/无重复 position
+  id 导致踢出/无 disconnect**；两轮 `/login` 均 proactive OK→`AUTHENTICATED locked=false`，FINAL AUTHENTICATED 回到
+  overworld (12.5,71,84.7)。仅有的 2 条 `moved too quickly!` WARN 是回主世界传送 delta 的 vanilla 提示（同 real10 旧
+  行为，非踢出）。证据：`real11-moved-logout-console.log`、`real11-moved-logout-server-console.log`。
+- **real12（GUI submit 回归）**：`onOpenGui form=2`→`ClientState.submit(register)`→request-based OK
+  `action=2 rid=… method=1`→`AUTHENTICATED locked=false`→W 60 ticks dz=0.2（12.5,71,84.5→84.7）。
+- **real13（chat register 回归）**：proactive OK `action=0 rid=0 method=1`→`AUTHENTICATED locked=false`→W 60 ticks dz=1.2。
+- **look**：real11 中用 `setYRot(123)/setXRot(15)` 做客户端 look 微调后读回为 yaw=-180/pitch=0（共享未聚焦桌面鼠标/
+  传送干扰，**真实客户端 look 该项不算通过/不采信**）；look 保持以 **raw89-ux 30/30**（`snap_preserves_look_yaw`
+  yaw=90/pitch=12；`look_only_not_snapped`；`look_only_after_snaps_still_allowed`）为准（同一最终 jar）。
+- **最终 jar（`59696d13…`）raw E2E**（`.work/e2e/t195/`，证据已覆盖 `docs/evidence/`）：raw full **23/23**、
+  command main **26/26**、raw89-ux **30/30**、raw89-meta **9/9**、raw89-i18n **11/11**、raw89-sec **15/15**、
+  raw89-alias **6/6**、raw89-lockdown **9/9**（首次遇已知 raw 0.5 格跳变 vanilla `moved wrongly` 抖动致
+  `lockdown_movement_allowed_after_auth` 1 项 FAIL，立即重跑 9/9 PASS；同一 harness 局限见 §4）、raw38 chat
+  **13/13**、raw0 **3/3**。
+- **限制（如实）**：A 竞态是静态线程安全发现，**未做修复前动态复现**（lost update 依赖时序）；本修复由
+  `MoveGuardPolicyTest`（决策/源码顺序）+ 1.20.4 `ensureRunningOnSameThread` 字节码 + real11 两轮 moved+并发 relock
+  无 Invalid move 共同支撑。真实客户端仍为 dev `runClient`（非 installer 生产客户端）、无截图（子代理 CUA 审批
+  不可用）；chat/GUI 与 W 注入由 scratch 驱动真实客户端 API；look 微调在真实客户端不采信（见上）。
+
 ---
 
 ## 1. 工具链（沿用并实测）
@@ -130,7 +203,7 @@ raw89-sec **15/15**、raw89-meta **9/9**、raw89-alias **6/6**、raw89-lockdown 
 
 ---
 
-## 2. 最终 clean build 与自动化测试（44/44）
+## 2. 最终 clean build 与自动化测试（55/55）
 
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
@@ -138,11 +211,15 @@ cd D:\Project\UniLogin-worktrees\1.20.4-Forge
 .\gradlew.bat --console=plain clean build
 ```
 
-- `BUILD SUCCESSFUL in 1m 25s`、`12 actionable tasks`；日志 `.work/p0p1-final-cleanbuild.log`（2026-12-26 task-171 final）。
-- **44 tests / 13 classes 全部 PASS**：`UxPolicyTest`(7)、`UxConfigTest`(4)、`I18nAndPasswordTest`(4)、
+- `BUILD SUCCESSFUL in 41s`、`12 actionable tasks`；日志 `.work/task195-final-cleanbuild.log`（2026-12-26 task-195 final）。
+- **55 tests / 14 classes 全部 PASS**：`UxPolicyTest`(7)、`UxConfigTest`(4)、`I18nAndPasswordTest`(4)、
   `ProtocolVectorsTest`(3)、`AuthFlowTest`(3)、`CommandFlowTest`(4)、`PremiumFlowTest`(4)、`StorageTest`(4)、
   `ForgeBridgeProxyTest`(1)、`MixinWiringTest`(2)、`IsolationSecurityPolicyTest`(3)、
-  `NetworkChannelOrderTest`(1)（task-171 P0）、`ChatAuthResultAcceptanceTest`(4)（task-171 P1）。
+  `NetworkChannelOrderTest`(1)（task-171 P0）、`ChatAuthResultAcceptanceTest`(4)（task-171 P1）、
+  `MoveGuardPolicyTest`(11)（task-195 MoveGuard A）。
+- 2026-12-26 task-195 新增断言：`MoveGuardPolicyTest`（决策矩阵：off-thread→DEFER/不 cancel 不改状态、server→HANDLE、
+  未锁→PASS；look-only/未变 PosRot 不取消、moved 取消、eps；mixin 源码顺序 `decide` 先于 `handleLockedMove`/`ci.cancel`；
+  guard 的 `isSameThread` 先于读 yaw/snap；onDeniedPacket 三支 resync 全走 `schedule`→`execute`）。见 §0.6。
 - 2026-12-26 task-171 新增断言：`NetworkChannelOrderTest`（`networkProtocolVersion` 先于 `optional()` 的源码顺序
   pin）；`ChatAuthResultAcceptanceTest`（见 §0.2：proactive OK 1..4 → AUTHENTICATED/unlocked、request-based GUI OK、
   非法形状仍拒、malformed 不解锁）。
@@ -160,7 +237,7 @@ cd D:\Project\UniLogin-worktrees\1.20.4-Forge
     重复同 locale 为 no-op**。
   - `AuthFlowTest.chatThirdWrongPasswordKicksWithTooManyAttempts`：ClientHello 会话第 3 次错密 → KICK(25)+disconnect。
   - `IsolationSecurityPolicyTest`：见 §1/§5。
-- 构建产物清单：`build/libs/` 仅 `UniLogin-1.0.0-1.20.4-Forge.jar`（21,644,093 B，SHA 见文首）。
+- 构建产物清单：`build/libs/` 仅 `UniLogin-1.0.0-1.20.4-Forge.jar`（21,646,125 B，SHA 见文首）。
 
 ---
 
@@ -386,7 +463,7 @@ Login + Configuration `ping/pong` + Play）。脚本来自 1.20.4-Fabric 的 `ra
 ```powershell
 $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'
 cd D:\Project\UniLogin-worktrees\1.20.4-Forge
-.\gradlew.bat --console=plain clean build          # 44 tests；build/libs/UniLogin-1.0.0-1.20.4-Forge.jar
+.\gradlew.bat --console=plain clean build          # 55 tests；build/libs/UniLogin-1.0.0-1.20.4-Forge.jar
 
 # 服务端（.work/server-1.20.4 已安装 Forge 49.2.13；mods 仅本 jar；默认配置 void/title/10）
 #   启动：java @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.4-49.2.13/win_args.txt nogui
@@ -407,10 +484,12 @@ node raw89-sec.js --port 25904 --rconPort 25905 --rconPass <pw> --outDir <out> -
 - `9ba8d4d` `feat(ux,security): retrofit actionbar/i18n, default void hard-freeze and locked packet security`（Phase B/C）
 - `ddcfa57` `fix(security): allow 1.20.2+ chunk-batch ACK for locked void spectators`
 - `84dd899` `docs(verification): record 1.20.4-Forge task-90 retrofit, final jar and raw E2E`
-- **`ac02f87` `fix(client): Forge channel version order + accept proactive OK auth result`**（task-171 P0+P1 代码+回归测试+最终 raw 证据）
-- 本 VERIFICATION/README/CONTRACT/`docs/evidence/real-client-1204-*` 随后的
-  `docs(verification): record task-171 P0/P1 real-client fix ...` 提交；`origin/1.20.4-Forge` 已 push。
-  最终 HEAD 见 `git log -1` 与回报消息（代码 commit `ac02f87`；docs commit 为其子提交）。
+- **`ac02f87` `fix(client): Forge channel version order + accept proactive OK auth result`**（task-171 P0+P1 代码+回归测试）
+- `fee41de`/`769105d` task-171 docs/real-client 证据（`real-client-1204-*`）
+- **`8bdb90b` `fix(security): defer move guard off the Netty thread (Forge MoveGuard A)`**（task-195 代码+`MoveGuardPolicyTest`）
+- 本 VERIFICATION/README/CONTRACT/`docs/evidence/real-client-1204-moveguard-*` 随后的
+  `docs(verification): record task-195 MoveGuard A fix ...` 提交；`origin/1.20.4-Forge` 已 push。
+  最终 HEAD 见 `git log -1` 与回报消息（代码 commit `8bdb90b`；docs commit 为其子提交）。
 - 工作区干净；`build/`、`.work/`、测试库/日志/密钥不入库；作者 `Codfish789 <codfish@codfish.top>`；
   分支 orphan（无 main 共同历史）；未修改 main 或其他分支/预览包。
 

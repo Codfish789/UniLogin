@@ -1,6 +1,6 @@
 {
-  "user": "T89I12790",
-  "runId": "2026-12-26T01-11-52-790Z",
+  "user": "T89I18360",
+  "runId": "2026-12-26T02-16-58-360Z",
   "pass": true,
   "checksPass": 11,
   "checksFail": 0,
@@ -13,7 +13,7 @@
     {
       "name": "late_zh_refresh_title_subtitle_actionbar",
       "pass": true,
-      "detail": "{\"delayTitle\":14,\"delaySub\":16,\"delayBar\":17,\"title\":\"[ 注册 ]\",\"sub\":\"/register <密码> <确认密码>\",\"bar\":\"剩余时间：57 秒 · 剩余次数：3\"}"
+      "detail": "{\"delayTitle\":5,\"delaySub\":6,\"delayBar\":7,\"title\":\"[ 注册 ]\",\"sub\":\"/register <密码> <确认密码>\",\"bar\":\"剩余时间：57 秒 · 剩余次数：3\"}"
     },
     {
       "name": "late_zh_no_extra_guide_and_no_reset",
@@ -28,7 +28,7 @@
     {
       "name": "zh_to_en_refresh_all_three",
       "pass": true,
-      "detail": "{\"delay\":2,\"sub\":\"/register <password> <confirm>\",\"bar\":\"Time left: 54s · Attempts left: 3\",\"guides\":1}"
+      "detail": "{\"delay\":1,\"sub\":\"/register <password> <confirm>\",\"bar\":\"Time left: 54s · Attempts left: 3\",\"guides\":1}"
     },
     {
       "name": "zh_register_green_and_clear",
@@ -43,7 +43,7 @@
     {
       "name": "zh_wrong_password_attempts_2",
       "pass": true,
-      "detail": "delay=408 bar=剩余时间：59 秒 · 剩余次数：2"
+      "detail": "delay=245 bar=剩余时间：59 秒 · 剩余次数：2"
     },
     {
       "name": "en_switch_keeps_real_attempts_2",
