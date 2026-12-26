@@ -126,6 +126,8 @@ legacy-client task-174 真客户端实证（旧 jar E3D5D595… / HEAD 7cec938�
 
 **修复**：parser 放行 `code==OK && authMethod 1..4 && requestId==0 && action==0` 的主动 OK；其它非法形状仍拒绝（`action=0 + requestId!=0 + authMethod`、`OK method=0 action=0`、`OK remaining!=0xFF`、非 OK `method!=0`）。server 不改（帧符合契约）。新增 `ChatAuthResultAcceptanceTest` 4 tests：主动 OK `parseAuthResult → onAuthResult → AUTHENTICATED`、`isAuthenticated()=true`、`challenge=null`、`interactionLocked()=false`、attempts=0xFF；method 1..4 均可解析；GUI request-based `rid==pendingId` 路径仍认证；非法形状仍拒绝。总 **70 tests / 18 classes**。
 
+**真客户端复测（legacy-client task-181，最终 jar FC330126… / HEAD dfbf544，fresh DB/world、difficulty=1、snooper=true）— PASS**：`chatauth` **27/27** —— 锁定态 W 50tick dist=0.0196≈0；chat `/register` → `PHASE_CHANGE 6 AUTHENTICATED`、`auth=true/locked=false/ch=false/hello=true/attempts=255`、绿字恰1、HUD清；**W 40tick moved=3.200**（T181A 8.08）；zombie 正常伤害 **20→18.33**（+1 tick；T181A 20→17.5）；`/logout`→CHANGED/locked→chat `/login` → AUTHENTICATED、W **8.344**；`/l` → AUTHENTICATED、W **2.716**；`/logout`→`/login gui`→GUI submit→AUTHENTICATED；GUI 模式 `/logout`→UniLoginScreen(registerForm=false) 重开→submit→AUTHENTICATED。三错踢→同 JVM 重连→CHAT_MODE/hello/ch/locked/attempts 正常→`/login gui`→submit→AUTHENTICATED、1绿字、closed：**recon 12/13**（唯一 false = 已知 harness `-x downloadAssets` LanguageManager 空 `recon_hello_locale_zh`；hello zh 真客户端仍 UNVERIFIED）。`/reg` 别名字符串本轮未单列（chat `/register` 同路径 PASS；task-164 `/reg` 已 PASS）。报告 `REPORT-1.13.2-Forge.md` §task-175/181、证据 `logs\evidence-t181\`、截图 `screenshots\preview15e-1.13.2-Forge-FC330126\`（17 张）。
+
 ## 1.13.2 平台偏差摘要（必须阅读）
 
 1. **无 Mixin 运行时**：所有拦截用 Netty pipeline 守卫（C2S 入站 allowlist、出站元数据隐私）与官方 `PlayerList#canPlayerLogin`/`setPlayerList` 完成；无 Mixin/ASM/refmap 类。
