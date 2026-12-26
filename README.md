@@ -37,8 +37,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 
 官方 MDK（GitHub `NeoForgeMDKs/MDK-26.4.1-ModDevGradle` main）的 Gradle 9.2.1 wrapper + MDG 2.0.151；
 `neo_version=26.4.1.5-beta`；`java.toolchain.languageVersion = 25`。产物唯一：
-`build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`。最终 clean build：**24,240,902 bytes**，SHA-256
-`159014ac8c30c5be738940ada113508c4a56c1f56e2775be088954c28627592f`，**13 测试类 / 83 tests / 0 failures**；
+`build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`。最终 clean build：**24,240,984 bytes**，SHA-256
+`f63cef322a2c90881e642d70fbbf1d7e98af3f1738349be623b88958b7f782ba`，**13 测试类 / 83 tests / 0 failures**；
 `javap` major **69**；jar 内无 `net/minecraft`/`net/neoforged` 类（MC/NeoForge 从不 shade）；manifest 带
 版本四元组与 `UniLogin-Mod-Loader: NeoForge`。
 
@@ -120,6 +120,6 @@ bidirectional, version 1, raw wire body)`；`storage=SQLITE (ready)`；`isolatio
 - **P0（共享 26.4.1 代码）**：真客户端 `/register` 成功后 server 已回 overworld/SURVIVAL/auth=true，但
   客户端卡 `LevelLoadingScreen`、认证后移动无效；`/logout` 回 void 正常。该报告来自 26.4.1-Fabric
   真客户端实测，26.4.1-Forge/NeoForge 的 `ProtectionManager.restoreFromVoid` 使用同一
-  `player.teleportTo(back, ...)` 路径，**同样可能受影响**；本分支尚未修复（等待 task-160 root cause
+  `player.teleportTo(back, ...)` 路径，**同样可能受影响**；已加入候选修复（见 VERIFICATION §5），但尚未经真客户端验证（等待 task-160 root cause
   后同步 Forge/NeoForge），在 VERIFICATION 中明确记录。
 - `runServer` 为 MDG 开发运行（dev），未单独执行安装器式生产服；NeoForge 26.4.1.5 是 **beta**。

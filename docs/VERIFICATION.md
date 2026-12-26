@@ -4,7 +4,7 @@
 > `unilogin:void` datapack 载入并保存、SQLite ready、`unilogin:auth` optional payload 注册、
 > RCON 命令/别名/reload/优雅停服通过；56/56 mixin target 静态核对通过。**
 > **raw 协议/游戏内玩家/客户端 GUI 未验证（UNVERIFIED）**；**已知 P0：共享 26.4.1
-> `restoreFromVoid` 的 void→overworld 真客户端问题（26.4.1-Fabric 真客户端实测），本分支未修，
+> `restoreFromVoid` 的 void→overworld 真客户端问题（26.4.1-Fabric 真客户端实测），本分支已加候选修复（未验证），
 > 等待 task-160 root cause。**
 
 ## 1. 工具链实查
@@ -32,8 +32,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 ```
 
 - `BUILD SUCCESSFUL`；**13 测试类 / 83 tests / 0 failures / 0 errors / 0 skipped**（JUnit 5）。
-- 产物 `build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`：**24,240,902 bytes**，SHA-256
-  **`159014ac8c30c5be738940ada113508c4a56c1f56e2775be088954c28627592f`**；`javap -verbose` major
+- 产物 `build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`：**24,240,984 bytes**，SHA-256
+  **`f63cef322a2c90881e642d70fbbf1d7e98af3f1738349be623b88958b7f782ba`**；`javap -verbose` major
   **69**（Java 25）；`entries=5150`，`net/minecraft/` 与 `net/neoforged/` 条目 **0**；manifest：
   `UniLogin-*-Version`、`UniLogin-Minecraft-Version: 26.4.1`、`UniLogin-Mod-Loader: NeoForge`、
   `License: MITNC-1.0`；`META-INF/neoforge.mods.toml`、`pack.mcmeta`、`unilogin.mixins.json`、
@@ -132,7 +132,7 @@ RCON（真实 TCP）实测：
   `new ServerLevel` 注册；两个 datapack JSON；i18n 10 语种 167 keys；`grep net.neoforged` 仅 loader
   适配，无 MC/NeoForge 类进 jar。
 
-## 5. 已知 P0（真客户端 void→overworld，未修，等待 task-160 root cause）
+## 5. 已知 P0（真客户端 void→overworld；候选修复已加，未验证）
 
 lead 通报的 26.4.1-Fabric 真客户端实测：默认 void，`/register` 成功后 server 已 returned overworld /
 SURVIVAL / auth=true，但**客户端卡 `LevelLoadingScreen` ≥13s，认证后强制 W 40 ticks maxDev=0.000
@@ -148,8 +148,7 @@ outbound filter 仍拦维度切换/StartChunkSend/ChunkBatch/PlayerLoaded。
   `shouldFilterLockedInfo` 需 `locked`；即认证后两过滤器按当前代码均返回 false（未发现 filter 仍拦的
   直接证据）——因此更可能根因在 26.4.1 `player.teleportTo` 跨维度后的 chunk/player-loaded 握手，而非
   outbound filter（待 task-160 实测确认）。
-- **本分支当前没有修复该 P0**；待 task-160 root cause 出来后与 26.4.1-Forge 同步提交修复并复验/更
-  新 VERIFICATION。在此之前不得声称 void→overworld 真客户端行为已验收。
+- **候选修复已加入（未验证）**：`restoreFromVoid` 末尾（anchor 更新后、log 前）新增 `back.getChunkSource().move(player)`；依据是 26.4.1 bytecode 实查：`ServerPlayer.teleportTo`→`Entity.teleportTo`→`ServerPlayer.teleport(TeleportTransition)` 会发 Respawn/LevelInfo，但 chunk tracking 只由 `ServerChunkCache.move`（客户端移动包/载具/相机）触发；在客户端仍在 LevelLoadingScreen 时显式 move 一次以启动目标维度 chunk/chunk-batch。**未经过真客户端验证**，需 task-160 root cause 确认后保留/调整并复验；在此之前不得声称 void→overworld 真客户端行为已验收。
 
 ## 6. 未验证项（UNVERIFIED）
 
@@ -162,7 +161,7 @@ outbound filter 仍拦维度切换/StartChunkSend/ChunkBatch/PlayerLoaded。
 4. 逐 Mixin 运行时变换/行为（只有 56/56 静态 target 检查 + 启动无 injection 错误）。
 5. `runServer` 是 MDG 开发运行，未单独执行安装器式生产服；NeoForge 26.4.1.5 是 beta。
 6. 非 SQLite JDBC 后端仅单测/代码覆盖；未连真实服务器。
-7. **P0 见 §5**：void→overworld 真客户端恢复未通过，且当前未修。
+7. **P0 见 §5**：void→overworld 真客户端恢复未通过，候选修复已加但未经真客户端验证。
 
 ## 7. 复现证据路径（scratch，不入库）
 

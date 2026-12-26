@@ -418,6 +418,16 @@ public final class ProtectionManager {
             s.anchorYaw = yaw;
             s.anchorPitch = pitch;
             s.lastCorrectionAt = 0;
+            // task-160 candidate: in 26.4.1 ServerPlayer.teleportTo delegates to the full
+            // ServerPlayer.teleport(TeleportTransition) (Respawn + level info), but chunk tracking
+            // is updated by ServerChunkCache.move only on client movement/vehicle packets. Force
+            // one move for the destination dimension so chunks/chunk-batch start even while the
+            // client is still on LevelLoadingScreen. (Bounded, idempotent, best-effort.)
+            try {
+                back.getChunkSource().move(player);
+            } catch (Throwable ignored) {
+                // next movement packet also calls move; never fail restore for a tracking hint
+            }
             UniLoginNeoForge.LOGGER.info("[UniLogin] void isolation: {} returned to {} at ({},{},{}) gamemode={}",
                     s.username, s.anchorDimension, x, y, z, gm);
             return true;

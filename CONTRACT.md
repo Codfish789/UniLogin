@@ -77,7 +77,7 @@
 - **P0 共享 26.4.1 问题未修**：26.4.1-Fabric 真客户端 `/register` 后 server 已 returned
   overworld/SURVIVAL/auth=true，但客户端卡 LevelLoadingScreen 且认证后 W 40 ticks 不可动；`/logout`
   回 void 正常。26.4.1-Forge/NeoForge 的 `restoreFromVoid` 使用同一 `player.teleportTo(back, ...)`
-  路径，极可能同 bug。等待 task-160 root cause 后同步修复；本分支当前未包含修复，VERIFICATION 如实
+  路径，极可能同 bug。等待 task-160 root cause 后同步修复；已加入候选修复（restoreFromVoid 后显式 back.getChunkSource().move(player)），但未经真客户端验证；VERIFICATION 如实
   记录，不声称 void→overworld 客户端行为已验收。
 - `IsolationSecurityPolicyTest.policyNamesResolveToReal2641PacketClasses` 依赖真实 MC packet 类：
   MDG 默认测试类路径没有 MC → 第一次 clean build 1 failed；在 `testImplementation` 加入
