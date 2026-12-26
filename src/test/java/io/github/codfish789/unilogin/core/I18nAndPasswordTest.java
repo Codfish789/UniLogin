@@ -70,6 +70,16 @@ class I18nAndPasswordTest {
             assertTrue(timeOnly.contains("{seconds}"), loc);
             assertFalse(timeOnly.contains("{attempts}"), loc);
         }
+        // task-161: zh actionbar wording/spacing must match UX_STANDARD exactly ("剩余次数", space before 秒).
+        assertEquals("&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7",
+                i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"),
+                "zh_cn actionbar template is the UX_STANDARD wording");
+        assertEquals("剩余时间：49 秒 · 剩余次数：3",
+                I18n.stripFormatting(i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)),
+                "zh_cn actionbar rendered text (spaces + 剩余次数)");
+        assertEquals("剩餘時間：49 秒 · 剩餘次數：3",
+                I18n.stripFormatting(i18n.text("zh_tw", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)),
+                "zh_tw actionbar rendered text (spaces + 剩餘次數)");
     }
 
     private static String placeholders(String s) {

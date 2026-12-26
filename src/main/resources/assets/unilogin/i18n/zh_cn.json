@@ -165,6 +165,6 @@
   "unilogin.reminder.title.login": "登录",
   "unilogin.reminder.subtitle.register": "&b&l/register&r &7<密码> <确认密码>",
   "unilogin.reminder.subtitle.login": "&b&l/login&r &7<密码>",
-  "unilogin.reminder.actionbar": "&7剩余时间：&6&l{seconds} 秒 &8· &7剩余尝试次数：&6&l{attempts}",
+  "unilogin.reminder.actionbar": "&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7",
   "unilogin.reminder.actionbar.timeOnly": "&7剩余时间：&6&l{seconds} 秒"
 }

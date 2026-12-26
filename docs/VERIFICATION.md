@@ -117,7 +117,7 @@
 | `forge.ForgeEventCancelabilityAuditTest` | 5 | **task-124 审计**：20 个被取消事件均 `@Cancelable`；`LivingSetAttackTargetEvent`/`PlayerContainerEvent.Open`/`PlayerSleepInBedEvent`/`PlayerInteractEvent` 基类与 `LeftClickEmpty`/`RightClickEmpty` 等确认**不可取消**；`cancel()` 先查 `isCancelable()`；源码守卫 onTarget/onSleep/onContainerOpen 不调用 setCanceled 且走非 cancel 机制；客户端 `tryCancel` 守卫；`new Event(){}` 的 `setCanceled` 抛 UOE 且 `ForgeEvents.cancel` 安全返回 false |
 
 关键回归（`ReminderFlowTest.chatLogoutShowsLoginTitleAndWrongLoginAttemptsTick321ThenThirdKicks25`）：真实 SQLite + fake clock，
-`/register` → `/logout` → 错密 #1 actionbar `剩余尝试次数：2` → #2 `1` → #3 KICK 25 + disconnect + 清 UI；无密码回显。
+`/register` → `/logout` → 错密 #1 actionbar `剩余次数：2` → #2 `1` → #3 KICK 25 + disconnect + 清 UI；无密码回显。
 `CommandFlowTest.thirdWrongChatLoginKicksWithTooManyAttemptsAndDisconnects`：聊天 `/login` 三错 = KICK 25（`ERR_TOO_MANY_ATTEMPTS`）
 + 恰一次 disconnect，`remainingAttempts` 真实递减。**没有旧 1.20.1 不可达分支 bug**（`ERR_INVALID_PASSWORD && remaining==0`
 在通用 terminal 分支之前处理）。
@@ -202,14 +202,14 @@ Forge 自身的 `Incorrect key server.removeErroringBlockEntities…` 配置修�
 - **冻结**：look-only `look` 包 300ms 内不触发任何位置回拉（允许环顾）；连续 5 个位置包（55ms 间隔）→ 收到 ≥4 个
   `position` 回拉，最后位置 = anchor（±0.01）；RCON Position 仍 anchor、Dimension 仍 void。
 - **迟到 locale**：`ClientSettings` 改 `zh_cn` 后收到新 title `[ 注册 ]`、subtitle `&b&l/register…<密码>…`、
-  actionbar `剩余时间：… 秒 · 剩余尝试次数：3`；三者同时刷新；chats/clears 不增；随后每秒 actionbar 继续中文。
+  actionbar `剩余时间：… 秒 · 剩余次数：3`；三者同时刷新；chats/clears 不增；随后每秒 actionbar 继续中文。
 - **`/register` 聊天命令**（vanilla）：成功后 `respawn` 回 `minecraft:overworld`、gamemode 0；返回位置 = 原位置
   （由服务端 `logged in with entity id … at (x, y, z)` 日志做真值，客户端不再收到预 void 位置包）；`clear_titles` +
   空 actionbar；一行绿色 `注册成功，已自动登录。`；1.5s 后无 title/actionbar 再发；RCON Dimension overworld；
   认证后发送 0.25 步长位置包 → RCON 位置实际改变（x +0.25，重试机制规避 vanilla 对 raw 客户端的传送确认/移动校验）。
 - **`/logout`**：单条本地化聊天行（`已登出。 /login <密码> 或 /login gui`）；`respawn` 回 `unilogin:void`/SPECTATOR；
-  回到同一个 512 网格 anchor；title `[ 登录 ]` + 命令副标题 + actionbar `剩余尝试次数：3`。
-- **chat `/login` 三错踢（真实 3→2→1）**：错 #1 → actionbar `剩余尝试次数：2`；#2 → `1`；两次均无 KICK/disconnect、
+  回到同一个 512 网格 anchor；title `[ 登录 ]` + 命令副标题 + actionbar `剩余次数：3`。
+- **chat `/login` 三错踢（真实 3→2→1）**：错 #1 → actionbar `剩余次数：2`；#2 → `1`；两次均无 KICK/disconnect、
   仍 UNAUTHENTICATED；第 3 次 → 自定义 S2C_KICK **reason=25** + `kick_disconnect`（“密码错误次数过多…”）+ 1 次断开 +
   clear + 之后无 actionbar；chat 三项错误回显均为 `密码错误。`，全程无密码回显。
 - **新连接正确 `/login`**：重新连接 → title `[ Login ]`；`/login <password>` → respawn overworld gm 0 + 绿字
@@ -676,3 +676,22 @@ $env:NODE_PATH='D:\Project\UniLogin-scratch\impl-1194-forge\client\node_modules'
 构建日志 `build11.log`（task-66）、`build96final.log`（task-96）、`build104final.log`（task-104）；各 run 的
 `runs\<label>\runner.log`、`client-stdout.log`、`server-stdout.log`。jar 内条目
 `final-jar-list.txt`（task-66 版）；最终 jar 条目以 `jar tf build\libs\UniLogin-1.0.0-1.17.1-Forge.jar` 为准。
+
+
+---
+
+## task-161：zh actionbar 文案合规 sweep（2026-12-26）
+
+- 依据 `UX_STANDARD.md`：`zh_cn` `unilogin.reminder.actionbar` →
+  `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`；`zh_tw` 同步 →
+  `&7剩餘時間：&6&l{seconds}&r&7 秒 &8· &7剩餘次數：&6&l{attempts}&r&7`。
+- 仅文案：不改 key 集（168 keys、10 语种 parity）、占位符/样式、`unilogin.reminder.actionbar.timeOnly`（未改）、
+  GUI 字段标签 `unilogin.gui.label.remainingAttempts`、行为/协议/默认值；`docs/contracts/` 冻结副本与
+  `docs/UX_STANDARD.md` 主分支副本未改。
+- 上文 raw 记录中的 zh actionbar 文本已按 task-161 标准对齐（历史原始输出见 git 历史；旧措辞含「尝试」）。
+- 测试：`I18nAndPasswordTest` 新增 zh_cn/zh_tw 模板+渲染字面断言（49 秒 → `剩余时间：49 秒 · 剩余次数：3` /
+  `剩餘時間：49 秒 · 剩餘次數：3`）；`ReminderFlowTest` 的 zh 期望仍由 i18n 实时生成；clean build
+  **74/74 tests / 18 classes**，jar 21,632,966 B / SHA-256
+  `3d5b5931cb67a936ff6c6f40706169df589d6c0bdf2199b44cdf0324fd4dc646`。
+- 本轮**未重跑 raw**（tests + 静态 + 新 jar 资源核对）：1.17.1 的 scratch raw 脚本 `ux-1171.js` 仍含旧 zh 措辞
+  断言（scratch，不在仓库），未在本次时限内改跑；本分支 zh 字面由 JUnit 渲染断言直接固定。
