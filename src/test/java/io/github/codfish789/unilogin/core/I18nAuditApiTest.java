@@ -199,6 +199,15 @@ class I18nAuditApiTest {
         String enBar = I18n.stripColors(i18n.format("en_us", "unilogin.reminder.actionbar", Map.of("seconds", 49, "attempts", 2)));
         assertTrue(enBar.contains("Time left: 49s"), "en_us actionbar countdown label: " + enBar);
         assertTrue(enBar.contains("Attempts left: 2"), "en_us actionbar attempts label: " + enBar);
+        // task-161: zh actionbar wording/spacing must match UX_STANDARD exactly ("剩余次数", space before 秒).
+        assertEquals("&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7", i18n.raw("zh_cn", "unilogin.reminder.actionbar"),
+                "zh_cn actionbar template is the UX_STANDARD wording");
+        assertEquals("剩余时间：49 秒 · 剩余次数：2",
+                I18n.stripColors(i18n.format("zh_cn", "unilogin.reminder.actionbar", Map.of("seconds", 49, "attempts", 2))),
+                "zh_cn actionbar rendered text (spaces + 剩余次数)");
+        assertEquals("剩餘時間：49 秒 · 剩餘次數：2",
+                I18n.stripColors(i18n.format("zh_tw", "unilogin.reminder.actionbar", Map.of("seconds", 49, "attempts", 2))),
+                "zh_tw actionbar rendered text (spaces + 剩餘次數)");
         // Subtitle values are the command hints only (no "Use ", no seconds/attempts).
         String enSub = I18n.stripColors(i18n.format("en_us", "unilogin.reminder.subtitle.register", Map.of()));
         assertTrue(enSub.contains("/register") && enSub.contains("<password>") && enSub.contains("<confirm>"), enSub);

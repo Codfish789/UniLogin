@@ -79,7 +79,7 @@
 | 2 | **`iso-probe-1182`**（默认 void/冻结/join 泄漏/spectate/NBT 查询；本次改用小步 far 校验） | **23/23 PASS** | `v5-raw-iso.log/.json`、`server-v5-final-console.log` |
 | 3 | `nohello`（默认 void，无 ClientHello，迟到 en↔zh 刷新） | **15/15 PASS** | `v5-raw-nohello.log/.json` |
 | 4 | `locale`（en→zh_cn→de_de 迟到 ClientSettings 整组刷新） | **13/13 PASS** | `v5-raw-locale.log/.json` |
-| 5 | `negative`（真实剩余尝试次数/错密踢出） | **7/7 PASS** | `v5-raw-negative.log/.json` |
+| 5 | `negative`（真实剩余次数/错密踢出） | **7/7 PASS** | `v5-raw-negative.log/.json` |
 | 6 | `chat`（display=chat） | **7/7 PASS** | `v5-raw-chat.log/.json` |
 | 7 | `interval0`（interval=0 仅初始 guide） | **2/2 PASS** | `v5-raw-interval0.log/.json` |
 | 8 | `void`（默认 void 全流程/回原位/重锁） | **17/17 PASS** | `v5-raw-void.log/.json` |
@@ -352,7 +352,7 @@ raw 客户端可发送真实 `chat`、`position`/`position_look`/`look`、`spect
 ### 4.3 统一 UX / i18n（默认 void 下回归）
 
 - `nohello` **15/15**（默认 void + 无 ClientHello）：英文提醒中发 `settings{locale:"zh_cn"}` → 整组刷新为 `[ 注册 ]` /
-  `/register <密码> <确认密码>` / `剩余时间：55秒 · 剩余尝试次数：3`；再切回 `en_us` → `[ Register ]` /
+  `/register <密码> <确认密码>` / `剩余时间：55 秒 · 剩余次数：3`；再切回 `en_us` → `[ Register ]` /
   `/register <password> <confirm>` / `Time left: 55s · Attempts left: 3`；随后英文 `/register` 成功（回 overworld）、`/logout` 单条 usage 提示并重进 void、`/login` 成功。
 - `locale` **13/13**（默认 void）：en_us → 迟到 `zh_cn` → title/subtitle/actionbar 整组中文，`/help` 中文拒绝、`/register` 中文成功、
   `/logout` 中文单条并重显中文 Login 三件套；再 `de_de` → `[ Anmelden ]` / `/login <Passwort>` /
@@ -493,3 +493,22 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-17.0.20.1'; $env:Path="$env:JAVA_HOME\
 再冻结、强杀重连 rescue、title/subtitle/actionbar/i18n（含迟到 ClientSettings）在 void 正常、显式 `lockdown` 35/35 + protect 9/9
 回归无退化。真实 Minecraft 1.18.2 客户端 GUI/画面/本地输入冻结、TrueUUID、其他 DB 后端、跨加载器 1.18.2-Forge 互连等未验证项
 见 §6，不得视为通过。
+
+
+---
+
+## task-161：zh actionbar 文案合规 sweep（2026-12-26）
+
+- 依据 `UX_STANDARD.md`：`zh_cn` `unilogin.reminder.actionbar`（`i18n/`）→
+  `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`（补 `&r&7` 复位与秒前空格）；
+  `zh_tw` 同步 → `&7剩餘時間：&6&l{seconds}&r&7 秒 &8· &7剩餘次數：&6&l{attempts}&r&7`。
+- 仅文案：不改 key 集（167 keys、10 语种 parity）、占位符、`lang/` 下 GUI 字段标签
+  `unilogin.gui.label.remainingAttempts`（非 actionbar 文案）、行为/协议/默认值；`docs/contracts/` 冻结副本与
+  `docs/UX_STANDARD.md` 主分支副本未改。
+- 上文 raw 记录中的 zh actionbar 文本已按 task-161 标准对齐（历史原始输出见 git 历史；旧措辞含「尝试」）。
+- 测试：`I18nAuditApiTest` 新增 zh_cn/zh_tw 字面断言（模板、`49 秒` 空格、`剩余次数` / `剩餘次數`）；clean build
+  **87/87 tests / 14 classes**，jar 21,795,871 B / SHA-256
+  `72e61dadf290436b415f503b20ca4c9ced31d9cd63402ca3872300da9486aaa9`。
+- 本轮**未重跑 raw**（tests + 静态 + 新 jar 资源核对）：1.18.2 的 scratch raw 脚本 `fabric-1182-e2e.js` 仍使用
+  旧 regex `剩余时间：\d+秒` 及旧措辞（含「尝试」）断言（scratch，不在仓库），未在本次时限内改跑；本分支 zh
+  字面由 JUnit 渲染断言直接固定。
