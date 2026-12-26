@@ -158,7 +158,7 @@
 - 未验/限制沿用 §9.6 / §7.6：生产 SRG/正式启动器加载生产 jar（真客户端为 dev runClient）；交互锁 mixin 攻击/挖掘/放置/使用逐键；GUI 真实坐标点击；双人真客户端；其它 locale/分辨率；OS 物理键鼠。1.20.6/1.20.2 的 task-157/task-193 全量场景为修复前通过；修复后已重跑 main（44/44）+ 新增 moveguard（12/12）+ raw 关键回归。
 - 证据：`docs/evidence/moveguard-task198/`（moveguard harness、post-fix main harness、client-latest、raw runner 日志、jar sha）；scratch `impl-1206-forge\clientprobe\logs\client-moveguard-harness.log`、`client-main198-harness.log`、`impl-1202-forge\clientprobe\logs\...`、`final198\`、`task198-raw-*-runner.log`、`impl-1206-forge\task198-build-1.20.2-Forge.log`。
 
-### task-203 返工更正（2026-12-26，当前最终）
+### task-203 返工更正（2026-12-26；gate 修复，后由 task-216 加 meta pre-clear）
 
 > **更正声明**：sec-auditor 10:40 复核发现 task-198 的 `onServerThread` / `MoveGuardPolicy.decide(...) != HANDLE_NOW` gate 被误放入 **`shouldDropOutbound`（出站过滤）** 而非 `handleLockedMove`：当时 `handleLockedMove` 仍直接 `rm.isLocked(id)`→读 yaw/pitch→`onLookPacket`/`setYRot`/`setXRot`→`movedBeyond`→`snap()→connection.teleport`，**A 仍 OPEN**；真客户端 `moveguard` 12/12 PASS 是 timing-dependent，不能清 A。**已返工，以下为当前最终状态；上文 task-198 的 gate 位置、旧 HEAD/jar/测试数作废（保留历史）。**
 
@@ -171,3 +171,17 @@
 - **真客户端复测（新 jar；task-198 的 `moveguard` + `main` 重跑）**：**moveguard 12/12 PASS + main 44/44 PASS**。moveguard 关键：锁定强制 PosRot×12 → 回锚 **dev=0.0000**、look **yaw37/pitch-15 保留**；3 轮 W 移动中 `/logout`+连续 PosRot → 无 DisconnectedScreen、无 `Invalid move player packet received`/duplicate id、`/login` 成功；最终 W **moved=2.372**（>0.3）。client-latest 无 Invalid move/duplicate；server 日志 `moved too quickly!` **5 次**（1.20.6 gate 位置正确后为 0；1.20.2 仍 5 次，系 harness 刻意伪造大坐标造成 vanilla WARN，无 Invalid move/kick、无 DisconnectedScreen）。**1.20.6：此前 task-198 误置版同场景曾出现 5 次 `moved too quickly!` WARN，正是 Netty 线程先于 ensure 处理的特征；修正后 0 次。**
 - **1.21.1-Forge 未改**（task-198 起 gate 即在 `handleLockedMove` 正确位置；保持 `4969409` / `16840fe5…` / 47 tests）。
 - **证据**：`docs/evidence/moveguard-task203/`（moveguard+main harness、client-latest、build log、raw runner、jar sha、server warn 摘要）；scratch `clientprobe\logs\client-moveguard203-*`、`client-main203-*`、`task203-raw-*-runner.log`、`task203-build-*-Forge.log`、`clientprobe-server-203.log`。
+
+### task-216：join-time 预置 meta pre-clear 兜底（2026-12-26，当前最终）
+
+- 背景：本支无 `INFO_BUFFER`/metadata capture（1.20.2/1.20.6 均 `captureInfo` 0 处），认证后 `ForgeBridge.metadataRestore(UUID)` 只发一次 create/add；join 后 RCON 创建 meta 15/15 PASS。但 **join 前已存在 team/objective/sidebar/bossbar**（fresh 世界在客户端 join 前预置）真客户端未覆盖 → sec-auditor task-204 §6 风险：若客户端在该情形已持有对象/再次 ADD 会 already exists。task-205 在 1.21.1 用 pre-clear 修复后，本任务给 1.20.2/1.20.6 加同款兜底（P2/可能 P1）。
+- 修复：`ForgeBridge.metadataRestore` 在其 `runOnMain` 的 try 开头调用新增私有 **`clearClientMetadata(ServerPlayer p)`**（同步、仅 metadata）：按 server scoreboard 对客户端已有 team → `createRemovePacket(team)`、objective → `ClientboundSetScorePacket(Method.REMOVE, owner, obj, 0)`（1.20.2）/ `ClientboundResetScorePacket`（1.20.6）+ `ClientboundSetObjectivePacket(METHOD_REMOVE)`、全部 `DisplaySlot` → `ClientboundSetDisplayObjectivePacket(slot, null)`；对本玩家 viewer 的 BossBar → `createRemovePacket(bar.getId())`。**随后**才发原 metadataRestore 内容（player list 初始化、permission、team `createAddOrModifyPacket(team,true)`、objective `getStartTrackingPackets`（ADD）、display 设置、bossbar `createAddPacket`、Tab header/footer）→ restore 幂等，覆盖 join 前预置/任何已持有对象。`clearClientMetadata` **不动** player list/Tab、不 beginMetadataSync、不改 server 状态；原 `metadataClear(UUID)`（/logout 清 player list+Tab+metadata）保持原样未改；locked 隐藏/auth 恢复/logout 清/login 复全保留。
+- 测试：新增 `MetadataRestoreOrderTest` **2 tests**（读 `ForgeBridge.java` 源码 pin）：① `metadataRestore` 内 `clearClientMetadata(p)` 在 team create / objective start-tracking ADD / bossbar add 之前且各恰 1 处；player-list/permission/Tab 恢复仍在 clear 之后；helper 含 team remove、objective METHOD_REMOVE、score clear（1.20.2 SetScorePacket.REMOVE / 1.20.6 ResetScorePacket）、display null、bossbar remove。② helper metadata-only（无 PlayerInfoRemove/TabList/beginMetadataSync）；`metadataClear`（/logout）仍含 player-list remove/team remove/METHOD_REMOVE/bossbar remove/Tab 清空。**50 tests（15 类）PASS**（48+2 / 56+2）。
+- 构建/产物：`gradlew clean build --no-daemon` → 1m32s；jar **21,647,663 B**，SHA-256 **`75c4d4c535a0b9cb46e55e3d70ee13e3084cc3025dcb6d8044a76b60c870f5c6`**（覆盖 70948fbc…（task-203）；新 HEAD 见 README/CONTRACT/提交）。
+- raw 关键回归（新 jar，fresh world）：raw69 **28/28**、raw91 meta **7/7**、full **23/23**、command main **26/26** — 全 PASS。
+- **真客户端**（新 jar；harness scratch `clientprobe`，新 `metapre` 场景 = join 前外部 RCON 预置 team t157team:red/objective t157obj/sidebar/bossbar t157bar + fresh 世界；日志在第 11:35–11:42 时段）：
+  - **metapre**：**15/15 PASS** — 锁定隐藏 6/6（初始 sidebar=null/bossBars=0/team=null + 设置后仍 null/0/null）→ chat `/register` **不断线、无 already exists/Network Protocol Error** → sidebar=t157obj/bossBars=1/team=t157team → `/logout` 全清（null/0/null）→ `/login` 全恢复。
+  - **meta**（join 后 RCON 创建，fresh 世界）：**15/15 PASS**（同前，不回归）。
+  - **main**：**44/44 PASS**（默认 void/9 键 maxDev 0.00/look/RCON tp/register→AUTHENTICATED+moved 6.216/logout/错密→DisconnectedScreen，不回归）。
+- 1.20.4-Forge：静态同结构（`metadataRestore` L444，无 `clearClientMetadata` pre-clear、无 INFO_BUFFER）→ 同样 join-time 预置 gap，已报 lead+impl-1204-forge（本任务未改）。
+- 证据：`docs/evidence/meta-restore-task216/`（metapre/meta/main harness、raw runner、build log、jar sha）；scratch `impl-1202-forge\clientprobe`、`impl-1206-forge\clientprobe`（harness metapre + 修复源同步）。

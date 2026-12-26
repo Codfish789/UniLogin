@@ -176,7 +176,13 @@ metadata 渲染与清除画面、跨加载器实机互连、真实 TrueUUID/MySQ
 - 修复：新增 `core/isolation/MoveGuardPolicy`（`decide(locked,onServerThread)=PASS/DEFER_TO_SERVER_THREAD/HANDLE_NOW`）；`ForgeIsolationGuard.handleLockedMove` 入口按 `player.getServer().isSameThread()` 门控：**Netty 线程只 return（不 cancel/不 teleport/不改 yaw/pitch/delta/onGround/anchor）**，vanilla ensureRunningOnSameThread 重派 server 线程后才 cancel+snap；look-only 交 vanilla。
 - **当前最终 clean build**：47 tests（14 类，新增 `MoveGuardPolicyTest` 3）；jar 21,647,130 B，SHA-256 `503724cb83731bba552d23774466950b810db3c94e248ba7e09aeaf900e79b73`（JDK17 / Gradle 8.8，1m41s）。raw 关键回归：raw69 **28/28**、raw91 meta **7/7**、full **23/23**、command main **26/26**。真客户端 moved+并发 relock（`moveguard`）12/12 PASS（moved=9.253）+ post-fix main 44/44 PASS。 详见 VERIFICATION §8。
 
-## task-203 MoveGuard A 返工（当前最终）
+## task-203 MoveGuard A 返工（task-203；后由 task-216 加 meta pre-clear）
 
 - sec-auditor 复核：task-198 的 gate 误落在 `shouldDropOutbound`，`handleLockedMove` 仍无 isSameThread（A 仍 OPEN；moveguard 12/12 不能清）。已把 gate 移入 `handleLockedMove` 开头（`rm` 后、`rm.isLocked`/yaw/onLookPacket/setYRot/setXRot/movedBeyond/snap/teleport 之前）：`onServerThread=player.getServer()!=null && player.getServer().isSameThread(); if (MoveGuardPolicy.decide(rm.isLocked(id),onServerThread)!=HANDLE_NOW) return false;`；`shouldDropOutbound` 还原。静态顺序测试 `gateIsInHandleLockedMoveBeforeAnyStateChangeAndNotOnlyInOutboundFilter` 读源码 pin（`shouldDropOutbound` 无 gate；`handleLockedMove` gate 在 onLookPacket/setYRot/setXRot/snap/teleport/movedBeyond/hasPosition 前）。
 - **当前最终 clean build**：**48 tests（14 类）**；jar **21,647,132 B**，SHA-256 `70948fbc935567027960b1a8b49d87e75413d6e16bba336a6f13bba5cd9dc4c5`。raw 关键回归：raw69 **28/28**、raw91 meta **7/7**、full **23/23**、command main **26/26** 全 PASS；真客户端（新 jar）**moveguard 12/12 + main 44/44 PASS**（1.20.6 最终 W moved=2.372，server moved-too-quickly=5；1.20.2 moved=2.372）。1.21.1 未改（其 gate 正确）。详见 VERIFICATION §8 的 task-203 更正。
+
+## task-216 join-time 预置 meta pre-clear 兜底（当前最终）
+
+- 背景：本支无 INFO_BUFFER metadata capture，认证 `metadataRestore` 仅一次 create；但 join 前预置 team/objective/sidebar/bossbar 未真客户端覆盖。按 task-205 同思路加幂等兜底：`metadataRestore` 开头新增同步 `clearClientMetadata(p)`（仅 remove 客户端已有 team/objective/score/display/bossbar；不动 player list/Tab/server 状态）再发当前状态；`metadataClear`（logout 清 player list+Tab+metadata）保持原样。
+- `MetadataRestoreOrderTest` 2 tests（源码静态序 pin：clear 在 create/ADD 前；helper metadata-only；logout clear 行为保留）→ **50 tests（15 类）**。clean build 1m32s；jar **21,647,663 B / `75c4d4c535a0b9cb46e55e3d70ee13e3084cc3025dcb6d8044a76b60c870f5c6`**。
+- 真客户端（新 jar，fresh）：**metapre 15/15 + meta 15/15 + main 44/44 PASS**；raw 关键 raw69 **28/28**、raw91 meta **7/7**、full **23/23**、command main **26/26**。1.20.4-Forge 静态同源 gap 已报 lead+impl-1204-forge。详见 VERIFICATION §8 task-216。
