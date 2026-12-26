@@ -559,8 +559,8 @@ class CommandFlowTest {
                 "subtitle refreshed in zh_cn: " + zhTitle);
         String zhBar = bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1);
         String zhPlain = I18n.stripFormatting(zhBar);
-        assertTrue(zhPlain.contains("剩余时间：") && zhPlain.contains("剩余尝试次数：3"),
-                "actionbar refreshed in zh_cn with real attempts: " + zhPlain);
+        assertTrue(zhPlain.matches(".*剩余时间：\\d+ 秒 · 剩余次数：3.*"),
+                "actionbar refreshed in zh_cn with real attempts (UX_STANDARD wording/spacing): " + zhPlain);
         assertTrue(zhBar.contains("&6&l"), "numbers stay gold+bold after locale change: " + zhBar);
 
         // Next per-second refresh continues in the new locale.
@@ -570,8 +570,8 @@ class CommandFlowTest {
             return bridge.reminderActionbars.size() > barsBefore;
         }, 4000);
         String zhBar2 = I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1));
-        assertTrue(zhBar2.contains("剩余时间：") && zhBar2.contains("剩余尝试次数：3"),
-                "subsequent refresh stays zh_cn: " + zhBar2);
+        assertTrue(zhBar2.matches(".*剩余时间：\\d+ 秒 · 剩余次数：3.*"),
+                "subsequent refresh stays zh_cn (UX_STANDARD wording/spacing): " + zhBar2);
 
         // Switch back to en_us: all three are refreshed again, not only the actionbar.
         int titlesBefore2 = bridge.reminderTitles.size();

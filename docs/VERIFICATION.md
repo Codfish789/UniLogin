@@ -155,7 +155,7 @@ A 到达 Play 后同用户名 B 登录：B 未到 Play，登录阶段 disconnect
   - `TIMES fadeIn=0 stay=1000000 fadeOut=0`；`TITLE "[ Register ]"`；`SUBTITLE "/register <password> <confirm>"`（无秒数/无 `·`）；
   - `ACTIONBAR "Time left: 58s · Attempts left: 3"`，每秒刷新 58→57→56→55（4 次/约 4s），attempts 真实=3；
   - **迟到 ClientSettings（真实 1.15.2 `settings` 包切换语言）**：`zh_cn` → `TITLE "[ 注册 ]"`、
-    `SUBTITLE "/register <密码> <确认密码>"`、`ACTIONBAR "剩余时间：55 秒 · 剩余尝试次数：3"` 三者同时切换；
+    `SUBTITLE "/register <密码> <确认密码>"`、`ACTIONBAR "剩余时间：55 秒 · 剩余次数：3"` 三者同时切换；
     再切 `en_us` → 三者同时回英文（`[ Register ]` / `/register <password> <confirm>` / `Time left: 55s · Attempts left: 3`）；
   - `/register` 成功 → `CLEAR` + 空 `ACTIONBAR`，绿色确认；之后无 title/非空 actionbar 刷新；
   - `/logout` → 单条 `[UniLogin] Logged out. /login <password> or /login gui` + 重新显示 `TITLE "[ Login ]"`、
@@ -451,7 +451,7 @@ ClientConfig.preferredUiMode(), UniLoginMod.MOD_VERSION)` 并 `helloSent=true`�
 remainingAttempts）；同连接后续旋转 Challenge 不重发/不丢 hello；源码断言 LoggedIn/Out/tick 兜底/onKick/首
 Challenge fresh locale hello。
 真服 raw（D 段）：`ClientHello(zh_cn, CHAT)` → title `[ 注册 ]`、subtitle `/register <密码> <确认密码>`、
-actionbar `剩余时间：60 秒 · 剩余尝试次数：3`；`/login gui` → 收到 `ModeState(0x02)` + `OpenGui(0x03)` + CLEAR +
+actionbar `剩余时间：60 秒 · 剩余次数：3`；`/login gui` → 收到 `ModeState(0x02)` + `OpenGui(0x03)` + CLEAR +
 空 actionbar；断开后第二次连接（同用户名）同样本地化 + `/login gui` 可用（服务端无残留状态）；无 ClientHello
 客户端 `/login gui` → `[UniLogin] Window login is unavailable (no UniLogin client or incompatible protocol)...`，
 不产生 OpenGui。（D 段 6/6 PASS。）
@@ -520,3 +520,24 @@ actionbar `剩余时间：60 秒 · 剩余尝试次数：3`；`/login gui` → �
    的精确时序（客户端发 onGround=true/false 的真实包流）未实机验证；B 段用 `onGround=false` 的锚点包做了更强
    压力（13.5s×2）。
 7. **重连 reset 的客户端真机**：见第 1 条；raw 只验证服务端对同用户名第二次 hello/`/login gui` 的响应。
+
+
+---
+
+## task-161：zh actionbar 文案合规 sweep（2026-12-26）
+
+- 依据 `UX_STANDARD.md`（zh actionbar 实际文本 `剩余时间：N 秒 · 剩余次数：N`）：
+  - `zh_cn` `unilogin.reminder.actionbar` → `&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7`；
+  - `zh_tw` 同步 → `&7剩餘時間：&6&l{seconds}&r&7 秒 &8· &7剩餘次數：&6&l{attempts}&r&7`。
+- 仅文案：不动 key 集/占位符/10 语种 parity（167 keys 不变）、GUI 字段标签
+  `unilogin.gui.label.remainingAttempts`（不是 actionbar 文案）、行为/协议/默认值；`docs/contracts/` 冻结副本与
+  `docs/UX_STANDARD.md` 主分支副本未改。
+- 上文 task-65/task-138 记录里的 zh actionbar 文本已按 task-161 标准对齐（历史原始输出见 git 历史；旧措辞含「尝试」）。
+- 测试：`I18nAndPasswordTest` 新增 zh_cn/zh_tw 模板+渲染字面断言（`剩余时间：49 秒 · 剩余次数：3` /
+  `剩餘時間：49 秒 · 剩餘次數：3`）；`CommandFlowTest` 两处 zh 迟到 locale 断言改为 UX_STANDARD 措辞+空格正则；
+  clean build **66/66 tests / 17 classes**，jar 21,288,608 B / SHA-256
+  `32282046cf9d1493972fa2982c78ab51ab880e32e418c58be78d3c9d9b96a263`。
+- 真服 raw 重跑（`server-1152-hotfix-run4.log`，task-138 同平台/difficulty normal）：`reminder-probe-1152.js`
+  **26/26 PASS**（vanilla 迟到 `settings zh_cn` 后 title+subtitle+actionbar 三件套刷新，实际 actionbar
+  `剩余时间：55 秒 · 剩余次数：3`）；`hotfix-probe-1152.js` **37/37 PASS**（zh_cn hello 首帧
+  `剩余时间：60 秒 · 剩余次数：3`）；旧 zh actionbar 文案已不在测试/文档期望中（GUI 标签、冻结契约、标准副本除外）。
