@@ -40,8 +40,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 ```
 
 产物唯一：`build/libs/UniLogin-1.0.0-26.4.1-Forge.jar`（`jar` 中间产物在 `build/devlibs`）。
-最终 clean build：**21,709,727 bytes**，SHA-256
-`3020eb15a36a9fd83cb3c8434283075b51248462677f82687a5f410328b821ce`，**13 测试类 / 83 tests / 0 failures**。
+最终 clean build：**21,712,842 bytes**，SHA-256
+`74518897a2f77dbbaed60279ef07bac059f97bcbe6040e5802ee6ceb77bba573`，**17 测试类 / 92 tests / 0 failures**。
 Jar 内无 `net/minecraft`/`net/minecraftforge` 类；Java 25（major 69）；manifest 带
 `MixinConfigs: unilogin.mixins.json,unilogin.client.mixins.json`。
 
@@ -113,7 +113,7 @@ RCON `list` / `unilogin` / `/l` / `/reg` / `/cp` / `/ul` / `unilogin reload` / `
 ## 已知限制（摘要）
 
 - **未验证（UNVERIFIED）**：协议 raw E2E、游戏内玩家/聊天命令路径、客户端 GUI/输入冻结、战斗/void
-  传输行为、每个 Mixin 注入的行为级验证。目前真实证据只到 **clean build + 83 单测 + 26.4.1 Forge
+  传输行为、每个 Mixin 注入的行为级验证。目前真实证据只到 **clean build + 92 单测 + 26.4.1 Forge
   专服启动/配置/self-check/RCON 命令与别名/优雅停机**。
 - 26.4.1 的 Mixin 0.8.7 的 `CompatibilityLevel` 枚举最高为 `JAVA_21`（无 `JAVA_25`）；本分支
   mixin 配置使用 `JAVA_21`（Forge/ModLauncher 26.4.1 接受，服务端启动无 injection 错误），
@@ -122,5 +122,4 @@ RCON `list` / `unilogin` / `/l` / `/reg` / `/cp` / `/ul` / `unilogin reload` / `
   两者使用同一 Forge 26.4.1-68.0.2 jar。
 - 共享实现中保留少量 "Fabric" 历史注释/文案（协议/行为不变）；本文件与 CONTRACT/VERIFICATION
   按 Forge 实况描述。
-- **P0（共享 26.4.1 代码）**：真客户端 `/register` 后卡 LevelLoadingScreen/不能动（26.4.1-Fabric 实测）；
-  本分支已加候选修复 `restoreFromVoid` → `back.getChunkSource().move(player)`（未验证，待 task-160）。
+- **P0（共享 26.4.1 代码）**：真客户端 `/register` 后卡 LevelLoadingScreen/不能动（26.4.1-Fabric 实测；task-160 已根因 + 真客户端 PASS）。task-169 已完整回移两层修复：`PlayerChunkSender` 流控重置（精确反射；公共 ack fallback + WARN）+ 仅 `onUnlock` 的 `chunkSource.move` + logout listener 线程守卫 + Forge `networkProtocolVersion(1)` 先于 `optional()`。92 tests / 真服 probe `reflection (exact Fabric fields)` + RCON 通过；**Forge 真客户端未复测 → UNVERIFIED**（§5）。

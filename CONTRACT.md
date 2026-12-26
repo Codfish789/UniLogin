@@ -63,15 +63,13 @@ loader 层。**Shared core/protocol/schema/i18n/policy 与 26.4.1-Fabric 保持�
 ## 未验证项 / 偏离（如实）
 
 - **未执行协议 raw E2E、游戏内玩家路径、客户端 GUI/输入冻结、战斗/void 行为验证**：本机没有可用的
-  26.4.1 协议/客户端库；真实证据为 clean build + 83 tests + Forge 26.4.1 专服 `runServer` 启动 /
+  26.4.1 协议/客户端库；真实证据为 clean build + 92 tests + Forge 26.4.1 专服 `runServer` 启动 /
   `isolationMode=void` 数据包装载 / SQLite ready / RCON 命令、别名、reload / 优雅停止。
 - `runServer` 为开发式 26.4.1 Forge 运行（`forge_userdev_server`）；未单独执行安装器生产服。
 - 逐 Mixin 注入结果与客户端 mixins 未做运行断言；`JAVA_21` compatibility level 是 0.8.7 限制下的
   可用选择（Forge 26.4.1 启动成功）。
 - 共享实现/文档中保留的少量 "Fabric" 历史注释不改变 Forge 行为；本分支契约以本文件为准。
-- **P0 共享 26.4.1 问题（候选修复未验证）**：真客户端 `/register` 后卡 LevelLoadingScreen/不能动；本分支
-  `restoreFromVoid` 已加 `back.getChunkSource().move(player)` 候选修复（见 VERIFICATION §5），等待
-  task-160 root cause 真客户端验证；不得声称已修复。
+- **P0 共享 26.4.1 问题（task-169 完整回移，真客户端未验证）**：26.4.1-Fabric task-160 已根因 + 真客户端 PASS；本分支完整回移：`restoreFromVoid(..., resumeChunkTracking)` 仅 `onUnlock` 为 true、`moved`/`isolationVoidDisconnecting` 守卫、`PlayerChunkSender` 流控重置（精确反射 + 公共 ack fallback + WARN）后 `chunkSource.move`、`PlayerLoggedOutEvent` 线程守卫；旧仅 `chunkSource.move` 候选不足已移除。**Forge 真客户端未复测 → void→overworld UNVERIFIED**；不得声称已通过真客户端。另修 `ForgeNetwork` `.networkProtocolVersion(1).optional()` 顺序（Configuration mismatched channel list）。见 VERIFICATION §5。
 
 ## 验证入口
 

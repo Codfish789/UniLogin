@@ -1,6 +1,8 @@
 package io.github.codfish789.unilogin.forge;
 
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.ChunkBatchFlowReset;
+import io.github.codfish789.unilogin.core.isolation.VoidReturnPolicy;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.resources.ResourceKey;
@@ -8,6 +10,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.network.PlayerChunkSender;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
@@ -163,7 +167,8 @@ public final class ProtectionManager {
 
     public static void onUnlock(AuthSession s, ServerPlayer player) {
         // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
-        restoreFromVoid(s, player);
+        // task-160: auth-success path only -> resume chunk tracking for the target level.
+        restoreFromVoid(s, player, true);
         s.anchored = false;
         player.getAbilities().mayfly = s.savedAllowFlying;
         player.getAbilities().flying = s.savedFlying && s.savedAllowFlying;
@@ -362,6 +367,18 @@ public final class ProtectionManager {
      * protection tick cannot pull the player back before the lock is released.
      */
     public static boolean restoreFromVoid(AuthSession s, ServerPlayer player) {
+        return restoreFromVoid(s, player, false);
+    }
+
+    /**
+     * task-169 (ported from 26.4.1-Fabric e28a09b / task-160): {@code resumeChunkTracking} is true
+     * ONLY for the auth-success return ({@link #onUnlock}, including admin force-login/auto-login).
+     * Disconnect/kick/timeout restores ({@code disconnect()} after the Disconnect packet,
+     * {@code onPreDisconnectRestore}, {@code onRelock} / {@code /logout}, reconnect rescue) keep
+     * the old behaviour: restore the game mode and playerdata position but do NOT re-open chunk
+     * streaming before the client is gone (avoids post-Disconnect ECONNRESET / lost-kick).
+     */
+    public static boolean restoreFromVoid(AuthSession s, ServerPlayer player, boolean resumeChunkTracking) {
         if (s == null || !s.isolationVoidActive || player == null) {
             return false;
         }
@@ -406,6 +423,7 @@ public final class ProtectionManager {
                     player.teleportTo(back, x, y, z, java.util.Set.of(), yaw, pitch, true);
                 }
             }
+            boolean moved = player.level() == back;
             player.setDeltaMovement(0.0, 0.0, 0.0);
             player.fallDistance = 0f;
             player.setOnGround(true);
@@ -418,15 +436,27 @@ public final class ProtectionManager {
             s.anchorYaw = yaw;
             s.anchorPitch = pitch;
             s.lastCorrectionAt = 0;
-            // task-160 candidate: in 26.4.1 ServerPlayer.teleportTo delegates to the full
-            // ServerPlayer.teleport(TeleportTransition) (Respawn + level info), but chunk tracking
-            // is updated by ServerChunkCache.move only on client movement/vehicle packets. Force
-            // one move for the destination dimension so chunks/chunk-batch start even while the
-            // client is still on LevelLoadingScreen. (Bounded, idempotent, best-effort.)
-            try {
-                back.getChunkSource().move(player);
-            } catch (Throwable ignored) {
-                // next movement packet also calls move; never fail restore for a tracking hint
+            // task-169 complete P0 fix (Fabric e28a09b): two layers are required.
+            //  1. 26.4.1 ServerPlayer.teleport(TeleportTransition) does not call
+            //     ServerChunkCache.move; the client on LevelLoadingScreen sends no movement.
+            //  2. The join-time chunk batch (ChunkBatchStart + LevelChunkWithLight + Finished) was
+            //     dropped by the pre-void outbound filter, so no ServerboundChunkBatchReceivedPacket
+            //     ack ever arrived -> PlayerChunkSender.unacknowledgedBatches=1 == max=1 forever ->
+            //     sendNextChunks returns permanently; no dimension ever sends chunks again.
+            // Reset the flow counters, then explicitly move chunk tracking for the target level.
+            // Only the auth-success path resumes; disconnect/kick/logout do not touch tracking.
+            if (VoidReturnPolicy.shouldResumeChunkTracking(resumeChunkTracking, moved,
+                    s.isolationVoidDisconnecting)) {
+                try {
+                    if (!resetSuppressedChunkBatchFlow(player)) {
+                        UniLoginForge.LOGGER.warn("[UniLogin] chunk batch flow reset failed for {}; chunk streaming may stall",
+                                s.username);
+                    }
+                    back.getChunkSource().move(player);
+                } catch (Throwable t) {
+                    UniLoginForge.LOGGER.warn("[UniLogin] chunk tracking resume failed for {}: {}",
+                            s.username, t.getClass().getSimpleName());
+                }
             }
             UniLoginForge.LOGGER.info("[UniLogin] void isolation: {} returned to {} at ({},{},{}) gamemode={}",
                     s.username, s.anchorDimension, x, y, z, gm);
@@ -436,6 +466,43 @@ public final class ProtectionManager {
                     t.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /**
+     * task-169: reset the vanilla {@code PlayerChunkSender} flow-control counters that the
+     * join-time pre-void filter deadlocked. Primary path is the exact Fabric e28a09b reflection
+     * reset ({@code unacknowledgedBatches=0}, {@code batchQuota=1.0f}; {@code pendingChunks}
+     * untouched). If private reflection is unavailable (e.g. module encapsulation), fall back to
+     * the public 26.4.1 ack method {@code onChunkBatchReceivedByClient(9.0f)}: javap shows it
+     * decrements 1->0, sets {@code batchQuota=1.0f} at zero, restores {@code maxUnacknowledgedBatches=10}
+     * and the constructor-default desired rate 9.0f — the same state a first real client ack
+     * produces. Returns true if either path ran; a failure is logged at WARN by the caller.
+     */
+    private static boolean resetSuppressedChunkBatchFlow(ServerPlayer player) {
+        try {
+            if (player == null || player.connection == null) {
+                return false;
+            }
+            if (ChunkBatchFlowReset.resetByReflection(player.connection)) {
+                return true;
+            }
+            UniLoginForge.LOGGER.warn("[UniLogin] chunkSender reflection reset unavailable; trying public ack fallback");
+        } catch (Throwable t) {
+            UniLoginForge.LOGGER.warn("[UniLogin] chunkSender reflection reset failed ({}); trying public ack fallback",
+                    t.getClass().getSimpleName());
+        }
+        try {
+            ServerGamePacketListenerImpl connection = player == null ? null : player.connection;
+            PlayerChunkSender sender = connection == null ? null : connection.chunkSender;
+            if (sender != null) {
+                sender.onChunkBatchReceivedByClient(9.0f);
+                return true;
+            }
+        } catch (Throwable t) {
+            UniLoginForge.LOGGER.warn("[UniLogin] public chunk batch ack reset failed ({}); chunk streaming may stall",
+                    t.getClass().getSimpleName());
+        }
+        return false;
     }
 
     public static boolean isLocked(ServerPlayer player) {

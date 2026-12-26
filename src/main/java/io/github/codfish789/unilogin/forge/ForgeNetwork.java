@@ -37,9 +37,13 @@ public final class ForgeNetwork {
         if (CHANNEL != null) {
             return;
         }
+        // task-169: networkProtocolVersion MUST be set BEFORE optional(). Forge 50+ optional()
+        // caches acceptedVersions using the current protocol version (0 by default); calling
+        // optional() first makes both peers reject each other with mismatched mod channel list at
+        // Configuration. Advertise version 1 first, then mark the channel optional.
         CHANNEL = ChannelBuilder.named(CHANNEL_ID)
-                .optional()
                 .networkProtocolVersion(1)
+                .optional()
                 .eventNetworkChannel();
         CHANNEL.addListener(ForgeNetwork::onPayload);
     }
