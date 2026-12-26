@@ -37,8 +37,8 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 
 官方 MDK（GitHub `NeoForgeMDKs/MDK-26.4.1-ModDevGradle` main）的 Gradle 9.2.1 wrapper + MDG 2.0.151；
 `neo_version=26.4.1.5-beta`；`java.toolchain.languageVersion = 25`。产物唯一：
-`build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`。最终 clean build：**24,244,211 bytes**，SHA-256
-`c680cf4f4df6a50865964ec778e998e84b449a93ea6bd709e2977056c001128a`，**18 测试类 / 94 tests / 0 failures**；
+`build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`。最终 clean build：**24,244,683 bytes**，SHA-256
+`9e566175d5eb6aa73d7321708262d3aef483dbdfeee34c75d9ef57d4efdc25a6`，**18 测试类  / 97 tests / 0 failures**；
 `javap` major **69**；jar 内无 `net/minecraft`/`net/neoforged` 类（MC/NeoForge 从不 shade）；manifest 带
 版本四元组与 `UniLogin-Mod-Loader: NeoForge`。
 
@@ -117,3 +117,7 @@ bidirectional, version 1, raw wire body)`；`storage=SQLITE (ready)`；`isolatio
 - **未验证**：独立 raw 协议 E2E 脚本（本分支无 26.4.1 raw 客户端库）、非 dev 的安装器生产服、GUI 截图；逐 Mixin 运行时注入断言。真 26.4.1 NeoForge dev client 的默认 void/冻结/register/logout/错密/重连/login/login gui 全流程已 **PASS**（task-185 §8）。
 - **P0（26.4.1 void→overworld + 客户端 payload handler）— 真客户端 PASS**：task-169 完整回移（`PlayerChunkSender` 流控重置 + 仅 `onUnlock` 的 `chunkSource.move` + 线程守卫）+ **task-185** 修复 26.4.1 NeoForge 真客户端启动崩（缺 clientbound client handler：client-only `RegisterClientPayloadHandlersEvent.register(UniLoginPayload.ID, NeoForgeNetwork::handle)`，Dist.CLIENT 守卫）。真 26.4.1 NeoForge dev client 全流程 **PASS**：`/register` LoadingScreen 11 ticks 消失 → W40 maxDev=8.218；freeze 0；`/logout`；错密 3→2→1→DisconnectedScreen；重连；`/login` maxDev=8.375；`/login gui` maxDev=8.375；`RESULT done_all`（task-177/task-185，§5/§8）。
 - `runServer` 为 MDG 开发运行（dev），未单独执行安装器式生产服；NeoForge 26.4.1.5 是 **beta**。
+
+## task-231 更新（2026-12-26）
+- join-time 预置 metadata 泄漏 + auth resync 无 pre-clear 修复（task-222 RISK-B / task-227 metapre 真客户实证）：onJoin \onLock\ 后 \clearScoreboardTeamBossBarForLocked\（bypass）清 join-time 预置 metadata；\inalizeAuthSuccess\ 在 player-list/Tab + scoreboard restore 前新增 metadata-only \clearClientMetadataBeforeAuthRestore\（team remove/score reset+objective remove/全 DisplaySlot null/viewer bossbar remove；不动 PlayerList/Tab/beginMetadataSync/server）。新增 \MetadataRestoreOrderTest\ 3。
+- clean build：19 classes / **97 tests**；jar \$(System.Collections.Hashtable.jar)\ SHA-256 \$(System.Collections.Hashtable.sha)\（HEAD \$(System.Collections.Hashtable.head)\）；runServer Done (2.681s)+RCON reload/stop PASS。真客户端 metapre 待 impl-2641-fabric 复测（修复前 FAIL）；meta 修复前已 PASS。详见 docs/VERIFICATION.md task-231 节。

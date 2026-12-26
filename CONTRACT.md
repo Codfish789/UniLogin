@@ -84,3 +84,7 @@
 
 - `docs/VERIFICATION.md`（实测命令/证据/P0/未验项）；`docs/UX_STANDARD.md`、
   `docs/RETROFIT_CHECKLIST.md`（统一标准副本）；`README.md`；`LICENSE`。
+
+## task-231 更新（2026-12-26）
+- join-time 预置 metadata 泄漏 + auth resync 无 pre-clear 修复（task-222 RISK-B / task-227 metapre 真客户实证）：onJoin \onLock\ 后 \clearScoreboardTeamBossBarForLocked\（bypass）清 join-time 预置 metadata；\inalizeAuthSuccess\ 在 player-list/Tab + scoreboard restore 前新增 metadata-only \clearClientMetadataBeforeAuthRestore\（team remove/score reset+objective remove/全 DisplaySlot null/viewer bossbar remove；不动 PlayerList/Tab/beginMetadataSync/server）。新增 \MetadataRestoreOrderTest\ 3。
+- clean build：19 classes / **97 tests**；jar \$(System.Collections.Hashtable.jar)\ SHA-256 \$(System.Collections.Hashtable.sha)\（HEAD \$(System.Collections.Hashtable.head)\）；runServer Done (2.681s)+RCON reload/stop PASS。真客户端 metapre 待 impl-2641-fabric 复测（修复前 FAIL）；meta 修复前已 PASS。详见 docs/VERIFICATION.md task-231 节。

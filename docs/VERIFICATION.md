@@ -32,9 +32,9 @@ $env:JAVA_HOME='C:\Program Files\Java\jdk-25.0.4.1'; $env:Path="$env:JAVA_HOME\b
 .\gradlew.bat clean build --console=plain
 ```
 
-- `BUILD SUCCESSFUL`；**18 测试类 / 94 tests / 0 failures / 0 errors / 0 skipped**（JUnit 5）。
-- 产物 `build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`：**24,244,211 bytes**，SHA-256
-  **`c680cf4f4df6a50865964ec778e998e84b449a93ea6bd709e2977056c001128a`**；`javap -verbose` major
+- `BUILD SUCCESSFUL`；**18 测试类  / 97 tests / 0 failures / 0 errors / 0 skipped**（JUnit 5）。
+- 产物 `build/libs/UniLogin-1.0.0-26.4.1-NeoForge.jar`：**24,244,683 bytes**，SHA-256
+  **`9e566175d5eb6aa73d7321708262d3aef483dbdfeee34c75d9ef57d4efdc25a6`**；`javap -verbose` major
   **69**（Java 25）；`entries=5150`，`net/minecraft/` 与 `net/neoforged/` 条目 **0**；manifest：
   `UniLogin-*-Version`、`UniLogin-Minecraft-Version: 26.4.1`、`UniLogin-Mod-Loader: NeoForge`、
   `License: MITNC-1.0`；`META-INF/neoforge.mods.toml`、`pack.mcmeta`、`unilogin.mixins.json`、
@@ -153,7 +153,7 @@ RCON（真实 TCP）实测：
 - Forge 额外 P0：`ForgeNetwork` 的 `ChannelBuilder` 改为 `.networkProtocolVersion(1).optional().eventNetworkChannel()`（`optional()` 先调用会按 version 0 缓存 acceptedVersions → 真 Forge 客户端 Configuration 阶段 `mismatched mod channel list` 断线；NeoForge 用 `PayloadRegistrar` 不受影响）。
 
 ### 5.3 本分支验证
-- clean build：**18 classes / 94 tests / 0 failures**（83 共享 + 9 task-169 单测 + 2 task-185 wiring 单测：`VoidReturnPolicyTest`、`ChunkBatchFlowResetTest`、`ChunkSender2641ContractTest`、`VoidReturnWiringTest`、`ClientPayloadHandlerWiringTest`）；jar SHA/size 见 §2。
+- clean build：**18 classes  / 97 tests / 0 failures**（83 共享 + 9 task-169 单测 + 2 task-185 wiring 单测：`VoidReturnPolicyTest`、`ChunkBatchFlowResetTest`、`ChunkSender2641ContractTest`、`VoidReturnWiringTest`、`ClientPayloadHandlerWiringTest`）；jar SHA/size 见 §2。
 - 真服（task-169 最终 build，log `scratch\impl-2641-neoforge\runserver-p0-full.log`）：启动 `chunk batch flow reset path: reflection (exact Fabric fields)` → NeoForge 模块路径下 `setAccessible` 对 `PlayerChunkSender` 三反射点**真实可用**；RCON/别名/reload/stop 全部通过；`BUILD SUCCESSFUL`。
 - 26.4.1 字节码实查：`ServerGamePacketListenerImpl.chunkSender` 为 public final `net.minecraft.server.network.PlayerChunkSender`；`PlayerChunkSender` 字段 `int unacknowledgedBatches`/`float batchQuota`/`int maxUnacknowledgedBatches`/`LongSet pendingChunks`；`onChunkBatchReceivedByClient(float)` 公开；构造 `maxUnacknowledgedBatches=1`；`PlayerChunkSender.onChunkBatchReceivedByClient` bytecode 实查如 §5.2。`ChunkSender2641ContractTest` 对 class 文件字节做静态断言（避免测试类路径加载完整游戏）。
 - **真 26.4.1 NeoForge dev client 全流程 PASS**（task-177/task-185；产品文件同步进 scratch harness 后重跑）：`/register` screen=null 11 ticks、W40 maxDev=8.218；`/login`/`/login gui` maxDev=8.375；freeze/look/HUD、`/logout`、错密/重连均通过；`RESULT done_all`。详见 §8；Forge 3d8bf4f 真 client PASS 见 task-177。
@@ -201,5 +201,17 @@ scratch\impl-2641-neoforge\runserver-p0-full.log task-169 真服启动/probe/RCO
   - 服务端：`Done (0.505s)`、RCON 25996、`chunk batch flow reset path: reflection (exact Fabric fields)`、`void isolation: ... returned to minecraft:overworld`、`authenticated (action=2/1, method=PASSWORD)`；无可见异常。
   - 日志：`scratch\impl-1212-forge\t185-neo-harness-client.log`、`scratch\impl-1212-forge\t185-neo-harness-server.log`；完整报告 `scratch\runtime-2641\evidence\task-177\REPORT-26.4.1-Forge-NeoForge-client.md`。
 - **产品真服回归**：`gradlew runServer`（25852/25853）：`Done (0.316s)`、`storage=SQLITE (ready)`、`isolationMode=void`、`chunk batch flow reset path: reflection (exact Fabric fields)`；RCON `/list`、`/unilogin`、`unilogin reload`、`stop` 通过。
-- **clean build**：18 classes / 94 tests / 0 failures；jar 24,244,211 B，SHA-256 `c680cf4f4df6a50865964ec778e998e84b449a93ea6bd709e2977056c001128a`。
+- **clean build**：18 classes  / 97 tests / 0 failures；jar 24,244,683 B，SHA-256 `9e566175d5eb6aa73d7321708262d3aef483dbdfeee34c75d9ef57d4efdc25a6`。
 - **仍未验证**：独立 raw 协议脚本、GUI 截图、非 dev 安装器生产服；真客户端 PASS 为 dev runClient（MDG 2.0.151，单客户端一轮）；未声称生产客户端/多客户端。
+
+## task-231（2026-12-26）：join-time 预置 metadata 泄漏 + auth resync 无 pre-clear（task-222 RISK-B / task-227 metapre P1 真客户端实证）
+
+- **根因（task-227 真客户端 metapre）**：fresh 服启动前 RCON 预置 team/objective/sidebar/bossbar → Forge/Neo 的 PlayerLoggedInEvent onJoin 晚于 vanilla placeNewPlayer 下发 join-time metadata，session/filter 尚未生效 → 锁定玩家已看到 sidebar=kills objectives=1（泄漏）；chat /register 后 esyncScoreboardAndBossBarsAfterAuth 直接重发 createAddOrModifyPacket(team,true) / getStartTrackingPackets(objective) / createAddPacket(bar) 无 pre-clear → Requested creation of existing team 'red' → ClientboundSetObjectivePacket … objective 'kills' already exists! → Network Protocol Error 踢（5~9 ticks）。无 capture/replay 双发（RISK-B，非 1.21.1 的 A）。
+- **修复**（参考 1.20.4-Forge dcbeaac task-219 / 1.21.1-Forge 2871221 task-205）：
+  1. onJoin 在 ProtectionManager.onLock(session, player) 之后立刻 clearScoreboardTeamBossBarForLocked(player)（内部 isolationListSyncBypass=true 让 clear 通过锁定期 filter）→ 清掉 vanilla 已下发的 join-time 预置 team/objective/score/display/bossbar；后续 locked 更新仍被 filter 拦截。仅 locked 路径（exempt/auto 早退不走）；不改服务端状态；logout 现有 clear 调用保留不变。
+  2. inalizeAuthSuccess 在 esyncPlayerListAfterAuth(player) 与 esyncScoreboardAndBossBarsAfterAuth(player) **之前**调用新增 clearClientMetadataBeforeAuthRestore(player)：metadata-only 同步 pre-clear（team remove；每 objective listPlayerScores → ClientboundResetScorePacket + METHOD_REMOVE；全 DisplaySlot.values() → (slot,null)；viewer bossbar remove）；best-effort；**不动 PlayerList/Tab、不 beginMetadataSync、不改服务端 team/objective/display/bossbar/viewer 状态**。随后原 restore 幂等。
+  3. 未新增/未修改 capture-replay（26.4.1 无该队列）；lockdown 不启用 void 过滤语义不变（helper 要求 isVoidIsolationEnabled）。
+- **新增单测** MetadataRestoreOrderTest（3）：源码序 pin —— pre-clear 在 player-list/Tab 与 team/objective/bossbar create 之前、各 create 恰好 1 次；pre-clear helper metadata-only（无 PlayerInfo/Tab/beginMetadataSync/server 状态修改）；onJoin 在 onLock 后、authPool.execute 前 clear 预置 metadata 且保留 logout clear。
+- **clean build（task-231 最终）**：**19 classes / 97 tests / 0 failures**；jar **24,244,683 B**，SHA-256 `9e566175d5eb6aa73d7321708262d3aef483dbdfeee34c75d9ef57d4efdc25a6`（HEAD `e1db9a8`）。
+- **runServer/RCON 回归**：gradlew runServer：Done (2.681s)、SQLite ready、isolationMode=void、/list、/unilogin、unilogin reload、stop 通过（log scratch\impl-1212-forge\t179\t231-2641-runserver.log / 231-2641-neo-runserver.log）。
+- **真客户端 metapre/meta**：task-227 在修复前实测 metapre **FAIL**（上述根因）、meta PASS；本修复已交 impl-2641-fabric 用同一 26.4.1 dev harness 复测 metapre（+meta 不回归）→ **待复测结果**（未复测前 metapre 仍标 UNVERIFIED）。1.20.4-Forge task-219 同法真客户端 metapre/meta 已 PASS；1.21.1-Forge task-205 亦 PASS 可作同源参照。
