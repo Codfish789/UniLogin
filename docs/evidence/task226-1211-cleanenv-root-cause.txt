@@ -1,8 +1,0 @@
-task-226 root cause excerpt (1.21.1): duplicate config pong.
-
-[1] shared node_modules minecraft-protocol auto-pong patch (impl-1211-fabric + cross-e2e copies), play.js lines 73-79.
-[2] 1.21.1 probes answer ping manually: ux-probe-1211.js:94, command-e2e-1211.js:125, meta-1211-neoforge.js:162.
-[3] server handlePong -> runConfiguration -> startNextTask: second pong while synchronize_registries task unfinished
-    -> java.lang.IllegalStateException: Task synchronize_registries has not finished yet
-    at ServerConfigurationPacketListenerImpl.startNextTask(203) <- runConfiguration(99) <- handlePong(134).
-[4] clean npm install (minecraft-protocol 1.68.0, unpatched) + single pong -> ux title 18/18, ux void 11/11, meta 31/31 PASS.
