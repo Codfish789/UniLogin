@@ -171,6 +171,13 @@ class IsolationSecurityReflectionTest {
         assertNotNull(Input.class.getField("sneaking"));
         // MinecraftClient.openScreen(Screen) (not 1.20.1 setScreen)
         assertNotNull(MinecraftClient.class.getMethod("openScreen", Screen.class));
+        // 1.16.5 MinecraftClient.doAttack()/doItemUse()/handleBlockBreaking(boolean) are void
+        // (1.20.1 doAttack returned boolean), so client Mixins must use CallbackInfo, not
+        // CallbackInfoReturnable<Boolean> (real-client startup crash fix).
+        assertEquals(void.class, MinecraftClient.class.getDeclaredMethod("doAttack").getReturnType());
+        assertEquals(void.class, MinecraftClient.class.getDeclaredMethod("doItemUse").getReturnType());
+        assertEquals(void.class,
+                MinecraftClient.class.getDeclaredMethod("handleBlockBreaking", boolean.class).getReturnType());
         Method attackBlock = ClientPlayerInteractionManager.class.getMethod("attackBlock",
                 net.minecraft.util.math.BlockPos.class, net.minecraft.util.math.Direction.class);
         assertNotNull(attackBlock);
