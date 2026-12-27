@@ -363,12 +363,21 @@ public final class UniLoginScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        // Vanilla menu dirt background. 1.20.5+ Screen.render() calls renderBackground() first,
-        // which would draw the in-world (blurred) menu background over our explicit dirt draw and
-        // labels; draw the real menu dirt texture here and make the super renderBackground a no-op
-        // (override below), so heading/labels/info stay visible above the dirt.
-        net.minecraft.client.gui.screens.Screen.renderMenuBackgroundTexture(g,
-                net.minecraft.client.gui.screens.Screen.MENU_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.height);
+        // Vanilla dirt menu background (pilot v2 look). 1.20.5+ Screen.MENU_BACKGROUND is only a
+        // 16x16 black alpha layer, not dirt, so tile the real block dirt texture instead (vanilla
+        // renderMenuBackgroundTexture tiles in 32x32 blocks) and darken it the same way 1.20.1's
+        // renderDirtBackground did (shader colour 0.4 -> the pilot's dark-brown menu tone).
+        // Screen.render() calls renderBackground() first, which would draw the in-world blurred
+        // menu background over our labels; the override below makes that call a no-op.
+        net.minecraft.resources.ResourceLocation dirt = net.minecraft.resources.ResourceLocation
+                .fromNamespaceAndPath("minecraft", "textures/block/dirt.png");
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.40F, 0.40F, 0.40F, 1.0F);
+        try {
+            net.minecraft.client.gui.screens.Screen.renderMenuBackgroundTexture(g, dirt, 0, 0, 0.0F, 0.0F,
+                    this.width, this.height);
+        } finally {
+            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientState.text(ClientViewPolicy.headingKey(ClientState.form));
