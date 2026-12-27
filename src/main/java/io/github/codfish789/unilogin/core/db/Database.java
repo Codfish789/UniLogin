@@ -552,47 +552,19 @@ public final class Database implements AutoCloseable {
         return prefix + name;
     }
 
-    private static final String SQLITE_ACCOUNTS_DDL = "CREATE TABLE IF NOT EXISTS {p}accounts (\n"
-            + "  id                   INTEGER PRIMARY KEY AUTOINCREMENT,\n"
-            + "  username_lower       VARCHAR(32)  NOT NULL COLLATE BINARY,\n"
-            + "  username_canonical   VARCHAR(32)  NOT NULL,\n"
-            + "  uuid                 VARCHAR(36)  NULL COLLATE BINARY,\n"
-            + "  offline_uuid         VARCHAR(36)  NULL COLLATE BINARY,\n"
-            + "  auth_source          VARCHAR(16)  NOT NULL,\n"
-            + "  password_hash        VARCHAR(100) NULL,\n"
-            + "  register_ip          VARCHAR(45)  NOT NULL COLLATE BINARY,\n"
-            + "  last_login_ip        VARCHAR(45)  NULL COLLATE BINARY,\n"
-            + "  register_time        BIGINT       NOT NULL,\n"
-            + "  last_login_time      BIGINT       NOT NULL DEFAULT 0,\n"
-            + "  password_updated_at  BIGINT       NOT NULL DEFAULT 0,\n"
-            + "  failed_attempts      INTEGER      NOT NULL DEFAULT 0,\n"
-            + "  first_fail_time      BIGINT       NOT NULL DEFAULT 0,\n"
-            + "  ban_until            BIGINT       NOT NULL DEFAULT 0,\n"
-            + "  session_ip           VARCHAR(45)  NULL COLLATE BINARY,\n"
-            + "  session_expire_time  BIGINT       NOT NULL DEFAULT 0,\n"
-            + "  session_epoch        BIGINT       NOT NULL DEFAULT 0,\n"
-            + "  updated_at           BIGINT       NOT NULL,\n"
-            + "  CONSTRAINT ck_{p}accounts_auth_source CHECK (auth_source IN ('OFFLINE','PREMIUM_VERIFIED','UNKNOWN')),\n"
-            + "  CONSTRAINT ck_{p}accounts_source CHECK (\n"
-            + "    (auth_source = 'OFFLINE'          AND uuid IS NULL     AND password_hash IS NOT NULL)\n"
-            + "    OR (auth_source = 'UNKNOWN'       AND uuid IS NOT NULL AND password_hash IS NOT NULL)\n"
-            + "    OR (auth_source = 'PREMIUM_VERIFIED' AND uuid IS NOT NULL)\n"
-            + "  )\n"
-            + ")";
-
-    private static final String SQLITE_SCHEMA = ""
-            + "CREATE TABLE IF NOT EXISTS {p}meta (meta_key VARCHAR(64) NOT NULL, meta_value VARCHAR(255) NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (meta_key));\n"
-            + SQLITE_ACCOUNTS_DDL + ";\n"
-            + "CREATE UNIQUE INDEX IF NOT EXISTS uq_{p}accounts_username_lower ON {p}accounts (username_lower);\n"
-            + "CREATE UNIQUE INDEX IF NOT EXISTS uq_{p}accounts_uuid ON {p}accounts (uuid);\n"
-            + "CREATE UNIQUE INDEX IF NOT EXISTS uq_{p}accounts_offline_uuid ON {p}accounts (offline_uuid);\n"
-            + "CREATE INDEX IF NOT EXISTS idx_{p}accounts_register_ip ON {p}accounts (register_ip);\n"
-            + "CREATE INDEX IF NOT EXISTS idx_{p}accounts_ban_until ON {p}accounts (ban_until);\n"
-            + "CREATE TABLE IF NOT EXISTS {p}ip_bans (ip_address VARCHAR(45) NOT NULL COLLATE BINARY, failed_attempts INTEGER NOT NULL DEFAULT 0, first_fail_time BIGINT NOT NULL DEFAULT 0, ban_until BIGINT NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL, PRIMARY KEY (ip_address));\n"
-            + "CREATE INDEX IF NOT EXISTS idx_{p}ip_bans_ban_until ON {p}ip_bans (ban_until);\n"
-            + "CREATE TABLE IF NOT EXISTS {p}pending_restore (player_key VARCHAR(64) NOT NULL COLLATE BINARY, account_id BIGINT NULL, dimension VARCHAR(128) NOT NULL, pos_x DOUBLE NOT NULL, pos_y DOUBLE NOT NULL, pos_z DOUBLE NOT NULL, yaw REAL NOT NULL, pitch REAL NOT NULL, inventory_backup BLOB NULL, backup_format VARCHAR(32) NULL, backup_sha256 VARCHAR(64) NULL COLLATE BINARY, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (player_key), CONSTRAINT ck_{p}pending_restore_backup CHECK ((inventory_backup IS NULL AND backup_format IS NULL AND backup_sha256 IS NULL) OR (inventory_backup IS NOT NULL AND backup_format IS NOT NULL AND backup_sha256 IS NOT NULL)));\n"
-            + "CREATE INDEX IF NOT EXISTS idx_{p}pending_restore_account ON {p}pending_restore (account_id);\n"
-            + "CREATE INDEX IF NOT EXISTS idx_{p}pending_restore_updated_at ON {p}pending_restore (updated_at)";
+    private static final String SQLITE_SCHEMA = String.join("\n",
+            "CREATE TABLE IF NOT EXISTS {p}meta ( meta_key VARCHAR(64) NOT NULL, meta_value VARCHAR(255) NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (meta_key) );",
+            "CREATE TABLE IF NOT EXISTS {p}accounts ( id INTEGER PRIMARY KEY AUTOINCREMENT, username_lower VARCHAR(32) NOT NULL COLLATE BINARY, username_canonical VARCHAR(32) NOT NULL, uuid VARCHAR(36) NULL COLLATE BINARY, offline_uuid VARCHAR(36) NULL COLLATE BINARY, auth_source VARCHAR(16) NOT NULL, password_hash VARCHAR(100) NULL, register_ip VARCHAR(45) NOT NULL COLLATE BINARY, last_login_ip VARCHAR(45) NULL COLLATE BINARY, register_time BIGINT NOT NULL, last_login_time BIGINT NOT NULL DEFAULT 0, password_updated_at BIGINT NOT NULL DEFAULT 0, failed_attempts INTEGER NOT NULL DEFAULT 0, first_fail_time BIGINT NOT NULL DEFAULT 0, ban_until BIGINT NOT NULL DEFAULT 0, session_ip VARCHAR(45) NULL COLLATE BINARY, session_expire_time BIGINT NOT NULL DEFAULT 0, session_epoch BIGINT NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL, CONSTRAINT ck_{p}accounts_auth_source CHECK (auth_source IN ('OFFLINE','PREMIUM_VERIFIED','UNKNOWN')), CONSTRAINT ck_{p}accounts_source CHECK ( (auth_source = 'OFFLINE' AND uuid IS NULL AND password_hash IS NOT NULL) OR (auth_source = 'UNKNOWN' AND uuid IS NOT NULL AND password_hash IS NOT NULL) OR (auth_source = 'PREMIUM_VERIFIED' AND uuid IS NOT NULL) ) );",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_{p}accounts_username_lower ON {p}accounts (username_lower);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_{p}accounts_uuid ON {p}accounts (uuid);",
+            "CREATE UNIQUE INDEX IF NOT EXISTS uq_{p}accounts_offline_uuid ON {p}accounts (offline_uuid);",
+            "CREATE INDEX IF NOT EXISTS idx_{p}accounts_register_ip ON {p}accounts (register_ip);",
+            "CREATE INDEX IF NOT EXISTS idx_{p}accounts_ban_until ON {p}accounts (ban_until);",
+            "CREATE TABLE IF NOT EXISTS {p}ip_bans ( ip_address VARCHAR(45) NOT NULL COLLATE BINARY, failed_attempts INTEGER NOT NULL DEFAULT 0, first_fail_time BIGINT NOT NULL DEFAULT 0, ban_until BIGINT NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL, PRIMARY KEY (ip_address) );",
+            "CREATE INDEX IF NOT EXISTS idx_{p}ip_bans_ban_until ON {p}ip_bans (ban_until);",
+            "CREATE TABLE IF NOT EXISTS {p}pending_restore ( player_key VARCHAR(64) NOT NULL COLLATE BINARY, account_id BIGINT NULL, dimension VARCHAR(128) NOT NULL, pos_x DOUBLE NOT NULL, pos_y DOUBLE NOT NULL, pos_z DOUBLE NOT NULL, yaw REAL NOT NULL, pitch REAL NOT NULL, inventory_backup BLOB NULL, backup_format VARCHAR(32) NULL, backup_sha256 VARCHAR(64) NULL COLLATE BINARY, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY (player_key), CONSTRAINT ck_{p}pending_restore_backup CHECK ( (inventory_backup IS NULL AND backup_format IS NULL AND backup_sha256 IS NULL) OR (inventory_backup IS NOT NULL AND backup_format IS NOT NULL AND backup_sha256 IS NOT NULL) ) );",
+            "CREATE INDEX IF NOT EXISTS idx_{p}pending_restore_account ON {p}pending_restore (account_id);",
+            "CREATE INDEX IF NOT EXISTS idx_{p}pending_restore_updated_at ON {p}pending_restore (updated_at);");
 
     private static final String MYSQL_SCHEMA = ""
             + "CREATE TABLE IF NOT EXISTS `{p}meta` (`meta_key` VARCHAR(64) NOT NULL, `meta_value` VARCHAR(255) NOT NULL, `updated_at` BIGINT NOT NULL, PRIMARY KEY (`meta_key`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;\n"
