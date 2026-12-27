@@ -101,7 +101,24 @@ class VanillaUiPilotTest {
                 "vanilla bordered EditBox + white text");
         assertTrue(src.contains("unilogin.gui.placeholder.password")
                         && src.contains("unilogin.gui.placeholder.confirmPassword"),
-                "gray placeholders present (native hint on 1.19.4; manual on 1.18.2)");
+                "gray placeholders present (manual on 1.18.2 and 1.19.4)");
+        String compact = src.replaceAll("\\s+", " ");
+        int superRender = src.indexOf("super.render(g, mouseX, mouseY, partialTick);");
+        assertTrue(superRender > 0 && src.indexOf("unilogin.gui.placeholder.password", superRender) > superRender
+                        && src.indexOf("unilogin.gui.placeholder.confirmPassword", superRender) > superRender,
+                "manual placeholders drawn after super.render");
+        assertTrue(compact.contains("if (this.passwordBox != null && this.passwordBox.getValue().isEmpty()) { this.font.draw(g, ClientState.text(\"unilogin.gui.placeholder.password\"), this.contentX + 4, this.passBoxY + 6, VanillaUiLayout.HINT); }"),
+                "password placeholder: contentX+4, passBoxY+6, #808080, no shadow");
+        assertTrue(compact.contains("if (this.registerForm && this.confirmBox != null && this.confirmBox.getValue().isEmpty()) { this.font.draw(g, ClientState.text(\"unilogin.gui.placeholder.confirmPassword\"), this.contentX + 4, this.confirmBoxY + 6, VanillaUiLayout.HINT); }"),
+                "confirm placeholder: contentX+4, confirmBoxY+6, #808080, no shadow");
+        assertFalse(src.contains("setHint(") || src.contains("setSuggestion("), "no native hint/suggestion");
+        assertFalse(src.contains("this.contentX + 6"), "no old contentX+6 placeholder position");
+        assertTrue(src.contains("float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;")
+                        && src.contains("this.font.drawShadow(g, text, centerX - w / 2, y, color)"),
+                "rules/errors fitted to 240 with shadow");
+        assertEquals("Length 6–64; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?",
+                TEXT.text("en_us", "unilogin.gui.label.passwordRules", "min", 6, "max", 64));
+
         // 1.19.4 uses Button.builder/Tooltip; 1.18.2 uses direct Button constructors + OnTooltip.
         assertTrue(src.contains("Button.builder(") || src.contains("new Button("),
                 "all buttons use vanilla grey Button appearance");

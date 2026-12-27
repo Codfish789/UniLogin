@@ -411,14 +411,14 @@ public final class UniLoginScreen extends Screen {
 
         super.render(g, mouseX, mouseY, partialTick);
 
-        // 1.18.2 EditBox has no native hint/suggestion: draw #808080 placeholders over the empty
-        // black field (after super.render so the field background does not cover them).
+        // Manual #808080 placeholders (no shadow) over the empty black field, after super.render;
+        // shown on both focused and unfocused fields and never appended to typed text.
         if (this.passwordBox != null && this.passwordBox.getValue().isEmpty()) {
-            this.font.draw(g, ClientState.text("unilogin.gui.placeholder.password"), this.contentX + 6,
+            this.font.draw(g, ClientState.text("unilogin.gui.placeholder.password"), this.contentX + 4,
                     this.passBoxY + 6, VanillaUiLayout.HINT);
         }
         if (this.registerForm && this.confirmBox != null && this.confirmBox.getValue().isEmpty()) {
-            this.font.draw(g, ClientState.text("unilogin.gui.placeholder.confirmPassword"), this.contentX + 6,
+            this.font.draw(g, ClientState.text("unilogin.gui.placeholder.confirmPassword"), this.contentX + 4,
                     this.confirmBoxY + 6, VanillaUiLayout.HINT);
         }
 
