@@ -677,6 +677,20 @@ public final class Protection {
         if (srv == null) {
             return false;
         }
+        // Hardening 2.1 defense-in-depth: world/gamemode mutations must only run on the server
+        // thread (disconnect hooks can fire off-thread in other loaders). Off-thread callers get
+        // false without touching world state; the main-thread logout/cleanup path retries.
+        if (!srv.isSameThread()) {
+            LOG.warn("UniLogin: void isolation: restoreFromVoid refused off server thread for {} ({})",
+                    s.username, Thread.currentThread().getName());
+            return false;
+        }
+        synchronized (s) {
+            if (s.isolationRestoring) {
+                return false;
+            }
+            s.isolationRestoring = true;
+        }
         try {
             String dimId = s.voidReturnValid ? IsolationPolicy.returnDimension(s.voidReturnDim) : IsolationPolicy.OVERWORLD_DIMENSION;
             ServerLevel level = null;
@@ -728,6 +742,10 @@ public final class Protection {
         } catch (Throwable t) {
             LOG.warn("UniLogin: void restore failed for {} ({})", s.username, t.getClass().getSimpleName());
             return false;
+        } finally {
+            synchronized (s) {
+                s.isolationRestoring = false;
+            }
         }
     }
 
@@ -771,6 +789,13 @@ public final class Protection {
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
+            MinecraftServer srv = auth.server();
+            if (srv != null && !srv.isSameThread()) {
+                // Hardening 2.1: PlayerLoggedOutEvent is expected on the server thread; hop
+                // defensively rather than mutating world state from a networking thread.
+                srv.execute(() -> auth.onPlayerLogout(p));
+                return;
+            }
             auth.onPlayerLogout(p);
         }
     }
