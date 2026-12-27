@@ -432,6 +432,10 @@ public final class ClientAuthState {
         args.put("millis", Math.max(1, ar.retryAfterMs()));
         args.put("minutes", Math.max(1, (ar.banRemainingMs() + 59_999L) / 60_000L));
         args.put("limit", "3");
+        // 1.16.5/1.17.1 parity: invalid_password (and other attempt-bearing errors) formats
+        // "{attempts}" from the real server-reported remainingAttempts; without this the Login GUI
+        // inline error shows a literal "{attempts}" placeholder. Update happens above first.
+        args.put("attempts", Math.max(0, remainingAttempts));
         errorArgs = args;
         if (ar.retryAfterMs() > 0) {
             retryAt = System.currentTimeMillis() + ar.retryAfterMs();
