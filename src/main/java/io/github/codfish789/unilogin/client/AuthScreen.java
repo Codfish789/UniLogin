@@ -322,7 +322,7 @@ public final class AuthScreen extends Screen {
             return;
         }
         int w = this.font.width(text);
-        float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;
+        float scale = VanillaUiLayout.fitScale(w);
         if (scale < 1.0f) {
             g.pose().pushPose();
             g.pose().translate(centerX - w * scale / 2.0f, y, 0.0f);
