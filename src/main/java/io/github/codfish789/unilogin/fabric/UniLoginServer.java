@@ -1059,6 +1059,17 @@ public final class UniLoginServer {
     }
 
     public void onDisconnect(ServerPlayerEntity player) {
+        // HARDENING §2.1 (1.21.1-Fabric crash): Fabric's DISCONNECT event can run on the Netty thread.
+        // World/gamemode mutation (void -> overworld restore) must run on the server thread only; hop the
+        // whole cleanup there so it cannot race the server-thread restore (duplicate teleport / chunk corruption).
+        if (server != null && !server.isOnThread()) {
+            try {
+                server.execute(() -> onDisconnect(player));
+                return;
+            } catch (Throwable ignored) {
+                // server stopping / executor rejected: fall through to best-effort cleanup
+            }
+        }
         // task-43: best-effort restore before session state is dropped (also handled at the mixin
         // HEAD of onDisconnected and in disconnect(), before vanilla saves/removes the player).
         AuthSession existing = sessions.get(player.getUuid());
@@ -2581,6 +2592,7 @@ public final class UniLoginServer {
         // Action support.
         if (pt.action() != ProtocolConstants.ACTION_LOGIN && pt.action() != ProtocolConstants.ACTION_REGISTER) {
             r.errorCode = ResultCode.ERR_UNSUPPORTED_ACTION.code();
+            r.action = 0;
             r.rotate = true;
             return r;
         }
@@ -3633,6 +3645,26 @@ public final class UniLoginServer {
         if (o.hasNewRemaining) {
             s.remainingAttempts = Math.max(0, o.newRemainingAttempts);
         }
+        // HARDENING §1: registration failures consume the same shared per-connection attempt budget as
+        // login failures (remainingAttempts, default 3). On the last failure (remaining 0) the normal
+        // error AuthResult / chat error line is sent first below, then the terminal branch sends
+        // KICK(ERR_TOO_MANY_ATTEMPTS = 25), disconnects with unilogin.kick.tooManyAttempts and closes the session.
+        if (action == ProtocolConstants.ACTION_REGISTER) {
+            io.github.codfish789.unilogin.core.auth.RegisterFailurePolicy.Decision rd =
+                    io.github.codfish789.unilogin.core.auth.RegisterFailurePolicy.onRegisterFailure(s.remainingAttempts, o.code);
+            if (rd.counted) {
+                s.remainingAttempts = rd.remaining;
+                o.newRemainingAttempts = rd.remaining;
+                o.hasNewRemaining = true;
+                o.remainingAttempts = rd.remaining;
+                if (rd.kick) {
+                    o.terminal = true;
+                    o.kickReason = ResultCode.ERR_TOO_MANY_ATTEMPTS.code();
+                    o.kickKey = "unilogin.kick.tooManyAttempts";
+                    o.rotate = false;
+                }
+            }
+        }
         if (o.nextForm != 0) {
             s.currentForm = o.nextForm;
         }
@@ -3692,7 +3724,11 @@ public final class UniLoginServer {
         if (server == null) {
             return;
         }
-        ProtectionManager.tick(ms, this);
+        try {
+            ProtectionManager.tick(ms, this);
+        } catch (Throwable t) {
+            LOG.warn("[UniLogin] protection tick failed: {}", String.valueOf(t));
+        }
         if (sessions.isEmpty()) {
             maybeMaintenance(ms);
             return;
