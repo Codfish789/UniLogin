@@ -122,7 +122,16 @@ class VanillaUiTest {
                 "no dark scrim/card/aurora/custom teal-red buttons");
         assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
                 "vanilla bordered EditBox + white text");
-        assertTrue(src.contains("setHint(") && src.contains("setSuggestion("), "native placeholders (#808080)");
+        assertFalse(src.contains("setHint(") || src.contains("setSuggestion("),
+                "no native hint/suggestion (Mojmap suggestion appends a grey suffix after typed text)");
+        assertTrue(src.contains("unilogin.gui.placeholder.password") && src.contains("unilogin.gui.placeholder.confirmPassword"),
+                "placeholder text keys retained");
+        assertTrue(src.contains("this.passwordField.getValue().isEmpty()") && src.contains("this.confirmField.getValue().isEmpty()"),
+                "placeholder only while the field is empty (focused or not, never after text)");
+        assertTrue(src.contains("this.contentX + 4, this.input1Y + 6") && src.contains("this.contentX + 4, this.input2Y + 6"),
+                "manual placeholder at contentX+4, boxY+6");
+        assertTrue(src.contains("colored(ClientLang.t(\"unilogin.gui.placeholder.password\"), VanillaUiLayout.HINT)"),
+                "placeholder grey #808080 via ActiveTextCollector colored()");
         assertTrue(src.contains("Button.builder("), "all buttons use vanilla grey Button appearance");
         assertTrue(src.contains("this.font.width(switchLabel) + 16")
                         && src.contains("this.font.width(disconnectLabel) + 16")
