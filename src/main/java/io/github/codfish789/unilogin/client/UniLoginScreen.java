@@ -115,8 +115,6 @@ public final class UniLoginScreen extends Screen {
         this.passwordBox.setMaxLength(128);
         this.passwordBox.setBordered(true);
         this.passwordBox.setTextColor(VanillaUiLayout.WHITE);
-        this.passwordBox.setHint(Component.literal(ClientState.text("unilogin.gui.placeholder.password")));
-        this.passwordBox.setSuggestion(ClientState.text("unilogin.gui.placeholder.password"));
         this.passwordBox.setFormatter(this::maskedPassword);
         this.addRenderableWidget(this.passwordBox);
 
@@ -129,8 +127,6 @@ public final class UniLoginScreen extends Screen {
             this.confirmBox.setMaxLength(128);
             this.confirmBox.setBordered(true);
             this.confirmBox.setTextColor(VanillaUiLayout.WHITE);
-            this.confirmBox.setHint(Component.literal(ClientState.text("unilogin.gui.placeholder.confirmPassword")));
-            this.confirmBox.setSuggestion(ClientState.text("unilogin.gui.placeholder.confirmPassword"));
             this.confirmBox.setFormatter(this::maskedConfirm);
             this.addRenderableWidget(this.confirmBox);
             this.confirmEye = eyeButton(this.eyeX, this.confirmBoxY, true, this.showConfirm);
@@ -411,6 +407,17 @@ public final class UniLoginScreen extends Screen {
         }
 
         super.render(g, mouseX, mouseY, partialTick);
+
+        // Manual grey placeholders: drawn above the EditBox black field after super.render so they
+        // are visible on both focused and unfocused empty fields, and never append to typed text.
+        if (this.passwordBox != null && this.passwordBox.getValue().isEmpty()) {
+            g.drawString(this.font, ClientState.text("unilogin.gui.placeholder.password"),
+                    this.contentX + 4, this.passBoxY + 6, VanillaUiLayout.HINT, false);
+        }
+        if (this.registerForm && this.confirmBox != null && this.confirmBox.getValue().isEmpty()) {
+            g.drawString(this.font, ClientState.text("unilogin.gui.placeholder.confirmPassword"),
+                    this.contentX + 4, this.confirmBoxY + 6, VanillaUiLayout.HINT, false);
+        }
 
         // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
         this.drawStatusLine(g, this.statusY);
