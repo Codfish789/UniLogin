@@ -293,7 +293,33 @@ public final class ProtectionManager {
      * playerdata position but do NOT re-open chunk streaming before the client is gone (avoids
      * re-introducing the post-Disconnect ECONNRESET / lost-kick issue).
      */
+    /**
+     * Hardening (void-restore concurrency): server-thread only + serialized + reentrancy-guarded.
+     * Off-thread callers (e.g. Netty DISCONNECT) must defer via server.execute; they get false here
+     * and never mutate world state. A second concurrent/repeated call cannot teleport twice: the
+     * lock is held for the whole restore and the isolationVoidActive flag is re-checked inside it.
+     */
     public static boolean restoreFromVoid(AuthSession s, ServerPlayer player, boolean resumeChunkTracking) {
+        if (s == null || player == null || !s.isolationVoidActive) {
+            return false;
+        }
+        if (serverOf(player) != null && !serverOf(player).isSameThread()) {
+            return false;
+        }
+        synchronized (s) {
+            if (!s.isolationVoidActive || s.isolationRestoring) {
+                return false;
+            }
+            s.isolationRestoring = true;
+            try {
+                return restoreFromVoidLocked(s, player, resumeChunkTracking);
+            } finally {
+                s.isolationRestoring = false;
+            }
+        }
+    }
+
+    private static boolean restoreFromVoidLocked(AuthSession s, ServerPlayer player, boolean resumeChunkTracking) {
         if (s == null || !s.isolationVoidActive || player == null) {
             return false;
         }
