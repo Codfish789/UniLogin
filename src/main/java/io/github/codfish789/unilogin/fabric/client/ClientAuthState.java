@@ -429,6 +429,9 @@ public final class ClientAuthState {
         args.put("millis", Math.max(1, ar.retryAfterMs()));
         args.put("minutes", Math.max(1, (ar.banRemainingMs() + 59_999L) / 60_000L));
         args.put("limit", "3");
+        // Vanilla UI style v2: invalid_password carries {attempts}; expose the real remaining
+        // count so the GUI (and any other consumer of errorArgs) never shows a literal placeholder.
+        args.put("attempts", Math.max(0, remainingAttempts));
         errorArgs = args;
         if (ar.retryAfterMs() > 0) {
             retryAt = System.currentTimeMillis() + ar.retryAfterMs();
