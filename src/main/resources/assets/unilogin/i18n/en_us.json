@@ -94,7 +94,7 @@
   "unilogin.gui.button.switchToChat": "Switch to chat-command login",
   "unilogin.gui.button.showPassword": "Show password",
   "unilogin.gui.button.hidePassword": "Hide password",
-  "unilogin.gui.label.passwordRules": "Length {min}-{max}; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?",
+  "unilogin.gui.label.passwordRules": "Length {min}–{max}; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?",
   "unilogin.gui.label.remainingAttempts": "Attempts left: {attempts}",
   "unilogin.gui.label.countdown": "Time left: {seconds}s",
   "unilogin.gui.label.welcome": "Welcome, {player}!",

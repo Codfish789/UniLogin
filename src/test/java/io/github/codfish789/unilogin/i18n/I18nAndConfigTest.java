@@ -287,6 +287,12 @@ public class I18nAndConfigTest {
         }
     }
 
+    @Test
+    public void englishPasswordRulesUsesEnDash() throws Exception {
+        String en = read(new File("src/main/resources/assets/unilogin/i18n/en_us.json"));
+        assertTrue("en_us passwordRules uses en dash {min}\u2013{max}",
+                en.contains("Length {min}\u2013{max}; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?"));
+    }
     private static String read(File f) throws Exception {
         java.io.FileInputStream in = new java.io.FileInputStream(f);
         try {
