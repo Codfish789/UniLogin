@@ -1204,6 +1204,17 @@ public final class UniLoginServer {
     }
 
     public void onDisconnect(ServerPlayer player) {
+        // Hardening: onDisconnect may run off the server thread (Fabric DISCONNECT / abrupt closes
+        // run on the Netty thread). World/gamemode mutation is only safe on the server thread, so
+        // defer the whole handler there and return (mirrors 1.21.11-Fabric).
+        if (server != null && !server.isSameThread()) {
+            try {
+                server.execute(() -> onDisconnect(player));
+            } catch (Throwable ignored) {
+                // server stopping: reconnect rescue covers the stored playerdata
+            }
+            return;
+        }
         // task-43: best-effort restore before session state is dropped (also handled at the mixin
         // HEAD of onDisconnected and in disconnect(), before vanilla saves/removes the player).
         AuthSession existing = sessions.get(player.getUUID());
@@ -2731,6 +2742,9 @@ public final class UniLoginServer {
         // Action support.
         if (pt.action() != ProtocolConstants.ACTION_LOGIN && pt.action() != ProtocolConstants.ACTION_REGISTER) {
             r.errorCode = ResultCode.ERR_UNSUPPORTED_ACTION.code();
+            // Hardening (RT-06): do not echo the invalid action (3/99/255) in AuthResult - the wire
+            // codec requires action 0..2; reset to 0 like the other stage1 error paths.
+            r.action = 0;
             r.rotate = true;
             return r;
         }
@@ -3726,6 +3740,24 @@ public final class UniLoginServer {
         }
     }
 
+    /**
+     * Hardening: registration failure codes that consume the shared per-connection attempt budget
+     * (same budget as login failures). Infrastructure/state errors (rate limit, request in flight,
+     * server busy, storage, identity conflict, protocol, already-authenticated, usage errors...)
+     * are NOT counted.
+     */
+    static boolean registerFailureCounts(int code) {
+        return code == ResultCode.ERR_PASSWORD_TOO_SHORT.code()
+                || code == ResultCode.ERR_PASSWORD_TOO_LONG.code()
+                || code == ResultCode.ERR_PASSWORD_CHARSET.code()
+                || code == ResultCode.ERR_PASSWORD_EQUALS_USERNAME.code()
+                || code == ResultCode.ERR_PASSWORD_WEAK.code()
+                || code == ResultCode.ERR_CONFIRM_MISMATCH.code()
+                || code == ResultCode.ERR_USERNAME_MISMATCH.code()
+                || code == ResultCode.ERR_ALREADY_REGISTERED.code()
+                || code == ResultCode.ERR_REGISTER_DISABLED.code()
+                || code == ResultCode.ERR_REGISTER_IP_LIMIT.code();
+    }
     private void applyOutcome(AuthSession s, long token, Outcome o) {
         if (sessions.get(s.playerId) != s || s.closed || s.attemptToken != token || s.state != AuthState.AUTHENTICATING) {
             return;
@@ -3780,7 +3812,23 @@ public final class UniLoginServer {
 
         // ---- failure path
         s.state = AuthState.UNAUTHENTICATED;
-        if (o.hasNewRemaining) {
+        // Hardening: registration failures share the per-connection attempt budget with login
+        // failures. Counted register failures decrement remainingAttempts; at 0 the normal error
+        // feedback is sent first (below) and the terminal block then sends KICK(25) + disconnect.
+        boolean registerFailure = action == ProtocolConstants.ACTION_REGISTER && registerFailureCounts(o.code);
+        if (registerFailure) {
+            int remaining = Math.max(0, s.remainingAttempts - 1);
+            s.remainingAttempts = remaining;
+            o.remainingAttempts = remaining;
+            o.hasNewRemaining = true;
+            o.newRemainingAttempts = remaining;
+            if (remaining == 0) {
+                o.terminal = true;
+                o.kickReason = ResultCode.ERR_TOO_MANY_ATTEMPTS.code();
+                o.kickKey = "unilogin.kick.tooManyAttempts";
+                o.rotate = false;
+            }
+        } else if (o.hasNewRemaining) {
             s.remainingAttempts = Math.max(0, o.newRemainingAttempts);
         }
         if (o.nextForm != 0) {
@@ -3842,7 +3890,12 @@ public final class UniLoginServer {
         if (server == null) {
             return;
         }
-        ProtectionManager.tick(ms, this);
+        try {
+            ProtectionManager.tick(ms, this);
+        } catch (Throwable t) {
+            // Hardening: a protection tick fault must never skip the timeout/kick loop below.
+            LOG.debug("[UniLogin] protection tick failed: {}", t.getClass().getSimpleName());
+        }
         if (sessions.isEmpty()) {
             maybeMaintenance(ms);
             return;

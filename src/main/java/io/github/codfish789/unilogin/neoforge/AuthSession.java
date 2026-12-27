@@ -36,6 +36,8 @@ final class AuthSession {
     // anchor fields so lockdown/pending_restore anchors are never mixed up). Stale void playerdata
     // after a crash is handled at prepare time via the overworld spawn fallback.
     boolean isolationVoidActive;
+    /** Hardening: reentrancy guard for restoreFromVoid (one teleport at a time). */
+    boolean isolationRestoring;
     String isolationReturnDim;
     double isolationReturnX, isolationReturnY, isolationReturnZ;
     float isolationReturnYaw, isolationReturnPitch;
