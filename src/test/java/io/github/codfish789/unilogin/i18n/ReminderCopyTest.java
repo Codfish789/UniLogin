@@ -56,9 +56,10 @@ public class ReminderCopyTest {
             String ab = o.get("unilogin.reminder.actionbar").getAsString();
             assertTrue(loc + " actionbar needs {seconds}", ab.contains("{seconds}"));
             assertTrue(loc + " actionbar needs {attempts}", ab.contains("{attempts}"));
-            // Labels grey, numeric values gold + bold; countdown and attempts are distinct runs.
-            assertTrue(loc + " actionbar seconds must be gold bold", ab.contains("&6&l{seconds}"));
-            assertTrue(loc + " actionbar attempts must be gold bold", ab.contains("&6&l{attempts}"));
+            // Vanilla UI style v2: labels grey, numeric values gold, non-bold; distinct runs.
+            assertFalse(loc + " actionbar must be non-bold", ab.contains("&l"));
+            assertTrue(loc + " actionbar seconds must be gold", ab.contains("&6{seconds}"));
+            assertTrue(loc + " actionbar attempts must be gold", ab.contains("&6{attempts}"));
             assertTrue(loc + " actionbar labels must be grey", ab.contains("&7"));
             assertTrue(loc + " actionbar should visually separate the two values", ab.contains("&8"));
         }
@@ -73,9 +74,9 @@ public class ReminderCopyTest {
         assertTrue(ab.contains("Attempts left: "));
         assertTrue(ab.contains("119s"));
         assertTrue(ab.contains("3"));
-        assertEquals("&b&l/register&r &7<password> <confirm>",
+        assertEquals("&b/register&r &7<password> <confirm>",
                 en.get("unilogin.reminder.subtitle.register").getAsString());
-        assertEquals("&b&l/login&r &7<password>",
+        assertEquals("&b/login&r &7<password>",
                 en.get("unilogin.reminder.subtitle.login").getAsString());
         // The title word is still just the form name (no product name in the big title).
         assertEquals("Register", en.get("unilogin.reminder.title.register").getAsString());

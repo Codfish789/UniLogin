@@ -3124,9 +3124,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     /**
-     * Persistent coloured title: colour-bracketed localised Register/Login word with a
-     * per-character aqua→blue→violet gradient, bold. Fade times (0, huge, 0) are sent once
-     * and the title is not re-sent on countdown refreshes, so it never flickers or resets.
+     * Persistent vanilla v2 title: one gold (#FFAA00) bold "[ Register ]" / "[ Login ]"
+     * line, no gradient. Fade times (0, huge, 0) are sent once and the title is not re-sent
+     * on countdown refreshes, so it never flickers or resets.
      */
     private ITextComponent reminderTitleComponent(AuthSession s) {
         boolean register = s.form == Frames.FORM_REGISTER;
@@ -3136,26 +3136,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (word.isEmpty()) {
             word = register ? "Register" : "Login";
         }
-        TextComponentString root = new TextComponentString("");
-        root.appendSibling(styledTitleSpan("[ ", TextFormatting.AQUA));
-        TextFormatting[] palette = {TextFormatting.AQUA, TextFormatting.DARK_AQUA, TextFormatting.BLUE,
-                TextFormatting.DARK_BLUE, TextFormatting.LIGHT_PURPLE, TextFormatting.DARK_PURPLE};
-        for (int i = 0; i < word.length(); i++) {
-            int idx = (int) ((long) i * palette.length / Math.max(1, word.length()));
-            root.appendSibling(styledTitleSpan(String.valueOf(word.charAt(i)),
-                    palette[Math.min(palette.length - 1, idx)]));
-        }
-        root.appendSibling(styledTitleSpan(" ]", TextFormatting.LIGHT_PURPLE));
-        return root;
-    }
-
-    private static TextComponentString styledTitleSpan(String text, TextFormatting color) {
-        TextComponentString c = new TextComponentString(text);
+        TextComponentString root = new TextComponentString("[ " + word + " ]");
         Style st = new Style();
-        st.setColor(color);
+        st.setColor(TextFormatting.GOLD);
         st.setBold(Boolean.TRUE);
-        c.setStyle(st);
-        return c;
+        root.setStyle(st);
+        return root;
     }
 
     /**
@@ -3602,6 +3588,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             }
             s.state = AuthState.UNAUTHENTICATED;
             Map<String, String> ph = maxPh(config());
+            ph.put("attempts", Integer.toString(remaining));
             reply(cs, "unilogin.error.invalid_password", ph);
             return;
         }
@@ -5072,7 +5059,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         String locale = csLocale(cs);
         Map<String, String> ph = placeholders == null ? new HashMap<String, String>()
                 : new HashMap<String, String>(placeholders);
-        I18n.Message m = i18n.render(locale, key, ph);
+        I18n.Message m = cs.player != null ? i18n.renderChat(locale, key, ph)
+                : i18n.render(locale, key, ph);
         ITextComponent comp = toComponent(m);
         try {
             if (cs.player != null) {
@@ -5149,7 +5137,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (!ph.containsKey("prefix") && key.startsWith("unilogin.chat.")) {
             ph.put("prefix", i18n.raw(locale, "unilogin.chat.prefix"));
         }
-        I18n.Message m = i18n.render(locale, key, ph);
+        I18n.Message m = i18n.renderChat(locale, key, ph);
         try {
             sendChatComponent(p, toComponent(m));
         } catch (RuntimeException e) {
@@ -5164,7 +5152,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         try {
-            sendChatComponent(p, toComponent(i18n.renderRaw(effectiveLocale(s), template,
+            sendChatComponent(p, toComponent(i18n.renderRawChat(effectiveLocale(s), template,
                     Collections.<String, String>emptyMap())));
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
