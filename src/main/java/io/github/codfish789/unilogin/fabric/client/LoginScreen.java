@@ -342,8 +342,9 @@ public final class LoginScreen extends Screen {
         this.computeLayout();
         // Vanilla menu dirt background (approved v2 sample), never the in-world blur/darkening.
         // 1.21.11 Screen.render() only draws widgets, so the background is drawn here explicitly.
-        Screen.renderBackgroundTexture(context, Screen.MENU_BACKGROUND_TEXTURE, 0, 0, 0.0f, 0.0f,
-                this.width, this.height);
+        Screen.renderBackgroundTexture(context,
+                Identifier.of("minecraft", "textures/gui/inworld_menu_background.png"),
+                0, 0, 0.0f, 0.0f, this.width, this.height);
         super.render(context, mouseX, mouseY, delta);
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
