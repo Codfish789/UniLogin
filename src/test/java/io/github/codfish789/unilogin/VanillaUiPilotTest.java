@@ -129,8 +129,10 @@ class VanillaUiPilotTest {
                 "no dark scrim/card/aurora/custom teal-red buttons");
         assertFalse(src.replace("fillGradient(0, 0, this.width, this.height, 0xA8000000, 0xCC000000)", "").contains("fillGradient"),
                 "fillGradient is only the pilot-matched dirt darkening");
-        assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
-                "vanilla bordered EditBox + white text");
+        assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(0xFF000000 | VanillaUiLayout.WHITE)"),
+                "vanilla bordered EditBox + opaque white text (1.21.11 drawString needs ARGB)");
+        assertTrue(src.contains("0xFF000000 | VanillaUiLayout.WHITE") && src.contains("0xFF000000 | r.color")
+                        && src.contains("0xFF000000 | color"), "text draw calls use opaque ARGB colours");
         assertTrue(src.contains("setHint(") && src.contains("setSuggestion("), "native #808080 placeholders");
         assertTrue(src.contains("Button.builder("), "all buttons use vanilla grey Button appearance");
         assertTrue(src.contains("this.font.width(switchLabel) + 16")

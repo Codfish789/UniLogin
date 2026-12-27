@@ -127,7 +127,7 @@ public final class AuthScreen extends Screen {
                 Component.literal(ClientBootstrap.t("unilogin.gui.field.password")));
         this.passwordBox.setMaxLength(128);
         this.passwordBox.setBordered(true);
-        this.passwordBox.setTextColor(VanillaUiLayout.WHITE);
+        this.passwordBox.setTextColor(0xFF000000 | VanillaUiLayout.WHITE);
         this.passwordBox.setHint(Component.literal(ClientBootstrap.t("unilogin.gui.placeholder.password")));
         this.passwordBox.setSuggestion(ClientBootstrap.t("unilogin.gui.placeholder.password"));
         // 1.21.11: EditBox formatters are append-only (no setFormatter/removal); the formatter
@@ -143,7 +143,7 @@ public final class AuthScreen extends Screen {
                     Component.literal(ClientBootstrap.t("unilogin.gui.field.confirmPassword")));
             this.confirmBox.setMaxLength(128);
             this.confirmBox.setBordered(true);
-            this.confirmBox.setTextColor(VanillaUiLayout.WHITE);
+            this.confirmBox.setTextColor(0xFF000000 | VanillaUiLayout.WHITE);
             this.confirmBox.setHint(Component.literal(ClientBootstrap.t("unilogin.gui.placeholder.confirmPassword")));
             this.confirmBox.setSuggestion(ClientBootstrap.t("unilogin.gui.placeholder.confirmPassword"));
             this.confirmBox.addFormatter((text, cursor) -> this.confirmRevealed ? null : mask(text, false));
@@ -314,7 +314,7 @@ public final class AuthScreen extends Screen {
         }
         int x = this.width / 2 - total / 2;
         for (Run r : runs) {
-            g.drawString(this.font, r.text, x, y, r.color, true);
+            g.drawString(this.font, r.text, x, y, 0xFF000000 | r.color, true);
             x += this.font.width(r.text);
         }
     }
@@ -329,7 +329,7 @@ public final class AuthScreen extends Screen {
             out = this.font.plainSubstrByWidth(out, VanillaUiLayout.CONTENT_W);
         }
         int w = this.font.width(out);
-        g.drawString(this.font, out, centerX - w / 2, y, color, true);
+        g.drawString(this.font, out, centerX - w / 2, y, 0xFF000000 | color, true);
     }
 
     /** Server changed the form (LOGIN <-> REGISTER): rebuild widgets and clear entered passwords. */
@@ -613,14 +613,14 @@ public final class AuthScreen extends Screen {
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientBootstrap.t(ClientViewPolicy.headingKey(form));
         g.drawCenteredString(this.font, Component.literal(heading), this.width / 2, this.headingY,
-                VanillaUiLayout.WHITE);
+                0xFF000000 | VanillaUiLayout.WHITE);
 
         // Labels: white with shadow, left-aligned to the input edge.
         g.drawString(this.font, ClientBootstrap.t("unilogin.gui.field.password"), this.contentX, this.passLabelY,
-                VanillaUiLayout.WHITE, true);
+                0xFF000000 | VanillaUiLayout.WHITE, true);
         if (form == Protocol.FORM_REGISTER) {
             g.drawString(this.font, ClientBootstrap.t("unilogin.gui.field.confirmPassword"), this.contentX,
-                    this.confirmLabelY, VanillaUiLayout.WHITE, true);
+                    this.confirmLabelY, 0xFF000000 | VanillaUiLayout.WHITE, true);
         }
 
         // Inline error (server ResultCode or local validation) / info notice (non-overlapping rows).
@@ -628,8 +628,9 @@ public final class AuthScreen extends Screen {
         Map<String, String> errParams = localErrorKey != null ? localErrorParams : ClientBootstrap.errorParams;
         String info = errKey != null ? ClientBootstrap.t(errKey, errParams)
                 : (infoKey != null ? ClientBootstrap.t(infoKey) : null);
-        int infoColor = errKey != null ? VanillaUiLayout.RED
-                : (infoKey != null ? VanillaUiLayout.SUCCESS : VanillaUiLayout.YELLOW);
+        // 1.21.11 GuiGraphics.drawString skips zero-alpha colours; text colours need opaque ARGB.
+        int infoColor = 0xFF000000 | (errKey != null ? VanillaUiLayout.RED
+                : (infoKey != null ? VanillaUiLayout.SUCCESS : VanillaUiLayout.YELLOW));
         Messages.Challenge c = ClientBootstrap.challenge;
         if (form == Protocol.FORM_REGISTER) {
             if (info != null) {
