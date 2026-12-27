@@ -205,6 +205,48 @@ class VanillaUiPilotTest {
         assertTrue(btn.startsWith("&b[[[Window login]|/login gui]]"), "clickable [Window login] aqua: " + btn);
     }
 
+
+    @Test
+    void guiErrorTextFillsAllPlaceholdersAndLongErrorsAreFittedNotTruncated() throws Exception {
+        String src = new String(Files.readAllBytes(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")),
+                StandardCharsets.UTF_8);
+        assertTrue(src.contains("private static String errorText(String key)"), "errorText helper present");
+        assertTrue(src.contains("ClientState.text(key, \"min\", minLen(), \"max\", maxLen(),"), "fills min/max");
+        assertTrue(src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts), \"limit\", 3)"),
+                "fills attempts/limit");
+        assertTrue(src.contains("this.inlineError = errorText(key);"), "server errorKey path uses errorText");
+        assertTrue(src.contains("this.inlineError = errorText(failure);"), "local attemptSubmit failure uses errorText");
+        assertFalse(src.contains("ClientState.text(failure)"), "local failure must not drop min/max placeholders");
+        assertFalse(src.contains("ClientState.text(key, \"attempts\""),
+                "errorKey path must fill every placeholder, not only attempts");
+        assertTrue(src.contains("private static int minLen()") && src.contains("private static int maxLen()"));
+        // Long policy/short/long errors must be scaled, never truncated or silently clipped.
+        assertTrue(src.contains("float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;"),
+                "fitted centered error text scales when wider than 240");
+
+        String shortMsg = TEXT.text("en_us", "unilogin.error.password_too_short",
+                "min", 6, "max", 64, "attempts", 2, "limit", 3);
+        assertTrue(shortMsg.contains("at least 6 characters required"), "short message min: " + shortMsg);
+        assertFalse(shortMsg.contains("{min}") || shortMsg.contains("{max}"), "no leaked min/max: " + shortMsg);
+        String longMsg = TEXT.text("en_us", "unilogin.error.password_too_long",
+                "min", 6, "max", 64, "attempts", 2, "limit", 3);
+        assertTrue(longMsg.contains("at most 64 characters allowed"), "long message max: " + longMsg);
+        assertFalse(longMsg.contains("{min}") || longMsg.contains("{max}"), "no leaked min/max: " + longMsg);
+        String charset = TEXT.text("en_us", "unilogin.error.password_charset",
+                "min", 6, "max", 64, "attempts", 2, "limit", 3);
+        assertFalse(charset.contains("{"), "charset error has no placeholders: " + charset);
+        String wrong = I18n.stripFormatting(TEXT.text("en_us", "unilogin.error.invalid_password",
+                "min", 6, "max", 64, "attempts", 2, "limit", 3));
+        assertTrue(wrong.contains("2 attempts left."), "wrong-password attempts: " + wrong);
+        assertFalse(wrong.contains("{attempts}") || wrong.contains("{prefix}"), "no leaked attempts/prefix: " + wrong);
+        // Chinese mirrors the same parameter handling.
+        String zhShort = TEXT.text("zh_cn", "unilogin.error.password_too_short",
+                "min", 6, "max", 64, "attempts", 2, "limit", 3);
+        assertTrue(zhShort.contains("6"), "zh short includes min: " + zhShort);
+        assertFalse(zhShort.contains("{min}") || zhShort.contains("{max}"), "zh no leaked min/max: " + zhShort);
+    }
+
     @Test
     void default60SecondsAnd3AttemptsRemainUnchanged() {
         Config c = Config.defaults();

@@ -290,6 +290,20 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
+    private static int minLen() {
+        return ClientState.challenge == null ? 6 : ClientState.challenge.minPasswordLength;
+    }
+
+    private static int maxLen() {
+        return ClientState.challenge == null ? 64 : ClientState.challenge.maxPasswordLength;
+    }
+
+    /** Fills every placeholder an auth/GUI error template may carry (never leaks {min}/{max}/{attempts}/{limit}). */
+    private static String errorText(String key) {
+        return ClientState.text(key, "min", minLen(), "max", maxLen(),
+                "attempts", Math.max(0, ClientState.remainingAttempts), "limit", 3);
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -313,7 +327,7 @@ public final class UniLoginScreen extends Screen {
             } else if ("unilogin.gui.error.submitting".equals(key)) {
                 this.inlineError = ClientState.text("unilogin.gui.notice.waiting");
             } else {
-                this.inlineError = ClientState.text(key, "attempts", Math.max(0, ClientState.remainingAttempts));
+                this.inlineError = errorText(key);
             }
             if (this.passwordBox != null) {
                 this.passwordBox.setValue("");
@@ -343,7 +357,7 @@ public final class UniLoginScreen extends Screen {
         String confirm = this.confirmBox == null ? "" : this.confirmBox.getValue();
         String failure = ClientState.submit(this.registerForm, pw, confirm);
         if (failure != null) {
-            this.inlineError = ClientState.text(failure);
+            this.inlineError = errorText(failure);
             return;
         }
         this.inlineError = null;
