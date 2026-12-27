@@ -106,8 +106,12 @@ class VanillaUiPilotTest {
     @Test
     void screenSourceIsVanillaNativeAndKeepsAllBehavior() throws Exception {
         String src = src("src/main/java/io/github/codfish789/unilogin/fabric/client/LoginScreen.java");
-        assertTrue(src.contains("inworld_menu_background.png") || src.contains("renderBackgroundTexture(context)"),
-                "vanilla menu dirt background texture");
+        assertTrue(src.contains("textures/block/dirt.png") || src.contains("renderBackgroundTexture(context)"),
+                "vanilla dirt menu background texture");
+        if (src.contains("textures/block/dirt.png")) {
+            assertTrue(src.contains("setShaderColor(0.25F, 0.25F, 0.25F, 1.0F)") || src.contains("0xC0000000"),
+                    "dirt texture is darkened like the 1.20.1 renderDirtBackground (0.25 shader / 75% overlay)");
+        }
         assertFalse(src.contains("0xD0101018") || src.contains("0xFF2E2E38") || src.contains("0xFF9AE6A0")
                         || src.contains("0xFFFF6060") || src.contains("0xFF4A4A5A") || src.contains("0xFF24242C")
                         || src.contains("aurora") || src.contains("UiStyle"),

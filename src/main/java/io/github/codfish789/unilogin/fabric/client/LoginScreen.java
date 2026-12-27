@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.fabric.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
@@ -34,6 +35,7 @@ import java.util.function.Consumer;
  */
 public final class LoginScreen extends Screen {
     private static final int INPUT_H = 20;
+    private static final Identifier DIRT_BACKGROUND = Identifier.of("minecraft", "textures/block/dirt.png");
 
     private TextFieldWidget passwordField;
     private TextFieldWidget confirmField;
@@ -334,10 +336,13 @@ public final class LoginScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // Vanilla menu dirt background (approved v2 sample), never the in-world blur/darkening.
-        Screen.renderBackgroundTexture(context,
-                Identifier.of("minecraft", "textures/gui/inworld_menu_background.png"),
-                0, 0, 0.0f, 0.0f, this.width, this.height);
+        // Vanilla dirt menu background: tile the real dirt block texture (32x32 tile) and darken
+        // it to the classic renderDirtBackground look (shader colour 0.25). The 1.21
+        // menu_background / inworld_menu_background textures are plain grey, not dirt.
+        RenderSystem.setShaderColor(0.25F, 0.25F, 0.25F, 1.0F);
+        Screen.renderBackgroundTexture(context, DIRT_BACKGROUND, 0, 0, 0.0f, 0.0f,
+                this.width, this.height);
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     @Override
