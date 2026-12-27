@@ -77,6 +77,15 @@ class VanillaUiStyleTest {
         assertTrue(screen.contains("drawStringWithShadow"), "white text with shadow");
         assertTrue(screen.contains("UiTheme.STATUS_Y"), "bottom status line pinned");
         assertTrue(screen.contains("UiTheme.secondaryWidths"), "measured secondary button widths");
+        String compact = screen.replaceAll("\\s+", " ");
+        assertTrue(compact.contains("if (this.passwordBox.getText().isEmpty()) { this.fontRenderer.drawString(ClientState.text(\"unilogin.gui.placeholder.password\"), this.contentX + 4, this.passBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER); }"),
+                "manual password placeholder: contentX+4, passBoxY+6, #808080, no shadow");
+        assertTrue(compact.contains("if (this.confirmBox.getText().isEmpty()) { this.fontRenderer.drawString(ClientState.text(\"unilogin.gui.placeholder.confirmPassword\"), this.contentX + 4, this.confirmBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER); }"),
+                "manual confirm placeholder: contentX+4, confirmBoxY+6, #808080, no shadow");
+        assertFalse(compact.contains("drawStringWithShadow(ClientState.text(\"unilogin.gui.placeholder"), "placeholders must be no-shadow");
+        assertFalse(screen.contains("this.contentX + 6"), "no old contentX+6 placeholder position");
+        assertTrue(compact.contains("this.drawFittedCentered(rules, cx, this.rulesY, UiTheme.CONTENT_W, 0xFF000000 | UiTheme.MUTED, true);"),
+                "rules line is shadowed and fitted to 240");
         for (String banned : new String[]{"drawGradientRect", "050A14", "0F172A", "22D3EE"}) {
             assertFalse(screen.contains(banned), "vanilla v2 screen must not use dark-theme token: " + banned);
         }
@@ -106,6 +115,9 @@ class VanillaUiStyleTest {
                 i18n.text("en_us", "unilogin.error.invalid_password", "attempts", 2));
         assertEquals("{prefix}&aLogin successful. Welcome back!", i18n.text("en_us", "unilogin.chat.login.success"));
         assertEquals("{prefix}&aLogged out.", i18n.text("en_us", "unilogin.chat.logout.success"));
+        assertEquals("Length 6–64; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?",
+                i18n.text("en_us", "unilogin.gui.label.passwordRules", "min", 6, "max", 64),
+                "en_us rules line uses en dash (pilot)");
 
         I18n zh = new I18n("zh_cn", tmp, null);
         assertEquals("{prefix}&e请登录：&a/login &7<密码>&e。 {guiButton}", zh.text("zh_cn", "unilogin.chat.guide.login"));

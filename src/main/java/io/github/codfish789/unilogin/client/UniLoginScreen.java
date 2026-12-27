@@ -420,19 +420,19 @@ public final class UniLoginScreen extends GuiScreen {
                     this.contentX, this.confirmLabelY, 0xFF000000 | UiTheme.WHITE);
         }
 
-        // Native GuiTextFields (black fill/light border); placeholder in grey when empty.
+        // Manual #808080 placeholders (no shadow), drawn after the field; empty-only.
         if (this.passwordBox != null) {
             this.passwordBox.drawTextField(mouseX, mouseY, partialTicks);
             if (this.passwordBox.getText().isEmpty()) {
                 this.fontRenderer.drawString(ClientState.text("unilogin.gui.placeholder.password"),
-                        this.contentX + 6, this.passBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
+                        this.contentX + 4, this.passBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
             }
         }
         if (this.registerForm && this.confirmBox != null) {
             this.confirmBox.drawTextField(mouseX, mouseY, partialTicks);
             if (this.confirmBox.getText().isEmpty()) {
                 this.fontRenderer.drawString(ClientState.text("unilogin.gui.placeholder.confirmPassword"),
-                        this.contentX + 6, this.confirmBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
+                        this.contentX + 4, this.confirmBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
             }
         }
 
@@ -460,7 +460,7 @@ public final class UniLoginScreen extends GuiScreen {
                         "min", ClientState.challenge.minPasswordLength,
                         "max", ClientState.challenge.maxPasswordLength);
                 this.drawFittedCentered(rules, cx, this.rulesY, UiTheme.CONTENT_W,
-                        0xFF000000 | UiTheme.MUTED, false);
+                        0xFF000000 | UiTheme.MUTED, true);
             }
         } else if (info != null) {
             this.drawFittedCentered(info, cx, this.infoY, UiTheme.CONTENT_W, infoColor, true);
