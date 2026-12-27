@@ -214,11 +214,11 @@ class ConfigI18nTest {
         assertEquals(167, i18n.dictionary("en_us").size());
         assertEquals(167, i18n.dictionary("zh_cn").size());
         // 2026-12-25: countdown + attempts live in the localized actionbar; subtitle is command-only.
-        assertEquals("&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}",
+        assertEquals("&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}",
                 i18n.template("en_us", "unilogin.reminder.actionbar"));
-        assertEquals("&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}",
+        assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.template("zh_cn", "unilogin.reminder.actionbar"));
-        assertEquals("Time left: 59s · Attempts left: 3",
+        assertEquals("Time left: 59s  ·  Attempts left: 3",
                 i18n.plain("en_us", "unilogin.reminder.actionbar", Map.of("seconds", "59", "attempts", "3")));
         assertEquals("/register <password> <confirm>",
                 i18n.plain("en_us", "unilogin.reminder.subtitle.register", Map.of()));

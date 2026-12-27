@@ -2135,7 +2135,18 @@ public final class AuthManager implements ApiBridge.Backend {
             return;
         }
         try {
-            p.sendSystemMessage(McText.chat(i18n, s.locale, key, params));
+            Map<String, String> all = params == null ? new java.util.HashMap<>() : new java.util.HashMap<>(params);
+            // Vanilla UI style v2: invalid_password now includes "{attempts} attempts left"; secondary
+            // flows (changepassword/bindpassword/unregister wrong password) call sendChat without that
+            // arg -> fill it from the session's real remaining count so a literal placeholder never leaks.
+            if (i18n.template(s.locale, key).contains("{attempts}") && !all.containsKey("attempts")) {
+                all.put("attempts", Integer.toString(ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts)));
+            }
+            // Vanilla UI style v2: every in-game chat/system feedback line starts with the existing
+            // vanilla legacy prefix; messages whose template lacks {prefix} (e.g. invalid_password)
+            // get it here; existing-prefixed lines are not duplicated; clickable markers untouched.
+            String colored = I18n.withChatPrefix(i18n.colored(s.locale, key, all));
+            p.sendSystemMessage(McText.renderColored(i18n, s.locale, colored));
         } catch (Throwable t) {
             LOG.warn("UniLogin: failed to send chat message to {} ({})", s.username, t.getClass().getSimpleName());
         }
@@ -2237,27 +2248,20 @@ public final class AuthManager implements ApiBridge.Backend {
         s.nextReminderAt = now + interval * 1000L;
     }
 
-    /** Big persistent title: ASCII accent brackets + per-character teal->violet gradient, bold. */
+    /**
+     * Vanilla v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a single
+     * gold #FFAA00, bold, with the vanilla shadow. No gradient. Method name is kept for the
+     * reminder call site / source pins.
+     */
     private Component reminderTitleComponent(Session s, boolean register) {
         String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
         String word = i18n.plain(s.locale, key, java.util.Collections.emptyMap()).trim();
         if (word.isEmpty()) {
             word = register ? "Register" : "Login";
         }
-        MutableComponent out = Component.empty();
-        out.append(Component.literal("[").withStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
-        out.append(Component.literal(" "));
-        int[] cps = word.codePoints().toArray();
-        for (int i = 0; i < cps.length; i++) {
-            int rgb = ReminderStyle.gradientRgb(i, cps.length);
-            out.append(Component.literal(new String(Character.toChars(cps[i])))
-                    .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
-        }
-        out.append(Component.literal(" "));
-        out.append(Component.literal("]").withStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
-        return out;
+        String full = "[" + " " + word + " " + "]";
+        return Component.literal(full).withStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(0xFFAA00)).withBold(true));
     }
 
     /** Command-only subtitle: coloured command hint, no seconds/attempts (those live in the actionbar). */
@@ -2364,7 +2368,7 @@ public final class AuthManager implements ApiBridge.Backend {
             if (kind == ClientViewPolicy.LogoutChat.WINDOW_BUTTON) {
                 String button = i18n.template(s.locale, "unilogin.chat.button.gui");
                 if (button != null && !button.isEmpty()) {
-                    raw = raw + " " + button;
+                    raw = raw + "  " + button;
                 }
             } else {
                 String usage = i18n.template(s.locale, "unilogin.cmd.usage.login");
@@ -2372,7 +2376,7 @@ public final class AuthManager implements ApiBridge.Backend {
                     raw = raw + " &7" + usage;
                 }
             }
-            p.sendSystemMessage(McText.renderColored(i18n, s.locale, raw));
+            p.sendSystemMessage(McText.renderColored(i18n, s.locale, I18n.withChatPrefix(raw)));
         } catch (Throwable t) {
             LOG.debug("UniLogin: logout chat line failed ({})", t.getClass().getSimpleName());
         }
