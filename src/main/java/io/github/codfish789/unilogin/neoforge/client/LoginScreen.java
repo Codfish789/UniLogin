@@ -14,6 +14,8 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2f;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
@@ -37,6 +39,9 @@ import java.util.Map;
  */
 public final class LoginScreen extends Screen {
     private static final int KEY_SPACE = 32;
+    /** Real vanilla dirt block texture (tiled); the 26.4.1 MENU_BACKGROUND textures are only
+     * 16x16 black alpha=64 darkeners, not dirt. */
+    private static final Identifier DIRT_BACKGROUND = Identifier.withDefaultNamespace("textures/block/dirt.png");
 
     private EditBox passwordField;
     private EditBox confirmField;
@@ -316,11 +321,20 @@ public final class LoginScreen extends Screen {
 
     /** Centred single-line helper; trims only when wider than the 240 logical content width. */
     private void drawCenteredFit(ActiveTextCollector tr, String text, int y, int color) {
-        // Trim only when wider than the 240 logical content width (26.4.1 ActiveTextCollector has
-        // no reliable per-line scale anchor: withScale does not keep the centred position).
-        String out = this.font.width(text) > VanillaUiLayout.CONTENT_W
-                ? this.font.plainSubstrByWidth(text, VanillaUiLayout.CONTENT_W) : text;
-        this.drawCentered(tr, out, y, color);
+        int w = this.font.width(text);
+        if (w > VanillaUiLayout.CONTENT_W) {
+            // Shrink to fit the 240 logical content width on one line instead of truncating.
+            // ActiveTextCollector.Parameters.withScale scales around the origin (which pushes the
+            // line off-centre); withPose lets us scale about the top-centre anchor so the line
+            // stays centred at the same top y: translate(cx,y) * scale(s) * translate(-cx,-y).
+            float scale = (float) VanillaUiLayout.CONTENT_W / (float) w;
+            float cx = this.width / 2.0f;
+            Matrix3x2f m = new Matrix3x2f().translate(cx, y).scale(scale).translate(-cx, -y);
+            tr.accept(TextAlignment.CENTER, this.width / 2, y, tr.defaultParameters().withPose(m),
+                    colored(text, color));
+        } else {
+            this.drawCentered(tr, text, y, color);
+        }
     }
 
     private static final class Run {
@@ -398,7 +412,10 @@ public final class LoginScreen extends Screen {
      */
     @Override
     public void extractBackground(GuiGraphicsExtractor context) {
-        extractMenuBackgroundTexture(context, MENU_BACKGROUND, 0, 0, 0.0f, 0.0f, this.width, this.height);
+        // Vanilla dirt menu texture, tiled, plus the classic 75% black overlay (0xC0000000) that
+        // mimics the old menu shader. Approved v2 sample: visible brown tiling, not near-black.
+        extractMenuBackgroundTexture(context, DIRT_BACKGROUND, 0, 0, 0.0f, 0.0f, this.width, this.height);
+        context.fill(0, 0, this.width, this.height, 0xC0000000);
     }
     @Override
     public void extractRenderState(GuiGraphicsExtractor context) {
