@@ -1431,7 +1431,7 @@ public final class UniLoginConfig {
                 ignored.add("storage.pool.idleTimeoutMs");
                 idle = 600000;
             }
-            int maxLife = safeInt(pool, "storage.pool.maxLifetimeMs", 30000, 3600000, 1800000);
+            int maxLife = safeInt(pool, "storage.pool.maxLifetimeMs", 30000, 86400000, 1800000);
             if (maxLife < idle) {
                 ignored.add("storage.pool.maxLifetimeMs");
                 maxLife = 1800000;

@@ -280,6 +280,25 @@ public final class ProtectionManager {
         if (s == null || !s.isolationVoidActive || player == null) {
             return false;
         }
+        // HARDENING §2.1 defense-in-depth (1.21.1-Fabric crash): never mutate world/gamemode state off the
+        // server thread. Fabric DISCONNECT is hopped to the server thread in UniLoginServer.onDisconnect;
+        // any remaining off-thread caller is refused here (callers already defer/schedule).
+        MinecraftServer srv = player.getServer();
+        if (srv != null && !srv.isOnThread()) {
+            return false;
+        }
+        // Serialize concurrent restore attempts: the first caller takes the session; a second concurrent
+        // call blocks on the session monitor, then sees isolationVoidActive == false and becomes a no-op
+        // (the player can never be teleported twice).
+        synchronized (s) {
+            if (!s.isolationVoidActive) {
+                return false;
+            }
+            return restoreFromVoidLocked(s, player);
+        }
+    }
+
+    private static boolean restoreFromVoidLocked(AuthSession s, ServerPlayerEntity player) {
         try {
             String dim = IsolationPolicy.returnDimension(s.isolationReturnDim);
             Identifier id = Identifier.tryParse(dim);
