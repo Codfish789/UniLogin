@@ -59,8 +59,8 @@ class I18nAndPasswordTest {
         assertEquals("/login <password>", I18n.stripFormatting(subL));
 
         String bar = i18n.text("en_us", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 2);
-        assertEquals("Time left: 49s \u00b7 Attempts left: 2", I18n.stripFormatting(bar));
-        assertTrue(bar.contains("&6&l49&r") && bar.contains("&6&l2&r"), "numbers are gold/bold with reset: " + bar);
+        assertEquals("Time left: 49s  \u00b7  Attempts left: 2", I18n.stripFormatting(bar));
+        assertTrue(bar.contains("&649s") && bar.contains("&62") && !bar.contains("&l"), "numbers are gold, non-bold v2: " + bar);
         for (String loc : I18n.BUILTIN) {
             String b = i18n.text(loc, "unilogin.reminder.actionbar", "seconds", 7, "attempts", 3);
             assertFalse(b.contains("{seconds}") || b.contains("{attempts}"), loc + " unresolved: " + b);
@@ -76,10 +76,10 @@ class I18nAndPasswordTest {
     void zhCnActionbarUsesRemainingCountWording() {
         I18n i18n = new I18n("en_us", tmp, null);
         String bar = i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 59, "attempts", 3);
-        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6&l59&r&7 \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6&l3&r&7", bar);
-        assertEquals("\u5269\u4f59\u65f6\u95f4\uff1a59 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3", I18n.stripFormatting(bar));
+        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&659 \u79d2  &8\u00b7  &7\u5269\u4f59\u6b21\u6570\uff1a&63", bar);
+        assertEquals("\u5269\u4f59\u65f6\u95f4\uff1a59 \u79d2  \u00b7  \u5269\u4f59\u6b21\u6570\uff1a3", I18n.stripFormatting(bar));
         assertFalse(I18n.stripFormatting(bar).contains("\u5c1d\u8bd5\u6b21\u6570"), "UX_STANDARD zh wording is 剩余次数");
-        assertTrue(bar.contains("&6&l59&r") && bar.contains("&6&l3&r"), "gold/bold numbers + reset kept");
+        assertTrue(bar.contains("&659") && bar.contains("&63") && !bar.contains("&l"), "gold non-bold numbers (v2) kept");
     }
 
     private static String placeholders(String s) {

@@ -1,13 +1,13 @@
 {
   "unilogin.chat.prefix": "&8[&bUniLogin&8]&r ",
   "unilogin.chat.guide.login": "{prefix}&eBitte anmelden: &a/login <Passwort>&e. {guiButton}",
-  "unilogin.chat.guide.register": "{prefix}&eNicht registriert. Nutze &a/register <Passwort> <Bestätigung>",
+  "unilogin.chat.guide.register": "{prefix}&eNicht registriert. Nutze &a/register &7<Passwort> <Bestätigung>&e.",
   "unilogin.chat.guide.chatMode": "{prefix}&eBitte anmelden: &a/login <Passwort>&e. {guiButton}",
-  "unilogin.chat.guide.reminder": "{prefix}&eBitte anmelden: &a/login <Passwort>&e ({seconds}s)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <Passwort> <Bestätigung>&e ({seconds}s)",
+  "unilogin.chat.guide.reminder": "{prefix}&eBitte anmelden: &a/login <Passwort>&e (&6{seconds}&es)&e.",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <Passwort> <Bestätigung>&e (&6{seconds}&es)&e.",
   "unilogin.chat.button.gui": "&b[[[Fenster-Login]|/login gui]]&r",
   "unilogin.chat.clickHint": "Klicke, um {command} auszuführen",
-  "unilogin.chat.missingSlash": "{prefix}&cNutze Befehle. Anmelden: &a/login <Passwort>",
+  "unilogin.chat.missingSlash": "{prefix}&cNutze Befehle. Anmelden: &a/login &7<Passwort>",
   "unilogin.chat.protocolMismatch": "{prefix}&eYour client protocol ({clientVersion}) is not compatible with the server ({serverVersion}). Switched to chat-command login.",
   "unilogin.chat.wait": "{prefix}&7Verifying, please wait...",
   "unilogin.chat.register.success": "{prefix}&aRegistrierung erfolgreich. Du bist jetzt angemeldet.",
@@ -110,7 +110,7 @@
   "unilogin.gui.notice.waiting": "Waiting for server response...",
   "unilogin.gui.notice.protocolMismatch": "Client and server protocols are incompatible. Switched to chat-command login.",
   "unilogin.error.generic": "Something went wrong. Please try again.",
-  "unilogin.error.invalid_password": "Falsches Passwort.",
+  "unilogin.error.invalid_password": "&cFalsches Passwort. Noch &6{attempts}&c Versuche.",
   "unilogin.error.not_registered": "Dieses Konto ist noch nicht registriert. Verwende zuerst /register <Passwort> <Bestätigung>.",
   "unilogin.error.already_registered": "Dieses Konto ist bereits registriert. Bitte melde dich an.",
   "unilogin.error.password_too_short": "Password is too short: at least {min} characters required.",
@@ -163,7 +163,7 @@
   "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
   "unilogin.reminder.title.register": "Registrieren",
   "unilogin.reminder.title.login": "Anmelden",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<Passwort> <Bestätigung>",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<Passwort>",
-  "unilogin.reminder.actionbar": "&7Verbleibende Zeit: &6&l{seconds}&r&7s &8· &7Verbleibende Versuche: &6&l{attempts}&r&7"
+  "unilogin.reminder.subtitle.register": "&b/register&r &7<Passwort> <Bestätigung>",
+  "unilogin.reminder.subtitle.login": "&b/login&r &7<Passwort>",
+  "unilogin.reminder.actionbar": "&7Verbleibende Zeit: &6{seconds}&r&7s  &8·  &7Verbleibende Versuche: &6{attempts}&r&7"
 }

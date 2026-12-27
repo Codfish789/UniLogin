@@ -221,9 +221,9 @@ public final class I18n {
             }
             sb.append(c);
         }
-        // Button markers: [[label|/command]] -> label
+        // Button markers: [[label|/command]] -> label (label may itself be "[Window login]").
         String s = sb.toString();
-        s = java.util.regex.Pattern.compile("\\[\\[([^\\]]*?)\\|[^\\]]*?\\]\\]").matcher(s).replaceAll("$1");
+        s = java.util.regex.Pattern.compile("\\[\\[(.*?)\\|([^\\[\\]]*?)\\]\\]").matcher(s).replaceAll("$1");
         s = s.replace("[[", "").replace("]]", "");
         return s;
     }
