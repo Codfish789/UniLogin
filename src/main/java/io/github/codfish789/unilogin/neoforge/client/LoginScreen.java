@@ -128,8 +128,6 @@ public final class LoginScreen extends Screen {
                 VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H, Component.literal(placeholder1));
         this.passwordField.setBordered(true);
         this.passwordField.setTextColor(VanillaUiLayout.WHITE);
-        this.passwordField.setHint(Component.literal(placeholder1));
-        this.passwordField.setSuggestion(placeholder1);
         this.passwordField.setMaxLength(128);
         this.passwordField.setValue("");
         this.passwordField.addFormatter(this::maskProvider);
@@ -142,8 +140,6 @@ public final class LoginScreen extends Screen {
                 VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H, Component.literal(placeholder2));
         this.confirmField.setBordered(true);
         this.confirmField.setTextColor(VanillaUiLayout.WHITE);
-        this.confirmField.setHint(Component.literal(placeholder2));
-        this.confirmField.setSuggestion(placeholder2);
         this.confirmField.setMaxLength(128);
         this.confirmField.setValue("");
         this.confirmField.addFormatter(this::confirmMaskProvider);
@@ -436,6 +432,18 @@ public final class LoginScreen extends Screen {
         if (this.registerLayout) {
             tr.accept(TextAlignment.LEFT, this.contentX, this.label2Y,
                     colored(ClientLang.t("unilogin.gui.field.confirmPassword"), VanillaUiLayout.WHITE));
+        }
+
+        // Manual grey placeholders (#808080, no shadow) drawn after the field widgets: shown only
+        // while the field is empty (focused or not) and never appended after typed text. Native
+        // setHint/setSuggestion were removed because Mojmap suggestion becomes a suffix when typing.
+        if (this.passwordField != null && this.passwordField.getValue().isEmpty()) {
+            tr.accept(this.contentX + 4, this.input1Y + 6,
+                    colored(ClientLang.t("unilogin.gui.placeholder.password"), VanillaUiLayout.HINT));
+        }
+        if (this.registerLayout && this.confirmField != null && this.confirmField.getValue().isEmpty()) {
+            tr.accept(this.contentX + 4, this.input2Y + 6,
+                    colored(ClientLang.t("unilogin.gui.placeholder.confirmPassword"), VanillaUiLayout.HINT));
         }
 
         String info = null;
