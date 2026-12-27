@@ -279,7 +279,7 @@ class UxStandardTest {
         assertTrue(guide.contains("{prefix}"));
         // Login guide is short, has the clickable Window login button placeholder and no long sentence
         String login = i18n.template("en_us", "unilogin.chat.guide.login");
-        assertTrue(login.contains("/login <password>"));
+        assertTrue(login.contains("/login &7<password>"));
         assertTrue(login.contains("{guiButton}"));
         assertTrue(login.length() < 120, "login guide is short: " + login);
         // logout is a short single line and the button is a single clickable bracket label
@@ -346,8 +346,8 @@ class UxStandardTest {
                 assertTrue(StyledTemplate.distinctColorCount(runs) >= 2,
                         loc + " subtitle should be multi-colored, got " + StyledTemplate.distinctColorCount(runs) + " runs=" + runs);
                 assertTrue(runs.stream().anyMatch(r -> (r.text().contains("/register") || r.text().contains("/login"))
-                                && r.bold() && Integer.valueOf(0x55FFFF).equals(r.colorRgb())),
-                        loc + " command run must be cyan+bold: " + runs);
+                                && !r.bold() && Integer.valueOf(0x55FFFF).equals(r.colorRgb())),
+                        loc + " command run must be cyan non-bold in vanilla v2: " + runs);
                 assertTrue(runs.stream().anyMatch(r -> Integer.valueOf(0xAAAAAA).equals(r.colorRgb())),
                         loc + " args run must be gray: " + runs);
             }
@@ -356,7 +356,7 @@ class UxStandardTest {
         assertEquals("/register <password> <confirm>", StyledTemplate.plainText(reg));
         StyledTemplate.Run cmd = reg.stream().filter(r -> r.text().contains("/register")).findFirst().orElseThrow();
         assertEquals(Integer.valueOf(0x55FFFF), cmd.colorRgb());
-        assertTrue(cmd.bold());
+        assertFalse(cmd.bold(), "vanilla v2 subtitle is non-bold");
         StyledTemplate.Run args = reg.stream().filter(r -> r.text().contains("<password>")).findFirst().orElseThrow();
         assertEquals(Integer.valueOf(0xAAAAAA), args.colorRgb());
         assertFalse(args.bold());
@@ -364,7 +364,7 @@ class UxStandardTest {
         assertEquals("/login <password>", StyledTemplate.plainText(login));
         StyledTemplate.Run lcmd = login.stream().filter(r -> r.text().contains("/login")).findFirst().orElseThrow();
         assertEquals(Integer.valueOf(0x55FFFF), lcmd.colorRgb());
-        assertTrue(lcmd.bold());
+        assertFalse(lcmd.bold(), "vanilla v2 subtitle is non-bold");
     }
 
     @Test
@@ -379,20 +379,20 @@ class UxStandardTest {
             assertFalse(plain.contains("&"), loc + " actionbar contains legacy & code: " + plain);
             assertFalse(plain.contains("{seconds}") || plain.contains("{attempts}"), loc + " actionbar placeholder unresolved: " + plain);
             assertTrue(plain.contains("59") && plain.contains("3"), loc + " actionbar missing values: " + plain);
-            assertTrue(runs.stream().anyMatch(r -> Integer.valueOf(0xFFAA00).equals(r.colorRgb()) && r.bold() && r.text().contains("59")),
-                    loc + " seconds must be gold+bold: " + runs);
-            assertTrue(runs.stream().anyMatch(r -> Integer.valueOf(0xFFAA00).equals(r.colorRgb()) && r.bold() && r.text().contains("3")),
-                    loc + " attempts must be gold+bold: " + runs);
+            assertTrue(runs.stream().anyMatch(r -> Integer.valueOf(0xFFAA00).equals(r.colorRgb()) && !r.bold() && r.text().contains("59")),
+                    loc + " seconds must be gold (non-bold in vanilla v2): " + runs);
+            assertTrue(runs.stream().anyMatch(r -> Integer.valueOf(0xFFAA00).equals(r.colorRgb()) && !r.bold() && r.text().contains("3")),
+                    loc + " attempts must be gold (non-bold in vanilla v2): " + runs);
             assertTrue(runs.stream().anyMatch(r -> Integer.valueOf(0xAAAAAA).equals(r.colorRgb())),
                     loc + " labels must be gray: " + runs);
             assertTrue(StyledTemplate.distinctColorCount(runs) >= 3, loc + " actionbar multi-color: " + runs);
         }
         List<StyledTemplate.Run> en = StyledTemplate.parse(i18n.colored("en_us", "unilogin.reminder.actionbar",
                 Map.of("seconds", "59", "attempts", "3")));
-        assertEquals("Time left: 59s \u00B7 Attempts left: 3", StyledTemplate.plainText(en));
+        assertEquals("Time left: 59s  \u00B7  Attempts left: 3", StyledTemplate.plainText(en));
         assertTrue(en.stream().anyMatch(r -> r.text().contains("Time left") && Integer.valueOf(0xAAAAAA).equals(r.colorRgb())));
-        assertTrue(en.stream().anyMatch(r -> r.text().contains("59s") && r.bold() && Integer.valueOf(0xFFAA00).equals(r.colorRgb())));
-        assertTrue(en.stream().anyMatch(r -> r.text().contains("3") && r.bold() && Integer.valueOf(0xFFAA00).equals(r.colorRgb())));
+        assertTrue(en.stream().anyMatch(r -> r.text().contains("59s") && !r.bold() && Integer.valueOf(0xFFAA00).equals(r.colorRgb())));
+        assertTrue(en.stream().anyMatch(r -> r.text().contains("3") && !r.bold() && Integer.valueOf(0xFFAA00).equals(r.colorRgb())));
 
         // ReminderStyle actionbar refresh / attempts display / locale-refresh policy
         assertEquals(3, ReminderStyle.remainingAttemptsForDisplay(3));
