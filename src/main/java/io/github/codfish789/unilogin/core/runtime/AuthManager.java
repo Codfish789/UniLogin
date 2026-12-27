@@ -2235,9 +2235,21 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         if (op.username == null || !op.username.equalsIgnoreCase(s.username)) {
-            sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, s.remainingAttempts, 0, 0, 0);
-            op.wipe();
-            releaseToLocked(s, true);
+            if (action == Protocol.ACTION_REGISTER) {
+                // Spec §1: a server-side register username mismatch is a counted register failure.
+                int remaining = countRegisterFailure(s);
+                sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, remaining, 0, 0, 0);
+                op.wipe();
+                if (remaining == 0) {
+                    kickRegisterExhausted(s);
+                } else {
+                    releaseToLocked(s, true);
+                }
+            } else {
+                sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, s.remainingAttempts, 0, 0, 0);
+                op.wipe();
+                releaseToLocked(s, true);
+            }
             return;
         }
         // Copy the password BEFORE wiping the decrypted buffers (Opened.wipe zeroes op.password).
@@ -2747,6 +2759,42 @@ public final class AuthManager implements ApiBackend {
 
     // ------------------------------------------------------------------ applying outcomes
 
+
+    /** Counted server-side registration failures consume the shared login/register attempt budget. */
+    private static boolean registerFailureCounts(int code) {
+        return code == ResultCode.ERR_PASSWORD_TOO_SHORT
+                || code == ResultCode.ERR_PASSWORD_TOO_LONG
+                || code == ResultCode.ERR_PASSWORD_CHARSET
+                || code == ResultCode.ERR_PASSWORD_EQUALS_USERNAME
+                || code == ResultCode.ERR_PASSWORD_WEAK
+                || code == ResultCode.ERR_CONFIRM_MISMATCH
+                || code == ResultCode.ERR_USERNAME_MISMATCH
+                || code == ResultCode.ERR_ALREADY_REGISTERED
+                || code == ResultCode.ERR_REGISTER_DISABLED
+                || code == ResultCode.ERR_REGISTER_IP_LIMIT;
+    }
+
+    /** Decrements the shared attempt budget for a counted register failure and returns it. */
+    private int countRegisterFailure(Session s) {
+        int remaining = Math.max(0, s.remainingAttempts - 1);
+        s.remainingAttempts = remaining;
+        return remaining;
+    }
+
+    /** Sends the exhaustion kick after the normal error feedback and closes the session. */
+    private void kickRegisterExhausted(Session s) {
+        clearTitle(s);
+        if (s.voidActive) {
+            leaveVoid(s);
+        }
+        s.inFlight = false;
+        s.epoch++;
+        s.attemptToken++;
+        send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+        bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+        closeSession(s);
+    }
+
     private void applyOutcome(Session s, long token, long rid, int action, Outcome o, boolean viaProtocol,
                               boolean admin) {
         if (!isCurrent(s, s.epoch) || s.attemptToken != token) {
@@ -2841,6 +2889,10 @@ public final class AuthManager implements ApiBackend {
             }
             return;
         }
+        boolean registerFailure = action == Protocol.ACTION_REGISTER && registerFailureCounts(o.code);
+        if (registerFailure) {
+            o.remainingAttempts = countRegisterFailure(s);
+        }
         // Error path.
         if (o.code == ResultCode.ERR_NOT_REGISTERED || o.code == ResultCode.ERR_ALREADY_REGISTERED) {
             s.form = o.code == ResultCode.ERR_NOT_REGISTERED ? Protocol.FORM_REGISTER : Protocol.FORM_LOGIN;
@@ -2870,6 +2922,11 @@ public final class AuthManager implements ApiBackend {
             }
             sendAuthResult(s, arAction, rid, o.code, remaining, o.retryAfterMs, o.banRemainingMs, 0);
             fireFailureEvent(s, o, o.code, action);
+            if (registerFailure && remaining == 0) {
+                // Normal error AuthResult was sent first; now kick with the exhaustion frame.
+                kickRegisterExhausted(s);
+                return;
+            }
             if (terminal) {
                 if (o.code == ResultCode.ERR_STORAGE_UNAVAILABLE) {
                     bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.storageUnavailable"));
@@ -2927,6 +2984,11 @@ public final class AuthManager implements ApiBackend {
             send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
             closeSession(s);
             bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+            return;
+        }
+        if (registerFailure && s.remainingAttempts == 0) {
+            // Normal error chat line was sent above; now kick with the exhaustion frame.
+            kickRegisterExhausted(s);
             return;
         }
         if (terminal) {
