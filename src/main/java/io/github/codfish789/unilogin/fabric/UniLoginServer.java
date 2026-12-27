@@ -312,10 +312,36 @@ public final class UniLoginServer {
             return;
         }
         try {
-            player.sendMessage(text(player, key, args), false);
+            String loc = localeFor(player);
+            Map<String, ?> a = attemptsArgs(player, key, loc, args);
+            String raw = i18n.format(loc, key, a);
+            // Vanilla UI style v2: every in-game chat/system feedback line carries the vanilla
+            // &8[&bUniLogin&8]&r prefix; templates that already resolve {prefix} are not duplicated.
+            player.sendMessage(ChatFx.render(ChatFx.withChatPrefix(raw), i18n, loc), false);
         } catch (Throwable t) {
             LOG.debug("[UniLogin] chat send failed: {}", t.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Vanilla UI style v2: invalid_password carries {attempts}. Chat call sites that do not pass
+     * that placeholder (e.g. wrong old password on /changepassword) get the session's real
+     * remaining attempts filled here so a literal "{attempts}" never leaks to the player.
+     */
+    private Map<String, ?> attemptsArgs(ServerPlayerEntity player, String key, String loc, Map<String, ?> args) {
+        String template = i18n.raw(loc, key);
+        Map<String, ?> base = args == null ? io.github.codfish789.unilogin.core.util.J8.map() : args;
+        if (template == null || !template.contains("{attempts}") || base.containsKey("attempts")) {
+            return base;
+        }
+        Map<String, Object> filled = new LinkedHashMap<>(base);
+        AuthSession s = player == null ? null : sessions.get(player.getUuid());
+        int attempts = s == null ? 0 : s.remainingAttempts;
+        if (attempts < 0 || attempts > 254) {
+            attempts = config.auth.maxFailuresPerConnection;
+        }
+        filled.put("attempts", attempts);
+        return filled;
     }
 
     void disconnect(ServerPlayerEntity player, String key, Map<String, ?> args) {
@@ -2169,7 +2195,7 @@ public final class UniLoginServer {
                     line = line + " &7" + usage;
                 }
             }
-            p.sendMessage(ChatFx.render(line, i18n, loc), false);
+            p.sendMessage(ChatFx.render(ChatFx.withChatPrefix(line), i18n, loc), false);
         } catch (Throwable t) {
             LOG.debug("[UniLogin] logout chat line failed: {}", t.getClass().getSimpleName());
         }
@@ -2194,6 +2220,11 @@ public final class UniLoginServer {
      * task-40 big title: ASCII brackets in accent colours + per-character teal→violet gradient,
      * bold; localized word (Register/Login). ASCII-only so no missing-glyph boxes on any client.
      */
+    /**
+     * Vanilla UI style v2: the whole "[ Register ]" / "[ Login ]" title is one gold (#FFAA00),
+     * bold string — whole-string single colour, no gradient/aurora. ASCII-only brackets so no
+     * missing-glyph boxes on any client.
+     */
     private Text reminderTitleComponent(ServerPlayerEntity p, boolean register) {
         String loc = localeFor(p);
         String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
@@ -2201,19 +2232,8 @@ public final class UniLoginServer {
         if (word.isEmpty()) {
             word = register ? "Register" : "Login";
         }
-        MutableText out = new LiteralText("");
-        out.append(new LiteralText("[").setStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
-        out.append(new LiteralText(" "));
-        int[] cps = word.codePoints().toArray();
-        for (int i = 0; i < cps.length; i++) {
-            int rgb = ReminderStyle.gradientRgb(i, cps.length);
-            out.append(new LiteralText(new String(Character.toChars(cps[i])))
-                    .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
-        }
-        out.append(new LiteralText(" "));
-        out.append(new LiteralText("]").setStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
+        MutableText out = new LiteralText("[ " + word + " ]");
+        out.setStyle(Style.EMPTY.withColor(TextColor.fromRgb(0xFFAA00)).withBold(true));
         return out;
     }
 
