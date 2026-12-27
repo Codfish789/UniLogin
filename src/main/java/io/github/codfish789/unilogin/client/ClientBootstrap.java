@@ -63,6 +63,8 @@ public final class ClientBootstrap {
     static volatile boolean awaitingChallenge;
     static volatile boolean wantGui;
     static volatile String errorKey;
+    // UX review fix: hold a failed AuthResult error across the rotated Challenge that follows it.
+    private static boolean preserveErrorOnNextChallenge;
     static volatile Map<String, String> errorParams = java.util.Collections.emptyMap();
     static volatile long errorAt;
     static final AtomicBoolean incompatibleNotified = new AtomicBoolean(false);
@@ -178,6 +180,7 @@ public final class ClientBootstrap {
     static void clearError() {
         errorKey = null;
         errorParams = java.util.Collections.emptyMap();
+        preserveErrorOnNextChallenge = false;
     }
 
     private static Map<String, String> resultParams(Messages.Challenge c, Messages.AuthResult r) {
@@ -366,7 +369,10 @@ public final class ClientBootstrap {
         pendingSince = 0;
         awaitingChallenge = false;
         retryUntil = 0;
-        clearError();
+        if (ClientViewPolicy.clearErrorOnChallenge(preserveErrorOnNextChallenge)) {
+            clearError();
+        }
+        preserveErrorOnNextChallenge = false;
         if (!helloSent) {
             sendHello();
         }
@@ -458,6 +464,7 @@ public final class ClientBootstrap {
             awaitingChallenge = true; // server rotates the Challenge on failure; wait for the new one
         }
         setError(AuthManager.errorKeyFor(r.code), params);
+        preserveErrorOnNextChallenge = true;
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof AuthScreen screen) {
             screen.onServerError(previousForm != form);

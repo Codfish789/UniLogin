@@ -113,4 +113,14 @@ public final class ClientViewPolicy {
     public static String authSuccessChatKey(boolean registered) {
         return registered ? "unilogin.chat.register.success" : "unilogin.chat.login.success";
     }
+
+    /**
+     * UX review fix: a server AuthResult error (e.g. invalid_password) must stay visible across the
+     * rotated Challenge the server sends right after the failed result. Returns true when the next
+     * Challenge should clear the error (normal/new-episode challenge); false when it belongs to the
+     * just-failed AuthResult and must be held until the next submit / form switch / episode.
+     */
+    public static boolean clearErrorOnChallenge(boolean preserveErrorForRotatedChallenge) {
+        return !preserveErrorForRotatedChallenge;
+    }
 }
