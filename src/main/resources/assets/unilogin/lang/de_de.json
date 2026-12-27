@@ -33,7 +33,7 @@
   "unilogin.gui.notice.waiting": "Waiting for server response...",
   "unilogin.gui.notice.protocolMismatch": "Client and server protocols are incompatible. Switched to chat-command login.",
   "unilogin.error.generic": "Something went wrong. Please try again.",
-  "unilogin.error.invalid_password": "Falsches Passwort.",
+  "unilogin.error.invalid_password": "Falsches Passwort. Noch {attempts} Versuche.",
   "unilogin.error.not_registered": "Dieses Konto ist noch nicht registriert. Verwende zuerst /register <Passwort> <Bestätigung>.",
   "unilogin.error.already_registered": "Dieses Konto ist bereits registriert. Bitte melde dich an.",
   "unilogin.error.password_too_short": "Password is too short: at least {min} characters required.",

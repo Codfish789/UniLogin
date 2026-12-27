@@ -170,6 +170,22 @@ public final class ChatFx {
         plain.setLength(0);
     }
 
+    /**
+     * Vanilla UI style v2: every in-game chat/system feedback line starts with the existing
+     * vanilla legacy prefix {@code &8[&bUniLogin&8]&r }. Messages whose template lacks
+     * {@code {prefix}} (e.g. invalid_password) get it here; existing-prefixed lines are not
+     * duplicated. Clickable markers are untouched. Console/log paths never call this.
+     */
+    public static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripColors(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
+    }
+
     private static Formatting code(char ch) {
         Formatting f = Formatting.byCode(Character.toLowerCase(ch));
         return f;
