@@ -27,6 +27,7 @@ import io.github.codfish789.unilogin.core.password.PasswordHasher;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
+import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.storage.Account;
 import io.github.codfish789.unilogin.core.storage.Storage;
 
@@ -470,4 +471,63 @@ class CommandFlowTest {
         assertFalse(manager.isAuthenticated(u5));
         assertTrue(J8.isEmpty(Storage.now(storage.findByName("loopuser4"))));
     }
+    @Test
+    void thirdFailedChatRegisterKicksWithTooManyAttempts() throws Exception {
+        start(build("", true, false), name);
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
+        sayHelloChat();
+        Thread.sleep(820);
+        for (int i = 1; i <= 3; i++) {
+            int kicksBefore = frames(Protocol.S2C_KICK, 0).size();
+            bridge.chats.clear();
+            manager.handleSelfCommand(uuid, "register", "123 123");
+            pumpUntil(() -> chatContains("too short"), 15000);
+            if (i < 3) {
+                assertEquals(kicksBefore, frames(Protocol.S2C_KICK, 0).size(),
+                        "no KICK before the third failed /register");
+                assertTrue(bridge.disconnects.isEmpty(), "no disconnect before the third failed /register");
+                assertEquals(AuthState.UNAUTHENTICATED, manager.getAuthState(uuid));
+                Thread.sleep(820);
+            } else {
+                pumpUntil(() -> frames(Protocol.S2C_KICK, 0).size() > kicksBefore && !bridge.disconnects.isEmpty(),
+                        5000);
+                List<AuthFlowTest.Sent> kicks = frames(Protocol.S2C_KICK, 0);
+                Messages.Kick kick = ProtocolCodec.parseKick(kicks.get(kicks.size() - 1).frame);
+                assertEquals(ResultCode.ERR_TOO_MANY_ATTEMPTS, kick.reason,
+                        "third failed /register must emit KICK reason 25");
+                assertEquals(1, bridge.disconnects.size(), "third failed /register disconnects exactly once");
+                assertTrue(I18n.stripFormatting(bridge.disconnects.get(0)).contains("Too many"));
+                assertEquals(AuthState.UNAUTHENTICATED, manager.getAuthState(uuid));
+                for (String c : bridge.chats) {
+                    assertFalse(c.contains("123 123"), "chat feedback must never echo the attempted password");
+                }
+            }
+        }
+    }
+
+    @Test
+    void twoFailedChatRegistersThenValidRegisterSucceeds() throws Exception {
+        start(build("", true, false), name);
+        int from = bridge.sent.size();
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
+        sayHelloChat();
+        Thread.sleep(820);
+        for (int i = 1; i <= 2; i++) {
+            bridge.chats.clear();
+            manager.handleSelfCommand(uuid, "register", "123 123");
+            pumpUntil(() -> chatContains("too short"), 15000);
+            assertTrue(frames(Protocol.S2C_KICK, 0).isEmpty() && bridge.disconnects.isEmpty(),
+                    "no kick after " + i + " failed /register");
+            Thread.sleep(820);
+        }
+        bridge.chats.clear();
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        assertTrue(chatContains("Registration successful"), "valid /register after 2 failures succeeds");
+        assertTrue(bridge.disconnects.isEmpty());
+    }
+
 }

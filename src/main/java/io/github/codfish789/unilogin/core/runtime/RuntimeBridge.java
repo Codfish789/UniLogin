@@ -11,6 +11,15 @@ public interface RuntimeBridge {
 
     void runOnMain(Runnable task);
 
+    /**
+     * True when the calling thread may mutate world/player state (the server thread). Forge
+     * returns false for Netty/other threads so void restore can defer instead of racing the
+     * server tick. Test/back-end bridges default to true.
+     */
+    default boolean isServerThread() {
+        return true;
+    }
+
     /** Sends [discriminator][appFrame] to the player; no-op if offline. */
     void sendFrame(UUID playerId, int messageType, byte[] appFrame);
 

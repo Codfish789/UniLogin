@@ -91,6 +91,12 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
+    @Override
+    public boolean isServerThread() {
+        MinecraftServer s = server;
+        return s == null || s.isSameThread();
+    }
+
     private ServerPlayerEntity player(UUID id) {
         if (server == null || id == null) {
             return null;
