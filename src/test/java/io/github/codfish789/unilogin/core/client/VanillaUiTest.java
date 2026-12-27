@@ -111,7 +111,8 @@ class VanillaUiTest {
     @Test
     void screenSourceIsVanillaNativeAndKeepsAllBehavior() throws Exception {
         String src = src("src/main/java/io/github/codfish789/unilogin/neoforge/client/LoginScreen.java");
-        assertTrue(src.contains("this.extractMenuBackground(context)"), "vanilla dirt menu background");
+        assertTrue(src.contains("extractMenuBackgroundTexture(context, MENU_BACKGROUND"), "vanilla dirt menu background (always dirt, not in-world gradient)");
+        assertTrue(src.contains("public void extractBackground(GuiGraphicsExtractor context)"), "background override uses the menu dirt stratum");
         assertFalse(src.contains("fillGradient") || src.contains("0xD0101018") || src.contains("0x050A14")
                         || src.contains("0x0E7490") || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle"),
                 "no dark scrim/card/aurora/custom teal-red buttons");
