@@ -297,6 +297,44 @@ public final class I18n {
         return render(playerLocale, key, Collections.<String, String>emptyMap());
     }
 
+    /**
+     * Render an already-trusted raw template (e.g. a dictionary value plus a safe clickable
+     * button template appended by the server). Placeholders are substituted exactly like
+     * {@link #render}; click-button markup is allowed only for trusted templates.
+     */
+    public Message renderRaw(String playerLocale, String template, Map<String, String> placeholders) {
+        String t = template == null ? "" : template;
+        Map<String, String> values = placeholders == null
+                ? Collections.<String, String>emptyMap() : placeholders;
+        return parse(substitute(t, values, playerLocale), true, playerLocale);
+    }
+
+    /** Player-facing chat: guarantees the vanilla legacy [UniLogin] prefix without duplication. */
+    public Message renderChat(String playerLocale, String key, Map<String, String> placeholders) {
+        return ensureChatPrefix(playerLocale, render(playerLocale, key, placeholders, true));
+    }
+
+    /** Player-facing chat from an already-trusted template (e.g. logout line + button). */
+    public Message renderRawChat(String playerLocale, String template, Map<String, String> placeholders) {
+        return ensureChatPrefix(playerLocale, renderRaw(playerLocale, template, placeholders));
+    }
+
+    /**
+     * Prepends the original vanilla legacy prefix (&8[&bUniLogin&8]&r ) when the message does
+     * not already start with [UniLogin]; styled spans (palette + clickable button) are kept.
+     */
+    private Message ensureChatPrefix(String playerLocale, Message message) {
+        String plain = stripFormatting(message.plain());
+        if (plain.startsWith("[UniLogin]")) {
+            return message;
+        }
+        String prefixRaw = raw(playerLocale, "unilogin.chat.prefix");
+        if (prefixRaw == null || prefixRaw.isEmpty()) {
+            prefixRaw = "&8[&bUniLogin&8]&r ";
+        }
+        return renderRaw(playerLocale, prefixRaw, Collections.<String, String>emptyMap()).append(message);
+    }
+
     /** Plain-text projection: no formatting codes, clickable buttons reduced to their label. */
     public String plain(String playerLocale, String key, Map<String, String> placeholders) {
         return render(playerLocale, key, placeholders, false).plain();

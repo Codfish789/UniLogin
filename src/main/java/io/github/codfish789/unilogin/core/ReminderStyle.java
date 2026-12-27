@@ -5,10 +5,9 @@ package io.github.codfish789.unilogin.core;
  * (UX_STANDARD section 3). Server-side only and free of Minecraft types so the values are
  * unit-testable.
  *
- * <p>1.8.9 predates RGB chat colours, so the per-character gradient uses the 16-colour
- * palette: dark_aqua (teal) &rarr; aqua (cyan) &rarr; blue (indigo) &rarr; light_purple
- * (violet). The same classic colour palette is used for the browse brackets and the
- * colour-coded subtitle (command cyan bold, arguments grey, countdown gold bold).</p>
+ * <p>Vanilla UI style v2: the whole "[ Register ]" / "[ Login ]" title is one gold
+ * (#FFAA00) bold run, no gradient. The subtitle is aqua command + grey arguments and
+ * the actionbar is grey labels + gold numbers + dark-grey separator, all non-bold.</p>
  */
 public final class ReminderStyle {
 
@@ -24,12 +23,10 @@ public final class ReminderStyle {
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
 
-    /** Bracket accent colours (open = sky/aqua, close = violet/light_purple). */
-    public static final String TITLE_OPEN_BRACKET_COLOR = "aqua";
-    public static final String TITLE_CLOSE_BRACKET_COLOR = "light_purple";
-
-    /** Discrete gradient stops from teal to violet, using palette names understood by I18n/style code. */
-    private static final String[] TITLE_STOPS = {"dark_aqua", "aqua", "blue", "light_purple"};
+    /** Vanilla UI style v2: whole title (brackets included) is one gold (#FFAA00) bold run. */
+    public static final String TITLE_COLOR_NAME = "gold";
+    public static final String TITLE_OPEN_BRACKET_COLOR = TITLE_COLOR_NAME;
+    public static final String TITLE_CLOSE_BRACKET_COLOR = TITLE_COLOR_NAME;
 
     /**
      * Title mode is persistent + per-second countdown only when display is title-like
@@ -41,23 +38,9 @@ public final class ReminderStyle {
         return "title".equals(display) && intervalSeconds > 0;
     }
 
-    /**
-     * Palette colour name for code point {@code index} of a title word of {@code length}
-     * code points (teal &rarr; cyan &rarr; indigo &rarr; violet). Out-of-range input clamps.
-     */
+    /** Kept for compatibility: vanilla v2 uses one gold colour for every title position. */
     public static String titleColorName(int index, int length) {
-        if (length <= 1) {
-            return TITLE_STOPS[0];
-        }
-        int i = Math.max(0, Math.min(length - 1, index));
-        double pos = ((double) i / (double) (length - 1)) * (TITLE_STOPS.length - 1);
-        int stop = (int) Math.round(pos);
-        if (stop < 0) {
-            stop = 0;
-        } else if (stop >= TITLE_STOPS.length) {
-            stop = TITLE_STOPS.length - 1;
-        }
-        return TITLE_STOPS[stop];
+        return TITLE_COLOR_NAME;
     }
 
     /**

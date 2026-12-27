@@ -36,25 +36,20 @@ public class ReminderStyleTest {
     }
 
     @Test
-    public void gradientSpansTealCyanBlueVioletAndClamps() {
-        // Endpoints of the palette gradient.
-        assertEquals("dark_aqua", ReminderStyle.titleColorName(0, 8));
-        assertEquals("light_purple", ReminderStyle.titleColorName(7, 8));
-        // Uses at least three distinct palette colours for "Register" (8 code points).
-        Set<String> seen = new LinkedHashSet<String>();
-        for (int i = 0; i < 8; i++) {
-            seen.add(ReminderStyle.titleColorName(i, 8));
-        }
-        assertTrue("gradient colours: " + seen, seen.size() >= 3);
-        assertTrue(seen.contains("dark_aqua"));
-        assertTrue(seen.contains("light_purple"));
-        // "登录" (2 code points) still maps to distinct palette endpoints.
-        assertEquals("dark_aqua", ReminderStyle.titleColorName(0, 2));
-        assertEquals("light_purple", ReminderStyle.titleColorName(1, 2));
-        // Single code point / clamped out-of-range input never throws or returns null.
-        assertEquals("dark_aqua", ReminderStyle.titleColorName(0, 1));
-        assertEquals("dark_aqua", ReminderStyle.titleColorName(-5, 8));
-        assertEquals("light_purple", ReminderStyle.titleColorName(99, 8));
+    public void titleIsSingleGoldBoldAndClamps() {
+        // Vanilla UI style v2: the whole "[ Register ]" / "[ Login ]" title is one gold
+        // (#FFAA00) bold run; no teal-cyan-blue-violet gradient remains.
+        assertEquals("gold", ReminderStyle.TITLE_COLOR_NAME);
+        assertEquals("gold", ReminderStyle.TITLE_OPEN_BRACKET_COLOR);
+        assertEquals("gold", ReminderStyle.TITLE_CLOSE_BRACKET_COLOR);
+        // Sizes and clamped/out-of-range input always map to the single gold title colour.
+        assertEquals("gold", ReminderStyle.titleColorName(0, 8));
+        assertEquals("gold", ReminderStyle.titleColorName(7, 8));
+        assertEquals("gold", ReminderStyle.titleColorName(0, 2));
+        assertEquals("gold", ReminderStyle.titleColorName(1, 2));
+        assertEquals("gold", ReminderStyle.titleColorName(0, 1));
+        assertEquals("gold", ReminderStyle.titleColorName(-5, 8));
+        assertEquals("gold", ReminderStyle.titleColorName(99, 8));
     }
 
     @Test
