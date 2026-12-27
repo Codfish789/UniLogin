@@ -383,14 +383,15 @@ public final class UniLoginScreen extends Screen {
 
         super.render(mouseX, mouseY, partialTick);
 
-        // Native TextFieldWidget has no hint in this API: paint #808080 placeholders when empty.
+        // Manual #808080 placeholders: no shadow; drawn after super.render so they show on both
+        // focused and unfocused empty fields and never append to typed text.
         if (this.passwordBox != null && this.passwordBox.getText().isEmpty()) {
-            this.font.drawStringWithShadow(ClientState.text("unilogin.gui.placeholder.password"),
-                    (float) (this.contentX + 6), (float) (this.passBoxY + 6), VanillaUiLayout.HINT);
+            this.font.drawString(ClientState.text("unilogin.gui.placeholder.password"),
+                    (float) (this.contentX + 4), (float) (this.passBoxY + 6), VanillaUiLayout.HINT);
         }
         if (this.registerForm && this.confirmBox != null && this.confirmBox.getText().isEmpty()) {
-            this.font.drawStringWithShadow(ClientState.text("unilogin.gui.placeholder.confirmPassword"),
-                    (float) (this.contentX + 6), (float) (this.confirmBoxY + 6), VanillaUiLayout.HINT);
+            this.font.drawString(ClientState.text("unilogin.gui.placeholder.confirmPassword"),
+                    (float) (this.contentX + 4), (float) (this.confirmBoxY + 6), VanillaUiLayout.HINT);
         }
 
         // Eye icons drawn on top of their 20x20 vanilla grey buttons (code-drawn, never text).

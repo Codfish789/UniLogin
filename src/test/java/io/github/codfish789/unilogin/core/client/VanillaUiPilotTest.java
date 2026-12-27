@@ -110,6 +110,19 @@ class VanillaUiPilotTest {
         assertTrue(src.contains("drawEye(") && src.contains("0xFFFF5555"), "vanilla grey eye + red hidden slash");
         assertTrue(src.contains("unilogin.gui.placeholder.password")
                         && src.contains("unilogin.gui.placeholder.confirmPassword"), "localized #808080 placeholders");
+        String compact = src.replaceAll("\\s+", " ");
+        assertTrue(compact.contains("if (this.passwordBox != null && this.passwordBox.getText().isEmpty()) { this.font.drawString(ClientState.text(\"unilogin.gui.placeholder.password\"), (float) (this.contentX + 4), (float) (this.passBoxY + 6), VanillaUiLayout.HINT); }"),
+                "manual password placeholder: contentX+4, passBoxY+6, #808080, no shadow");
+        assertTrue(compact.contains("if (this.registerForm && this.confirmBox != null && this.confirmBox.getText().isEmpty()) { this.font.drawString(ClientState.text(\"unilogin.gui.placeholder.confirmPassword\"), (float) (this.contentX + 4), (float) (this.confirmBoxY + 6), VanillaUiLayout.HINT); }"),
+                "manual confirm placeholder: contentX+4, confirmBoxY+6, #808080, no shadow");
+        assertFalse(src.contains("drawStringWithShadow(ClientState.text(\"unilogin.gui.placeholder"), "placeholder must be drawn without shadow");
+        assertFalse(src.contains("this.contentX + 6"), "no old contentX+6 placeholder position");
+        assertTrue(compact.contains("this.drawCenteredFit(rules, this.width / 2, this.rulesY, VanillaUiLayout.RULES_GRAY)"), "rules line centred/fitted");
+        assertTrue(src.contains("private void drawCenteredFit") && src.contains("VanillaUiLayout.CONTENT_W")
+                        && src.contains("this.font.drawStringWithShadow(text"), "rules/errors fitted to 240 with shadow");
+        assertEquals("Length 6–64; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?",
+                TEXT.text("en_us", "unilogin.gui.label.passwordRules", "min", 6, "max", 64));
+
         assertTrue(src.contains("GLFW_KEY_ESCAPE") && src.contains("GLFW_KEY_ENTER")
                         && src.contains("GLFW_KEY_TAB") && src.contains("GLFW_KEY_KP_ENTER"),
                 "Esc modal / Enter submit / Tab cycle retained");
