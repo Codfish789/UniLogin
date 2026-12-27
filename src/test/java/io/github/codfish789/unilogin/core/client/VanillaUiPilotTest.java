@@ -370,6 +370,33 @@ public class VanillaUiPilotTest {
                 runtime.contains("i18n.renderChat(locale, key, ph)"));
     }
 
+    @Test
+    public void placeholderAndRulesMatchGuiTextSpec() throws Exception {
+        String gui = readText("src/main/java/io/github/codfish789/unilogin/client/GuiUniLogin.java");
+        assertTrue("placeholder is manual #808080, no shadow, x+4/y+6",
+                gui.contains("color = 0xFF808080")
+                        && (gui.contains("this.fontRendererObj.drawString(display, x + 4, ty, color)")
+                        || gui.contains("this.fontRenderer.drawString(display, x + 4, ty, color)"))
+                        && gui.contains("int ty = y + (h - 8) / 2;"));
+        assertFalse("no native suggestion/hint placeholder suffix",
+                gui.contains("setSuggestion") || gui.contains("setHint") || gui.contains("setPlaceholder"));
+        assertTrue("password + confirm placeholders drawn manually (empty field, focused or not)",
+                gui.contains("drawField(pwField, revealPw, \"unilogin.gui.placeholder.password\"")
+                        && gui.contains("drawField(confirmField, revealConfirm, \"unilogin.gui.placeholder.confirmPassword\""));
+        assertTrue("rules line uses shadow=true and #AAAAAA",
+                gui.contains("drawFittedCentered(rules, cx, this.rulesY, 0xFFAAAAAA, true);"));
+        assertTrue("rules fit capped at 240 logical px",
+                gui.contains("if (w <= VanillaUiLayout.CONTENT_W)")
+                        && gui.contains("(float) VanillaUiLayout.CONTENT_W / (float) w"));
+        assertTrue("error/notice remains shadowed at infoY",
+                gui.contains("drawFittedCentered(info, cx, this.infoY, infoColor(), true);"));
+        String en = readText("src/main/resources/assets/unilogin/i18n/en_us.json");
+        assertTrue("en_us rules uses en dash {min}\u2013{max}",
+                en.contains("Length {min}\u2013{max}; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?"));
+        String lang = readText("src/main/resources/assets/unilogin/lang/en_us.lang");
+        assertTrue("legacy lang rules uses en dash",
+                lang.contains("unilogin.gui.label.passwordRules=Length {min}\u2013{max}; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?"));
+    }
     private static int occurrences(String s, String needle) {
         int n = 0;
         int idx = 0;

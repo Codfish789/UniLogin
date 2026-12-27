@@ -591,7 +591,7 @@ public final class GuiUniLogin extends GuiScreen {
                 String rules = ClientRuntime.tr("unilogin.gui.label.passwordRules",
                         "min", Integer.toString(ClientRuntime.challenge.minPasswordLength),
                         "max", Integer.toString(ClientRuntime.challenge.maxPasswordLength));
-                drawFittedCentered(rules, cx, this.rulesY, 0xFFAAAAAA, false);
+                drawFittedCentered(rules, cx, this.rulesY, 0xFFAAAAAA, true);
             }
         } else if (info != null) {
             drawFittedCentered(info, cx, this.infoY, infoColor(), true);
