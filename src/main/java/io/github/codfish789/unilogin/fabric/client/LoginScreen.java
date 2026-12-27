@@ -126,7 +126,6 @@ public final class LoginScreen extends Screen {
         this.passwordField.setText("");
         this.passwordField.setDrawsBackground(true);
         this.passwordField.setEditableColor(VanillaUiLayout.WHITE);
-        this.passwordField.setPlaceholder(Text.literal(ClientLang.t("unilogin.gui.placeholder.password")));
         this.passwordField.setRenderTextProvider(this::maskProvider);
         this.addDrawableChild(this.passwordField);
         this.passwordEye = new EyeButton(this.eyeX, this.passBoxY, VanillaUiLayout.EYE_SIZE, this.passwordRevealed, revealed -> {
@@ -140,7 +139,6 @@ public final class LoginScreen extends Screen {
         this.confirmField.setText("");
         this.confirmField.setDrawsBackground(true);
         this.confirmField.setEditableColor(VanillaUiLayout.WHITE);
-        this.confirmField.setPlaceholder(Text.literal(ClientLang.t("unilogin.gui.placeholder.confirmPassword")));
         this.confirmField.setRenderTextProvider(this::confirmMaskProvider);
         this.addDrawableChild(this.confirmField);
         this.confirmEye = new EyeButton(this.eyeX, this.confirmBoxY, VanillaUiLayout.EYE_SIZE, this.confirmRevealed, revealed -> {
@@ -329,15 +327,6 @@ public final class LoginScreen extends Screen {
         }
     }
 
-    private void drawPlaceholder(MatrixStack matrices, TextFieldWidget field, String key, int boxY) {
-        // 1.19.4 TextFieldWidget only renders its placeholder while unfocused; draw the same
-        // #808080 placeholder under the initial focus so the empty field keeps the approved look.
-        if (field != null && field.getText().isEmpty() && field.isFocused()) {
-            this.textRenderer.drawWithShadow(matrices, Text.literal(ClientLang.t(key)),
-                    (float) (this.contentX + 4), (float) (boxY + 6), VanillaUiLayout.HINT);
-        }
-    }
-
     private static Map<String, Object> errorArgsWithAttempts() {
         Map<String, Object> args = new LinkedHashMap<>(ClientAuthState.errorArgs == null ? Map.of() : ClientAuthState.errorArgs);
         args.putIfAbsent("attempts", Math.max(0, ClientAuthState.remainingAttempts()));
@@ -358,12 +347,15 @@ public final class LoginScreen extends Screen {
         this.renderBackground(matrices);
         super.render(matrices, mouseX, mouseY, delta);
 
-        // Placeholders while the initially-focused empty fields would otherwise only show a caret.
-        if (this.registerForm) {
-            this.drawPlaceholder(matrices, this.passwordField, "unilogin.gui.placeholder.password", this.passBoxY);
-            this.drawPlaceholder(matrices, this.confirmField, "unilogin.gui.placeholder.confirmPassword", this.confirmBoxY);
-        } else {
-            this.drawPlaceholder(matrices, this.passwordField, "unilogin.gui.placeholder.password", this.passBoxY);
+        // Placeholders are drawn manually after the widgets render (no native setPlaceholder):
+        // grey #808080, no shadow, shown whenever the field is empty (focused or not).
+        if (this.passwordField != null && this.passwordField.getText().isEmpty()) {
+            this.textRenderer.draw(matrices, Text.literal(ClientLang.t("unilogin.gui.placeholder.password")),
+                    (float) (this.contentX + 4), (float) (this.passBoxY + 6), 0xFF808080);
+        }
+        if (this.registerForm && this.confirmField != null && this.confirmField.getText().isEmpty()) {
+            this.textRenderer.draw(matrices, Text.literal(ClientLang.t("unilogin.gui.placeholder.confirmPassword")),
+                    (float) (this.contentX + 4), (float) (this.confirmBoxY + 6), 0xFF808080);
         }
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
