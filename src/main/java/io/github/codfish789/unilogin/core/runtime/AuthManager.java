@@ -30,6 +30,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 import io.github.codfish789.unilogin.api.AuthFailureReason;
+import io.github.codfish789.unilogin.core.auth.RegisterFailurePolicy;
 import io.github.codfish789.unilogin.api.AuthMethod;
 import io.github.codfish789.unilogin.api.AuthSource;
 import io.github.codfish789.unilogin.api.AuthState;
@@ -632,6 +633,20 @@ public final class AuthManager implements ApiBackend {
         }
         bridge.disconnect(s.key, text);
         closeSession(s);
+    }
+
+    /** HARDENING §1: registration failures that consume the shared per-connection attempt budget. */
+    private static boolean registerFailureCounts(int code) {
+        return code == ResultCode.ERR_PASSWORD_TOO_SHORT
+                || code == ResultCode.ERR_PASSWORD_TOO_LONG
+                || code == ResultCode.ERR_PASSWORD_CHARSET
+                || code == ResultCode.ERR_PASSWORD_EQUALS_USERNAME
+                || code == ResultCode.ERR_PASSWORD_WEAK
+                || code == ResultCode.ERR_CONFIRM_MISMATCH
+                || code == ResultCode.ERR_USERNAME_MISMATCH
+                || code == ResultCode.ERR_ALREADY_REGISTERED
+                || code == ResultCode.ERR_REGISTER_DISABLED
+                || code == ResultCode.ERR_REGISTER_IP_LIMIT;
     }
 
     private boolean isTerminalCode(int code) {
@@ -2194,7 +2209,7 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         if (action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
-            sendAuthResult(s, action, rid, ResultCode.ERR_UNSUPPORTED_ACTION, s.remainingAttempts, 0, 0, 0);
+            sendAuthResult(s, 0, rid, ResultCode.ERR_UNSUPPORTED_ACTION, s.remainingAttempts, 0, 0, 0); // RT-06 P2: keep AuthResult action in the wire-valid 0..2 range
             op.wipe();
             releaseToLocked(s, true);
             return;
@@ -2805,6 +2820,17 @@ public final class AuthManager implements ApiBackend {
         }
         boolean terminal = o.terminal || o.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED
                 || o.code == ResultCode.ERR_IP_TEMP_BANNED || o.code == ResultCode.ERR_STORAGE_UNAVAILABLE;
+        // HARDENING §1: registration failures consume the same shared per-connection attempt budget as
+        // login failures (maxFailuresPerConnection, default 3). Counted codes decrement once; on the 3rd
+        // failure (remaining == 0) the normal error feedback is sent first below, then KICK(ERR_TOO_MANY_ATTEMPTS=25)
+        // + disconnect(unilogin.kick.tooManyAttempts) + closeSession (protocol and chat paths alike).
+        boolean registerCounted = action == Protocol.ACTION_REGISTER && registerFailureCounts(o.code);
+        if (registerCounted) {
+            int registerRemaining = Math.max(0, s.remainingAttempts - 1);
+            s.remainingAttempts = registerRemaining;
+            o.remainingAttempts = registerRemaining;
+        }
+        boolean registerExhausted = registerCounted && s.remainingAttempts == 0;
         if (viaProtocol) {
             int arAction = (o.code == ResultCode.ERR_NOT_REGISTERED || o.code == ResultCode.ERR_ALREADY_REGISTERED
                     || (o.code >= 4 && o.code <= 8)) ? action : 0;
@@ -2828,6 +2854,22 @@ public final class AuthManager implements ApiBackend {
                 fireFailureEvent(s, o, ResultCode.ERR_INVALID_PASSWORD, action);
                 send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+                return;
+            }
+            if (registerExhausted) {
+                sendAuthResult(s, action, rid, o.code, 0, o.retryAfterMs, o.banRemainingMs, 0);
+                fireFailureEvent(s, o, o.code, action);
+                clearTitle(s);
+                if (s.inVoid) {
+                    leaveVoidIsolation(s, true);
+                }
+                s.state = AuthState.AUTHENTICATED;
+                s.inFlight = false;
+                s.epoch++;
+                s.attemptToken++;
+                send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+                bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+                closeSession(s);
                 return;
             }
             sendAuthResult(s, arAction, rid, o.code, remaining, o.retryAfterMs, o.banRemainingMs, 0);
@@ -2875,6 +2917,16 @@ public final class AuthManager implements ApiBackend {
         }
         if (o.code == ResultCode.ERR_ALREADY_REGISTERED) {
             chat(s, "unilogin.chat.wait");
+        }
+        if (registerExhausted) {
+            clearTitle(s);
+            if (s.inVoid) {
+                leaveVoidIsolation(s, true);
+            }
+            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+            closeSession(s);
+            bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+            return;
         }
         // Chat-command path: the last allowed wrong password must end the connection the same way
         // the GUI/protocol path does (KICK 25 ERR_TOO_MANY_ATTEMPTS + disconnect). Handling it
