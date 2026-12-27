@@ -451,4 +451,19 @@ public final class I18n {
     public boolean isAllowedButtonCommand(String command) {
         return isSafeButtonCommand(command);
     }
+
+    /**
+     * Vanilla UI style v2: adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does
+     * not already start with {@code [UniLogin]}. Used for the in-game chat path only (never HUD
+     * subtitle/actionbar, never console/log). No duplication; clickable markers are untouched.
+     */
+    public static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
+    }
 }
