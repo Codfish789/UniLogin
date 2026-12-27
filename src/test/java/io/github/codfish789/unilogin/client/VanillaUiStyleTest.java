@@ -116,6 +116,27 @@ public class VanillaUiStyleTest {
     }
 
     @Test
+    public void placeholderAndRulesMatchGuiTextSpec() throws Exception {
+        String gui = source("client/GuiUniLogin.java");
+        assertTrue("manual grey #808080 placeholder at x+4/y+6, no shadow",
+                gui.contains("if (f.getText().isEmpty())")
+                        && gui.contains("this.fontRendererObj.drawString(ClientRuntime.tr(placeholderKey),")
+                        && gui.contains("f.xPosition + 4, f.yPosition + (UiTheme.INPUT_H - 8) / 2, UiTheme.PLACEHOLDER"));
+        assertFalse("no native suggestion/hint placeholder suffix",
+                gui.contains("setSuggestion") || gui.contains("setHint") || gui.contains("setPlaceholder"));
+        assertTrue("password + confirm placeholder keys",
+                gui.contains("unilogin.gui.placeholder.password") && gui.contains("unilogin.gui.placeholder.confirmPassword"));
+        assertTrue("rules line uses shadow=true and muted colour",
+                gui.contains("drawFittedCentered(rules, cx, rulesY, UiTheme.CONTENT_W, UiTheme.MUTED, true);"));
+        assertTrue("rules fit capped at 240 logical px",
+                gui.contains("float scale = maxWidth / (float) w;") && gui.contains("if (w <= maxWidth)") && UiTheme.CONTENT_W == 240);
+        assertTrue("error/notice remains shadowed", gui.contains("drawFittedCentered(info, cx, infoY, UiTheme.CONTENT_W, infoColor(), true);"));
+        String en = new String(Files.readAllBytes(Paths.get("src/main/resources/assets/unilogin/i18n/en_us.json")), StandardCharsets.UTF_8);
+        assertTrue("en_us rules uses en dash", en.contains("Length {min}\u2013{max}; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?"));
+        String lang = new String(Files.readAllBytes(Paths.get("src/main/resources/assets/unilogin/lang/en_US.lang")), StandardCharsets.UTF_8);
+        assertTrue("legacy lang rules uses en dash", lang.contains("unilogin.gui.label.passwordRules=Length {min}\u2013{max}; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?"));
+    }
+    @Test
     public void enAndZhVanillaCopyPaletteAndLegacyPrefixArePinned() {
         I18n i18n = loadI18n();
         for (String loc : I18n.BUILTIN_LOCALES) {

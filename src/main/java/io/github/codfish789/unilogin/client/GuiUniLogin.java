@@ -491,7 +491,7 @@ public final class GuiUniLogin extends GuiScreen {
         } else if (register) {
             String rules = ClientRuntime.tr("unilogin.gui.label.passwordRules",
                     "min", Integer.toString(ch.minPasswordLength), "max", Integer.toString(ch.maxPasswordLength));
-            drawFittedCentered(rules, cx, rulesY, UiTheme.CONTENT_W, UiTheme.MUTED, false);
+            drawFittedCentered(rules, cx, rulesY, UiTheme.CONTENT_W, UiTheme.MUTED, true);
         }
 
         // Native grey buttons (vanilla texture/bevel/hover/disabled + white shadowed labels).
