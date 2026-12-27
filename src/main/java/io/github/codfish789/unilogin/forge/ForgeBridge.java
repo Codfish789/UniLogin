@@ -120,21 +120,40 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public void chat(UUID playerId, String legacyText) {
-        final String text = legacyText == null ? "" : legacyText;
+        final String raw = legacyText == null ? "" : legacyText;
         if (playerId == null) {
+            // Console/log path: do NOT add the in-game prefix here (LOG already tags UniLogin).
             if (server != null && server.isOnExecutionThread()) {
-                server.sendMessage(Components.fromLegacy(text));
+                server.sendMessage(Components.fromLegacy(raw));
             } else {
-                LOG.info("[UniLogin] {}", I18n.stripFormatting(text));
+                LOG.info("[UniLogin] {}", I18n.stripFormatting(raw));
             }
             return;
         }
+        // Vanilla UI style v2: every in-game chat/system feedback line starts with the existing
+        // vanilla legacy prefix. Messages whose template lacks {prefix} (e.g. invalid_password)
+        // get it here; existing-prefixed lines are not duplicated. Clickable markers are untouched.
+        final String text = withChatPrefix(raw);
         runOnMain(() -> {
             ServerPlayerEntity p = player(playerId);
             if (p != null) {
                 p.sendMessage(Components.fromLegacy(text));
             }
         });
+    }
+
+    /**
+     * Adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does not already start
+     * with {@code [UniLogin]}. Package-private for tests; no console/log effect.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
     }
 
     @Override
@@ -496,26 +515,15 @@ public final class ForgeBridge implements RuntimeBridge {
         return colors[best];
     }
 
+    /**
+     * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
+     * single gold #FFAA00 ({@link TextFormatting#GOLD}), bold, with the vanilla title shadow.
+     * No aurora gradient. Method name kept for the reminder call site / source pins.
+     */
     private static ITextComponent gradientTitle(String text) {
-        StringTextComponent out = new StringTextComponent("");
-        out.appendSibling(new StringTextComponent("[")
-                .setStyle(new Style().setColor(TextFormatting.AQUA).setBold(true)));
-        out.appendSibling(new StringTextComponent(" "));
-        int len = text.codePointCount(0, text.length());
-        int idx = 0;
-        for (int off = 0; off < text.length(); ) {
-            int cp = text.codePointAt(off);
-            String ch = new String(Character.toChars(cp));
-            off += Character.charCount(cp);
-            int rgb = ReminderStyle.gradientRgb(idx, len);
-            out.appendSibling(new StringTextComponent(ch)
-                    .setStyle(new Style().setColor(gradientFormatting(rgb)).setBold(true)));
-            idx++;
-        }
-        out.appendSibling(new StringTextComponent(" "));
-        out.appendSibling(new StringTextComponent("]")
-                .setStyle(new Style().setColor(TextFormatting.LIGHT_PURPLE).setBold(true)));
-        return out;
+        String full = "[" + " " + (text == null ? "" : text) + " " + "]";
+        return new StringTextComponent(full)
+                .setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true));
     }
 
     @Override

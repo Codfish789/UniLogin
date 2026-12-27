@@ -62,7 +62,7 @@ class I18nAndPasswordTest {
             String bar = i18n.text(loc, "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3);
             assertFalse(bar.contains("{seconds}") || bar.contains("{attempts}"),
                     loc + " actionbar placeholders resolved");
-            assertTrue(bar.contains("&6") && bar.contains("&l"), loc + " actionbar numbers gold+bold: " + bar);
+            assertTrue(bar.contains("&6") && !bar.contains("&l"), loc + " actionbar numbers gold, non-bold v2: " + bar);
             String plain = I18n.stripFormatting(bar);
             assertTrue(plain.contains("49"), loc + " actionbar carries seconds: " + plain);
             assertTrue(plain.contains("3"), loc + " actionbar carries attempts: " + plain);
@@ -76,13 +76,13 @@ class I18nAndPasswordTest {
                 "seconds", 119, "attempts", 3));
         assertTrue(en.contains("Time left: 119s") && en.contains("Attempts left: 3"), "en actionbar: " + en);
         // task-161: zh actionbar wording/spacing must match UX_STANDARD exactly ("剩余次数", space before 秒).
-        assertEquals("&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7",
+        assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"),
                 "zh_cn actionbar template is the UX_STANDARD wording");
-        assertEquals("剩余时间：49 秒 · 剩余次数：3",
+        assertEquals("剩余时间：49 秒  ·  剩余次数：3",
                 I18n.stripFormatting(i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)),
                 "zh_cn actionbar rendered text (spaces + 剩余次数)");
-        assertEquals("剩餘時間：49 秒 · 剩餘次數：3",
+        assertEquals("剩餘時間：49 秒  ·  剩餘次數：3",
                 I18n.stripFormatting(i18n.text("zh_tw", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)),
                 "zh_tw actionbar rendered text (spaces + 剩餘次數)");
     }

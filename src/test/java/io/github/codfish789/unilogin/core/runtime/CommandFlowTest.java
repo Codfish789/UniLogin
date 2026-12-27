@@ -428,7 +428,7 @@ class CommandFlowTest {
         String firstTitle = bridge.reminderTitles.get(0);
         assertTrue(firstTitle.startsWith("Register|"), "register title: " + firstTitle);
         String sub = firstTitle.substring(firstTitle.indexOf('|') + 1);
-        assertEquals("&b&l/register&r &7<password> <confirm>", sub,
+        assertEquals("&b/register&r &7<password> <confirm>", sub,
                 "subtitle carries ONLY the static command hint (no countdown)");
         assertFalse(I18n.stripFormatting(sub).contains("{seconds}"), "no unresolved placeholder");
         // Exactly one short initial guide on the vanilla path.
@@ -441,7 +441,7 @@ class CommandFlowTest {
         String plain0 = I18n.stripFormatting(bar0);
         assertTrue(plain0.contains("Time left:") && plain0.contains("Attempts left: 3"),
                 "actionbar carries countdown and attempts: " + plain0);
-        assertTrue(bar0.contains("&6&l"), "numbers are gold+bold in legacy formatting: " + bar0);
+        assertTrue(bar0.contains("&6") && !bar0.contains("&l"), "numbers are gold, non-bold v2: " + bar0);
         int sec0 = actionbarSeconds(bar0);
         int barCount = bridge.reminderActionbars.size();
         pumpUntil(() -> {
@@ -477,7 +477,7 @@ class CommandFlowTest {
         assertTrue(bridge.reminderActionbars.size() > barsBefore, "/logout re-shows the actionbar");
         String loginTitle = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
         assertTrue(loginTitle.startsWith("Login|"), "relocked title is Login: " + loginTitle);
-        assertTrue(loginTitle.endsWith("&b&l/login&r &7<password>"),
+        assertTrue(loginTitle.endsWith("&b/login&r &7<password>"),
                 "login subtitle is the static /login hint: " + loginTitle);
         assertTrue(I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1))
                 .contains("Attempts left: 3"), "fresh episode actionbar shows attempts 3");
@@ -541,7 +541,7 @@ class CommandFlowTest {
         }, 12000);
         String enTitle = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
         assertTrue(enTitle.startsWith("Register|"), "en_us title first: " + enTitle);
-        assertTrue(enTitle.endsWith("&b&l/register&r &7<password> <confirm>"), "en_us static subtitle: " + enTitle);
+        assertTrue(enTitle.endsWith("&b/register&r &7<password> <confirm>"), "en_us static subtitle: " + enTitle);
         assertTrue(I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1))
                 .contains("Time left:"), "en_us actionbar first");
 
@@ -559,9 +559,9 @@ class CommandFlowTest {
                 "subtitle refreshed in zh_cn: " + zhTitle);
         String zhBar = bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1);
         String zhPlain = I18n.stripFormatting(zhBar);
-        assertTrue(zhPlain.matches(".*剩余时间：\\d+ 秒 · 剩余次数：3.*"),
+        assertTrue(zhPlain.matches(".*剩余时间：\\d+ 秒  ·  剩余次数：3.*"),
                 "actionbar refreshed in zh_cn with real attempts (UX_STANDARD wording/spacing): " + zhPlain);
-        assertTrue(zhBar.contains("&6&l"), "numbers stay gold+bold after locale change: " + zhBar);
+        assertTrue(zhBar.contains("&6") && !zhBar.contains("&l"), "numbers stay gold, non-bold after locale change: " + zhBar);
 
         // Next per-second refresh continues in the new locale.
         int barsBefore = bridge.reminderActionbars.size();
@@ -570,7 +570,7 @@ class CommandFlowTest {
             return bridge.reminderActionbars.size() > barsBefore;
         }, 4000);
         String zhBar2 = I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1));
-        assertTrue(zhBar2.matches(".*剩余时间：\\d+ 秒 · 剩余次数：3.*"),
+        assertTrue(zhBar2.matches(".*剩余时间：\\d+ 秒  ·  剩余次数：3.*"),
                 "subsequent refresh stays zh_cn (UX_STANDARD wording/spacing): " + zhBar2);
 
         // Switch back to en_us: all three are refreshed again, not only the actionbar.
@@ -581,7 +581,7 @@ class CommandFlowTest {
             return bridge.reminderTitles.size() > titlesBefore2;
         }, 4000);
         String enAgain = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
-        assertTrue(enAgain.startsWith("Register|") && enAgain.endsWith("&b&l/register&r &7<password> <confirm>"),
+        assertTrue(enAgain.startsWith("Register|") && enAgain.endsWith("&b/register&r &7<password> <confirm>"),
                 "title+subtitle refreshed back to en_us: " + enAgain);
         assertTrue(I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1))
                 .contains("Time left:"), "actionbar refreshed back to en_us");
