@@ -3,13 +3,17 @@ package io.github.codfish789.unilogin.fabric.client;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
+import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.TextAlignment;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.util.ArrayList;
@@ -297,16 +301,26 @@ public final class LoginScreen extends Screen {
         }
     }
 
-    private void drawCentered(GuiGraphicsExtractor context, String text, int y, int color) {
-        int w = this.font.width(text);
-        context.text(this.font, text, this.width / 2 - w / 2, y, color, true);
+    private static Component colored(String text, int color) {
+        return Component.literal(text).withStyle(Style.EMPTY.withColor(TextColor.fromRgb(color)));
+    }
+
+    /**
+     * 26.4.1 uses the "extract" GUI pipeline: screen text is submitted through the extractor's
+     * ActiveTextCollector ({@code context.textRenderer()}), exactly like vanilla screens
+     * (DeathScreen/Button). Direct context.text(...) calls are not collected into the frame.
+     */
+    private void drawCentered(ActiveTextCollector tr, String text, int y, int color) {
+        tr.accept(TextAlignment.CENTER, this.width / 2, y, colored(text, color));
     }
 
     /** Centred single-line helper; trims only when wider than the 240 logical content width. */
-    private void drawCenteredFit(GuiGraphicsExtractor context, String text, int y, int color) {
+    private void drawCenteredFit(ActiveTextCollector tr, String text, int y, int color) {
+        // Trim only when wider than the 240 logical content width (26.4.1 ActiveTextCollector has
+        // no reliable per-line scale anchor: withScale does not keep the centred position).
         String out = this.font.width(text) > VanillaUiLayout.CONTENT_W
                 ? this.font.plainSubstrByWidth(text, VanillaUiLayout.CONTENT_W) : text;
-        this.drawCentered(context, out, y, color);
+        this.drawCentered(tr, out, y, color);
     }
 
     private static final class Run {
@@ -337,7 +351,7 @@ public final class LoginScreen extends Screen {
     }
 
     /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), non-bold. */
-    private void drawStatusLine(GuiGraphicsExtractor context, int y) {
+    private void drawStatusLine(ActiveTextCollector tr, int y) {
         int seconds = ClientAuthState.remainingSeconds();
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientLang.t("unilogin.gui.label.countdown", Map.of("seconds", seconds)),
@@ -355,7 +369,7 @@ public final class LoginScreen extends Screen {
         }
         int x = this.width / 2 - total / 2;
         for (Run r : runs) {
-            context.text(this.font, r.text, x, y, r.color, true);
+            tr.accept(x, y, colored(r.text, r.color));
             x += this.font.width(r.text);
         }
     }
@@ -377,26 +391,34 @@ public final class LoginScreen extends Screen {
         }
     }
 
+    /**
+     * Always draw the real vanilla menu dirt texture as the background. The default
+     * Screen.extractBackground would draw the darker in-world gradient while a world is loaded;
+     * the approved v2 sample uses the actual dirt menu texture (MENU_BACKGROUND).
+     */
+    @Override
+    public void extractBackground(GuiGraphicsExtractor context) {
+        extractMenuBackgroundTexture(context, MENU_BACKGROUND, 0, 0, 0.0f, 0.0f, this.width, this.height);
+    }
     @Override
     public void extractRenderState(GuiGraphicsExtractor context) {
         this.computeLayout();
-        // Vanilla menu dirt background (the in-world Screen background would be a dark gradient,
-        // so call extractMenuBackground directly - approved v2 sample uses the real dirt texture).
-        this.extractMenuBackground(context);
+        super.extractRenderState(context);
+        ActiveTextCollector tr = context.textRenderer();
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
-        this.drawCentered(context, ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form)),
+        this.drawCentered(tr, ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form)),
                 this.headingY, VanillaUiLayout.WHITE);
         if (!ClientAuthState.welcome().isEmpty()) {
-            this.drawCentered(context, ClientAuthState.welcome(), this.welcomeY, VanillaUiLayout.SUCCESS);
+            this.drawCentered(tr, ClientAuthState.welcome(), this.welcomeY, VanillaUiLayout.SUCCESS);
         }
 
         // Labels: white with shadow, left-aligned to the input edge.
-        context.text(this.font, ClientLang.t("unilogin.gui.field.password"), this.contentX, this.label1Y,
-                VanillaUiLayout.WHITE, true);
+        tr.accept(TextAlignment.LEFT, this.contentX, this.label1Y,
+                colored(ClientLang.t("unilogin.gui.field.password"), VanillaUiLayout.WHITE));
         if (this.registerLayout) {
-            context.text(this.font, ClientLang.t("unilogin.gui.field.confirmPassword"), this.contentX,
-                    this.label2Y, VanillaUiLayout.WHITE, true);
+            tr.accept(TextAlignment.LEFT, this.contentX, this.label2Y,
+                    colored(ClientLang.t("unilogin.gui.field.confirmPassword"), VanillaUiLayout.WHITE));
         }
 
         String info = null;
@@ -411,21 +433,20 @@ public final class LoginScreen extends Screen {
         if (this.registerLayout) {
             if (info != null) {
                 // Register: info/error occupies the rules row (rules hidden while info is present).
-                this.drawCenteredFit(context, info, this.rulesY, infoColor);
+                this.drawCenteredFit(tr, info, this.rulesY, infoColor);
             } else {
                 String rules = ClientLang.t("unilogin.gui.label.passwordRules",
                         Map.of("min", ClientAuthState.minLen(), "max", ClientAuthState.maxLen()));
-                this.drawCenteredFit(context, rules, this.rulesY, VanillaUiLayout.RULES_GRAY);
+                this.drawCenteredFit(tr, rules, this.rulesY, VanillaUiLayout.RULES_GRAY);
             }
         } else if (info != null) {
             // Login: info sits between the input (ends y=118) and primary button (starts y=136).
-            this.drawCenteredFit(context, info, this.infoY, infoColor);
+            this.drawCenteredFit(tr, info, this.infoY, infoColor);
         }
 
-        super.extractRenderState(context);
 
         // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
-        this.drawStatusLine(context, this.statusY);
+        this.drawStatusLine(tr, this.statusY);
 
         // Eye icons drawn on top of their 20x20 vanilla grey buttons (code-drawn, never text).
         if (this.passwordEye != null) {
