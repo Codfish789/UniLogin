@@ -1,8 +1,0 @@
-0de8d8067f174734e7ec7b79e39412302428fff69fd29bd45ef0907f2756ca30  UniLogin-1.0.0-1.20.6-Forge.jar
-size=21585387 bytes
-tests=52 (15 classes)
-build=gradlew build --no-daemon (56s, task-157 fixes; supersedes clean jar f25bdf4e)
-java=21.0.12.1 (class major 65)
-forge=50.1.51 / minecraft=1.20.6
-task157_commit=482698cd19cff7f985fd6c1e79565003d5247e9a
-
