@@ -28,7 +28,7 @@ import java.util.regex.PatternSyntaxException;
 /**
  * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27):
  * native dirt menu background (tiled textures/block/dirt.png via renderMenuBackgroundTexture +
- * pilot-matched darkening; MENU_BACKGROUND is only a 16x16 dim layer, not dirt), plain white 1x
+ * flat 0xC0000000 darkening; MENU_BACKGROUND is only a 16x16 dim layer, not dirt), plain white 1x
  * heading, white labels,
  * vanilla-bordered EditBoxes with #808080 placeholders, vanilla grey buttons (primary full
  * content width 240, measured secondary widths, 20x20 eye buttons), a bottom status line
@@ -586,13 +586,13 @@ public final class AuthScreen extends Screen {
         super.removed();
     }
 
-    /** Vanilla UI v2: tile the real dirt block texture and darken it (MENU_BACKGROUND is only a
-     * 16x16 black alpha=64 dim layer in 1.20.6, not dirt). 1.20.6 Screen.render() calls this before
-     * the widgets. */
+    /** Vanilla UI v2: tile the real dirt block texture and apply a flat 0xC0000000 darkening
+     * (aligned with Fabric/26.4.1). MENU_BACKGROUND is only a 16x16 black alpha=64 dim layer in
+     * 1.20.6, not dirt; Screen.render() calls this before the widgets. */
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         Screen.renderMenuBackgroundTexture(g, DIRT_TEXTURE, 0, 0, 0.0F, 0.0F, this.width, this.height);
-        g.fillGradient(0, 0, this.width, this.height, 0xA8000000, 0xCC000000);
+        g.fill(0, 0, this.width, this.height, 0xC0000000);
     }
 
     @Override
