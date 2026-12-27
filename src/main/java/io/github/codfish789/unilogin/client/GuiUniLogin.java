@@ -28,7 +28,7 @@ import java.util.Map;
  *       Disconnect 78 for English) via {@link UiTheme#secondaryWidths}.</li>
  *   <li>"Time left" (and "Attempts left" on Login only) at the very bottom: labels #AAAAAA,
  *       numbers #FFAA00, separator #555555, non-bold. Values come from the real server
- *       Challenge (default 120s / 3 attempts on 1.7.10).</li>
+ *       Challenge (default 60s / 3 attempts on 1.7.10).</li>
  *   <li>Inline error/notice never overlaps: Register replaces the rules line with the
  *       message, Login puts it between the input and the main button; fitted to one line
  *       (shrunk only when wider than the 240px content area, never wrapped over buttons).

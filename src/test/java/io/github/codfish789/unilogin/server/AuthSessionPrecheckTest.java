@@ -12,7 +12,8 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Regression tests for the P0 "instant Login timed out (120s)" race on first join.
+ * Regression tests for the P0 "instant Login timed out" race on first join (originally
+ * seen with the old 120s default; the 1.7.10-Forge default is now 60s).
  *
  * <p>Root cause: {@code onPlayerJoin} registered the session before the async precheck
  * completed, leaving {@code authDeadline == 0}; the very next server tick ran
@@ -24,7 +25,7 @@ import static org.junit.Assert.assertTrue;
 public class AuthSessionPrecheckTest {
 
     private static final long JOIN = 1_000_000L;
-    private static final int TIMEOUT_SECONDS = 120;
+    private static final int TIMEOUT_SECONDS = 60; // mirrors the 1.7.10-Forge default
 
     private static UniLoginConfig config() {
         UniLoginConfig cfg = new UniLoginConfig();

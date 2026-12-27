@@ -34,7 +34,7 @@ El modo de aislamiento predeterminado es `lockdown`: el jugador permanece en su 
 - Con el complemento de cliente instalado, `/login gui` (o el aviso) abre la pantalla de inicio de sesión. La pantalla puede cambiar a comandos de chat o desconectarse.
 - Tras una autenticación correcta, el jugador vuelve a su posición y modo de juego originales y puede moverse e interactuar con normalidad.
 - `/logout` devuelve al jugador al estado bloqueado.
-- El tiempo de espera de autenticación predeterminado es de 120 segundos y el límite de intentos predeterminado es 3.
+- El tiempo de espera de autenticación predeterminado es de 60 segundos y el límite de intentos predeterminado es 3.
 
 ### Comandos
 
