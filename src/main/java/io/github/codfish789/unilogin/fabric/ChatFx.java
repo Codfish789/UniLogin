@@ -46,6 +46,21 @@ public final class ChatFx {
         return SAFE_GUI_ROOTS.contains(root) ? c : null;
     }
 
+    /**
+     * Vanilla UI style v2: adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does
+     * not already start with {@code [UniLogin]}. Package-private for tests; console/log paths never
+     * call this. Clickable markers are untouched.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripColors(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
+    }
+
     /** Renders a formatted I18n template into a Text component (colours + safe click buttons). */
     public static MutableText render(String template, I18n i18n, String locale) {
         MutableText root = new LiteralText("");
