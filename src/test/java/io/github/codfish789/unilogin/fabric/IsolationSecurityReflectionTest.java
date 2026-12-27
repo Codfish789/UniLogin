@@ -181,6 +181,18 @@ class IsolationSecurityReflectionTest {
         Method attackBlock = ClientPlayerInteractionManager.class.getMethod("attackBlock",
                 net.minecraft.util.math.BlockPos.class, net.minecraft.util.math.Direction.class);
         assertNotNull(attackBlock);
+        // 1.16.5 interactBlock/interactItem take a World parameter (1.20.1 does not); the
+        // interaction-lock mixin's @Inject signatures must include it or the real client crashes
+        // while loading this class on GameJoin.
+        assertNotNull(ClientPlayerInteractionManager.class.getMethod("interactBlock",
+                net.minecraft.client.network.ClientPlayerEntity.class,
+                net.minecraft.client.world.ClientWorld.class,
+                net.minecraft.util.Hand.class,
+                net.minecraft.util.hit.BlockHitResult.class));
+        assertNotNull(ClientPlayerInteractionManager.class.getMethod("interactItem",
+                net.minecraft.entity.player.PlayerEntity.class,
+                net.minecraft.world.World.class,
+                net.minecraft.util.Hand.class));
         // server login pre-check target + PlayerManager guard target
         assertNotNull(ServerLoginNetworkHandler.class.getDeclaredMethod("acceptPlayer"));
         assertNotNull(ServerLoginNetworkHandler.class.getDeclaredField("profile"));
