@@ -104,7 +104,8 @@ class VanillaUiPilotTest {
                 "no dark scrim/card/aurora/custom teal-red buttons");
         assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
                 "vanilla bordered EditBox + white text");
-        assertTrue(src.contains("setHint(") && src.contains("setSuggestion("), "native #808080 placeholders");
+        assertFalse(src.contains("setHint(") || src.contains("setSuggestion("),
+                "no native hint/suggestion (manual grey placeholders only)");
         assertTrue(src.contains("Button.builder("), "all buttons use vanilla grey Button appearance");
         assertTrue(src.contains("this.font.width(switchLabel) + 16")
                         && src.contains("this.font.width(disconnectLabel) + 16")
@@ -257,5 +258,30 @@ class VanillaUiPilotTest {
                         && src.contains("g.pose().scale(scale, scale, 1.0f)"),
                 "long inline errors shrink to the 240 content width instead of being truncated");
         assertEquals(240, VanillaUiLayout.CONTENT_W);
+    }
+
+    @Test
+    void inputPlaceholdersAreManualGreyAndEmptyOnly() throws Exception {
+        String src = new String(Files.readAllBytes(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")),
+                StandardCharsets.UTF_8);
+        assertFalse(src.contains("setHint(") || src.contains("setSuggestion("),
+                "native hint/suggestion removed (never appends placeholder after typed text)");
+        int superRender = src.indexOf("super.render(g, mouseX, mouseY, partialTick);");
+        int passwordKey = src.indexOf("unilogin.gui.placeholder.password");
+        int confirmKey = src.indexOf("unilogin.gui.placeholder.confirmPassword");
+        assertTrue(superRender > 0 && passwordKey > superRender && confirmKey > superRender,
+                "manual placeholders are drawn after super.render, above the black EditBox fields");
+        assertTrue(src.contains("this.passwordBox != null && this.passwordBox.getValue().isEmpty()"),
+                "password placeholder shown for empty field in both focused and unfocused states");
+        assertTrue(src.contains("this.registerForm && this.confirmBox != null && this.confirmBox.getValue().isEmpty()"),
+                "confirm placeholder shown only on register form when empty");
+        assertTrue(src.contains("this.contentX + 4, this.passBoxY + 6, VanillaUiLayout.HINT, false"),
+                "password placeholder at contentX+4, passBoxY+6, #808080, no shadow");
+        assertTrue(src.contains("this.contentX + 4, this.confirmBoxY + 6, VanillaUiLayout.HINT, false"),
+                "confirm placeholder at contentX+4, confirmBoxY+6, #808080, no shadow");
+        assertTrue(src.contains("float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;")
+                        && src.contains("g.drawString(this.font, text, 0, 0, color, true)"),
+                "rules/errors remain fitted to 240 logical px at 1x with shadow");
     }
 }
