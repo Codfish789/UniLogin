@@ -81,7 +81,9 @@ public final class ClientHudOverlay {
         // (brackets included, spaces inside the brackets); no per-character gradient/hex.
         String titleText = ReminderText.titleText(word);
         String drawTitle = "\u00a7l" + titleText;
-        int titleW = mc.fontRenderer.getStringWidth(drawTitle);
+        // 1.7.10 FontRenderer.getStringWidth ignores the bold extra advance; add 1px per char
+        // so the gold bold [ Register ] / [ Login ] is centred on the canvas.
+        int titleW = mc.fontRenderer.getStringWidth(titleText) + titleText.length();
         float titleX = (sw - titleW * scale) / 2.0F;
         int titleY = Math.max(10, sh / 5);
         // soft dark band behind the reminder for legibility on bright skies
