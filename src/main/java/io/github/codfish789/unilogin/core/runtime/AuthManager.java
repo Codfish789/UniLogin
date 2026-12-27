@@ -559,7 +559,25 @@ public final class AuthManager implements ApiBackend {
             all.add("attempts");
             all.add(ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts));
         }
-        bridge.chat(s.key, i18n.text(loc, key, all.toArray()));
+                // Never leak raw placeholders in player-visible chat feedback: fill any missing
+        // numeric argument from the live config/session (mirrors the GUI errorText helper).
+        if (template.contains("{min}") && !hasArg(all, "min")) {
+            all.add("min");
+            all.add(config.security.password.minLength);
+        }
+        if (template.contains("{max}") && !hasArg(all, "max")) {
+            all.add("max");
+            all.add(config.security.password.maxLength);
+        }
+        if (template.contains("{limit}") && !hasArg(all, "limit")) {
+            all.add("limit");
+            all.add(config.registration.maxAccountsPerIp);
+        }
+        if (template.contains("{millis}") && !hasArg(all, "millis")) {
+            int minInterval = Math.max(0, config.protocol.minSubmitIntervalMs);
+            all.add("millis");
+            all.add(Math.max(1L, s.lastAcceptedAt + minInterval - now()));
+        }        bridge.chat(s.key, i18n.text(loc, key, all.toArray()));
     }
 
     private static boolean hasArg(List<Object> args, String name) {
@@ -2913,7 +2931,9 @@ public final class AuthManager implements ApiBackend {
         // Chat-command path errors.
         fireFailureEvent(s, o, o.code, action);
         chat(s, errKey(o.code), "attempts", Math.max(0, s.remainingAttempts),
-                "limit", config.registration.maxAccountsPerIp);
+                "limit", config.registration.maxAccountsPerIp,
+                "minutes", Math.max(1L, (o.banRemainingMs + 59_999L) / 60_000L),
+                "millis", Math.max(1L, o.retryAfterMs));
         if (o.code == ResultCode.ERR_NOT_REGISTERED) {
             if (s.form == Protocol.FORM_REGISTER) {
                 s.chatGuided = false;
