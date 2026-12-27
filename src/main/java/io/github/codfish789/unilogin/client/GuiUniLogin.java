@@ -1,63 +1,63 @@
 package io.github.codfish789.unilogin.client;
 
+import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 import io.github.codfish789.unilogin.protocol.Frames;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.renderer.GlStateManager;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /**
- * AuthMe-style modal login / registration screen for 1.8.9 (UX_STANDARD section 2).
+ * Modal UniLogin login / registration / first-password screen following the approved vanilla
+ * UI style v2 (VANILLA_PILOT_BRIEF + v2-01..v2-03, 2026-12-27).
  *
- * <ul>
- *   <li>Title is only the form name: Register / Login (localized, no "UniLogin" suffix,
- *       no "First time here?" subtitle).</li>
- *   <li>Each password field has its own 20x20 eye icon button to the right (code-drawn
- *       eye / eye-with-slash, tooltip "Toggle password visibility") instead of a full-width
- *       text toggle.</li>
- *   <li>"Time left" (true remaining seconds from the server-issued Challenge deadline) and
- *       "Attempts left" (Login form only, real server remainingAttempts) sit under the
- *       input fields and above the main button. Local validation never decrements attempts.</li>
- *   <li>Compact layout fits a 427x240 logical window (854x480 at guiScale 2) as well as
- *       1280x720. Esc is ignored; inline errors are red and cleared after a submit attempt.</li>
- * </ul>
+ * <p>Vanilla look: original dirt menu background, white 1x non-bold title/labels with shadow,
+ * native grey {@link GuiButton}s, vanilla black-filled/light-bordered input fields with white
+ * text and grey #808080 placeholders, 20x20 vanilla grey eye buttons with a code-drawn eye/red
+ * slash, measured secondary buttons and a bottom Time left / Attempts left status line. No dark
+ * scrim, panels, aurora or custom button colours are used.</p>
+ *
+ * <p>All pre-existing behaviour is preserved: Enter submits, Tab switches fields, Esc is modal,
+ * eye toggles are independent, inline error/notice handling, countdown from the server auth
+ * deadline, real remaining attempts, no password persistence and clearing on close.</p>
  */
 public final class GuiUniLogin extends GuiScreen {
-
-    private static final int FIELD_W = 200;
-    private static final int FIELD_H = 20;
-    private static final int EYE_W = 20;
 
     private GuiTextField pwField;
     private GuiTextField confirmField;
     private GuiButton submitButton;
     private GuiButton switchButton;
     private GuiButton disconnectButton;
-    private EyeButton eyePwButton;
-    private EyeButton eyeConfirmButton;
+    private EyeButton pwEye;
+    private EyeButton cfEye;
+    private boolean revealPw;
+    private boolean revealConfirm;
     private int focused; // 0 = password, 1 = confirm
-    private boolean showPw;
-    private boolean showConfirm;
     private String localErrorKey;
     private String localErrorText;
 
-    // layout (computed per screen size; logical coordinates)
-    private int fieldX;
-    private int base;
-    private int yPw;
-    private int yConfirm;
-    private int yInfo;
-    private int yAttempts;
-    private int ySubmit;
-    private int ySwitch;
-    private int yDisconnect;
-    private int yError;
-    private int yRules;
+    // logical layout (427x240 base, vertically centred in taller canvases)
+    private int offsetY;
+    private int contentX;
+    private int eyeX;
+    private int headingY;
+    private int passLabelY;
+    private int passBoxY;
+    private int confirmLabelY;
+    private int confirmBoxY;
+    private int rulesY;
+    private int infoY;
+    private int submitY;
+    private int secondaryY;
+    private int statusY;
 
     public GuiUniLogin() {
         ClientRuntime.guiOpenedAt = System.currentTimeMillis();
@@ -78,63 +78,135 @@ public final class GuiUniLogin extends GuiScreen {
         return ClientRuntime.form == Frames.FORM_REGISTER;
     }
 
-    private void layout() {
-        fieldX = this.width / 2 - FIELD_W / 2;
-        base = Math.max(6, this.height / 2 - 90);
-        yPw = base + 24;
+    private String submitLabel() {
+        String key = registerForm() ? "unilogin.gui.button.register" : "unilogin.gui.button.login";
+        String s = ClientRuntime.tr(key);
+        return s == null || s.isEmpty() ? ClientRuntime.tr("unilogin.gui.button.login") : s;
+    }
+
+    private void computeLayout() {
+        int w = Math.max(1, this.width);
+        int h = Math.max(1, this.height);
+        this.offsetY = VanillaUiLayout.verticalOffset(h);
+        this.contentX = Math.round((w - VanillaUiLayout.CONTENT_W) / 2.0f);
+        this.eyeX = this.contentX + VanillaUiLayout.INPUT_W + VanillaUiLayout.EYE_GAP;
+        this.headingY = this.offsetY + VanillaUiLayout.HEADING_Y;
+        this.confirmLabelY = this.offsetY + VanillaUiLayout.REG_LABEL2_Y;
+        this.confirmBoxY = this.offsetY + VanillaUiLayout.REG_INPUT2_Y;
+        this.rulesY = this.offsetY + VanillaUiLayout.REG_RULES_Y;
+        this.statusY = this.offsetY + VanillaUiLayout.STATUS_Y;
         if (registerForm()) {
-            yConfirm = base + 58;
-            yInfo = base + 82;
-            ySubmit = base + 96;
-            ySwitch = base + 120;
-            yDisconnect = base + 144;
-            yError = base + 170;
-            yRules = base + 182;
-            yAttempts = -1;
+            this.passLabelY = this.offsetY + VanillaUiLayout.REG_LABEL1_Y;
+            this.passBoxY = this.offsetY + VanillaUiLayout.REG_INPUT1_Y;
+            this.infoY = this.rulesY;
+            this.submitY = this.offsetY + VanillaUiLayout.REG_PRIMARY_Y;
+            this.secondaryY = this.offsetY + VanillaUiLayout.REG_SECONDARY_Y;
         } else {
-            yConfirm = -1;
-            yInfo = base + 48;
-            yAttempts = base + 59;
-            ySubmit = base + 72;
-            ySwitch = base + 96;
-            yDisconnect = base + 120;
-            yError = base + 146;
-            yRules = base + 158;
+            this.passLabelY = this.offsetY + VanillaUiLayout.LOGIN_LABEL_Y;
+            this.passBoxY = this.offsetY + VanillaUiLayout.LOGIN_INPUT_Y;
+            this.infoY = this.offsetY + VanillaUiLayout.LOGIN_INFO_Y;
+            this.submitY = this.offsetY + VanillaUiLayout.LOGIN_PRIMARY_Y;
+            this.secondaryY = this.offsetY + VanillaUiLayout.LOGIN_SECONDARY_Y;
         }
     }
 
     @Override
     public void initGui() {
-        layout();
+        this.computeLayout();
         this.buttonList.clear();
-        pwField = new GuiTextField(0, this.fontRendererObj, fieldX, yPw, FIELD_W, FIELD_H);
+        pwField = new GuiTextField(0, this.fontRendererObj, this.contentX, this.passBoxY,
+                VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H);
         pwField.setMaxStringLength(128);
-        confirmField = new GuiTextField(1, this.fontRendererObj, fieldX, yConfirm < 0 ? yPw : yConfirm, FIELD_W, FIELD_H);
+        pwField.setText("");
+        pwField.setFocused(true);
+        confirmField = new GuiTextField(1, this.fontRendererObj, this.contentX, this.confirmBoxY,
+                VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H);
         confirmField.setMaxStringLength(128);
+        confirmField.setText("");
+        confirmField.setFocused(false);
 
-        submitButton = new GuiButton(1, fieldX, ySubmit, FIELD_W, FIELD_H, submitLabel());
-        switchButton = new GuiButton(2, fieldX, ySwitch, FIELD_W, FIELD_H, ClientRuntime.tr("unilogin.gui.button.switchToChat"));
-        disconnectButton = new GuiButton(3, fieldX, yDisconnect, FIELD_W, FIELD_H, ClientRuntime.tr("unilogin.gui.button.disconnect"));
-        eyePwButton = new EyeButton(5, fieldX + FIELD_W + 2, yPw, showPw);
-        eyeConfirmButton = new EyeButton(6, fieldX + FIELD_W + 2, yConfirm < 0 ? yPw : yConfirm, showConfirm);
-        eyeConfirmButton.visible = registerForm();
+        submitButton = new GuiButton(1, this.contentX, this.submitY, VanillaUiLayout.CONTENT_W,
+                VanillaUiLayout.BUTTON_H, submitLabel());
+        switchButton = new GuiButton(2, this.contentX, this.secondaryY, VanillaUiLayout.CONTENT_W,
+                VanillaUiLayout.BUTTON_H, ClientRuntime.tr("unilogin.gui.button.switchToChat"));
+        disconnectButton = new GuiButton(3, this.contentX, this.secondaryY, VanillaUiLayout.CONTENT_W,
+                VanillaUiLayout.BUTTON_H, ClientRuntime.tr("unilogin.gui.button.disconnect"));
+        pwEye = new EyeButton(4, this.eyeX, this.passBoxY, VanillaUiLayout.EYE_SIZE);
+        cfEye = new EyeButton(5, this.eyeX, this.confirmBoxY, VanillaUiLayout.EYE_SIZE);
 
+        this.buttonList.add(pwEye);
+        this.buttonList.add(cfEye);
         this.buttonList.add(submitButton);
         this.buttonList.add(switchButton);
         this.buttonList.add(disconnectButton);
-        this.buttonList.add(eyePwButton);
-        this.buttonList.add(eyeConfirmButton);
 
+        revealPw = false;
+        revealConfirm = false;
+        pwEye.revealed = false;
+        cfEye.revealed = false;
         focused = 0;
-        pwField.setFocused(true);
         localErrorKey = null;
         localErrorText = null;
+        this.applyFormVisibility();
+        this.syncWidgets();
     }
 
-    private String submitLabel() {
-        String key = registerForm() ? "unilogin.gui.button.register" : "unilogin.gui.button.login";
-        String s = ClientRuntime.tr(key);
-        return s == null || s.isEmpty() ? ClientRuntime.tr("unilogin.gui.button.login") : s;
+    private void applyFormVisibility() {
+        boolean reg = registerForm();
+        if (cfEye != null) {
+            cfEye.visible = reg;
+        }
+        if (confirmField != null) {
+            confirmField.setVisible(reg);
+        }
+    }
+
+    /** Aligns widgets with the freshly computed layout (resize, form change). */
+    private void syncWidgets() {
+        if (pwField != null) {
+            pwField.xPosition = this.contentX;
+            pwField.yPosition = this.passBoxY;
+        }
+        if (confirmField != null) {
+            confirmField.xPosition = this.contentX;
+            confirmField.yPosition = this.confirmBoxY;
+        }
+        if (pwEye != null) {
+            pwEye.xPosition = this.eyeX;
+            pwEye.yPosition = this.passBoxY;
+        }
+        if (cfEye != null) {
+            cfEye.xPosition = this.eyeX;
+            cfEye.yPosition = this.confirmBoxY;
+        }
+        if (submitButton != null) {
+            submitButton.xPosition = this.contentX;
+            submitButton.yPosition = this.submitY;
+            submitButton.width = VanillaUiLayout.CONTENT_W;
+            submitButton.height = VanillaUiLayout.BUTTON_H;
+        }
+        int[] widths = this.secondaryWidths();
+        if (switchButton != null) {
+            switchButton.xPosition = this.contentX;
+            switchButton.yPosition = this.secondaryY;
+            switchButton.width = widths[0];
+            switchButton.height = VanillaUiLayout.BUTTON_H;
+        }
+        if (disconnectButton != null) {
+            disconnectButton.xPosition = this.contentX + widths[0] + VanillaUiLayout.SECONDARY_GAP;
+            disconnectButton.yPosition = this.secondaryY;
+            disconnectButton.width = widths[1];
+            disconnectButton.height = VanillaUiLayout.BUTTON_H;
+        }
+    }
+
+    /** Measured secondary row: label width + 16 padding; target 158 + 4 + 78 for 240 content. */
+    private int[] secondaryWidths() {
+        String switchLabel = ClientRuntime.tr("unilogin.gui.button.switchToChat");
+        String disconnectLabel = ClientRuntime.tr("unilogin.gui.button.disconnect");
+        return VanillaUiLayout.secondaryWidths(VanillaUiLayout.CONTENT_W, VanillaUiLayout.SECONDARY_GAP,
+                this.fontRendererObj.getStringWidth(switchLabel) + 16,
+                this.fontRendererObj.getStringWidth(disconnectLabel) + 16);
     }
 
     @Override
@@ -155,7 +227,7 @@ public final class GuiUniLogin extends GuiScreen {
             }
             return;
         }
-        if (keyCode == 28) { // Enter
+        if (keyCode == 28 || keyCode == 156) { // Enter / numpad Enter
             doSubmit();
             return;
         }
@@ -169,14 +241,19 @@ public final class GuiUniLogin extends GuiScreen {
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws java.io.IOException {
-        super.mouseClicked(mouseX, mouseY, mouseButton);
+        try {
+            super.mouseClicked(mouseX, mouseY, mouseButton);
+        } catch (Throwable ignored) {
+            // button click errors must not break the modal
+        }
         if (pwField == null || confirmField == null) {
             return;
         }
-        boolean inPw = mouseX >= fieldX && mouseX < fieldX + FIELD_W
-                && mouseY >= yPw && mouseY < yPw + FIELD_H;
-        boolean inCf = registerForm() && mouseX >= fieldX && mouseX < fieldX + FIELD_W
-                && mouseY >= yConfirm && mouseY < yConfirm + FIELD_H;
+        boolean inPw = mouseX >= pwField.xPosition && mouseX < pwField.xPosition + pwField.width
+                && mouseY >= pwField.yPosition && mouseY < pwField.yPosition + pwField.height;
+        boolean inCf = registerForm() && mouseX >= confirmField.xPosition
+                && mouseX < confirmField.xPosition + confirmField.width
+                && mouseY >= confirmField.yPosition && mouseY < confirmField.yPosition + confirmField.height;
         if (inPw) {
             focused = 0;
         } else if (inCf) {
@@ -193,7 +270,7 @@ public final class GuiUniLogin extends GuiScreen {
 
     @Override
     protected void actionPerformed(GuiButton button) throws java.io.IOException {
-        if (button == null || !button.enabled) {
+        if (button == null || !button.enabled || !button.visible) {
             return;
         }
         switch (button.id) {
@@ -208,16 +285,16 @@ public final class GuiUniLogin extends GuiScreen {
                 clearFields();
                 ClientRuntime.disconnect();
                 break;
-            case 5:
-                showPw = !showPw;
-                if (eyePwButton != null) {
-                    eyePwButton.setPlain(showPw);
+            case 4:
+                revealPw = !revealPw;
+                if (pwEye != null) {
+                    pwEye.revealed = revealPw;
                 }
                 break;
-            case 6:
-                showConfirm = !showConfirm;
-                if (eyeConfirmButton != null) {
-                    eyeConfirmButton.setPlain(showConfirm);
+            case 5:
+                revealConfirm = !revealConfirm;
+                if (cfEye != null) {
+                    cfEye.revealed = revealConfirm;
                 }
                 break;
             default:
@@ -232,8 +309,8 @@ public final class GuiUniLogin extends GuiScreen {
         long now = System.currentTimeMillis();
         if (now < ClientRuntime.retryUntil) {
             localErrorKey = "unilogin.error.rate_limited";
-            localErrorText = renderError(localErrorKey, java.util.Collections.<String, String>singletonMap(
-                    "millis", Long.toString(Math.max(1, ClientRuntime.retryUntil - now))));
+            localErrorText = ClientRuntime.tr("unilogin.error.rate_limited",
+                    "millis", Long.toString(Math.max(1, ClientRuntime.retryUntil - now)));
             return;
         }
         String pw = pwField == null ? "" : pwField.getText();
@@ -278,11 +355,24 @@ public final class GuiUniLogin extends GuiScreen {
     private void clearFields() {
         if (pwField != null) {
             pwField.setText("");
-            pwField.setFocused(focused == 0);
         }
         if (confirmField != null) {
             confirmField.setText("");
-            confirmField.setFocused(focused == 1 && registerForm());
+        }
+        focused = 0;
+        if (pwField != null) {
+            pwField.setFocused(true);
+        }
+        if (confirmField != null) {
+            confirmField.setFocused(false);
+        }
+        revealPw = false;
+        revealConfirm = false;
+        if (pwEye != null) {
+            pwEye.revealed = false;
+        }
+        if (cfEye != null) {
+            cfEye.revealed = false;
         }
     }
 
@@ -296,9 +386,9 @@ public final class GuiUniLogin extends GuiScreen {
         clearFields();
         localErrorKey = null;
         localErrorText = null;
-        focused = 0;
-        if (pwField != null) {
-            pwField.setFocused(true);
+        applyFormVisibility();
+        if (submitButton != null) {
+            submitButton.displayString = submitLabel();
         }
     }
 
@@ -311,179 +401,275 @@ public final class GuiUniLogin extends GuiScreen {
         if (confirmField != null) {
             confirmField.updateCursorCounter();
         }
-        layout();
-        if (submitButton != null) {
-            submitButton.yPosition = ySubmit;
+        computeLayout();
+        applyFormVisibility();
+        syncWidgets();
+    }
+
+    private String infoText() {
+        if (localErrorText != null && !localErrorText.isEmpty()) {
+            return localErrorText;
         }
-        if (switchButton != null) {
-            switchButton.yPosition = ySwitch;
+        if (ClientRuntime.errorKey != null) {
+            return renderError(ClientRuntime.errorKey, ClientRuntime.errorPh);
         }
-        if (disconnectButton != null) {
-            disconnectButton.yPosition = yDisconnect;
+        if (ClientRuntime.pendingRequestId != 0) {
+            return ClientRuntime.tr("unilogin.gui.notice.waiting");
         }
-        if (eyePwButton != null) {
-            eyePwButton.yPosition = yPw;
+        if (ClientRuntime.incompatible) {
+            return ClientRuntime.tr("unilogin.gui.notice.protocolMismatch");
         }
-        if (eyeConfirmButton != null) {
-            eyeConfirmButton.yPosition = yConfirm < 0 ? yPw : yConfirm;
-            eyeConfirmButton.visible = registerForm();
+        return null;
+    }
+
+    private int infoColor() {
+        if (localErrorText != null && !localErrorText.isEmpty()) {
+            return 0xFF000000 | VanillaUiLayout.RED;
+        }
+        if (ClientRuntime.errorKey != null) {
+            return 0xFF000000 | VanillaUiLayout.RED;
+        }
+        return 0xFF000000 | VanillaUiLayout.NOTICE;
+    }
+
+    private boolean showAttempts(boolean register) {
+        Frames.Challenge ch = ClientRuntime.challenge;
+        return !register && ch != null && ch.remainingAttempts >= 0 && ch.remainingAttempts != 0xFF;
+    }
+
+    private int attemptsValue() {
+        Frames.Challenge ch = ClientRuntime.challenge;
+        return ch == null ? 0 : Math.max(0, ch.remainingAttempts);
+    }
+
+    private int countdownSeconds() {
+        return Math.max(0, ClientRuntime.remainingSeconds());
+    }
+
+    private static final class Run {
+        final String text;
+        final int color;
+
+        Run(String text, int color) {
+            this.text = text;
+            this.color = color;
+        }
+    }
+
+    /** Splits a localized "label {number} suffix" line into grey label + gold number runs. */
+    private static void addNumberRuns(List<Run> out, String localized, int number, int labelColor) {
+        String num = String.valueOf(number);
+        int idx = localized.indexOf(num);
+        if (idx < 0) {
+            out.add(new Run(localized, labelColor));
+            return;
+        }
+        if (idx > 0) {
+            out.add(new Run(localized.substring(0, idx), labelColor));
+        }
+        out.add(new Run(num, VanillaUiLayout.GOLD));
+        if (idx + num.length() < localized.length()) {
+            out.add(new Run(localized.substring(idx + num.length()), labelColor));
+        }
+    }
+
+    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), un-bold. */
+    private void drawStatusLine() {
+        int seconds = countdownSeconds();
+        List<Run> runs = new ArrayList<Run>();
+        addNumberRuns(runs, ClientRuntime.tr("unilogin.gui.label.countdown",
+                "seconds", Integer.toString(seconds)), seconds, VanillaUiLayout.GRAY);
+        if (!registerForm() && showAttempts(false)) {
+            runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
+            int attempts = Math.max(0, attemptsValue());
+            addNumberRuns(runs, ClientRuntime.tr("unilogin.gui.label.remainingAttempts",
+                    "attempts", Integer.toString(attempts)), attempts, VanillaUiLayout.GRAY);
+        }
+        int total = 0;
+        for (Run r : runs) {
+            total += this.fontRendererObj.getStringWidth(r.text);
+        }
+        int x = this.width / 2 - total / 2;
+        for (Run r : runs) {
+            this.fontRendererObj.drawString(r.text, x, this.statusY, r.color);
+            x += this.fontRendererObj.getStringWidth(r.text);
+        }
+    }
+
+    private void drawCenteredShadow(String text, int cx, int top, int color) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        int w = this.fontRendererObj.getStringWidth(text);
+        this.fontRendererObj.drawStringWithShadow(text, cx - w / 2, top, color);
+    }
+
+    /** Centred single line; shrinks only when wider than the 240 logical content width. */
+    private void drawFittedCentered(String text, int cx, int top, int color, boolean shadow) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        int w = this.fontRendererObj.getStringWidth(text);
+        if (w <= VanillaUiLayout.CONTENT_W) {
+            if (shadow) {
+                this.fontRendererObj.drawStringWithShadow(text, cx - w / 2, top, color);
+            } else {
+                this.fontRendererObj.drawString(text, cx - w / 2, top, color);
+            }
+            return;
+        }
+        float scale = (float) VanillaUiLayout.CONTENT_W / (float) w;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(cx - w * scale / 2.0f, top, 0.0f);
+        GlStateManager.scale(scale, scale, 1.0f);
+        if (shadow) {
+            this.fontRendererObj.drawStringWithShadow(text, 0, 0, color);
+        } else {
+            this.fontRendererObj.drawString(text, 0, 0, color);
+        }
+        GlStateManager.popMatrix();
+    }
+
+    private static boolean inside(int mx, int my, int x, int y, int w, int h) {
+        return mx >= x && mx < x + w && my >= y && my < y + h;
+    }
+
+    /** Light-grey code-drawn eye on the 20x20 vanilla grey button; red slash while hidden. */
+    private static void drawEye(int x, int y, boolean shown) {
+        int col = 0xFFD8D8D8;
+        Gui.drawRect(x + 5, y + 7, x + 15, y + 8, col);
+        Gui.drawRect(x + 3, y + 8, x + 5, y + 9, col);
+        Gui.drawRect(x + 15, y + 8, x + 17, y + 9, col);
+        Gui.drawRect(x + 3, y + 11, x + 5, y + 12, col);
+        Gui.drawRect(x + 15, y + 11, x + 17, y + 12, col);
+        Gui.drawRect(x + 5, y + 12, x + 15, y + 13, col);
+        Gui.drawRect(x + 9, y + 8, x + 11, y + 12, shown ? 0xFFFFFFFF : 0xFFB0B0B0);
+        if (!shown) {
+            for (int i = 3; i <= 16; i++) {
+                Gui.drawRect(x + i, y + 16 - (i - 3), x + i + 1, y + 17 - (i - 3), 0xFFFF5555);
+            }
         }
     }
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        Frames.Challenge ch = ClientRuntime.challenge;
-        if (ch == null) {
-            return;
-        }
-        layout();
+        computeLayout();
+        applyFormVisibility();
+        syncWidgets();
+
+        // Original vanilla menu dirt surface; no dark scrim, panel or custom theme.
+        drawDefaultBackground();
+        drawBackground(0);
         boolean register = registerForm();
-        // keep widgets aligned with the freshly computed layout (window resize, form change)
-        if (pwField != null) {
-            pwField.xPosition = fieldX;
-            pwField.yPosition = yPw;
-        }
-        if (confirmField != null) {
-            confirmField.xPosition = fieldX;
-            confirmField.yPosition = yConfirm < 0 ? yPw : yConfirm;
-            confirmField.setVisible(register);
-        }
-        if (submitButton != null) {
-            submitButton.xPosition = fieldX;
-            submitButton.yPosition = ySubmit;
-        }
-        if (switchButton != null) {
-            switchButton.xPosition = fieldX;
-            switchButton.yPosition = ySwitch;
-        }
-        if (disconnectButton != null) {
-            disconnectButton.xPosition = fieldX;
-            disconnectButton.yPosition = yDisconnect;
-        }
-        if (eyePwButton != null) {
-            eyePwButton.xPosition = fieldX + FIELD_W + 2;
-            eyePwButton.yPosition = yPw;
-        }
-        if (eyeConfirmButton != null) {
-            eyeConfirmButton.xPosition = fieldX + FIELD_W + 2;
-            eyeConfirmButton.yPosition = yConfirm < 0 ? yPw : yConfirm;
-            eyeConfirmButton.visible = register;
-        }
-
-        drawRect(0, 0, this.width, this.height, 0xC8101010);
         int cx = this.width / 2;
-        int white = 0xFFFFFF;
-        int gray = 0xA0A0A0;
 
-        if (ch.welcome != null && !ch.welcome.isEmpty()) {
-            drawCenteredString(this.fontRendererObj, ch.welcome, cx, Math.max(2, base - 12), 0xA0FFA0);
-        }
-        // Title: only Register / Login (no UniLogin brand, no "First time here?" subtitle)
+        // White 1x non-bold form-name heading with shadow.
         String titleKey = register ? "unilogin.gui.title.register" : "unilogin.gui.title.login";
-        drawCenteredString(this.fontRendererObj, ClientRuntime.tr(titleKey), cx, base, white);
+        drawCenteredShadow(ClientRuntime.tr(titleKey), cx, this.headingY, 0xFFFFFFFF);
 
-        // field labels
-        this.fontRendererObj.drawString(ClientRuntime.tr("unilogin.gui.field.password"), fieldX, yPw - 10, gray);
+        // White labels with shadow, left-aligned to the input edge.
+        this.fontRendererObj.drawStringWithShadow(ClientRuntime.tr("unilogin.gui.field.password"),
+                this.contentX, this.passLabelY, 0xFFFFFFFF);
         if (register) {
-            this.fontRendererObj.drawString(ClientRuntime.tr("unilogin.gui.field.confirmPassword"), fieldX, yConfirm - 10, gray);
-        }
-        renderField(pwField, showPw, fieldX, yPw, FIELD_W, FIELD_H);
-        if (register) {
-            renderField(confirmField, showConfirm, fieldX, yConfirm, FIELD_W, FIELD_H);
+            this.fontRendererObj.drawStringWithShadow(ClientRuntime.tr("unilogin.gui.field.confirmPassword"),
+                    this.contentX, this.confirmLabelY, 0xFFFFFFFF);
         }
 
+        // Vanilla black-filled, light-bordered fields with white text / grey placeholder.
+        drawField(pwField, revealPw, "unilogin.gui.placeholder.password", focused == 0);
+        if (register) {
+            drawField(confirmField, revealConfirm, "unilogin.gui.placeholder.confirmPassword", focused == 1);
+        }
+
+        // Real server countdown and real remaining attempts; bottom status line, un-bold.
+        drawStatusLine();
+
+        // Rules row (Register) OR inline error/notice/pending line (never overlapping a button).
+        String info = infoText();
+        if (register) {
+            if (info != null) {
+                drawFittedCentered(info, cx, this.infoY, infoColor(), true);
+            } else if (ClientRuntime.challenge != null) {
+                String rules = ClientRuntime.tr("unilogin.gui.label.passwordRules",
+                        "min", Integer.toString(ClientRuntime.challenge.minPasswordLength),
+                        "max", Integer.toString(ClientRuntime.challenge.maxPasswordLength));
+                drawFittedCentered(rules, cx, this.rulesY, 0xFFAAAAAA, false);
+            }
+        } else if (info != null) {
+            drawFittedCentered(info, cx, this.infoY, infoColor(), true);
+        }
+
+        // Button enablement/labels (native grey GuiButton appearance drawn by super.drawScreen).
         boolean pending = ClientRuntime.pendingRequestId != 0;
         long now = System.currentTimeMillis();
-        submitButton.enabled = !pending && now >= ClientRuntime.retryUntil && !ClientRuntime.kickPending;
-        submitButton.displayString = pending ? ClientRuntime.tr("unilogin.gui.error.submitting") : submitLabel();
-        switchButton.enabled = !ClientRuntime.kickPending;
-        disconnectButton.enabled = true;
+        if (submitButton != null) {
+            submitButton.enabled = !pending && now >= ClientRuntime.retryUntil && !ClientRuntime.kickPending;
+            submitButton.displayString = pending ? ClientRuntime.tr("unilogin.gui.error.submitting") : submitLabel();
+        }
+        if (switchButton != null) {
+            switchButton.enabled = !ClientRuntime.kickPending;
+            switchButton.displayString = ClientRuntime.tr("unilogin.gui.button.switchToChat");
+        }
+        if (disconnectButton != null) {
+            disconnectButton.enabled = true;
+            disconnectButton.displayString = ClientRuntime.tr("unilogin.gui.button.disconnect");
+        }
+        if (pwEye != null) {
+            pwEye.enabled = !pending;
+        }
+        if (cfEye != null) {
+            cfEye.enabled = !pending;
+        }
         super.drawScreen(mouseX, mouseY, partialTicks);
 
-        // Time left (true auth deadline; Challenge rotation never resets it to full) + Attempts left
-        int remaining = ClientRuntime.remainingSeconds();
-        String countdown = ClientRuntime.tr("unilogin.gui.label.countdown", "seconds", Integer.toString(remaining));
-        drawCenteredString(this.fontRendererObj, countdown, cx, yInfo, remaining <= 10 ? 0xFFFF5555 : 0xFFFF80);
-        if (!register && yAttempts >= 0) {
-            int attempts = ch.remainingAttempts;
-            if (attempts != 0xFF && attempts >= 0) {
-                drawCenteredString(this.fontRendererObj,
-                        ClientRuntime.tr("unilogin.gui.label.remainingAttempts", "attempts", Integer.toString(attempts)),
-                        cx, yAttempts, gray);
-            }
-        }
-
-        // inline error / pending notice, then rules (wrapped up to 2 lines, kept on screen)
-        int rulesY = yRules;
-        String errText = localErrorText;
-        if (ClientRuntime.errorKey != null) {
-            errText = renderError(ClientRuntime.errorKey, ClientRuntime.errorPh);
-        }
-        if (pending) {
-            drawCenteredString(this.fontRendererObj, ClientRuntime.tr("unilogin.gui.notice.waiting"), cx, yError, 0xFFFF80);
-        } else if (errText != null && !errText.isEmpty()) {
-            int h = drawWrappedCentered(errText, yError, 0xFF5555, Math.min(300, this.width - 24), 2);
-            if (h > 10) {
-                rulesY = yError + h + 2;
-            }
-        }
-        if (ClientRuntime.incompatible) {
-            drawCenteredString(this.fontRendererObj, ClientRuntime.tr("unilogin.gui.notice.protocolMismatch"),
-                    cx, yError, 0xFFFF80);
-        }
-        if (rulesY + 8 <= this.height) {
-            String rules = ClientRuntime.tr("unilogin.gui.label.passwordRules",
-                    "min", Integer.toString(ch.minPasswordLength), "max", Integer.toString(ch.maxPasswordLength));
-            drawCenteredString(this.fontRendererObj, rules, cx, rulesY, gray);
-        }
-
-        // eye icon tooltips
-        if (eyePwButton != null && eyePwButton.visible && hovering(eyePwButton, mouseX, mouseY)) {
-            drawHoveringText(Arrays.asList(ClientRuntime.tr("unilogin.gui.tooltip.showPassword")), mouseX, mouseY, this.fontRendererObj);
-        } else if (eyeConfirmButton != null && eyeConfirmButton.visible && hovering(eyeConfirmButton, mouseX, mouseY)) {
-            drawHoveringText(Arrays.asList(ClientRuntime.tr("unilogin.gui.tooltip.showPassword")), mouseX, mouseY, this.fontRendererObj);
+        // Tooltips last (native hover text); eye icons are code-drawn over the grey buttons.
+        if (pwEye != null && pwEye.visible && inside(mouseX, mouseY, this.eyeX, this.passBoxY,
+                VanillaUiLayout.EYE_SIZE, VanillaUiLayout.EYE_SIZE)) {
+            drawHoveringText(Collections.singletonList(ClientRuntime.tr(revealPw
+                    ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword")),
+                    mouseX, mouseY, this.fontRendererObj);
+        } else if (register && cfEye != null && cfEye.visible && inside(mouseX, mouseY, this.eyeX,
+                this.confirmBoxY, VanillaUiLayout.EYE_SIZE, VanillaUiLayout.EYE_SIZE)) {
+            drawHoveringText(Collections.singletonList(ClientRuntime.tr(revealConfirm
+                    ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword")),
+                    mouseX, mouseY, this.fontRendererObj);
         }
     }
 
-    private static boolean hovering(GuiButton b, int mouseX, int mouseY) {
-        return mouseX >= b.xPosition && mouseX < b.xPosition + b.width
-                && mouseY >= b.yPosition && mouseY < b.yPosition + b.height;
-    }
-
-    /** Draw wrapped centered text; returns the height in pixels. */
-    private int drawWrappedCentered(String text, int y, int color, int maxWidth, int maxLines) {
-        if (text == null || text.isEmpty()) {
-            return 0;
-        }
-        java.util.List<String> lines;
-        try {
-            lines = this.fontRendererObj.listFormattedStringToWidth(text, Math.max(60, maxWidth));
-        } catch (Throwable t) {
-            lines = java.util.Collections.singletonList(text);
-        }
-        if (lines == null || lines.isEmpty()) {
-            lines = java.util.Collections.singletonList(text);
-        }
-        int n = Math.min(lines.size(), Math.max(1, maxLines));
-        for (int i = 0; i < n; i++) {
-            drawCenteredString(this.fontRendererObj, lines.get(i), this.width / 2, y + i * 10, color);
-        }
-        return n * 10;
-    }
-
-    private void renderField(GuiTextField f, boolean show, int x, int y, int w, int h) {
-        drawRect(x - 1, y - 1, x + w + 1, y + h + 1, 0xFFA0A0A0);
-        drawRect(x, y, x + w, y + h, 0xFF000000);
+    /** Vanilla-style field: black fill, light-grey border, white text / #808080 placeholder. */
+    private void drawField(GuiTextField f, boolean reveal, String placeholderKey, boolean focusedNow) {
         if (f == null) {
             return;
         }
+        int x = f.xPosition;
+        int y = f.yPosition;
+        int w = f.width;
+        int h = f.height;
+        Gui.drawRect(x - 1, y - 1, x + w + 1, y + h + 1, 0xFFA0A0A0);
+        Gui.drawRect(x, y, x + w, y + h, 0xFF000000);
         String text = f.getText();
-        String display = show ? text : stars(text.length());
-        this.fontRendererObj.drawString(display, x + 4, y + (h - 8) / 2, 0xE0E0E0);
-        boolean focusedNow = (f == pwField && focused == 0) || (f == confirmField && focused == 1 && registerForm());
+        String display;
+        int color = 0xFFFFFFFF;
+        if (text == null || text.isEmpty()) {
+            display = ClientRuntime.tr(placeholderKey);
+            color = 0xFF808080;
+        } else if (reveal) {
+            display = text;
+        } else {
+            display = stars(text.length());
+        }
+        int ty = y + (h - 8) / 2;
+        this.fontRendererObj.drawString(display, x + 4, ty, color);
         if (focusedNow) {
-            int tx = x + 4 + this.fontRendererObj.getStringWidth(display);
-            drawRect(tx, y + 2, tx + 1, y + h - 2, 0xFFFFFFFF);
+            int cursor = text == null ? 0 : Math.max(0, Math.min(text.length(), f.getCursorPosition()));
+            int tx = x + 4;
+            if (text != null && !text.isEmpty()) {
+                String before = reveal ? text.substring(0, cursor) : stars(cursor);
+                tx += this.fontRendererObj.getStringWidth(before);
+            }
+            if ((System.currentTimeMillis() / 500L) % 2L == 0L) {
+                Gui.drawRect(tx, y + 3, tx + 1, y + h - 3, 0xFFFFFFFF);
+            }
         }
     }
 
@@ -496,20 +682,14 @@ public final class GuiUniLogin extends GuiScreen {
     }
 
     /**
-     * 20x20 eye icon button drawn with rectangles (no text): open eye when the field is
-     * hidden (click to reveal) and a red slash over the eye when it is shown (click to hide).
-     * Tooltip text is provided by the screen through drawHoveringText.
+     * 20x20 vanilla grey eye button beside its password field. The native button background is
+     * drawn by {@link GuiButton}; a light-grey code-drawn eye and red hidden slash sit on top.
      */
     static final class EyeButton extends GuiButton {
-        private boolean plain;
+        boolean revealed;
 
-        EyeButton(int id, int x, int y, boolean plain) {
-            super(id, x, y, EYE_W, EYE_W, "");
-            this.plain = plain;
-        }
-
-        void setPlain(boolean plain) {
-            this.plain = plain;
+        EyeButton(int id, int x, int y, int size) {
+            super(id, x, y, size, size, "");
         }
 
         @Override
@@ -517,38 +697,8 @@ public final class GuiUniLogin extends GuiScreen {
             if (!this.visible) {
                 return;
             }
-            // 1.10.2 GuiButton exposes xPosition/yPosition (1.11 renamed them x/y).
-            int x = this.xPosition;
-            int y = this.yPosition;
-            boolean hover = mouseX >= x && mouseX < x + width
-                    && mouseY >= y && mouseY < y + height;
-            this.hovered = hover;
-            int bg = !enabled ? 0xFF2A2A2A : (hover ? 0xFF5A6A82 : 0xFF3B4658);
-            Gui.drawRect(x, y, x + width, y + height, bg);
-            Gui.drawRect(x, y, x + width, y + 1, 0xFF8FA3BF);
-            Gui.drawRect(x, y + height - 1, x + width, y + height, 0xFF1A2029);
-            Gui.drawRect(x, y, x + 1, y + height, 0xFF8FA3BF);
-            Gui.drawRect(x + width - 1, y, x + width, y + height, 0xFF1A2029);
-            int cx = x + width / 2;
-            int cy = y + height / 2;
-            int eye = enabled ? 0xFFE6F1FF : 0xFF777777;
-            // almond-shaped eye: stacked horizontal bars
-            Gui.drawRect(cx - 1, cy - 4, cx + 2, cy - 3, eye);
-            Gui.drawRect(cx - 3, cy - 3, cx + 4, cy - 2, eye);
-            Gui.drawRect(cx - 5, cy - 2, cx + 6, cy - 1, eye);
-            Gui.drawRect(cx - 6, cy - 1, cx + 7, cy + 1, eye);
-            Gui.drawRect(cx - 5, cy + 1, cx + 6, cy + 2, eye);
-            Gui.drawRect(cx - 3, cy + 2, cx + 4, cy + 3, eye);
-            Gui.drawRect(cx - 1, cy + 3, cx + 2, cy + 4, eye);
-            // pupil
-            Gui.drawRect(cx - 2, cy - 2, cx + 3, cy + 2, 0xFF161A20);
-            Gui.drawRect(cx - 1, cy - 2, cx + 2, cy + 2, 0xFF4FC3F7);
-            if (plain) {
-                // slash = password currently visible
-                for (int i = -8; i <= 8; i++) {
-                    Gui.drawRect(cx + i, cy + i, cx + i + 2, cy + i + 2, 0xFFFF6B6B);
-                }
-            }
+            super.drawButton(mc, mouseX, mouseY);
+            drawEye(this.xPosition, this.yPosition, this.revealed);
         }
     }
 }
