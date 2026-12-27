@@ -449,7 +449,7 @@ public final class GuiUniLogin extends GuiScreen {
         boolean pending = ClientRuntime.pendingRequestId != 0;
         long now = System.currentTimeMillis();
         submitButton.enabled = !pending && now >= ClientRuntime.retryUntil && !ClientRuntime.kickPending
-                && ClientRuntime.remainingSeconds() > 0;
+                && ClientRuntime.authTimeLeft();
         submitButton.displayString = pending ? ClientRuntime.tr("unilogin.gui.error.submitting") : submitLabel();
         switchButton.enabled = !ClientRuntime.kickPending;
         disconnectButton.enabled = true;

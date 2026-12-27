@@ -844,7 +844,13 @@ public final class ClientRuntime {
             return 0;
         }
         long elapsed = Math.max(0L, System.currentTimeMillis() - challengeAt) / 1000L;
-        return (int) Math.max(0L, ch.authTimeoutSeconds - elapsed);
+        return (int) Math.max(1L, ch.authTimeoutSeconds - elapsed); // clamp displayed seconds >=1 at deadline boundary
+    }
+
+    /** True while the current challenge deadline has not elapsed (unclamped gate for input enablement). */
+    static boolean authTimeLeft() {
+        Frames.Challenge ch = challenge;
+        return ch != null && System.currentTimeMillis() - challengeAt < ch.authTimeoutSeconds * 1000L;
     }
 
     /**
