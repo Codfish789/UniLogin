@@ -55,27 +55,29 @@ class I18nAndPasswordTest {
                 assertNotNull(sub, loc + " missing " + key);
                 assertFalse(sub.contains("{seconds}"), loc + " " + key + " must not carry seconds: " + sub);
                 assertFalse(sub.contains("{attempts}"), loc + " " + key + " must not carry attempts: " + sub);
-                assertTrue(sub.contains("&b&l/"), loc + " " + key + " must keep the cyan bold command: " + sub);
+                assertFalse(sub.contains("&l"), loc + " " + key + " must not be bold (vanilla v2): " + sub);
+                assertTrue(sub.contains("&b/"), loc + " " + key + " must keep the cyan command: " + sub);
+                assertTrue(sub.contains("&7"), loc + " " + key + " args must be gray: " + sub);
             }
             assertTrue(m.get("unilogin.reminder.subtitle.register").contains("/register"), loc);
             assertTrue(m.get("unilogin.reminder.subtitle.login").contains("/login"), loc);
-            // Actionbar = the smallest text: grey labels + bold gold numbers for time AND attempts.
+            // Actionbar = the smallest text: grey labels + gold numbers (non-bold) for time AND attempts.
             String bar = m.get("unilogin.reminder.actionbar");
             assertNotNull(bar, loc + " missing actionbar key");
             assertTrue(bar.contains("{seconds}"), loc + " actionbar needs seconds: " + bar);
             assertTrue(bar.contains("{attempts}"), loc + " actionbar needs attempts: " + bar);
             assertTrue(bar.contains("&7"), loc + " actionbar labels must be grey: " + bar);
-            assertTrue(bar.contains("&6&l{seconds}"), loc + " actionbar seconds must be bold gold: " + bar);
-            assertTrue(bar.contains("&6&l{attempts}"), loc + " actionbar attempts must be bold gold: " + bar);
+            assertFalse(bar.contains("&l"), loc + " actionbar must be non-bold (vanilla v2): " + bar);
+            assertTrue(bar.contains("&6{seconds}"), loc + " actionbar seconds must be gold: " + bar);
+            assertTrue(bar.contains("&6{attempts}"), loc + " actionbar attempts must be gold: " + bar);
             assertTrue(bar.contains("&8·"), loc + " actionbar separator must be dark grey: " + bar);
             assertFalse(m.containsKey("unilogin.reminder.actionbar.timeOnly"),
                     loc + " 167-key parity: only one actionbar key (attempts always shown)");
         }
-        // Exact zh_cn/English actionbar wording required by the retrofit checklist (after stripping
-        // the &-formatting codes: labels grey, numbers bold gold).
-        assertEquals("&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}",
+        // Exact zh_cn/English actionbar wording required by the vanilla v2 pilot.
+        assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"));
-        assertEquals("&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}",
+        assertEquals("&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}",
                 i18n.snapshot("en_us").get("unilogin.reminder.actionbar"));
     }
 
