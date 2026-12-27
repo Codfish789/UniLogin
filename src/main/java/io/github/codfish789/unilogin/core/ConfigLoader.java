@@ -658,7 +658,7 @@ public final class ConfigLoader {
             p.bad("storage.pool.idleTimeoutMs");
             c.poolIdleTimeoutMs = 600000;
         }
-        int maxLifetime = p.integer(pool, "maxLifetimeMs", "storage.pool.maxLifetimeMs", 1800000, 30000, 3600000);
+        int maxLifetime = p.integer(pool, "maxLifetimeMs", "storage.pool.maxLifetimeMs", 1800000, 30000, 86400000);
         if (maxLifetime < c.poolIdleTimeoutMs) {
             p.bad("storage.pool.maxLifetimeMs");
             maxLifetime = 1800000;
