@@ -782,7 +782,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     private void tickSession(final AuthSession s, final long now) {
-        if (s.closed || s.state == AuthState.AUTHENTICATED) {
+        if (s.closed || s.exempt || s.state == AuthState.AUTHENTICATED) {
             return;
         }
         if (now >= s.authDeadline) {
@@ -1217,6 +1217,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         if (!asciiEqualsIgnoreCase(pt.username, s.name)) {
+            if (pt.action == Frames.ACTION_REGISTER) {
+                s.remainingAttempts = registerFailureRemaining(s.remainingAttempts, pt.action,
+                        ResultCode.ERR_USERNAME_MISMATCH);
+                if (s.remainingAttempts <= 0) {
+                    finishRegisterExhausted(s, pt.action, rid, ResultCode.ERR_USERNAME_MISMATCH);
+                    return;
+                }
+            }
             finishRetryable(s, pt.action, rid, ResultCode.ERR_USERNAME_MISMATCH, 0, null, 0);
             return;
         }
@@ -1249,6 +1257,50 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
+    /** Counted registration failure codes per hardening spec §1 (shared with login budget). */
+    static boolean registerFailureCounts(ResultCode code) {
+        if (code == null) {
+            return false;
+        }
+        switch (code) {
+            case ERR_PASSWORD_TOO_SHORT:
+            case ERR_PASSWORD_TOO_LONG:
+            case ERR_PASSWORD_CHARSET:
+            case ERR_PASSWORD_EQUALS_USERNAME:
+            case ERR_PASSWORD_WEAK:
+            case ERR_CONFIRM_MISMATCH:
+            case ERR_USERNAME_MISMATCH:
+            case ERR_ALREADY_REGISTERED:
+            case ERR_REGISTER_DISABLED:
+            case ERR_REGISTER_IP_LIMIT:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Applies one counted registration failure to the shared per-connection budget. Login
+     * failures share the same {@code AuthSession.remainingAttempts} counter.
+     */
+    static int registerFailureRemaining(int currentRemaining, int action, ResultCode code) {
+        if (action == Frames.ACTION_REGISTER && registerFailureCounts(code)) {
+            return Math.max(0, currentRemaining - 1);
+        }
+        return currentRemaining;
+    }
+
+    /**
+     * Protocol register path reaching zero: send the normal error AuthResult (original code,
+     * remaining 0) first, then KICK(ERR_TOO_MANY_ATTEMPTS = 25) and the localized disconnect.
+     * {@code kick()} closes and removes the session.
+     */
+    private void finishRegisterExhausted(AuthSession s, int action, long rid, ResultCode code) {
+        s.state = AuthState.UNAUTHENTICATED;
+        sendAuthResult(s, action, rid, code, 0, 0, 0, 0);
+        sendWire(s.nameLower, Frames.toWire(new Frames.Kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0)));
+        kick(s.nameLower, "ERR_TOO_MANY_ATTEMPTS", "unilogin.kick.tooManyAttempts", 0);
+    }
     private void finishRetryable(AuthSession s, int action, long rid, ResultCode code, int retry,
                                  AuthFailureReason reason, long banMs) {
         s.inFlight = false;
@@ -1548,12 +1600,18 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             remaining = Math.max(0, remaining - 1);
             s.remainingAttempts = remaining;
         }
+        if (action == Frames.ACTION_REGISTER && registerFailureCounts(out.code)) {
+            remaining = registerFailureRemaining(s.remainingAttempts, action, out.code);
+            s.remainingAttempts = remaining;
+        }
         if (out.code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || out.code == ResultCode.ERR_IP_TEMP_BANNED) {
             s.remainingAttempts = 0;
             remaining = 0;
         }
         fireFailure(s, AuthMethod.PASSWORD, reason, out.failedAttempts,
                 out.banRemaining > 0 ? out.banRemaining : 0);
+        boolean registerExhausted = action == Frames.ACTION_REGISTER
+                && registerFailureCounts(out.code) && s.remainingAttempts <= 0;
         switch (out.code) {
             case ERR_INVALID_PASSWORD: {
                 if (s.remainingAttempts <= 0) {
@@ -1584,6 +1642,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 return;
             case ERR_ALREADY_REGISTERED:
                 s.form = Frames.FORM_LOGIN;
+                if (registerExhausted) {
+                    finishRegisterExhausted(s, action, rid, out.code);
+                    return;
+                }
                 finishRetryable(s, action, rid, ResultCode.ERR_ALREADY_REGISTERED, 0, null, 0);
                 return;
             case ERR_NOT_REGISTERED:
@@ -1595,6 +1657,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 finishRetryable(s, action, rid, out.code, 1000, null, 0);
                 return;
             default:
+                if (registerExhausted) {
+                    finishRegisterExhausted(s, action, rid, out.code);
+                    return;
+                }
                 finishRetryable(s, action, rid, out.code, 0, null, 0);
         }
     }
@@ -2197,16 +2263,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             reply(cs, "unilogin.error.rate_limited", ph);
             return;
         }
+        // Password policy and length are deliberately validated by runRegisterTask (the same
+        // server-side outcome path as GUI AuthSubmit) so chat and protocol registration
+        // failures share the per-connection attempt budget. Usage/confirm mismatch above stay
+        // chat-command pre-validation and are not counted.
         char[] pw = args[0].toCharArray();
-        if (pw.length > 128) {
-            reply(cs, "unilogin.error.password_too_long", maxPh(cfg));
-            return;
-        }
-        ResultCode policy = cfg.passwordPolicy().checkNewPassword(pw, s.name);
-        if (policy != ResultCode.OK) {
-            replyErrorForCode(cs, policy, cfg);
-            return;
-        }
         if (ApiRegistry.dispatchPreAuth(new UniLoginPreAuthEvent(now, null, s.name, AuthSource.UNKNOWN,
                 AuthMethod.PASSWORD, true))) {
             fireFailure(s, AuthMethod.PASSWORD, AuthFailureReason.PREAUTH_DENIED, 0, 0);
@@ -2263,6 +2324,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         fireFailure(s, AuthMethod.PASSWORD, reasonFor(out.code, false), 0, 0);
         if (out.code == ResultCode.ERR_ALREADY_REGISTERED) {
             s.form = Frames.FORM_LOGIN;
+        }
+        if (registerFailureCounts(out.code)) {
+            s.remainingAttempts = registerFailureRemaining(s.remainingAttempts,
+                    Frames.ACTION_REGISTER, out.code);
+            if (s.remainingAttempts <= 0) {
+                // Normal error feedback first, then the Kick(25) frame + localized disconnect.
+                replyErrorForCode(cs, out.code, config());
+                sendWire(s.nameLower, Frames.toWire(new Frames.Kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0)));
+                kick(s.nameLower, "ERR_TOO_MANY_ATTEMPTS", "unilogin.kick.tooManyAttempts", 0);
+                return;
+            }
         }
         replyErrorForCode(cs, out.code, config());
     }
