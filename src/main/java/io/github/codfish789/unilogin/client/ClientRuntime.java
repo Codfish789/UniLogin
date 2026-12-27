@@ -441,6 +441,9 @@ public final class ClientRuntime {
         ph.put("max", Integer.toString(challenge == null ? 64 : challenge.maxPasswordLength));
         ph.put("limit", "0");
         ph.put("minutes", Long.toString(Math.max(1, (r.banRemainingMs + 59999) / 60000)));
+        // Vanilla UI v2: invalid_password template carries {attempts}; the AuthResult's
+        // remainingAttempts is the real post-decrement count from the server (2, 1, 0).
+        ph.put("attempts", Integer.toString(Math.max(0, r.remainingAttempts)));
         if (r.action == Frames.ACTION_REGISTER && r.code == ResultCode.ERR_ALREADY_REGISTERED) {
             form = Frames.FORM_LOGIN;
         } else if (r.action == Frames.ACTION_LOGIN && r.code == ResultCode.ERR_NOT_REGISTERED) {

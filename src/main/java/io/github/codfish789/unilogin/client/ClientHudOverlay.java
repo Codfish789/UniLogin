@@ -9,27 +9,23 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import org.lwjgl.opengl.GL11;
 
 /**
- * 1.7.10 title-mode reminder HUD (UX_STANDARD section 3).
+ * 1.7.10 title-mode reminder HUD — vanilla UI style v2 (approved 2026-12-27).
  *
  * <p>1.7.10 has no native Title/Actionbar packets, so for {@code chatReminderDisplay=title}
  * the server hints our optional client (OpenGui as form hint in CHAT mode) and this overlay
- * renders a persistent, centred, coloured title while the player is unauthenticated in chat
- * mode: big {@code [ Register ]} / {@code [ Login ]} with coloured brackets and a
- * teal→cyan→indigo→violet per-character gradient (bold), a command-only subtitle, and the
- * task-83/88 actionbar at the native overlay-message reference position (scaledHeight-59,
- * clear of the vanilla chat last line and above the hotbar): {@code Time left: Ns ·
- * Attempts left: N} (real server remainingAttempts, refreshed every second; labels grey,
- * numbers gold bold). The actionbar is drawn as an overlay so mouse look is untouched. It is drawn after the
- * hotbar/chat overlays and disappears on authentication, GUI open, switching to GUI, kick,
- * disconnect or when the server does not send the hint (interval=0 or display=chat);
- * /logout to CHAT re-arms it via the server's form hint.</p>
+ * renders a persistent, centred HUD while the player is unauthenticated in chat mode:
+ * the big title {@code [ Register ]} / {@code [ Login ]} as ONE gold ({@code #FFAA00})
+ * bold string (brackets included, no aurora gradient/hex), a command-only subtitle that is
+ * NOT bold, and the actionbar at the native overlay-message reference position
+ * (scaledHeight-59, clear of the vanilla chat last line and above the hotbar):
+ * {@code Time left: Ns  ·  Attempts left: N} — NOT bold, grey labels, gold numbers,
+ * dark-grey separator (real server remainingAttempts, refreshed every second). The overlay
+ * only draws; mouse look is untouched. It is drawn after the hotbar/chat overlays and
+ * disappears on authentication, GUI open, switching to GUI, kick, disconnect or when the
+ * server does not send the hint (interval=0 or display=chat); /logout to CHAT re-arms it
+ * via the server's form hint.</p>
  */
 public final class ClientHudOverlay {
-
-    private static final int[] GRADIENT = {
-            0x2DD4BF, 0x22D3EE, 0x38BDF8, 0x60A5FA, 0x818CF8, 0xA78BFA, 0xC084FC
-    };
-    private static final int BRACKET_COLOR = 0xFFD166;
 
     ClientHudOverlay() {
     }
@@ -61,39 +57,36 @@ public final class ClientHudOverlay {
             word = register ? "Register" : "Login";
         }
         int remaining = ClientRuntime.remainingSeconds();
-        // task-83: subtitle is command hint only (no seconds; the countdown+attempts live in
-        // the actionbar above the hotbar, like the native 1.20.1 reference).
+        // Subtitle: command hint only (no seconds; countdown+attempts live in the actionbar).
+        // Vanilla v2: NOT bold (i18n values carry no &l; fallbacks below also have no &l).
         String subtitle = ClientRuntime.tr(
                 register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login");
         if (subtitle == null || subtitle.isEmpty() || subtitle.startsWith("unilogin.")) {
-            subtitle = register ? "\u00a7b\u00a7l/register\u00a7r \u00a77<password> <confirm>"
-                    : "\u00a7b\u00a7l/login\u00a7r \u00a77<password>";
+            subtitle = register ? "\u00a7b/register\u00a7r \u00a77<password> <confirm>"
+                    : "\u00a7b/login\u00a7r \u00a77<password>";
         }
         int attempts = ReminderText.attemptsForDisplay(ch.remainingAttempts);
         String actionbar = ClientRuntime.tr("unilogin.reminder.actionbar",
                 "seconds", Integer.toString(remaining), "attempts", Integer.toString(attempts));
         if (actionbar == null || actionbar.isEmpty() || actionbar.startsWith("unilogin.")) {
-            actionbar = ReminderText.format("&7Time left: &6&l{seconds}s &8\u00b7 &7Attempts left: &6&l{attempts}",
+            actionbar = ReminderText.format(
+                    "&7Time left: &6{seconds}&r&7s &8\u00b7 &7Attempts left: &6{attempts}&r&7",
                     remaining, attempts);
         }
 
         int sw = res.getScaledWidth();
         int sh = res.getScaledHeight();
         float scale = 2.0F;
-        int bracketW = mc.fontRenderer.getStringWidth("[");
-        int closeW = mc.fontRenderer.getStringWidth("]");
-        int wordW = 0;
-        int[] charWidths = new int[word.length()];
-        for (int i = 0; i < word.length(); i++) {
-            charWidths[i] = mc.fontRenderer.getStringWidth(String.valueOf(word.charAt(i))) + 1;
-            wordW += charWidths[i];
-        }
-        int totalW = bracketW + wordW + closeW;
-        float titleX = (sw - totalW * scale) / 2.0F;
+        // Vanilla v2: the whole "[ Register ]" / "[ Login ]" is one gold, bold string
+        // (brackets included, spaces inside the brackets); no per-character gradient/hex.
+        String titleText = ReminderText.titleText(word);
+        String drawTitle = "\u00a7l" + titleText;
+        int titleW = mc.fontRenderer.getStringWidth(drawTitle);
+        float titleX = (sw - titleW * scale) / 2.0F;
         int titleY = Math.max(10, sh / 5);
         // soft dark band behind the reminder for legibility on bright skies
         int bandX1 = Math.max(2, (int) (titleX - 10));
-        int bandX2 = Math.min(sw - 2, (int) (titleX + totalW * scale + 10));
+        int bandX2 = Math.min(sw - 2, (int) (titleX + titleW * scale + 10));
         int subY = (int) (titleY + 9 * scale + 6);
         int subW = mc.fontRenderer.getStringWidth(subtitle);
         int subX = (sw - subW) / 2;
@@ -102,23 +95,15 @@ public final class ClientHudOverlay {
         GL11.glPushMatrix();
         GL11.glTranslatef(titleX, titleY, 0.0F);
         GL11.glScalef(scale, scale, 1.0F);
-        int cur = 0;
-        mc.fontRenderer.drawStringWithShadow("[", cur, 0, BRACKET_COLOR);
-        cur += bracketW;
-        for (int i = 0; i < word.length(); i++) {
-            mc.fontRenderer.drawStringWithShadow("\u00a7l" + word.charAt(i), cur, 0,
-                    GRADIENT[i % GRADIENT.length]);
-            cur += charWidths[i];
-        }
-        mc.fontRenderer.drawStringWithShadow("]", cur, 0, BRACKET_COLOR);
+        mc.fontRenderer.drawStringWithShadow(drawTitle, 0, 0, UiTheme.HUD_TITLE_GOLD);
         GL11.glPopMatrix();
 
         mc.fontRenderer.drawStringWithShadow(subtitle, subX, subY, 0xFFFFFF);
 
         // task-83/88 actionbar: the "smallest title" at the native overlay position
         // (sh-59: 181 at 427x240, clear of the chat last line ~199-208 and above hotbar 218).
-        // Labels are grey and numbers gold+bold (baked into the localized template); it
-        // updates every frame from the real auth deadline and the real remainingAttempts.
+        // Vanilla v2: entire line NOT bold; labels grey, numbers gold, separator dark grey
+        // (baked into the localized template, which carries no &l). Updates every frame.
         int actionY = ReminderText.actionbarY(sh);
         int actionW = mc.fontRenderer.getStringWidth(actionbar);
         int actionX = (sw - actionW) / 2;

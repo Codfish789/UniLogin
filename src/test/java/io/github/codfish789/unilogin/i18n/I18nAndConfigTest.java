@@ -357,43 +357,74 @@ public class I18nAndConfigTest {
     }
 
     @Test
-    public void allTenLocalesShare167KeyParityWithActionbarAndSecondlessSubtitles() throws Exception {
+    public void allTenLocalesShare168KeyParityWithVanillaV2Palette() throws Exception {
         Map<String, String> en = loadLocale("en_us");
         String actionKey = "unilogin.reminder.actionbar";
-        assertEquals(167, en.size());
+        assertEquals(168, en.size());
         assertTrue(en.containsKey(actionKey));
+        assertTrue(en.containsKey("unilogin.error.invalid_password_generic"));
         for (String loc : I18n.BUILTIN_LOCALES) {
             Map<String, String> m = loadLocale(loc);
             assertEquals("key parity " + loc, en.keySet(), m.keySet());
-            assertEquals("key count " + loc, 167, m.size());
+            assertEquals("key count " + loc, 168, m.size());
+            assertEquals(loc + " keeps the original vanilla prefix", "&8[&bUniLogin&8]&r ", m.get("unilogin.chat.prefix"));
             String ab = m.get(actionKey);
             assertNotNull(loc + " actionbar", ab);
+            assertFalse(loc + " actionbar must NOT be bold (vanilla v2)", ab.contains("&l"));
             assertTrue(loc + " actionbar needs {seconds}", ab.contains("{seconds}"));
             assertTrue(loc + " actionbar needs {attempts}", ab.contains("{attempts}"));
             assertTrue(loc + " actionbar labels grey", ab.contains("&7"));
-            assertTrue(loc + " actionbar numbers gold bold", ab.contains("&6&l"));
+            assertTrue(loc + " actionbar numbers gold", ab.contains("&6"));
             assertTrue(loc + " actionbar separator", ab.contains("&8"));
             String sr = m.get("unilogin.reminder.subtitle.register");
             String sl = m.get("unilogin.reminder.subtitle.login");
             assertNotNull(loc + " register subtitle", sr);
             assertNotNull(loc + " login subtitle", sl);
+            assertFalse(loc + " register subtitle must not be bold", sr.contains("&l"));
+            assertFalse(loc + " login subtitle must not be bold", sl.contains("&l"));
             assertFalse(loc + " register subtitle must be command-only (no seconds)", sr.contains("{seconds}"));
             assertFalse(loc + " login subtitle must be command-only (no seconds)", sl.contains("{seconds}"));
             assertFalse(loc + " register subtitle must be command-only (no attempts)", sr.contains("{attempts}"));
             assertFalse(loc + " login subtitle must be command-only (no attempts)", sl.contains("{attempts}"));
+            // vanilla v2 chat copy: guide/register wording, attempts error, clickable logout button
+            String regGuide = m.get("unilogin.chat.guide.register");
+            assertTrue(loc + " guide.register must name /register", regGuide.contains("/register"));
+            assertFalse(loc + " guide.register must not suggest /login", regGuide.contains("/login"));
+            assertTrue(loc + " guide.login must name /login", m.get("unilogin.chat.guide.login").contains("/login"));
+            String inv = m.get("unilogin.error.invalid_password");
+            assertTrue(loc + " invalid_password needs {attempts}", inv.contains("{attempts}"));
+            assertTrue(loc + " invalid_password uses error red &c", inv.contains("&c"));
+            assertFalse(loc + " invalid_password must not be bold", inv.contains("&l"));
+            String generic = m.get("unilogin.error.invalid_password_generic");
+            assertTrue(loc + " generic invalid_password placeholder-free",
+                    !generic.contains("{attempts}") && !generic.contains("&c") && !generic.isEmpty());
+            assertTrue(loc + " logout keeps clickable {guiButton}", m.get("unilogin.chat.logout.success").contains("{guiButton}"));
         }
-        // en_us / zh_cn exact texts (task-83 acceptance): actionbar + command-only subtitles
-        assertEquals("&7Time left: &6&l{seconds}s &8\u00b7 &7Attempts left: &6&l{attempts}", en.get(actionKey));
-        assertEquals("&b&l/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
-        assertEquals("&b&l/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
+        // en_us / zh_cn six sample sentences + palette, exactly as the approved v2 mockups
+        assertEquals("&7Time left: &6{seconds}&r&7s &8\u00b7 &7Attempts left: &6{attempts}&r&7", en.get(actionKey));
+        assertEquals("&b/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
+        assertEquals("{prefix}&eNot registered. Use &a/register &7<password> <confirm>&e.", en.get("unilogin.chat.guide.register"));
+        assertEquals("{prefix}&ePlease log in: &a/login &7<password>&e. {guiButton}", en.get("unilogin.chat.guide.login"));
+        assertEquals("{prefix}&eNot registered yet (&6{seconds}s&7 left)&e. Use &a/register &7<password> <confirm>&e.",
+                en.get("unilogin.chat.guide.reminderRegister"));
+        assertEquals("&cIncorrect password. &6{attempts}&c attempts left.", en.get("unilogin.error.invalid_password"));
+        assertEquals("Incorrect password.", en.get("unilogin.error.invalid_password_generic"));
+        assertEquals("{prefix}&aLogin successful. Welcome back!", en.get("unilogin.chat.login.success"));
+        assertEquals("{prefix}&aLogged out.&r {guiButton}", en.get("unilogin.chat.logout.success"));
         Map<String, String> zh = loadLocale("zh_cn");
-        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6&l{seconds} \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6&l{attempts}", zh.get(actionKey));
-        assertEquals("&b&l/register&r &7<\u5bc6\u7801> <\u786e\u8ba4\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.register"));
-        assertEquals("\u00a77Time left: \u00a76\u00a7l117s \u00a78\u00b7 \u00a77Attempts left: \u00a76\u00a7l3",
+        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6{seconds}&r&7 \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6{attempts}&r&7", zh.get(actionKey));
+        assertEquals("&b/register&r &7<\u5bc6\u7801> <\u786e\u8ba4\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b/login&r &7<\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.login"));
+        assertEquals("{prefix}&e\u5c1a\u672a\u6ce8\u518c\uff0c\u8bf7\u4f7f\u7528 &a/register &7<\u5bc6\u7801> <\u786e\u8ba4\u5bc6\u7801>&e\u3002", zh.get("unilogin.chat.guide.register"));
+        assertEquals("&c\u5bc6\u7801\u9519\u8bef\uff0c\u8fd8\u53ef\u5c1d\u8bd5 &6{attempts}&c \u6b21\u3002", zh.get("unilogin.error.invalid_password"));
+        assertEquals("{prefix}&a\u767b\u5f55\u6210\u529f\uff0c\u6b22\u8fce\u56de\u6765\uff01", zh.get("unilogin.chat.login.success"));
+        assertEquals("{prefix}&a\u5df2\u767b\u51fa\u3002&r {guiButton}", zh.get("unilogin.chat.logout.success"));
+        assertEquals("\u00a77Time left: \u00a76117\u00a7r\u00a77s \u00a78\u00b7 \u00a77Attempts left: \u00a763\u00a7r\u00a77",
                 io.github.codfish789.unilogin.client.ReminderText.format(en.get(actionKey), 117, 3));
-        assertEquals("\u00a77\u5269\u4f59\u65f6\u95f4\uff1a\u00a76\u00a7l117 \u79d2 \u00a78\u00b7 \u00a77\u5269\u4f59\u6b21\u6570\uff1a\u00a76\u00a7l3",
+        assertEquals("\u00a77\u5269\u4f59\u65f6\u95f4\uff1a\u00a76117\u00a7r\u00a77 \u79d2 \u00a78\u00b7 \u00a77\u5269\u4f59\u6b21\u6570\uff1a\u00a763\u00a7r\u00a77",
                 io.github.codfish789.unilogin.client.ReminderText.format(zh.get(actionKey), 117, 3));
-        // the 1.7.10 client .lang resources must carry the new reminder keys too
+        // the 1.7.10 client .lang resources must carry the new reminder/error values too
         for (String[] pair : new String[][]{{"en_US", "Time left:"}, {"zh_CN", "\u5269\u4f59\u65f6\u95f4"}}) {
             String lang = loadResourceText("/assets/unilogin/lang/" + pair[0] + ".lang");
             assertTrue(pair[0] + " .lang must contain actionbar key", lang.contains("unilogin.reminder.actionbar="));
@@ -402,6 +433,8 @@ public class I18nAndConfigTest {
             int idx = lang.indexOf("unilogin.reminder.subtitle.login=");
             String line = lang.substring(idx, lang.indexOf('\n', idx) < 0 ? lang.length() : lang.indexOf('\n', idx));
             assertFalse(pair[0] + " .lang subtitle must not contain seconds", line.contains("{seconds}"));
+            assertTrue(pair[0] + " .lang invalid_password carries {attempts}", lang.contains("unilogin.error.invalid_password=&c") || lang.contains("{attempts}"));
+            assertTrue(pair[0] + " .lang has generic invalid password", lang.contains("unilogin.error.invalid_password_generic="));
         }
     }
 

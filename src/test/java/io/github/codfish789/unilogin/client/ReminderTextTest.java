@@ -7,8 +7,9 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * task-83: 1.7.10 HUD actionbar retrofit policy (no Minecraft types needed). The actionbar
- * is drawn above the hotbar with real seconds and real attempts; the subtitle has no seconds.
+ * Vanilla UI style v2: 1.7.10 HUD title/actionbar policy (no Minecraft types needed).
+ * Title is one gold bold "[ Register ]"/"[ Login ]" string (no gradient); subtitle and
+ * actionbar are NOT bold; actionbar carries real seconds and real attempts above the hotbar.
  */
 public class ReminderTextTest {
 
@@ -41,21 +42,36 @@ public class ReminderTextTest {
     }
 
     @Test
-    public void actionbarTemplateFillsSecondsAndAttemptsWithStyles() {
-        String en = "&7Time left: &6&l{seconds}s &8\u00b7 &7Attempts left: &6&l{attempts}";
-        assertEquals("\u00a77Time left: \u00a76\u00a7l117s \u00a78\u00b7 \u00a77Attempts left: \u00a76\u00a7l3",
+    public void actionbarTemplateFillsSecondsAndAttemptsWithoutBold() {
+        // Vanilla v2: no &l anywhere; labels &7 grey, numbers &6 gold, separator &8 dark grey.
+        String en = "&7Time left: &6{seconds}&r&7s &8\u00b7 &7Attempts left: &6{attempts}&r&7";
+        assertFalse("vanilla v2 actionbar must not be bold", en.contains("&l"));
+        assertEquals("\u00a77Time left: \u00a76117\u00a7r\u00a77s \u00a78\u00b7 \u00a77Attempts left: \u00a763\u00a7r\u00a77",
                 ReminderText.format(en, 117, 3));
-        assertEquals("\u00a77Time left: \u00a76\u00a7l0s \u00a78\u00b7 \u00a77Attempts left: \u00a76\u00a7l0",
+        assertEquals("\u00a77Time left: \u00a760\u00a7r\u00a77s \u00a78\u00b7 \u00a77Attempts left: \u00a760\u00a7r\u00a77",
                 ReminderText.format(en, -5, -1));
-        String zh = "&7\u5269\u4f59\u65f6\u95f4\uff1a&6&l{seconds} \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6&l{attempts}";
-        assertEquals("\u00a77\u5269\u4f59\u65f6\u95f4\uff1a\u00a76\u00a7l58 \u79d2 \u00a78\u00b7 \u00a77\u5269\u4f59\u6b21\u6570\uff1a\u00a76\u00a7l2",
+        String zh = "&7\u5269\u4f59\u65f6\u95f4\uff1a&6{seconds}&r&7 \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6{attempts}&r&7";
+        assertFalse("vanilla v2 actionbar must not be bold", zh.contains("&l"));
+        assertEquals("\u00a77\u5269\u4f59\u65f6\u95f4\uff1a\u00a7658\u00a7r\u00a77 \u79d2 \u00a78\u00b7 \u00a77\u5269\u4f59\u6b21\u6570\uff1a\u00a762\u00a7r\u00a77",
                 ReminderText.format(zh, 58, 2));
         assertEquals("", ReminderText.format(null, 1, 1));
-        // subtitle is command-only: no {seconds}/{attempts} placeholders
-        String sub = "&b&l/register&r &7<password> <confirm>";
+        // subtitle is command-only and not bold: no {seconds}/{attempts} placeholders, no &l
+        String sub = "&b/register&r &7<password> <confirm>";
         assertFalse(sub.contains("{seconds}"));
         assertFalse(sub.contains("{attempts}"));
-        assertEquals("\u00a7b\u00a7l/register\u00a7r \u00a77<password> <confirm>",
+        assertFalse(sub.contains("&l"));
+        assertEquals("\u00a7b/register\u00a7r \u00a77<password> <confirm>",
                 ReminderText.formatSubtitle(sub));
+    }
+
+    @Test
+    public void titleIsOneGoldBoldBracketStringWithoutGradient() {
+        // Vanilla v2: whole [ Register ] / [ Login ] is gold #FFAA00 + bold, brackets included.
+        assertEquals("[ Register ]", ReminderText.titleText("Register"));
+        assertEquals("[ Login ]", ReminderText.titleText("Login"));
+        assertEquals("[  ]", ReminderText.titleText(""));
+        assertEquals("[  ]", ReminderText.titleText(null));
+        assertEquals(0xFFAA00, UiTheme.HUD_TITLE_GOLD);
+        assertEquals(0xFFAA00, UiTheme.GOLD);
     }
 }

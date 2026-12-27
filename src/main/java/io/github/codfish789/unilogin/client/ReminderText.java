@@ -4,12 +4,13 @@ package io.github.codfish789.unilogin.client;
  * Pure text/geometry policy for the 1.7.10 title-mode reminder HUD (task-83 actionbar
  * retrofit). No Minecraft types so the logic is unit-testable on a plain JVM.
  *
- * <p>UX_STANDARD (2026-12-25 clarification): the big title is {@code [ Register ]} /
- * {@code [ Login ]}, the subtitle is only the command hint, and the "smallest title" is
- * the actionbar: {@code Time left: 119s · Attempts left: 3} with grey labels and gold
- * bold numbers. 1.7.10 has no native actionbar/title packets, so the client
- * {@code ClientHudOverlay} draws all three; a vanilla/no-mod client keeps the 10-second
- * single-line chat fallback (it cannot draw actionbars at all).</p>
+ * <p>Vanilla UI style v2 (approved 2026-12-27): the big title is {@code [ Register ]} /
+ * {@code [ Login ]} as one gold ({@code #FFAA00}) bold string (brackets included, no
+ * gradient); the subtitle is only the command hint and is NOT bold; the "smallest title"
+ * is the actionbar: {@code Time left: 119s  ·  Attempts left: 3} with grey labels, gold
+ * numbers, dark-grey separator and NO bold. 1.7.10 has no native actionbar/title packets,
+ * so the client {@code ClientHudOverlay} draws all three; a vanilla/no-mod client keeps
+ * the 10-second single-line chat fallback (it cannot draw actionbars at all).</p>
  *
  * <p><b>task-88 position fix</b>: the actionbar uses the native 1.20.1 overlay-message
  * reference position {@code scaledHeight - 59} (427x240 logical -> y=181, 640x360 -> 301).
@@ -34,6 +35,11 @@ public final class ReminderText {
     public static final int MAX_DISPLAY_ATTEMPTS = 254;
 
     private ReminderText() {
+    }
+
+    /** Vanilla v2 HUD title text: {@code [ Register ]} / {@code [ Login ]} (word is localized). */
+    public static String titleText(String word) {
+        return "[ " + (word == null ? "" : word) + " ]";
     }
 
     /**

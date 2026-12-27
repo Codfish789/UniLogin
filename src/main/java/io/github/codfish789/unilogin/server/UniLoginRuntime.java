@@ -3048,6 +3048,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             }
             s.state = AuthState.UNAUTHENTICATED;
             Map<String, String> ph = maxPh(config());
+            ph.put("attempts", Integer.toString(remaining));
             reply(cs, "unilogin.error.invalid_password", ph);
             // task-83 actionbar: the CHAT path decrements the same real remainingAttempts,
             // so rotate the Challenge with the updated count (and the unchanged authDeadline
@@ -4504,6 +4505,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         Map<String, String> ph = placeholders == null ? new HashMap<String, String>()
                 : new HashMap<String, String>(placeholders);
         I18n.Message m = i18n.render(locale, key, ph);
+        if (cs.player != null) {
+            // Vanilla UI v2: every in-game player feedback line carries the original
+            // &8[&bUniLogin&8]&r prefix (console/RCON feedback is never prefixed).
+            m = withChatPrefix(locale, m);
+        }
         IChatComponent comp = toComponent(m);
         try {
             cs.sender.addChatMessage(comp);
@@ -4526,6 +4532,22 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
         if (code == ResultCode.ERR_NOT_REGISTERED && !(cs.player == null)) {
             // login against an unregistered account: error.not_registered already explains /register
+        }
+        if (code == ResultCode.ERR_INVALID_PASSWORD) {
+            // Vanilla UI v2: invalid_password carries {attempts}. Fill the real remaining login
+            // attempts when this is a login-context failure; for authenticated commands
+            // (/changepassword, /unregister) the "attempts left" wording does not apply, so
+            // use the placeholder-free generic wording instead of leaking {attempts}.
+            AuthSession login = cs.player == null ? null : sessions.get(cs.player.getUniqueID());
+            if (login != null && login.state != AuthState.AUTHENTICATED && !login.exempt
+                    && login.remainingAttempts >= 0 && login.remainingAttempts <= 254) {
+                Map<String, String> ph = maxPh(cfg);
+                ph.put("attempts", Integer.toString(login.remainingAttempts));
+                reply(cs, "unilogin.error.invalid_password", ph);
+            } else {
+                reply(cs, "unilogin.error.invalid_password_generic", null);
+            }
+            return;
         }
         String key = errorKeyFor(code);
         Map<String, String> ph = maxPh(cfg);
@@ -4580,11 +4602,32 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             ph.put("guiButton", s.hello && s.clientCompatible ? i18n.rawButton(locale) : "");
         }
         I18n.Message m = i18n.render(locale, key, ph);
+        m = withChatPrefix(locale, m);
         try {
             p.addChatMessage(toComponent(m));
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Vanilla UI style v2: every in-game chat/system feedback line starts with the original
+     * legacy prefix {@code &8[&bUniLogin&8]&r }. Templates that carry {prefix} already
+     * include it (rendered spans start with "[UniLogin]"); missing-prefix messages (e.g.
+     * invalid_password) get the trusted prefix message prepended here. Only player chat
+     * paths call this — console/RCON replies and log lines never receive the in-game prefix.
+     * Clickable markers/spans in the original message are preserved (nothing is re-parsed).
+     */
+    private I18n.Message withChatPrefix(String locale, I18n.Message m) {
+        if (m == null) {
+            return null;
+        }
+        String plain = m.plain();
+        if (plain == null || plain.isEmpty() || I18n.hasChatPrefix(plain)) {
+            return m;
+        }
+        I18n.Message prefix = i18n.render(locale, "unilogin.chat.prefix", Collections.<String, String>emptyMap());
+        return m.prepend(prefix);
     }
 
     private IChatComponent toComponent(I18n.Message m) {

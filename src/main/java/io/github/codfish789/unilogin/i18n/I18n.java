@@ -398,6 +398,14 @@ public final class I18n {
         }
     }
 
+    /** Plain (formatting-stripped) start of every prefixed in-game chat line. */
+    public static final String CHAT_PREFIX_PLAIN = "[UniLogin]";
+
+    /** True when the already-rendered plain text starts with the vanilla [UniLogin] prefix. */
+    public static boolean hasChatPrefix(String plain) {
+        return plain != null && plain.startsWith(CHAT_PREFIX_PLAIN);
+    }
+
     public static final class Message {
         public final List<Span> spans;
 
@@ -417,6 +425,17 @@ public final class I18n {
         public Message append(Message other) {
             List<Span> all = new ArrayList<Span>(spans);
             all.addAll(other.spans);
+            return new Message(all);
+        }
+
+        /** Prepend a trusted prefix message (e.g. the vanilla [UniLogin] prefix) to this message. */
+        public Message prepend(Message prefix) {
+            if (prefix == null || prefix.spans.isEmpty()) {
+                return this;
+            }
+            List<Span> all = new ArrayList<Span>(prefix.spans.size() + spans.size());
+            all.addAll(prefix.spans);
+            all.addAll(spans);
             return new Message(all);
         }
     }
