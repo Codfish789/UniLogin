@@ -120,6 +120,13 @@ class VanillaUiPilotTest {
         assertTrue(src.contains("unilogin.gui.placeholder.password") && src.contains("unilogin.gui.placeholder.confirmPassword")
                         && src.contains("VanillaUiLayout.HINT") && src.contains("getText().isEmpty()"),
                 "1.18.2 manual #808080 placeholders (TextFieldWidget has no setPlaceholder API)");
+        assertFalse(src.contains("setPlaceholder(") || src.contains("setHint(") || src.contains("setSuggestion("),
+                "no native placeholder/hint/suggestion API");
+        assertTrue(src.contains("0xFF000000 | VanillaUiLayout.HINT"), "opaque #808080 placeholder colour");
+        assertFalse(src.contains("drawWithShadow(matrices, ClientLang.t(\"unilogin.gui.placeholder"),
+                "placeholders must be drawn without shadow");
+        assertTrue(src.contains("(this.passBoxY + 6)") && src.contains("(this.confirmBoxY + 6)") && src.contains("this.contentX + 4"),
+                "placeholders at contentX+4, boxY+6");
         assertTrue(src.contains("new ButtonWidget("), "all buttons use vanilla grey ButtonWidget appearance");
         assertTrue(src.contains("this.textRenderer.getWidth(switchLabel) + 16")
                         && src.contains("this.textRenderer.getWidth(disconnectLabel) + 16")

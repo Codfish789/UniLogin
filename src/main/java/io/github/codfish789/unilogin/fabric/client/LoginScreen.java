@@ -362,14 +362,14 @@ public final class LoginScreen extends Screen {
                     (float) this.contentX, (float) this.confirmLabelY, VanillaUiLayout.WHITE);
         }
 
-        // 1.18.2 TextFieldWidget has no setPlaceholder: draw the grey hint when the field is empty.
+        // Manual grey placeholders (no native placeholder API): shown only while empty, no shadow.
         if (this.passwordField != null && this.passwordField.getText().isEmpty()) {
-            this.textRenderer.drawWithShadow(matrices, ClientLang.t("unilogin.gui.placeholder.password"),
-                    (float) (this.contentX + 4), (float) (this.passBoxY + 6), VanillaUiLayout.HINT);
+            this.textRenderer.draw(matrices, ClientLang.t("unilogin.gui.placeholder.password"),
+                    (float) (this.contentX + 4), (float) (this.passBoxY + 6), 0xFF000000 | VanillaUiLayout.HINT);
         }
         if (this.registerForm && this.confirmField != null && this.confirmField.getText().isEmpty()) {
-            this.textRenderer.drawWithShadow(matrices, ClientLang.t("unilogin.gui.placeholder.confirmPassword"),
-                    (float) (this.contentX + 4), (float) (this.confirmBoxY + 6), VanillaUiLayout.HINT);
+            this.textRenderer.draw(matrices, ClientLang.t("unilogin.gui.placeholder.confirmPassword"),
+                    (float) (this.contentX + 4), (float) (this.confirmBoxY + 6), 0xFF000000 | VanillaUiLayout.HINT);
         }
 
         boolean pending = ClientAuthState.isPending();
