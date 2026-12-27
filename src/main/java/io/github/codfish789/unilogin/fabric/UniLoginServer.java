@@ -2659,6 +2659,7 @@ public final class UniLoginServer {
         // Action support.
         if (pt.action() != ProtocolConstants.ACTION_LOGIN && pt.action() != ProtocolConstants.ACTION_REGISTER) {
             r.errorCode = ResultCode.ERR_UNSUPPORTED_ACTION.code();
+            r.action = 0;
             r.rotate = true;
             return r;
         }
@@ -3711,6 +3712,26 @@ public final class UniLoginServer {
         if (o.hasNewRemaining) {
             s.remainingAttempts = Math.max(0, o.newRemainingAttempts);
         }
+        // HARDENING §1: registration failures consume the same shared per-connection attempt budget as
+        // login failures (remainingAttempts, default 3). On the last failure (remaining 0) the normal
+        // error AuthResult / chat error line is sent first below, then the terminal branch sends
+        // KICK(ERR_TOO_MANY_ATTEMPTS = 25), disconnects with unilogin.kick.tooManyAttempts and closes the session.
+        if (action == ProtocolConstants.ACTION_REGISTER) {
+            io.github.codfish789.unilogin.core.auth.RegisterFailurePolicy.Decision rd =
+                    io.github.codfish789.unilogin.core.auth.RegisterFailurePolicy.onRegisterFailure(s.remainingAttempts, o.code);
+            if (rd.counted) {
+                s.remainingAttempts = rd.remaining;
+                o.newRemainingAttempts = rd.remaining;
+                o.hasNewRemaining = true;
+                o.remainingAttempts = rd.remaining;
+                if (rd.kick) {
+                    o.terminal = true;
+                    o.kickReason = ResultCode.ERR_TOO_MANY_ATTEMPTS.code();
+                    o.kickKey = "unilogin.kick.tooManyAttempts";
+                    o.rotate = false;
+                }
+            }
+        }
         if (o.nextForm != 0) {
             s.currentForm = o.nextForm;
         }
@@ -3770,7 +3791,11 @@ public final class UniLoginServer {
         if (server == null) {
             return;
         }
-        ProtectionManager.tick(ms, this);
+        try {
+            ProtectionManager.tick(ms, this);
+        } catch (Throwable t) {
+            LOG.warn("[UniLogin] protection tick failed: {}", String.valueOf(t));
+        }
         if (sessions.isEmpty()) {
             maybeMaintenance(ms);
             return;
