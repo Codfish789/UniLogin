@@ -39,6 +39,7 @@ import java.util.function.Consumer;
  */
 public final class LoginScreen extends Screen {
     private static final int INPUT_H = 20;
+    private static final Identifier DIRT_BACKGROUND = Identifier.of("minecraft", "textures/block/dirt.png");
 
     private TextFieldWidget passwordField;
     private TextFieldWidget confirmField;
@@ -340,11 +341,12 @@ public final class LoginScreen extends Screen {
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         this.computeLayout();
-        // Vanilla menu dirt background (approved v2 sample), never the in-world blur/darkening.
+        // Vanilla dirt menu background: tile the real dirt block texture (32x32 tile); the classic
+        // renderDirtBackground look is a 75% black overlay (1.21.11 has no RenderSystem.setShaderColor).
         // 1.21.11 Screen.render() only draws widgets, so the background is drawn here explicitly.
-        Screen.renderBackgroundTexture(context,
-                Identifier.of("minecraft", "textures/gui/inworld_menu_background.png"),
-                0, 0, 0.0f, 0.0f, this.width, this.height);
+        Screen.renderBackgroundTexture(context, DIRT_BACKGROUND, 0, 0, 0.0f, 0.0f,
+                this.width, this.height);
+        context.fill(0, 0, this.width, this.height, 0xC0000000);
         super.render(context, mouseX, mouseY, delta);
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
