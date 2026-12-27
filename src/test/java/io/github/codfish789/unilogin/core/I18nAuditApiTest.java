@@ -45,7 +45,13 @@ class I18nAuditApiTest {
     private static final Pattern PH = Pattern.compile("\\{([a-z0-9_]+)}");
 
     private static Map<String, String> parseEnCatalog() throws Exception {
-        List<String> lines = Files.readAllLines(Path.of("docs/contracts/I18N_KEYS.md"), StandardCharsets.UTF_8);
+        Path catalog = Path.of("docs/contracts/I18N_KEYS.md");
+        if (!Files.exists(catalog)) {
+            // docs cleanup removed the internal contract copy; the shipped en_us dictionary is
+            // then the authoritative catalog for key/placeholder parity (see caller).
+            return new LinkedHashMap<>();
+        }
+        List<String> lines = Files.readAllLines(catalog, StandardCharsets.UTF_8);
         Map<String, String> en = new LinkedHashMap<>();
         for (String line : lines) {
             if (!line.startsWith("| `unilogin.")) {
@@ -75,11 +81,76 @@ class I18nAuditApiTest {
     }
 
     @Test
+    void actionbarTemplatesAreLocalizedAcrossAllTenLocales() {
+        // task-71 i18n: every locale must carry both numeric placeholders in gold+bold, gray labels,
+        // the dark-gray middle dot and NO hardcoded English label words (en_us is the only English one).
+        I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
+        assertEquals(10, I18n.BUILTIN_LOCALES.size());
+        String enBar = i18n.builtinDictionary("en_us").get("unilogin.reminder.actionbar");
+        assertEquals("&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}", enBar);
+        Pattern englishLabel = Pattern.compile("(?i)\\b(time|left|attempt|attempts|second|seconds)\\b");
+        int localized = 0;
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            Map<String, String> dict = i18n.builtinDictionary(loc);
+            String bar = dict.get("unilogin.reminder.actionbar");
+            assertNotNull(bar, loc + " missing actionbar");
+            assertEquals(Set.of("seconds", "attempts"), placeholders(bar), loc + " actionbar placeholders");
+            assertTrue(bar.contains("&6{seconds}"), loc + " seconds must be gold: " + bar);
+            assertTrue(bar.contains("&6{attempts}"), loc + " attempts must be gold: " + bar);
+            assertTrue(bar.contains("&7"), loc + " labels must be gray: " + bar);
+            assertTrue(bar.contains("&8·"), loc + " separator must be dark gray: " + bar);
+            assertEquals(2, bar.split("&6", -1).length - 1, loc + " exactly two gold numbers: " + bar);
+            assertFalse(bar.contains("&l"), loc + " actionbar is never bold (vanilla v2): " + bar);
+            assertFalse(bar.contains("&b&l"), loc + " actionbar is not the command subtitle: " + bar);
+            assertFalse(bar.contains("&a"), loc + " no accidental command green: " + bar);
+            assertFalse(bar.contains("UniLogin"), loc + " no product prefix: " + bar);
+            assertFalse(bar.contains("{prefix}"), loc + " no prefix placeholder: " + bar);
+            String plain = bar.replaceAll("&[0-9a-fA-Fk-oK-OrR]", " ")
+                    .replace("{seconds}", " ").replace("{attempts}", " ");
+            if ("en_us".equals(loc)) {
+                assertTrue(plain.contains("Time left") && plain.contains("Attempts left"), "en labels: " + plain);
+            } else {
+                localized++;
+                assertNotEquals(enBar, bar, loc + " must not reuse the English actionbar template");
+                Matcher m = englishLabel.matcher(plain);
+                boolean hasEnglish = m.find();
+                String hit = hasEnglish ? m.group() : "";
+                assertFalse(hasEnglish, loc + " actionbar has hardcoded English label '" + hit + "': " + bar);
+                assertFalse(Pattern.compile("(?i)time left|attempts left").matcher(bar).find(), loc + " English phrase: " + bar);
+            }
+            // the command subtitle is localized too: non-en locales must not keep English password/confirm words
+            String subR = dict.get("unilogin.reminder.subtitle.register");
+            String subL = dict.get("unilogin.reminder.subtitle.login");
+            assertNotNull(subR);
+            assertNotNull(subL);
+            assertTrue(subR.contains("&b/register&r &7") && subL.contains("&b/login&r &7"), loc + " localized command/args style");
+            assertFalse(subR.contains("&l") || subL.contains("&l"), loc + " subtitle is never bold (vanilla v2): " + subR + " / " + subL);
+            if (!"en_us".equals(loc)) {
+                assertFalse(Pattern.compile("(?i)\\b(password|confirm)\\b").matcher(subR + " " + subL).find(),
+                        loc + " subtitle keeps English placeholder words: " + subR + " / " + subL);
+            }
+        }
+        assertEquals(9, localized, "9 non-English actionbar templates localized");
+        // user-visible Chinese actionbar wording (task-69/71): 剩余时间：N 秒 · 剩余次数：N
+        String zh = i18n.builtinDictionary("zh_cn").get("unilogin.reminder.actionbar");
+        assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}", zh);
+        // task-161 wording + vanilla v2 non-bold/spacing, zh_tw too.
+        assertEquals("&7剩餘時間：&6{seconds} 秒  &8·  &7剩餘次數：&6{attempts}",
+                i18n.builtinDictionary("zh_tw").get("unilogin.reminder.actionbar"));
+        assertEquals("&b/register&r &7<密码> <确认密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b/login&r &7<密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.login"));
+        assertEquals("注册", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.title.register"));
+        assertEquals("登录", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.title.login"));
+    }
+
+    @Test
     void allTenLocalesCoverContractCatalogAndPlaceholders() throws Exception {
         Map<String, String> en = parseEnCatalog();
-        assertEquals(162, en.size(), "contract catalog key count");
-        // task-38 additive keys (not in the frozen contract yet; lead will record them on main).
-        // UX clarification 2026-12-25: + unilogin.reminder.actionbar (countdown/attempts overlay).
+        if (en.isEmpty()) {
+            en = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { }).builtinDictionary("en_us");
+        }
+        assertEquals(167, en.size(), "catalog key count (162 contract + 5 reminder keys)");
+        // task-38/69 additive keys (not in the frozen contract yet; lead records them on main).
         Set<String> additive = Set.of(
                 "unilogin.reminder.title.register", "unilogin.reminder.title.login",
                 "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login",
@@ -88,7 +159,7 @@ class I18nAuditApiTest {
         Map<String, String> enAll = i18n.builtinDictionary("en_us");
         Set<String> expectedKeys = new HashSet<>(en.keySet());
         expectedKeys.addAll(additive);
-        assertEquals(167, expectedKeys.size(), "contract + task-38 title reminder keys + actionbar");
+        assertEquals(167, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
@@ -117,21 +188,15 @@ class I18nAuditApiTest {
                             "only safe gui commands allowed in buttons: " + loc + " " + k);
                 }
             }
-            // task-38 additive keys: all 10 locales present, same placeholder sets as en_us.
-            // task-40 + UX clarification 2026-12-25: titles stay plain localized words (gradient
-            // applied in Java); subtitles are STATIC command-only hints (no countdown/attempts);
-            // the actionbar overlay carries gray localized labels + gold bold {seconds}/{attempts}.
+            // task-38/69 additive keys: all 10 locales present, same placeholder sets as en_us.
+            // Titles stay plain localized words (gradient in Java). Subtitles are command hints only
+            // (cyan bold command, gray args; no seconds/no separator) because task-69 moved the
+            // countdown + attempts to the actionbar (new localized key, gold bold numbers).
             for (String k : additive) {
                 String v = dict.get(k);
                 assertNotNull(v, loc + " missing value for " + k);
                 assertFalse(v.isEmpty(), loc + " empty value for " + k);
                 assertEquals(placeholders(enAll.get(k)), placeholders(v), "placeholder mismatch " + loc + " " + k);
-                if (!"en_us".equals(loc) && !k.startsWith("unilogin.reminder.title.")) {
-                    // Every non-English locale must carry a real translated template for the
-                    // actionbar (countdown + attempts labels) and the command-only subtitles.
-                    // (A short title word may legitimately be identical, e.g. pt_br "Login".)
-                    assertNotEquals(enAll.get(k), v, loc + " must localize " + k + " (not reuse English)");
-                }
                 for (int i = 0; i < v.length(); i++) {
                     char c = v.charAt(i);
                     assertTrue(c >= 0x20 || c == '\n', "control char in " + loc + " " + k);
@@ -141,22 +206,24 @@ class I18nAuditApiTest {
                     assertFalse(v.contains("{"), "title word has no placeholders: " + loc + " " + k);
                     assertFalse(v.contains("UniLogin"), "title must not be the old product name: " + loc);
                 } else if (k.equals("unilogin.reminder.actionbar")) {
-                    assertTrue(v.contains("&6&l{seconds}"), "actionbar seconds must be gold+bold: " + loc + " -> " + v);
-                    assertTrue(v.contains("&6&l{attempts}"), "actionbar attempts must be gold+bold: " + loc + " -> " + v);
-                    assertTrue(v.contains("&7"), "actionbar labels are gray: " + loc + " -> " + v);
-                    assertTrue(v.contains("&8·"), "actionbar separator present: " + loc + " -> " + v);
-                    assertFalse(v.contains("\n"), "actionbar is a single line: " + loc);
-                    assertFalse(v.contains("[["), "no click buttons in actionbar: " + loc);
-                    assertTrue(v.length() <= 160, "actionbar template stays compact: " + loc + " len=" + v.length());
+                    assertEquals(Set.of("seconds", "attempts"), placeholders(v), "actionbar placeholders: " + loc);
+                    assertTrue(v.contains("&6{seconds}"), "actionbar seconds gold: " + loc + " -> " + v);
+                    assertTrue(v.contains("&6{attempts}"), "actionbar attempts gold: " + loc + " -> " + v);
+                    assertTrue(v.contains("&7"), "actionbar labels gray: " + loc + " -> " + v);
+                    assertTrue(v.contains("&8·"), "actionbar separator dark gray: " + loc + " -> " + v);
+                    assertFalse(v.contains("&l"), "actionbar is never bold (vanilla v2): " + loc + " -> " + v);
+                    assertFalse(v.contains("&b&l"), "actionbar is not the command subtitle: " + loc + " -> " + v);
+                    assertFalse(v.contains("UniLogin"), "actionbar has no product prefix: " + loc + " -> " + v);
+                    assertTrue(v.length() <= 130, "actionbar template compact: " + loc + " len=" + v.length());
                 } else {
-                    // subtitle: command + args only, countdown and attempts must NOT be in the subtitle
-                    assertFalse(v.contains("{"), "subtitle is static command text (no placeholders/countdown): " + loc + " " + k + " -> " + v);
-                    assertFalse(v.contains("&6"), "no gold countdown colour in subtitle: " + loc + " " + k + " -> " + v);
-                    assertTrue(v.contains("&b&l"), "command is cyan bold: " + loc + " " + k);
-                    assertTrue(v.contains("&7"), "arguments are gray: " + loc + " " + k);
-                    assertTrue(v.contains("/register") || v.contains("/login"), "subtitle is a login/register command hint: " + loc + " " + k);
-                    assertFalse(v.contains("Use "), "compact subtitle (no 'Use ' prefix) for small GUI scale: " + loc);
-                    assertTrue(v.length() <= 96, "subtitle template stays compact: " + loc + " " + k + " len=" + v.length());
+                    assertFalse(v.contains("{"), "subtitle has no placeholders/countdown: " + loc + " " + k);
+                    assertFalse(v.contains("&6"), "subtitle has no gold countdown: " + loc + " " + k);
+                    assertFalse(v.contains("·"), "subtitle has no separator/countdown: " + loc + " " + k);
+                    assertFalse(v.contains("Use "), "compact command-only subtitle: " + loc);
+                    assertTrue(v.contains("&b"), "command cyan: " + loc + " " + k);
+                    assertFalse(v.contains("&l"), "subtitle is never bold (vanilla v2): " + loc + " " + k);
+                    assertTrue(v.contains("&7"), "args gray: " + loc + " " + k);
+                    assertTrue(v.length() <= 80, "subtitle command hint compact: " + loc + " " + k + " len=" + v.length());
                 }
             }
             // client resources cover exactly gui.* + error.*
@@ -175,48 +242,6 @@ class I18nAuditApiTest {
             assertTrue(title.getBytes(StandardCharsets.UTF_8).length <= 128);
             assertFalse(title.isEmpty());
         }
-    }
-
-    @Test
-    void actionbarCarriesLocalizedCountdownAndAttemptsWhileSubtitleIsCommandOnly() throws Exception {
-        I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
-        // Every locale renders both live values into the actionbar, gold+bold, without unresolved
-        // placeholders; no countdown or attempts token may leak into the static subtitle.
-        for (String loc : I18n.BUILTIN_LOCALES) {
-            String bar = i18n.format(loc, "unilogin.reminder.actionbar", Map.of("seconds", 49, "attempts", 2));
-            assertFalse(bar.contains("{"), loc + " actionbar has unresolved placeholder: " + bar);
-            assertFalse(bar.contains("\n"), loc + " actionbar must remain one line");
-            assertTrue(bar.contains("&6&l49"), loc + " actionbar seconds must be gold+bold: " + bar);
-            assertTrue(bar.contains("&6&l2"), loc + " actionbar attempts must be gold+bold: " + bar);
-            assertTrue(I18n.stripColors(bar).contains("49") && I18n.stripColors(bar).contains("2"),
-                    loc + " actionbar loses the live values when colours are stripped");
-            for (String subKey : new String[]{"unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login"}) {
-                String sub = i18n.format(loc, subKey, Map.of());
-                assertFalse(sub.contains("{"), loc + " " + subKey + " must not contain placeholders");
-                assertFalse(sub.matches("(?s).*\\d+\\s*(s|秒|초).*"), loc + " " + subKey + " still has a countdown: " + sub);
-            }
-        }
-        String enBar = I18n.stripColors(i18n.format("en_us", "unilogin.reminder.actionbar", Map.of("seconds", 49, "attempts", 2)));
-        assertTrue(enBar.contains("Time left: 49s"), "en_us actionbar countdown label: " + enBar);
-        assertTrue(enBar.contains("Attempts left: 2"), "en_us actionbar attempts label: " + enBar);
-        // task-161: zh actionbar wording/spacing must match UX_STANDARD exactly ("剩余次数", space before 秒).
-        assertEquals("&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7", i18n.raw("zh_cn", "unilogin.reminder.actionbar"),
-                "zh_cn actionbar template is the UX_STANDARD wording");
-        assertEquals("剩余时间：49 秒 · 剩余次数：2",
-                I18n.stripColors(i18n.format("zh_cn", "unilogin.reminder.actionbar", Map.of("seconds", 49, "attempts", 2))),
-                "zh_cn actionbar rendered text (spaces + 剩余次数)");
-        assertEquals("剩餘時間：49 秒 · 剩餘次數：2",
-                I18n.stripColors(i18n.format("zh_tw", "unilogin.reminder.actionbar", Map.of("seconds", 49, "attempts", 2))),
-                "zh_tw actionbar rendered text (spaces + 剩餘次數)");
-        // Subtitle values are the command hints only (no "Use ", no seconds/attempts).
-        String enSub = I18n.stripColors(i18n.format("en_us", "unilogin.reminder.subtitle.register", Map.of()));
-        assertTrue(enSub.contains("/register") && enSub.contains("<password>") && enSub.contains("<confirm>"), enSub);
-        assertFalse(enSub.contains("Time left") || enSub.contains("Attempts left"), enSub);
-        assertFalse(enSub.matches("(?s).*\\d+\\s*s.*"), "no seconds countdown in subtitle: " + enSub);
-        String enLogin = I18n.stripColors(i18n.format("en_us", "unilogin.reminder.subtitle.login", Map.of()));
-        assertTrue(enLogin.contains("/login") && enLogin.contains("<password>"), enLogin);
-        assertFalse(enLogin.contains("Time left") || enLogin.contains("Attempts left"), enLogin);
-        assertFalse(enLogin.matches("(?s).*\\d+\\s*s.*"), "no seconds countdown in login subtitle: " + enLogin);
     }
 
     @Test
@@ -244,10 +269,12 @@ class I18nAuditApiTest {
 
         // useClientLocale=true: known player locale wins
         String en = i18n.format("en_us", "unilogin.chat.guide.login", Map.of());
+        String enPlain = I18n.stripColors(en);
         assertTrue(en.contains("Please log in"), "task-36 short one-line guide: " + en);
-        assertTrue(en.contains("/login <password>"), en);
+        assertTrue(enPlain.contains("/login <password>"), en);
         String enReg = i18n.format("en_us", "unilogin.chat.guide.register", Map.of());
-        assertTrue(enReg.contains("Not registered") && enReg.contains("/register <password> <confirm>"), enReg);
+        String enRegPlain = I18n.stripColors(enReg);
+        assertTrue(enRegPlain.contains("Not registered") && enRegPlain.contains("/register <password> <confirm>"), enReg);
         assertFalse(enReg.contains("/login"), "register guide must never mention /login: " + enReg);
         // hyphen/case normalization
         assertEquals("zh_cn", I18n.normalizeLocale("ZH-CN"));

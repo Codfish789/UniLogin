@@ -139,28 +139,24 @@ class Fabric1182ResourcesTest {
     }
 
     @Test
-    void docsCopiesAndUxStandardPresent() throws Exception {
-        for (String doc : new String[]{
-                "LICENSE", "CONTRACT.md", "README.md", "docs/UX_STANDARD.md",
-                "docs/contracts/CONTRACT.md", "docs/contracts/PROTOCOL.md", "docs/contracts/SCHEMA.md",
-                "docs/contracts/API.md", "docs/contracts/RUNTIME.md", "docs/contracts/I18N_KEYS.md",
-                "docs/contracts/protocol-vectors.json", "docs/acceptance/FIRST_BATCH.md",
-                "docs/VERIFICATION.md"}) {
+    void multilingualReadmesAndLicensePresent() throws Exception {
+        // docs cleanup (2026-12-27): internal CONTRACT/UX/VERIFICATION docs were removed from the
+        // repository; the deliverable docs are the multilingual README set + LICENSE + the frozen
+        // protocol-vector fixture used by ProtocolVectorsTest.
+        for (String doc : new String[]{"LICENSE", "README.md", "README.de-DE.md", "README.es-ES.md",
+                "README.fr-FR.md", "README.ja-JP.md", "README.ko-KR.md", "README.pt-BR.md",
+                "README.ru-RU.md", "README.zh-CN.md", "README.zh-TW.md",
+                "docs/contracts/protocol-vectors.json"}) {
             Path p = Path.of(doc);
             assertTrue(Files.exists(p) && Files.size(p) > 0, "required deliverable missing/empty: " + doc);
         }
-        String readme = read("README.md");
-        assertTrue(readme.contains("1.18.2-Fabric"), "README declares this branch");
-        assertTrue(readme.contains("UniLogin-1.0.0-1.18.2-Fabric.jar"), "README names the exact jar");
-        String contract = read("CONTRACT.md");
-        assertTrue(contract.contains("1.18.2-Fabric"));
-        assertTrue(contract.contains("Spec Version：1.0"));
-        assertTrue(contract.contains("Protocol Version：1"));
-        assertTrue(contract.contains("Schema Version：1"));
-        assertTrue(contract.contains("API Version：1.0.0"));
-        assertTrue(contract.contains("MITNC-1.0"));
-        String ux = read("docs/UX_STANDARD.md");
-        assertTrue(ux.contains("chatReminderIntervalSeconds") && ux.contains("chatReminderDisplay")
-                && ux.contains("isolationMode"), "UX addendum present for the 10s/title/chat/isolation keys");
+        for (String r : new String[]{"README.md", "README.de-DE.md", "README.es-ES.md", "README.fr-FR.md",
+                "README.ja-JP.md", "README.ko-KR.md", "README.pt-BR.md", "README.ru-RU.md",
+                "README.zh-CN.md", "README.zh-TW.md"}) {
+            String readme = read(r);
+            assertTrue(readme.contains("1.18.2-Fabric"), r + " declares this branch");
+            assertTrue(readme.contains("UniLogin-1.0.0-1.18.2-Fabric.jar"), r + " names the exact jar");
+        }
+        assertTrue(read("LICENSE").contains("MITNC"), "MITNC-1.0 license text present");
     }
 }

@@ -238,7 +238,11 @@ final class FabricCommands {
         }
         ServerPlayerEntity sp = localPlayer(source);
         String loc = sp != null ? s.localeFor(sp) : s.i18n.defaultLocale();
-        Text t = ChatFx.render(s.i18n.format(loc, key, args), s.i18n, loc);
+        // Vanilla UI style v2: player feedback carries the vanilla [UniLogin] prefix (console
+        // output stays unprefixed), and invalid_password gets its real {attempts} value filled.
+        Map<String, ?> effective = sp != null ? s.attemptsArgs(sp, args, key, loc) : args;
+        String raw = s.i18n.format(loc, key, effective);
+        Text t = ChatFx.render(sp != null ? ChatFx.withChatPrefix(raw) : raw, s.i18n, loc);
         try {
             if (sp != null) {
                 s.runWithIsolationBypass(sp, () -> source.sendFeedback(t, false));
