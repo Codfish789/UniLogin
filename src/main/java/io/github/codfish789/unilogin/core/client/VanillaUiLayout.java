@@ -99,4 +99,9 @@ public final class VanillaUiLayout {
                 && LOGIN_PRIMARY_Y + BUTTON_H + 4 <= LOGIN_SECONDARY_Y
                 && LOGIN_SECONDARY_Y + BUTTON_H <= STATUS_Y;
     }
+
+    /** Scale needed to fit text of {@code textWidth} logical pixels into the 240px content width. */
+    public static float fitScale(int textWidth) {
+        return textWidth > CONTENT_W ? (float) CONTENT_W / (float) textWidth : 1.0f;
+    }
 }
