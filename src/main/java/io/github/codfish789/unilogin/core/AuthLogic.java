@@ -1037,4 +1037,33 @@ public final class AuthLogic {
     public static boolean unbanIp(Storage st, Config cfg, String ip) {
         return st.write(c -> AccountDao.unbanIp(c, cfg.tablePrefix, ip));
     }
+
+    /**
+     * Hardening spec 1: registration failure codes that consume the shared per-connection attempt
+     * budget (same budget as login). Infrastructure/state/usage errors are not counted.
+     */
+    public static boolean registerFailureCounts(int code) {
+        switch (code) {
+            case Protocol.ERR_PASSWORD_TOO_SHORT:
+            case Protocol.ERR_PASSWORD_TOO_LONG:
+            case Protocol.ERR_PASSWORD_CHARSET:
+            case Protocol.ERR_PASSWORD_EQUALS_USERNAME:
+            case Protocol.ERR_PASSWORD_WEAK:
+            case Protocol.ERR_CONFIRM_MISMATCH:
+            case Protocol.ERR_USERNAME_MISMATCH:
+            case Protocol.ERR_ALREADY_REGISTERED:
+            case Protocol.ERR_REGISTER_DISABLED:
+            case Protocol.ERR_REGISTER_IP_LIMIT:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** Remaining shared attempt budget after a registration failure (counted codes decrement, floor 0). */
+    public static int registerFailureRemaining(int remainingBefore, int code) {
+        int r = Math.max(0, Math.min(255, remainingBefore));
+        return registerFailureCounts(code) ? Math.max(0, r - 1) : r;
+    }
+
 }
