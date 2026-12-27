@@ -19,6 +19,7 @@ import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.core.Config;
 import io.github.codfish789.unilogin.core.ConfigLoader;
 import io.github.codfish789.unilogin.core.I18n;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ class VanillaUiPilotTest {
     private static final String REF = "&8[&bUniLogin&8]&r ";
     private static final String AUTH = "src/main/java/io/github/codfish789/unilogin/core/AuthManager.java";
     private static final String SCREEN = "src/main/java/io/github/codfish789/unilogin/client/AuthScreen.java";
+    private static final String BOOTSTRAP = "src/main/java/io/github/codfish789/unilogin/client/ClientBootstrap.java";
     private static final String I18N = "src/main/java/io/github/codfish789/unilogin/core/I18n.java";
 
     private static I18n newText() {
@@ -272,5 +274,37 @@ class VanillaUiPilotTest {
         assertEquals(60, c.authTimeoutSeconds);
         assertEquals(3, c.maxFailuresPerConnection);
         assertNotNull(TEXT.template("en_us", "unilogin.gui.label.countdown"));
+    }
+
+    @Test
+    void guiInlineErrorsPersistAcrossRotatedChallengeAndLongTextScales() throws Exception {
+        assertFalse(ClientViewPolicy.clearErrorOnChallenge(true), "failed AuthResult error survives the rotated Challenge");
+        assertTrue(ClientViewPolicy.clearErrorOnChallenge(false), "normal/new-episode Challenge clears stale errors");
+        String cb = read(BOOTSTRAP);
+        assertTrue(cb.contains("private static boolean preserveErrorOnNextChallenge;"), "ClientBootstrap tracks the error hold");
+        int hc = cb.indexOf("private static void handleChallenge(");
+        int hr = cb.indexOf("private static void handleAuthResult(", hc);
+        assertTrue(hc > 0 && hr > hc, "ClientBootstrap anchors");
+        String challengeMethod = cb.substring(hc, hr);
+        assertTrue(challengeMethod.contains("ClientViewPolicy.clearErrorOnChallenge(preserveErrorOnNextChallenge)"),
+                "rotated Challenge must preserve the just-received server error");
+        String authMethod = cb.substring(hr);
+        int setErr = authMethod.indexOf("setError(AuthManager.errorKeyFor(r.code), params);");
+        assertTrue(setErr > 0 && authMethod.indexOf("preserveErrorOnNextChallenge = true;", setErr) > setErr,
+                "failed AuthResult holds its error for the next rotated Challenge");
+        assertEquals("Incorrect password. 2 attempts left.",
+                I18n.stripFormatting(TEXT.colored("en_us", "unilogin.error.invalid_password", Map.of("attempts", "2"))));
+        assertEquals("Incorrect password. 1 attempts left.",
+                I18n.stripFormatting(TEXT.colored("en_us", "unilogin.error.invalid_password", Map.of("attempts", "1"))));
+        assertEquals(1.0f, VanillaUiLayout.fitScale(VanillaUiLayout.CONTENT_W), 0.0001f);
+        assertEquals(0.5f, VanillaUiLayout.fitScale(VanillaUiLayout.CONTENT_W * 2), 0.0001f);
+        assertTrue(VanillaUiLayout.fitScale(VanillaUiLayout.CONTENT_W * 3 / 2) < 1.0f, "long errors scale below 1x");
+        String src = read(SCREEN);
+        assertFalse(src.contains("plainSubstrByWidth"), "long inline errors must scale, never truncate");
+        int fit = src.indexOf("private void drawCenteredFit(");
+        assertTrue(fit > 0, "drawCenteredFit anchor");
+        String fitMethod = src.substring(fit, Math.min(src.length(), fit + 1600));
+        assertTrue(fitMethod.contains("VanillaUiLayout.fitScale("), "drawCenteredFit scales via fitScale");
+        assertTrue(fitMethod.contains("pushPose") || fitMethod.contains("pushMatrix"), "drawCenteredFit uses pose scaling");
     }
 }
