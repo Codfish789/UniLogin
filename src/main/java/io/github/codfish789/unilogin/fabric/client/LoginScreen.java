@@ -1,45 +1,43 @@
 package io.github.codfish789.unilogin.fabric.client;
 
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 /**
- * Modal authentication GUI (LOGIN / REGISTER). It is a thin view over {@link ClientAuthState}: the
- * server is authoritative for every decision. Esc cannot close the screen; the only exits are the
- * explicit switch-to-chat button, Disconnect, authentication success, MODE_STATE(guiOpen=0), KICK or
- * connection loss. Password inputs live only in the text fields and are cleared on submit/close;
- * nothing is persisted.
+ * Modal authentication GUI (LOGIN / REGISTER) in unified <b>vanilla UI style v2</b> (2026-12-27):
+ * native dirt menu background ({@code extractMenuBackground}), plain white 1x non-bold form-name
+ * heading with shadow, white labels, vanilla-bordered EditBoxes with #808080 placeholders,
+ * 20x20 vanilla grey eye buttons (light-grey eye, red slash when hidden), vanilla grey buttons
+ * (primary 240x20, measured secondary widths), and a bottom status line (Time left; Login also
+ * shows Attempts left with grey labels / gold numbers / dark-grey dot). No dark scrim, card,
+ * gradient skin or custom hex colours.
  *
- * <p>26.4.1 GUI API: screens now implement {@code extractRenderState(GuiGraphicsExtractor)} and
- * widgets {@code extractWidgetRenderState(...)}; the input events are {@code KeyEvent} /
- * {@code MouseButtonEvent}. Layout, AuthMe-style heading, per-field eye buttons, real auth
- * deadline/attempt status rows and the 854x480 compact fit are unchanged from the 1.20.1 standard.
+ * <p>Behavior is unchanged: the server stays authoritative for every decision; Esc cannot close
+ * the screen; the only exits are the explicit switch-to-chat button, Disconnect, authentication
+ * success, MODE_STATE(guiOpen=0), KICK or connection loss; independent per-field eye toggles;
+ * Enter submit / Tab field cycling; error clears inputs; rebuildWidgets/onServerForm; close
+ * clears password state; nothing is persisted.
  */
 public final class LoginScreen extends Screen {
-    private static final int FIELD_W = 220;
-    private static final int EYE_GAP = 2;
-    // GLFW key codes (org.lwjgl isn't on the 26.4.1 compile classpath; InputWithModifiers covers
-    // Esc/Enter/Tab, only Space needs an explicit code for the eye button's keyboard activation).
     private static final int KEY_SPACE = 32;
 
     private EditBox passwordField;
     private EditBox confirmField;
-    private EyeButton passwordEye;
-    private EyeButton confirmEye;
+    private Button passwordEye;
+    private Button confirmEye;
     private Button submitButton;
     private Button chatButton;
     private Button disconnectButton;
@@ -48,24 +46,22 @@ public final class LoginScreen extends Screen {
     private boolean allowClose;
     private int shownForm;
 
-    // Adaptive layout (computed from this.height / this.width in init): 854x480 at GUI scale 2 is a
-    // 427x240 logical screen and must contain every control; tall windows (1280x720 -> 640x360)
-    // get the airy AuthMe-style layout. Status rows sit between the input rows and the buttons.
-    private int layoutFieldW;
-    private int layoutInputW;
-    private int layoutWidgetH;
-    private int layoutEyeSize;
-    private int titleY;
+    // Layout in logical pixels (427x240 reference canvas, vertically centred on taller canvases).
+    private int top;
+    private int contentX;
+    private int eyeX;
+    private int headingY;
     private int welcomeY;
-    private int errorY;
+    private int label1Y;
+    private int input1Y;
+    private int label2Y;
+    private int input2Y;
     private int rulesY;
-    private int passwordY;
-    private int confirmY;
-    private int statusTimeY;
-    private int statusAttemptsY;
+    private int infoY;
     private int submitY;
-    private int chatY;
-    private int disconnectY;
+    private int bottomY;
+    private int statusY;
+    private boolean registerLayout;
 
     public LoginScreen() {
         super(Component.literal(ClientLang.t("unilogin.gui.title")));
@@ -78,87 +74,125 @@ public final class LoginScreen extends Screen {
         return Component.literal(ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form)));
     }
 
-    /** Computes a layout that always fits the current logical screen height (240px compact gate). */
+    private boolean isRegister() {
+        return ClientAuthState.form == ProtocolConstants.FORM_REGISTER;
+    }
+
+    /** Computes the vanilla v2 layout that always fits the current logical screen height. */
     private void computeLayout() {
-        int h = this.height;
-        this.layoutFieldW = Math.min(FIELD_W, Math.max(120, this.width - 24));
-        this.layoutWidgetH = h >= 240 ? 20 : Math.max(12, (int) Math.round(20 * Math.max(0.55, h / 240.0)));
-        this.layoutEyeSize = this.layoutWidgetH;
-        this.layoutInputW = Math.max(60, this.layoutFieldW - this.layoutEyeSize - EYE_GAP);
-        if (h >= 300) {
-            // airy tall-window layout, vertically centred
-            int top = Math.max(24, (h - 244) / 2);
-            titleY = top; welcomeY = top + 18; errorY = top + 36; rulesY = top + 54;
-            passwordY = top + 70; confirmY = top + 94;
-            statusTimeY = top + 122; statusAttemptsY = top + 136;
-            submitY = top + 164; chatY = top + 190; disconnectY = top + 216;
-        } else if (h >= 240) {
-            // compact block designed for 240 logical px (ends at ~209); centred vertically
-            int top = Math.max(2, (h - 180) / 2);
-            titleY = top; welcomeY = top + 11; errorY = top + 21; rulesY = top + 32;
-            passwordY = top + 45; confirmY = top + 67;
-            statusTimeY = top + 91; statusAttemptsY = top + 102;
-            submitY = top + 115; chatY = top + 137; disconnectY = top + 159;
+        this.registerLayout = isRegister();
+        this.top = Math.max(0, (this.height - VanillaUiLayout.REF_H) / 2);
+        this.contentX = Math.round((this.width - VanillaUiLayout.CONTENT_W) / 2.0f);
+        this.eyeX = this.contentX + VanillaUiLayout.INPUT_W + VanillaUiLayout.EYE_GAP;
+        this.headingY = this.top + VanillaUiLayout.HEADING_Y;
+        this.welcomeY = this.headingY + 14;
+        if (this.registerLayout) {
+            this.label1Y = this.top + VanillaUiLayout.REG_LABEL1_Y;
+            this.input1Y = this.top + VanillaUiLayout.REG_INPUT1_Y;
+            this.label2Y = this.top + VanillaUiLayout.REG_LABEL2_Y;
+            this.input2Y = this.top + VanillaUiLayout.REG_INPUT2_Y;
+            this.rulesY = this.top + VanillaUiLayout.REG_RULES_Y;
+            this.infoY = this.rulesY;
+            this.submitY = this.top + VanillaUiLayout.REG_PRIMARY_Y;
+            this.bottomY = this.top + VanillaUiLayout.REG_SECONDARY_Y;
         } else {
-            // very small logical heights (e.g. 480x270 @3): proportionally fit the 240 design
-            double s = Math.max(0.55, h / 240.0);
-            titleY = (int) Math.round(9 * s); welcomeY = (int) Math.round(20 * s);
-            errorY = (int) Math.round(30 * s); rulesY = (int) Math.round(41 * s);
-            passwordY = (int) Math.round(54 * s); confirmY = (int) Math.round(76 * s);
-            statusTimeY = (int) Math.round(100 * s); statusAttemptsY = (int) Math.round(111 * s);
-            submitY = (int) Math.round(124 * s); chatY = (int) Math.round(146 * s);
-            disconnectY = (int) Math.round(168 * s);
+            this.label1Y = this.top + VanillaUiLayout.LOGIN_LABEL_Y;
+            this.input1Y = this.top + VanillaUiLayout.LOGIN_INPUT_Y;
+            this.label2Y = 0;
+            this.input2Y = 0;
+            this.rulesY = 0;
+            this.infoY = this.top + VanillaUiLayout.LOGIN_INFO_Y;
+            this.submitY = this.top + VanillaUiLayout.LOGIN_PRIMARY_Y;
+            this.bottomY = this.top + VanillaUiLayout.LOGIN_SECONDARY_Y;
         }
+        this.statusY = this.top + VanillaUiLayout.STATUS_Y;
     }
 
     @Override
     protected void init() {
-        computeLayout();
+        this.computeLayout();
         this.passwordRevealed = false;
         this.confirmRevealed = false;
-        int cx = this.width / 2;
-        int left = cx - this.layoutFieldW / 2;
-        int eyeX = left + this.layoutFieldW - this.layoutEyeSize;
-        int eyeYOffset = Math.max(0, (this.layoutWidgetH - this.layoutEyeSize) / 2);
-        this.passwordField = new EditBox(this.font, left, passwordY, this.layoutInputW, this.layoutWidgetH,
-                Component.literal(ClientLang.t("unilogin.gui.placeholder.password")));
+
+        String placeholder1 = ClientLang.t("unilogin.gui.placeholder.password");
+        this.passwordField = new EditBox(this.font, this.contentX, this.input1Y,
+                VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H, Component.literal(placeholder1));
+        this.passwordField.setBordered(true);
+        this.passwordField.setTextColor(VanillaUiLayout.WHITE);
+        this.passwordField.setHint(Component.literal(placeholder1));
+        this.passwordField.setSuggestion(placeholder1);
         this.passwordField.setMaxLength(128);
         this.passwordField.setValue("");
         this.passwordField.addFormatter(this::maskProvider);
         this.addRenderableWidget(this.passwordField);
-        this.passwordEye = new EyeButton(eyeX, passwordY + eyeYOffset, this.layoutEyeSize, false, revealed -> {
-            this.passwordRevealed = revealed;
-        });
+        this.passwordEye = eyeButton(this.eyeX, this.input1Y, false);
         this.addRenderableWidget(this.passwordEye);
 
-        this.confirmField = new EditBox(this.font, left, confirmY, this.layoutInputW, this.layoutWidgetH,
-                Component.literal(ClientLang.t("unilogin.gui.placeholder.confirmPassword")));
+        String placeholder2 = ClientLang.t("unilogin.gui.placeholder.confirmPassword");
+        this.confirmField = new EditBox(this.font, this.contentX, this.input2Y,
+                VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H, Component.literal(placeholder2));
+        this.confirmField.setBordered(true);
+        this.confirmField.setTextColor(VanillaUiLayout.WHITE);
+        this.confirmField.setHint(Component.literal(placeholder2));
+        this.confirmField.setSuggestion(placeholder2);
         this.confirmField.setMaxLength(128);
         this.confirmField.setValue("");
         this.confirmField.addFormatter(this::confirmMaskProvider);
         this.addRenderableWidget(this.confirmField);
-        this.confirmEye = new EyeButton(eyeX, confirmY + eyeYOffset, this.layoutEyeSize, false, revealed -> {
-            this.confirmRevealed = revealed;
-        });
+        this.confirmEye = eyeButton(this.eyeX, this.input2Y, true);
         this.addRenderableWidget(this.confirmEye);
 
-        this.submitButton = Button.builder(Component.literal(ClientLang.t("unilogin.gui.button.login")), b -> this.onSubmit())
-                .bounds(left, submitY, this.layoutFieldW, this.layoutWidgetH).build();
+        String submitLabel = ClientLang.t(this.registerLayout
+                ? "unilogin.gui.button.register" : "unilogin.gui.button.login");
+        this.submitButton = Button.builder(Component.literal(submitLabel), b -> this.onSubmit())
+                .bounds(this.contentX, this.submitY, VanillaUiLayout.CONTENT_W, VanillaUiLayout.BUTTON_H).build();
         this.addRenderableWidget(this.submitButton);
 
-        this.chatButton = Button.builder(Component.literal(ClientLang.t("unilogin.gui.button.switchToChat")), b -> ClientAuthState.switchToChat())
-                .bounds(left, chatY, this.layoutFieldW, this.layoutWidgetH).build();
+        String switchLabel = ClientLang.t("unilogin.gui.button.switchToChat");
+        String disconnectLabel = ClientLang.t("unilogin.gui.button.disconnect");
+        int[] widths = VanillaUiLayout.secondaryWidths(VanillaUiLayout.CONTENT_W, VanillaUiLayout.SECONDARY_GAP,
+                this.font.width(switchLabel) + 16, this.font.width(disconnectLabel) + 16);
+        this.chatButton = Button.builder(Component.literal(switchLabel), b -> ClientAuthState.switchToChat())
+                .bounds(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H).build();
         this.chatButton.setTooltip(Tooltip.create(Component.literal(ClientLang.t("unilogin.gui.tooltip.switchToChat"))));
         this.addRenderableWidget(this.chatButton);
 
-        this.disconnectButton = Button.builder(Component.literal(ClientLang.t("unilogin.gui.button.disconnect")), b -> ClientAuthState.disconnectButton())
-                .bounds(left, disconnectY, this.layoutFieldW, this.layoutWidgetH).build();
+        this.disconnectButton = Button.builder(Component.literal(disconnectLabel), b -> ClientAuthState.disconnectButton())
+                .bounds(this.contentX + widths[0] + VanillaUiLayout.SECONDARY_GAP, this.bottomY,
+                        widths[1], VanillaUiLayout.BUTTON_H).build();
         this.disconnectButton.setTooltip(Tooltip.create(Component.literal(ClientLang.t("unilogin.gui.tooltip.disconnect"))));
         this.addRenderableWidget(this.disconnectButton);
 
         this.passwordField.setFocused(true);
         this.shownForm = ClientAuthState.form;
         this.applyFormState();
+    }
+
+    private Button eyeButton(int x, int y, boolean confirm) {
+        Button button = Button.builder(Component.empty(), b -> this.toggleVisibility(confirm))
+                .bounds(x, y, VanillaUiLayout.EYE_SIZE, VanillaUiLayout.EYE_SIZE)
+                .tooltip(Tooltip.create(Component.literal(eyeLabel(confirm)))).build();
+        return button;
+    }
+
+    private String eyeLabel(boolean confirm) {
+        boolean revealed = confirm ? this.confirmRevealed : this.passwordRevealed;
+        return ClientLang.t(revealed ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword");
+    }
+
+    /** Each password box toggles independently; the eye glyph is drawn over a vanilla grey button. */
+    private void toggleVisibility(boolean confirm) {
+        if (confirm) {
+            this.confirmRevealed = !this.confirmRevealed;
+            if (this.confirmEye != null) {
+                this.confirmEye.setTooltip(Tooltip.create(Component.literal(eyeLabel(true))));
+            }
+        } else {
+            this.passwordRevealed = !this.passwordRevealed;
+            if (this.passwordEye != null) {
+                this.passwordEye.setTooltip(Tooltip.create(Component.literal(eyeLabel(false))));
+            }
+        }
     }
 
     private FormattedCharSequence maskProvider(String text, int firstCharacterIndex) {
@@ -178,15 +212,15 @@ public final class LoginScreen extends Screen {
         this.passwordRevealed = false;
         this.confirmRevealed = false;
         if (this.passwordEye != null) {
-            this.passwordEye.setRevealed(false);
+            this.passwordEye.setTooltip(Tooltip.create(Component.literal(eyeLabel(false))));
         }
         if (this.confirmEye != null) {
-            this.confirmEye.setRevealed(false);
+            this.confirmEye.setTooltip(Tooltip.create(Component.literal(eyeLabel(true))));
         }
     }
 
     private void applyFormState() {
-        boolean register = ClientAuthState.form == ProtocolConstants.FORM_REGISTER;
+        boolean register = isRegister();
         if (this.confirmField != null) {
             this.confirmField.setVisible(register);
         }
@@ -199,7 +233,7 @@ public final class LoginScreen extends Screen {
         if (this.passwordField == null) {
             return;
         }
-        boolean register = ClientAuthState.form == ProtocolConstants.FORM_REGISTER;
+        boolean register = isRegister();
         String pw = this.passwordField.getValue();
         String confirm = register && this.confirmField != null ? this.confirmField.getValue() : "";
         int action = register ? ProtocolConstants.ACTION_REGISTER : ProtocolConstants.ACTION_LOGIN;
@@ -221,6 +255,8 @@ public final class LoginScreen extends Screen {
             return;
         }
         if (ClientAuthState.form != this.shownForm) {
+            // form changed while open (e.g. NOT_REGISTERED / rotated challenge): rebuild for the
+            // new form's vanilla v2 layout; inputs are cleared exactly as before.
             this.shownForm = ClientAuthState.form;
             if (this.passwordField != null) {
                 this.passwordField.setValue("");
@@ -229,10 +265,8 @@ public final class LoginScreen extends Screen {
                 this.confirmField.setValue("");
             }
             this.resetRevealState();
-            this.applyFormState();
-            if (this.passwordField != null) {
-                this.passwordField.setFocused(true);
-            }
+            this.rebuildWidgets();
+            return;
         }
         if (ClientAuthState.clearInputRequested) {
             ClientAuthState.consumeClearInput();
@@ -247,7 +281,7 @@ public final class LoginScreen extends Screen {
             }
         }
         if (this.submitButton != null) {
-            boolean register = ClientAuthState.form == ProtocolConstants.FORM_REGISTER;
+            boolean register = isRegister();
             boolean pending = ClientAuthState.isPending();
             boolean cooling = System.currentTimeMillis() < ClientAuthState.retryAt;
             this.submitButton.setMessage(Component.literal(pending
@@ -263,43 +297,142 @@ public final class LoginScreen extends Screen {
         }
     }
 
-    /** Draws centered text trimmed to the screen width so 427px logical screens never clip text. */
-    private void drawCenteredTrimmed(GuiGraphicsExtractor context, String text, int y, int color) {
-        int maxW = Math.max(40, this.width - 16);
-        String out = this.font.width(text) > maxW ? this.font.plainSubstrByWidth(text, maxW) : text;
-        context.centeredText(this.font, Component.literal(out), this.width / 2, y, color);
+    private void drawCentered(GuiGraphicsExtractor context, String text, int y, int color) {
+        int w = this.font.width(text);
+        context.text(this.font, text, this.width / 2 - w / 2, y, color, true);
+    }
+
+    /** Centred single-line helper; trims only when wider than the 240 logical content width. */
+    private void drawCenteredFit(GuiGraphicsExtractor context, String text, int y, int color) {
+        String out = this.font.width(text) > VanillaUiLayout.CONTENT_W
+                ? this.font.plainSubstrByWidth(text, VanillaUiLayout.CONTENT_W) : text;
+        this.drawCentered(context, out, y, color);
+    }
+
+    private static final class Run {
+        final String text;
+        final int color;
+
+        Run(String text, int color) {
+            this.text = text;
+            this.color = color;
+        }
+    }
+
+    /** Splits a localized "label {number} suffix" line into grey label + gold number runs. */
+    private static void addNumberRuns(List<Run> out, String localized, int number, int labelColor) {
+        String num = String.valueOf(number);
+        int idx = localized.indexOf(num);
+        if (idx < 0) {
+            out.add(new Run(localized, labelColor));
+            return;
+        }
+        if (idx > 0) {
+            out.add(new Run(localized.substring(0, idx), labelColor));
+        }
+        out.add(new Run(num, VanillaUiLayout.GOLD));
+        if (idx + num.length() < localized.length()) {
+            out.add(new Run(localized.substring(idx + num.length()), labelColor));
+        }
+    }
+
+    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), non-bold. */
+    private void drawStatusLine(GuiGraphicsExtractor context, int y) {
+        int seconds = ClientAuthState.remainingSeconds();
+        List<Run> runs = new ArrayList<>();
+        addNumberRuns(runs, ClientLang.t("unilogin.gui.label.countdown", Map.of("seconds", seconds)),
+                seconds, VanillaUiLayout.GRAY);
+        if (!this.registerLayout
+                && ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
+            runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
+            int attempts = Math.max(0, ClientAuthState.remainingAttempts());
+            addNumberRuns(runs, ClientLang.t("unilogin.gui.label.remainingAttempts", Map.of("attempts", attempts)),
+                    attempts, VanillaUiLayout.GRAY);
+        }
+        int total = 0;
+        for (Run r : runs) {
+            total += this.font.width(r.text);
+        }
+        int x = this.width / 2 - total / 2;
+        for (Run r : runs) {
+            context.text(this.font, r.text, x, y, r.color, true);
+            x += this.font.width(r.text);
+        }
+    }
+
+    /** Code-drawn 20x20 eye inside the vanilla grey button: light grey; red slash when hidden. */
+    private static void drawEye(GuiGraphicsExtractor context, int x, int y, boolean revealed) {
+        int col = 0xFFD8D8D8;
+        context.fill(x + 5, y + 7, x + 15, y + 8, col);
+        context.fill(x + 3, y + 8, x + 5, y + 9, col);
+        context.fill(x + 15, y + 8, x + 17, y + 9, col);
+        context.fill(x + 3, y + 11, x + 5, y + 12, col);
+        context.fill(x + 15, y + 11, x + 17, y + 12, col);
+        context.fill(x + 5, y + 12, x + 15, y + 13, col);
+        context.fill(x + 9, y + 8, x + 11, y + 12, revealed ? 0xFFFFFFFF : 0xFFB0B0B0);
+        if (!revealed) {
+            for (int i = 3; i <= 16; i++) {
+                context.fill(x + i, y + 16 - (i - 3), x + i + 1, y + 17 - (i - 3), 0xFFFF5555);
+            }
+        }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context) {
-        // dark backdrop, then widgets, then labels (labels never overlap the widgets)
-        context.fill(0, 0, this.width, this.height, 0xD0101018);
-        super.extractRenderState(context);
-        boolean register = ClientAuthState.form == ProtocolConstants.FORM_REGISTER;
-        // Form-name heading only: no product title, no subtitle (task-34 UX feedback).
-        drawCenteredTrimmed(context, ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form)), this.titleY, 0xFFFFFFFF);
+        this.computeLayout();
+        // Vanilla menu dirt background (the in-world Screen background would be a dark gradient,
+        // so call extractMenuBackground directly - approved v2 sample uses the real dirt texture).
+        this.extractMenuBackground(context);
+
+        // Heading: only the localized form name, white 1x, non-bold, with shadow.
+        this.drawCentered(context, ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form)),
+                this.headingY, VanillaUiLayout.WHITE);
         if (!ClientAuthState.welcome().isEmpty()) {
-            drawCenteredTrimmed(context, ClientAuthState.welcome(), this.welcomeY, 0xFF9AE6A0);
+            this.drawCentered(context, ClientAuthState.welcome(), this.welcomeY, VanillaUiLayout.SUCCESS);
         }
-        String error = null;
-        int errorColor = 0xFFFF6060;
+
+        // Labels: white with shadow, left-aligned to the input edge.
+        context.text(this.font, ClientLang.t("unilogin.gui.field.password"), this.contentX, this.label1Y,
+                VanillaUiLayout.WHITE, true);
+        if (this.registerLayout) {
+            context.text(this.font, ClientLang.t("unilogin.gui.field.confirmPassword"), this.contentX,
+                    this.label2Y, VanillaUiLayout.WHITE, true);
+        }
+
+        String info = null;
+        int infoColor = VanillaUiLayout.RED;
         if (ClientAuthState.errorKey != null) {
-            error = ClientLang.t(ClientAuthState.errorKey, ClientAuthState.errorArgs);
+            info = ClientLang.t(ClientAuthState.errorKey, ClientAuthState.errorArgs);
+            infoColor = VanillaUiLayout.RED;
         } else if (ClientAuthState.noticeKey != null && System.currentTimeMillis() < ClientAuthState.noticeUntil) {
-            error = ClientLang.t(ClientAuthState.noticeKey, Map.of());
-            errorColor = 0xFF9AE6A0;
+            info = ClientLang.t(ClientAuthState.noticeKey, Map.of());
+            infoColor = VanillaUiLayout.NOTICE;
         }
-        if (error != null) {
-            drawCenteredTrimmed(context, error, this.errorY, errorColor);
+        if (this.registerLayout) {
+            if (info != null) {
+                // Register: info/error occupies the rules row (rules hidden while info is present).
+                this.drawCenteredFit(context, info, this.rulesY, infoColor);
+            } else {
+                String rules = ClientLang.t("unilogin.gui.label.passwordRules",
+                        Map.of("min", ClientAuthState.minLen(), "max", ClientAuthState.maxLen()));
+                this.drawCenteredFit(context, rules, this.rulesY, VanillaUiLayout.RULES_GRAY);
+            }
+        } else if (info != null) {
+            // Login: info sits between the input (ends y=118) and primary button (starts y=136).
+            this.drawCenteredFit(context, info, this.infoY, infoColor);
         }
-        drawCenteredTrimmed(context, ClientLang.t("unilogin.gui.label.passwordRules",
-                Map.of("min", ClientAuthState.minLen(), "max", ClientAuthState.maxLen())), this.rulesY, 0xFF9090A0);
-        // Status rows are directly below the input rows and above the action buttons.
-        drawCenteredTrimmed(context, ClientLang.t("unilogin.gui.label.countdown",
-                Map.of("seconds", ClientAuthState.remainingSeconds())), this.statusTimeY, 0xFFB0B0C0);
-        if (ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
-            drawCenteredTrimmed(context, ClientLang.t("unilogin.gui.label.remainingAttempts",
-                    Map.of("attempts", ClientAuthState.remainingAttempts())), this.statusAttemptsY, 0xFFB0B0C0);
+
+        super.extractRenderState(context);
+
+        // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
+        this.drawStatusLine(context, this.statusY);
+
+        // Eye icons drawn on top of their 20x20 vanilla grey buttons (code-drawn, never text).
+        if (this.passwordEye != null) {
+            drawEye(context, this.eyeX, this.input1Y, this.passwordRevealed);
+        }
+        if (this.registerLayout && this.confirmEye != null) {
+            drawEye(context, this.eyeX, this.input2Y, this.confirmRevealed);
         }
     }
 
@@ -312,7 +445,7 @@ public final class LoginScreen extends Screen {
             this.onSubmit();
             return true;
         }
-        if (input.isCycleFocus() && ClientAuthState.form == ProtocolConstants.FORM_REGISTER
+        if (input.isCycleFocus() && isRegister()
                 && this.passwordField != null && this.confirmField != null) {
             boolean toConfirm = this.passwordField.isFocused();
             this.passwordField.setFocused(!toConfirm);
@@ -357,103 +490,5 @@ public final class LoginScreen extends Screen {
             this.confirmField.setValue("");
         }
         super.removed();
-    }
-
-    /**
-     * Small square eye-icon button beside a password field. Its {@code getMessage()} /
-     * tooltip / narration stay the localized "Show password" / "Hide password" text so existing
-     * harnesses can locate it and read state, but {@code extractWidgetRenderState} draws ONLY the
-     * eye icon (no text). Clicking toggles this field between masked and plain text; each field
-     * has its own button/state (password fields are independent).
-     */
-    static final class EyeButton extends AbstractWidget {
-        private boolean revealed;
-        private final Consumer<Boolean> onToggle;
-
-        EyeButton(int x, int y, int size, boolean revealed, Consumer<Boolean> onToggle) {
-            super(x, y, size, size, label(revealed));
-            this.revealed = revealed;
-            this.onToggle = onToggle;
-            this.refreshLabel();
-        }
-
-        private static Component label(boolean revealed) {
-            return Component.literal(ClientLang.t(revealed ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword"));
-        }
-
-        void setRevealed(boolean revealed) {
-            this.revealed = revealed;
-            this.refreshLabel();
-        }
-
-        boolean isRevealed() {
-            return this.revealed;
-        }
-
-        private void refreshLabel() {
-            Component text = label(this.revealed);
-            this.setMessage(text);
-            this.setTooltip(Tooltip.create(text));
-        }
-
-        @Override
-        public void onClick(MouseButtonEvent click, boolean doubled) {
-            this.revealed = !this.revealed;
-            this.refreshLabel();
-            if (this.onToggle != null) {
-                this.onToggle.accept(this.revealed);
-            }
-        }
-
-        @Override
-        public boolean keyPressed(KeyEvent input) {
-            if (input.isConfirmation() || input.key() == KEY_SPACE) {
-                this.onClick(null, false);
-                return true;
-            }
-            return super.keyPressed(input);
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput builder) {
-            this.defaultButtonNarrationText(builder);
-        }
-
-        @Override
-        protected void extractWidgetRenderState(GuiGraphicsExtractor context) {
-            boolean hover = this.active && this.isHovered();
-            int bg = !this.active ? 0xFF24242C : (hover ? 0xFF4A4A5A : 0xFF2E2E38);
-            int border = !this.active ? 0xFF44444E : (hover ? 0xFFB0B0D0 : 0xFF6E6E82);
-            int icon = !this.active ? 0xFF6E6E78 : 0xFFE8E8F0;
-            int x = this.getX();
-            int y = this.getY();
-            int w = this.getWidth();
-            int h = this.getHeight();
-            context.fill(x, y, x + w, y + h, bg);
-            context.fill(x, y, x + w, y + 1, border);
-            context.fill(x, y + h - 1, x + w, y + h, border);
-            context.fill(x, y, x + 1, y + h, border);
-            context.fill(x + w - 1, y, x + w, y + h, border);
-            drawEye(context, x, y, w, h, icon, this.revealed);
-        }
-
-        /** Code-drawn eye: almond outline + pupil; revealed state adds a diagonal slash. */
-        private static void drawEye(GuiGraphicsExtractor context, int x, int y, int w, int h, int color, boolean slashed) {
-            int cx = x + w / 2;
-            int cy = y + h / 2;
-            int hw = Math.max(4, Math.min(6, w / 2 - 3));
-            int hh = Math.max(2, Math.min(3, h / 2 - 6));
-            for (int dx = -hw; dx <= hw; dx++) {
-                int dy = (int) Math.round(hh * (1.0 - (double) (dx * dx) / (double) (hw * hw)));
-                context.fill(cx + dx, cy - dy, cx + dx + 1, cy - dy + 1, color);
-                context.fill(cx + dx, cy + dy, cx + dx + 1, cy + dy + 1, color);
-            }
-            context.fill(cx - 1, cy - 1, cx + 2, cy + 2, color); // pupil
-            if (slashed) {
-                for (int i = -hw; i <= hw; i++) {
-                    context.fill(cx + i, cy + i, cx + i + 1, cy + i + 1, color);
-                }
-            }
-        }
     }
 }

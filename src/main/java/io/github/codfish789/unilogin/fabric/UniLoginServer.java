@@ -338,12 +338,42 @@ public final class UniLoginServer {
         return ChatFx.render(raw, i18n, loc);
     }
 
+    /**
+     * Vanilla UI style v2: every in-game chat/system feedback line starts with the legacy
+     * {@code &8[&bUniLogin&8]&r } prefix. Messages whose template lacks {@code {prefix}} (e.g.
+     * invalid_password, confirm_mismatch) get it here; already-prefixed lines are not duplicated.
+     * Console/log paths are unaffected.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripColors(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
+    }
+
     void chat(ServerPlayer player, String key, Map<String, ?> args) {
         if (player == null) {
             return;
         }
         try {
-            player.sendSystemMessage(text(player, key, args), false);
+            String loc = localeFor(player);
+            Map<String, Object> all = new LinkedHashMap<>();
+            if (args != null) {
+                all.putAll(args);
+            }
+            // Vanilla v2: invalid_password now includes "{attempts} attempts left"; callers that
+            // do not pass the arg (command/changepassword/bind/unregister paths) get the real
+            // session count filled here so a literal placeholder never leaks.
+            String tmpl = i18n.raw(loc, key);
+            if (tmpl != null && tmpl.contains("{attempts}") && !all.containsKey("attempts")) {
+                AuthSession s = sessions.get(player.getUUID());
+                all.put("attempts", s == null ? 0 : ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts));
+            }
+            String raw = i18n.format(loc, key, all);
+            player.sendSystemMessage(ChatFx.render(withChatPrefix(raw), i18n, loc), false);
         } catch (Throwable t) {
             LOG.debug("[UniLogin] chat send failed: {}", t.getClass().getSimpleName());
         }
@@ -2091,7 +2121,7 @@ public final class UniLoginServer {
         String ann = i18n.announcement();
         if (!ann.isEmpty() && s.lastGuidanceAt == 0) {
             String rendered = ann.replace("{player}", s.username).replace("{prefix}", "");
-            p.sendSystemMessage(ChatFx.render(rendered, i18n, localeFor(p)), false);
+            p.sendSystemMessage(ChatFx.render(withChatPrefix(rendered), i18n, localeFor(p)), false);
         }
         s.lastGuidanceAt = now;
         chat(p, key, args);
@@ -2124,7 +2154,8 @@ public final class UniLoginServer {
             if (kind == ClientViewPolicy.LogoutChat.WINDOW_BUTTON) {
                 String button = i18n.raw(loc, "unilogin.chat.button.gui");
                 if (button != null && !button.isEmpty()) {
-                    line = line + " " + button;
+                    // Vanilla v2 sample: two spaces before the clickable [Window login].
+                    line = line + "  " + button;
                 }
             } else {
                 String usage = i18n.raw(loc, "unilogin.cmd.usage.login");
@@ -2132,7 +2163,7 @@ public final class UniLoginServer {
                     line = line + " &7" + usage;
                 }
             }
-            p.sendSystemMessage(ChatFx.render(line, i18n, loc), false);
+            p.sendSystemMessage(ChatFx.render(withChatPrefix(line), i18n, loc), false);
         } catch (Throwable t) {
             LOG.debug("[UniLogin] logout chat line failed: {}", t.getClass().getSimpleName());
         }
@@ -2164,20 +2195,12 @@ public final class UniLoginServer {
         if (word.isEmpty()) {
             word = register ? "Register" : "Login";
         }
-        MutableComponent out = Component.empty();
-        out.append(Component.literal("[").setStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
-        out.append(Component.literal(" "));
-        int[] cps = word.codePoints().toArray();
-        for (int i = 0; i < cps.length; i++) {
-            int rgb = ReminderStyle.gradientRgb(i, cps.length);
-            out.append(Component.literal(new String(Character.toChars(cps[i])))
-                    .setStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
-        }
-        out.append(Component.literal(" "));
-        out.append(Component.literal("]").setStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
-        return out;
+        // vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
+        // single gold #FFAA00, bold, with the vanilla shadow. No gradient / aurora palette.
+        String full = "[" + " " + word + " " + "]";
+        return Component.literal(full).setStyle(Style.EMPTY
+                .withColor(TextColor.fromRgb(io.github.codfish789.unilogin.core.client.VanillaUiLayout.HUD_TITLE_GOLD))
+                .withBold(true));
     }
 
     /**
@@ -2285,7 +2308,7 @@ public final class UniLoginServer {
         }
         boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
         String key = register ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
-        p.sendSystemMessage(text(p, key, reminderSecondsArgs(s)), false);
+        chat(p, key, reminderSecondsArgs(s));
         s.nextReminderAt = now + Math.max(1, interval) * 1000L;
         s.reminderActive = ClientViewPolicy.reminderEnabled(interval);
     }
