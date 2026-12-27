@@ -101,7 +101,22 @@ class VanillaUiPilotTest {
                 "no dark scrim/card/aurora/custom teal-red buttons");
         assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
                 "vanilla bordered TextFieldWidget + white text");
-        assertTrue(src.contains("setSuggestion("), "native #808080 placeholders");
+        assertFalse(src.contains("setSuggestion("), "native suggestion removed (never appends placeholder after typed text)");
+        String compact = src.replaceAll("\\s+", " ");
+        int superRender = src.indexOf("super.render(g, mouseX, mouseY, partialTick);");
+        assertTrue(superRender > 0 && src.indexOf("unilogin.gui.placeholder.password", superRender) > superRender
+                        && src.indexOf("unilogin.gui.placeholder.confirmPassword", superRender) > superRender,
+                "manual placeholders drawn after super.render");
+        assertTrue(compact.contains("if (this.passwordBox != null && this.passwordBox.getValue().isEmpty()) { this.font.draw(g, ClientState.text(\"unilogin.gui.placeholder.password\"), (float) (this.contentX + 4), (float) (this.passBoxY + 6), VanillaUiLayout.HINT); }"),
+                "manual password placeholder: contentX+4, passBoxY+6, #808080, no shadow");
+        assertTrue(compact.contains("if (this.registerForm && this.confirmBox != null && this.confirmBox.getValue().isEmpty()) { this.font.draw(g, ClientState.text(\"unilogin.gui.placeholder.confirmPassword\"), (float) (this.contentX + 4), (float) (this.confirmBoxY + 6), VanillaUiLayout.HINT); }"),
+                "manual confirm placeholder: contentX+4, confirmBoxY+6, #808080, no shadow");
+        assertFalse(src.contains("this.contentX + 6"), "no old contentX+6 placeholder position");
+        assertTrue(src.contains("private void drawCenteredFit") && src.contains("VanillaUiLayout.CONTENT_W")
+                        && src.contains("this.font.drawShadow(g, text"), "rules/errors fitted to 240 with shadow");
+        assertEquals("Length 6–64; allowed: letters, digits and _ . - ! @ # % ^ & * + = ?",
+                TEXT.text("en_us", "unilogin.gui.label.passwordRules", "min", 6, "max", 64));
+
         assertTrue(src.contains("new Button("), "all buttons use vanilla grey Button appearance");
         assertTrue(src.contains("this.font.width(switchLabel) + 16")
                         && src.contains("this.font.width(disconnectLabel) + 16")
