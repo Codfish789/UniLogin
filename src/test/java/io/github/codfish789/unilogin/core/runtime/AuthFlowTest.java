@@ -24,6 +24,7 @@ import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
+import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.storage.Account;
 import io.github.codfish789.unilogin.core.storage.Storage;
 
@@ -303,6 +304,147 @@ class AuthFlowTest {
 
         ManagerState(AuthState state) {
             this.state = state;
+        }
+    }
+    @Test
+    void thirdFailedRegisterAttemptKicksWithTooManyAttempts() throws Exception {
+        SecureRandom rnd = new SecureRandom();
+        Messages.Challenge ch = joinAndGetChallenge();
+        sayHello();
+        int from = bridge.sent.size();
+        int disconnectsBefore = bridge.disconnects.size();
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            int beforeSubmit = bridge.sent.size();
+            Thread.sleep(820);
+            Messages.AuthResult ar = submit(Protocol.ACTION_REGISTER, ch, "abc", (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+            assertEquals(ResultCode.ERR_PASSWORD_TOO_SHORT, ar.code, "policy failure " + attempt);
+            assertEquals(Protocol.ACTION_REGISTER, ar.action, "register error keeps register action");
+            assertEquals(3 - attempt, ar.remainingAttempts, "shared attempts after register failure " + attempt);
+            if (attempt < 3) {
+                ch = awaitRotated(beforeSubmit);
+                assertEquals(disconnectsBefore, bridge.disconnects.size(), "no kick before the 3rd register failure");
+                assertEquals(AuthState.UNAUTHENTICATED, manager.getAuthState(uuid));
+            }
+        }
+        pumpUntil(() -> bridge.disconnects.size() > disconnectsBefore, 5000);
+        int arIdx = -1;
+        int kickIdx = -1;
+        for (int i = from; i < bridge.sent.size(); i++) {
+            if (bridge.sent.get(i).type == Protocol.S2C_AUTH_RESULT) {
+                arIdx = i;
+            }
+            if (bridge.sent.get(i).type == Protocol.S2C_KICK) {
+                kickIdx = i;
+            }
+        }
+        assertTrue(arIdx >= 0, "third failure still sends normal AuthResult error");
+        assertTrue(kickIdx > arIdx, "normal error feedback precedes KICK(25)");
+        Messages.AuthResult third = ProtocolCodec.parseAuthResult(bridge.sent.get(arIdx).frame);
+        assertEquals(ResultCode.ERR_PASSWORD_TOO_SHORT, third.code);
+        assertEquals(0, third.remainingAttempts);
+        Messages.Kick kick = ProtocolCodec.parseKick(bridge.sent.get(kickIdx).frame);
+        assertEquals(ResultCode.ERR_TOO_MANY_ATTEMPTS, kick.reason);
+        String text = I18n.stripFormatting(bridge.disconnects.get(bridge.disconnects.size() - 1));
+        assertTrue(text.contains("Too many failed password attempts"), "localized kick message: " + text);
+        assertEquals(disconnectsBefore + 1, bridge.disconnects.size(), "exactly one disconnect");
+        manager.tick();
+        assertEquals(disconnectsBefore + 1, bridge.disconnects.size(), "closed session must not kick again");
+    }
+
+    @Test
+    void twoFailedRegistrationsThenValidRegisterSucceeds() throws Exception {
+        SecureRandom rnd = new SecureRandom();
+        Messages.Challenge ch = joinAndGetChallenge();
+        sayHello();
+        int disconnectsBefore = bridge.disconnects.size();
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            int beforeSubmit = bridge.sent.size();
+            Thread.sleep(820);
+            Messages.AuthResult ar = submit(Protocol.ACTION_REGISTER, ch, "abc", (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+            assertEquals(ResultCode.ERR_PASSWORD_TOO_SHORT, ar.code);
+            assertEquals(3 - attempt, ar.remainingAttempts);
+            ch = awaitRotated(beforeSubmit);
+        }
+        Thread.sleep(820);
+        Messages.AuthResult ok = submit(Protocol.ACTION_REGISTER, ch, password, (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+        assertEquals(0, ok.code, "valid register after two failures succeeds");
+        assertEquals(Protocol.ACTION_REGISTER, ok.action);
+        assertEquals(0xFF, ok.remainingAttempts, "success resets the shared budget sentinel");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 3000);
+        assertEquals(disconnectsBefore, bridge.disconnects.size(), "no kick after successful register");
+    }
+
+    @Test
+    void oneFailedLoginPlusTwoFailedRegistrationsKick() throws Exception {
+        joinAndGetChallenge();
+        sayHello();
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED, 8000);
+        int disconnectsBefore = bridge.disconnects.size();
+        int from = bridge.sent.size();
+        Thread.sleep(820);
+        final int chats1 = bridge.chats.size();
+        manager.handleSelfCommand(uuid, "login", "WrongPass!2345");
+        pumpUntil(() -> bridge.chats.size() > chats1, 10000);
+        assertEquals(disconnectsBefore, bridge.disconnects.size(), "one login failure must not kick");
+        Thread.sleep(820);
+        final int chats2 = bridge.chats.size();
+        manager.handleSelfCommand(uuid, "register", "abc abc");
+        pumpUntil(() -> bridge.chats.size() > chats2, 10000);
+        assertEquals(disconnectsBefore, bridge.disconnects.size(), "two total failures must not kick");
+        Thread.sleep(820);
+        manager.handleSelfCommand(uuid, "register", "abc abc");
+        pumpUntil(() -> bridge.disconnects.size() > disconnectsBefore, 10000);
+        Messages.Kick kick = ProtocolCodec.parseKick(last(Protocol.S2C_KICK, from).frame);
+        assertEquals(ResultCode.ERR_TOO_MANY_ATTEMPTS, kick.reason);
+        String allChats = I18n.stripFormatting(String.join("\n", bridge.chats));
+        assertTrue(allChats.contains("Incorrect password."), "failed login gets its error line: " + allChats);
+        assertTrue(allChats.contains("already registered"), "failed register gets its error line: " + allChats);
+        String text = I18n.stripFormatting(bridge.disconnects.get(bridge.disconnects.size() - 1));
+        assertTrue(text.contains("Too many failed password attempts"), "kick message: " + text);
+        assertTrue(!allChats.contains(password) && !allChats.contains("WrongPass!2345"), "no password echoed");
+    }
+
+    @Test
+    void rateLimitedRegisterAttemptDoesNotConsumeSharedBudget() throws Exception {
+        SecureRandom rnd = new SecureRandom();
+        Messages.Challenge ch = joinAndGetChallenge();
+        sayHello();
+        Thread.sleep(820);
+        int disconnectsBefore = bridge.disconnects.size();
+        int beforeSubmit = bridge.sent.size();
+        Messages.AuthResult first = submit(Protocol.ACTION_REGISTER, ch, "abc", (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+        assertEquals(ResultCode.ERR_PASSWORD_TOO_SHORT, first.code);
+        assertEquals(2, first.remainingAttempts);
+        ch = awaitRotated(beforeSubmit);
+        Messages.AuthResult limited = submit(Protocol.ACTION_REGISTER, ch, "abc", (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+        assertEquals(ResultCode.ERR_RATE_LIMITED, limited.code, "second immediate submit is rate-limited");
+        assertEquals(2, limited.remainingAttempts, "non-counted RATE_LIMITED must not consume the shared budget");
+        assertEquals(disconnectsBefore, bridge.disconnects.size(), "rate limit must not kick");
+        Thread.sleep(820);
+        Messages.AuthResult again = submit(Protocol.ACTION_REGISTER, ch, "abc", (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+        assertEquals(ResultCode.ERR_PASSWORD_TOO_SHORT, again.code);
+        assertEquals(1, again.remainingAttempts, "next counted failure continues from the untouched budget");
+    }
+
+    @Test
+    void registerFailureCodeClassificationMatchesSpec() throws Exception {
+        java.lang.reflect.Method m = AuthManager.class.getDeclaredMethod("registerFailureCounts", int.class);
+        m.setAccessible(true);
+        for (int code : new int[]{ResultCode.ERR_PASSWORD_TOO_SHORT, ResultCode.ERR_PASSWORD_TOO_LONG,
+                ResultCode.ERR_PASSWORD_CHARSET, ResultCode.ERR_PASSWORD_EQUALS_USERNAME, ResultCode.ERR_PASSWORD_WEAK,
+                ResultCode.ERR_CONFIRM_MISMATCH, ResultCode.ERR_USERNAME_MISMATCH, ResultCode.ERR_ALREADY_REGISTERED,
+                ResultCode.ERR_REGISTER_DISABLED, ResultCode.ERR_REGISTER_IP_LIMIT}) {
+            assertTrue((Boolean) m.invoke(null, code), "counted register failure " + ResultCode.name(code));
+        }
+        for (int code : new int[]{ResultCode.ERR_INVALID_PASSWORD, ResultCode.ERR_NOT_REGISTERED,
+                ResultCode.ERR_RATE_LIMITED, ResultCode.ERR_REQUEST_IN_FLIGHT, ResultCode.ERR_SERVER_BUSY,
+                ResultCode.ERR_PREAUTH_DENIED, ResultCode.ERR_IDENTITY_CONFLICT, ResultCode.ERR_STORAGE_UNAVAILABLE,
+                ResultCode.ERR_INTERNAL, ResultCode.ERR_TOO_MANY_ATTEMPTS, ResultCode.ERR_IDLE_TIMEOUT,
+                ResultCode.ERR_BAD_REQUEST, ResultCode.ERR_UNSUPPORTED_ACTION, ResultCode.ERR_INVALID_STATE}) {
+            assertTrue(!((Boolean) m.invoke(null, code)), "non-counted code " + ResultCode.name(code));
         }
     }
 }
