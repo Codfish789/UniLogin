@@ -118,7 +118,12 @@ class VanillaUiPilotTest {
                 "no dark scrim/panel/old teal-pink palette/aurora");
         assertTrue(src.contains("TextFieldWidget") && src.contains("setDrawsBackground(true)")
                         && src.contains("setEditableColor(VanillaUiLayout.WHITE)"), "vanilla bordered TextFieldWidget + white text");
-        assertTrue(src.contains("setPlaceholder("), "native #808080 placeholders");
+        assertFalse(src.contains("setPlaceholder("), "native setPlaceholder removed (manual placeholders)");
+        assertFalse(src.contains("setHint(") || src.contains("setSuggestion("), "no native hint/suggestion APIs");
+        assertTrue(src.contains("this.contentX + 4") && src.contains("this.passBoxY + 6") && src.contains("this.confirmBoxY + 6")
+                        && src.contains("0xFF000000 | VanillaUiLayout.HINT") && src.contains("getText().isEmpty()")
+                        && src.contains("VanillaUiLayout.HINT, false)"),
+                "manual #808080 placeholders at contentX+4, boxY+6, no shadow, only while empty");
         assertTrue(src.contains("ButtonWidget.builder("), "all buttons use vanilla grey ButtonWidget appearance");
         assertTrue(src.contains("this.textRenderer.getWidth(switchLabel) + 16")
                         && src.contains("this.textRenderer.getWidth(disconnectLabel) + 16")
