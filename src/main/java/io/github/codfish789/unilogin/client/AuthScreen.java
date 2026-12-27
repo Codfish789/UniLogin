@@ -317,17 +317,24 @@ public final class AuthScreen extends Screen {
     }
 
     /** Centred single-line helper; trims only when wider than the 240 logical content width. */
+        /** Centred single-line helper; scales down (never trims) to the 240 logical content width. */
     private void drawCenteredFit(GuiGraphics g, String text, int centerX, int y, int color) {
         if (text == null) {
             return;
         }
-        String out = text;
-        if (this.font.width(out) > VanillaUiLayout.CONTENT_W) {
-            out = this.font.plainSubstrByWidth(out, VanillaUiLayout.CONTENT_W);
+        int w = this.font.width(text);
+        float scale = VanillaUiLayout.fitScale(w);
+        if (scale < 1.0f) {
+            g.pose().pushPose();
+            g.pose().translate(centerX - w * scale / 2.0f, y, 0.0f);
+            g.pose().scale(scale, scale, 1.0f);
+            g.drawString(this.font, text, 0, 0, color, true);
+            g.pose().popPose();
+        } else {
+            g.drawString(this.font, text, centerX - w / 2, y, color, true);
         }
-        int w = this.font.width(out);
-        g.drawString(this.font, out, centerX - w / 2, y, color, true);
     }
+
 
     /** Server changed the form (LOGIN <-> REGISTER): rebuild widgets and clear entered passwords. */
     void updateForm(int newForm) {
