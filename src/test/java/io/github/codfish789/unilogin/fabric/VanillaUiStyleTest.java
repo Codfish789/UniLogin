@@ -91,6 +91,26 @@ class VanillaUiStyleTest {
         assertTrue(screen.contains("UiTheme.secondaryWidths"), "measured secondary button widths");
         assertTrue(screen.contains("new ButtonWidget("), "native grey ButtonWidgets");
         assertTrue(screen.contains("new TextFieldWidget("), "native TextFieldWidgets");
+        // Manual grey placeholders (native suggestion text removed): #808080, no shadow, x+4, only while empty.
+        assertFalse(screen.contains("new LiteralText(ClientLang.t(\"unilogin.gui.placeholder"),
+                "no native suggestion placeholder text in the field constructors");
+        assertTrue(screen.contains("this.textRenderer.draw(matrices, ClientLang.t(\"unilogin.gui.placeholder.password\")")
+                        && screen.contains("this.textRenderer.draw(matrices, ClientLang.t(\"unilogin.gui.placeholder.confirmPassword\")"),
+                "placeholders drawn without shadow");
+        assertTrue(screen.contains("this.contentX + 4") && screen.contains("this.passFieldY + 6")
+                        && screen.contains("this.confirmFieldY + 6") && screen.contains("getText().isEmpty()")
+                        && screen.contains("0xFF808080"),
+                "manual #808080 placeholders at contentX+4, boxY+6, while the field is empty");
+        // rules/errors use fitted shadowed scaling (max 240 logical px, never truncated).
+        assertTrue(screen.contains("private void drawCenteredFit(") && screen.contains("UiTheme.CONTENT_W / (float) w")
+                        && screen.contains("this.textRenderer.drawWithShadow(matrices, text, 0.0f, 0.0f, color)"),
+                "fitted shadowed rules/errors");
+        assertTrue(screen.contains("drawCenteredFit(matrices, error, this.infoY, errorColor)")
+                        && screen.contains("drawCenteredFit(matrices, ClientLang.t(\"unilogin.gui.label.passwordRules\""),
+                "error and rules use drawCenteredFit");
+        assertFalse(screen.contains("drawCenteredTrimmed(matrices, error")
+                        || screen.contains("drawCenteredTrimmed(matrices, ClientLang.t(\"unilogin.gui.label.passwordRules\""),
+                "no trimmed error/rules");
         for (String banned : new String[]{"0xD0101018", "0xFF24242C", "0xFF4A4A5A", "0xFF2E2E38",
                 "0xFF9AE6A0", "0xFF9090A0", "drawGradientRect", "gradient"}) {
             assertFalse(screen.contains(banned), "vanilla v2 screen must not use dark-theme token: " + banned);
