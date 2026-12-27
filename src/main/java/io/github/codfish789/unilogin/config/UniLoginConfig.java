@@ -51,7 +51,9 @@ public final class UniLoginConfig {
         public int authTimeoutSeconds = 60; // 1.7.10-Forge branch default
         public int minSubmitIntervalMs = 750;
         public int maxInFlightPerPlayer = 1;
-        public int maxSubmitPayloadBytes = 4096;
+        // Canonical protocol key (512..4096, default 4096). Legacy maxSubmitPayloadBytes is
+        // accepted on read (migrated by ConfigManager) but never written.
+        public int maxInboundMessageBytes = 4096;
         public int maxUsernameBytes = 48;
         public int guiReopenCooldownMs = 1000;
         public int chatReminderIntervalSeconds = 10;
