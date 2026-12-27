@@ -335,8 +335,9 @@ public final class LoginScreen extends Screen {
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
         // Vanilla menu dirt background (approved v2 sample), never the in-world blur/darkening.
-        Screen.renderBackgroundTexture(context, Screen.MENU_BACKGROUND_TEXTURE, 0, 0, 0.0f, 0.0f,
-                this.width, this.height);
+        Screen.renderBackgroundTexture(context,
+                Identifier.of("minecraft", "textures/gui/inworld_menu_background.png"),
+                0, 0, 0.0f, 0.0f, this.width, this.height);
     }
 
     @Override
