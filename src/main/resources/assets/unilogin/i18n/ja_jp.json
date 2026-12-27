@@ -1,12 +1,12 @@
 {
   "unilogin.chat.prefix": "&8[&bUniLogin&8]&r ",
-  "unilogin.chat.guide.login": "{prefix}&eログインしてください: &a/login <パスワード>&e {guiButton}",
-  "unilogin.chat.guide.register": "{prefix}&e未登録です。&a/register <パスワード> <確認>&e を使用してください",
-  "unilogin.chat.guide.chatMode": "{prefix}&eログインしてください: &a/login <パスワード>&e {guiButton}",
-  "unilogin.chat.guide.reminder": "{prefix}&eログインしてください: &a/login <パスワード>&e ({seconds}s)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <パスワード> <確認>&e ({seconds}s)",
+  "unilogin.chat.guide.login": "{prefix}&eログインしてください: &a/login <パスワード>&e. {guiButton}",
+  "unilogin.chat.guide.register": "{prefix}&e未登録です。&a/register &7<パスワード> <確認>&e を使用してください&e.",
+  "unilogin.chat.guide.chatMode": "{prefix}&eログインしてください: &a/login <パスワード>&e. {guiButton}",
+  "unilogin.chat.guide.reminder": "{prefix}&eログインしてください: &a/login <パスワード>&e (&6{seconds}&es)&e.",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <パスワード> <確認>&e (&6{seconds}&es)&e.",
   "unilogin.chat.clickHint": "クリックして実行 {command}",
-  "unilogin.chat.missingSlash": "{prefix}&cコマンドを使用してください。ログイン: &a/login <パスワード>",
+  "unilogin.chat.missingSlash": "{prefix}&cコマンドを使用してください。ログイン: &a/login &7<パスワード>",
   "unilogin.chat.protocolMismatch": "{prefix}&eクライアント プロトコル ({clientVersion}) はサーバー ({serverVersion}) と互換性がありません。チャットコマンドログインに切り替えました。",
   "unilogin.chat.wait": "{prefix}&7確認中です、お待ちください...",
   "unilogin.chat.register.success": "{prefix}&a登録が成功しました。これでログインできました。",
@@ -107,7 +107,7 @@
   "unilogin.gui.notice.waiting": "サーバーの応答を待っています...",
   "unilogin.gui.notice.protocolMismatch": "クライアントとサーバーのプロトコルに互換性がありません。チャットコマンドログインに切り替えました。",
   "unilogin.error.generic": "何か問題が発生しました。もう一度試してください。",
-  "unilogin.error.invalid_password": "パスワードが間違っています。",
+  "unilogin.error.invalid_password": "&cパスワードが間違っています。残り &6{attempts}&c 回試行できます。",
   "unilogin.error.not_registered": "このアカウントはまだ登録されていません。最初に /register <パスワード> <確認> を使用します。",
   "unilogin.error.already_registered": "このアカウントはすでに登録されています。ログインしてください。",
   "unilogin.error.password_too_short": "パスワードが短すぎます: 少なくとも {min} 文字が必要です。",
@@ -163,7 +163,7 @@
   "unilogin.error.password_charset": "パスワードに使用できない文字が含まれています。使用可能：英数字および _ . - ! @ # % ^ & * + = ?",
   "unilogin.reminder.title.register": "登録",
   "unilogin.reminder.title.login": "ログイン",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<パスワード> <確認>",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<パスワード>",
-  "unilogin.reminder.actionbar": "&7残り時間: &6&l{seconds}s &8· &7残り試行回数: &6&l{attempts}"
+  "unilogin.reminder.subtitle.register": "&b/register&r &7<パスワード> <確認>",
+  "unilogin.reminder.subtitle.login": "&b/login&r &7<パスワード>",
+  "unilogin.reminder.actionbar": "&7残り時間: &6{seconds}s  &8·  &7残り試行回数: &6{attempts}"
 }

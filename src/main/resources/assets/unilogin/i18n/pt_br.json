@@ -1,12 +1,12 @@
 {
   "unilogin.chat.prefix": "&8[&bUniLogin&8]&r ",
   "unilogin.chat.guide.login": "{prefix}&eFaça login: &a/login <senha>&e. {guiButton}",
-  "unilogin.chat.guide.register": "{prefix}&eNão registrado. Use &a/register <senha> <confirmação>",
+  "unilogin.chat.guide.register": "{prefix}&eNão registrado. Use &a/register &7<senha> <confirmação>&e.",
   "unilogin.chat.guide.chatMode": "{prefix}&eFaça login: &a/login <senha>&e. {guiButton}",
-  "unilogin.chat.guide.reminder": "{prefix}&eFaça login: &a/login <senha>&e ({seconds}s)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <senha> <confirmação>&e ({seconds}s)",
+  "unilogin.chat.guide.reminder": "{prefix}&eFaça login: &a/login <senha>&e (&6{seconds}&es)&e.",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <senha> <confirmação>&e (&6{seconds}&es)&e.",
   "unilogin.chat.clickHint": "Clique para executar {command}",
-  "unilogin.chat.missingSlash": "{prefix}&cUse comandos. Login: &a/login <senha>",
+  "unilogin.chat.missingSlash": "{prefix}&cUse comandos. Login: &a/login &7<senha>",
   "unilogin.chat.protocolMismatch": "{prefix}&eSeu protocolo de cliente ({clientVersion}) não é compatível com o servidor ({serverVersion}). Mudou para login de comando de chat.",
   "unilogin.chat.wait": "{prefix}&7Verificando, aguarde...",
   "unilogin.chat.register.success": "{prefix}&aRegistro bem-sucedido. Agora você está logado.",
@@ -107,7 +107,7 @@
   "unilogin.gui.notice.waiting": "Aguardando resposta do servidor...",
   "unilogin.gui.notice.protocolMismatch": "Os protocolos cliente e servidor são incompatíveis. Mudou para login de comando de chat.",
   "unilogin.error.generic": "Algo deu errado. Por favor, tente novamente.",
-  "unilogin.error.invalid_password": "Senha incorreta.",
+  "unilogin.error.invalid_password": "&cSenha incorreta. Restam &6{attempts}&c tentativas.",
   "unilogin.error.not_registered": "Esta conta ainda não está registrada. Use /register <password> <confirm> primeiro.",
   "unilogin.error.already_registered": "Esta conta já está registrada. Faça login.",
   "unilogin.error.password_too_short": "A senha é muito curta: são necessários pelo menos {min} caracteres.",
@@ -163,7 +163,7 @@
   "unilogin.error.password_charset": "A senha contém caracteres proibidos. Permitidos: letras, dígitos e _ . - ! @ # % ^ & * + = ?",
   "unilogin.reminder.title.register": "Registro",
   "unilogin.reminder.title.login": "Login",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<senha> <confirmação>",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<senha>",
-  "unilogin.reminder.actionbar": "&7Tempo restante: &6&l{seconds}s &8· &7Tentativas restantes: &6&l{attempts}"
+  "unilogin.reminder.subtitle.register": "&b/register&r &7<senha> <confirmação>",
+  "unilogin.reminder.subtitle.login": "&b/login&r &7<senha>",
+  "unilogin.reminder.actionbar": "&7Tempo restante: &6{seconds}s  &8·  &7Tentativas restantes: &6{attempts}"
 }

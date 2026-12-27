@@ -1,12 +1,12 @@
 {
   "unilogin.chat.prefix": "&8[&bUniLogin&8]&r ",
   "unilogin.chat.guide.login": "{prefix}&eConnectez-vous : &a/login <mot de passe>&e. {guiButton}",
-  "unilogin.chat.guide.register": "{prefix}&eNon inscrit. Utilisez &a/register <mot de passe> <confirmation>",
+  "unilogin.chat.guide.register": "{prefix}&eNon inscrit. Utilisez &a/register &7<mot de passe> <confirmation>&e.",
   "unilogin.chat.guide.chatMode": "{prefix}&eConnectez-vous : &a/login <mot de passe>&e. {guiButton}",
-  "unilogin.chat.guide.reminder": "{prefix}&eConnectez-vous : &a/login <mot de passe>&e ({seconds}s)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <mot de passe> <confirmation>&e ({seconds}s)",
+  "unilogin.chat.guide.reminder": "{prefix}&eConnectez-vous : &a/login <mot de passe>&e (&6{seconds}&es)&e.",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <mot de passe> <confirmation>&e (&6{seconds}&es)&e.",
   "unilogin.chat.clickHint": "Cliquez pour exécuter {command}",
-  "unilogin.chat.missingSlash": "{prefix}&cUtilisez les commandes. Connexion : &a/login <mot de passe>",
+  "unilogin.chat.missingSlash": "{prefix}&cUtilisez les commandes. Connexion : &a/login &7<mot de passe>",
   "unilogin.chat.protocolMismatch": "{prefix}&eVotre protocole client ({clientVersion}) n'est pas compatible avec le serveur ({serverVersion}). Passé à la connexion par commande de chat.",
   "unilogin.chat.wait": "{prefix}&7Vérification, veuillez patienter...",
   "unilogin.chat.register.success": "{prefix}&aInscription réussie. Vous êtes maintenant connecté.",
@@ -107,7 +107,7 @@
   "unilogin.gui.notice.waiting": "En attente de la réponse du serveur...",
   "unilogin.gui.notice.protocolMismatch": "Les protocoles client et serveur sont incompatibles. Passé à la connexion par commande de chat.",
   "unilogin.error.generic": "Quelque chose s'est mal passé. Veuillez réessayer.",
-  "unilogin.error.invalid_password": "Mot de passe incorrect.",
+  "unilogin.error.invalid_password": "&cMot de passe incorrect. Il reste &6{attempts}&c tentatives.",
   "unilogin.error.not_registered": "Ce compte n'est pas encore enregistré. Utilisez d'abord /register <password> <confirm>.",
   "unilogin.error.already_registered": "Ce compte est déjà enregistré. Veuillez vous connecter.",
   "unilogin.error.password_too_short": "Le mot de passe est trop court : au moins {min} caractères requis.",
@@ -163,7 +163,7 @@
   "unilogin.error.password_charset": "Le mot de passe contient des caractères interdits. Autorisés : lettres, chiffres et _ . - ! @ # % ^ & * + = ?",
   "unilogin.reminder.title.register": "Inscription",
   "unilogin.reminder.title.login": "Connexion",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<mot de passe> <confirmation>",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<mot de passe>",
-  "unilogin.reminder.actionbar": "&7Temps restant : &6&l{seconds}s &8· &7Tentatives restantes : &6&l{attempts}"
+  "unilogin.reminder.subtitle.register": "&b/register&r &7<mot de passe> <confirmation>",
+  "unilogin.reminder.subtitle.login": "&b/login&r &7<mot de passe>",
+  "unilogin.reminder.actionbar": "&7Temps restant : &6{seconds}s  &8·  &7Tentatives restantes : &6{attempts}"
 }

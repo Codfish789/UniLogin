@@ -1,12 +1,12 @@
 {
   "unilogin.chat.prefix": "&8[&bUniLogin&8]&r ",
   "unilogin.chat.guide.login": "{prefix}&eInicia sesión: &a/login <contraseña>&e. {guiButton}",
-  "unilogin.chat.guide.register": "{prefix}&eNo registrado. Usa &a/register <contraseña> <confirmación>",
+  "unilogin.chat.guide.register": "{prefix}&eNo registrado. Usa &a/register &7<contraseña> <confirmación>&e.",
   "unilogin.chat.guide.chatMode": "{prefix}&eInicia sesión: &a/login <contraseña>&e. {guiButton}",
-  "unilogin.chat.guide.reminder": "{prefix}&eInicia sesión: &a/login <contraseña>&e ({seconds}s)",
-  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <contraseña> <confirmación>&e ({seconds}s)",
+  "unilogin.chat.guide.reminder": "{prefix}&eInicia sesión: &a/login <contraseña>&e (&6{seconds}&es)&e.",
+  "unilogin.chat.guide.reminderRegister": "{prefix}&e/register <contraseña> <confirmación>&e (&6{seconds}&es)&e.",
   "unilogin.chat.clickHint": "Haga clic para ejecutar {command}",
-  "unilogin.chat.missingSlash": "{prefix}&cUsa comandos. Iniciar sesión: &a/login <contraseña>",
+  "unilogin.chat.missingSlash": "{prefix}&cUsa comandos. Iniciar sesión: &a/login &7<contraseña>",
   "unilogin.chat.protocolMismatch": "{prefix}&eSu protocolo de cliente ({clientVersion}) no es compatible con el servidor ({serverVersion}). Se cambió al inicio de sesión con comando de chat.",
   "unilogin.chat.wait": "{prefix}&7Verificando, espera...",
   "unilogin.chat.register.success": "{prefix}&aRegistro exitoso. Ya has iniciado sesión.",
@@ -107,7 +107,7 @@
   "unilogin.gui.notice.waiting": "Esperando respuesta del servidor...",
   "unilogin.gui.notice.protocolMismatch": "Los protocolos de cliente y servidor son incompatibles. Se cambió al inicio de sesión con comando de chat.",
   "unilogin.error.generic": "Algo salió mal. Por favor inténtalo de nuevo.",
-  "unilogin.error.invalid_password": "Contraseña incorrecta.",
+  "unilogin.error.invalid_password": "&cContraseña incorrecta. Quedan &6{attempts}&c intentos.",
   "unilogin.error.not_registered": "Esta cuenta aún no está registrada. Utilice /register <contraseña> <confirmar> primero.",
   "unilogin.error.already_registered": "Esta cuenta ya está registrada. Por favor inicia sesión.",
   "unilogin.error.password_too_short": "La contraseña es demasiado corta: se requieren al menos {min} caracteres.",
@@ -163,7 +163,7 @@
   "unilogin.error.password_charset": "La contraseña contiene caracteres no permitidos. Permitidos: letras, dígitos y _ . - ! @ # % ^ & * + = ?",
   "unilogin.reminder.title.register": "Registro",
   "unilogin.reminder.title.login": "Inicio de sesión",
-  "unilogin.reminder.subtitle.register": "&b&l/register&r &7<contraseña> <confirmación>",
-  "unilogin.reminder.subtitle.login": "&b&l/login&r &7<contraseña>",
-  "unilogin.reminder.actionbar": "&7Tiempo restante: &6&l{seconds}s &8· &7Intentos restantes: &6&l{attempts}"
+  "unilogin.reminder.subtitle.register": "&b/register&r &7<contraseña> <confirmación>",
+  "unilogin.reminder.subtitle.login": "&b/login&r &7<contraseña>",
+  "unilogin.reminder.actionbar": "&7Tiempo restante: &6{seconds}s  &8·  &7Intentos restantes: &6{attempts}"
 }
