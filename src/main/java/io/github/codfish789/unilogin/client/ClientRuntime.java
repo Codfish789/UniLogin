@@ -513,14 +513,14 @@ public final class ClientRuntime {
                 serverRemainingSeconds, 3600_000L);
     }
 
-    /** Remaining seconds for the GUI / title countdown (0 at/after the real server deadline). */
+    /** Remaining seconds for the GUI / title countdown (clamped >=1 at/after the deadline; 0 only without a challenge). */
     static int remainingSeconds() {
         long deadline = authDeadlineAt;
         if (deadline == 0L) {
             Frames.Challenge ch = challenge;
             return ch == null ? 0 : ch.authTimeoutSeconds;
         }
-        return UxPolicy.remainingSeconds(deadline, System.currentTimeMillis());
+        return Math.max(1, UxPolicy.remainingSeconds(deadline, System.currentTimeMillis()));
     }
 
     /** Attempts row is shown only on the LOGIN form and only for a real server count (not 0xFF). */
