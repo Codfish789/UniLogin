@@ -155,8 +155,8 @@ public final class GuiUniLogin extends GuiScreen {
                 ClientRuntime.tr("unilogin.gui.button.switchToChat"));
         disconnectButton = new GuiButton(3, discX, secondaryY, widths[1], UiTheme.BUTTON_H,
                 ClientRuntime.tr("unilogin.gui.button.disconnect"));
-        eyePwButton = new EyeButton(5, eyeX, passBoxY, !showPw);
-        eyeConfirmButton = new EyeButton(6, eyeX, confirmBoxY, !showConfirm);
+        eyePwButton = new EyeButton(5, eyeX, passBoxY, showPw);
+        eyeConfirmButton = new EyeButton(6, eyeX, confirmBoxY, showConfirm);
         eyeConfirmButton.visible = registerForm();
         this.buttonList.add(submitButton);
         this.buttonList.add(switchButton);
@@ -293,7 +293,7 @@ public final class GuiUniLogin extends GuiScreen {
             case 5:
                 showPw = !showPw;
                 if (eyePwButton != null) {
-                    eyePwButton.setHidden(!showPw);
+                    eyePwButton.setPlain(showPw);
                 }
                 if (pwField != null) {
                     pwField.setCursorPosition(pwField.getText().length());
@@ -302,7 +302,7 @@ public final class GuiUniLogin extends GuiScreen {
             case 6:
                 showConfirm = !showConfirm;
                 if (eyeConfirmButton != null) {
-                    eyeConfirmButton.setHidden(!showConfirm);
+                    eyeConfirmButton.setPlain(showConfirm);
                 }
                 if (confirmField != null) {
                     confirmField.setCursorPosition(confirmField.getText().length());
@@ -677,15 +677,16 @@ public final class GuiUniLogin extends GuiScreen {
      * The red slash is shown while this field's password is hidden (the v2 mockup state).
      */
     static final class EyeButton extends GuiButton {
-        private boolean hidden;
+        /** true = password currently shown as plaintext; false = masked (red slash drawn). */
+        private boolean plain;
 
-        EyeButton(int id, int x, int y, boolean hidden) {
+        EyeButton(int id, int x, int y, boolean plain) {
             super(id, x, y, UiTheme.EYE_SIZE, UiTheme.EYE_SIZE, "");
-            this.hidden = hidden;
+            this.plain = plain;
         }
 
-        void setHidden(boolean hidden) {
-            this.hidden = hidden;
+        void setPlain(boolean plain) {
+            this.plain = plain;
         }
 
         @Override
@@ -694,7 +695,8 @@ public final class GuiUniLogin extends GuiScreen {
                 return;
             }
             super.drawButton(mc, mouseX, mouseY);
-            GuiUniLogin.drawEye(xPosition, yPosition, hidden);
+            // Vanilla v2: red slash while the password is hidden (plain == false).
+            GuiUniLogin.drawEye(xPosition, yPosition, !plain);
         }
     }
 }
