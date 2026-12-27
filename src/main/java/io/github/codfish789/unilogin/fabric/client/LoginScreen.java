@@ -123,7 +123,6 @@ public final class LoginScreen extends Screen {
         this.passwordField.setText("");
         this.passwordField.setDrawsBackground(true);
         this.passwordField.setEditableColor(VanillaUiLayout.WHITE);
-        this.passwordField.setPlaceholder(Text.literal(ClientLang.t("unilogin.gui.placeholder.password")));
         this.passwordField.setRenderTextProvider(this::maskProvider);
         this.addDrawableChild(this.passwordField);
         this.passwordEye = new EyeButton(this.eyeX, this.passBoxY, VanillaUiLayout.EYE_SIZE, this.passwordRevealed, revealed -> {
@@ -137,7 +136,6 @@ public final class LoginScreen extends Screen {
         this.confirmField.setText("");
         this.confirmField.setDrawsBackground(true);
         this.confirmField.setEditableColor(VanillaUiLayout.WHITE);
-        this.confirmField.setPlaceholder(Text.literal(ClientLang.t("unilogin.gui.placeholder.confirmPassword")));
         this.confirmField.setRenderTextProvider(this::confirmMaskProvider);
         this.addDrawableChild(this.confirmField);
         this.confirmEye = new EyeButton(this.eyeX, this.confirmBoxY, VanillaUiLayout.EYE_SIZE, this.confirmRevealed, revealed -> {
@@ -349,6 +347,16 @@ public final class LoginScreen extends Screen {
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         this.computeLayout();
         super.render(context, mouseX, mouseY, delta);
+        // Placeholders are drawn manually after the widgets render (no native setPlaceholder):
+        // grey #808080, no shadow, shown whenever the field is empty (focused or not).
+        if (this.passwordField.getText().isEmpty()) {
+            context.drawText(this.textRenderer, ClientLang.t("unilogin.gui.placeholder.password"),
+                    this.contentX + 4, this.passBoxY + 6, 0xFF000000 | VanillaUiLayout.HINT, false);
+        }
+        if (this.registerForm && this.confirmField.getText().isEmpty()) {
+            context.drawText(this.textRenderer, ClientLang.t("unilogin.gui.placeholder.confirmPassword"),
+                    this.contentX + 4, this.confirmBoxY + 6, 0xFF000000 | VanillaUiLayout.HINT, false);
+        }
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form));
