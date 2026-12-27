@@ -2215,6 +2215,32 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         if (op.username == null || !op.username.equalsIgnoreCase(s.username)) {
+            // HARDENING §1: username mismatch is a counted registration failure when action=REGISTER
+            // (handleOpened is a direct path, so the shared budget + 3rd-failure kick are applied here too).
+            if (action == Protocol.ACTION_REGISTER && registerFailureCounts(ResultCode.ERR_USERNAME_MISMATCH)) {
+                int regRemaining = Math.max(0, s.remainingAttempts - 1);
+                s.remainingAttempts = regRemaining;
+                if (regRemaining == 0) {
+                    sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, 0, 0, 0, 0);
+                    op.wipe();
+                    clearTitle(s);
+                    if (s.inVoid) {
+                        leaveVoidIsolation(s, true);
+                    }
+                    s.state = AuthState.AUTHENTICATED;
+                    s.inFlight = false;
+                    s.epoch++;
+                    s.attemptToken++;
+                    send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
+                    bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+                    closeSession(s);
+                    return;
+                }
+                sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, regRemaining, 0, 0, 0);
+                op.wipe();
+                releaseToLocked(s, true);
+                return;
+            }
             sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, s.remainingAttempts, 0, 0, 0);
             op.wipe();
             releaseToLocked(s, true);

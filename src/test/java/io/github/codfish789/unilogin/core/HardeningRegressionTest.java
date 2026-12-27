@@ -70,6 +70,22 @@ class HardeningRegressionTest {
     }
 
     @Test
+    void handleOpenedUsernameMismatchCountsForRegisterAndKicksAtZero() throws Exception {
+        String am = src("src/main/java/io/github/codfish789/unilogin/core/runtime/AuthManager.java");
+        int h = am.indexOf("private void handleOpened(Session s, long token, long rid, AuthSubmitCrypto.Opened op) {");
+        assertTrue(h > 0, "handleOpened present");
+        String block = am.substring(h, am.indexOf("private AuthSource expectedSource", h));
+        assertTrue(block.contains("action == Protocol.ACTION_REGISTER && registerFailureCounts(ResultCode.ERR_USERNAME_MISMATCH)"),
+                "handleOpened counts ERR_USERNAME_MISMATCH for register actions (direct path, bypasses applyOutcome)");
+        int policy = block.indexOf("int regRemaining = Math.max(0, s.remainingAttempts - 1);");
+        int err = block.indexOf("sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, 0, 0, 0, 0);", policy);
+        int kick = block.indexOf("ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L)", err);
+        assertTrue(policy > 0 && err > policy && kick > err, "mismatch error AuthResult first, then KICK(25)");
+        assertTrue(block.contains("unilogin.kick.tooManyAttempts") && block.contains("closeSession(s);"),
+                "localized too-many-attempts kick + closeSession on 3rd failure");
+    }
+
+    @Test
     void unsupportedActionAuthResultUsesActionZero() throws Exception {
         String am = src("src/main/java/io/github/codfish789/unilogin/core/runtime/AuthManager.java");
         assertTrue(am.contains("sendAuthResult(s, 0, rid, ResultCode.ERR_UNSUPPORTED_ACTION, s.remainingAttempts, 0, 0, 0);"),
