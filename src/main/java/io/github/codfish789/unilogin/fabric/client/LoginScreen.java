@@ -111,7 +111,7 @@ public final class LoginScreen extends Screen {
         this.passwordRevealed = false;
         this.confirmRevealed = false;
         this.passwordField = new TextFieldWidget(this.textRenderer, contentX, passFieldY, UiTheme.INPUT_W, UiTheme.INPUT_H,
-                new LiteralText(ClientLang.t("unilogin.gui.placeholder.password")));
+                new LiteralText(""));
         this.passwordField.setMaxLength(128);
         this.passwordField.setText("");
         this.passwordField.setRenderTextProvider(this::maskProvider);
@@ -122,7 +122,7 @@ public final class LoginScreen extends Screen {
         this.addDrawableChild(this.passwordEye);
 
         this.confirmField = new TextFieldWidget(this.textRenderer, contentX, confirmFieldY, UiTheme.INPUT_W, UiTheme.INPUT_H,
-                new LiteralText(ClientLang.t("unilogin.gui.placeholder.confirmPassword")));
+                new LiteralText(""));
         this.confirmField.setMaxLength(128);
         this.confirmField.setText("");
         this.confirmField.setRenderTextProvider(this::confirmMaskProvider);
@@ -259,6 +259,21 @@ public final class LoginScreen extends Screen {
         this.textRenderer.drawWithShadow(matrices, out, (float) x, (float) y, color);
     }
 
+    /** Centred single-line fit: never wider than the 240 logical content width; shadowed (pilot drawCenteredFit). */
+    private void drawCenteredFit(MatrixStack matrices, String text, int y, int color) {
+        int w = this.textRenderer.getWidth(text);
+        float scale = w > UiTheme.CONTENT_W ? (float) UiTheme.CONTENT_W / (float) w : 1.0f;
+        if (scale < 1.0f) {
+            matrices.push();
+            matrices.translate(this.width / 2.0f - w * scale / 2.0f, (float) y, 0.0f);
+            matrices.scale(scale, scale, 1.0f);
+            this.textRenderer.drawWithShadow(matrices, text, 0.0f, 0.0f, color);
+            matrices.pop();
+        } else {
+            this.textRenderer.drawWithShadow(matrices, text, (float) ((this.width - w) / 2), (float) y, color);
+        }
+    }
+
     /** One coloured run of the bottom status line. */
     private static final class Run {
         final String text;
@@ -345,15 +360,26 @@ public final class LoginScreen extends Screen {
             errorColor = 0xFF000000 | UiTheme.NOTICE;
         }
         if (error != null) {
-            drawCenteredTrimmed(matrices, error, this.infoY, errorColor);
+            drawCenteredFit(matrices, error, this.infoY, errorColor);
         } else if (this.isRegister()) {
-            drawCenteredTrimmed(matrices, ClientLang.t("unilogin.gui.label.passwordRules",
+            drawCenteredFit(matrices, ClientLang.t("unilogin.gui.label.passwordRules",
                     io.github.codfish789.unilogin.core.util.J8.map("min", ClientAuthState.minLen(), "max", ClientAuthState.maxLen())),
                     this.rulesY, 0xFF000000 | UiTheme.MUTED);
         }
 
         // Native text fields + buttons (vanilla widgets render themselves).
         super.render(matrices, mouseX, mouseY, delta);
+
+        // Manual grey placeholders (native suggestion text removed): grey #808080, no shadow,
+        // shown whenever the field is empty (focused or not); never appended after typed text.
+        if (this.passwordField.getText().isEmpty()) {
+            this.textRenderer.draw(matrices, ClientLang.t("unilogin.gui.placeholder.password"),
+                    (float) (this.contentX + 4), (float) (this.passFieldY + 6), 0xFF808080);
+        }
+        if (this.isRegister() && this.confirmField.getText().isEmpty()) {
+            this.textRenderer.draw(matrices, ClientLang.t("unilogin.gui.placeholder.confirmPassword"),
+                    (float) (this.contentX + 4), (float) (this.confirmFieldY + 6), 0xFF808080);
+        }
 
         // Bottom status line (Time left / Attempts left), the last row of the card.
         drawStatusLine(matrices);
