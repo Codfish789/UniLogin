@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Vanilla-style UI rollout wave 2 for 1.21.x NeoForge (2026-12-27; scratch/ui-style-example-v2-vanilla):
- * native dirt menu background (renderMenuBackground), plain white 1x heading, vanilla
+ * native dirt menu background (renderMenuBackgroundTexture + flat 0xC0000000), plain white 1x heading, vanilla
  * EditBox/Button/eye, bottom status line, gold-bold HUD title, non-bold aqua/gray subtitle,
  * non-bold grey/gold actionbar, legacy chat palette and en/zh six-sample copy. No aurora/hex/custom
  * dark card.
@@ -120,15 +120,14 @@ class VanillaUiPilotTest {
         assertTrue(src.contains("public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick)")
                         && src.contains("Screen.renderMenuBackgroundTexture(g, DIRT_TEXTURE, 0, 0, 0.0F, 0.0F, this.width, this.height)")
                         && src.contains("textures/block/dirt.png")
-                        && src.contains("fillGradient(0, 0, this.width, this.height, 0xA8000000, 0xCC000000)"),
-                "real dirt block texture tiled + pilot-matched darkening (MENU_BACKGROUND is only a dim layer)");
+                        && src.contains("g.fill(0, 0, this.width, this.height, 0xC0000000);"),
+                "real dirt block texture tiled + flat 0xC0000000 darkening (MENU_BACKGROUND is only a dim layer)");
         assertFalse(src.contains("this.renderMenuBackground(g)") || src.contains("renderDirtBackground") || src.contains("renderPanorama") || src.contains("renderBlurredBackground"), "no dim-layer menu background/panorama/blur in 1.21.x");
         assertFalse(src.contains("0x050A14") || src.contains("0x0E7490")
                         || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle")
                         || src.contains("0xD0101018") || src.contains("0xFF101018"),
                 "no dark scrim/card/aurora/custom teal-red buttons");
-        assertFalse(src.replace("fillGradient(0, 0, this.width, this.height, 0xA8000000, 0xCC000000)", "").contains("fillGradient"),
-                "fillGradient is only the pilot-matched dirt darkening");
+        assertFalse(src.contains("fillGradient"), "no gradient overlay; flat 0xC0000000 darkening only");
         assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(0xFF000000 | VanillaUiLayout.WHITE)"),
                 "vanilla bordered EditBox + opaque white text (1.21.11 drawString needs ARGB)");
         assertTrue(src.contains("0xFF000000 | VanillaUiLayout.WHITE") && src.contains("0xFF000000 | r.color")
