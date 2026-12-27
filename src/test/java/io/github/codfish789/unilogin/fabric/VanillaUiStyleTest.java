@@ -89,6 +89,24 @@ class VanillaUiStyleTest {
         assertTrue(screen.contains("UiTheme.secondaryWidths"), "measured secondary button widths");
         assertTrue(screen.contains("drawVanillaButton"), "self-drawn vanilla grey buttons");
         assertTrue(screen.contains("UiTheme.PLACEHOLDER"), "gray placeholder #808080");
+        // Manual grey placeholders: no-shadow draw, x+4, only while empty; never appended after text.
+        assertTrue(screen.contains("this.textRenderer.method_18355(ClientState.text(\"unilogin.gui.placeholder.password\")")
+                        && screen.contains("this.textRenderer.method_18355(ClientState.text(\"unilogin.gui.placeholder.confirmPassword\")"),
+                "placeholders drawn without shadow (no-shadow TextRenderer draw)");
+        assertTrue(screen.contains("this.contentX + 4") && screen.contains("this.passBoxY + 6")
+                        && screen.contains("this.confirmBoxY + 6") && screen.contains("getText().isEmpty()"),
+                "manual #808080 placeholders at contentX+4, boxY+6, only while empty");
+        assertFalse(screen.contains("drawWithShadow(ClientState.text(\"unilogin.gui.placeholder"),
+                "placeholders must not use drawWithShadow");
+        assertFalse(screen.contains("this.contentX + 6"), "old x+6 placeholder offset removed");
+        // rules/errors use fitted shadowed scaling (max 240 logical px, never truncated).
+        assertTrue(screen.contains("private void drawCenteredFit(") && screen.contains("UiTheme.CONTENT_W / (float) w")
+                        && screen.contains("GlStateManager.scale(scale, scale, 1.0f)"), "fitted shadowed rules/errors");
+        assertTrue(screen.contains("this.drawCenteredFit(info, cx, this.infoY, infoColor)")
+                        && screen.contains("this.drawCenteredFit(ClientState.text(\"unilogin.gui.label.passwordRules\""),
+                "error and rules use drawCenteredFit");
+        assertTrue(src("src/main/resources/assets/unilogin/i18n/en_us.json").contains("Length {min}\u2013{max}; allowed:"),
+                "en_us rules use en dash {min}\u2013{max}");
         for (String banned : new String[]{"0xFF2F6F9F", "0xFF234E70", "0xFF3A3F4B", "0xFF23262E",
                 "drawGradientRect", "aurora", "0xFF7FD4FF"}) {
             assertFalse(screen.contains(banned), "vanilla v2 screen must not use dark-theme token: " + banned);

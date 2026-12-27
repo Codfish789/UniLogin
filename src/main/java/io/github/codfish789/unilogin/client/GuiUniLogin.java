@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.client;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -345,6 +346,21 @@ public final class GuiUniLogin extends Screen {
                 && ClientState.countdownSeconds() > 0;
     }
 
+    /** Centred single-line fit: shrinks uniformly when wider than the 240 logical content width; shadowed. */
+    private void drawCenteredFit(String text, int centerX, int y, int color) {
+        int w = this.textRenderer.getStringWidth(text);
+        float scale = w > UiTheme.CONTENT_W ? (float) UiTheme.CONTENT_W / (float) w : 1.0f;
+        if (scale < 1.0f) {
+            GlStateManager.pushMatrix();
+            GlStateManager.translate((float) (centerX - w * scale / 2.0f), (float) y, 0.0f);
+            GlStateManager.scale(scale, scale, 1.0f);
+            this.textRenderer.drawWithShadow(text, 0.0f, 0.0f, color);
+            GlStateManager.popMatrix();
+        } else {
+            this.drawCenteredString(this.textRenderer, text, centerX, y, color);
+        }
+    }
+
     @Override
     public void render(int mouseX, int mouseY, float partialTicks) {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
@@ -372,30 +388,28 @@ public final class GuiUniLogin extends Screen {
                 : (this.inlineNotice != null ? (0xFF000000 | UiTheme.SUCCESS)
                 : (0xFF000000 | UiTheme.NOTICE));
         if (info != null) {
-            this.drawCenteredString(this.textRenderer, info, cx, this.infoY, infoColor);
+            this.drawCenteredFit(info, cx, this.infoY, infoColor);
         } else if (this.registerForm && ClientState.challenge != null) {
-            this.drawCenteredString(this.textRenderer, ClientState.text("unilogin.gui.label.passwordRules",
+            this.drawCenteredFit(ClientState.text("unilogin.gui.label.passwordRules",
                     "min", ClientState.challenge.minPasswordLength,
                     "max", ClientState.challenge.maxPasswordLength), cx, this.rulesY,
                     0xFF000000 | UiTheme.MUTED);
         }
 
-        // Native text fields (black box, vanilla grey border) + placeholder.
+        // Native text fields (black box, vanilla grey border) + manual grey placeholders:
+        // #808080, no shadow, shown whenever the field is empty (focused or not), never appended.
         if (this.passwordBox != null) {
             this.passwordBox.method_18385(mouseX, mouseY, partialTicks);
-            if (this.passwordBox.getText().isEmpty() && !this.passwordBox.isFocused()) {
-                this.textRenderer.drawWithShadow(ClientState.text("unilogin.gui.placeholder.password"),
-                        this.contentX + 6, this.passBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
-            } else if (this.passwordBox.getText().isEmpty()) {
-                this.textRenderer.drawWithShadow(ClientState.text("unilogin.gui.placeholder.password"),
-                        this.contentX + 6, this.passBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
+            if (this.passwordBox.getText().isEmpty()) {
+                this.textRenderer.method_18355(ClientState.text("unilogin.gui.placeholder.password"),
+                        this.contentX + 4, this.passBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
             }
         }
         if (this.registerForm && this.confirmBox != null) {
             this.confirmBox.method_18385(mouseX, mouseY, partialTicks);
             if (this.confirmBox.getText().isEmpty()) {
-                this.textRenderer.drawWithShadow(ClientState.text("unilogin.gui.placeholder.confirmPassword"),
-                        this.contentX + 6, this.confirmBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
+                this.textRenderer.method_18355(ClientState.text("unilogin.gui.placeholder.confirmPassword"),
+                        this.contentX + 4, this.confirmBoxY + 6, 0xFF000000 | UiTheme.PLACEHOLDER);
             }
         }
 
