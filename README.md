@@ -1,55 +1,81 @@
-# UniLogin — 1.9.4 Forge
+# UniLogin — Minecraft 1.9.4 Forge
 
-UniLogin 是面向 Minecraft 的服务端权威登录保护 Mod：未认证玩家进入 **lockdown**（原地锁定：不可移动/交互/挖放/容器/他人聊天与元数据不可见），通过加密 GUI（RSA-2048 OAEP-SHA-256 + AES-128-GCM）或纯原版聊天命令 `/register` `/login` 完成认证后解锁。服务端必需，客户端 Mod 可选。
+**English** · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Deutsch](README.de-DE.md) · [Français](README.fr-FR.md) · [Español](README.es-ES.md) · [Português (Brasil)](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
-本分支：`1.9.4-Forge`（独立 orphan，从零构建，2026-12-26）。
+## Purpose
 
-## 版本
+UniLogin is a server-authoritative login and registration mod for Minecraft Java Edition 1.9.4 on Forge 12.17.0.1920. It keeps every unauthenticated or unregistered player locked until they complete registration or login, protecting offline-mode and mixed-authentication servers from unauthorized play.
 
-| 项 | 值 |
-| --- | --- |
-| Spec / Protocol / Schema / API / Mod | 1.0 / 1 / 1 / 1.0.0 / 1.0.0 |
-| Mod ID / 通道 | `unilogin` / `unilogin:auth` |
-| Minecraft / Forge | 1.9.4 / Forge `12.17.0.1920-1.9.4`（Gradle 4.9、ForgeGradle 2.1-SNAPSHOT/2.1.3、MCP `snapshot_20160518`） |
-| 字节码 | Java 8（major 52） |
-| Universal Jar | `UniLogin-1.0.0-1.9.4-Forge.jar` |
+The same Universal Jar is installed on the server and, optionally, on the client. The client add-on is optional: vanilla clients can authenticate entirely through chat commands.
 
-## 构建与测试
+- Registration and login through chat commands or an optional in-game GUI.
+- Encrypted authentication protocol; passwords are stored only as salted hashes.
+- Configurable player isolation, attempt limits, authentication timeout, account/IP temporary bans, IP sessions, audit logging, localization and administrative commands.
+- Version: Minecraft 1.9.4 · Forge 12.17.0.1920 · Java 8 · Mod version 1.0.0.
+- Artifact: `UniLogin-1.0.0-1.9.4-Forge.jar`.
 
-```powershell
-$env:JAVA_HOME='C:\Program Files\Java\jdk1.8.0_503'
-$env:Path="$env:JAVA_HOME\bin;$env:Path"
-.\gradlew.bat --no-daemon clean build
+## Usage
+
+### Install
+
+1. Install Minecraft 1.9.4 with Forge 12.17.0.1920.
+2. Place `UniLogin-1.0.0-1.9.4-Forge.jar` in the server's `mods/` directory. This single file is the server and client build.
+3. To use the optional login GUI, also place the same jar in the client's `mods/` directory.
+4. Start the server. On first start, UniLogin creates its configuration and database under `config/unilogin/`.
+
+With the client add-on installed, the login screen is shown when the server requests it; without the client add-on, chat commands remain fully usable.
+
+### First connection
+
+The default isolation mode is `lockdown`: the player remains at their original position in their original game mode and cannot move or interact until authentication. `void` is not available on this Minecraft version (there is no data-pack custom-dimension support); an explicit `void` setting falls back to `lockdown`.
+
+- Register in chat: `/register <password> <confirm>`.
+- Log in in chat: `/login <password>` (alias: `/l <password>`).
+- With the client add-on installed, `/login gui` (or the prompt) opens the login screen. The screen can switch to chat commands or disconnect.
+- After successful authentication, the player is returned to their original position and game mode and can move and interact normally.
+- `/logout` returns the player to the locked state.
+- The default authentication timeout is 120 seconds and the default attempt limit is 3.
+
+### Commands
+
+| Command | Description |
+|---|---|
+| `/register <password> <confirm>` | Create an account and log in. |
+| `/login <password>`, `/l <password>` | Log in with a password. |
+| `/login gui`, `/unilogin gui` | Open the login screen (requires the client add-on). |
+| `/logout` | Log out and return to the locked state. |
+| `/changepassword <old> <new>` | Change the account password. |
+| `/unilogin info`, `register`, `unregister`, `changepassword`, `forcelogin`, `unban`, `binduuid`, `migrate`, `reload`, `purge` | Administrator commands (permission level 4 by default). |
+
+- Passwords are 6–64 characters long and may contain letters, digits and `_ . - ! @ # % ^ & * + = ?`. A password may not equal the username or be on the built-in common-password list.
+- Configuration: `config/unilogin/config.json`. It covers the authentication timeout and attempts, isolation mode, reminder display and interval, storage, bans, sessions, localization and related options. Restart the server or run `/unilogin reload` to apply supported changes.
+- Storage: SQLite is used by default under `config/unilogin/`; H2, MySQL/MariaDB and PostgreSQL are supported through configuration.
+
+## How It Works
+
+- **Server authority.** Account state, challenges, deadlines, attempt counters and bans are kept on the server. The client GUI is only a view; the server never trusts a client-provided "authenticated" flag.
+- **Encrypted exchange.** After the vanilla join, the server sends an encrypted challenge over the `unilogin:auth` custom payload. The client answers with a request protected by RSA-2048 OAEP-SHA-256 and AES-128-GCM; request IDs, associated data and one-time nonces prevent replay. Passwords are stored as `bcrypt-sha256` hashes.
+- **Isolation.** Unauthenticated players are locked before normal gameplay begins. In `void` mode, the mod uses a pure data-pack dimension (`unilogin:void`; no Java dimension registration), puts the player in SPECTATOR at a private anchor and freezes movement and interaction. In `lockdown` mode, the player remains at their original position and game mode with all movement, interaction and container access blocked. Mouse look is allowed; any position deviation is pulled back immediately.
+- **Locked-state privacy and recovery.** While locked, other players' Tab-list, scoreboard, team and boss-bar metadata and chat are hidden, and the screen shows persistent title/subtitle/action-bar reminders. After authentication, the original position, game mode and metadata are restored; `/logout` hides them again. Reconnect recovery returns players stranded in the void to a safe place.
+- **Chat and GUI.** The server drives the same flow with chat commands and localized vanilla title/action-bar messages. If the client add-on is installed, `/login gui` opens the login screen; otherwise the chat flow remains fully usable.
+- **Compatibility.** For one Minecraft version, the Forge, Fabric and NeoForge builds (where available) share Protocol 1, Schema 1 and API 1.0.0 so the same accounts and database can be used across loaders. Different Minecraft versions are not wire-compatible. The client add-on must match the server's Minecraft version and loader.
+
+## Build
+
+- Requirements: **JDK 8**, the Gradle wrapper included in the repository (Gradle 4.9), and network access on the first build to download Minecraft/loader dependencies.
+- Build the Universal Jar:
+
+```bash
+./gradlew clean build
 ```
 
-- 唯一产物：`build/libs/UniLogin-1.0.0-1.9.4-Forge.jar`（27,779,129 B，SHA-256 `84057217bb19705bb0915f10cb5929e93fda268c32985a3ab6a594cba6408fb6`；7081 entries，未 shade MC/Forge；`build/devlibs/` 的 sources jar 不交付）。
-- 自动化测试：**83 tests / 14 classes**（协议向量、BCrypt KAT、密码策略、存储、i18n/167 keys、API、precheck、C2S allowlist/reconnect、出站 meta/chat 过滤、负坐标 resync、事件可取消性/非阻塞发送、客户端重连状态重置、UX 流程）。
+On Windows use `gradlew.bat clean build`.
 
-## 功能要点
+- Result: `build/libs/UniLogin-1.0.0-1.9.4-Forge.jar` — the only artifact. It is the Universal Jar for both server and client.
+- Run the tests with `./gradlew test`.
 
-- **默认隔离 `lockdown`**：1.9.4 无 datapack 自定义维度机制 → **不实现 void**、不注册 Java 维度、不用原版维度/远坐标等效。默认 `isolationMode=lockdown`；显式 `isolationMode=void` 在 reload/启动时记一条 WARN 并 fail-safe 为 lockdown。`safeSpawn`/`inventoryBackup` 仍不支持（同开回退 lockdown+WARN）；`proxy.mode != NONE` fail-closed。
-- **未认证保护**：客户端 `UniLoginPlayerController` 本地封锁 + 服务端 Netty `InboundGuard` **C2S deny-by-default allowlist**（保留 KeepAlive/移动/TeleportConfirm/ClientSettings/CustomPayload/Chat 路由；丢弃 spectate、use_entity、dig、place、use_item、held-item、窗口/创造/附魔/命令/资源包等）。锁定 `block_dig`/`block_place`（含负坐标）丢弃并回发真实 `SPacketBlockChange` resync（点击块 + 邻接落点），`use_item` 丢弃；认证后正常挖放并持久。
-- **有状态元数据隐私**：锁定期 Tab 仅自己（PlayerList 重建 self-only）、Team/Scoreboard（19 个显示槽）/他人聊天/join-leave/death/Tab header-footer/**原生 BossBar (`SPacketUpdateBossInfo`)** 全部隐藏（初始 0 meta）；认证成功重同步 PlayerList+Team+Scoreboard+BossBar；`/logout` 主动发 Team/objective/score remove、19 槽 display 清空、BossBar REMOVE、他人 PlayerRemove（不改服务端状态），重锁后继续隐藏；再次 `/login` 恢复。
-- **重复登录防护**：coremod（ASM，`@MCVersion("1.9.4")`）在 `PlayerList.allowUserToConnect` 前置拒绝同名（大小写不敏感）/同 UUID 的新连接，保留旧会话；正常重连不受影响。
-- **命令**：`/register` `/login` `/logout` `/changepassword` `/unilogin`（+ `/ul`）及别名 `/l /reg /cp /ul`（启动后注册）；chat `/login` 三错 → KICK25 + 本地化 disconnect，踢出前 ClearTitle+空 actionbar；`/logout` CHAT 单行 `Logged out. [Window login]`。
-- **提醒 UX（2026-12-25 最终口径）**：常驻彩色渐变 `[ Register ]`/`[ Login ]` 主标题 + 仅命令 subtitle + **原生 actionbar**（1.9.4 `SPacketTitle.Type` 无 ACTIONBAR；使用 `SPacketChat(comp,(byte)2)` overlay）`Time left: Ns · Attempts left: N` / zh `剩余时间：N 秒 · 剩余次数：N`；每秒仅刷 actionbar，title/subtitle 不重发；真实 attempts 3→2→1；迟到 `CPacketClientSettings` 语言变化（en↔zh，含 no-hello）刷新三件套；认证/开 GUI/切 chat/interval=0/踢出先 CLEAR+空 actionbar；`display=chat` 10s 单行带秒；`interval=0` 仅 guide。10 语种 **167 keys** parity。
-- **稳定性**：元数据/ownChat 发送不再在 server thread 阻塞 Netty（`eventLoop().execute` fire-and-forget，bypass 在事件循环任务内设置）→ 消除 auth/C03 移动并发 `/logout` 死锁；重锁 anchor 使用 `safeAnchorY` 地面扫描（避免半空 anchor 触发 vanilla floating kick）；客户端同 JVM kick 后重连连接事件+踢出/tick 全量重置（`helloSent/kickPending/...`）→ 重发 ClientHello、`/login gui` 与 locale 正常。
-- **客户端（可选）**：`UniLoginPlayerController`、`GuiUniLogin`、`ClientRuntime`（仅 `@SidedProxy` 在物理客户端加载；GUI 功能见代码/单测，真实 1.9.4 客户端未实机验证）。
+## License
 
-## 真实服务端 raw E2E
+MITNC-1.0 — see [LICENSE](LICENSE).
 
-`tests/e2e/` 提供 protocol-110 raw 套件（Node + `minecraft-protocol` 1.9.4；不加载 Mod 的 vanilla-style 客户端）。真实 Forge 1.9.4 专用服务端（JDK8）最终 jar 上 **144 checks 全部 PASS**（20 baseline + 26 UX + 21 retrofit/nohello/zh/late + 9 submit-chat + 25 meta/dup/join-leave/death/spectate/negative resync + 9 BossBar stateful + 28 extra[protection/negative/creative persistence/deadlock/floating-anchor/chat/zero/void-warn-fallback] + 6 authTimeout）；另 `timeout` 以重启配置 `authTimeoutSeconds=10` 验证。详见 [docs/VERIFICATION.md](docs/VERIFICATION.md) 与 `tests/e2e/README.md`。
-
-## 文档
-
-- [CONTRACT.md](CONTRACT.md) — 分支契约与实现摘要
-- [docs/VERIFICATION.md](docs/VERIFICATION.md) — 真实验证记录、证据、偏离与未验证项
-- [docs/UX_STANDARD.md](docs/UX_STANDARD.md) — main 最新体验标准副本（逐字节一致）
-- [docs/contracts/](docs/contracts/) — main@406c08b 冻结契约副本（逐字节一致）
-- [docs/acceptance/FIRST_BATCH.md](docs/acceptance/FIRST_BATCH.md) — 首批验收基线
-- [tests/e2e/README.md](tests/e2e/README.md) — raw E2E 复跑说明
-- [LICENSE](LICENSE)（MITNC-1.0）/ [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-
-## 未验证（摘要）
-
-真实 Minecraft 1.9.4 客户端（GUI 渲染/按钮/布局/持键位移/真实僵尸击退与回锚/HUD 视觉）、online-mode/premium/TrueUUID/代理、MySQL/MariaDB/PostgreSQL 真库、BossBar 的非 Wither 自定义源；详见 `docs/VERIFICATION.md` §8。
+Third-party components bundled in the jar and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
