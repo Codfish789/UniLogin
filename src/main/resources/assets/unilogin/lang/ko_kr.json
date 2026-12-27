@@ -33,7 +33,7 @@
   "unilogin.gui.notice.waiting": "Waiting for server response...",
   "unilogin.gui.notice.protocolMismatch": "Client and server protocols are incompatible. Switched to chat-command login.",
   "unilogin.error.generic": "Something went wrong. Please try again.",
-  "unilogin.error.invalid_password": "비밀번호가 올바르지 않습니다.",
+  "unilogin.error.invalid_password": "비밀번호가 올바르지 않습니다. 남은 시도 {attempts}회.",
   "unilogin.error.not_registered": "이 계정은 아직 등록되지 않았습니다. 먼저 /register <비밀번호> <비밀번호 확인> 을 실행하세요.",
   "unilogin.error.already_registered": "이 계정은 이미 등록되어 있습니다. 로그인하세요.",
   "unilogin.error.password_too_short": "Password is too short: at least {min} characters required.",
