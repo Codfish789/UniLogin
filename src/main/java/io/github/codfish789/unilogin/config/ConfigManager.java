@@ -157,6 +157,7 @@ public final class ConfigManager {
             return new ReloadResult(false, initial, invalid, restartRequired, errors);
         }
         JsonObject root = parsed.getAsJsonObject();
+        migrateLegacyProtocolKeys(root);
         JsonObject defaultTree = gson.toJsonTree(new UniLoginConfig()).getAsJsonObject();
         warnUnknownKeys(root, defaultTree, "", new HashSet<String>());
 
@@ -313,6 +314,35 @@ public final class ConfigManager {
         }
     }
 
+    /**
+     * Backward-compatible read of the pre-canonical {@code protocol.maxSubmitPayloadBytes}:
+     * when {@code protocol.maxInboundMessageBytes} is absent the legacy value is moved to the
+     * canonical field (same 512..4096 validation); the legacy key is removed so it is not
+     * reported as an unknown key. When both exist the canonical value wins. Generated config
+     * writes only the canonical key.
+     */
+    private static void migrateLegacyProtocolKeys(JsonObject root) {
+        JsonElement protocolElem = root.get("protocol");
+        if (protocolElem == null || !protocolElem.isJsonObject()) {
+            return;
+        }
+        JsonObject protocol = protocolElem.getAsJsonObject();
+        boolean hasCanonical = protocol.has("maxInboundMessageBytes");
+        if (!protocol.has("maxSubmitPayloadBytes")) {
+            return;
+        }
+        JsonElement legacy = protocol.remove("maxSubmitPayloadBytes");
+        if (!hasCanonical) {
+            if (legacy != null && legacy.isJsonPrimitive() && legacy.getAsJsonPrimitive().isNumber()) {
+                protocol.add("maxInboundMessageBytes", legacy);
+            } else {
+                // Invalid legacy type: use a clearly out-of-range sentinel so normal
+                // validation reports the canonical key and falls back (instead of failing the
+                // whole config file on a type error).
+                protocol.addProperty("maxInboundMessageBytes", 0);
+            }
+        }
+    }
     private void writeDefaults(UniLoginConfig defaults) {
         File dir = configFile.getParentFile();
         if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
@@ -489,10 +519,8 @@ public final class ConfigManager {
             bad.add("protocol.maxInFlightPerPlayer");
             c.protocol.maxInFlightPerPlayer = 1;
         }
-        if (c.protocol.maxSubmitPayloadBytes != 4096) {
-            bad.add("protocol.maxSubmitPayloadBytes");
-            c.protocol.maxSubmitPayloadBytes = 4096;
-        }
+        intKey("protocol.maxInboundMessageBytes", 512, 4096, fb.protocol.maxInboundMessageBytes,
+                () -> c.protocol.maxInboundMessageBytes, v -> c.protocol.maxInboundMessageBytes = v, bad);
         if (c.protocol.maxUsernameBytes != 48) {
             bad.add("protocol.maxUsernameBytes");
             c.protocol.maxUsernameBytes = 48;
