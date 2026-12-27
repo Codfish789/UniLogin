@@ -111,7 +111,11 @@ class VanillaUiTest {
     @Test
     void screenSourceIsVanillaNativeAndKeepsAllBehavior() throws Exception {
         String src = src("src/main/java/io/github/codfish789/unilogin/forge/client/LoginScreen.java");
-        assertTrue(src.contains("extractMenuBackgroundTexture(context, MENU_BACKGROUND"), "vanilla dirt menu background (always dirt, not in-world gradient)");
+        assertTrue(src.contains("textures/block/dirt.png") && src.contains("DIRT_BACKGROUND"), "real vanilla dirt block texture (not the 16x16 MENU_BACKGROUND darkener)");
+        assertTrue(src.contains("extractMenuBackgroundTexture(context, DIRT_BACKGROUND"), "dirt texture is tiled via extractMenuBackgroundTexture");
+        assertTrue(src.contains("context.fill(0, 0, this.width, this.height, 0xC0000000)"), "75% black overlay on top of dirt");
+        assertTrue(src.contains("withPose("), "rules line scaled via pose around the anchor (no truncation)");
+        assertFalse(src.contains("plainSubstrByWidth"), "no longer truncates the rules line");
         assertTrue(src.contains("public void extractBackground(GuiGraphicsExtractor context)"), "background override uses the menu dirt stratum");
         assertFalse(src.contains("fillGradient") || src.contains("0xD0101018") || src.contains("0x050A14")
                         || src.contains("0x0E7490") || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle"),
