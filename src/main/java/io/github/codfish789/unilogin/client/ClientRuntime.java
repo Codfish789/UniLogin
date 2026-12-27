@@ -425,6 +425,8 @@ public final class ClientRuntime {
         ph.put("max", Integer.toString(challenge == null ? 64 : challenge.maxPasswordLength));
         ph.put("limit", "0");
         ph.put("minutes", Long.toString(Math.max(1, (r.banRemainingMs + 59999) / 60000)));
+        ph.put("attempts", Integer.toString(r.remainingAttempts >= 0 && r.remainingAttempts <= 0xFE
+                ? r.remainingAttempts : 0));
         if (r.action == Frames.ACTION_REGISTER && r.code == ResultCode.ERR_ALREADY_REGISTERED) {
             form = Frames.FORM_LOGIN;
         } else if (r.action == Frames.ACTION_LOGIN && r.code == ResultCode.ERR_NOT_REGISTERED) {

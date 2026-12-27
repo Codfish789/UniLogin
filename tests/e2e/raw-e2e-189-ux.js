@@ -186,12 +186,12 @@ async function main() {
     const ab0 = parseActionbar(ab0raw.text) || { seconds: -1, attempts: -1 };
     step('A: S45PacketTitle TIMES(0, 1000000, 0) = persistent timer', times.fadeIn === 0 && times.stay === 1000000 && times.fadeOut === 0, `fadeIn=${times.fadeIn} stay=${times.stay} fadeOut=${times.fadeOut}`);
     const titleRaw = rawText(title.text), titlePlain = plain(title.text);
-    const palette = ['"color":"dark_aqua"', '"color":"aqua"', '"color":"blue"', '"color":"light_purple"'];
-    const colorsFound = palette.filter(c => titleRaw.includes(c));
-    step('A: big title "[ Register ]" bold with teal-cyan-blue-violet colour palette', /Register/.test(titlePlain) && /\[/.test(titlePlain) && /\]/.test(titlePlain) && /"bold":true/.test(titleRaw) && colorsFound.length >= 3, `plain=${JSON.stringify(titlePlain)} colors=[${colorsFound.join(', ')}]`);
+    const gradientColours = ['"color":"dark_aqua"', '"color":"aqua"', '"color":"blue"', '"color":"light_purple"'];
+    const gradientFound = gradientColours.filter(c => titleRaw.includes(c));
+    step('A: big title "[ Register ]" is ONE gold bold run (no gradient)', /^\[ Register \]$/.test(titlePlain) && /"bold":true/.test(titleRaw) && /"color":"gold"/.test(titleRaw) && gradientFound.length === 0, `plain=${JSON.stringify(titlePlain)} gradientColours=[${gradientFound.join(', ')}]`);
     const sub0Plain = plain(sub0.text);
-    step('A: subtitle is COMMAND-ONLY (no seconds/attempts)', /^\/register <password> <confirm>$/.test(sub0Plain) && !/\d+s/.test(sub0Plain) && !/seconds|attempts/i.test(sub0Plain), `plain=${JSON.stringify(sub0Plain)}`);
-    step('A: action bar (S02 pos=2) shows "Time left: Ns · Attempts left: 3" gray/gold', /^Time left: \d+s \u00b7 Attempts left: 3$/.test(ab0raw.text) && ab0.seconds > 0 && ab0.seconds <= 120 && ab0.attempts === 3 && /"color":"gray"/.test(ab0raw.raw) && /"color":"gold"/.test(ab0raw.raw) && /"bold":true/.test(ab0raw.raw), `text=${JSON.stringify(ab0raw.text)} parsed=${JSON.stringify(ab0)}`);
+    step('A: subtitle is COMMAND-ONLY, aqua command/gray args, non-bold (no seconds/attempts)', /^\/register <password> <confirm>$/.test(sub0Plain) && !/\d+s/.test(sub0Plain) && !/seconds|attempts/i.test(sub0Plain) && /"color":"aqua"/.test(rawText(sub0.text)) && /"color":"gray"/.test(rawText(sub0.text)) && !/"bold":true/.test(rawText(sub0.text)), `plain=${JSON.stringify(sub0Plain)} raw=${rawText(sub0.text).slice(0, 180)}`);
+    step('A: action bar (S02 pos=2) "Time left: Ns · Attempts left: 3" gray/gold/dark-gray, entirely non-bold', /^Time left: \d+s \u00b7 Attempts left: 3$/.test(ab0raw.text) && ab0.seconds > 0 && ab0.seconds <= 120 && ab0.attempts === 3 && /"color":"gray"/.test(ab0raw.raw) && /"color":"gold"/.test(ab0raw.raw) && /"color":"dark_gray"/.test(ab0raw.raw) && !/"bold":true/.test(ab0raw.raw), `text=${JSON.stringify(ab0raw.text)} raw=${ab0raw.raw.slice(0, 200)}`);
 
     await waitFor(() => a.actionbars.length >= 3, 6000, 'actionbar per-second refresh');
     await sleep(150);
@@ -244,7 +244,7 @@ async function main() {
     step('A: CHAT /logout -> exactly ONE short line "Logged out. [Window login]"', logoutChats.length === 1 && /Logged out\./.test(logoutChats[0].text) && /Window login/.test(logoutChats[0].text), `lines=${JSON.stringify(logoutChats.map(c => c.text))}`);
     const loginTitle = a.titles.slice(tm).filter(x => x.action === 0).pop();
     const loginSub = a.titles.slice(tm).filter(x => x.action === 1).pop();
-    step('A: /logout restarts persistent [ Login ] title + COMMAND-ONLY /login subtitle', /Login/.test(plain(loginTitle.text)) && /"bold":true/.test(rawText(loginTitle.text)) && /^\/login <password>$/.test(plain(loginSub.text)), `title=${JSON.stringify(plain(loginTitle.text))} subtitle=${JSON.stringify(plain(loginSub.text))}`);
+    step('A: /logout restarts [ Login ] gold-bold title + COMMAND-ONLY non-bold /login subtitle', /^\[ Login \]$/.test(plain(loginTitle.text)) && /"bold":true/.test(rawText(loginTitle.text)) && /"color":"gold"/.test(rawText(loginTitle.text)) && /^\/login <password>$/.test(plain(loginSub.text)) && !/"bold":true/.test(rawText(loginSub.text)), `title=${JSON.stringify(plain(loginTitle.text))} subtitle=${JSON.stringify(plain(loginSub.text))}`);
     const logoutChatCount = a.chats.length, logoutSubs = a.titles.filter(x => x.action === 1).length, logoutBars = a.actionbars.length;
     await sleep(2300);
     const newLogoutBars = a.actionbars.slice(logoutBars);

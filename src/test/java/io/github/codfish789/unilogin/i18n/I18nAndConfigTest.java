@@ -414,7 +414,8 @@ public class I18nAndConfigTest {
             assertTrue(loc + " actionbar needs {seconds}", ab.contains("{seconds}"));
             assertTrue(loc + " actionbar needs {attempts}", ab.contains("{attempts}"));
             assertTrue(loc + " actionbar labels grey", ab.contains("&7"));
-            assertTrue(loc + " actionbar numbers gold bold", ab.contains("&6&l"));
+            assertTrue(loc + " actionbar numbers gold", ab.contains("&6"));
+            assertFalse(loc + " actionbar must be non-bold", ab.contains("&l"));
             assertTrue(loc + " actionbar separator", ab.contains("&8"));
             String sr = m.get("unilogin.reminder.subtitle.register");
             String sl = m.get("unilogin.reminder.subtitle.login");
@@ -425,16 +426,16 @@ public class I18nAndConfigTest {
             assertFalse(loc + " register subtitle must be command-only (no attempts)", sr.contains("{attempts}"));
             assertFalse(loc + " login subtitle must be command-only (no attempts)", sl.contains("{attempts}"));
         }
-        // en_us / zh_cn exact texts (retrofit 2026-12-25 acceptance): actionbar + secondless subtitles.
-        assertEquals("&7Time left: &6&l{seconds}s &8\u00b7 &7Attempts left: &6&l{attempts}", en.get(actionKey));
-        assertEquals("&b&l/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
-        assertEquals("&b&l/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
+        // Vanilla UI style v2: labels grey, numbers gold, separator dark grey; all non-bold.
+        assertEquals("&7Time left: &6{seconds}s &8\u00b7 &7Attempts left: &6{attempts}", en.get(actionKey));
+        assertEquals("&b/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
         Map<String, String> zh = loadLocale("zh_cn");
-        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6&l{seconds} \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6&l{attempts}", zh.get(actionKey));
-        assertEquals("&b&l/register&r &7<\u5bc6\u7801> <\u786e\u8ba4\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.register"));
-        assertEquals("&b&l/login&r &7<\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.login"));
+        assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&6{seconds} \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&6{attempts}", zh.get(actionKey));
+        assertEquals("&b/register&r &7<\u5bc6\u7801> <\u786e\u8ba4\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b/login&r &7<\u5bc6\u7801>", zh.get("unilogin.reminder.subtitle.login"));
 
-        // Runtime rendering: placeholders fill with real values; labels grey, numbers gold+bold.
+        // Runtime rendering: placeholders fill with real values; labels grey, numbers gold, non-bold.
         File dir = new File("build/test-db/i18n-" + System.nanoTime());
         dir.mkdirs();
         I18n i18n = I18n.load(dir, "en_us", "config/unilogin/lang", ALLOWED_GUI);
@@ -444,17 +445,18 @@ public class I18nAndConfigTest {
         assertEquals("Time left: 117s \u00b7 Attempts left: 3", i18n.plain("en_us", actionKey, ph));
         assertEquals("\u5269\u4f59\u65f6\u95f4\uff1a117 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3", i18n.plain("zh_cn", actionKey, ph));
         I18n.Message ab = i18n.render("en_us", actionKey, ph);
-        boolean grayLabel = false, goldBoldNumber = false;
+        boolean grayLabel = false, goldNumber = false;
         for (I18n.Span sp : ab.spans) {
             if ("Time left: ".equals(sp.text) && "gray".equals(sp.color)) {
                 grayLabel = true;
             }
-            if (sp.bold && "gold".equals(sp.color) && sp.text.contains("117")) {
-                goldBoldNumber = true;
+            if (!sp.bold && "gold".equals(sp.color) && sp.text.contains("117")) {
+                goldNumber = true;
             }
+            assertFalse("actionbar spans must be non-bold: " + sp.text, sp.bold);
         }
         assertTrue("actionbar label must be grey", grayLabel);
-        assertTrue("actionbar seconds must be gold bold", goldBoldNumber);
+        assertTrue("actionbar seconds must be gold and non-bold", goldNumber);
         assertFalse("actionbar rendering must not leak literal & codes", ab.plain().contains("&"));
 
         // 1.8.9 also ships legacy .lang resources: both carry the new key and command-only subtitle.
@@ -466,6 +468,7 @@ public class I18nAndConfigTest {
             int idx = lang.indexOf("unilogin.reminder.subtitle.login=");
             String line = lang.substring(idx, lang.indexOf('\n', idx) < 0 ? lang.length() : lang.indexOf('\n', idx));
             assertFalse(pair[0] + " .lang subtitle must not contain seconds", line.contains("{seconds}"));
+            assertFalse(pair[0] + " .lang HUD templates must be non-bold", lang.contains("&l"));
         }
     }
 

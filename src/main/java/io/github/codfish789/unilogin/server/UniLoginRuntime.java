@@ -2767,7 +2767,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return t;
     }
 
-    /** Big persistent title: ASCII brackets + localized word with a per-character palette gradient, bold. */
+    /** Big persistent title: one gold (#FFAA00) bold "[ Register ]" / "[ Login ]" line, no gradient. */
     private IChatComponent reminderTitleComponent(AuthSession s) {
         boolean register = s.form == Frames.FORM_REGISTER;
         String locale = effectiveLocale(s);
@@ -2776,17 +2776,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (word.isEmpty()) {
             word = register ? "Register" : "Login";
         }
-        ChatComponentText root = new ChatComponentText("");
-        root.appendSibling(styledReminderText("[", ReminderStyle.TITLE_OPEN_BRACKET_COLOR, true));
-        root.appendSibling(styledReminderText(" ", null, false));
-        int[] cps = word.codePoints().toArray();
-        for (int i = 0; i < cps.length; i++) {
-            root.appendSibling(styledReminderText(new String(Character.toChars(cps[i])),
-                    ReminderStyle.titleColorName(i, cps.length), true));
-        }
-        root.appendSibling(styledReminderText(" ", null, false));
-        root.appendSibling(styledReminderText("]", ReminderStyle.TITLE_CLOSE_BRACKET_COLOR, true));
-        return root;
+        return styledReminderText("[ " + word + " ]", ReminderStyle.TITLE_COLOR_NAME, true);
     }
 
     /**
@@ -3691,6 +3681,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             }
             s.state = AuthState.UNAUTHENTICATED;
             Map<String, String> ph = maxPh(config());
+            ph.put("attempts", Integer.toString(remaining));
             reply(cs, "unilogin.error.invalid_password", ph);
             // 2026-12-25 actionbar retrofit: the chat /login path decremented the real
             // remainingAttempts above; push the updated action bar (3 -> 2 -> 1) immediately
@@ -5174,7 +5165,8 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         String locale = csLocale(cs);
         Map<String, String> ph = placeholders == null ? new HashMap<String, String>()
                 : new HashMap<String, String>(placeholders);
-        I18n.Message m = i18n.render(locale, key, ph);
+        I18n.Message m = cs.player != null ? i18n.renderChat(locale, key, ph)
+                : i18n.render(locale, key, ph);
         IChatComponent comp = toComponent(m);
         try {
             if (cs.player != null) {
@@ -5263,7 +5255,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (!ph.containsKey("guiButton")) {
             ph.put("guiButton", s.hello && s.clientCompatible ? i18n.rawButton(locale) : "");
         }
-        I18n.Message m = i18n.render(locale, key, ph);
+        I18n.Message m = i18n.renderChat(locale, key, ph);
         final IChatComponent component = toComponent(m);
         try {
             // Mark as UniLogin's own chat line: the locked-phase outbound privacy filter
