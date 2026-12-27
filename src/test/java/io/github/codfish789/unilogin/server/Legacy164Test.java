@@ -150,17 +150,20 @@ public class Legacy164Test {
             String reminder = i18n.raw(loc, "unilogin.chat.guide.reminder");
             assertTrue(loc + " reminder needs seconds", reminder.contains("{seconds}"));
         }
-        String enGuide = i18n.raw("en_us", "unilogin.chat.guide.login");
-        assertTrue(enGuide.contains("/login <password>"));
+        // Vanilla UI style v2: guides keep & colour codes around args; compare the plain text.
+        String enGuide = I18n.stripFormatting(i18n.raw("en_us", "unilogin.chat.guide.login"));
+        assertTrue(enGuide, enGuide.contains("/login <password>."));
         assertFalse(enGuide.contains("UniLogin") && enGuide.contains("guiButton"));
-        assertTrue(i18n.raw("en_us", "unilogin.chat.guide.register").contains("/register <password> <confirm>"));
-        assertTrue(i18n.raw("en_us", "unilogin.chat.logout.success").contains("Logged out"));
-        assertTrue(i18n.raw("en_us", "unilogin.chat.guide.reminder").contains("/login <password>"));
+        String enRegisterRaw = i18n.raw("en_us", "unilogin.chat.guide.register");
+        assertTrue(enRegisterRaw, enRegisterRaw.contains("&a/register &7<password> <confirm>&e."));
+        assertTrue(I18n.stripFormatting(i18n.raw("en_us", "unilogin.chat.logout.success")).contains("Logged out"));
+        assertTrue(I18n.stripFormatting(i18n.raw("en_us", "unilogin.chat.guide.reminder"))
+                .contains("/login <password>"));
         assertTrue(i18n.raw("en_us", "unilogin.cmd.gui.unavailable").contains("1.6.4"));
         assertNotNull(i18n.raw("en_us", "unilogin.error.unsupported_1_6_4"));
+        // v2 palette: non-bold actionbar; stripFormatting removes & codes leaving the exact wording.
         assertEquals("剩余时间：{seconds} 秒 · 剩余次数：{attempts}",
-                I18n.stripFormatting(i18n.raw("zh_cn", "unilogin.reminder.actionbar"))
-                        .replace("&7", "").replace("&6&l", "").replace("&8", ""));
+                I18n.stripFormatting(i18n.raw("zh_cn", "unilogin.reminder.actionbar")));
     }
 
     @Test
@@ -183,15 +186,22 @@ public class Legacy164Test {
             assertFalse(loc + " subtitle must not carry attempts", sReg.contains("{attempts}") || sLog.contains("{attempts}"));
             assertTrue(loc + " actionbar seconds", bar.contains("{seconds}"));
             assertTrue(loc + " actionbar attempts", bar.contains("{attempts}"));
-            // style parity: gold bold numbers, gray labels, dark-gray separator
-            assertTrue(loc + " actionbar bold seconds", bar.contains("&6&l{seconds}"));
-            assertTrue(loc + " actionbar bold attempts", bar.contains("&6&l{attempts}"));
+            // Vanilla UI v2 style parity: non-bold, gray labels (&7), gold numbers (&6),
+            // dark-gray separator (&8); no legacy bold and no hex/gradient.
+            assertTrue(loc + " actionbar gold seconds", bar.contains("&6{seconds}"));
+            assertTrue(loc + " actionbar gold attempts", bar.contains("&6{attempts}"));
+            assertTrue(loc + " actionbar gray label", bar.contains("&7"));
             assertTrue(loc + " actionbar separator", bar.contains("&8·"));
+            assertFalse(loc + " actionbar must not be bold", bar.contains("&l"));
+            assertFalse(loc + " actionbar must not use hex", bar.contains("#"));
+            assertTrue(loc + " subtitle aqua command", sReg.contains("&b") && sLog.contains("&b"));
+            assertTrue(loc + " subtitle gray args", sReg.contains("&7") && sLog.contains("&7"));
+            assertFalse(loc + " subtitle must not be bold", sReg.contains("&l") || sLog.contains("&l"));
+            assertFalse(loc + " subtitle must not use hex", sReg.contains("#") || sLog.contains("#"));
         }
         // zh_cn exact actionbar wording required by the checklist.
         assertEquals("剩余时间：{seconds} 秒 · 剩余次数：{attempts}",
-                I18n.stripFormatting(i18n.raw("zh_cn", "unilogin.reminder.actionbar"))
-                        .replace("&7", "").replace("&6&l", "").replace("&8", ""));
+                I18n.stripFormatting(i18n.raw("zh_cn", "unilogin.reminder.actionbar")));
     }
 
     @Test
@@ -203,27 +213,34 @@ public class Legacy164Test {
         assertEquals(2, reg.length);
         String r1 = stripSection(reg[0]);
         String r2 = stripSection(reg[1]);
-        assertTrue(r1, r1.contains("[ Register ]"));
+        // Vanilla UI v2 prefix: the first line is a player-facing chat line -> [UniLogin] auto-added.
+        assertTrue(r1, r1.startsWith("[UniLogin] [ Register ]"));
         assertTrue(r1, r1.contains("/register <password> <confirm>"));
         assertFalse(r1, r1.contains("49"));
         assertEquals("Time left: 49s · Attempts left: 3", r2);
-        // colours: gold bold brackets/title word aqua bold + legacy § codes (chat only, not native title)
-        assertTrue(reg[0].contains("\u00a76\u00a7l["));
-        assertTrue(reg[0].contains("\u00a7b\u00a7lRegister"));
-        assertTrue(reg[1].contains("\u00a76\u00a7l49s"));
+        // v2 palette: whole title gold bold "[ Register ]"; subtitle command &b non-bold, args &7;
+        // actionbar gold numbers non-bold + dark-gray separator.
+        assertTrue(reg[0].contains("\u00a76\u00a7l[ Register ]"));
+        assertFalse(reg[0].contains("\u00a7b\u00a7l"));
+        assertTrue(reg[0].contains("\u00a7b/register"));
+        assertTrue(reg[0].contains("\u00a77<password> <confirm>"));
+        assertTrue(reg[1].contains("\u00a7649s"));
+        assertFalse(reg[1].contains("\u00a7l"));
+        assertTrue(reg[1].contains("\u00a78·"));
 
         String[] login = LegacyReminder.compactLines(i18n, "en_us", Frames.FORM_LOGIN, 1, 1);
         String l1 = stripSection(login[0]);
-        assertTrue(l1, l1.contains("[ Login ]"));
+        assertTrue(l1, l1.startsWith("[UniLogin] [ Login ]"));
         assertTrue(l1, l1.contains("/login <password>"));
         assertFalse(l1, l1.contains("Attempts"));
         assertEquals("Time left: 1s · Attempts left: 1", stripSection(login[1]));
 
         // zh_cn: localized title, command and the exact Time/Attempts wording.
         String[] zh = LegacyReminder.compactLines(i18n, "zh_cn", Frames.FORM_REGISTER, 59, 2);
-        assertTrue(stripSection(zh[0]), stripSection(zh[0]).contains("[ 注册 ]"));
+        assertTrue(stripSection(zh[0]), stripSection(zh[0]).startsWith("[UniLogin] [ 注册 ]"));
         assertTrue(stripSection(zh[0]), stripSection(zh[0]).contains("/register <密码> <确认密码>"));
         assertEquals("剩余时间：59 秒 · 剩余次数：2", stripSection(zh[1]));
+        assertFalse(zh[1].contains("\u00a7l"));
     }
 
     private static String stripSection(String s) {

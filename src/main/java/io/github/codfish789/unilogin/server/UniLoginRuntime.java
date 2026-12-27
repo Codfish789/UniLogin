@@ -2137,7 +2137,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 return;
             }
             s.state = AuthState.UNAUTHENTICATED;
-            reply(cs, "unilogin.error.invalid_password", maxPh(config()));
+            // Vanilla UI v2: invalid_password now carries {attempts}; fill the REAL remaining
+            // attempts of this connection (3 -> 2 -> 1) so the error line shows e.g. "2 attempts left".
+            Map<String, String> iph = maxPh(config());
+            iph.put("attempts", Integer.toString(remaining));
+            reply(cs, "unilogin.error.invalid_password", iph);
             refreshCompactReminder(s);
             return;
         }
@@ -3356,15 +3360,51 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         String locale = csLocale(cs);
         Map<String, String> ph = placeholders == null ? new HashMap<String, String>()
                 : new HashMap<String, String>(placeholders);
-        ChatMessageComponent component = toComponent(i18n.render(locale, key, ph, true));
         if (cs.player != null) {
-            sendComponent(cs.player, component);
+            // Vanilla UI v2 player-facing chat: renderChat auto-adds the legacy [UniLogin]
+            // prefix when the template lacks {prefix} (e.g. invalid_password) and never
+            // duplicates an existing one; clickable spans are preserved untouched.
+            fillAttemptsFallback(locale, key, ph, attemptsForReply(cs));
+            sendComponent(cs.player, toComponent(i18n.renderChat(locale, key, ph)));
         } else {
+            // Console / log path: no in-game [UniLogin] chat prefix is added here.
+            ChatMessageComponent component = toComponent(i18n.render(locale, key, ph, true));
             try {
                 cs.sender.sendChatToPlayer(component);
             } catch (RuntimeException e) {
                 LOG.warn("UniLogin: failed to send command feedback ({})", e.getClass().getSimpleName());
             }
+        }
+    }
+
+    /** Display value for remaining attempts: 0..254 as-is, sentinel (255) / negative -> 0. */
+    private static String displayAttempts(int remaining) {
+        return Integer.toString(remaining < 0 || remaining > 254 ? 0 : remaining);
+    }
+
+    /** Real remaining attempts for a player's locked session (used for {attempts} fallback). */
+    private String attemptsForReply(CmdSender cs) {
+        if (cs.player != null) {
+            AuthSession s = sessions.get(cs.player.getCommandSenderName().toLowerCase(Locale.ROOT));
+            if (s != null && s.isLocked()) {
+                return displayAttempts(s.remainingAttempts);
+            }
+        }
+        return "0";
+    }
+
+    /**
+     * Vanilla UI v2: secondary flows (changepassword/bindpassword/unregister wrong password,
+     * etc.) share templates that now contain {attempts}; if a caller did not supply it, fill
+     * the real session value so a literal {attempts} can never leak to the player.
+     */
+    private void fillAttemptsFallback(String locale, String key, Map<String, String> ph, String attempts) {
+        if (ph.containsKey("attempts")) {
+            return;
+        }
+        String template = i18n.raw(locale, key);
+        if (template != null && template.contains("{attempts}")) {
+            ph.put("attempts", attempts == null ? "0" : attempts);
         }
     }
 
@@ -3382,6 +3422,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         String key = errorKeyFor(code);
         Map<String, String> ph = maxPh(cfg);
+        if (code == ResultCode.ERR_INVALID_PASSWORD) {
+            // v2 template carries {attempts}: use the real locked-session count (0 for
+            // secondary flows such as change-password where attempts do not apply).
+            ph.put("attempts", attemptsForReply(cs));
+        }
         if (code == ResultCode.ERR_ACCOUNT_TEMP_BANNED || code == ResultCode.ERR_IP_TEMP_BANNED) {
             ph.put("minutes", "1");
         }
@@ -3429,7 +3474,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (!ph.containsKey("prefix") && key.startsWith("unilogin.chat.")) {
             ph.put("prefix", i18n.raw(locale, "unilogin.chat.prefix"));
         }
-        sendComponent(p, toComponent(i18n.render(locale, key, ph, true)));
+        fillAttemptsFallback(locale, key, ph, displayAttempts(s.remainingAttempts));
+        // Vanilla UI v2 player chat: renderChat guarantees exactly one legacy [UniLogin] prefix.
+        sendComponent(p, toComponent(i18n.renderChat(locale, key, ph)));
     }
 
     private void sendComponent(EntityPlayerMP p, ChatMessageComponent c) {

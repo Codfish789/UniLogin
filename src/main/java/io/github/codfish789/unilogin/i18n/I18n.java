@@ -297,6 +297,33 @@ public final class I18n {
         return render(playerLocale, key, Collections.<String, String>emptyMap());
     }
 
+    /**
+     * Player-facing chat: guarantees the original vanilla legacy prefix
+     * {@code &8[&bUniLogin&8]&r } without duplicating one that the template already
+     * produced via {@code {prefix}} (Vanilla UI style v2, 2026-12-27).
+     */
+    public Message renderChat(String playerLocale, String key, Map<String, String> placeholders) {
+        return ensureChatPrefix(playerLocale, render(playerLocale, key, placeholders, true));
+    }
+
+    /**
+     * Prepends the vanilla {@code [UniLogin]} prefix when the rendered message does not
+     * already start with it. Styled spans are kept (palette + clickable button spans are
+     * untouched), so a template that lacks {@code {prefix}} (e.g. invalid_password) still
+     * looks like every other UniLogin chat line. Only the in-game player chat path calls
+     * this; the console/log path renders without adding the prefix.
+     */
+    public Message ensureChatPrefix(String playerLocale, Message message) {
+        if (message == null) {
+            return null;
+        }
+        if (stripFormatting(message.plain()).startsWith("[UniLogin]")) {
+            return message;
+        }
+        return render(playerLocale, "unilogin.chat.prefix",
+                Collections.<String, String>emptyMap(), false).append(message);
+    }
+
     /** Plain-text projection: no formatting codes, clickable buttons reduced to their label. */
     public String plain(String playerLocale, String key, Map<String, String> placeholders) {
         return render(playerLocale, key, placeholders, false).plain();

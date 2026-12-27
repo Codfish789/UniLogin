@@ -14,10 +14,11 @@ import java.util.Map;
  * client HUD overlay. The standard's three pieces are therefore rendered as a compact
  * two-line chat block in the {@code display=title} fallback mode:</p>
  * <ul>
- *   <li>line 1 = coloured title {@code [ Register ]}/{@code [ Login ]} + subtitle (command only,
- *       no seconds) - coloured brackets/title, command in cyan bold / args gray;</li>
+ *   <li>line 1 = vanilla {@code [UniLogin]} prefix + title {@code [ Register ]}/{@code [ Login ]}
+ *       (whole string gold bold) + command-only subtitle ({@code &b} command / {@code &7} args,
+ *       non-bold, no seconds);</li>
  *   <li>line 2 = the actionbar content {@code Time left: Ns · Attempts left: N} (gray labels,
- *       gold bold numbers), localised through {@code unilogin.reminder.actionbar}.</li>
+ *       gold numbers, non-bold), localised through {@code unilogin.reminder.actionbar}.</li>
  * </ul>
  *
  * <p>Per-second countdown and native {@code ClearTitles}/overlay semantics do not exist on
@@ -50,17 +51,37 @@ public final class LegacyReminder {
         String title = I18n.stripFormatting(i18n.raw(locale, titleKey));
         String subtitle = toLegacy(i18n.render(locale, subKey,
                 new HashMap<String, String>(), false));
-        // Coloured [ Title ] with a bold aqua title word and gold brackets. Chat text cannot do a
-        // native pixel gradient; this is the closest legacy-font equivalent. The title word stays
-        // contiguous so the localised title remains easy to read/search.
-        String line1 = GOLD_BOLD + "[" + "\u00a7r " + "\u00a7b\u00a7l" + title + "\u00a7r "
-                + GOLD_BOLD + "]" + "\u00a7r  " + subtitle;
+        // Vanilla UI v2: the maximum title is one gold+bold string [ Register ] / [ Login ];
+        // chat text cannot do a native pixel gradient (the old aqua title word is gone).
+        // The command subtitle is non-bold (&b command, &7 args) from the i18n template.
+        String line1 = GOLD_BOLD + "[" + " " + title + " " + "]" + "\u00a7r  " + subtitle;
+        // Player-facing chat line: auto-add the vanilla [UniLogin] prefix when missing and
+        // never duplicate one.
+        line1 = withChatPrefix(i18n, locale, line1);
 
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("seconds", Integer.toString(Math.max(0, seconds)));
         ph.put("attempts", Integer.toString(Math.max(0, attempts)));
         String line2 = toLegacy(i18n.render(locale, "unilogin.reminder.actionbar", ph, false));
         return new String[] { line1, line2 };
+    }
+
+    /**
+     * Vanilla UI v2 prefix guarantee for already-rendered legacy (§) chat text (e.g. the
+     * compact reminder's first line): if the plain text does not already start with
+     * {@code [UniLogin]}, prepend the original legacy prefix from {@code unilogin.chat.prefix}.
+     * Used only for player-facing chat lines; console/log output never goes through here.
+     */
+    public static String withChatPrefix(I18n i18n, String locale, String legacyText) {
+        if (legacyText == null || legacyText.isEmpty()) {
+            return legacyText;
+        }
+        if (legacyText.replaceAll("\u00a7.", "").startsWith("[UniLogin]")) {
+            return legacyText;
+        }
+        String prefix = toLegacy(i18n.render(locale, "unilogin.chat.prefix",
+                new HashMap<String, String>(), false));
+        return prefix + legacyText;
     }
 
     /**
