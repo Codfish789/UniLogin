@@ -106,8 +106,7 @@ class VanillaUiPilotTest {
     @Test
     void screenSourceIsVanillaNativeAndKeepsAllBehavior() throws Exception {
         String src = src("src/main/java/io/github/codfish789/unilogin/fabric/client/LoginScreen.java");
-        assertTrue(src.contains("renderBackgroundTexture(context, Screen.MENU_BACKGROUND_TEXTURE")
-                        || src.contains("renderBackgroundTexture(context)"),
+        assertTrue(src.contains("inworld_menu_background.png") || src.contains("renderBackgroundTexture(context)"),
                 "vanilla menu dirt background texture");
         assertFalse(src.contains("0xD0101018") || src.contains("0xFF2E2E38") || src.contains("0xFF9AE6A0")
                         || src.contains("0xFFFF6060") || src.contains("0xFF4A4A5A") || src.contains("0xFF24242C")
