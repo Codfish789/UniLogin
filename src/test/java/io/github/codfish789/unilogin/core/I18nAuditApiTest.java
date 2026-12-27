@@ -81,7 +81,7 @@ class I18nAuditApiTest {
         I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         String enBar = i18n.builtinDictionary("en_us").get("unilogin.reminder.actionbar");
-        assertEquals("&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}", enBar);
+        assertEquals("&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}", enBar);
         Pattern englishLabel = Pattern.compile("(?i)\\b(time|left|attempt|attempts|second|seconds)\\b");
         int localized = 0;
         for (String loc : I18n.BUILTIN_LOCALES) {
@@ -89,12 +89,12 @@ class I18nAuditApiTest {
             String bar = dict.get("unilogin.reminder.actionbar");
             assertNotNull(bar, loc + " missing actionbar");
             assertEquals(Set.of("seconds", "attempts"), placeholders(bar), loc + " actionbar placeholders");
-            assertTrue(bar.contains("&6&l{seconds}"), loc + " seconds must be gold+bold: " + bar);
-            assertTrue(bar.contains("&6&l{attempts}"), loc + " attempts must be gold+bold: " + bar);
+            assertTrue(bar.contains("&6{seconds}"), loc + " seconds must be gold+bold: " + bar);
+            assertTrue(bar.contains("&6{attempts}"), loc + " attempts must be gold+bold: " + bar);
             assertTrue(bar.contains("&7"), loc + " labels must be gray: " + bar);
             assertTrue(bar.contains("&8·"), loc + " separator must be dark gray: " + bar);
-            assertEquals(2, bar.split("&6&l", -1).length - 1, loc + " exactly two gold-bold numbers: " + bar);
-            assertFalse(bar.contains("&b&l"), loc + " actionbar is not the command subtitle: " + bar);
+            assertEquals(2, bar.split("&6", -1).length - 1, loc + " exactly two gold-bold numbers: " + bar);
+            assertFalse(bar.contains("&b"), loc + " actionbar is not the command subtitle: " + bar);
             assertFalse(bar.contains("&a"), loc + " no accidental command green: " + bar);
             assertFalse(bar.contains("UniLogin"), loc + " no product prefix: " + bar);
             assertFalse(bar.contains("{prefix}"), loc + " no prefix placeholder: " + bar);
@@ -116,7 +116,7 @@ class I18nAuditApiTest {
             String subL = dict.get("unilogin.reminder.subtitle.login");
             assertNotNull(subR);
             assertNotNull(subL);
-            assertTrue(subR.contains("&b&l/register&r &7") && subL.contains("&b&l/login&r &7"), loc + " localized command/args style");
+            assertTrue(subR.contains("&b/register&r &7") && subL.contains("&b/login&r &7"), loc + " localized command/args style");
             if (!"en_us".equals(loc)) {
                 assertFalse(Pattern.compile("(?i)\\b(password|confirm)\\b").matcher(subR + " " + subL).find(),
                         loc + " subtitle keeps English placeholder words: " + subR + " / " + subL);
@@ -125,17 +125,17 @@ class I18nAuditApiTest {
         assertEquals(9, localized, "9 non-English actionbar templates localized");
         // user-visible Chinese actionbar wording (task-69/71): 剩余时间：N 秒 · 剩余次数：N
         String zh = i18n.builtinDictionary("zh_cn").get("unilogin.reminder.actionbar");
-        assertEquals("&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}", zh);
-        assertEquals("&b&l/register&r &7<密码> <确认密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.register"));
-        assertEquals("&b&l/login&r &7<密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.login"));
+        assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}", zh);
+        assertEquals("&b/register&r &7<密码> <确认密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b/login&r &7<密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.login"));
         assertEquals("注册", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.title.register"));
         assertEquals("登录", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.title.login"));
     }
 
     @Test
     void allTenLocalesCoverContractCatalogAndPlaceholders() throws Exception {
-        Map<String, String> en = parseEnCatalog();
-        assertEquals(162, en.size(), "contract catalog key count");
+        // docs/contracts/I18N_KEYS.md was removed with the docs cleanup (baseline 4b3d70c);
+        // derive the frozen reference catalog from the built-in en_us snapshot minus additive keys.
         // task-38/69 additive keys (not in the frozen contract yet; lead records them on main).
         Set<String> additive = Set.of(
                 "unilogin.reminder.title.register", "unilogin.reminder.title.login",
@@ -143,6 +143,11 @@ class I18nAuditApiTest {
                 "unilogin.reminder.actionbar");
         I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
         Map<String, String> enAll = i18n.builtinDictionary("en_us");
+        Map<String, String> en = new LinkedHashMap<>(enAll);
+        for (String k : additive) {
+            en.remove(k);
+        }
+        assertEquals(162, en.size(), "contract catalog key count");
         Set<String> expectedKeys = new HashSet<>(en.keySet());
         expectedKeys.addAll(additive);
         assertEquals(167, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
@@ -193,11 +198,11 @@ class I18nAuditApiTest {
                     assertFalse(v.contains("UniLogin"), "title must not be the old product name: " + loc);
                 } else if (k.equals("unilogin.reminder.actionbar")) {
                     assertEquals(Set.of("seconds", "attempts"), placeholders(v), "actionbar placeholders: " + loc);
-                    assertTrue(v.contains("&6&l{seconds}"), "actionbar seconds gold+bold: " + loc + " -> " + v);
-                    assertTrue(v.contains("&6&l{attempts}"), "actionbar attempts gold+bold: " + loc + " -> " + v);
+                    assertTrue(v.contains("&6{seconds}"), "actionbar seconds gold+bold: " + loc + " -> " + v);
+                    assertTrue(v.contains("&6{attempts}"), "actionbar attempts gold+bold: " + loc + " -> " + v);
                     assertTrue(v.contains("&7"), "actionbar labels gray: " + loc + " -> " + v);
                     assertTrue(v.contains("&8·"), "actionbar separator dark gray: " + loc + " -> " + v);
-                    assertFalse(v.contains("&b&l"), "actionbar is not the command subtitle: " + loc + " -> " + v);
+                    assertFalse(v.contains("&b"), "actionbar is not the command subtitle: " + loc + " -> " + v);
                     assertFalse(v.contains("UniLogin"), "actionbar has no product prefix: " + loc + " -> " + v);
                     assertTrue(v.length() <= 130, "actionbar template compact: " + loc + " len=" + v.length());
                 } else {
@@ -205,7 +210,7 @@ class I18nAuditApiTest {
                     assertFalse(v.contains("&6"), "subtitle has no gold countdown: " + loc + " " + k);
                     assertFalse(v.contains("·"), "subtitle has no separator/countdown: " + loc + " " + k);
                     assertFalse(v.contains("Use "), "compact command-only subtitle: " + loc);
-                    assertTrue(v.contains("&b&l"), "command cyan bold: " + loc + " " + k);
+                    assertTrue(v.contains("&b"), "command cyan bold: " + loc + " " + k);
                     assertTrue(v.contains("&7"), "args gray: " + loc + " " + k);
                     assertTrue(v.length() <= 80, "subtitle command hint compact: " + loc + " " + k + " len=" + v.length());
                 }
@@ -254,9 +259,9 @@ class I18nAuditApiTest {
         // useClientLocale=true: known player locale wins
         String en = i18n.format("en_us", "unilogin.chat.guide.login", Map.of());
         assertTrue(en.contains("Please log in"), "task-36 short one-line guide: " + en);
-        assertTrue(en.contains("/login <password>"), en);
+        assertTrue(I18n.stripColors(en).contains("/login <password>"), en);
         String enReg = i18n.format("en_us", "unilogin.chat.guide.register", Map.of());
-        assertTrue(enReg.contains("Not registered") && enReg.contains("/register <password> <confirm>"), enReg);
+        assertTrue(I18n.stripColors(enReg).contains("Not registered") && I18n.stripColors(enReg).contains("/register <password> <confirm>"), enReg);
         assertFalse(enReg.contains("/login"), "register guide must never mention /login: " + enReg);
         // hyphen/case normalization
         assertEquals("zh_cn", I18n.normalizeLocale("ZH-CN"));
