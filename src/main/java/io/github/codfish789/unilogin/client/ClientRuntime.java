@@ -802,7 +802,7 @@ public final class ClientRuntime {
             return 0;
         }
         long elapsed = Math.max(0L, System.currentTimeMillis() - challengeAt) / 1000L;
-        return (int) Math.max(0L, ch.authTimeoutSeconds - elapsed);
+        return (int) Math.max(1L, ch.authTimeoutSeconds - elapsed); // clamp displayed seconds >=1 at deadline boundary
     }
 
     /** Screens belonging to disconnect/error flows must never be covered by the auth GUI. */
