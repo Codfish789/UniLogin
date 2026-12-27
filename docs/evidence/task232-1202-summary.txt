@@ -1,5 +1,0 @@
-1.20.2-NeoForge task-232 join-time metadata pre-clear (2026-12-26)
-clean build: 123 tests / 15 suites / 0 failures (baseline 121 + MetadataRestoreOrderTest 2)
-jar: 23,869,023 B sha256 d56e55bd8b6e3eb5dbbde7318a771a1d5e3486cf0793bd9f78144ac48fad396d
-raw: raw73 16/16 (retry; first run 15/16 timing flake), raw69 28/28, raw97 10/10, full 23/23, command main 26/26 (retry; first run connect timeout during server "Can't keep up!" load).
-join-time preset meta visibility: static audit -> filtered (preVoid gate armed in listener <init>; LOCKED_INFO_DROP); no leak found; real-client metapre UNVERIFIED

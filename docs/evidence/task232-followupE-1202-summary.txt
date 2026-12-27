@@ -1,8 +1,0 @@
-1.20.2-NeoForge follow-up E: same-source graceDelivered/login-gui HUD defect fix + raw rerun (2026-12-26)
-finding: 1.20.4 real-client nv_void_main pre-fix 49/50 only fail nv_login_gui_clears_hud -> same code as 1.20.2: AuthManager.issueChallenge suppressNextGuide branch set graceDelivered=true for compatible clients; tickReminders chatActive = graceDelivered || mode==MODE_CHAT -> after /login gui switched to GUI + clearTitle, the persistent title/subtitle/actionbar group was re-sent.
-fix: only set graceDelivered=true when !s.clientCompatible (same as 1.20.6 task-167 / 1.20.4 76f60c5); graceStartTick=-1 already suppresses the delayed no-client guide.
-test: new LoginGuiHudClearTest (source-order pin) -> 124 tests / 16 suites / 0 fail (was 123 / 15).
-jar: 23,869,024 B sha256 20b99d24b3af85e7bda199cdd40f42c94bf6da62da03a116e3a41003d6fa632b
-raw (new jar): raw69 28/28, raw97 10/10, full 23/23, command main 26/26, raw73 16/16 PASS.
-real 1.20.2 client: UNVERIFIED (no 1.20.2 harness; defect confirmed by source identity + 1.20.4 real-client reproduction).
-1.20.1-NeoForge: no suppressNextGuide; issueChallenge sets graceDelivered=false on !rotation; CHAT logout sets graceDelivered=true but the following requestRsa->issueChallenge(false) resets false -> normal /login gui path not affected; static audit only (no real client, UNVERIFIED). No code change for 1.20.1.
