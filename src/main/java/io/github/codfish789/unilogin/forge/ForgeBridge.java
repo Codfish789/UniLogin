@@ -772,6 +772,12 @@ public final class ForgeBridge implements RuntimeBridge {
     @Override
     public boolean isolationLeaveVoid(UUID playerId, String returnDim, double x, double y, double z,
                                       float yaw, float pitch, String returnGameMode) {
+        // HARDENING: never mutate world/player state from an off-thread caller. Logout/disconnect
+        // paths hop to the server thread; this is defense-in-depth for any future caller.
+        if (server == null || !server.isSameThread()) {
+            LOG.warn("UniLogin void return skipped: called off the server thread");
+            return false;
+        }
         ServerPlayer p = player(playerId);
         if (p == null) {
             return false;
