@@ -49,6 +49,14 @@ public final class ReminderStyle {
         return remainingAttempts;
     }
 
+    /**
+     * Same real remaining-attempts display value used for chat templates (0..254), mapping the
+     * unknown/unlimited 0xFF and out-of-range values to 0 (vanilla v2 invalid_password {attempts}).
+     */
+    public static int remainingAttemptsForDisplay(int remainingAttempts) {
+        return remainingAttempts < 0 || remainingAttempts > 254 ? 0 : remainingAttempts;
+    }
+
     /** i18n key for the actionbar: with attempts when the server supplied a real count. */
     public static String actionbarKey(int remainingAttempts) {
         return attemptsForActionbar(remainingAttempts) >= 0

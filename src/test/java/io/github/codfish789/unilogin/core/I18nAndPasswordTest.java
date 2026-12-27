@@ -53,33 +53,46 @@ class I18nAndPasswordTest {
                 assertNotNull(sub, loc + " missing " + key);
                 assertFalse(sub.contains("{seconds}"), loc + " " + key + " must not carry seconds: " + sub);
                 assertFalse(sub.contains("{attempts}"), loc + " " + key + " must not carry attempts: " + sub);
-                assertTrue(sub.contains("&b&l/"), loc + " " + key + " must keep the cyan bold command: " + sub);
+                assertFalse(sub.contains("&l"), loc + " " + key + " must not be bold (vanilla v2): " + sub);
+                assertTrue(sub.contains("&b/"), loc + " " + key + " must keep the cyan command: " + sub);
+                assertTrue(sub.contains("&7"), loc + " " + key + " args must be gray: " + sub);
             }
             assertTrue(m.get("unilogin.reminder.subtitle.register").contains("/register"), loc);
             assertTrue(m.get("unilogin.reminder.subtitle.login").contains("/login"), loc);
-            // Actionbar = the smallest text: grey labels + bold gold numbers for time AND attempts.
+            // Actionbar = the smallest text: grey labels + gold numbers (non-bold) for time AND attempts.
             String bar = m.get("unilogin.reminder.actionbar");
             assertNotNull(bar, loc + " missing actionbar key");
             assertTrue(bar.contains("{seconds}"), loc + " actionbar needs seconds: " + bar);
             assertTrue(bar.contains("{attempts}"), loc + " actionbar needs attempts: " + bar);
             assertTrue(bar.contains("&7"), loc + " actionbar labels must be grey: " + bar);
-            assertTrue(bar.contains("&6&l{seconds}"), loc + " actionbar seconds must be bold gold: " + bar);
-            assertTrue(bar.contains("&6&l{attempts}"), loc + " actionbar attempts must be bold gold: " + bar);
+            assertFalse(bar.contains("&l"), loc + " actionbar must be non-bold (vanilla v2): " + bar);
+            assertTrue(bar.contains("&6{seconds}"), loc + " actionbar seconds must be gold: " + bar);
+            assertTrue(bar.contains("&6{attempts}"), loc + " actionbar attempts must be gold: " + bar);
+            assertTrue(bar.contains("&8·"), loc + " actionbar separator must be dark grey: " + bar);
             String timeOnly = m.get("unilogin.reminder.actionbar.timeOnly");
             assertNotNull(timeOnly, loc + " missing timeOnly actionbar key");
             assertTrue(timeOnly.contains("{seconds}"), loc);
             assertFalse(timeOnly.contains("{attempts}"), loc);
+            assertFalse(timeOnly.contains("&l"), loc + " timeOnly actionbar must not be bold: " + timeOnly);
+            assertTrue(timeOnly.contains("&6{seconds}"), loc + " timeOnly seconds gold: " + timeOnly);
         }
-        // task-161: zh actionbar wording/spacing must match UX_STANDARD exactly ("剩余次数", space before 秒).
-        assertEquals("&7剩余时间：&6&l{seconds}&r&7 秒 &8· &7剩余次数：&6&l{attempts}&r&7",
+        // Vanilla v2 pilot: zh_cn / zh_tw / en actionbar wording/spacing (two spaces around the dot,
+        // gray labels, gold non-bold numbers; the "剩余次数" wording is retained).
+        assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"),
-                "zh_cn actionbar template is the UX_STANDARD wording");
-        assertEquals("剩余时间：49 秒 · 剩余次数：3",
+                "zh_cn actionbar template is the vanilla v2 wording");
+        assertEquals("剩余时间：49 秒  ·  剩余次数：3",
                 I18n.stripFormatting(i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)),
                 "zh_cn actionbar rendered text (spaces + 剩余次数)");
-        assertEquals("剩餘時間：49 秒 · 剩餘次數：3",
+        assertEquals("剩餘時間：49 秒  ·  剩餘次數：3",
                 I18n.stripFormatting(i18n.text("zh_tw", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)),
                 "zh_tw actionbar rendered text (spaces + 剩餘次數)");
+        assertEquals("Time left: 49s  ·  Attempts left: 3",
+                I18n.stripFormatting(i18n.text("en_us", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)));
+        assertEquals("Time left: 49s",
+                I18n.stripFormatting(i18n.text("en_us", "unilogin.reminder.actionbar.timeOnly", "seconds", 49)));
+        assertEquals("剩余时间：49 秒",
+                I18n.stripFormatting(i18n.text("zh_cn", "unilogin.reminder.actionbar.timeOnly", "seconds", 49)));
     }
 
     private static String placeholders(String s) {
