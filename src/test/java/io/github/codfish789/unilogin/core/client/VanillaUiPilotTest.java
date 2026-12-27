@@ -220,4 +220,37 @@ class VanillaUiPilotTest {
         assertEquals(3, c.auth.maxFailuresPerConnection);
         assertNotNull(TEXT.snapshot("en_us").get("unilogin.gui.label.countdown"));
     }
+
+    @Test
+    void guiInlineErrorsFillAllPlaceholdersAndShrinkLongMessages() throws Exception {
+        for (String loc : I18n.BUILTIN) {
+            String shortMsg = plain(loc, "unilogin.error.password_too_short", "min", 6);
+            assertFalse(shortMsg.contains("{"), loc + " short error leaked placeholder: " + shortMsg);
+            String longMsg = plain(loc, "unilogin.error.password_too_long", "max", 64);
+            assertFalse(longMsg.contains("{"), loc + " long error leaked placeholder: " + longMsg);
+            String wrong = plain(loc, "unilogin.error.invalid_password", "attempts", 2);
+            assertFalse(wrong.contains("{"), loc + " wrong-password error leaked placeholder: " + wrong);
+            assertTrue(wrong.contains("2"), loc + " attempts filled: " + wrong);
+        }
+        assertEquals("Password is too short: at least 6 characters required.",
+                plain("en_us", "unilogin.error.password_too_short", "min", 6));
+        assertEquals("密码过短：至少需要 6 位。",
+                plain("zh_cn", "unilogin.error.password_too_short", "min", 6));
+        assertEquals("Password is too long: at most 64 characters allowed.",
+                plain("en_us", "unilogin.error.password_too_long", "max", 64));
+        assertEquals("Incorrect password. 2 attempts left.",
+                plain("en_us", "unilogin.error.invalid_password", "attempts", 2));
+        String src = new String(Files.readAllBytes(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")), StandardCharsets.UTF_8);
+        assertTrue(src.contains("private static String errorText(String key)"), "GUI errors use one placeholder helper");
+        assertTrue(src.contains("errorText(failure)"), "local validation errors fill {min}/{max}");
+        assertTrue(src.contains("errorText(key)"), "server inline errors fill {min}/{max}/{attempts}");
+        assertTrue(src.contains("\"min\", minLen(), \"max\", maxLen()")
+                        && src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts)"),
+                "errorText supplies min/max/attempts");
+        assertTrue(src.contains("float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;")
+                        && src.contains("g.pose().scale(scale, scale, 1.0f)"),
+                "long inline errors shrink to the 240 content width instead of being truncated");
+        assertEquals(240, VanillaUiLayout.CONTENT_W);
+    }
 }
