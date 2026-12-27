@@ -132,7 +132,23 @@ class VanillaUiPilotTest {
         assertFalse(src.contains("fillGradient"), "no gradient overlay; flat 0xC0000000 darkening only");
         assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
                 "vanilla bordered EditBox + white text");
-        assertTrue(src.contains("setHint(") && src.contains("setSuggestion("), "native #808080 placeholders");
+        assertFalse(src.contains("setHint("), "no native EditBox hint (version-dependent focus/append)");
+        assertFalse(src.contains("setSuggestion("), "no native EditBox suggestion (never append after typed text)");
+        assertTrue(src.contains("this.passwordBox.getValue().isEmpty()") && src.contains("this.confirmBox.getValue().isEmpty()"),
+                "manual placeholders shown only when the field is empty");
+        assertTrue(src.contains("this.contentX + 4, this.passBoxY + 6") && src.contains("this.contentX + 4, this.confirmBoxY + 6"),
+                "placeholders at contentX + 4, boxY + 6");
+        assertTrue(src.contains("unilogin.gui.placeholder.password") && src.contains("unilogin.gui.placeholder.confirmPassword"),
+                "placeholder i18n keys used");
+        int superRender = src.indexOf("super.render(g, mouseX, mouseY, partialTick);");
+        int placeholderIdx = src.indexOf("this.passwordBox.getValue().isEmpty()");
+        assertTrue(superRender > 0 && placeholderIdx > superRender,
+                "manual placeholders are drawn after field widgets (after super.render)");
+        assertTrue(src.contains("this.passBoxY + 6, 0xFF000000 | VanillaUiLayout.HINT, false);")
+                && src.contains("this.confirmBoxY + 6, 0xFF000000 | VanillaUiLayout.HINT, false);"),
+                "grey #808080 placeholder, no shadow, opaque ARGB");
+        assertTrue(src.contains("drawCenteredFit") && src.contains("VanillaUiLayout.RULES_GRAY") && src.contains("VanillaUiLayout.RED"),
+                "rules/error fit-to-240 rendering and colours retained");
         assertTrue(src.contains("Button.builder("), "all buttons use vanilla grey Button appearance");
         assertTrue(src.contains("this.font.width(switchLabel) + 16")
                         && src.contains("this.font.width(disconnectLabel) + 16")

@@ -127,8 +127,6 @@ public final class AuthScreen extends Screen {
         this.passwordBox.setMaxLength(128);
         this.passwordBox.setBordered(true);
         this.passwordBox.setTextColor(VanillaUiLayout.WHITE);
-        this.passwordBox.setHint(Component.literal(ClientBootstrap.t("unilogin.gui.placeholder.password")));
-        this.passwordBox.setSuggestion(ClientBootstrap.t("unilogin.gui.placeholder.password"));
         this.passwordBox.setFormatter(this::maskedPassword);
         this.addRenderableWidget(this.passwordBox);
 
@@ -141,8 +139,6 @@ public final class AuthScreen extends Screen {
             this.confirmBox.setMaxLength(128);
             this.confirmBox.setBordered(true);
             this.confirmBox.setTextColor(VanillaUiLayout.WHITE);
-            this.confirmBox.setHint(Component.literal(ClientBootstrap.t("unilogin.gui.placeholder.confirmPassword")));
-            this.confirmBox.setSuggestion(ClientBootstrap.t("unilogin.gui.placeholder.confirmPassword"));
             this.confirmBox.setFormatter(this::maskedConfirm);
             this.addRenderableWidget(this.confirmBox);
             this.confirmEye = eyeButton(this.eyeX, this.confirmBoxY, true, this.confirmRevealed);
@@ -612,6 +608,18 @@ public final class AuthScreen extends Screen {
         // Widgets first: in 1.21.1 super.render() also triggers renderBackground() (dirt); in
         // 1.21.11 the background was already drawn from renderBackground() before render().
         super.render(g, mouseX, mouseY, partialTick);
+
+        // Vanilla UI text spec: draw input placeholders manually. Native EditBox hint/suggestion
+        // hides while focused and appends the suggestion after typed text; a manual grey draw after
+        // the widgets keeps one consistent placeholder (shown whenever empty, focused or not).
+        if (this.passwordBox != null && this.passwordBox.getValue().isEmpty()) {
+            g.drawString(this.font, ClientBootstrap.t("unilogin.gui.placeholder.password"),
+                    this.contentX + 4, this.passBoxY + 6, 0xFF000000 | VanillaUiLayout.HINT, false);
+        }
+        if (form == Protocol.FORM_REGISTER && this.confirmBox != null && this.confirmBox.getValue().isEmpty()) {
+            g.drawString(this.font, ClientBootstrap.t("unilogin.gui.placeholder.confirmPassword"),
+                    this.contentX + 4, this.confirmBoxY + 6, 0xFF000000 | VanillaUiLayout.HINT, false);
+        }
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientBootstrap.t(ClientViewPolicy.headingKey(form));
