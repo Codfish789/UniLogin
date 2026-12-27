@@ -547,8 +547,22 @@ public final class Protection {
                 }
             }
         }
+        MinecraftServer srv = auth.server();
+        // Hardening 2.1 defense-in-depth: world/gamemode mutations must only run on the server
+        // thread (disconnect hooks can fire off-thread in other loaders). Off-thread callers get
+        // false without touching world state; the main-thread logout/cleanup path retries.
+        if (srv != null && !srv.isSameThread()) {
+            LOG.warn("UniLogin: void isolation: restoreFromVoid refused off server thread for {} ({})",
+                    s.username, Thread.currentThread().getName());
+            return false;
+        }
+        synchronized (s) {
+            if (s.isolationRestoring) {
+                return false;
+            }
+            s.isolationRestoring = true;
+        }
         try {
-            MinecraftServer srv = auth.server();
             String dim = IsolationPolicy.returnDimension(s.isolationReturnDim);
             ResourceLocation rl = ResourceLocation.tryParse(dim);
             ServerLevel back = srv == null || rl == null ? null
@@ -598,6 +612,10 @@ public final class Protection {
         } catch (Throwable t) {
             LOG.warn("UniLogin: void isolation: return failed for {} ({})", s.username, t.getClass().getSimpleName());
             return false;
+        } finally {
+            synchronized (s) {
+                s.isolationRestoring = false;
+            }
         }
     }
 
@@ -928,6 +946,16 @@ public final class Protection {
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer p) {
+            MinecraftServer srv = auth.server();
+            if (srv != null && !srv.isSameThread()) {
+                // Hardening 2.1: PlayerLoggedOutEvent is expected on the server thread; hop
+                // defensively rather than mutating world state from a networking thread.
+                srv.execute(() -> {
+            io.github.codfish789.unilogin.protocol.NetworkHandler.clearPending(p.getUUID());
+                    auth.onPlayerLogout(p);
+                });
+                return;
+            }
             io.github.codfish789.unilogin.protocol.NetworkHandler.clearPending(p.getUUID());
             auth.onPlayerLogout(p);
         }
