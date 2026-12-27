@@ -4,14 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Map;
 
 import io.github.codfish789.unilogin.core.client.UiTheme;
 import io.github.codfish789.unilogin.core.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.protocol.Messages;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -136,6 +140,35 @@ class VanillaUiStyleTest {
         assertEquals("&c密码错误，还可尝试 &62&c 次。",
                 i18n.format("zh_cn", "unilogin.error.invalid_password",
                         io.github.codfish789.unilogin.core.util.J8.map("attempts", 2)));
+    }
+
+    @Test
+    void invalidPasswordErrorArgsCarryRealRemainingAttempts() throws Exception {
+        Class<?> state = Class.forName("io.github.codfish789.unilogin.fabric.client.ClientAuthState");
+        Field pendingRequestId = state.getDeclaredField("pendingRequestId");
+        pendingRequestId.setAccessible(true);
+        Method onResult = state.getDeclaredMethod("onResult", Messages.AuthResult.class);
+        onResult.setAccessible(true);
+        Field errorArgsField = state.getDeclaredField("errorArgs");
+        errorArgsField.setAccessible(true);
+
+        // code 1 == ERR_INVALID_PASSWORD; a non-zero pendingRequestId makes the result current.
+        pendingRequestId.setLong(null, 4242L);
+        onResult.invoke(null, new Messages.AuthResult(1, 4242L, 1, 2, 0, 0, 0));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> args = (Map<String, Object>) errorArgsField.get(null);
+        assertEquals(2, args.get("attempts"), "invalid_password errorArgs must carry the real remaining attempts");
+        I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
+        String shown = i18n.format("en_us", "unilogin.error.invalid_password", args);
+        assertTrue(shown.contains("2") && shown.contains("attempts left"), "inline error uses the real attempts: " + shown);
+        assertFalse(shown.contains("{attempts}"), "inline error must not leak the literal placeholder: " + shown);
+
+        // Exhausted attempts stay 0 rather than going negative.
+        pendingRequestId.setLong(null, 4343L);
+        onResult.invoke(null, new Messages.AuthResult(1, 4343L, 1, 0, 0, 0, 0));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> zeroArgs = (Map<String, Object>) errorArgsField.get(null);
+        assertEquals(0, zeroArgs.get("attempts"), "0 remaining attempts must be exposed as 0 in errorArgs");
     }
 
     @Test
