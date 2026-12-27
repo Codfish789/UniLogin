@@ -488,7 +488,7 @@ class AuthFlowTest {
         manager.tick();
         pumpUntil(() -> !bridge.chats.isEmpty(), 2000);
         String reminder = io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(bridge.chats.get(0));
-        assertTrue(reminder.startsWith("[UniLogin]") && reminder.contains("/login") && reminder.contains("s)"),
+        assertTrue(reminder.startsWith("[UniLogin]") && reminder.contains("/login") && reminder.contains("s left"),
                 "display=chat sends a single-line short reminder with countdown: " + reminder);
         assertEquals(startsBeforeReload, bridge.titleStarts.size(), "chat display never starts a title");
     }

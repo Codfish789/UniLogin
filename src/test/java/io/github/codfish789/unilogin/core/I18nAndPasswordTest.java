@@ -38,7 +38,7 @@ class I18nAndPasswordTest {
                 assertEquals(placeholders(e.getValue()), placeholders(v), loc + " placeholders for " + e.getKey());
             }
             // 2026-12-25: subtitle is the command hint ONLY (no countdown/seconds); the actionbar
-            // carries {seconds} + {attempts} with gray labels, gold bold numbers and a dark-gray dot.
+            // carries {seconds} + {attempts} with gray labels, gold non-bold numbers and a dark-gray dot (vanilla v2).
             assertEquals("[]", placeholders(m.get("unilogin.reminder.subtitle.register")),
                     loc + " register subtitle must not carry a countdown");
             assertEquals("[]", placeholders(m.get("unilogin.reminder.subtitle.login")),
@@ -46,18 +46,18 @@ class I18nAndPasswordTest {
             assertEquals("[{attempts}, {seconds}]", placeholders(m.get("unilogin.reminder.actionbar")),
                     loc + " actionbar placeholders");
             String bar = m.get("unilogin.reminder.actionbar");
-            assertTrue(bar.contains("&7") && bar.contains("&6&l") && bar.contains("&8·"),
+            assertTrue(bar.contains("&7") && bar.contains("&6") && bar.contains("&8·") && !bar.contains("&l"),
                     loc + " actionbar style: gray label + gold bold number + dark-gray dot: " + bar);
             assertTrue(!m.get("unilogin.reminder.subtitle.login").contains("秒")
                     && !m.get("unilogin.reminder.subtitle.login").matches(".*\\{seconds\\}.*"),
                     loc + " subtitle must not contain seconds");
         }
-        assertEquals("&7Time left: &6&l{seconds}s &8· &7Attempts left: &6&l{attempts}",
+        assertEquals("&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}",
                 en.get("unilogin.reminder.actionbar"));
-        assertEquals("&7剩余时间：&6&l{seconds} 秒 &8· &7剩余次数：&6&l{attempts}",
+        assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"));
-        assertEquals("&b&l/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
-        assertEquals("&b&l/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
+        assertEquals("&b/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
+        assertEquals("&b/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
     }
 
     private static String placeholders(String s) {

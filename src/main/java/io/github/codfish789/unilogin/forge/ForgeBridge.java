@@ -99,15 +99,20 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public void chat(UUID playerId, String legacyText) {
-        final String text = legacyText == null ? "" : legacyText;
+        final String raw = legacyText == null ? "" : legacyText;
         if (playerId == null) {
+            // Console/log path: do NOT add the in-game prefix here (LOG already tags UniLogin).
             if (server != null && server.isSameThread()) {
-                server.sendSystemMessage(Components.fromLegacy(text));
+                server.sendSystemMessage(Components.fromLegacy(raw));
             } else {
-                LOG.info("[UniLogin] {}", I18n.stripFormatting(text));
+                LOG.info("[UniLogin] {}", I18n.stripFormatting(raw));
             }
             return;
         }
+        // Vanilla UI style v2: every in-game chat/system feedback line starts with the existing
+        // vanilla legacy prefix. Messages whose template lacks {prefix} (e.g. invalid_password)
+        // get it here; existing-prefixed lines are not duplicated. Clickable markers are untouched.
+        final String text = withChatPrefix(raw);
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
             if (p != null) {
@@ -121,6 +126,20 @@ public final class ForgeBridge implements RuntimeBridge {
                 }
             }
         });
+    }
+
+    /**
+     * Adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does not already start
+     * with {@code [UniLogin]}. Package-private for tests; no console/log effect.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
     }
 
     @Override
@@ -358,28 +377,17 @@ public final class ForgeBridge implements RuntimeBridge {
     // ------------------------------------------------------------------ UX_STANDARD §3 titles
 
     /**
-     * Big title: ASCII brackets in accent colours + per-character teal→cyan→indigo→violet gradient,
-     * bold, localized word (Register/Login). ASCII-only decoration avoids missing glyphs.
+     * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
+     * single gold #FFAA00, bold, with the vanilla shadow. No gradient. Method name is kept for
+     * the reminder call site / source pins.
      */
-    private static Component gradientTitle(String word, boolean register) {
-        String w = word == null ? "" : word.trim();
-        if (w.isEmpty()) {
-            w = register ? "Register" : "Login";
-        }
-        MutableComponent out = Component.empty();
-        out.append(Component.literal("[").withStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_OPEN_BRACKET_RGB)).withBold(true)));
-        out.append(Component.literal(" "));
-        int[] cps = w.codePoints().toArray();
-        for (int i = 0; i < cps.length; i++) {
-            int rgb = ReminderStyle.gradientRgb(i, cps.length);
-            out.append(Component.literal(new String(Character.toChars(cps[i])))
-                    .withStyle(Style.EMPTY.withColor(TextColor.fromRgb(rgb)).withBold(true)));
-        }
-        out.append(Component.literal(" "));
-        out.append(Component.literal("]").withStyle(Style.EMPTY
-                .withColor(TextColor.fromRgb(ReminderStyle.TITLE_CLOSE_BRACKET_RGB)).withBold(true)));
-        return out;
+    private static net.minecraft.network.chat.MutableComponent gradientTitle(String word, boolean register) {
+        String text = word;
+        String full = "[" + " " + (text == null ? "" : text) + " " + "]";
+        return net.minecraft.network.chat.Component.literal(full)
+                .withStyle(net.minecraft.network.chat.Style.EMPTY
+                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(0xFFAA00))
+                        .withBold(true));
     }
 
     @Override
