@@ -117,7 +117,8 @@ class VanillaUiPilotTest {
                         || src.contains("aurora") || src.contains("UiStyle"),
                 "no dark scrim/panel/old teal-pink palette/aurora");
         assertTrue(src.contains("TextFieldWidget") && src.contains("setDrawsBackground(true)")
-                        && src.contains("setEditableColor(VanillaUiLayout.WHITE)"), "vanilla bordered TextFieldWidget + white text");
+                        && (src.contains("setEditableColor(VanillaUiLayout.WHITE)") || src.contains("setEditableColor(0xFFFFFFFF)")),
+                "vanilla bordered TextFieldWidget + white text");
         assertTrue(src.contains("setPlaceholder("), "native #808080 placeholders");
         assertTrue(src.contains("ButtonWidget.builder("), "all buttons use vanilla grey ButtonWidget appearance");
         assertTrue(src.contains("this.textRenderer.getWidth(switchLabel) + 16")
@@ -129,6 +130,7 @@ class VanillaUiPilotTest {
         assertTrue(src.contains("unilogin.gui.label.countdown") && src.contains("unilogin.gui.label.remainingAttempts"));
         assertFalse(src.contains("Time left:") || src.contains("Attempts left:"), "no hard-coded English status");
         assertTrue(src.contains("drawEye(") && src.contains("0xFFFF5555"), "vanilla grey eye + red hidden slash");
+        assertTrue(src.contains("opaque(") && src.contains("0xFFFFFFFF"), "1.21.11 ARGB: self-drawn GUI text/editable colour carry opaque alpha");
         assertTrue(src.contains("widget/button_highlighted") && src.contains("widget/button_disabled"),
                 "eye button uses the vanilla grey button sprites");
         assertTrue(src.contains("GLFW_KEY_ESCAPE") && src.contains("GLFW_KEY_ENTER")

@@ -126,7 +126,7 @@ public final class LoginScreen extends Screen {
         this.passwordField.setMaxLength(128);
         this.passwordField.setText("");
         this.passwordField.setDrawsBackground(true);
-        this.passwordField.setEditableColor(VanillaUiLayout.WHITE);
+        this.passwordField.setEditableColor(0xFFFFFFFF);
         this.passwordField.setPlaceholder(Text.literal(ClientLang.t("unilogin.gui.placeholder.password")));
         this.passwordField.addFormatter(this::maskProvider);
         this.addDrawableChild(this.passwordField);
@@ -140,7 +140,7 @@ public final class LoginScreen extends Screen {
         this.confirmField.setMaxLength(128);
         this.confirmField.setText("");
         this.confirmField.setDrawsBackground(true);
-        this.confirmField.setEditableColor(VanillaUiLayout.WHITE);
+        this.confirmField.setEditableColor(0xFFFFFFFF);
         this.confirmField.setPlaceholder(Text.literal(ClientLang.t("unilogin.gui.placeholder.confirmPassword")));
         this.confirmField.addFormatter(this::confirmMaskProvider);
         this.addDrawableChild(this.confirmField);
@@ -267,6 +267,11 @@ public final class LoginScreen extends Screen {
         }
     }
 
+    /** 1.21.11 text colours are ARGB; the shared vanilla palette is plain RGB -> add opaque alpha. */
+    private static int opaque(int rgb) {
+        return 0xFF000000 | (rgb & 0xFFFFFF);
+    }
+
     private static final class Run {
         final String text;
         final int color;
@@ -312,7 +317,7 @@ public final class LoginScreen extends Screen {
         }
         int x = this.width / 2 - total / 2;
         for (Run r : runs) {
-            context.drawText(this.textRenderer, r.text, x, y, r.color, true);
+            context.drawText(this.textRenderer, r.text, x, y, opaque(r.color), true);
             x += this.textRenderer.getWidth(r.text);
         }
     }
@@ -325,10 +330,10 @@ public final class LoginScreen extends Screen {
             context.getMatrices().pushMatrix();
             context.getMatrices().translate(centerX - w * scale / 2.0f, (float) y);
             context.getMatrices().scale(scale, scale);
-            context.drawText(this.textRenderer, text, 0, 0, color, true);
+            context.drawText(this.textRenderer, text, 0, 0, opaque(color), true);
             context.getMatrices().popMatrix();
         } else {
-            context.drawText(this.textRenderer, text, centerX - w / 2, y, color, true);
+            context.drawText(this.textRenderer, text, centerX - w / 2, y, opaque(color), true);
         }
     }
 
@@ -352,14 +357,14 @@ public final class LoginScreen extends Screen {
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form));
         context.drawCenteredTextWithShadow(this.textRenderer, Text.literal(heading), this.width / 2,
-                this.headingY, VanillaUiLayout.WHITE);
+                this.headingY, opaque(VanillaUiLayout.WHITE));
 
         // Labels: white with shadow, left-aligned to the input edge.
         context.drawText(this.textRenderer, ClientLang.t("unilogin.gui.field.password"), this.contentX,
-                this.passLabelY, VanillaUiLayout.WHITE, true);
+                this.passLabelY, opaque(VanillaUiLayout.WHITE), true);
         if (this.registerForm) {
             context.drawText(this.textRenderer, ClientLang.t("unilogin.gui.field.confirmPassword"), this.contentX,
-                    this.confirmLabelY, VanillaUiLayout.WHITE, true);
+                    this.confirmLabelY, opaque(VanillaUiLayout.WHITE), true);
         }
 
         boolean pending = ClientAuthState.isPending();
