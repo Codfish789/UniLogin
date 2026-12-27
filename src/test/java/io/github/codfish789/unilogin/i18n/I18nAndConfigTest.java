@@ -204,6 +204,7 @@ public class I18nAndConfigTest {
         assertEquals(750, c.protocol.minSubmitIntervalMs);
         assertEquals(40, c.protocol.noClientGraceTicks);
         assertEquals(30000, c.protocol.challengeTtlMs);
+        assertEquals(4096, c.protocol.maxInboundMessageBytes);
         assertEquals(12, c.security.hash.bcryptCost);
         assertEquals(6, c.security.password.minLength);
         assertEquals(64, c.security.password.maxLength);
@@ -368,6 +369,109 @@ public class I18nAndConfigTest {
         assertTrue(read(f).contains("\"enabled\":true"));
     }
 
+    @Test
+    public void maxInboundMessageBytesIsCanonicalWithLegacyReadCompatibility() throws Exception {
+        File dir = new File("build/test-db/config-inbound-" + System.nanoTime());
+        dir.mkdirs();
+        ConfigManager cm = new ConfigManager(dir);
+        assertTrue(cm.loadInitial().ok);
+        String json = read(new File(dir, "config/unilogin/config.json"));
+        assertTrue("generated config has canonical maxInboundMessageBytes", json.contains("\"maxInboundMessageBytes\": 4096"));
+        assertFalse("generated config never writes legacy maxSubmitPayloadBytes", json.contains("maxSubmitPayloadBytes"));
+        com.google.gson.JsonObject root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+        assertEquals("canonical config has 108 leaf keys", 108, countLeaves(root));
+        assertEquals("canonical top-level key order",
+                "configVersion,language,protocol,threads,logging,security,auth,lan,premium,registration,bans,session,proxy,protection,ui,commands,audit,storage",
+                joinKeys(root));
+        assertEquals("canonical protocol key order",
+                "challengeTtlMs,noClientGraceTicks,authTimeoutSeconds,minSubmitIntervalMs,maxInFlightPerPlayer,maxInboundMessageBytes,maxUsernameBytes,guiReopenCooldownMs,chatReminderIntervalSeconds,chatReminderDisplay,isolationMode",
+                joinKeys(root.getAsJsonObject("protocol")));
+
+        // legacy-only valid value is accepted and validated in the canonical range (512..4096).
+        File d2 = new File("build/test-db/config-inbound-legacy-" + System.nanoTime());
+        d2.mkdirs();
+        File f2 = new File(d2, "config/unilogin/config.json");
+        f2.getParentFile().mkdirs();
+        write(f2.getParentFile(), "config.json", "{\"configVersion\":1,\"protocol\":{\"maxSubmitPayloadBytes\":2048}}");
+        ConfigManager cm2 = new ConfigManager(d2);
+        ConfigManager.ReloadResult r2 = cm2.loadInitial();
+        assertTrue(r2.ok);
+        assertEquals(2048, cm2.get().protocol.maxInboundMessageBytes);
+        assertTrue("legacy key must not be reported invalid/unknown", r2.invalidKeys.isEmpty());
+
+        // legacy-only out-of-range value -> canonical default 4096, invalid key reported canonically.
+        File d3 = new File("build/test-db/config-inbound-badlegacy-" + System.nanoTime());
+        d3.mkdirs();
+        File f3 = new File(d3, "config/unilogin/config.json");
+        f3.getParentFile().mkdirs();
+        write(f3.getParentFile(), "config.json", "{\"configVersion\":1,\"protocol\":{\"maxSubmitPayloadBytes\":100}}");
+        ConfigManager cm3 = new ConfigManager(d3);
+        ConfigManager.ReloadResult r3 = cm3.loadInitial();
+        assertTrue(r3.ok);
+        assertEquals(4096, cm3.get().protocol.maxInboundMessageBytes);
+        assertTrue(r3.invalidKeys.contains("protocol.maxInboundMessageBytes"));
+        assertFalse(r3.invalidKeys.contains("protocol.maxSubmitPayloadBytes"));
+
+        // both keys: canonical wins (1024), legacy ignored and not invalid.
+        File d4 = new File("build/test-db/config-inbound-both-" + System.nanoTime());
+        d4.mkdirs();
+        File f4 = new File(d4, "config/unilogin/config.json");
+        f4.getParentFile().mkdirs();
+        write(f4.getParentFile(), "config.json", "{\"configVersion\":1,\"protocol\":{\"maxSubmitPayloadBytes\":2048,\"maxInboundMessageBytes\":1024}}");
+        ConfigManager cm4 = new ConfigManager(d4);
+        ConfigManager.ReloadResult r4 = cm4.loadInitial();
+        assertTrue(r4.ok);
+        assertEquals(1024, cm4.get().protocol.maxInboundMessageBytes);
+        assertTrue(r4.invalidKeys.isEmpty());
+
+        // both keys, canonical invalid: canonical wins -> invalid + default 4096 (legacy 2048 not used).
+        File d5 = new File("build/test-db/config-inbound-badboth-" + System.nanoTime());
+        d5.mkdirs();
+        File f5 = new File(d5, "config/unilogin/config.json");
+        f5.getParentFile().mkdirs();
+        write(f5.getParentFile(), "config.json", "{\"configVersion\":1,\"protocol\":{\"maxSubmitPayloadBytes\":2048,\"maxInboundMessageBytes\":100}}");
+        ConfigManager cm5 = new ConfigManager(d5);
+        ConfigManager.ReloadResult r5 = cm5.loadInitial();
+        assertTrue(r5.ok);
+        assertEquals(4096, cm5.get().protocol.maxInboundMessageBytes);
+        assertTrue(r5.invalidKeys.contains("protocol.maxInboundMessageBytes"));
+
+        // legacy wrong type: the file still loads; canonical falls back to 4096 with the canonical key reported.
+        File d6 = new File("build/test-db/config-inbound-badtype-" + System.nanoTime());
+        d6.mkdirs();
+        File f6 = new File(d6, "config/unilogin/config.json");
+        f6.getParentFile().mkdirs();
+        write(f6.getParentFile(), "config.json", "{\"configVersion\":1,\"protocol\":{\"maxSubmitPayloadBytes\":\"big\"}}");
+        ConfigManager cm6 = new ConfigManager(d6);
+        ConfigManager.ReloadResult r6 = cm6.loadInitial();
+        assertTrue(r6.ok);
+        assertEquals(4096, cm6.get().protocol.maxInboundMessageBytes);
+        assertTrue(r6.invalidKeys.contains("protocol.maxInboundMessageBytes"));
+    }
+
+    private static int countLeaves(com.google.gson.JsonObject o) {
+        int n = 0;
+        for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : o.entrySet()) {
+            if (e.getValue().isJsonObject()) {
+                n += countLeaves(e.getValue().getAsJsonObject());
+            } else {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    private static String joinKeys(com.google.gson.JsonObject o) {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : o.entrySet()) {
+            String k = e.getKey();
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(k);
+        }
+        return sb.toString();
+    }
     private static void write(File dir, String name, String content) throws Exception {
         OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(new File(dir, name)), StandardCharsets.UTF_8);
         try {
