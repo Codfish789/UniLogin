@@ -105,21 +105,39 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public void chat(UUID playerId, String legacyText) {
-        final String text = legacyText == null ? "" : legacyText;
+        final String raw = legacyText == null ? "" : legacyText;
         if (playerId == null) {
+            // Console/log path: do NOT add the in-game prefix here (LOG already tags UniLogin).
             if (server != null && server.isSameThread()) {
-                server.sendMessage(Components.fromLegacy(text), Util.NIL_UUID);
+                server.sendMessage(Components.fromLegacy(raw), Util.NIL_UUID);
             } else {
-                LOG.info("[UniLogin] {}", I18n.stripFormatting(text));
+                LOG.info("[UniLogin] {}", I18n.stripFormatting(raw));
             }
             return;
         }
+        // Vanilla UI style v2: every in-game chat/system feedback line gets the original
+        // gray-bracket/aqua [UniLogin] prefix exactly once (templates without {prefix} included).
+        final String text = withChatPrefix(raw);
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
             if (p != null) {
                 p.sendMessage(Components.fromLegacy(text), Util.NIL_UUID);
             }
         });
+    }
+
+    /**
+     * Adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does not already start
+     * with {@code [UniLogin]}. Package-private for tests; console/log path is not prefixed.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
     }
 
     @Override
@@ -342,32 +360,13 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     private static net.minecraft.network.chat.MutableComponent gradientTitle(String text) {
-        net.minecraft.network.chat.MutableComponent out = lit("");
-        out.append(lit("[")
+        // Vanilla UI style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included)
+        // is one gold #FFAA00, bold string; no aurora gradient. Name kept for call sites/pins.
+        String full = "[" + " " + (text == null ? "" : text) + " " + "]";
+        return new net.minecraft.network.chat.TextComponent(full)
                 .withStyle(net.minecraft.network.chat.Style.EMPTY
-                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
-                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_OPEN_BRACKET_RGB))
-                        .withBold(true)));
-        out.append(lit(" "));
-        int len = text.codePointCount(0, text.length());
-        int idx = 0;
-        for (int off = 0; off < text.length(); ) {
-            int cp = text.codePointAt(off);
-            String ch = new String(Character.toChars(cp));
-            off += Character.charCount(cp);
-            int rgb = io.github.codfish789.unilogin.core.client.ReminderStyle.gradientRgb(idx, len);
-            out.append(lit(ch)
-                    .withStyle(net.minecraft.network.chat.Style.EMPTY
-                            .withColor(net.minecraft.network.chat.TextColor.fromRgb(rgb)).withBold(true)));
-            idx++;
-        }
-        out.append(lit(" "));
-        out.append(lit("]")
-                .withStyle(net.minecraft.network.chat.Style.EMPTY
-                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(
-                                io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_CLOSE_BRACKET_RGB))
-                        .withBold(true)));
-        return out;
+                        .withColor(net.minecraft.network.chat.TextColor.fromRgb(0xFFAA00))
+                        .withBold(true));
     }
 
     private static net.minecraft.network.chat.MutableComponent lit(String text) {
