@@ -34,7 +34,7 @@ Le mode d'isolation par défaut est `lockdown` : le joueur reste à sa position 
 - Avec l'add-on client installé, `/login gui` (ou l'invite) ouvre l'écran de connexion. Cet écran permet de basculer vers les commandes de chat ou de se déconnecter.
 - Après une authentification réussie, le joueur est replacé à sa position et dans son mode de jeu d'origine et peut se déplacer et interagir normalement.
 - `/logout` renvoie le joueur à l'état verrouillé.
-- Le délai d'authentification par défaut est de 120 secondes et la limite de tentatives par défaut est de 3.
+- Le délai d'authentification par défaut est de 60 secondes et la limite de tentatives par défaut est de 3.
 
 ### Commandes
 

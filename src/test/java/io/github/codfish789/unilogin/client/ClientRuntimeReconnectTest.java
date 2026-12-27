@@ -58,7 +58,7 @@ public class ClientRuntimeReconnectTest {
     }
 
     private static Frames.Challenge newChallenge() {
-        return new Frames.Challenge(new byte[16], new byte[294], 0, 30, 120, 3, 6, 64,
+        return new Frames.Challenge(new byte[16], new byte[294], 0, 30, 60, 3, 6, 64,
                 ".*", "[ Register ]", "welcome");
     }
 

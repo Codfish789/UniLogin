@@ -34,7 +34,7 @@ O modo de isolamento padrão é `lockdown`: o jogador permanece em sua posição
 - Com o complemento de cliente instalado, `/login gui` (ou o aviso) abre a tela de login. A tela pode alternar para comandos de chat ou desconectar.
 - Após a autenticação bem-sucedida, o jogador retorna à sua posição e ao seu modo de jogo originais e pode se mover e interagir normalmente.
 - `/logout` retorna o jogador ao estado bloqueado.
-- O tempo limite de autenticação padrão é de 120 segundos e o limite de tentativas padrão é 3.
+- O tempo limite de autenticação padrão é de 60 segundos e o limite de tentativas padrão é 3.
 
 ### Comandos
 

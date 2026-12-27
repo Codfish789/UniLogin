@@ -34,7 +34,7 @@ Der standardmäßige Isolierungsmodus ist `lockdown`: Der Spieler bleibt an sein
 - Mit installiertem Client-Add-on öffnet `/login gui` (oder die Aufforderung) den Anmeldebildschirm. Der Bildschirm kann zu Chat-Befehlen wechseln oder die Verbindung trennen.
 - Nach erfolgreicher Authentifizierung kehrt der Spieler an seine ursprüngliche Position und in seinen ursprünglichen Spielmodus zurück und kann sich normal bewegen und interagieren.
 - `/logout` versetzt den Spieler zurück in den gesperrten Zustand.
-- Der standardmäßige Authentifizierungs-Timeout beträgt 120 Sekunden und das standardmäßige Versuchslimit 3.
+- Der standardmäßige Authentifizierungs-Timeout beträgt 60 Sekunden und das standardmäßige Versuchslimit 3.
 
 ### Befehle
 
