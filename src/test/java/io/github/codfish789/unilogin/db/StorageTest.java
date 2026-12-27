@@ -688,4 +688,59 @@ public class StorageTest {
         assertEquals(writerThreads * writesEach, storage.findAccountById(a.id).failedAttempts);
         assertNotNull(storage.findAccountByUsernameLower("steve"));
     }
+
+    @Test
+    public void sqliteDdlIsCanonicalTwelveStatements() throws Exception {
+        java.io.InputStream in = Storage.class.getClassLoader().getResourceAsStream("assets/unilogin/sql/sqlite.sql");
+        assertNotNull("bundled SQLite DDL resource", in);
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                bos.write(buf, 0, n);
+            }
+        } finally {
+            in.close();
+        }
+        byte[] raw = bos.toByteArray();
+        assertEquals("canonical SQLite DDL is 3,127 bytes", 3127, raw.length);
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        byte[] dig = md.digest(raw);
+        StringBuilder hex = new StringBuilder();
+        for (byte b : dig) {
+            hex.append(String.format("%02x", b & 0xff));
+        }
+        assertEquals("canonical SQLite DDL SHA-256",
+                "4ce36dcdc229a702da64670a3529d41551559b0cb16c85e05d0a75620aac3791", hex.toString());
+        String ddl = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.List<String> stmts = Storage.splitSql(ddl);
+        assertEquals("canonical SQLite DDL has 12 statements (4 tables + 8 indexes)", 12, stmts.size());
+        int tables = 0;
+        int indexes = 0;
+        for (String s : stmts) {
+            if (s.startsWith("CREATE TABLE IF NOT EXISTS ")) {
+                tables++;
+            }
+            if (s.startsWith("CREATE INDEX IF NOT EXISTS ") || s.startsWith("CREATE UNIQUE INDEX IF NOT EXISTS ")) {
+                indexes++;
+            }
+            assertFalse("statement must be single-line: " + s, s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0);
+        }
+        assertEquals("4 canonical tables", 4, tables);
+        assertEquals("8 canonical indexes", 8, indexes);
+        assertTrue(ddl.contains("PRIMARY KEY (meta_key)"));
+        assertTrue(ddl.contains("CONSTRAINT ck_unilogin_accounts_auth_source CHECK"));
+        assertTrue(ddl.contains("CONSTRAINT ck_unilogin_accounts_source CHECK"));
+        assertTrue(ddl.contains("CONSTRAINT ck_unilogin_pending_restore_backup CHECK"));
+        assertTrue(ddl.contains("CREATE UNIQUE INDEX IF NOT EXISTS uq_unilogin_accounts_username_lower"));
+        assertTrue(ddl.contains("CREATE INDEX IF NOT EXISTS idx_unilogin_pending_restore_updated_at"));
+        assertFalse("stale nested sql/sql duplicate directory must be absent",
+                new File("src/main/resources/assets/unilogin/sql/sql").exists());
+        // prefix substitution remains at the loader: unilogin_ -> configured prefix.
+        String storageSrc = new String(java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get("src/main/java/io/github/codfish789/unilogin/db/Storage.java")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(storageSrc.contains("script.replace(\"unilogin_\", prefix)"));
+    }
 }
