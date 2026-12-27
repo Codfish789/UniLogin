@@ -12,7 +12,7 @@ import java.util.List;
  *
  * <p>Plain mutable value object populated by Gson; {@link ConfigManager} validates every
  * field after parsing and substitutes defaults/previous values for invalid input. The
- * defaults here (including {@code authTimeoutSeconds = 120} for the 1.8.9-Forge branch)
+ * defaults here (including {@code authTimeoutSeconds = 60} for the 1.9.4-Forge branch)
  * are byte-for-byte the defaults written to {@code config/unilogin/config.json} on first
  * start. Never log this object: it contains database credentials.</p>
  */
@@ -48,7 +48,7 @@ public final class UniLoginConfig {
     public static final class Protocol {
         public int challengeTtlMs = 30000;
         public int noClientGraceTicks = 40;
-        public int authTimeoutSeconds = 120; // 1.8.9-Forge branch default (legacy tick/join grace)
+        public int authTimeoutSeconds = 60; // 1.9.4-Forge branch default (60s, legacy tick/join grace)
         public int minSubmitIntervalMs = 750;
         public int maxInFlightPerPlayer = 1;
         public int maxSubmitPayloadBytes = 4096;

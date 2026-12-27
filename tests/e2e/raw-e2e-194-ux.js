@@ -168,7 +168,7 @@ async function main() {
     // ============ Connection A: Hello CHAT, title/subtitle/actionbar, commands
     a = await connect(opt.user);
     let ch = await waitFor(() => a.frames.find(f => f.kind === 'challenge'), 15000, 'first Challenge');
-    step('A: Challenge on real 1.9.4 FML channel unilogin:auth', ch.wireLen === 370 && ch.wireHex.startsWith('01554c474e000101') && ch.rsaPublicKeyDer.length === 294 && ch.authTimeoutSeconds >= 118 && ch.authTimeoutSeconds <= 120, `wireLen=${ch.wireLen} nonce=${ch.nonce.toString('hex')} timeout=${ch.authTimeoutSeconds} attempts=${ch.remainingAttempts}`);
+    step('A: Challenge on real 1.9.4 FML channel unilogin:auth', ch.wireLen === 370 && ch.wireHex.startsWith('01554c474e000101') && ch.rsaPublicKeyDer.length === 294 && ch.authTimeoutSeconds >= 58 && ch.authTimeoutSeconds <= 60, `wireLen=${ch.wireLen} nonce=${ch.nonce.toString('hex')} timeout=${ch.authTimeoutSeconds} attempts=${ch.remainingAttempts}`);
     let idx = a.frames.length;
     a.client.write('custom_payload', { channel: CHANNEL, data: buildHello('en_us', 2, '1.0.0') });
     const ms = await waitFor(() => frameAfter(a, idx, 'modeState'), 6000, 'ModeState CHAT');
@@ -191,7 +191,7 @@ async function main() {
     step('A: big title "[ Register ]" bold with teal-cyan-blue-violet colour palette', /Register/.test(titlePlain) && /\[/.test(titlePlain) && /\]/.test(titlePlain) && /"bold":true/.test(titleRaw) && colorsFound.length >= 3, `plain=${JSON.stringify(titlePlain)} colors=[${colorsFound.join(', ')}]`);
     const sub0Plain = plain(sub0.text);
     step('A: subtitle is COMMAND-ONLY (no seconds/attempts)', /^\/register <password> <confirm>$/.test(sub0Plain) && !/\d+s/.test(sub0Plain) && !/seconds|attempts/i.test(sub0Plain), `plain=${JSON.stringify(sub0Plain)}`);
-    step('A: action bar (S02 pos=2) shows "Time left: Ns · Attempts left: 3" gray/gold', /^Time left: \d+s \u00b7 Attempts left: 3$/.test(ab0raw.text) && ab0.seconds > 0 && ab0.seconds <= 120 && ab0.attempts === 3 && /"color":"gray"/.test(ab0raw.raw) && /"color":"gold"/.test(ab0raw.raw) && /"bold":true/.test(ab0raw.raw), `text=${JSON.stringify(ab0raw.text)} parsed=${JSON.stringify(ab0)}`);
+    step('A: action bar (S02 pos=2) shows "Time left: Ns · Attempts left: 3" gray/gold', /^Time left: \d+s \u00b7 Attempts left: 3$/.test(ab0raw.text) && ab0.seconds > 0 && ab0.seconds <= 60 && ab0.attempts === 3 && /"color":"gray"/.test(ab0raw.raw) && /"color":"gold"/.test(ab0raw.raw) && /"bold":true/.test(ab0raw.raw), `text=${JSON.stringify(ab0raw.text)} parsed=${JSON.stringify(ab0)}`);
 
     await waitFor(() => a.actionbars.length >= 3, 6000, 'actionbar per-second refresh');
     await sleep(150);

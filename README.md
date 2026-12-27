@@ -34,7 +34,7 @@ The default isolation mode is `lockdown`: the player remains at their original p
 - With the client add-on installed, `/login gui` (or the prompt) opens the login screen. The screen can switch to chat commands or disconnect.
 - After successful authentication, the player is returned to their original position and game mode and can move and interact normally.
 - `/logout` returns the player to the locked state.
-- The default authentication timeout is 120 seconds and the default attempt limit is 3.
+- The default authentication timeout is 60 seconds and the default attempt limit is 3.
 
 ### Commands
 

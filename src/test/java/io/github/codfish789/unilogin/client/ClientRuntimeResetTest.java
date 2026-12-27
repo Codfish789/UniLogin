@@ -29,7 +29,7 @@ import org.junit.Test;
 public class ClientRuntimeResetTest {
 
     private static Frames.Challenge dummyChallenge() {
-        return new Frames.Challenge(new byte[16], new byte[]{0x30}, 2, 30, 120, 3, 6, 64,
+        return new Frames.Challenge(new byte[16], new byte[]{0x30}, 2, 30, 60, 3, 6, 64,
                 "^[A-Za-z0-9]+$", "UniLogin", "Welcome");
     }
 

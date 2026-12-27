@@ -27,7 +27,7 @@ public class ReminderStyleTest {
     @Test
     public void timingMatchesPersistentTitleContract() {
         // A single TIMES(0, 1_000_000, 0) packet keeps the title visible for ~13.9h at 20 tps,
-        // far beyond the 60s/120s auth window; only SUBTITLE is re-sent every second.
+        // far beyond the 60s auth window; only SUBTITLE is re-sent every second.
         assertEquals(1_000_000, ReminderStyle.TITLE_STAY_TICKS);
         assertEquals(0, ReminderStyle.TITLE_FADE_IN_TICKS);
         assertEquals(0, ReminderStyle.TITLE_FADE_OUT_TICKS);
@@ -54,12 +54,12 @@ public class ReminderStyleTest {
 
     @Test
     public void remainingSecondsCeilsAndIsMonotonic() {
-        assertEquals(120, ReminderStyle.remainingSeconds(120_000L, 0L));
-        assertEquals(120, ReminderStyle.remainingSeconds(120_000L, 1L)); // ceil(119.999)
-        assertEquals(119, ReminderStyle.remainingSeconds(120_000L, 1_000L));
-        assertEquals(1, ReminderStyle.remainingSeconds(120_000L, 119_001L));
-        assertEquals(1, ReminderStyle.remainingSeconds(120_000L, 120_000L));
-        assertEquals(1, ReminderStyle.remainingSeconds(120_000L, 999_999L)); // never 0 before kick
+        assertEquals(60, ReminderStyle.remainingSeconds(60_000L, 0L));
+        assertEquals(60, ReminderStyle.remainingSeconds(60_000L, 1L)); // ceil(59.999)
+        assertEquals(59, ReminderStyle.remainingSeconds(60_000L, 1_000L));
+        assertEquals(1, ReminderStyle.remainingSeconds(60_000L, 59_001L));
+        assertEquals(1, ReminderStyle.remainingSeconds(60_000L, 60_000L));
+        assertEquals(1, ReminderStyle.remainingSeconds(60_000L, 999_999L)); // never 0 before kick
         // Monotonic non-increasing as time advances; challenge rotation does not enlarge authDeadline.
         long deadline = 77_000L;
         int prev = ReminderStyle.remainingSeconds(deadline, 0L);

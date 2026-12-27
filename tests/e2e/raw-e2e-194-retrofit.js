@@ -120,7 +120,7 @@ async function main() {
     const sub0 = a.titles.find(x => x.action === 1);
     const ab0 = parseActionbar(a.actionbars[0].text);
     step('A: no-hello gets native [ Register ] title + command-only subtitle', /Register/.test(plain(title0.text)) && /^\/register <password> <confirm>$/.test(plain(sub0.text)), `title=${JSON.stringify(plain(title0.text))} subtitle=${JSON.stringify(plain(sub0.text))}`);
-    step('A: no-hello gets native actionbar "Time left: Ns · Attempts left: 3"', !!ab0 && ab0.attempts === 3 && ab0.seconds > 0 && ab0.seconds <= 120, `text=${JSON.stringify(a.actionbars[0].text)}`);
+    step('A: no-hello gets native actionbar "Time left: Ns · Attempts left: 3"', !!ab0 && ab0.attempts === 3 && ab0.seconds > 0 && ab0.seconds <= 60, `text=${JSON.stringify(a.actionbars[0].text)}`);
     await waitFor(() => a.actionbars.length >= 2, 4000, 'second actionbar');
     const secBeforeZh = parseActionbar(a.actionbars[a.actionbars.length - 1].text).seconds;
     step('A: no-hello actionbar countdown decreases while waiting', secBeforeZh < ab0.seconds, `seconds ${ab0.seconds} -> ${secBeforeZh}`);
@@ -136,7 +136,7 @@ async function main() {
     const zhSub = a.titles.slice(tmBefore).find(x => x.action === 1);
     const zhBars = a.actionbars.slice(abmBefore).map(x => ({ text: x.text, p: parseActionbar(x.text) })).filter(x => x.p);
     step('A: late C15 zh_cn refreshes title+subtitle+actionbar trio in Chinese', /\u6ce8\u518c/.test(plain(zhTitle.text)) && /\/register <\u5bc6\u7801> <\u786e\u8ba4\u5bc6\u7801>/.test(plain(zhSub.text)) && zhBars.length >= 1 && /^\u5269\u4f59\u65f6\u95f4\uff1a/.test(zhBars[0].text), `title=${JSON.stringify(plain(zhTitle.text))} subtitle=${JSON.stringify(plain(zhSub.text))} actionbar=${JSON.stringify(zhBars[0] && zhBars[0].text)}`);
-    step('A: late zh refresh does NOT reset authDeadline (seconds continue, no 120 reset)', zhBars[0].p.seconds <= secBeforeZh + 1 && zhBars[0].p.seconds >= secBeforeZh - 2, `before=${secBeforeZh}s after=${zhBars[0].p.seconds}s`);
+    step('A: late zh refresh does NOT reset authDeadline (seconds continue, no 60 reset)', zhBars[0].p.seconds <= secBeforeZh + 1 && zhBars[0].p.seconds >= secBeforeZh - 2, `before=${secBeforeZh}s after=${zhBars[0].p.seconds}s`);
     step('A: late zh refresh does NOT duplicate guide/chat or clear title', a.chats.length === chatsBeforeZh && a.titles.slice(tmBefore).every(x => x.action !== 3 && x.action !== 4), `newChats=${a.chats.length - chatsBeforeZh} clear=${a.titles.slice(tmBefore).some(x => x.action === 3 || x.action === 4)}`);
 
     // ============ aliases: /reg (register), /ul help, /cp (changepassword), /logout, /l (login)
@@ -199,7 +199,7 @@ async function main() {
         await waitFor(() => b.actionbars.slice(markBar).some(x => { const p = parseActionbar(x.text); return p && p.attempts === exp; }), 2500, `immediate actionbar attempts=${exp}`);
         const bar = b.actionbars.slice(markBar).map(x => ({ x, p: parseActionbar(x.text) })).filter(o => o.p && o.p.attempts === exp).pop();
         remainingObserved.push(bar.p.attempts);
-        step(`B: chat /login wrong ${i + 1} -> zh error line + immediate actionbar Attempts left: ${exp}`, /密码错误/.test(errChat.text) && bar.p.seconds > 0 && bar.p.seconds <= 120, `err=${JSON.stringify(errChat.text).slice(0, 110)} actionbar=${JSON.stringify(bar.x.text)}`);
+        step(`B: chat /login wrong ${i + 1} -> zh error line + immediate actionbar Attempts left: ${exp}`, /密码错误/.test(errChat.text) && bar.p.seconds > 0 && bar.p.seconds <= 60, `err=${JSON.stringify(errChat.text).slice(0, 110)} actionbar=${JSON.stringify(bar.x.text)}`);
         await sleep(Math.max(950, (i === 0 ? 0 : 0)));
       } else {
         const kick = await waitFor(() => b.frames.slice(markFrame).find(f => f.kind === 'kick'), 5000, 'KICK frame');

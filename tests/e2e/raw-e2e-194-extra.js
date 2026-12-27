@@ -7,7 +7,7 @@
  * (authenticated /logout while C03 movement is streaming).
  *
  * Run with --cfgPath pointing at the live server's config/unilogin/config.json and RCON args.
- * The script restores the default protocol config (lockdown/title/10/120) at the end.
+ * The script restores the default protocol config (lockdown/title/10/60) at the end.
  */
 const mc = require('minecraft-protocol');
 const net = require('net');
@@ -157,7 +157,7 @@ function close(st) { try { st.client.end('done'); } catch (_) {} }
 
 async function protectionPhase() {
   log('--- phase: default lockdown protection / negative coords / auth persistence ---');
-  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 120 });
+  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 60 });
   const u = ('Pr' + sfx).slice(0, 16);
   const a = await connect(u, true);
   try {
@@ -237,7 +237,7 @@ async function protectionPhase() {
 
 async function deadlockPhase() {
   log('--- phase: concurrent C03 movement + authenticated /logout (no server-thread/event-loop deadlock) ---');
-  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 120 });
+  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 60 });
   let d = null;
   try {
     d = await connect(('Dl' + sfx).slice(0, 16), true);
@@ -284,7 +284,7 @@ async function deadlockPhase() {
 
 async function chatModePhase() {
   log('--- phase: display=chat (10s one-line reminders; zero title/actionbar) ---');
-  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'chat', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 120 });
+  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'chat', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 60 });
   const c = await connect(('Ch' + sfx).slice(0, 16), true);
   try {
     await waitChat(c, /\/register/, 8000, 'chat-mode guide', 0);
@@ -292,14 +292,14 @@ async function chatModePhase() {
     let rem = null;
     try { await waitFor(() => c.chats.slice(1).find(x => /\(\d+s\)/.test(x.text)), 12500, 'chat reminder'); rem = c.chats.slice(1).find(x => /\(\d+s\)/.test(x.text)); } catch (_) {}
     const sec = rem ? Number((/\((\d+)s\)/.exec(rem.text) || [])[1]) : -1;
-    step('display=chat: ~10s one-line reminder with remaining seconds (no title/actionbar at all)', !!rem && sec >= 90 && sec <= 120 && c.titles.length === 0 && c.actionbars.length === 0, rem ? `${JSON.stringify(rem.text)} seconds=${sec} titles=${c.titles.length} bars=${c.actionbars.length}` : 'no reminder');
+    step('display=chat: ~10s one-line reminder with remaining seconds (no title/actionbar at all)', !!rem && sec >= 30 && sec <= 60 && c.titles.length === 0 && c.actionbars.length === 0, rem ? `${JSON.stringify(rem.text)} seconds=${sec} titles=${c.titles.length} bars=${c.actionbars.length}` : 'no reminder');
   } catch (e) { log('CHAT MODE EXCEPTION ' + (e && e.stack || e)); step('display=chat phase completed without exception', false, String(e && e.message || e)); }
   finally { close(c); await sleep(500); }
 }
 
 async function zeroPhase() {
   log('--- phase: interval=0 (single guide only; no title/actionbar/reminder) ---');
-  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 0, authTimeoutSeconds: 120 });
+  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 0, authTimeoutSeconds: 60 });
   const z = await connect(('Ze' + sfx).slice(0, 16), true);
   try {
     await waitChat(z, /\/register/, 8000, 'interval=0 guide', 0);
@@ -335,7 +335,7 @@ async function timeoutPhase() {
 
 async function voidPhase() {
   log('--- phase: explicit isolationMode=void on 1.9.4 -> single WARN + fail-safe lockdown ---');
-  await setProtocol({ isolationMode: 'void', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 120 });
+  await setProtocol({ isolationMode: 'void', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 60 });
   const v = await connect(('Vo' + sfx).slice(0, 16), true);
   try {
     await waitFor(() => v.titles.some(x => x.action === 0) && v.actionbars.length >= 1 && v.position, 8000, 'void-fallback title/actionbar/position');
@@ -348,7 +348,7 @@ async function voidPhase() {
 
 async function floatingPhase() {
   log('--- phase: mid-air /logout anchors on safe ground (no floating kick after 13s+), ground logout semantics ---');
-  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 120 });
+  await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 60 });
   let f = null;
   const airRound = async (round) => {
     const u = f.username;
@@ -441,7 +441,7 @@ async function main() {
     log('FATAL PHASE ' + (e && e.stack || e));
     step('extra phase sequence completed without exception', false, String(e && e.message || e));
   } finally {
-    try { await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 120 }); } catch (_) {}
+    try { await setProtocol({ isolationMode: 'lockdown', chatReminderDisplay: 'title', chatReminderIntervalSeconds: 10, authTimeoutSeconds: 60 }); } catch (_) {}
     finish(rec);
   }
 }

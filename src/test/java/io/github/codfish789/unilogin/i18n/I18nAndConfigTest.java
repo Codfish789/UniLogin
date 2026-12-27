@@ -200,7 +200,7 @@ public class I18nAndConfigTest {
         assertTrue(rr.initial);
         assertTrue(new File(dir, "config/unilogin/config.json").isFile());
         UniLoginConfig c = cm.get();
-        assertEquals(120, c.protocol.authTimeoutSeconds); // 1.7.10-Forge default
+        assertEquals(60, c.protocol.authTimeoutSeconds); // 1.9.4-Forge default 60s
         assertEquals(750, c.protocol.minSubmitIntervalMs);
         assertEquals(40, c.protocol.noClientGraceTicks);
         assertEquals(30000, c.protocol.challengeTtlMs);
@@ -334,7 +334,7 @@ public class I18nAndConfigTest {
         ConfigManager.ReloadResult r4 = cm2.loadInitial();
         assertFalse(r4.ok);
         assertEquals(750, cm2.get().protocol.minSubmitIntervalMs);
-        assertEquals(120, cm2.get().protocol.authTimeoutSeconds);
+        assertEquals(60, cm2.get().protocol.authTimeoutSeconds);
     }
 
     private static final class PasswordDefaults {
