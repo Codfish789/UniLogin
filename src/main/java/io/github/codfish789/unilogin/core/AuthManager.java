@@ -159,6 +159,8 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean suppressNextChatGuide;
         // UX standard §5: void-isolation episode state (anchor/gamemode owned by Protection).
         boolean isolationVoidActive;
+    /** Reentrancy guard for Protection.restoreFromVoid (hardening 2.1). */
+    boolean isolationRestoring;
         String isolationReturnDim;
         double isolationReturnX;
         double isolationReturnY;
@@ -551,6 +553,27 @@ public final class AuthManager implements ApiBridge.Backend {
         return true;
     }
 
+    /**
+     * Hardening spec 1: counted registration failures consume the same per-connection attempt
+     * budget as login (s.remainingAttempts). Called once from each FAILURE path (protocol GUI
+     * AuthSubmit and chat /register) before the normal error is sent; when the budget reaches 0
+     * it sets kick/kickTooMany so the existing "send error first, then KICK(ERR_TOO_MANY_ATTEMPTS
+     * = 25, remaining 0) + localized unilogin.kick.tooManyAttempts disconnect + cleanup" path runs.
+     */
+    private void applyRegisterFailureBudget(Session s, AuthLogic.SubmitResult result) {
+        if (result == null || result.action != Protocol.ACTION_REGISTER
+                || !AuthLogic.registerFailureCounts(result.code)) {
+            return;
+        }
+        int remaining = AuthLogic.registerFailureRemaining(s.remainingAttempts, result.code);
+        s.remainingAttempts = remaining;
+        result.remainingAttemptsAfter = remaining;
+        if (remaining == 0) {
+            result.kick = true;
+            result.kickTooMany = true;
+        }
+    }
+
     private void applyCommandResult(Session s, long token, boolean register, AuthLogic.SubmitResult result) {
         if (s.state != State.AUTHENTICATING || s.attemptToken != token || sessions.get(s.uuid) != s) {
             return;
@@ -603,6 +626,7 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         int code = result.code;
         s.remainingAttempts = Math.max(0, Math.min(255, result.remainingAttemptsAfter));
+        applyRegisterFailureBudget(s, result);
         if (result.failureReason != null) {
             dispatchAuthFailure(s, result.failureReason, AuthMethod.PASSWORD, result.failedAttempts, result.banRemainingMs);
         }
@@ -2717,6 +2741,19 @@ public final class AuthManager implements ApiBridge.Backend {
             s.inFlight = false;
             s.state = State.UNAUTHENTICATED;
             s.pendingAction = p.action;
+            if (p.action == Protocol.ACTION_REGISTER) {
+                int remaining = AuthLogic.registerFailureRemaining(s.remainingAttempts, Protocol.ERR_USERNAME_MISMATCH);
+                s.remainingAttempts = remaining;
+                sendAuthResult(s, p.action, clearRequestId, Protocol.ERR_USERNAME_MISMATCH, remaining, 0, 0, 0);
+                if (remaining == 0) {
+                    sendKickPacket(s, Protocol.ERR_TOO_MANY_ATTEMPTS, 0);
+                    disconnect(s, "unilogin.kick.tooManyAttempts", java.util.Collections.emptyMap());
+                    cleanupSession(s, true);
+                    return;
+                }
+                issueChallenge(s, true);
+                return;
+            }
             sendAuthResult(s, p.action, clearRequestId, Protocol.ERR_USERNAME_MISMATCH, s.remainingAttempts, 0, 0, 0);
             issueChallenge(s, true);
             return;
@@ -2819,6 +2856,7 @@ public final class AuthManager implements ApiBridge.Backend {
         // FAILURE path
         int code = result.code;
         s.remainingAttempts = Math.max(0, Math.min(255, result.remainingAttemptsAfter));
+        applyRegisterFailureBudget(s, result);
         if (result.failureReason != null) {
             dispatchAuthFailure(s, result.failureReason, AuthMethod.PASSWORD, result.failedAttempts, result.banRemainingMs);
         }
