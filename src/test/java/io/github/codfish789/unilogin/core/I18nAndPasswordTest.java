@@ -60,7 +60,8 @@ class I18nAndPasswordTest {
 
         String bar = i18n.text("en_us", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 2);
         assertEquals("Time left: 49s \u00b7 Attempts left: 2", I18n.stripFormatting(bar));
-        assertTrue(bar.contains("&6&l49&r") && bar.contains("&6&l2&r"), "numbers are gold/bold with reset: " + bar);
+        assertTrue(bar.contains("&649&r") && bar.contains("&62&r"), "numbers are gold with reset: " + bar);
+        assertFalse(bar.contains("&l"), "vanilla v2 actionbar is not bold: " + bar);
         for (String loc : I18n.BUILTIN) {
             String b = i18n.text(loc, "unilogin.reminder.actionbar", "seconds", 7, "attempts", 3);
             assertFalse(b.contains("{seconds}") || b.contains("{attempts}"), loc + " unresolved: " + b);

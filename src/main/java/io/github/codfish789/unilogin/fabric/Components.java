@@ -128,27 +128,14 @@ public final class Components {
      * word from {@link ReminderStyle}: aqua bracket, bold multi-stop gradient letters, violet
      * closing bracket. Never plain white.
      */
+    /**
+     * Vanilla UI style v2: the whole "[ Register ]" / "[ Login ]" title is one gold, bold string
+     * (whole-string single colour, no gradient/aurora): brackets included.
+     */
     public static Text gradientTitle(String text) {
         String title = text == null ? "" : text;
-        LiteralText out = new LiteralText("");
-        LiteralText open = new LiteralText("[ ");
-        open.setStyle(new Style().setFormatting(Formatting.AQUA).setBold(Boolean.TRUE));
-        out.append(open);
-        int len = title.codePointCount(0, title.length());
-        int idx = 0;
-        for (int off = 0; off < title.length(); ) {
-            int cp = title.codePointAt(off);
-            String ch = new String(Character.toChars(cp));
-            off += Character.charCount(cp);
-            int rgb = ReminderStyle.gradientRgb(idx, len);
-            LiteralText letter = new LiteralText(ch);
-            letter.setStyle(new Style().setFormatting(gradientFormatting(rgb)).setBold(Boolean.TRUE));
-            out.append(letter);
-            idx++;
-        }
-        LiteralText close = new LiteralText(" ]");
-        close.setStyle(new Style().setFormatting(Formatting.LIGHT_PURPLE).setBold(Boolean.TRUE));
-        out.append(close);
+        LiteralText out = new LiteralText("[ " + title + " ]");
+        out.setStyle(new Style().setFormatting(Formatting.GOLD).setBold(Boolean.TRUE));
         return out;
     }
 

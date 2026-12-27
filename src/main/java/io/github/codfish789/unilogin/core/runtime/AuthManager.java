@@ -501,6 +501,17 @@ public final class AuthManager implements ApiBackend {
             all.add("guiButton");
             all.add(i18n.text(loc, "unilogin.chat.button.gui"));
         }
+        // Vanilla UI style v2: invalid_password carries {attempts}. Chat call sites that do not pass
+        // it (e.g. wrong old password on /changepassword, /unregister) get the session's real
+        // remaining attempts filled here so a literal "{attempts}" never leaks to the player.
+        if (template.contains("{attempts}") && !hasArg(all, "attempts")) {
+            int attempts = s.remainingAttempts;
+            if (attempts < 0 || attempts > 254) {
+                attempts = config.auth.maxFailuresPerConnection;
+            }
+            all.add("attempts");
+            all.add(attempts);
+        }
         bridge.chat(s.key, i18n.text(loc, key, all.toArray()));
     }
 

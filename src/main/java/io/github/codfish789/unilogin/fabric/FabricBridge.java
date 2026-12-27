@@ -138,15 +138,20 @@ public final class FabricBridge implements RuntimeBridge {
     public void chat(UUID playerId, String legacyText) {
         final String text = legacyText == null ? "" : legacyText;
         if (playerId == null) {
+            // Console/log path: do NOT add the in-game prefix here (LOG already tags UniLogin).
             if (server != null && server.isOnThread()) {
                 LOG.info("[UniLogin] {}", io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(text));
             }
             return;
         }
+        // Vanilla UI style v2: every in-game chat/system feedback line starts with the existing
+        // vanilla legacy prefix &8[&bUniLogin&8]&r. Messages whose template lacks {prefix} get it
+        // here; already-prefixed lines are not duplicated; clickable markers are untouched.
+        final String prefixed = withChatPrefix(text);
         runOnMain(() -> {
             ServerPlayerEntity p = player(playerId);
             if (p != null && p.networkHandler != null) {
-                ChatMessageS2CPacket packet = new ChatMessageS2CPacket(Components.fromLegacy(text));
+                ChatMessageS2CPacket packet = new ChatMessageS2CPacket(Components.fromLegacy(prefixed));
                 UniLoginChannelGuard.markOwnChat(packet);
                 p.networkHandler.sendPacket(packet);
             }
@@ -350,6 +355,20 @@ public final class FabricBridge implements RuntimeBridge {
     }
 
     // ------------------------------------------------------------------ reminder title / actionbar
+
+    /**
+     * Vanilla UI style v2: adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does
+     * not already start with {@code [UniLogin]}. Package-private for tests; no console/log effect.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (io.github.codfish789.unilogin.core.i18n.I18n.stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
+    }
 
     @Override
     public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
