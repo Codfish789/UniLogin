@@ -300,6 +300,11 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
+        // HARDENING: never mutate world/player state from an off-thread caller.
+        if (server == null || !server.isSameThread()) {
+            LOG.warn("UniLogin teleport skipped: called off the server thread");
+            return false;
+        }
         ServerPlayer p = player(playerId);
         if (p == null) {
             return false;
@@ -454,6 +459,11 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public boolean setGameMode(UUID playerId, int gameMode) {
+        // HARDENING: never mutate world/player state from an off-thread caller.
+        if (server == null || !server.isSameThread()) {
+            LOG.warn("UniLogin setGameMode skipped: called off the server thread");
+            return false;
+        }
         ServerPlayer p = player(playerId);
         if (p == null) {
             return false;

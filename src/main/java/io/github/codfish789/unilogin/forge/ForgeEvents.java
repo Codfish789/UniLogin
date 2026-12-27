@@ -185,6 +185,20 @@ public final class ForgeEvents {
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         AuthManager rm = rm();
         if (rm != null && event.getEntity() instanceof ServerPlayer player) {
+            // HARDENING: logout may be delivered off the server thread (e.g. Netty). Hop the whole
+            // void restore + session cleanup to the server thread so world/gamemode are never
+            // mutated concurrently with a server-thread restore/tick.
+            net.minecraft.server.MinecraftServer server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+            if (server != null && !server.isSameThread()) {
+                final java.util.UUID id = player.getUUID();
+                server.execute(() -> {
+                    AuthManager current = rm();
+                    if (current != null) {
+                        current.onPlayerQuit(id);
+                    }
+                });
+                return;
+            }
             rm.onPlayerQuit(player.getUUID());
         }
     }
