@@ -116,11 +116,18 @@ class VanillaUiPilotTest {
     @Test
     void screenSourceIsVanillaNativeAndKeepsAllBehavior() throws Exception {
         String src = read(SCREEN);
-        assertTrue(src.contains("this.renderDirtBackground(g)") || src.contains("this.renderMenuBackground(g)"), "vanilla dirt menu background");
-        assertFalse(src.contains("fillGradient") || src.contains("0x050A14") || src.contains("0x0E7490")
+        assertTrue(src.contains("public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick)")
+                    && src.contains("Screen.renderMenuBackgroundTexture(g, DIRT_TEXTURE, 0, 0, 0.0F, 0.0F, this.width, this.height)")
+                    && src.contains("textures/block/dirt.png")
+                    && src.contains("fillGradient(0, 0, this.width, this.height, 0xA8000000, 0xCC000000)"),
+            "real dirt block texture tiled + pilot-matched darkening (MENU_BACKGROUND is only a dim layer)");
+    assertFalse(src.contains("this.renderMenuBackground(g)"), "must not use the 16x16 dim-layer menu background");
+        assertFalse(src.contains("0x050A14") || src.contains("0x0E7490")
                         || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle")
                         || src.contains("0xD0101018") || src.contains("0xFF101018"),
                 "no dark scrim/card/aurora/custom teal-red buttons");
+        assertFalse(src.replace("fillGradient(0, 0, this.width, this.height, 0xA8000000, 0xCC000000)", "").contains("fillGradient"),
+                "fillGradient is only the pilot-matched dirt darkening");
         assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
                 "vanilla bordered EditBox + white text");
         assertTrue(src.contains("setHint(") && src.contains("setSuggestion("), "native #808080 placeholders");

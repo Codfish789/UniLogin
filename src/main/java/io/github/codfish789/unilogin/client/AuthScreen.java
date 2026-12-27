@@ -14,6 +14,7 @@ import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 
 import java.nio.charset.StandardCharsets;
@@ -26,7 +27,9 @@ import java.util.regex.PatternSyntaxException;
 
 /**
  * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27):
- * native dirt menu background (Screen.renderMenuBackground in 1.20.6), plain white 1x heading, white labels,
+ * native dirt menu background (tiled textures/block/dirt.png via renderMenuBackgroundTexture +
+ * pilot-matched darkening; MENU_BACKGROUND is only a 16x16 dim layer, not dirt), plain white 1x
+ * heading, white labels,
  * vanilla-bordered EditBoxes with #808080 placeholders, vanilla grey buttons (primary full
  * content width 240, measured secondary widths, 20x20 eye buttons), a bottom status line
  * (Time left; Login additionally shows Attempts left with grey labels/gold numbers/grey dot),
@@ -37,6 +40,7 @@ import java.util.regex.PatternSyntaxException;
  * field cycling, Esc modal, error clears passwords, rebuild/onServerForm, close clears.</p>
  */
 public final class AuthScreen extends Screen {
+    private static final ResourceLocation DIRT_TEXTURE = new ResourceLocation("minecraft", "textures/block/dirt.png");
     private EditBox passwordBox;
     private EditBox confirmBox;
     private Button submitButton;
@@ -582,15 +586,23 @@ public final class AuthScreen extends Screen {
         super.removed();
     }
 
+    /** Vanilla UI v2: tile the real dirt block texture and darken it (MENU_BACKGROUND is only a
+     * 16x16 black alpha=64 dim layer in 1.20.6, not dirt). 1.20.6 Screen.render() calls this before
+     * the widgets. */
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        Screen.renderMenuBackgroundTexture(g, DIRT_TEXTURE, 0, 0, 0.0F, 0.0F, this.width, this.height);
+        g.fillGradient(0, 0, this.width, this.height, 0xA8000000, 0xCC000000);
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         if (ClientBootstrap.i18n == null) {
             return;
         }
         this.computeLayout();
-        // Vanilla menu dirt background (approved v2 sample uses the actual menu dirt texture, so
-        // call renderDirtBackground directly rather than the in-world dark gradient).
-        this.renderMenuBackground(g);
+        // Background (renderBackground -> tiled dirt) + widgets first, then text overlays.
+        super.render(g, mouseX, mouseY, partialTick);
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientBootstrap.t(ClientViewPolicy.headingKey(form));
@@ -628,8 +640,6 @@ public final class AuthScreen extends Screen {
             // Login: info sits between the input (ends y=118) and primary button (starts y=136).
             this.drawCenteredFit(g, info, this.width / 2, this.infoY, infoColor);
         }
-
-        super.render(g, mouseX, mouseY, partialTick);
 
         // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
         this.drawStatusLine(g, this.statusY);
