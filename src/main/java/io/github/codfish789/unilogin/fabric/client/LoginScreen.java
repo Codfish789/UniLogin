@@ -120,6 +120,11 @@ public final class LoginScreen extends Screen {
 
     @Override
     protected void init() {
+        // g5 F6: a window resize / GUI-scale change re-enters init(); remember the current input
+        // and form so that only a real form switch rebuilds the fields empty.
+        String previousPassword = this.passwordField != null ? this.passwordField.getText() : null;
+        String previousConfirm = this.confirmField != null ? this.confirmField.getText() : null;
+        boolean previousRegisterForm = this.registerForm;
         computeLayout();
         this.passwordRevealed = false;
         this.confirmRevealed = false;
@@ -192,6 +197,16 @@ public final class LoginScreen extends Screen {
                 }
             } else {
                 this.rememberChecked = false;
+            }
+        }
+        // g5 F6: same-form re-init (resize / GUI scale): restore typed or autofilled text; a real
+        // form switch keeps the fields empty as before.
+        if (previousPassword != null && previousRegisterForm == this.registerForm) {
+            if (!previousPassword.isEmpty()) {
+                this.passwordField.setText(previousPassword);
+            }
+            if (this.registerForm && previousConfirm != null && !previousConfirm.isEmpty()) {
+                this.confirmField.setText(previousConfirm);
             }
         }
     }
@@ -283,6 +298,10 @@ public final class LoginScreen extends Screen {
                     ? ClientLang.t("unilogin.gui.error.submitting")
                     : ClientLang.t(this.registerForm ? "unilogin.gui.button.register" : "unilogin.gui.button.login")));
             this.submitButton.active = !pending && !cooling;
+            if (this.chatButton != null) {
+                // g5 F1: switching to chat while a submit is in flight would desync auth state.
+                this.chatButton.active = !pending;
+            }
             if (this.passwordEye != null) {
                 this.passwordEye.active = !pending;
             }
@@ -490,6 +509,11 @@ public final class LoginScreen extends Screen {
             return true; // modal: Esc never closes the authentication GUI
         }
         if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+            // g5 F3: Enter must respect the primary button's pending/cooldown disabled state;
+            // otherwise it bypasses the in-flight guard and can clobber the real error message.
+            if (this.submitButton != null && !this.submitButton.active) {
+                return true;
+            }
             this.onSubmit();
             return true;
         }

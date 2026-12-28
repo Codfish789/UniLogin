@@ -3858,6 +3858,12 @@ public final class UniLoginServer {
                 }
             }
         }
+        if (o.code == ResultCode.ERR_ALREADY_REGISTERED.code() && o.action == ProtocolConstants.ACTION_REGISTER) {
+            // g5 F5: a Register attempt that finds the account already exists must switch the GUI
+            // back to Login; otherwise OpenGui below re-opens the Register form while the error
+            // tells the player to log in (and /login gui keeps reopening Register).
+            o.nextForm = ProtocolConstants.FORM_LOGIN;
+        }
         if (o.nextForm != 0) {
             s.currentForm = o.nextForm;
         }
