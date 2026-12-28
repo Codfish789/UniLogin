@@ -382,9 +382,30 @@ public final class UniLoginConfig {
 
     public static final class Ui {
         public final String defaultUiMode;
+        /** LOGIN_MODE: AUTO (default, GUI preferred, respect client pref), GUI or CHAT (server-forced). */
+        public final String loginMode;
+        /** LOGIN_MODE: forced-CHAT title/chat channel switches + custom texts. */
+        public final ChatLogin chatLogin;
 
-        Ui(String defaultUiMode) {
+        Ui(String defaultUiMode, String loginMode, ChatLogin chatLogin) {
             this.defaultUiMode = defaultUiMode;
+            this.loginMode = loginMode;
+            this.chatLogin = chatLogin;
+        }
+    }
+
+    /** LOGIN_MODE §1: ui.chatLogin.{showTitle,showChat,titleText,chatText} (only used when ui.loginMode=CHAT). */
+    public static final class ChatLogin {
+        public final boolean showTitle;
+        public final boolean showChat;
+        public final String titleText;
+        public final String chatText;
+
+        ChatLogin(boolean showTitle, boolean showChat, String titleText, String chatText) {
+            this.showTitle = showTitle;
+            this.showChat = showChat;
+            this.titleText = titleText;
+            this.chatText = chatText;
         }
     }
 
@@ -629,6 +650,37 @@ public final class UniLoginConfig {
                 return null;
             }
             return e.getAsString();
+        }
+
+        /** LOGIN_MODE: bool with default on invalid type (adds bad key + warning). */
+        private boolean boolDefault(JsonObject src, String secName, String key, boolean def) {
+            if (src == null || !src.has(key) || src.get(key).isJsonNull()) {
+                return def;
+            }
+            JsonElement e = src.get(key);
+            if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isBoolean()) {
+                return e.getAsBoolean();
+            }
+            ignored.add(secName + "." + key);
+            warnings.add(secName + "." + key + ": invalid value, using default " + def);
+            return def;
+        }
+
+        /** LOGIN_MODE: text with default "" on invalid type/too long/control chars (adds bad key + warning). */
+        private String textDefault(JsonObject src, String secName, String key, int maxLen) {
+            if (src == null || !src.has(key) || src.get(key).isJsonNull()) {
+                return "";
+            }
+            JsonElement e = src.get(key);
+            if (e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) {
+                String t = e.getAsString();
+                if (t.length() <= maxLen && t.indexOf('\n') < 0 && t.indexOf('\r') < 0 && noControl(t)) {
+                    return t;
+                }
+            }
+            ignored.add(secName + "." + key);
+            warnings.add(secName + "." + key + ": invalid value, using empty default");
+            return "";
         }
 
         private Boolean rawBool(JsonObject src, String secName, String key) {
@@ -1236,9 +1288,38 @@ public final class UniLoginConfig {
             out.add("protection", jProt);
 
             String defaultUi = enumVal("ui", "defaultUiMode", "GUI", "GUI", "CHAT");
-            Ui ui = new Ui(defaultUi);
+            // LOGIN_MODE §1: ui.loginMode (AUTO/GUI/CHAT, trimmed + upper-cased, invalid -> AUTO + bad key + WARN)
+            JsonObject uiSrc = section("ui", false);
+            JsonObject chatSrc = section("ui.chatLogin", false);
+            String loginMode = "AUTO";
+            String rawLoginMode = rawString(uiSrc, "ui", "loginMode", null);
+            if (rawLoginMode == null && ignored.contains("ui.loginMode")) {
+                warnings.add("ui.loginMode: invalid value, using AUTO");
+            }
+            if (rawLoginMode != null) {
+                String normMode = rawLoginMode.trim().toUpperCase(Locale.ROOT);
+                if ("AUTO".equals(normMode) || "GUI".equals(normMode) || "CHAT".equals(normMode)) {
+                    loginMode = normMode;
+                } else {
+                    ignored.add("ui.loginMode");
+                    warnings.add("ui.loginMode: invalid value, using AUTO");
+                }
+            }
+            boolean showTitle = boolDefault(chatSrc, "ui.chatLogin", "showTitle", true);
+            boolean showChat = boolDefault(chatSrc, "ui.chatLogin", "showChat", true);
+            String titleText = textDefault(chatSrc, "ui.chatLogin", "titleText", 128);
+            String chatText = textDefault(chatSrc, "ui.chatLogin", "chatText", 256);
+            ChatLogin chatLogin = new ChatLogin(showTitle, showChat, titleText, chatText);
+            Ui ui = new Ui(defaultUi, loginMode, chatLogin);
             JsonObject jUi = new JsonObject();
             jUi.addProperty("defaultUiMode", defaultUi);
+            jUi.addProperty("loginMode", loginMode);
+            JsonObject jChatLogin = new JsonObject();
+            jChatLogin.addProperty("showTitle", showTitle);
+            jChatLogin.addProperty("showChat", showChat);
+            jChatLogin.addProperty("titleText", titleText);
+            jChatLogin.addProperty("chatText", chatText);
+            jUi.add("chatLogin", jChatLogin);
             out.add("ui", jUi);
 
             // ---------- commands (aliases resolved)
