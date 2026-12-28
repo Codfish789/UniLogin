@@ -363,16 +363,16 @@ public class I18nAndConfigTest {
     }
 
     @Test
-    public void allTenLocalesShare169KeyParityWithVanillaV2Palette() throws Exception {
+    public void allTenLocalesShare170KeyParityWithVanillaV2Palette() throws Exception {
         Map<String, String> en = loadLocale("en_us");
         String actionKey = "unilogin.reminder.actionbar";
-        assertEquals(169, en.size());
+        assertEquals(170, en.size());
         assertTrue(en.containsKey(actionKey));
         assertTrue(en.containsKey("unilogin.error.invalid_password_generic"));
         for (String loc : I18n.BUILTIN_LOCALES) {
             Map<String, String> m = loadLocale(loc);
             assertEquals("key parity " + loc, en.keySet(), m.keySet());
-            assertEquals("key count " + loc, 169, m.size());
+            assertEquals("key count " + loc, 170, m.size());
             assertEquals(loc + " keeps the original vanilla prefix", "&8[&bUniLogin&8]&r ", m.get("unilogin.chat.prefix"));
             String ab = m.get(actionKey);
             assertNotNull(loc + " actionbar", ab);
