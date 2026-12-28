@@ -110,7 +110,9 @@ public final class UniLoginScreen extends GuiScreen {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
         this.rebuildFields("");
-        if (!this.registerForm && !this.rememberAutofillDone) {
+        boolean firstInit = !this.rememberAutofillDone;
+        this.rememberAutofillDone = true;
+        if (firstInit && !this.registerForm) {
             String saved = ClientConfig.rememberedPasswordFor(ClientConfig.currentServerKey(),
                     ClientConfig.currentUsername());
             if (saved != null && !saved.isEmpty()) {
@@ -379,6 +381,9 @@ public final class UniLoginScreen extends GuiScreen {
         }
         String keep = this.passwordBox == null ? "" : this.passwordBox.getText();
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
+        if (this.registerForm) {
+            this.rememberChecked = false;
+        }
         this.computeLayout();
         this.rebuildFields(keep);
     }
