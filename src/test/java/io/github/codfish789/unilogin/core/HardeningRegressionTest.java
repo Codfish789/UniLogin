@@ -133,4 +133,15 @@ class HardeningRegressionTest {
             Files.deleteIfExists(over);
         }
     }
+
+    @Test
+    void alreadyRegisteredRegisterFailureSwitchesTheServerFormBackToLogin() throws Exception {
+        String us = src("src/main/java/io/github/codfish789/unilogin/fabric/UniLoginServer.java");
+        String block = "if (o.code == ResultCode.ERR_ALREADY_REGISTERED.code() && o.action == ProtocolConstants.ACTION_REGISTER) {";
+        int at = us.indexOf(block);
+        assertTrue(at > 0, "g5 F5: applyOutcome handles already-registered Register failures");
+        int nextForm = us.indexOf("if (o.nextForm != 0) {", at);
+        assertTrue(nextForm > at && us.substring(at, nextForm).contains("o.nextForm = ProtocolConstants.FORM_LOGIN;"),
+                "g5 F5: already-registered Register failure sets nextForm=LOGIN before currentForm/OpenGui");
+    }
 }

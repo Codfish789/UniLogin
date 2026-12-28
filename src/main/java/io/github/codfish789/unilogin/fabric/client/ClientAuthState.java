@@ -529,6 +529,12 @@ public final class ClientAuthState {
     // ------------------------------------------------------------------ outbound
 
     static void switchToChat() {
+        // g5 F1: an in-flight GUI submission is still owned by the server. Clearing pending here
+        // would drop its rid-bound AuthResult (success would leave the client locally locked while
+        // the server is authenticated). Wait for the result before switching.
+        if (pendingRequestId != 0) {
+            return;
+        }
         pendingRequestId = 0;
         pendingAction = 0;
         clearPendingRemember();
@@ -564,10 +570,14 @@ public final class ClientAuthState {
             return false;
         }
         if (now < retryAt) {
-            errorKey = "unilogin.error.rate_limited";
-            Map<String, Object> a = new LinkedHashMap<>();
-            a.put("millis", Math.max(1, retryAt - now));
-            errorArgs = a;
+            // g5 F3: keep the real failure text (e.g. invalid_password with the remaining attempts)
+            // instead of replacing it with a stale local "too many attempts" countdown.
+            if (errorKey == null) {
+                errorKey = "unilogin.error.rate_limited";
+                Map<String, Object> a = new LinkedHashMap<>();
+                a.put("millis", Math.max(1, retryAt - now));
+                errorArgs = a;
+            }
             return false;
         }
         if (pendingRequestId != 0) {
