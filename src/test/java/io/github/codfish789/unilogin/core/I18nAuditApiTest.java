@@ -147,10 +147,10 @@ class I18nAuditApiTest {
         for (String k : additive) {
             en.remove(k);
         }
-        assertEquals(163, en.size(), "catalog key count (162 contract + unilogin.cmd.gui.disabled)");
+        assertEquals(164, en.size(), "catalog key count (162 contract + unilogin.cmd.gui.disabled + unilogin.gui.checkbox.rememberPassword)");
         Set<String> expectedKeys = new HashSet<>(en.keySet());
         expectedKeys.addAll(additive);
-        assertEquals(168, expectedKeys.size(), "contract + task-38/69 reminder keys + unilogin.cmd.gui.disabled");
+        assertEquals(169, expectedKeys.size(), "contract + task-38/69 reminder keys + unilogin.cmd.gui.disabled + unilogin.gui.checkbox.rememberPassword");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
@@ -223,7 +223,7 @@ class I18nAuditApiTest {
                 }
             }
         }
-        assertEquals(85, guiOrError);
+        assertEquals(86, guiOrError);
         // built-in title plain projection fits 128 UTF-8 bytes in every locale
         for (String loc : I18n.BUILTIN_LOCALES) {
             String title = i18n.titleFor(loc);
