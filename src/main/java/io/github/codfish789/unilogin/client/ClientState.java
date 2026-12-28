@@ -446,12 +446,8 @@ public final class ClientState {
         }
         String username;
         try {
-            // Prefer the same current-account helper used by the remember-password autofill lookup,
-            // with the player profile as the fallback when no session user is available.
-            username = ClientConfig.currentUsername();
-            if (username == null || username.isEmpty()) {
-                username = Minecraft.getInstance().player == null ? "" : Minecraft.getInstance().player.getGameProfile().getName();
-            }
+            // AuthSubmit protocol identity always comes from the player's game profile.
+            username = Minecraft.getInstance().player == null ? "" : Minecraft.getInstance().player.getGameProfile().getName();
         } catch (Throwable t) {
             Arrays.fill(pw, (byte) 0);
             return "unilogin.gui.error.username";
