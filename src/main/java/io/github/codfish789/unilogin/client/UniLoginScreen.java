@@ -23,7 +23,7 @@ import org.lwjgl.glfw.GLFW;
  * native dirt background (Screen.renderBackground), plain white 1x heading, white labels,
  * vanilla-bordered EditBoxes with #808080 placeholders, vanilla grey buttons (primary full
  * content width 240, measured secondary widths, 20x20 grey eye buttons), a bottom status line
- * (Time left; Login additionally shows Attempts left with grey labels/gold numbers/grey dot),
+ * (Time left + Attempts left on Login and Register with grey labels/gold numbers/grey dot),
  * and non-overlapping inline info rows. No custom dark card, scrim, gradient skin or hex colours.
  *
  * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
@@ -287,13 +287,13 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
-    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), un-bold. */
+    /** Bottom status line: Time left + Attempts left (both forms, when the server sent a usable count), un-bold. */
     private void drawStatusLine(GuiGraphics g, int y) {
         int seconds = ClientState.countdownSeconds();
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientState.text("unilogin.gui.label.countdown", "seconds", seconds),
                 seconds, VanillaUiLayout.GRAY);
-        if (!this.registerForm && this.showAttempts) {
+        if (this.showAttempts) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientState.remainingAttempts);
             addNumberRuns(runs, ClientState.text("unilogin.gui.label.remainingAttempts", "attempts", attempts),
@@ -469,7 +469,7 @@ public final class UniLoginScreen extends Screen {
                     this.contentX + 4, this.confirmBoxY + 6, VanillaUiLayout.HINT, false);
         }
 
-        // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
+        // Bottom status line (below the secondary button row; Time left + Attempts left on Login and Register).
         this.drawStatusLine(g, this.statusY);
 
         // Eye icons drawn on top of their 20x20 vanilla grey buttons (code-drawn, never text).
