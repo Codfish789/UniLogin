@@ -59,6 +59,7 @@
   "unilogin.cmd.purge.none": "&7パージ基準に一致するアカウントはありませんでした。",
   "unilogin.cmd.purge.partial": "&eパージが部分的に完了しました: {accounts} アカウントと {restores} スナップショットが削除されました。エラーが発生しました。再試行してください。",
   "unilogin.cmd.gui.unavailable": "{prefix}&eWindow ログインは利用できません (UniLogin クライアントがない、またはプロトコルに互換性がない)。 &a/ログイン <password>&e を使用してください。",
+  "unilogin.cmd.gui.disabled": "{prefix}&eウィンドウログインはサーバーで無効です。&a/login &7<password>&e を使用してください。",
   "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aあなたはすでにログインしています。",
   "unilogin.cmd.info.header": "&bUniログインアカウント情報: &f{player}",
   "unilogin.cmd.info.registered": "登録済み: {value}",
