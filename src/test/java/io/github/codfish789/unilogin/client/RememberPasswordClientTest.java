@@ -10,12 +10,18 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPair;
 import java.security.KeyPairGenerator;
+import java.security.PrivateKey;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.authlib.GameProfile;
+
+import io.github.codfish789.unilogin.core.crypto.AuthSubmitCrypto;
 import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
@@ -214,8 +220,9 @@ class RememberPasswordClientTest {
         private final Object mc;
         private final Object previousInstance;
         private final Object previousUser;
+        private final Object previousPlayer;
 
-        FakeClient(String username, List<byte[]> sent) throws Exception {
+        FakeClient(String sessionUsername, String profileUsername, List<byte[]> sent) throws Exception {
             mcClass = Class.forName("net.minecraft.client.Minecraft");
             mc = allocateInstance(mcClass);
             Field instanceField = mcClass.getDeclaredField("instance");
@@ -226,11 +233,32 @@ class RememberPasswordClientTest {
             Object user = allocateInstance(Class.forName("net.minecraft.client.User"));
             Field nameField = user.getClass().getDeclaredField("name");
             nameField.setAccessible(true);
-            nameField.set(user, username);
+            nameField.set(user, sessionUsername);
             Field userField = mcClass.getDeclaredField("user");
             userField.setAccessible(true);
             previousUser = userField.get(mc);
             userField.set(mc, user);
+
+            // Registries are needed only so the fake LocalPlayer can initialize in this headless test.
+            try {
+                Class.forName("net.minecraft.SharedConstants").getMethod("tryDetectVersion").invoke(null);
+            } catch (Throwable ignored) {
+                // already detected
+            }
+            try {
+                Class.forName("net.minecraft.server.Bootstrap").getMethod("bootStrap").invoke(null);
+            } catch (Throwable ignored) {
+                // Forge 47's NetworkHooks.init hook can fail after the registries were bootstrapped;
+                // LocalPlayer initialization only needs the bootstrapped registries.
+            }
+            Object player = allocateInstance(Class.forName("net.minecraft.client.player.LocalPlayer"));
+            Field profileField = Class.forName("net.minecraft.world.entity.player.Player")
+                    .getDeclaredField("gameProfile");
+            profileField.setAccessible(true);
+            profileField.set(player, new GameProfile(UUID.randomUUID(), profileUsername));
+            Field playerField = mcClass.getField("player");
+            previousPlayer = playerField.get(mc);
+            playerField.set(mc, player);
 
             ClientState.sendForTesting = (type, frame) -> sent.add(frame);
         }
@@ -241,18 +269,30 @@ class RememberPasswordClientTest {
             Field userField = mcClass.getDeclaredField("user");
             userField.setAccessible(true);
             userField.set(mc, previousUser);
+            mcClass.getField("player").set(mc, previousPlayer);
             Field instanceField = mcClass.getDeclaredField("instance");
             instanceField.setAccessible(true);
             instanceField.set(null, previousInstance);
         }
     }
 
-    private static Messages.Challenge testChallenge() throws Exception {
-        KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
-        kpg.initialize(2048);
-        byte[] publicDer = kpg.generateKeyPair().getPublic().getEncoded();
-        return new Messages.Challenge(new byte[16], publicDer, Protocol.UI_MODE_GUI, 120, 180, 3, 1, 128,
-                ".*", "Test Server", "Welcome");
+    private static final class ChallengeFixture {
+        final Messages.Challenge challenge;
+        final PrivateKey privateKey;
+
+        ChallengeFixture() throws Exception {
+            KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+            kpg.initialize(2048);
+            KeyPair pair = kpg.generateKeyPair();
+            privateKey = pair.getPrivate();
+            challenge = new Messages.Challenge(new byte[16], pair.getPublic().getEncoded(),
+                    Protocol.UI_MODE_GUI, 120, 180, 3, 1, 128, ".*", "Test Server", "Welcome");
+        }
+    }
+
+    private static AuthSubmitCrypto.Opened openSubmit(byte[] appFrame, PrivateKey privateKey) throws Exception {
+        Messages.AuthSubmit frame = ProtocolCodec.parseAuthSubmit(appFrame);
+        return AuthSubmitCrypto.open(privateKey, frame.requestId, frame.rsaCiphertext, frame.iv, frame.ciphertext);
     }
 
     private static void readyGuiLogin(Messages.Challenge challenge) {
@@ -265,17 +305,27 @@ class RememberPasswordClientTest {
 
     @Test
     void inFlightResubmitKeepsPendingRememberAndFirstResultSavesFirstPassword() throws Exception {
-        Messages.Challenge challenge = testChallenge();
+        ChallengeFixture fixture = new ChallengeFixture();
         List<byte[]> sent = new ArrayList<>();
-        try (FakeClient ignored = new FakeClient("Steve", sent)) {
+        try (FakeClient ignored = new FakeClient("SessionUser", "ProfileUser", sent)) {
             String server = ClientConfig.currentServerKey();
-            readyGuiLogin(challenge);
+            readyGuiLogin(fixture.challenge);
             assertNull(ClientState.submit(false, "FirstPass_1!", "", true), "first submit accepted");
             long rid = ClientState.pendingId;
             assertTrue(rid != 0 && ClientState.isPending(), "first submit creates an in-flight request");
             assertEquals(1, sent.size(), "first submit sends exactly one frame");
+            AuthSubmitCrypto.Opened opened = openSubmit(sent.get(0), fixture.privateKey);
+            try {
+                assertEquals("ProfileUser", opened.username,
+                        "AuthSubmit protocol username must come from the player's game profile");
+                assertEquals("FirstPass_1!", new String(opened.password, StandardCharsets.UTF_8));
+            } finally {
+                opened.wipe();
+            }
             assertTrue(ClientState.pendingRemember, "checked login snapshots remember=true");
             assertEquals("FirstPass_1!", ClientState.pendingRememberPassword);
+            assertEquals("SessionUser", ClientState.pendingRememberUsername,
+                    "remember-password key must come from the session user, not the profile name");
 
             assertEquals("unilogin.gui.error.submitting",
                     ClientState.submit(false, "SecondPass_2!", "", false),
@@ -284,29 +334,39 @@ class RememberPasswordClientTest {
             assertTrue(ClientState.pendingRemember, "in-flight resubmit must not clear pending remember");
             assertEquals("FirstPass_1!", ClientState.pendingRememberPassword,
                     "in-flight resubmit must not overwrite the first password snapshot");
-            assertEquals("Steve", ClientState.pendingRememberUsername);
+            assertEquals("SessionUser", ClientState.pendingRememberUsername);
             assertEquals(server, ClientState.pendingRememberServer);
             assertEquals(1, sent.size(), "in-flight resubmit must not send a second frame");
 
             ClientState.onServerFrame(Protocol.S2C_AUTH_RESULT, loginOk(rid));
-            assertEquals("FirstPass_1!", ClientConfig.rememberedPasswordFor(server, "Steve"),
-                    "the first matching OK saves the first submitted password");
+            assertEquals("FirstPass_1!", ClientConfig.rememberedPasswordFor(server, "SessionUser"),
+                    "the first matching OK saves the first submitted password under the session user");
+            assertNull(ClientConfig.rememberedPasswordFor(server, "ProfileUser"),
+                    "the player profile name is not the remember-password key");
             assertNull(ClientState.pendingRememberServer, "matching OK consumes pending remember");
         }
     }
 
     @Test
     void inFlightResubmitThenInvalidPasswordStillClearsMatchingRecord() throws Exception {
-        Messages.Challenge challenge = testChallenge();
+        ChallengeFixture fixture = new ChallengeFixture();
         List<byte[]> sent = new ArrayList<>();
-        try (FakeClient ignored = new FakeClient("Steve", sent)) {
+        try (FakeClient ignored = new FakeClient("SessionUser", "ProfileUser", sent)) {
             String server = ClientConfig.currentServerKey();
-            ClientConfig.rememberLogin(server, "Steve", "OldPass_123!");
-            readyGuiLogin(challenge);
+            ClientConfig.rememberLogin(server, "SessionUser", "OldPass_123!");
+            readyGuiLogin(fixture.challenge);
             assertNull(ClientState.submit(false, "WrongPass_1!", "", true), "first submit accepted");
             long rid = ClientState.pendingId;
             assertTrue(rid != 0 && ClientState.isPending());
             assertEquals(1, sent.size());
+            AuthSubmitCrypto.Opened opened = openSubmit(sent.get(0), fixture.privateKey);
+            try {
+                assertEquals("ProfileUser", opened.username,
+                        "AuthSubmit protocol username still comes from the player's game profile");
+            } finally {
+                opened.wipe();
+            }
+            assertEquals("SessionUser", ClientState.pendingRememberUsername);
 
             assertEquals("unilogin.gui.error.submitting",
                     ClientState.submit(false, "DifferentPass_2!", "", false),
@@ -317,7 +377,7 @@ class RememberPasswordClientTest {
             assertEquals(1, sent.size(), "in-flight resubmit must not send a second frame");
 
             ClientState.onServerFrame(Protocol.S2C_AUTH_RESULT, loginError(rid, ResultCode.ERR_INVALID_PASSWORD));
-            assertNull(ClientConfig.rememberedPasswordFor(server, "Steve"),
+            assertNull(ClientConfig.rememberedPasswordFor(server, "SessionUser"),
                     "matching ERR_INVALID_PASSWORD still clears the record after an in-flight resubmit");
             assertNull(ClientState.pendingRememberServer, "matching error consumes pending remember");
         }
@@ -382,6 +442,12 @@ class RememberPasswordClientTest {
         assertTrue(state.contains("ClientConfig.rememberLogin(rememberServer, rememberUsername, rememberPassword)"));
         assertTrue(state.contains("ClientConfig.forgetRememberedIfMatches(rememberServer, rememberUsername)"));
         assertTrue(state.contains("ar.code == ResultCode.ERR_INVALID_PASSWORD && pendingLogin"));
+        assertTrue(state.contains("username = Minecraft.getInstance().player == null ? \"\" : Minecraft.getInstance().player.getGameProfile().getName();"),
+                "AuthSubmit protocol username must stay sourced from the player's game profile");
+        assertTrue(state.contains("String rememberUsername = ClientConfig.currentUsername();"),
+                "remember-password key uses the session user helper");
+        assertTrue(state.contains("? username : rememberUsername;"),
+                "remember-password key falls back to the profile username only when the session user is empty");
         assertTrue(state.contains("clearPendingRemember()"));
         String stateSquashed = state.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\\n]*", " ")
                 .replaceAll("\\s+", " ");
