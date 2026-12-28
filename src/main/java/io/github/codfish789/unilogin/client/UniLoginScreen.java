@@ -21,7 +21,7 @@ import org.lwjgl.opengl.GL11;
  * vanilla menu dirt background (renderDirtBackground), white 1x non-bold heading + labels with
  * shadow, vanilla-bordered TextFieldWidgets with #808080 placeholders, vanilla grey buttons
  * (primary 240x20; measured secondary widths; 20x20 grey eye buttons + red hidden slash), and a
- * bottom status line (Time left; Login additionally Attempts left: grey labels, gold numbers,
+ * bottom status line (Time left; Register and Login both show Attempts left: grey labels, gold numbers,
  * grey dot, non-bold). No dark scrim, card, gradient skin or custom hex colours.
  *
  * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
@@ -249,13 +249,13 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
-    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), non-bold shadow. */
+    /** Bottom status line: Time left + Attempts left (Register and Login), non-bold shadow. */
     private void drawStatusLine(int y) {
         int seconds = ClientState.countdownSeconds();
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientState.text("unilogin.gui.label.countdown", "seconds", seconds),
                 seconds, VanillaUiLayout.GRAY);
-        if (!this.registerForm && this.showAttempts) {
+        if (this.showAttempts) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientState.remainingAttempts);
             addNumberRuns(runs, ClientState.text("unilogin.gui.label.remainingAttempts", "attempts", attempts),
@@ -432,7 +432,7 @@ public final class UniLoginScreen extends Screen {
             }
         }
 
-        // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
+        // Bottom status line (below the secondary button row; Time left + Attempts left (both forms)).
         this.drawStatusLine(this.statusY);
     }
 
