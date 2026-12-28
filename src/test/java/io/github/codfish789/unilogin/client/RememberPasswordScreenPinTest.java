@@ -40,8 +40,14 @@ class RememberPasswordScreenPinTest {
         assertTrue(initBody.contains("ClientConfig.rememberedPasswordFor(ClientConfig.currentServerKey(),"),
                 "init reads the saved password for the current server key");
         assertTrue(initBody.contains("ClientConfig.currentUsername()"), "init reads the current username");
-        assertTrue(initBody.contains("if (!this.registerForm && !this.rememberAutofillDone)"),
-                "autofill only for LOGIN and only once per screen instance");
+        int arm = initBody.indexOf("boolean firstInit = !this.rememberAutofillDone;");
+        int armSet = initBody.indexOf("this.rememberAutofillDone = true;", arm);
+        int cond = initBody.indexOf("if (firstInit && !this.registerForm)", armSet);
+        int lookup = initBody.indexOf("ClientConfig.rememberedPasswordFor", cond);
+        assertTrue(arm >= 0 && armSet > arm && cond > armSet && lookup > cond,
+                "first init unconditionally arms the guard, then only first LOGIN reads the record");
+        assertFalse(initBody.contains("if (!this.registerForm && !this.rememberAutofillDone)"),
+                "old Register-initialized bypass guard removed");
         assertTrue(initBody.contains("this.passwordBox.setValue(saved)")
                         || initBody.contains("this.passwordBox.setText(saved)"),
                 "autofill fills the password box");
@@ -52,6 +58,13 @@ class RememberPasswordScreenPinTest {
         assertFalse(src.contains("rememberedPasswordFor") && src.indexOf("rememberedPasswordFor") > initEnd,
                 "autofill is not repeated from tick/render/other paths");
         assertFalse(src.contains("clearInputRequested"), "Forge branch has no clearInputRequested flag to consume");
+        int rebuild = src.indexOf("private void rebuildKeepingPassword");
+        if (src.contains("private void rebuildFields") && rebuild >= 0) {
+            int rebuildEnd = src.indexOf("private ", rebuild + 10);
+            String rebuildBody = src.substring(rebuild, rebuildEnd < 0 ? src.length() : rebuildEnd);
+            assertTrue(compact(rebuildBody).contains("if (this.registerForm) { this.rememberChecked = false; }"),
+                    "1.13.2 rebuildKeepingPassword clears rememberChecked when entering Register");
+        }
     }
 
     @Test

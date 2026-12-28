@@ -9,6 +9,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
@@ -175,5 +176,22 @@ class RememberPasswordStateTest {
                 "disconnect/reset never deletes the saved record");
         assertEquals(0L, ClientState.pendingId);
         assertFalse(ClientState.isPending());
+    }
+
+    @Test
+    void sessionUsernameWinsForRememberKeyWhileProfileRemainsAuthIdentity() throws Exception {
+        assertEquals("SessionUser", ClientState.rememberUsernameFor("SessionUser", "ProfileUser"));
+        assertEquals("ProfileUser", ClientState.rememberUsernameFor("", "ProfileUser"));
+        assertEquals("ProfileUser", ClientState.rememberUsernameFor(null, "ProfileUser"));
+        String src = new String(Files.readAllBytes(Paths.get(
+                "src/main/java/io/github/codfish789/unilogin/client/ClientState.java")), StandardCharsets.UTF_8);
+        String compact = src.replaceAll("\\s+", " ");
+        assertTrue(compact.contains("String rememberUser = ClientConfig.currentUsername(); "
+                        + "pendingUsername = rememberUsernameFor(rememberUser, username);"),
+                "pending remember server/username are snapshotted with session username first");
+        assertTrue(compact.contains("challenge.nonce, requestId, action, username, pw)"),
+                "AuthSubmit keeps the player profile username as protocol identity");
+        assertFalse(compact.contains("pendingUsername = username.isEmpty() ? ClientConfig.currentUsername() : username"),
+                "profile-first remember key removed");
     }
 }
