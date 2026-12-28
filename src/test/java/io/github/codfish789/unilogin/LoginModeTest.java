@@ -417,7 +417,7 @@ class LoginModeTest {
         assertTrue(custom.contains("I18n.withChatPrefix(rendered)"));
         assertTrue(custom.contains("McText.chatColored(i18n, s.locale, colored)"));
         assertEquals(2, count(src, "sendCustomChat("), "custom chatText is only used by the chat-guide sender");
-        assertTrue(squashed.contains("private static boolean isChatGuideKey(String key) { return \"unilogin.chat.guide.login\".equals(key) || \"unilogin.chat.guide.register\".equals(key) || \"unilogin.chat.guide.reminder\".equals(key) || \"unilogin.chat.guide.reminderRegister\".equals(key); }"));
+        assertTrue(squashed.contains("private static boolean isChatGuideKey(String key) { return \"unilogin.chat.guide.login\".equals(key) || \"unilogin.chat.guide.register\".equals(key) || \"unilogin.chat.guide.reminder\".equals(key) || \"unilogin.chat.guide.reminderRegister\".equals(key) || \"unilogin.chat.guide.chatMode\".equals(key); }"));
 
         String tick = squashed(method(src, "private void tickReminders(Session s, ServerPlayer p, long now)"));
         int forcedIdx = tick.indexOf("LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode)");
