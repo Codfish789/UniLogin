@@ -83,4 +83,33 @@ class LoginModePolicyTest {
         assertEquals(prefix + "&eHello", LoginModePolicy.withChatPrefix(prefix, "&eHello"));
         assertEquals("&e[UniLogin] Hi", LoginModePolicy.withChatPrefix(prefix, "&e[UniLogin] Hi"));
     }
+
+    @Test
+    void announcementFallbackTruthTableKeepsIncompatibleLegacyWelcome() throws Exception {
+        // Source pin: protocol-incompatible legacy fallback must not be muted by forced-CHAT showChat=false.
+        String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
+                "src/main/java/io/github/codfish789/unilogin/core/runtime/AuthManager.java")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        String normalized = src.replaceAll("\\s+", " ");
+        assertTrue(normalized.contains("String welcome = (s.incompatible || LoginModePolicy.serverAnnouncementOn(config.ui.loginMode, config.ui.chatLogin.showChat))"),
+                "AuthManager welcome must keep the incompatible exception");
+        // Truth table: incompatible always preserves the announcement; normal forced CHAT obeys showChat;
+        // AUTO/GUI always preserve legacy welcome.
+        boolean[][] cases = {
+                // loginMode, showChat, incompatible, expected
+                {true, false, false}, // placeholder rows replaced below
+        };
+        assertEquals(false, ans("CHAT", false, false), "forced CHAT + showChat=false (compatible/normal) -> muted");
+        assertEquals(true, ans("CHAT", false, true), "forced CHAT + showChat=false + incompatible -> preserved");
+        assertEquals(true, ans("CHAT", true, false), "forced CHAT + showChat=true -> preserved");
+        assertEquals(true, ans("CHAT", true, true), "forced CHAT + showChat=true + incompatible -> preserved");
+        assertEquals(true, ans("AUTO", false, false), "AUTO + showChat=false (chatLogin ignored) -> preserved");
+        assertEquals(true, ans("AUTO", false, true), "AUTO + incompatible -> preserved");
+        assertEquals(true, ans("GUI", false, false), "forced GUI + showChat=false (chatLogin ignored) -> preserved");
+        assertEquals(true, ans("GUI", false, true), "forced GUI + incompatible -> preserved");
+    }
+
+    private static boolean ans(String loginMode, boolean showChat, boolean incompatible) {
+        return incompatible || LoginModePolicy.serverAnnouncementOn(loginMode, showChat);
+    }
 }
