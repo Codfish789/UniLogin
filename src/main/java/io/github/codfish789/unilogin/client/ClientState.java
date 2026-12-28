@@ -247,12 +247,16 @@ public final class ClientState {
         if (!ClientViewPolicy.authResultAccepted(ar.action, rid, ar.code, ar.authMethod, pendingId)) {
             return;
         }
-        String rememberServer = pendingRememberServer;
-        String rememberUsername = pendingRememberUsername;
-        String rememberPassword = pendingRememberPassword;
-        boolean remember = pendingRemember;
-        boolean pendingLogin = rememberServer != null;
-        clearPendingRemember();
+        // Only the response matching the in-flight GUI LOGIN request may consume the pending
+        // remember state (never a requestId==0 proactive/chat OK or a stale result).
+        boolean pendingLogin = pendingRememberServer != null && pendingId != 0 && rid == pendingId;
+        String rememberServer = pendingLogin ? pendingRememberServer : null;
+        String rememberUsername = pendingLogin ? pendingRememberUsername : null;
+        String rememberPassword = pendingLogin ? pendingRememberPassword : null;
+        boolean remember = pendingLogin && pendingRemember;
+        if (pendingLogin) {
+            clearPendingRemember();
+        }
         remainingAttempts = ar.remainingAttempts;
         if (ar.code == 0) {
             // GUI LOGIN only: checked -> save (overwrite); unchecked -> clear only a matching record.
@@ -325,6 +329,7 @@ public final class ClientState {
             incompatible();
         } else if (err.code == ResultCode.ERR_ALREADY_AUTHENTICATED) {
             phase = Phase.AUTHENTICATED;
+            clearPendingRemember();
             challenge = null;
             authPending = false;
             deadline = 0;
@@ -434,7 +439,10 @@ public final class ClientState {
             if (!register) {
                 pendingRemember = remember;
                 pendingRememberServer = ClientConfig.currentServerKey();
-                pendingRememberUsername = username;
+                // Same helper/source as the Login-screen autofill lookup, snapshotted at submit.
+                String rememberUsername = ClientConfig.currentUsername();
+                pendingRememberUsername = rememberUsername == null || rememberUsername.isEmpty()
+                        ? username : rememberUsername;
                 pendingRememberPassword = password;
             }
             phase = Phase.SUBMITTING;

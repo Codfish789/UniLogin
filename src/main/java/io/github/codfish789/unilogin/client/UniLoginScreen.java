@@ -40,6 +40,8 @@ public final class UniLoginScreen extends Screen {
     private boolean showConfirm;
     private boolean registerForm;
     private boolean rememberChecked;
+    /** One-shot guard: autofill only on the first init() of this screen instance (not resize/rebuild/form switch). */
+    private boolean rememberAutofillDone;
     private String inlineError;
     private String inlineNotice;
 
@@ -113,7 +115,11 @@ public final class UniLoginScreen extends Screen {
     protected void init() {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        this.rememberChecked = false;
+        boolean firstInit = !this.rememberAutofillDone;
+        this.rememberAutofillDone = true;
+        if (firstInit) {
+            this.rememberChecked = false;
+        }
 
         this.passwordBox = new EditBox(this.font, this.contentX, this.passBoxY, VanillaUiLayout.INPUT_W, 20,
                 Component.literal(ClientState.text("unilogin.gui.field.password")));
@@ -123,8 +129,9 @@ public final class UniLoginScreen extends Screen {
         this.passwordBox.setFormatter(this::maskedPassword);
         this.addRenderableWidget(this.passwordBox);
 
-        // Remember password: autofill only on a newly created LOGIN screen. Register never fills.
-        if (!this.registerForm) {
+        // Remember password: autofill only on the first init() of a newly created LOGIN screen.
+        // Resize/rebuild (including form switch) must not overwrite user input or re-fill after errors.
+        if (firstInit && !this.registerForm) {
             String remembered = ClientConfig.rememberedPasswordFor(
                     ClientConfig.currentServerKey(), ClientConfig.currentUsername());
             if (remembered != null && !remembered.isEmpty()) {

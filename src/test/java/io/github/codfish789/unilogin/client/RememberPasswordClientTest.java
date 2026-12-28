@@ -185,6 +185,19 @@ class RememberPasswordClientTest {
     }
 
     @Test
+    void proactiveChatOkDoesNotConsumePendingGuiLogin() {
+        long rid = 0x4000L;
+        ClientConfig.rememberLogin("play.example.com", "Steve", "SavedPass_1!");
+        pending(true, "play.example.com", "Steve", "NewPass_123!", rid);
+        ClientState.onServerFrame(Protocol.S2C_AUTH_RESULT,
+                ProtocolCodec.authResult(0, 0L, ResultCode.OK, 0xFF, 0L, 0L, 1));
+        assertEquals("SavedPass_1!", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"),
+                "a requestId==0 proactive OK must never save/clear the pending GUI login record");
+        assertNotNull(ClientState.pendingRememberServer,
+                "a requestId==0 proactive OK must not consume pending remember state");
+    }
+
+    @Test
     void loginLayoutConstantsInvariantsAndCheckboxGeometry() {
         assertEquals(124, VanillaUiLayout.LOGIN_REMEMBER_Y);
         assertEquals(138, VanillaUiLayout.LOGIN_INFO_Y);
@@ -220,6 +233,8 @@ class RememberPasswordClientTest {
         assertTrue(screen.contains("ClientConfig.rememberedPasswordFor("));
         assertTrue(screen.contains("ClientConfig.currentServerKey()") && screen.contains("ClientConfig.currentUsername()"));
         assertTrue(screen.contains("this.passwordBox.setValue(remembered)") && screen.contains("this.rememberChecked = true"));
+        assertTrue(screen.contains("rememberAutofillDone"), "autofill must be one-shot per screen instance");
+        assertTrue(screen.contains("firstInit && !this.registerForm"), "resize/rebuild must not re-fill or overwrite input");
         assertTrue(screen.contains("ClientState.submit(this.registerForm, pw, confirm,"));
         assertTrue(screen.contains("!this.registerForm && this.rememberChecked"));
         assertTrue(screen.contains("drawRememberCheckbox(") && screen.contains("unilogin.gui.checkbox.rememberPassword"));

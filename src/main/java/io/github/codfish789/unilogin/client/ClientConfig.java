@@ -179,7 +179,7 @@ public final class ClientConfig {
                 || rememberedPassword == null || rememberedPassword.isEmpty()) {
             return null;
         }
-        if (!rememberedServer.equalsIgnoreCase(server) || !rememberedUsername.equalsIgnoreCase(username)) {
+        if (!rememberedServer.equalsIgnoreCase(server.trim()) || !rememberedUsername.equalsIgnoreCase(username.trim())) {
             return null;
         }
         return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
@@ -187,13 +187,15 @@ public final class ClientConfig {
 
     /** Saves the last successful GUI login password (obfuscated) together with the current server/username. */
     public static synchronized void rememberLogin(String server, String username, String password) {
-        String encoded = RememberedSecret.encode(server, username, password);
+        String serverKey = server == null ? "" : server.trim();
+        String user = username == null ? "" : username.trim();
+        String encoded = RememberedSecret.encode(serverKey, user, password);
         if (encoded.isEmpty()) {
             forgetRemembered();
             return;
         }
-        rememberedServer = server.trim().toLowerCase(Locale.ROOT);
-        rememberedUsername = username;
+        rememberedServer = serverKey.toLowerCase(Locale.ROOT);
+        rememberedUsername = user;
         rememberedPassword = encoded;
         save();
     }
@@ -211,7 +213,7 @@ public final class ClientConfig {
         if (server == null || username == null || rememberedServer == null || rememberedUsername == null) {
             return;
         }
-        if (rememberedServer.equalsIgnoreCase(server) && rememberedUsername.equalsIgnoreCase(username)) {
+        if (rememberedServer.equalsIgnoreCase(server.trim()) && rememberedUsername.equalsIgnoreCase(username.trim())) {
             forgetRemembered();
         }
     }
