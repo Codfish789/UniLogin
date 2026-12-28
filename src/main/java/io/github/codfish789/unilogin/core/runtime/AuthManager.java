@@ -279,6 +279,8 @@ public final class AuthManager implements ApiBackend {
         public float anchorPitch;
         public boolean anchorSet;
         public boolean chatGuided;
+        /** LOGIN_MODE §3.1: forced-CHAT serverAnnouncement chat line delivered once per connection. */
+        public boolean chatAnnouncementSent;
         // UX_STANDARD reminder/title state
         public long lastGuidanceAt;
         public boolean reminderActive;
@@ -1690,6 +1692,29 @@ public final class AuthManager implements ApiBackend {
         return i18n.text(locale(s), "unilogin.chat.prefix") + text;
     }
 
+    /**
+     * LOGIN_MODE §3.1: forced-CHAT first guide: deliver language.serverAnnouncement as a chat line
+     * once per connection, before the first guide (custom chatText or built-in). {player} is
+     * replaced, {prefix} becomes empty, & colour codes are rendered by bridge.chat, and the
+     * standard [UniLogin] prefix is applied unless the text already carries it.
+     */
+    private void sendForcedChatAnnouncement(Session s) {
+        if (s.chatAnnouncementSent) {
+            return;
+        }
+        s.chatAnnouncementSent = true;
+        String announcement = config.language.serverAnnouncement;
+        if (announcement == null || announcement.isEmpty()) {
+            return;
+        }
+        String rendered = announcement.replace("{player}", s.username == null ? "" : s.username)
+                .replace("{prefix}", "");
+        if (rendered.isEmpty()) {
+            return;
+        }
+        bridge.chat(s.key, withChatPrefix(s, rendered));
+    }
+
     private void sendGuide(Session s, boolean reminder) {
         if (s.incompatible || s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
             return;
@@ -1709,6 +1734,9 @@ public final class AuthManager implements ApiBackend {
                 s.lastGuidanceAt = now;
                 s.lastReminderAt = now;
                 if (showChat) {
+                    // LOGIN_MODE §3.1: serverAnnouncement follows the first chat guide (once per
+                    // connection), before the guide line, including when custom chatText is used.
+                    sendForcedChatAnnouncement(s);
                     String loc = locale(s);
                     String custom = config.ui.chatLogin.chatText;
                     if (custom != null && !custom.isEmpty()) {

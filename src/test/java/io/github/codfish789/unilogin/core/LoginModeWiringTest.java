@@ -186,6 +186,45 @@ class LoginModeWiringTest {
     }
 
     @Test
+    void forcedChatAnnouncementChatLineIsSentOnceBeforeFirstGuide() throws Exception {
+        String am = src(AM).replace("\r\n", "\n");
+        assertTrue(am.contains("public boolean chatAnnouncementSent;"), "session flag chatAnnouncementSent present");
+        int h = am.indexOf("private void sendForcedChatAnnouncement(Session s) {");
+        assertTrue(h > 0, "sendForcedChatAnnouncement helper present");
+        String helper = am.substring(h, am.indexOf("private void sendGuide(Session s, boolean reminder) {", h));
+        assertTrue(helper.contains("if (s.chatAnnouncementSent) {\n            return;\n        }"),
+                "announcement is guarded to once per connection");
+        assertTrue(helper.contains("s.chatAnnouncementSent = true;"), "flag set on the first attempt");
+        assertTrue(helper.contains("String announcement = config.language.serverAnnouncement;"),
+                "uses language.serverAnnouncement");
+        assertTrue(helper.contains(".replace(\"{player}\", s.username == null ? \"\" : s.username)"),
+                "{player} replaced with the player name");
+        assertTrue(helper.contains(".replace(\"{prefix}\", \"\");"), "{prefix} emptied");
+        assertTrue(helper.contains("bridge.chat(s.key, withChatPrefix(s, rendered));"),
+                "standard [UniLogin] prefix applied without duplication");
+        int g = am.indexOf("private void sendGuide(Session s, boolean reminder) {");
+        int forced = am.indexOf("if (forcedChatChannels(s)) {", g);
+        int legacy = am.indexOf("// ---- AUTO/GUI legacy behaviour", forced);
+        assertTrue(forced > g && legacy > forced, "forced-CHAT branch delimited");
+        String block = am.substring(forced, legacy);
+        int first = block.indexOf("if (!s.chatGuided) {");
+        int showChat = block.indexOf("if (showChat) {", first);
+        int call = block.indexOf("sendForcedChatAnnouncement(s);", showChat);
+        int custom = block.indexOf("String custom = config.ui.chatLogin.chatText;", showChat);
+        int guide = block.indexOf("ClientViewPolicy.chatGuideKey(", showChat);
+        int nextReminder = block.indexOf("s.nextReminderAt = (showChat && reminderInterval > 0)", first);
+        assertTrue(first > 0 && showChat > first && call > showChat, "announcement inside the showChat first-guide branch");
+        assertTrue(call < custom && custom < guide, "announcement sent before custom chatText and built-in guide");
+        assertTrue(nextReminder > call, "announcement belongs to the first-guide block only");
+        int legacyGuide = am.indexOf("// ---- AUTO/GUI legacy behaviour", forced);
+        String legacyBlock = am.substring(legacyGuide, am.indexOf("private void sendChatReminder(", legacyGuide));
+        assertFalse(legacyBlock.contains("sendForcedChatAnnouncement"), "AUTO/GUI/incompatible legacy guide untouched");
+        int relock = am.indexOf("if (forcedChatChannels(s) && reason != LogoutReason.COMMAND_LOGOUT) {");
+        String relockBlock = am.substring(relock, am.indexOf("} else if (forcedChatChannels(s)) {", relock));
+        assertFalse(relockBlock.contains("sendForcedChatAnnouncement"), "relock re-guides without an announcement call");
+    }
+
+    @Test
     void allTenLocalesHaveTheNewGuiDisabledKeyWithOnlyPrefixPlaceholder() throws Exception {
         String[] locales = {"en_us", "zh_cn", "zh_tw", "ja_jp", "ko_kr", "ru_ru", "de_de", "fr_fr", "es_es", "pt_br"};
         for (String loc : locales) {
