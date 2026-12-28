@@ -150,6 +150,8 @@ public final class AuthManager implements ApiBridge.Backend {
         long nextReminderAt;
         /** Next periodic chat reminder for forced-CHAT servers (independent of title refresh). */
         long nextChatReminderAt;
+        /** Per-connection: forced-CHAT serverAnnouncement already sent with the first guide. */
+        boolean chatAnnouncementSent;
         boolean titleShown;
         int titleForm = -1;
         int titleSeconds = -1;
@@ -2411,6 +2413,9 @@ public final class AuthManager implements ApiBridge.Backend {
         if (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING) {
             if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode) && isChatGuideKey(key)) {
                 if (cfg.chatLoginShowChat) {
+                    if (isFirstChatGuideKey(key)) {
+                        sendForcedChatAnnouncement(s);
+                    }
                     if (!cfg.chatLoginChatText.isEmpty()) {
                         sendCustomChat(s, cfg.chatLoginChatText);
                     } else {
@@ -2433,6 +2438,13 @@ public final class AuthManager implements ApiBridge.Backend {
                 || "unilogin.chat.guide.reminderRegister".equals(key)
                 || "unilogin.chat.guide.chatMode".equals(key);
     }
+    /** Guide keys that count as the first chat guide (periodic reminders do not carry the announcement). */
+    private static boolean isFirstChatGuideKey(String key) {
+        return "unilogin.chat.guide.login".equals(key)
+                || "unilogin.chat.guide.register".equals(key)
+                || "unilogin.chat.guide.chatMode".equals(key);
+    }
+
 
     /**
      * Sends ui.chatLogin.chatText rendered with the current session values and the standard chat
@@ -2453,6 +2465,35 @@ public final class AuthManager implements ApiBridge.Backend {
             p.sendSystemMessage(McText.chatColored(i18n, s.locale, colored));
         } catch (Throwable t) {
             LOG.warn("UniLogin: failed to send custom chat message to {} ({})", s.username, t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Forced CHAT: deliver language.serverAnnouncement once per connection as a chat line before the
+     * first guide. Forced CHAT never opens the GUI, so the Challenge.welcome field alone is not
+     * visible to chat players. {player} is replaced, {prefix} cleared, & codes rendered with the
+     * standard chat prefix. AUTO/GUI and protocol-incompatible legacy sessions keep Challenge.welcome.
+     */
+    private void sendForcedChatAnnouncement(Session s) {
+        if (!LoginModePolicy.shouldSendForcedAnnouncement(cfg.loginMode, s.incompatible, s.mode,
+                cfg.chatLoginShowChat, s.chatAnnouncementSent)) {
+            return;
+        }
+        s.chatAnnouncementSent = true;
+        String announcement = cfg.serverAnnouncement;
+        if (announcement == null || announcement.isEmpty()) {
+            return;
+        }
+        ServerPlayer p = player(s.uuid);
+        if (p == null) {
+            return;
+        }
+        try {
+            String rendered = LoginModePolicy.renderAnnouncement(announcement, s.username);
+            String colored = I18n.withChatPrefix(rendered);
+            p.sendSystemMessage(McText.chatColored(i18n, s.locale, colored));
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: failed to send server announcement to {} ({})", s.username, t.getClass().getSimpleName());
         }
     }
 
