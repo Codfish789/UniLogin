@@ -120,6 +120,13 @@ public String isolationMode = "void";
 
     // ui.*
     public String defaultUiMode = "GUI";
+    /** ui.loginMode: AUTO (legacy, GUI preferred) | GUI | CHAT (server-enforced). */
+    public String loginMode = "AUTO";
+    /** ui.chatLogin.*: only applied while loginMode=CHAT and the session is in CHAT mode. */
+    public boolean chatLoginShowTitle = true;
+    public boolean chatLoginShowChat = true;
+    public String chatLoginTitleText = "";
+    public String chatLoginChatText = "";
 
     // commands.*
     public String aliasLogin = "l";
@@ -310,7 +317,14 @@ public String isolationMode = "void";
                 }
               },
               "ui": {
-                "defaultUiMode": "GUI"
+                "defaultUiMode": "GUI",
+                "loginMode": "AUTO",
+                "chatLogin": {
+                  "showTitle": true,
+                  "showChat": true,
+                  "titleText": "",
+                  "chatText": ""
+                }
               },
               "commands": {
                 "aliases": {

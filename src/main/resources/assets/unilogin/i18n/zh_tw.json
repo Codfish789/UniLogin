@@ -60,6 +60,7 @@
  "unilogin.cmd.purge.partial": "&ePurge partially completed: {accounts} account(s) and {restores} snapshot(s) removed; an error occurred, you may retry.",
  "unilogin.cmd.gui.unavailable": "{prefix}&e目前用戶端未安裝 UniLogin 或協定不相容，無法開啟視窗登入，請使用 &a/login <密碼>&e。",
  "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&a你已登入，無需再次開啟登入視窗。",
+ "unilogin.cmd.gui.disabled": "{prefix}&e伺服器已停用視窗登入，請使用 &a/login &7<密碼>&e。",
  "unilogin.cmd.info.header": "&bUniLogin account info: &f{player}",
  "unilogin.cmd.info.registered": "Registered: {value}",
  "unilogin.cmd.info.source": "Auth source: {value}",

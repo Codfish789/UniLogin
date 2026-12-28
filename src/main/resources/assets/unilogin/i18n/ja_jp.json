@@ -60,6 +60,7 @@
  "unilogin.cmd.purge.partial": "&ePurge partially completed: {accounts} account(s) and {restores} snapshot(s) removed; an error occurred, you may retry.",
  "unilogin.cmd.gui.unavailable": "{prefix}&eウィンドウログインは利用できません（UniLogin クライアント未導入またはプロトコル非対応）。&a/login <パスワード>&e を使用してください。",
  "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aすでにログインしています。",
+ "unilogin.cmd.gui.disabled": "{prefix}&eウィンドウログインはサーバーで無効です。&a/login &7<password>&e を使用してください。",
  "unilogin.cmd.info.header": "&bUniLogin account info: &f{player}",
  "unilogin.cmd.info.registered": "Registered: {value}",
  "unilogin.cmd.info.source": "Auth source: {value}",
