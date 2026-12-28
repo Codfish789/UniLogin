@@ -54,6 +54,7 @@ unilogin.error.unsupported_action=Nicht unterstützte Authentifizierungsaktion.
 unilogin.error.already_authenticated=Sie sind bereits angemeldet.
 unilogin.error.register_disabled=Die Registrierung ist auf diesem Server derzeit deaktiviert.
 unilogin.error.register_ip_limit=Von dieser IP wurden zu viele Konten registriert (Limit: {limit}).
+unilogin.gui.error.register_ip_limit=Von dieser IP wurden zu viele Konten registriert.
 unilogin.error.account_temp_banned=Dieses Konto ist aufgrund zu vieler fehlgeschlagener Anmeldungen vorübergehend gesperrt. {minutes} verbleibende Minute(n).
 unilogin.error.ip_temp_banned=Diese IP ist aufgrund zu vieler fehlgeschlagener Anmeldungen vorübergehend gesperrt. {minutes} verbleibende Minute(n).
 unilogin.error.too_many_attempts=Zu viele gescheiterte Versuche. Bitte stellen Sie die Verbindung wieder her und versuchen Sie es erneut.

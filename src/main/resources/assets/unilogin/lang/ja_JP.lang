@@ -54,6 +54,7 @@ unilogin.error.unsupported_action=サポートされていない認証アクシ�
 unilogin.error.already_authenticated=すでにログインしています。
 unilogin.error.register_disabled=現在、このサーバーでは登録が無効になっています。
 unilogin.error.register_ip_limit=この IP から登録されているアカウントが多すぎます (制限: {limit})。
+unilogin.gui.error.register_ip_limit=この IP からのアカウント登録数が上限に達しました。
 unilogin.error.account_temp_banned=ログイン失敗が多すぎるため、このアカウントは一時的に禁止されています。残り {minutes} 分。
 unilogin.error.ip_temp_banned=ログイン失敗が多すぎるため、この IP は一時的に禁止されています。残り {minutes} 分。
 unilogin.error.too_many_attempts=失敗した試行が多すぎます。再接続してもう一度お試しください。
