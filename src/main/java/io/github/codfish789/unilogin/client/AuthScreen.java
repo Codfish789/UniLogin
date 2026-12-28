@@ -298,12 +298,12 @@ public final class AuthScreen extends Screen {
     }
 
     private int countdownSeconds() {
-        long deadline = ClientBootstrap.challengeDeadlineAt;
-        if (deadline <= 0) {
-            Messages.Challenge c = ClientBootstrap.challenge;
-            return c == null ? 0 : c.authTimeoutSeconds;
-        }
-        return (int) Math.max(0L, (deadline - System.currentTimeMillis() + 999L) / 1000L);
+        // UX_STANDARD 2: the status-line countdown follows the overall authentication deadline
+        // (authDeadlineAt), never the challenge/nonce TTL (challengeDeadlineAt). Rotating the
+        // Challenge (default TTL 30s vs auth timeout 60s) must not restart the displayed countdown.
+        Messages.Challenge c = ClientBootstrap.challenge;
+        return ClientViewPolicy.countdownSeconds(ClientBootstrap.authDeadlineAt, System.currentTimeMillis(),
+                c == null ? 0 : c.authTimeoutSeconds);
     }
 
     /** Bottom status line: Time left + Attempts left (Login and Register; attempts hidden when server sent 0xFF/unknown), un-bold. */
@@ -418,7 +418,8 @@ public final class AuthScreen extends Screen {
                 Map<String, String> p = new HashMap<>();
                 p.put("millis", Long.toString(Math.max(1L, ClientBootstrap.retryUntil - now)));
                 setLocalError("unilogin.error.rate_limited", p);
-            } else if (c == null || now >= ClientBootstrap.challengeDeadlineAt) {
+            } else if (c == null || now >= ClientBootstrap.challengeDeadlineAt
+                    || now >= ClientBootstrap.authDeadlineAt) {
                 setLocalError("unilogin.error.nonce_expired", null);
             } else {
                 setLocalError("unilogin.error.invalid_state", null);

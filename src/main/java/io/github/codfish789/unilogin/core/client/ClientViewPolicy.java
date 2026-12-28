@@ -52,6 +52,19 @@ public final class ClientViewPolicy {
     }
 
     /**
+     * Remaining whole seconds shown by the GUI status line. The countdown must follow the overall
+     * authentication deadline ({@code authDeadlineAt}), never the short challenge/nonce TTL: a
+     * rotated Challenge therefore cannot restart or shorten the displayed countdown. When no
+     * overall deadline is known yet (non-positive), fall back to the Challenge's auth timeout.
+     */
+    public static int countdownSeconds(long authDeadlineMillis, long nowMillis, int fallbackAuthTimeoutSeconds) {
+        if (authDeadlineMillis <= 0L) {
+            return Math.max(0, fallbackAuthTimeoutSeconds);
+        }
+        return (int) Math.max(0L, (authDeadlineMillis - nowMillis + 999L) / 1000L);
+    }
+
+    /**
      * Chat guide key selection. On the REGISTER form the /register guide is always used — also when
      * the player switches from the GUI to chat commands; /login guides are only for the LOGIN form.
      */

@@ -113,4 +113,51 @@ class ClientViewPolicyTest {
         assertFalse(ClientViewPolicy.reminderUsesTitle("chat"));
         assertFalse(ClientViewPolicy.reminderUsesTitle(" ChAt "), "case-insensitive chat");
     }
+
+    @Test
+    void guiCountdownUsesOverallAuthDeadlineNotChallengeTtl() {
+        long now = 1_000_000L;
+        long authDeadline = now + 60_000L; // overall authTimeoutSeconds = 60
+        assertEquals(60, ClientViewPolicy.countdownSeconds(authDeadline, now, 30),
+                "initial Challenge: countdown shows the 60s auth timeout, not the 30s challenge TTL");
+        // A rotated Challenge carries a fresh 30s TTL; it must not restart or shorten the countdown.
+        assertEquals(35, ClientViewPolicy.countdownSeconds(authDeadline, now + 25_000L, 30),
+                "rotated challenge TTL must not reset the status-line countdown");
+        assertEquals(60, ClientViewPolicy.countdownSeconds(authDeadline, now, 60));
+        assertEquals(0, ClientViewPolicy.countdownSeconds(authDeadline, now + 60_000L, 30));
+        assertEquals(0, ClientViewPolicy.countdownSeconds(authDeadline, now + 70_000L, 30));
+        // No overall deadline known yet: fall back to the Challenge's auth timeout (never its TTL).
+        assertEquals(60, ClientViewPolicy.countdownSeconds(0L, now, 60));
+        assertEquals(0, ClientViewPolicy.countdownSeconds(0L, now, 0));
+        assertEquals(0, ClientViewPolicy.countdownSeconds(0L, now, -5));
+        // ceil semantics: any remaining fraction of a second shows as 1s.
+        assertEquals(1, ClientViewPolicy.countdownSeconds(now + 999L, now, 60));
+        assertEquals(1, ClientViewPolicy.countdownSeconds(now + 1L, now, 60));
+    }
+
+    @Test
+    void authScreenCountdownAndSubmitGateUseBothDeadlinesCorrectly() throws Exception {
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/codfish789/unilogin/client/AuthScreen.java"));
+        int start = src.indexOf("private int countdownSeconds()");
+        assertTrue(start >= 0, "AuthScreen.countdownSeconds must exist");
+        int end = src.indexOf("private void drawStatusLine", start);
+        assertTrue(end > start, "drawStatusLine must follow countdownSeconds");
+        String method = src.substring(start, end);
+        assertTrue(method.contains("ClientBootstrap.authDeadlineAt"),
+                "GUI countdown must read the overall authentication deadline (authDeadlineAt)");
+        assertFalse(method.contains("ClientBootstrap.challengeDeadlineAt"),
+                "GUI countdown must never read the short challenge/nonce TTL");
+        assertTrue(method.contains("ClientViewPolicy.countdownSeconds"),
+                "GUI countdown must use the pure policy helper");
+        int submit = src.indexOf("private void onSubmit()");
+        assertTrue(submit >= 0, "AuthScreen.onSubmit must exist");
+        int submitEnd = src.indexOf("private void switchToChat()", submit);
+        assertTrue(submitEnd > submit);
+        String submitBody = src.substring(submit, submitEnd);
+        assertTrue(submitBody.contains("ClientBootstrap.challengeDeadlineAt"),
+                "onSubmit still distinguishes an expired nonce (challenge TTL)");
+        assertTrue(submitBody.contains("ClientBootstrap.authDeadlineAt"),
+                "onSubmit must also treat the overall auth deadline as expired (matches canSubmit)");
+    }
 }
