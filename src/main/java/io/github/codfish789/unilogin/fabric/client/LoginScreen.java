@@ -288,6 +288,9 @@ public final class LoginScreen extends Screen {
             if (this.confirmEye != null) {
                 this.confirmEye.active = !pending;
             }
+            if (this.chatButton != null) {
+                this.chatButton.active = !pending;
+            }
         }
     }
 

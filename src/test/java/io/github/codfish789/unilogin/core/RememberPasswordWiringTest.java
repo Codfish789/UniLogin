@@ -159,6 +159,37 @@ class RememberPasswordWiringTest {
     }
 
     @Test
+    void clientLangDictionariesCarryRegisterSuccessAndWaitKeysAndScreenShowsWelcome() throws Exception {
+        // g4: GUI register-only success / pending wait keys were missing from the client lang
+        // dictionaries; they must exist in every locale as plain text (no server {prefix}/& codes),
+        // and the Login GUI must render the Challenge welcome (serverAnnouncement).
+        String[] locales = {"en_us", "zh_cn", "zh_tw", "de_de", "es_es", "fr_fr", "ja_jp", "ko_kr", "pt_br", "ru_ru"};
+        for (String loc : locales) {
+            String json = src("src/main/resources/assets/unilogin/lang/" + loc + ".json");
+            com.google.gson.JsonObject o = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+            for (String key : new String[]{"unilogin.chat.wait", "unilogin.chat.register.successLoginRequired"}) {
+                assertTrue(o.has(key) && o.get(key).isJsonPrimitive() && o.get(key).getAsJsonPrimitive().isString(),
+                        loc + " missing " + key);
+                String v = o.get(key).getAsString();
+                assertFalse(v.isEmpty(), loc + " empty " + key);
+                assertFalse(v.contains("{") || v.contains("}"), loc + " placeholder leak in " + key + ": " + v);
+                assertFalse(v.contains("&"), loc + " chat colour code in " + key + ": " + v);
+            }
+        }
+        String screen = src(SCREEN);
+        int welcomeAt = screen.indexOf("!ClientAuthState.welcome().isEmpty()");
+        assertTrue(welcomeAt > 0, "Login GUI renders the Challenge welcome/serverAnnouncement");
+        int pendingAt = screen.indexOf("} else if (ClientAuthState.isPending()) {");
+        if (pendingAt < 0) {
+            pendingAt = screen.indexOf("} else if (pending) {");
+        }
+        assertTrue(pendingAt > welcomeAt, "welcome is shown before the pending wait row");
+        String server = src("src/main/java/io/github/codfish789/unilogin/fabric/UniLoginServer.java");
+        assertTrue(server.contains("action == ProtocolConstants.ACTION_REGISTER && o.code == ResultCode.ERR_ALREADY_REGISTERED.code()"),
+                "Register 'already registered' failures move the GUI to LOGIN");
+    }
+
+    @Test
     void clientAuthStatePendingRememberLifecycleAndResultRulesAreWired() throws Exception {
         String state = src(STATE);
         assertTrue(state.contains("static boolean pendingRemember;")
@@ -217,6 +248,12 @@ class RememberPasswordWiringTest {
                 "static void switchToChat() {", "private static void onChallenge(Messages.Challenge ch) {"}) {
             assertTrue(state.contains(marker), marker);
         }
+        int switchToChat = state.indexOf("static void switchToChat() {");
+        String switchBody = state.substring(switchToChat, state.indexOf("static boolean submit(", switchToChat));
+        assertTrue(switchBody.contains("if (pendingRequestId != 0) {\n            return;\n        }"),
+                "switch-to-chat must not abandon a pending submission");
+        assertTrue(switchBody.indexOf("if (pendingRequestId != 0) {") < switchBody.indexOf("pendingRequestId = 0;"),
+                "pending guard runs before pending state is cleared");
         int reset = state.indexOf("static void reset() {");
         assertTrue(state.substring(reset, state.indexOf("static boolean hasChallenge()", reset)).contains("clearPendingRemember();"),
                 "reset clears pending remember");
@@ -337,7 +374,7 @@ class RememberPasswordWiringTest {
                     keys++;
                 }
             }
-            assertEquals(86, keys, loc + " client lang dictionary key count (85 gui/error keys + remember label)");
+            assertEquals(88, keys, loc + " client lang dictionary key count (85 gui/error keys + remember label + 2 chat notice keys)");
         }
     }
 

@@ -529,6 +529,12 @@ public final class ClientAuthState {
     // ------------------------------------------------------------------ outbound
 
     static void switchToChat() {
+        // In-flight race: do not abandon a pending GUI submission by switching to CHAT. The late
+        // AuthResult would otherwise be dropped (requestId already cleared) and its pending remember
+        // data cleared before it could be saved/forgotten.
+        if (pendingRequestId != 0) {
+            return;
+        }
         pendingRequestId = 0;
         pendingAction = 0;
         clearPendingRemember();
