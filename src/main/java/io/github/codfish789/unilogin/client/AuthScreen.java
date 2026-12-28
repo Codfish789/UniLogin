@@ -619,6 +619,7 @@ public final class AuthScreen extends Screen {
 
     @Override
     public void removed() {
+        ClientBootstrap.clearPendingRemember();
         clearSecrets();
         super.removed();
     }
