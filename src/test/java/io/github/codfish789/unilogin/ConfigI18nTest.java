@@ -210,8 +210,8 @@ class ConfigI18nTest {
             assertFalse(i18n.dictionary(loc).isEmpty(), loc);
         }
         assertTrue(i18n.isComplete(), "10 locales must cover the same keys with the same placeholders");
-        assertEquals(169, i18n.dictionary("en_us").size());
-        assertEquals(169, i18n.dictionary("zh_cn").size());
+        assertEquals(170, i18n.dictionary("en_us").size());
+        assertEquals(170, i18n.dictionary("zh_cn").size());
         // zh_cn values are actually translated
         assertTrue(i18n.template("zh_cn", "unilogin.error.invalid_password").contains("密码"));
         assertEquals("UniLogin", i18n.titlePlain("en_us"));
@@ -277,7 +277,7 @@ class ConfigI18nTest {
         I18n i18n = new I18n(dir, cfg);
         assertEquals("CUSTOM &cPASSWORD&r", i18n.template("en_us", "unilogin.error.invalid_password"));
         assertEquals("CUSTOM PASSWORD", i18n.plain("en_us", "unilogin.error.invalid_password", Map.of()));
-        assertEquals(169 + 1, i18n.dictionary("en_us").size(), "override adds key without deleting others");
+        assertEquals(170 + 1, i18n.dictionary("en_us").size(), "override adds key without deleting others");
         assertEquals("XX", i18n.template("xx_yy", "unilogin.error.invalid_password"));
         assertTrue(i18n.locales().contains("xx_yy"));
         // malformed custom file is ignored; the locale falls back to the still-valid custom en_us override
