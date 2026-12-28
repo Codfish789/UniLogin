@@ -266,6 +266,8 @@ public final class AuthManager implements ApiBackend {
         public float anchorPitch;
         public boolean anchorSet;
         public boolean chatGuided;
+        /** Forced-CHAT serverAnnouncement chat line is sent at most once per connection. */
+        public boolean chatAnnouncementSent;
         // UX_STANDARD reminder/title state
         public long lastGuidanceAt;
         public boolean reminderActive;
@@ -1781,6 +1783,24 @@ public final class AuthManager implements ApiBackend {
         s.lastReminderAt = now();
     }
 
+    /** Sends language.serverAnnouncement once per connection, before the first forced-CHAT guide. */
+    private void maybeSendForcedAnnouncement(Session s) {
+        if (s.chatAnnouncementSent || !forcedChatOn(s)) {
+            return;
+        }
+        s.chatAnnouncementSent = true;
+        String announcement = config.language.serverAnnouncement;
+        if (announcement == null || announcement.isEmpty()) {
+            return;
+        }
+        String rendered = LoginModePolicy.renderAnnouncement(announcement, s.username);
+        if (rendered.isEmpty()) {
+            return;
+        }
+        bridge.chat(s.key, LoginModePolicy.applyChatPrefix(rendered,
+                i18n.text(locale(s), "unilogin.chat.prefix")));
+    }
+
     /** Enters/re-enters the forced-CHAT title+chat channels (hello, mode switch, grace, relock). */
     private void sendForcedChatEntry(Session s, long now) {
         int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
@@ -1790,6 +1810,7 @@ public final class AuthManager implements ApiBackend {
         s.lastGuidanceAt = now;
         s.lastReminderAt = now;
         if (chatOn) {
+            maybeSendForcedAnnouncement(s);
             sendForcedChatLine(s, false);
         }
         if (titleOn) {

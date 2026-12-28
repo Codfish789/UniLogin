@@ -169,6 +169,17 @@ public final class LoginModePolicy {
     }
 
     /**
+     * Renders language.serverAnnouncement for the forced-CHAT chat line: replaces {player} and
+     * removes {prefix}; unknown placeholders and &amp; colour codes stay literal.
+     */
+    public static String renderAnnouncement(String template, String player) {
+        if (template == null || template.isEmpty()) {
+            return "";
+        }
+        return template.replace("{prefix}", "").replace("{player}", player == null ? "" : player);
+    }
+
+    /**
      * Replaces the documented chatText placeholders; unknown {tokens} and &amp; colour codes remain
      * literal. Inserted values are not re-scanned for placeholders.
      */
