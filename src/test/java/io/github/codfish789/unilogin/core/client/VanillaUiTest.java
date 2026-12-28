@@ -166,8 +166,10 @@ class VanillaUiTest {
         assertFalse(src.contains("fillGradient") || src.contains("0xD0101018") || src.contains("0x050A14")
                         || src.contains("0x0E7490") || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle"),
                 "no dark scrim/card/aurora/custom teal-red buttons");
-        assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
-                "vanilla bordered EditBox + white text");
+        assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(0xFFFFFFFF)"),
+                "vanilla bordered EditBox + opaque ARGB white text (0xFFFFFFFF; bare RGB would be alpha 0)");
+        assertFalse(src.contains("setTextColor(VanillaUiLayout.WHITE)"),
+                "EditBox text color must be opaque ARGB, not raw RGB VanillaUiLayout.WHITE");
         assertFalse(src.contains("setHint(") || src.contains("setSuggestion("),
                 "no native hint/suggestion (Mojmap suggestion appends a grey suffix after typed text)");
         assertTrue(src.contains("unilogin.gui.placeholder.password") && src.contains("unilogin.gui.placeholder.confirmPassword"),

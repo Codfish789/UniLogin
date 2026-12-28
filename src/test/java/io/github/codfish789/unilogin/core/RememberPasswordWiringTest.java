@@ -361,4 +361,15 @@ class RememberPasswordWiringTest {
                 "26.4.1 P3: session/user name first, player profile fallback (session@" + session + ", profile@" + profile + ")");
         assertTrue(body.contains("client.getUser().getName()"), "uses the session user name");
     }
+
+    @Test
+    void passwordFieldsUseOpaqueArgbTextColor() throws Exception {
+        String screen = src("src/main/java/io/github/codfish789/unilogin/fabric/client/LoginScreen.java");
+        assertTrue(screen.contains("this.passwordField.setTextColor(0xFFFFFFFF);"),
+                "password EditBox text color must be opaque ARGB white (0xFFFFFFFF)");
+        assertTrue(screen.contains("this.confirmField.setTextColor(0xFFFFFFFF);"),
+                "confirm EditBox text color must be opaque ARGB white (0xFFFFFFFF)");
+        assertFalse(screen.contains("setTextColor(VanillaUiLayout.WHITE)"),
+                "bare RGB 0xFFFFFF has alpha 0 in 26.4.1 EditBox -> invisible typed/autofilled text");
+    }
 }

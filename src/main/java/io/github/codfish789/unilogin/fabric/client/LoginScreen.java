@@ -136,7 +136,8 @@ public final class LoginScreen extends Screen {
         this.passwordField = new EditBox(this.font, this.contentX, this.input1Y,
                 VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H, Component.literal(placeholder1));
         this.passwordField.setBordered(true);
-        this.passwordField.setTextColor(VanillaUiLayout.WHITE);
+        // 26.4.1 EditBox text colors are ARGB: opaque white is required, a bare RGB 0xFFFFFF is alpha 0 (invisible).
+        this.passwordField.setTextColor(0xFFFFFFFF);
         this.passwordField.setMaxLength(128);
         this.passwordField.setValue("");
         this.passwordField.addFormatter(this::maskProvider);
@@ -148,7 +149,8 @@ public final class LoginScreen extends Screen {
         this.confirmField = new EditBox(this.font, this.contentX, this.input2Y,
                 VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H, Component.literal(placeholder2));
         this.confirmField.setBordered(true);
-        this.confirmField.setTextColor(VanillaUiLayout.WHITE);
+        // Opaque ARGB white for the EditBox text (see passwordField above).
+        this.confirmField.setTextColor(0xFFFFFFFF);
         this.confirmField.setMaxLength(128);
         this.confirmField.setValue("");
         this.confirmField.addFormatter(this::confirmMaskProvider);
