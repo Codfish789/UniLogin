@@ -120,7 +120,9 @@ public class LoginModeRuntimeTest {
         has(guide, "cfg.ui.chatLogin.chatText", "custom chatText");
         has(guide, "LoginModePolicy.renderChatText", "chatText placeholders");
         has(guide, "sendLiteralChat(s, rendered)", "custom chat line");
-        has(guide, "sendChat(s, key, prefixPh(s))", "built-in guide path without guiButton");
+        has(guide, "Map<String, String> ph = prefixPh(s);", "built-in guide prefix placeholders");
+        has(guide, "ph.put(\"guiButton\", \"\");", "forced CHAT blanks built-in guide guiButton");
+        has(guide, "sendChat(s, key, ph)", "built-in guide path without GUI button");
         assertFalse("built-in forced guide must not use prefixPlusButton/GUI button", guide.contains("prefixPlusButton"));
 
         String literal = block(src, "private void sendLiteralChat(", "private void enterForcedChat(");

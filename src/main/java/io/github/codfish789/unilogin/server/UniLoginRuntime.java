@@ -3233,7 +3233,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         String key = io.github.codfish789.unilogin.core.UxPolicy.chatGuideKey(
                 s.form == Frames.FORM_REGISTER, guideKey != null);
-        sendChat(s, key, prefixPh(s));
+        Map<String, String> ph = prefixPh(s);
+        // Forced CHAT disables the GUI: never offer the clickable [Window login] button in
+        // the built-in guide line. (Custom chatText never had an automatic button anyway.)
+        ph.put("guiButton", "");
+        sendChat(s, key, ph);
     }
 
     private void sendGuide(AuthSession s, String mismatchKey, String guideKey) {
