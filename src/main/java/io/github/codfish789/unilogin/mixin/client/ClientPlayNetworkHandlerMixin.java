@@ -57,7 +57,14 @@ public abstract class ClientPlayNetworkHandlerMixin {
                     payload.readBytes(wire);
                     int type = wire[0] & 0xFF;
                     byte[] appFrame = Arrays.copyOfRange(wire, 1, wire.length);
-                    ClientState.onServerFrame(type, appFrame);
+                    // 1.13.2 packet listeners run on the Netty loop. ClientState mutates GUI
+                    // state and may call setScreen/sendMessage/ClientConfig file IO, so hand the
+                    // frame to the client main thread (same ordering guarantee as Forge's
+                    // NetworkEvent.Context.enqueueWork / 1.12.2's onWireFromNetty queue).
+                    final int frameType = type;
+                    final byte[] frame = appFrame;
+                    net.minecraft.client.MinecraftClient.getInstance().submit(
+                            () -> ClientState.onServerFrame(frameType, frame));
                 }
             }
             ci.cancel();
@@ -73,6 +80,11 @@ public abstract class ClientPlayNetworkHandlerMixin {
 
     @Inject(method = "onPlayerRespawn", at = @At("TAIL"))
     private void unilogin$onRespawn(PlayerRespawnS2CPacket packet, CallbackInfo ci) {
-        ClientRuntime.onRespawn();
+        // Packet listeners run on the Netty loop; onRespawn may call MinecraftClient.setScreen.
+        try {
+            net.minecraft.client.MinecraftClient.getInstance().submit(ClientRuntime::onRespawn);
+        } catch (Throwable ignored) {
+            // client not available (tests/shutdown); nothing to restore
+        }
     }
 }

@@ -106,7 +106,7 @@ class RememberPasswordWiringTest {
         assertTrue(initBody.contains("if (!this.registerForm && this.passwordBox != null) {"), "autofill only on LOGIN form");
         assertTrue(initBody.contains("String saved = ClientConfig.rememberedPasswordFor(ClientState.rememberServerKey(),"));
         assertTrue(initBody.contains("ClientState.rememberUsername());"));
-        int rebuild = initBody.indexOf("this.rebuildFields(\"\");");
+        int rebuild = initBody.indexOf("this.rebuildFields(keepPw);");
         int saved = initBody.indexOf("String saved = ClientConfig.rememberedPasswordFor");
         int setText = initBody.indexOf("this.passwordBox.setText(saved);");
         int cursor = initBody.indexOf("this.passwordBox.setCursor(saved.length());");
