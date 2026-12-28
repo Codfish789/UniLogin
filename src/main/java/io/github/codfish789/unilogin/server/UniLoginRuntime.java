@@ -2493,6 +2493,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 s.state = AuthState.UNAUTHENTICATED;
                 s.accountExists = true;
                 s.form = Frames.FORM_LOGIN;
+                // Same as the protocol register-success path: the shared per-connection failure
+                // budget is restored after a successful registration, so a new login is not
+                // granted fewer attempts than configured.
+                s.remainingAttempts = config().auth.maxFailuresPerConnection;
                 sendChat(s, "unilogin.chat.register.successLoginRequired", prefixPh(s));
                 sendChallenge(s);
             }
