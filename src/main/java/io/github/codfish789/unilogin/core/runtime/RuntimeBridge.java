@@ -64,6 +64,14 @@ public interface RuntimeBridge {
                             int fadeIn, int stay, int fadeOut) {
     }
 
+    /**
+     * Starts a persistent title whose main line is already rendered legacy text (custom
+     * ui.chatLogin.titleText for forced CHAT). No automatic [ ] brackets or gold styling apply.
+     */
+    default void customTitleStart(UUID playerId, String titleLegacy, String subtitleLegacy,
+                                  int fadeIn, int stay, int fadeOut) {
+    }
+
     /** Refreshes only the subtitle (per-second countdown); title/fade timers are not reset. */
     default void titleSubtitle(UUID playerId, String subtitleLegacy) {
     }
