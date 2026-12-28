@@ -147,16 +147,20 @@ class UxStandardTest {
     // ------------------------------------------------------------------ GUI view policy
 
     @Test
-    void headingIsFormNameAndAttemptsOnlyOnLoginWithRealCount() {
+    void headingIsFormNameAndAttemptsOnLoginAndRegisterWithRealCount() {
         assertEquals("unilogin.gui.title.register", ClientViewPolicy.headingKey(Protocol.FORM_REGISTER));
         assertEquals("unilogin.gui.title.login", ClientViewPolicy.headingKey(Protocol.FORM_LOGIN));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 3));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 1));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0));
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3),
+                "Register failures share the per-connection failure budget -> attempts shown on Register");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0));
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0xFF), "0xFF = unknown -> hidden");
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0xFF), "0xFF = unknown -> hidden on Register too");
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 255));
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, -1));
-        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3), "Register form never shows attempts");
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 255));
     }
 
     @Test
