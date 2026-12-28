@@ -20,10 +20,16 @@ class UxPolicyTest {
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 3));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 1));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0));
-        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3), "Register form never shows attempts");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3),
+                "Register failures share the maxFailuresPerConnection budget (3rd counted failure kicks)");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0));
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0xFF), "0xFF/unknown hides attempts");
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0xFF),
+                "0xFF/unknown hides attempts on Register too");
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, -1));
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, -1));
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 255));
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 255));
     }
 
     @Test

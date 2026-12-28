@@ -18,9 +18,15 @@ public final class ClientViewPolicy {
         return "unilogin.gui.title.login";
     }
 
-    /** Remaining attempts are meaningful only on the LOGIN form with a real server-provided count. */
+    /**
+     * Remaining attempts are shown on BOTH auth forms with a real server-provided count:
+     * registration failures share the per-connection attempt budget with login failures
+     * (RegisterFailurePolicy -> auth.maxFailuresPerConnection; the 3rd counted failure kicks
+     * ERR_TOO_MANY_ATTEMPTS), so the Register GUI must surface the same countdown as Login.
+     * 0xFF / out-of-range means no usable server count and hides the label.
+     */
     public static boolean showAttempts(int form, int remainingAttempts) {
-        return form == Protocol.FORM_LOGIN
+        return (form == Protocol.FORM_LOGIN || form == Protocol.FORM_REGISTER)
                 && remainingAttempts >= 0 && remainingAttempts <= 254 && remainingAttempts != 0xFF;
     }
 
