@@ -10,6 +10,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import net.minecraft.client.MinecraftClient;
 
 /**
@@ -154,21 +155,27 @@ public final class ClientConfig {
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return null;
         }
-        if (!rememberedServer.equalsIgnoreCase(server) || !rememberedUsername.equalsIgnoreCase(username)) {
+        // Security P1: compare IDNA-canonical server keys with equals(), never equalsIgnoreCase
+        // (Java equalsIgnoreCase equates 'i' with dotless 'ı', which are different DNS hosts).
+        String key = ServerKeyNormalizer.normalize(server);
+        if (key.isEmpty() || !ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+                || !rememberedUsername.toLowerCase(Locale.ROOT).equals(username.toLowerCase(Locale.ROOT))) {
             return null;
         }
+        // Decode with the stored values so legacy records (pre-normalizer servers) still work.
         return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
     }
 
     /** REMEMBER_PASSWORD_SPEC §3.3: store/overwrite the single remembered record (empty -> forget). */
     public static synchronized void rememberLogin(String server, String username, String password) {
-        String encoded = RememberedSecret.encode(server, username, password);
+        String key = ServerKeyNormalizer.normalize(server);
+        String encoded = RememberedSecret.encode(key, username, password);
         if (encoded.isEmpty()) {
             clearRememberedFields();
             save();
             return;
         }
-        rememberedServer = server.toLowerCase(Locale.ROOT);
+        rememberedServer = key;
         rememberedUsername = username;
         rememberedPassword = encoded;
         save();
@@ -185,7 +192,10 @@ public final class ClientConfig {
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return;
         }
-        if (!rememberedServer.equalsIgnoreCase(server) || !rememberedUsername.equalsIgnoreCase(username)) {
+        // Security P1: IDNA-canonical server key comparison (no equalsIgnoreCase); username uses Locale.ROOT.
+        String key = ServerKeyNormalizer.normalize(server);
+        if (key.isEmpty() || !ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+                || !rememberedUsername.toLowerCase(Locale.ROOT).equals(username.toLowerCase(Locale.ROOT))) {
             return;
         }
         clearRememberedFields();
