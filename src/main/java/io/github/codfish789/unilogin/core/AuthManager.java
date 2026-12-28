@@ -2474,7 +2474,8 @@ public final class AuthManager implements ApiBridge.Backend {
         return "unilogin.chat.guide.login".equals(key)
                 || "unilogin.chat.guide.register".equals(key)
                 || "unilogin.chat.guide.reminder".equals(key)
-                || "unilogin.chat.guide.reminderRegister".equals(key);
+                || "unilogin.chat.guide.reminderRegister".equals(key)
+                || "unilogin.chat.guide.chatMode".equals(key);
     }
 
     /**
