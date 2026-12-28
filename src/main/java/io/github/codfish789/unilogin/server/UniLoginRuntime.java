@@ -1553,11 +1553,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     s.uiMode = AuthSession.MODE_CHAT;
                     s.guiOpen = false;
                     dupMode = AuthSession.MODE_CHAT;
-                    sendTitleHint(s); // ModeState(CHAT,false) clears HUD; re-arm if showTitle
                 }
                 sendWire(s.uuid, Frames.toWire(new Frames.ModeState(dupMode, s.guiOpen,
                         LoginModePolicy.duplicateHelloReason(cfg.ui.loginMode),
                         (int) s.remainingSeconds(System.currentTimeMillis()))));
+                if (s.uiMode == AuthSession.MODE_CHAT) {
+                    // ModeState(CHAT,false) clears the 1.7.10 HUD; re-arm it afterwards so a
+                    // duplicate hello cannot leave the title/countdown overlay disabled.
+                    sendTitleHint(s);
+                }
             }
             return;
         }
@@ -3397,6 +3401,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 s.state = AuthState.UNAUTHENTICATED;
                 s.accountExists = true;
                 s.form = Frames.FORM_LOGIN;
+                // HARDENING §1: a successful register without auto-login grants a fresh budget
+                // (same reset as the protocol path), so prior counted register failures do not
+                // reduce the subsequent login attempts.
+                s.remainingAttempts = config().auth.maxFailuresPerConnection;
                 sendChat(s, "unilogin.chat.register.successLoginRequired", prefixPh(s));
                 sendChallenge(s);
             }

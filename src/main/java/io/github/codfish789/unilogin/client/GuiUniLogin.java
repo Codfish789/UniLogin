@@ -509,7 +509,7 @@ public final class GuiUniLogin extends GuiScreen {
         submitButton.enabled = !pending && now >= ClientRuntime.retryUntil && !ClientRuntime.kickPending
                 && ClientRuntime.authTimeLeft();
         submitButton.displayString = pending ? ClientRuntime.tr("unilogin.gui.error.submitting") : submitLabel();
-        switchButton.enabled = !ClientRuntime.kickPending;
+        switchButton.enabled = !pending && !ClientRuntime.kickPending;
         disconnectButton.enabled = true;
 
         // Vanilla dirt menu background. In 1.7.10 GuiScreen.drawDefaultBackground() only paints
