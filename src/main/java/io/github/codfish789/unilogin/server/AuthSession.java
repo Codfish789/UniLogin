@@ -58,6 +58,10 @@ final class AuthSession {
     long challengeExpiresAt;
     long graceDeadline;
     long reminderNextAt;
+    /** Forced-CHAT reminder state: titleOn || (chatOn && interval > 0); legacy sessions leave false. */
+    boolean reminderActive;
+    /** serverAnnouncement was already delivered with the first forced-CHAT chat guide. */
+    boolean chatAnnouncementSent;
     /** UX standard task-40: persistent chat-mode title reminder state (per player). */
     boolean titleShown;
     int titleForm = -1;
