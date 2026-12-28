@@ -166,8 +166,13 @@ class VanillaUiTest {
         assertFalse(src.contains("fillGradient") || src.contains("0xD0101018") || src.contains("0x050A14")
                         || src.contains("0x0E7490") || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle"),
                 "no dark scrim/card/aurora/custom teal-red buttons");
-        assertTrue(src.contains("setBordered(true)") && src.contains("setTextColor(VanillaUiLayout.WHITE)"),
-                "vanilla bordered EditBox + white text");
+        String opaqueWhite = "setTextColor(0xFF000000 | VanillaUiLayout.WHITE)";
+        assertTrue(src.contains("setBordered(true)") && src.contains(opaqueWhite),
+                "vanilla bordered EditBox + opaque ARGB white text (26.4.1 EditBox text color is ARGB)");
+        assertFalse(src.contains("setTextColor(VanillaUiLayout.WHITE)"),
+                "RGB-only white is alpha 0 in 26.4.1 and makes typed/autofilled text invisible");
+        assertEquals(2, src.split(java.util.regex.Pattern.quote(opaqueWhite), -1).length - 1,
+                "both password and confirm fields use opaque ARGB white");
         assertFalse(src.contains("setHint(") || src.contains("setSuggestion("),
                 "no native hint/suggestion (Mojmap suggestion appends a grey suffix after typed text)");
         assertTrue(src.contains("unilogin.gui.placeholder.password") && src.contains("unilogin.gui.placeholder.confirmPassword"),
