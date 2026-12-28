@@ -17,16 +17,21 @@ class ClientViewPolicyTest {
     }
 
     @Test
-    void attemptsShownOnlyOnLoginFormWithRealServerCount() {
+    void attemptsShownOnLoginAndRegisterFormsWithRealServerCount() {
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 3));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 2));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 1));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0), "0 real remaining is still real");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3),
+                "Register failures share the per-connection failure budget -> attempts shown on Register");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 1));
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0), "0 real remaining is still real on Register");
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0xFF), "0xFF = unknown/unlimited -> hide");
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0xFF), "0xFF = unknown/unlimited -> hide on Register too");
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, -1));
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, -1));
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 255));
-        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3), "no attempts line on Register");
-        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0));
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 255));
         assertFalse(ClientViewPolicy.showAttempts(0, 3));
     }
 

@@ -342,7 +342,7 @@ public final class GuiUniLogin extends Screen {
         addValueRuns(runs,
                 ClientState.text("unilogin.gui.label.countdown", "seconds", "{}"),
                 "{}", Integer.toString(ClientState.countdownSeconds()), muted);
-        if (!this.registerForm && this.showAttempts()) {
+        if (this.showAttempts()) {
             runs.add(new Run("  \u00b7  ", 0xFF000000 | UiTheme.SEPARATOR));
             addValueRuns(runs,
                     ClientState.text("unilogin.gui.label.remainingAttempts", "attempts", "{}"),
