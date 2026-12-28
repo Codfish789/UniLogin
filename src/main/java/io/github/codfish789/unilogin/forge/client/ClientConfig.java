@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -134,7 +135,7 @@ final class ClientConfig {
      */
     static synchronized void rememberLogin(String server, String username, String password) {
         ensureLoaded();
-        String serverKey = server == null ? "" : server.trim().toLowerCase(Locale.ROOT);
+        String serverKey = ServerKeyNormalizer.normalize(server);
         String user = username == null ? "" : username.trim();
         String encoded = RememberedSecret.encode(serverKey, user, password);
         if (encoded == null || encoded.isEmpty()) {
@@ -172,10 +173,14 @@ final class ClientConfig {
     }
 
     private static boolean sameRecord(String server, String username) {
+        String key = ServerKeyNormalizer.normalize(server);
+        if (key.isEmpty() || username == null || username.trim().isEmpty()) {
+            return false;
+        }
+        String userKey = username.trim().toLowerCase(Locale.ROOT);
         return rememberedServer != null && rememberedUsername != null && rememberedPassword != null
-                && server != null && username != null
-                && rememberedServer.equalsIgnoreCase(server.trim())
-                && rememberedUsername.equalsIgnoreCase(username.trim());
+                && ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+                && rememberedUsername.toLowerCase(Locale.ROOT).equals(userKey);
     }
 
     private static boolean hasRemembered() {

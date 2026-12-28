@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.forge.client;
 import io.github.codfish789.unilogin.api.AuthMethod;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
@@ -709,7 +710,7 @@ public final class ClientAuthState {
             }
             ServerData data = client.getCurrentServer();
             if (data != null && data.ip != null && !data.ip.trim().isEmpty()) {
-                return data.ip.trim().toLowerCase(Locale.ROOT);
+                return ServerKeyNormalizer.normalize(data.ip);
             }
             if (client.isLocalServer()) {
                 return "local";
@@ -725,16 +726,16 @@ public final class ClientAuthState {
      * submitted in AuthSubmit), falling back to the client user name if no player is present.
      */
     static String rememberUsername() {
-        String name = username();
-        if (name != null && !name.isEmpty()) {
-            return name;
-        }
         try {
             Minecraft client = mc();
-            return client != null && client.getUser() != null ? client.getUser().getName() : null;
+            String session = client != null && client.getUser() != null ? client.getUser().getName() : null;
+            if (session != null && !session.isEmpty()) {
+                return session;
+            }
         } catch (Throwable ignored) {
-            return null;
+            // fall back to the profile name
         }
+        return username();
     }
 
     /** Called from client tick: re-open the login GUI if something closed it while still unauthenticated. */

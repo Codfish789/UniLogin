@@ -348,4 +348,25 @@ class RememberPasswordWiringTest {
         assertFalse(protocol.contains("remember") || protocol.contains("Remember"),
                 "wire protocol messages are unchanged");
     }
+
+    @Test
+    void rememberUsernameUsesSessionNameFirstAndProfileOnlyAsFallback() throws Exception {
+        String state = src(STATE);
+        int method = state.indexOf("static String rememberUsername()");
+        assertTrue(method >= 0, "rememberUsername helper exists");
+        int end = state.indexOf("\n    static ", method + 10);
+        String body = end < 0 ? state.substring(method) : state.substring(method, end);
+        int session = body.indexOf("getUser().getName()");
+        int fallback = body.indexOf("return username();");
+        assertTrue(session >= 0 && fallback > session,
+                "session username is preferred, profile username is only the fallback");
+        assertFalse(body.contains("String name = username();\n        if (name != null && !name.isEmpty()) {\n            return name;"),
+                "old profile-first order removed");
+        String clientConfig = src(CONFIG);
+        assertTrue(clientConfig.contains("ServerKeyNormalizer.normalize(server)"),
+                "rememberLogin uses normalized server key");
+        assertTrue(clientConfig.contains("ServerKeyNormalizer.normalize(rememberedServer).equals(key)"),
+                "record matching compares normalized keys with equals");
+        assertFalse(clientConfig.contains("equalsIgnoreCase"), "no equalsIgnoreCase server matching");
+    }
 }
