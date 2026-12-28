@@ -182,6 +182,16 @@ class LoginModeFlowTest {
         return false;
     }
 
+    private int countChats(String needle) {
+        int n = 0;
+        for (String c : bridge.chats) {
+            if (plain(c).contains(needle)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     private static Object field(Object target, String name) {
         try {
             java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
@@ -275,7 +285,7 @@ class LoginModeFlowTest {
 
     @Test
     void forcedGuiIgnoresPreferenceRejectsChatSwitchAndKeepsReauthGui() throws Exception {
-        start(config("GUI", true, true, "", "", "", 10, "title", true));
+        start(config("GUI", true, true, "", "", "&eGuiNews {player}", 10, "title", true));
         Messages.Challenge ch = join();
         assertEquals(Protocol.UI_MODE_GUI, ch.defaultUiMode, "forced GUI Challenge default mode");
 
@@ -287,6 +297,8 @@ class LoginModeFlowTest {
         Messages.OpenGui og = ProtocolCodec.parseOpenGui(last(Protocol.S2C_OPEN_GUI, h).frame);
         assertEquals(Protocol.FORM_REGISTER, og.form, "fresh username opens the Register form");
         assertEquals(Protocol.GUI_REASON_INITIAL, og.reason);
+        assertEquals(0, countChats("GuiNews ModeTester"),
+                "forced GUI never sends the forced-CHAT announcement: " + bridge.chats);
 
         int dup = bridge.sent.size();
         manager.handleClientFrame(uuid, Protocol.C2S_CLIENT_HELLO,
@@ -345,7 +357,7 @@ class LoginModeFlowTest {
 
     @Test
     void forcedChatHelloSwitchCommandsAndLogoutStayInChat() throws Exception {
-        start(config("CHAT", true, true, "", "", "", 0, "chat", true));
+        start(config("CHAT", true, true, "", "", "&eWelcome {player}{prefix}", 0, "chat", true));
         Messages.Challenge ch = join();
         assertEquals(Protocol.UI_MODE_CHAT, ch.defaultUiMode, "forced CHAT Challenge default mode");
 
@@ -355,6 +367,11 @@ class LoginModeFlowTest {
         assertEquals(0, ms.guiOpen);
         assertEquals(Protocol.REASON_SERVER_DEFAULT, ms.reason);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, h).isEmpty(), "forced CHAT hello never sends OpenGui");
+        assertEquals("[UniLogin] Welcome ModeTester", plain(bridge.chats.get(0)),
+                "serverAnnouncement is sent as the first chat line, before the guide");
+        assertTrue(plain(bridge.chats.get(1)).contains("Not registered"),
+                "first forced-CHAT guide follows the announcement: " + bridge.chats);
+        assertEquals(1, countChats("Welcome ModeTester"), "announcement sent once on hello");
         assertTrue(chatContains("Not registered"), "forced CHAT hello sends chat guide: " + bridge.chats);
         assertFalse(chatContains("Window login"), "forced CHAT built-in guide has no GUI button: " + bridge.chats);
         assertFalse(titles().isEmpty(), "title appears even with interval=0 and display=chat");
@@ -372,9 +389,10 @@ class LoginModeFlowTest {
         assertEquals(Protocol.REASON_SERVER_DEFAULT, swChatMs.reason);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, swChat).isEmpty());
         assertTrue(bridge.chats.size() > chatsBefore, "forced CHAT ModeSwitch(CHAT) may re-send the guide");
+        assertEquals(1, countChats("Welcome ModeTester"),
+                "ModeSwitch(CHAT) guide re-entry must not repeat the announcement: " + bridge.chats);
 
         int swGui = bridge.sent.size();
-        bridge.chats.clear();
         manager.handleClientFrame(uuid, Protocol.C2S_MODE_SWITCH, ProtocolCodec.modeSwitch(Protocol.UI_MODE_GUI));
         pumpUntil(() -> last(Protocol.S2C_MODE_STATE, swGui) != null, 3000);
         Messages.ModeState swGuiMs = ProtocolCodec.parseModeState(last(Protocol.S2C_MODE_STATE, swGui).frame);
@@ -383,6 +401,8 @@ class LoginModeFlowTest {
         assertEquals(Protocol.REASON_SERVER_DEFAULT, swGuiMs.reason);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, swGui).isEmpty(), "rejected GUI switch sends no OpenGui");
         assertTrue(chatContains("Not registered"), "showChat=true rejection may send the chat guide: " + bridge.chats);
+        assertEquals(1, countChats("Welcome ModeTester"),
+                "ModeSwitch(GUI) rejection must not repeat the announcement: " + bridge.chats);
 
         for (String root : new String[]{"login", "l"}) {
             int from = bridge.sent.size();
@@ -411,6 +431,7 @@ class LoginModeFlowTest {
                 && !titles().isEmpty(), 12000);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, lo).isEmpty(), "forced CHAT logout never opens GUI");
         assertTrue(chatContains("Logged out"), "logout line kept: " + bridge.chats);
+        assertFalse(chatContains("Welcome ModeTester"), "logout relock must not repeat the announcement: " + bridge.chats);
         assertFalse(chatContains("Please log in") || chatContains("Not registered"),
                 "logout must not add an extra initial guide: " + bridge.chats);
         assertTrue(titles().get(titles().size() - 1).startsWith("Login"),
@@ -429,6 +450,8 @@ class LoginModeFlowTest {
                 && last(Protocol.S2C_AUTH_CHALLENGE, un) != null
                 && chatContains("Not registered"), 12000);
         assertTrue(chatContains("Not registered"), "unregister relock sends the register guide: " + bridge.chats);
+        assertFalse(chatContains("Welcome ModeTester"),
+                "unregister relock must not repeat the announcement: " + bridge.chats);
         assertTrue(titles().get(titles().size() - 1).startsWith("Register"),
                 "unregister relock title uses Register form: " + titles());
         assertTrue(frames(Protocol.S2C_OPEN_GUI, un).isEmpty());
@@ -444,17 +467,21 @@ class LoginModeFlowTest {
         assertEquals(Protocol.UI_MODE_CHAT, ms.mode);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, h).isEmpty());
         assertTrue(bridge.chats.isEmpty(), "showChat=false emits no guide: " + bridge.chats);
+        assertEquals(0, countChats("Welcome ModeTester"), "showChat=false emits no announcement either");
         assertFalse(titles().isEmpty(), "title remains when showTitle=true");
 
         pumpFor(1100);
         manager.tick();
         assertTrue(bridge.chats.isEmpty(), "showChat=false emits no reminders either: " + bridge.chats);
+        assertEquals(0, countChats("Welcome ModeTester"), "showChat=false reminders never add the announcement");
 
         bridge.chats.clear();
         int cmd = bridge.sent.size();
         manager.handleSelfCommand(uuid, "login", "gui");
         assertTrue(chatContains("Window login is disabled"),
                 "command feedback still replies when showChat=false: " + bridge.chats);
+        assertEquals(0, countChats("Welcome ModeTester"),
+                "command feedback is not replaced by the announcement: " + bridge.chats);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, cmd).isEmpty());
     }
 
@@ -484,8 +511,10 @@ class LoginModeFlowTest {
         Messages.ModeState m2 = sendHello(hi, Protocol.UI_MODE_GUI);
         assertEquals(Protocol.UI_MODE_CHAT, m2.mode);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, hi).isEmpty());
-        assertEquals(1, bridge.chats.size(), "one initial custom chat guide: " + bridge.chats);
-        String line = bridge.chats.get(0);
+        assertEquals(2, bridge.chats.size(), "announcement + one initial custom chat guide: " + bridge.chats);
+        assertEquals("[UniLogin] Welcome ModeTester", plain(bridge.chats.get(0)),
+                "serverAnnouncement precedes the custom chatText guide");
+        String line = bridge.chats.get(1);
         String plainLine = plain(line);
         assertTrue(plainLine.startsWith("[UniLogin]"), "custom chat gets the standard prefix: " + plainLine);
         assertTrue(plainLine.contains("ModeTester") && plainLine.contains("s ") && plainLine.contains("6-64")
@@ -513,7 +542,7 @@ class LoginModeFlowTest {
         assertTrue(actionbars().size() >= 2, "actionbar refreshes even with interval=0/showChat=true");
 
         // interval>0 adds periodic custom reminders while the title remains live.
-        start(config("CHAT", true, true, "", "&aRemind {player} {seconds}", "", 1, "chat", true));
+        start(config("CHAT", true, true, "", "&aRemind {player} {seconds}", "&ePing {player}{prefix}", 1, "chat", true));
         join();
         bridge.chats.clear();
         titles().clear();
@@ -525,24 +554,31 @@ class LoginModeFlowTest {
         assertTrue(bridge.chats.size() > before, "interval=1 sends a periodic reminder: " + bridge.chats);
         assertTrue(plain(bridge.chats.get(bridge.chats.size() - 1)).contains("Remind ModeTester"),
                 "periodic reminder uses custom chatText: " + bridge.chats);
+        assertEquals(1, countChats("Ping ModeTester"),
+                "periodic reminder must not repeat serverAnnouncement: " + bridge.chats);
         assertFalse(titles().isEmpty(), "title stays live across reminders");
     }
 
     @Test
     void forcedChatNoHelloGraceAndProtocolMismatchLegacy() throws Exception {
-        start(config("CHAT", true, true, "&6Grace {player}", "&aGrace {player} {seconds}", "", 10, "title", true));
+        start(config("CHAT", true, true, "&6Grace {player}", "&aGrace {player} {seconds}",
+                "&eGraceNews {player}{prefix}", 10, "title", true));
         join();
         pumpUntil(() -> {
             manager.tick();
             return !bridge.chats.isEmpty() && !titles().isEmpty();
         }, 8000);
+        assertTrue(bridge.chats.size() >= 2, "grace sends announcement then guide: " + bridge.chats);
+        assertEquals("[UniLogin] GraceNews ModeTester", plain(bridge.chats.get(0)),
+                "no-hello grace sends serverAnnouncement before the first guide");
         assertTrue(chatContains("Grace ModeTester"), "no-hello grace uses forced chatText: " + bridge.chats);
         String t = lastTitleText();
         assertEquals("&6Grace ModeTester", t, "no-hello grace uses forced titleText");
         assertTrue(frames(Protocol.S2C_OPEN_GUI, 0).isEmpty(), "grace fallback never opens GUI");
 
         // Protocol mismatch stays legacy: ignores forced CHAT switches/custom texts.
-        start(config("CHAT", false, false, "&6Custom {player}", "&aCustom {player}", "", 10, "title", true));
+        start(config("CHAT", true, true, "&6Custom {player}", "&aCustom {player}", "&eAnnounce {player}",
+                10, "title", true));
         join();
         byte[] bad = ProtocolCodec.clientHello("en_us", Protocol.UI_MODE_GUI, "1.0.0").clone();
         bad[4] = 0;
@@ -552,6 +588,8 @@ class LoginModeFlowTest {
         int from = bridge.sent.size();
         manager.handleClientFrame(uuid, Protocol.C2S_CLIENT_HELLO, bad);
         pumpUntil(() -> chatContains("not compatible") || chatContains("protocol"), 4000);
+        assertEquals(0, countChats("Announce ModeTester"),
+                "incompatible mismatch must not send the forced-CHAT announcement: " + bridge.chats);
         assertFalse(chatContains("Custom ModeTester"), "legacy mismatch must not use custom chatText: " + bridge.chats);
         for (String title : titles()) {
             assertFalse(title.startsWith("&6Custom"), "legacy mismatch must not use custom titleText: " + title);
@@ -561,7 +599,8 @@ class LoginModeFlowTest {
 
     @Test
     void reloadAppliesForcedChatChannelsImmediatelyAndReleasesToLegacy() throws Exception {
-        Config c0 = config("CHAT", true, true, "&6Old {player}", "&aOld {player}", "", 10, "title", true);
+        Config c0 = config("CHAT", true, true, "&6Old {player}", "&aOld {player}", "&eReloadNews {player}",
+                10, "title", true);
         start(c0);
         join();
         titles().clear();
@@ -570,6 +609,7 @@ class LoginModeFlowTest {
         sendHello(h, Protocol.UI_MODE_CHAT);
         assertEquals("&6Old ModeTester", lastTitleText());
         assertTrue(chatContains("Old ModeTester"));
+        assertEquals(1, countChats("ReloadNews ModeTester"), "announcement sent once on initial forced entry");
 
         // Turn both channels off: title cleared immediately, no new guide, reminders stop.
         Config c1 = withUi(cfg, "CHAT", false, false, "", "", 10, "title");
@@ -580,6 +620,7 @@ class LoginModeFlowTest {
         reload();
         assertTrue(clearCount() > clearsBefore, "showTitle=false reload clears the title");
         assertTrue(titles().isEmpty(), "no new title after disabling");
+        assertEquals(0, countChats("ReloadNews ModeTester"), "reload must not resend serverAnnouncement");
         assertFalse(chatContains("Old ModeTester") || chatContains("Please log in"),
                 "reload itself does not emit custom guide/reminder lines: " + bridge.chats);
         cfg = c1;
@@ -592,6 +633,7 @@ class LoginModeFlowTest {
         reload();
         assertTrue(titles().size() > 0 && "&6Reloaded ModeTester".equals(lastTitleText()),
                 "showTitle=true reload restarts title with new titleText: " + titles());
+        assertEquals(0, countChats("ReloadNews ModeTester"), "reload must not resend serverAnnouncement");
         assertFalse(chatContains("Reloaded ModeTester"), "reload does not immediately send the custom guide");
         cfg = c2;
 
@@ -613,7 +655,7 @@ class LoginModeFlowTest {
 
     @Test
     void autoRegressionAndChatLoginIgnoredWhenNotForcedChat() throws Exception {
-        start(config("AUTO", false, false, "&6Never {player}", "&aNever {player}", "", 10, "title", true));
+        start(config("AUTO", false, false, "&6Never {player}", "&aNever {player}", "&eHello {player}", 10, "title", true));
         Messages.Challenge ch = join();
         assertEquals(Protocol.UI_MODE_GUI, ch.defaultUiMode);
         int h = bridge.sent.size();
@@ -621,6 +663,8 @@ class LoginModeFlowTest {
         assertEquals(Protocol.UI_MODE_CHAT, ms.mode, "AUTO respects pref CHAT");
         assertEquals(0, ms.guiOpen);
         assertEquals(Protocol.REASON_CLIENT_HELLO, ms.reason);
+        assertEquals(0, countChats("Hello ModeTester"),
+                "AUTO legacy sends no forced-CHAT announcement chat line: " + bridge.chats);
         assertTrue(chatContains("Not registered"), "legacy guide still sent under AUTO despite showChat=false");
         assertFalse(titles().isEmpty(), "legacy title still sent under AUTO despite showTitle=false");
         assertFalse(titles().get(titles().size() - 1).startsWith("&6Never"),
@@ -637,7 +681,8 @@ class LoginModeFlowTest {
 
     @Test
     void forcedGuiRegistrationDisabledFallbackStaysChatLegacyButGuiCommandCanStillOpen() throws Exception {
-        start(config("GUI", true, true, "&6Never {player}", "&aNever {player}", "", 10, "title", true));
+        start(config("GUI", true, true, "&6Never {player}", "&aNever {player}", "&eFallbackNews {player}",
+                10, "title", true));
         join(); // fresh unregistered user -> form=REGISTER (registration still enabled at join time)
         Config base = cfg;
         Config.Registration reg = new Config.Registration(false, base.registration.autoLoginOnRegister,
@@ -654,6 +699,8 @@ class LoginModeFlowTest {
         assertEquals(0, ms.guiOpen);
         assertEquals(Protocol.REASON_SERVER_DEFAULT, ms.reason);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, h).isEmpty(), "fallback must not open the GUI automatically");
+        assertEquals(0, countChats("FallbackNews ModeTester"),
+                "forced GUI fallback legacy sends no forced-CHAT announcement: " + bridge.chats);
         assertTrue(chatContains("Not registered"), "fallback uses the legacy chat guide: " + bridge.chats);
         assertFalse(chatContains("Never ModeTester"), "fallback does not apply forced chatText: " + bridge.chats);
         assertFalse(titles().isEmpty(), "legacy title remains active");
