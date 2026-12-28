@@ -187,6 +187,15 @@ public final class UniLoginConfig {
 
     public static final class Ui {
         public String defaultUiMode = "GUI";
+        public String loginMode = "AUTO";
+        public ChatLogin chatLogin = new ChatLogin();
+
+        public static final class ChatLogin {
+            public boolean showTitle = true;
+            public boolean showChat = true;
+            public String titleText = "";
+            public String chatText = "";
+        }
     }
 
     public static final class Commands {

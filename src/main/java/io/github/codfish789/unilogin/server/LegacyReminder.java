@@ -45,6 +45,17 @@ public final class LegacyReminder {
      * @param attempts  authoritative remaining attempts from the server session
      */
     public static String[] compactLines(I18n i18n, String locale, int form, int seconds, int attempts) {
+        return compactLines(i18n, locale, form, seconds, attempts, null);
+    }
+
+    /**
+     * Overload used by forced CHAT (ui.loginMode=CHAT): {@code customTitleLegacy} replaces
+     * only the title segment of line 1 (already rendered &amp; colour codes converted to
+     * legacy § codes; no automatic brackets). The command subtitle on line 1 and the
+     * Time left/Attempts line 2 stay built-in/localised.
+     */
+    public static String[] compactLines(I18n i18n, String locale, int form, int seconds, int attempts,
+                                        String customTitleLegacy) {
         boolean register = form == Frames.FORM_REGISTER;
         String titleKey = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
         String subKey = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
@@ -54,7 +65,12 @@ public final class LegacyReminder {
         // Vanilla UI v2: the maximum title is one gold+bold string [ Register ] / [ Login ];
         // chat text cannot do a native pixel gradient (the old aqua title word is gone).
         // The command subtitle is non-bold (&b command, &7 args) from the i18n template.
-        String line1 = GOLD_BOLD + "[" + " " + title + " " + "]" + "\u00a7r  " + subtitle;
+        String line1;
+        if (customTitleLegacy != null && !customTitleLegacy.isEmpty()) {
+            line1 = customTitleLegacy + "\u00a7r  " + subtitle;
+        } else {
+            line1 = GOLD_BOLD + "[" + " " + title + " " + "]" + "\u00a7r  " + subtitle;
+        }
         // Player-facing chat line: auto-add the vanilla [UniLogin] prefix when missing and
         // never duplicate one.
         line1 = withChatPrefix(i18n, locale, line1);

@@ -49,6 +49,13 @@ final class AuthSession {
     long challengeExpiresAt;
     long graceDeadline;
     long reminderNextAt;
+    /** Forced-CHAT reminder state: titleOn || (chatOn && interval > 0); legacy sessions leave false. */
+    boolean reminderActive;
+    /** serverAnnouncement was already delivered with the first forced-CHAT chat guide. */
+    boolean chatAnnouncementSent;
+    /** 1.6.4 forced-CHAT relock: attach guide/title channels after the fresh Challenge is sent. */
+    boolean forcedChatReauthPending;
+    boolean forcedChatReauthGuide;
     long lastAcceptedAt;
     int remainingAttempts;
     int violations;

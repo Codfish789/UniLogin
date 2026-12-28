@@ -134,10 +134,10 @@ public class Legacy164Test {
         assertTrue(dir.mkdirs());
         I18n i18n = I18n.load(dir, "en_us", "config/unilogin/lang", Collections.<String>emptySet());
         assertEquals(10, i18n.getLocales().size());
-        // Retrofit 2026-12-25: 167 shared UX keys + this branch's unsupported_1_6_4 note = 168.
-        assertEquals(168, countKeys("/assets/unilogin/i18n/en_us.json"));
+        // Retrofit 2026-12-25: 168 shared UX keys (incl. cmd.gui.disabled) + this branch's unsupported_1_6_4 note = 169.
+        assertEquals(169, countKeys("/assets/unilogin/i18n/en_us.json"));
         for (String loc : I18n.BUILTIN_LOCALES) {
-            assertEquals(loc, 168, countKeys("/assets/unilogin/i18n/" + loc + ".json"));
+            assertEquals(loc, 169, countKeys("/assets/unilogin/i18n/" + loc + ".json"));
         }
         for (String loc : I18n.BUILTIN_LOCALES) {
             String g = i18n.raw(loc, "unilogin.chat.guide.login");

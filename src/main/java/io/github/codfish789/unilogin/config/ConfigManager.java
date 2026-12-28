@@ -158,6 +158,7 @@ public final class ConfigManager {
         }
         JsonObject root = parsed.getAsJsonObject();
         migrateLegacyProtocolKeys(root);
+        sanitizeUiLoginTypes(root, invalid);
         JsonObject defaultTree = gson.toJsonTree(new UniLoginConfig()).getAsJsonObject();
         warnUnknownKeys(root, defaultTree, "", new HashSet<String>());
 
@@ -488,6 +489,63 @@ public final class ConfigManager {
         return true;
     }
 
+    /**
+     * Per-key type tolerance for the new ui.loginMode/ui.chatLogin keys: wrong JSON types
+     * are removed before Gson so only these keys fall back to their documented defaults
+     * (AUTO / true / true / "" / "") and are reported in invalidKeys, instead of failing the
+     * whole config file. String enum/text range checks still happen in {@link #validate}.
+     */
+    private static void sanitizeUiLoginTypes(JsonObject root, List<String> invalid) {
+        JsonElement uiElem = root.get("ui");
+        if (uiElem == null || !uiElem.isJsonObject()) {
+            return;
+        }
+        JsonObject ui = uiElem.getAsJsonObject();
+        JsonElement loginMode = ui.get("loginMode");
+        if (loginMode != null && !(loginMode.isJsonPrimitive()
+                && loginMode.getAsJsonPrimitive().isString())) {
+            ui.remove("loginMode");
+            invalid.add("ui.loginMode");
+        }
+        JsonElement chatElem = ui.get("chatLogin");
+        if (chatElem == null) {
+            return;
+        }
+        if (!chatElem.isJsonObject()) {
+            ui.remove("chatLogin");
+            invalid.add("ui.chatLogin.showTitle");
+            invalid.add("ui.chatLogin.showChat");
+            invalid.add("ui.chatLogin.titleText");
+            invalid.add("ui.chatLogin.chatText");
+            return;
+        }
+        JsonObject chat = chatElem.getAsJsonObject();
+        JsonElement showTitle = chat.get("showTitle");
+        if (showTitle != null && !(showTitle.isJsonPrimitive()
+                && showTitle.getAsJsonPrimitive().isBoolean())) {
+            chat.remove("showTitle");
+            invalid.add("ui.chatLogin.showTitle");
+        }
+        JsonElement showChat = chat.get("showChat");
+        if (showChat != null && !(showChat.isJsonPrimitive()
+                && showChat.getAsJsonPrimitive().isBoolean())) {
+            chat.remove("showChat");
+            invalid.add("ui.chatLogin.showChat");
+        }
+        JsonElement titleText = chat.get("titleText");
+        if (titleText != null && !(titleText.isJsonPrimitive()
+                && titleText.getAsJsonPrimitive().isString())) {
+            chat.remove("titleText");
+            invalid.add("ui.chatLogin.titleText");
+        }
+        JsonElement chatText = chat.get("chatText");
+        if (chatText != null && !(chatText.isJsonPrimitive()
+                && chatText.getAsJsonPrimitive().isString())) {
+            chat.remove("chatText");
+            invalid.add("ui.chatLogin.chatText");
+        }
+    }
+
     private void validate(UniLoginConfig c, UniLoginConfig fb, List<String> bad) {
         // language
         String locale = normalizeLocale(c.language.defaultLocale);
@@ -648,6 +706,32 @@ public final class ConfigManager {
         // ui
         enumKey("ui.defaultUiMode", new String[]{"GUI", "CHAT"}, fb.ui.defaultUiMode,
                 () -> c.ui.defaultUiMode, v -> c.ui.defaultUiMode = v, bad);
+        String loginMode = c.ui.loginMode == null ? ""
+                : c.ui.loginMode.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"AUTO".equals(loginMode) && !"GUI".equals(loginMode) && !"CHAT".equals(loginMode)) {
+            LOG.warn("UniLogin config: ui.loginMode={} is invalid; falling back to 'AUTO'",
+                    String.valueOf(c.ui.loginMode));
+            bad.add("ui.loginMode");
+            loginMode = "AUTO";
+        }
+        c.ui.loginMode = loginMode;
+        String titleText = c.ui.chatLogin == null ? "" : c.ui.chatLogin.titleText;
+        if (!isShortText(titleText, 128)) {
+            LOG.warn("UniLogin config: ui.chatLogin.titleText is invalid; falling back to empty");
+            bad.add("ui.chatLogin.titleText");
+            titleText = "";
+        }
+        if (c.ui.chatLogin == null) {
+            c.ui.chatLogin = new UniLoginConfig.Ui.ChatLogin();
+        }
+        c.ui.chatLogin.titleText = titleText;
+        String chatText = c.ui.chatLogin.chatText;
+        if (!isShortText(chatText, 256)) {
+            LOG.warn("UniLogin config: ui.chatLogin.chatText is invalid; falling back to empty");
+            bad.add("ui.chatLogin.chatText");
+            chatText = "";
+        }
+        c.ui.chatLogin.chatText = chatText;
 
         // commands
         c.commands.aliases.login = aliasKey("commands.aliases.login", c.commands.aliases.login,
