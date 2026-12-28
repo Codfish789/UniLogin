@@ -611,7 +611,6 @@ public final class ClientRuntime {
         ph.put("millis", Integer.toString(r.retryAfterMs));
         ph.put("min", Integer.toString(challenge == null ? 6 : challenge.minPasswordLength));
         ph.put("max", Integer.toString(challenge == null ? 64 : challenge.maxPasswordLength));
-        ph.put("limit", "0");
         ph.put("minutes", Long.toString(Math.max(1, (r.banRemainingMs + 59999) / 60000)));
         ph.put("attempts", Integer.toString(r.remainingAttempts >= 0 && r.remainingAttempts <= 0xFE
                 ? r.remainingAttempts : 0));

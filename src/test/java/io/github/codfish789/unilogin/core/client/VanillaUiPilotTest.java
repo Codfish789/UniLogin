@@ -417,4 +417,69 @@ public class VanillaUiPilotTest {
         }
         return n;
     }
+
+    @Test
+    public void longPasswordIsClippedToFittingTailAndGuiErrorsUseNumberlessLimit() throws Exception {
+        int[] widths = new int[64];
+        Arrays.fill(widths, 6);
+        int tail = VanillaUiLayout.visibleTailStart(widths, VanillaUiLayout.INPUT_W - 8);
+        assertEquals("34 six-px stars fit the 208px inner width; older chars scroll out", 64 - 34, tail);
+        assertEquals("short passwords keep the exact old rendering (start 0)",
+                0, VanillaUiLayout.visibleTailStart(new int[]{6, 6, 6}, VanillaUiLayout.INPUT_W - 8));
+        assertEquals(0, VanillaUiLayout.visibleTailStart(null, 208));
+        assertEquals(widths.length, VanillaUiLayout.visibleTailStart(widths, 0));
+        assertEquals("caret before the tail window keeps a visible window from the caret",
+                5, VanillaUiLayout.visiblePrefixEnd(widths, 0, 30));
+        assertEquals(0, VanillaUiLayout.visiblePrefixEnd(widths, 0, 0));
+        assertEquals(widths.length, VanillaUiLayout.visiblePrefixEnd(widths, 60, 30));
+
+        String gui = readText("src/main/java/io/github/codfish789/unilogin/client/GuiUniLogin.java");
+        assertTrue("field text is drawn from the fitted window, not the untrimmed string",
+                gui.contains("int maxTextWidth = Math.max(0, w - 8);")
+                        && gui.contains("VanillaUiLayout.visibleTailStart(charWidths, maxTextWidth)")
+                        && gui.contains("VanillaUiLayout.visiblePrefixEnd(charWidths, start, maxTextWidth)")
+                        && gui.contains("String visible = display.substring(start, end);")
+                        && gui.contains("this.fontRenderer.drawString(visible, x + 4, ty, 0xFFFFFFFF);"));
+        assertTrue("stars mask is unchanged and widths are measured for the display window",
+                gui.contains("String display = reveal ? text : stars(text.length());")
+                        && gui.contains("this.fontRenderer.getStringWidth(display.substring(i, i + 1))"));
+        assertTrue("caret uses the visible window and stays inside the field, clear of the eye button",
+                gui.contains("getStringWidth(display.substring(start, Math.min(cursor, end)))")
+                        && gui.contains("if (tx > x + w - 2) {")
+                        && gui.contains("tx = x + w - 2;"));
+        assertTrue("empty field still draws the grey placeholder and caret at x+4",
+                gui.contains("display = ClientRuntime.tr(placeholderKey);")
+                        && gui.contains("color = 0xFF808080;")
+                        && gui.contains("Gui.drawRect(x + 4, y + 3, x + 5, y + h - 3, 0xFFFFFFFF);"));
+        assertTrue("GUI maps the numbered chat limit key to the GUI-only template",
+                gui.contains("\"unilogin.error.register_ip_limit\".equals(key)")
+                        && gui.contains("key = \"unilogin.gui.error.register_ip_limit\";"));
+        String client = readText("src/main/java/io/github/codfish789/unilogin/client/ClientRuntime.java");
+        assertFalse("no fabricated limit=0 placeholder in GUI error state", client.contains("ph.put(\"limit\""));
+        assertTrue("GUI error placeholders still fill millis/min/max/attempts/minutes",
+                client.contains("ph.put(\"millis\", Integer.toString(r.retryAfterMs))")
+                        && client.contains("ph.put(\"min\", Integer.toString(challenge == null ? 6 : challenge.minPasswordLength))")
+                        && client.contains("ph.put(\"max\", Integer.toString(challenge == null ? 64 : challenge.maxPasswordLength))")
+                        && client.contains("ph.put(\"attempts\"")
+                        && client.contains("ph.put(\"minutes\""));
+        assertTrue("local retry error fills {millis} before rendering",
+                gui.contains("\"millis\", Long.toString(Math.max(1, ClientRuntime.retryUntil - now))"));
+        for (String loc : LOCALES) {
+            String lang = readText("src/main/resources/assets/unilogin/lang/" + loc + ".lang");
+            int key = lang.indexOf("unilogin.gui.error.register_ip_limit=");
+            assertTrue(loc + " has the numberless GUI limit template", key >= 0);
+            int lineEnd = lang.indexOf('\n', key);
+            String line = lang.substring(key, lineEnd < 0 ? lang.length() : lineEnd);
+            assertFalse(loc + " GUI limit template must not leak {limit}", line.contains("{limit}"));
+            assertTrue(loc + " keeps the numbered chat template intact",
+                    lang.contains("unilogin.error.register_ip_limit="));
+        }
+        String enLang = readText("src/main/resources/assets/unilogin/lang/en_us.lang");
+        int notice = enLang.indexOf("unilogin.chat.register.successLoginRequired=");
+        assertTrue("1.12.2 success notice key exists", notice >= 0);
+        int noticeEnd = enLang.indexOf('\n', notice);
+        String noticeLine = enLang.substring(notice, noticeEnd < 0 ? enLang.length() : noticeEnd);
+        assertFalse("1.12.2 success notice carries no {prefix}/{guiButton}",
+                noticeLine.contains("{prefix}") || noticeLine.contains("{guiButton}"));
+    }
 }
