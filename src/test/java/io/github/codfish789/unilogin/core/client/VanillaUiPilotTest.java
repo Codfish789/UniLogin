@@ -230,8 +230,10 @@ class VanillaUiPilotTest {
                 StandardCharsets.UTF_8);
         assertTrue(src.contains("private static String errorText(String key)"), "errorText helper present");
         assertTrue(src.contains("ClientState.text(key, \"min\", minLen(), \"max\", maxLen(),"), "fills min/max");
-        assertTrue(src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts), \"limit\", 3,"),
-                "fills attempts/limit");
+        assertTrue(src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts),")
+                        && src.contains("\"unilogin.error.register_ip_limit\".equals(key)")
+                        && src.contains("key = \"unilogin.gui.error.register_ip_limit\";"),
+                "fills attempts and maps register_ip_limit to the GUI template without a fabricated limit");
         assertTrue(src.contains("\"millis\", Math.max(1L, millisLeft), \"minutes\", Math.max(1L, minutesLeft))"),
                 "fills millis/minutes from retryUntil/banRemainingMs");
         assertTrue(src.contains("this.inlineError = errorText(key);"), "server errorKey path uses errorText");
