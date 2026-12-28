@@ -10,7 +10,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
  *   <li>the heading is the form name (Login / Register), never the product name;</li>
  *   <li>the countdown is derived from the overall authDeadline and must not restart on Challenge
  *       rotation; ModeState/OpenGui remaining-time snapshots may only pull the deadline earlier;</li>
- *   <li>remaining attempts are shown on the LOGIN form only and only when the server sent a real
+ *   <li>remaining attempts are shown on both LOGIN and REGISTER forms when the server sent a real
  *       count (not 0xFF/unknown);</li>
  *   <li>switching to chat on an unregistered (REGISTER) form must send the /register guide, never
  *       the /login guide.</li>
@@ -28,9 +28,9 @@ public final class ClientViewPolicy {
         return "unilogin.gui.title.login";
     }
 
-    /** Remaining attempts are meaningful only on the LOGIN form with a real server-provided count. */
+    /** Remaining attempts are shown on LOGIN and REGISTER (shared failure counter) with a real server count. */
     public static boolean showAttempts(int form, int remainingAttempts) {
-        return form == Protocol.FORM_LOGIN
+        return (form == Protocol.FORM_LOGIN || form == Protocol.FORM_REGISTER)
                 && remainingAttempts >= 0 && remainingAttempts <= 254 && remainingAttempts != 0xFF;
     }
 
