@@ -161,7 +161,7 @@ class VanillaUiStyleTest {
     @Test
     void hudTitleIsSingleGoldBoldNoGradient() throws Exception {
         String server = src("src/main/java/io/github/codfish789/unilogin/fabric/UniLoginServer.java");
-        int a = server.indexOf("private Text reminderTitleComponent(ServerPlayerEntity p, boolean register) {");
+        int a = server.indexOf("private Text reminderTitleComponent(AuthSession s, ServerPlayerEntity p, boolean register) {");
         assertTrue(a > 0, "reminderTitleComponent present");
         int b = server.indexOf("private Text reminderSubtitleComponent", a);
         String body = server.substring(a, b);
