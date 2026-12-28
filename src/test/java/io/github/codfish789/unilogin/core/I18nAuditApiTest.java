@@ -144,7 +144,7 @@ class I18nAuditApiTest {
     @Test
     void allTenLocalesCoverContractCatalogAndPlaceholders() throws Exception {
         Map<String, String> en = parseEnCatalog();
-        assertEquals(168, en.size(), "built-in catalog key count (docs catalog removed)");
+        assertEquals(169, en.size(), "built-in catalog key count (docs catalog removed)");
         // task-38/69 additive keys (not in the frozen contract yet; lead records them on main).
         Set<String> additive = Set.of(
                 "unilogin.reminder.title.register", "unilogin.reminder.title.login",
@@ -154,7 +154,7 @@ class I18nAuditApiTest {
         Map<String, String> enAll = i18n.builtinDictionary("en_us");
         Set<String> expectedKeys = new HashSet<>(en.keySet());
         expectedKeys.addAll(additive);
-        assertEquals(168, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
+        assertEquals(169, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
@@ -228,7 +228,7 @@ class I18nAuditApiTest {
                 }
             }
         }
-        assertEquals(85, guiOrError);
+        assertEquals(86, guiOrError);
         // built-in title plain projection fits 128 UTF-8 bytes in every locale
         for (String loc : I18n.BUILTIN_LOCALES) {
             String title = i18n.titleFor(loc);
