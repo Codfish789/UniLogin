@@ -695,13 +695,22 @@ public final class AuthScreen extends Screen {
         if (this.passwordEye != null) {
             drawEye(g, this.eyeX, this.passBoxY, this.passwordRevealed);
         }
-        if (form == Protocol.FORM_REGISTER && this.confirmEye != null) {
-            drawEye(g, this.eyeX, this.confirmBoxY, this.confirmRevealed);
-        }
+          if (form == Protocol.FORM_REGISTER && this.confirmEye != null) {
+              drawEye(g, this.eyeX, this.confirmBoxY, this.confirmRevealed);
+          }
+      }
+
+    /**
+     * Draws no default background: {@link #render} already draws the vanilla dirt menu background
+     * once; letting {@code super.render()} draw the in-world background as well would double-darken
+     * the screen on 1.20.1–1.20.4.
+     */
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
     }
 
-    /** Remember-password checkbox: LOGIN form only, 10x10 box + gold 5-rect check + shadowed label. */
-    private void renderRememberCheckbox(GuiGraphics g, int mouseX, int mouseY) {
+      /** Remember-password checkbox: LOGIN form only, 10x10 box + gold 5-rect check + shadowed label. */
+      private void renderRememberCheckbox(GuiGraphics g, int mouseX, int mouseY) {
         if (form != Protocol.FORM_LOGIN) {
             return;
         }
