@@ -5,17 +5,25 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Locale;
 
 /**
- * Client-local configuration at {@code config/unilogin/client.json}: only {@code configVersion},
- * {@code lastUiMode} (GUI/CHAT, optional) and {@code keybind} (default NONE). Never stores passwords,
- * hashes, nonces, keys, tokens or server addresses. Corrupt files fall back to defaults.
+ * Client-local configuration at {@code config/unilogin/client.json}: {@code configVersion},
+ * {@code lastUiMode} (GUI/CHAT, optional), {@code keybind} (default NONE), plus an optional single
+ * "remember password" record. The remembered password is obfuscated with
+ * {@link RememberedSecret} (NOT encrypted), is not saved by default, and is only written after the
+ * user ticks the remember-password checkbox and a GUI LOGIN succeeds. Never stores hashes, nonces,
+ * keys or tokens. <b>Security:</b> anyone who can read the client directory can recover the
+ * remembered password; do not enable this on a shared computer. The server still stores only bcrypt
+ * password hashes. Corrupt files fall back to defaults.
  */
 public final class ClientConfig {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin-Client");
@@ -26,6 +34,12 @@ public final class ClientConfig {
     /** null = no explicit preference (follow server default); otherwise "GUI" or "CHAT". */
     public String lastUiMode;
     public String keybind = "NONE";
+    /** Optional single remembered record (obfuscated, never plaintext); null when absent/corrupt. */
+    public volatile String rememberedServer;
+    public volatile String rememberedUsername;
+    public volatile String rememberedPassword;
+    /** Last directory used by load/save so the static remember APIs can persist silently. */
+    private static volatile Path storageDir;
 
     private static final ClientConfig INSTANCE = new ClientConfig();
 
@@ -34,10 +48,14 @@ public final class ClientConfig {
     }
 
     public static synchronized void load(Path gameDir) {
+        storageDir = gameDir;
         Path file = gameDir.resolve(FILE);
         INSTANCE.configVersion = 1;
         INSTANCE.lastUiMode = null;
         INSTANCE.keybind = "NONE";
+        INSTANCE.rememberedServer = null;
+        INSTANCE.rememberedUsername = null;
+        INSTANCE.rememberedPassword = null;
         if (!Files.exists(file)) {
             return;
         }
@@ -66,13 +84,38 @@ public final class ClientConfig {
                     INSTANCE.keybind = b;
                 }
             }
+            // Remembered record: all three must be non-empty strings and decode successfully;
+            // missing/non-string/corrupt records are treated as no record (never fail login).
+            String rs = stringField(o, "rememberedServer");
+            String ru = stringField(o, "rememberedUsername");
+            String rp = stringField(o, "rememberedPassword");
+            if (rs != null && ru != null && rp != null && RememberedSecret.decode(rs, ru, rp) != null) {
+                INSTANCE.rememberedServer = rs;
+                INSTANCE.rememberedUsername = ru;
+                INSTANCE.rememberedPassword = rp;
+            }
         } catch (Throwable t) {
             LOG.warn("UniLogin client: failed to read client.json ({}); using defaults", t.getClass().getSimpleName());
         }
     }
 
-    /** Writes only configVersion, optional lastUiMode and keybind (never any credential). */
+    private static String stringField(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        if (e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString()) {
+            String v = e.getAsString();
+            if (!v.isEmpty()) {
+                return v;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Writes configVersion, optional lastUiMode, keybind and (only when a remembered record exists)
+     * the three remembered fields in that order. Existing fields are always preserved.
+     */
     public synchronized void save(Path gameDir) {
+        storageDir = gameDir;
         try {
             Path file = gameDir.resolve(FILE);
             if (file.getParent() != null) {
@@ -84,9 +127,103 @@ public final class ClientConfig {
                 o.addProperty("lastUiMode", lastUiMode);
             }
             o.addProperty("keybind", keybind == null ? "NONE" : keybind);
+            if (rememberedServer != null && rememberedUsername != null && rememberedPassword != null
+                    && !rememberedServer.isEmpty() && !rememberedUsername.isEmpty() && !rememberedPassword.isEmpty()) {
+                o.addProperty("rememberedServer", rememberedServer);
+                o.addProperty("rememberedUsername", rememberedUsername);
+                o.addProperty("rememberedPassword", rememberedPassword);
+            }
             Files.writeString(file, GSON.toJson(o) + "\n", StandardCharsets.UTF_8);
+            try {
+                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+            } catch (Throwable ignored) {
+                // best effort only (e.g. Windows or non-POSIX filesystem)
+            }
         } catch (Throwable t) {
             LOG.warn("UniLogin client: failed to write client.json ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /**
+     * Returns the remembered password only when the stored record matches this server+username
+     * (case-insensitive) and decodes cleanly; otherwise null.
+     */
+    public static synchronized String rememberedPasswordFor(String server, String username) {
+        if (server == null || username == null) {
+            return null;
+        }
+        String s = server.trim();
+        String u = username.trim();
+        if (s.isEmpty() || u.isEmpty()) {
+            return null;
+        }
+        ClientConfig c = INSTANCE;
+        String rs = c.rememberedServer;
+        String ru = c.rememberedUsername;
+        String rp = c.rememberedPassword;
+        if (rs == null || ru == null || rp == null) {
+            return null;
+        }
+        if (!rs.equalsIgnoreCase(s) || !ru.equalsIgnoreCase(u)) {
+            return null;
+        }
+        return RememberedSecret.decode(rs, ru, rp);
+    }
+
+    /**
+     * Stores/overwrites the single remembered record and saves client.json. Null/empty
+     * server/username/password is equivalent to {@link #forgetRemembered()}. Save failures are
+     * silent and never affect the game.
+     */
+    public static synchronized void rememberLogin(String server, String username, String password) {
+        String s = server == null ? null : server.trim().toLowerCase(Locale.ROOT);
+        String u = username == null ? null : username.trim();
+        String encoded = RememberedSecret.encode(s, u, password);
+        if (encoded.isEmpty()) {
+            INSTANCE.rememberedServer = null;
+            INSTANCE.rememberedUsername = null;
+            INSTANCE.rememberedPassword = null;
+            saveCurrent();
+            return;
+        }
+        INSTANCE.rememberedServer = s;
+        INSTANCE.rememberedUsername = u;
+        INSTANCE.rememberedPassword = encoded;
+        saveCurrent();
+    }
+
+    /** Clears the remembered record (removing the three keys) and saves client.json. */
+    public static synchronized void forgetRemembered() {
+        INSTANCE.rememberedServer = null;
+        INSTANCE.rememberedUsername = null;
+        INSTANCE.rememberedPassword = null;
+        saveCurrent();
+    }
+
+    /** Clears the remembered record only when it matches this server+username (case-insensitive). */
+    public static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (server == null || username == null) {
+            return;
+        }
+        String s = server.trim();
+        String u = username.trim();
+        if (s.isEmpty() || u.isEmpty()) {
+            return;
+        }
+        String rs = INSTANCE.rememberedServer;
+        String ru = INSTANCE.rememberedUsername;
+        if (rs != null && ru != null && rs.equalsIgnoreCase(s) && ru.equalsIgnoreCase(u)) {
+            INSTANCE.rememberedServer = null;
+            INSTANCE.rememberedUsername = null;
+            INSTANCE.rememberedPassword = null;
+            saveCurrent();
+        }
+    }
+
+    private static void saveCurrent() {
+        Path dir = storageDir;
+        if (dir != null) {
+            INSTANCE.save(dir);
         }
     }
 
