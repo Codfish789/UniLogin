@@ -350,7 +350,7 @@ public final class LoginScreen extends Screen {
         addValueRuns(runs,
                 ClientLang.t("unilogin.gui.label.countdown", io.github.codfish789.unilogin.core.util.J8.map("seconds", "{}")),
                 "{}", Integer.toString(ClientAuthState.remainingSeconds()), muted);
-        if (!this.isRegister() && ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
+        if (ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
             runs.add(new Run("  \u00b7  ", 0xFF000000 | UiTheme.SEPARATOR));
             addValueRuns(runs,
                     ClientLang.t("unilogin.gui.label.remainingAttempts", io.github.codfish789.unilogin.core.util.J8.map("attempts", "{}")),
