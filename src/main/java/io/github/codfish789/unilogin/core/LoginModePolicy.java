@@ -23,6 +23,16 @@ public final class LoginModePolicy {
     public static final int REASON_CLIENT_HELLO = 1;
     public static final int REASON_SERVER_DEFAULT = 4;
 
+    /**
+     * Challenge.welcome (the legacy serverAnnouncement channel, used by AUTO/GUI and by the
+     * protocol-incompatible legacy chat fallback) stays enabled for AUTO/GUI and for
+     * incompatible sessions even when ui.loginMode=CHAT. Forced CHAT on a compatible session
+     * delivers serverAnnouncement only through the first chat guide (showChat), so its
+     * Challenge.welcome stays empty. showChat does not change this branch decision.
+     */
+    public static boolean challengeWelcomeAllowed(String loginMode, boolean showChat, boolean incompatible) {
+        return !isForcedChat(loginMode) || incompatible;
+    }
     private LoginModePolicy() {
     }
 
