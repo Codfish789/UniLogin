@@ -116,6 +116,15 @@ class VanillaUiPilotTest {
                 "bottom status line at y~207");
         assertTrue(src.contains("unilogin.gui.label.countdown") && src.contains("unilogin.gui.label.remainingAttempts"));
         assertFalse(src.contains("Time left:") || src.contains("Attempts left:"), "no hard-coded English status");
+        assertTrue(src.contains("if (this.showAttempts)"),
+                "status line shows Attempts left on both Login and Register when the server count is usable");
+        assertFalse(src.contains("!this.registerForm && this.showAttempts"),
+                "Register form must not suppress Attempts left");
+        String policy = new String(Files.readAllBytes(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/core/client/ClientViewPolicy.java")),
+                StandardCharsets.UTF_8);
+        assertTrue(policy.contains("form == Protocol.FORM_LOGIN || form == Protocol.FORM_REGISTER"),
+                "ClientViewPolicy allows attempts on Login and Register");
         assertTrue(src.contains("drawEye(") && src.contains("0xFFFF5555"), "vanilla grey eye + red hidden slash");
         assertTrue(src.contains("GLFW_KEY_ESCAPE") && src.contains("GLFW_KEY_ENTER")
                         && src.contains("GLFW_KEY_TAB") && src.contains("GLFW_KEY_KP_ENTER"),
