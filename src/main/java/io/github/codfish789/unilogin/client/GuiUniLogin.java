@@ -457,7 +457,7 @@ public final class GuiUniLogin extends GuiScreen {
 
     private boolean showAttempts(boolean register) {
         Frames.Challenge ch = ClientRuntime.challenge;
-        return !register && ch != null && ch.remainingAttempts >= 0 && ch.remainingAttempts != 0xFF;
+        return VanillaUiLayout.showAttempts(register, ch == null ? -1 : ch.remainingAttempts);
     }
 
     private int attemptsValue() {
@@ -496,13 +496,13 @@ public final class GuiUniLogin extends GuiScreen {
         }
     }
 
-    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), un-bold. */
+    /** Bottom status line: Time left + Attempts left on both Register and Login, un-bold. */
     private void drawStatusLine() {
         int seconds = countdownSeconds();
         List<Run> runs = new ArrayList<Run>();
         addNumberRuns(runs, ClientRuntime.tr("unilogin.gui.label.countdown",
                 "seconds", Integer.toString(seconds)), seconds, VanillaUiLayout.GRAY);
-        if (!registerForm() && showAttempts(false)) {
+        if (showAttempts(registerForm())) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, attemptsValue());
             addNumberRuns(runs, ClientRuntime.tr("unilogin.gui.label.remainingAttempts",
