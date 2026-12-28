@@ -51,6 +51,11 @@ public final class McText {
         return render(i18n, locale, colored, true);
     }
 
+    /** Renders already-colored custom text (&amp; codes become styled runs; no click buttons). */
+    public static Component coloredText(I18n i18n, String locale, String colored) {
+        return render(i18n, locale, colored, false);
+    }
+
     /** Renders a plain styled template (no click buttons), e.g. the persistent reminder subtitle. */
     public static Component styled(I18n i18n, String locale, String key, Map<String, String> params) {
         return render(i18n, locale, i18n.colored(locale, key, params), false);

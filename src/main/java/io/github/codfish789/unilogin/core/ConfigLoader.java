@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.codfish789.unilogin.core.client.LoginModePolicy;
 import io.github.codfish789.unilogin.protocol.Protocol;
 import org.slf4j.Logger;
 
@@ -356,6 +357,37 @@ public final class ConfigLoader {
             return def;
         }
 
+        /** ui.loginMode: trim + uppercase; anything outside AUTO/GUI/CHAT is a bad key -> AUTO. */
+        String loginMode(JsonObject parent, String key, String full, String def) {
+            if (parent == null) {
+                return def;
+            }
+            JsonElement e = parent.get(key);
+            if (e == null) {
+                return def;
+            }
+            if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) {
+                bad(full);
+                return def;
+            }
+            String norm = LoginModePolicy.normalizeLoginMode(e.getAsString());
+            if (!LoginModePolicy.isValidLoginMode(norm)) {
+                bad(full);
+                return def;
+            }
+            return norm;
+        }
+
+        /** Custom title/chat text: wrong type/length/control char -> "" + bad key. */
+        String customText(JsonObject parent, String key, String full, int maxLength) {
+            String v = str(parent, key, full, "");
+            if (!LoginModePolicy.validCustomText(v, maxLength)) {
+                bad(full);
+                return "";
+            }
+            return v;
+        }
+
         List<String> strArray(JsonObject parent, String key, String full) {
             List<String> out = new ArrayList<>();
             if (parent == null) {
@@ -580,6 +612,12 @@ public final class ConfigLoader {
         // ---- ui
         JsonObject ui = p.obj(root, "ui", "ui");
         c.defaultUiMode = p.enumStr(ui, "defaultUiMode", "ui.defaultUiMode", "GUI", "GUI", "CHAT");
+        c.loginMode = p.loginMode(ui, "loginMode", "ui.loginMode", "AUTO");
+        JsonObject chatLogin = p.obj(ui, "chatLogin", "ui.chatLogin");
+        c.chatLoginShowTitle = p.bool(chatLogin, "showTitle", "ui.chatLogin.showTitle", true);
+        c.chatLoginShowChat = p.bool(chatLogin, "showChat", "ui.chatLogin.showChat", true);
+        c.chatLoginTitleText = p.customText(chatLogin, "titleText", "ui.chatLogin.titleText", LoginModePolicy.TITLE_TEXT_MAX);
+        c.chatLoginChatText = p.customText(chatLogin, "chatText", "ui.chatLogin.chatText", LoginModePolicy.CHAT_TEXT_MAX);
 
         // ---- commands
         JsonObject commands = p.obj(root, "commands", "commands");
