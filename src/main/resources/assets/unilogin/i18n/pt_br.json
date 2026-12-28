@@ -60,6 +60,7 @@
   "unilogin.cmd.purge.partial": "&ePurge partially completed: {accounts} account(s) and {restores} snapshot(s) removed; an error occurred, you may retry.",
   "unilogin.cmd.gui.unavailable": "{prefix}&eO login pela janela não está disponível (cliente UniLogin ausente ou protocolo incompatível). Use &a/login <senha>&e.",
   "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aVocê já está logado.",
+  "unilogin.cmd.gui.disabled": "{prefix}&eO login por janela está desativado pelo servidor. Use &a/login &7<password>&e.",
   "unilogin.cmd.info.header": "&bUniLogin account info: &f{player}",
   "unilogin.cmd.info.registered": "Registered: {value}",
   "unilogin.cmd.info.source": "Auth source: {value}",
