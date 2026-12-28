@@ -649,7 +649,9 @@ public final class ClientAuthState {
                 pendingRemember = remember;
                 pendingPassword = password;
                 pendingServer = currentServerKey();
-                pendingUsername = user;
+                // The record key uses the same session-first helper as autofill; the AuthSubmit
+                // protocol identity above stays the player profile (user).
+                pendingUsername = rememberUsername();
             } else {
                 clearPendingRemember();
             }
