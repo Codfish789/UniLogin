@@ -20,7 +20,9 @@ class UxPolicyTest {
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 3));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 1));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0));
-        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3), "Register form never shows attempts");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3), "Register form also shows attempts when real");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0), "0 real remaining on Register is still real");
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0xFF), "0xFF/unknown hides attempts on Register");
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0xFF), "0xFF/unknown hides attempts");
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, -1));
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 255));

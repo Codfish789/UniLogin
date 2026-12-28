@@ -246,4 +246,21 @@ class VanillaUiPilotTest {
                         && src.contains("g.drawString(this.font, text, 0, 0, color, true)"),
                 "rules/errors remain fitted to 240 logical px at 1x with shadow");
     }
+
+    @Test
+    void registerAndLoginBothShowStatusAttempts() throws Exception {
+        String src = new String(Files.readAllBytes(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")),
+                StandardCharsets.UTF_8);
+        assertTrue(src.contains("if (this.showAttempts) {"),
+                "status line must show Attempts left on both Login and Register when the count is real");
+        assertFalse(src.contains("!this.registerForm && this.showAttempts"),
+                "no Login-only gate on status attempts");
+        assertTrue(src.contains("ClientViewPolicy.showAttempts(ClientState.form, ClientState.remainingAttempts)"),
+                "showAttempts is refreshed from the live form and server count");
+        int status = src.indexOf("drawStatusLine(");
+        assertTrue(status > 0 && src.indexOf("unilogin.gui.label.remainingAttempts") > status,
+                "drawStatusLine renders remainingAttempts");
+    }
+
 }

@@ -18,9 +18,9 @@ public final class ClientViewPolicy {
         return "unilogin.gui.title.login";
     }
 
-    /** Remaining attempts are meaningful only on the LOGIN form with a real server-provided count. */
+    /** Remaining attempts are shown on Login and Register when the server provides a real count. */
     public static boolean showAttempts(int form, int remainingAttempts) {
-        return form == Protocol.FORM_LOGIN
+        return (form == Protocol.FORM_LOGIN || form == Protocol.FORM_REGISTER)
                 && remainingAttempts >= 0 && remainingAttempts <= 254 && remainingAttempts != 0xFF;
     }
 
