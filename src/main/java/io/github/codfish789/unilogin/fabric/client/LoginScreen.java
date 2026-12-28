@@ -422,7 +422,7 @@ public final class LoginScreen extends Screen {
         String info = null;
         int infoColor = VanillaUiLayout.GRAY;
         if (ClientAuthState.errorKey != null) {
-            info = ClientLang.t(ClientAuthState.errorKey, errorArgsWithAttempts());
+            info = ClientLang.t(ClientViewPolicy.guiErrorKey(ClientAuthState.errorKey), errorArgsWithAttempts());
             infoColor = VanillaUiLayout.RED;
         } else if (ClientAuthState.noticeKey != null && System.currentTimeMillis() < ClientAuthState.noticeUntil) {
             info = ClientLang.t(ClientAuthState.noticeKey, Map.of());
