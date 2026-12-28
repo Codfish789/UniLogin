@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.core;
 
+import io.github.codfish789.unilogin.core.client.LoginModePolicy;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -180,5 +181,33 @@ class LoginModeWiringTest {
             assertEquals(Set.of("prefix"), ph, loc + " placeholder set must be only {prefix}");
             assertTrue(line.contains("&a/login"), loc + " mentions /login");
         }
+    }
+
+    @Test
+    void forcedChatWithoutChatSuppressesChallengeWelcomeAnnouncement() throws Exception {
+        String us = src(US).replace("\r\n", "\n");
+        // LOGIN_MODE §3: serverAnnouncement / Challenge.welcome only follows the first chat guide
+        // (chatOn); forced CHAT + showChat=false + compatible => empty; AUTO/GUI/incompatible keep legacy.
+        int c = us.indexOf("Messages.Challenge ch = new Messages.Challenge(");
+        assertTrue(c > 0, "sendChallenge builds Messages.Challenge");
+        String call = us.substring(c, us.indexOf("send(s, ch);", c));
+        assertTrue(call.contains("LoginModePolicy.isForcedChat(config.ui.loginMode) && !config.ui.chatLogin.showChat\n"
+                        + "                        && !s.incompatible ? \"\" : i18n.welcomeFor(locale, s.username));"),
+                "forced CHAT + showChat=false empties Challenge.welcome; AUTO/GUI/incompatible keep legacy");
+        assertFalse(call.contains("i18n.titleFor(locale), i18n.welcomeFor(locale, s.username));"),
+                "unconditional welcome projection must be gone");
+        assertTrue(us.contains("import io.github.codfish789.unilogin.core.client.LoginModePolicy;"),
+                "LoginModePolicy import present");
+        // Truth table of the same condition (isForcedChat && !showChat && !incompatible).
+        assertTrue(welcomeEmpty("CHAT", false, false), "forced CHAT + showChat=false => welcome empty");
+        assertFalse(welcomeEmpty("CHAT", true, false), "forced CHAT + showChat=true => announcement kept");
+        assertFalse(welcomeEmpty("AUTO", false, false), "AUTO keeps legacy announcement");
+        assertFalse(welcomeEmpty("GUI", false, false), "forced GUI keeps legacy announcement");
+        assertFalse(welcomeEmpty("CHAT", false, true), "incompatible session keeps legacy announcement");
+    }
+
+    /** Mirrors UniLoginServer.sendChallenge's Challenge.welcome suppression condition. */
+    private static boolean welcomeEmpty(String loginMode, boolean showChat, boolean incompatible) {
+        return LoginModePolicy.isForcedChat(loginMode) && !showChat && !incompatible;
     }
 }
