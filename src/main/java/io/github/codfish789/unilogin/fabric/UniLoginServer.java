@@ -3925,6 +3925,13 @@ public final class UniLoginServer {
                 }
             }
         }
+        // A Register attempt rejected with "already registered" (early stage1/stage2 branches) must
+        // move the GUI to LOGIN as well; otherwise the follow-up OpenGui re-sends the stale REGISTER
+        // form and flips the client back from Login after it handled code 3.
+        if (action == ProtocolConstants.ACTION_REGISTER && o.code == ResultCode.ERR_ALREADY_REGISTERED.code()
+                && o.nextForm == 0) {
+            o.nextForm = ProtocolConstants.FORM_LOGIN;
+        }
         if (o.nextForm != 0) {
             s.currentForm = o.nextForm;
         }

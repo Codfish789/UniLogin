@@ -241,17 +241,12 @@ public final class LoginScreen extends Screen {
             this.shownForm = ClientAuthState.form;
             // The checkbox is Login-only and starts unchecked after a form switch (no refill).
             this.rememberChecked = false;
-            if (this.passwordField != null) {
-                this.passwordField.setText("");
-            }
-            if (this.confirmField != null) {
-                this.confirmField.setText("");
-            }
-            this.resetRevealState();
-            this.applyFormState();
-            if (this.passwordField != null) {
-                this.passwordField.setTextFieldFocused(true);
-            }
+            this.passwordRevealed = false;
+            this.confirmRevealed = false;
+            // Rebuild the widgets with the new form's layout, placeholders and button labels; inputs
+            // start empty. The once-per-screen autofill guard stays armed, so no refill happens here.
+            this.init(this.client, this.width, this.height);
+            return;
         }
         if (ClientAuthState.clearInputRequested) {
             ClientAuthState.consumeClearInput();
@@ -278,6 +273,9 @@ public final class LoginScreen extends Screen {
             }
             if (this.confirmEye != null) {
                 this.confirmEye.active = !pending;
+            }
+            if (this.chatButton != null) {
+                this.chatButton.active = !pending;
             }
         }
     }
@@ -388,6 +386,9 @@ public final class LoginScreen extends Screen {
             error = ClientLang.t(ClientAuthState.errorKey, ClientAuthState.errorArgs);
         } else if (ClientAuthState.noticeKey != null && System.currentTimeMillis() < ClientAuthState.noticeUntil) {
             error = ClientLang.t(ClientAuthState.noticeKey, io.github.codfish789.unilogin.core.util.J8.map());
+            errorColor = 0xFF000000 | UiTheme.SUCCESS;
+        } else if (!ClientAuthState.welcome().isEmpty()) {
+            error = ClientAuthState.welcome();
             errorColor = 0xFF000000 | UiTheme.SUCCESS;
         } else if (ClientAuthState.isPending()) {
             error = ClientLang.t("unilogin.chat.wait");
