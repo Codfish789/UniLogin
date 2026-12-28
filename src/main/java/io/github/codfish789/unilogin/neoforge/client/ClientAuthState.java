@@ -533,6 +533,12 @@ public final class ClientAuthState {
     // ------------------------------------------------------------------ outbound
 
     static void switchToChat() {
+        // An in-flight GUI submit must still resolve: clearing pendingRequestId here would make the
+        // matching AuthResult look stale, so a successful login would leave the client
+        // unauthenticated (interaction lock on) while the server is already authenticated.
+        if (pendingRequestId != 0) {
+            return;
+        }
         pendingRequestId = 0;
         pendingAction = 0;
         clearPendingRemember();

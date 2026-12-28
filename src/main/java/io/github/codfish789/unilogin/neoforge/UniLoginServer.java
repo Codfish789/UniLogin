@@ -3967,6 +3967,12 @@ public final class UniLoginServer {
         } else if (o.hasNewRemaining) {
             s.remainingAttempts = Math.max(0, o.newRemainingAttempts);
         }
+        if (o.code == ResultCode.ERR_ALREADY_REGISTERED.code()) {
+            // "This account is already registered. Please log in.": the follow-up OpenGui must
+            // open the LOGIN form, not the stale REGISTER form (the stage1 register path never
+            // sets nextForm), otherwise the client is stuck on Register with a login error.
+            o.nextForm = ProtocolConstants.FORM_LOGIN;
+        }
         if (o.nextForm != 0) {
             s.currentForm = o.nextForm;
         }
