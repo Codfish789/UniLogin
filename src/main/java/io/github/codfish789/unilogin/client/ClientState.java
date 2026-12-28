@@ -50,6 +50,8 @@ public final class ClientState {
     static volatile String pendingRememberServer;
     static volatile String pendingRememberUsername;
     static volatile String pendingRememberPassword;
+    /** Test-only hook: records C2S frames without a live connection; null in production. */
+    static volatile java.util.function.BiConsumer<Integer, byte[]> sendForTesting;
     public static volatile String serverTitle;
     public static volatile String serverWelcome;
 
@@ -123,6 +125,11 @@ public final class ClientState {
 
     static void send(int type, byte[] appFrame) {
         try {
+            java.util.function.BiConsumer<Integer, byte[]> testSend = sendForTesting;
+            if (testSend != null) {
+                testSend.accept(type, appFrame);
+                return;
+            }
             Minecraft mc = Minecraft.getInstance();
             if (mc.getConnection() == null) {
                 return;
@@ -407,7 +414,6 @@ public final class ClientState {
      * be written/cleared on the client only.
      */
     public static String submit(boolean register, String password, String confirm, boolean remember) {
-        clearPendingRemember();
         if (phase != Phase.CHALLENGE_READY && phase != Phase.GUI_OPEN && phase != Phase.SUBMITTING) {
             return "unilogin.gui.error.submitting";
         }
@@ -417,6 +423,9 @@ public final class ClientState {
         if (pendingId != 0) {
             return "unilogin.gui.error.submitting";
         }
+        // Only a submit that has passed the in-flight guard may replace/clear stale pending state;
+        // a repeated Enter while a request is pending must leave the first request's snapshot intact.
+        clearPendingRemember();
         long now = System.currentTimeMillis();
         if (now < retryUntil || now >= deadline) {
             return "unilogin.gui.error.submitting";
@@ -437,7 +446,12 @@ public final class ClientState {
         }
         String username;
         try {
-            username = Minecraft.getInstance().player == null ? "" : Minecraft.getInstance().player.getGameProfile().getName();
+            // Prefer the same current-account helper used by the remember-password autofill lookup,
+            // with the player profile as the fallback when no session user is available.
+            username = ClientConfig.currentUsername();
+            if (username == null || username.isEmpty()) {
+                username = Minecraft.getInstance().player == null ? "" : Minecraft.getInstance().player.getGameProfile().getName();
+            }
         } catch (Throwable t) {
             Arrays.fill(pw, (byte) 0);
             return "unilogin.gui.error.username";
