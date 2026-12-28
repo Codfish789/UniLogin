@@ -293,6 +293,11 @@ public final class ClientState {
         if (pendingLogin) {
             clearPendingRemember();
         }
+        if (rid == 0 && ar.code == 0) {
+            // Accepted proactive/chat OK makes any pending GUI login stale (pendingId is cleared
+            // below): drop the plaintext password while keeping the remaining pending state.
+            pendingRememberPassword = null;
+        }
         if (ar.code == 0) {
             if (pendingLogin) {
                 if (remember) {
