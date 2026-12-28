@@ -176,18 +176,19 @@ public final class AuthScreen extends Screen {
         this.addRenderableWidget(this.disconnectButton);
 
         this.setInitialFocus(this.passwordBox);
-        if (this.autofillPending) {
-            this.autofillPending = false;
-            if (form == Protocol.FORM_LOGIN) {
-                String saved = ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername());
-                if (saved != null && !saved.isEmpty()) {
-                    if (this.passwordBox.getValue().length() == 0) {
-                        this.passwordBox.setValue(saved);
-                    }
-                    this.rememberChecked = true;
-                } else {
-                    this.rememberChecked = false;
+        // Only the very first init of this screen may autofill; Register always resets the checkbox,
+        // so Login -> Register -> Login cannot carry a stale checked state back to Login.
+        boolean firstInit = this.autofillPending;
+        this.autofillPending = false;
+        if (form != Protocol.FORM_LOGIN) {
+            this.rememberChecked = false;
+        } else if (firstInit) {
+            String saved = ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername());
+            if (saved != null && !saved.isEmpty()) {
+                if (this.passwordBox.getValue().length() == 0) {
+                    this.passwordBox.setValue(saved);
                 }
+                this.rememberChecked = true;
             } else {
                 this.rememberChecked = false;
             }
