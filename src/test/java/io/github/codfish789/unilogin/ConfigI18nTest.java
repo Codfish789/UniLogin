@@ -211,8 +211,8 @@ class ConfigI18nTest {
         }
         assertTrue(i18n.isComplete(), "10 locales must cover the same keys with the same placeholders");
         // 162 baseline keys + 4 UX-standard title/subtitle reminder keys + actionbar = 167
-        assertEquals(168, i18n.dictionary("en_us").size());
-        assertEquals(168, i18n.dictionary("zh_cn").size());
+        assertEquals(169, i18n.dictionary("en_us").size());
+        assertEquals(169, i18n.dictionary("zh_cn").size());
         // 2026-12-25: countdown + attempts live in the localized actionbar; subtitle is command-only.
         assertEquals("&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}",
                 i18n.template("en_us", "unilogin.reminder.actionbar"));
@@ -295,7 +295,7 @@ class ConfigI18nTest {
         I18n i18n = new I18n(dir, cfg);
         assertEquals("CUSTOM &cPASSWORD&r", i18n.template("en_us", "unilogin.error.invalid_password"));
         assertEquals("CUSTOM PASSWORD", i18n.plain("en_us", "unilogin.error.invalid_password", Map.of()));
-        assertEquals(168 + 1, i18n.dictionary("en_us").size(), "override adds key without deleting others");
+        assertEquals(169 + 1, i18n.dictionary("en_us").size(), "override adds key without deleting others");
         assertEquals("XX", i18n.template("xx_yy", "unilogin.error.invalid_password"));
         assertTrue(i18n.locales().contains("xx_yy"));
         // malformed custom file is ignored; the locale falls back to the still-valid custom en_us override

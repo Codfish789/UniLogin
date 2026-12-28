@@ -59,6 +59,11 @@ public final class ClientBootstrap {
     static volatile long pendingSince;
     static volatile long pendingRequestId;
     static volatile int pendingAction;
+    // remember-password pending state (GUI LOGIN only; cleared on result/reset/close)
+    static volatile boolean pendingRemember;
+    static volatile String pendingServer;
+    static volatile String pendingUsername;
+    static volatile String pendingPassword;
     static volatile long retryUntil;
     static volatile boolean awaitingChallenge;
     static volatile boolean wantGui;
@@ -118,6 +123,7 @@ public final class ClientBootstrap {
     }
 
     static void resetState() {
+        clearPendingRemember();
         challenge = null;
         helloSent = false;
         protocolCompatible = true;
@@ -139,6 +145,22 @@ public final class ClientBootstrap {
         errorKey = null;
         errorParams = java.util.Collections.emptyMap();
         incompatibleNotified.set(false);
+    }
+
+    /** Snapshot of a GUI LOGIN submission's remember-password choice (called by AuthScreen.onSubmit). */
+    static synchronized void setPendingRemember(boolean remember, String server, String username, String password) {
+        pendingRemember = remember;
+        pendingServer = server;
+        pendingUsername = username;
+        pendingPassword = password;
+    }
+
+    /** Clears pending remember data (including the password reference); never touches saved records. */
+    static synchronized void clearPendingRemember() {
+        pendingRemember = false;
+        pendingServer = null;
+        pendingUsername = null;
+        pendingPassword = null;
     }
 
     static boolean canSubmit(long now) {
@@ -226,6 +248,7 @@ public final class ClientBootstrap {
     }
 
     static void closeAuthScreen() {
+        clearPendingRemember();
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen instanceof AuthScreen) {
             mc.setScreen(null);
@@ -247,6 +270,7 @@ public final class ClientBootstrap {
     }
 
     private static void onAuthenticated() {
+        clearPendingRemember();
         authenticated = true;
         kickPending = false;
         authPending = false;
@@ -264,6 +288,7 @@ public final class ClientBootstrap {
     }
 
     private static void handleIncompatible(int serverVersion) {
+        clearPendingRemember();
         protocolCompatible = false;
         incompatible = true;
         authPending = false;
@@ -342,6 +367,7 @@ public final class ClientBootstrap {
     }
 
     private static void handleChallenge(Messages.Challenge c) {
+        clearPendingRemember();
         if (kickPending || incompatible) {
             return;
         }
@@ -410,8 +436,30 @@ public final class ClientBootstrap {
         openOrUpdateScreen();
     }
 
+    /**
+     * True only when the AuthResult matches the exact pending GUI LOGIN submission. The
+     * requestId==0 / activeOk shortcut used for normal auth completion is intentionally NOT used
+     * for remember-password writes or deletes (chat /login, auto-login and stale results must never
+     * touch the saved record).
+     */
+    private static boolean isPendingGuiLoginResult(Messages.AuthResult r) {
+        return pendingPassword != null
+                && pendingAction == Protocol.ACTION_LOGIN
+                && pendingRequestId != 0
+                && r.requestId == pendingRequestId;
+    }
+
     private static void handleAuthResult(Messages.AuthResult r) {
         if (r.code == Protocol.OK && r.authMethod >= 1 && r.authMethod <= 4) {
+            boolean pendingLogin = isPendingGuiLoginResult(r);
+            if (pendingLogin) {
+                if (pendingRemember) {
+                    ClientConfig.rememberLogin(pendingServer, pendingUsername, pendingPassword);
+                } else {
+                    ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername);
+                }
+            }
+            clearPendingRemember();
             if (r.requestId == 0L || r.requestId == pendingRequestId) {
                 onAuthenticated();
             }
@@ -419,6 +467,7 @@ public final class ClientBootstrap {
         }
         if (r.code == Protocol.OK && r.authMethod == 0 && r.action == Protocol.ACTION_REGISTER) {
             if (r.requestId == pendingRequestId) {
+                clearPendingRemember();
                 pendingRequestId = 0;
                 pendingAction = 0;
                 form = Protocol.FORM_LOGIN;
@@ -437,6 +486,11 @@ public final class ClientBootstrap {
         if (r.requestId != 0 && r.requestId != pendingRequestId) {
             return;
         }
+        boolean pendingLogin = isPendingGuiLoginResult(r);
+        if (pendingLogin && r.code == Protocol.ERR_INVALID_PASSWORD) {
+            ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername);
+        }
+        clearPendingRemember();
         pendingRequestId = 0;
         pendingAction = 0;
         pendingSince = 0;
@@ -473,6 +527,7 @@ public final class ClientBootstrap {
     }
 
     private static void handleKick(Messages.Kick k) {
+        clearPendingRemember();
         kickPending = true;
         authPending = false;
         authDeadlineAt = 0;
@@ -496,6 +551,7 @@ public final class ClientBootstrap {
                 onAuthenticated();
                 break;
             case Protocol.ERR_BAD_REQUEST:
+                clearPendingRemember();
                 pendingRequestId = 0;
                 pendingAction = 0;
                 retryUntil = now + 1000L;

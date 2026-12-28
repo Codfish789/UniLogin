@@ -78,6 +78,7 @@
  "unilogin.cmd.value.sessionNone": "none",
  "unilogin.cmd.value.sessionActive": "active until {time}",
  "unilogin.gui.title": "UniLogin",
+ "unilogin.gui.checkbox.rememberPassword": "Passwort merken",
  "unilogin.gui.title.login": "Anmelden",
  "unilogin.gui.title.register": "Registrieren",
  "unilogin.gui.title.setPassword": "Passwort festlegen",
