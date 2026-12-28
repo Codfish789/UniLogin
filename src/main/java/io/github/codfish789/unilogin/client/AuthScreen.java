@@ -321,7 +321,7 @@ public final class AuthScreen extends Screen {
         Map<String, String> secParams = new HashMap<>();
         secParams.put("seconds", Integer.toString(seconds));
         addNumberRuns(runs, ClientBootstrap.t("unilogin.gui.label.countdown", secParams), seconds, VanillaUiLayout.GRAY);
-        if (form == Protocol.FORM_LOGIN && this.showAttempts) {
+        if (this.showAttempts) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientBootstrap.remainingAttempts);
             Map<String, String> attParams = new HashMap<>();
