@@ -2,17 +2,24 @@ package io.github.codfish789.unilogin.fabric.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Locale;
 
 /**
  * Client local configuration: {@code config/unilogin/client.json}. Only {@code configVersion},
- * {@code lastUiMode} and {@code keybind} are ever read or written; no credentials, tokens or
- * server data are persisted.
+ * {@code lastUiMode}, {@code keybind} and the optional "remember password" record
+ * ({@code rememberedServer}, {@code rememberedUsername}, {@code rememberedPassword}) are ever
+ * read or written. The remembered password is <strong>obfuscated, not encrypted</strong>
+ * ({@link RememberedSecret}); nothing is saved unless the user ticks the checkbox and a GUI login
+ * succeeds. Do not use "remember password" on a shared computer. No tokens or server data are
+ * persisted.
  */
 final class ClientConfig {
     private ClientConfig() {
@@ -23,9 +30,18 @@ final class ClientConfig {
 
     private static String lastUiMode; // null = no memory yet
     private static String keybind = "NONE";
+    private static String rememberedServer;
+    private static String rememberedUsername;
+    private static String rememberedPassword;
     private static boolean loaded;
 
+    /** Test hook: explicit client.json path; null = the real Fabric config directory. */
+    static volatile Path fileOverride;
+
     private static Path file() {
+        if (fileOverride != null) {
+            return fileOverride;
+        }
         return FabricLoader.getInstance().getConfigDir().resolve("unilogin").resolve("client.json");
     }
 
@@ -33,23 +49,52 @@ final class ClientConfig {
         loaded = true;
         lastUiMode = null;
         keybind = "NONE";
+        rememberedServer = null;
+        rememberedUsername = null;
+        rememberedPassword = null;
         Path f = file();
         if (!Files.isRegularFile(f)) {
             return;
         }
         try {
             String text = Files.readString(f, StandardCharsets.UTF_8);
-            JsonObject o = JsonParser.parseString(text).getAsJsonObject();
+            JsonObject o = new JsonParser().parse(text).getAsJsonObject();
             String m = o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive() ? o.get("lastUiMode").getAsString() : null;
             if (MODE_GUI.equals(m) || MODE_CHAT.equals(m)) {
                 lastUiMode = m;
             }
             String k = o.has("keybind") && o.get("keybind").isJsonPrimitive() ? o.get("keybind").getAsString() : "NONE";
             keybind = k == null || k.isEmpty() || k.length() > 32 ? "NONE" : k;
+            // Optional remember-password record: all three fields must be present strings.
+            String rs = stringField(o, "rememberedServer");
+            String ru = stringField(o, "rememberedUsername");
+            String rp = stringField(o, "rememberedPassword");
+            if (rs != null && !rs.isEmpty() && ru != null && !ru.isEmpty() && rp != null && !rp.isEmpty()) {
+                rememberedServer = rs;
+                rememberedUsername = ru;
+                rememberedPassword = rp;
+            }
         } catch (Throwable t) {
             // corrupted config -> defaults (never crash, never block login)
             lastUiMode = null;
             keybind = "NONE";
+            rememberedServer = null;
+            rememberedUsername = null;
+            rememberedPassword = null;
+        }
+    }
+
+    private static String stringField(JsonObject o, String key) {
+        if (o == null || !o.has(key) || !o.get(key).isJsonPrimitive()) {
+            return null;
+        }
+        if (!o.get(key).getAsJsonPrimitive().isString()) {
+            return null;
+        }
+        try {
+            return o.get(key).getAsString();
+        } catch (Throwable t) {
+            return null;
         }
     }
 
@@ -69,7 +114,7 @@ final class ClientConfig {
         return keybind;
     }
 
-    /** Persists only lastUiMode and keybind (plus configVersion); never any secret. */
+    /** Persists lastUiMode, keybind, configVersion and (only when present) the remembered record. */
     static synchronized void setLastUiMode(String mode) {
         ensureLoaded();
         if (!MODE_GUI.equals(mode) && !MODE_CHAT.equals(mode)) {
@@ -77,6 +122,69 @@ final class ClientConfig {
         }
         lastUiMode = mode;
         save();
+    }
+
+    /**
+     * REMEMBER_PASSWORD_SPEC §3.1: the saved password for exactly this (server, username) pair,
+     * matched case-insensitively; null when there is no record, it does not match, or it cannot
+     * be decoded/validated.
+     */
+    static synchronized String rememberedPasswordFor(String server, String username) {
+        ensureLoaded();
+        if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
+            return null;
+        }
+        if (!rememberedServer.equalsIgnoreCase(server) || !rememberedUsername.equalsIgnoreCase(username)) {
+            return null;
+        }
+        return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
+    }
+
+    /** REMEMBER_PASSWORD_SPEC §3.3: store/overwrite the single remembered record (empty -> forget). */
+    static synchronized void rememberLogin(String server, String username, String password) {
+        ensureLoaded();
+        String encoded = RememberedSecret.encode(server, username, password);
+        if (encoded.isEmpty()) {
+            clearRememberedFields();
+            save();
+            return;
+        }
+        rememberedServer = server.toLowerCase(Locale.ROOT);
+        rememberedUsername = username;
+        rememberedPassword = encoded;
+        save();
+    }
+
+    /** REMEMBER_PASSWORD_SPEC §3.3: drop the remembered record and remove the three JSON fields. */
+    static synchronized void forgetRemembered() {
+        ensureLoaded();
+        clearRememberedFields();
+        save();
+    }
+
+    /** Clears the record only when it belongs to the same (server, username); otherwise untouched. */
+    static synchronized void forgetRememberedIfMatches(String server, String username) {
+        ensureLoaded();
+        if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
+            return;
+        }
+        if (!rememberedServer.equalsIgnoreCase(server) || !rememberedUsername.equalsIgnoreCase(username)) {
+            return;
+        }
+        clearRememberedFields();
+        save();
+    }
+
+    private static boolean isRecordPresent() {
+        return rememberedServer != null && !rememberedServer.isEmpty()
+                && rememberedUsername != null && !rememberedUsername.isEmpty()
+                && rememberedPassword != null && !rememberedPassword.isEmpty();
+    }
+
+    private static void clearRememberedFields() {
+        rememberedServer = null;
+        rememberedUsername = null;
+        rememberedPassword = null;
     }
 
     private static void save() {
@@ -89,12 +197,23 @@ final class ClientConfig {
                 o.addProperty("lastUiMode", lastUiMode);
             }
             o.addProperty("keybind", keybind == null ? "NONE" : keybind);
+            if (isRecordPresent()) {
+                o.addProperty("rememberedServer", rememberedServer);
+                o.addProperty("rememberedUsername", rememberedUsername);
+                o.addProperty("rememberedPassword", rememberedPassword);
+            }
             Path tmp = f.resolveSibling("client.json.tmp");
             Files.writeString(tmp, o.toString(), StandardCharsets.UTF_8);
             try {
                 Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (Exception e) {
                 Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+            }
+            // Best effort on POSIX filesystems: owner read/write only. Windows: untouched.
+            try {
+                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
+            } catch (Throwable ignored) {
+                // not a POSIX filesystem or unsupported: ignore
             }
         } catch (Throwable ignored) {
             // persistence failure must never break gameplay or authentication
