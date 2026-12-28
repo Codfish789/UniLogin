@@ -1437,7 +1437,8 @@ public final class AuthManager implements ApiBackend {
         if (title == null) {
             title = "";
         }
-        String welcome = LoginModePolicy.serverAnnouncementOn(config.ui.loginMode, config.ui.chatLogin.showChat)
+        String welcome = (s.incompatible
+                || LoginModePolicy.serverAnnouncementOn(config.ui.loginMode, config.ui.chatLogin.showChat))
                 ? plainAnnouncementProjection(config.language.serverAnnouncement, s.username) : "";
         byte[] frame;
         try {
