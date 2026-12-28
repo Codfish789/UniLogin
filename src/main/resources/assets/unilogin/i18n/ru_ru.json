@@ -84,6 +84,7 @@
   "unilogin.gui.subtitle.setPassword": "Установите пароль для входа в премиум-аккаунт",
   "unilogin.gui.field.password": "Пароль",
   "unilogin.gui.field.confirmPassword": "Подтвердите пароль",
+  "unilogin.gui.checkbox.rememberPassword": "Запомнить пароль",
   "unilogin.gui.placeholder.password": "Введите пароль",
   "unilogin.gui.placeholder.confirmPassword": "Введите пароль еще раз",
   "unilogin.gui.button.login": "Авторизоваться",

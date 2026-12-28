@@ -84,6 +84,7 @@
   "unilogin.gui.subtitle.setPassword": "為您的進階帳戶設定登入密碼",
   "unilogin.gui.field.password": "密碼",
   "unilogin.gui.field.confirmPassword": "確認密碼",
+  "unilogin.gui.checkbox.rememberPassword": "記住密碼",
   "unilogin.gui.placeholder.password": "輸入密碼",
   "unilogin.gui.placeholder.confirmPassword": "再次輸入密碼",
   "unilogin.gui.button.login": "登入",

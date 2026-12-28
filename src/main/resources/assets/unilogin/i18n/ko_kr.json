@@ -84,6 +84,7 @@
   "unilogin.gui.subtitle.setPassword": "프리미엄 계정의 로그인 비밀번호를 설정하세요",
   "unilogin.gui.field.password": "비밀번호",
   "unilogin.gui.field.confirmPassword": "비밀번호 확인",
+  "unilogin.gui.checkbox.rememberPassword": "비밀번호 기억",
   "unilogin.gui.placeholder.password": "비밀번호를 입력하세요",
   "unilogin.gui.placeholder.confirmPassword": "비밀번호를 다시 입력하세요",
   "unilogin.gui.button.login": "로그인",

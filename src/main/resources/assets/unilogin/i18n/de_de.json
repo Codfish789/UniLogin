@@ -84,6 +84,7 @@
   "unilogin.gui.subtitle.setPassword": "Legen Sie ein Login-Passwort für Ihr Premium-Konto fest",
   "unilogin.gui.field.password": "Passwort",
   "unilogin.gui.field.confirmPassword": "Passwort bestätigen",
+  "unilogin.gui.checkbox.rememberPassword": "Passwort merken",
   "unilogin.gui.placeholder.password": "Passwort eingeben",
   "unilogin.gui.placeholder.confirmPassword": "Geben Sie das Passwort erneut ein",
   "unilogin.gui.button.login": "Login",

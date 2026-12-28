@@ -84,6 +84,7 @@
   "unilogin.gui.subtitle.setPassword": "Establezca una contraseña de inicio de sesión para su cuenta premium",
   "unilogin.gui.field.password": "Contraseña",
   "unilogin.gui.field.confirmPassword": "confirmar Contraseña",
+  "unilogin.gui.checkbox.rememberPassword": "Recordar contraseña",
   "unilogin.gui.placeholder.password": "Introduzca la contraseña",
   "unilogin.gui.placeholder.confirmPassword": "Ingrese la contraseña nuevamente",
   "unilogin.gui.button.login": "Acceso",

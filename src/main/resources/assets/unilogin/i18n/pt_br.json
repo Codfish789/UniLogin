@@ -84,6 +84,7 @@
   "unilogin.gui.subtitle.setPassword": "Defina uma senha de login para sua conta premium",
   "unilogin.gui.field.password": "Senha",
   "unilogin.gui.field.confirmPassword": "Confirme sua senha",
+  "unilogin.gui.checkbox.rememberPassword": "Lembrar senha",
   "unilogin.gui.placeholder.password": "Digite a senha",
   "unilogin.gui.placeholder.confirmPassword": "Digite a senha novamente",
   "unilogin.gui.button.login": "Conecte-se",

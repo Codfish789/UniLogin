@@ -46,6 +46,10 @@ public final class ClientState {
     public static volatile String serverWelcome;
     /** UX_STANDARD §4: true once a valid Challenge was accepted on this connection (until auth/kick/reset). */
     public static volatile boolean authPending;
+    static volatile boolean pendingRemember;
+    static volatile String pendingRememberServer;
+    static volatile String pendingRememberUsername;
+    static volatile String pendingRememberPassword;
 
     private ClientState() {
     }
@@ -67,6 +71,14 @@ public final class ClientState {
         serverTitle = null;
         serverWelcome = null;
         authPending = false;
+        clearPendingRemember();
+    }
+
+    private static void clearPendingRemember() {
+        pendingRemember = false;
+        pendingRememberServer = null;
+        pendingRememberUsername = null;
+        pendingRememberPassword = null;
     }
 
     /**
@@ -183,6 +195,7 @@ public final class ClientState {
             pendingId = 0;
             pendingToken++;
         }
+        clearPendingRemember();
         if (!helloSent) {
             String loc = locale();
             if (loc.length() > 32) {
@@ -237,8 +250,25 @@ public final class ClientState {
         if (rid == 0 && !proactiveOk) {
             return;
         }
+        // Only the response matching the in-flight GUI LOGIN request may consume the pending
+        // remember state (never a requestId==0 proactive/chat OK or a stale result).
+        boolean pendingLogin = pendingRememberServer != null && pendingId != 0 && rid == pendingId;
+        String rememberServer = pendingLogin ? pendingRememberServer : null;
+        String rememberUsername = pendingLogin ? pendingRememberUsername : null;
+        String rememberPassword = pendingLogin ? pendingRememberPassword : null;
+        boolean remember = pendingLogin && pendingRemember;
+        if (pendingLogin) {
+            clearPendingRemember();
+        }
         remainingAttempts = ar.remainingAttempts;
         if (ar.code == 0) {
+            if (pendingLogin) {
+                if (remember) {
+                    ClientConfig.rememberLogin(rememberServer, rememberUsername, rememberPassword);
+                } else {
+                    ClientConfig.forgetRememberedIfMatches(rememberServer, rememberUsername);
+                }
+            }
             pendingId = 0;
             pendingToken++;
             errorKey = null;
@@ -272,6 +302,11 @@ public final class ClientState {
         remainingAttempts = ar.remainingAttempts;
         retryUntil = ar.retryAfterMs > 0 ? System.currentTimeMillis() + ar.retryAfterMs : 0;
         errorKey = ResultCode.errorKey(ar.code);
+        if (ar.code == ResultCode.ERR_INVALID_PASSWORD && pendingLogin) {
+            // Security: a rejected GUI login must not keep auto-filling a stale/wrong password,
+            // regardless of the checkbox state.
+            ClientConfig.forgetRememberedIfMatches(rememberServer, rememberUsername);
+        }
         if (ar.code == ResultCode.ERR_NOT_REGISTERED) {
             form = Protocol.FORM_REGISTER;
         } else if (ar.code == ResultCode.ERR_ALREADY_REGISTERED) {
@@ -280,6 +315,7 @@ public final class ClientState {
     }
 
     private static void onKick(Messages.Kick kick) {
+        clearPendingRemember();
         pendingId = 0;
         pendingToken++;
         challenge = null;
@@ -295,6 +331,7 @@ public final class ClientState {
             incompatible();
         } else if (err.code == ResultCode.ERR_ALREADY_AUTHENTICATED) {
             phase = Phase.AUTHENTICATED;
+            clearPendingRemember();
             challenge = null;
             authPending = false;
             deadline = 0;
@@ -302,6 +339,7 @@ public final class ClientState {
         } else if (err.code == ResultCode.ERR_BAD_REQUEST && pendingId != 0) {
             pendingId = 0;
             pendingToken++;
+            clearPendingRemember();
         } else if (err.code == ResultCode.ERR_SERVER_BUSY) {
             retryUntil = System.currentTimeMillis() + Math.max(1000L, err.retryAfterMs);
         }
@@ -309,6 +347,7 @@ public final class ClientState {
 
     private static void incompatible() {
         phase = Phase.INCOMPATIBLE;
+        clearPendingRemember();
         pendingId = 0;
         pendingToken++;
         challenge = null;
@@ -343,6 +382,16 @@ public final class ClientState {
      * validation failure (no secret is logged or persisted).
      */
     public static String submit(boolean register, String password, String confirm) {
+        return submit(register, password, confirm, false);
+    }
+
+    /**
+     * Extended GUI submit. {@code remember} is only meaningful for LOGIN; it is carried with the
+     * pending request until the matching AuthResult so the optional remember-password record can
+     * be written/cleared on the client only.
+     */
+    public static String submit(boolean register, String password, String confirm, boolean remember) {
+        clearPendingRemember();
         if (phase != Phase.CHALLENGE_READY && phase != Phase.GUI_OPEN && phase != Phase.SUBMITTING) {
             return "unilogin.gui.error.submitting";
         }
@@ -389,6 +438,15 @@ public final class ClientState {
             pendingId = requestId;
             pendingSince = now;
             final long token = ++pendingToken;
+            if (!register) {
+                pendingRemember = remember;
+                pendingRememberServer = ClientConfig.currentServerKey();
+                // Same helper/source as the Login-screen autofill lookup, snapshotted at submit.
+                String rememberUsername = ClientConfig.currentUsername();
+                pendingRememberUsername = rememberUsername == null || rememberUsername.isEmpty()
+                        ? username : rememberUsername;
+                pendingRememberPassword = password;
+            }
             phase = Phase.SUBMITTING;
             errorKey = null;
             noticeKey = null;
@@ -398,6 +456,7 @@ public final class ClientState {
             return null;
         } catch (Throwable t) {
             pendingId = 0;
+            clearPendingRemember();
             return "unilogin.gui.error.submitting";
         } finally {
             Arrays.fill(pw, (byte) 0);
@@ -410,6 +469,7 @@ public final class ClientState {
         }
         pendingId = 0;
         pendingToken++;
+        clearPendingRemember();
         ClientConfig.setUiMode(requestedMode == Protocol.UI_MODE_GUI ? "GUI" : "CHAT");
         send(Protocol.C2S_MODE_SWITCH, ProtocolCodec.modeSwitch(requestedMode));
         if (requestedMode == Protocol.UI_MODE_CHAT) {
@@ -462,6 +522,7 @@ public final class ClientState {
             if (pendingId != 0 && System.currentTimeMillis() - pendingSince > 15000L) {
                 pendingId = 0;
                 pendingToken++;
+                clearPendingRemember();
                 errorKey = "unilogin.gui.error.submitting";
                 if (phase == Phase.SUBMITTING) {
                     phase = serverMode == Protocol.UI_MODE_CHAT ? Phase.CHAT_MODE : Phase.GUI_OPEN;
