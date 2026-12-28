@@ -68,6 +68,12 @@ public final class ClientAuthState {
     static long pendingRequestId;
     static int pendingAction;
     static long pendingSince;
+    // REMEMBER_PASSWORD_SPEC §3.2: pending GUI LOGIN remember data (cleared on result/disconnect/reset;
+    // never persisted here — only ClientConfig holds the optional obfuscated record).
+    static boolean pendingRemember;
+    static String pendingPassword;
+    static String pendingServer;
+    static String pendingUsername;
     static long retryAt;
     static String errorKey;
     static Map<String, Object> errorArgs = Map.of();
@@ -116,6 +122,7 @@ public final class ClientAuthState {
         guiExpected = false;
         pendingRequestId = 0;
         pendingAction = 0;
+        clearPendingRemember();
         pendingSince = 0;
         retryAt = 0;
         errorKey = null;
@@ -196,7 +203,17 @@ public final class ClientAuthState {
     private static void forceCloseAndClearPending() {
         pendingRequestId = 0;
         pendingAction = 0;
+        clearPendingRemember();
+        clearPendingRemember();
         closeGui();
+    }
+
+    /** Clears pending remember data (the saved ClientConfig record is never touched here). */
+    private static void clearPendingRemember() {
+        pendingRemember = false;
+        pendingPassword = null;
+        pendingServer = null;
+        pendingUsername = null;
     }
 
     // ------------------------------------------------------------------ inbound (main thread)
@@ -258,6 +275,7 @@ public final class ClientAuthState {
             authenticated = false;
             pendingRequestId = 0;
             pendingAction = 0;
+            clearPendingRemember();
             errorKey = null;
             errorArgs = Map.of();
             noticeKey = null;
@@ -314,6 +332,7 @@ public final class ClientAuthState {
         // New Challenge: any pending submission is superseded (late result is ignored by requestId).
         pendingRequestId = 0;
         pendingAction = 0;
+        clearPendingRemember();
         // A UniLogin Challenge is now in force for this connection: lock local world interaction
         // until authentication succeeds (prevents client-side block-breaking prediction ghost holes).
         authPending = true;
@@ -403,10 +422,27 @@ public final class ClientAuthState {
                 return; // stale result for an older request
             }
         }
+        // REMEMBER_PASSWORD_SPEC §3.2: only a matched GUI LOGIN submission may save/clear the
+        // remembered record. activeOk (requestId==0), stale results, REGISTER and chat logins never
+        // carry remember data (pending fields are cleared on every result path).
+        boolean matchedPending = pendingRequestId != 0 && ar.requestId() == pendingRequestId;
+        int resultAction = matchedPending ? pendingAction : 0;
+        boolean resultRemember = matchedPending && pendingRemember;
+        String resultPassword = matchedPending ? pendingPassword : null;
+        String resultServer = matchedPending ? pendingServer : null;
+        String resultUsername = matchedPending ? pendingUsername : null;
         pendingRequestId = 0;
         pendingAction = 0;
+        clearPendingRemember();
         if (ar.code() == 0) {
             if (ar.authMethod() >= 1 && ar.authMethod() <= 4) {
+                if (resultAction == ProtocolConstants.ACTION_LOGIN && resultServer != null && resultUsername != null) {
+                    if (resultRemember && resultPassword != null) {
+                        ClientConfig.rememberLogin(resultServer, resultUsername, resultPassword);
+                    } else {
+                        ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);
+                    }
+                }
                 authenticated = true;
                 authPending = false;
                 errorKey = null;
@@ -420,6 +456,12 @@ public final class ClientAuthState {
                 clearInputRequested = true;
             }
             return;
+        }
+        if (ar.code() == 1 && resultAction == ProtocolConstants.ACTION_LOGIN
+                && resultServer != null && resultUsername != null) {
+            // REMEMBER_PASSWORD_SPEC §3.2 security rule: a wrong password always forgets the
+            // matching remembered record (ticked or not) so a stale password is not refilled.
+            ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);
         }
         remainingAttempts = ar.remainingAttempts() == 0xFF ? remainingAttempts : ar.remainingAttempts();
         errorKey = errorKeyFor(ar.code());
@@ -472,6 +514,7 @@ public final class ClientAuthState {
         } else if (err.code() == 18) {
             pendingRequestId = 0;
             pendingAction = 0;
+            clearPendingRemember();
             errorKey = "unilogin.error.bad_request";
             errorArgs = Map.of();
         } else if (err.code() == 35) {
@@ -485,6 +528,7 @@ public final class ClientAuthState {
     static void switchToChat() {
         pendingRequestId = 0;
         pendingAction = 0;
+        clearPendingRemember();
         mode = ProtocolConstants.UI_CHAT;
         guiExpected = false;
         errorKey = null;
@@ -503,6 +547,10 @@ public final class ClientAuthState {
      * checks are UX only; the server independently validates everything.
      */
     static boolean submit(int action, String password, String confirm) {
+        return submit(action, password, confirm, false);
+    }
+
+    static boolean submit(int action, String password, String confirm, boolean remember) {
         if (authenticated || kickPending || incompatible || !helloSent || rsaKey == null || nonce == null) {
             return false;
         }
@@ -522,6 +570,7 @@ public final class ClientAuthState {
         if (pendingRequestId != 0) {
             return false;
         }
+        clearPendingRemember();
         String error = null;
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("min", minLen);
@@ -572,10 +621,20 @@ public final class ClientAuthState {
             pendingRequestId = submit.requestId();
             pendingAction = action;
             pendingSince = now;
+            if (action == ProtocolConstants.ACTION_LOGIN) {
+                // Snapshot the remember data at submit time; only a GUI LOGIN submission sets it.
+                pendingRemember = remember;
+                pendingPassword = password;
+                pendingServer = rememberServerKey();
+                pendingUsername = rememberUsername();
+            } else {
+                clearPendingRemember();
+            }
             errorKey = null;
             errorArgs = Map.of();
             return true;
         } catch (Throwable t) {
+            clearPendingRemember();
             errorKey = "unilogin.error.internal_error";
             errorArgs = Map.of();
             return false;
@@ -610,6 +669,49 @@ public final class ClientAuthState {
         }
     }
 
+    /**
+     * REMEMBER_PASSWORD_SPEC §1: normalized server key for the remembered record: the current
+     * server entry address (lowercase), "local" for singleplayer/integrated servers, "unknown"
+     * when no server entry is available. Used identically for autofill and saving.
+     */
+    static String rememberServerKey() {
+        MinecraftClient client = mc();
+        if (client == null) {
+            return "unknown";
+        }
+        try {
+            net.minecraft.client.network.ServerInfo entry = client.getCurrentServerEntry();
+            if (entry != null && entry.address != null && !entry.address.trim().isEmpty()) {
+                return entry.address.trim().toLowerCase(java.util.Locale.ROOT);
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        try {
+            if (client.isInSingleplayer()) {
+                return "local";
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        return "unknown";
+    }
+
+    /** Account name for remember-password matching: session username (player profile fallback). */
+    static String rememberUsername() {
+        MinecraftClient client = mc();
+        if (client != null) {
+            try {
+                if (client.getSession() != null && client.getSession().getUsername() != null) {
+                    return client.getSession().getUsername();
+                }
+            } catch (Throwable ignored) {
+                // fall through
+            }
+        }
+        return username();
+    }
+
     /** Called from client tick: re-open the login GUI if something closed it while still unauthenticated. */
     static void onClientTick(MinecraftClient client) {
         if (client == null || client.player == null || authenticated || kickPending || incompatible) {
@@ -619,6 +721,7 @@ public final class ClientAuthState {
             // client-side wait timeout: stop waiting for a lost response; server remains authoritative
             pendingRequestId = 0;
             pendingAction = 0;
+            clearPendingRemember();
             errorKey = "unilogin.error.generic";
             errorArgs = Map.of();
             clearInputRequested = true;
