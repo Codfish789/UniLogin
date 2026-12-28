@@ -23,6 +23,7 @@ import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.crypto.AuthSubmitCrypto;
 import io.github.codfish789.unilogin.core.crypto.Crypto;
 import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.password.PasswordHasher;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
@@ -560,4 +561,45 @@ class AuthFlowTest {
             this.state = state;
         }
     }
+
+    /**
+     * Regression: a REGISTER submit that races an account created after the player opened the
+     * REGISTER form returns ERR_ALREADY_REGISTERED; the follow-up OpenGui must carry the LOGIN
+     * form (not the stale REGISTER form), and the failure stays one counted attempt.
+     */
+    @Test
+    void alreadyRegisteredRegisterOpensLoginForm() throws Exception {
+        Messages.Challenge ch = joinAndGetChallenge();
+        int helloFrom = bridge.sent.size();
+        manager.handleClientFrame(uuid, Protocol.C2S_CLIENT_HELLO,
+                ProtocolCodec.clientHello("en_us", Protocol.UI_MODE_GUI, "1.0.0"));
+        pumpUntil(() -> last(Protocol.S2C_OPEN_GUI, helloFrom) != null, 3000);
+        Messages.OpenGui initial = ProtocolCodec.parseOpenGui(last(Protocol.S2C_OPEN_GUI, helloFrom).frame);
+        assertEquals(Protocol.FORM_REGISTER, initial.form, "fresh join opens the REGISTER form");
+
+        // Account is created elsewhere while the player is still on the REGISTER form.
+        Storage.NewAccount na = new Storage.NewAccount();
+        na.usernameLower = name.toLowerCase(java.util.Locale.ROOT);
+        na.usernameCanonical = name;
+        na.uuid = null;
+        na.offlineUuid = uuid.toString();
+        na.authSource = "OFFLINE";
+        na.passwordHash = PasswordHasher.hash(password.getBytes(StandardCharsets.UTF_8), 10);
+        na.registerIp = "203.0.113.50";
+        na.registerTime = System.currentTimeMillis();
+        na.passwordUpdatedAt = na.registerTime;
+        Storage.now(storage.insertAccount(na));
+
+        int from = bridge.sent.size();
+        SecureRandom rnd = new SecureRandom();
+        Messages.AuthResult ar = submit(Protocol.ACTION_REGISTER, ch, password,
+                (rnd.nextLong() & Long.MAX_VALUE) | 1L);
+        assertEquals(ResultCode.ERR_ALREADY_REGISTERED, ar.code, "existing account rejects REGISTER");
+        assertEquals(2, ar.remainingAttempts, "already-registered is one counted register failure");
+        pumpUntil(() -> last(Protocol.S2C_OPEN_GUI, from) != null, 3000);
+        Messages.OpenGui reopened = ProtocolCodec.parseOpenGui(last(Protocol.S2C_OPEN_GUI, from).frame);
+        assertEquals(Protocol.FORM_LOGIN, reopened.form,
+                "ERR_ALREADY_REGISTERED must flip the server form to LOGIN before OpenGui");
+    }
+
 }

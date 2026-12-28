@@ -132,6 +132,7 @@
   "unilogin.error.already_authenticated": "You are already logged in.",
   "unilogin.error.register_disabled": "Registration is currently disabled on this server.",
   "unilogin.error.register_ip_limit": "Too many accounts have been registered from this IP (limit: {limit}).",
+  "unilogin.gui.error.register_ip_limit": "이 IP에서 등록할 수 있는 계정 수를 초과했습니다.",
   "unilogin.error.account_temp_banned": "This account is temporarily banned due to too many failed logins. {minutes} minute(s) remaining.",
   "unilogin.error.ip_temp_banned": "This IP is temporarily banned due to too many failed logins. {minutes} minute(s) remaining.",
   "unilogin.error.too_many_attempts": "실패 횟수가 너무 많습니다. 다시 연결하여 시도하세요.",
