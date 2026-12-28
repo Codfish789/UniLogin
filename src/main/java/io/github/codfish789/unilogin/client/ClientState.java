@@ -37,6 +37,8 @@ public final class ClientState {
     public static volatile long deadline;
     public static volatile int remainingAttempts;
     public static volatile long retryUntil;
+    /** Server-announced remaining temporary-ban time from the last AuthResult (0 when none). */
+    public static volatile long banRemainingMs;
     public static volatile String errorKey;
     public static volatile String noticeKey;
     public static volatile long pendingId;
@@ -65,6 +67,7 @@ public final class ClientState {
         deadline = 0;
         remainingAttempts = 0;
         retryUntil = 0;
+        banRemainingMs = 0;
         errorKey = null;
         noticeKey = null;
         pendingId = 0;
@@ -315,6 +318,7 @@ public final class ClientState {
         pendingToken++;
         remainingAttempts = ar.remainingAttempts;
         retryUntil = ar.retryAfterMs > 0 ? System.currentTimeMillis() + ar.retryAfterMs : 0;
+        banRemainingMs = ar.banRemainingMs;
         errorKey = ResultCode.errorKey(ar.code);
         if (ar.code == ResultCode.ERR_INVALID_PASSWORD && pendingLogin) {
             // Security: a rejected GUI login must not keep auto-filling a stale/wrong password,
@@ -484,6 +488,13 @@ public final class ClientState {
         if (!helloSent || challenge == null || phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE) {
             return;
         }
+        // P1: never switch modes while a GUI submit is in flight. sendModeSwitch used to clear
+        // pendingId/pendingRemember before the server's AuthResult arrived, so onAuthResult then
+        // rejected the matching request id: a successful login left the client stuck in CHAT_MODE
+        // with the local interaction lock held forever. Mode switches now wait for the result.
+        if (pendingId != 0 || phase == Phase.SUBMITTING) {
+            return;
+        }
         pendingId = 0;
         pendingToken++;
         clearPendingRemember();
@@ -507,6 +518,9 @@ public final class ClientState {
     /** GUI button: close the modal window and continue with chat commands (server confirms CHAT). */
     public static void switchToChat() {
         if (phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE || challenge == null) {
+            return;
+        }
+        if (pendingId != 0 || phase == Phase.SUBMITTING) {
             return;
         }
         sendModeSwitch(Protocol.UI_MODE_CHAT);

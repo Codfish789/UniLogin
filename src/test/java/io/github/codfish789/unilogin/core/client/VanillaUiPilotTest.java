@@ -215,6 +215,44 @@ class VanillaUiPilotTest {
     }
 
     @Test
+    void guiInlineErrorsFillAllPlaceholdersAndShrinkLongMessages() throws Exception {
+        for (String loc : I18n.BUILTIN) {
+            String shortMsg = plain(loc, "unilogin.error.password_too_short", "min", 6);
+            assertFalse(shortMsg.contains("{"), loc + " short error leaked placeholder: " + shortMsg);
+            String longMsg = plain(loc, "unilogin.error.password_too_long", "max", 64);
+            assertFalse(longMsg.contains("{"), loc + " long error leaked placeholder: " + longMsg);
+            String wrong = plain(loc, "unilogin.error.invalid_password", "attempts", 2);
+            assertFalse(wrong.contains("{"), loc + " wrong-password error leaked placeholder: " + wrong);
+            assertTrue(wrong.contains("2"), loc + " attempts filled: " + wrong);
+            String rate = plain(loc, "unilogin.error.rate_limited", "millis", 250);
+            assertFalse(rate.contains("{"), loc + " rate-limited error leaked placeholder: " + rate);
+            assertTrue(rate.contains("250"), loc + " millis filled: " + rate);
+            String ban = plain(loc, "unilogin.error.account_temp_banned", "minutes", 2);
+            assertFalse(ban.contains("{"), loc + " temp-ban error leaked placeholder: " + ban);
+            assertTrue(ban.contains("2"), loc + " minutes filled: " + ban);
+        }
+        assertEquals("Password is too short: at least 6 characters required.",
+                plain("en_us", "unilogin.error.password_too_short", "min", 6));
+        assertEquals("Password is too long: at most 64 characters allowed.",
+                plain("en_us", "unilogin.error.password_too_long", "max", 64));
+        assertEquals("Incorrect password. 2 attempts left.",
+                plain("en_us", "unilogin.error.invalid_password", "attempts", 2));
+        String src = new String(Files.readAllBytes(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")), StandardCharsets.UTF_8);
+        assertTrue(src.contains("private static String errorText(String key)"), "GUI errors use one placeholder helper");
+        assertTrue(src.contains("errorText(failure)"), "local validation errors fill {min}/{max}");
+        assertTrue(src.contains("errorText(key)"), "server inline errors fill {min}/{max}/{attempts}");
+        assertTrue(src.contains("\"min\", minLen(), \"max\", maxLen()")
+                        && src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts)")
+                        && src.contains("\"millis\", millis") && src.contains("\"minutes\", minutes"),
+                "errorText supplies min/max/attempts/millis/minutes");
+        assertTrue(src.contains("float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;")
+                        && src.contains("g.pose().scale(scale, scale, 1.0f)"),
+                "long inline errors shrink to the 240 content width instead of being truncated");
+        assertEquals(240, VanillaUiLayout.CONTENT_W);
+    }
+
+    @Test
     void default60SecondsAnd3AttemptsRemainUnchanged() {
         Config c = Config.defaults();
         assertEquals(60, c.protocol.authTimeoutSeconds);
