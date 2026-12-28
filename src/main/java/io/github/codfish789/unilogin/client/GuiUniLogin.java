@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.RememberBox;
 import io.github.codfish789.unilogin.core.client.UiTheme;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 
@@ -37,6 +38,9 @@ public final class GuiUniLogin extends Screen {
     private boolean showPassword;
     private boolean showConfirm;
     private boolean registerForm;
+    // REMEMBER_PASSWORD_SPEC §3.1/§4.2: Login-only checkbox state; autofill happens once per screen.
+    private boolean rememberChecked;
+    private boolean rememberInitialized;
     private String inlineError;
     private String inlineNotice;
 
@@ -48,6 +52,7 @@ public final class GuiUniLogin extends Screen {
     private int confirmLabelY;
     private int confirmBoxY;
     private int rulesY;
+    private int rememberY;
     private int infoY;
     private int submitY;
     private int secondaryY;
@@ -72,6 +77,7 @@ public final class GuiUniLogin extends Screen {
             this.confirmLabelY = this.offset + UiTheme.REGISTER_LABEL2_Y;
             this.confirmBoxY = this.offset + UiTheme.REGISTER_INPUT2_Y;
             this.rulesY = this.offset + UiTheme.REGISTER_RULES_Y;
+            this.rememberY = 0; // Register: no remember checkbox
             this.infoY = this.rulesY;
             this.submitY = this.offset + UiTheme.REGISTER_PRIMARY_Y;
             this.secondaryY = this.offset + UiTheme.REGISTER_SECONDARY_Y;
@@ -81,6 +87,7 @@ public final class GuiUniLogin extends Screen {
             this.confirmLabelY = 0;
             this.confirmBoxY = 0;
             this.rulesY = 0;
+            this.rememberY = this.offset + UiTheme.LOGIN_REMEMBER_Y;
             this.infoY = this.offset + UiTheme.LOGIN_INFO_Y;
             this.submitY = this.offset + UiTheme.LOGIN_PRIMARY_Y;
             this.secondaryY = this.offset + UiTheme.LOGIN_SECONDARY_Y;
@@ -103,6 +110,25 @@ public final class GuiUniLogin extends Screen {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
         this.rebuildFields("");
+        // REMEMBER_PASSWORD_SPEC §3.1: only on a fresh Login screen; fill a matching saved password
+        // and tick the checkbox. Never refills after a failed login (same screen, cleared fields),
+        // never overwrites user input (a screen is initialized once) and never touches focus.
+        if (!this.rememberInitialized) {
+            this.rememberInitialized = true;
+            if (!this.registerForm && this.passwordBox != null) {
+                String saved = ClientConfig.rememberedPasswordFor(ClientState.rememberServerKey(),
+                        ClientState.rememberUsername());
+                if (saved != null && !saved.isEmpty()) {
+                    this.passwordBox.setText(saved);
+                    this.passwordBox.setCursor(saved.length());
+                    this.rememberChecked = true;
+                } else {
+                    this.rememberChecked = false;
+                }
+            } else {
+                this.rememberChecked = false;
+            }
+        }
     }
 
     private void rebuildFields(String keepPassword) {
@@ -318,7 +344,7 @@ public final class GuiUniLogin extends Screen {
         }
         String pw = this.passwordBox.getText();
         String confirm = this.confirmBox == null ? "" : this.confirmBox.getText();
-        String failure = ClientState.submit(this.registerForm, pw, confirm);
+        String failure = ClientState.submit(this.registerForm, pw, confirm, !this.registerForm && this.rememberChecked);
         if (failure != null) {
             this.inlineError = ClientState.text(failure, "attempts", Math.max(0, ClientState.remainingAttempts));
             return;
@@ -337,6 +363,8 @@ public final class GuiUniLogin extends Screen {
         }
         String keep = this.passwordBox == null ? "" : this.passwordBox.getText();
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
+        // The checkbox is Login-only and starts unchecked after a form switch (no refill).
+        this.rememberChecked = false;
         this.computeLayout();
         this.rebuildFields(keep);
     }
@@ -378,6 +406,10 @@ public final class GuiUniLogin extends Screen {
         if (this.registerForm) {
             this.textRenderer.drawWithShadow(ClientState.text("unilogin.gui.field.confirmPassword"), this.contentX,
                     this.confirmLabelY, 0xFF000000 | UiTheme.WHITE);
+        }
+
+        if (!this.registerForm) {
+            this.drawRememberBox(mouseX, mouseY);
         }
 
         // Inline error / notice / pending (non-overlapping row).
@@ -450,6 +482,32 @@ public final class GuiUniLogin extends Screen {
         }
     }
 
+    /**
+     * REMEMBER_PASSWORD_SPEC §4.2: Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
+     * border (white on hover), black interior, gold check (five 2px rectangles), label at
+     * boxX+14/rememberY+1 with shadow (#FFFFFF when checked or hovered, else #AAAAAA).
+     */
+    private void drawRememberBox(int mouseX, int mouseY) {
+        if (this.registerForm || this.textRenderer == null) {
+            return;
+        }
+        int labelWidth = this.textRenderer.getStringWidth(ClientState.text("unilogin.gui.checkbox.rememberPassword"));
+        boolean hover = RememberBox.hit(mouseX, mouseY, this.contentX, this.rememberY, labelWidth);
+        int border = 0xFF000000 | (hover ? UiTheme.WHITE : UiTheme.MUTED);
+        fill(this.contentX, this.rememberY, this.contentX + RememberBox.SIZE, this.rememberY + RememberBox.SIZE, border);
+        fill(this.contentX + 1, this.rememberY + 1, this.contentX + RememberBox.SIZE - 1,
+                this.rememberY + RememberBox.SIZE - 1, 0xFF000000);
+        if (this.rememberChecked) {
+            int gold = 0xFF000000 | UiTheme.GOLD;
+            for (int[] r : RememberBox.CHECK_RECTS) {
+                fill(this.contentX + r[0], this.rememberY + r[1], this.contentX + r[2], this.rememberY + r[3], gold);
+            }
+        }
+        int labelColor = (this.rememberChecked || hover) ? UiTheme.WHITE : UiTheme.MUTED;
+        this.textRenderer.drawWithShadow(ClientState.text("unilogin.gui.checkbox.rememberPassword"),
+                this.contentX + RememberBox.LABEL_DX, this.rememberY + RememberBox.LABEL_DY, 0xFF000000 | labelColor);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int mx = (int) mouseX;
@@ -505,6 +563,14 @@ public final class GuiUniLogin extends Screen {
                 this.passwordBox.setFocused(false);
             }
             this.confirmBox.mouseClicked(mouseX, mouseY, button);
+            return true;
+        }
+        // Fields and buttons were handled above; an unhandled left click inside the Login-only
+        // checkbox hit area toggles the remember state and consumes the click.
+        if (button == 0 && !this.registerForm
+                && RememberBox.hit(mx, my, this.contentX, this.rememberY,
+                        this.textRenderer.getStringWidth(ClientState.text("unilogin.gui.checkbox.rememberPassword")))) {
+            this.rememberChecked = !this.rememberChecked;
             return true;
         }
         return super.mouseClicked(mouseX, mouseY, button);

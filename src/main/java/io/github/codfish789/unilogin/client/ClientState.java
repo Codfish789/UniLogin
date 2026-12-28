@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.client;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Locale;
 
 import io.github.codfish789.unilogin.UniLoginFabric;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
@@ -49,6 +50,13 @@ public final class ClientState {
     private static volatile long pendingToken;
     public static volatile String serverTitle;
     public static volatile String serverWelcome;
+    // REMEMBER_PASSWORD_SPEC §3.2: pending GUI LOGIN remember data (cleared on result/disconnect/
+    // reset; only ClientConfig holds the optional obfuscated record).
+    public static volatile int pendingAction;
+    public static volatile boolean pendingRemember;
+    public static volatile String pendingPassword;
+    public static volatile String pendingServer;
+    public static volatile String pendingUsername;
 
     private ClientState() {
     }
@@ -67,8 +75,18 @@ public final class ClientState {
         pendingId = 0;
         pendingSince = 0;
         pendingToken++;
+        pendingAction = 0;
+        clearPendingRemember();
         serverTitle = null;
         serverWelcome = null;
+    }
+
+    /** Clears pending remember data (the saved ClientConfig record is never touched here). */
+    private static void clearPendingRemember() {
+        pendingRemember = false;
+        pendingPassword = null;
+        pendingServer = null;
+        pendingUsername = null;
     }
 
     public static String locale() {
@@ -82,6 +100,48 @@ public final class ClientState {
 
     public static String text(String key, Object... args) {
         return I18n.stripFormatting(TEXT.text(locale(), key, args));
+    }
+
+    /**
+     * REMEMBER_PASSWORD_SPEC §1: normalized server key for the remembered record: the current
+     * server entry address (lowercase), "local" for singleplayer/integrated servers, "unknown"
+     * when no server entry is available. Used identically for autofill and saving.
+     */
+    public static String rememberServerKey() {
+        try {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null) {
+                return "unknown";
+            }
+            net.minecraft.client.network.ServerInfo entry = client.getCurrentServerEntry();
+            if (entry != null && entry.address != null && !entry.address.trim().isEmpty()) {
+                return entry.address.trim().toLowerCase(Locale.ROOT);
+            }
+            if (client.isInSingleplayer()) {
+                return "local";
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        return "unknown";
+    }
+
+    /** Account name for remember-password matching: session username (player profile fallback). */
+    public static String rememberUsername() {
+        try {
+            MinecraftClient client = MinecraftClient.getInstance();
+            if (client != null) {
+                if (client.getSession() != null && client.getSession().getUsername() != null) {
+                    return client.getSession().getUsername();
+                }
+                if (client.player != null) {
+                    return client.player.getGameProfile().getName();
+                }
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        return "";
     }
 
     public static boolean isAuthenticated() {
@@ -196,6 +256,8 @@ public final class ClientState {
             pendingId = 0;
             pendingToken++;
         }
+        pendingAction = 0;
+        clearPendingRemember();
         if (!helloSent) {
             String loc = locale();
             if (loc.length() > 32) {
@@ -265,10 +327,28 @@ public final class ClientState {
         if (rid == 0 && !proactiveOk) {
             return;
         }
+        // REMEMBER_PASSWORD_SPEC §3.2: only a matched GUI LOGIN submission may save/clear the
+        // remembered record; activeOk (requestId==0)/stale/REGISTER/chat results never act.
+        boolean matchedPending = rid != 0 && rid == pendingId;
+        int resultAction = matchedPending ? pendingAction : 0;
+        boolean resultRemember = matchedPending && pendingRemember;
+        String resultPassword = matchedPending ? pendingPassword : null;
+        String resultServer = matchedPending ? pendingServer : null;
+        String resultUsername = matchedPending ? pendingUsername : null;
         if (ar.code == 0) {
             pendingId = 0;
             pendingToken++;
             errorKey = null;
+            if (ar.authMethod >= 1 && ar.authMethod <= 4
+                    && resultAction == Protocol.ACTION_LOGIN && resultServer != null && resultUsername != null) {
+                if (resultRemember && resultPassword != null) {
+                    ClientConfig.rememberLogin(resultServer, resultUsername, resultPassword);
+                } else {
+                    ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);
+                }
+            }
+            pendingAction = 0;
+            clearPendingRemember();
             if (ar.authMethod >= 1 && ar.authMethod <= 4) {
                 LOG.info("UniLogin client: AuthResult OK - authenticated (authMethod={})", ar.authMethod);
                 phase = Phase.AUTHENTICATED;
@@ -289,11 +369,21 @@ public final class ClientState {
             errorKey = null;
             phase = Phase.AUTHENTICATED;
             challenge = null;
+            pendingAction = 0;
+            clearPendingRemember();
             closeScreen();
             return;
         }
         pendingId = 0;
         pendingToken++;
+        if (ar.code == ResultCode.ERR_INVALID_PASSWORD && resultAction == Protocol.ACTION_LOGIN
+                && resultServer != null && resultUsername != null) {
+            // REMEMBER_PASSWORD_SPEC §3.2 security rule: a wrong password always forgets the
+            // matching remembered record (ticked or not) so a stale password is not refilled.
+            ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);
+        }
+        pendingAction = 0;
+        clearPendingRemember();
         remainingAttempts = ar.remainingAttempts;
         retryUntil = ar.retryAfterMs > 0 ? System.currentTimeMillis() + ar.retryAfterMs : 0;
         errorKey = ResultCode.errorKey(ar.code);
@@ -308,6 +398,8 @@ public final class ClientState {
         LOG.info("UniLogin client: S2C_KICK reason={}", kick.reason);
         pendingId = 0;
         pendingToken++;
+        pendingAction = 0;
+        clearPendingRemember();
         challenge = null;
         helloSent = false;
         phase = Phase.INCOMPATIBLE;
@@ -320,10 +412,14 @@ public final class ClientState {
         } else if (err.code == ResultCode.ERR_ALREADY_AUTHENTICATED) {
             phase = Phase.AUTHENTICATED;
             challenge = null;
+            pendingAction = 0;
+            clearPendingRemember();
             closeScreen();
         } else if (err.code == ResultCode.ERR_BAD_REQUEST && pendingId != 0) {
             pendingId = 0;
             pendingToken++;
+            pendingAction = 0;
+            clearPendingRemember();
         } else if (err.code == ResultCode.ERR_SERVER_BUSY) {
             retryUntil = System.currentTimeMillis() + Math.max(1000L, err.retryAfterMs);
         }
@@ -333,6 +429,8 @@ public final class ClientState {
         phase = Phase.INCOMPATIBLE;
         pendingId = 0;
         pendingToken++;
+        pendingAction = 0;
+        clearPendingRemember();
         challenge = null;
         helloSent = false;
         errorKey = "unilogin.chat.protocolMismatch";
@@ -364,6 +462,10 @@ public final class ClientState {
      * validation failure (no secret is logged or persisted).
      */
     public static String submit(boolean register, String password, String confirm) {
+        return submit(register, password, confirm, false);
+    }
+
+    public static String submit(boolean register, String password, String confirm, boolean remember) {
         if (phase != Phase.CHALLENGE_READY && phase != Phase.GUI_OPEN && phase != Phase.SUBMITTING) {
             return "unilogin.gui.error.submitting";
         }
@@ -373,6 +475,8 @@ public final class ClientState {
         if (pendingId != 0) {
             return "unilogin.gui.error.submitting";
         }
+        pendingAction = 0;
+        clearPendingRemember();
         long now = System.currentTimeMillis();
         if (now < retryUntil || now >= deadline) {
             return "unilogin.gui.error.submitting";
@@ -414,11 +518,23 @@ public final class ClientState {
             errorKey = null;
             noticeKey = null;
             send(Protocol.C2S_AUTH_SUBMIT, built.appFrame);
+            pendingAction = action;
+            if (!register) {
+                // Snapshot the remember data at submit time; only a GUI LOGIN submission sets it.
+                pendingRemember = remember;
+                pendingPassword = password;
+                pendingServer = rememberServerKey();
+                pendingUsername = rememberUsername();
+            } else {
+                clearPendingRemember();
+            }
             Arrays.fill(built.aesKey, (byte) 0);
             Arrays.fill(built.plaintext, (byte) 0);
             return null;
         } catch (Throwable t) {
             pendingId = 0;
+            pendingAction = 0;
+            clearPendingRemember();
             return "unilogin.gui.error.submitting";
         } finally {
             Arrays.fill(pw, (byte) 0);
@@ -431,6 +547,8 @@ public final class ClientState {
         }
         pendingId = 0;
         pendingToken++;
+        pendingAction = 0;
+        clearPendingRemember();
         ClientConfig.setUiMode(requestedMode == Protocol.UI_MODE_GUI ? "GUI" : "CHAT");
         send(Protocol.C2S_MODE_SWITCH, ProtocolCodec.modeSwitch(requestedMode));
         if (requestedMode == Protocol.UI_MODE_CHAT) {
@@ -460,6 +578,8 @@ public final class ClientState {
             if (pendingId != 0 && System.currentTimeMillis() - pendingSince > 15000L) {
                 pendingId = 0;
                 pendingToken++;
+                pendingAction = 0;
+                clearPendingRemember();
                 errorKey = "unilogin.gui.error.submitting";
                 if (phase == Phase.SUBMITTING) {
                     phase = serverMode == Protocol.UI_MODE_CHAT ? Phase.CHAT_MODE : Phase.GUI_OPEN;

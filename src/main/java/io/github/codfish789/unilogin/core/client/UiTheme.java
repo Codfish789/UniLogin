@@ -48,9 +48,11 @@ public final class UiTheme {
     public static final int REGISTER_SECONDARY_Y = 182;
     public static final int LOGIN_LABEL_Y = 88;
     public static final int LOGIN_INPUT_Y = 98;
-    public static final int LOGIN_INFO_Y = 124;
-    public static final int LOGIN_PRIMARY_Y = 136;
-    public static final int LOGIN_SECONDARY_Y = 164;
+    /** REMEMBER_PASSWORD_SPEC §4.1: Login-only checkbox row (10x10 box, label at boxX+14, rememberY+1). */
+    public static final int LOGIN_REMEMBER_Y = 124;
+    public static final int LOGIN_INFO_Y = 138;
+    public static final int LOGIN_PRIMARY_Y = 150;
+    public static final int LOGIN_SECONDARY_Y = 178;
     public static final int STATUS_Y = 207;
 
     /** Vertical offset to centre the 427x240-style vanilla block in a taller logical canvas. */
