@@ -411,6 +411,8 @@ class LoginModeTest {
         assertTrue(chatGuide.contains("if (cfg.chatLoginShowTitle) { if (!s.titleShown || s.titleForm != s.form) { sendPersistentTitleStart(s, p); } } else { clearTitle(s, p); s.nextReminderAt = 0; }"));
         assertTrue(chatGuide.contains("s.nextChatReminderAt = (cfg.chatLoginShowChat && interval > 0) ? now + interval * 1000L : 0;"));
         assertTrue(chatGuide.contains("sendChat(s, key, params); int interval = cfg.chatReminderIntervalSeconds;"), "legacy sendChatGuide path preserved");
+        String guideKeys = squashed(method(src, "private static boolean isChatGuideKey(String key)"));
+        assertTrue(guideKeys.contains("\"unilogin.chat.guide.chatMode\".equals(key)"), "ModeSwitch(CHAT) guide key is part of the chat channel");
 
         String guide = squashed(method(src, "private void sendGuide(Session s, String key)"));
         assertTrue(guide.contains("if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode) && isChatGuideKey(key)) { sendChatGuide(s, true); return; }"));
