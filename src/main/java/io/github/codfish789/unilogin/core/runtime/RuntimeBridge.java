@@ -90,6 +90,11 @@ public interface RuntimeBridge {
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
 
+    /** LOGIN_MODE §3.2: custom titleText (legacy & codes, no automatic [ ] / gradient) + built-in subtitle. */
+    default void reminderCustomTitle(UUID playerId, String legacyTitle, String subtitleLegacy) {
+        reminderTitle(playerId, legacyTitle, subtitleLegacy);
+    }
+
     /**
      * Shows/refreshes the actionbar (overlay message above the hotbar): remaining time and
      * remaining attempts. Sent for both client and vanilla/no-ClientHello chat paths.

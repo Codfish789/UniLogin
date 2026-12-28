@@ -392,6 +392,27 @@ public final class FabricBridge implements RuntimeBridge {
     }
 
     @Override
+    public void reminderCustomTitle(UUID playerId, String legacyTitle, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.networkHandler == null) {
+                return;
+            }
+            try {
+                p.networkHandler.sendPacket(new TitleS2CPacket(
+                        ReminderStyle.TITLE_FADE_IN_TICKS, ReminderStyle.TITLE_STAY_TICKS,
+                        ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.networkHandler.sendPacket(new TitleS2CPacket(TitleS2CPacket.Action.TITLE,
+                        Components.fromLegacy(legacyTitle == null ? "" : legacyTitle)));
+                p.networkHandler.sendPacket(new TitleS2CPacket(TitleS2CPacket.Action.SUBTITLE,
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
     public void reminderActionbar(UUID playerId, String actionbarLegacy) {
         runOnMain(() -> {
             ServerPlayerEntity p = player(playerId);

@@ -364,9 +364,30 @@ public final class Config {
 
     public static final class Ui {
         public final String defaultUiMode;
+        /** LOGIN_MODE: AUTO (default, GUI preferred, respect client pref), GUI or CHAT (server-forced). */
+        public final String loginMode;
+        /** LOGIN_MODE: forced-CHAT title/chat channel switches + custom texts. */
+        public final ChatLogin chatLogin;
 
-        public Ui(String defaultUiMode) {
+        public Ui(String defaultUiMode, String loginMode, ChatLogin chatLogin) {
             this.defaultUiMode = defaultUiMode;
+            this.loginMode = loginMode;
+            this.chatLogin = chatLogin;
+        }
+    }
+
+    /** LOGIN_MODE §1: ui.chatLogin.{showTitle,showChat,titleText,chatText} (only used when ui.loginMode=CHAT). */
+    public static final class ChatLogin {
+        public final boolean showTitle;
+        public final boolean showChat;
+        public final String titleText;
+        public final String chatText;
+
+        public ChatLogin(boolean showTitle, boolean showChat, String titleText, String chatText) {
+            this.showTitle = showTitle;
+            this.showChat = showChat;
+            this.titleText = titleText;
+            this.chatText = chatText;
         }
     }
 
@@ -572,7 +593,7 @@ public final class Config {
                 new Proxy("NONE", Collections.<String>emptyList(), "", false, false, false),
                 new Protection(true, true, true, true, new Blindness(false), new InventoryBackup(false),
                         new SafeSpawn(false)),
-                new Ui("GUI"),
+                new Ui("GUI", "AUTO", new ChatLogin(true, true, "", "")),
                 new Commands(new Aliases("l", "reg", "cp", "", "", "ul"), new Toggle(false), new Toggle(true),
                         new Toggle(true), 4, Collections.<String>emptyList(), 60, new Purge(1)),
                 new Audit(true, "logs/unilogin-audit.log", "DAILY", 20, 30),

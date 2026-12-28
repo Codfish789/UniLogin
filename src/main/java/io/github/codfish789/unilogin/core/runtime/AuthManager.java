@@ -30,6 +30,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
 import io.github.codfish789.unilogin.api.AuthFailureReason;
+import io.github.codfish789.unilogin.core.client.LoginModePolicy;
 import io.github.codfish789.unilogin.core.auth.RegisterFailurePolicy;
 import io.github.codfish789.unilogin.api.AuthMethod;
 import io.github.codfish789.unilogin.api.AuthSource;
@@ -283,6 +284,8 @@ public final class AuthManager implements ApiBackend {
         public boolean reminderActive;
         public long nextReminderAt;
         public boolean titleActive;
+    /** LOGIN_MODE: auth form for which the current reminder title was built (forced-CHAT form-title refresh). */
+    public int titleForm = -1;
         public long nextActionbarRefreshAt;
         /** True while the server bridge deliberately sends a metadata snapshot/clear (guard bypass). */
         public boolean listSyncBypass;
@@ -1233,7 +1236,8 @@ public final class AuthManager implements ApiBackend {
         s.challengeSent = true;
         int ttlSec = (int) Math.max(1L, (Math.min(expires, s.authDeadline) - now + 999L) / 1000L);
         int authSec = remainingSeconds(s);
-        int defaultMode = config.defaultUiIsGui() ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT;
+        // LOGIN_MODE §2.1: Challenge.defaultUiMode returns the forced value in GUI/CHAT mode, else ui.defaultUiMode.
+        int defaultMode = LoginModePolicy.challengeDefaultUiMode(config.ui.loginMode, config.ui.defaultUiMode);
         // RUNTIME §2.1 / I18N_KEYS §4.4: title = localized unilogin.gui.title plain projection (<=128 B);
         // welcome = language.serverAnnouncement plain projection ({player} replaced, & codes stripped,
         // newlines kept, <=512 B; empty announcement -> zero bytes).
@@ -1551,6 +1555,37 @@ public final class AuthManager implements ApiBackend {
         } else if (!s.chatGuided && s.hello && s.mode == Protocol.UI_MODE_CHAT) {
             sendGuide(s, false);
         }
+        if (forcedChatChannels(s)) {
+            // LOGIN_MODE §3.1 forced CHAT (independent channels): titleOn=showTitle regardless of interval /
+            // chatReminderDisplay; chatOn=showChat with periodic reminders only when interval > 0.
+            boolean showTitle = config.ui.chatLogin.showTitle;
+            boolean showChat = config.ui.chatLogin.showChat;
+            int forcedInterval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+            if (showTitle) {
+                if (!s.titleActive || s.titleForm != s.form) {
+                    startPersistentTitle(s, now); // also refreshes custom titleText / form title
+                } else if (now >= s.nextActionbarRefreshAt) {
+                    refreshActionbar(s, now);
+                }
+            } else if (s.titleActive) {
+                clearTitle(s);
+            }
+            if (showChat && forcedInterval > 0 && now >= s.nextReminderAt && s.state == AuthState.UNAUTHENTICATED) {
+                s.nextReminderAt = now + forcedInterval * 1000L;
+                String custom = config.ui.chatLogin.chatText;
+                if (custom != null && !custom.isEmpty()) {
+                    bridge.chat(s.key, withChatPrefix(s, customChatRendered(s, custom)));
+                } else {
+                    String loc = locale(s);
+                    boolean register = s.form == Protocol.FORM_REGISTER;
+                    String key = register ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
+                    bridge.chat(s.key, i18n.text(loc, key, "prefix", i18n.text(loc, "unilogin.chat.prefix"),
+                            "seconds", remainingSeconds(s)));
+                }
+            }
+            s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, forcedInterval);
+            return;
+        }
         if (!s.chatGuided || s.incompatible) {
             return;
         }
@@ -1624,6 +1659,33 @@ public final class AuthManager implements ApiBackend {
         s.state = AuthState.UNAUTHENTICATED;
     }
 
+    /** LOGIN_MODE §3: forced-CHAT channel rules apply to unauthenticated CHAT sessions that are not protocol-mismatched. */
+    private boolean forcedChatChannels(Session s) {
+        return LoginModePolicy.forcedChatChannels(config.ui.loginMode, s.mode, s.incompatible)
+                && s.state == AuthState.UNAUTHENTICATED;
+    }
+
+    /** LOGIN_MODE §3.2: custom chatText with {player}/{seconds}/{attempts}/{min}/{max} (unknown placeholders kept literal). */
+    private String customChatRendered(Session s, String template) {
+        int attempts = s.remainingAttempts;
+        if (attempts < 0 || attempts == 0xFF) {
+            attempts = Math.max(1, config.auth.maxFailuresPerConnection);
+        }
+        return LoginModePolicy.chatText(template, s.username, remainingSeconds(s), attempts,
+                config.security.password.minLength, config.security.password.maxLength);
+    }
+
+    /** Standard chat prefix; an existing [UniLogin] prefix is not duplicated (same rule as other chat lines). */
+    private String withChatPrefix(Session s, String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return i18n.text(locale(s), "unilogin.chat.prefix") + text;
+    }
+
     private void sendGuide(Session s, boolean reminder) {
         if (s.incompatible || s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
             return;
@@ -1632,6 +1694,40 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         long now = now();
+        if (forcedChatChannels(s)) {
+            // LOGIN_MODE §3.1 forced CHAT: titleOn=showTitle (independent of interval/chatReminderDisplay);
+            // chatOn=showChat (first guide + interval>0 periodic reminders); no GUI button in guides.
+            int reminderInterval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+            boolean showTitle = config.ui.chatLogin.showTitle;
+            boolean showChat = config.ui.chatLogin.showChat;
+            if (!s.chatGuided) {
+                s.chatGuided = true;
+                s.lastGuidanceAt = now;
+                s.lastReminderAt = now;
+                if (showChat) {
+                    String loc = locale(s);
+                    String custom = config.ui.chatLogin.chatText;
+                    if (custom != null && !custom.isEmpty()) {
+                        bridge.chat(s.key, withChatPrefix(s, customChatRendered(s, custom)));
+                    } else {
+                        boolean register = s.form == Protocol.FORM_REGISTER;
+                        String key = ClientViewPolicy.chatGuideKey(s.hello && s.mode == Protocol.UI_MODE_CHAT, register);
+                        String prefix = i18n.text(loc, "unilogin.chat.prefix");
+                        // forced CHAT: /login gui is disabled -> built-in guide has no [Window login] button
+                        bridge.chat(s.key, i18n.text(loc, key, "prefix", prefix, "guiButton", ""));
+                    }
+                }
+            }
+            s.nextReminderAt = (showChat && reminderInterval > 0) ? now + reminderInterval * 1000L : Long.MAX_VALUE;
+            s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, reminderInterval);
+            if (showTitle) {
+                startPersistentTitle(s, now); // persists regardless of interval / chatReminderDisplay
+            } else {
+                clearTitle(s);
+            }
+            return;
+        }
+        // ---- AUTO/GUI legacy behaviour (unchanged; also the protocol-mismatch fallback)
         int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
         boolean register = s.form == Protocol.FORM_REGISTER;
         String loc = locale(s);
@@ -1709,10 +1805,26 @@ public final class AuthManager implements ApiBackend {
         }
         String loc = locale(s);
         boolean register = s.form == Protocol.FORM_REGISTER;
+        if (forcedChatChannels(s)) {
+            // LOGIN_MODE §3.2: titleText replaces only the main title (no automatic [ ]; {player} replaced;
+            // & colour codes decide the style, no colour code -> existing gold title colour).
+            String custom = config.ui.chatLogin.titleText;
+            if (custom != null && !custom.isEmpty()) {
+                String rendered = LoginModePolicy.titleText(custom, s.username);
+                String legacy = rendered.indexOf('&') >= 0 ? rendered : "&6" + rendered;
+                bridge.reminderCustomTitle(s.key, legacy, reminderSubtitle(s, loc, register));
+                bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
+                s.titleActive = true;
+                s.titleForm = s.form;
+                s.nextActionbarRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
+                return;
+            }
+        }
         String plainTitle = i18n.plain(loc, register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login");
         bridge.reminderTitle(s.key, plainTitle, reminderSubtitle(s, loc, register));
         bridge.reminderActionbar(s.key, reminderActionbar(s, loc));
         s.titleActive = true;
+        s.titleForm = s.form;
         s.nextActionbarRefreshAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
@@ -1728,6 +1840,7 @@ public final class AuthManager implements ApiBackend {
             bridge.clearReminderTitle(s.key);
             s.titleActive = false;
         }
+        s.titleForm = -1;
     }
 
     // ------------------------------------------------------------------ UX_STANDARD isolation / logout
@@ -2001,8 +2114,10 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         if (s.hello) {
-            sendModeState(s, s.mode == Protocol.UI_MODE_GUI && s.clientCompatible ? 1 : 0,
-                    Protocol.REASON_CLIENT_HELLO);
+            // LOGIN_MODE §2.1 duplicate ClientHello: forced modes still return the forced mode + SERVER_DEFAULT.
+            int dupMode = LoginModePolicy.duplicateHelloMode(config.ui.loginMode, s.mode, config.ui.defaultUiMode);
+            sendModeState(s, dupMode == Protocol.UI_MODE_GUI && s.clientCompatible ? 1 : 0,
+                    LoginModePolicy.duplicateHelloReason(config.ui.loginMode));
             return;
         }
         if (!s.loaded) {
@@ -2013,14 +2128,14 @@ public final class AuthManager implements ApiBackend {
         s.incompatible = false;
         s.clientLocale = I18n.normalize(hello.locale);
         s.clientModVersion = hello.clientModVersion;
-        int effective = hello.preferredUiMode == 0
-                ? (config.defaultUiIsGui() ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT)
-                : (hello.preferredUiMode == 1 ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT);
+        // LOGIN_MODE §2.1: AUTO honours pref/defaultUiMode; GUI/CHAT are server-forced (pref ignored, SERVER_DEFAULT).
+        int effective = LoginModePolicy.effectiveMode(config.ui.loginMode, config.ui.defaultUiMode,
+                hello.preferredUiMode);
         if (s.form == Protocol.FORM_REGISTER && !config.registration.allowRegistration) {
-            effective = Protocol.UI_MODE_CHAT;
+            effective = Protocol.UI_MODE_CHAT; // existing register-disabled fallback stays chat (legacy channels)
         }
         s.mode = effective;
-        int reason = hello.preferredUiMode == 0 ? Protocol.REASON_SERVER_DEFAULT : Protocol.REASON_CLIENT_HELLO;
+        int reason = LoginModePolicy.modeReason(config.ui.loginMode, hello.preferredUiMode);
         long now = now();
         if (effective == Protocol.UI_MODE_GUI) {
             clearTitle(s);
@@ -2054,6 +2169,26 @@ public final class AuthManager implements ApiBackend {
             sendErrorByKey(s, ResultCode.ERR_INVALID_STATE);
             return;
         }
+        LoginModePolicy.SwitchAction action = LoginModePolicy.modeSwitch(config.ui.loginMode, ms.requestedMode);
+        if (action == LoginModePolicy.SwitchAction.FORCE_GUI_REOPEN) {
+            // LOGIN_MODE §2.2 forced GUI: reject ModeSwitch(CHAT) -> stay GUI, no CHAT ModeState/guide,
+            // clear title/reminders, reopen GUI directly (no cooldown wait) with SERVER_DEFAULT + CLIENT_REQUEST.
+            long nowMs = now();
+            clearTitle(s);
+            s.mode = Protocol.UI_MODE_GUI;
+            s.lastGuiOpenAt = nowMs;
+            sendModeState(s, 1, Protocol.REASON_SERVER_DEFAULT);
+            send(s, Protocol.S2C_OPEN_GUI, ProtocolCodec.openGui(s.form, remainingSeconds(s), Protocol.GUI_REASON_CLIENT_REQUEST));
+            return;
+        }
+        if (action == LoginModePolicy.SwitchAction.FORCE_CHAT_REJECT) {
+            // LOGIN_MODE §2.2 forced CHAT: reject ModeSwitch(GUI) -> stay CHAT, ModeState(CHAT,false,SERVER_DEFAULT),
+            // never send OpenGui; re-arm title/chat channels (a guide only when showChat=true; no error/logout line).
+            s.mode = Protocol.UI_MODE_CHAT;
+            sendModeState(s, 0, Protocol.REASON_SERVER_DEFAULT);
+            sendGuide(s, false);
+            return;
+        }
         if (ms.requestedMode == Protocol.UI_MODE_CHAT) {
             s.mode = Protocol.UI_MODE_CHAT;
             s.lastGuiOpenAt = now();
@@ -2078,6 +2213,19 @@ public final class AuthManager implements ApiBackend {
         long now = now();
         if (s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
             chat(s, "unilogin.cmd.gui.alreadyAuthenticated");
+            return;
+        }
+        if (LoginModePolicy.isForcedChat(config.ui.loginMode)) {
+            // LOGIN_MODE §2.3 forced CHAT: /login gui, /unilogin gui and other command opens are rejected with
+            // unilogin.cmd.gui.disabled; ModeSwitch(GUI) is rejected with ModeState(CHAT,false,SERVER_DEFAULT).
+            if (reason == Protocol.GUI_REASON_CLIENT_REQUEST) {
+                s.mode = Protocol.UI_MODE_CHAT;
+                sendModeState(s, 0, Protocol.REASON_SERVER_DEFAULT);
+                sendGuide(s, false);
+            } else {
+                String prefix = i18n.text(locale(s), "unilogin.chat.prefix");
+                chat(s, "unilogin.cmd.gui.disabled", "prefix", prefix);
+            }
             return;
         }
         if (!s.hello || !s.clientCompatible || s.incompatible) {
@@ -3402,7 +3550,10 @@ public final class AuthManager implements ApiBackend {
         s.state = AuthState.UNAUTHENTICATED;
         s.authSource = AuthSource.UNKNOWN;
         s.hello = s.hello;
-        s.mode = s.hello ? (s.mode == 0 ? (config.defaultUiIsGui() ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT) : s.mode)
+        // LOGIN_MODE §2.4: forced modes override prevMode for compatible sessions (AUTO keeps prevMode/default).
+        int forcedRelockMode = LoginModePolicy.forcedMode(config.ui.loginMode);
+        s.mode = s.hello ? (forcedRelockMode != 0 ? forcedRelockMode
+                : (s.mode == 0 ? (config.defaultUiIsGui() ? Protocol.UI_MODE_GUI : Protocol.UI_MODE_CHAT) : s.mode))
                 : 0;
         s.form = s.form == Protocol.FORM_REGISTER ? Protocol.FORM_REGISTER : Protocol.FORM_LOGIN;
         s.pendingRow = null;
@@ -3441,14 +3592,41 @@ public final class AuthManager implements ApiBackend {
         }
         if (!guiRelock) {
             long now = now();
-            int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
-            s.chatGuided = true;
-            s.lastGuidanceAt = now;
-            s.lastReminderAt = now;
-            s.nextReminderAt = now + interval * 1000L;
-            s.reminderActive = interval > 0;
-            if (ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
-                startPersistentTitle(s, now);
+            if (forcedChatChannels(s) && reason != LogoutReason.COMMAND_LOGOUT) {
+                // LOGIN_MODE §2.4: non-/logout relock (e.g. /unregister) re-sends the guide when showChat=true,
+                // controlled by the forced-CHAT channels; no extra guide is sent for /logout (handled below).
+                s.chatGuided = false;
+                s.lastReminderAt = 0;
+                s.nextReminderAt = 0;
+                sendGuide(s, false);
+            } else if (forcedChatChannels(s)) {
+                // LOGIN_MODE §2.4/§3.1 forced CHAT /logout: the logout line is command feedback (already sent
+                // by the caller and not controlled by showChat); no additional first guide is sent here.
+                // showTitle controls the persistent title (independent of interval), showChat controls
+                // whether periodic chat reminders resume.
+                int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+                boolean showTitle = config.ui.chatLogin.showTitle;
+                boolean showChat = config.ui.chatLogin.showChat;
+                s.chatGuided = true;
+                s.lastGuidanceAt = now;
+                s.lastReminderAt = now;
+                s.nextReminderAt = (showChat && interval > 0) ? now + interval * 1000L : Long.MAX_VALUE;
+                s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, interval);
+                if (showTitle) {
+                    startPersistentTitle(s, now);
+                } else {
+                    clearTitle(s);
+                }
+            } else {
+                int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+                s.chatGuided = true;
+                s.lastGuidanceAt = now;
+                s.lastReminderAt = now;
+                s.nextReminderAt = now + interval * 1000L;
+                s.reminderActive = interval > 0;
+                if (ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
+                    startPersistentTitle(s, now);
+                }
             }
         }
     }
@@ -4236,6 +4414,47 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
+    /**
+     * LOGIN_MODE §3.1 reload: showTitle/showChat/titleText/chatText apply immediately to online unauthenticated
+     * CHAT sessions; loginMode itself only affects new connections / the next reauth episode (no forced mode
+     * switch of existing sessions). AUTO/GUI sessions keep the legacy reminder behaviour.
+     */
+    private void onLoginModeConfigChanged() {
+        long now = now();
+        int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
+        boolean forcedChat = LoginModePolicy.isForcedChat(config.ui.loginMode);
+        boolean legacyTitleMode = ReminderStyle.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval);
+        for (Session s : new ArrayList<>(sessions.values())) {
+            if (s == null || s.closed || s.state != AuthState.UNAUTHENTICATED || s.incompatible
+                    || s.mode != Protocol.UI_MODE_CHAT) {
+                continue;
+            }
+            if (forcedChat) {
+                boolean showTitle = config.ui.chatLogin.showTitle;
+                boolean showChat = config.ui.chatLogin.showChat;
+                s.chatGuided = true;
+                s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, interval);
+                s.nextReminderAt = (showChat && interval > 0) ? now + interval * 1000L : Long.MAX_VALUE;
+                if (showTitle) {
+                    startPersistentTitle(s, now); // restart -> new titleText / form title takes effect now
+                } else {
+                    clearTitle(s);
+                }
+            } else {
+                // rebuild state after a reload that leaves/returns to AUTO or GUI (legacy behaviour)
+                s.chatGuided = true;
+                s.lastGuidanceAt = now;
+                s.reminderActive = interval > 0;
+                s.nextReminderAt = now + interval * 1000L;
+                if (interval > 0 && legacyTitleMode) {
+                    startPersistentTitle(s, now);
+                } else {
+                    clearTitle(s);
+                }
+            }
+        }
+    }
+
     private void adminReload(Actor actor, String[] t) {
         if (t.length != 1) {
             adminUsage(actor);
@@ -4269,6 +4488,7 @@ public final class AuthManager implements ApiBackend {
                 }
             }
         }
+        onLoginModeConfigChanged(); // LOGIN_MODE: apply title/chat channel settings to online unauthenticated sessions now
         String loc = actor.console ? config.language.defaultLocale : locale(sessions.get(actor.uuid));
         java.util.Map<String, Object> detail = AuditLog.detail("applied", result.applied,
                 "ignoredCount", result.ignored.size(), "restartRequiredCount", result.restartRequired.size());

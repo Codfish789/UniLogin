@@ -312,6 +312,17 @@ public final class ConfigLoader {
         boolean ok(String value);
     }
 
+    /** LOGIN_MODE: no CR/LF or C0/DEL control characters in custom titleText/chatText. */
+    private static boolean noControl(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static String string(JsonObject o, String key, String path, String base, StrCheck check, Ctx ctx) {
         if (o == null) {
             return base;
@@ -600,8 +611,32 @@ public final class ConfigLoader {
 
         // ui
         JsonObject uo = object(root, "ui", ctx, "ui");
-        Config.Ui ui = new Config.Ui(enumString(uo, "defaultUiMode", "ui.defaultUiMode", base.ui.defaultUiMode,
-                ctx, "GUI", "CHAT"));
+        String defaultUi = enumString(uo, "defaultUiMode", "ui.defaultUiMode", base.ui.defaultUiMode,
+                ctx, "GUI", "CHAT");
+        // LOGIN_MODE §1: ui.loginMode (trim + upper-case AUTO/GUI/CHAT; invalid -> AUTO + bad key + WARN)
+        String loginMode = "AUTO";
+        if (uo != null && uo.has("loginMode")) {
+            com.google.gson.JsonElement lme = uo.get("loginMode");
+            if (lme != null && lme.isJsonPrimitive() && lme.getAsJsonPrimitive().isString()) {
+                String normMode = lme.getAsString().trim().toUpperCase(Locale.ROOT);
+                if ("AUTO".equals(normMode) || "GUI".equals(normMode) || "CHAT".equals(normMode)) {
+                    loginMode = normMode;
+                } else {
+                    ctx.ignore("ui.loginMode", "must be AUTO, GUI or CHAT; using AUTO");
+                }
+            } else {
+                ctx.ignore("ui.loginMode", "expected string; using AUTO");
+            }
+        }
+        JsonObject clo = uo == null ? null : object(uo, "chatLogin", ctx, "ui.chatLogin");
+        boolean showTitle = bool(clo, "showTitle", "ui.chatLogin.showTitle", true, ctx);
+        boolean showChat = bool(clo, "showChat", "ui.chatLogin.showChat", true, ctx);
+        String titleText = string(clo, "titleText", "ui.chatLogin.titleText", "",
+                s -> s.length() <= 128 && s.indexOf('\n') < 0 && s.indexOf('\r') < 0 && noControl(s), ctx);
+        String chatText = string(clo, "chatText", "ui.chatLogin.chatText", "",
+                s -> s.length() <= 256 && s.indexOf('\n') < 0 && s.indexOf('\r') < 0 && noControl(s), ctx);
+        Config.ChatLogin chatLogin = new Config.ChatLogin(showTitle, showChat, titleText, chatText);
+        Config.Ui ui = new Config.Ui(defaultUi, loginMode, chatLogin);
 
         // commands
         JsonObject co = object(root, "commands", ctx, "commands");
@@ -931,6 +966,13 @@ public final class ConfigLoader {
 
         JsonObject ui = new JsonObject();
         put(ui, "defaultUiMode", c.ui.defaultUiMode);
+        put(ui, "loginMode", c.ui.loginMode);
+        JsonObject chatLogin = new JsonObject();
+        put(chatLogin, "showTitle", c.ui.chatLogin.showTitle);
+        put(chatLogin, "showChat", c.ui.chatLogin.showChat);
+        put(chatLogin, "titleText", c.ui.chatLogin.titleText);
+        put(chatLogin, "chatText", c.ui.chatLogin.chatText);
+        ui.add("chatLogin", chatLogin);
         root.add("ui", ui);
 
         JsonObject commands = new JsonObject();
