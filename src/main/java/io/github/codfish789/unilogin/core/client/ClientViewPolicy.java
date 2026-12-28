@@ -115,4 +115,18 @@ public final class ClientViewPolicy {
     public static String authSuccessChatKey(boolean registered) {
         return registered ? "unilogin.chat.register.success" : "unilogin.chat.login.success";
     }
+
+    /**
+     * GUI-safe error template key. Some server error templates carry placeholders whose values
+     * are only known to the server (e.g. registration.maxAccountsPerIp for {limit} on
+     * unilogin.error.register_ip_limit) and are never sent to the client. The GUI must render a
+     * dedicated numeric-placeholder-free key rather than invent a number; the server keeps using
+     * the original chat template.
+     */
+    public static String guiErrorKey(String errorKey) {
+        if ("unilogin.error.register_ip_limit".equals(errorKey)) {
+            return "unilogin.gui.error.register_ip_limit";
+        }
+        return errorKey;
+    }
 }

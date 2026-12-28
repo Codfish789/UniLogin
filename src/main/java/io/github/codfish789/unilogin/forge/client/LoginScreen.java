@@ -128,6 +128,10 @@ public final class LoginScreen extends Screen {
 
     @Override
     protected void init() {
+        // Window resize / GUI-scale change re-enters init(): keep typed/autofilled text. A form
+        // switch clears the old fields in tick() before rebuildWidgets(), so it still starts empty.
+        String keepPassword = this.passwordField == null ? "" : this.passwordField.getValue();
+        String keepConfirm = this.confirmField == null ? "" : this.confirmField.getValue();
         this.computeLayout();
         this.passwordRevealed = false;
         this.confirmRevealed = false;
@@ -155,6 +159,15 @@ public final class LoginScreen extends Screen {
         this.addRenderableWidget(this.confirmField);
         this.confirmEye = eyeButton(this.eyeX, this.input2Y, true);
         this.addRenderableWidget(this.confirmEye);
+        // Restore the input captured before the rebuild (empty on first init and form switch).
+        if (!keepPassword.isEmpty()) {
+            this.passwordField.setValue(keepPassword);
+            this.passwordField.moveCursorToEnd(false);
+        }
+        if (!keepConfirm.isEmpty()) {
+            this.confirmField.setValue(keepConfirm);
+            this.confirmField.moveCursorToEnd(false);
+        }
 
         String submitLabel = ClientLang.t(this.registerLayout
                 ? "unilogin.gui.button.register" : "unilogin.gui.button.login");
@@ -545,7 +558,7 @@ public final class LoginScreen extends Screen {
         String info = null;
         int infoColor = VanillaUiLayout.RED;
         if (ClientAuthState.errorKey != null) {
-            info = ClientLang.t(ClientAuthState.errorKey, ClientAuthState.errorArgs);
+            info = ClientLang.t(ClientViewPolicy.guiErrorKey(ClientAuthState.errorKey), ClientAuthState.errorArgs);
             infoColor = VanillaUiLayout.RED;
         } else if (ClientAuthState.noticeKey != null && System.currentTimeMillis() < ClientAuthState.noticeUntil) {
             info = ClientLang.t(ClientAuthState.noticeKey, Map.of());
