@@ -337,4 +337,24 @@ public class RememberPasswordStorageTest {
         ClientRuntime.forgetRememberedIfMatches("STRA\u00dfe.DE:25565", "STEVE");
         assertNull(ClientRuntime.rememberedPasswordFor("stra\u00dfe.de:25565", "Steve"));
     }
+@Test
+    public void successWithInvalidAuthMethodNeverTouchesSavedRecord() {
+        ClientRuntime.rememberLogin("play.example.com", "Steve", "saved");
+        setPendingLogin(90L, true, "newpw", "play.example.com", "Steve");
+        ClientRuntime.handleAuthResult(new Frames.AuthResult(Frames.ACTION_LOGIN, 90L,
+                ResultCode.OK, 0, 0, 0, 99));
+        assertEquals("invalid authMethod must not overwrite the saved record", "saved",
+                ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+        assertFalse(ClientRuntime.pendingRemember);
+        assertNull(ClientRuntime.pendingPassword);
+        setPendingLogin(91L, false, "typed", "play.example.com", "Steve");
+        ClientRuntime.handleAuthResult(new Frames.AuthResult(Frames.ACTION_LOGIN, 91L,
+                ResultCode.OK, 0, 0, 0, 0));
+        assertEquals("invalid authMethod must not clear the saved record", "saved",
+                ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+        setPendingLogin(92L, true, "newpw", "play.example.com", "Steve");
+        ClientRuntime.handleAuthResult(new Frames.AuthResult(Frames.ACTION_LOGIN, 92L,
+                ResultCode.OK, 0, 0, 0, 1));
+        assertEquals("newpw", ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+    }
 }
