@@ -218,6 +218,8 @@ class RememberedPasswordTest {
 
         // No clearInputRequested flag exists on NeoForge, and tick() never clears fields after autofill.
         assertFalse(src.contains("clearInputRequested"));
+        String removed = squashed(method(src, "public void removed()"));
+        assertTrue(removed.contains("ClientBootstrap.clearPendingRemember(); clearSecrets();"), "screen removal clears pending remember data");
         String tick = squashed(method(src, "public void tick()"));
         assertFalse(tick.contains("clearSecrets") || tick.contains("setValue(\"\")"),
                 "tick must not wipe the autofilled password");
@@ -288,7 +290,8 @@ class RememberedPasswordTest {
         assertFalse(check.contains("r.requestId == 0"), "no requestId==0/activeOk shortcut for remember records");
 
         String handle = squashed(method(src, "private static void handleAuthResult(Messages.AuthResult r)"));
-        assertTrue(handle.contains("boolean pendingLogin = isPendingGuiLoginResult(r); if (pendingLogin) { if (pendingRemember) { ClientConfig.rememberLogin(pendingServer, pendingUsername, pendingPassword); } else { ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername); } } clearPendingRemember();"));
+        assertTrue(handle.contains("boolean pendingLogin = isPendingGuiLoginResult(r); if (pendingLogin) { if (pendingRemember) { ClientConfig.rememberLogin(pendingServer, pendingUsername, pendingPassword); } else { ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername); } } if (pendingLogin || r.requestId == 0L || r.requestId == pendingRequestId) { clearPendingRemember(); }"));
+        assertTrue(handle.contains("if (r.requestId == 0L || r.requestId == pendingRequestId) { onAuthenticated(); }"), "stale non-matching success neither saves nor restores auth");
         assertTrue(handle.contains("boolean pendingLogin = isPendingGuiLoginResult(r); if (pendingLogin && r.code == Protocol.ERR_INVALID_PASSWORD) { ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername); } clearPendingRemember();"));
         assertTrue(handle.contains("if (r.code == Protocol.OK && r.authMethod == 0 && r.action == Protocol.ACTION_REGISTER) { if (r.requestId == pendingRequestId) { clearPendingRemember();"));
         assertTrue(handle.indexOf("if (r.requestId != 0 && r.requestId != pendingRequestId) { return; }")
