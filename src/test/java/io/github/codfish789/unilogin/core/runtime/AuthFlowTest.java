@@ -756,6 +756,7 @@ class AuthFlowTest {
         assertEquals(0, countFrames(Protocol.S2C_OPEN_GUI, 0), "forced CHAT sends no OpenGui");
         assertTrue(!bridge.chats.isEmpty(), "forced CHAT sends the first chat guide");
         assertTrue(bridge.chats.get(0).contains("/login") || bridge.chats.get(0).contains("/register"), "guide content: " + bridge.chats);
+        assertTrue(!bridge.chats.get(0).contains("Window login"), "forced CHAT builtin guide has no Window login button: " + bridge.chats.get(0));
         // ModeSwitch(GUI) is rejected with ModeState(CHAT,false,SERVER_DEFAULT), never OpenGui.
         int sw = bridge.sent.size();
         manager.handleClientFrame(uuid, Protocol.C2S_MODE_SWITCH, ProtocolCodec.modeSwitch(Protocol.UI_MODE_GUI));
@@ -877,5 +878,18 @@ class AuthFlowTest {
         assertTrue(bridge.chats.stream().noneMatch(c -> c.contains("CUSTOMCHAT")), "chatLogin.chatText ignored under AUTO");
         assertTrue(!bridge.titleStarts.isEmpty() || !bridge.titleActionbars.isEmpty(), "legacy display=title reminder still active");
         assertTrue(bridge.customTitleStarts.isEmpty(), "chatLogin.titleText ignored under AUTO");
+        assertTrue(bridge.chats.stream().noneMatch(c -> c.contains("Window login")),
+                "fresh REGISTER guide has no button in any mode: " + bridge.chats);
+        // Rejoin the now-registered account with the legacy AUTO CHAT preference: the login-form
+        // guide must keep the clickable [Window login] button (only forced CHAT hides it).
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        manager.onPlayerQuit(uuid);
+        bridge.chats.clear();
+        joinAndGetChallenge();
+        sayHello(Protocol.UI_MODE_CHAT);
+        assertTrue(bridge.chats.stream().anyMatch(c -> c.contains("Please log in")), "rejoin guide is LOGIN form: " + bridge.chats);
+        assertTrue(bridge.chats.stream().anyMatch(c -> c.contains("Window login")),
+                "AUTO legacy login-form guide keeps the Window login button: " + bridge.chats);
     }
 }
