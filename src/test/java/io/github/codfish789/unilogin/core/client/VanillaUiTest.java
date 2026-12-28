@@ -87,7 +87,53 @@ class VanillaUiTest {
         assertEquals(4, VanillaUiLayout.SECONDARY_GAP);
         assertEquals(22, VanillaUiLayout.HEADING_Y);
         assertEquals(207, VanillaUiLayout.STATUS_Y);
+        // remember-password round: LOGIN rows pushed down by the checkbox row, REG_* unchanged.
+        assertEquals(88, VanillaUiLayout.LOGIN_LABEL_Y);
+        assertEquals(98, VanillaUiLayout.LOGIN_INPUT_Y);
+        assertEquals(124, VanillaUiLayout.LOGIN_REMEMBER_Y);
+        assertEquals(138, VanillaUiLayout.LOGIN_INFO_Y);
+        assertEquals(150, VanillaUiLayout.LOGIN_PRIMARY_Y);
+        assertEquals(178, VanillaUiLayout.LOGIN_SECONDARY_Y);
+        assertEquals(62, VanillaUiLayout.REG_LABEL1_Y);
+        assertEquals(72, VanillaUiLayout.REG_INPUT1_Y);
+        assertEquals(97, VanillaUiLayout.REG_LABEL2_Y);
+        assertEquals(107, VanillaUiLayout.REG_INPUT2_Y);
+        assertEquals(131, VanillaUiLayout.REG_RULES_Y);
+        assertEquals(154, VanillaUiLayout.REG_PRIMARY_Y);
+        assertEquals(182, VanillaUiLayout.REG_SECONDARY_Y);
+        assertEquals(10, VanillaUiLayout.REMEMBER_BOX_SIZE);
+        assertEquals(14, VanillaUiLayout.REMEMBER_LABEL_DX);
+        assertEquals(4, VanillaUiLayout.REMEMBER_HIT_RIGHT_PAD);
         assertTrue(VanillaUiLayout.referenceRowsFit(), "v2 reference rows fit 427x240 without overlap");
+    }
+
+    @Test
+    void rememberCheckboxRowFitsBetweenInputAndInfoAndHitAreaMatchesSpec() {
+        assertTrue(VanillaUiLayout.referenceRowsFit(), "LOGIN_REMEMBER_Y is part of the row invariants");
+        assertEquals(124, VanillaUiLayout.LOGIN_REMEMBER_Y);
+        assertTrue(VanillaUiLayout.LOGIN_INPUT_Y + 20 <= VanillaUiLayout.LOGIN_REMEMBER_Y);
+        assertTrue(VanillaUiLayout.LOGIN_REMEMBER_Y + 12 <= VanillaUiLayout.LOGIN_INFO_Y);
+        assertTrue(VanillaUiLayout.LOGIN_INFO_Y + 9 <= VanillaUiLayout.LOGIN_PRIMARY_Y);
+        assertTrue(VanillaUiLayout.LOGIN_PRIMARY_Y + VanillaUiLayout.BUTTON_H + 4 <= VanillaUiLayout.LOGIN_SECONDARY_Y);
+        assertTrue(VanillaUiLayout.LOGIN_SECONDARY_Y + VanillaUiLayout.BUTTON_H <= VanillaUiLayout.STATUS_Y);
+        int boxX = 100;
+        int rememberY = 40;
+        int labelWidth = 60;
+        assertTrue(VanillaUiLayout.rememberHit(boxX, rememberY, boxX, rememberY, labelWidth), "box top-left hit");
+        assertTrue(VanillaUiLayout.rememberHit(boxX + 10, rememberY + 10, boxX, rememberY, labelWidth), "box bottom-right hit");
+        assertTrue(VanillaUiLayout.rememberHit(boxX + 14 + labelWidth, rememberY + 11, boxX, rememberY, labelWidth), "label end hit");
+        assertTrue(VanillaUiLayout.rememberHit(boxX + 14 + labelWidth + 4, rememberY + 1, boxX, rememberY, labelWidth), "right padding hit");
+        assertFalse(VanillaUiLayout.rememberHit(boxX + 14 + labelWidth + 4.5, rememberY + 1, boxX, rememberY, labelWidth), "just right of hit area");
+        assertFalse(VanillaUiLayout.rememberHit(boxX - 0.5, rememberY, boxX, rememberY, labelWidth), "just left of hit area");
+        assertTrue(VanillaUiLayout.rememberHit(boxX + 2, rememberY - 1, boxX, rememberY, labelWidth), "top row hit");
+        assertFalse(VanillaUiLayout.rememberHit(boxX + 2, rememberY - 1.5, boxX, rememberY, labelWidth), "above hit area");
+        assertTrue(VanillaUiLayout.rememberHit(boxX + 2, rememberY + 12, boxX, rememberY, labelWidth), "bottom row hit");
+        assertFalse(VanillaUiLayout.rememberHit(boxX + 2, rememberY + 12.5, boxX, rememberY, labelWidth), "below hit area");
+        assertFalse(VanillaUiLayout.rememberHit(boxX + 2, rememberY + 20, boxX, rememberY, labelWidth), "info row is not checkbox");
+        // Hit area never overlaps the password input (98..118) or the primary button (150..170).
+        assertFalse(VanillaUiLayout.rememberHit(boxX + 2, 98, boxX, 124, labelWidth));
+        assertFalse(VanillaUiLayout.rememberHit(boxX + 2, 118, boxX, 124, labelWidth));
+        assertFalse(VanillaUiLayout.rememberHit(boxX + 2, 150, boxX, 124, labelWidth));
     }
 
     @Test
