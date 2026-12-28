@@ -34,6 +34,7 @@ public final class UniLoginScreen extends Screen {
     private EditBox passwordBox;
     private EditBox confirmBox;
     private Button submitButton;
+    private Button chatButton;
     private Button passwordEye;
     private Button confirmEye;
     private boolean showPassword;
@@ -105,16 +106,28 @@ public final class UniLoginScreen extends Screen {
         return ClientState.challenge == null ? 64 : ClientState.challenge.maxPasswordLength;
     }
 
-    /** Fills every placeholder an auth/GUI error template may carry (never leaks {min}/{max}/{attempts}). */
+    /**
+     * Fills every placeholder an auth/GUI error template may carry (never leaks {min}/{max}/
+     * {attempts}/{limit}/{millis}/{minutes}). {limit} stays 3 because the protocol does not send
+     * the configured registration.maxAccountsPerIp to the client; {millis} and {minutes} use the
+     * values the server announced with the last AuthResult.
+     */
     private static String errorText(String key) {
+        long millis = Math.max(1L, ClientState.retryUntil - System.currentTimeMillis());
+        long minutes = Math.max(1L, (ClientState.banRemainingMs + 59_999L) / 60_000L);
         return ClientState.text(key, "min", minLen(), "max", maxLen(),
-                "attempts", Math.max(0, ClientState.remainingAttempts), "limit", 3);
+                "attempts", Math.max(0, ClientState.remainingAttempts), "limit", 3,
+                "millis", millis, "minutes", minutes);
     }
 
     @Override
     protected void init() {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
+        // P3: resize/rebuild re-enters init(); keep what the player already typed instead of
+        // silently wiping the password fields (autofill still only runs on the first init).
+        String keepPassword = this.passwordBox == null ? "" : this.passwordBox.getValue();
+        String keepConfirm = this.confirmBox == null ? "" : this.confirmBox.getValue();
         boolean firstInit = !this.rememberAutofillDone;
         this.rememberAutofillDone = true;
         if (this.registerForm) {
@@ -132,6 +145,9 @@ public final class UniLoginScreen extends Screen {
         this.passwordBox.setTextColor(VanillaUiLayout.WHITE);
         this.passwordBox.setFormatter(this::maskedPassword);
         this.addRenderableWidget(this.passwordBox);
+        if (!keepPassword.isEmpty()) {
+            this.passwordBox.setValue(keepPassword);
+        }
 
         // Remember password: autofill only on the first init() of a newly created LOGIN screen.
         // Resize/rebuild (including form switch) must not overwrite user input or re-fill after errors.
@@ -155,6 +171,9 @@ public final class UniLoginScreen extends Screen {
             this.confirmBox.setTextColor(VanillaUiLayout.WHITE);
             this.confirmBox.setFormatter(this::maskedConfirm);
             this.addRenderableWidget(this.confirmBox);
+            if (!keepConfirm.isEmpty()) {
+                this.confirmBox.setValue(keepConfirm);
+            }
             this.confirmEye = eyeButton(this.eyeX, this.confirmBoxY, true, this.showConfirm);
             this.addRenderableWidget(this.confirmEye);
         } else {
@@ -172,11 +191,11 @@ public final class UniLoginScreen extends Screen {
         String disconnectLabel = ClientState.text("unilogin.gui.button.disconnect");
         int[] widths = VanillaUiLayout.secondaryWidths(VanillaUiLayout.CONTENT_W, VanillaUiLayout.SECONDARY_GAP,
                 this.font.width(switchLabel) + 16, this.font.width(disconnectLabel) + 16);
-        Button chatButton = Button.builder(Component.literal(switchLabel), b -> {
+        this.chatButton = Button.builder(Component.literal(switchLabel), b -> {
             ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
             this.onClose();
         }).bounds(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H).build();
-        this.addRenderableWidget(chatButton);
+        this.addRenderableWidget(this.chatButton);
         Button disconnectButton = Button.builder(Component.literal(disconnectLabel), b -> {
             try {
                 if (this.minecraft != null && this.minecraft.getConnection() != null) {
@@ -367,6 +386,10 @@ public final class UniLoginScreen extends Screen {
             boolean can = !ClientState.isPending() && System.currentTimeMillis() >= ClientState.retryUntil
                     && ClientState.countdownSeconds() > 0;
             this.submitButton.active = can;
+        }
+        if (this.chatButton != null) {
+            // P1: switching to chat while a login request is in flight would orphan its AuthResult.
+            this.chatButton.active = !ClientState.isPending();
         }
     }
 

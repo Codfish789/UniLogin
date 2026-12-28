@@ -247,6 +247,12 @@ class VanillaUiPilotTest {
             String wrong = plain(loc, "unilogin.error.invalid_password", "attempts", 2);
             assertFalse(wrong.contains("{"), loc + " wrong-password error leaked placeholder: " + wrong);
             assertTrue(wrong.contains("2"), loc + " attempts filled: " + wrong);
+            String rate = plain(loc, "unilogin.error.rate_limited", "millis", 250);
+            assertFalse(rate.contains("{"), loc + " rate-limited error leaked placeholder: " + rate);
+            assertTrue(rate.contains("250"), loc + " millis filled: " + rate);
+            String ban = plain(loc, "unilogin.error.account_temp_banned", "minutes", 2);
+            assertFalse(ban.contains("{"), loc + " temp-ban error leaked placeholder: " + ban);
+            assertTrue(ban.contains("2"), loc + " minutes filled: " + ban);
         }
         assertEquals("Password is too short: at least 6 characters required.",
                 plain("en_us", "unilogin.error.password_too_short", "min", 6));
@@ -262,8 +268,9 @@ class VanillaUiPilotTest {
         assertTrue(src.contains("errorText(failure)"), "local validation errors fill {min}/{max}");
         assertTrue(src.contains("errorText(key)"), "server inline errors fill {min}/{max}/{attempts}");
         assertTrue(src.contains("\"min\", minLen(), \"max\", maxLen()")
-                        && src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts)"),
-                "errorText supplies min/max/attempts");
+                        && src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts)")
+                        && src.contains("\"millis\", millis") && src.contains("\"minutes\", minutes"),
+                "errorText supplies min/max/attempts/millis/minutes");
         assertTrue(src.contains("float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;")
                         && src.contains("g.pose().scale(scale, scale, 1.0f)"),
                 "long inline errors shrink to the 240 content width instead of being truncated");

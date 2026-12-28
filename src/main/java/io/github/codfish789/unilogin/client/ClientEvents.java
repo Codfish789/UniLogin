@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -39,7 +40,14 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        ClientState.reset();
+        // task-139/143: a play-packet Challenge may already have been processed when this join
+        // callback fires (same ordering defect as Fabric JOIN, where an unconditional reset wiped
+        // the accepted Challenge + sent ClientHello). Only defensively reset when no Challenge or
+        // hello state exists yet; disconnect/idle ticks below reset stale state between connections.
+        if (ClientResetPolicy.shouldResetOnJoin(ClientState.isAuthenticated(), ClientState.helloSent,
+                ClientState.challenge != null)) {
+            ClientState.reset();
+        }
         ClientConfig.load();
     }
 
@@ -52,6 +60,21 @@ public final class ClientEvents {
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
+        }
+        try {
+            // task-139/143: same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
+            // / auth state BEFORE the next connection's first Challenge, so the first Challenge
+            // triggers ClientHello again. Reset while no play connection/player exists (idempotent;
+            // never while a live connection exists, so an accepted Challenge is never wiped).
+            Minecraft mcNow = Minecraft.getInstance();
+            if (mcNow != null && (mcNow.getConnection() == null || mcNow.player == null)) {
+                if (ClientState.phase != ClientState.Phase.DISCONNECTED || ClientState.helloSent
+                        || ClientState.challenge != null) {
+                    ClientState.reset();
+                }
+            }
+        } catch (Throwable ignored) {
+            // never break the client tick loop
         }
         ClientState.tick();
         try {
