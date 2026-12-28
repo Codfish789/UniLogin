@@ -66,6 +66,14 @@ public interface RuntimeBridge {
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
 
+    /**
+     * Forced-CHAT custom title: a legacy-formatted main title (no automatic brackets). The default
+     * falls back to the plain reminder-title hook for non-Forge test bridges.
+     */
+    default void reminderTitleCustom(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        reminderTitle(playerId, titleLegacy, subtitleLegacy);
+    }
+
     /** Refreshes the static command-hint subtitle of an already displayed title (no countdown). */
     default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
     }

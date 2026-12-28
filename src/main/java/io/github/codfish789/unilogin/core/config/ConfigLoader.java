@@ -358,6 +358,64 @@ public final class ConfigLoader {
         return fallback;
     }
 
+    /** ui.loginMode: trimmed + upper-cased AUTO/GUI/CHAT; invalid/missing-type falls back to AUTO. */
+    private static String loginMode(JsonObject o, String key, String path, String base, Ctx ctx) {
+        if (o == null) {
+            return base;
+        }
+        JsonElement e = o.get(key);
+        if (e == null) {
+            return base;
+        }
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) {
+            ctx.ignore(path, "expected string");
+            return "AUTO";
+        }
+        String norm = e.getAsString().trim().toUpperCase(Locale.ROOT);
+        if ("AUTO".equals(norm) || "GUI".equals(norm) || "CHAT".equals(norm)) {
+            return norm;
+        }
+        ctx.ignore(path, "invalid value");
+        return "AUTO";
+    }
+
+    /** ui.chatLogin.showTitle / showChat: bool default true; wrong type warns and falls back to true. */
+    private static boolean chatLoginBool(JsonObject o, String key, String path, boolean base, Ctx ctx) {
+        if (o == null) {
+            return base;
+        }
+        JsonElement e = o.get(key);
+        if (e == null) {
+            return base;
+        }
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isBoolean()) {
+            ctx.ignore(path, "expected boolean");
+            return true;
+        }
+        return e.getAsBoolean();
+    }
+
+    /** ui.chatLogin.titleText / chatText: bounded single-line text; invalid falls back to "". */
+    private static String loginText(JsonObject o, String key, String path, String base, int maxUnits, Ctx ctx) {
+        if (o == null) {
+            return base;
+        }
+        JsonElement e = o.get(key);
+        if (e == null) {
+            return base;
+        }
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) {
+            ctx.ignore(path, "expected string");
+            return "";
+        }
+        String v = e.getAsString();
+        if (v.length() > maxUnits || hasControl(v)) {
+            ctx.ignore(path, "invalid value");
+            return "";
+        }
+        return v;
+    }
+
     private static List<String> stringList(JsonObject o, String key, String path, List<String> base, int maxItems,
                                           StrCheck check, Ctx ctx) {
         if (o == null) {
@@ -600,8 +658,17 @@ public final class ConfigLoader {
 
         // ui
         JsonObject uo = object(root, "ui", ctx, "ui");
-        Config.Ui ui = new Config.Ui(enumString(uo, "defaultUiMode", "ui.defaultUiMode", base.ui.defaultUiMode,
-                ctx, "GUI", "CHAT"));
+        JsonObject clo = object(uo, "chatLogin", ctx, "ui.chatLogin");
+        Config.ChatLogin chatBase = base.ui.chatLogin;
+        Config.ChatLogin chatLogin = new Config.ChatLogin(
+                chatLoginBool(clo, "showTitle", "ui.chatLogin.showTitle", chatBase.showTitle, ctx),
+                chatLoginBool(clo, "showChat", "ui.chatLogin.showChat", chatBase.showChat, ctx),
+                loginText(clo, "titleText", "ui.chatLogin.titleText", chatBase.titleText, 128, ctx),
+                loginText(clo, "chatText", "ui.chatLogin.chatText", chatBase.chatText, 256, ctx));
+        Config.Ui ui = new Config.Ui(
+                enumString(uo, "defaultUiMode", "ui.defaultUiMode", base.ui.defaultUiMode, ctx, "GUI", "CHAT"),
+                loginMode(uo, "loginMode", "ui.loginMode", base.ui.loginMode, ctx),
+                chatLogin);
 
         // commands
         JsonObject co = object(root, "commands", ctx, "commands");
@@ -931,6 +998,13 @@ public final class ConfigLoader {
 
         JsonObject ui = new JsonObject();
         put(ui, "defaultUiMode", c.ui.defaultUiMode);
+        put(ui, "loginMode", c.ui.loginMode);
+        JsonObject chatLogin = new JsonObject();
+        put(chatLogin, "showTitle", c.ui.chatLogin.showTitle);
+        put(chatLogin, "showChat", c.ui.chatLogin.showChat);
+        put(chatLogin, "titleText", c.ui.chatLogin.titleText);
+        put(chatLogin, "chatText", c.ui.chatLogin.chatText);
+        ui.add("chatLogin", chatLogin);
         root.add("ui", ui);
 
         JsonObject commands = new JsonObject();

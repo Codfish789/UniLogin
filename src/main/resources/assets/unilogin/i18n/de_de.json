@@ -165,5 +165,6 @@
   "unilogin.reminder.title.login": "Anmelden",
   "unilogin.reminder.subtitle.register": "&b/register&r &7<Passwort> <Bestätigung>",
   "unilogin.reminder.subtitle.login": "&b/login&r &7<Passwort>",
-  "unilogin.reminder.actionbar": "&7Verbleibende Zeit: &6{seconds}s  &8·  &7Verbleibende Versuche: &6{attempts}"
+  "unilogin.reminder.actionbar": "&7Verbleibende Zeit: &6{seconds}s  &8·  &7Verbleibende Versuche: &6{attempts}",
+  "unilogin.cmd.gui.disabled": "{prefix}&eFenster-Login ist vom Server deaktiviert. Bitte &a/login &7<password>&e verwenden."
 }
