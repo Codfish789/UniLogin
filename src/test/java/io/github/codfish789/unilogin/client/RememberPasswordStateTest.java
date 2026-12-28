@@ -194,4 +194,22 @@ class RememberPasswordStateTest {
         assertFalse(compact.contains("pendingUsername = username.isEmpty() ? ClientConfig.currentUsername() : username"),
                 "profile-first remember key removed");
     }
+@Test
+    void successWithInvalidAuthMethodNeverTouchesSavedRecord() throws Exception {
+        ClientConfig.rememberLogin("play.example.com", "Steve", "saved-pass");
+        seedPending(true, "play.example.com", "Steve", "new-pass", 900L);
+        result(Protocol.ACTION_LOGIN, 900L, 0, 99);
+        assertEquals("saved-pass", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"),
+                "invalid authMethod must not overwrite the saved record");
+        assertPendingCleared();
+        seedPending(false, "play.example.com", "Steve", "new-pass", 901L);
+        result(Protocol.ACTION_LOGIN, 901L, 0, 0);
+        assertEquals("saved-pass", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"),
+                "invalid authMethod must not clear the saved record");
+        assertPendingCleared();
+        seedPending(true, "play.example.com", "Steve", "new-pass", 902L);
+        result(Protocol.ACTION_LOGIN, 902L, 0, Protocol.AUTH_METHOD_PASSWORD);
+        assertEquals("new-pass", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"),
+                "real success still saves");
+    }
 }
