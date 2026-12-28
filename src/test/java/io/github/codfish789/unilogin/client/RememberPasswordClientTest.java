@@ -547,4 +547,33 @@ class RememberPasswordClientTest {
         assertTrue(dirt >= 0 && superRender > dirt,
                 "explicit renderDirtBackground(g) must remain before super.render(...)");
     }
+
+@Test
+    void successWithInvalidAuthMethodNeverTouchesSavedRecord() throws Exception {
+        long rid = 0x4100L;
+        java.lang.reflect.Method m = ClientState.class.getDeclaredMethod("onAuthResult",
+                io.github.codfish789.unilogin.core.protocol.Messages.AuthResult.class);
+        m.setAccessible(true);
+        ClientConfig.rememberLogin("play.example.com", "Steve", "SavedPass_1!");
+        pending(true, "play.example.com", "Steve", "NewPass_123!", rid);
+        m.invoke(null, new io.github.codfish789.unilogin.core.protocol.Messages.AuthResult(
+                Protocol.ACTION_LOGIN, rid, ResultCode.OK, 0xFF, 0L, 0L, 99));
+        assertEquals("SavedPass_1!", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"),
+                "invalid authMethod must not overwrite the saved record");
+        assertNull(ClientState.pendingRememberServer);
+        ClientState.reset();
+        pending(false, "play.example.com", "Steve", "NewPass_123!", rid + 1);
+        m.invoke(null, new io.github.codfish789.unilogin.core.protocol.Messages.AuthResult(
+                Protocol.ACTION_LOGIN, rid + 1, ResultCode.OK, 0xFF, 0L, 0L, 0));
+        assertEquals("SavedPass_1!", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"),
+                "invalid authMethod must not clear the saved record");
+        assertNull(ClientState.pendingRememberServer);
+        ClientState.reset();
+        ClientConfig.rememberLogin("other.example.com", "Alex", "ControlPass_1!");
+        pending(true, "other.example.com", "Alex", "ControlNew_1!", rid + 2);
+        m.invoke(null, new io.github.codfish789.unilogin.core.protocol.Messages.AuthResult(
+                Protocol.ACTION_LOGIN, rid + 2, ResultCode.OK, 0xFF, 0L, 0L, 1));
+        assertEquals("ControlNew_1!", ClientConfig.rememberedPasswordFor("other.example.com", "Alex"),
+                "real success still saves");
+    }
 }

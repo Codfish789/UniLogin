@@ -274,17 +274,19 @@ public final class ClientState {
             pendingRememberPassword = null;
         }
         if (ar.code == 0) {
-            if (pendingLogin) {
-                if (remember) {
-                    ClientConfig.rememberLogin(rememberServer, rememberUsername, rememberPassword);
-                } else {
-                    ClientConfig.forgetRememberedIfMatches(rememberServer, rememberUsername);
-                }
-            }
             pendingId = 0;
             pendingToken++;
             errorKey = null;
             if (ar.authMethod >= 1 && ar.authMethod <= 4) {
+                // SEC-05: only a real authenticated success (authMethod 1..4) may mutate the saved
+                // remember record. A code=0 with an invalid authMethod (0/99/...) must not save/clear.
+                if (pendingLogin) {
+                    if (remember) {
+                        ClientConfig.rememberLogin(rememberServer, rememberUsername, rememberPassword);
+                    } else {
+                        ClientConfig.forgetRememberedIfMatches(rememberServer, rememberUsername);
+                    }
+                }
                 phase = Phase.AUTHENTICATED;
                 challenge = null;
                 helloSent = false;
