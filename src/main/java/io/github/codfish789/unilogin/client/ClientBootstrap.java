@@ -443,7 +443,9 @@ public final class ClientBootstrap {
                     ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername);
                 }
             }
-            clearPendingRemember();
+            if (pendingLogin || r.requestId == 0L || r.requestId == pendingRequestId) {
+                clearPendingRemember();
+            }
             if (r.requestId == 0L || r.requestId == pendingRequestId) {
                 onAuthenticated();
             }
