@@ -2129,10 +2129,14 @@ public final class UniLoginServer {
         int authSec = remainingAuthSeconds(s);
         PasswordPolicy.Rules rules = config.security.rules();
         String locale = s.clientLocale;
+        // LOGIN_MODE §3: serverAnnouncement / Challenge.welcome only follows the first chat guide
+        // (chatOn); forced CHAT + showChat=false + compatible => empty welcome; AUTO/GUI/incompatible keep legacy.
         Messages.Challenge ch = new Messages.Challenge(nonce, ProtocolCrypto.encodeSpki(s.rsa.getPublic()),
                 uiDefaultModeValue(), ttlSec, authSec, Math.max(0, Math.min(255, s.remainingAttempts)),
                 rules.minLength(), rules.maxLength(), rules.whitelistRegex(),
-                i18n.titleFor(locale), i18n.welcomeFor(locale, s.username));
+                i18n.titleFor(locale),
+                LoginModePolicy.isForcedChat(config.ui.loginMode) && !config.ui.chatLogin.showChat
+                        && !s.incompatible ? "" : i18n.welcomeFor(locale, s.username));
         send(s, ch);
     }
 
