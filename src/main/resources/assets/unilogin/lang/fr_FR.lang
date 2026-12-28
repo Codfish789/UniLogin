@@ -89,3 +89,4 @@ unilogin.reminder.title.login=Connexion
 unilogin.reminder.subtitle.register=&b/register&r &7<mot de passe> <confirmation>
 unilogin.reminder.subtitle.login=&b/login&r &7<mot de passe>
 unilogin.reminder.actionbar=&7Temps restant : &6{seconds}&r&7s &8· &7Tentatives restantes : &6{attempts}&r&7
+unilogin.gui.checkbox.rememberPassword=Mémoriser le mot de passe

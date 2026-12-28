@@ -89,3 +89,4 @@ unilogin.reminder.title.login=ログイン
 unilogin.reminder.subtitle.register=&b/register&r &7<パスワード> <確認>
 unilogin.reminder.subtitle.login=&b/login&r &7<パスワード>
 unilogin.reminder.actionbar=&7残り時間: &6{seconds}&r&7 秒 &8· &7残り試行回数: &6{attempts}&r&7
+unilogin.gui.checkbox.rememberPassword=パスワードを記憶

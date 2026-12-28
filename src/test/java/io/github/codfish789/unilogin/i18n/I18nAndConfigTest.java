@@ -754,4 +754,47 @@ public class I18nAndConfigTest {
             in.close();
         }
     }
+
+    @Test
+    public void legacyLangFilesCarryRememberPasswordLabelMatchingI18n() throws Exception {
+        String[][] locales = {
+            {"en_us", "en_US"}, {"zh_cn", "zh_CN"}, {"zh_tw", "zh_TW"},
+            {"ja_jp", "ja_JP"}, {"ko_kr", "ko_KR"}, {"ru_ru", "ru_RU"},
+            {"de_de", "de_DE"}, {"fr_fr", "fr_FR"}, {"es_es", "es_ES"},
+            {"pt_br", "pt_BR"}
+        };
+        String key = "unilogin.gui.checkbox.rememberPassword";
+        for (String[] pair : locales) {
+            String json = legacyTestResourceText("/assets/unilogin/i18n/" + pair[0] + ".json");
+            com.google.gson.JsonObject o = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
+            String expected = o.get(key).getAsString();
+            assertTrue(pair[0] + " JSON remember label missing", expected != null && !expected.isEmpty());
+            String lang = legacyTestResourceText("/assets/unilogin/lang/" + pair[1] + ".lang");
+            String prefix = key + "=";
+            int first = lang.indexOf(prefix);
+            assertTrue(pair[1] + " .lang missing remember label (legacy ClientRuntime.tr path)", first >= 0);
+            assertEquals(pair[1] + " .lang duplicate remember label", first, lang.lastIndexOf(prefix));
+            int end = lang.indexOf('\n', first);
+            String line = lang.substring(first, end < 0 ? lang.length() : end);
+            assertEquals(pair[1] + " .lang remember label must match i18n/" + pair[0] + ".json", prefix + expected, line.trim());
+        }
+        assertEquals("Remember password", new com.google.gson.JsonParser()
+                .parse(legacyTestResourceText("/assets/unilogin/i18n/en_us.json")).getAsJsonObject().get(key).getAsString());
+    }
+
+    private static String legacyTestResourceText(String path) throws Exception {
+        java.io.InputStream in = I18nAndConfigTest.class.getResourceAsStream(path);
+        assertNotNull("missing test resource " + path, in);
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        } finally {
+            in.close();
+        }
+    }
 }
