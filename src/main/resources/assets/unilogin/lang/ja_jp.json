@@ -28,6 +28,7 @@
   "unilogin.gui.error.emptyConfirm": "パスワードをもう一度入力してください。",
   "unilogin.gui.error.confirmMismatch": "2つのパスワードが一致しません。",
   "unilogin.gui.error.policy": "パスワードは {min}–{max} 文字で、使用可能な文字のみで入力してください。",
+  "unilogin.gui.error.register_ip_limit": "この IP からのアカウント登録数が上限に達しました。",
   "unilogin.gui.error.username": "Password must not equal your username.",
   "unilogin.gui.error.submitting": "Submitting, please wait...",
   "unilogin.gui.notice.waiting": "Waiting for server response...",

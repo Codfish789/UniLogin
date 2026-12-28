@@ -59,6 +59,8 @@ public final class LoginScreen extends Screen {
     // REMEMBER_PASSWORD_SPEC §3.1/§4.2: Login-only checkbox state; autofill happens once per screen.
     private boolean rememberChecked;
     private boolean rememberInitialized;
+    /** Set by tick() before rebuilding for a real form switch so init() starts with empty inputs. */
+    private boolean clearInputOnNextInit;
 
     // layout (logical pixels); reference rows are 427x240 and vertically centred on larger canvases
     private int top;
@@ -122,6 +124,12 @@ public final class LoginScreen extends Screen {
 
     @Override
     protected void init() {
+        // Window resize / GUI-scale change re-enters init(): keep what the player already typed
+        // (or the autofilled password) instead of silently wiping the password fields. A real
+        // form switch sets clearInputOnNextInit first, so switching forms still starts empty.
+        String keepPassword = this.clearInputOnNextInit || this.passwordField == null ? "" : this.passwordField.getText();
+        String keepConfirm = this.clearInputOnNextInit || this.confirmField == null ? "" : this.confirmField.getText();
+        this.clearInputOnNextInit = false;
         computeLayout();
         this.passwordRevealed = false;
         this.confirmRevealed = false;
@@ -197,6 +205,17 @@ public final class LoginScreen extends Screen {
                 this.rememberChecked = false;
             }
         }
+        // Resize / GUI-scale change re-enters init(): restore the text captured at the top. A
+        // real form switch set the keep values empty, so it still starts with empty inputs;
+        // the once-per-screen autofill guard above is untouched (non-first init never refills).
+        if (!keepPassword.isEmpty()) {
+            this.passwordField.setText(keepPassword);
+            this.passwordField.setCursorToEnd();
+        }
+        if (this.registerForm && !keepConfirm.isEmpty()) {
+            this.confirmField.setText(keepConfirm);
+            this.confirmField.setCursorToEnd();
+        }
     }
 
     private OrderedText maskProvider(String text, int firstCharacterIndex) {
@@ -264,6 +283,7 @@ public final class LoginScreen extends Screen {
             this.rememberChecked = false;
             this.passwordRevealed = false;
             this.confirmRevealed = false;
+            this.clearInputOnNextInit = true;
             this.init(this.client, this.width, this.height);
             return;
         }
@@ -414,7 +434,7 @@ public final class LoginScreen extends Screen {
         String info = null;
         int infoColor = VanillaUiLayout.GRAY;
         if (ClientAuthState.errorKey != null) {
-            info = ClientLang.t(ClientAuthState.errorKey, errorArgsWithAttempts());
+            info = ClientLang.t(ClientViewPolicy.guiErrorKey(ClientAuthState.errorKey), errorArgsWithAttempts());
             infoColor = VanillaUiLayout.RED;
         } else if (ClientAuthState.noticeKey != null && System.currentTimeMillis() < ClientAuthState.noticeUntil) {
             info = ClientLang.t(ClientAuthState.noticeKey, Map.of());
