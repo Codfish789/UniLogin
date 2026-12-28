@@ -1441,8 +1441,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             String locale = s.locale != null ? s.locale : cfg.language.defaultLocale;
             String title = i18n.plain(locale, "unilogin.gui.title", Collections.<String, String>emptyMap());
             String welcome = "";
-            // Forced CHAT delivers serverAnnouncement with the first chat guide (chatOn only).
-            if (!LoginModePolicy.isForcedChat(cfg.ui.loginMode)
+            // Forced CHAT delivers serverAnnouncement with the first chat guide (chatOn only), except
+            // protocol-incompatible legacy fallback sessions which keep the original welcome.
+            if ((!LoginModePolicy.isForcedChat(cfg.ui.loginMode) || s.incompatibleProtocol)
                     && cfg.language.serverAnnouncement != null && !cfg.language.serverAnnouncement.isEmpty()) {
                 Map<String, String> ph = new HashMap<String, String>();
                 ph.put("player", s.name);
