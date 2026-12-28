@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.crypto.AuthSubmitCrypto;
 import io.github.codfish789.unilogin.core.crypto.Crypto;
@@ -40,6 +41,8 @@ public final class ClientState {
     public static volatile boolean helloSent;
     public static volatile long deadline;
     public static volatile int remainingAttempts;
+    /** Last server-reported ban remainder; used to fill {minutes} in GUI error templates. */
+    public static volatile long banRemainingMs;
     public static volatile long retryUntil;
     public static volatile String errorKey;
     public static volatile String noticeKey;
@@ -65,6 +68,7 @@ public final class ClientState {
         helloSent = false;
         deadline = 0;
         remainingAttempts = 0;
+        banRemainingMs = 0;
         retryUntil = 0;
         errorKey = null;
         noticeKey = null;
@@ -125,7 +129,18 @@ public final class ClientState {
     }
 
     public static String text(String key, Object... args) {
-        return I18n.stripFormatting(TEXT.text(locale(), key, args));
+        // GUI text never shows the chat prefix or the chat-only GUI button: default-fill those
+        // placeholders so chat templates reused by the GUI (e.g. register.successLoginRequired,
+        // chat.wait) cannot leak a literal {prefix}/{guiButton}.
+        Object[] merged = new Object[(args == null ? 0 : args.length) + 4];
+        merged[0] = "prefix";
+        merged[1] = "";
+        merged[2] = "guiButton";
+        merged[3] = "";
+        if (args != null && args.length > 0) {
+            System.arraycopy(args, 0, merged, 4, args.length);
+        }
+        return I18n.stripFormatting(TEXT.text(locale(), key, merged));
     }
 
     public static boolean isAuthenticated() {
@@ -336,6 +351,7 @@ public final class ClientState {
                 // NOT re-send hello; only ClientState.reset() on disconnect flips it to false.
                 helloSent = true;
                 remainingAttempts = 0xFF;
+                banRemainingMs = 0;
                 closeScreen();
                 return;
             }
@@ -366,6 +382,7 @@ public final class ClientState {
             settlePendingRemember(ar.code);
         }
         remainingAttempts = ar.remainingAttempts;
+        banRemainingMs = ar.banRemainingMs;
         retryUntil = ar.retryAfterMs > 0 ? System.currentTimeMillis() + ar.retryAfterMs : 0;
         errorKey = ResultCode.errorKey(ar.code);
         if (ar.code == ResultCode.ERR_NOT_REGISTERED) {
@@ -524,6 +541,11 @@ public final class ClientState {
         if (!helloSent || challenge == null || phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE) {
             return;
         }
+        if (requestedMode == Protocol.UI_MODE_CHAT && (pendingId != 0 || phase == Phase.SUBMITTING)) {
+            // An AuthSubmit is in flight: switching to CHAT must not clear pendingId/clear the
+            // pending remember snapshot. (Switching back to GUI stays allowed.)
+            return;
+        }
         pendingId = 0;
         pendingToken++;
         clearPendingRemember();
@@ -548,7 +570,10 @@ public final class ClientState {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null) {
-                if (phase != Phase.DISCONNECTED) {
+                // A Challenge may already have been processed while the client player is still
+                // null (join in progress). Only reset stale state that has no accepted handshake.
+                if (phase != Phase.DISCONNECTED
+                        && ClientResetPolicy.shouldResetOnJoin(isAuthenticated(), helloSent, challenge != null)) {
                     reset();
                 }
                 return;

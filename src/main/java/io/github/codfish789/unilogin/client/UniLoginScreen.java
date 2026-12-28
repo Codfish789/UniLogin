@@ -109,7 +109,16 @@ public final class UniLoginScreen extends GuiScreen {
     protected void initGui() {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        this.rebuildFields("");
+        // initGui() also runs on window resize / GUI-scale change: keep anything already typed
+        // (both boxes) instead of clearing it. The autofill guard still prevents a second read
+        // of the saved record on non-first init.
+        String keepPw = this.passwordBox == null ? "" : this.passwordBox.getText();
+        String keepCf = this.confirmBox == null ? "" : this.confirmBox.getText();
+        this.rebuildFields(keepPw);
+        if (this.registerForm && this.confirmBox != null && keepCf != null && !keepCf.isEmpty()) {
+            this.confirmBox.setText(keepCf);
+            this.confirmBox.setCursorPosition(keepCf.length());
+        }
         boolean firstInit = !this.rememberAutofillDone;
         this.rememberAutofillDone = true;
         if (firstInit && !this.registerForm) {
@@ -315,6 +324,31 @@ public final class UniLoginScreen extends GuiScreen {
                 this.fontRenderer.getStringWidth(disconnectLabel));
     }
 
+    private static int minLen() {
+        return ClientState.challenge == null ? 6 : ClientState.challenge.minPasswordLength;
+    }
+
+    private static int maxLen() {
+        return ClientState.challenge == null ? 64 : ClientState.challenge.maxPasswordLength;
+    }
+
+    /**
+     * Fills every placeholder a GUI/auth error template may carry. The server sends only the
+     * error code (and attempts/retry/ban fields), so min/max come from the live Challenge and
+     * {millis}/{minutes} from the last AuthResult. {limit} (registration.maxAccountsPerIp) is
+     * server-only and not on the wire: the GUI uses a template without a fabricated limit.
+     */
+    private static String errorText(String key) {
+        if ("unilogin.error.register_ip_limit".equals(key)) {
+            key = "unilogin.gui.error.register_ip_limit";
+        }
+        long millis = Math.max(0L, ClientState.retryUntil - System.currentTimeMillis());
+        long minutes = Math.max(1L, (ClientState.banRemainingMs + 59999L) / 60000L);
+        return ClientState.text(key, "min", minLen(), "max", maxLen(),
+                "attempts", Math.max(0, ClientState.remainingAttempts),
+                "millis", millis, "minutes", minutes);
+    }
+
     // ------------------------------------------------------------------ state / input
 
     @Override
@@ -339,7 +373,7 @@ public final class UniLoginScreen extends GuiScreen {
             } else if ("unilogin.gui.error.submitting".equals(key)) {
                 this.inlineError = ClientState.text("unilogin.gui.notice.waiting");
             } else {
-                this.inlineError = ClientState.text(key, "attempts", Math.max(0, ClientState.remainingAttempts));
+                this.inlineError = errorText(key);
             }
             if (this.passwordBox != null) {
                 this.passwordBox.setText("");
@@ -351,7 +385,7 @@ public final class UniLoginScreen extends GuiScreen {
         if (ClientState.noticeKey != null) {
             String key = ClientState.noticeKey;
             ClientState.noticeKey = null;
-            this.inlineNotice = ClientState.text(key);
+            this.inlineNotice = errorText(key);
             this.inlineError = null;
         }
     }
@@ -364,7 +398,7 @@ public final class UniLoginScreen extends GuiScreen {
         String confirm = this.confirmBox == null ? "" : this.confirmBox.getText();
         String failure = ClientState.submit(this.registerForm, pw, confirm, this.rememberChecked);
         if (failure != null) {
-            this.inlineError = ClientState.text(failure);
+            this.inlineError = errorText(failure);
             return;
         }
         this.inlineError = null;
@@ -510,7 +544,9 @@ public final class UniLoginScreen extends GuiScreen {
         this.chatButton.width = switchW;
         this.chatButton.height = UiTheme.BUTTON_H;
         this.chatButton.displayString = ClientState.text("unilogin.gui.button.switchToChat");
-        this.chatButton.enabled = true;
+        // While an AuthSubmit is in flight, switching to CHAT is rejected (sendModeSwitch guards
+        // it) and closing the GUI here would strand the player; keep the button disabled.
+        this.chatButton.enabled = !ClientState.isPending() && ClientState.phase != ClientState.Phase.SUBMITTING;
         this.chatButton.render(mouseX, mouseY, partialTicks);
         this.disconnectButton.x = disconnectX;
         this.disconnectButton.y = this.secondaryY;
@@ -593,10 +629,12 @@ public final class UniLoginScreen extends GuiScreen {
             int switchW = widths[0];
             int disconnectX = this.contentX + switchW + UiTheme.SECONDARY_GAP;
             if (inside(mx, my, this.contentX, this.secondaryY, switchW, UiTheme.BUTTON_H)) {
-                ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
-                this.onGuiClosed();
-                if (this.mc != null) {
-                    this.mc.displayGuiScreen(null);
+                if (!ClientState.isPending() && ClientState.phase != ClientState.Phase.SUBMITTING) {
+                    ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
+                    this.onGuiClosed();
+                    if (this.mc != null) {
+                        this.mc.displayGuiScreen(null);
+                    }
                 }
                 return true;
             }

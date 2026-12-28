@@ -25,10 +25,10 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll169KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll170KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(169, en.size(), "en_us key count (162 baseline + 4 reminder keys + actionbar + gui.disabled + remember checkbox)");
+        assertEquals(170, en.size(), "en_us key count (162 baseline + 4 reminder keys + actionbar + gui.disabled + remember checkbox + gui.error.register_ip_limit)");
         assertNotNull(en.get("unilogin.cmd.gui.disabled"), "forced-CHAT /login gui refusal key");
         assertEquals("[{prefix}]", placeholders(en.get("unilogin.cmd.gui.disabled")),
                 "gui.disabled only has {prefix}");
@@ -113,6 +113,8 @@ class I18nAndPasswordTest {
         assertTrue(text.startsWith("[P] "));
         assertTrue(text.contains("[[B|/login gui]]"));
         assertEquals("B", I18n.stripFormatting("[[B|/login gui]]"));
+        // Button labels may themselves contain brackets (the shipped [Window login] button).
+        assertEquals("[Window login]", I18n.stripFormatting("&b[[[Window login]|/login gui]]&r"));
         String raw = i18n.text("en_us", "unilogin.error.invalid_password");
         assertTrue(raw.length() > 0);
     }
