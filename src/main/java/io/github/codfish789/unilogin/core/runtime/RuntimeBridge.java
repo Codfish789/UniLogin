@@ -67,6 +67,13 @@ public interface RuntimeBridge {
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
 
+    /**
+     * Shows a persistent reminder title whose main line is already rendered legacy text (custom
+     * ui.chatLogin.titleText for forced CHAT); no automatic [ ] brackets or gold styling apply.
+     */
+    default void customReminderTitle(UUID playerId, String titleLegacy, String subtitleLegacy) {
+    }
+
     /** Legacy no-op hook kept for source compatibility; countdowns now live in the actionbar. */
     default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
     }

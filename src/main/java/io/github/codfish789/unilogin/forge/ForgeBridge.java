@@ -375,6 +375,28 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     @Override
+    public void customReminderTitle(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_IN_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_STAY_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                        Components.fromLegacy(titleLegacy == null ? "" : titleLegacy)));
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
     public void reminderSubtitle(UUID playerId, String subtitleLegacy) {
         runOnMain(() -> {
             ServerPlayer p = player(playerId);

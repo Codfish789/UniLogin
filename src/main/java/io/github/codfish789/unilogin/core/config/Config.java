@@ -358,9 +358,32 @@ public final class Config {
 
     public static final class Ui {
         public final String defaultUiMode;
+        public final String loginMode;
+        public final ChatLogin chatLogin;
 
-        public Ui(String defaultUiMode) {
+        public Ui(String defaultUiMode, String loginMode, ChatLogin chatLogin) {
             this.defaultUiMode = defaultUiMode;
+            this.loginMode = loginMode;
+            this.chatLogin = chatLogin;
+        }
+
+        /** Backward-compatible defaults for callers that only provide defaultUiMode. */
+        public Ui(String defaultUiMode) {
+            this(defaultUiMode, "AUTO", new ChatLogin(true, true, "", ""));
+        }
+    }
+
+    public static final class ChatLogin {
+        public final boolean showTitle;
+        public final boolean showChat;
+        public final String titleText;
+        public final String chatText;
+
+        public ChatLogin(boolean showTitle, boolean showChat, String titleText, String chatText) {
+            this.showTitle = showTitle;
+            this.showChat = showChat;
+            this.titleText = titleText == null ? "" : titleText;
+            this.chatText = chatText == null ? "" : chatText;
         }
     }
 
@@ -566,7 +589,7 @@ public final class Config {
                 new Proxy("NONE", Collections.<String>emptyList(), "", false, false, false),
                 new Protection(true, true, true, true, new Blindness(false), new InventoryBackup(false),
                         new SafeSpawn(false)),
-                new Ui("GUI"),
+                new Ui("GUI", "AUTO", new ChatLogin(true, true, "", "")),
                 new Commands(new Aliases("l", "reg", "cp", "", "", "ul"), new Toggle(false), new Toggle(true),
                         new Toggle(true), 4, Collections.<String>emptyList(), 60, new Purge(1)),
                 new Audit(true, "logs/unilogin-audit.log", "DAILY", 20, 30),
@@ -596,6 +619,16 @@ public final class Config {
     /** Whether UI default mode is GUI. */
     public boolean defaultUiIsGui() {
         return "GUI".equals(ui.defaultUiMode);
+    }
+
+    /** Whether the server forces CHAT login presentation. */
+    public boolean loginModeIsChat() {
+        return "CHAT".equals(ui.loginMode);
+    }
+
+    /** Whether the server forces GUI login presentation. */
+    public boolean loginModeIsGui() {
+        return "GUI".equals(ui.loginMode);
     }
 
     /** Effective max inbound frame = min(4096, configured, at least 512). */
