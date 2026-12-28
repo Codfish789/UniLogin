@@ -88,3 +88,4 @@ unilogin.reminder.title.login=登入
 unilogin.reminder.subtitle.register=&b/register&r &7<密碼> <確認密碼>
 unilogin.reminder.subtitle.login=&b/login&r &7<密碼>
 unilogin.reminder.actionbar=&7剩餘時間：&6{seconds} 秒 &8· &7剩餘次數：&6{attempts}
+unilogin.gui.checkbox.rememberPassword=記住密碼
