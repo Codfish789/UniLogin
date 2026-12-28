@@ -166,5 +166,6 @@
   "unilogin.reminder.subtitle.register": "&b/register&r &7<パスワード> <確認>",
   "unilogin.reminder.subtitle.login": "&b/login&r &7<パスワード>",
   "unilogin.reminder.actionbar": "&7残り時間: &6{seconds}秒  &8·  &7残り試行回数: &6{attempts}",
-  "unilogin.cmd.gui.disabled": "{prefix}&eウィンドウログインはサーバーで無効です。&a/login &7<password>&e を使用してください。"
+  "unilogin.cmd.gui.disabled": "{prefix}&eウィンドウログインはサーバーで無効です。&a/login &7<password>&e を使用してください。",
+  "unilogin.gui.checkbox.rememberPassword": "パスワードを記憶"
 }

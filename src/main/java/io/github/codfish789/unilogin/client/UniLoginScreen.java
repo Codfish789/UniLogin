@@ -38,6 +38,8 @@ public final class UniLoginScreen extends Screen {
     private boolean showPassword;
     private boolean showConfirm;
     private boolean registerForm;
+    private boolean rememberChecked;
+    private boolean rememberAutofillDone;
     private String inlineError;
     private String inlineNotice;
 
@@ -51,6 +53,7 @@ public final class UniLoginScreen extends Screen {
     private int confirmLabelY;
     private int confirmBoxY;
     private int rulesY;
+    private int rememberY;
     private int infoY;
     private int submitY;
     private int bottomY;
@@ -74,6 +77,7 @@ public final class UniLoginScreen extends Screen {
             this.confirmLabelY = this.top + VanillaUiLayout.REG_LABEL2_Y;
             this.confirmBoxY = this.top + VanillaUiLayout.REG_INPUT2_Y;
             this.rulesY = this.top + VanillaUiLayout.REG_RULES_Y;
+            this.rememberY = 0;
             this.infoY = this.rulesY; // Register: info/error replaces the rules line while present
             this.submitY = this.top + VanillaUiLayout.REG_PRIMARY_Y;
             this.bottomY = this.top + VanillaUiLayout.REG_SECONDARY_Y;
@@ -83,6 +87,7 @@ public final class UniLoginScreen extends Screen {
             this.confirmLabelY = 0;
             this.confirmBoxY = 0;
             this.rulesY = 0;
+            this.rememberY = this.top + VanillaUiLayout.LOGIN_REMEMBER_Y;
             this.infoY = this.top + VanillaUiLayout.LOGIN_INFO_Y;
             this.submitY = this.top + VanillaUiLayout.LOGIN_PRIMARY_Y;
             this.bottomY = this.top + VanillaUiLayout.LOGIN_SECONDARY_Y;
@@ -149,6 +154,19 @@ public final class UniLoginScreen extends Screen {
                     }
                 });
         this.addButton(disconnectButton);
+
+        if (!this.registerForm && !this.rememberAutofillDone) {
+            String saved = ClientConfig.rememberedPasswordFor(ClientConfig.currentServerKey(),
+                    ClientConfig.currentUsername());
+            if (saved != null && !saved.isEmpty()) {
+                this.passwordBox.setText(saved);
+                this.rememberChecked = true;
+            }
+            this.rememberAutofillDone = true;
+        }
+        if (this.registerForm) {
+            this.rememberChecked = false;
+        }
 
         this.setFocused(this.passwordBox);
         this.passwordBox.setFocused2(true);
@@ -314,7 +332,7 @@ public final class UniLoginScreen extends Screen {
         }
         String pw = this.passwordBox.getText();
         String confirm = this.confirmBox == null ? "" : this.confirmBox.getText();
-        String failure = ClientState.submit(this.registerForm, pw, confirm);
+        String failure = ClientState.submit(this.registerForm, pw, confirm, this.rememberChecked);
         if (failure != null) {
             this.inlineError = ClientState.text(failure);
             return;
@@ -358,6 +376,8 @@ public final class UniLoginScreen extends Screen {
         if (this.registerForm) {
             this.font.drawStringWithShadow(ClientState.text("unilogin.gui.field.confirmPassword"),
                     (float) this.contentX, (float) this.confirmLabelY, VanillaUiLayout.WHITE);
+        } else {
+            this.drawRememberCheckbox(mouseX, mouseY);
         }
 
         String info = this.inlineError != null ? this.inlineError
@@ -412,6 +432,44 @@ public final class UniLoginScreen extends Screen {
 
         // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
         this.drawStatusLine(this.statusY);
+    }
+
+    /** Login-only remember-password checkbox: vanilla 10x10 box, gold tick, shadowed label. */
+    private void drawRememberCheckbox(int mouseX, int mouseY) {
+        if (this.registerForm || this.passwordBox == null || this.rememberY <= 0) {
+            return;
+        }
+        String label = ClientState.text("unilogin.gui.checkbox.rememberPassword");
+        int boxX = this.contentX;
+        int y = this.rememberY;
+        boolean hover = VanillaUiLayout.rememberHit(mouseX, mouseY, boxX, y, this.font.getStringWidth(label));
+        int border = 0xFF000000 | (hover ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY);
+        fill(boxX, y, boxX + 10, y + 10, border);
+        fill(boxX + 1, y + 1, boxX + 9, y + 9, 0xFF000000);
+        if (this.rememberChecked) {
+            int gold = 0xFF000000 | VanillaUiLayout.GOLD;
+            fill(boxX + 2, y + 5, boxX + 4, y + 7, gold);
+            fill(boxX + 3, y + 6, boxX + 5, y + 8, gold);
+            fill(boxX + 5, y + 4, boxX + 7, y + 6, gold);
+            fill(boxX + 6, y + 3, boxX + 8, y + 5, gold);
+            fill(boxX + 7, y + 2, boxX + 9, y + 4, gold);
+        }
+        this.font.drawStringWithShadow(label, boxX + 14, y + 1,
+                VanillaUiLayout.rememberTextColor(this.rememberChecked, hover));
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!this.registerForm && button == GLFW.GLFW_MOUSE_BUTTON_LEFT && this.rememberY > 0) {
+            String label = ClientState.text("unilogin.gui.checkbox.rememberPassword");
+            this.computeLayout();
+            if (VanillaUiLayout.rememberHit((int) mouseX, (int) mouseY, this.contentX, this.rememberY,
+                    this.font.getStringWidth(label))) {
+                this.rememberChecked = !this.rememberChecked;
+                return true;
+            }
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     @Override
