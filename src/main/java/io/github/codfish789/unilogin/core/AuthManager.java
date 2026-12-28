@@ -1731,7 +1731,7 @@ public final class AuthManager implements ApiBridge.Backend {
         c.maxPasswordLength = cfg.maxPasswordLength;
         c.whitelistRegex = cfg.whitelistRegex;
         c.title = i18n.titlePlain(s.locale);
-        c.welcome = LoginModePolicy.serverAnnouncementAllowed(cfg.loginMode, cfg.chatLoginShowChat)
+        c.welcome = (s.incompatible || LoginModePolicy.serverAnnouncementAllowed(cfg.loginMode, cfg.chatLoginShowChat))
                 ? i18n.welcomePlain(s.locale, s.username) : "";
         ServerPlayer p = player(s.uuid);
         if (p == null) {
