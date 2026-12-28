@@ -28,9 +28,14 @@ public final class ClientViewPolicy {
         return "unilogin.gui.title.login";
     }
 
-    /** Remaining attempts are meaningful only on the LOGIN form with a real server-provided count. */
+    /**
+     * Remaining attempts are shown on BOTH Login and Register when the server provides a real count:
+     * Register failures share the per-connection failure budget with Login failures (HARDENING §1 /
+     * RegisterFailurePolicy), so the Register form must surface the same remaining count. Unknown
+     * (0xFF) / out-of-range values still hide the attempts segment.
+     */
     public static boolean showAttempts(int form, int remainingAttempts) {
-        return form == ProtocolConstants.FORM_LOGIN
+        return (form == ProtocolConstants.FORM_LOGIN || form == ProtocolConstants.FORM_REGISTER)
                 && remainingAttempts >= 0 && remainingAttempts <= 254 && remainingAttempts != 0xFF;
     }
 

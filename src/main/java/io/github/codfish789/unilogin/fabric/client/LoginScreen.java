@@ -328,7 +328,7 @@ public final class LoginScreen extends Screen {
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientLang.t("unilogin.gui.label.countdown", Map.of("seconds", seconds)),
                 seconds, VanillaUiLayout.GRAY);
-        if (!this.registerForm && this.showAttempts) {
+        if (this.showAttempts) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientAuthState.remainingAttempts());
             addNumberRuns(runs, ClientLang.t("unilogin.gui.label.remainingAttempts", Map.of("attempts", attempts)),
