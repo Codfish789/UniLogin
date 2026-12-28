@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -152,9 +153,9 @@ public final class ClientConfig {
         if (server == null || username == null) {
             return null;
         }
-        String s = server.trim();
-        String u = username.trim();
-        if (s.isEmpty() || u.isEmpty()) {
+        String key = ServerKeyNormalizer.normalize(server);
+        String user = username.trim().toLowerCase(Locale.ROOT);
+        if (key.isEmpty() || user.isEmpty()) {
             return null;
         }
         ClientConfig c = INSTANCE;
@@ -164,7 +165,10 @@ public final class ClientConfig {
         if (rs == null || ru == null || rp == null) {
             return null;
         }
-        if (!rs.equalsIgnoreCase(s) || !ru.equalsIgnoreCase(u)) {
+        // Compare canonical server keys with equals() and usernames with Locale.ROOT lower-case
+        // equality (never equalsIgnoreCase: ASCII i and dotless-i are different keys/hosts).
+        if (!ServerKeyNormalizer.normalize(rs).equals(key)
+                || !ru.trim().toLowerCase(Locale.ROOT).equals(user)) {
             return null;
         }
         return RememberedSecret.decode(rs, ru, rp);
@@ -176,9 +180,9 @@ public final class ClientConfig {
      * silent and never affect the game.
      */
     public static synchronized void rememberLogin(String server, String username, String password) {
-        String s = server == null ? null : server.trim().toLowerCase(Locale.ROOT);
+        String key = ServerKeyNormalizer.normalize(server);
         String u = username == null ? null : username.trim();
-        String encoded = RememberedSecret.encode(s, u, password);
+        String encoded = RememberedSecret.encode(key, u, password);
         if (encoded.isEmpty()) {
             INSTANCE.rememberedServer = null;
             INSTANCE.rememberedUsername = null;
@@ -186,7 +190,7 @@ public final class ClientConfig {
             saveCurrent();
             return;
         }
-        INSTANCE.rememberedServer = s;
+        INSTANCE.rememberedServer = key;
         INSTANCE.rememberedUsername = u;
         INSTANCE.rememberedPassword = encoded;
         saveCurrent();
@@ -205,14 +209,15 @@ public final class ClientConfig {
         if (server == null || username == null) {
             return;
         }
-        String s = server.trim();
-        String u = username.trim();
-        if (s.isEmpty() || u.isEmpty()) {
+        String key = ServerKeyNormalizer.normalize(server);
+        String user = username.trim().toLowerCase(Locale.ROOT);
+        if (key.isEmpty() || user.isEmpty()) {
             return;
         }
         String rs = INSTANCE.rememberedServer;
         String ru = INSTANCE.rememberedUsername;
-        if (rs != null && ru != null && rs.equalsIgnoreCase(s) && ru.equalsIgnoreCase(u)) {
+        if (rs != null && ru != null && ServerKeyNormalizer.normalize(rs).equals(key)
+                && ru.trim().toLowerCase(Locale.ROOT).equals(user)) {
             INSTANCE.rememberedServer = null;
             INSTANCE.rememberedUsername = null;
             INSTANCE.rememberedPassword = null;
