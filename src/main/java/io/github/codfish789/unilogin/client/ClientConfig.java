@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 
 import net.minecraftforge.fml.loading.FMLPaths;
 
@@ -152,7 +153,7 @@ public final class ClientConfig {
             net.minecraft.client.multiplayer.ServerData server = mc.getCurrentServer();
             String ip = server == null ? null : server.ip;
             if (ip != null && !ip.trim().isEmpty()) {
-                return ip.trim().toLowerCase(Locale.ROOT);
+                return ServerKeyNormalizer.normalize(ip);
             }
             if (mc.hasSingleplayerServer() || mc.isLocalServer()) {
                 return "local";
@@ -175,11 +176,16 @@ public final class ClientConfig {
 
     /** Returns the decoded saved password for this server/username, or null when absent/mismatched/corrupt. */
     public static synchronized String rememberedPasswordFor(String server, String username) {
-        if (server == null || username == null || rememberedServer == null || rememberedUsername == null
+        String key = ServerKeyNormalizer.normalize(server);
+        String user = username == null ? "" : username.trim();
+        if (key.isEmpty() || user.isEmpty() || rememberedServer == null || rememberedUsername == null
                 || rememberedPassword == null || rememberedPassword.isEmpty()) {
             return null;
         }
-        if (!rememberedServer.equalsIgnoreCase(server.trim()) || !rememberedUsername.equalsIgnoreCase(username.trim())) {
+        // Compare canonical IDNA keys with equals, never equalsIgnoreCase: Java folds the dotless
+        // i to 'i' whereas i.example.com and the dotless-i host are distinct DNS names.
+        if (!ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+                || !rememberedUsername.toLowerCase(Locale.ROOT).equals(user.toLowerCase(Locale.ROOT))) {
             return null;
         }
         return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
@@ -187,14 +193,14 @@ public final class ClientConfig {
 
     /** Saves the last successful GUI login password (obfuscated) together with the current server/username. */
     public static synchronized void rememberLogin(String server, String username, String password) {
-        String serverKey = server == null ? "" : server.trim();
+        String serverKey = ServerKeyNormalizer.normalize(server);
         String user = username == null ? "" : username.trim();
         String encoded = RememberedSecret.encode(serverKey, user, password);
         if (encoded.isEmpty()) {
             forgetRemembered();
             return;
         }
-        rememberedServer = serverKey.toLowerCase(Locale.ROOT);
+        rememberedServer = serverKey;
         rememberedUsername = user;
         rememberedPassword = encoded;
         save();
@@ -210,10 +216,13 @@ public final class ClientConfig {
 
     /** Clears only when the saved record belongs to this exact server+username (case-insensitive). */
     public static synchronized void forgetRememberedIfMatches(String server, String username) {
-        if (server == null || username == null || rememberedServer == null || rememberedUsername == null) {
+        String key = ServerKeyNormalizer.normalize(server);
+        String user = username == null ? "" : username.trim();
+        if (key.isEmpty() || user.isEmpty() || rememberedServer == null || rememberedUsername == null) {
             return;
         }
-        if (rememberedServer.equalsIgnoreCase(server.trim()) && rememberedUsername.equalsIgnoreCase(username.trim())) {
+        if (ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+                && rememberedUsername.toLowerCase(Locale.ROOT).equals(user.toLowerCase(Locale.ROOT))) {
             forgetRemembered();
         }
     }
