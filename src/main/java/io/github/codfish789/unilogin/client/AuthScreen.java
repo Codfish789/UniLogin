@@ -13,6 +13,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
@@ -72,6 +74,10 @@ public final class AuthScreen extends Screen {
     private int bottomY;
     private int statusY;
     private boolean showAttempts;
+    private int rememberY;
+    private boolean rememberChecked;
+    /** Autofill only when this screen instance is first initialised (never after errors/form rebuilds). */
+    private boolean autofillPending = true;
 
     public AuthScreen() {
         super(Component.literal("UniLogin"));
@@ -104,6 +110,7 @@ public final class AuthScreen extends Screen {
             this.infoY = this.rulesY; // Register: info/error replaces the rules line while present
             this.submitY = this.top + VanillaUiLayout.REG_PRIMARY_Y;
             this.bottomY = this.top + VanillaUiLayout.REG_SECONDARY_Y;
+            this.rememberY = 0;
         } else {
             this.passLabelY = this.top + VanillaUiLayout.LOGIN_LABEL_Y;
             this.passBoxY = this.top + VanillaUiLayout.LOGIN_INPUT_Y;
@@ -113,6 +120,7 @@ public final class AuthScreen extends Screen {
             this.infoY = this.top + VanillaUiLayout.LOGIN_INFO_Y;
             this.submitY = this.top + VanillaUiLayout.LOGIN_PRIMARY_Y;
             this.bottomY = this.top + VanillaUiLayout.LOGIN_SECONDARY_Y;
+            this.rememberY = this.top + VanillaUiLayout.LOGIN_REMEMBER_Y;
         }
         this.statusY = this.top + VanillaUiLayout.STATUS_Y;
     }
@@ -172,6 +180,22 @@ public final class AuthScreen extends Screen {
         this.addRenderableWidget(this.disconnectButton);
 
         this.setInitialFocus(this.passwordBox);
+        if (this.autofillPending) {
+            this.autofillPending = false;
+            if (form == Protocol.FORM_LOGIN) {
+                String saved = ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername());
+                if (saved != null && !saved.isEmpty()) {
+                    if (this.passwordBox.getValue().length() == 0) {
+                        this.passwordBox.setValue(saved);
+                    }
+                    this.rememberChecked = true;
+                } else {
+                    this.rememberChecked = false;
+                }
+            } else {
+                this.rememberChecked = false;
+            }
+        }
         this.shownForm = this.form;
     }
 
@@ -410,6 +434,8 @@ public final class AuthScreen extends Screen {
             }
             return;
         }
+        // Local pre-checks start a fresh attempt: any stale pending remember data is discarded.
+        ClientBootstrap.clearPendingRemember();
         localErrorKey = null;
         localErrorParams = java.util.Collections.emptyMap();
         infoKey = null;
@@ -496,6 +522,11 @@ public final class AuthScreen extends Screen {
             clearSecrets();
             ClientBootstrap.pendingRequestId = requestId;
             ClientBootstrap.pendingAction = action;
+            if (form == Protocol.FORM_LOGIN) {
+                ClientBootstrap.setPendingRemember(rememberChecked, currentServerKey(), accountUsername(), password);
+            } else {
+                ClientBootstrap.clearPendingRemember();
+            }
             ClientBootstrap.pendingSince = now;
             ClientBootstrap.awaitingChallenge = false;
             ClientBootstrap.retryUntil = 0;
@@ -503,6 +534,7 @@ public final class AuthScreen extends Screen {
             NetworkHandler.sendToServer(Protocol.C2S_AUTH_SUBMIT, appFrame);
         } catch (Throwable t) {
             setLocalError("unilogin.error.internal_error", null);
+            ClientBootstrap.clearPendingRemember();
             clearSecrets();
         }
     }
@@ -573,6 +605,16 @@ public final class AuthScreen extends Screen {
     }
 
     @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (form == Protocol.FORM_LOGIN && event.button() == 0
+                && isRememberHovered(event.x(), event.y())) {
+            rememberChecked = !rememberChecked;
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
     public boolean shouldCloseOnEsc() {
         return false;
     }
@@ -637,6 +679,9 @@ public final class AuthScreen extends Screen {
             g.drawString(this.font, ClientBootstrap.t("unilogin.gui.field.confirmPassword"), this.contentX,
                     this.confirmLabelY, 0xFF000000 | VanillaUiLayout.WHITE, true);
         }
+        if (form == Protocol.FORM_LOGIN) {
+            renderRememberCheckbox(g, mouseX, mouseY);
+        }
 
         // Inline error (server ResultCode or local validation) / info notice (non-overlapping rows).
         String errKey = localErrorKey != null ? localErrorKey : ClientBootstrap.errorKey;
@@ -659,7 +704,7 @@ public final class AuthScreen extends Screen {
                         this.width / 2, this.rulesY, VanillaUiLayout.RULES_GRAY);
             }
         } else if (info != null) {
-            // Login: info sits between the input (ends y=118) and primary button (starts y=136).
+            // Login: info sits below the remember row (y=124) and before the primary button (y=150).
             this.drawCenteredFit(g, info, this.width / 2, this.infoY, infoColor);
         }
 
@@ -673,6 +718,76 @@ public final class AuthScreen extends Screen {
         if (form == Protocol.FORM_REGISTER && this.confirmEye != null) {
             drawEye(g, this.eyeX, this.confirmBoxY, this.confirmRevealed);
         }
+    }
+
+    /** Remember-password checkbox: LOGIN form only, 10x10 box + gold 5-rect check + shadowed label. */
+    private void renderRememberCheckbox(GuiGraphics g, int mouseX, int mouseY) {
+        if (form != Protocol.FORM_LOGIN) {
+            return;
+        }
+        int boxX = this.contentX;
+        int rememberY = this.rememberY;
+        boolean hover = isRememberHovered(mouseX, mouseY);
+        g.fill(boxX, rememberY, boxX + 10, rememberY + 10,
+                0xFF000000 | (hover ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY));
+        g.fill(boxX + 1, rememberY + 1, boxX + 9, rememberY + 9, 0xFF000000);
+        if (rememberChecked) {
+            int gold = 0xFF000000 | VanillaUiLayout.GOLD;
+            g.fill(boxX + 2, rememberY + 5, boxX + 4, rememberY + 7, gold);
+            g.fill(boxX + 3, rememberY + 6, boxX + 5, rememberY + 8, gold);
+            g.fill(boxX + 5, rememberY + 4, boxX + 7, rememberY + 6, gold);
+            g.fill(boxX + 6, rememberY + 3, boxX + 8, rememberY + 5, gold);
+            g.fill(boxX + 7, rememberY + 2, boxX + 9, rememberY + 4, gold);
+        }
+        String label = ClientBootstrap.t("unilogin.gui.checkbox.rememberPassword");
+        int labelColor = (rememberChecked || hover) ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY;
+        g.drawString(this.font, label, boxX + VanillaUiLayout.REMEMBER_LABEL_X, rememberY + 1,
+                0xFF000000 | labelColor, true);
+    }
+
+    private boolean isRememberHovered(double mouseX, double mouseY) {
+        if (form != Protocol.FORM_LOGIN || this.passwordBox == null) {
+            return false;
+        }
+        String label = ClientBootstrap.t("unilogin.gui.checkbox.rememberPassword");
+        return VanillaUiLayout.rememberHitTest(this.contentX, this.rememberY,
+                this.font.width(label), mouseX, mouseY);
+    }
+
+    /** Lower-cased current server address; singleplayer/integrated -> "local", unknown -> "unknown". */
+    private static String currentServerKey() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            ServerData server = mc.getCurrentServer();
+            if (server != null) {
+                String address = server.ip;
+                if (address == null || address.isEmpty()) {
+                    address = server.name;
+                }
+                if (address != null && !address.isEmpty()) {
+                    return address.trim().toLowerCase(java.util.Locale.ROOT);
+                }
+            }
+            if (mc.isLocalServer() || mc.getSingleplayerServer() != null) {
+                return "local";
+            }
+        } catch (Throwable ignored) {
+            // ignore
+        }
+        return "unknown";
+    }
+
+    /** Current account (session) username, used for both autofill matching and save snapshots. */
+    private static String accountUsername() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.getUser() != null && mc.getUser().getName() != null) {
+                return mc.getUser().getName();
+            }
+        } catch (Throwable ignored) {
+            // ignore
+        }
+        return username();
     }
 
     private static String username() {

@@ -588,7 +588,7 @@ class LoginModeTest {
                 placeholders.add(m.group());
             }
             assertEquals(List.of("{prefix}"), placeholders, loc + " gui.disabled must carry only {prefix}");
-            assertEquals(168, root.size(), loc + " keeps all existing keys + the new one");
+            assertEquals(169, root.size(), loc + " keeps all existing keys + the remember-password label");
         }
         // I18n engine sees the new key in every builtin locale (parity preserved).
         Path dir = Files.createTempDirectory("unilogin-login-mode-i18n");
