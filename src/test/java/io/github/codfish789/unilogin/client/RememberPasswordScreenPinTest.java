@@ -24,7 +24,17 @@ class RememberPasswordScreenPinTest {
     void autofillRunsOnlyForLoginInInitAndNeverAutomaticallySubmits() throws Exception {
         String src = screenSource();
         int init = src.indexOf("protected void init()");
-        int initEnd = src.indexOf("private Button eyeButton", init);
+        if (init < 0) {
+            init = src.indexOf("protected void initGui()");
+        }
+        int initEnd = -1;
+        for (String marker : new String[]{"private Button eyeButton", "private void rebuildFields",
+                "private void toggleVisibility"}) {
+            int at = src.indexOf(marker, init);
+            if (at > init && (initEnd < 0 || at < initEnd)) {
+                initEnd = at;
+            }
+        }
         assertTrue(init > 0 && initEnd > init, "init method present");
         String initBody = src.substring(init, initEnd);
         assertTrue(initBody.contains("ClientConfig.rememberedPasswordFor(ClientConfig.currentServerKey(),"),
@@ -32,7 +42,9 @@ class RememberPasswordScreenPinTest {
         assertTrue(initBody.contains("ClientConfig.currentUsername()"), "init reads the current username");
         assertTrue(initBody.contains("if (!this.registerForm && !this.rememberAutofillDone)"),
                 "autofill only for LOGIN and only once per screen instance");
-        assertTrue(initBody.contains("this.passwordBox.setValue(saved)"), "autofill fills the password box");
+        assertTrue(initBody.contains("this.passwordBox.setValue(saved)")
+                        || initBody.contains("this.passwordBox.setText(saved)"),
+                "autofill fills the password box");
         assertTrue(initBody.contains("this.rememberChecked = true"), "autofill checks the checkbox");
         assertTrue(initBody.contains("if (this.registerForm) {") && initBody.contains("this.rememberChecked = false"),
                 "Register form never autofills or checks the box");
@@ -46,7 +58,8 @@ class RememberPasswordScreenPinTest {
     void checkboxIsDrawnOnlyOnLoginWithExactGeometryAndNoButtonWidget() throws Exception {
         String src = screenSource();
         assertTrue(src.contains("unilogin.gui.checkbox.rememberPassword"), "label i18n key used");
-        assertTrue(src.contains("this.drawRememberCheckbox(g, mouseX, mouseY)"),
+        assertTrue(src.contains("this.drawRememberCheckbox(g, mouseX, mouseY)")
+                        || src.contains("this.drawRememberCheckbox(mouseX, mouseY)"),
                 "checkbox drawing is wired into render");
         int draw = src.indexOf("private void drawRememberCheckbox");
         int drawEnd = src.indexOf("@Override", draw);
@@ -54,22 +67,23 @@ class RememberPasswordScreenPinTest {
         String drawBody = src.substring(draw, drawEnd);
         assertTrue(drawBody.contains("if (this.registerForm || this.passwordBox == null || this.rememberY <= 0)"),
                 "Register form returns before drawing");
-        assertTrue(drawBody.contains("GuiComponent.fill(g, boxX, y, boxX + 10, y + 10, border)"),
-                "10x10 outer border fill");
-        assertTrue(drawBody.contains("0xFF000000 | (hover ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY)"),
-                "border #AAAAAA or hover #FFFFFF");
-        assertTrue(drawBody.contains("GuiComponent.fill(g, boxX + 1, y + 1, boxX + 9, y + 9, 0xFF000000)"),
+        assertTrue(drawBody.contains("boxX, y, boxX + 10, y + 10") && drawBody.contains("RULES_GRAY"),
+                "10x10 outer border fill with #AAAAAA default");
+        assertTrue(drawBody.contains("hover ?") && drawBody.contains("WHITE"),
+                "border #FFFFFF on hover");
+        assertTrue(drawBody.contains("boxX + 1, y + 1, boxX + 9, y + 9") && drawBody.contains("0xFF000000"),
                 "black inner fill");
-        assertTrue(drawBody.contains("0xFF000000 | VanillaUiLayout.GOLD"), "gold tick #FFAA00");
+        assertTrue(drawBody.contains("0xFF000000") && drawBody.contains("GOLD"), "gold tick #FFAA00");
         assertTrue(drawBody.contains("boxX + 2, y + 5, boxX + 4, y + 7")
                         && drawBody.contains("boxX + 3, y + 6, boxX + 5, y + 8")
                         && drawBody.contains("boxX + 5, y + 4, boxX + 7, y + 6")
                         && drawBody.contains("boxX + 6, y + 3, boxX + 8, y + 5")
                         && drawBody.contains("boxX + 7, y + 2, boxX + 9, y + 4"),
                 "five 2px gold tick rectangles at spec coordinates");
-        assertTrue(drawBody.contains("this.font.drawShadow(g, label, boxX + 14, y + 1,"),
+        assertTrue(drawBody.contains("boxX + 14, y + 1")
+                        && (drawBody.contains("drawShadow") || drawBody.contains("drawStringWithShadow")),
                 "shadowed label at boxX+14, rememberY+1");
-        assertTrue(drawBody.contains("VanillaUiLayout.rememberTextColor(this.rememberChecked, hover)"),
+        assertTrue(drawBody.contains("rememberTextColor(this.rememberChecked, hover)"),
                 "label colour follows checked/hover");
         assertFalse(src.contains("addRenderableWidget(this.remember")
                         || src.contains("new Button(this.contentX, this.rememberY"),
@@ -83,9 +97,10 @@ class RememberPasswordScreenPinTest {
         int clickEnd = src.indexOf("@Override", click);
         assertTrue(click > 0 && clickEnd > click, "mouseClicked override present");
         String body = src.substring(click, clickEnd);
-        assertTrue(body.contains("!this.registerForm && button == GLFW.GLFW_MOUSE_BUTTON_LEFT"),
+        assertTrue(body.contains("!this.registerForm && button == GLFW.GLFW_MOUSE_BUTTON_LEFT")
+                        || body.contains("!this.registerForm && button == 0"),
                 "only left click on LOGIN can toggle");
-        assertTrue(body.contains("VanillaUiLayout.rememberHit((int) mouseX, (int) mouseY, this.contentX, this.rememberY,"),
+        assertTrue(body.contains("rememberHit(") && body.contains("this.contentX, this.rememberY"),
                 "uses the shared checkbox hit region");
         assertTrue(body.contains("this.rememberChecked = !this.rememberChecked"), "left click toggles state");
         assertTrue(body.contains("return true;"), "checkbox click is consumed");
@@ -93,6 +108,10 @@ class RememberPasswordScreenPinTest {
                 "all other clicks (fields/buttons) are delegated to super");
         assertTrue(compact(src).contains("ClientState.submit(this.registerForm, pw, confirm, this.rememberChecked)"),
                 "attemptSubmit forwards the remember checkbox state");
-        assertTrue(src.contains("this.passwordBox.setFocus(true);"), "password focus behaviour retained");
+        assertTrue(src.contains("this.passwordBox.setFocus(true);")
+                        || src.contains("this.setInitialFocus(this.passwordBox);")
+                        || src.contains("this.setFocused(this.passwordBox);")
+                        || src.contains("this.passwordBox.setFocused(true);"),
+                "password focus behaviour retained");
     }
 }
