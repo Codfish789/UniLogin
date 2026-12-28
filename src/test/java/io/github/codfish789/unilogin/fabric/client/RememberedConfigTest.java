@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.fabric.client;
 
+import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -189,5 +190,35 @@ class RememberedConfigTest {
         ClientConfig.rememberLogin("local", "Alex", "hunter2");
         ClientConfig.rememberLogin("local", "", "hunter2");
         assertNull(ClientConfig.rememberedPasswordFor("local", "Alex"), "empty username -> forget");
+    }
+
+    @Test
+    void rememberedServerKeyUsesIdnaNormalizationAndRejectsIdnHomographs() throws Exception {
+        // Security P1: Java equalsIgnoreCase equates 'i' with dotless 'ı', but they are different DNS hosts.
+        ClientConfig.rememberLogin("i.example.com", "Steve", "pw");
+        assertEquals("pw", ClientConfig.rememberedPasswordFor("I.EXAMPLE.COM", "steve"), "case-insensitive host/user");
+        assertNull(ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"), "dotless-i host must not autofill");
+        assertNull(ClientConfig.rememberedPasswordFor("xn--cfa.example.com", "Steve"), "punycode dotless-i host must not autofill");
+        assertTrue(read().contains("\"rememberedServer\":\"i.example.com\""), "canonical host stored: " + read());
+        ClientConfig.forgetRememberedIfMatches("\u0131.example.com", "Steve");
+        assertEquals("pw", ClientConfig.rememberedPasswordFor("i.example.com", "Steve"), "homograph forget must not clear i.example.com");
+        // reverse direction: saved under dotless-i, querying plain i must not match
+        ClientConfig.rememberLogin("\u0131.example.com", "Steve", "pw2");
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com", "Steve"), "i host must not autofill dotless-i record");
+        assertEquals("pw2", ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"));
+        assertTrue(read().contains("\"rememberedServer\":\"xn--cfa.example.com\""), "IDN canonicalized to ASCII: " + read());
+        // IDN host canonicalization + port preservation
+        ClientConfig.rememberLogin("B\u00fccher.Example:25565", "Steve", "pw3");
+        assertTrue(read().contains("\"rememberedServer\":\"xn--bcher-kva.example:25565\""), "IDN + port stored: " + read());
+        assertEquals("pw3", ClientConfig.rememberedPasswordFor("b\u00fccher.example:25565", "STEVE"));
+        assertNull(ClientConfig.rememberedPasswordFor("b\u00fccher.example", "STEVE"), "port must match");
+        // username comparison uses Locale.ROOT lower-casing: dotless-i does not collide with ASCII i
+        ClientConfig.rememberLogin("play.example.com", "u\u0131ser", "pw4");
+        assertNull(ClientConfig.rememberedPasswordFor("play.example.com", "uiser"), "username dotless-i must not collide");
+        assertEquals("pw4", ClientConfig.rememberedPasswordFor("play.example.com", "U\u0131SER"));
+        // RememberedSecret itself is unchanged: fixed vector + IDN round trip
+        assertEquals("v1:uUakU45SmSCkgF+1+A==", RememberedSecret.encode("play.example.com", "Steve", "P@ssw0rd!"));
+        String idn = RememberedSecret.encode("b\u00fccher.example", "Steve", "pw5");
+        assertEquals("pw5", RememberedSecret.decode("B\u00dcCHER.EXAMPLE", "steve", idn));
     }
 }
