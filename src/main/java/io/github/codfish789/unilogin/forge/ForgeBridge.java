@@ -461,6 +461,35 @@ public final class ForgeBridge implements RuntimeBridge {
         return colors[best];
     }
 
+    @Override
+    public void reminderTitleCustom(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.sendPacket(new STitlePacket(
+                        ReminderStyle.TITLE_FADE_IN_TICKS,
+                        ReminderStyle.TITLE_STAY_TICKS,
+                        ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.TITLE,
+                        customTitle(titleLegacy == null ? "" : titleLegacy)));
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.SUBTITLE,
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** Custom title keeps its own & colour codes and has no automatic brackets; default = gold bold. */
+    private static ITextComponent customTitle(String legacy) {
+        StringTextComponent root = new StringTextComponent("");
+        root.appendSibling(Components.fromLegacy(legacy));
+        return root.setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true));
+    }
+
     /**
      * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
      * single gold #FFAA00 ({@link TextFormatting#GOLD}), bold, with the vanilla title shadow.

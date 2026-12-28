@@ -165,5 +165,6 @@
   "unilogin.reminder.title.login": "Login",
   "unilogin.reminder.subtitle.register": "&b/register&r &7<senha> <confirmação>",
   "unilogin.reminder.subtitle.login": "&b/login&r &7<senha>",
-  "unilogin.reminder.actionbar": "&7Tempo restante: &6{seconds}&r&7s  &8·  &7Tentativas restantes: &6{attempts}&r&7"
+  "unilogin.reminder.actionbar": "&7Tempo restante: &6{seconds}&r&7s  &8·  &7Tentativas restantes: &6{attempts}&r&7",
+  "unilogin.cmd.gui.disabled": "{prefix}&eO login por janela está desativado pelo servidor. Use &a/login &7<password>&e."
 }
