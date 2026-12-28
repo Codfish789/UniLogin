@@ -146,6 +146,8 @@ public class RegisterAttemptLimitTest {
                 chat.contains("registerFailureCounts(out.code)"));
         assertTrue("chat register path applies shared registerFailureRemaining",
                 chat.contains("registerFailureRemaining(s.remainingAttempts,"));
+        assertTrue("chat register without auto-login resets remainingAttempts to maxFailuresPerConnection",
+                chat.contains("s.remainingAttempts = config().auth.maxFailuresPerConnection;"));
         int chatReply = chat.indexOf("replyErrorForCode(cs, out.code, config());");
         int chatKick = chat.indexOf("new Frames.Kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0)");
         int chatDisconnect = chat.indexOf("kick(s.uuid, \"ERR_TOO_MANY_ATTEMPTS\", \"unilogin.kick.tooManyAttempts\", 0);");

@@ -665,7 +665,7 @@ public final class GuiUniLogin extends GuiScreen {
             submitButton.displayString = pending ? ClientRuntime.tr("unilogin.gui.error.submitting") : submitLabel();
         }
         if (switchButton != null) {
-            switchButton.enabled = !ClientRuntime.kickPending;
+            switchButton.enabled = !pending && !ClientRuntime.kickPending;
             switchButton.displayString = ClientRuntime.tr("unilogin.gui.button.switchToChat");
         }
         if (disconnectButton != null) {
