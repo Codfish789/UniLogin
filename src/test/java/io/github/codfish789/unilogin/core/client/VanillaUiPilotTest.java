@@ -234,7 +234,8 @@ class VanillaUiPilotTest {
                         && src.contains("\"unilogin.error.register_ip_limit\".equals(key)")
                         && src.contains("key = \"unilogin.gui.error.register_ip_limit\";"),
                 "fills attempts and maps register_ip_limit to the GUI template without a fabricated limit");
-        assertTrue(src.contains("\"millis\", Math.max(1L, millisLeft), \"minutes\", Math.max(1L, minutesLeft))"),
+        assertTrue(src.contains("\"millis\", Math.max(1L, millisLeft),")
+                        && src.contains("\"minutes\", Math.max(1L, minutesLeft))"),
                 "fills millis/minutes from retryUntil/banRemainingMs");
         assertTrue(src.contains("this.inlineError = errorText(key);"), "server errorKey path uses errorText");
         assertTrue(src.contains("this.inlineError = errorText(failure);"), "local attemptSubmit failure uses errorText");
