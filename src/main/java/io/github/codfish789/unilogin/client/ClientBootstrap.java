@@ -579,13 +579,27 @@ public final class ClientBootstrap {
 
         @SubscribeEvent
         public void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-            resetState();
+            // task-139/143 (ported from 1.20.6): a play-packet Challenge may already have been
+            // processed when this join callback fires; only defensively reset when no
+            // Challenge/hello state exists yet. Stale same-JVM state is cleared on LoggingOut and
+            // from tickClient while disconnected, before the next connection's first Challenge.
+            if (io.github.codfish789.unilogin.core.client.ClientResetPolicy.shouldResetOnJoin(
+                    authenticated, helloSent, challenge != null)) {
+                resetState();
+            }
         }
     }
 
     private static void tickClient() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.getConnection() == null) {
+            // task-139/143 (ported from 1.20.6): same-JVM kick/disconnect -> reconnect must reset
+            // helloSent / challenge / auth state before the next connection's first Challenge so
+            // it triggers ClientHello again. Idempotent; only while no play connection/player
+            // exists.
+            if (helloSent || challenge != null || authenticated || kickPending || pendingRequestId != 0) {
+                resetState();
+            }
             if (wantGui && mc.screen instanceof AuthScreen) {
                 closeAuthScreen();
             }
