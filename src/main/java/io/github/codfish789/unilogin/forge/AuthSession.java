@@ -63,6 +63,8 @@ final class AuthSession {
     long lastAcceptedAt;
     long lastGuiOpenAt;
     long nextReminderAt;
+    /** LOGIN_MODE: forced-CHAT periodic chat reminder schedule (independent of the title actionbar refresh nextReminderAt). */
+    long chatReminderAt = Long.MAX_VALUE;
     long lastCorrectionAt;
     long attemptToken;
     boolean inFlight;
