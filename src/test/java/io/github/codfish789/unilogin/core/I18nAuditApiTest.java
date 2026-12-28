@@ -147,10 +147,10 @@ class I18nAuditApiTest {
         for (String k : additive) {
             en.remove(k);
         }
-        assertEquals(162, en.size(), "contract catalog key count");
+        assertEquals(163, en.size(), "catalog key count (162 contract + unilogin.cmd.gui.disabled)");
         Set<String> expectedKeys = new HashSet<>(en.keySet());
         expectedKeys.addAll(additive);
-        assertEquals(167, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
+        assertEquals(168, expectedKeys.size(), "contract + task-38/69 reminder keys + unilogin.cmd.gui.disabled");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
