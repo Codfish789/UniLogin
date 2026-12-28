@@ -126,4 +126,18 @@ class LoginModePolicyTest {
         assertEquals("&c[UniLogin] red", LoginModePolicy.applyChatPrefix("&c[UniLogin] red", prefix));
         assertEquals("", LoginModePolicy.applyChatPrefix("", prefix));
     }
+
+    @Test
+    void announcementReplacesPlayerAndPrefixOnlyAndKeepsColourCodes() {
+        String prefix = "&8[&bUniLogin&8]&r ";
+        assertEquals("&eWelcome Alice !", LoginModePolicy.renderAnnouncement("&eWelcome {player} {prefix}!", "Alice"));
+        assertEquals("[UniLogin] &eHi Alice {unknown}",
+                LoginModePolicy.applyChatPrefix(
+                        LoginModePolicy.renderAnnouncement("[UniLogin] &eHi {player} {prefix}{unknown}", "Alice"),
+                        prefix));
+        assertEquals(prefix + "&bNews Alice", LoginModePolicy.applyChatPrefix(
+                LoginModePolicy.renderAnnouncement("&bNews {player}", "Alice"), prefix));
+        assertEquals("", LoginModePolicy.renderAnnouncement(null, "Alice"));
+        assertEquals("", LoginModePolicy.renderAnnouncement("", "Alice"));
+    }
 }
