@@ -157,7 +157,9 @@ public final class UniLoginScreen extends Screen {
         });
         this.addButton(disconnectButton);
 
-        if (!this.registerForm && !this.rememberAutofillDone) {
+        boolean firstInit = !this.rememberAutofillDone;
+        this.rememberAutofillDone = true;
+        if (firstInit && !this.registerForm) {
             String saved = ClientConfig.rememberedPasswordFor(ClientConfig.currentServerKey(),
                     ClientConfig.currentUsername());
             if (saved != null && !saved.isEmpty()) {

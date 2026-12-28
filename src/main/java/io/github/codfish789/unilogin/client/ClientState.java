@@ -76,6 +76,11 @@ public final class ClientState {
         serverWelcome = null;
     }
 
+    /** Remember records use the session login name first; the profile name is only a fallback. */
+    static String rememberUsernameFor(String sessionName, String profileName) {
+        return sessionName == null || sessionName.isEmpty() ? profileName : sessionName;
+    }
+
     private static void clearPendingRemember() {
         pendingRemember = false;
         pendingPassword = null;
@@ -485,7 +490,8 @@ public final class ClientState {
                 pendingRemember = remember;
                 pendingPassword = password;
                 pendingServer = ClientConfig.currentServerKey();
-                pendingUsername = username.isEmpty() ? ClientConfig.currentUsername() : username;
+                String rememberUser = ClientConfig.currentUsername();
+                pendingUsername = rememberUsernameFor(rememberUser, username);
             }
             pendingId = requestId;
             pendingSince = now;
