@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.client;
 
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
@@ -68,7 +69,15 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public void onLoggedIn(ClientPlayerNetworkEvent.LoggedInEvent event) {
-        ClientState.reset();
+        // Forge fires LoggedIn AFTER Challenge -> ClientHello -> ModeState/OpenGui on some
+        // versions/connections. An unconditional reset here wipes the accepted Challenge
+        // (helloSent/challenge/phase -> DISCONNECTED, no initial GUI, local freeze off).
+        // Only defensively reset when no Challenge/hello/auth state exists yet (1.16.5/1.17.1
+        // pattern); LoggedOut keeps the unconditional reset.
+        if (ClientResetPolicy.shouldResetOnJoin(ClientState.isAuthenticated(), ClientState.helloSent,
+                ClientState.challenge != null)) {
+            ClientState.reset();
+        }
         ClientConfig.load();
     }
 

@@ -33,6 +33,7 @@ public final class UniLoginScreen extends Screen {
     private TextFieldWidget passwordBox;
     private TextFieldWidget confirmBox;
     private Button submitButton;
+    private Button chatButton;
     private Button passwordEye;
     private Button confirmEye;
     private boolean showPassword;
@@ -99,6 +100,13 @@ public final class UniLoginScreen extends Screen {
     protected void init() {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
+        // init() also runs on window resize / GUI-scale change: keep anything already typed
+        // (both boxes) and the current field focus instead of clearing it. The autofill guard
+        // below still prevents a second read of the saved record on non-first init.
+        String keepPw = this.passwordBox == null ? "" : this.passwordBox.getText();
+        String keepCf = this.confirmBox == null ? "" : this.confirmBox.getText();
+        boolean keepConfirmFocused = this.registerForm && this.confirmBox != null
+                && this.getFocused() == this.confirmBox;
 
         this.passwordBox = new TextFieldWidget(this.font, this.contentX, this.passBoxY, VanillaUiLayout.INPUT_W, 20,
                 ClientState.text("unilogin.gui.field.password"));
@@ -125,6 +133,14 @@ public final class UniLoginScreen extends Screen {
             this.confirmBox = null;
             this.confirmEye = null;
         }
+        if (keepPw != null && !keepPw.isEmpty()) {
+            this.passwordBox.setText(keepPw);
+            this.passwordBox.setCursorPosition(keepPw.length());
+        }
+        if (this.confirmBox != null && keepCf != null && !keepCf.isEmpty()) {
+            this.confirmBox.setText(keepCf);
+            this.confirmBox.setCursorPosition(keepCf.length());
+        }
 
         String submitLabel = ClientState.text(this.registerForm
                 ? "unilogin.gui.button.register" : "unilogin.gui.button.login");
@@ -136,12 +152,14 @@ public final class UniLoginScreen extends Screen {
         String disconnectLabel = ClientState.text("unilogin.gui.button.disconnect");
         int[] widths = VanillaUiLayout.secondaryWidths(VanillaUiLayout.CONTENT_W, VanillaUiLayout.SECONDARY_GAP,
                 this.font.getStringWidth(switchLabel) + 16, this.font.getStringWidth(disconnectLabel) + 16);
-        Button chatButton = new Button(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H,
+        this.chatButton = new Button(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H,
                 switchLabel, b -> {
-                    ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
-                    this.onClose();
+                    if (!ClientState.isPending() && ClientState.phase != ClientState.Phase.SUBMITTING) {
+                        ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
+                        this.onClose();
+                    }
                 });
-        this.addButton(chatButton);
+        this.addButton(this.chatButton);
         Button disconnectButton = new Button(this.contentX + widths[0] + VanillaUiLayout.SECONDARY_GAP,
                 this.bottomY, widths[1], VanillaUiLayout.BUTTON_H, disconnectLabel, b -> {
                     try {
@@ -170,8 +188,17 @@ public final class UniLoginScreen extends Screen {
             this.rememberChecked = false;
         }
 
-        this.setFocused(this.passwordBox);
-        this.passwordBox.setFocused2(true);
+        if (keepConfirmFocused && this.confirmBox != null) {
+            this.setFocused(this.confirmBox);
+            this.passwordBox.setFocused2(false);
+            this.confirmBox.setFocused2(true);
+        } else {
+            this.setFocused(this.passwordBox);
+            this.passwordBox.setFocused2(true);
+            if (this.confirmBox != null) {
+                this.confirmBox.setFocused2(false);
+            }
+        }
     }
 
     private Button eyeButton(int x, int y, boolean confirm) {
@@ -287,6 +314,31 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
+    private static int minLen() {
+        return ClientState.challenge == null ? 6 : ClientState.challenge.minPasswordLength;
+    }
+
+    private static int maxLen() {
+        return ClientState.challenge == null ? 64 : ClientState.challenge.maxPasswordLength;
+    }
+
+    /**
+     * Fills every placeholder a GUI/auth error template may carry. The server sends only the
+     * error code (and attempts/retry/ban fields), so min/max come from the live Challenge and
+     * {millis}/{minutes} from the last AuthResult. {limit} (registration.maxAccountsPerIp) is
+     * server-only and not on the wire: the GUI uses a template without a fabricated limit.
+     */
+    private static String errorText(String key) {
+        if ("unilogin.error.register_ip_limit".equals(key)) {
+            key = "unilogin.gui.error.register_ip_limit";
+        }
+        long millis = Math.max(0L, ClientState.retryUntil - System.currentTimeMillis());
+        long minutes = Math.max(1L, (ClientState.banRemainingMs + 59999L) / 60000L);
+        return ClientState.text(key, "min", minLen(), "max", maxLen(),
+                "attempts", Math.max(0, ClientState.remainingAttempts),
+                "millis", millis, "minutes", minutes);
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -306,7 +358,7 @@ public final class UniLoginScreen extends Screen {
             } else if ("unilogin.gui.error.submitting".equals(key)) {
                 this.inlineError = ClientState.text("unilogin.gui.notice.waiting");
             } else {
-                this.inlineError = ClientState.text(key, "attempts", Math.max(0, ClientState.remainingAttempts));
+                this.inlineError = errorText(key);
             }
             if (this.passwordBox != null) {
                 this.passwordBox.setText("");
@@ -318,13 +370,18 @@ public final class UniLoginScreen extends Screen {
         if (ClientState.noticeKey != null) {
             String key = ClientState.noticeKey;
             ClientState.noticeKey = null;
-            this.inlineNotice = ClientState.text(key);
+            this.inlineNotice = errorText(key);
             this.inlineError = null;
         }
         if (this.submitButton != null) {
             boolean can = !ClientState.isPending() && System.currentTimeMillis() >= ClientState.retryUntil
                     && ClientState.countdownSeconds() > 0;
             this.submitButton.active = can;
+        }
+        if (this.chatButton != null) {
+            // While an AuthSubmit is in flight, switching to CHAT is rejected (sendModeSwitch
+            // guards it) and closing the GUI here would strand the player.
+            this.chatButton.active = !ClientState.isPending() && ClientState.phase != ClientState.Phase.SUBMITTING;
         }
     }
 
@@ -336,7 +393,7 @@ public final class UniLoginScreen extends Screen {
         String confirm = this.confirmBox == null ? "" : this.confirmBox.getText();
         String failure = ClientState.submit(this.registerForm, pw, confirm, this.rememberChecked);
         if (failure != null) {
-            this.inlineError = ClientState.text(failure);
+            this.inlineError = errorText(failure);
             return;
         }
         this.inlineError = null;
