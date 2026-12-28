@@ -614,8 +614,11 @@ class AuthFlowTest {
                 "builtin subtitle kept: " + bridge.customReminderTitles);
         assertTrue(bridge.reminderTitles.isEmpty(), "custom title must not use the builtin bracketed title");
         assertTrue(countActionbars("Time left:", 0) >= 1, "actionbar present with interval=0: " + bridge.actionbars);
-        assertEquals(1, bridge.chats.size(), "first guide once: " + bridge.chats);
-        String chat = I18n.stripFormatting(bridge.chats.get(0));
+        assertEquals(2, bridge.chats.size(), "announcement + first guide once: " + bridge.chats);
+        String announce = I18n.stripFormatting(bridge.chats.get(0));
+        assertTrue(announce.startsWith("[UniLogin]") && announce.contains("Welcome FlowTester"),
+                "serverAnnouncement is delivered first: " + announce);
+        String chat = I18n.stripFormatting(bridge.chats.get(1));
         assertTrue(chat.startsWith("[UniLogin]"), "standard prefix: " + chat);
         assertTrue(chat.contains("Hi FlowTester "), "player placeholder: " + chat);
         assertTrue(chat.contains(" 3 6-64 "), "attempts/min/max placeholders: " + chat);
@@ -624,7 +627,7 @@ class AuthFlowTest {
         Thread.sleep(1150);
         manager.tick();
         assertTrue(countActionbars("Time left:", 0) >= 2, "title actionbar refresh ignores interval=0");
-        assertEquals(1, bridge.chats.size(), "interval=0 sends only the first chat guide");
+        assertEquals(2, bridge.chats.size(), "interval=0 sends announcement once + only the first chat guide");
     }
 
     @Test
@@ -635,10 +638,10 @@ class AuthFlowTest {
         sayHello(Protocol.UI_MODE_GUI);
         assertTrue(bridge.reminderTitles.isEmpty() && bridge.customReminderTitles.isEmpty(), "showTitle=false sends no title");
         assertTrue(countActionbars("Time left:", 0) == 0, "showTitle=false sends no actionbar");
-        assertEquals(1, bridge.chats.size(), "showChat=true sends first guide: " + bridge.chats);
+        assertEquals(2, bridge.chats.size(), "announcement + first guide: " + bridge.chats);
         Thread.sleep(1150);
         manager.tick();
-        assertTrue(bridge.chats.size() >= 2, "interval>0 sends periodic chat reminder: " + bridge.chats);
+        assertTrue(bridge.chats.size() >= 3, "interval>0 sends periodic chat reminder after announcement+guide: " + bridge.chats);
         String reminder = I18n.stripFormatting(bridge.chats.get(bridge.chats.size() - 1));
         assertTrue(reminder.contains("Please log in") || reminder.contains("Not registered yet"), "builtin reminder: " + bridge.chats);
         useUiConfig("CHAT", true, false, "", "", 1, "chat", "Hello {player}");
@@ -676,6 +679,8 @@ class AuthFlowTest {
         assertEquals(0, countFrames(Protocol.S2C_OPEN_GUI, from));
         assertTrue(!bridge.chats.isEmpty(), "legacy chat guide still sent");
         assertTrue(bridge.chats.stream().noneMatch(c -> c.contains("CUSTOMCHAT")), "chatLogin.chatText ignored under AUTO");
+        assertTrue(bridge.chats.stream().noneMatch(c -> c.contains("Welcome FlowTester")),
+                "AUTO legacy does not send the forced-CHAT announcement chat line: " + bridge.chats);
         assertTrue(!bridge.reminderTitles.isEmpty(), "legacy display=title reminder still active");
         assertTrue(bridge.customReminderTitles.isEmpty(), "chatLogin.titleText ignored under AUTO");
         assertTrue(bridge.chats.stream().noneMatch(c -> c.contains("Window login")),
@@ -691,5 +696,43 @@ class AuthFlowTest {
         assertTrue(bridge.chats.stream().anyMatch(c -> c.contains("Please log in")), "rejoin guide is LOGIN form: " + bridge.chats);
         assertTrue(bridge.chats.stream().anyMatch(c -> c.contains("Window login")),
                 "AUTO legacy login-form guide keeps the Window login button: " + bridge.chats);
+    }
+
+    @Test
+    void forcedChatAnnouncementSentOnceBeforeFirstGuide() throws Exception {
+        useUiConfig("CHAT", true, true, "", "", 1, "title", "&eHello {player} from {prefix}server");
+        joinAndGetChallenge();
+        sayHello(Protocol.UI_MODE_GUI);
+        assertEquals(2, bridge.chats.size(), "announcement must precede the first guide: " + bridge.chats);
+        String ann = bridge.chats.get(0);
+        assertTrue(ann.startsWith("&8[&bUniLogin&8]&r "), "standard chat prefix: " + ann);
+        assertTrue(ann.contains("&eHello FlowTester from server"), "player replaced, {prefix} empty, & codes kept: " + ann);
+        assertTrue(!ann.contains("{player}") && !ann.contains("{prefix}"), "announcement placeholders resolved: " + ann);
+        String guide = bridge.chats.get(1);
+        assertTrue(guide.contains("/register") || guide.contains("/login"), "first guide follows announcement: " + guide);
+        // A repeated guide (ModeSwitch CHAT) and a periodic reminder must not repeat the announcement.
+        int sw = bridge.sent.size();
+        manager.handleClientFrame(uuid, Protocol.C2S_MODE_SWITCH, ProtocolCodec.modeSwitch(Protocol.UI_MODE_CHAT));
+        pumpUntil(() -> countFrames(Protocol.S2C_MODE_STATE, sw) >= 1, 3000);
+        Thread.sleep(1150);
+        manager.tick();
+        assertEquals(1, bridge.chats.stream().filter(c -> c.contains("Hello FlowTester")).count(),
+                "announcement exactly once despite second guide + reminder: " + bridge.chats);
+        // /logout reauth sends no first guide and must not repeat the announcement.
+        manager.handleSelfCommand(uuid, "register", password + " " + password);
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
+        int logoutFrom = bridge.sent.size();
+        manager.handleSelfCommand(uuid, "logout", "");
+        pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED, 8000);
+        pumpUntil(() -> last(Protocol.S2C_AUTH_CHALLENGE, logoutFrom) != null, 8000);
+        Thread.sleep(1100);
+        manager.tick();
+        assertEquals(1, bridge.chats.stream().filter(c -> c.contains("Hello FlowTester")).count(),
+                "logout reauth must not repeat announcement: " + bridge.chats);
+        // showChat=false: neither announcement nor guide.
+        useUiConfig("CHAT", true, false, "", "", 1, "title", "Hello {player}");
+        joinAndGetChallenge();
+        sayHello(Protocol.UI_MODE_GUI);
+        assertTrue(bridge.chats.isEmpty(), "showChat=false suppresses announcement and guide: " + bridge.chats);
     }
 }

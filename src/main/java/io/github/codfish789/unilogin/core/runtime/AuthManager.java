@@ -270,6 +270,8 @@ public final class AuthManager implements ApiBackend {
         public boolean reminderActive;
         public long nextReminderAt;
         public long chatNextReminderAt;
+        /** First forced-CHAT guide announcement has been delivered on this connection. */
+        public boolean chatAnnouncementSent;
         public boolean titleActive;
         public int titleForm = -1;
         public long nextTitleRefreshAt;
@@ -1586,6 +1588,26 @@ public final class AuthManager implements ApiBackend {
         s.lastReminderAt = now;
     }
 
+    /**
+     * Forced-CHAT first guide: deliver language.serverAnnouncement as a chat line once per connection,
+     * before the first guide. {player} is replaced, {prefix} becomes empty, & codes are rendered,
+     * and the standard [UniLogin] prefix is applied unless the text already carries it.
+     */
+    private void sendForcedAnnouncementIfNeeded(Session s) {
+        if (s.chatAnnouncementSent) {
+            return;
+        }
+        s.chatAnnouncementSent = true;
+        String announcement = config.language.serverAnnouncement;
+        if (announcement == null || announcement.isEmpty()) {
+            return;
+        }
+        String rendered = announcement.replace("{player}", s.username == null ? "" : s.username)
+                .replace("{prefix}", "");
+        String prefix = i18n.text(locale(s), "unilogin.chat.prefix");
+        bridge.chat(s.key, LoginModePolicy.withChatPrefix(prefix, rendered));
+    }
+
     private void sendForcedGuide(Session s, boolean reminder) {
         long now = now();
         int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
@@ -1601,6 +1623,7 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         if (chatOn) {
+            sendForcedAnnouncementIfNeeded(s);
             sendForcedChatLine(s, false);
             s.chatNextReminderAt = interval > 0 ? now + interval * 1000L : 0;
         } else {
