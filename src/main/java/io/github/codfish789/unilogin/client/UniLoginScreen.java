@@ -107,17 +107,19 @@ public final class UniLoginScreen extends Screen {
     }
 
     /**
-     * Fills every placeholder an auth/GUI error template may carry (never leaks {min}/{max}/
-     * {attempts}/{limit}/{millis}/{minutes}). {limit} stays 3 because the protocol does not send
-     * the configured registration.maxAccountsPerIp to the client; {millis} and {minutes} use the
-     * values the server announced with the last AuthResult.
+     * Fills every placeholder a GUI error template may carry. {@code limit} is not on the wire, so
+     * register_ip_limit uses its dedicated GUI template without a fabricated number.
      */
     private static String errorText(String key) {
-        long millis = Math.max(1L, ClientState.retryUntil - System.currentTimeMillis());
-        long minutes = Math.max(1L, (ClientState.banRemainingMs + 59_999L) / 60_000L);
+        if ("unilogin.error.register_ip_limit".equals(key)) {
+            key = "unilogin.gui.error.register_ip_limit";
+        }
+        long millisLeft = ClientState.retryUntil - System.currentTimeMillis();
+        long minutesLeft = (ClientState.banRemainingMs + 59_999L) / 60_000L;
         return ClientState.text(key, "min", minLen(), "max", maxLen(),
-                "attempts", Math.max(0, ClientState.remainingAttempts), "limit", 3,
-                "millis", millis, "minutes", minutes);
+                "attempts", Math.max(0, ClientState.remainingAttempts),
+                "millis", Math.max(1L, millisLeft),
+                "minutes", Math.max(1L, minutesLeft));
     }
 
     @Override
