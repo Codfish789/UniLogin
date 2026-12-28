@@ -4052,6 +4052,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 s.state = AuthState.UNAUTHENTICATED;
                 s.accountExists = true;
                 s.form = Frames.FORM_LOGIN;
+                // HARDENING §1: a successful register without auto-login grants a fresh budget
+                // (same reset as the protocol path), so prior counted register failures do not
+                // reduce the subsequent login attempts.
+                s.remainingAttempts = config().auth.maxFailuresPerConnection;
                 sendChat(s, "unilogin.chat.register.successLoginRequired", prefixPh(s));
                 sendChallenge(s);
             }

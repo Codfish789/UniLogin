@@ -574,7 +574,12 @@ public final class ClientRuntime {
                 form = Frames.FORM_LOGIN;
                 retryUntil = System.currentTimeMillis() + 300;
                 errorKey = "unilogin.chat.register.successLoginRequired";
-                errorPh = Collections.emptyMap();
+                // GUI has no chat prefix: fill the chat template's {prefix}/{guiButton} with ""
+                // so the success notice never shows a literal "{prefix}".
+                Map<String, String> noticePh = new HashMap<String, String>();
+                noticePh.put("prefix", "");
+                noticePh.put("guiButton", "");
+                errorPh = noticePh;
                 ClientRuntime.notifyGuiRefresh();
             }
             return;
@@ -760,7 +765,9 @@ public final class ClientRuntime {
             }
             int action = register ? Frames.ACTION_REGISTER : Frames.ACTION_LOGIN;
             long requestId = Crypto.randomNonZeroLong();
-            byte[] nonce = ch.nonce;
+            // Keep the Challenge nonce reusable: the server may answer without rotating the
+            // Challenge (rate limit / in-flight), and a retry must still use this nonce.
+            byte[] nonce = ch.nonce.clone();
             byte[] user = playerName.getBytes(StandardCharsets.UTF_8);
             byte[] passwordBytes = pwStr.getBytes(StandardCharsets.UTF_8);
             Frames.AuthPlaintext pt = new Frames.AuthPlaintext(nonce, requestId, action, playerName, passwordBytes);
@@ -797,6 +804,9 @@ public final class ClientRuntime {
                 Arrays.fill(cf, '\0');
             }
         } catch (Throwable t) {
+            // A failed send must not leave the GUI stuck in "Submitting..." with a stale id.
+            pendingRequestId = 0;
+            pendingAction = 0;
             clearPendingRemember();
             errorKey = "unilogin.error.generic";
             errorPh = Collections.emptyMap();
@@ -816,6 +826,11 @@ public final class ClientRuntime {
     }
 
     static void switchToChat() {
+        if (pendingRequestId != 0) {
+            // A GUI login/register request is in flight: keep the pending id and the GUI so
+            // its AuthResult is still accepted (clearing it desyncs client and server auth state).
+            return;
+        }
         clearPendingRemember();
         lastUiMode = "CHAT";
         saveConfig();
