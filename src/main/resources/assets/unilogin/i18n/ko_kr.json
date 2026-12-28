@@ -59,6 +59,7 @@
   "unilogin.cmd.purge.none": "&7No accounts matched the purge criteria.",
   "unilogin.cmd.purge.partial": "&ePurge partially completed: {accounts} account(s) and {restores} snapshot(s) removed; an error occurred, you may retry.",
   "unilogin.cmd.gui.unavailable": "{prefix}&e창 로그인을 사용할 수 없습니다(UniLogin 클라이언트 미설치 또는 프로토콜 비호환). &a/login <비밀번호>&e 를 사용하세요.",
+  "unilogin.cmd.gui.disabled": "{prefix}&e창 로그인이 서버에서 비활성화되었습니다. &a/login &7<password>&e 를 사용하세요.",
   "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&a이미 로그인되어 있습니다.",
   "unilogin.cmd.info.header": "&bUniLogin account info: &f{player}",
   "unilogin.cmd.info.registered": "Registered: {value}",
