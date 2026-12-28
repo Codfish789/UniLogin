@@ -63,7 +63,13 @@ public class ClientConfigFileTest {
             } catch (UnsupportedOperationException | java.io.IOException | SecurityException e) {
                 assumeTrue("symlinks unsupported here: " + e, false);
             }
-            ClientConfigFile.writePrivateAtomically(target, "{\"attacker\":true}");
+            boolean refused = false;
+            try {
+                ClientConfigFile.writePrivateAtomically(target, "{\"attacker\":true}");
+            } catch (java.io.IOException expected) {
+                refused = true;
+            }
+            assertTrue(refused);
             assertTrue(Files.isSymbolicLink(target));
             assertEquals("victim", new String(Files.readAllBytes(victim), StandardCharsets.UTF_8));
         } finally {

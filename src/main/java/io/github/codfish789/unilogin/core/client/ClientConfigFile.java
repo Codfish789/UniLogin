@@ -16,7 +16,7 @@ import java.util.EnumSet;
  * SEC-04: safe persistence for the client credential file (client.json).
  *
  * <p>Atomic unique temp file in the same directory, created owner-only (0600) on POSIX filesystems
- * and never written through a symlink; the target is replaced with an atomic move when supported.
+ * and never written through a symlink (a symlinked target throws IOException before any write); the target is replaced with an atomic move when supported.
  * A symlinked target is refused. Windows/non-POSIX keeps the default ACL (best effort only).</p>
  */
 public final class ClientConfigFile {
@@ -31,7 +31,7 @@ public final class ClientConfigFile {
             Files.createDirectories(dir);
         }
         if (Files.isSymbolicLink(abs)) {
-            return;
+            throw new IOException("refusing to write through symlink: " + abs);
         }
         Path tmp = null;
         try {
