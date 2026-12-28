@@ -3,21 +3,49 @@ package io.github.codfish789.unilogin.client;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Locale;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import io.github.codfish789.unilogin.core.client.RememberedSecret;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Session;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraftforge.fml.loading.FMLPaths;
 
-/** Client-local config: only {@code configVersion}, {@code lastUiMode} and {@code keybind}. No secrets. */
+/**
+ * Client-local config: configVersion, lastUiMode, keybind, and an optional remembered-password
+ * record. Remembered passwords are only stored in local v1 obfuscation (not encryption) after the
+ * user ticks "Remember password" and the GUI login succeeds; by default nothing is saved.
+ */
 public final class ClientConfig {
     private static volatile String lastUiMode = "AUTO";
     private static volatile String keybind = "NONE";
+    private static volatile String rememberedServer = "";
+    private static volatile String rememberedUsername = "";
+    private static volatile String rememberedPassword = "";
+    private static volatile Path fileOverride;
 
     private ClientConfig() {
     }
 
+    static void setFileForTests(Path file) {
+        fileOverride = file;
+    }
+
+    static void clearFileForTests() {
+        fileOverride = null;
+    }
+
     private static Path file() {
+        Path override = fileOverride;
+        if (override != null) {
+            return override;
+        }
         return FMLPaths.CONFIGDIR.get().resolve("unilogin").resolve("client.json");
     }
 
@@ -25,6 +53,9 @@ public final class ClientConfig {
         try {
             Path f = file();
             if (!Files.isRegularFile(f)) {
+                rememberedServer = "";
+                rememberedUsername = "";
+                rememberedPassword = "";
                 return;
             }
             JsonObject o = new JsonParser().parse(new String(Files.readAllBytes(f), StandardCharsets.UTF_8)).getAsJsonObject();
@@ -37,9 +68,23 @@ public final class ClientConfig {
             if (o.has("keybind") && o.get("keybind").isJsonPrimitive()) {
                 keybind = o.get("keybind").getAsString();
             }
+            rememberedServer = stringField(o, "rememberedServer");
+            rememberedUsername = stringField(o, "rememberedUsername");
+            rememberedPassword = stringField(o, "rememberedPassword");
         } catch (Throwable ignored) {
-            // invalid client config falls back to defaults
+            // invalid client config falls back to defaults and no remembered record
+            rememberedServer = "";
+            rememberedUsername = "";
+            rememberedPassword = "";
         }
+    }
+
+    private static String stringField(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        if (e == null || !e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) {
+            return "";
+        }
+        return e.getAsString();
     }
 
     public static synchronized void save() {
@@ -52,9 +97,108 @@ public final class ClientConfig {
             o.addProperty("configVersion", 1);
             o.addProperty("lastUiMode", lastUiMode);
             o.addProperty("keybind", keybind);
+            if (hasRemembered()) {
+                o.addProperty("rememberedServer", rememberedServer);
+                o.addProperty("rememberedUsername", rememberedUsername);
+                o.addProperty("rememberedPassword", rememberedPassword);
+            }
             Files.write(f, (o.toString() + "\n").getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
+            } catch (Throwable ignored) {
+                // POSIX permissions are best effort; Windows/unsupported filesystems are untouched.
+            }
         } catch (Throwable ignored) {
-            // best effort; never store credentials
+            // best effort; never let local storage failures affect gameplay
+        }
+    }
+
+    private static boolean hasRemembered() {
+        return !rememberedServer.isEmpty() && !rememberedUsername.isEmpty() && !rememberedPassword.isEmpty();
+    }
+
+    private static String normalizeServer(String server) {
+        return server == null ? "" : server.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String normalizeUser(String username) {
+        return username == null ? "" : username.trim();
+    }
+
+    /** Current server key: lower-cased server address, "local" for integrated/singleplayer, else "unknown". */
+    public static String currentServerKey() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            ServerData data = mc.getCurrentServer();
+            if (data != null && data.ip != null && !data.ip.trim().isEmpty()) {
+                return normalizeServer(data.ip);
+            }
+            if (mc.isLocalServer()) {
+                return "local";
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        return "unknown";
+    }
+
+    /** Current local account name used as the remembered username key. */
+    public static String currentUsername() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            Session user = mc.getUser();
+            if (user != null && user.getName() != null && !user.getName().isEmpty()) {
+                return user.getName();
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        return "";
+    }
+
+    /** Returns the decoded password only when the stored record matches server+username. */
+    public static synchronized String rememberedPasswordFor(String server, String username) {
+        String ns = normalizeServer(server);
+        String nu = normalizeUser(username);
+        if (ns.isEmpty() || nu.isEmpty() || !hasRemembered()) {
+            return null;
+        }
+        if (!ns.equals(rememberedServer) || !nu.equalsIgnoreCase(rememberedUsername)) {
+            return null;
+        }
+        return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
+    }
+
+    /** Saves/replaces the single remembered record; empty input is equivalent to forgetRemembered(). */
+    public static synchronized void rememberLogin(String server, String username, String password) {
+        String ns = normalizeServer(server);
+        String nu = normalizeUser(username);
+        String encoded = RememberedSecret.encode(ns, nu, password);
+        if (encoded.isEmpty()) {
+            forgetRemembered();
+            return;
+        }
+        rememberedServer = ns;
+        rememberedUsername = nu;
+        rememberedPassword = encoded;
+        save();
+    }
+
+    public static synchronized void forgetRemembered() {
+        rememberedServer = "";
+        rememberedUsername = "";
+        rememberedPassword = "";
+        save();
+    }
+
+    public static synchronized void forgetRememberedIfMatches(String server, String username) {
+        String ns = normalizeServer(server);
+        String nu = normalizeUser(username);
+        if (ns.isEmpty() || nu.isEmpty() || !hasRemembered()) {
+            return;
+        }
+        if (ns.equals(rememberedServer) && nu.equalsIgnoreCase(rememberedUsername)) {
+            forgetRemembered();
         }
     }
 
@@ -62,7 +206,7 @@ public final class ClientConfig {
         return lastUiMode;
     }
 
-    public static void setUiMode(String mode) {
+    public static synchronized void setUiMode(String mode) {
         if ("GUI".equals(mode) || "CHAT".equals(mode) || "AUTO".equals(mode)) {
             lastUiMode = mode;
             save();

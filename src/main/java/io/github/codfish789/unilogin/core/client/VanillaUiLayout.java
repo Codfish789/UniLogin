@@ -2,7 +2,7 @@ package io.github.codfish789.unilogin.core.client;
 
 /**
  * Vanilla-style UI pilot v2 (2026-12-27; scratch/ui-style-example-v2-vanilla): pure layout and
- * colour constants for the 1.16.5-Forge native-look GUI. No Minecraft types so it is unit-testable.
+ * colour constants 1.16.5-Forge native-look GUI. No Minecraft types so it is unit-testable.
  *
  * <p>All Y values are absolute logical pixels on the 427x240 reference canvas (854x480 at
  * guiScale 2); larger logical canvases are vertically centred by adding (height-240)/2.</p>
@@ -19,6 +19,12 @@ public final class VanillaUiLayout {
     public static final int EYE_GAP = 4;
     public static final int BUTTON_H = 20;
     public static final int SECONDARY_GAP = 4;
+    public static final int REMEMBER_BOX_SIZE = 10;
+    public static final int REMEMBER_LABEL_OFFSET_X = 14;
+    public static final int REMEMBER_LABEL_OFFSET_Y = 1;
+    public static final int REMEMBER_HIT_PAD_RIGHT = 4;
+    public static final int REMEMBER_HIT_TOP_OFFSET = -1;
+    public static final int REMEMBER_HIT_BOTTOM_OFFSET = 12;
 
     // reference Y positions (per VANILLA_PILOT_BRIEF §1 / make_vanilla_mockups.py)
     public static final int HEADING_Y = 22;
@@ -31,9 +37,10 @@ public final class VanillaUiLayout {
     public static final int REG_SECONDARY_Y = 182;
     public static final int LOGIN_LABEL_Y = 88;
     public static final int LOGIN_INPUT_Y = 98;
-    public static final int LOGIN_INFO_Y = 124;
-    public static final int LOGIN_PRIMARY_Y = 136;
-    public static final int LOGIN_SECONDARY_Y = 164;
+    public static final int LOGIN_REMEMBER_Y = 124;
+    public static final int LOGIN_INFO_Y = 138;
+    public static final int LOGIN_PRIMARY_Y = 150;
+    public static final int LOGIN_SECONDARY_Y = 178;
     public static final int STATUS_Y = 207;
 
     // vanilla palette (legacy Minecraft colours; no hex/custom tokens)
@@ -82,6 +89,19 @@ public final class VanillaUiLayout {
         return new int[]{sw, dw};
     }
 
+    /** Inclusive checkbox row hit region for hover and left-click. */
+    public static boolean rememberHit(int mouseX, int mouseY, int boxX, int rememberY, int labelWidth) {
+        return mouseX >= boxX
+                && mouseX <= boxX + REMEMBER_LABEL_OFFSET_X + labelWidth + REMEMBER_HIT_PAD_RIGHT
+                && mouseY >= rememberY + REMEMBER_HIT_TOP_OFFSET
+                && mouseY <= rememberY + REMEMBER_HIT_BOTTOM_OFFSET;
+    }
+
+    /** Label colour follows checked/hover state (white) vs idle (#AAAAAA). */
+    public static int rememberTextColor(boolean checked, boolean hover) {
+        return checked || hover ? WHITE : RULES_GRAY;
+    }
+
     /** True when the reference rows all fit the 240 logical px tall canvas without overlap. */
     public static boolean referenceRowsFit() {
         return HEADING_Y + 9 <= REG_LABEL1_Y
@@ -94,9 +114,10 @@ public final class VanillaUiLayout {
                 && REG_SECONDARY_Y + BUTTON_H <= STATUS_Y
                 && STATUS_Y + 9 <= REF_H
                 && LOGIN_LABEL_Y + 9 <= LOGIN_INPUT_Y
-                && LOGIN_INPUT_Y + 20 <= LOGIN_INFO_Y
+                && LOGIN_INPUT_Y + 20 <= LOGIN_REMEMBER_Y
+                && LOGIN_REMEMBER_Y + 12 <= LOGIN_INFO_Y
                 && LOGIN_INFO_Y + 9 <= LOGIN_PRIMARY_Y
-                && LOGIN_PRIMARY_Y + BUTTON_H + 4 <= LOGIN_SECONDARY_Y
-                && LOGIN_SECONDARY_Y + BUTTON_H <= STATUS_Y;
+                && LOGIN_PRIMARY_Y + 20 <= LOGIN_SECONDARY_Y
+                && LOGIN_SECONDARY_Y + 20 <= STATUS_Y;
     }
 }
