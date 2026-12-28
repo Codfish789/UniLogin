@@ -397,7 +397,7 @@ class LoginModeTest {
         assertEquals(2, count(commands, "a.requestGuiFromCommand(p);"), "both /login gui and /unilogin gui share the helper");
 
         assertTrue(squashed.contains("c.defaultUiMode = LoginModePolicy.challengeDefaultMode(cfg.loginMode, cfg.isGuiDefault());"));
-        assertTrue(squashed.contains("c.welcome = LoginModePolicy.serverAnnouncementAllowed(cfg.loginMode, cfg.chatLoginShowChat) ? i18n.welcomePlain(s.locale, s.username) : \"\";"));
+        assertTrue(squashed.contains("c.welcome = (s.incompatible || LoginModePolicy.serverAnnouncementAllowed(cfg.loginMode, cfg.chatLoginShowChat)) ? i18n.welcomePlain(s.locale, s.username) : \"\";"));
     }
 
     @Test
@@ -491,6 +491,33 @@ class LoginModeTest {
     }
 
     // ------------------------------------------------------------------ ?4 i18n
+
+    @Test
+    void protocolIncompatibleAnnouncementPolicyTruthTable() {
+        // Forced CHAT + showChat=false suppresses serverAnnouncement for ordinary sessions, but a
+        // protocol-incompatible legacy fallback keeps the original welcome/announcement (mirrors
+        // AuthManager's (s.incompatible || serverAnnouncementAllowed(...)) conditional).
+        for (String loginMode : List.of("AUTO", "GUI", "CHAT", " chat ")) {
+            for (boolean showChat : new boolean[] { true, false }) {
+                for (boolean incompatible : new boolean[] { false, true }) {
+                    boolean allowed = incompatible
+                            || LoginModePolicy.serverAnnouncementAllowed(loginMode, showChat);
+                    boolean forcedChatSuppressed = LoginModePolicy.chatForced(loginMode) && !showChat && !incompatible;
+                    assertEquals(!forcedChatSuppressed, allowed,
+                            "announcement " + loginMode + "/showChat=" + showChat + "/incompatible=" + incompatible);
+                    if (incompatible) {
+                        assertTrue(allowed, "protocol-incompatible fallback keeps original welcome/announcement");
+                    }
+                    if (LoginModePolicy.chatForced(loginMode) && !showChat && !incompatible) {
+                        assertFalse(allowed, "forced CHAT + !showChat normal session sends no announcement");
+                    }
+                    if (!LoginModePolicy.chatForced(loginMode)) {
+                        assertTrue(allowed, "AUTO/GUI keep announcement");
+                    }
+                }
+            }
+        }
+    }
 
     @Test
     void guiDisabledKeyExistsInAllTenLocalesWithOnlyPrefixPlaceholder() throws Exception {
