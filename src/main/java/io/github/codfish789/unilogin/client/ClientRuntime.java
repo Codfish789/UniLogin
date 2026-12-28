@@ -699,7 +699,7 @@ public final class ClientRuntime {
         return Math.max(1, UxPolicy.remainingSeconds(deadline, System.currentTimeMillis()));
     }
 
-    /** Attempts row is shown only on the LOGIN form and only for a real server count (not 0xFF). */
+    /** Attempts row is shown on BOTH Register and Login for a real server count (not 0xFF). */
     static boolean showAttempts(boolean registerForm) {
         return UxPolicy.showAttempts(registerForm, remainingAttempts);
     }

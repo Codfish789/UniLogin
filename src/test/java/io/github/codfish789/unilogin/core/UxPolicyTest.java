@@ -90,9 +90,12 @@ public class UxPolicyTest {
     }
 
     @Test
-    public void attemptsRowOnlyOnLoginWithRealServerCount() {
-        assertFalse(UxPolicy.showAttempts(true, 2));   // Register form never shows attempts
-        assertFalse(UxPolicy.showAttempts(true, 0xFF));
+    public void attemptsRowShownOnBothFormsWithRealServerCount() {
+        assertTrue(UxPolicy.showAttempts(true, 2));    // Register form shows real attempts too
+        assertTrue(UxPolicy.showAttempts(true, 0));
+        assertTrue(UxPolicy.showAttempts(true, 254));
+        assertFalse(UxPolicy.showAttempts(true, 0xFF)); // unknown/0xFF hidden
+        assertFalse(UxPolicy.showAttempts(true, -1));
         assertTrue(UxPolicy.showAttempts(false, 2));
         assertTrue(UxPolicy.showAttempts(false, 0));
         assertTrue(UxPolicy.showAttempts(false, 254));
@@ -127,5 +130,15 @@ public class UxPolicyTest {
         assertTrue(UxPolicy.titleNeedsRestart(true, 1, 1, "en_us", "zh_cn"));
         // unknown previous locale also restarts
         assertTrue(UxPolicy.titleNeedsRestart(true, 1, 1, null, "en_us"));
+    }
+
+    @Test
+    public void registerStatusLineShowsAttempts() throws Exception {
+        String gui = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/io/github/codfish789/unilogin/client/GuiUniLogin.java")),
+                java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue("status line shows attempts on Register too", gui.contains("if (showAttempts(registerForm())) {"));
+        assertFalse("old login-only gate removed", gui.contains("!registerForm() && showAttempts(false)"));
+        assertTrue("status line still uses localized attempts label", gui.contains("\"unilogin.gui.label.remainingAttempts\""));
     }
 }

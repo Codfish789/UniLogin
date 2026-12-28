@@ -80,9 +80,9 @@ public final class UxPolicy {
         return (int) Math.max(0L, (left + 999L) / 1000L);
     }
 
-    /** Attempts row: LOGIN form only and only a real server count (0xFF / unknown hidden). */
+    /** Attempts row: shown on BOTH Register and Login for a real server count (0xFF / unknown hidden). */
     public static boolean showAttempts(boolean registerForm, int remainingAttempts) {
-        return !registerForm && remainingAttempts >= 0 && remainingAttempts <= 0xFE;
+        return remainingAttempts >= 0 && remainingAttempts <= 0xFE;
     }
 
     /**
