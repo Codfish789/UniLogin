@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
@@ -35,7 +36,9 @@ import java.util.Map;
  * the screen; the only exits are the explicit switch-to-chat button, Disconnect, authentication
  * success, MODE_STATE(guiOpen=0), KICK or connection loss; independent per-field eye toggles;
  * Enter submit / Tab field cycling; error clears inputs; rebuildWidgets/onServerForm; close
- * clears password state; nothing is persisted.
+ * clears password state. The only persisted data is the optional obfuscated remember-password
+ * record, written only after a ticked successful GUI login; the LOGIN form autofills a matching
+ * record into the password field (with the checkbox ticked) but never auto-submits.
  */
 public final class LoginScreen extends Screen {
     private static final int KEY_SPACE = 32;
@@ -52,6 +55,8 @@ public final class LoginScreen extends Screen {
     private Button disconnectButton;
     private boolean passwordRevealed;
     private boolean confirmRevealed;
+    /** REMEMBER_PASSWORD: LOGIN form only; toggled by clicking the checkbox row, ticked by autofill. */
+    private boolean rememberChecked;
     private boolean allowClose;
     private int shownForm;
 
@@ -66,6 +71,7 @@ public final class LoginScreen extends Screen {
     private int label2Y;
     private int input2Y;
     private int rulesY;
+    private int rememberY;
     private int infoY;
     private int submitY;
     private int bottomY;
@@ -95,6 +101,7 @@ public final class LoginScreen extends Screen {
         this.eyeX = this.contentX + VanillaUiLayout.INPUT_W + VanillaUiLayout.EYE_GAP;
         this.headingY = this.top + VanillaUiLayout.HEADING_Y;
         this.welcomeY = this.headingY + 14;
+        this.rememberY = this.top + VanillaUiLayout.LOGIN_REMEMBER_Y;
         if (this.registerLayout) {
             this.label1Y = this.top + VanillaUiLayout.REG_LABEL1_Y;
             this.input1Y = this.top + VanillaUiLayout.REG_INPUT1_Y;
@@ -171,6 +178,23 @@ public final class LoginScreen extends Screen {
         this.passwordField.setFocused(true);
         this.shownForm = ClientAuthState.form;
         this.applyFormState();
+
+        // REMEMBER_PASSWORD §3.1: autofill only when the LOGIN screen is (re)created and a matching
+        // record exists. Consuming the pending clear-input flag is essential: REAUTH / /login gui /
+        // a fresh Challenge set it, and without consuming it here the next tick would wipe the
+        // just-filled field. Without a matching record the flag is left alone so failure-driven
+        // clearing still happens. init() always builds fresh (empty) fields, so user input is never
+        // overwritten, and nothing is ever auto-submitted.
+        this.rememberChecked = false;
+        if (!this.registerLayout) {
+            String saved = ClientConfig.rememberedPasswordFor(ClientAuthState.currentServerKey(),
+                    ClientAuthState.rememberUsername());
+            if (saved != null && !saved.isEmpty()) {
+                this.passwordField.setValue(saved);
+                this.rememberChecked = true;
+                ClientAuthState.consumeClearInput();
+            }
+        }
     }
 
     private Button eyeButton(int x, int y, boolean confirm) {
@@ -242,7 +266,7 @@ public final class LoginScreen extends Screen {
         String pw = this.passwordField.getValue();
         String confirm = register && this.confirmField != null ? this.confirmField.getValue() : "";
         int action = register ? ProtocolConstants.ACTION_REGISTER : ProtocolConstants.ACTION_LOGIN;
-        ClientAuthState.submit(action, pw, confirm);
+        ClientAuthState.submit(action, pw, confirm, !register && this.rememberChecked);
         // Password material never lingers in the widgets after a submit attempt or local rejection.
         this.passwordField.setValue("");
         if (this.confirmField != null) {
@@ -250,6 +274,42 @@ public final class LoginScreen extends Screen {
         }
         this.passwordField.setFocused(true);
         ClientAuthState.consumeClearInput();
+    }
+
+    /**
+     * REMEMBER_PASSWORD §4.2: only the checkbox row toggles; every other click (password/confirm
+     * fields, eye buttons, primary/secondary buttons) is handed to super unchanged. The checkbox is
+     * pure drawing + hit-testing, never a focusable widget, so Tab/Enter/Esc and field focus stay
+     * exactly as before. Register ignores the hit area completely.
+     */
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        if (!isRegister() && event.isLeftMouse() && this.isRememberHit(event.x(), event.y())) {
+            this.rememberChecked = !this.rememberChecked;
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
+
+    private boolean isRememberHit(double mouseX, double mouseY) {
+        if (isRegister() || this.font == null) {
+            return false;
+        }
+        String label = ClientLang.t("unilogin.gui.checkbox.rememberPassword");
+        return VanillaUiLayout.rememberHit(mouseX, mouseY, this.contentX, this.rememberY, this.font.width(label));
+    }
+
+    private boolean isRememberHovered() {
+        if (isRegister() || this.minecraft == null || this.minecraft.mouseHandler == null) {
+            return false;
+        }
+        try {
+            return this.isRememberHit(
+                    this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow()),
+                    this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow()));
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     @Override
@@ -446,6 +506,27 @@ public final class LoginScreen extends Screen {
                     colored(ClientLang.t("unilogin.gui.placeholder.confirmPassword"), VanillaUiLayout.HINT));
         }
 
+        // REMEMBER_PASSWORD §4.2: remember-password checkbox (LOGIN form only; 10x10 vanilla box,
+        // gold 5-rect tick when checked, shadowed label at boxX+14/rememberY+1, hover = white).
+        // The whole row (box + label + 4px pad) is the hit area; Register never draws it.
+        if (!this.registerLayout) {
+            boolean rememberHover = this.isRememberHovered();
+            int boxColor = 0xFF000000 | (rememberHover ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY);
+            context.fill(this.contentX, this.rememberY, this.contentX + 10, this.rememberY + 10, boxColor);
+            context.fill(this.contentX + 1, this.rememberY + 1, this.contentX + 9, this.rememberY + 9, 0xFF000000);
+            if (this.rememberChecked) {
+                int tick = 0xFF000000 | VanillaUiLayout.GOLD;
+                context.fill(this.contentX + 2, this.rememberY + 5, this.contentX + 4, this.rememberY + 7, tick);
+                context.fill(this.contentX + 3, this.rememberY + 6, this.contentX + 5, this.rememberY + 8, tick);
+                context.fill(this.contentX + 5, this.rememberY + 4, this.contentX + 7, this.rememberY + 6, tick);
+                context.fill(this.contentX + 6, this.rememberY + 3, this.contentX + 8, this.rememberY + 5, tick);
+                context.fill(this.contentX + 7, this.rememberY + 2, this.contentX + 9, this.rememberY + 4, tick);
+            }
+            tr.accept(TextAlignment.LEFT, this.contentX + 14, this.rememberY + 1,
+                    colored(ClientLang.t("unilogin.gui.checkbox.rememberPassword"),
+                            this.rememberChecked || rememberHover ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY));
+        }
+
         String info = null;
         int infoColor = VanillaUiLayout.RED;
         if (ClientAuthState.errorKey != null) {
@@ -465,7 +546,7 @@ public final class LoginScreen extends Screen {
                 this.drawCenteredFit(tr, rules, this.rulesY, VanillaUiLayout.RULES_GRAY);
             }
         } else if (info != null) {
-            // Login: info sits between the input (ends y=118) and primary button (starts y=136).
+            // Login: info sits between the remember row (124..134) and primary button (starts y=150).
             this.drawCenteredFit(tr, info, this.infoY, infoColor);
         }
 
