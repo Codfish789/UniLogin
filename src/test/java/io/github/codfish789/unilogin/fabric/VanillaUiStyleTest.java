@@ -48,9 +48,10 @@ class VanillaUiStyleTest {
         assertEquals(182, UiTheme.REGISTER_SECONDARY_Y);
         assertEquals(88, UiTheme.LOGIN_LABEL_Y);
         assertEquals(98, UiTheme.LOGIN_INPUT_Y);
-        assertEquals(124, UiTheme.LOGIN_INFO_Y);
-        assertEquals(136, UiTheme.LOGIN_PRIMARY_Y);
-        assertEquals(164, UiTheme.LOGIN_SECONDARY_Y);
+        assertEquals(124, UiTheme.LOGIN_REMEMBER_Y);
+        assertEquals(138, UiTheme.LOGIN_INFO_Y);
+        assertEquals(150, UiTheme.LOGIN_PRIMARY_Y);
+        assertEquals(178, UiTheme.LOGIN_SECONDARY_Y);
         assertEquals(207, UiTheme.STATUS_Y);
         assertEquals(0, UiTheme.verticalOffset(240));
         assertEquals(60, UiTheme.verticalOffset(360));
