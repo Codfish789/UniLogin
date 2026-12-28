@@ -58,6 +58,7 @@
   "unilogin.cmd.purge.none": "&7沒有帳戶符合清除標準。",
   "unilogin.cmd.purge.partial": "&ePurge 部分完成：{accounts} 帳戶和 {restores} 快照已刪除；發生錯誤，您可以重試。",
   "unilogin.cmd.gui.unavailable": "{prefix}&eWindow 登入不可用（無 UniLogin 用戶端或協定不相容）。請使用&a/login <密碼>&e。",
+  "unilogin.cmd.gui.disabled": "{prefix}&e伺服器已停用視窗登入，請使用 &a/login &7<密碼>&e。",
   "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&a您已經登入。",
   "unilogin.cmd.info.header": "&bUniLogin 帳戶資訊：&f{player}",
   "unilogin.cmd.info.registered": "已註冊：{value}",

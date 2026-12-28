@@ -371,6 +371,26 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     @Override
+    public void customTitleStart(UUID playerId, String titleLegacy, String subtitleLegacy,
+                                 int fadeIn, int stay, int fadeOut) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new ClientboundSetTitlesAnimationPacket(fadeIn, stay, fadeOut));
+                p.connection.send(new ClientboundSetTitleTextPacket(
+                        Components.fromLegacy(titleLegacy == null ? "" : titleLegacy)));
+                p.connection.send(new ClientboundSetSubtitleTextPacket(
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom title start failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
     public void titleSubtitle(UUID playerId, String subtitleLegacy) {
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
