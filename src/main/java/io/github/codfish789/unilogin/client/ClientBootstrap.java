@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.client;
 import io.github.codfish789.unilogin.core.AuthManager;
 import io.github.codfish789.unilogin.core.ConfigLoader;
 import io.github.codfish789.unilogin.core.I18n;
+import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.protocol.Messages;
 import io.github.codfish789.unilogin.protocol.NetworkHandler;
@@ -427,9 +428,6 @@ public final class ClientBootstrap {
     }
 
     private static void handleAuthResult(Messages.AuthResult r) {
-        if (r.remainingAttempts >= 0 && r.remainingAttempts <= 254) {
-            remainingAttempts = r.remainingAttempts;
-        }
         if (r.code == Protocol.OK && r.authMethod >= 1 && r.authMethod <= 4) {
             boolean pendingLogin = isPendingGuiLoginResult(r);
             if (pendingLogin) {
@@ -468,6 +466,11 @@ public final class ClientBootstrap {
         if (r.requestId != 0 && r.requestId != pendingRequestId) {
             return;
         }
+        if (r.remainingAttempts >= 0 && r.remainingAttempts <= 254) {
+            // Update only for an accepted (request-matched) result: a stale/mismatched AuthResult
+            // must not overwrite the real count delivered by the current Challenge.
+            remainingAttempts = r.remainingAttempts;
+        }
         boolean pendingLogin = isPendingGuiLoginResult(r);
         if (pendingLogin && r.code == Protocol.ERR_INVALID_PASSWORD) {
             ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername);
@@ -491,7 +494,10 @@ public final class ClientBootstrap {
         if (r.retryAfterMs > 0) {
             retryUntil = now + r.retryAfterMs;
         }
-        if (r.code == Protocol.ERR_RATE_LIMITED || r.code == Protocol.ERR_REQUEST_IN_FLIGHT) {
+        if (r.code == Protocol.ERR_RATE_LIMITED || r.code == Protocol.ERR_REQUEST_IN_FLIGHT
+                || r.code == Protocol.ERR_NONCE_REPLAYED) {
+            // These failures keep the current Challenge valid (the nonce-replay path explicitly
+            // does not rotate); allow the next submit against the same Challenge.
             awaitingChallenge = false;
         } else {
             awaitingChallenge = true; // server rotates the Challenge on failure; wait for the new one
@@ -579,13 +585,23 @@ public final class ClientBootstrap {
 
         @SubscribeEvent
         public void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-            resetState();
+            // A play-packet Challenge may already have been processed when this join callback fires;
+            // only defensively reset when no Challenge/hello state exists yet.
+            if (ClientResetPolicy.shouldResetOnJoin(authenticated, helloSent, challenge != null)) {
+                resetState();
+            }
         }
     }
 
     private static void tickClient() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.getConnection() == null) {
+            // Same-JVM kick/disconnect -> reconnect must reset helloSent / challenge / auth state
+            // before the next connection's first Challenge so it sends ClientHello again.
+            // Idempotent; only while no play connection/player exists.
+            if (helloSent || challenge != null || authenticated || kickPending || pendingRequestId != 0) {
+                resetState();
+            }
             if (wantGui && mc.screen instanceof AuthScreen) {
                 closeAuthScreen();
             }

@@ -64,6 +64,7 @@ public final class AuthScreen extends Screen {
     private int contentX;
     private int eyeX;
     private int headingY;
+    private int welcomeY;
     private int passLabelY;
     private int passBoxY;
     private int confirmLabelY;
@@ -101,6 +102,7 @@ public final class AuthScreen extends Screen {
         this.eyeX = this.contentX + VanillaUiLayout.INPUT_W + VanillaUiLayout.EYE_GAP;
         this.showAttempts = ClientViewPolicy.showAttempts(form, ClientBootstrap.remainingAttempts);
         this.headingY = this.top + VanillaUiLayout.HEADING_Y;
+        this.welcomeY = this.headingY + 14;
         if (form == Protocol.FORM_REGISTER) {
             this.passLabelY = this.top + VanillaUiLayout.REG_LABEL1_Y;
             this.passBoxY = this.top + VanillaUiLayout.REG_INPUT1_Y;
@@ -534,6 +536,10 @@ public final class AuthScreen extends Screen {
             ClientBootstrap.clearError();
             NetworkHandler.sendToServer(Protocol.C2S_AUTH_SUBMIT, appFrame);
         } catch (Throwable t) {
+            // The submit was never sent: do not leave canSubmit() blocked on a phantom pending request.
+            ClientBootstrap.pendingRequestId = 0;
+            ClientBootstrap.pendingAction = 0;
+            ClientBootstrap.pendingSince = 0;
             setLocalError("unilogin.error.internal_error", null);
             ClientBootstrap.clearPendingRemember();
             clearSecrets();
@@ -673,6 +679,15 @@ public final class AuthScreen extends Screen {
         String heading = ClientBootstrap.t(ClientViewPolicy.headingKey(form));
         g.drawCenteredString(this.font, Component.literal(heading), this.width / 2, this.headingY,
                 0xFF000000 | VanillaUiLayout.WHITE);
+
+        // Server announcement / welcome from the Challenge: plain green line under the form heading,
+        // scaled down to the content width for long announcements (restores the v2 regression).
+        Messages.Challenge challenge = ClientBootstrap.challenge;
+        String welcome = challenge == null ? "" : challenge.welcome;
+        if (welcome != null && !welcome.isEmpty()) {
+            this.drawCenteredFit(g, welcome.replace('\n', ' '), this.width / 2, this.welcomeY,
+                    VanillaUiLayout.SUCCESS);
+        }
 
         // Labels: white with shadow, left-aligned to the input edge.
         g.drawString(this.font, ClientBootstrap.t("unilogin.gui.field.password"), this.contentX, this.passLabelY,
