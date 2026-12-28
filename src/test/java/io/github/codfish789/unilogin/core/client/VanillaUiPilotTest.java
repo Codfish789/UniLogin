@@ -269,7 +269,7 @@ class VanillaUiPilotTest {
         assertTrue(src.contains("errorText(key)"), "server inline errors fill {min}/{max}/{attempts}");
         assertTrue(src.contains("\"min\", minLen(), \"max\", maxLen()")
                         && src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts)")
-                        && src.contains("\"millis\", millis") && src.contains("\"minutes\", minutes"),
+                        && src.contains("\"millis\", Math.max(1L, millisLeft)") && src.contains("\"minutes\", Math.max(1L, minutesLeft)"),
                 "errorText supplies min/max/attempts/millis/minutes");
         assertTrue(src.contains("float scale = w > VanillaUiLayout.CONTENT_W ? (float) VanillaUiLayout.CONTENT_W / (float) w : 1.0f;")
                         && src.contains("g.pose().scale(scale, scale, 1.0f)"),
