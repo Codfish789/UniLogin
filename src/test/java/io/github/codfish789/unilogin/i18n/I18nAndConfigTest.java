@@ -660,19 +660,19 @@ public class I18nAndConfigTest {
     }
 
     // ------------------------------------------------------------------
-    // Retrofit 2026-12-25: 168-key parity, actionbar template, command-only subtitles
+    // Retrofit 2026-12-25: 169-key parity, actionbar template, command-only subtitles
     // ------------------------------------------------------------------
 
     @Test
-    public void allTenLocalesShare168KeyParityWithActionbarAndSecondlessSubtitles() throws Exception {
+    public void allTenLocalesShare169KeyParityWithActionbarAndSecondlessSubtitles() throws Exception {
         Map<String, String> en = loadLocale("en_us");
         String actionKey = "unilogin.reminder.actionbar";
-        assertEquals(168, en.size());
+        assertEquals(169, en.size());
         assertTrue(en.containsKey(actionKey));
         for (String loc : I18n.BUILTIN_LOCALES) {
             Map<String, String> m = loadLocale(loc);
             assertEquals("key parity " + loc, en.keySet(), m.keySet());
-            assertEquals("key count " + loc, 168, m.size());
+            assertEquals("key count " + loc, 169, m.size());
             String ab = m.get(actionKey);
             assertNotNull(loc + " actionbar", ab);
             assertTrue(loc + " actionbar needs {seconds}", ab.contains("{seconds}"));

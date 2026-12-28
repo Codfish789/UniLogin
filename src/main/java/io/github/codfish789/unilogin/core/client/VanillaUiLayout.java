@@ -31,10 +31,22 @@ public final class VanillaUiLayout {
     public static final int REG_SECONDARY_Y = 182;
     public static final int LOGIN_LABEL_Y = 88;
     public static final int LOGIN_INPUT_Y = 98;
-    public static final int LOGIN_INFO_Y = 124;
-    public static final int LOGIN_PRIMARY_Y = 136;
-    public static final int LOGIN_SECONDARY_Y = 164;
+    public static final int LOGIN_REMEMBER_Y = 124;
+    public static final int LOGIN_INFO_Y = 138;
+    public static final int LOGIN_PRIMARY_Y = 150;
+    public static final int LOGIN_SECONDARY_Y = 178;
     public static final int STATUS_Y = 207;
+
+    /** Remember-password checkbox geometry (1x logical pixels; spec REMEMBER_PASSWORD §4.2). */
+    public static final int REMEMBER_BOX = 10;
+    public static final int REMEMBER_LABEL_GAP = 14;
+    public static final int REMEMBER_HIT_RIGHT_PAD = 4;
+
+    /** Inclusive hit region: x in [boxX, boxX + 14 + textWidth + 4], y in [rememberY - 1, rememberY + 12]. */
+    public static boolean rememberHit(int mouseX, int mouseY, int boxX, int rememberY, int textWidth) {
+        return mouseX >= boxX && mouseX <= boxX + REMEMBER_LABEL_GAP + textWidth + REMEMBER_HIT_RIGHT_PAD
+                && mouseY >= rememberY - 1 && mouseY <= rememberY + 12;
+    }
 
     /** Vertical offset to centre the 427x240-style vanilla block in a taller logical canvas. */
     public static int verticalOffset(int screenHeight) {
@@ -99,7 +111,8 @@ public final class VanillaUiLayout {
                 && REG_SECONDARY_Y + BUTTON_H <= STATUS_Y
                 && STATUS_Y + 9 <= REF_H
                 && LOGIN_LABEL_Y + 9 <= LOGIN_INPUT_Y
-                && LOGIN_INPUT_Y + 20 <= LOGIN_INFO_Y
+                && LOGIN_INPUT_Y + 20 <= LOGIN_REMEMBER_Y
+                && LOGIN_REMEMBER_Y + 12 <= LOGIN_INFO_Y
                 && LOGIN_INFO_Y + 9 <= LOGIN_PRIMARY_Y
                 && LOGIN_PRIMARY_Y + BUTTON_H + 4 <= LOGIN_SECONDARY_Y
                 && LOGIN_SECONDARY_Y + BUTTON_H <= STATUS_Y;

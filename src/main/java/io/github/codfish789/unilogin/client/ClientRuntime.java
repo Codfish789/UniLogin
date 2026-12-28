@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import io.github.codfish789.unilogin.i18n.I18n;
 import io.github.codfish789.unilogin.protocol.Crypto;
 import io.github.codfish789.unilogin.protocol.Frames;
@@ -37,10 +38,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * Optional client runtime (1.8.9). Holds only non-sensitive UI/protocol state: Challenge,
- * pending request id, timers, UI mode. Passwords exist briefly as char[] in the GUI
- * submit call and are zeroed; nothing sensitive is persisted. {@code client.json} stores
- * only {@code configVersion}, {@code lastUiMode}, {@code keybind}.
+ * Optional client runtime (1.10.2). Holds UI/protocol state: Challenge, pending request id,
+ * timers, UI mode. Passwords exist briefly as char[] in the GUI submit call and are zeroed;
+ * the only optional persisted secret is the user-opted-in remember-password record
+ * (obfuscated, not encrypted; saved only after a successful GUI login with the checkbox
+ * checked). {@code client.json} stores {@code configVersion}, {@code lastUiMode},
+ * {@code keybind}, and optionally {@code rememberedServer}/{@code rememberedUsername}/
+ * {@code rememberedPassword}. Shared computers should not enable 'remember password'.
  */
 public final class ClientRuntime {
 
@@ -70,6 +74,17 @@ public final class ClientRuntime {
     static volatile boolean guiShown;
     static String lastUiMode; // null = not remembered
     static String keybind = "NONE";
+    /** Optional remember-password record (only present when the user opted in and login succeeded). */
+    static String rememberedServer;
+    static String rememberedUsername;
+    static String rememberedPassword; // v1: obfuscated value; never plaintext
+    /** In-flight GUI LOGIN submit (cleared after the matching AuthResult or any reset/disconnect). */
+    static volatile boolean pendingRemember;
+    static volatile String pendingPassword;
+    static volatile String pendingServer;
+    static volatile String pendingUsername;
+    /** Test seam only (null in production): lets storage tests point client.json at a temp file. */
+    static File configFileOverride;
     private static KeyBinding keyBinding;
     private static String lastLanguage;
 
@@ -96,12 +111,19 @@ public final class ClientRuntime {
     }
 
     private static File clientConfigFile() {
+        if (configFileOverride != null) {
+            return configFileOverride;
+        }
         Minecraft mc = Minecraft.getMinecraft();
         File dir = new File(mc.mcDataDir, "config/unilogin");
         return new File(dir, "client.json");
     }
 
-    private static void loadConfig() {
+    static synchronized void loadConfig() {
+        // A corrupt/incomplete record never leaves a stale in-memory remembered secret behind.
+        rememberedServer = null;
+        rememberedUsername = null;
+        rememberedPassword = null;
         File f = clientConfigFile();
         if (!f.isFile()) {
             return;
@@ -139,14 +161,32 @@ public final class ClientRuntime {
                     keybind = v;
                 }
             }
+            JsonElement rs = o.get("rememberedServer");
+            JsonElement ru = o.get("rememberedUsername");
+            JsonElement rp = o.get("rememberedPassword");
+            if (rs != null && rs.isJsonPrimitive() && rs.getAsJsonPrimitive().isString()
+                    && ru != null && ru.isJsonPrimitive() && ru.getAsJsonPrimitive().isString()
+                    && rp != null && rp.isJsonPrimitive() && rp.getAsJsonPrimitive().isString()) {
+                String srv = rs.getAsString();
+                String usr = ru.getAsString();
+                String pwd = rp.getAsString();
+                if (!srv.isEmpty() && !usr.isEmpty() && !pwd.isEmpty()) {
+                    rememberedServer = srv;
+                    rememberedUsername = usr;
+                    rememberedPassword = pwd;
+                }
+            }
         } catch (Throwable t) {
             // corrupt client config -> defaults, never crash, never block joining
             lastUiMode = null;
             keybind = "NONE";
+            rememberedServer = null;
+            rememberedUsername = null;
+            rememberedPassword = null;
         }
     }
 
-    static void saveConfig() {
+    static synchronized void saveConfig() {
         try {
             File f = clientConfigFile();
             File dir = f.getParentFile();
@@ -159,7 +199,13 @@ public final class ClientRuntime {
                 o.addProperty("lastUiMode", lastUiMode);
             }
             o.addProperty("keybind", keybind == null ? "NONE" : keybind);
-            // Only these three non-sensitive fields are ever written.
+            if (rememberedServer != null && rememberedUsername != null && rememberedPassword != null
+                    && !rememberedServer.isEmpty() && !rememberedUsername.isEmpty()
+                    && !rememberedPassword.isEmpty()) {
+                o.addProperty("rememberedServer", rememberedServer);
+                o.addProperty("rememberedUsername", rememberedUsername);
+                o.addProperty("rememberedPassword", rememberedPassword);
+            }
             OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8);
             try {
                 w.write(GSON.toJson(o));
@@ -168,11 +214,111 @@ public final class ClientRuntime {
             } finally {
                 w.close();
             }
+            try {
+                // Best effort on POSIX filesystems; Windows is ignored.
+                java.nio.file.Files.setPosixFilePermissions(f.toPath(),
+                        java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+            } catch (Throwable ignored) {
+                // no POSIX support
+            }
         } catch (Throwable t) {
             LOG.warn("UniLogin client: could not save client.json ({})", t.getClass().getSimpleName());
         }
     }
 
+    // ------------------------------------------------------------------
+    // optional remember-password storage (client-only; obfuscated, not encrypted)
+    // ------------------------------------------------------------------
+
+    /** Clears only the in-flight submit remember data (never the saved client.json record). */
+    static void clearPendingRemember() {
+        pendingRemember = false;
+        pendingPassword = null;
+        pendingServer = null;
+        pendingUsername = null;
+    }
+
+    private static boolean rememberedMatches(String server, String username) {
+        if (server == null || username == null || rememberedServer == null || rememberedUsername == null) {
+            return false;
+        }
+        return rememberedServer.trim().equalsIgnoreCase(server.trim())
+                && rememberedUsername.trim().equalsIgnoreCase(username.trim());
+    }
+
+    /** Returns the decoded password only when the saved record matches server+username (case-insensitive). */
+    static synchronized String rememberedPasswordFor(String server, String username) {
+        if (!rememberedMatches(server, username) || rememberedPassword == null) {
+            return null;
+        }
+        String plain = RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
+        return plain == null || plain.isEmpty() ? null : plain;
+    }
+
+    /** Saves the single most-recent record (last checked GUI login); empty password is equivalent to forget. */
+    static synchronized void rememberLogin(String server, String username, String password) {
+        String srv = server == null ? "" : server.trim().toLowerCase(Locale.ROOT);
+        String usr = username == null ? "" : username.trim();
+        String enc = RememberedSecret.encode(srv, usr, password);
+        if (enc == null || enc.isEmpty()) {
+            rememberedServer = null;
+            rememberedUsername = null;
+            rememberedPassword = null;
+        } else {
+            rememberedServer = srv;
+            rememberedUsername = usr;
+            rememberedPassword = enc;
+        }
+        saveConfig();
+    }
+
+    static synchronized void forgetRemembered() {
+        rememberedServer = null;
+        rememberedUsername = null;
+        rememberedPassword = null;
+        saveConfig();
+    }
+
+    /** Clears the saved record only when it belongs to the same server+username (case-insensitive). */
+    static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (!rememberedMatches(server, username)) {
+            return;
+        }
+        rememberedServer = null;
+        rememberedUsername = null;
+        rememberedPassword = null;
+        saveConfig();
+    }
+
+    /** Normalized current server key: serverIP lowercase, "local" for singleplayer, else "unknown". */
+    static String currentServerKey() {
+        try {
+            Minecraft mc = Minecraft.getMinecraft();
+            Object data = mc.getCurrentServerData();
+            if (data != null) {
+                String ip = ((net.minecraft.client.multiplayer.ServerData) data).serverIP;
+                if (ip != null && !ip.trim().isEmpty()) {
+                    return ip.trim().toLowerCase(Locale.ROOT);
+                }
+            }
+            if (mc.isSingleplayer()) {
+                return "local";
+            }
+            return "unknown";
+        } catch (Throwable t) {
+            return "unknown";
+        }
+    }
+
+    /** Current logged-in account name from the Minecraft session. */
+    static String currentUsername() {
+        try {
+            String u = Minecraft.getMinecraft().getSession().getUsername();
+            return u == null ? "" : u;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
     // ------------------------------------------------------------------
     // locale / text helpers
     // ------------------------------------------------------------------
@@ -360,6 +506,7 @@ public final class ClientRuntime {
         if (kickPending) {
             return;
         }
+        clearPendingRemember();
         if (wasAuthenticated) {
             // server re-locked us (e.g. /logout, admin reset): fresh unauthenticated episode
             authenticated = false;
@@ -393,17 +540,31 @@ public final class ClientRuntime {
         errorPh = Collections.emptyMap();
     }
 
-    private static void handleAuthResult(Frames.AuthResult r) {
+    static void handleAuthResult(Frames.AuthResult r) {
         boolean activeOk = r.requestId == 0 && r.action == 0 && r.code == ResultCode.OK && r.authMethod >= 1 && r.authMethod <= 4;
         if (activeOk) {
+            clearPendingRemember();
             markAuthenticated();
             return;
         }
         if (pendingRequestId == 0 || r.requestId != pendingRequestId) {
             return;
         }
+        boolean wasGuiLogin = pendingAction == Frames.ACTION_LOGIN;
+        boolean shouldRemember = pendingRemember;
+        String rememberedPw = pendingPassword;
+        String rememberedSrv = pendingServer;
+        String rememberedUsr = pendingUsername;
         pendingRequestId = 0;
+        clearPendingRemember();
         if (r.code == ResultCode.OK) {
+            if (wasGuiLogin && r.action == Frames.ACTION_LOGIN) {
+                if (shouldRemember) {
+                    rememberLogin(rememberedSrv, rememberedUsr, rememberedPw);
+                } else {
+                    forgetRememberedIfMatches(rememberedSrv, rememberedUsr);
+                }
+            }
             if (r.authMethod >= 1 && r.authMethod <= 4) {
                 markAuthenticated();
             } else {
@@ -415,6 +576,11 @@ public final class ClientRuntime {
                 ClientRuntime.notifyGuiRefresh();
             }
             return;
+        }
+        if (wasGuiLogin && r.action == Frames.ACTION_LOGIN && r.code == ResultCode.ERR_INVALID_PASSWORD) {
+            // Safety rule: never keep/auto-fill an old password after a rejected login, whether
+            // or not the checkbox was checked. Only the matching server+username record is cleared.
+            forgetRememberedIfMatches(rememberedSrv, rememberedUsr);
         }
         long now = System.currentTimeMillis();
         retryUntil = r.retryAfterMs > 0 ? now + r.retryAfterMs : 0;
@@ -447,6 +613,7 @@ public final class ClientRuntime {
             markAuthenticated();
         } else if (e.code == ResultCode.ERR_BAD_REQUEST) {
             pendingRequestId = 0;
+            clearPendingRemember();
             errorKey = "unilogin.error.bad_request";
             errorPh = Collections.emptyMap();
             notifyGuiRefresh();
@@ -454,6 +621,7 @@ public final class ClientRuntime {
     }
 
     private static void markIncompatible() {
+        clearPendingRemember();
         incompatible = true;
         holding = false;
         guiShown = false;
@@ -474,6 +642,7 @@ public final class ClientRuntime {
     }
 
     private static void markAuthenticated() {
+        clearPendingRemember();
         authenticated = true;
         guiShown = false;
         challenge = null;
@@ -511,13 +680,19 @@ public final class ClientRuntime {
         }
     }
 
-    /** Called by GUI on submit. Returns true when the request was sent (pending set). */
+    /** Legacy 3-arg submit (unchecked remember) kept for existing callers/tests. */
     static boolean submit(String password, String confirm, boolean register) {
+        return submit(password, confirm, register, false);
+    }
+
+    /** Called by GUI on submit. Returns true when the request was sent (pending set). */
+    static boolean submit(String password, String confirm, boolean register, boolean remember) {
         Minecraft mc = Minecraft.getMinecraft();
         Frames.Challenge ch = challenge;
         if (ch == null || authenticated || kickPending || incompatible || pendingRequestId != 0) {
             return false;
         }
+        clearPendingRemember();
         long now = System.currentTimeMillis();
         if (now < retryUntil) {
             errorKey = "unilogin.error.rate_limited";
@@ -598,6 +773,15 @@ public final class ClientRuntime {
                 byte[] wire = Frames.toWire(new Frames.AuthSubmit(requestId, rsa, iv, ciphertext));
                 pendingRequestId = requestId;
                 pendingAction = action;
+                if (!register) {
+                    // Snapshot at submit time: server/account can change before the AuthResult returns.
+                    pendingRemember = remember;
+                    pendingPassword = pwStr;
+                    pendingServer = currentServerKey();
+                    pendingUsername = currentUsername();
+                } else {
+                    clearPendingRemember();
+                }
                 errorKey = null;
                 errorPh = Collections.emptyMap();
                 NetworkChannel.sendToServer(wire);
@@ -611,6 +795,7 @@ public final class ClientRuntime {
                 Arrays.fill(cf, '\0');
             }
         } catch (Throwable t) {
+            clearPendingRemember();
             errorKey = "unilogin.error.generic";
             errorPh = Collections.emptyMap();
             LOG.warn("UniLogin client: submit failed ({})", t.getClass().getSimpleName());
@@ -629,6 +814,7 @@ public final class ClientRuntime {
     }
 
     static void switchToChat() {
+        clearPendingRemember();
         lastUiMode = "CHAT";
         saveConfig();
         pendingRequestId = 0;
@@ -658,6 +844,7 @@ public final class ClientRuntime {
     }
 
     static void disconnect() {
+        clearPendingRemember();
         holding = false;
         guiShown = false;
         kickPending = true;
@@ -756,6 +943,7 @@ public final class ClientRuntime {
     }
 
     static void resetForNewSession() {
+        clearPendingRemember();
         challenge = null;
         challengeAt = 0;
         helloSent = false;
