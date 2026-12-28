@@ -225,13 +225,7 @@ final class ClientConfig {
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
-            Path tmp = f.resolveSibling("client.json.tmp");
-            Files.writeString(tmp, o.toString(), StandardCharsets.UTF_8);
-            try {
-                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (Exception e) {
-                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
-            }
+            io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f, o.toString());
             try {
                 // Best effort on POSIX filesystems; Windows/non-POSIX throws and is ignored.
                 Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
