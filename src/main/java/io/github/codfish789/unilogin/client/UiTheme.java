@@ -69,6 +69,22 @@ public final class UiTheme {
                 && mouseY >= rememberY - 1 && mouseY <= rememberY + 12;
     }
 
+    /**
+     * Init-state rule for the remember checkbox: only a brand-new LOGIN screen may autofill
+     * (checked iff a saved record exists); Register always clears; a non-first init (window
+     * resize / rebuild / form switch) keeps the player's current choice and never re-reads/fills.
+     */
+    public static boolean rememberCheckedForInit(boolean firstInit, boolean register,
+                                                 boolean currentChecked, boolean hasSaved) {
+        if (register) {
+            return false;
+        }
+        if (firstInit) {
+            return hasSaved;
+        }
+        return currentChecked;
+    }
+
     /** Vertical offset to centre the 427x240-style vanilla block in a taller logical canvas. */
     public static int verticalOffset(int screenHeight) {
         return Math.max(0, (screenHeight - BASE_HEIGHT) / 2);

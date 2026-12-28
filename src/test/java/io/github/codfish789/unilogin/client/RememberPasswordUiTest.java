@@ -68,14 +68,68 @@ public class RememberPasswordUiTest {
         assertFalse(UiTheme.rememberHit(boxX, y + 13, boxX, y, textWidth));
     }
 
+    private static int countOccurrences(String s, String needle) {
+        int n = 0;
+        int i = 0;
+        while ((i = s.indexOf(needle, i)) >= 0) {
+            n++;
+            i += needle.length();
+        }
+        return n;
+    }
+
+    @Test
+    public void oncePerScreenInitGuardStateMatrix() throws Exception {
+        // resolveRememberCheckedForInit(firstInit, register, currentChecked, hasSaved)
+        assertTrue("first LOGIN init with saved record autofills + checks",
+                UiTheme.rememberCheckedForInit(true, false, false, true));
+        assertFalse("first LOGIN init without record stays unchecked",
+                UiTheme.rememberCheckedForInit(true, false, false, false));
+        assertFalse("first init on REGISTER never checks/autofills",
+                UiTheme.rememberCheckedForInit(true, true, true, true));
+        assertFalse("non-first LOGIN init (resize after failure) must not re-check from saved record",
+                UiTheme.rememberCheckedForInit(false, false, false, true));
+        assertTrue("non-first LOGIN init (resize) preserves user's current checked state",
+                UiTheme.rememberCheckedForInit(false, false, true, true));
+        assertFalse("Login -> Register init clears checkbox",
+                UiTheme.rememberCheckedForInit(false, true, true, true));
+        assertFalse("then Register -> Login init keeps cleared state and does not autofill",
+                UiTheme.rememberCheckedForInit(false, false, false, true));
+
+        String gui = read("src/main/java/io/github/codfish789/unilogin/client/GuiUniLogin.java");
+        String init = block(gui, "public void initGui()", "private String submitLabel()");
+        assertTrue("instance field defaults to false (new screen is first init)",
+                gui.contains("private boolean rememberInitialized;"));
+        assertTrue("second initGui does not reset the flag", init.indexOf("rememberInitialized = true;")
+                > init.indexOf("boolean firstInit = !rememberInitialized;"));
+        assertTrue("only the first init+LOGIN branch queries the record",
+                init.contains("if (firstInit && !register) {") && countOccurrences(init, "rememberedPasswordFor(") == 1);
+        assertTrue("password written only when a record was read on first init",
+                init.indexOf("if (hasSaved)") > init.indexOf("rememberCheckedForInit(")
+                        && init.indexOf("pwField.setText(saved);") > init.indexOf("if (hasSaved)"));
+        // onResult clears checkbox after failure; a later non-first resize cannot restore it.
+        String onResult = block(gui, "void onResult()", "public void updateScreen()");
+        assertTrue(onResult.contains("rememberChecked = false;"));
+        assertFalse(onResult.contains("rememberInitialized = false;"));
+    }
+
     @Test
     public void guiAutofillsOnlyOnNewLoginScreenAndRendersPureCheckbox() throws Exception {
         String gui = read("src/main/java/io/github/codfish789/unilogin/client/GuiUniLogin.java");
         String init = block(gui, "public void initGui()", "private String submitLabel()");
+        assertTrue("once-per-screen guard", init.contains("boolean firstInit = !rememberInitialized;")
+                && init.contains("rememberInitialized = true;"));
+        assertTrue("autofill only on first init of a LOGIN screen",
+                init.contains("if (firstInit && !register)"));
         assertTrue("autofill hooks into initGui", init.contains("rememberedPasswordFor(ClientRuntime.currentServerKey(),"));
         assertTrue("autofill sets password field", init.contains("pwField.setText(saved);"));
-        assertTrue("autofill checks remember checkbox", init.contains("rememberChecked = true;"));
-        assertTrue("autofill only for LOGIN form", init.contains("if (!registerForm())"));
+        assertTrue("init state goes through explicit helper",
+                init.contains("UiTheme.rememberCheckedForInit(firstInit, register, rememberChecked, hasSaved)"));
+        assertFalse("init must not directly force checked true/false (helper owns the matrix)",
+                init.contains("rememberChecked = true;") || init.contains("rememberChecked = false;"));
+        assertTrue("saved record query occurs after the guard decision",
+                init.indexOf("boolean firstInit = !rememberInitialized;") < init.indexOf("rememberedPasswordFor("));
+        assertEquals("one saved-record query in initGui", 1, countOccurrences(init, "rememberedPasswordFor("));
         String onResult = block(gui, "void onResult()", "public void updateScreen()");
         assertFalse("failed/result screen must not refill the password", onResult.contains("rememberedPasswordFor"));
         assertFalse("failed/result screen must not set autofill password", onResult.contains("pwField.setText(saved)"));
