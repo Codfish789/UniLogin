@@ -6,14 +6,18 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyPairGenerator;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
 import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
+import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
@@ -197,6 +201,128 @@ class RememberPasswordClientTest {
                 "a requestId==0 proactive OK must not consume pending remember state");
     }
 
+    private static Object allocateInstance(Class<?> type) throws Exception {
+        Field unsafeField = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        sun.misc.Unsafe unsafe = (sun.misc.Unsafe) unsafeField.get(null);
+        return unsafe.allocateInstance(type);
+    }
+
+    /** Reflection-only fake Minecraft/player so the real ClientState.submit path can run in a unit test. */
+    private static final class FakeClient implements AutoCloseable {
+        private final Class<?> mcClass;
+        private final Object mc;
+        private final Object previousInstance;
+        private final Object previousUser;
+
+        FakeClient(String username, List<byte[]> sent) throws Exception {
+            mcClass = Class.forName("net.minecraft.client.Minecraft");
+            mc = allocateInstance(mcClass);
+            Field instanceField = mcClass.getDeclaredField("instance");
+            instanceField.setAccessible(true);
+            previousInstance = instanceField.get(null);
+            instanceField.set(null, mc);
+
+            Object user = allocateInstance(Class.forName("net.minecraft.client.User"));
+            Field nameField = user.getClass().getDeclaredField("name");
+            nameField.setAccessible(true);
+            nameField.set(user, username);
+            Field userField = mcClass.getDeclaredField("user");
+            userField.setAccessible(true);
+            previousUser = userField.get(mc);
+            userField.set(mc, user);
+
+            ClientState.sendForTesting = (type, frame) -> sent.add(frame);
+        }
+
+        @Override
+        public void close() throws Exception {
+            ClientState.sendForTesting = null;
+            Field userField = mcClass.getDeclaredField("user");
+            userField.setAccessible(true);
+            userField.set(mc, previousUser);
+            Field instanceField = mcClass.getDeclaredField("instance");
+            instanceField.setAccessible(true);
+            instanceField.set(null, previousInstance);
+        }
+    }
+
+    private static Messages.Challenge testChallenge() throws Exception {
+        KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+        kpg.initialize(2048);
+        byte[] publicDer = kpg.generateKeyPair().getPublic().getEncoded();
+        return new Messages.Challenge(new byte[16], publicDer, Protocol.UI_MODE_GUI, 120, 180, 3, 1, 128,
+                ".*", "Test Server", "Welcome");
+    }
+
+    private static void readyGuiLogin(Messages.Challenge challenge) {
+        ClientState.reset();
+        ClientState.phase = ClientState.Phase.GUI_OPEN;
+        ClientState.challenge = challenge;
+        ClientState.deadline = System.currentTimeMillis() + 60000L;
+        ClientState.helloSent = true;
+    }
+
+    @Test
+    void inFlightResubmitKeepsPendingRememberAndFirstResultSavesFirstPassword() throws Exception {
+        Messages.Challenge challenge = testChallenge();
+        List<byte[]> sent = new ArrayList<>();
+        try (FakeClient ignored = new FakeClient("Steve", sent)) {
+            String server = ClientConfig.currentServerKey();
+            readyGuiLogin(challenge);
+            assertNull(ClientState.submit(false, "FirstPass_1!", "", true), "first submit accepted");
+            long rid = ClientState.pendingId;
+            assertTrue(rid != 0 && ClientState.isPending(), "first submit creates an in-flight request");
+            assertEquals(1, sent.size(), "first submit sends exactly one frame");
+            assertTrue(ClientState.pendingRemember, "checked login snapshots remember=true");
+            assertEquals("FirstPass_1!", ClientState.pendingRememberPassword);
+
+            assertEquals("unilogin.gui.error.submitting",
+                    ClientState.submit(false, "SecondPass_2!", "", false),
+                    "in-flight resubmit is rejected as submitting");
+            assertEquals(rid, ClientState.pendingId, "in-flight resubmit keeps the first requestId");
+            assertTrue(ClientState.pendingRemember, "in-flight resubmit must not clear pending remember");
+            assertEquals("FirstPass_1!", ClientState.pendingRememberPassword,
+                    "in-flight resubmit must not overwrite the first password snapshot");
+            assertEquals("Steve", ClientState.pendingRememberUsername);
+            assertEquals(server, ClientState.pendingRememberServer);
+            assertEquals(1, sent.size(), "in-flight resubmit must not send a second frame");
+
+            ClientState.onServerFrame(Protocol.S2C_AUTH_RESULT, loginOk(rid));
+            assertEquals("FirstPass_1!", ClientConfig.rememberedPasswordFor(server, "Steve"),
+                    "the first matching OK saves the first submitted password");
+            assertNull(ClientState.pendingRememberServer, "matching OK consumes pending remember");
+        }
+    }
+
+    @Test
+    void inFlightResubmitThenInvalidPasswordStillClearsMatchingRecord() throws Exception {
+        Messages.Challenge challenge = testChallenge();
+        List<byte[]> sent = new ArrayList<>();
+        try (FakeClient ignored = new FakeClient("Steve", sent)) {
+            String server = ClientConfig.currentServerKey();
+            ClientConfig.rememberLogin(server, "Steve", "OldPass_123!");
+            readyGuiLogin(challenge);
+            assertNull(ClientState.submit(false, "WrongPass_1!", "", true), "first submit accepted");
+            long rid = ClientState.pendingId;
+            assertTrue(rid != 0 && ClientState.isPending());
+            assertEquals(1, sent.size());
+
+            assertEquals("unilogin.gui.error.submitting",
+                    ClientState.submit(false, "DifferentPass_2!", "", false),
+                    "in-flight resubmit is rejected as submitting");
+            assertEquals(rid, ClientState.pendingId);
+            assertTrue(ClientState.pendingRemember);
+            assertEquals("WrongPass_1!", ClientState.pendingRememberPassword);
+            assertEquals(1, sent.size(), "in-flight resubmit must not send a second frame");
+
+            ClientState.onServerFrame(Protocol.S2C_AUTH_RESULT, loginError(rid, ResultCode.ERR_INVALID_PASSWORD));
+            assertNull(ClientConfig.rememberedPasswordFor(server, "Steve"),
+                    "matching ERR_INVALID_PASSWORD still clears the record after an in-flight resubmit");
+            assertNull(ClientState.pendingRememberServer, "matching error consumes pending remember");
+        }
+    }
+
     @Test
     void loginLayoutConstantsInvariantsAndCheckboxGeometry() {
         assertEquals(124, VanillaUiLayout.LOGIN_REMEMBER_Y);
@@ -235,6 +361,14 @@ class RememberPasswordClientTest {
         assertTrue(screen.contains("this.passwordBox.setValue(remembered)") && screen.contains("this.rememberChecked = true"));
         assertTrue(screen.contains("rememberAutofillDone"), "autofill must be one-shot per screen instance");
         assertTrue(screen.contains("firstInit && !this.registerForm"), "resize/rebuild must not re-fill or overwrite input");
+        String screenSquashed = screen.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\\n]*", " ")
+                .replaceAll("\\s+", " ");
+        assertTrue(screenSquashed.contains(
+                        "if (this.registerForm) { this.rememberChecked = false; } else if (firstInit) { this.rememberChecked = false; }"),
+                "Register init always clears the checkbox; non-first Login init preserves the user's choice");
+        assertTrue(screenSquashed.contains(
+                        "if (firstInit && !this.registerForm) { String remembered = ClientConfig.rememberedPasswordFor("),
+                "only the first Login init autofills; Login -> Register -> Login stays unchecked and is not re-filled");
         assertTrue(screen.contains("ClientState.submit(this.registerForm, pw, confirm,"));
         assertTrue(screen.contains("!this.registerForm && this.rememberChecked"));
         assertTrue(screen.contains("drawRememberCheckbox(") && screen.contains("unilogin.gui.checkbox.rememberPassword"));
@@ -249,5 +383,11 @@ class RememberPasswordClientTest {
         assertTrue(state.contains("ClientConfig.forgetRememberedIfMatches(rememberServer, rememberUsername)"));
         assertTrue(state.contains("ar.code == ResultCode.ERR_INVALID_PASSWORD && pendingLogin"));
         assertTrue(state.contains("clearPendingRemember()"));
+        String stateSquashed = state.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\\n]*", " ")
+                .replaceAll("\\s+", " ");
+        int pendingGuard = stateSquashed.indexOf("if (pendingId != 0) { return \"unilogin.gui.error.submitting\"; }");
+        int clearAfterGuard = stateSquashed.indexOf("clearPendingRemember(); long now = System.currentTimeMillis();");
+        assertTrue(pendingGuard >= 0 && clearAfterGuard > pendingGuard,
+                "in-flight guard must precede clearing pending remember so repeated Enter keeps the snapshot");
     }
 }
