@@ -207,13 +207,14 @@ class RememberedPasswordTest {
         assertTrue(sq.contains("this.rememberY = this.top + VanillaUiLayout.LOGIN_REMEMBER_Y;"));
 
         String init = squashed(method(src, "protected void init()"));
-        assertTrue(init.contains("if (this.autofillPending) { this.autofillPending = false;"));
+        assertTrue(init.contains("boolean firstInit = this.autofillPending; this.autofillPending = false;"));
+        assertTrue(init.contains("if (form != Protocol.FORM_LOGIN) { this.rememberChecked = false; } else if (firstInit) {"));
         assertTrue(init.contains("String saved = ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername());"));
         assertTrue(init.contains("if (this.passwordBox.getValue().length() == 0) { this.passwordBox.setValue(saved); } this.rememberChecked = true;"));
         assertTrue(init.contains("} else { this.rememberChecked = false; }"));
         assertTrue(init.contains("this.setInitialFocus(this.passwordBox);"));
         int focusIdx = init.indexOf("this.setInitialFocus(this.passwordBox);");
-        int autofillIdx = init.indexOf("if (this.autofillPending)");
+        int autofillIdx = init.indexOf("boolean firstInit = this.autofillPending;");
         assertTrue(focusIdx >= 0 && autofillIdx > focusIdx, "autofill happens after focus setup and does not steal focus");
 
         // No clearInputRequested flag exists on NeoForge, and tick() never clears fields after autofill.
@@ -267,6 +268,42 @@ class RememberedPasswordTest {
         String account = squashed(method(src, "private static String accountUsername()"));
         assertTrue(account.contains("mc.getUser() != null && mc.getUser().getName() != null"));
         assertTrue(account.contains("return username();"));
+    }
+
+    @Test
+    void registerFormResetsRememberCheckboxAndStaleLoginDoesNotRefill() throws Exception {
+        String src = read(AUTH);
+        String init = squashed(method(src, "protected void init()"));
+        // One-time gate: autofillPending is consumed on the very first init regardless of form.
+        assertTrue(init.contains("boolean firstInit = this.autofillPending; this.autofillPending = false;"));
+        // Register reset is OUTSIDE the firstInit branch: always clears the checkbox when form != LOGIN.
+        assertTrue(init.contains("if (form != Protocol.FORM_LOGIN) { this.rememberChecked = false; } else if (firstInit) {"));
+        int formBranch = init.indexOf("if (form != Protocol.FORM_LOGIN)");
+        int autoBranch = init.indexOf("else if (firstInit)");
+        int autofill = init.indexOf("ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername())");
+        assertTrue(formBranch >= 0 && autoBranch > formBranch && autofill > autoBranch,
+                "Register reset precedes and is independent of the first-Login autofill branch");
+        // Only first-Login autofill assigns true; only Register reset + first-Login no-record fallback assign false.
+        // A second init while still Login (resize) enters neither branch: it preserves the user's choice
+        // and never overwrites a typed password.
+        assertEquals(1, count(init, "this.rememberChecked = true"));
+        assertEquals(2, count(init, "this.rememberChecked = false"));
+        assertEquals(1, count(init, "this.autofillPending = false"));
+        assertFalse(src.contains("this.autofillPending = true"), "autofillPending is never re-armed");
+        assertFalse(init.contains("else if (this.autofillPending)"), "autofill is gated by the captured firstInit flag");
+        // Login -> Register -> Login and success-register notices rebuild widgets through init().
+        String updateForm = squashed(method(src, "void updateForm(int newForm)"));
+        String serverError = squashed(method(src, "void onServerError(boolean formChanged)"));
+        String registeredOnly = squashed(method(src, "void onRegisteredOnly()"));
+        assertTrue(serverError.contains("if (formChanged)") && serverError.indexOf("clearWidgets") > 0
+                        && serverError.indexOf("init();") > serverError.indexOf("clearWidgets"),
+                "ERR_NOT_REGISTERED / form-changing errors re-init through init()");
+        assertTrue(registeredOnly.indexOf("clearWidgets") > 0
+                        && registeredOnly.indexOf("init();") > registeredOnly.indexOf("clearWidgets"),
+                "register success without auto-login re-inits Login through init()");
+        assertTrue(updateForm.indexOf("clearWidgets") > 0
+                        && updateForm.indexOf("init();") > updateForm.indexOf("clearWidgets"),
+                "form switches re-init through init()");
     }
 
     // ------------------------------------------------------------------ ClientBootstrap wiring
