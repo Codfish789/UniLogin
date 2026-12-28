@@ -21,6 +21,7 @@ import io.github.codfish789.unilogin.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.ApiRegistry;
 import io.github.codfish789.unilogin.core.BCryptSha256;
 import io.github.codfish789.unilogin.core.FailureWindow;
+import io.github.codfish789.unilogin.core.LoginModePolicy;
 import io.github.codfish789.unilogin.core.PasswordPolicy;
 import io.github.codfish789.unilogin.core.ReminderStyle;
 import io.github.codfish789.unilogin.db.Records;
@@ -1440,13 +1441,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             String locale = s.locale != null ? s.locale : cfg.language.defaultLocale;
             String title = i18n.plain(locale, "unilogin.gui.title", Collections.<String, String>emptyMap());
             String welcome = "";
-            if (cfg.language.serverAnnouncement != null && !cfg.language.serverAnnouncement.isEmpty()) {
+            // Forced CHAT delivers serverAnnouncement with the first chat guide (chatOn only).
+            if (!LoginModePolicy.isForcedChat(cfg.ui.loginMode)
+                    && cfg.language.serverAnnouncement != null && !cfg.language.serverAnnouncement.isEmpty()) {
                 Map<String, String> ph = new HashMap<String, String>();
                 ph.put("player", s.name);
                 welcome = i18n.plainProjection(cfg.language.serverAnnouncement, ph, 512);
             }
             Frames.Challenge ch = new Frames.Challenge(nonce, der,
-                    "CHAT".equals(cfg.ui.defaultUiMode) ? Frames.UI_CHAT : Frames.UI_GUI,
+                    LoginModePolicy.challengeDefaultUiMode(cfg.ui.loginMode, cfg.ui.defaultUiMode),
                     (int) Math.max(1, Math.min(3600, (expiresAt - now + 999) / 1000)),
                     (int) s.remainingSeconds(now), s.remainingAttempts,
                     cfg.security.password.minLength, cfg.security.password.maxLength,
@@ -1609,14 +1612,25 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     private void handleClientHello(AuthSession s, Frames.ClientHello hello) {
+        UniLoginConfig cfg = config();
         if (s.hello) {
             if (s.uiMode != AuthSession.MODE_UNKNOWN) {
-                sendWire(s.uuid, Frames.toWire(new Frames.ModeState(s.uiMode, s.guiOpen,
-                        Frames.REASON_CLIENT_HELLO, (int) s.remainingSeconds(System.currentTimeMillis()))));
+                int dupMode = LoginModePolicy.duplicateHelloMode(cfg.ui.loginMode, s.uiMode,
+                        hello.preferredUiMode, cfg.ui.defaultUiMode, true);
+                if (LoginModePolicy.isForcedGui(cfg.ui.loginMode)) {
+                    s.uiMode = AuthSession.MODE_GUI;
+                    dupMode = AuthSession.MODE_GUI;
+                } else if (LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+                    s.uiMode = AuthSession.MODE_CHAT;
+                    s.guiOpen = false;
+                    dupMode = AuthSession.MODE_CHAT;
+                }
+                sendWire(s.uuid, Frames.toWire(new Frames.ModeState(dupMode, s.guiOpen,
+                        LoginModePolicy.duplicateHelloReason(cfg.ui.loginMode),
+                        (int) s.remainingSeconds(System.currentTimeMillis()))));
             }
             return;
         }
-        UniLoginConfig cfg = config();
         s.hello = true;
         s.clientCompatible = true;
         s.clientModVersion = hello.clientModVersion;
@@ -1624,14 +1638,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (loc != null) {
             s.locale = loc;
         }
-        int mode;
-        if (hello.preferredUiMode == 1) {
-            mode = AuthSession.MODE_GUI;
-        } else if (hello.preferredUiMode == 2) {
-            mode = AuthSession.MODE_CHAT;
-        } else {
-            mode = "CHAT".equals(cfg.ui.defaultUiMode) ? AuthSession.MODE_CHAT : AuthSession.MODE_GUI;
-        }
+        int mode = LoginModePolicy.selectHelloMode(cfg.ui.loginMode, hello.preferredUiMode,
+                cfg.ui.defaultUiMode, true);
+        int reason = LoginModePolicy.helloModeReason(cfg.ui.loginMode, hello.preferredUiMode);
         if (s.form == 0) {
             s.form = Frames.FORM_LOGIN;
         }
@@ -1644,40 +1653,75 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 // no challenge yet: record GUI request; Challenge will arrive and OpenGui follows
                 s.guiOpen = false;
                 sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, false,
-                        Frames.REASON_CLIENT_HELLO, remaining)));
+                        reason, remaining)));
                 return;
             }
             s.lastGuiOpenAt = now;
             clearTitle(s);
             sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, true,
-                    hello.preferredUiMode == 0 ? Frames.REASON_SERVER_DEFAULT : Frames.REASON_CLIENT_HELLO,
-                    remaining)));
+                    reason, remaining)));
             sendWire(s.uuid, Frames.toWire(new Frames.OpenGui(s.form, remaining, Frames.REASON_INITIAL)));
         } else {
             sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
-                    hello.preferredUiMode == 0 ? Frames.REASON_SERVER_DEFAULT : Frames.REASON_CLIENT_HELLO,
-                    remaining)));
-            sendGuide(s, null, "unilogin.chat.guide.chatMode");
-            scheduleReminders(s, now);
+                    reason, remaining)));
+            if (LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+                sendForcedChatGuide(s, cfg);
+                scheduleReminders(s, now);
+            } else {
+                sendGuide(s, null, "unilogin.chat.guide.chatMode");
+                scheduleReminders(s, now);
+            }
         }
     }
-
     private void handleModeSwitch(AuthSession s, Frames.ModeSwitch sw) {
         long now = System.currentTimeMillis();
         if (!s.hello) {
             sendWire(s.uuid, Frames.toWire(new Frames.ErrorMessage(ResultCode.ERR_INVALID_STATE, 1, 0)));
             return;
         }
+        UniLoginConfig cfg = config();
         if (sw.requestedMode == Frames.UI_CHAT) {
+            if (LoginModePolicy.isForcedGui(cfg.ui.loginMode)) {
+                // GUI is server-enforced: reject CHAT and immediately reopen the GUI without
+                // waiting for the normal GUI-reopen cooldown or sending a chat guide.
+                clearTitle(s);
+                s.reminderActive = false;
+                s.chatLoginNextAt = 0L;
+                s.uiMode = AuthSession.MODE_GUI;
+                s.guiOpen = true;
+                s.lastGuiOpenAt = now;
+                sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_GUI, true,
+                        Frames.REASON_SERVER_DEFAULT, (int) s.remainingSeconds(now))));
+                sendWire(s.uuid, Frames.toWire(new Frames.OpenGui(s.form,
+                        (int) s.remainingSeconds(now), Frames.REASON_CLIENT_REQUEST)));
+                return;
+            }
             s.uiMode = AuthSession.MODE_CHAT;
             s.guiOpen = false;
             s.lastGuiModeAt = now;
             sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
-                    Frames.REASON_CLIENT_MODE_SWITCH, (int) s.remainingSeconds(now))));
-            sendGuide(s, null, "unilogin.chat.guide.chatMode");
-            scheduleReminders(s, now);
+                    LoginModePolicy.isForcedChat(cfg.ui.loginMode) ? Frames.REASON_SERVER_DEFAULT
+                            : Frames.REASON_CLIENT_MODE_SWITCH,
+                    (int) s.remainingSeconds(now))));
+            if (LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+                sendForcedChatGuide(s, cfg);
+                scheduleReminders(s, now);
+            } else {
+                sendGuide(s, null, "unilogin.chat.guide.chatMode");
+                scheduleReminders(s, now);
+            }
         } else {
-            UniLoginConfig cfg = config();
+            if (LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+                // CHAT is server-enforced: reject GUI, stay in CHAT, never send OpenGui.
+                s.uiMode = AuthSession.MODE_CHAT;
+                s.guiOpen = false;
+                sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
+                        Frames.REASON_SERVER_DEFAULT, (int) s.remainingSeconds(now))));
+                if (cfg.ui.chatLogin.showChat) {
+                    sendForcedChatGuide(s, cfg);
+                }
+                return;
+            }
             clearTitle(s);
             boolean cooling = now < s.lastGuiOpenAt + cfg.protocol.guiReopenCooldownMs;
             s.uiMode = AuthSession.MODE_GUI;
@@ -1695,7 +1739,6 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     Frames.REASON_CLIENT_REQUEST)));
         }
     }
-
     private void handleAuthSubmit(final AuthSession s, final Frames.AuthSubmit sub) {
         long now = System.currentTimeMillis();
         UniLoginConfig cfg = config();
@@ -2573,12 +2616,37 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (!s.hello && !s.clientCompatible && s.uiMode == AuthSession.MODE_UNKNOWN
                 && now >= s.graceDeadline && s.keyPair != null) {
             s.uiMode = AuthSession.MODE_CHAT;
-            sendGuide(s, null, "unilogin.chat.guide.chatMode");
-            scheduleReminders(s, now);
+            if (LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+                sendForcedChatGuide(s, cfg);
+                scheduleReminders(s, now);
+            } else {
+                sendGuide(s, null, "unilogin.chat.guide.chatMode");
+                scheduleReminders(s, now);
+            }
         }
         // 4. chat reminder / persistent native title + per-second countdown (UX_STANDARD 3)
         if (s.uiMode == AuthSession.MODE_CHAT && s.state == AuthState.UNAUTHENTICATED) {
-            if (persistentTitleEnabled(cfg)) {
+            if (!s.incompatibleProtocol && LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+                boolean titleOn = LoginModePolicy.chatTitleOn(cfg.ui.loginMode, cfg.ui.chatLogin.showTitle);
+                boolean chatOn = LoginModePolicy.chatChatOn(cfg.ui.loginMode, cfg.ui.chatLogin.showChat);
+                int interval = cfg.protocol.chatReminderIntervalSeconds;
+                s.reminderActive = LoginModePolicy.chatReminderActive(cfg.ui.loginMode,
+                        cfg.ui.chatLogin.showTitle, cfg.ui.chatLogin.showChat, interval);
+                if (titleOn) {
+                    if (!s.titleShown) {
+                        sendTitleHint(s);
+                    } else if (now >= s.reminderNextAt) {
+                        refreshReminderActionbar(s);
+                    }
+                } else if (s.titleShown) {
+                    clearTitle(s);
+                }
+                if (chatOn && interval > 0 && !s.inFlight
+                        && s.chatLoginNextAt > 0 && now >= s.chatLoginNextAt) {
+                    sendReminder(s, now);
+                    s.chatLoginNextAt = now + interval * 1000L;
+                }
+            } else if (persistentTitleEnabled(cfg)) {
                 if (!s.titleShown) {
                     sendTitleHint(s);
                 } else if (now >= s.reminderNextAt) {
@@ -2770,6 +2838,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     private void sendReminder(AuthSession s, long now) {
+        UniLoginConfig cfg = config();
+        if (!s.incompatibleProtocol && LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+            sendForcedChatReminder(s, cfg, now);
+            return;
+        }
         long secs = Math.max(0, (s.authDeadline - now + 999) / 1000);
         Map<String, String> ph = new HashMap<String, String>();
         ph.put("seconds", Long.toString(secs));
@@ -2780,6 +2853,76 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         sendChat(s, key, ph);
     }
 
+    private void sendForcedChatReminder(AuthSession s, UniLoginConfig cfg, long now) {
+        if (!cfg.ui.chatLogin.showChat) {
+            return;
+        }
+        String custom = cfg.ui.chatLogin.chatText;
+        if (custom != null && !custom.isEmpty()) {
+            int attempts = ReminderStyle.actionbarAttempts(s.remainingAttempts);
+            String rendered = LoginModePolicy.renderChatText(custom, s.name,
+                    ReminderStyle.remainingSeconds(s.authDeadline, now), attempts,
+                    cfg.security.password.minLength, cfg.security.password.maxLength);
+            sendLiteralChat(s, rendered);
+            return;
+        }
+        long secs = Math.max(0, (s.authDeadline - now + 999) / 1000);
+        Map<String, String> ph = new HashMap<String, String>();
+        ph.put("seconds", Long.toString(secs));
+        ph.put("prefix", i18n.raw(effectiveLocale(s), "unilogin.chat.prefix"));
+        ph.put("guiButton", "");
+        String key = s.form == Frames.FORM_REGISTER ? "unilogin.chat.guide.reminderRegister"
+                : "unilogin.chat.guide.reminder";
+        sendChat(s, key, ph);
+    }
+
+    /** Sends a trusted literal chat line (custom chatText/serverAnnouncement): prefix + & codes. */
+    private void sendLiteralChat(AuthSession s, String text) {
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null) {
+            return;
+        }
+        final IChatComponent component = toComponent(i18n.renderLiteralChat(effectiveLocale(s), text));
+        try {
+            runOwnChatOnEventLoop(p, new Runnable() {
+                @Override
+                public void run() {
+                    p.addChatMessage(component);
+                }
+            });
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Forced-CHAT chat channel: showChat/serverAnnouncement/chatText, no automatic GUI button. */
+    private void sendForcedChatGuide(AuthSession s, UniLoginConfig cfg) {
+        if (!cfg.ui.chatLogin.showChat) {
+            return;
+        }
+        if (!s.chatAnnouncementSent) {
+            s.chatAnnouncementSent = true;
+            String ann = cfg.language.serverAnnouncement;
+            if (ann != null && !ann.isEmpty()) {
+                sendLiteralChat(s, LoginModePolicy.renderTitleText(ann, s.name));
+            }
+        }
+        String custom = cfg.ui.chatLogin.chatText;
+        if (custom != null && !custom.isEmpty()) {
+            int attempts = ReminderStyle.actionbarAttempts(s.remainingAttempts);
+            String rendered = LoginModePolicy.renderChatText(custom, s.name,
+                    ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis()), attempts,
+                    cfg.security.password.minLength, cfg.security.password.maxLength);
+            sendLiteralChat(s, rendered);
+            return;
+        }
+        Map<String, String> ph = prefixPh(s);
+        // Forced CHAT disables the GUI: never offer the clickable [Window login] button.
+        ph.put("guiButton", "");
+        String key = s.form == Frames.FORM_REGISTER ? "unilogin.chat.guide.register"
+                : "unilogin.chat.guide.login";
+        sendChat(s, key, ph);
+    }
     private void sendGuide(AuthSession s, String mismatchKey, String guideKey) {
         if (mismatchKey != null) {
             Map<String, String> m = new HashMap<String, String>();
@@ -2813,14 +2956,37 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /** Schedule periodic reminders for a CHAT-mode session: persistent title (1s refresh) or chat interval. */
+    /** Effective title channel: forced CHAT ignores chatReminderDisplay/interval. */
+    private boolean titleChannelsEnabled(AuthSession s, UniLoginConfig cfg) {
+        if (!s.incompatibleProtocol && LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+            return cfg.ui.chatLogin.showTitle;
+        }
+        return persistentTitleEnabled(cfg);
+    }
+
+    /** Schedule periodic reminders for a CHAT-mode session: persistent title (1s refresh) or chat interval. */
     private void scheduleReminders(AuthSession s, long now) {
         UniLoginConfig cfg = config();
+        if (!s.incompatibleProtocol && LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+            boolean titleOn = LoginModePolicy.chatTitleOn(cfg.ui.loginMode, cfg.ui.chatLogin.showTitle);
+            boolean chatOn = LoginModePolicy.chatChatOn(cfg.ui.loginMode, cfg.ui.chatLogin.showChat);
+            int interval = cfg.protocol.chatReminderIntervalSeconds;
+            s.chatLoginNextAt = (chatOn && interval > 0) ? now + interval * 1000L : 0L;
+            s.reminderActive = LoginModePolicy.chatReminderActive(cfg.ui.loginMode,
+                    cfg.ui.chatLogin.showTitle, cfg.ui.chatLogin.showChat, interval);
+            if (titleOn) {
+                sendTitleHint(s);
+            } else {
+                clearTitle(s);
+                s.reminderNextAt = 0L;
+            }
+            return;
+        }
         s.reminderNextAt = now + Math.max(1, cfg.protocol.chatReminderIntervalSeconds) * 1000L;
         if (persistentTitleEnabled(cfg)) {
             sendTitleHint(s);
         }
     }
-
     private ChatComponentText styledReminderText(String text, String colorName, boolean bold) {
         ChatComponentText t = new ChatComponentText(text);
         ChatStyle st = new ChatStyle();
@@ -2839,6 +3005,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     /** Big persistent title: one gold (#FFAA00) bold "[ Register ]" / "[ Login ]" line, no gradient. */
     private IChatComponent reminderTitleComponent(AuthSession s) {
+        UniLoginConfig cfg = config();
+        if (!s.incompatibleProtocol && LoginModePolicy.isForcedChat(cfg.ui.loginMode)
+                && cfg.ui.chatLogin.titleText != null && !cfg.ui.chatLogin.titleText.isEmpty()) {
+            String custom = LoginModePolicy.renderTitleText(cfg.ui.chatLogin.titleText, s.name);
+            if (custom.indexOf('&') < 0 && custom.indexOf((char) 0xA7) < 0) {
+                custom = "&6&l" + custom;
+            }
+            return toComponent(i18n.renderLiteral(effectiveLocale(s), custom));
+        }
         boolean register = s.form == Frames.FORM_REGISTER;
         String locale = effectiveLocale(s);
         String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
@@ -2875,7 +3050,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     /** Send one action bar update (main thread); safe no-op outside CHAT title mode. */
     private void sendActionbar(AuthSession s, long now) {
         if (s == null || s.closed || !s.titleShown || s.state != AuthState.UNAUTHENTICATED
-                || s.uiMode != AuthSession.MODE_CHAT || !persistentTitleEnabled(config())) {
+                || s.uiMode != AuthSession.MODE_CHAT || !titleChannelsEnabled(s, config())) {
             return;
         }
         EntityPlayerMP p = onlinePlayer(s.uuid);
@@ -2921,7 +3096,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     private void sendTitleHint(AuthSession s) {
         UniLoginConfig cfg = config();
         if (s == null || s.closed || s.state != AuthState.UNAUTHENTICATED
-                || s.uiMode != AuthSession.MODE_CHAT || !persistentTitleEnabled(cfg)) {
+                || s.uiMode != AuthSession.MODE_CHAT || !titleChannelsEnabled(s, cfg)) {
             return;
         }
         EntityPlayerMP p = onlinePlayer(s.uuid);
@@ -3416,7 +3591,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
                 UniLoginConfig cfg = config();
                 if (!localeRefreshApplies(target.precheckDone, target.state == AuthState.UNAUTHENTICATED,
-                        target.uiMode == AuthSession.MODE_CHAT, target.titleShown, persistentTitleEnabled(cfg))) {
+                        target.uiMode == AuthSession.MODE_CHAT, target.titleShown, titleChannelsEnabled(target, cfg))) {
                     return;
                 }
                 long now = System.currentTimeMillis();
@@ -3917,8 +4092,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     private void doLogout(final CmdSender cs, final AuthSession s, final LogoutReason reason, final boolean sendGuide) {
         final long accountId = s.accountId;
+        final UniLoginConfig cfg = config();
         final int priorUiMode = s.uiMode;
         final boolean priorHello = s.hello;
+        final boolean reauthGui = LoginModePolicy.isForcedGui(cfg.ui.loginMode)
+                || (!LoginModePolicy.isForcedChat(cfg.ui.loginMode) && priorHello
+                && priorUiMode == AuthSession.MODE_GUI);
         s.attemptToken++;
         clearTitle(s);
         // Fail-safe: memory state becomes unauthenticated immediately, even if DB fails.
@@ -3929,12 +4108,13 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.nonceLedgerCurrent = null;
         s.uiMode = AuthSession.MODE_UNKNOWN;
         s.guiOpen = false;
+        s.reminderActive = false;
+        s.chatLoginNextAt = 0L;
         s.form = Frames.FORM_LOGIN;
         s.anchored = false;
         // /logout relock: actively clear PlayerList(others)/Team/Scoreboard/Tab header that
         // the authenticated session could see, then keep them hidden until the next login.
         lockHideMetadata(s);
-        UniLoginConfig cfg = config();
         long now = System.currentTimeMillis();
         s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
         s.remainingAttempts = cfg.auth.maxFailuresPerConnection;
@@ -3943,7 +4123,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         // UX_STANDARD 3: GUI mode /logout silently reopens the Login GUI (no chat line);
         // CHAT mode sends exactly one "Logged out. [Window login]" line.
         if (cs != null && reason == LogoutReason.COMMAND_LOGOUT
-                && !(priorHello && priorUiMode == AuthSession.MODE_GUI)) {
+                && !(priorHello && reauthGui)) {
             sendChat(s, "unilogin.chat.logout.success", prefixPh(s));
         }
         final AuthSession ss = s;
@@ -3981,8 +4161,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                                             ss.keyPair = kp;
                                             sendChallenge(ss);
                                             long n = System.currentTimeMillis();
+                                            UniLoginConfig live = config();
+                                            boolean liveForcedGui = LoginModePolicy.isForcedGui(live.ui.loginMode);
+                                            boolean liveForcedChat = LoginModePolicy.isForcedChat(live.ui.loginMode);
                                             if (priorHello) {
-                                                if (priorUiMode == AuthSession.MODE_GUI) {
+                                                if (liveForcedGui || (!liveForcedChat && priorUiMode == AuthSession.MODE_GUI)) {
                                                     // GUI mode: silently reopen Login GUI (no chat message)
                                                     ss.uiMode = AuthSession.MODE_GUI;
                                                     ss.guiOpen = true;
@@ -3991,21 +4174,28 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                                                     sendWire(ss.uuid, Frames.toWire(new Frames.OpenGui(ss.form,
                                                             (int) ss.remainingSeconds(n), Frames.REASON_REAUTH)));
                                                 } else {
-                                                    // CHAT mode: stay in chat; title HUD hint if enabled
+                                                    // CHAT mode: stay in chat; reattach title/chat channels
                                                     ss.uiMode = AuthSession.MODE_CHAT;
                                                     ss.guiOpen = false;
                                                     sendWire(ss.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
                                                             Frames.REASON_REAUTH, (int) ss.remainingSeconds(n))));
+                                                    if (liveForcedChat && reason != LogoutReason.COMMAND_LOGOUT) {
+                                                        // /unregister and other relocks get a fresh guide;
+                                                        // /logout keeps only its single logout line.
+                                                        sendForcedChatGuide(ss, live);
+                                                    }
                                                     scheduleReminders(ss, n);
                                                 }
                                             } else {
                                                 // Pure-vanilla (no ClientHello) CHAT logout: the
-                                                // single "Logged out. [Window login]" line was
-                                                // already sent above. Go straight to CHAT Login
-                                                // title/actionbar; never let the join grace
-                                                // fallback fire a second guide line.
+                                                // single logout line was already sent above. Go
+                                                // straight to CHAT Login title/actionbar; never let
+                                                // the join grace fallback fire a second guide line.
                                                 ss.uiMode = AuthSession.MODE_CHAT;
                                                 ss.guiOpen = false;
+                                                if (liveForcedChat && reason != LogoutReason.COMMAND_LOGOUT) {
+                                                    sendForcedChatGuide(ss, live);
+                                                }
                                                 scheduleReminders(ss, n);
                                             }
                                         }
@@ -4286,6 +4476,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     private void cmdGui(CmdSender cs, AuthSession s, boolean fromLoginCommand) {
         long now = System.currentTimeMillis();
         UniLoginConfig cfg = config();
+        if (LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+            // /login gui, /unilogin gui and aliases are all rejected while CHAT is enforced.
+            reply(cs, "unilogin.cmd.gui.disabled", prefixPh(s));
+            return;
+        }
         if (s.incompatibleProtocol || !s.hello || !s.clientCompatible) {
             reply(cs, "unilogin.cmd.gui.unavailable", prefixPh(s));
             return;
@@ -5064,12 +5259,29 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             boolean eligible = s.state == AuthState.UNAUTHENTICATED && s.uiMode == AuthSession.MODE_CHAT;
             if (!eligible) {
                 clearTitle(s);
+                s.reminderActive = false;
+                s.chatLoginNextAt = 0L;
                 continue;
             }
             try {
                 if (s.hello && s.clientCompatible) {
                     sendWire(s.uuid, Frames.toWire(new Frames.ModeState(Frames.UI_CHAT, false,
                             Frames.REASON_SERVER_DEFAULT, (int) s.remainingSeconds(now))));
+                }
+                if (!s.incompatibleProtocol && LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
+                    boolean titleOn = cfg.ui.chatLogin.showTitle;
+                    boolean chatOn = cfg.ui.chatLogin.showChat;
+                    int interval = cfg.protocol.chatReminderIntervalSeconds;
+                    clearTitle(s);
+                    s.reminderActive = LoginModePolicy.chatReminderActive(cfg.ui.loginMode,
+                            cfg.ui.chatLogin.showTitle, cfg.ui.chatLogin.showChat, interval);
+                    s.chatLoginNextAt = (chatOn && interval > 0) ? now + interval * 1000L : 0L;
+                    if (titleOn) {
+                        sendTitleHint(s);
+                    } else {
+                        s.reminderNextAt = 0L;
+                    }
+                    continue;
                 }
                 if (persistentTitleEnabled(cfg)) {
                     if (s.titleShown && s.titleForm == s.form) {
@@ -5087,7 +5299,6 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             }
         }
     }
-
     private static final class PendingPurge {
         final int days;
         final long expiresAt;

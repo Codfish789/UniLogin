@@ -58,6 +58,12 @@ final class AuthSession {
     long challengeExpiresAt;
     long graceDeadline;
     long reminderNextAt;
+    /** Forced-CHAT reminder state: titleOn || (chatOn && interval > 0); legacy sessions leave false. */
+    boolean reminderActive;
+    /** serverAnnouncement was already delivered with the first forced-CHAT chat guide. */
+    boolean chatAnnouncementSent;
+    /** Forced-CHAT single-line chat reminder timer (title actionbar uses reminderNextAt). */
+    long chatLoginNextAt;
     /** 1.8.9 native persistent title reminder: whether TITLE/SUBTITLE are currently shown. */
     boolean titleShown;
     /** Form for which the current persistent title was built (to refresh Register->Login changes). */

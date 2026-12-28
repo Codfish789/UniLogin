@@ -212,10 +212,10 @@ public class VanillaUiPilotTest {
     public void chatCopyAndPaletteMatchVanillaV2SamplesWithoutHexOrAurora() throws Exception {
         JsonObject en = loadLocaleJson("en_us");
         JsonObject zh = loadLocaleJson("zh_cn");
-        assertEquals(167, en.entrySet().size());
+        assertEquals(168, en.entrySet().size());
         for (String loc : LOCALES) {
             JsonObject o = loadLocaleJson(loc);
-            assertEquals("key parity " + loc, 167, o.entrySet().size());
+            assertEquals("key parity " + loc, 168, o.entrySet().size());
             assertEquals(loc + " original legacy prefix", REF, o.get("unilogin.chat.prefix").getAsString());
             for (Map.Entry<String, com.google.gson.JsonElement> e : o.entrySet()) {
                 String v = e.getValue().getAsString();
