@@ -16,6 +16,7 @@ import com.google.gson.JsonParser;
 
 import io.github.codfish789.unilogin.client.ClientConfig;
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 
 import org.junit.jupiter.api.Test;
@@ -194,6 +195,81 @@ class RememberedPasswordTest {
                 + "\"rememberedUsername\":\"steve\",\"rememberedPassword\":\"v1:uUakU45SmSCkgF+1+A==\"}");
         ClientConfig.load(dir);
         assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"));
+    }
+
+    @Test
+    void serverKeysUseIDNANormalizationAndNeverCaseFoldHomographs(@TempDir Path dir) throws Exception {
+        ClientConfig.load(dir);
+        // ASCII i and dotless-i are distinct DNS names even though String.equalsIgnoreCase says equal.
+        ClientConfig.rememberLogin("i.example.com", "Steve", "P@ssw0rd!");
+        assertEquals("i.example.com", json(dir).get("rememberedServer").getAsString());
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("i.example.com", "Steve"));
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("I.EXAMPLE.COM", "steve"));
+        assertNull(ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"),
+                "dotless-i homograph must not match i.example.com");
+        ClientConfig.forgetRememberedIfMatches("\u0131.example.com", "Steve");
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("i.example.com", "Steve"),
+                "homograph forget must not delete the i.example.com record");
+
+        // Reverse: a dotless-i record canonicalizes to IDNA punycode and never matches ASCII i.
+        ClientConfig.rememberLogin("\u0131.example.com", "Steve", "P@ssw0rd!");
+        assertEquals("xn--cfa.example.com", json(dir).get("rememberedServer").getAsString());
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com", "Steve"));
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("xn--cfa.example.com", "Steve"));
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"));
+
+        // Port stays part of the key; host is case-folded and canonicalized.
+        ClientConfig.rememberLogin("PLAY.Example.COM:25565", "Steve", "P@ssw0rd!");
+        assertEquals("play.example.com:25565", json(dir).get("rememberedServer").getAsString());
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("play.example.com:25565", "steve"));
+        assertNull(ClientConfig.rememberedPasswordFor("play.example.com:25566", "Steve"));
+
+        // Username matching is Locale.ROOT lower-case equality, not equalsIgnoreCase (dotless-i differs).
+        ClientConfig.rememberLogin("i.example.com", "I", "P@ssw0rd!");
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("i.example.com", "i"));
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com", "\u0131"));
+        ClientConfig.rememberLogin("i.example.com", "\u0131", "P@ssw0rd!");
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com", "I"));
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("i.example.com", "\u0131"));
+
+        // Real IDN host: Unicode and punycode forms are the same server; a different IDN is not.
+        ClientConfig.rememberLogin("b\u00fccher.example.com", "Steve", "P@ssw0rd!");
+        assertEquals("xn--bcher-kva.example.com", json(dir).get("rememberedServer").getAsString());
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("xn--bcher-kva.example.com", "Steve"));
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("b\u00fccher.example.com", "Steve"));
+        assertNull(ClientConfig.rememberedPasswordFor("bucher.example.com", "Steve"));
+
+        // IDNA2003 is lossy for sharp-s/eszett: fa\u00df.de and fass.de are distinct registrable names.
+        ClientConfig.rememberLogin("fa\u00df.de", "Steve", "P@ssw0rd!");
+        assertEquals("u:fa\u00df.de", json(dir).get("rememberedServer").getAsString());
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"));
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("u:fa\u00df.de", "Steve"),
+                "stored raw u: key is accepted for the same host");
+        assertNull(ClientConfig.rememberedPasswordFor("fass.de", "Steve"),
+                "fa\u00df.de must not match fass.de after IDNA2003 folding");
+        ClientConfig.forgetRememberedIfMatches("fass.de", "Steve");
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"),
+                "fass.de must not clear the fa\u00df.de record");
+        ClientConfig.rememberLogin("fass.de", "Steve", "P@ssw0rd!");
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"),
+                "fass.de must not match fa\u00df.de in the reverse direction");
+        ClientConfig.rememberLogin("stra\u00dfe.de", "Steve", "P@ssw0rd!");
+        assertEquals("u:stra\u00dfe.de", json(dir).get("rememberedServer").getAsString());
+        assertNull(ClientConfig.rememberedPasswordFor("strasse.de", "Steve"));
+        ClientConfig.rememberLogin("strasse.de", "Steve", "P@ssw0rd!");
+        assertNull(ClientConfig.rememberedPasswordFor("stra\u00dfe.de", "Steve"));
+        ClientConfig.rememberLogin("fa\u00df.de:25565", "Steve", "P@ssw0rd!");
+        assertEquals("u:fa\u00df.de:25565", json(dir).get("rememberedServer").getAsString());
+        assertEquals("P@ssw0rd!", ClientConfig.rememberedPasswordFor("fa\u00df.de:25565", "Steve"));
+        assertNull(ClientConfig.rememberedPasswordFor("fass.de:25565", "Steve"));
+        String cfgSrc = read("src/main/java/io/github/codfish789/unilogin/client/ClientConfig.java");
+        assertTrue(cfgSrc.contains("ServerKeyNormalizer.normalize(server)"));
+        assertFalse(cfgSrc.contains(".equalsIgnoreCase("), "ClientConfig must not use equalsIgnoreCase for server/user matching");
+        assertEquals("xn--cfa.example.com", ServerKeyNormalizer.normalize("\u0131.example.com"));
+        assertFalse(ServerKeyNormalizer.normalize("i.example.com")
+                .equals(ServerKeyNormalizer.normalize("\u0131.example.com")));
+        assertEquals("v1:uUakU45SmSCkgF+1+A==", RememberedSecret.encode("play.example.com", "Steve", "P@ssw0rd!"),
+                "RememberedSecret vectors remain unchanged by server-key normalization");
     }
 
     // ------------------------------------------------------------------ AuthScreen wiring / UI
