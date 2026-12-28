@@ -65,6 +65,8 @@ public final class ClientRuntime {
     static volatile int form = Frames.FORM_LOGIN;
     static volatile long pendingRequestId;
     static volatile int pendingAction;
+    /** Wall-clock time the current AuthSubmit was sent (pending timeout fallback). */
+    static volatile long pendingSince;
     static volatile long retryUntil;
     static volatile long guiOpenedAt;
     /** Absolute auth deadline (ms) derived monotonically from server Challenge/ModeState/OpenGui snapshots. */
@@ -375,6 +377,9 @@ public final class ClientRuntime {
         if ("unilogin.gui.error.confirmMismatch".equals(key)) return "The two passwords do not match.";
         if ("unilogin.gui.error.submitting".equals(key)) return "Submitting, please wait...";
         if ("unilogin.error.generic".equals(key)) return "Something went wrong. Please try again.";
+        if ("unilogin.chat.register.successLoginRequired".equals(key)) {
+            return "Registration successful. Please enter /login <password> to log in.";
+        }
         return null;
     }
 
@@ -823,6 +828,7 @@ public final class ClientRuntime {
                 byte[] wire = Frames.toWire(new Frames.AuthSubmit(requestId, rsa, iv, ciphertext));
                 pendingRequestId = requestId;
                 pendingAction = action;
+                pendingSince = now;
                 if (!register) {
                     // Snapshot at submit time: server/account can change before the AuthResult returns.
                     pendingRemember = remember;
@@ -845,6 +851,8 @@ public final class ClientRuntime {
                 Arrays.fill(cf, '\0');
             }
         } catch (Throwable t) {
+            pendingRequestId = 0;
+            pendingAction = 0;
             clearPendingRemember();
             errorKey = "unilogin.error.generic";
             errorPh = Collections.emptyMap();
@@ -864,6 +872,11 @@ public final class ClientRuntime {
     }
 
     static void switchToChat() {
+        if (pendingRequestId != 0) {
+            // An AuthSubmit is in flight: switching modes must not erase pendingRequestId (that
+            // would let a late AuthResult be mis-attributed or drop the remember/clear decision).
+            return;
+        }
         clearPendingRemember();
         lastUiMode = "CHAT";
         saveConfig();
@@ -955,6 +968,17 @@ public final class ClientRuntime {
 
     public static void onClientTick() {
         drainMainQueue();
+        // Pending-request timeout: a lost AuthSubmit/AuthResult or a send failure must never
+        // leave the GUI stuck on "Submitting" forever. 1.13.2+ ClientState has the same 15s cap.
+        if (pendingRequestId != 0 && pendingSince > 0
+                && System.currentTimeMillis() - pendingSince > 15000L) {
+            pendingRequestId = 0;
+            pendingAction = 0;
+            clearPendingRemember();
+            errorKey = "unilogin.error.generic";
+            errorPh = Collections.emptyMap();
+            notifyGuiRefresh();
+        }
         try {
             Minecraft mc = Minecraft.getMinecraft();
             boolean live = mc.player != null && mc.world != null;

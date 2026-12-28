@@ -118,16 +118,26 @@ public final class GuiUniLogin extends GuiScreen {
     public void initGui() {
         this.computeLayout();
         this.buttonList.clear();
+        // Window resize / GUI-scale changes re-run initGui on the same screen. Keep whatever the
+        // player already typed (and the focus/error/reveal state) instead of silently wiping it;
+        // the autofill guard below still prevents a second saved-record read or refill.
+        String keepPw = pwField == null ? "" : pwField.getText();
+        String keepCf = confirmField == null ? "" : confirmField.getText();
+        int keepFocused = focused;
+        boolean keepRevealPw = revealPw;
+        boolean keepRevealConfirm = revealConfirm;
+        String keepLocalErrorKey = localErrorKey;
+        String keepLocalErrorText = localErrorText;
         pwField = new GuiTextField(0, this.fontRenderer, this.contentX, this.passBoxY,
                 VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H);
         pwField.setMaxStringLength(128);
-        pwField.setText("");
-        pwField.setFocused(true);
+        pwField.setText(keepPw == null ? "" : keepPw);
+        pwField.setFocused(keepFocused == 0);
         confirmField = new GuiTextField(1, this.fontRenderer, this.contentX, this.confirmBoxY,
                 VanillaUiLayout.INPUT_W, VanillaUiLayout.BUTTON_H);
         confirmField.setMaxStringLength(128);
-        confirmField.setText("");
-        confirmField.setFocused(false);
+        confirmField.setText(keepCf == null ? "" : keepCf);
+        confirmField.setFocused(keepFocused == 1);
         // Once-per-screen guard: initGui() also runs on window resize / form rebuild, where we
         // must NOT re-read the saved record, overwrite the user's field or re-check the box.
         boolean firstInit = !rememberInitialized;
@@ -159,13 +169,13 @@ public final class GuiUniLogin extends GuiScreen {
         this.buttonList.add(switchButton);
         this.buttonList.add(disconnectButton);
 
-        revealPw = false;
-        revealConfirm = false;
-        pwEye.revealed = false;
-        cfEye.revealed = false;
-        focused = 0;
-        localErrorKey = null;
-        localErrorText = null;
+        revealPw = keepRevealPw;
+        revealConfirm = keepRevealConfirm;
+        pwEye.revealed = revealPw;
+        cfEye.revealed = revealConfirm;
+        focused = register && keepFocused == 1 ? 1 : 0;
+        localErrorKey = keepLocalErrorKey;
+        localErrorText = keepLocalErrorText;
         this.applyFormVisibility();
         this.syncWidgets();
     }
@@ -664,7 +674,9 @@ public final class GuiUniLogin extends GuiScreen {
             submitButton.displayString = pending ? ClientRuntime.tr("unilogin.gui.error.submitting") : submitLabel();
         }
         if (switchButton != null) {
-            switchButton.enabled = !ClientRuntime.kickPending;
+            // In-flight auth: switching to CHAT would cancel/zero the pending request, so the
+            // button is disabled until the AuthResult (or the pending timeout) clears it.
+            switchButton.enabled = !ClientRuntime.kickPending && ClientRuntime.pendingRequestId == 0;
             switchButton.displayString = ClientRuntime.tr("unilogin.gui.button.switchToChat");
         }
         if (disconnectButton != null) {
