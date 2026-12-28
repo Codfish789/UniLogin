@@ -133,4 +133,13 @@ public final class VanillaUiLayout {
                 && LOGIN_PRIMARY_Y + BUTTON_H + 4 <= LOGIN_SECONDARY_Y
                 && LOGIN_SECONDARY_Y + BUTTON_H <= STATUS_Y;
     }
+
+    /**
+     * Status-line attempts rule: show a real server count (0..254) on BOTH Register and Login;
+     * 0xFF (unknown / not applicable) and negative values are hidden. registerForm is retained
+     * in the signature to mirror the GUI call site.
+     */
+    public static boolean showAttempts(boolean registerForm, int remainingAttempts) {
+        return remainingAttempts >= 0 && remainingAttempts <= 0xFE;
+    }
 }

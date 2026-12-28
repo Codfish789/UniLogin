@@ -417,4 +417,18 @@ public class VanillaUiPilotTest {
         }
         return n;
     }
+
+    @Test
+    public void registerStatusLineShowsRealRemainingAttempts() throws Exception {
+        assertTrue("register shows real attempts 3", VanillaUiLayout.showAttempts(true, 3));
+        assertTrue("register shows 0 attempts", VanillaUiLayout.showAttempts(true, 0));
+        assertTrue("register shows 254 attempts", VanillaUiLayout.showAttempts(true, 254));
+        assertFalse("register hides unknown 0xFF", VanillaUiLayout.showAttempts(true, 0xFF));
+        assertFalse("register hides negative", VanillaUiLayout.showAttempts(true, -1));
+        assertTrue("login still shows real attempts", VanillaUiLayout.showAttempts(false, 3));
+        String gui = readText("src/main/java/io/github/codfish789/unilogin/client/GuiUniLogin.java");
+        assertTrue("status line shows attempts on Register too", gui.contains("if (showAttempts(registerForm())) {"));
+        assertFalse("old login-only gate removed", gui.contains("!registerForm() && showAttempts(false)"));
+        assertTrue("status line still uses the localized attempts label", gui.contains("\"unilogin.gui.label.remainingAttempts\""));
+    }
 }
