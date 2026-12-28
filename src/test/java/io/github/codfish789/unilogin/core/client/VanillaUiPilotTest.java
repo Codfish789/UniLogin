@@ -94,6 +94,12 @@ class VanillaUiPilotTest {
                 "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")),
                 StandardCharsets.UTF_8);
         assertTrue(src.contains("this.renderDirtBackground(g)"), "vanilla dirt menu background");
+        assertTrue(src.contains("public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick)"),
+                "1.20.2 renderBackground override makes super.render()'s background pass a no-op");
+        assertTrue(src.contains("// Intentionally empty: the dirt menu background is drawn once at the start of render()."),
+                "renderBackground override must stay empty (dirt drawn once in render)");
+        assertTrue(src.split("this.renderDirtBackground\\(g\\)", -1).length - 1 == 1,
+                "dirt background drawn exactly once");
         assertFalse(src.contains("fillGradient") || src.contains("0x050A14") || src.contains("0x0E7490")
                         || src.contains("0x22D3EE") || src.contains("aurora") || src.contains("UiStyle"),
                 "no dark scrim/card/aurora/custom teal-red buttons");

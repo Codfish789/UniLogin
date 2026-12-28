@@ -390,13 +390,26 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
+    /**
+     * 2026-12-28 dirt-tone unification: on 1.20.2 Screen.render() calls renderBackground(...)
+     * after render() has already drawn our explicit dirt background. The default implementation
+     * draws the in-world (blurred/darkened) menu background over the dirt, double-darkening it
+     * (measured avg RGB 19.7/17.7/16.2, lum 18.1 vs pilot ~33/24/16, lum 25.8). Draw the dirt
+     * exactly once, explicitly, in render(); this override makes super.render()'s background pass
+     * a no-op so the menu matches the pilot's vanilla dirt tone.
+     */
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Intentionally empty: the dirt menu background is drawn once at the start of render().
+    }
+
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        // Vanilla menu dirt background. Screen.renderBackground() draws a transparent dark
-        // gradient when a world is loaded; the approved v2 sample uses the actual menu dirt
-        // texture, so call renderDirtBackground() directly.
+        // Vanilla menu dirt background (pilot v2 look). Draw the real menu dirt texture exactly
+        // once here; the renderBackground override above makes super.render()'s background call a
+        // no-op (the 1.20.2 default would draw the world-darkened background over the dirt).
         this.renderDirtBackground(g);
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
