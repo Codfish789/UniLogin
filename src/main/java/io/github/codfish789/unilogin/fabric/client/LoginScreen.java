@@ -43,6 +43,8 @@ public final class LoginScreen extends Screen {
     // REMEMBER_PASSWORD_SPEC §3.1/§4.2: Login-only checkbox state; autofill happens once per screen.
     private boolean rememberChecked;
     private boolean rememberInitialized;
+    /** Set by tick() before rebuilding for a real form switch so init() starts with empty inputs. */
+    private boolean clearInputOnNextInit;
 
     private int contentX;
     private int offset;
@@ -114,6 +116,12 @@ public final class LoginScreen extends Screen {
 
     @Override
     protected void init() {
+        // Window resize / GUI-scale change re-enters init(): keep what the player already typed
+        // (or the autofilled password) instead of silently wiping the password fields. A real
+        // form switch sets clearInputOnNextInit first, so switching forms still starts empty.
+        String keepPassword = this.clearInputOnNextInit || this.passwordField == null ? "" : this.passwordField.getText();
+        String keepConfirm = this.clearInputOnNextInit || this.confirmField == null ? "" : this.confirmField.getText();
+        this.clearInputOnNextInit = false;
         computeLayout();
         this.passwordRevealed = false;
         this.confirmRevealed = false;
@@ -175,6 +183,17 @@ public final class LoginScreen extends Screen {
             } else {
                 this.rememberChecked = false;
             }
+        }
+        // Resize / GUI-scale change re-enters init(): restore the text captured at the top. A
+        // real form switch set the keep values empty, so it still starts with empty inputs;
+        // the once-per-screen autofill guard above is untouched (non-first init never refills).
+        if (!keepPassword.isEmpty()) {
+            this.passwordField.setText(keepPassword);
+            this.passwordField.setCursorToEnd();
+        }
+        if (this.isRegister() && !keepConfirm.isEmpty()) {
+            this.confirmField.setText(keepConfirm);
+            this.confirmField.setCursorToEnd();
         }
     }
 
@@ -245,6 +264,7 @@ public final class LoginScreen extends Screen {
             this.confirmRevealed = false;
             // Rebuild the widgets with the new form's layout, placeholders and button labels; inputs
             // start empty. The once-per-screen autofill guard stays armed, so no refill happens here.
+            this.clearInputOnNextInit = true;
             this.init(this.client, this.width, this.height);
             return;
         }
@@ -383,7 +403,7 @@ public final class LoginScreen extends Screen {
         String error = null;
         int errorColor = 0xFF000000 | UiTheme.ERROR;
         if (ClientAuthState.errorKey != null) {
-            error = ClientLang.t(ClientAuthState.errorKey, ClientAuthState.errorArgs);
+            error = ClientLang.t(ClientViewPolicy.guiErrorKey(ClientAuthState.errorKey), ClientAuthState.errorArgs);
         } else if (ClientAuthState.noticeKey != null && System.currentTimeMillis() < ClientAuthState.noticeUntil) {
             error = ClientLang.t(ClientAuthState.noticeKey, io.github.codfish789.unilogin.core.util.J8.map());
             errorColor = 0xFF000000 | UiTheme.SUCCESS;
