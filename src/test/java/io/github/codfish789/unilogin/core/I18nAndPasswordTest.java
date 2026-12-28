@@ -23,10 +23,12 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll168KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll169KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(168, en.size(), "en_us key count (162 contract keys + 4 reminder keys + actionbar + login-mode gui.disabled)");
+        assertEquals(169, en.size(), "en_us key count (162 contract keys + 4 reminder keys + actionbar + login-mode gui.disabled + remember checkbox)");
+        assertEquals("Remember password", en.get("unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("记住密码", i18n.snapshot("zh_cn").get("unilogin.gui.checkbox.rememberPassword"));
         assertNotNull(en.get("unilogin.reminder.actionbar"), "actionbar key present");
         assertTrue(en.get("unilogin.reminder.actionbar").contains("{seconds}")
                 && en.get("unilogin.reminder.actionbar").contains("{attempts}"), "actionbar placeholders");
