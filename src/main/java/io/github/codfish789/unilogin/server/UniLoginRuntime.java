@@ -1846,7 +1846,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             String welcome = "";
             // Forced CHAT delivers serverAnnouncement with the first chat guide (only when
             // showChat=true); it must not leak through Challenge.welcome when chat is off.
-            if (!LoginModePolicy.isForcedChat(cfg.ui.loginMode)
+            if ((!LoginModePolicy.isForcedChat(cfg.ui.loginMode) || s.incompatibleProtocol)
                     && cfg.language.serverAnnouncement != null && !cfg.language.serverAnnouncement.isEmpty()) {
                 Map<String, String> ph = new HashMap<String, String>();
                 ph.put("player", s.name);
