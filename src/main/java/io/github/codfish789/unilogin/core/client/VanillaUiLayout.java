@@ -31,9 +31,11 @@ public final class VanillaUiLayout {
     public static final int REG_SECONDARY_Y = 182;
     public static final int LOGIN_LABEL_Y = 88;
     public static final int LOGIN_INPUT_Y = 98;
-    public static final int LOGIN_INFO_Y = 124;
-    public static final int LOGIN_PRIMARY_Y = 136;
-    public static final int LOGIN_SECONDARY_Y = 164;
+    /** REMEMBER_PASSWORD_SPEC §4.1: Login-only checkbox row (10x10 box, label at boxX+14, rememberY+1). */
+    public static final int LOGIN_REMEMBER_Y = 124;
+    public static final int LOGIN_INFO_Y = 138;
+    public static final int LOGIN_PRIMARY_Y = 150;
+    public static final int LOGIN_SECONDARY_Y = 178;
     public static final int STATUS_Y = 207;
 
     // vanilla palette (legacy Minecraft colours; no hex/custom tokens)
@@ -94,7 +96,8 @@ public final class VanillaUiLayout {
                 && REG_SECONDARY_Y + BUTTON_H <= STATUS_Y
                 && STATUS_Y + 9 <= REF_H
                 && LOGIN_LABEL_Y + 9 <= LOGIN_INPUT_Y
-                && LOGIN_INPUT_Y + 20 <= LOGIN_INFO_Y
+                && LOGIN_INPUT_Y + 20 <= LOGIN_REMEMBER_Y
+                && LOGIN_REMEMBER_Y + 12 <= LOGIN_INFO_Y
                 && LOGIN_INFO_Y + 9 <= LOGIN_PRIMARY_Y
                 && LOGIN_PRIMARY_Y + BUTTON_H + 4 <= LOGIN_SECONDARY_Y
                 && LOGIN_SECONDARY_Y + BUTTON_H <= STATUS_Y;
