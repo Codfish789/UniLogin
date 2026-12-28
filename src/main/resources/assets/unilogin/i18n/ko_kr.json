@@ -59,6 +59,7 @@
  "unilogin.cmd.purge.none": "&7삭제 기준과 일치하는 계정이 없습니다.",
  "unilogin.cmd.purge.partial": "&ePurge 부분적으로 완료됨: {accounts} 계정 및 {restores} 스냅샷이 제거되었습니다. 오류가 발생했습니다. 다시 시도해 보세요.",
  "unilogin.cmd.gui.unavailable": "{prefix}&eWindow 로그인을 사용할 수 없습니다(UniLogin 클라이언트가 없거나 호환되지 않는 프로토콜). &a/로그인 <password>&e를 사용해 주세요.",
+ "unilogin.cmd.gui.disabled": "{prefix}&e창 로그인이 서버에서 비활성화되었습니다. &a/login &7<password>&e 를 사용하세요.",
  "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&a이미 로그인되어 있습니다.",
  "unilogin.cmd.info.header": "&bUniLogin 계정 정보: &f{player}",
  "unilogin.cmd.info.registered": "등록: {value}",

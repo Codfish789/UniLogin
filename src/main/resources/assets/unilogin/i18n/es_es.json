@@ -59,6 +59,7 @@
  "unilogin.cmd.purge.none": "&7Ninguna cuenta coincidió con los criterios de eliminación.",
  "unilogin.cmd.purge.partial": "&ePurge parcialmente completado: cuentas {accounts} e instantáneas {restores} eliminadas; se produjo un error, puede volver a intentarlo.",
  "unilogin.cmd.gui.unavailable": "{prefix}&eEl inicio de sesión en ventana no está disponible (no hay cliente UniLogin o protocolo incompatible). Utilice &a/inicie sesión <password>&e.",
+ "unilogin.cmd.gui.disabled": "{prefix}&eEl inicio de sesión por ventana está desactivado por el servidor. Usa &a/login &7<password>&e.",
  "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aYa has iniciado sesión.",
  "unilogin.cmd.info.header": "&bUniInformación de cuenta de inicio de sesión: &f{player}",
  "unilogin.cmd.info.registered": "Registrado: {value}",

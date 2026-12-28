@@ -298,6 +298,23 @@ public final class I18n {
     }
 
     /** Plain-text projection: no formatting codes, clickable buttons reduced to their label. */
+    /**
+     * Parses an already-trusted literal text without placeholder substitution, so unsupported
+     * {tokens} stay visible verbatim (ui.chatLogin.titleText/chatText contract).
+     */
+    public Message renderLiteral(String playerLocale, String text) {
+        return parse(text == null ? "" : text, true, playerLocale);
+    }
+
+    /** Player-facing literal chat line: keeps literal {tokens} and applies the standard prefix once. */
+    public Message renderLiteralChat(String playerLocale, String text) {
+        Message m = renderLiteral(playerLocale, text);
+        if (m == null || m.plain() == null || m.plain().isEmpty() || hasChatPrefix(m.plain())) {
+            return m;
+        }
+        return render(playerLocale, "unilogin.chat.prefix",
+                Collections.<String, String>emptyMap()).append(m);
+    }
     public String plain(String playerLocale, String key, Map<String, String> placeholders) {
         return render(playerLocale, key, placeholders, false).plain();
     }

@@ -59,6 +59,7 @@
  "unilogin.cmd.purge.none": "&7没有符合条件的账号需要清理。",
  "unilogin.cmd.purge.partial": "&e清理部分完成：已删除账号 {accounts} 个、恢复快照 {restores} 条；发生错误，可重试。",
  "unilogin.cmd.gui.unavailable": "{prefix}&e当前客户端未安装 UniLogin 或协议不兼容，无法打开窗口登录，请使用 &a/login <密码>&e。",
+ "unilogin.cmd.gui.disabled": "{prefix}&e服务器已禁用窗口登录，请使用 &a/login &7<密码>&e。",
  "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&a你已登录，无需再次打开登录窗口。",
  "unilogin.cmd.info.header": "&bUniLogin 账号信息：&f{player}",
  "unilogin.cmd.info.registered": "注册状态：{value}",

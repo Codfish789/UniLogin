@@ -59,6 +59,7 @@
  "unilogin.cmd.purge.none": "&7Нет аккаунтов, соответствующих критериям удаления.",
  "unilogin.cmd.purge.partial": "&ePurge частично завершен: учетные записи {accounts} и снимки {restores} удалены; произошла ошибка, вы можете повторить попытку.",
  "unilogin.cmd.gui.unavailable": "{prefix}&eWindow вход недоступен (нет клиента UniLogin или несовместимый протокол). Пожалуйста, используйте &a/логин <password>&e.",
+ "unilogin.cmd.gui.disabled": "{prefix}&eВход через окно отключён сервером. Используйте &a/login &7<password>&e.",
  "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aВы уже вошли в систему.",
  "unilogin.cmd.info.header": "&bИнформация об аккаунте UniLogin: &f{player}",
  "unilogin.cmd.info.registered": "Зарегистрирован: {value}",

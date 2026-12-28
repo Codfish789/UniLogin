@@ -59,6 +59,7 @@
  "unilogin.cmd.purge.none": "&7Aucun compte ne correspond aux critères de purge.",
  "unilogin.cmd.purge.partial": "&ePurge partiellement terminé : compte(s) {accounts} et instantané(s) {restores} supprimés ; une erreur s'est produite, vous pouvez réessayer.",
  "unilogin.cmd.gui.unavailable": "{prefix}&eLa connexion Windows est indisponible (pas de client UniLogin ou protocole incompatible). Veuillez utiliser &a/login <password>&e.",
+ "unilogin.cmd.gui.disabled": "{prefix}&eLa connexion par fenêtre est désactivée par le serveur. Utilisez &a/login &7<password>&e.",
  "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aVous êtes déjà connecté.",
  "unilogin.cmd.info.header": "Informations sur le compte &bUniLogin : &f{player}",
  "unilogin.cmd.info.registered": "Enregistré : {value}",
