@@ -476,6 +476,16 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
+    /**
+     * 1.20.2+ {@code Screen.render()} calls {@code renderBackground(...)} a second time after
+     * {@code render()} already drew the menu dirt explicitly; suppress it so the dirt background
+     * is not darkened twice (pilot RGB target).
+     */
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Intentionally empty: render() draws renderDirtBackground(g) explicitly before super.render().
+    }
+
     /** Draws the login-only remember-password checkbox (10x10, vanilla grey border, gold check). */
     private void drawRememberCheckbox(GuiGraphics g, int mouseX, int mouseY) {
         if (this.registerForm) {

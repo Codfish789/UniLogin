@@ -532,4 +532,19 @@ class RememberPasswordClientTest {
         assertTrue(pendingGuard >= 0 && clearAfterGuard > pendingGuard,
                 "in-flight guard must precede clearing pending remember so repeated Enter keeps the snapshot");
     }
+
+    @Test
+    void renderBackgroundOverridePreventsDoubleDarkening() throws Exception {
+        String screen = new String(Files.readAllBytes(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/client/UniLoginScreen.java")), StandardCharsets.UTF_8);
+        String squashed = screen.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\\n]*", " ")
+                .replaceAll("\\s+", " ");
+        assertTrue(squashed.contains(
+                        "public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) { }"),
+                "1.20.4 screen must override renderBackground as an empty no-op to avoid double darkening");
+        int dirt = squashed.indexOf("this.renderDirtBackground(g);");
+        int superRender = squashed.indexOf("super.render(g, mouseX, mouseY, partialTick);");
+        assertTrue(dirt >= 0 && superRender > dirt,
+                "explicit renderDirtBackground(g) must remain before super.render(...)");
+    }
 }
