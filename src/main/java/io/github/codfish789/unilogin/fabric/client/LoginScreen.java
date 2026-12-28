@@ -432,14 +432,13 @@ public final class LoginScreen extends Screen {
         }
     }
 
-    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), non-bold. */
+    /** Bottom status line: Time left + Attempts left on Login and Register, non-bold. */
     private void drawStatusLine(ActiveTextCollector tr, int y) {
         int seconds = ClientAuthState.remainingSeconds();
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientLang.t("unilogin.gui.label.countdown", Map.of("seconds", seconds)),
                 seconds, VanillaUiLayout.GRAY);
-        if (!this.registerLayout
-                && ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
+        if (ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientAuthState.remainingAttempts());
             addNumberRuns(runs, ClientLang.t("unilogin.gui.label.remainingAttempts", Map.of("attempts", attempts)),
@@ -563,7 +562,7 @@ public final class LoginScreen extends Screen {
         }
 
 
-        // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
+        // Bottom status line (below the secondary button row; Time left + Attempts left on Login and Register).
         this.drawStatusLine(tr, this.statusY);
 
         // Eye icons drawn on top of their 20x20 vanilla grey buttons (code-drawn, never text).

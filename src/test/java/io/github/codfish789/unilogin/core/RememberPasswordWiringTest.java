@@ -379,4 +379,28 @@ class RememberPasswordWiringTest {
         assertFalse(screen.contains("setTextColor(VanillaUiLayout.WHITE)"),
                 "bare RGB 0xFFFFFF has alpha 0 in 26.4.1 EditBox -> invisible typed/autofilled text");
     }
+
+    @Test
+    void registerStatusLineShowsRemainingAttempts() throws Exception {
+        String screen = src("src/main/java/io/github/codfish789/unilogin/fabric/client/LoginScreen.java");
+        int d = screen.indexOf("private void drawStatusLine(");
+        assertTrue(d > 0, "drawStatusLine present");
+        int end = screen.indexOf("private void drawCenteredFit", d);
+        if (end < 0) {
+            end = screen.indexOf("private void draw", d + 10);
+        }
+        String body = screen.substring(d, end > d ? end : screen.length());
+        assertTrue(body.contains("if (ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {"),
+                "Register shows attempts whenever showAttempts is true");
+        int labelAt = body.indexOf("unilogin.gui.label.remainingAttempts");
+        assertTrue(labelAt > 0, "remaining attempts label is rendered");
+        // Scope the gate check to the attempts block itself: other methods later in the file
+        // legitimately branch on registerLayout, so a whole-tail scan would be a false positive.
+        int condAt = body.indexOf("if (ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {");
+        String attemptsBlock = body.substring(condAt, labelAt);
+        assertFalse(attemptsBlock.contains("registerLayout"), "Register must not suppress the attempts segment");
+        String policy = src("src/main/java/io/github/codfish789/unilogin/core/client/ClientViewPolicy.java");
+        assertTrue(policy.contains("form == ProtocolConstants.FORM_LOGIN || form == ProtocolConstants.FORM_REGISTER"),
+                "ClientViewPolicy.showAttempts allows Login and Register");
+    }
 }
