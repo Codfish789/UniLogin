@@ -10,6 +10,7 @@ import io.github.codfish789.unilogin.core.client.UiTheme;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 
 import org.lwjgl.glfw.GLFW;
@@ -17,10 +18,11 @@ import org.lwjgl.glfw.GLFW;
 /**
  * Modal UniLogin login/registration screen, Vanilla UI style v2 (approved 2026-12-27):
  * <ul>
- *   <li>vanilla dirt menu background ({@code renderBackground()}), no dark scrim or card;</li>
+ *   <li>vanilla dirt menu background ({@code renderDirtBackground(0)}), no dark scrim or card;</li>
  *   <li>heading = localized form name only, white 1x non-bold with shadow; white labels;</li>
- *   <li>native {@code TextFieldWidget} black boxes (216x20) + 20x20 vanilla grey eye buttons;</li>
- *   <li>self-drawn vanilla grey buttons: primary 240x20, secondary row
+ *   <li>native {@code TextFieldWidget} black boxes (216x20) + 20x20 native eye buttons with a
+ *       code-drawn eye/red slash overlay;</li>
+ *   <li>native {@code ButtonWidget} vanilla textured buttons: primary 240x20, secondary row
  *       Switch-to-chat (measured, target 158) + 4 gap + Disconnect (78), never clipped;</li>
  *   <li>bottom status line (Time left / Attempts left) above the screen bottom; attempts only on
  *       Login with a real server count; numbers gold, labels #AAAAAA, separator #555555;</li>
@@ -61,6 +63,11 @@ public final class GuiUniLogin extends Screen {
     private int chatW;
     private int discW;
     private int discX;
+    private ButtonWidget passwordEye;
+    private ButtonWidget confirmEye;
+    private ButtonWidget submitButton;
+    private ButtonWidget chatButton;
+    private ButtonWidget disconnectButton;
 
     public GuiUniLogin() {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
@@ -129,6 +136,7 @@ public final class GuiUniLogin extends Screen {
                 this.rememberChecked = false;
             }
         }
+        this.rebuildButtons();
     }
 
     private void rebuildFields(String keepPassword) {
@@ -152,7 +160,7 @@ public final class GuiUniLogin extends Screen {
         }
     }
 
-    /** Each password box toggles independently; the eye is code-drawn on a vanilla grey button. */
+    /** Each password box toggles independently; the eye/red slash is drawn on a native eye button. */
     private void toggleVisibility(boolean confirm) {
         if (confirm) {
             this.showConfirm = !this.showConfirm;
@@ -179,31 +187,79 @@ public final class GuiUniLogin extends Screen {
         return sb.toString();
     }
 
-    /** Vanilla-style grey button: black outline, grey gradient body, white shadowed label. */
-    private void drawVanillaButton(int x, int y, int w, int h, String label, boolean hovered, boolean enabled) {
-        int top = enabled ? (hovered ? 0xFFBBBBD8 : 0xFFB8B8B8) : 0xFF9A9A9A;
-        int mid = enabled ? (hovered ? 0xFF9FA0CC : 0xFFA0A0A0) : 0xFF888888;
-        int low = enabled ? (hovered ? 0xFF7E80B8 : 0xFF8A8A8A) : 0xFF777777;
-        fill(x, y, x + w, y + h, 0xFF000000);
-        fill(x + 1, y + 1, x + w - 1, y + 2, top);
-        fill(x + 1, y + 2, x + w - 1, y + h - 2, mid);
-        fill(x + 1, y + h - 2, x + w - 1, y + h - 1, low);
-        fill(x + 1, y + 1, x + 2, y + h - 1, 0xFFD0D0D0);
-        fill(x + w - 2, y + 1, x + w - 1, y + h - 1, 0xFF707070);
-        int color = enabled ? 0xFFFFFFFF : 0xFFA0A0A0;
-        this.drawCenteredString(this.textRenderer, label, x + w / 2, y + (h - 8) / 2, color);
+    /**
+     * 1.13.2 Yarn {@code ButtonWidget} is abstract (GuiButton); subclass only to attach the press
+     * action. Vanilla renders the textured normal/hover/disabled states and handles clicks/sounds.
+     */
+    private static final class NativeButton extends ButtonWidget {
+        private final Runnable action;
+
+        NativeButton(int x, int y, int width, int height, String message, Runnable action) {
+            super(0, x, y, width, height, message);
+            this.action = action;
+        }
+
+        @Override
+        public void method_18374(double mouseX, double mouseY) {
+            this.action.run();
+        }
     }
 
-    /** 20x20 vanilla grey button background. */
-    private void drawEyeButton(int x, int y, boolean hovered) {
-        int top = hovered ? 0xFFBBBBD8 : 0xFFB8B8B8;
-        int mid = hovered ? 0xFF9FA0CC : 0xFFA0A0A0;
-        int low = hovered ? 0xFF7E80B8 : 0xFF8A8A8A;
-        fill(x, y, x + UiTheme.EYE_SIZE, y + UiTheme.EYE_SIZE, 0xFF000000);
-        fill(x + 1, y + 1, x + UiTheme.EYE_SIZE - 1, y + 2, top);
-        fill(x + 1, y + 2, x + UiTheme.EYE_SIZE - 1, y + UiTheme.EYE_SIZE - 2, mid);
-        fill(x + 1, y + UiTheme.EYE_SIZE - 2, x + UiTheme.EYE_SIZE - 1, y + UiTheme.EYE_SIZE - 1, low);
-        drawEye(x, y, this.showPassword);
+    /** Native textured buttons: primary, secondary row, and the two 20x20 eye buttons. */
+    private void rebuildButtons() {
+        this.passwordEye = this.addButton(new NativeButton(this.eyeX, this.passBoxY, UiTheme.EYE_SIZE,
+                UiTheme.EYE_SIZE, "", () -> this.toggleVisibility(false)));
+        this.confirmEye = this.addButton(new NativeButton(this.eyeX, this.confirmBoxY, UiTheme.EYE_SIZE,
+                UiTheme.EYE_SIZE, "", () -> this.toggleVisibility(true)));
+        this.submitButton = this.addButton(new NativeButton(this.contentX, this.submitY, UiTheme.CONTENT_W,
+                ROW_H, "", () -> this.attemptSubmit()));
+        this.chatButton = this.addButton(new NativeButton(this.contentX, this.secondaryY, this.chatW,
+                ROW_H, "", () -> this.switchToChat()));
+        this.disconnectButton = this.addButton(new NativeButton(this.discX, this.secondaryY, this.discW,
+                ROW_H, "", () -> this.disconnect()));
+        this.updateButtons();
+    }
+
+    /** Keeps native buttons in sync with the current form, labels and submit disabled state. */
+    private void updateButtons() {
+        if (this.passwordEye == null) {
+            return;
+        }
+        this.passwordEye.x = this.eyeX;
+        this.passwordEye.y = this.passBoxY;
+        this.confirmEye.x = this.eyeX;
+        this.confirmEye.y = this.confirmBoxY;
+        this.confirmEye.visible = this.registerForm;
+        this.submitButton.x = this.contentX;
+        this.submitButton.y = this.submitY;
+        this.submitButton.message = ClientState.text(this.registerForm ? "unilogin.gui.button.register"
+                : "unilogin.gui.button.login");
+        this.submitButton.active = this.canSubmit();
+        this.chatButton.x = this.contentX;
+        this.chatButton.y = this.secondaryY;
+        this.chatButton.message = ClientState.text("unilogin.gui.button.switchToChat");
+        this.disconnectButton.x = this.discX;
+        this.disconnectButton.y = this.secondaryY;
+        this.disconnectButton.message = ClientState.text("unilogin.gui.button.disconnect");
+    }
+
+    private void switchToChat() {
+        ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
+        this.removed();
+        if (this.client != null) {
+            this.client.setScreen(null);
+        }
+    }
+
+    private void disconnect() {
+        try {
+            if (this.client != null && this.client.getNetworkHandler() != null) {
+                this.client.getNetworkHandler().getClientConnection().disconnect(new net.minecraft.text.LiteralText(
+                        ClientState.text("unilogin.gui.button.disconnect")));
+            }
+        } catch (Throwable ignored) {
+            // disconnect failure is not fatal
+        }
     }
 
     /** Light-grey vanilla eye; hidden state gets a red slash (no custom cyan/teal). */
@@ -367,6 +423,7 @@ public final class GuiUniLogin extends Screen {
         this.rememberChecked = false;
         this.computeLayout();
         this.rebuildFields(keep);
+        this.updateButtons();
     }
 
     private boolean canSubmit() {
@@ -393,7 +450,9 @@ public final class GuiUniLogin extends Screen {
     public void render(int mouseX, int mouseY, float partialTicks) {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
+        this.updateButtons();
         this.renderDirtBackground(0);
+        super.render(mouseX, mouseY, partialTicks);
         int cx = this.width / 2;
 
         // Heading: localized form name only, white 1x, non-bold, shadowed.
@@ -445,38 +504,21 @@ public final class GuiUniLogin extends Screen {
             }
         }
 
-        // 20x20 vanilla grey eye buttons.
-        boolean hovPassEye = inside(mouseX, mouseY, this.eyeX, this.passBoxY, UiTheme.EYE_SIZE, UiTheme.EYE_SIZE);
-        drawEyeButton(this.eyeX, this.passBoxY, hovPassEye);
-        boolean hovConfirmEye = false;
+        // Code-drawn eye/red slash overlay on the native 20x20 eye ButtonWidgets; super.render has
+        // already drawn the vanilla textured buttons, so the icon stays above the button texture.
+        drawEye(this.eyeX, this.passBoxY, this.showPassword);
         if (this.registerForm) {
-            hovConfirmEye = inside(mouseX, mouseY, this.eyeX, this.confirmBoxY, UiTheme.EYE_SIZE, UiTheme.EYE_SIZE);
-            drawEyeButton(this.eyeX, this.confirmBoxY, hovConfirmEye);
+            drawEye(this.eyeX, this.confirmBoxY, this.showConfirm);
         }
-
-        // Primary vanilla grey button (240x20).
-        boolean hovSubmit = inside(mouseX, mouseY, this.contentX, this.submitY, UiTheme.CONTENT_W, ROW_H);
-        boolean can = this.canSubmit();
-        String submitLabel = ClientState.text(this.registerForm ? "unilogin.gui.button.register"
-                : "unilogin.gui.button.login");
-        drawVanillaButton(this.contentX, this.submitY, UiTheme.CONTENT_W, ROW_H, submitLabel, hovSubmit, can);
-
-        // Secondary row: measured widths, never clipped.
-        boolean hovChat = inside(mouseX, mouseY, this.contentX, this.secondaryY, this.chatW, ROW_H);
-        drawVanillaButton(this.contentX, this.secondaryY, this.chatW, ROW_H,
-                ClientState.text("unilogin.gui.button.switchToChat"), hovChat, true);
-        boolean hovDisc = inside(mouseX, mouseY, this.discX, this.secondaryY, this.discW, ROW_H);
-        drawVanillaButton(this.discX, this.secondaryY, this.discW, ROW_H,
-                ClientState.text("unilogin.gui.button.disconnect"), hovDisc, true);
 
         // Bottom status line (Time left / Attempts left), last row of the card.
         drawStatusLine();
 
         // Tooltips last, above everything.
-        if (hovPassEye) {
+        if (this.passwordEye != null && this.passwordEye.isHovered()) {
             this.renderTooltip(ClientState.text(this.showPassword
                     ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword"), mouseX, mouseY);
-        } else if (hovConfirmEye) {
+        } else if (this.confirmEye != null && this.confirmEye.visible && this.confirmEye.isHovered()) {
             this.renderTooltip(ClientState.text(this.showConfirm
                     ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword"), mouseX, mouseY);
         }
@@ -512,39 +554,6 @@ public final class GuiUniLogin extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         int mx = (int) mouseX;
         int my = (int) mouseY;
-        if (button == 0) {
-            if (inside(mx, my, this.eyeX, this.passBoxY, UiTheme.EYE_SIZE, UiTheme.EYE_SIZE)) {
-                this.toggleVisibility(false);
-                return true;
-            }
-            if (this.registerForm && inside(mx, my, this.eyeX, this.confirmBoxY, UiTheme.EYE_SIZE, UiTheme.EYE_SIZE)) {
-                this.toggleVisibility(true);
-                return true;
-            }
-            if (inside(mx, my, this.contentX, this.submitY, UiTheme.CONTENT_W, ROW_H)) {
-                this.attemptSubmit();
-                return true;
-            }
-            if (inside(mx, my, this.contentX, this.secondaryY, this.chatW, ROW_H)) {
-                ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
-                this.removed();
-                if (this.client != null) {
-                    this.client.setScreen(null);
-                }
-                return true;
-            }
-            if (inside(mx, my, this.discX, this.secondaryY, this.discW, ROW_H)) {
-                try {
-                    if (this.client != null && this.client.getNetworkHandler() != null) {
-                        this.client.getNetworkHandler().getClientConnection().disconnect(new net.minecraft.text.LiteralText(
-                                ClientState.text("unilogin.gui.button.disconnect")));
-                    }
-                } catch (Throwable ignored) {
-                    // disconnect failure is not fatal
-                }
-                return true;
-            }
-        }
         // Focus + text-field clicks (selection/cursor) on either box.
         boolean inPass = inside(mx, my, this.contentX, this.passBoxY, UiTheme.INPUT_W, ROW_H);
         boolean inConfirm = this.registerForm
@@ -565,8 +574,9 @@ public final class GuiUniLogin extends Screen {
             this.confirmBox.mouseClicked(mouseX, mouseY, button);
             return true;
         }
-        // Fields and buttons were handled above; an unhandled left click inside the Login-only
-        // checkbox hit area toggles the remember state and consumes the click.
+        // Native ButtonWidget hits (eye/submit/secondary) are routed by super.mouseClicked below;
+        // an unhandled left click inside the Login-only checkbox hit area toggles the remember
+        // state and consumes the click.
         if (button == 0 && !this.registerForm
                 && RememberBox.hit(mx, my, this.contentX, this.rememberY,
                         this.textRenderer.getStringWidth(ClientState.text("unilogin.gui.checkbox.rememberPassword")))) {

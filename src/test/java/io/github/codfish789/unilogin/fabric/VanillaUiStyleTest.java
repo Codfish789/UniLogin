@@ -91,7 +91,16 @@ class VanillaUiStyleTest {
         assertTrue(screen.contains("setHasBorder(true)"), "native TextFieldWidget look");
         assertTrue(screen.contains("UiTheme.STATUS_Y"), "bottom status line pinned");
         assertTrue(screen.contains("UiTheme.secondaryWidths"), "measured secondary button widths");
-        assertTrue(screen.contains("drawVanillaButton"), "self-drawn vanilla grey buttons");
+        assertTrue(screen.contains("extends ButtonWidget") && screen.contains("this.addButton("),
+                "native vanilla ButtonWidget buttons (vanilla texture/hover/disabled)");
+        assertTrue(screen.contains("public void method_18374(double mouseX, double mouseY)"),
+                "1.13.2 Yarn ButtonWidget press hook");
+        assertTrue(screen.contains("super.render(mouseX, mouseY, partialTicks)"),
+                "native buttons rendered by Screen.render");
+        assertFalse(screen.contains("drawVanillaButton"), "self-drawn flat grey button gradient removed");
+        assertFalse(screen.contains("drawEyeButton"), "self-drawn eye button background removed");
+        assertFalse(screen.contains("0xFFBBBBD8") || screen.contains("0xFF9FA0CC") || screen.contains("0xFF7E80B8"),
+                "no hand-painted button bevel palette");
         assertTrue(screen.contains("UiTheme.PLACEHOLDER"), "gray placeholder #808080");
         // Manual grey placeholders: no-shadow draw, x+4, only while empty; never appended after text.
         assertTrue(screen.contains("this.textRenderer.method_18355(ClientState.text(\"unilogin.gui.placeholder.password\")")
