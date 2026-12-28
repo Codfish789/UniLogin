@@ -1245,7 +1245,11 @@ public final class AuthManager implements ApiBackend {
         if (title == null) {
             title = "";
         }
-        String welcome = plainAnnouncementProjection(config.language.serverAnnouncement, s.username);
+        // LOGIN_MODE §3: serverAnnouncement only follows the first chat guide (chatOn). In forced CHAT
+        // with showChat=false the Challenge welcome must be empty too; AUTO/GUI and incompatible
+        // (legacy) sessions keep the plain projection unchanged.
+        String welcome = LoginModePolicy.isForcedChat(config.ui.loginMode) && !config.ui.chatLogin.showChat
+                && !s.incompatible ? "" : plainAnnouncementProjection(config.language.serverAnnouncement, s.username);
         byte[] frame;
         try {
             frame = ProtocolCodec.challenge(nonce, s.rsaPublicKeyDer, defaultMode, ttlSec, authSec,
