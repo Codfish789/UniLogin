@@ -246,4 +246,60 @@ public class RememberPasswordStorageTest {
                 ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
         assertEquals("stale result does not clear pending", Boolean.TRUE, Boolean.valueOf(ClientRuntime.pendingRemember));
     }
+
+    @Test
+    public void serverKeyNormalizationBlocksIdnHomographAndCanonicalizesStoredRecord() throws Exception {
+        // IDN homograph: ASCII i.example.com must not autofill for dotless-i host, and vice versa.
+        ClientRuntime.rememberLogin("i.example.com", "Steve", "secret-ascii-i");
+        assertEquals("secret-ascii-i", ClientRuntime.rememberedPasswordFor("I.EXAMPLE.COM", "steve"));
+        assertNull("dotless-i host must not match ASCII i record",
+                ClientRuntime.rememberedPasswordFor("\u0131.example.com", "Steve"));
+
+        ClientRuntime.rememberLogin("\u0131.example.com", "Steve", "secret-dotless-i");
+        assertTrue("dotless host must be stored as IDNA ASCII: " + read(cfg),
+                read(cfg).contains("\"rememberedServer\": \"xn--cfa.example.com\""));
+        assertNull("ASCII i host must not match dotless-i record",
+                ClientRuntime.rememberedPasswordFor("i.example.com", "Steve"));
+        assertEquals("secret-dotless-i", ClientRuntime.rememberedPasswordFor("XN--CFA.EXAMPLE.COM", "steve"));
+        assertEquals("secret-dotless-i", ClientRuntime.rememberedPasswordFor("\u0131.example.com", "STEVE"));
+
+        // Case and port are normalized; a different port remains a different server.
+        ClientRuntime.rememberLogin("Play.Example.COM:25565", "Steve", "secret-play");
+        assertTrue(read(cfg).contains("\"rememberedServer\": \"play.example.com:25565\""));
+        assertEquals("secret-play", ClientRuntime.rememberedPasswordFor("PLAY.EXAMPLE.COM:25565", "STEVE"));
+        assertNull(ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+        assertNull(ClientRuntime.rememberedPasswordFor("play.example.com:25566", "Steve"));
+
+        // Username dotless-i is distinct too (Java equalsIgnoreCase used to consider i == dotless i).
+        ClientRuntime.rememberLogin("play.example.com", "iUser", "secret-user");
+        assertEquals("secret-user", ClientRuntime.rememberedPasswordFor("play.example.com", "IUSER"));
+        assertNull(ClientRuntime.rememberedPasswordFor("play.example.com", "\u0131User"));
+        ClientRuntime.rememberLogin("play.example.com", "\u0131User", "secret-dotless-user");
+        assertNull(ClientRuntime.rememberedPasswordFor("play.example.com", "iUser"));
+        assertEquals("secret-dotless-user", ClientRuntime.rememberedPasswordFor("play.example.com", "\u0131USER"));
+
+        // IDN host round-trips through canonical ASCII storage (Unicode and punycode both match).
+        ClientRuntime.rememberLogin("B\u00fccher.example:25565", "Steve", "secret-idn");
+        assertTrue(read(cfg).contains("\"rememberedServer\": \"xn--bcher-kva.example:25565\""));
+        assertEquals("secret-idn", ClientRuntime.rememberedPasswordFor("xn--bcher-kva.example:25565", "Steve"));
+        assertEquals("secret-idn", ClientRuntime.rememberedPasswordFor("b\u00fccher.example:25565", "STEVE"));
+
+        // Forget is normalized too and must not clear a homograph record.
+        ClientRuntime.rememberLogin("i.example.com", "Steve", "secret-i");
+        ClientRuntime.forgetRememberedIfMatches("\u0131.example.com", "Steve");
+        assertEquals("secret-i", ClientRuntime.rememberedPasswordFor("i.example.com", "Steve"));
+        ClientRuntime.forgetRememberedIfMatches("I.EXAMPLE.COM", "steve");
+        assertNull(ClientRuntime.rememberedPasswordFor("i.example.com", "Steve"));
+
+        // Direct normalizer contract.
+        assertEquals("i.example.com", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("I.Example.COM"));
+        assertEquals("xn--cfa.example.com", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("\u0131.example.com"));
+        assertEquals("play.example.com:25565", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("Play.Example.com:25565"));
+        assertEquals("xn--bcher-kva.example:25565", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("B\u00fccher.example:25565"));
+        assertEquals("[::1]:25565", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("[::1]:25565"));
+        assertEquals("::1", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("::1"));
+        assertEquals("", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize(null));
+        assertEquals("", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("  "));
+        assertEquals("local", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("LOCAL"));
+    }
 }
