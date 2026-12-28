@@ -446,7 +446,7 @@ class RememberedPasswordTest {
             String value = root.get("unilogin.gui.checkbox.rememberPassword").getAsString();
             assertEquals(e.getValue(), value, e.getKey() + " translation");
             assertFalse(value.contains("{") || value.contains("}"), e.getKey() + " label must not carry placeholders");
-            assertEquals(169, root.size(), e.getKey() + " keeps existing keys + remember label");
+            assertEquals(170, root.size(), e.getKey() + " keeps existing keys + remember + GUI IP-limit labels");
         }
     }
 }

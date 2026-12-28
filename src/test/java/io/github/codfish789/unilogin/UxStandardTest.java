@@ -302,7 +302,7 @@ class UxStandardTest {
             assertTrue(b != null && b.contains("{seconds}") && b.contains("{attempts}"),
                     loc + " actionbar must carry seconds + attempts placeholders");
         }
-        assertEquals(169, i18n.dictionary("en_us").size(), "169 keys (gui.disabled + checkbox.rememberPassword)");
+        assertEquals(170, i18n.dictionary("en_us").size(), "170 keys (gui.disabled + checkbox.rememberPassword + gui.error.register_ip_limit)");
         assertTrue(i18n.plain("en_us", "unilogin.chat.button.gui", Map.of()).equals("[Window login] (/login gui)"));
     }
 

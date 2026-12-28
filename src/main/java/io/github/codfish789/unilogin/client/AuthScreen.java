@@ -130,6 +130,11 @@ public final class AuthScreen extends Screen {
     @Override
     protected void init() {
         computeLayout();
+        // Resize / GUI-scale changes re-enter init(): keep what the player already typed.
+        // Form switches and error resets call clearSecrets() before init(), so those paths
+        // still rebuild empty; remember autofill remains first-init-only below.
+        String keepPassword = this.passwordBox == null ? "" : this.passwordBox.getValue();
+        String keepConfirm = this.confirmBox == null ? "" : this.confirmBox.getValue();
         this.passwordRevealed = false;
         this.confirmRevealed = false;
 
@@ -142,6 +147,11 @@ public final class AuthScreen extends Screen {
         // consults the live revealed flag, so toggling the eye button changes masking immediately.
         this.passwordBox.addFormatter((text, cursor) -> this.passwordRevealed ? null : mask(text, false));
         this.addRenderableWidget(this.passwordBox);
+        if (!keepPassword.isEmpty()) {
+            this.passwordBox.setValue(keepPassword);
+            this.passwordBox.setCursorPosition(keepPassword.length());
+            this.passwordBox.setHighlightPos(keepPassword.length());
+        }
 
         this.passwordEye = eyeButton(this.eyeX, this.passBoxY, false, this.passwordRevealed);
         this.addRenderableWidget(this.passwordEye);
@@ -154,6 +164,11 @@ public final class AuthScreen extends Screen {
             this.confirmBox.setTextColor(0xFF000000 | VanillaUiLayout.WHITE);
             this.confirmBox.addFormatter((text, cursor) -> this.confirmRevealed ? null : mask(text, false));
             this.addRenderableWidget(this.confirmBox);
+            if (!keepConfirm.isEmpty()) {
+                this.confirmBox.setValue(keepConfirm);
+                this.confirmBox.setCursorPosition(keepConfirm.length());
+                this.confirmBox.setHighlightPos(keepConfirm.length());
+            }
             this.confirmEye = eyeButton(this.eyeX, this.confirmBoxY, true, this.confirmRevealed);
             this.addRenderableWidget(this.confirmEye);
         } else {
@@ -703,6 +718,11 @@ public final class AuthScreen extends Screen {
         // Inline error (server ResultCode or local validation) / info notice (non-overlapping rows).
         String errKey = localErrorKey != null ? localErrorKey : ClientBootstrap.errorKey;
         Map<String, String> errParams = localErrorKey != null ? localErrorParams : ClientBootstrap.errorParams;
+        // The protocol never carries registration.maxAccountsPerIp: render the numeric-free GUI
+        // template instead of a fabricated {limit}. Server chat keeps unilogin.error.register_ip_limit.
+        if ("unilogin.error.register_ip_limit".equals(errKey)) {
+            errKey = "unilogin.gui.error.register_ip_limit";
+        }
         String info = errKey != null ? ClientBootstrap.t(errKey, errParams)
                 : (infoKey != null ? ClientBootstrap.t(infoKey) : null);
         // 1.21.11 GuiGraphics.drawString skips zero-alpha colours; text colours need opaque ARGB.
