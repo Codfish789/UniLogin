@@ -35,6 +35,7 @@ public final class UniLoginScreen extends Screen {
     private EditBox passwordBox;
     private EditBox confirmBox;
     private Button submitButton;
+    private Button switchButton;
     private Button passwordEye;
     private Button confirmEye;
     private boolean showPassword;
@@ -142,12 +143,15 @@ public final class UniLoginScreen extends Screen {
         String disconnectLabel = ClientState.text("unilogin.gui.button.disconnect");
         int[] widths = VanillaUiLayout.secondaryWidths(VanillaUiLayout.CONTENT_W, VanillaUiLayout.SECONDARY_GAP,
                 this.font.width(switchLabel) + 16, this.font.width(disconnectLabel) + 16);
-        Button chatButton = new Button(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H,
+        this.switchButton = new Button(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H,
                 text(switchLabel), b -> {
+            if (ClientState.isPending() || ClientState.phase == ClientState.Phase.SUBMITTING) {
+                return;
+            }
             ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
             this.onClose();
         });
-        this.addRenderableWidget(chatButton);
+        this.addRenderableWidget(this.switchButton);
         Button disconnectButton = new Button(this.contentX + widths[0] + VanillaUiLayout.SECONDARY_GAP,
                 this.bottomY, widths[1], VanillaUiLayout.BUTTON_H, text(disconnectLabel), b -> {
             try {
@@ -315,10 +319,14 @@ public final class UniLoginScreen extends Screen {
         return ClientState.challenge == null ? 64 : ClientState.challenge.maxPasswordLength;
     }
 
-    /** Fills every placeholder an auth/GUI error template may carry (never leaks {min}/{max}/{attempts}/{limit}). */
+    /** Fills every placeholder an auth/GUI error template may carry. {@code limit} keeps the
+     * historical value 3 because the client protocol does not expose registration.maxAccountsPerIp. */
     private static String errorText(String key) {
+        long millisLeft = ClientState.retryUntil - System.currentTimeMillis();
+        long minutesLeft = (ClientState.banRemainingMs + 59_999L) / 60_000L;
         return ClientState.text(key, "min", minLen(), "max", maxLen(),
-                "attempts", Math.max(0, ClientState.remainingAttempts), "limit", 3);
+                "attempts", Math.max(0, ClientState.remainingAttempts), "limit", 3,
+                "millis", Math.max(1L, millisLeft), "minutes", Math.max(1L, minutesLeft));
     }
 
     @Override
@@ -364,6 +372,10 @@ public final class UniLoginScreen extends Screen {
             boolean can = !ClientState.isPending() && System.currentTimeMillis() >= ClientState.retryUntil
                     && ClientState.countdownSeconds() > 0;
             this.submitButton.active = can;
+        }
+        if (this.switchButton != null) {
+            this.switchButton.active = !ClientState.isPending()
+                    && ClientState.phase != ClientState.Phase.SUBMITTING;
         }
     }
 
@@ -541,6 +553,24 @@ public final class UniLoginScreen extends Screen {
             this.confirmBox.setValue("");
         }
         super.removed();
+    }
+
+    /**
+     * Preserve typed/autofilled credentials across a window resize or GUI-scale change: vanilla
+     * Screen.resize re-runs init()/rebuildWidgets() and would otherwise create empty fields (the
+     * once-per-screen autofill guard does not run again). Never auto-submits.
+     */
+    @Override
+    public void resize(net.minecraft.client.Minecraft minecraft, int width, int height) {
+        String keepPassword = this.passwordBox == null ? "" : this.passwordBox.getValue();
+        String keepConfirm = this.confirmBox == null ? "" : this.confirmBox.getValue();
+        super.resize(minecraft, width, height);
+        if (this.passwordBox != null) {
+            this.passwordBox.setValue(keepPassword);
+        }
+        if (this.confirmBox != null) {
+            this.confirmBox.setValue(keepConfirm);
+        }
     }
 
     /** Server changed the form while the screen is open (e.g. NOT_REGISTERED / rotated challenge). */

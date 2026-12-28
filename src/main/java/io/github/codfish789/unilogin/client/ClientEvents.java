@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.client;
 import com.mojang.blaze3d.platform.InputConstants;
 
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -47,7 +48,13 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLoggingIn(ClientPlayerNetworkEvent.LoggedInEvent event) {
-        ClientState.reset();
+        // task-224/230 P1: Forge fires LoggedIn AFTER Challenge -> ClientHello -> ModeState/OpenGui.
+        // Only defensively reset when no Challenge/hello/auth state exists yet; LoggedOut keeps
+        // its unconditional reset and ticks reset stale state only without a play connection.
+        if (ClientResetPolicy.shouldResetOnJoin(ClientState.isAuthenticated(), ClientState.helloSent,
+                ClientState.challenge != null)) {
+            ClientState.reset();
+        }
         ClientConfig.load();
     }
 
@@ -60,6 +67,20 @@ public final class ClientEvents {
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
+        }
+        try {
+            // task-224/230 P1: reset stale state between connections ONLY when there is no play
+            // connection at all. Never reset while a connection is being established (player may
+            // be null while Challenge/hello/ModeState/OpenGui were already processed).
+            Minecraft mcNow = Minecraft.getInstance();
+            if (mcNow != null && mcNow.getConnection() == null) {
+                if (ClientState.phase != ClientState.Phase.DISCONNECTED || ClientState.helloSent
+                        || ClientState.challenge != null) {
+                    ClientState.reset();
+                }
+            }
+        } catch (Throwable ignored) {
+            // never break the client tick loop
         }
         ClientState.tick();
         try {

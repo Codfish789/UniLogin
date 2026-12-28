@@ -230,8 +230,10 @@ class VanillaUiPilotTest {
                 StandardCharsets.UTF_8);
         assertTrue(src.contains("private static String errorText(String key)"), "errorText helper present");
         assertTrue(src.contains("ClientState.text(key, \"min\", minLen(), \"max\", maxLen(),"), "fills min/max");
-        assertTrue(src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts), \"limit\", 3)"),
+        assertTrue(src.contains("\"attempts\", Math.max(0, ClientState.remainingAttempts), \"limit\", 3,"),
                 "fills attempts/limit");
+        assertTrue(src.contains("\"millis\", Math.max(1L, millisLeft), \"minutes\", Math.max(1L, minutesLeft))"),
+                "fills millis/minutes from retryUntil/banRemainingMs");
         assertTrue(src.contains("this.inlineError = errorText(key);"), "server errorKey path uses errorText");
         assertTrue(src.contains("this.inlineError = errorText(failure);"), "local attemptSubmit failure uses errorText");
         assertFalse(src.contains("ClientState.text(failure)"), "local failure must not drop min/max placeholders");
@@ -257,6 +259,14 @@ class VanillaUiPilotTest {
                 "min", 6, "max", 64, "attempts", 2, "limit", 3));
         assertTrue(wrong.contains("2 attempts left."), "wrong-password attempts: " + wrong);
         assertFalse(wrong.contains("{attempts}") || wrong.contains("{prefix}"), "no leaked attempts/prefix: " + wrong);
+        String rate = I18n.stripFormatting(TEXT.text("en_us", "unilogin.error.rate_limited",
+                "min", 6, "max", 64, "attempts", 2, "limit", 3, "millis", 250, "minutes", 1));
+        assertTrue(rate.contains("250 ms"), "rate_limited millis: " + rate);
+        assertFalse(rate.contains("{"), "no leaked millis: " + rate);
+        String ban = I18n.stripFormatting(TEXT.text("en_us", "unilogin.error.account_temp_banned",
+                "min", 6, "max", 64, "attempts", 2, "limit", 3, "millis", 250, "minutes", 2));
+        assertTrue(ban.contains("2 minute"), "temp-ban minutes: " + ban);
+        assertFalse(ban.contains("{"), "no leaked minutes: " + ban);
         // Chinese mirrors the same parameter handling.
         String zhShort = TEXT.text("zh_cn", "unilogin.error.password_too_short",
                 "min", 6, "max", 64, "attempts", 2, "limit", 3);
