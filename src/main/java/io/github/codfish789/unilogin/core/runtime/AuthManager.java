@@ -1721,7 +1721,8 @@ public final class AuthManager implements ApiBackend {
             boolean register = s.form == Protocol.FORM_REGISTER;
             boolean chatSwitch = s.mode == Protocol.UI_MODE_CHAT && s.hello && s.clientCompatible;
             String key = ClientViewPolicy.chatGuideKey(chatSwitch, register);
-            String button = (s.hello && s.clientCompatible) ? i18n.text(locale(s), "unilogin.chat.button.gui") : "";
+            // Forced CHAT disables GUI login, so the builtin guide carries no [Window login] button.
+            String button = "";
             chat(s, key, "guiButton", button);
         }
         s.lastReminderAt = now;
