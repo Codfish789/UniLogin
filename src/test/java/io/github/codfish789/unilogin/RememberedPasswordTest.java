@@ -303,9 +303,17 @@ class RememberedPasswordTest {
         assertFalse(sq.contains("rememberButton") || sq.contains("addRenderableWidget(remember") || sq.contains("setFocused(remember"),
                 "checkbox is drawn by hand, not a focusable ButtonWidget");
 
-        String render = squashed(method(src, "public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick)"));
-        assertTrue(render.contains("if (form == Protocol.FORM_LOGIN) { renderRememberCheckbox(g, mouseX, mouseY); }"));
-        String box = squashed(method(src, "private void renderRememberCheckbox(GuiGraphics g, int mouseX, int mouseY)"));
+          String render = squashed(method(src, "public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick)"));
+          assertTrue(render.contains("if (form == Protocol.FORM_LOGIN) { renderRememberCheckbox(g, mouseX, mouseY); }"));
+          int superRender = render.indexOf("super.render(g, mouseX, mouseY, partialTick);");
+          int headingDraw = render.indexOf("g.drawCenteredString(this.font, Component.literal(heading)");
+          int rememberDraw = render.indexOf("if (form == Protocol.FORM_LOGIN) { renderRememberCheckbox(g, mouseX, mouseY); }");
+          assertTrue(superRender >= 0 && render.indexOf("this.renderDirtBackground(g);") >= 0
+                          && render.indexOf("this.renderDirtBackground(g);") < superRender,
+                  "dirt background is drawn before super.render");
+          assertTrue(headingDraw > superRender && rememberDraw > superRender,
+                  "foreground heading and remember checkbox are drawn after super.render so widgets/background cannot dim them");
+          String box = squashed(method(src, "private void renderRememberCheckbox(GuiGraphics g, int mouseX, int mouseY)"));
         assertTrue(box.contains("if (form != Protocol.FORM_LOGIN) { return; }"));
         assertTrue(box.contains("g.fill(boxX, rememberY, boxX + 10, rememberY + 10, 0xFF000000 | (hover ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY));"));
         assertTrue(box.contains("g.fill(boxX + 1, rememberY + 1, boxX + 9, rememberY + 9, 0xFF000000);"));

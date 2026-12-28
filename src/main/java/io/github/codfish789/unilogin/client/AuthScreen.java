@@ -628,10 +628,14 @@ public final class AuthScreen extends Screen {
         }
         this.computeLayout();
         // Vanilla menu dirt background (approved v2 sample uses the actual menu dirt texture, so
-        // call renderDirtBackground directly rather than the in-world dark gradient).
-        this.renderDirtBackground(g);
+          // call renderDirtBackground directly rather than the in-world dark gradient).
+          this.renderDirtBackground(g);
+          // Widgets/background first, then all foreground overlays: super.render() draws the screen
+          // background darkening and widgets, which would dim anything drawn before it (including
+          // the remember checkbox and its gold checkmark).
+          super.render(g, mouseX, mouseY, partialTick);
 
-        // Heading: only the localized form name, white 1x, non-bold, with shadow.
+          // Heading: only the localized form name, white 1x, non-bold, with shadow.
         String heading = ClientBootstrap.t(ClientViewPolicy.headingKey(form));
         g.drawCenteredString(this.font, Component.literal(heading), this.width / 2, this.headingY,
                 VanillaUiLayout.WHITE);
@@ -672,9 +676,7 @@ public final class AuthScreen extends Screen {
             this.drawCenteredFit(g, info, this.width / 2, this.infoY, infoColor);
         }
 
-        super.render(g, mouseX, mouseY, partialTick);
-
-        // Vanilla UI text spec: draw input placeholders manually. Native EditBox hint/suggestion
+          // Vanilla UI text spec: draw input placeholders manually. Native EditBox hint/suggestion
         // hides while focused and appends the suggestion after typed text; a manual grey draw after
         // the widgets keeps one consistent placeholder (shown whenever empty, focused or not).
         if (this.passwordBox != null && this.passwordBox.getValue().isEmpty()) {
