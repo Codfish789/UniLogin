@@ -26,7 +26,7 @@ import java.util.Map;
  *       when the password is hidden); native grey {@link GuiButton}s.</li>
  *   <li>Main button 240x20; secondary row measured text widths (Switch 158 + gap 4 +
  *       Disconnect 78 for English) via {@link UiTheme#secondaryWidths}.</li>
- *   <li>"Time left" (and "Attempts left" on Login only) at the very bottom: labels #AAAAAA,
+ *   <li>"Time left" and "Attempts left" (both Register and Login) at the very bottom: labels #AAAAAA,
  *       numbers #FFAA00, separator #555555, non-bold. Values come from the real server
  *       Challenge (default 60s / 3 attempts on 1.7.10).</li>
  *   <li>Inline error/notice never overlaps: Register replaces the rules line with the
@@ -556,7 +556,7 @@ public final class GuiUniLogin extends GuiScreen {
         // Native grey buttons (vanilla texture/bevel/hover/disabled + white shadowed labels).
         super.drawScreen(mouseX, mouseY, partialTicks);
 
-        // Bottom status line: Time left (and Attempts left on Login only). Labels grey, numbers
+        // Bottom status line: Time left + Attempts left (both Register and Login). Labels grey, numbers
         // gold, separator dark grey, non-bold, values from the real server Challenge.
         drawStatusLine();
 
@@ -664,23 +664,22 @@ public final class GuiUniLogin extends GuiScreen {
 
     /**
      * Bottom status line: localized labels (grey #AAAAAA), numbers (gold #FFAA00), separator
-     * (#555555), non-bold. Login shows Time left + separator + Attempts left; Register shows
-     * Time left only. Values are the real server Challenge deadline / remainingAttempts.
+     * (#555555), non-bold. Register and Login both show Time left + separator + Attempts left
+     * when the server supplied a real remainingAttempts (0..254, not 0xFF). Values are the real
+     * server Challenge deadline / remainingAttempts.
      */
     private void drawStatusLine() {
         List<Run> runs = new ArrayList<Run>();
         appendPlaceholderRuns(runs, "unilogin.gui.label.countdown", "seconds",
                 String.valueOf(ClientRuntime.remainingSeconds()));
-        if (!registerForm()) {
-            Frames.Challenge ch = ClientRuntime.challenge;
-            int attempts = ch == null ? 0xFF : ch.remainingAttempts;
-            if (attempts != 0xFF && attempts >= 0) {
-                String loc = ClientRuntime.currentLocale();
-                boolean compact = loc != null && (loc.startsWith("zh") || loc.startsWith("ja"));
-                runs.add(new Run(compact ? " \u00b7 " : "  \u00b7  ", UiTheme.SEPARATOR));
-                appendPlaceholderRuns(runs, "unilogin.gui.label.remainingAttempts", "attempts",
-                        String.valueOf(attempts));
-            }
+        Frames.Challenge ch = ClientRuntime.challenge;
+        int attempts = ch == null ? 0xFF : ch.remainingAttempts;
+        if (attempts != 0xFF && attempts >= 0) {
+            String loc = ClientRuntime.currentLocale();
+            boolean compact = loc != null && (loc.startsWith("zh") || loc.startsWith("ja"));
+            runs.add(new Run(compact ? " \u00b7 " : "  \u00b7  ", UiTheme.SEPARATOR));
+            appendPlaceholderRuns(runs, "unilogin.gui.label.remainingAttempts", "attempts",
+                    String.valueOf(attempts));
         }
         drawRunsCentered(contentX + UiTheme.CONTENT_W / 2, statusY, runs);
     }

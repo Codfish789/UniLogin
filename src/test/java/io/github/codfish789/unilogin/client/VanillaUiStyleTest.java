@@ -180,4 +180,13 @@ public class VanillaUiStyleTest {
                 i18n.raw("zh_cn", "unilogin.chat.login.success"));
         assertEquals("{prefix}&a\u5df2\u767b\u51fa\u3002&r {guiButton}", i18n.raw("zh_cn", "unilogin.chat.logout.success"));
     }
+
+    @Test
+    public void registerStatusLineShowsRemainingAttempts() throws Exception {
+        String gui = source("client/GuiUniLogin.java");
+        assertTrue("status line reads real server attempts", gui.contains("int attempts = ch == null ? 0xFF : ch.remainingAttempts;"));
+        assertTrue("status line appends attempts for a real count", gui.contains("if (attempts != 0xFF && attempts >= 0) {"));
+        assertTrue("status line localizes attempts label", gui.contains("\"unilogin.gui.label.remainingAttempts\""));
+        assertFalse("old Register-only countdown gate removed", gui.contains("if (!registerForm()) {"));
+    }
 }
