@@ -407,7 +407,7 @@ class LoginModeTest {
 
         String chatGuide = squashed(method(src, "private void sendChatGuide(Session s, boolean chatModeSwitch)"));
         assertTrue(chatGuide.contains("s.mode = Protocol.MODE_CHAT; if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode)) {"));
-        assertTrue(chatGuide.contains("if (cfg.chatLoginShowChat) { if (!cfg.chatLoginChatText.isEmpty()) { sendCustomChat(s, cfg.chatLoginChatText); } else { sendChat(s, key, params); } }"));
+        assertTrue(chatGuide.contains("if (cfg.chatLoginShowChat) { if (isFirstChatGuideKey(key)) { sendForcedChatAnnouncement(s); } if (!cfg.chatLoginChatText.isEmpty()) { sendCustomChat(s, cfg.chatLoginChatText); } else { sendChat(s, key, params); } }"));
         assertTrue(chatGuide.contains("if (cfg.chatLoginShowTitle) { if (!s.titleShown || s.titleForm != s.form) { sendPersistentTitleStart(s, p); } } else { clearTitle(s, p); s.nextReminderAt = 0; }"));
         assertTrue(chatGuide.contains("s.nextChatReminderAt = (cfg.chatLoginShowChat && interval > 0) ? now + interval * 1000L : 0;"));
         assertTrue(chatGuide.contains("sendChat(s, key, params); int interval = cfg.chatReminderIntervalSeconds;"), "legacy sendChatGuide path preserved");
@@ -502,6 +502,57 @@ class LoginModeTest {
                 }
             }
         }
+    }
+
+    @Test
+    void forcedChatAnnouncementIsSentOnceBeforeFirstGuide() throws Exception {
+        // Truth table: only an ordinary forced-CHAT session with showChat=true and no earlier
+        // announcement sends the chat line. A second guide on the same connection does not repeat it.
+        assertTrue(LoginModePolicy.shouldSendForcedAnnouncement("CHAT", false, Protocol.MODE_CHAT, true, false));
+        assertFalse(LoginModePolicy.shouldSendForcedAnnouncement("CHAT", false, Protocol.MODE_CHAT, true, true),
+                "second guide on the same connection must not repeat the announcement");
+        assertFalse(LoginModePolicy.shouldSendForcedAnnouncement("CHAT", false, Protocol.MODE_CHAT, false, false),
+                "showChat=false sends neither guide nor announcement");
+        assertFalse(LoginModePolicy.shouldSendForcedAnnouncement("CHAT", true, Protocol.MODE_CHAT, true, false),
+                "protocol-incompatible legacy fallback keeps the existing welcome instead");
+        assertFalse(LoginModePolicy.shouldSendForcedAnnouncement("AUTO", false, Protocol.MODE_CHAT, true, false));
+        assertFalse(LoginModePolicy.shouldSendForcedAnnouncement("GUI", false, Protocol.MODE_CHAT, true, false));
+        assertFalse(LoginModePolicy.shouldSendForcedAnnouncement("CHAT", false, Protocol.MODE_GUI, true, false));
+
+        // Rendering: {player} replaced, {prefix} cleared, & codes and unknown placeholders kept;
+        // the standard chat prefix is added unless the text already starts with [UniLogin].
+        String rendered = LoginModePolicy.renderAnnouncement("&aWelcome {player}!{prefix} &7See {unknown}", "Alex");
+        assertEquals("&aWelcome Alex! &7See {unknown}", rendered);
+        assertEquals("&8[&bUniLogin&8]&r &aWelcome Alex! &7See {unknown}", I18n.withChatPrefix(rendered));
+        assertEquals("&a[UniLogin] Welcome Alex",
+                I18n.withChatPrefix(LoginModePolicy.renderAnnouncement("&a[UniLogin] Welcome {player}", "Alex")),
+                "existing [UniLogin] prefix is not duplicated");
+
+        String src = read(AUTH);
+        String squashed = squashed(src);
+        assertTrue(squashed.contains("boolean chatAnnouncementSent;"), "per-connection announcement flag in Session");
+        assertFalse(squashed.contains("chatAnnouncementSent = false"), "flag must never reset between guides/relock");
+        assertEquals(1, count(src, "chatAnnouncementSent = true"), "announcement flag set on first eligible guide");
+        assertEquals(2, count(src, "sendForcedChatAnnouncement("), "helper definition + one first-guide call site");
+        String firstKeys = squashed(method(src, "private static boolean isFirstChatGuideKey(String key)"));
+        assertTrue(firstKeys.contains("\"unilogin.chat.guide.login\".equals(key)"));
+        assertTrue(firstKeys.contains("\"unilogin.chat.guide.register\".equals(key)"));
+        assertTrue(firstKeys.contains("\"unilogin.chat.guide.chatMode\".equals(key)"));
+        assertFalse(firstKeys.contains("reminder"), "periodic reminders never send the first-guide announcement");
+        String announce = squashed(method(src, "private void sendForcedChatAnnouncement(Session s)"));
+        assertTrue(announce.contains("if (!LoginModePolicy.shouldSendForcedAnnouncement(cfg.loginMode, s.incompatible, s.mode, cfg.chatLoginShowChat, s.chatAnnouncementSent)) { return; }"));
+        assertTrue(announce.contains("s.chatAnnouncementSent = true;"));
+        assertTrue(announce.contains("String announcement = cfg.serverAnnouncement;"));
+        assertTrue(announce.contains("LoginModePolicy.renderAnnouncement(announcement, s.username)"));
+        assertTrue(announce.contains("I18n.withChatPrefix(rendered)"));
+        assertTrue(announce.contains("McText.renderColored(i18n, s.locale, colored)"));
+        String guideSender = squashed(method(src, "private void sendChatGuide(Session s, boolean chatModeSwitch)"));
+        assertTrue(guideSender.contains("if (cfg.chatLoginShowChat) { if (isFirstChatGuideKey(key)) { sendForcedChatAnnouncement(s); } if (!cfg.chatLoginChatText.isEmpty()) { sendCustomChat(s, cfg.chatLoginChatText); } else { sendChat(s, key, params); } }"),
+                "announcement must be sent before the custom/builtin guide line");
+        assertTrue(guideSender.indexOf("sendForcedChatAnnouncement(s)") < guideSender.indexOf("sendCustomChat(s, cfg.chatLoginChatText)"),
+                "announcement precedes custom chatText (custom text must not swallow it)");
+        assertTrue(guideSender.indexOf("sendForcedChatAnnouncement(s)") < guideSender.indexOf("sendChat(s, key, params)"),
+                "announcement precedes the builtin guide line");
     }
 
     @Test
