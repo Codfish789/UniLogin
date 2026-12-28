@@ -189,4 +189,47 @@ public class VanillaUiStyleTest {
         assertTrue("status line localizes attempts label", gui.contains("\"unilogin.gui.label.remainingAttempts\""));
         assertFalse("old Register-only countdown gate removed", gui.contains("if (!registerForm()) {"));
     }
+
+    @Test
+    public void guiLimitErrorUsesNumberlessTemplateAndVanillaFieldHandlesLongPasswords() throws Exception {
+        String gui = source("client/GuiUniLogin.java");
+        assertTrue("GUI maps the numbered chat limit key to the GUI-only template",
+                gui.contains("\"unilogin.error.register_ip_limit\".equals(key)")
+                        && gui.contains("key = \"unilogin.gui.error.register_ip_limit\";"));
+        assertTrue("1.7.10 keeps vanilla GuiTextField.drawTextBox() scrolling/clipping for long passwords",
+                gui.contains("f.drawTextBox();") && gui.contains("f.setText(stars(real.length()));")
+                        && !gui.contains("VanillaUiLayout.visibleTailStart"));
+        String client = source("client/ClientRuntime.java");
+        assertFalse("no fabricated limit=0 placeholder in GUI error state", client.contains("ph.put(\"limit\""));
+        assertTrue("GUI error placeholders still fill millis/min/max/attempts/minutes",
+                client.contains("ph.put(\"millis\", Integer.toString(r.retryAfterMs))")
+                        && client.contains("ph.put(\"min\", Integer.toString(challenge == null ? 6 : challenge.minPasswordLength))")
+                        && client.contains("ph.put(\"max\", Integer.toString(challenge == null ? 64 : challenge.maxPasswordLength))")
+                        && client.contains("ph.put(\"attempts\"")
+                        && client.contains("ph.put(\"minutes\""));
+        assertTrue("local retry error fills {millis} before rendering",
+                gui.contains("\"millis\", Long.toString(Math.max(1, ClientRuntime.retryUntil - now))"));
+        assertTrue("success notice still fills chat {prefix}/{guiButton} with empty GUI values",
+                client.contains("noticePh.put(\"prefix\", \"\")") && client.contains("noticePh.put(\"guiButton\", \"\")"));
+
+        File langDir = new File("src/main/resources/assets/unilogin/lang");
+        File[] files = langDir.listFiles();
+        assertNotNull(files);
+        int count = 0;
+        for (File f : files) {
+            if (!f.getName().endsWith(".lang")) {
+                continue;
+            }
+            count++;
+            String lang = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            int key = lang.indexOf("unilogin.gui.error.register_ip_limit=");
+            assertTrue(f.getName() + " has the numberless GUI limit template", key >= 0);
+            int lineEnd = lang.indexOf('\n', key);
+            String line = lang.substring(key, lineEnd < 0 ? lang.length() : lineEnd);
+            assertFalse(f.getName() + " GUI limit template must not leak {limit}", line.contains("{limit}"));
+            assertTrue(f.getName() + " keeps the numbered chat template intact",
+                    lang.contains("unilogin.error.register_ip_limit="));
+        }
+        assertEquals("all ten client locales carry the GUI limit template", 10, count);
+    }
 }

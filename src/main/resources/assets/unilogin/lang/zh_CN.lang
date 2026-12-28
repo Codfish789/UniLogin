@@ -55,6 +55,7 @@ unilogin.error.unsupported_action=不支持的认证操作。
 unilogin.error.already_authenticated=你已登录，无需重复操作。
 unilogin.error.register_disabled=服务器已关闭注册。
 unilogin.error.register_ip_limit=当前 IP 注册账号数已达上限（{limit} 个）。
+unilogin.gui.error.register_ip_limit=当前 IP 注册账号数已达上限。
 unilogin.error.account_temp_banned=该账号因多次登录失败已被临时封禁，剩余 {minutes} 分钟。
 unilogin.error.ip_temp_banned=当前 IP 因多次登录失败已被临时封禁，剩余 {minutes} 分钟。
 unilogin.error.too_many_attempts=密码错误次数过多，请重新连接后再试。

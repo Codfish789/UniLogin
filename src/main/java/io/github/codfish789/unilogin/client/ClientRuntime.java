@@ -628,7 +628,6 @@ public final class ClientRuntime {
         ph.put("millis", Integer.toString(r.retryAfterMs));
         ph.put("min", Integer.toString(challenge == null ? 6 : challenge.minPasswordLength));
         ph.put("max", Integer.toString(challenge == null ? 64 : challenge.maxPasswordLength));
-        ph.put("limit", "0");
         ph.put("minutes", Long.toString(Math.max(1, (r.banRemainingMs + 59999) / 60000)));
         // Vanilla UI v2: invalid_password template carries {attempts}; the AuthResult's
         // remainingAttempts is the real post-decrement count from the server (2, 1, 0).

@@ -405,6 +405,11 @@ public final class GuiUniLogin extends GuiScreen {
 
     private String renderError(String key, Map<String, String> ph) {
         try {
+            // registration.maxAccountsPerIp is not on the wire: use the GUI-only template
+            // without a fabricated {limit} (the numbered chat template stays server-side).
+            if ("unilogin.error.register_ip_limit".equals(key)) {
+                key = "unilogin.gui.error.register_ip_limit";
+            }
             String s = ClientRuntime.tr(key);
             if (s == null || s.isEmpty()) {
                 s = ClientRuntime.tr("unilogin.error.generic");
