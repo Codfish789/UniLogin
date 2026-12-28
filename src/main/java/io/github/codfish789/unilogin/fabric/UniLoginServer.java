@@ -18,6 +18,7 @@ import io.github.codfish789.unilogin.api.spi.PremiumVerifier;
 import io.github.codfish789.unilogin.core.api.ApiRuntime;
 import io.github.codfish789.unilogin.core.audit.AuditLog;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.LoginModePolicy;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.config.UniLoginConfig;
@@ -2045,7 +2046,30 @@ public final class UniLoginServer {
     }
 
     private int uiDefaultModeValue() {
-        return "CHAT".equals(config.ui.defaultUiMode) ? ProtocolConstants.UI_CHAT : ProtocolConstants.UI_GUI;
+        // LOGIN_MODE §2.1: Challenge.defaultUiMode returns the forced value in GUI/CHAT mode, else ui.defaultUiMode.
+        return LoginModePolicy.challengeDefaultUiMode(config.ui.loginMode, config.ui.defaultUiMode);
+    }
+
+    /** LOGIN_MODE §3: forced-CHAT channel rules apply to unauthenticated CHAT sessions that are not protocol-mismatched. */
+    private boolean forcedChatChannels(AuthSession s) {
+        return LoginModePolicy.forcedChatChannels(config.ui.loginMode, s.mode, s.incompatible)
+                && s.state == AuthState.UNAUTHENTICATED;
+    }
+
+    /** LOGIN_MODE §3.2: custom chatText with {player}/{seconds}/{attempts}/{min}/{max} (unknown placeholders kept literal). */
+    private String customChatText(AuthSession s, String template) {
+        return LoginModePolicy.chatText(template, s.username, remainingAuthSeconds(s),
+                ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts),
+                config.security.password.minLength, config.security.password.maxLength);
+    }
+
+    /** LOGIN_MODE §3.2: send a custom chat line with the standard prefix (an existing [UniLogin] prefix is not duplicated). */
+    private void sendCustomChat(AuthSession s, ServerPlayerEntity p, String rendered) {
+        if (p == null || rendered == null || rendered.isEmpty()) {
+            return;
+        }
+        String loc = localeFor(p);
+        p.sendMessage(ChatFx.render(ChatFx.withChatPrefix(rendered), i18n, loc), false);
     }
 
     private void sendChallenge(AuthSession s) {
@@ -2116,6 +2140,46 @@ public final class UniLoginServer {
             return;
         }
         long now = System.currentTimeMillis();
+        if (forcedChatChannels(s)) {
+            // LOGIN_MODE §3.1 forced CHAT: titleOn=showTitle (independent of interval/display),
+            // chatOn=showChat (first guide + interval>0 periodic reminder; serverAnnouncement follows the
+            // first chat guide and is sent only while chatOn). No automatic GUI button in forced CHAT.
+            boolean showChat = config.ui.chatLogin.showChat;
+            s.mode = ProtocolConstants.UI_CHAT;
+            if (showChat) {
+                String ann = i18n.announcement();
+                if (!ann.isEmpty() && s.lastGuidanceAt == 0) {
+                    String rendered = ann.replace("{player}", s.username).replace("{prefix}", "");
+                    p.sendMessage(ChatFx.render(ChatFx.withChatPrefix(rendered), i18n, localeFor(p)), false);
+                }
+                s.lastGuidanceAt = now;
+                String custom = config.ui.chatLogin.chatText;
+                if (custom != null && !custom.isEmpty()) {
+                    sendCustomChat(s, p, customChatText(s, custom));
+                } else {
+                    Map<String, Object> args = new LinkedHashMap<>();
+                    args.put("guiButton", "");
+                    args.put("seconds", remainingAuthSeconds(s));
+                    args.put("min", config.security.password.minLength);
+                    args.put("max", config.security.password.maxLength);
+                    args.put("attempts", Math.max(0, s.remainingAttempts));
+                    String key = ClientViewPolicy.chatGuideKey(chatModeSwitch,
+                            s.currentForm == ProtocolConstants.FORM_REGISTER);
+                    chat(p, key, args);
+                }
+            }
+            int reminderInterval = config.protocol.chatReminderIntervalSeconds;
+            boolean showTitle = config.ui.chatLogin.showTitle;
+            s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, reminderInterval);
+            s.chatReminderAt = (showChat && reminderInterval > 0) ? now + reminderInterval * 1000L : Long.MAX_VALUE;
+            if (showTitle) {
+                sendPersistentTitleStart(s, p); // title persists regardless of interval / chatReminderDisplay
+            } else {
+                clearTitle(s, p);
+            }
+            return;
+        }
+        // ---- AUTO/GUI legacy behaviour (unchanged; also the protocol-mismatch fallback)
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("guiButton", guiButtonFor(s));
         args.put("seconds", remainingAuthSeconds(s));
@@ -2198,7 +2262,19 @@ public final class UniLoginServer {
      * single gold #FFAA00, bold, with the vanilla shadow. No aurora gradient any more. ASCII
      * brackets keep the localized word (Register/Login) safe from missing-glyph boxes.
      */
-    private Text reminderTitleComponent(ServerPlayerEntity p, boolean register) {
+    private Text reminderTitleComponent(AuthSession s, ServerPlayerEntity p, boolean register) {
+        if (forcedChatChannels(s)) {
+            // LOGIN_MODE §3.2: titleText replaces only the main title (no automatic [ ] wrapping; {player} replaced).
+            String custom = config.ui.chatLogin.titleText;
+            if (custom != null && !custom.isEmpty()) {
+                String rendered = LoginModePolicy.titleText(custom, s.username);
+                if (rendered.indexOf('&') >= 0) {
+                    return ChatFx.render(rendered, i18n, localeFor(p)); // text's own & colour codes decide the style
+                }
+                return Text.literal(rendered).setStyle(Style.EMPTY
+                        .withColor(TextColor.fromRgb(0xFFAA00)).withBold(true)); // no colour code -> existing gold title style
+            }
+        }
         String loc = localeFor(p);
         String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
         String word = I18n.stripColors(i18n.format(loc, key, Map.of())).trim();
@@ -2249,7 +2325,7 @@ public final class UniLoginServer {
         try {
             p.networkHandler.sendPacket(new TitleFadeS2CPacket(ReminderStyle.TITLE_FADE_IN_TICKS,
                     ReminderStyle.TITLE_STAY_TICKS, ReminderStyle.TITLE_FADE_OUT_TICKS));
-            p.networkHandler.sendPacket(new TitleS2CPacket(reminderTitleComponent(p, register)));
+            p.networkHandler.sendPacket(new TitleS2CPacket(reminderTitleComponent(s, p, register)));
             p.networkHandler.sendPacket(new SubtitleS2CPacket(reminderSubtitleComponent(s, p)));
             p.networkHandler.sendPacket(new OverlayMessageS2CPacket(reminderActionbarComponent(s, p, sec, attempts)));
         } catch (Throwable t) {
@@ -2311,6 +2387,27 @@ public final class UniLoginServer {
         int interval = config.protocol.chatReminderIntervalSeconds;
         if (s.mode != ProtocolConstants.UI_CHAT) {
             s.nextReminderAt = now + Math.max(1, interval) * 1000L;
+            s.chatReminderAt = Long.MAX_VALUE;
+            return;
+        }
+        if (forcedChatChannels(s)) {
+            // LOGIN_MODE §3.1/§3.2 forced CHAT: showChat controls guide/reminder chat lines; chatReminderDisplay
+            // is ignored; chatText (if non-empty) replaces the built-in reminder line.
+            if (!config.ui.chatLogin.showChat) {
+                s.chatReminderAt = Long.MAX_VALUE;
+                return;
+            }
+            String custom = config.ui.chatLogin.chatText;
+            if (custom != null && !custom.isEmpty()) {
+                sendCustomChat(s, p, customChatText(s, custom));
+            } else {
+                boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
+                String key = register ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder";
+                chat(p, key, reminderSecondsArgs(s));
+            }
+            s.chatReminderAt = interval > 0 ? now + interval * 1000L : Long.MAX_VALUE;
+            s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode,
+                    config.ui.chatLogin.showTitle, true, interval);
             return;
         }
         boolean register = s.currentForm == ProtocolConstants.FORM_REGISTER;
@@ -2339,8 +2436,25 @@ public final class UniLoginServer {
             if (!eligible) {
                 clearTitle(s, p);
                 s.reminderActive = false;
+                s.chatReminderAt = Long.MAX_VALUE;
                 continue;
             }
+            if (forcedChatChannels(s)) {
+                // LOGIN_MODE §3.1 reload: showTitle/showChat/titleText/chatText apply immediately to online CHAT
+                // sessions; loginMode itself only affects new connections / the next reauth episode.
+                boolean showTitle = config.ui.chatLogin.showTitle;
+                boolean showChat = config.ui.chatLogin.showChat;
+                s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, interval);
+                if (showTitle) {
+                    sendPersistentTitleStart(s, p); // restart -> new titleText/form title takes effect now
+                } else {
+                    clearTitle(s, p);
+                }
+                s.chatReminderAt = (showChat && interval > 0) ? now + interval * 1000L : Long.MAX_VALUE;
+                continue;
+            }
+            // AUTO/GUI legacy behaviour (unchanged); also used when reload switches loginMode CHAT -> AUTO/GUI.
+            s.chatReminderAt = Long.MAX_VALUE;
             if (interval <= 0) {
                 clearTitle(s, p);
                 s.reminderActive = false;
@@ -2448,7 +2562,10 @@ public final class UniLoginServer {
             return;
         }
         if (s.hello) {
-            sendModeState(s, s.mode == 0 ? uiDefaultModeValue() : s.mode, s.mode == ProtocolConstants.UI_GUI, ProtocolConstants.MODE_REASON_CLIENT_HELLO);
+            // LOGIN_MODE §2.1 duplicate ClientHello: forced modes still return the forced mode + SERVER_DEFAULT.
+            int dupMode = LoginModePolicy.duplicateHelloMode(config.ui.loginMode, s.mode, config.ui.defaultUiMode);
+            sendModeState(s, dupMode, dupMode == ProtocolConstants.UI_GUI,
+                    LoginModePolicy.duplicateHelloReason(config.ui.loginMode));
             return;
         }
         s.hello = true;
@@ -2459,15 +2576,9 @@ public final class UniLoginServer {
             s.clientLocale = loc;
         }
         int pref = hello.preferredUiMode();
-        int effective;
-        int reason;
-        if (pref == 0) {
-            effective = uiDefaultModeValue();
-            reason = ProtocolConstants.MODE_REASON_SERVER_DEFAULT;
-        } else {
-            effective = pref;
-            reason = ProtocolConstants.MODE_REASON_CLIENT_HELLO;
-        }
+        // LOGIN_MODE §2.1: AUTO honours pref/defaultUiMode; GUI/CHAT are server-forced (pref ignored, SERVER_DEFAULT).
+        int effective = LoginModePolicy.effectiveMode(config.ui.loginMode, config.ui.defaultUiMode, pref);
+        int reason = LoginModePolicy.modeReason(config.ui.loginMode, pref);
         s.mode = effective;
         if (effective == ProtocolConstants.UI_GUI) {
             clearTitle(s, player); // task-40: GUI mode never shows a persistent reminder title
@@ -2496,6 +2607,26 @@ public final class UniLoginServer {
             return;
         }
         int now = 0;
+        LoginModePolicy.SwitchAction action = LoginModePolicy.modeSwitch(config.ui.loginMode, ms.requestedMode());
+        if (action == LoginModePolicy.SwitchAction.FORCE_GUI_REOPEN) {
+            // LOGIN_MODE §2.2 forced GUI: reject ModeSwitch(CHAT) -> stay GUI, no CHAT ModeState/guide,
+            // clear title/reminders, reopen GUI directly (no cooldown wait) with SERVER_DEFAULT + CLIENT_REQUEST.
+            clearTitle(s, player);
+            s.mode = ProtocolConstants.UI_GUI;
+            s.reminderActive = false;
+            sendModeState(s, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_SERVER_DEFAULT);
+            send(s, new Messages.OpenGui(s.currentForm, remainingAuthSeconds(s), ProtocolConstants.OPEN_REASON_CLIENT_REQUEST));
+            s.lastGuiOpenAt = System.currentTimeMillis();
+            return;
+        }
+        if (action == LoginModePolicy.SwitchAction.FORCE_CHAT_REJECT) {
+            // LOGIN_MODE §2.2 forced CHAT: reject ModeSwitch(GUI) -> stay CHAT, ModeState(CHAT,false,SERVER_DEFAULT),
+            // never send OpenGui; re-arm title/chat channels (a guide only when showChat=true; no error/logout line).
+            s.mode = ProtocolConstants.UI_CHAT;
+            sendModeState(s, ProtocolConstants.UI_CHAT, false, ProtocolConstants.MODE_REASON_SERVER_DEFAULT);
+            sendChatGuide(s, false);
+            return;
+        }
         if (ms.requestedMode() == ProtocolConstants.UI_CHAT) {
             s.mode = ProtocolConstants.UI_CHAT;
             sendModeState(s, ProtocolConstants.UI_CHAT, false, ProtocolConstants.MODE_REASON_CLIENT_MODE_SWITCH);
@@ -3827,16 +3958,15 @@ public final class UniLoginServer {
                     sendChatGuide(s, false);
                 }
                 int reminderInterval = config.protocol.chatReminderIntervalSeconds;
-                boolean reminderOn = ClientViewPolicy.reminderEnabled(reminderInterval);
-                if (!reminderOn) {
-                    clearTitle(s, playerOf(s));
-                } else if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval)) {
-                    // task-40/69: persistent coloured title + command subtitle + per-second actionbar
-                    // (Time left / Attempts left) while CHAT & unauthenticated.
-                    if (s.mode == ProtocolConstants.UI_CHAT) {
+                if (forcedChatChannels(s)) {
+                    // LOGIN_MODE §3.1 forced CHAT (independent channels): titleOn=showTitle regardless of
+                    // interval / chatReminderDisplay; chatOn=showChat with its own chatReminderAt schedule.
+                    boolean showTitle = config.ui.chatLogin.showTitle;
+                    boolean showChat = config.ui.chatLogin.showChat;
+                    if (showTitle) {
                         ServerPlayerEntity rp = playerOf(s);
                         if (!s.titleShown || s.titleForm != s.currentForm) {
-                            sendPersistentTitleStart(s, rp);
+                            sendPersistentTitleStart(s, rp); // also refreshes titleText / form title
                         } else {
                             int sec = remainingAuthSeconds(s);
                             int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
@@ -3848,13 +3978,40 @@ public final class UniLoginServer {
                     } else if (s.titleShown) {
                         clearTitle(s, playerOf(s));
                     }
-                } else {
-                    // task-38 display=chat: unchanged periodic short chat reminder, never a title.
-                    if (s.titleShown) {
-                        clearTitle(s, playerOf(s));
-                    }
-                    if (s.mode == ProtocolConstants.UI_CHAT && s.reminderActive && now >= s.nextReminderAt) {
+                    if (showChat && reminderInterval > 0 && now >= s.chatReminderAt) {
                         sendChatReminder(s, playerOf(s));
+                    }
+                    s.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, reminderInterval);
+                } else {
+                    boolean reminderOn = ClientViewPolicy.reminderEnabled(reminderInterval);
+                    if (!reminderOn) {
+                        clearTitle(s, playerOf(s));
+                    } else if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval)) {
+                        // task-40/69: persistent coloured title + command subtitle + per-second actionbar
+                        // (Time left / Attempts left) while CHAT & unauthenticated.
+                        if (s.mode == ProtocolConstants.UI_CHAT) {
+                            ServerPlayerEntity rp = playerOf(s);
+                            if (!s.titleShown || s.titleForm != s.currentForm) {
+                                sendPersistentTitleStart(s, rp);
+                            } else {
+                                int sec = remainingAuthSeconds(s);
+                                int attempts = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
+                                boolean changed = sec != s.titleSeconds || attempts != s.titleAttempts;
+                                if (changed || now >= s.nextReminderAt) {
+                                    sendTitleActionbarRefresh(s, rp, sec, attempts);
+                                }
+                            }
+                        } else if (s.titleShown) {
+                            clearTitle(s, playerOf(s));
+                        }
+                    } else {
+                        // task-38 display=chat: unchanged periodic short chat reminder, never a title.
+                        if (s.titleShown) {
+                            clearTitle(s, playerOf(s));
+                        }
+                        if (s.mode == ProtocolConstants.UI_CHAT && s.reminderActive && now >= s.nextReminderAt) {
+                            sendChatReminder(s, playerOf(s));
+                        }
                     }
                 }
                 if (s.currentNonce != null && !s.inFlight && s.rsa != null && now >= s.challengeExpiresAt
@@ -4288,8 +4445,12 @@ public final class UniLoginServer {
             return;
         }
         int reminderInterval = config.protocol.chatReminderIntervalSeconds;
-        boolean persistent = ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval);
-        boolean reminderOn = ClientViewPolicy.reminderEnabled(reminderInterval);
+        boolean forcedCh = forcedChatChannels(s);
+        boolean persistent = forcedCh ? config.ui.chatLogin.showTitle
+                : ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval);
+        boolean reminderOn = forcedCh ? LoginModePolicy.chatReminderActive(config.ui.loginMode,
+                config.ui.chatLogin.showTitle, config.ui.chatLogin.showChat, reminderInterval)
+                : ClientViewPolicy.reminderEnabled(reminderInterval);
         boolean refresh = ReminderStyle.refreshTitleOnLocaleChange(displayLocaleChanged,
                 s.state == AuthState.UNAUTHENTICATED, s.mode == ProtocolConstants.UI_CHAT,
                 s.titleShown, persistent, reminderOn);
@@ -4374,6 +4535,11 @@ public final class UniLoginServer {
         }
         if (s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
             chat(player, "unilogin.cmd.gui.alreadyAuthenticated", Map.of());
+            return;
+        }
+        if (!LoginModePolicy.guiCommandAllowed(config.ui.loginMode)) {
+            // LOGIN_MODE §2.3 forced CHAT: /login gui and /unilogin gui do not open the GUI or switch mode.
+            chat(player, "unilogin.cmd.gui.disabled", Map.of());
             return;
         }
         if (!s.hello || !s.clientCompatible) {
@@ -4710,9 +4876,9 @@ public final class UniLoginServer {
         s.graceDegraded = false;
         s.incompatible = false;
         s.reminderActive = false;
-        s.mode = wasCompatible
-                ? (prevMode == ProtocolConstants.UI_CHAT ? ProtocolConstants.UI_CHAT : ProtocolConstants.UI_GUI)
-                : 0;
+        // LOGIN_MODE §2.4: forced modes override prevMode for compatible sessions (AUTO keeps prevMode).
+        s.mode = LoginModePolicy.reauthMode(config.ui.loginMode, prevMode, wasCompatible);
+        s.chatReminderAt = Long.MAX_VALUE;
         s.pendingRequestId = 0;
         s.pendingFromCommand = false;
         // /logout (and self-unregister) re-locks IN PLACE: no inventoryBackup snapshot / clear and no
@@ -4756,23 +4922,38 @@ public final class UniLoginServer {
                             // guide/grace line; optional configured reminders are re-armed only
                             // when chatReminderIntervalSeconds > 0 (default 0 = none).
                             ClientViewPolicy.LogoutChat kind = ClientViewPolicy.logoutChat(wasCompatible, false);
-                            sendLogoutLine(sess, player, kind);
+                            sendLogoutLine(sess, player, kind); // logout line is command feedback: not controlled by showChat
                             if (!wasCompatible) {
                                 sess.graceDegraded = true; // suppress the delayed no-client guide
                                 // task-38: vanilla/no-hello is chat-guided too, so periodic reminders
                                 // (title or chat depending on chatReminderDisplay) still apply.
                                 sess.mode = ProtocolConstants.UI_CHAT;
                             }
-                            // task-38/40: reminders resume after logout. title display -> persistent
-                            // Login title immediately (subtitle countdown refreshed every second);
-                            // chat display -> next short chat reminder after interval; 0 -> none.
-                            sess.reminderActive = ClientViewPolicy.reminderEnabled(interval);
-                            sess.nextReminderAt = System.currentTimeMillis() + Math.max(1, interval) * 1000L;
                             ServerPlayerEntity lp = playerOf(sess);
-                            if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
-                                sendPersistentTitleStart(sess, lp);
+                            if (forcedChatChannels(sess)) {
+                                // LOGIN_MODE §2.4/§3.1 forced CHAT: no extra first guide after /logout (only the
+                                // logout line); showChat controls whether periodic chat reminders resume, and
+                                // showTitle controls the persistent title (independent of interval).
+                                boolean showTitle = config.ui.chatLogin.showTitle;
+                                boolean showChat = config.ui.chatLogin.showChat;
+                                sess.reminderActive = LoginModePolicy.chatReminderActive(config.ui.loginMode, showTitle, showChat, interval);
+                                sess.chatReminderAt = (showChat && interval > 0)
+                                        ? System.currentTimeMillis() + interval * 1000L : Long.MAX_VALUE;
+                                if (showTitle) {
+                                    sendPersistentTitleStart(sess, lp);
+                                } else {
+                                    clearTitle(sess, lp);
+                                }
                             } else {
-                                clearTitle(sess, lp);
+                                // task-38/40 legacy (AUTO/GUI): reminders resume after logout. title display ->
+                                // persistent Login title immediately; chat display -> next short chat reminder; 0 -> none.
+                                sess.reminderActive = ClientViewPolicy.reminderEnabled(interval);
+                                sess.nextReminderAt = System.currentTimeMillis() + Math.max(1, interval) * 1000L;
+                                if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, interval)) {
+                                    sendPersistentTitleStart(sess, lp);
+                                } else {
+                                    clearTitle(sess, lp);
+                                }
                             }
                         } else if (wasCompatible) {
                             // Self-unregister / other relock on a CHAT client: one short login guide.
