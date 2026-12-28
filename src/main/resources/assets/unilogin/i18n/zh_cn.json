@@ -78,6 +78,7 @@
   "unilogin.cmd.value.sessionNone": "无",
   "unilogin.cmd.value.sessionActive": "有效，到期时间 {time}",
   "unilogin.gui.title": "UniLogin",
+  "unilogin.gui.checkbox.rememberPassword": "记住密码",
   "unilogin.gui.title.login": "登录",
   "unilogin.gui.title.register": "注册",
   "unilogin.gui.title.setPassword": "设置密码",
