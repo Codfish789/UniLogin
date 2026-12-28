@@ -291,14 +291,18 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
-    /** Fills every placeholder a GUI error template may carry. {@code limit} keeps the historical
-     * value 3 because the client protocol does not expose registration.maxAccountsPerIp. */
+    /**
+     * Fills every placeholder a GUI error template may carry. {@code limit} is not on the wire, so
+     * register_ip_limit uses its dedicated GUI template without a fabricated number.
+     */
     private static String errorText(String key) {
+        if ("unilogin.error.register_ip_limit".equals(key)) {
+            key = "unilogin.gui.error.register_ip_limit";
+        }
         long millisLeft = ClientState.retryUntil - System.currentTimeMillis();
         long minutesLeft = (ClientState.banRemainingMs + 59_999L) / 60_000L;
         return ClientState.text(key, "min", minLen(), "max", maxLen(),
                 "attempts", Math.max(0, ClientState.remainingAttempts),
-                "limit", 3,
                 "millis", Math.max(1L, millisLeft),
                 "minutes", Math.max(1L, minutesLeft));
     }
