@@ -393,7 +393,7 @@ public final class GuiUniLogin extends Screen {
     public void render(int mouseX, int mouseY, float partialTicks) {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        this.renderBackground();
+        this.renderDirtBackground(0);
         int cx = this.width / 2;
 
         // Heading: localized form name only, white 1x, non-bold, shadowed.

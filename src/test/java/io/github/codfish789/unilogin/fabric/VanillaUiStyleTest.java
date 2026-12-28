@@ -84,7 +84,10 @@ class VanillaUiStyleTest {
     @Test
     void guiSourceIsVanillaAndHasNoDarkThemeAurora() throws Exception {
         String screen = src("src/main/java/io/github/codfish789/unilogin/client/GuiUniLogin.java");
-        assertTrue(screen.contains("this.renderBackground()"), "vanilla dirt menu background");
+        assertTrue(screen.contains("this.renderDirtBackground(0)"),
+                "vanilla dirt menu background (1.13.2 renderDirtBackground, not in-world renderBackground)");
+        assertFalse(screen.contains("this.renderBackground()"),
+                "must not call renderBackground(): in-world it darkens the world instead of drawing dirt");
         assertTrue(screen.contains("setHasBorder(true)"), "native TextFieldWidget look");
         assertTrue(screen.contains("UiTheme.STATUS_Y"), "bottom status line pinned");
         assertTrue(screen.contains("UiTheme.secondaryWidths"), "measured secondary button widths");
