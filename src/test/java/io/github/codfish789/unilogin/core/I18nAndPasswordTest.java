@@ -23,10 +23,10 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll168KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll169KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(168, en.size(), "en_us key count (162 contract keys + 4 UX_STANDARD reminder keys + actionbar + login-mode gui.disabled)");
+        assertEquals(169, en.size(), "en_us key count (162 contract keys + 4 UX_STANDARD reminder keys + actionbar + login-mode gui.disabled + remember checkbox)");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);
@@ -57,6 +57,8 @@ class I18nAndPasswordTest {
         assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"));
         assertEquals("&b/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
+        assertEquals("Remember password", en.get("unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("记住密码", i18n.snapshot("zh_cn").get("unilogin.gui.checkbox.rememberPassword"));
         assertEquals("&b/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
     }
 
