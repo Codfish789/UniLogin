@@ -262,7 +262,10 @@ class RememberPasswordWiringTest {
         assertTrue(cfg.contains("static synchronized void rememberLogin(String server, String username, String password) {"));
         assertTrue(cfg.contains("static synchronized void forgetRemembered() {"));
         assertTrue(cfg.contains("static synchronized void forgetRememberedIfMatches(String server, String username) {"));
-        assertTrue(cfg.contains("RememberedSecret.encode(server, username, password)"), "encodes via RememberedSecret");
+        assertTrue(cfg.contains("String key = ServerKeyNormalizer.normalize(server);")
+                && cfg.contains("RememberedSecret.encode(key, username, password)"), "encodes canonical IDNA key via RememberedSecret");
+        assertTrue(cfg.contains("ServerKeyNormalizer.normalize(rememberedServer).equals(key)"), "IDNA-canonical server key compare");
+        assertFalse(cfg.replaceAll("(?m)//.*$", "").contains("equalsIgnoreCase"), "server keys must never be compared with equalsIgnoreCase in code");
         assertTrue(cfg.contains("RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword)"));
         assertTrue(cfg.contains("if (encoded.isEmpty()) {\n            clearRememberedFields();\n            save();\n            return;\n        }"),
                 "empty encode == forget");
