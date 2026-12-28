@@ -142,4 +142,49 @@ public final class VanillaUiLayout {
     public static boolean showAttempts(boolean registerForm, int remainingAttempts) {
         return remainingAttempts >= 0 && remainingAttempts <= 0xFE;
     }
+
+    /**
+     * Index of the first visible UTF-16 unit of a single-line text field: characters are dropped
+     * from the front until the remaining suffix fits {@code maxWidth}, so the newest input stays
+     * visible inside the field instead of running over the eye button. {@code charWidths[i]} is
+     * the rendered width of {@code text.charAt(i)}. Returns {@code charWidths.length} when no
+     * character fits.
+     */
+    public static int visibleTailStart(int[] charWidths, int maxWidth) {
+        if (charWidths == null) {
+            return 0;
+        }
+        int start = charWidths.length;
+        if (maxWidth <= 0) {
+            return start;
+        }
+        int width = 0;
+        while (start > 0 && width + charWidths[start - 1] <= maxWidth) {
+            width += charWidths[start - 1];
+            start--;
+        }
+        return start;
+    }
+
+    /**
+     * End index (exclusive) of the visible window when the caret sits before the tail window:
+     * the window begins at {@code startIndex} (the caret) and extends right only as far as
+     * {@code maxWidth} allows, keeping the caret visible while editing earlier characters.
+     */
+    public static int visiblePrefixEnd(int[] charWidths, int startIndex, int maxWidth) {
+        if (charWidths == null) {
+            return 0;
+        }
+        int start = Math.max(0, Math.min(charWidths.length, startIndex));
+        if (maxWidth <= 0) {
+            return start;
+        }
+        int end = start;
+        int width = 0;
+        while (end < charWidths.length && width + charWidths[end] <= maxWidth) {
+            width += charWidths[end];
+            end++;
+        }
+        return end;
+    }
 }
