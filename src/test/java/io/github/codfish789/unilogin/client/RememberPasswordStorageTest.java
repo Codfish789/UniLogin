@@ -302,4 +302,39 @@ public class RememberPasswordStorageTest {
         assertEquals("", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("  "));
         assertEquals("local", io.github.codfish789.unilogin.core.client.ServerKeyNormalizer.normalize("LOCAL"));
     }
+
+    @Test
+    public void sharpSAndStrasseDomainsNeverCrossMatchAndRawKeyRoundTrips() throws Exception {
+        // IDNA2003 folds sharp-s to "ss"; distinct registrable names must never share a key.
+        ClientRuntime.rememberLogin("fa\u00df.de", "Steve", "secret-sharp-s");
+        assertTrue("sharp-s host stored opaquely: " + read(cfg),
+                read(cfg).contains("\"rememberedServer\": \"u:fa\u00df.de\""));
+        assertEquals("secret-sharp-s", ClientRuntime.rememberedPasswordFor("fa\u00df.de", "Steve"));
+        assertEquals("secret-sharp-s", ClientRuntime.rememberedPasswordFor("FA\u00df.DE", "STEVE"));
+        assertNull("fa\u00df.de must not autofill for fass.de",
+                ClientRuntime.rememberedPasswordFor("fass.de", "Steve"));
+
+        ClientRuntime.rememberLogin("fass.de", "Steve", "secret-double-s");
+        assertTrue(read(cfg).contains("\"rememberedServer\": \"fass.de\""));
+        assertNull("fass.de must not autofill for fa\u00df.de",
+                ClientRuntime.rememberedPasswordFor("fa\u00df.de", "Steve"));
+        assertEquals("secret-double-s", ClientRuntime.rememberedPasswordFor("FASS.DE", "Steve"));
+
+        ClientRuntime.rememberLogin("stra\u00dfe.de", "Steve", "secret-eszett");
+        assertTrue(read(cfg).contains("\"rememberedServer\": \"u:stra\u00dfe.de\""));
+        assertEquals("secret-eszett", ClientRuntime.rememberedPasswordFor("STRA\u00dfE.DE", "STEVE"));
+        assertNull(ClientRuntime.rememberedPasswordFor("strasse.de", "Steve"));
+
+        ClientRuntime.rememberLogin("stra\u00dfe.de:25565", "Steve", "secret-eszett-port");
+        assertTrue(read(cfg).contains("\"rememberedServer\": \"u:stra\u00dfe.de:25565\""));
+        assertEquals("secret-eszett-port", ClientRuntime.rememberedPasswordFor("stra\u00dfe.de:25565", "Steve"));
+        assertNull(ClientRuntime.rememberedPasswordFor("strasse.de:25565", "Steve"));
+
+        // The opaque raw-host key round-trips for the same host; forgetting it is normalized too.
+        assertEquals("secret-eszett-port", ClientRuntime.rememberedPasswordFor("u:stra\u00dfe.de:25565", "Steve"));
+        ClientRuntime.forgetRememberedIfMatches("strasse.de:25565", "Steve");
+        assertEquals("secret-eszett-port", ClientRuntime.rememberedPasswordFor("stra\u00dfe.de:25565", "Steve"));
+        ClientRuntime.forgetRememberedIfMatches("STRA\u00dfe.DE:25565", "STEVE");
+        assertNull(ClientRuntime.rememberedPasswordFor("stra\u00dfe.de:25565", "Steve"));
+    }
 }
