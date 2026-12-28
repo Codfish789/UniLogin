@@ -134,7 +134,7 @@ public final class ClientConfig {
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
-            Files.writeString(file, GSON.toJson(o) + "\n", StandardCharsets.UTF_8);
+            io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(file, GSON.toJson(o) + "\n");
             try {
                 Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
             } catch (Throwable ignored) {
