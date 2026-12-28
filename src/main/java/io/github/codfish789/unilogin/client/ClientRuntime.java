@@ -207,14 +207,7 @@ public final class ClientRuntime {
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
-            OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8);
-            try {
-                w.write(GSON.toJson(o));
-                w.write('\n');
-                w.flush();
-            } finally {
-                w.close();
-            }
+            io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f.toPath(), GSON.toJson(o) + "\n");
             try {
                 // Best effort on POSIX filesystems; Windows is ignored.
                 java.nio.file.Files.setPosixFilePermissions(f.toPath(),
@@ -565,14 +558,16 @@ public final class ClientRuntime {
         pendingRequestId = 0;
         clearPendingRemember();
         if (r.code == ResultCode.OK) {
-            if (wasGuiLogin && r.action == Frames.ACTION_LOGIN) {
-                if (shouldRemember) {
-                    rememberLogin(rememberedSrv, rememberedUsr, rememberedPw);
-                } else {
-                    forgetRememberedIfMatches(rememberedSrv, rememberedUsr);
-                }
-            }
+            // SEC-05: only a real authenticated success (authMethod 1..4) may mutate the saved
+            // remember record. A code=OK with an invalid authMethod (0/99/...) must not save/clear.
             if (r.authMethod >= 1 && r.authMethod <= 4) {
+                if (wasGuiLogin && r.action == Frames.ACTION_LOGIN) {
+                    if (shouldRemember) {
+                        rememberLogin(rememberedSrv, rememberedUsr, rememberedPw);
+                    } else {
+                        forgetRememberedIfMatches(rememberedSrv, rememberedUsr);
+                    }
+                }
                 markAuthenticated();
             } else {
                 // registered, not auto-logged-in
