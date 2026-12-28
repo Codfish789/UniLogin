@@ -117,7 +117,11 @@ public final class UniLoginScreen extends Screen {
         this.computeLayout();
         boolean firstInit = !this.rememberAutofillDone;
         this.rememberAutofillDone = true;
-        if (firstInit) {
+        if (this.registerForm) {
+            // Register never participates in remember state; switching to Register always clears it.
+            this.rememberChecked = false;
+        } else if (firstInit) {
+            // First Login init starts unchecked; autofill below may tick it when a record matches.
             this.rememberChecked = false;
         }
 
