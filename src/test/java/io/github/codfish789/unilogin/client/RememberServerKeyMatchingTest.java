@@ -77,4 +77,30 @@ class RememberServerKeyMatchingTest {
         ClientConfig.forgetRememberedIfMatches("XN--BCHER-KVA.EXAMPLE:25565", "ALICE");
         assertNull(ClientConfig.rememberedPasswordFor("b\u00fccher.example:25565", "Alice"));
     }
+
+    @Test
+    void sharpSNamesNeverFoldToAsciiAndOpaqueKeysRoundTrip() throws Exception {
+        // IDNA2003 maps faß.de -> fass.de; the opaque "u:" key keeps both names distinct.
+        ClientConfig.rememberLogin("fa\u00df.de", "Steve", "sharp-pass");
+        String raw = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        assertTrue(raw.contains("\"rememberedServer\":\"u:fa\u00df.de\""),
+                "sharp-s host saved in opaque u: form: " + raw);
+        assertEquals("sharp-pass", ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"));
+        assertEquals("sharp-pass", ClientConfig.rememberedPasswordFor("FA\u00df.DE", "steve"));
+        assertNull(ClientConfig.rememberedPasswordFor("fass.de", "Steve"),
+                "faß.de record must not autofill for fass.de");
+        ClientConfig.forgetRememberedIfMatches("fass.de", "Steve");
+        assertEquals("sharp-pass", ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"),
+                "non-matching fass.de must not clear the faß.de record");
+        ClientConfig.forgetRememberedIfMatches("FA\u00df.DE", "STEVE");
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"));
+
+        ClientConfig.rememberLogin("stra\u00dfe.de:25565", "Alice", "strasse-pass");
+        raw = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        assertTrue(raw.contains("\"rememberedServer\":\"u:stra\u00dfe.de:25565\""),
+                "sharp-s host with port saved in opaque u: form: " + raw);
+        assertEquals("strasse-pass", ClientConfig.rememberedPasswordFor("stra\u00dfe.de:25565", "alice"));
+        assertNull(ClientConfig.rememberedPasswordFor("strasse.de:25565", "Alice"),
+                "straße.de record must not match strasse.de");
+    }
 }
