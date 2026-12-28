@@ -313,6 +313,10 @@ class RememberedPasswordTest {
                   "dirt background is drawn before super.render");
           assertTrue(headingDraw > superRender && rememberDraw > superRender,
                   "foreground heading and remember checkbox are drawn after super.render so widgets/background cannot dim them");
+          String background = squashed(method(src, "public void renderBackground(GuiGraphics g)"));
+          assertTrue(background.contains("public void renderBackground(GuiGraphics g) { }"),
+                  "renderBackground override is empty so super.render does not darken the dirt background twice");
+          assertTrue(count(render, "renderDirtBackground(g)") == 1, "menu dirt background drawn once in render");
           String box = squashed(method(src, "private void renderRememberCheckbox(GuiGraphics g, int mouseX, int mouseY)"));
         assertTrue(box.contains("if (form != Protocol.FORM_LOGIN) { return; }"));
         assertTrue(box.contains("g.fill(boxX, rememberY, boxX + 10, rememberY + 10, 0xFF000000 | (hover ? VanillaUiLayout.WHITE : VanillaUiLayout.RULES_GRAY));"));
