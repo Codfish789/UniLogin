@@ -350,6 +350,37 @@ public final class ForgeBridge implements RuntimeBridge {
      * single gold #FFAA00, bold, with the vanilla shadow. No gradient. Method name is kept for
      * the reminder call site / source pins.
      */
+    @Override
+    public void reminderTitleCustom(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayer p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_IN_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_STAY_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                        customTitle(titleLegacy == null ? "" : titleLegacy)));
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** Custom title keeps its own & colour codes and has no automatic brackets; default = gold bold. */
+    private static net.minecraft.network.chat.MutableComponent customTitle(String legacy) {
+        net.minecraft.network.chat.MutableComponent root = new net.minecraft.network.chat.TextComponent("");
+        root.append(Components.fromLegacy(legacy));
+        return root.withStyle(net.minecraft.network.chat.Style.EMPTY
+                .withColor(net.minecraft.network.chat.TextColor.fromRgb(0xFFAA00))
+                .withBold(true));
+    }
+
     private static net.minecraft.network.chat.MutableComponent gradientTitle(String text) {
         String full = "[" + " " + (text == null ? "" : text) + " " + "]";
         return lit(full)
