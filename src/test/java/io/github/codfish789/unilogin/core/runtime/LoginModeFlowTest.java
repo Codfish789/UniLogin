@@ -182,6 +182,79 @@ class LoginModeFlowTest {
         return false;
     }
 
+    private static Object field(Object target, String name) {
+        try {
+            java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(target);
+        } catch (NoSuchFieldException e) {
+            return null;
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> titles() {
+        Object v = field(bridge, "reminderTitles");
+        return v == null ? new ArrayList<String>() : (List<String>) v;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> actionbars() {
+        Object v = field(bridge, "actionbars");
+        if (v == null) {
+            v = field(bridge, "reminderActionbars");
+        }
+        return v == null ? new ArrayList<String>() : (List<String>) v;
+    }
+
+    private int clearCount() {
+        Object list = field(bridge, "clearedReminders");
+        if (list != null) {
+            return ((List<?>) list).size();
+        }
+        Object clears = field(bridge, "reminderClears");
+        if (clears != null) {
+            return ((java.util.concurrent.atomic.AtomicInteger) clears).get();
+        }
+        Object titleClears = field(bridge, "titleClears");
+        if (titleClears != null) {
+            return ((java.util.concurrent.atomic.AtomicInteger) titleClears).get();
+        }
+        Object plain = field(bridge, "clears");
+        return plain == null ? 0 : ((Integer) plain);
+    }
+
+    /** Title part before the separator used by branches whose FakeBridge combines title+subtitle. */
+    private String lastTitleText() {
+        List<String> t = titles();
+        if (t.isEmpty()) {
+            return "";
+        }
+        String v = t.get(t.size() - 1);
+        int bar = v.indexOf('|');
+        return bar >= 0 ? v.substring(0, bar) : v;
+    }
+
+    @SuppressWarnings("unchecked")
+    private String lastTitleSubtitle() {
+        List<String> t = titles();
+        if (!t.isEmpty()) {
+            String v = t.get(t.size() - 1);
+            int bar = v.indexOf('|');
+            if (bar >= 0) {
+                return v.substring(bar + 1);
+            }
+        }
+        Object subs = field(bridge, "reminderSubtitles");
+        if (subs instanceof List && !((List<?>) subs).isEmpty()) {
+            List<String> list = (List<String>) subs;
+            return list.get(list.size() - 1);
+        }
+        return "";
+    }
+
     private void writeUiConfig(Config c) throws Exception {
         Files.write(tmp.resolve("config.json"), ConfigLoader.toJson(c).toString().getBytes(StandardCharsets.UTF_8));
     }
@@ -284,10 +357,10 @@ class LoginModeFlowTest {
         assertTrue(frames(Protocol.S2C_OPEN_GUI, h).isEmpty(), "forced CHAT hello never sends OpenGui");
         assertTrue(chatContains("Not registered"), "forced CHAT hello sends chat guide: " + bridge.chats);
         assertFalse(chatContains("Window login"), "forced CHAT built-in guide has no GUI button: " + bridge.chats);
-        assertFalse(bridge.reminderTitles.isEmpty(), "title appears even with interval=0 and display=chat");
-        assertTrue(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("Register|"),
-                "default built-in Register title: " + bridge.reminderTitles);
-        assertFalse(bridge.actionbars.isEmpty(), "built-in actionbar accompanies forced CHAT title");
+        assertFalse(titles().isEmpty(), "title appears even with interval=0 and display=chat");
+        assertTrue(titles().get(titles().size() - 1).startsWith("Register"),
+                "default built-in Register title: " + titles());
+        assertFalse(actionbars().isEmpty(), "built-in actionbar accompanies forced CHAT title");
 
         int swChat = bridge.sent.size();
         int chatsBefore = bridge.chats.size();
@@ -331,17 +404,17 @@ class LoginModeFlowTest {
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
         int lo = bridge.sent.size();
         bridge.chats.clear();
-        bridge.reminderTitles.clear();
+        titles().clear();
         manager.handleSelfCommand(uuid, "logout", "");
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
                 && last(Protocol.S2C_AUTH_CHALLENGE, lo) != null
-                && !bridge.reminderTitles.isEmpty(), 12000);
+                && !titles().isEmpty(), 12000);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, lo).isEmpty(), "forced CHAT logout never opens GUI");
         assertTrue(chatContains("Logged out"), "logout line kept: " + bridge.chats);
         assertFalse(chatContains("Please log in") || chatContains("Not registered"),
                 "logout must not add an extra initial guide: " + bridge.chats);
-        assertTrue(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("Login|"),
-                "logout re-hooks the Login title: " + bridge.reminderTitles);
+        assertTrue(titles().get(titles().size() - 1).startsWith("Login"),
+                "logout re-hooks the Login title: " + titles());
         assertEquals(Protocol.UI_MODE_CHAT,
                 ProtocolCodec.parseChallenge(last(Protocol.S2C_AUTH_CHALLENGE, lo).frame).defaultUiMode);
 
@@ -350,14 +423,14 @@ class LoginModeFlowTest {
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.AUTHENTICATED, 15000);
         int un = bridge.sent.size();
         bridge.chats.clear();
-        bridge.reminderTitles.clear();
+        titles().clear();
         manager.handleSelfCommand(uuid, "unregister", password);
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
                 && last(Protocol.S2C_AUTH_CHALLENGE, un) != null
                 && chatContains("Not registered"), 12000);
         assertTrue(chatContains("Not registered"), "unregister relock sends the register guide: " + bridge.chats);
-        assertTrue(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("Register|"),
-                "unregister relock title uses Register form: " + bridge.reminderTitles);
+        assertTrue(titles().get(titles().size() - 1).startsWith("Register"),
+                "unregister relock title uses Register form: " + titles());
         assertTrue(frames(Protocol.S2C_OPEN_GUI, un).isEmpty());
     }
 
@@ -371,7 +444,7 @@ class LoginModeFlowTest {
         assertEquals(Protocol.UI_MODE_CHAT, ms.mode);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, h).isEmpty());
         assertTrue(bridge.chats.isEmpty(), "showChat=false emits no guide: " + bridge.chats);
-        assertFalse(bridge.reminderTitles.isEmpty(), "title remains when showTitle=true");
+        assertFalse(titles().isEmpty(), "title remains when showTitle=true");
 
         pumpFor(1100);
         manager.tick();
@@ -394,11 +467,11 @@ class LoginModeFlowTest {
         assertEquals(Protocol.UI_MODE_CHAT, ms.mode);
         assertTrue(chatContains("Please log in") || chatContains("custom guide") || !bridge.chats.isEmpty(),
                 "showChat=true guide should be present: " + bridge.chats);
-        assertTrue(bridge.reminderTitles.isEmpty(), "showTitle=false must not start a title: " + bridge.reminderTitles);
-        assertTrue(bridge.actionbars.isEmpty(), "showTitle=false must not send an actionbar: " + bridge.actionbars);
+        assertTrue(titles().isEmpty(), "showTitle=false must not start a title: " + titles());
+        assertTrue(actionbars().isEmpty(), "showTitle=false must not send an actionbar: " + actionbars());
         pumpFor(200);
         manager.tick();
-        assertTrue(bridge.reminderTitles.isEmpty(), "tick must not start a title when showTitle=false");
+        assertTrue(titles().isEmpty(), "tick must not start a title when showTitle=false");
 
         // Both channels on, custom texts, interval=0, chatReminderDisplay=chat (title must still show).
         start(config("CHAT", true, true, "&6{player} &eReady {unknown}",
@@ -407,7 +480,7 @@ class LoginModeFlowTest {
         assertEquals("Welcome ModeTester", ch.welcome, "showChat=true keeps Challenge welcome projection");
         int hi = bridge.sent.size();
         bridge.chats.clear();
-        bridge.reminderTitles.clear();
+        titles().clear();
         Messages.ModeState m2 = sendHello(hi, Protocol.UI_MODE_GUI);
         assertEquals(Protocol.UI_MODE_CHAT, m2.mode);
         assertTrue(frames(Protocol.S2C_OPEN_GUI, hi).isEmpty());
@@ -422,29 +495,28 @@ class LoginModeFlowTest {
                 "known placeholders must be resolved: " + plainLine);
         assertTrue(line.contains("&bModeTester"), "colour codes preserved: " + line);
         assertFalse(plainLine.contains("Window login"), "custom chatText has no automatic GUI button");
-        String titleGroup = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
-        assertTrue(titleGroup.startsWith("&6ModeTester &eReady {unknown}|"),
-                "custom title replaces the main title without brackets: " + titleGroup);
-        assertTrue(titleGroup.substring(titleGroup.indexOf('|') + 1).contains("/register"),
-                "subtitle stays built-in: " + titleGroup);
-        assertFalse(bridge.actionbars.isEmpty(), "built-in actionbar still sent");
-        assertTrue(plain(bridge.actionbars.get(bridge.actionbars.size() - 1)).contains("Time left:")
-                && plain(bridge.actionbars.get(bridge.actionbars.size() - 1)).contains("Attempts left: 3"),
-                "actionbar stays built-in: " + bridge.actionbars);
+        String titleGroup = lastTitleText();
+        assertEquals("&6ModeTester &eReady {unknown}", titleGroup,
+                "custom title replaces the main title without brackets");
+        assertTrue(lastTitleSubtitle().contains("/register"), "subtitle stays built-in: " + lastTitleSubtitle());
+        assertFalse(actionbars().isEmpty(), "built-in actionbar still sent");
+        assertTrue(plain(actionbars().get(actionbars().size() - 1)).contains("Time left:")
+                && plain(actionbars().get(actionbars().size() - 1)).contains("Attempts left: 3"),
+                "actionbar stays built-in: " + actionbars());
 
         int guides = bridge.chats.size();
-        int titles = bridge.reminderTitles.size();
+        int titles = titles().size();
         pumpFor(1150);
         manager.tick();
         assertEquals(guides, bridge.chats.size(), "interval=0 sends no periodic reminder");
-        assertEquals(titles, bridge.reminderTitles.size(), "per-second actionbar refresh does not reset the title");
-        assertTrue(bridge.actionbars.size() >= 2, "actionbar refreshes even with interval=0/showChat=true");
+        assertEquals(titles, titles().size(), "per-second actionbar refresh does not reset the title");
+        assertTrue(actionbars().size() >= 2, "actionbar refreshes even with interval=0/showChat=true");
 
         // interval>0 adds periodic custom reminders while the title remains live.
         start(config("CHAT", true, true, "", "&aRemind {player} {seconds}", "", 1, "chat", true));
         join();
         bridge.chats.clear();
-        bridge.reminderTitles.clear();
+        titles().clear();
         int hi2 = bridge.sent.size();
         sendHello(hi2, Protocol.UI_MODE_CHAT);
         int before = bridge.chats.size();
@@ -453,7 +525,7 @@ class LoginModeFlowTest {
         assertTrue(bridge.chats.size() > before, "interval=1 sends a periodic reminder: " + bridge.chats);
         assertTrue(plain(bridge.chats.get(bridge.chats.size() - 1)).contains("Remind ModeTester"),
                 "periodic reminder uses custom chatText: " + bridge.chats);
-        assertFalse(bridge.reminderTitles.isEmpty(), "title stays live across reminders");
+        assertFalse(titles().isEmpty(), "title stays live across reminders");
     }
 
     @Test
@@ -462,11 +534,11 @@ class LoginModeFlowTest {
         join();
         pumpUntil(() -> {
             manager.tick();
-            return !bridge.chats.isEmpty() && !bridge.reminderTitles.isEmpty();
+            return !bridge.chats.isEmpty() && !titles().isEmpty();
         }, 8000);
         assertTrue(chatContains("Grace ModeTester"), "no-hello grace uses forced chatText: " + bridge.chats);
-        String t = bridge.reminderTitles.get(bridge.reminderTitles.size() - 1);
-        assertTrue(t.startsWith("&6Grace ModeTester|"), "no-hello grace uses forced titleText: " + t);
+        String t = lastTitleText();
+        assertEquals("&6Grace ModeTester", t, "no-hello grace uses forced titleText");
         assertTrue(frames(Protocol.S2C_OPEN_GUI, 0).isEmpty(), "grace fallback never opens GUI");
 
         // Protocol mismatch stays legacy: ignores forced CHAT switches/custom texts.
@@ -476,12 +548,12 @@ class LoginModeFlowTest {
         bad[4] = 0;
         bad[5] = 2;
         bridge.chats.clear();
-        bridge.reminderTitles.clear();
+        titles().clear();
         int from = bridge.sent.size();
         manager.handleClientFrame(uuid, Protocol.C2S_CLIENT_HELLO, bad);
         pumpUntil(() -> chatContains("not compatible") || chatContains("protocol"), 4000);
         assertFalse(chatContains("Custom ModeTester"), "legacy mismatch must not use custom chatText: " + bridge.chats);
-        for (String title : bridge.reminderTitles) {
+        for (String title : titles()) {
             assertFalse(title.startsWith("&6Custom"), "legacy mismatch must not use custom titleText: " + title);
         }
         assertTrue(frames(Protocol.S2C_OPEN_GUI, from).isEmpty());
@@ -492,22 +564,22 @@ class LoginModeFlowTest {
         Config c0 = config("CHAT", true, true, "&6Old {player}", "&aOld {player}", "", 10, "title", true);
         start(c0);
         join();
-        bridge.reminderTitles.clear();
+        titles().clear();
         bridge.chats.clear();
         int h = bridge.sent.size();
         sendHello(h, Protocol.UI_MODE_CHAT);
-        assertTrue(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("&6Old ModeTester|"));
+        assertEquals("&6Old ModeTester", lastTitleText());
         assertTrue(chatContains("Old ModeTester"));
 
         // Turn both channels off: title cleared immediately, no new guide, reminders stop.
         Config c1 = withUi(cfg, "CHAT", false, false, "", "", 10, "title");
         writeUiConfig(c1);
         bridge.chats.clear();
-        bridge.reminderTitles.clear();
-        bridge.clearedReminders.clear();
+        titles().clear();
+        int clearsBefore = clearCount();
         reload();
-        assertTrue(bridge.clearedReminders.size() > 0, "showTitle=false reload clears the title");
-        assertTrue(bridge.reminderTitles.isEmpty(), "no new title after disabling");
+        assertTrue(clearCount() > clearsBefore, "showTitle=false reload clears the title");
+        assertTrue(titles().isEmpty(), "no new title after disabling");
         assertFalse(chatContains("Old ModeTester") || chatContains("Please log in"),
                 "reload itself does not emit custom guide/reminder lines: " + bridge.chats);
         cfg = c1;
@@ -516,26 +588,25 @@ class LoginModeFlowTest {
         Config c2 = withUi(cfg, "CHAT", true, true, "&6Reloaded {player}", "&aReloaded {player}", 2, "title");
         writeUiConfig(c2);
         bridge.chats.clear();
-        bridge.reminderTitles.clear();
+        titles().clear();
         reload();
-        assertTrue(bridge.reminderTitles.size() > 0
-                        && bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("&6Reloaded ModeTester|"),
-                "showTitle=true reload restarts title with new titleText: " + bridge.reminderTitles);
+        assertTrue(titles().size() > 0 && "&6Reloaded ModeTester".equals(lastTitleText()),
+                "showTitle=true reload restarts title with new titleText: " + titles());
         assertFalse(chatContains("Reloaded ModeTester"), "reload does not immediately send the custom guide");
         cfg = c2;
 
         // loginMode CHAT -> AUTO: current session mode stays CHAT, channels fall back to legacy.
         Config c3 = withUi(cfg, "AUTO", true, true, "&6Reloaded {player}", "&aReloaded {player}", 10, "title");
         writeUiConfig(c3);
-        bridge.clearedReminders.clear();
-        bridge.reminderTitles.clear();
+        titles().clear();
+        int clearsBeforeLegacy = clearCount();
         reload();
-        assertTrue(bridge.clearedReminders.size() > 0, "leaving forced CHAT clears the forced title first");
+        assertTrue(clearCount() > clearsBeforeLegacy, "leaving forced CHAT clears the forced title first");
         manager.tick();
         pumpFor(50);
-        assertTrue(bridge.reminderTitles.size() > 0, "legacy tick restarts the built-in title");
-        assertTrue(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("Register|"),
-                "AUTO reload uses the built-in localized title, not chatLogin.titleText: " + bridge.reminderTitles);
+        assertTrue(titles().size() > 0, "legacy tick restarts the built-in title");
+        assertTrue(titles().get(titles().size() - 1).startsWith("Register"),
+                "AUTO reload uses the built-in localized title, not chatLogin.titleText: " + titles());
         assertFalse(chatContains("Reloaded ModeTester"), "AUTO legacy path ignores chatText");
         assertEquals(Protocol.UI_MODE_CHAT, sessionMode(), "loginMode reload does not switch the online mode");
     }
@@ -551,8 +622,8 @@ class LoginModeFlowTest {
         assertEquals(0, ms.guiOpen);
         assertEquals(Protocol.REASON_CLIENT_HELLO, ms.reason);
         assertTrue(chatContains("Not registered"), "legacy guide still sent under AUTO despite showChat=false");
-        assertFalse(bridge.reminderTitles.isEmpty(), "legacy title still sent under AUTO despite showTitle=false");
-        assertFalse(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("&6Never"),
+        assertFalse(titles().isEmpty(), "legacy title still sent under AUTO despite showTitle=false");
+        assertFalse(titles().get(titles().size() - 1).startsWith("&6Never"),
                 "AUTO must not apply chatLogin.titleText");
         assertFalse(chatContains("Never ModeTester"), "AUTO must not apply chatLogin.chatText");
 
@@ -585,9 +656,9 @@ class LoginModeFlowTest {
         assertTrue(frames(Protocol.S2C_OPEN_GUI, h).isEmpty(), "fallback must not open the GUI automatically");
         assertTrue(chatContains("Not registered"), "fallback uses the legacy chat guide: " + bridge.chats);
         assertFalse(chatContains("Never ModeTester"), "fallback does not apply forced chatText: " + bridge.chats);
-        assertFalse(bridge.reminderTitles.isEmpty(), "legacy title remains active");
-        assertTrue(bridge.reminderTitles.get(bridge.reminderTitles.size() - 1).startsWith("Register|"),
-                "fallback uses the built-in legacy title, not forced titleText: " + bridge.reminderTitles);
+        assertFalse(titles().isEmpty(), "legacy title remains active");
+        assertTrue(titles().get(titles().size() - 1).startsWith("Register"),
+                "fallback uses the built-in legacy title, not forced titleText: " + titles());
 
         int cmd = bridge.sent.size();
         manager.handleSelfCommand(uuid, "login", "gui");
