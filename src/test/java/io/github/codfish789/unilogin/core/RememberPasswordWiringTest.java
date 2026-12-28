@@ -337,7 +337,7 @@ class RememberPasswordWiringTest {
                     keys++;
                 }
             }
-            assertEquals(86, keys, loc + " client lang dictionary key count (85 gui/error keys + remember label)");
+            assertEquals(87, keys, loc + " client lang dictionary key count (86 gui/error/remember keys + register-success notice)");
         }
     }
 
@@ -355,5 +355,57 @@ class RememberPasswordWiringTest {
         String policy = src("src/main/java/io/github/codfish789/unilogin/core/client/ClientViewPolicy.java");
         assertTrue(policy.contains("form == ProtocolConstants.FORM_LOGIN || form == ProtocolConstants.FORM_REGISTER"),
                 "ClientViewPolicy.showAttempts allows Login and Register");
+    }
+
+    @Test
+    void group5FixesGuardInFlightModeSwitchAndEnterAndPreserveResizeInput() throws Exception {
+        String state = src(STATE);
+        int sw = state.indexOf("static void switchToChat() {");
+        assertTrue(sw > 0, "switchToChat present");
+        String swBody = state.substring(sw, state.indexOf("static boolean submit(int action", sw));
+        int guard = swBody.indexOf("if (pendingRequestId != 0) {");
+        int clear = swBody.indexOf("pendingRequestId = 0;");
+        assertTrue(guard >= 0 && guard < clear,
+                "g5 F1: switchToChat must ignore an in-flight submission before clearing pending");
+        int retry = state.indexOf("if (now < retryAt) {");
+        String retryBody = state.substring(retry, state.indexOf("if (pendingRequestId != 0) {", retry));
+        assertTrue(retryBody.contains("if (errorKey == null) {"),
+                "g5 F3: local cooldown rejection must not clobber the real error");
+        assertTrue(retryBody.contains("errorKey = \"unilogin.error.rate_limited\";"));
+
+        String screen = src(SCREEN);
+        int tick = screen.indexOf("public void tick() {");
+        String tickBody = screen.substring(tick, screen.indexOf("private static final class Run", tick));
+        assertTrue(tickBody.contains("this.chatButton.active = !pending;"),
+                "g5 F1: Switch to chat is disabled while a submit is pending");
+        int key = screen.indexOf("if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {");
+        String enterBody = screen.substring(key, screen.indexOf("if (keyCode == GLFW.GLFW_KEY_TAB", key));
+        assertTrue(enterBody.contains("if (this.submitButton != null && !this.submitButton.active) {"),
+                "g5 F3: Enter respects the primary button's pending/cooldown disabled state");
+        int init = screen.indexOf("protected void init() {");
+        String initBody = screen.substring(init, screen.indexOf("private OrderedText maskProvider", init));
+        assertTrue(initBody.contains("String previousPassword = this.passwordField != null ? this.passwordField.getText() : null;"));
+        assertTrue(initBody.indexOf("previousRegisterForm") < initBody.indexOf("computeLayout();"),
+                "g5 F6: capture the prior form before computeLayout()");
+        assertTrue(initBody.contains("previousRegisterForm == this.registerForm"),
+                "g5 F6: restore only for same-form re-init (resize / GUI scale)");
+    }
+
+    @Test
+    void allTenClientLangDictionariesCarryTheRegisterSuccessNotice() throws Exception {
+        String[] locales = {"en_us", "zh_cn", "zh_tw", "ja_jp", "ko_kr", "ru_ru", "de_de", "fr_fr", "es_es", "pt_br"};
+        for (String loc : locales) {
+            String lang = src("src/main/resources/assets/unilogin/lang/" + loc + ".json");
+            String key = "\"unilogin.chat.register.successLoginRequired\": \"";
+            int at = lang.indexOf(key);
+            assertTrue(at >= 0, loc + " lang dictionary missing register-success notice (GUI would fall back to unilogin.error.generic)");
+            int lineEnd = lang.indexOf('\n', at);
+            String line = lang.substring(at, lineEnd < 0 ? lang.length() : lineEnd);
+            assertFalse(line.contains("{"), loc + " register-success notice must have no placeholders: " + line);
+            assertFalse(line.contains("&"), loc + " register-success notice must have no chat colour codes: " + line);
+        }
+        String state = src(STATE);
+        assertTrue(state.contains("noticeKey = \"unilogin.chat.register.successLoginRequired\";"),
+                "ClientAuthState noticeKey matches the new lang key");
     }
 }
