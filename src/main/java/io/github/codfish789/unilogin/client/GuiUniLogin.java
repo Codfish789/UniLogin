@@ -44,6 +44,7 @@ public final class GuiUniLogin extends GuiScreen {
     private String localErrorKey;
     private String localErrorText;
     private boolean rememberChecked;
+    private boolean rememberInitialized;
 
     // logical layout (427x240 base, vertically centred in taller canvases)
     private int offsetY;
@@ -127,14 +128,20 @@ public final class GuiUniLogin extends GuiScreen {
         confirmField.setMaxStringLength(128);
         confirmField.setText("");
         confirmField.setFocused(false);
-        rememberChecked = false;
-        if (!registerForm()) {
-            String saved = ClientRuntime.rememberedPasswordFor(ClientRuntime.currentServerKey(),
+        // Once-per-screen guard: initGui() also runs on window resize / form rebuild, where we
+        // must NOT re-read the saved record, overwrite the user's field or re-check the box.
+        boolean firstInit = !rememberInitialized;
+        rememberInitialized = true;
+        boolean register = registerForm();
+        String saved = null;
+        if (firstInit && !register) {
+            saved = ClientRuntime.rememberedPasswordFor(ClientRuntime.currentServerKey(),
                     ClientRuntime.currentUsername());
-            if (saved != null && !saved.isEmpty()) {
-                pwField.setText(saved);
-                rememberChecked = true;
-            }
+        }
+        boolean hasSaved = saved != null && !saved.isEmpty();
+        rememberChecked = VanillaUiLayout.rememberCheckedForInit(firstInit, register, rememberChecked, hasSaved);
+        if (hasSaved) {
+            pwField.setText(saved);
         }
 
         submitButton = new GuiButton(1, this.contentX, this.submitY, VanillaUiLayout.CONTENT_W,
