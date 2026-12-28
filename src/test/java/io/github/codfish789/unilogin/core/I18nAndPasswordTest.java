@@ -25,11 +25,14 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll167KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll168KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(167, en.size(),
-                "en_us key count (162 baseline + 4 reminder keys + actionbar)");
+        assertEquals(168, en.size(),
+                "en_us key count (162 baseline + 4 reminder keys + actionbar + gui.disabled)");
+        assertNotNull(en.get("unilogin.cmd.gui.disabled"), "forced-CHAT /login gui refusal key");
+        assertEquals("[{prefix}]", placeholders(en.get("unilogin.cmd.gui.disabled")),
+                "gui.disabled only has {prefix}");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);

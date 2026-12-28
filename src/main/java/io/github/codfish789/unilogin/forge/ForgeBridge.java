@@ -443,12 +443,45 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    @Override
+    public void reminderTitleCustom(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.send(new STitlePacket(
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_IN_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_STAY_TICKS,
+                        io.github.codfish789.unilogin.core.client.ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.send(new STitlePacket(STitlePacket.Type.TITLE,
+                        customTitle(titleLegacy == null ? "" : titleLegacy)));
+                p.connection.send(new STitlePacket(STitlePacket.Type.SUBTITLE,
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** Custom title keeps its own & colour codes and has no automatic brackets; default = gold bold. */
+    private static ITextComponent customTitle(String legacy) {
+        IFormattableTextComponent root = new StringTextComponent("");
+        root.append(Components.fromLegacy(legacy));
+        return root.withStyle(Style.EMPTY
+                .withColor(Color.fromRgb(0xFFAA00))
+                .withBold(true));
+    }
+
     /**
      * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
      * single gold #FFAA00, bold, with the vanilla shadow. No gradient. Method name is kept for
      * the reminder call site / source pins.
      */
     private static ITextComponent gradientTitle(String text) {
+        // Vanilla UI style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included)
+        // is one gold #FFAA00, bold string; no aurora gradient. Name kept for call sites/pins.
         String full = "[" + " " + (text == null ? "" : text) + " " + "]";
         return new StringTextComponent(full)
                 .withStyle(Style.EMPTY
