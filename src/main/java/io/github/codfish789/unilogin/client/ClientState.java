@@ -265,6 +265,11 @@ public final class ClientState {
             clearPendingRemember();
         }
         remainingAttempts = ar.remainingAttempts;
+        if (rid == 0 && ar.code == 0) {
+            // Accepted proactive/chat OK makes any pending GUI login stale (pendingId is cleared
+            // below): drop the plaintext password while keeping the remaining pending state.
+            pendingRememberPassword = null;
+        }
         if (ar.code == 0) {
             // GUI LOGIN only: checked -> save (overwrite); unchecked -> clear only a matching record.
             if (pendingLogin) {

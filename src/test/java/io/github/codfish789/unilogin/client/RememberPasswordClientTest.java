@@ -205,6 +205,8 @@ class RememberPasswordClientTest {
                 "a requestId==0 proactive OK must never save/clear the pending GUI login record");
         assertNotNull(ClientState.pendingRememberServer,
                 "a requestId==0 proactive OK must not consume pending remember state");
+        assertNull(ClientState.pendingRememberPassword,
+                "accepted proactive OK clears the plaintext password from the now-stale pending login");
     }
 
     private static Object allocateInstance(Class<?> type) throws Exception {
@@ -381,6 +383,44 @@ class RememberPasswordClientTest {
                     "matching ERR_INVALID_PASSWORD still clears the record after an in-flight resubmit");
             assertNull(ClientState.pendingRememberServer, "matching error consumes pending remember");
         }
+    }
+
+    @Test
+    void idnHomographServerAndUsernameKeysNeverCrossMatch() throws Exception {
+        // Record for ASCII i.example.com:25565 (canonical lower-case host:port).
+        ClientConfig.rememberLogin("I.Example.COM:25565", "Ivan", "IdnPass_1!");
+        assertEquals("i.example.com:25565", json().get("rememberedServer").getAsString(),
+                "rememberedServer stores the canonical host:port key");
+        assertEquals("IdnPass_1!", ClientConfig.rememberedPasswordFor("i.example.com:25565", "ivan"),
+                "case-insensitive ASCII host and username match");
+        assertEquals("IdnPass_1!", ClientConfig.rememberedPasswordFor("I.EXAMPLE.COM:25565", "IVAN"));
+        assertNull(ClientConfig.rememberedPasswordFor("\u0131.example.com:25565", "Ivan"),
+                "dotless-i host is a different DNS name and must never receive the i.example.com password");
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com", "Ivan"),
+                "a different port is a different server key");
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com:25565", "\u0131van"),
+                "a dotless-i username must not match Ivan");
+        ClientConfig.forgetRememberedIfMatches("\u0131.example.com:25565", "Ivan");
+        assertEquals("IdnPass_1!", ClientConfig.rememberedPasswordFor("i.example.com:25565", "Ivan"),
+                "forgetting a homograph host must not clear the real record");
+
+        // Reverse direction: save for the dotless-i host, canonicalised to punycode.
+        ClientConfig.rememberLogin("\u0131.example.com:25565", "Ivan", "DotlessPass_2!");
+        assertEquals("xn--cfa.example.com:25565", json().get("rememberedServer").getAsString());
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com:25565", "Ivan"),
+                "the ASCII-i host must not read the dotless-i record");
+        assertEquals("DotlessPass_2!", ClientConfig.rememberedPasswordFor("XN--CFA.example.com:25565", "ivan"));
+        ClientConfig.forgetRememberedIfMatches("i.example.com:25565", "Ivan");
+        assertEquals("DotlessPass_2!", ClientConfig.rememberedPasswordFor("\u0131.example.com:25565", "Ivan"));
+        ClientConfig.forgetRememberedIfMatches("xn--cfa.example.com:25565", "IVAN");
+        assertNull(ClientConfig.rememberedPasswordFor("\u0131.example.com:25565", "Ivan"));
+
+        // IDN host saves/autofills under its canonical punycode key; a lookalike ASCII spelling differs.
+        ClientConfig.rememberLogin("B\u00dcCHER.example", "Ivan", "IdnPass_3!");
+        assertEquals("xn--bcher-kva.example", json().get("rememberedServer").getAsString());
+        assertEquals("IdnPass_3!", ClientConfig.rememberedPasswordFor("b\u00fccher.example", "Ivan"));
+        assertEquals("IdnPass_3!", ClientConfig.rememberedPasswordFor("xn--bcher-kva.example", "IVAN"));
+        assertNull(ClientConfig.rememberedPasswordFor("bucher.example", "Ivan"));
     }
 
     @Test
