@@ -11,6 +11,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
@@ -118,7 +119,7 @@ public final class ClientConfig {
     }
 
     private static String normalizeServer(String server) {
-        return server == null ? "" : server.trim().toLowerCase(Locale.ROOT);
+        return ServerKeyNormalizer.normalize(server);
     }
 
     private static String normalizeUser(String username) {
@@ -167,7 +168,9 @@ public final class ClientConfig {
         if (ns.isEmpty() || nu.isEmpty() || !hasRemembered()) {
             return null;
         }
-        if (!ns.equals(rememberedServer) || !nu.equalsIgnoreCase(rememberedUsername)) {
+        String storedServer = ServerKeyNormalizer.normalize(rememberedServer);
+        String storedUser = rememberedUsername == null ? "" : rememberedUsername.toLowerCase(Locale.ROOT);
+        if (!storedServer.equals(ns) || !nu.toLowerCase(Locale.ROOT).equals(storedUser)) {
             return null;
         }
         return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
@@ -201,7 +204,9 @@ public final class ClientConfig {
         if (ns.isEmpty() || nu.isEmpty() || !hasRemembered()) {
             return;
         }
-        if (ns.equals(rememberedServer) && nu.equalsIgnoreCase(rememberedUsername)) {
+        String storedServer = ServerKeyNormalizer.normalize(rememberedServer);
+        String storedUser = rememberedUsername == null ? "" : rememberedUsername.toLowerCase(Locale.ROOT);
+        if (storedServer.equals(ns) && nu.toLowerCase(Locale.ROOT).equals(storedUser)) {
             forgetRemembered();
         }
     }
