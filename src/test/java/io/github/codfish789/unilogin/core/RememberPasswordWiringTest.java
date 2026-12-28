@@ -384,7 +384,7 @@ class RememberPasswordWiringTest {
                     keys++;
                 }
             }
-            assertEquals(88, keys, loc + " client lang dictionary key count (85 gui/error keys + remember label + 2 chat notice keys)");
+            assertEquals(89, keys, loc + " client lang dictionary key count (86 gui/error keys + remember label + 2 chat notice keys)");
         }
     }
 }

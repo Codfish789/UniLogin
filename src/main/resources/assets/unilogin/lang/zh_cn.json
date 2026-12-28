@@ -28,6 +28,7 @@
   "unilogin.gui.error.emptyConfirm": "请再次输入密码。",
   "unilogin.gui.error.confirmMismatch": "两次输入的密码不一致。",
   "unilogin.gui.error.policy": "密码需为 {min}–{max} 位，且只能包含允许的字符。",
+  "unilogin.gui.error.register_ip_limit": "当前 IP 注册账号数已达上限。",
   "unilogin.gui.error.username": "密码不能与用户名相同。",
   "unilogin.gui.error.submitting": "正在提交，请稍候…",
   "unilogin.gui.notice.waiting": "正在等待服务器响应…",
