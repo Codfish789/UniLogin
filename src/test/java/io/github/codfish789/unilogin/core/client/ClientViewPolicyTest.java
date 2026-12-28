@@ -17,7 +17,7 @@ class ClientViewPolicyTest {
     }
 
     @Test
-    void attemptsShownOnlyOnLoginFormWithRealServerCount() {
+    void attemptsShownOnLoginAndRegisterWithRealServerCount() {
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 3));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 2));
         assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 1));
@@ -25,8 +25,9 @@ class ClientViewPolicyTest {
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 0xFF), "0xFF = unknown/unlimited -> hide");
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, -1));
         assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_LOGIN, 255));
-        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3), "no attempts line on Register");
-        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0));
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 3), "Register also shows attempts when real");
+        assertTrue(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0), "0 real remaining on Register is still real");
+        assertFalse(ClientViewPolicy.showAttempts(Protocol.FORM_REGISTER, 0xFF), "0xFF = unknown/unlimited -> hide on Register");
         assertFalse(ClientViewPolicy.showAttempts(0, 3));
     }
 
