@@ -318,15 +318,17 @@ public final class ClientState {
         }
         boolean requestResult = rid != 0 && rid == pendingId;
         if (ar.code == 0) {
-            if (requestResult) {
-                settlePendingRemember(0);
-            } else {
-                clearPendingRemember();
-            }
-            pendingId = 0;
-            pendingToken++;
-            errorKey = null;
             if (ar.authMethod >= 1 && ar.authMethod <= 4) {
+                // SEC-05: only a real authenticated success (authMethod 1..4) may mutate the saved
+                // remember record. A code=0 with an invalid authMethod (0/99/...) must not save/clear.
+                if (requestResult) {
+                    settlePendingRemember(0);
+                } else {
+                    clearPendingRemember();
+                }
+                pendingId = 0;
+                pendingToken++;
+                errorKey = null;
                 phase = Phase.AUTHENTICATED;
                 challenge = null;
                 // Keep helloSent=true: ClientHello is connection-scoped (server s.hello stays
@@ -338,6 +340,10 @@ public final class ClientState {
                 return;
             }
             // Register-only success: switch to LOGIN and wait for the rotated challenge.
+            clearPendingRemember();
+            pendingId = 0;
+            pendingToken++;
+            errorKey = null;
             form = Protocol.FORM_LOGIN;
             noticeKey = "unilogin.chat.register.successLoginRequired";
             phase = Phase.CHALLENGE_READY;
