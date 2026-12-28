@@ -684,6 +684,35 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
+    @Override
+    public void reminderTitleCustom(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        runOnMain(() -> {
+            EntityPlayerMP p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.sendPacket(new SPacketTitle(
+                        ReminderStyle.TITLE_FADE_IN_TICKS,
+                        ReminderStyle.TITLE_STAY_TICKS,
+                        ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.sendPacket(new SPacketTitle(SPacketTitle.Type.TITLE,
+                        customTitle(titleLegacy == null ? "" : titleLegacy)));
+                p.connection.sendPacket(new SPacketTitle(SPacketTitle.Type.SUBTITLE,
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** Custom title keeps its own & colour codes and has no automatic brackets; default = gold bold. */
+    private static ITextComponent customTitle(String legacy) {
+        TextComponentString root = new TextComponentString("");
+        root.appendSibling(Components.fromLegacy(legacy));
+        return root.setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true));
+    }
+
     /**
      * 1.14.4 has no RGB text colors (only {@link TextFormatting}), so the title gradient is a
      * multi-stop palette mapped deterministically from {@link ReminderStyle#gradientRgb}: teal

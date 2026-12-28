@@ -91,6 +91,14 @@ public interface RuntimeBridge {
     }
 
     /**
+     * Forced-CHAT custom title: a legacy-formatted main title (no automatic brackets). The default
+     * falls back to the plain reminder-title hook for non-Forge test bridges.
+     */
+    default void reminderTitleCustom(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        reminderTitle(playerId, titleLegacy, subtitleLegacy);
+    }
+
+    /**
      * Shows/refreshes the actionbar (overlay message above the hotbar): remaining time and
      * remaining attempts. Sent for both client and vanilla/no-ClientHello chat paths.
      */
