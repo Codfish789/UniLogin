@@ -160,6 +160,20 @@ public final class LoginModePolicy {
         return !chatForced(loginMode) || showChat;
     }
 
+    /** Forced-CHAT chat announcement: {player} replaced, {prefix} cleared, & codes kept for rendering. */
+    public static String renderAnnouncement(String template, String player) {
+        if (template == null || template.isEmpty()) {
+            return "";
+        }
+        return template.replace("{player}", player == null ? "" : player).replace("{prefix}", "");
+    }
+
+    /** True only for an ordinary forced-CHAT session whose first guide should carry the announcement. */
+    public static boolean shouldSendForcedAnnouncement(String loginMode, boolean incompatible, int mode,
+                                                       boolean showChat, boolean alreadySent) {
+        return forcedChatChannels(loginMode, incompatible, mode) && showChat && !alreadySent;
+    }
+
     /** Custom title/chat text validation: length limit + no CR/LF/control chars (spec §1). */
     public static boolean validCustomText(String raw, int maxLength) {
         if (raw == null) {
