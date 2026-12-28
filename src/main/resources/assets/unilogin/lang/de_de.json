@@ -55,6 +55,7 @@
  "unilogin.error.already_authenticated": "Du bist bereits angemeldet.",
  "unilogin.error.register_disabled": "Die Registrierung ist auf diesem Server derzeit deaktiviert.",
  "unilogin.error.register_ip_limit": "Zu viele Konten wurden von dieser IP registriert (Limit: {limit}).",
+ "unilogin.gui.error.register_ip_limit": "Von dieser IP wurden zu viele Konten registriert.",
  "unilogin.error.account_temp_banned": "Dieses Konto ist wegen zu vieler fehlgeschlagener Anmeldungen vorübergehend gesperrt. Noch {minutes} Minute(n).",
  "unilogin.error.ip_temp_banned": "Diese IP ist wegen zu vieler fehlgeschlagener Anmeldungen vorübergehend gesperrt. Noch {minutes} Minute(n).",
  "unilogin.error.too_many_attempts": "Zu viele fehlgeschlagene Versuche. Bitte erneut verbinden und erneut versuchen.",

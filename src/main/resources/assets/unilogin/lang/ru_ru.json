@@ -55,6 +55,7 @@
  "unilogin.error.already_authenticated": "Вы уже вошли.",
  "unilogin.error.register_disabled": "Регистрация на этом сервере сейчас отключена.",
  "unilogin.error.register_ip_limit": "С этого IP зарегистрировано слишком много учётных записей (лимит: {limit}).",
+ "unilogin.gui.error.register_ip_limit": "С этого IP зарегистрировано слишком много аккаунтов.",
  "unilogin.error.account_temp_banned": "Эта учётная запись временно заблокирована из-за множества неудачных входов. Осталось {minutes} мин.",
  "unilogin.error.ip_temp_banned": "Этот IP временно заблокирован из-за множества неудачных входов. Осталось {minutes} мин.",
  "unilogin.error.too_many_attempts": "Слишком много неудачных попыток. Переподключитесь и повторите.",

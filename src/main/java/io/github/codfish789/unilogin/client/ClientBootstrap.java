@@ -215,7 +215,7 @@ public final class ClientBootstrap {
         p.put("millis", Long.toString(Math.max(1L, r.retryAfterMs)));
         p.put("minutes", Long.toString(Math.max(1L, (r.banRemainingMs + 59_999L) / 60_000L)));
         p.put("attempts", Integer.toString(r.remainingAttempts));
-        p.put("limit", "3");
+        // registration.maxAccountsPerIp is server-only and not on the wire; never fabricate {limit}.
         p.put("seconds", Long.toString(Math.max(1L, (authDeadlineAt - now + 999L) / 1000L)));
         return p;
     }
@@ -579,7 +579,7 @@ public final class ClientBootstrap {
         p.put("millis", Long.toString(Math.max(1L, retryAfterMs)));
         p.put("minutes", "1");
         p.put("attempts", "0");
-        p.put("limit", "3");
+        // registration.maxAccountsPerIp is server-only and not on the wire; never fabricate {limit}.
         p.put("seconds", Integer.toString(Math.max(1, remainingSeconds())));
         return p;
     }
