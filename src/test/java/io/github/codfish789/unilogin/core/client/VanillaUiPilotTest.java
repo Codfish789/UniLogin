@@ -95,8 +95,10 @@ class VanillaUiPilotTest {
                 StandardCharsets.UTF_8);
         assertTrue(src.contains("textures/block/dirt.png") && src.contains("Screen.renderMenuBackgroundTexture(g,"),
                 "tiled vanilla block dirt menu background");
-        assertTrue(src.contains("RenderSystem.setShaderColor(0.40F, 0.40F, 0.40F, 1.0F)"),
-                "vanilla dirt darkened toward pilot tone (shader colour, 1.20.1-style)");
+        assertTrue(src.contains("RenderSystem.setShaderColor(0.25F, 0.25F, 0.25F, 1.0F)"),
+                "vanilla dirt darkened to pilot tone (0.25 on the brighter 1.20.5+ dirt texture)");
+        assertFalse(src.contains("setShaderColor(0.40F"),
+                "old 0.40 factor is too bright on the 1.20.5+ dirt texture (measured lum 41.5 vs 25.8)");
         assertTrue(src.contains("public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick)"),
                 "1.20.5+ renderBackground override keeps the explicit dirt background above super.render");
         assertFalse(src.contains("fillGradient") || src.contains("0x050A14") || src.contains("0x0E7490")

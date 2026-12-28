@@ -403,12 +403,14 @@ public final class UniLoginScreen extends Screen {
         // Vanilla dirt menu background (pilot v2 look). 1.20.5+ Screen.MENU_BACKGROUND is only a
         // 16x16 black alpha layer, not dirt, so tile the real block dirt texture instead (vanilla
         // renderMenuBackgroundTexture tiles in 32x32 blocks) and darken it the same way 1.20.1's
-        // renderDirtBackground did (shader colour 0.4 -> the pilot's dark-brown menu tone).
+        // renderDirtBackground did. 2026-12-28 dirt-tone unification: the 1.20.5+ dirt texture is
+        // brighter than 1.20.1's, so 0.40 produced avg RGB 53.5/38.4/26.8 (lum 41.5) instead of the
+        // pilot's ~33/24/16 (lum 25.8). 0.25 matches the pilot (same factor as 1.20.6-Fabric).
         // Screen.render() calls renderBackground() first, which would draw the in-world blurred
         // menu background over our labels; the override below makes that call a no-op.
         net.minecraft.resources.ResourceLocation dirt = net.minecraft.resources.ResourceLocation
                 .fromNamespaceAndPath("minecraft", "textures/block/dirt.png");
-        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.40F, 0.40F, 0.40F, 1.0F);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.25F, 0.25F, 0.25F, 1.0F);
         try {
             net.minecraft.client.gui.screens.Screen.renderMenuBackgroundTexture(g, dirt, 0, 0, 0.0F, 0.0F,
                     this.width, this.height);
