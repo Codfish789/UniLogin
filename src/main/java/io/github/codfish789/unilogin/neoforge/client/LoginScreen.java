@@ -57,6 +57,8 @@ public final class LoginScreen extends Screen {
     private boolean confirmRevealed;
     /** REMEMBER_PASSWORD: LOGIN form only; toggled by clicking the checkbox row, ticked by autofill. */
     private boolean rememberChecked;
+    /** REMEMBER_PASSWORD §3.1: autofill runs only on the first init() of this screen instance; resize/rebuild never refill. */
+    private boolean rememberInitialized;
     private boolean allowClose;
     private int shownForm;
 
@@ -179,14 +181,22 @@ public final class LoginScreen extends Screen {
         this.shownForm = ClientAuthState.form;
         this.applyFormState();
 
-        // REMEMBER_PASSWORD §3.1: autofill only when the LOGIN screen is (re)created and a matching
-        // record exists. Consuming the pending clear-input flag is essential: REAUTH / /login gui /
-        // a fresh Challenge set it, and without consuming it here the next tick would wipe the
-        // just-filled field. Without a matching record the flag is left alone so failure-driven
-        // clearing still happens. init() always builds fresh (empty) fields, so user input is never
-        // overwritten, and nothing is ever auto-submitted.
-        this.rememberChecked = false;
-        if (!this.registerLayout) {
+        // REMEMBER_PASSWORD §3.1: autofill is once per screen instance. The first init() of a LOGIN
+        // form looks up a matching record, fills the password, ticks the checkbox and consumes the
+        // pending clear-input flag (set by REAUTH / /login gui / a fresh Challenge; without consuming
+        // it the next tick would wipe the just-filled field). Every later init() (window resize,
+        // rebuildWidgets, form change) must never look up or refill: the user may have edited the
+        // field, and a non-invalid-password failure keeps the record but must not auto-fill it
+        // again. A Register init never autofills and always clears the checkbox; a non-first LOGIN
+        // init keeps the user's current checkbox state (resize does not reset it), so switching
+        // Login -> Register -> Login stays unchecked and empty. init() rebuilds fresh (empty)
+        // fields, nothing is ever auto-submitted, and focus stays on the password field.
+        boolean firstInit = !this.rememberInitialized;
+        this.rememberInitialized = true;
+        if (this.registerLayout) {
+            this.rememberChecked = false;
+        } else if (firstInit) {
+            this.rememberChecked = false;
             String saved = ClientConfig.rememberedPasswordFor(ClientAuthState.currentServerKey(),
                     ClientAuthState.rememberUsername());
             if (saved != null && !saved.isEmpty()) {

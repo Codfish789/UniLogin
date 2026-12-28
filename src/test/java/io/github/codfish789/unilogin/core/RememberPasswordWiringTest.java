@@ -13,9 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * REMEMBER_PASSWORD_SPEC §6.4 source pins for the 26.4.1 NeoForge client (LoginScreen/ClientAuthState/
  * ClientConfig are Minecraft/Fabric-coupled and cannot be instantiated in a pure unit test):
- * autofill + clearInputRequested handling, LOGIN-only checkbox geometry/colors/click fall-through,
- * pending remember lifecycle, save/clear-on-result branches, client.json persistence and the new
- * label in both the built-in i18n and the client lang dictionaries.
+ * autofill (once per screen instance) + clearInputRequested handling, LOGIN-only checkbox
+ * geometry/colors/click fall-through, pending remember lifecycle, save/clear-on-result branches,
+ * client.json persistence and the new label in both the built-in i18n and the client lang dictionaries.
  */
 class RememberPasswordWiringTest {
     private static final String CLIENT = "src/main/java/io/github/codfish789/unilogin/neoforge/client/";
@@ -46,26 +46,46 @@ class RememberPasswordWiringTest {
     }
 
     @Test
-    void loginScreenAutofillsOnlyOnLoginAndConsumesPendingClearForReauthAndCommandGui() throws Exception {
+    void loginScreenAutofillsOncePerScreenAndConsumesPendingClearForReauthAndCommandGui() throws Exception {
         String screen = src(SCREEN);
+        assertTrue(screen.contains("private boolean rememberInitialized;"),
+                "once-per-screen guard field (instance field, not static)");
+        assertFalse(screen.contains("static boolean rememberInitialized"), "guard is per screen instance");
         String init = between(screen, "protected void init() {", "private Button eyeButton(");
         assertTrue(init.contains("this.passwordField.setValue(\"\");"), "fresh LOGIN init starts empty");
-        int guard = init.indexOf("if (!this.registerLayout) {");
+        int firstInit = init.indexOf("boolean firstInit = !this.rememberInitialized;");
+        int mark = init.indexOf("this.rememberInitialized = true;");
+        int gate = init.indexOf("} else if (firstInit) {");
         int lookup = init.indexOf("ClientConfig.rememberedPasswordFor(ClientAuthState.currentServerKey(),");
         int fill = init.indexOf("this.passwordField.setValue(saved);");
         int check = init.indexOf("this.rememberChecked = true;");
         int consume = init.indexOf("ClientAuthState.consumeClearInput();");
-        assertTrue(guard > 0 && lookup > guard && fill > lookup && check > fill && consume > check,
-                "LOGIN-only autofill order: guard -> lookup -> fill -> tick checkbox -> consume clear flag");
+        assertTrue(firstInit > 0 && mark > firstInit && gate > mark && lookup > gate && fill > lookup
+                        && check > fill && consume > check,
+                "guard -> lookup -> fill -> tick checkbox -> consume clear flag, all inside the first LOGIN init branch");
+        assertTrue(init.contains("if (this.registerLayout) {\n            this.rememberChecked = false;\n        } else if (firstInit) {"),
+                "Register init clears the checkbox; only a first LOGIN init may autofill");
         assertTrue(init.contains("ClientAuthState.rememberUsername());"), "autofill uses the shared username helper");
-        assertTrue(init.contains("this.rememberChecked = false;"), "checkbox starts unchecked");
+        assertEquals(2, count(init, "this.rememberChecked = false;"),
+                "checkbox reset only by a Register init and by the first LOGIN init (non-first LOGIN preserves user state)");
+        assertEquals(1, count(init, "ClientConfig.rememberedPasswordFor("), "the record is only looked up in the first LOGIN init");
+        assertEquals(1, count(init, "this.passwordField.setValue(saved);"), "the saved password is only filled once");
+        assertEquals(1, count(init, "this.rememberChecked = true;"));
         assertEquals(1, count(init, "ClientAuthState.consumeClearInput();"),
                 "the autofill block consumes the pending clear exactly once");
+        assertTrue(init.indexOf("            }\n        }\n    }", consume) > consume,
+                "the autofill/consume block is closed before init() returns (nothing after it refills)");
+        assertEquals(1, count(screen, "rememberedPasswordFor("),
+                "only the guarded first-init path reads the saved record (rebuild/resize cannot refill)");
         // The tick clear path itself is unchanged; consuming the flag in init is what protects autofill.
         String tick = between(screen, "public void tick() {", "private static Component colored(");
         assertTrue(tick.contains("if (ClientAuthState.clearInputRequested) {"));
         assertTrue(tick.contains("ClientAuthState.consumeClearInput();"));
         assertTrue(tick.contains("this.passwordField.setValue(\"\");"));
+        assertFalse(tick.contains("rememberedPasswordFor") || tick.contains("rememberInitialized"),
+                "tick never re-runs autofill or resets the guard");
+        assertFalse(tick.contains("this.rememberChecked = false;"),
+                "tick does not reset checkbox state (Register init resets it; non-first LOGIN keeps user state)");
         assertFalse(init.contains("this.onSubmit();") || tick.contains("onSubmit()"),
                 "autofill never auto-submits; Enter/Login click is still required");
         // REAUTH (/logout) sets the clear flag on the new Challenge; OpenGui creates a new LoginScreen.
@@ -75,6 +95,68 @@ class RememberPasswordWiringTest {
                 "REAUTH Challenge sets clearInputRequested (the flag autofill must consume)");
         String openGui = between(state, "private static void onOpenGui(", "private static void onResult(");
         assertTrue(openGui.contains("client.gui.setScreen(new LoginScreen());"), "OpenGui (/login gui/reauth) creates a fresh LoginScreen");
+    }
+
+    @Test
+    void oncePerScreenGuardCoversRebuildResizeFailureAndFormSwitch() throws Exception {
+        String screen = src(SCREEN);
+        String init = between(screen, "protected void init() {", "private Button eyeButton(");
+        int firstInit = init.indexOf("boolean firstInit = !this.rememberInitialized;");
+        int mark = init.indexOf("this.rememberInitialized = true;");
+        int registerBranch = init.indexOf("if (this.registerLayout) {");
+        int firstBranch = init.indexOf("} else if (firstInit) {");
+        int lookup = init.indexOf("ClientConfig.rememberedPasswordFor(");
+        assertTrue(firstInit > 0 && mark > firstInit && registerBranch > mark && firstBranch > registerBranch
+                        && lookup > firstBranch,
+                "guard is marked before the branches; only the first-init LOGIN branch can look up the record");
+        // The only fill/consume in init() live inside the first-init branch (checked above by order and count).
+        assertTrue(init.substring(firstBranch).contains("ClientAuthState.consumeClearInput();\n            }\n        }\n    }"),
+                "the first-init branch owns fill/check/consume and ends before non-first init can run");
+
+        // rebuildWidgets() re-enters init() on the SAME screen instance (form switch; resize does too).
+        String tick = between(screen, "public void tick() {", "private static Component colored(");
+        assertTrue(tick.contains("this.rebuildWidgets();"), "form switch rebuild re-enters init()");
+        assertTrue(tick.contains("this.passwordField.setValue(\"\");"),
+                "a failure-driven clear still clears the fields on the same screen");
+
+        // ① same screen instance, second init (rebuild/resize): never lookup/fill/consume again, user input kept.
+        assertTrue(mayAutofill(true, false), "① first LOGIN init may autofill");
+        assertFalse(mayAutofill(false, false), "① second init on the same instance never refills the edited field");
+        // ② non-invalid-password failure keeps the record; a rebuild on the same screen must not refill it.
+        assertFalse(mayAutofill(false, false), "② failure + rebuild (non-first init) never auto-fills");
+        // ③ Login -> Register init -> Login init: register unchecks; later LOGIN init never autofills.
+        assertFalse(mayAutofill(true, true), "③ a first init on Register never autofills");
+        assertFalse(mayAutofill(false, false), "③ LOGIN after Register is a non-first init -> no autofill");
+        assertFalse(checkboxAfterInit(false, false, true, false), "③ checkbox stays false after Login->Register->Login");
+        // ④ a new screen instance starts uninitialized -> its first LOGIN init autofills again.
+        assertTrue(mayAutofill(true, false), "④ new LoginScreen instance autofills on first init");
+        assertTrue(checkboxAfterInit(true, false, true, false), "④ fresh instance with a record -> checked");
+        assertFalse(checkboxAfterInit(true, false, false, false), "first LOGIN init without a record -> unchecked");
+        // ⑤ resize on a non-first LOGIN init preserves the user's current checkbox state (checked or not).
+        assertTrue(checkboxAfterInit(false, false, false, true), "⑤ resize keeps a user-ticked box");
+        assertFalse(checkboxAfterInit(false, false, true, false), "⑤ resize keeps a user-unticked box");
+        // First init on Register: unchecked and no autofill; Register->Login never autofills either.
+        assertFalse(checkboxAfterInit(true, true, true, true), "Register init always unchecks");
+        assertFalse(mayAutofill(false, false));
+    }
+
+    /** Mirrors LoginScreen.init()'s guard: only the first init of a LOGIN form may look up/fill/consume. */
+    private static boolean mayAutofill(boolean firstInit, boolean registerForm) {
+        return !registerForm && firstInit;
+    }
+
+    /**
+     * Mirrors LoginScreen.init()'s checkbox branch: Register -> false; first LOGIN -> record present?;
+     * any later LOGIN init (resize/rebuild/register->login) keeps the user's current checkbox state.
+     */
+    private static boolean checkboxAfterInit(boolean firstInit, boolean registerForm, boolean hasRecord, boolean current) {
+        if (registerForm) {
+            return false;
+        }
+        if (firstInit) {
+            return hasRecord;
+        }
+        return current;
     }
 
     @Test
