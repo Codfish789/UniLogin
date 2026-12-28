@@ -33,7 +33,11 @@ class RememberedSecretTest {
 
     @Test
     void roundTripPreservesUnicodeAndLongPasswords() {
-        String pw = "pässwörd—密码🔐-" + "x".repeat(120);
+        StringBuilder longTail = new StringBuilder();
+        for (int i = 0; i < 120; i++) {
+            longTail.append('x');
+        }
+        String pw = "pässwörd—密码🔐-" + longTail;
         String enc = RememberedSecret.encode("MC.Example.Net:25565", "玩家One", pw);
         assertTrue(enc.startsWith("v1:"));
         assertEquals(pw, RememberedSecret.decode("mc.example.net:25565", "玩家one", enc));

@@ -307,4 +307,34 @@ class RememberPasswordWiringTest {
             assertFalse(line.contains("{") || line.contains("}"), e.getKey() + " label must have no placeholders: " + line);
         }
     }
+
+    @Test
+    void allTenClientLangDictionariesMatchI18nRememberLabel() throws Exception {
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("en_us", "Remember password");
+        expected.put("zh_cn", "记住密码");
+        expected.put("zh_tw", "記住密碼");
+        expected.put("ja_jp", "パスワードを記憶");
+        expected.put("ko_kr", "비밀번호 기억");
+        expected.put("ru_ru", "Запомнить пароль");
+        expected.put("de_de", "Passwort merken");
+        expected.put("fr_fr", "Mémoriser le mot de passe");
+        expected.put("es_es", "Recordar contraseña");
+        expected.put("pt_br", "Lembrar senha");
+        for (Map.Entry<String, String> e : expected.entrySet()) {
+            String loc = e.getKey();
+            String i18n = src("src/main/resources/assets/unilogin/i18n/" + loc + ".json");
+            String lang = src("src/main/resources/assets/unilogin/lang/" + loc + ".json");
+            String key = "\"unilogin.gui.checkbox.rememberPassword\": \"" + e.getValue() + "\"";
+            assertTrue(i18n.contains(key), loc + " i18n missing exact label: " + key);
+            assertTrue(lang.contains(key), loc + " client lang dictionary missing exact label (runtime label would fall back): " + key);
+            int keys = 0;
+            for (String line : lang.split("\n")) {
+                if (line.startsWith("  \"unilogin.")) {
+                    keys++;
+                }
+            }
+            assertEquals(86, keys, loc + " client lang dictionary key count (85 gui/error keys + remember label)");
+        }
+    }
 }

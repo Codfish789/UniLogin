@@ -83,5 +83,6 @@
   "unilogin.error.confirm_required": "Confirmation required. Start the action again and confirm within the time limit.",
   "unilogin.error.not_supported": "This operation is not supported on this version.",
   "unilogin.error.usage": "Invalid arguments. Usage: {usage}",
-  "unilogin.error.purge_min_days": "Days must be at least {minDays}."
+  "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
+  "unilogin.gui.checkbox.rememberPassword": "記住密碼"
 }
