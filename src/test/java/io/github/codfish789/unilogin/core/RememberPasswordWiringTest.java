@@ -241,7 +241,14 @@ class RememberPasswordWiringTest {
                 "pending remember is set only after the AuthSubmit was sent, only for ACTION_LOGIN");
         assertTrue(submit.contains("pendingPassword = password;"));
         assertTrue(submit.contains("pendingServer = currentServerKey();"));
-        assertTrue(submit.contains("pendingUsername = user;"));
+        assertTrue(submit.contains("pendingUsername = rememberUsername();"),
+                "pending username uses the same session-first helper as autofill/save");
+        assertTrue(submit.contains("ProtocolCrypto.createAuthSubmit(rsaKey, nonce, action, user,"),
+                "AuthSubmit protocol identity stays the player profile (user), not the remember key");
+        int rememberCall = submit.indexOf("pendingUsername = rememberUsername();");
+        int clearElse = submit.indexOf("} else {\n                clearPendingRemember();\n            }", rememberCall);
+        assertTrue(rememberCall > 0 && clearElse > rememberCall,
+                "remember key snapshot is taken only in the LOGIN branch, before the REGISTER clear");
         assertTrue(submit.contains("} else {\n                clearPendingRemember();\n            }"),
                 "REGISTER submissions never keep pending remember");
         // onResult: stale results return before any pending data is captured.

@@ -222,4 +222,26 @@ class ClientConfigRememberTest {
         assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"), "port must match");
         assertNull(ClientConfig.rememberedPasswordFor("fass.de:25565", "Steve"), "lossy ASCII form must not match");
     }
+
+    @Test
+    void sessionAndProfileNamesAreDistinctRememberKeys() throws Exception {
+        // The submitted record key is the session-first helper (pendingUsername = rememberUsername()),
+        // the same helper autofill uses. A profile name that differs from the session name must
+        // never match a session-key record and vice versa (SEC-11 regression guard).
+        ClientConfig.rememberLogin("play.example.com", "SessionUser", "SessionPass_1!");
+        assertEquals("SessionPass_1!",
+                ClientConfig.rememberedPasswordFor("play.example.com", "SessionUser"));
+        assertNull(ClientConfig.rememberedPasswordFor("play.example.com", "ProfileUser"),
+                "a session-key record must not match the different profile name");
+        ClientConfig.rememberLogin("play.example.com", "ProfileUser", "ProfilePass_1!");
+        assertNull(ClientConfig.rememberedPasswordFor("play.example.com", "SessionUser"),
+                "a profile-key record must not be returned for the session lookup");
+        assertEquals("ProfilePass_1!",
+                ClientConfig.rememberedPasswordFor("play.example.com", "ProfileUser"));
+        ClientConfig.forgetRememberedIfMatches("play.example.com", "SessionUser");
+        assertNull(ClientConfig.rememberedPasswordFor("play.example.com", "SessionUser"));
+        assertEquals("ProfilePass_1!",
+                ClientConfig.rememberedPasswordFor("play.example.com", "ProfileUser"),
+                "forgetting the session key leaves the profile-key record untouched");
+    }
 }
