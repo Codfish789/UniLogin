@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.fabric.client;
 
 import com.google.gson.JsonObject;
+import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -177,5 +178,48 @@ class ClientConfigRememberTest {
         ClientConfig.useFileForTesting(blocker.resolve("unilogin/client.json"));
         assertDoesNotThrow(() -> ClientConfig.rememberLogin("play.example.com", "Steve", "P@ssw0rd!"));
         assertDoesNotThrow(ClientConfig::forgetRemembered);
+    }
+
+    @Test
+    void rememberedServerKeyUsesIdnaNormalizationAndRejectsIdnHomographs() throws Exception {
+        // Security P1: Java equalsIgnoreCase equates 'i' with dotless 'ı', but they are different DNS hosts.
+        ClientConfig.rememberLogin("i.example.com", "Steve", "pw");
+        assertEquals("pw", ClientConfig.rememberedPasswordFor("I.EXAMPLE.COM", "steve"), "case-insensitive host/user");
+        assertNull(ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"), "dotless-i host must not autofill");
+        assertNull(ClientConfig.rememberedPasswordFor("xn--cfa.example.com", "Steve"), "punycode dotless-i host must not autofill");
+        assertEquals("i.example.com", read(file).get("rememberedServer").getAsString(), "canonical host stored");
+        ClientConfig.forgetRememberedIfMatches("\u0131.example.com", "Steve");
+        assertEquals("pw", ClientConfig.rememberedPasswordFor("i.example.com", "Steve"), "homograph forget must not clear i.example.com");
+        ClientConfig.rememberLogin("\u0131.example.com", "Steve", "pw2");
+        assertNull(ClientConfig.rememberedPasswordFor("i.example.com", "Steve"), "i host must not autofill dotless-i record");
+        assertEquals("pw2", ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"));
+        assertEquals("xn--cfa.example.com", read(file).get("rememberedServer").getAsString(), "IDN canonicalized to ASCII");
+        ClientConfig.rememberLogin("B\u00fccher.Example:25565", "Steve", "pw3");
+        assertEquals("xn--bcher-kva.example:25565", read(file).get("rememberedServer").getAsString(), "IDN + port stored");
+        assertEquals("pw3", ClientConfig.rememberedPasswordFor("b\u00fccher.example:25565", "STEVE"));
+        assertNull(ClientConfig.rememberedPasswordFor("b\u00fccher.example", "STEVE"), "port must match");
+        ClientConfig.rememberLogin("play.example.com", "u\u0131ser", "pw4");
+        assertNull(ClientConfig.rememberedPasswordFor("play.example.com", "uiser"), "username dotless-i must not collide");
+        assertEquals("pw4", ClientConfig.rememberedPasswordFor("play.example.com", "U\u0131SER"));
+        assertEquals("v1:uUakU45SmSCkgF+1+A==", RememberedSecret.encode("play.example.com", "Steve", "P@ssw0rd!"));
+        String idn = RememberedSecret.encode("b\u00fccher.example", "Steve", "pw5");
+        assertEquals("pw5", RememberedSecret.decode("B\u00dcCHER.EXAMPLE", "steve", idn));
+        // IDNA2003 is lossy for sharp-s: faß.de / fass.de and straße.de / strasse.de must never share a key.
+        ClientConfig.rememberLogin("fa\u00df.de", "Steve", "pw6");
+        assertEquals("u:fa\u00df.de", read(file).get("rememberedServer").getAsString(), "lossy IDNA host stored as opaque u: key");
+        assertEquals("pw6", ClientConfig.rememberedPasswordFor("FA\u1e9e.DE", "STEVE"), "same faß host still round-trips");
+        assertNull(ClientConfig.rememberedPasswordFor("fass.de", "Steve"), "fass.de must not autofill faß.de record");
+        ClientConfig.rememberLogin("fass.de", "Steve", "pw7");
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"), "faß.de must not autofill fass.de record");
+        assertEquals("fass.de", read(file).get("rememberedServer").getAsString(), "ASCII host stored as-is");
+        ClientConfig.rememberLogin("stra\u00dfe.de", "Steve", "pw8");
+        assertNull(ClientConfig.rememberedPasswordFor("strasse.de", "Steve"), "strasse.de must not autofill straße.de record");
+        assertEquals("pw8", ClientConfig.rememberedPasswordFor("STRA\u1e9eE.DE", "Steve"));
+        ClientConfig.rememberLogin("strasse.de", "Steve", "pw9");
+        assertNull(ClientConfig.rememberedPasswordFor("stra\u00dfe.de", "Steve"), "straße.de must not autofill strasse.de record");
+        ClientConfig.rememberLogin("fa\u00df.de:25565", "Steve", "pwA");
+        assertEquals("pwA", ClientConfig.rememberedPasswordFor("FA\u1e9e.DE:25565", "steve"));
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Steve"), "port must match");
+        assertNull(ClientConfig.rememberedPasswordFor("fass.de:25565", "Steve"), "lossy ASCII form must not match");
     }
 }

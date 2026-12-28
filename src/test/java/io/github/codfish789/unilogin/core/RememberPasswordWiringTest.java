@@ -348,4 +348,17 @@ class RememberPasswordWiringTest {
         assertFalse(protocol.contains("remember") || protocol.contains("Remember"),
                 "wire protocol messages are unchanged");
     }
+
+    @Test
+    void rememberUsernamePrefersSessionUserThenProfile() throws Exception {
+        String state = src("src/main/java/io/github/codfish789/unilogin/fabric/client/ClientAuthState.java");
+        int u = state.indexOf("static String rememberUsername() {");
+        assertTrue(u > 0, "rememberUsername helper present");
+        String body = state.substring(u, state.indexOf("static void onClientTick", u));
+        int session = body.indexOf("client.getUser()");
+        int profile = body.indexOf("return username();");
+        assertTrue(session >= 0 && profile > session,
+                "26.4.1 P3: session/user name first, player profile fallback (session@" + session + ", profile@" + profile + ")");
+        assertTrue(body.contains("client.getUser().getName()"), "uses the session user name");
+    }
 }

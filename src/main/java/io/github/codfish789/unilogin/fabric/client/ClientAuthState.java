@@ -722,20 +722,20 @@ public final class ClientAuthState {
     }
 
     /**
-     * Account name for remember-password keys/autofill: the player's profile name (the same name
-     * submitted in AuthSubmit), falling back to the client user name if no player is present.
+     * Account name for remember-password keys/autofill: the client session/user name first (matching
+     * the other families), falling back to the player's profile name if no session user is present.
      */
     static String rememberUsername() {
-        String name = username();
-        if (name != null && !name.isEmpty()) {
-            return name;
-        }
         try {
             Minecraft client = mc();
-            return client != null && client.getUser() != null ? client.getUser().getName() : null;
+            if (client != null && client.getUser() != null && client.getUser().getName() != null
+                    && !client.getUser().getName().isEmpty()) {
+                return client.getUser().getName();
+            }
         } catch (Throwable ignored) {
-            return null;
+            // fall through to the player profile name
         }
+        return username();
     }
 
     /** Called from client tick: re-open the login GUI if something closed it while still unauthenticated. */
