@@ -130,6 +130,7 @@
   "unilogin.error.already_authenticated": "Você já está logado.",
   "unilogin.error.register_disabled": "O registro está atualmente desativado neste servidor.",
   "unilogin.error.register_ip_limit": "Muitas contas foram registradas a partir deste IP (limite: {limit}).",
+  "unilogin.gui.error.register_ip_limit": "Muitas contas foram registradas a partir deste IP.",
   "unilogin.error.account_temp_banned": "Esta conta foi banida temporariamente devido a muitas falhas de login. {minutes} minuto(s) restantes.",
   "unilogin.error.ip_temp_banned": "Este IP está temporariamente banido devido a muitas falhas de login. {minutes} minuto(s) restantes.",
   "unilogin.error.too_many_attempts": "Muitas tentativas fracassadas. Reconecte e tente novamente.",

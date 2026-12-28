@@ -130,6 +130,7 @@
   "unilogin.error.already_authenticated": "您已經登入。",
   "unilogin.error.register_disabled": "目前在此伺服器上停用註冊。",
   "unilogin.error.register_ip_limit": "此IP已註冊過多帳戶（限制：{limit}）。",
+  "unilogin.gui.error.register_ip_limit": "目前 IP 註冊帳號數已達上限。",
   "unilogin.error.account_temp_banned": "由於登入失敗次數過多，該帳戶被暫時禁止。還剩 {minutes} 分鐘。",
   "unilogin.error.ip_temp_banned": "由於登入失敗次數過多，該IP被暫時封鎖。還剩 {minutes} 分鐘。",
   "unilogin.error.too_many_attempts": "失敗的嘗試太多了。請重新連接並重試。",
