@@ -59,6 +59,7 @@
   "unilogin.cmd.purge.none": "&7No accounts matched the purge criteria.",
   "unilogin.cmd.purge.partial": "&ePurge partially completed: {accounts} account(s) and {restores} snapshot(s) removed; an error occurred, you may retry.",
   "unilogin.cmd.gui.unavailable": "{prefix}&eWindow login is unavailable (no UniLogin client or incompatible protocol). Please use &a/login <password>&e.",
+  "unilogin.cmd.gui.disabled": "{prefix}&eWindow login is disabled by the server. Please use &a/login &7<password>&e.",
   "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aYou are already logged in.",
   "unilogin.cmd.info.header": "&bUniLogin account info: &f{player}",
   "unilogin.cmd.info.registered": "Registered: {value}",

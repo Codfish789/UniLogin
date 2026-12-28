@@ -219,6 +219,11 @@ public class I18nAndConfigTest {
         assertTrue(c.protection.damageImmunity);
         assertFalse(c.protection.inventoryBackup.enabled);
         assertEquals("GUI", c.ui.defaultUiMode);
+        assertEquals("AUTO", c.ui.loginMode);
+        assertTrue(c.ui.chatLogin.showTitle);
+        assertTrue(c.ui.chatLogin.showChat);
+        assertEquals("", c.ui.chatLogin.titleText);
+        assertEquals("", c.ui.chatLogin.chatText);
         assertEquals("l", c.commands.aliases.login);
         // UX_STANDARD 1: reminder cadence/display + isolation mode defaults
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
@@ -379,13 +384,19 @@ public class I18nAndConfigTest {
         assertTrue("generated config has canonical maxInboundMessageBytes", json.contains("\"maxInboundMessageBytes\": 4096"));
         assertFalse("generated config never writes legacy maxSubmitPayloadBytes", json.contains("maxSubmitPayloadBytes"));
         com.google.gson.JsonObject root = new com.google.gson.JsonParser().parse(json).getAsJsonObject();
-        assertEquals("canonical config has 108 leaf keys", 108, countLeaves(root));
+        assertEquals("canonical config has 113 leaf keys", 113, countLeaves(root));
         assertEquals("canonical top-level key order",
                 "configVersion,language,protocol,threads,logging,security,auth,lan,premium,registration,bans,session,proxy,protection,ui,commands,audit,storage",
                 joinKeys(root));
         assertEquals("canonical protocol key order",
                 "challengeTtlMs,noClientGraceTicks,authTimeoutSeconds,minSubmitIntervalMs,maxInFlightPerPlayer,maxInboundMessageBytes,maxUsernameBytes,guiReopenCooldownMs,chatReminderIntervalSeconds,chatReminderDisplay,isolationMode",
                 joinKeys(root.getAsJsonObject("protocol")));
+        assertEquals("canonical ui key order",
+                "defaultUiMode,loginMode,chatLogin",
+                joinKeys(root.getAsJsonObject("ui")));
+        assertEquals("canonical chatLogin key order",
+                "showTitle,showChat,titleText,chatText",
+                joinKeys(root.getAsJsonObject("ui").getAsJsonObject("chatLogin")));
 
         // legacy-only valid value is accepted and validated in the canonical range (512..4096).
         File d2 = new File("build/test-db/config-inbound-legacy-" + System.nanoTime());
@@ -449,6 +460,155 @@ public class I18nAndConfigTest {
         assertTrue(r6.invalidKeys.contains("protocol.maxInboundMessageBytes"));
     }
 
+    @Test
+    public void uiLoginModeAndChatLoginValidateRoundTrip() throws Exception {
+        // Valid values: loginMode is trimmed + uppercased; custom texts keep & codes and placeholders.
+        File d1 = new File("build/test-db/config-loginmode-" + System.nanoTime());
+        File f1 = new File(d1, "config/unilogin/config.json");
+        f1.getParentFile().mkdirs();
+        write(f1.getParentFile(), "config.json", "{\"configVersion\":1,\"ui\":{"
+                + "\"defaultUiMode\":\"CHAT\",\"loginMode\":\" chat \",\"chatLogin\":{"
+                + "\"showTitle\":false,\"showChat\":false,"
+                + "\"titleText\":\"&6Hi {player} {other}\","
+                + "\"chatText\":\"&aGo {player} {seconds}s {attempts} {min}-{max} {x}\"}}}");
+        ConfigManager cm1 = new ConfigManager(d1);
+        ConfigManager.ReloadResult r1 = cm1.loadInitial();
+        assertTrue(r1.ok);
+        assertTrue("valid login-mode config has no invalid keys", r1.invalidKeys.isEmpty());
+        UniLoginConfig c1 = cm1.get();
+        assertEquals("CHAT", c1.ui.loginMode);
+        assertFalse(c1.ui.chatLogin.showTitle);
+        assertFalse(c1.ui.chatLogin.showChat);
+        assertEquals("&6Hi {player} {other}", c1.ui.chatLogin.titleText);
+        assertEquals("&aGo {player} {seconds}s {attempts} {min}-{max} {x}", c1.ui.chatLogin.chatText);
+        // reload applies valid new values hot (ui is not a restart-only group)
+        write(f1.getParentFile(), "config.json", "{\"configVersion\":1,\"ui\":{"
+                + "\"loginMode\":\"GUI\",\"chatLogin\":{\"showTitle\":true,\"showChat\":true,"
+                + "\"titleText\":\"T {player}\",\"chatText\":\"C {min}\"}}}");
+        ConfigManager.ReloadResult r1b = cm1.reload();
+        assertTrue(r1b.ok);
+        UniLoginConfig c1b = cm1.get();
+        assertEquals("GUI", c1b.ui.loginMode);
+        assertTrue(c1b.ui.chatLogin.showTitle);
+        assertEquals("T {player}", c1b.ui.chatLogin.titleText);
+        assertEquals("C {min}", c1b.ui.chatLogin.chatText);
+
+        // Invalid enum, wrong JSON types and overlong/control-char text fall back per key + report.
+        StringBuilder longTitle = new StringBuilder();
+        for (int i = 0; i < 129; i++) {
+            longTitle.append('x');
+        }
+        File d2 = new File("build/test-db/config-loginmode-bad-" + System.nanoTime());
+        File f2 = new File(d2, "config/unilogin/config.json");
+        f2.getParentFile().mkdirs();
+        write(f2.getParentFile(), "config.json", "{\"configVersion\":1,\"ui\":{"
+                + "\"loginMode\":\"foo\",\"chatLogin\":{\"showTitle\":\"yes\",\"showChat\":7,"
+                + "\"titleText\":\"" + longTitle + "\",\"chatText\":\"bad\\u0007text\"}}}");
+        ConfigManager cm2 = new ConfigManager(d2);
+        ConfigManager.ReloadResult r2 = cm2.loadInitial();
+        assertTrue("per-key invalid types must not break the whole file", r2.ok);
+        UniLoginConfig c2 = cm2.get();
+        assertEquals("AUTO", c2.ui.loginMode);
+        assertTrue(c2.ui.chatLogin.showTitle);
+        assertTrue(c2.ui.chatLogin.showChat);
+        assertEquals("", c2.ui.chatLogin.titleText);
+        assertEquals("", c2.ui.chatLogin.chatText);
+        assertTrue(r2.invalidKeys.contains("ui.loginMode"));
+        assertTrue(r2.invalidKeys.contains("ui.chatLogin.showTitle"));
+        assertTrue(r2.invalidKeys.contains("ui.chatLogin.showChat"));
+        assertTrue(r2.invalidKeys.contains("ui.chatLogin.titleText"));
+        assertTrue(r2.invalidKeys.contains("ui.chatLogin.chatText"));
+
+        // Numeric loginMode; control-char titleText; overlong chatText.
+        StringBuilder longChat = new StringBuilder();
+        for (int i = 0; i < 257; i++) {
+            longChat.append('y');
+        }
+        File d3 = new File("build/test-db/config-loginmode-bad2-" + System.nanoTime());
+        File f3 = new File(d3, "config/unilogin/config.json");
+        f3.getParentFile().mkdirs();
+        write(f3.getParentFile(), "config.json", "{\"configVersion\":1,\"ui\":{"
+                + "\"loginMode\":123,\"chatLogin\":{\"titleText\":\"line1\\nline2\","
+                + "\"chatText\":\"" + longChat + "\"}}}");
+        ConfigManager cm3 = new ConfigManager(d3);
+        ConfigManager.ReloadResult r3 = cm3.loadInitial();
+        assertTrue(r3.ok);
+        assertEquals("AUTO", cm3.get().ui.loginMode);
+        assertEquals("", cm3.get().ui.chatLogin.titleText);
+        assertEquals("", cm3.get().ui.chatLogin.chatText);
+        assertTrue(r3.invalidKeys.contains("ui.loginMode"));
+        assertTrue(r3.invalidKeys.contains("ui.chatLogin.titleText"));
+        assertTrue(r3.invalidKeys.contains("ui.chatLogin.chatText"));
+        assertFalse(r3.invalidKeys.contains("ui.chatLogin.showTitle"));
+
+        // Old config without the 5 keys -> defaults, no invalid keys.
+        File d4 = new File("build/test-db/config-loginmode-old-" + System.nanoTime());
+        File f4 = new File(d4, "config/unilogin/config.json");
+        f4.getParentFile().mkdirs();
+        write(f4.getParentFile(), "config.json", "{\"configVersion\":1,\"ui\":{\"defaultUiMode\":\"GUI\"}}");
+        ConfigManager cm4 = new ConfigManager(d4);
+        ConfigManager.ReloadResult r4 = cm4.loadInitial();
+        assertTrue(r4.ok);
+        assertEquals("AUTO", cm4.get().ui.loginMode);
+        assertTrue(cm4.get().ui.chatLogin.showTitle);
+        assertTrue(cm4.get().ui.chatLogin.showChat);
+        assertEquals("", cm4.get().ui.chatLogin.titleText);
+        assertEquals("", cm4.get().ui.chatLogin.chatText);
+        assertTrue("old config without new keys reports no bad keys", r4.invalidKeys.isEmpty());
+    }
+
+    @Test
+    public void guiDisabledKeyExistsInAllLocalesWithOnlyPrefixPlaceholder() throws Exception {
+        File dir = new File("build/test-db/i18n-guidisabled-" + System.nanoTime());
+        dir.mkdirs();
+        I18n i18n = I18n.load(dir, "en_us", "config/unilogin/lang", ALLOWED_GUI);
+        java.util.regex.Pattern ph = java.util.regex.Pattern.compile("\\{([A-Za-z0-9_]+)\\}");
+        for (String loc : I18n.BUILTIN_LOCALES) {
+            String raw = i18n.raw(loc, "unilogin.cmd.gui.disabled");
+            assertNotNull(loc + " missing unilogin.cmd.gui.disabled", raw);
+            assertFalse(loc + " shows raw key", raw.startsWith("unilogin."));
+            Set<String> names = new HashSet<String>();
+            java.util.regex.Matcher m = ph.matcher(raw);
+            while (m.find()) {
+                names.add(m.group(1));
+            }
+            assertEquals(loc + " placeholder set", new HashSet<String>(Arrays.asList("prefix")), names);
+        }
+        assertTrue(i18n.raw("zh_cn", "unilogin.cmd.gui.disabled").contains("窗口登录"));
+        assertTrue(i18n.raw("ja_jp", "unilogin.cmd.gui.disabled").contains("ウィンドウログイン"));
+    }
+
+    @Test
+    public void literalChatKeepsUnsupportedTokensAndAddsStandardPrefixOnce() throws Exception {
+        File dir = new File("build/test-db/i18n-literal-" + System.nanoTime());
+        dir.mkdirs();
+        I18n i18n = I18n.load(dir, "en_us", "config/unilogin/lang", ALLOWED_GUI);
+        // Literal rendering must not substitute {prefix}/{guiButton}/{unknown} itself: the
+        // runtime substitutes only the documented placeholders first.
+        I18n.Message m = i18n.renderLiteralChat("en_us", "&aHello {player} {prefix} {guiButton} {foo}");
+        String plain = m.plain();
+        assertTrue("standard prefix added: " + plain, plain.startsWith("[UniLogin] "));
+        assertEquals("prefix appears once", 1, occurrences(plain, "[UniLogin]"));
+        assertTrue("unknown token kept: " + plain, plain.contains("{prefix}"));
+        assertTrue("unknown token kept: " + plain, plain.contains("{guiButton}"));
+        assertTrue("unknown token kept: " + plain, plain.contains("{player}"));
+        assertTrue("unknown token kept: " + plain, plain.contains("{foo}"));
+        // A template that already starts with the [UniLogin] prefix must not get a second one.
+        I18n.Message m2 = i18n.renderLiteralChat("en_us", "&8[&bUniLogin&8]&r &aHi");
+        assertEquals("[UniLogin] Hi", m2.plain());
+        assertEquals(1, occurrences(m2.plain(), "[UniLogin]"));
+    }
+
+    private static int occurrences(String s, String needle) {
+        int n = 0;
+        int i = 0;
+        while ((i = s.indexOf(needle, i)) >= 0) {
+            n++;
+            i += needle.length();
+        }
+        return n;
+    }
+
     private static int countLeaves(com.google.gson.JsonObject o) {
         int n = 0;
         for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : o.entrySet()) {
@@ -500,19 +660,19 @@ public class I18nAndConfigTest {
     }
 
     // ------------------------------------------------------------------
-    // Retrofit 2026-12-25: 167-key parity, actionbar template, command-only subtitles
+    // Retrofit 2026-12-25: 168-key parity, actionbar template, command-only subtitles
     // ------------------------------------------------------------------
 
     @Test
-    public void allTenLocalesShare167KeyParityWithActionbarAndSecondlessSubtitles() throws Exception {
+    public void allTenLocalesShare168KeyParityWithActionbarAndSecondlessSubtitles() throws Exception {
         Map<String, String> en = loadLocale("en_us");
         String actionKey = "unilogin.reminder.actionbar";
-        assertEquals(167, en.size());
+        assertEquals(168, en.size());
         assertTrue(en.containsKey(actionKey));
         for (String loc : I18n.BUILTIN_LOCALES) {
             Map<String, String> m = loadLocale(loc);
             assertEquals("key parity " + loc, en.keySet(), m.keySet());
-            assertEquals("key count " + loc, 167, m.size());
+            assertEquals("key count " + loc, 168, m.size());
             String ab = m.get(actionKey);
             assertNotNull(loc + " actionbar", ab);
             assertTrue(loc + " actionbar needs {seconds}", ab.contains("{seconds}"));

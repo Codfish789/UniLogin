@@ -318,6 +318,19 @@ public final class I18n {
     public Message renderRawChat(String playerLocale, String template, Map<String, String> placeholders) {
         return ensureChatPrefix(playerLocale, renderRaw(playerLocale, template, placeholders));
     }
+    /**
+     * Parses an already-trusted literal text without placeholder substitution, so unsupported
+     * {tokens} stay visible verbatim (ui.chatLogin.titleText/chatText contract).
+     */
+    public Message renderLiteral(String playerLocale, String text) {
+        return parse(text == null ? "" : text, true, playerLocale);
+    }
+
+    /** Player-facing literal chat line: keeps literal {tokens} and applies the standard prefix once. */
+    public Message renderLiteralChat(String playerLocale, String text) {
+        return ensureChatPrefix(playerLocale, renderLiteral(playerLocale, text));
+    }
+
 
     /**
      * Prepends the original vanilla legacy prefix (&8[&bUniLogin&8]&r ) when the message does

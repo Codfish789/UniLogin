@@ -59,6 +59,7 @@
   "unilogin.cmd.purge.none": "&7Nenhuma conta atendeu aos critérios de eliminação.",
   "unilogin.cmd.purge.partial": "&ePurge parcialmente concluído: conta(s) {accounts} e instantâneo(s) {restores} removidos; ocorreu um erro, você pode tentar novamente.",
   "unilogin.cmd.gui.unavailable": "{prefix}&eO login na janela não está disponível (nenhum cliente UniLogin ou protocolo incompatível). Por favor, use &a/login <password>&e.",
+  "unilogin.cmd.gui.disabled": "{prefix}&eO login por janela está desativado pelo servidor. Use &a/login &7<password>&e.",
   "unilogin.cmd.gui.alreadyAuthenticated": "{prefix}&aVocê já está logado.",
   "unilogin.cmd.info.header": "Informações da conta &bUniLogin: &f{player}",
   "unilogin.cmd.info.registered": "Registrado: {value}",
