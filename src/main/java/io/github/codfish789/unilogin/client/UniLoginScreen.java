@@ -282,7 +282,7 @@ public final class UniLoginScreen extends GuiScreen {
         List<Run> runs = new ArrayList<Run>();
         appendPlaceholderRuns(runs, "unilogin.gui.label.countdown", "seconds",
                 String.valueOf(ClientState.countdownSeconds()));
-        if (!this.registerForm && ClientViewPolicy.showAttempts(ClientState.form, ClientState.remainingAttempts)) {
+        if (ClientViewPolicy.showAttempts(ClientState.form, ClientState.remainingAttempts)) {
             String loc = ClientState.locale();
             boolean compact = loc != null && (loc.startsWith("zh") || loc.startsWith("ja"));
             runs.add(new Run(compact ? " \u00b7 " : "  \u00b7  ", 0xFF000000 | UiTheme.SEPARATOR));
