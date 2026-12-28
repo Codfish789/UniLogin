@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -118,7 +119,7 @@ final class ClientConfig {
 
     /**
      * REMEMBER_PASSWORD_SPEC §3.3: returns the saved password only when a valid record exists for
-     * this exact server + username (case-insensitive) and passes checksum/UTF-8 validation.
+     * this exact canonical server + lower-cased username and passes checksum/UTF-8 validation.
      */
     static synchronized String rememberedPasswordFor(String server, String username) {
         ensureLoaded();
@@ -130,11 +131,11 @@ final class ClientConfig {
 
     /**
      * Saves (or overwrites) the single most recent record. An empty/invalid password or empty
-     * server/username is equivalent to forgetting the record. Server is stored lower-cased.
+     * server/username is equivalent to forgetting the record. Server is stored canonicalized (IDNA + lower-case).
      */
     static synchronized void rememberLogin(String server, String username, String password) {
         ensureLoaded();
-        String serverKey = server == null ? "" : server.trim().toLowerCase(Locale.ROOT);
+        String serverKey = ServerKeyNormalizer.normalize(server);
         String user = username == null ? "" : username.trim();
         String encoded = RememberedSecret.encode(serverKey, user, password);
         if (encoded == null || encoded.isEmpty()) {
@@ -172,10 +173,17 @@ final class ClientConfig {
     }
 
     private static boolean sameRecord(String server, String username) {
-        return rememberedServer != null && rememberedUsername != null && rememberedPassword != null
-                && server != null && username != null
-                && rememberedServer.equalsIgnoreCase(server.trim())
-                && rememberedUsername.equalsIgnoreCase(username.trim());
+        if (rememberedServer == null || rememberedUsername == null || rememberedPassword == null
+                || server == null || username == null) {
+            return false;
+        }
+        String key = ServerKeyNormalizer.normalize(server);
+        String user = username.trim().toLowerCase(Locale.ROOT);
+        // Canonical server key + Locale.ROOT lower-case username equality; never equalsIgnoreCase
+        // (ASCII i and dotless-i are distinct hosts/users).
+        return !key.isEmpty() && !user.isEmpty()
+                && ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+                && rememberedUsername.trim().toLowerCase(Locale.ROOT).equals(user);
     }
 
     private static boolean hasRemembered() {

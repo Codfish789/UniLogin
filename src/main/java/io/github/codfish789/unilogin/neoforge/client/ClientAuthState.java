@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.neoforge.client;
 import io.github.codfish789.unilogin.api.AuthMethod;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
@@ -648,7 +649,7 @@ public final class ClientAuthState {
                 pendingRemember = remember;
                 pendingPassword = password;
                 pendingServer = currentServerKey();
-                pendingUsername = user;
+                pendingUsername = rememberUsername();
             } else {
                 clearPendingRemember();
             }
@@ -709,7 +710,7 @@ public final class ClientAuthState {
             }
             ServerData data = client.getCurrentServer();
             if (data != null && data.ip != null && !data.ip.trim().isEmpty()) {
-                return data.ip.trim().toLowerCase(Locale.ROOT);
+                return ServerKeyNormalizer.normalize(data.ip);
             }
             if (client.isLocalServer()) {
                 return "local";
@@ -721,20 +722,23 @@ public final class ClientAuthState {
     }
 
     /**
-     * Account name for remember-password keys/autofill: the player's profile name (the same name
-     * submitted in AuthSubmit), falling back to the client user name if no player is present.
+     * Account name for remember-password keys/autofill: the client session/user name first
+     * (stable across relock/reauth and the same source for save, autofill and pending snapshots),
+     * falling back to the player profile name only when no session user is available.
      */
     static String rememberUsername() {
-        String name = username();
-        if (name != null && !name.isEmpty()) {
-            return name;
-        }
         try {
             Minecraft client = mc();
-            return client != null && client.getUser() != null ? client.getUser().getName() : null;
+            if (client != null && client.getUser() != null) {
+                String session = client.getUser().getName();
+                if (session != null && !session.isEmpty()) {
+                    return session;
+                }
+            }
         } catch (Throwable ignored) {
-            return null;
+            // fall through to profile fallback
         }
+        return username();
     }
 
     /** Called from client tick: re-open the login GUI if something closed it while still unauthenticated. */

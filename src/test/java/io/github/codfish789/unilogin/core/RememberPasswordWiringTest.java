@@ -241,7 +241,13 @@ class RememberPasswordWiringTest {
                 "pending remember is set only after the AuthSubmit was sent, only for ACTION_LOGIN");
         assertTrue(submit.contains("pendingPassword = password;"));
         assertTrue(submit.contains("pendingServer = currentServerKey();"));
-        assertTrue(submit.contains("pendingUsername = user;"));
+        assertTrue(submit.contains("pendingUsername = rememberUsername();"),
+                "pending username uses the same session-first helper as autofill/save");
+        String rememberUser = between(state, "static String rememberUsername() {", "static void onClientTick(");
+        int sessionName = rememberUser.indexOf("client.getUser().getName()");
+        int profileFallback = rememberUser.indexOf("return username();");
+        assertTrue(sessionName > 0 && profileFallback > sessionName,
+                "session username is preferred over the player profile; profile is fallback only");
         assertTrue(submit.contains("} else {\n                clearPendingRemember();\n            }"),
                 "REGISTER submissions never keep pending remember");
         // onResult: stale results return before any pending data is captured.
@@ -311,7 +317,12 @@ class RememberPasswordWiringTest {
         assertTrue(lookup.contains("if (!sameRecord(server, username)) {")
                 && lookup.contains("return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);"));
         String remember = between(cfg, "static synchronized void rememberLogin(String server, String username, String password) {", "static synchronized void forgetRemembered() {");
+        assertTrue(remember.contains("String serverKey = ServerKeyNormalizer.normalize(server);"));
+        assertTrue(cfg.contains("import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;"));
         assertTrue(remember.contains("String encoded = RememberedSecret.encode(serverKey, user, password);"));
+        assertFalse(cfg.contains("rememberedServer.equalsIgnoreCase")
+                        || cfg.contains("rememberedUsername.equalsIgnoreCase"),
+                "canonical keys use equals(), usernames Locale.ROOT lower-case equality (no equalsIgnoreCase)");
         assertTrue(remember.contains("rememberedPassword = encoded;"));
         assertTrue(remember.contains("save();"));
         String forgetIf = between(cfg, "static synchronized void forgetRememberedIfMatches(String server, String username) {", "private static boolean sameRecord(");
