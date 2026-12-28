@@ -376,4 +376,46 @@ class RememberPasswordWiringTest {
                 "record matching compares normalized keys with equals");
         assertFalse(clientConfig.contains("equalsIgnoreCase"), "no equalsIgnoreCase server matching");
     }
+
+    @Test
+    void switchToChatRefusesWhileSubmitIsInFlight() throws Exception {
+        String state = src(STATE);
+        int sc = state.indexOf("static void switchToChat() {");
+        assertTrue(sc > 0, "switchToChat present");
+        String body = state.substring(sc, state.indexOf("static boolean submit(int action, String password, String confirm) {", sc));
+        int guard = body.indexOf("if (pendingRequestId != 0) {\n            return;\n        }");
+        int firstClear = body.indexOf("pendingRequestId = 0;");
+        assertTrue(guard > 0 && guard < firstClear,
+                "switchToChat must refuse while an AuthSubmit is in flight (before clearing pendingRequestId)");
+        assertTrue(body.contains("clearPendingRemember();"), "non-pending switch still clears pending remember");
+        String screen = src(SCREEN);
+        String tick = between(screen, "public void tick() {", "private static Component colored(");
+        assertTrue(tick.contains("if (this.chatButton != null) {"),
+                "pending submit disables the Switch-to-chat button");
+        assertTrue(tick.contains("this.chatButton.active = !pending;"));
+    }
+
+    @Test
+    void registerSuccessNoticeLabelExistsInAllTenLangLocales() throws Exception {
+        String[][] expected = {
+                {"en_us", "Registration successful. Please enter /login <password> to log in."},
+                {"zh_cn", "注册成功，请使用 /login <密码> 登录。"},
+                {"zh_tw", "Registration successful. Please enter /login <password> to log in."},
+                {"de_de", "Registration successful. Please enter /login <password> to log in."},
+                {"es_es", "Registration successful. Please enter /login <password> to log in."},
+                {"fr_fr", "Registration successful. Please enter /login <password> to log in."},
+                {"ja_jp", "Registration successful. Please enter /login <password> to log in."},
+                {"ko_kr", "Registration successful. Please enter /login <password> to log in."},
+                {"pt_br", "Registration successful. Please enter /login <password> to log in."},
+                {"ru_ru", "Registration successful. Please enter /login <password> to log in."}
+        };
+        for (String[] e : expected) {
+            String lang = src("src/main/resources/assets/unilogin/lang/" + e[0] + ".json");
+            String line = "\"unilogin.chat.register.successLoginRequired\": \"" + e[1] + "\"";
+            assertTrue(lang.contains(line), e[0] + " client lang must contain the register-success notice");
+            assertFalse(lang.contains("{prefix}"), e[0] + " client lang must not carry the chat-only {prefix} placeholder");
+        }
+        String i18n = src("src/main/resources/assets/unilogin/i18n/en_us.json");
+        assertTrue(i18n.contains("\"unilogin.chat.register.successLoginRequired\""), "server i18n key remains");
+    }
 }
