@@ -28,8 +28,8 @@ import java.util.Map;
  * native dirt menu background ({@code extractMenuBackground}), plain white 1x non-bold form-name
  * heading with shadow, white labels, vanilla-bordered EditBoxes with #808080 placeholders,
  * 20x20 vanilla grey eye buttons (light-grey eye, red slash when hidden), vanilla grey buttons
- * (primary 240x20, measured secondary widths), and a bottom status line (Time left; Login also
- * shows Attempts left with grey labels / gold numbers / dark-grey dot). No dark scrim, card,
+ * (primary 240x20, measured secondary widths), and a bottom status line (Time left + Attempts left on Login and
+ * Register with grey labels / gold numbers / dark-grey dot). No dark scrim, card,
  * gradient skin or custom hex colours.
  *
  * <p>Behavior is unchanged: the server stays authoritative for every decision; Esc cannot close
@@ -430,14 +430,13 @@ public final class LoginScreen extends Screen {
         }
     }
 
-    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), non-bold. */
+    /** Bottom status line: Time left + Attempts left (Login and Register), non-bold. */
     private void drawStatusLine(ActiveTextCollector tr, int y) {
         int seconds = ClientAuthState.remainingSeconds();
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientLang.t("unilogin.gui.label.countdown", Map.of("seconds", seconds)),
                 seconds, VanillaUiLayout.GRAY);
-        if (!this.registerLayout
-                && ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
+        if (ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientAuthState.remainingAttempts());
             addNumberRuns(runs, ClientLang.t("unilogin.gui.label.remainingAttempts", Map.of("attempts", attempts)),
@@ -561,7 +560,7 @@ public final class LoginScreen extends Screen {
         }
 
 
-        // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
+        // Bottom status line (below the secondary button row; Time left + Attempts left on both forms).
         this.drawStatusLine(tr, this.statusY);
 
         // Eye icons drawn on top of their 20x20 vanilla grey buttons (code-drawn, never text).

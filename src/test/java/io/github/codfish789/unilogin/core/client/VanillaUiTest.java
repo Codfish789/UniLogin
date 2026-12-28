@@ -310,4 +310,18 @@ class VanillaUiTest {
         assertEquals(3, c.auth.maxFailuresPerConnection);
         assertNotNull(i18n().builtinDictionary("en_us").get("unilogin.gui.label.countdown"));
     }
+
+    @Test
+    void registerAndLoginBothShowStatusAttempts() throws Exception {
+        String src = src("src/main/java/io/github/codfish789/unilogin/forge/client/LoginScreen.java");
+        assertTrue(src.contains("if (ClientViewPolicy.showAttempts(ClientAuthState.form, ClientAuthState.remainingAttempts())) {"),
+                "status line must show Attempts left on both Login and Register when the count is real");
+        int status = src.indexOf("private void drawStatusLine");
+        int statusEnd = src.indexOf("private ", status + 10);
+        String statusBody = status > 0 && statusEnd > status ? src.substring(status, statusEnd) : "";
+        assertFalse(statusBody.contains("registerLayout"), "no Login-only gate inside drawStatusLine");
+        assertTrue(status > 0 && src.indexOf("unilogin.gui.label.remainingAttempts") > status,
+                "drawStatusLine renders remainingAttempts");
+    }
+
 }
