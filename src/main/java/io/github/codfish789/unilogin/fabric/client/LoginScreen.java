@@ -320,13 +320,13 @@ public final class LoginScreen extends Screen {
         }
     }
 
-    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), un-bold. */
+    /** Bottom status line: Time left + Attempts left on Login and Register, un-bold. */
     private void drawStatusLine(MatrixStack matrices, int y) {
         int seconds = ClientAuthState.remainingSeconds();
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientLang.t("unilogin.gui.label.countdown", Map.of("seconds", seconds)),
                 seconds, VanillaUiLayout.GRAY);
-        if (!this.registerForm && this.showAttempts) {
+        if (this.showAttempts) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientAuthState.remainingAttempts());
             addNumberRuns(runs, ClientLang.t("unilogin.gui.label.remainingAttempts", Map.of("attempts", attempts)),
@@ -436,7 +436,7 @@ public final class LoginScreen extends Screen {
             this.drawCenteredFit(matrices, info, this.width / 2, this.infoY, infoColor);
         }
 
-        // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
+        // Bottom status line (below the secondary button row; Time left + Attempts left on Login and Register).
         this.drawStatusLine(matrices, this.statusY);
     }
 

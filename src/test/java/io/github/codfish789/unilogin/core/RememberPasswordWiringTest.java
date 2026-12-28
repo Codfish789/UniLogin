@@ -341,4 +341,20 @@ class RememberPasswordWiringTest {
             assertEquals(86, keys, loc + " client lang dictionary key count (85 gui/error keys + remember label)");
         }
     }
+
+    @Test
+    void registerStatusLineShowsRemainingAttempts() throws Exception {
+        String screen = src("src/main/java/io/github/codfish789/unilogin/fabric/client/LoginScreen.java");
+        int d = screen.indexOf("private void drawStatusLine(");
+        assertTrue(d > 0, "drawStatusLine present");
+        int end = screen.indexOf("private void drawCenteredFit", d);
+        assertTrue(end > d, "drawStatusLine end anchor");
+        String body = screen.substring(d, end);
+        assertTrue(body.contains("if (this.showAttempts) {"), "status line shows attempts whenever showAttempts is true");
+        assertFalse(body.contains("!this.registerForm && this.showAttempts"), "Register must not suppress the attempts segment");
+        assertTrue(body.contains("unilogin.gui.label.remainingAttempts"), "remaining attempts label is rendered");
+        String policy = src("src/main/java/io/github/codfish789/unilogin/core/client/ClientViewPolicy.java");
+        assertTrue(policy.contains("form == ProtocolConstants.FORM_LOGIN || form == ProtocolConstants.FORM_REGISTER"),
+                "ClientViewPolicy.showAttempts allows Login and Register");
+    }
 }
