@@ -17,6 +17,7 @@ import io.github.codfish789.unilogin.api.spi.PremiumVerifier;
 import io.github.codfish789.unilogin.core.AuthLogic.Arrival;
 import io.github.codfish789.unilogin.core.AuthLogic.ArrivalPlan;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.LoginModePolicy;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.crypto.CryptoUtil;
@@ -148,6 +149,8 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean graceDelivered;
         boolean deadlineActive;
         long nextReminderAt;
+        /** Next periodic chat reminder for forced-CHAT servers (independent of title refresh). */
+        long nextChatReminderAt;
         boolean titleShown;
         int titleForm = -1;
         int titleSeconds = -1;
@@ -417,6 +420,11 @@ public final class AuthManager implements ApiBridge.Backend {
     public void requestGuiFromCommand(ServerPlayer player) {
         Session s = sessions.get(player.getUUID());
         if (s == null) {
+            return;
+        }
+        if (LoginModePolicy.commandGuiDisabled(cfg.loginMode)) {
+            // Forced CHAT: both /login gui and /unilogin gui share this helper. Never open the GUI.
+            sendChat(s, "unilogin.cmd.gui.disabled", java.util.Collections.emptyMap());
             return;
         }
         if (s.state == State.AUTHENTICATED || s.state == State.EXEMPT) {
@@ -1037,7 +1045,8 @@ public final class AuthManager implements ApiBridge.Backend {
         // task-69/79: immediate actionbar refresh when seconds or real remaining attempts change
         // (wrong password, rotated challenge snapshot) — never wait for the 1s timer.
         if (!s.incompatible && s.titleShown && s.mode == Protocol.MODE_CHAT && s.state == State.UNAUTHENTICATED
-                && ReminderStyle.persistentTitleEnabled(cfg.chatReminderDisplay, cfg.chatReminderIntervalSeconds)) {
+                && (LoginModePolicy.titleOn(cfg.loginMode, cfg.chatLoginShowTitle, s.incompatible, s.mode)
+                || ReminderStyle.persistentTitleEnabled(cfg.chatReminderDisplay, cfg.chatReminderIntervalSeconds))) {
             int sec = remainingTimeoutSeconds(s);
             int att = ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts);
             if (sec != s.titleSeconds || att != s.titleAttempts) {
@@ -1118,6 +1127,10 @@ public final class AuthManager implements ApiBridge.Backend {
             }
             return;
         }
+        if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode)) {
+            tickForcedChatReminders(s, p, now);
+            return;
+        }
         int interval = cfg.chatReminderIntervalSeconds;
         if (!ClientViewPolicy.reminderEnabled(interval)) {
             clearTitle(s, p);
@@ -1144,12 +1157,51 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
+    /** Forced CHAT: title is independent of interval; chat has its own periodic schedule. */
+    private void tickForcedChatReminders(Session s, ServerPlayer p, long now) {
+        int interval = cfg.chatReminderIntervalSeconds;
+        if (cfg.chatLoginShowTitle) {
+            if (!s.titleShown || s.titleForm != s.form) {
+                sendPersistentTitleStart(s, p);
+            } else if (now >= s.nextReminderAt) {
+                sendTitleActionbarRefresh(s, p, remainingTimeoutSeconds(s),
+                        ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts));
+            }
+        } else {
+            clearTitle(s, p);
+            s.nextReminderAt = 0;
+        }
+        if (cfg.chatLoginShowChat && interval > 0) {
+            if (s.nextChatReminderAt > 0 && now >= s.nextChatReminderAt) {
+                sendGuide(s, s.form == Protocol.FORM_REGISTER
+                        ? "unilogin.chat.guide.reminderRegister" : "unilogin.chat.guide.reminder");
+                s.nextChatReminderAt = now + interval * 1000L;
+            }
+        } else {
+            s.nextChatReminderAt = 0;
+        }
+    }
+
     /** Arms title or chat reminders right after a chat guide was sent (grace/hello/chat switch). */
     private void startReminderAfterGuide(Session s) {
         if (s.state != State.UNAUTHENTICATED && s.state != State.AUTHENTICATING) {
             return;
         }
         int interval = cfg.chatReminderIntervalSeconds;
+        if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode)) {
+            ServerPlayer p = player(s.uuid);
+            if (cfg.chatLoginShowTitle) {
+                if (!s.titleShown || s.titleForm != s.form) {
+                    sendPersistentTitleStart(s, p);
+                }
+            } else {
+                clearTitle(s, p);
+                s.nextReminderAt = 0;
+            }
+            s.nextChatReminderAt = (cfg.chatLoginShowChat && interval > 0)
+                    ? System.currentTimeMillis() + interval * 1000L : 0;
+            return;
+        }
         if (s.incompatible || !ClientViewPolicy.reminderEnabled(interval)) {
             clearTitle(s, player(s.uuid));
             s.nextReminderAt = 0;
@@ -1246,6 +1298,11 @@ public final class AuthManager implements ApiBridge.Backend {
      * reminder call site / source pins.
      */
     private Component reminderTitleComponent(Session s, boolean register) {
+        if (LoginModePolicy.titleOn(cfg.loginMode, cfg.chatLoginShowTitle, s.incompatible, s.mode)
+                && !cfg.chatLoginTitleText.isEmpty()) {
+            String colored = LoginModePolicy.titleTemplateForRender(cfg.chatLoginTitleText, s.username);
+            return McText.coloredText(i18n, s.locale, colored);
+        }
         String key = register ? "unilogin.reminder.title.register" : "unilogin.reminder.title.login";
         String word = I18n.stripFormatting(i18n.plain(s.locale, key, java.util.Collections.emptyMap())).trim();
         if (word.isEmpty()) {
@@ -1691,6 +1748,7 @@ public final class AuthManager implements ApiBridge.Backend {
         s.graceStartTick = -1;
         s.graceDelivered = false;
         s.nextReminderAt = 0;
+        s.nextChatReminderAt = 0;
         s.isolationVoidFailed = false;
         s.isolationListSyncBypass = false;
         s.lastGuiOpenAt = 0;
@@ -1745,7 +1803,9 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.rsaPublicKeyDer = fder;
                 issueChallenge(s, false);
                 if (s.hello && s.mode == Protocol.MODE_GUI && s.state == State.UNAUTHENTICATED) {
-                    sendModeState(s, Protocol.MODE_GUI, 1, 1);
+                    sendModeState(s, Protocol.MODE_GUI, 1,
+                            LoginModePolicy.forcedMode(cfg.loginMode) != 0
+                                    ? LoginModePolicy.REASON_SERVER_DEFAULT : LoginModePolicy.REASON_CLIENT_HELLO);
                     sendOpenGui(s, s.form, 0);
                 } else if (s.hello && s.mode == Protocol.MODE_CHAT && s.state == State.UNAUTHENTICATED) {
                     if (s.suppressNextGuide) {
@@ -1825,7 +1885,7 @@ public final class AuthManager implements ApiBridge.Backend {
         Messages.Challenge c = new Messages.Challenge();
         c.nonce = nonce;
         c.rsaPublicKeyDer = s.rsaPublicKeyDer;
-        c.defaultUiMode = cfg.isGuiDefault() ? Protocol.MODE_GUI : Protocol.MODE_CHAT;
+        c.defaultUiMode = LoginModePolicy.challengeDefaultMode(cfg.loginMode, cfg.isGuiDefault());
         c.challengeTtlSeconds = (int) clamp((expiresAt - now + 999L) / 1000L, 1, 3600);
         c.authTimeoutSeconds = (int) clamp((s.authDeadline - now + 999L) / 1000L, 1, 3600);
         c.remainingAttempts = Math.max(0, Math.min(255, s.remainingAttempts));
@@ -1833,7 +1893,8 @@ public final class AuthManager implements ApiBridge.Backend {
         c.maxPasswordLength = cfg.maxPasswordLength;
         c.whitelistRegex = cfg.whitelistRegex;
         c.title = i18n.titlePlain(s.locale);
-        c.welcome = i18n.welcomePlain(s.locale, s.username);
+        c.welcome = LoginModePolicy.serverAnnouncementAllowed(cfg.loginMode, cfg.chatLoginShowChat)
+                ? i18n.welcomePlain(s.locale, s.username) : "";
         ServerPlayer p = player(s.uuid);
         if (p == null) {
             return;
@@ -2289,6 +2350,7 @@ public final class AuthManager implements ApiBridge.Backend {
         // UX_STANDARD §3: opening the GUI clears the persistent reminder title; no chat line.
         clearTitle(s, p);
         s.nextReminderAt = 0;
+        s.nextChatReminderAt = 0;
     }
 
     private int remainingTimeoutSeconds(Session s) {
@@ -2348,12 +2410,57 @@ public final class AuthManager implements ApiBridge.Backend {
         params.put("min", Integer.toString(cfg.minPasswordLength));
         params.put("max", Integer.toString(cfg.maxPasswordLength));
         if (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING) {
+            if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode) && isChatGuideKey(key)) {
+                if (cfg.chatLoginShowChat) {
+                    if (!cfg.chatLoginChatText.isEmpty()) {
+                        sendCustomChat(s, cfg.chatLoginChatText);
+                    } else {
+                        sendChat(s, key, params);
+                    }
+                }
+                startReminderAfterGuide(s);
+                return;
+            }
             sendChat(s, key, params);
             startReminderAfterGuide(s);
         }
     }
 
+    /** Keys whose output belongs to the chat login channel (first guide / periodic / re-guide). */
+    private static boolean isChatGuideKey(String key) {
+        return "unilogin.chat.guide.login".equals(key)
+                || "unilogin.chat.guide.register".equals(key)
+                || "unilogin.chat.guide.reminder".equals(key)
+                || "unilogin.chat.guide.reminderRegister".equals(key);
+    }
+
+    /**
+     * Sends ui.chatLogin.chatText rendered with the current session values and the standard chat
+     * prefix. Nothing is replaced for error lines, /logout feedback, protocol mismatch, kicks or
+     * serverAnnouncement.
+     */
+    private void sendCustomChat(Session s, String template) {
+        ServerPlayer p = player(s.uuid);
+        if (p == null) {
+            return;
+        }
+        try {
+            String rendered = LoginModePolicy.renderChatText(template, s.username,
+                    remainingTimeoutSeconds(s),
+                    ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts),
+                    cfg.minPasswordLength, cfg.maxPasswordLength);
+            String colored = I18n.withChatPrefix(rendered);
+            p.sendSystemMessage(McText.chatColored(i18n, s.locale, colored));
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: failed to send custom chat message to {} ({})", s.username, t.getClass().getSimpleName());
+        }
+    }
+
     private String guideButton(Session s) {
+        if (!LoginModePolicy.chatGuideButtonEnabled(cfg.loginMode)) {
+            // Forced CHAT disables GUI login: never show the clickable [Window login] guide button.
+            return "";
+        }
         if (s.hello && s.clientCompatible && (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING)) {
             return i18n.template(s.locale, "unilogin.chat.button.gui");
         }
@@ -2414,18 +2521,10 @@ public final class AuthManager implements ApiBridge.Backend {
         s.graceDelivered = false;
         s.graceStartTick = -1;
 
-        int effectiveMode;
-        int reason;
-        if (hello.preferredUiMode == 0) {
-            effectiveMode = cfg.isGuiDefault() ? Protocol.MODE_GUI : Protocol.MODE_CHAT;
-            reason = 4; // SERVER_DEFAULT
-        } else if (hello.preferredUiMode == 1) {
-            effectiveMode = Protocol.MODE_GUI;
-            reason = 1; // CLIENT_HELLO
-        } else {
-            effectiveMode = Protocol.MODE_CHAT;
-            reason = 1;
-        }
+        // AUTO keeps the legacy preference semantics; forced GUI/CHAT ignore the preference and
+        // report SERVER_DEFAULT (4).
+        int effectiveMode = LoginModePolicy.resolveMode(cfg.loginMode, hello.preferredUiMode, cfg.isGuiDefault());
+        int reason = LoginModePolicy.entryReason(cfg.loginMode, hello.preferredUiMode);
         s.mode = effectiveMode;
 
         boolean canOpen = effectiveMode == Protocol.MODE_GUI;
@@ -2465,6 +2564,17 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         long now = System.currentTimeMillis();
         if (ms.requestedMode == Protocol.MODE_CHAT) {
+            if (LoginModePolicy.guiForced(cfg.loginMode)) {
+                // Forced GUI: reject CHAT. Keep GUI, clear any chat reminder, re-open the GUI
+                // immediately (no cooldown waiting, no chat guide).
+                s.mode = Protocol.MODE_GUI;
+                clearTitle(s, player(s.uuid));
+                s.nextReminderAt = 0;
+                s.nextChatReminderAt = 0;
+                sendModeState(s, Protocol.MODE_GUI, 1, LoginModePolicy.REASON_SERVER_DEFAULT);
+                sendOpenGui(s, s.form, LoginModePolicy.OPEN_GUI_CLIENT_REQUEST);
+                return;
+            }
             s.mode = Protocol.MODE_CHAT;
             s.lastGuiOpenAt = now;
             sendModeState(s, Protocol.MODE_CHAT, 0, 2);
@@ -2474,6 +2584,16 @@ public final class AuthManager implements ApiBridge.Backend {
             return;
         }
         // requested GUI
+        if (LoginModePolicy.chatForced(cfg.loginMode)) {
+            // Forced CHAT: reject GUI, stay CHAT, never send OpenGui. showChat controls whether
+            // the chat guide is re-sent; title stays as configured.
+            s.mode = Protocol.MODE_CHAT;
+            sendModeState(s, Protocol.MODE_CHAT, 0, LoginModePolicy.REASON_SERVER_DEFAULT);
+            if (cfg.chatLoginShowChat) {
+                sendGuide(s, ClientViewPolicy.chatGuideKey(true, s.form == Protocol.FORM_REGISTER));
+            }
+            return;
+        }
         long cooldown = cfg.guiReopenCooldownMs;
         if (cooldown > 0 && s.lastGuiOpenAt > 0 && now < s.lastGuiOpenAt + cooldown) {
             // Cooldown: do not reopen; keep chat mode.
@@ -3646,16 +3766,69 @@ public final class AuthManager implements ApiBridge.Backend {
 
     /** Atomic config reload. Never changes storage/threads; returns diagnostics and applies language. */
     public ConfigLoader.ReloadOutcome reloadConfig() {
+        Config oldConfig = cfg;
         ConfigLoader.ReloadOutcome out = ConfigLoader.reload(gameDir, cfg, LOG);
         if (out.ok) {
             this.cfg = out.config;
             this.i18n.reload(out.config);
             this.audit.reconfigure(out.config);
             this.reconnectDelayMs = out.config.reconnectInitialDelayMs;
+            onLoginModeConfigReloaded(oldConfig);
             LOG.info("UniLogin: configuration reloaded ({} invalid key(s) kept old/default values, {} restart-required group(s))",
                     out.invalidKeys.size(), out.restartRequired.size());
         }
         return out;
+    }
+
+    /**
+     * LOGIN_MODE_SPEC §3.1 reload: apply showTitle/showChat/titleText/chatText immediately to online
+     * unauthenticated CHAT sessions. loginMode changes never switch the current session's mode;
+     * the new loginMode value decides which channel policy applies from now on. Sessions that are
+     * neither forced before nor after the reload are left untouched so AUTO legacy reload behaviour
+     * is unchanged.
+     */
+    private void onLoginModeConfigReloaded(Config oldConfig) {
+        boolean oldForced = LoginModePolicy.chatForced(oldConfig.loginMode);
+        boolean newForced = LoginModePolicy.chatForced(cfg.loginMode);
+        if (!oldForced && !newForced) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        int interval = cfg.chatReminderIntervalSeconds;
+        for (Session s : sessions.values()) {
+            if (s.state == State.CLOSED) {
+                continue;
+            }
+            boolean active = s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING;
+            ServerPlayer p = player(s.uuid);
+            boolean wasForced = oldForced && s.mode == Protocol.MODE_CHAT && !s.incompatible;
+            boolean nowForced = LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode) && active;
+            if (nowForced) {
+                // Restart the title even when already shown so a changed titleText takes effect;
+                // showTitle=false clears it immediately.
+                if (cfg.chatLoginShowTitle) {
+                    sendPersistentTitleStart(s, p);
+                } else {
+                    clearTitle(s, p);
+                    s.nextReminderAt = 0;
+                }
+                s.nextChatReminderAt = (cfg.chatLoginShowChat && interval > 0) ? now + interval * 1000L : 0;
+            } else if (wasForced) {
+                // loginMode changed away from CHAT (or the protocol became incompatible): stop the
+                // forced channels and, for a still-CHAT session, re-arm the legacy legacy policy.
+                clearTitle(s, p);
+                s.nextChatReminderAt = 0;
+                s.nextReminderAt = 0;
+                if (active && s.mode == Protocol.MODE_CHAT && !s.incompatible
+                        && ClientViewPolicy.reminderEnabled(interval)) {
+                    if (ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, interval)) {
+                        sendPersistentTitleStart(s, p);
+                    } else {
+                        s.nextReminderAt = now + interval * 1000L;
+                    }
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ API Backend implementation
@@ -3830,6 +4003,7 @@ public final class AuthManager implements ApiBridge.Backend {
         s.graceStartTick = -1;
         s.graceDelivered = false;
         s.nextReminderAt = 0;
+        s.nextChatReminderAt = 0;
         s.suppressNextGuide = false;
         s.isolationListSyncBypass = false;
         s.isolationVoidFailed = false;
@@ -3838,7 +4012,16 @@ public final class AuthManager implements ApiBridge.Backend {
         s.incompatible = false;
         // PROTOCOL §6.8 REAUTH: a compatible client keeps its hello/compatibility across the relock;
         // GUI mode reopens the GUI, CHAT mode stays in chat; vanilla/no-hello falls back to chat.
-        s.mode = wasCompatible ? (prevMode == Protocol.MODE_CHAT ? Protocol.MODE_CHAT : Protocol.MODE_GUI) : Protocol.MODE_CHAT;
+        // loginMode forced modes override the previous mode; AUTO keeps prevMode. A no-longer
+        // compatible session waits for the grace fallback (mode 0) exactly like a fresh join.
+        int forcedMode = LoginModePolicy.forcedMode(cfg.loginMode);
+        if (!wasCompatible) {
+            s.mode = 0;
+        } else if (forcedMode != 0) {
+            s.mode = forcedMode;
+        } else {
+            s.mode = prevMode == Protocol.MODE_CHAT ? Protocol.MODE_CHAT : Protocol.MODE_GUI;
+        }
         if (wasAuthenticated) {
             ApiBridge.dispatch(new UniLoginLogoutEvent(now, s.uuid, s.username, reason));
         }
@@ -3881,8 +4064,19 @@ public final class AuthManager implements ApiBridge.Backend {
             }
         }
         // Re-arm the configured reminders (title or chat) for the relocked CHAT session; GUI mode
-        // keeps the title cleared and reopens the GUI when the fresh RSA key is ready.
-        if (s.mode == Protocol.MODE_CHAT
+        // keeps the title cleared and reopens the GUI when the fresh RSA key is ready. Forced CHAT
+        // uses the independent chatLogin channels; AUTO/GUI keep the legacy display policy.
+        if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode)) {
+            int interval = cfg.chatReminderIntervalSeconds;
+            if (cfg.chatLoginShowTitle) {
+                sendPersistentTitleStart(s, p);
+            } else {
+                clearTitle(s, p);
+                s.nextReminderAt = 0;
+            }
+            s.nextChatReminderAt = (cfg.chatLoginShowChat && interval > 0)
+                    ? now + interval * 1000L : 0;
+        } else if (s.mode == Protocol.MODE_CHAT
                 && ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, cfg.chatReminderIntervalSeconds)) {
             sendPersistentTitleStart(s, p);
         } else {
