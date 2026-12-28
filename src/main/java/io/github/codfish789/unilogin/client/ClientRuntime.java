@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import io.github.codfish789.unilogin.i18n.I18n;
 import io.github.codfish789.unilogin.protocol.Crypto;
 import io.github.codfish789.unilogin.protocol.Frames;
@@ -246,8 +247,13 @@ public final class ClientRuntime {
         if (server == null || username == null || rememberedServer == null || rememberedUsername == null) {
             return false;
         }
-        return rememberedServer.trim().equalsIgnoreCase(server.trim())
-                && rememberedUsername.trim().equalsIgnoreCase(username.trim());
+        // Compare canonical IDNA keys with equals: equalsIgnoreCase treats ASCII i and dotless-i as
+        // equal, which would autofill one host's password on a different IDN homograph host.
+        String key = ServerKeyNormalizer.normalize(server);
+        return !key.isEmpty()
+                && ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+                && rememberedUsername.trim().toLowerCase(Locale.ROOT)
+                        .equals(username.trim().toLowerCase(Locale.ROOT));
     }
 
     /** Returns the decoded password only when the saved record matches server+username (case-insensitive). */
@@ -261,7 +267,7 @@ public final class ClientRuntime {
 
     /** Saves the single most-recent record (last checked GUI login); empty password is equivalent to forget. */
     static synchronized void rememberLogin(String server, String username, String password) {
-        String srv = server == null ? "" : server.trim().toLowerCase(Locale.ROOT);
+        String srv = ServerKeyNormalizer.normalize(server);
         String usr = username == null ? "" : username.trim();
         String enc = RememberedSecret.encode(srv, usr, password);
         if (enc == null || enc.isEmpty()) {
@@ -319,7 +325,7 @@ public final class ClientRuntime {
                     // fall through to local/unknown
                 }
                 if (ip != null && !ip.trim().isEmpty()) {
-                    return ip.trim().toLowerCase(Locale.ROOT);
+                    return ServerKeyNormalizer.normalize(ip);
                 }
             }
             if (mc.isSingleplayer()) {
