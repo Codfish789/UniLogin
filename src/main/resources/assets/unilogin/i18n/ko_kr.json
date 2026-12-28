@@ -99,6 +99,7 @@
   "unilogin.gui.label.remainingAttempts": "남은 시도 횟수: {attempts}",
   "unilogin.gui.label.countdown": "남은 시간: {seconds}초",
   "unilogin.gui.label.welcome": "Welcome, {player}!",
+  "unilogin.gui.checkbox.rememberPassword": "비밀번호 기억",
   "unilogin.gui.tooltip.showPassword": "Toggle password visibility",
   "unilogin.gui.tooltip.disconnect": "Disconnect from the server",
   "unilogin.gui.tooltip.switchToChat": "이 창을 닫고 채팅 명령어 사용",

@@ -43,6 +43,7 @@ public final class GuiUniLogin extends GuiScreen {
     private int focused; // 0 = password, 1 = confirm
     private String localErrorKey;
     private String localErrorText;
+    private boolean rememberChecked;
 
     // logical layout (427x240 base, vertically centred in taller canvases)
     private int offsetY;
@@ -51,6 +52,7 @@ public final class GuiUniLogin extends GuiScreen {
     private int headingY;
     private int passLabelY;
     private int passBoxY;
+    private int rememberY;
     private int confirmLabelY;
     private int confirmBoxY;
     private int rulesY;
@@ -91,6 +93,7 @@ public final class GuiUniLogin extends GuiScreen {
         this.contentX = Math.round((w - VanillaUiLayout.CONTENT_W) / 2.0f);
         this.eyeX = this.contentX + VanillaUiLayout.INPUT_W + VanillaUiLayout.EYE_GAP;
         this.headingY = this.offsetY + VanillaUiLayout.HEADING_Y;
+        this.rememberY = this.offsetY + VanillaUiLayout.LOGIN_REMEMBER_Y;
         this.confirmLabelY = this.offsetY + VanillaUiLayout.REG_LABEL2_Y;
         this.confirmBoxY = this.offsetY + VanillaUiLayout.REG_INPUT2_Y;
         this.rulesY = this.offsetY + VanillaUiLayout.REG_RULES_Y;
@@ -124,6 +127,15 @@ public final class GuiUniLogin extends GuiScreen {
         confirmField.setMaxStringLength(128);
         confirmField.setText("");
         confirmField.setFocused(false);
+        rememberChecked = false;
+        if (!registerForm()) {
+            String saved = ClientRuntime.rememberedPasswordFor(ClientRuntime.currentServerKey(),
+                    ClientRuntime.currentUsername());
+            if (saved != null && !saved.isEmpty()) {
+                pwField.setText(saved);
+                rememberChecked = true;
+            }
+        }
 
         submitButton = new GuiButton(1, this.contentX, this.submitY, VanillaUiLayout.CONTENT_W,
                 VanillaUiLayout.BUTTON_H, submitLabel());
@@ -249,6 +261,10 @@ public final class GuiUniLogin extends GuiScreen {
         if (pwField == null || confirmField == null) {
             return;
         }
+        if (mouseButton == 0 && rememberHit(mouseX, mouseY)) {
+            rememberChecked = !rememberChecked;
+            return;
+        }
         boolean inPw = mouseX >= pwField.x && mouseX < pwField.x + pwField.width
                 && mouseY >= pwField.y && mouseY < pwField.y + pwField.height;
         boolean inCf = registerForm() && mouseX >= confirmField.x
@@ -318,7 +334,7 @@ public final class GuiUniLogin extends GuiScreen {
         boolean register = registerForm();
         localErrorKey = null;
         localErrorText = null;
-        boolean sent = ClientRuntime.submit(pw, cf, register);
+        boolean sent = ClientRuntime.submit(pw, cf, register, !register && rememberChecked);
         // Always clear password widgets after a submit attempt (success or local/server error).
         clearFields();
         if (!sent) {
@@ -384,6 +400,7 @@ public final class GuiUniLogin extends GuiScreen {
     /** Called by ClientRuntime when an AuthResult/Error changed state. */
     void onResult() {
         clearFields();
+        rememberChecked = false;
         localErrorKey = null;
         localErrorText = null;
         applyFormVisibility();
@@ -532,6 +549,40 @@ public final class GuiUniLogin extends GuiScreen {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
+    /** Remember-password hit region (only LOGIN form; checkbox is pure render + mouseClicked, never a GuiButton). */
+    private boolean rememberHit(int mouseX, int mouseY) {
+        if (registerForm()) {
+            return false;
+        }
+        String label = ClientRuntime.tr("unilogin.gui.checkbox.rememberPassword");
+        return VanillaUiLayout.rememberHit(mouseX, mouseY, this.contentX, this.rememberY,
+                this.fontRenderer.getStringWidth(label == null ? "" : label));
+    }
+
+    /** 10x10 vanilla checkbox + gold 5-rect check + shadowed label, only on the LOGIN form. */
+    private void drawRememberCheckbox(int mouseX, int mouseY) {
+        if (registerForm()) {
+            return;
+        }
+        int boxX = this.contentX;
+        int y = this.rememberY;
+        boolean hover = rememberHit(mouseX, mouseY);
+        int border = 0xFF000000 | (hover ? VanillaUiLayout.WHITE : VanillaUiLayout.GRAY);
+        Gui.drawRect(boxX, y, boxX + 10, y + 10, border);
+        Gui.drawRect(boxX + 1, y + 1, boxX + 9, y + 9, 0xFF000000);
+        if (rememberChecked) {
+            int gold = 0xFF000000 | VanillaUiLayout.GOLD;
+            Gui.drawRect(boxX + 2, y + 5, boxX + 4, y + 7, gold);
+            Gui.drawRect(boxX + 3, y + 6, boxX + 5, y + 8, gold);
+            Gui.drawRect(boxX + 5, y + 4, boxX + 7, y + 6, gold);
+            Gui.drawRect(boxX + 6, y + 3, boxX + 8, y + 5, gold);
+            Gui.drawRect(boxX + 7, y + 2, boxX + 9, y + 4, gold);
+        }
+        String label = ClientRuntime.tr("unilogin.gui.checkbox.rememberPassword");
+        int color = 0xFF000000 | ((rememberChecked || hover) ? VanillaUiLayout.WHITE : VanillaUiLayout.GRAY);
+        this.fontRenderer.drawStringWithShadow(label == null ? "" : label, boxX + 14, y + 1, color);
+    }
+
     /** Light-grey code-drawn eye on the 20x20 vanilla grey button; red slash while hidden. */
     private static void drawEye(int x, int y, boolean shown) {
         int col = 0xFFD8D8D8;
@@ -578,6 +629,7 @@ public final class GuiUniLogin extends GuiScreen {
         if (register) {
             drawField(confirmField, revealConfirm, "unilogin.gui.placeholder.confirmPassword", focused == 1);
         }
+        drawRememberCheckbox(mouseX, mouseY);
 
         // Real server countdown and real remaining attempts; bottom status line, un-bold.
         drawStatusLine();

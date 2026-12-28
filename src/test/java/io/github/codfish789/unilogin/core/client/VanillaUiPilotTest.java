@@ -108,7 +108,18 @@ public class VanillaUiPilotTest {
         assertEquals(20, VanillaUiLayout.BUTTON_H);
         assertEquals(4, VanillaUiLayout.SECONDARY_GAP);
         assertEquals(22, VanillaUiLayout.HEADING_Y);
+        assertEquals(124, VanillaUiLayout.LOGIN_REMEMBER_Y);
+        assertEquals(138, VanillaUiLayout.LOGIN_INFO_Y);
+        assertEquals(150, VanillaUiLayout.LOGIN_PRIMARY_Y);
+        assertEquals(178, VanillaUiLayout.LOGIN_SECONDARY_Y);
         assertEquals(207, VanillaUiLayout.STATUS_Y);
+        assertEquals(62, VanillaUiLayout.REG_LABEL1_Y);
+        assertEquals(72, VanillaUiLayout.REG_INPUT1_Y);
+        assertEquals(97, VanillaUiLayout.REG_LABEL2_Y);
+        assertEquals(107, VanillaUiLayout.REG_INPUT2_Y);
+        assertEquals(131, VanillaUiLayout.REG_RULES_Y);
+        assertEquals(154, VanillaUiLayout.REG_PRIMARY_Y);
+        assertEquals(182, VanillaUiLayout.REG_SECONDARY_Y);
         assertEquals(0, VanillaUiLayout.verticalOffset(240));
         assertEquals(60, VanillaUiLayout.verticalOffset(360));
         assertTrue("v2 reference rows fit 427x240 without overlap", VanillaUiLayout.referenceRowsFit());
@@ -212,10 +223,10 @@ public class VanillaUiPilotTest {
     public void chatCopyAndPaletteMatchVanillaV2SamplesWithoutHexOrAurora() throws Exception {
         JsonObject en = loadLocaleJson("en_us");
         JsonObject zh = loadLocaleJson("zh_cn");
-        assertEquals(168, en.entrySet().size());
+        assertEquals(169, en.entrySet().size());
         for (String loc : LOCALES) {
             JsonObject o = loadLocaleJson(loc);
-            assertEquals("key parity " + loc, 168, o.entrySet().size());
+            assertEquals("key parity " + loc, 169, o.entrySet().size());
             assertEquals(loc + " original legacy prefix", REF, o.get("unilogin.chat.prefix").getAsString());
             for (Map.Entry<String, com.google.gson.JsonElement> e : o.entrySet()) {
                 String v = e.getValue().getAsString();
