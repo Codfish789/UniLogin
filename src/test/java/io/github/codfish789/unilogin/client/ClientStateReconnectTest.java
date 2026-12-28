@@ -147,8 +147,8 @@ class ClientStateReconnectTest {
         String tick = methodBody(cs, "public static void tick()");
         assertTrue(tick.contains("Minecraft mc = Minecraft.getInstance();"), "tick reads the client");
         assertTrue(tick.contains("if (mc.player == null)"), "tick checks for a disconnected player");
-        assertTrue(tick.contains("if (phase != Phase.DISCONNECTED)") && tick.contains("reset();"),
-                "tick resets a stale session once no player is present");
+        assertTrue(tick.contains("if (mc.getConnection() == null && phase != Phase.DISCONNECTED)") && tick.contains("reset();"),
+                "tick resets a stale session once fully disconnected (no connection); a late JOIN must not wipe an accepted Challenge/hello");
         // onKick: clears helloSent/challenge/pending and closes the GUI.
         String onKick = methodBody(cs, "private static void onKick(Messages.Kick kick)");
         assertTrue(onKick.contains("helloSent = false") && onKick.contains("phase = Phase.INCOMPATIBLE")

@@ -615,7 +615,11 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.CLEAR, null));
+                // task-240 (same defect as 1.16.5): CLEAR is decoded with fade/stay=0 and
+                // handleTitle falls into displayTitle(null,null,0,0,0), which leaves
+                // displayedTitle/displayedSubTitle stale. RESET maps to displayTitle(null,null,
+                // -1,-1,-1) + reset times, which actually nulls both fields.
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.RESET, null));
             } catch (Throwable t) {
                 LOG.debug("UniLogin reminder title clear failed: {}", t.getClass().getSimpleName());
             }
