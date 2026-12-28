@@ -359,6 +359,11 @@ public final class GuiUniLogin extends GuiScreen {
 
     private String renderError(String key, Map<String, String> ph) {
         try {
+            // registration.maxAccountsPerIp is not on the wire: use the GUI-only template
+            // without a fabricated {limit} (the numbered chat template stays server-side).
+            if ("unilogin.error.register_ip_limit".equals(key)) {
+                key = "unilogin.gui.error.register_ip_limit";
+            }
             String s = ClientRuntime.tr(key);
             if (s == null || s.isEmpty()) {
                 s = ClientRuntime.tr("unilogin.error.generic");
@@ -706,24 +711,41 @@ public final class GuiUniLogin extends GuiScreen {
         Gui.drawRect(x - 1, y - 1, x + w + 1, y + h + 1, 0xFFA0A0A0);
         Gui.drawRect(x, y, x + w, y + h, 0xFF000000);
         String text = f.getText();
-        String display;
-        int color = 0xFFFFFFFF;
-        if (text == null || text.isEmpty()) {
-            display = ClientRuntime.tr(placeholderKey);
-            color = 0xFF808080;
-        } else if (reveal) {
-            display = text;
-        } else {
-            display = stars(text.length());
-        }
         int ty = y + (h - 8) / 2;
-        this.fontRendererObj.drawString(display, x + 4, ty, color);
+        if (text == null || text.isEmpty()) {
+            String display = ClientRuntime.tr(placeholderKey);
+            int color = 0xFF808080;
+            this.fontRendererObj.drawString(display, x + 4, ty, color);
+            if (focusedNow && (System.currentTimeMillis() / 500L) % 2L == 0L) {
+                Gui.drawRect(x + 4, y + 3, x + 5, y + h - 3, 0xFFFFFFFF);
+            }
+            return;
+        }
+        // Mask dots stay one per character; masked and revealed text share one fitting window so
+        // the newest input stays inside the 4px inner padding and never runs over the eye button.
+        String display = reveal ? text : stars(text.length());
+        int maxTextWidth = Math.max(0, w - 8);
+        int[] charWidths = new int[display.length()];
+        for (int i = 0; i < charWidths.length; i++) {
+            charWidths[i] = this.fontRendererObj.getStringWidth(display.substring(i, i + 1));
+        }
+        int cursor = Math.max(0, Math.min(text.length(), f.getCursorPosition()));
+        int start = VanillaUiLayout.visibleTailStart(charWidths, maxTextWidth);
+        int end = display.length();
+        if (cursor < start) {
+            // Caret moved before the tail window: keep it visible and draw from there.
+            start = cursor;
+            end = VanillaUiLayout.visiblePrefixEnd(charWidths, start, maxTextWidth);
+        }
+        String visible = display.substring(start, end);
+        this.fontRendererObj.drawString(visible, x + 4, ty, 0xFFFFFFFF);
         if (focusedNow) {
-            int cursor = text == null ? 0 : Math.max(0, Math.min(text.length(), f.getCursorPosition()));
             int tx = x + 4;
-            if (text != null && !text.isEmpty()) {
-                String before = reveal ? text.substring(0, cursor) : stars(cursor);
-                tx += this.fontRendererObj.getStringWidth(before);
+            if (cursor > start) {
+                tx += this.fontRendererObj.getStringWidth(display.substring(start, Math.min(cursor, end)));
+            }
+            if (tx > x + w - 2) {
+                tx = x + w - 2;
             }
             if ((System.currentTimeMillis() / 500L) % 2L == 0L) {
                 Gui.drawRect(tx, y + 3, tx + 1, y + h - 3, 0xFFFFFFFF);
