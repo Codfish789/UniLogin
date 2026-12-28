@@ -2500,6 +2500,10 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     private String guideButton(Session s) {
+        if (!LoginModePolicy.chatGuideButtonEnabled(cfg.loginMode)) {
+            // Forced CHAT disables GUI login: never show the clickable [Window login] guide button.
+            return "";
+        }
         if (s.hello && s.clientCompatible && (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING)) {
             return i18n.template(s.locale, "unilogin.chat.button.gui");
         }

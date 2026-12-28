@@ -106,6 +106,14 @@ public final class LoginModePolicy {
         return chatForced(loginMode);
     }
 
+    /**
+     * Built-in chat guide/reminder lines carry a clickable [Window login] {guiButton}. Forced CHAT
+     * disables GUI login, so the button must be empty there (AUTO/GUI keep it).
+     */
+    public static boolean chatGuideButtonEnabled(String loginMode) {
+        return !chatForced(loginMode);
+    }
+
     /** ModeSwitch request verdict. AUTO allows both directions; forced modes only their own mode. */
     public static boolean modeSwitchAllowed(String loginMode, int requestedMode) {
         if (requestedMode != Protocol.MODE_GUI && requestedMode != Protocol.MODE_CHAT) {

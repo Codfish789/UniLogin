@@ -277,6 +277,13 @@ class LoginModeTest {
         assertFalse(LoginModePolicy.commandGuiDisabled("GUI"));
         assertTrue(LoginModePolicy.commandGuiDisabled("CHAT"));
         assertTrue(LoginModePolicy.commandGuiDisabled(" chat "));
+
+        // Forced CHAT built-in guides must not carry the clickable [Window login] {guiButton};
+        // AUTO/GUI (including their chat fallbacks) keep it.
+        assertTrue(LoginModePolicy.chatGuideButtonEnabled("AUTO"));
+        assertTrue(LoginModePolicy.chatGuideButtonEnabled("GUI"));
+        assertFalse(LoginModePolicy.chatGuideButtonEnabled("CHAT"));
+        assertFalse(LoginModePolicy.chatGuideButtonEnabled(" chat "));
     }
 
     @Test
@@ -402,6 +409,9 @@ class LoginModeTest {
         assertTrue(guide.contains("if (LoginModePolicy.forcedChatChannels(cfg.loginMode, s.incompatible, s.mode) && isChatGuideKey(key))"));
         assertTrue(guide.contains("if (cfg.chatLoginShowChat) { if (!cfg.chatLoginChatText.isEmpty()) { sendCustomChat(s, cfg.chatLoginChatText); } else { sendChat(s, key, params); } }"));
         assertTrue(guide.contains("startReminderAfterGuide(s); return;"));
+        String button = squashed(method(src, "private String guideButton(Session s)"));
+        assertTrue(button.contains("if (!LoginModePolicy.chatGuideButtonEnabled(cfg.loginMode)) { // Forced CHAT disables GUI login: never show the clickable [Window login] guide button. return \"\"; }"));
+        assertTrue(button.contains("return i18n.template(s.locale, \"unilogin.chat.button.gui\");"), "AUTO/GUI guide button unchanged");
         String custom = squashed(method(src, "private void sendCustomChat(Session s, String template)"));
         assertTrue(custom.contains("LoginModePolicy.renderChatText(template, s.username, remainingTimeoutSeconds(s), ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts), cfg.minPasswordLength, cfg.maxPasswordLength)"));
         assertTrue(custom.contains("I18n.withChatPrefix(rendered)"));
