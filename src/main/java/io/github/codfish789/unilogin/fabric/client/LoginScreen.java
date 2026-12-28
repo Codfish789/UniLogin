@@ -371,6 +371,11 @@ public final class LoginScreen extends Screen {
             if (this.confirmEye != null) {
                 this.confirmEye.active = !pending;
             }
+            if (this.chatButton != null) {
+                // Switching to chat while a submit is in flight would abandon the matching AuthResult;
+                // keep the button disabled until the request resolves.
+                this.chatButton.active = !pending;
+            }
         }
     }
 
@@ -494,7 +499,8 @@ public final class LoginScreen extends Screen {
         this.drawCentered(tr, ClientLang.t(ClientViewPolicy.headingKey(ClientAuthState.form)),
                 this.headingY, VanillaUiLayout.WHITE);
         if (!ClientAuthState.welcome().isEmpty()) {
-            this.drawCentered(tr, ClientAuthState.welcome(), this.welcomeY, VanillaUiLayout.SUCCESS);
+            // Scale long server announcements down to the content width instead of clipping them.
+            this.drawCenteredFit(tr, ClientAuthState.welcome(), this.welcomeY, VanillaUiLayout.SUCCESS);
         }
 
         // Labels: white with shadow, left-aligned to the input edge.

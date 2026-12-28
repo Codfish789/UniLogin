@@ -44,7 +44,13 @@ class ClientConfigFileTest {
         } catch (UnsupportedOperationException | java.io.IOException | SecurityException e) {
             org.junit.jupiter.api.Assumptions.assumeTrue(false, "symlinks unsupported here: " + e);
         }
-        ClientConfigFile.writePrivateAtomically(target, "{\"attacker\":true}");
+        boolean refused = false;
+        try {
+            ClientConfigFile.writePrivateAtomically(target, "{\"attacker\":true}");
+        } catch (java.io.IOException expected) {
+            refused = true;
+        }
+        assertTrue(refused, "symlink target must be refused");
         assertTrue(Files.isSymbolicLink(target), "symlink target is left in place");
         assertEquals("victim", new String(Files.readAllBytes(victim), StandardCharsets.UTF_8),
                 "symlink target must never be overwritten");

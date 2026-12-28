@@ -84,5 +84,6 @@
   "unilogin.error.not_supported": "This operation is not supported on this version.",
   "unilogin.error.usage": "Invalid arguments. Usage: {usage}",
   "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
-  "unilogin.gui.checkbox.rememberPassword": "비밀번호 기억"
+  "unilogin.gui.checkbox.rememberPassword": "비밀번호 기억",
+  "unilogin.chat.register.successLoginRequired": "Registration successful. Please enter /login <password> to log in."
 }
