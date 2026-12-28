@@ -26,7 +26,7 @@ import java.util.function.Consumer;
  * native menu dirt background, plain white 1x form-name heading, white labels, vanilla-bordered
  * black TextFieldWidgets with #808080 placeholders, vanilla grey buttons (primary 240x20,
  * measured secondary widths, 20x20 grey eye buttons with a red hidden slash), bottom status line
- * (Time left; Login additionally Attempts left with grey labels / gold numbers / grey dot) and
+ * (Time left + Attempts left on Login and Register; grey labels / gold numbers / grey dot) and
  * non-overlapping inline info rows. No dark scrim, custom card, gradient skin or hex colours.
  *
  * <p>All behaviour from the previous task-34 UI is retained: form-name-only heading, independent
@@ -318,13 +318,13 @@ public final class LoginScreen extends Screen {
         }
     }
 
-    /** Bottom status line: Time left (Register) / Time left + Attempts left (Login), un-bold. */
+    /** Bottom status line: Time left + Attempts left on Login and Register, un-bold. */
     private void drawStatusLine(DrawContext context, int y) {
         int seconds = ClientAuthState.remainingSeconds();
         List<Run> runs = new ArrayList<>();
         addNumberRuns(runs, ClientLang.t("unilogin.gui.label.countdown", Map.of("seconds", seconds)),
                 seconds, VanillaUiLayout.GRAY);
-        if (!this.registerForm && this.showAttempts) {
+        if (this.showAttempts) {
             runs.add(new Run("  \u00b7  ", VanillaUiLayout.DARK_GRAY));
             int attempts = Math.max(0, ClientAuthState.remainingAttempts());
             addNumberRuns(runs, ClientLang.t("unilogin.gui.label.remainingAttempts", Map.of("attempts", attempts)),
@@ -429,7 +429,7 @@ public final class LoginScreen extends Screen {
             this.drawCenteredFit(context, info, this.width / 2, this.infoY, infoColor);
         }
 
-        // Bottom status line (below the secondary button row; Time left + Login-only Attempts left).
+        // Bottom status line (below the secondary button row; Time left + Attempts left on Login and Register).
         this.drawStatusLine(context, this.statusY);
     }
 
