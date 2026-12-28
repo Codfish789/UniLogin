@@ -35,6 +35,7 @@ public final class UniLoginScreen extends Screen {
     private EditBox passwordBox;
     private EditBox confirmBox;
     private Button submitButton;
+    private Button switchButton;
     private Button passwordEye;
     private Button confirmEye;
     private boolean showPassword;
@@ -138,12 +139,15 @@ public final class UniLoginScreen extends Screen {
         String disconnectLabel = ClientState.text("unilogin.gui.button.disconnect");
         int[] widths = VanillaUiLayout.secondaryWidths(VanillaUiLayout.CONTENT_W, VanillaUiLayout.SECONDARY_GAP,
                 this.font.width(switchLabel) + 16, this.font.width(disconnectLabel) + 16);
-        Button chatButton = textButton(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H,
+        this.switchButton = textButton(this.contentX, this.bottomY, widths[0], VanillaUiLayout.BUTTON_H,
                 switchLabel, b -> {
+            if (ClientState.isPending() || ClientState.phase == ClientState.Phase.SUBMITTING) {
+                return;
+            }
             ClientState.sendModeSwitch(Protocol.UI_MODE_CHAT);
             this.onClose();
         });
-        this.addRenderableWidget(chatButton);
+        this.addRenderableWidget(this.switchButton);
         Button disconnectButton = textButton(this.contentX + widths[0] + VanillaUiLayout.SECONDARY_GAP, this.bottomY,
                 widths[1], VanillaUiLayout.BUTTON_H, disconnectLabel, b -> {
             try {
@@ -306,6 +310,26 @@ public final class UniLoginScreen extends Screen {
         }
     }
 
+    /** Fills every placeholder a GUI error template may carry. {@code limit} keeps the historical
+     * value 3 because the client protocol does not expose registration.maxAccountsPerIp. */
+    private static String errorText(String key) {
+        long millisLeft = ClientState.retryUntil - System.currentTimeMillis();
+        long minutesLeft = (ClientState.banRemainingMs + 59_999L) / 60_000L;
+        return ClientState.text(key, "min", minLen(), "max", maxLen(),
+                "attempts", Math.max(0, ClientState.remainingAttempts),
+                "limit", 3,
+                "millis", Math.max(1L, millisLeft),
+                "minutes", Math.max(1L, minutesLeft));
+    }
+
+    private static int minLen() {
+        return ClientState.challenge == null ? 6 : ClientState.challenge.minPasswordLength;
+    }
+
+    private static int maxLen() {
+        return ClientState.challenge == null ? 64 : ClientState.challenge.maxPasswordLength;
+    }
+
     @Override
     public void tick() {
         super.tick();
@@ -325,7 +349,7 @@ public final class UniLoginScreen extends Screen {
             } else if ("unilogin.gui.error.submitting".equals(key)) {
                 this.inlineError = ClientState.text("unilogin.gui.notice.waiting");
             } else {
-                this.inlineError = ClientState.text(key, "attempts", Math.max(0, ClientState.remainingAttempts));
+                this.inlineError = errorText(key);
             }
             if (this.passwordBox != null) {
                 this.passwordBox.setValue("");
@@ -345,6 +369,10 @@ public final class UniLoginScreen extends Screen {
                     && ClientState.countdownSeconds() > 0;
             this.submitButton.active = can;
         }
+        if (this.switchButton != null) {
+            this.switchButton.active = !ClientState.isPending()
+                    && ClientState.phase != ClientState.Phase.SUBMITTING;
+        }
     }
 
     private void attemptSubmit() {
@@ -355,7 +383,7 @@ public final class UniLoginScreen extends Screen {
         String confirm = this.confirmBox == null ? "" : this.confirmBox.getValue();
         String failure = ClientState.submit(this.registerForm, pw, confirm, this.rememberChecked);
         if (failure != null) {
-            this.inlineError = ClientState.text(failure);
+            this.inlineError = errorText(failure);
             return;
         }
         this.inlineError = null;
@@ -530,6 +558,24 @@ public final class UniLoginScreen extends Screen {
         }
         if (this.confirmBox != null) {
             this.confirmBox.setValue("");
+        }
+    }
+
+    /**
+     * Preserve typed/autofilled credentials across a window resize or GUI-scale change: vanilla
+     * Screen.resize re-runs init() and would otherwise create empty fields (the once-per-screen
+     * autofill guard does not run again). Never auto-submits.
+     */
+    @Override
+    public void resize(net.minecraft.client.Minecraft minecraft, int width, int height) {
+        String keepPassword = this.passwordBox == null ? "" : this.passwordBox.getValue();
+        String keepConfirm = this.confirmBox == null ? "" : this.confirmBox.getValue();
+        super.resize(minecraft, width, height);
+        if (this.passwordBox != null) {
+            this.passwordBox.setValue(keepPassword);
+        }
+        if (this.confirmBox != null) {
+            this.confirmBox.setValue(keepConfirm);
         }
     }
 

@@ -41,6 +41,8 @@ public final class ClientState {
     public static volatile long deadline;
     public static volatile int remainingAttempts;
     public static volatile long retryUntil;
+    /** Remaining account/IP ban time reported by the last AuthResult (0 when unknown/not banned). */
+    public static volatile long banRemainingMs;
     public static volatile String errorKey;
     public static volatile String noticeKey;
     public static volatile long pendingId;
@@ -66,6 +68,7 @@ public final class ClientState {
         deadline = 0;
         remainingAttempts = 0;
         retryUntil = 0;
+        banRemainingMs = 0;
         errorKey = null;
         noticeKey = null;
         pendingId = 0;
@@ -369,6 +372,7 @@ public final class ClientState {
         }
         remainingAttempts = ar.remainingAttempts;
         retryUntil = ar.retryAfterMs > 0 ? System.currentTimeMillis() + ar.retryAfterMs : 0;
+        banRemainingMs = ar.banRemainingMs;
         errorKey = ResultCode.errorKey(ar.code);
         if (ar.code == ResultCode.ERR_NOT_REGISTERED) {
             form = Protocol.FORM_REGISTER;
@@ -523,6 +527,12 @@ public final class ClientState {
 
     public static void sendModeSwitch(int requestedMode) {
         if (!helloSent || challenge == null || phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE) {
+            return;
+        }
+        // P1: never cancel an in-flight AuthSubmit by switching to chat. Clearing pendingId here
+        // (and on the GUI button closing the screen) would drop the success AuthResult and the
+        // pending remember record while the server is still authenticating this request.
+        if (requestedMode == Protocol.UI_MODE_CHAT && (pendingId != 0 || phase == Phase.SUBMITTING)) {
             return;
         }
         pendingId = 0;
