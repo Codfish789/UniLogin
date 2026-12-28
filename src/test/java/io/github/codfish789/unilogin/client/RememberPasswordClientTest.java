@@ -421,6 +421,42 @@ class RememberPasswordClientTest {
         assertEquals("IdnPass_3!", ClientConfig.rememberedPasswordFor("b\u00fccher.example", "Ivan"));
         assertEquals("IdnPass_3!", ClientConfig.rememberedPasswordFor("xn--bcher-kva.example", "IVAN"));
         assertNull(ClientConfig.rememberedPasswordFor("bucher.example", "Ivan"));
+
+        // IDNA2003 folds sharp-s to "ss". faß.de and fass.de are distinct registrable names and
+        // must neither read nor clear each other's record (key uses the opaque "u:" form).
+        ClientConfig.rememberLogin("fa\u00df.de", "Ivan", "SharpPass_4!");
+        assertEquals("u:fa\u00df.de", json().get("rememberedServer").getAsString());
+        assertEquals("SharpPass_4!", ClientConfig.rememberedPasswordFor("fa\u00df.de", "Ivan"));
+        assertEquals("SharpPass_4!", ClientConfig.rememberedPasswordFor("FA\u00df.DE", "ivan"));
+        assertNull(ClientConfig.rememberedPasswordFor("fass.de", "Ivan"),
+                "fass.de must not receive the fa\u00df.de password");
+        ClientConfig.forgetRememberedIfMatches("fass.de", "Ivan");
+        assertEquals("SharpPass_4!", ClientConfig.rememberedPasswordFor("fa\u00df.de", "Ivan"),
+                "forgetting fass.de must not clear the fa\u00df.de record");
+        ClientConfig.forgetRememberedIfMatches("FA\u00df.DE", "IVAN");
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Ivan"));
+
+        ClientConfig.rememberLogin("fass.de", "Ivan", "AsciiPass_5!");
+        assertEquals("fass.de", json().get("rememberedServer").getAsString());
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Ivan"),
+                "fa\u00df.de must not receive the fass.de password");
+        assertEquals("AsciiPass_5!", ClientConfig.rememberedPasswordFor("FASS.DE", "ivan"));
+
+        ClientConfig.rememberLogin("stra\u00dfe.de", "Ivan", "StrassePass_6!");
+        assertEquals("u:stra\u00dfe.de", json().get("rememberedServer").getAsString());
+        assertNull(ClientConfig.rememberedPasswordFor("strasse.de", "Ivan"));
+        assertEquals("StrassePass_6!", ClientConfig.rememberedPasswordFor("STRA\u00dfE.DE", "ivan"));
+        ClientConfig.rememberLogin("strasse.de", "Ivan", "AsciiStrassePass_7!");
+        assertNull(ClientConfig.rememberedPasswordFor("stra\u00dfe.de", "Ivan"));
+
+        // Port and case normalization also apply to the opaque raw-key form.
+        ClientConfig.rememberLogin("FA\u00df.DE:25565", "Ivan", "SharpPortPass_8!");
+        assertEquals("u:fa\u00df.de:25565", json().get("rememberedServer").getAsString());
+        assertEquals("SharpPortPass_8!", ClientConfig.rememberedPasswordFor("fa\u00df.de:25565", "ivan"));
+        assertNull(ClientConfig.rememberedPasswordFor("fass.de:25565", "Ivan"));
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de", "Ivan"));
+        ClientConfig.forgetRememberedIfMatches("FA\u00df.DE:25565", "IVAN");
+        assertNull(ClientConfig.rememberedPasswordFor("fa\u00df.de:25565", "Ivan"));
     }
 
     @Test
