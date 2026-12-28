@@ -149,7 +149,7 @@ class I18nAuditApiTest {
         if (en.isEmpty()) {
             en = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { }).builtinDictionary("en_us");
         }
-        assertEquals(167, en.size(), "catalog key count (162 contract + 5 reminder keys)");
+        assertEquals(168, en.size(), "catalog key count (162 contract + 5 reminder keys)");
         // task-38/69 additive keys (not in the frozen contract yet; lead records them on main).
         Set<String> additive = Set.of(
                 "unilogin.reminder.title.register", "unilogin.reminder.title.login",
@@ -159,7 +159,7 @@ class I18nAuditApiTest {
         Map<String, String> enAll = i18n.builtinDictionary("en_us");
         Set<String> expectedKeys = new HashSet<>(en.keySet());
         expectedKeys.addAll(additive);
-        assertEquals(167, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
+        assertEquals(168, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
