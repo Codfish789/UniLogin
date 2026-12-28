@@ -23,10 +23,10 @@ class I18nAndPasswordTest {
     Path tmp;
 
     @Test
-    void tenLocalesHaveAll169KeysAndMatchingPlaceholders() {
+    void tenLocalesHaveAll170KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(169, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys + actionbar)");
+        assertEquals(170, en.size(), "en_us key count (all locales share the same keys and placeholders)");
         assertEquals("Remember password", en.get("unilogin.gui.checkbox.rememberPassword"));
         assertEquals("记住密码", i18n.snapshot("zh_cn").get("unilogin.gui.checkbox.rememberPassword"));
         for (String key : new String[]{"unilogin.reminder.actionbar", "unilogin.reminder.subtitle.register",
@@ -39,6 +39,11 @@ class I18nAndPasswordTest {
                 "subtitle is command-only (countdown moved to the actionbar)");
         assertFalse(en.get("unilogin.reminder.subtitle.login").contains("{seconds}"),
                 "subtitle is command-only (countdown moved to the actionbar)");
+        assertNotNull(en.get("unilogin.gui.error.register_ip_limit"), "GUI ip-limit key present");
+        assertEquals("[]", placeholders(en.get("unilogin.gui.error.register_ip_limit")),
+                "GUI ip-limit key carries no fabricated {limit}");
+        assertEquals("[{limit}]", placeholders(en.get("unilogin.error.register_ip_limit")),
+                "server chat ip-limit template keeps {limit}");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);
