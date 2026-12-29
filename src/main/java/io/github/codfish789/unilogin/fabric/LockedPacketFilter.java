@@ -6,7 +6,6 @@ import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockEventS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
-import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChatSuggestionsS2CPacket;
 import net.minecraft.network.packet.s2c.play.DeathMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
@@ -117,7 +116,7 @@ public final class LockedPacketFilter {
      * system messages are suppressed by {@link #isOtherPlayerJoinLeaveMessage(GameMessageS2CPacket)}.
      */
     private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
-            BossBarS2CPacket.class, ChatMessageS2CPacket.class, ChatSuggestionsS2CPacket.class,
+            BossBarS2CPacket.class, ChatSuggestionsS2CPacket.class,
             DeathMessageS2CPacket.class, PlayerListHeaderS2CPacket.class,
             ProfilelessChatMessageS2CPacket.class, ScoreboardDisplayS2CPacket.class,
             ScoreboardObjectiveUpdateS2CPacket.class, ScoreboardScoreResetS2CPacket.class, ScoreboardScoreUpdateS2CPacket.class,

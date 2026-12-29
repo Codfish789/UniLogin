@@ -3,6 +3,11 @@ package io.github.codfish789.unilogin.fabric;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.ai.brain.Brain;
+import net.minecraft.entity.ai.brain.MemoryModuleType;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
@@ -10,6 +15,7 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.world.GameMode;
 import net.minecraft.world.Heightmap;
 
@@ -21,6 +27,70 @@ import net.minecraft.world.Heightmap;
  */
 public final class ProtectionManager {
     private ProtectionManager() {
+    }
+
+    public static boolean damageImmunityEnabled() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv == null || srv.config == null || srv.config.protection.damageImmunity;
+    }
+
+    public static boolean hungerLockEnabled() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv == null || srv.config == null || srv.config.protection.hungerLock;
+    }
+
+    public static boolean oxygenLockEnabled() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv == null || srv.config == null || srv.config.protection.oxygenLock;
+    }
+
+    public static boolean mobTargetImmunityEnabled() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv == null || srv.config == null || srv.config.protection.mobTargetImmunity;
+    }
+
+    public static boolean blindnessEnabled() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv != null && srv.config != null && srv.config.protection.blindnessEnabled;
+    }
+
+    private static void snapshotVitals(AuthSession s, ServerPlayerEntity player) {
+        if (s == null || player == null || s.vitalSnapshotSaved) {
+            return;
+        }
+        s.savedFoodLevel = player.getHungerManager().getFoodLevel();
+        s.savedSaturation = player.getHungerManager().getSaturationLevel();
+        s.savedAir = player.getAir();
+        s.savedFireTicks = Math.max(0, player.getFireTicks());
+        s.vitalSnapshotSaved = true;
+    }
+
+    private static void applyBlindness(AuthSession s, ServerPlayerEntity player) {
+        if (s == null || player == null) {
+            return;
+        }
+        try {
+            if (!player.hasStatusEffect(StatusEffects.BLINDNESS)) {
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, 20 * 60 * 60, 0, false, false, false));
+            }
+            s.blindnessApplied = true;
+        } catch (Throwable ignored) {
+            // best-effort status effect
+        }
+    }
+
+    private static void clearBlindness(AuthSession s, ServerPlayerEntity player) {
+        if (s == null || !s.blindnessApplied) {
+            return;
+        }
+        s.blindnessApplied = false;
+        if (player != null) {
+            try {
+                player.removeStatusEffect(StatusEffects.BLINDNESS);
+            } catch (Throwable ignored) {
+                // best-effort status effect cleanup
+            }
+        }
     }
 
     public static void onLock(AuthSession s, ServerPlayerEntity player) {
@@ -36,6 +106,7 @@ public final class ProtectionManager {
         s.anchorPitch = player.getPitch();
         s.savedAllowFlying = player.getAbilities().allowFlying;
         s.savedFlying = player.getAbilities().flying;
+        snapshotVitals(s, player);
         player.getAbilities().allowFlying = false;
         player.getAbilities().flying = false;
         try {
@@ -43,6 +114,10 @@ public final class ProtectionManager {
         } catch (Throwable ignored) {
             // best-effort sync
         }
+        if (blindnessEnabled()) {
+            applyBlindness(s, player);
+        }
+        clearMobTargetsForLocked(player);
     }
 
     /**
@@ -83,6 +158,8 @@ public final class ProtectionManager {
     public static void onUnlock(AuthSession s, ServerPlayerEntity player) {
         // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
         restoreFromVoid(s, player);
+        clearBlindness(s, player);
+        s.vitalSnapshotSaved = false;
         s.anchored = false;
         player.getAbilities().allowFlying = s.savedAllowFlying;
         player.getAbilities().flying = s.savedFlying && s.savedAllowFlying;
@@ -99,6 +176,7 @@ public final class ProtectionManager {
         if (s.isolationVoidActive) {
             restoreFromVoid(s, player);
         }
+        s.vitalSnapshotSaved = false;
         s.anchored = false;
         onLock(s, player);
         // task-43: in void isolation mode a fresh /logout episode saves the current main-world point
@@ -361,13 +439,51 @@ public final class ProtectionManager {
         }
     }
 
+    public static void clearMobTargetsForLocked(ServerPlayerEntity player) {
+        if (player == null || player.getServer() == null || !mobTargetImmunityEnabled()) {
+            return;
+        }
+        try {
+            Box box = Box.from(player.getPos()).expand(64.0);
+            for (ServerWorld world : player.getServer().getWorlds()) {
+                for (MobEntity mob : world.getEntitiesByClass(MobEntity.class, box, m -> true)) {
+                    try {
+                        if (mob.getTarget() == player) {
+                            mob.setTarget(null);
+                        }
+                        if (mob.getAttacker() == player) {
+                            mob.setAttacker(null);
+                        }
+                        Brain<?> brain = mob.getBrain();
+                        if (brain != null) {
+                            if (brain.getOptionalMemory(MemoryModuleType.ATTACK_TARGET).orElse(null) == player) {
+                                brain.forget(MemoryModuleType.ATTACK_TARGET);
+                            }
+                            Object angryAt = brain.getOptionalMemory(MemoryModuleType.ANGRY_AT).orElse(null);
+                            if (player.getUuid().equals(angryAt)) {
+                                brain.forget(MemoryModuleType.ANGRY_AT);
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                        // best-effort per mob
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // best-effort
+        }
+    }
+
     public static boolean isLocked(ServerPlayerEntity player) {
         UniLoginServer server = UniLoginServer.peek();
         return server != null && server.isLockedPlayer(player);
     }
 
-    /** Fabric ALLOW_DAMAGE hook: locked players are immune to all damage sources. */
+    /** Fabric ALLOW_DAMAGE hook: locked players are immune to all damage sources when damageImmunity is enabled. */
     public static boolean allowDamage(LivingEntity entity) {
+        if (!damageImmunityEnabled()) {
+            return true;
+        }
         return !(entity instanceof ServerPlayerEntity sp) || !isLocked(sp);
     }
 
@@ -453,18 +569,31 @@ public final class ProtectionManager {
         p.setVelocity(0.0, 0.0, 0.0);
         p.fallDistance = 0f;
         p.setOnGround(true);
-        if (p.getFireTicks() > 0) {
-            p.setFireTicks(0);
+        snapshotVitals(s, p);
+        if (damageImmunityEnabled()) {
+            if (s.savedFireTicks == 0) {
+                if (p.getFireTicks() > 0) {
+                    p.setFireTicks(0);
+                }
+            } else if (p.getFireTicks() != s.savedFireTicks) {
+                p.setFireTicks(s.savedFireTicks);
+            }
         }
-        int maxAir = Math.max(300, p.getMaxAir());
-        if (p.getAir() < maxAir) {
-            p.setAir(maxAir);
+        if (oxygenLockEnabled() && p.getAir() < s.savedAir) {
+            p.setAir(s.savedAir);
         }
-        if (p.getHungerManager().getFoodLevel() < 20) {
-            p.getHungerManager().setFoodLevel(20);
+        if (hungerLockEnabled()) {
+            if (p.getHungerManager().getFoodLevel() < s.savedFoodLevel) {
+                p.getHungerManager().setFoodLevel(s.savedFoodLevel);
+            }
+            if (p.getHungerManager().getSaturationLevel() < s.savedSaturation) {
+                p.getHungerManager().setSaturationLevel(s.savedSaturation);
+            }
         }
-        if (p.getHungerManager().getSaturationLevel() < 5f) {
-            p.getHungerManager().setSaturationLevel(5f);
+        if (blindnessEnabled()) {
+            applyBlindness(s, p);
+        } else if (s.blindnessApplied) {
+            clearBlindness(s, p);
         }
         // Never keep a non-default container open while locked.
         if (p.currentScreenHandler != null && p.currentScreenHandler != p.playerScreenHandler) {
@@ -474,10 +603,14 @@ public final class ProtectionManager {
                 // ignore
             }
         }
-        // Clear any mob target lock-on (damage is also blocked by ALLOW_DAMAGE).
-        Entity attacker = p.getAttacker();
-        if (attacker != null) {
-            p.setAttacker(null);
+        if (mobTargetImmunityEnabled()) {
+            Entity attacker = p.getAttacker();
+            if (attacker != null) {
+                p.setAttacker(null);
+            }
+            if ((p.age & 7) == 0) {
+                clearMobTargetsForLocked(p);
+            }
         }
         if (p.getVehicle() != null) {
             p.stopRiding();

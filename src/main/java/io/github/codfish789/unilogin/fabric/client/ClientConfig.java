@@ -8,9 +8,8 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 /**
@@ -28,6 +27,7 @@ final class ClientConfig {
 
     static final String MODE_GUI = "GUI";
     static final String MODE_CHAT = "CHAT";
+    static final long MAX_CONFIG_BYTES = 65_536L;
 
     private static String lastUiMode; // null = no memory yet
     private static String keybind = "NONE";
@@ -54,11 +54,29 @@ final class ClientConfig {
         rememberedUsername = null;
         rememberedPassword = null;
         Path f = file();
-        if (!Files.isRegularFile(f)) {
+        if (!Files.exists(f, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(f)
+                || !Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try {
-            String text = Files.readString(f, StandardCharsets.UTF_8);
+            Path abs = f.toAbsolutePath().normalize();
+            Path parent = abs.getParent();
+            if (parent == null || Files.isSymbolicLink(parent)) {
+                return;
+            }
+            Path realParent = parent.toRealPath();
+            if (Files.size(abs) > MAX_CONFIG_BYTES) {
+                return;
+            }
+            Path realFile = abs.toRealPath();
+            if (!realFile.startsWith(realParent)) {
+                return;
+            }
+            byte[] bytes = Files.readAllBytes(realFile);
+            if (bytes.length > MAX_CONFIG_BYTES) {
+                return;
+            }
+            String text = new String(bytes, StandardCharsets.UTF_8);
             JsonObject o = JsonParser.parseString(text).getAsJsonObject();
             String m = o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive() ? o.get("lastUiMode").getAsString() : null;
             if (MODE_GUI.equals(m) || MODE_CHAT.equals(m)) {
@@ -213,12 +231,6 @@ final class ClientConfig {
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
             io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f, o.toString());
-            // Best effort on POSIX filesystems: owner read/write only. Windows: untouched.
-            try {
-                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // not a POSIX filesystem or unsupported: ignore
-            }
         } catch (Throwable ignored) {
             // persistence failure must never break gameplay or authentication
         }
