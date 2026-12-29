@@ -58,6 +58,8 @@ public final class ClientBootstrap {
     static volatile String pendingServer;
     static volatile String pendingUsername;
     static volatile String pendingPassword;
+    /** M-04: suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
+    static volatile boolean suppressRememberAutofill;
     static volatile long retryUntil;
     static volatile boolean awaitingChallenge;
     static volatile boolean wantGui;
@@ -76,13 +78,26 @@ public final class ClientBootstrap {
             return;
         }
         initialized = true;
-        gameDir = Path.of("").toAbsolutePath();
+        gameDir = resolveGameDir();
         ClientConfig.load(gameDir);
         i18n = new I18n(gameDir, ConfigLoader.defaults());
         NetworkHandler.setClientSink(ClientBootstrap::onServerFrame);
         NetworkHandler.setClientSender(NetworkHandler::sendRawToServer);
         NeoForge.EVENT_BUS.register(new Events());
         LOG.info("UniLogin client {} initialized (GUI + chat-command fallback)", CLIENT_MOD_VERSION);
+    }
+
+    /** M-04: resolve the Minecraft instance game directory via FMLPaths rather than JVM CWD. */
+    static Path resolveGameDir() {
+        try {
+            Path p = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get();
+            if (p != null) {
+                return p.toAbsolutePath().normalize();
+            }
+        } catch (Throwable ignored) {
+            // fallback when invoked outside FML runtime (e.g. unit tests)
+        }
+        return Path.of("").toAbsolutePath().normalize();
     }
 
     static String locale() {
@@ -118,6 +133,7 @@ public final class ClientBootstrap {
 
     static void resetState() {
         clearPendingRemember();
+        suppressRememberAutofill = false;
         challenge = null;
         helloSent = false;
         protocolCompatible = true;
@@ -254,6 +270,7 @@ public final class ClientBootstrap {
 
     private static void onAuthenticated() {
         clearPendingRemember();
+        suppressRememberAutofill = false;
         authenticated = true;
         kickPending = false;
         challenge = null;
@@ -348,6 +365,19 @@ public final class ClientBootstrap {
         }
     }
 
+    /** M-04: clears matching remembered password and suppresses autofill after /logout, /unregister, /changepassword. */
+    static void invalidateRememberedForLifecycle(boolean suppressAutofill) {
+        if (suppressAutofill) {
+            suppressRememberAutofill = true;
+        }
+        clearPendingRemember();
+        try {
+            ClientConfig.forgetRememberedIfMatches(AuthScreen.currentServerKey(), AuthScreen.accountUsername());
+        } catch (Throwable ignored) {
+            // best effort
+        }
+    }
+
     private static void handleChallenge(Messages.Challenge c) {
         clearPendingRemember();
         if (kickPending) {
@@ -356,6 +386,8 @@ public final class ClientBootstrap {
         boolean wasAuthenticated = authenticated;
         authenticated = false;
         if (wasAuthenticated) {
+            // M-04: REAUTH after /logout or /unregister — clear remembered credential and suppress autofill.
+            invalidateRememberedForLifecycle(true);
             mode = 0;
             wantGui = false;
             closeAuthScreen();
@@ -568,7 +600,7 @@ public final class ClientBootstrap {
 
     public static final class Events {
         /**
-         * task-79 local movement freeze (2b2t-style void waiting room). NeoForge 1.20.4 fires this
+         * task-79 local movement freeze (2b2t-style void waiting room). NeoForge 1.20.2 fires this
          * event in {@code LocalPlayer.aiStep()} immediately AFTER {@code this.input.tick(...)} (the
          * KeyboardInput refill point) and before {@code travel()/super.aiStep()} consumes the
          * input. Zeroing the input here — unlike a HEAD-of-aiStep clear, which KeyboardInput.tick
@@ -618,6 +650,20 @@ public final class ClientBootstrap {
                 tickClient();
             } catch (Throwable t) {
                 // never crash the client from a tick
+            }
+        }
+
+        @SubscribeEvent
+        public void onClientChatReceived(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System event) {
+            try {
+                if (event == null || event.isOverlay() || event.getMessage() == null) {
+                    return;
+                }
+                if (ClientViewPolicy.isCredentialInvalidatingChat(event.getMessage().getString(), i18n)) {
+                    invalidateRememberedForLifecycle(true);
+                }
+            } catch (Throwable ignored) {
+                // never crash client chat listener
             }
         }
 

@@ -36,12 +36,14 @@ class IsolationSecurityPolicyTest {
                 "ServerboundEditBookPacket", "ServerboundSignUpdatePacket", "ServerboundSetCommandBlockPacket",
                 "ServerboundSetStructureBlockPacket", "ServerboundSetJigsawBlockPacket",
                 "ServerboundSetBeaconPacket", "ServerboundRenameItemPacket", "ServerboundSelectTradePacket",
-                "ServerboundClientCommandPacket", "ServerboundChatSessionUpdatePacket",
-                "ServerboundSwingPacket", "ServerboundChatAckPacket", "ServerboundSeenAdvancementsPacket",
+                "ServerboundClientCommandPacket",
+                "ServerboundSwingPacket", "ServerboundSeenAdvancementsPacket",
                 "ServerboundPaddleBoatPacket", "ServerboundSetCommandMinecartPacket", "ServerboundJigsawGeneratePacket",
                 "ServerboundChangeDifficultyPacket", "ServerboundLockDifficultyPacket"}) {
             assertTrue(IsolationSecurityPolicy.isLockedC2SDenied(n), n);
         }
+        assertFalse(IsolationSecurityPolicy.isLockedC2SDenied("ServerboundChatSessionUpdatePacket"));
+        assertFalse(IsolationSecurityPolicy.isLockedC2SDenied("ServerboundChatAckPacket"));
         // 1.20.2+/1.20.4 additions
         for (String n : new String[]{"ServerboundContainerSlotStateChangedPacket",
                 "ServerboundConfigurationAcknowledgedPacket", "ServerboundPingRequestPacket"}) {
@@ -55,9 +57,10 @@ class IsolationSecurityPolicyTest {
         Set<String> overlap = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         overlap.retainAll(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         assertTrue(overlap.isEmpty(), "allow/deny overlap: " + overlap);
-        assertEquals(8, IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size(), "minimal allow-list");
+        assertEquals(10, IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size(), "minimal allow-list + H-01 chat session/ack");
         for (String n : new String[]{"ServerboundAcceptTeleportationPacket", "ServerboundChatPacket",
-                "ServerboundChatCommandPacket", "ServerboundClientInformationPacket",
+                "ServerboundChatCommandPacket", "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket",
+                "ServerboundClientInformationPacket",
                 "ServerboundCustomPayloadPacket", "ServerboundKeepAlivePacket",
                 "ServerboundCommandSuggestionPacket", "ServerboundChunkBatchReceivedPacket"}) {
             assertTrue(IsolationSecurityPolicy.isLockedC2SAllowed(n), n);

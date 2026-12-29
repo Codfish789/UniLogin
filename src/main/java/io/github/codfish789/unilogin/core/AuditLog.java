@@ -246,18 +246,32 @@ public final class AuditLog implements AutoCloseable {
         }
     }
 
+    private static String[] filenameStemAndExt(Path path) {
+        String fileName = (path == null || path.getFileName() == null)
+                ? "unilogin-audit.log"
+                : path.getFileName().toString();
+        int dot = fileName.lastIndexOf('.');
+        if (dot > 0 && dot < fileName.length() - 1) {
+            return new String[]{fileName.substring(0, dot), fileName.substring(dot)};
+        }
+        return new String[]{fileName, ""};
+    }
+
     private void rotateNow() {
         closeWriter();
         if (activePath == null || !Files.exists(activePath)) {
             return;
         }
-        String base = "unilogin-audit-" + BACKUP.format(Instant.now());
+        String[] se = filenameStemAndExt(activePath);
+        String stem = se[0];
+        String ext = se[1];
+        String base = stem + "-" + BACKUP.format(Instant.now());
         Path dir = activePath.getParent();
-        String name = base + ".log";
+        String name = base + ext;
         Path target = dir.resolve(name);
         int n = 1;
         while (Files.exists(target)) {
-            target = dir.resolve(base + "-" + n + ".log");
+            target = dir.resolve(base + "-" + n + ext);
             n++;
         }
         try {
@@ -271,11 +285,16 @@ public final class AuditLog implements AutoCloseable {
 
     private void pruneBackups(Path dir) {
         int keep = Math.max(0, cfg.auditMaxBackupFiles);
+        String[] se = filenameStemAndExt(activePath);
+        String prefix = se[0] + "-";
+        String ext = se[1];
+        String activeName = activePath != null && activePath.getFileName() != null
+                ? activePath.getFileName().toString() : "";
         try (java.util.stream.Stream<Path> s = Files.list(dir)) {
             List<Path> backups = new ArrayList<>();
             s.filter(p -> {
                 String n = p.getFileName().toString();
-                return n.startsWith("unilogin-audit-") && n.endsWith(".log");
+                return !n.equals(activeName) && n.startsWith(prefix) && n.endsWith(ext);
             }).forEach(backups::add);
             backups.sort(Comparator.comparingLong(p -> {
                 try {

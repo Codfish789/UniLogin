@@ -23,6 +23,9 @@ public final class LoginGuard {
 
     /** True while this online player's UniLogin session exists and is locked (not authenticated/exempt). */
     public static boolean isLocked(ServerPlayer player) {
+        if (AuthManager.isFakePlayer(player)) {
+            return false;
+        }
         AuthManager rm = UniLoginRuntime.auth();
         return rm != null && rm.isLockedPlayer(player);
     }
@@ -30,18 +33,19 @@ public final class LoginGuard {
     /**
      * Auth dormancy (online-mode sleep / plain singleplayer / LAN auth disabled) disables every
      * UniLogin guard including duplicate-login refusal, so vanilla behaviour is preserved.
+     * H-03: dedicated server online-mode check must not disable LAN auth on integrated servers.
      */
     static boolean isAuthDormant(MinecraftServer server, Config cfg) {
         if (server == null || cfg == null) {
             return true;
         }
-        if (server.usesAuthentication() && !cfg.enableInOnlineMode) {
-            return true;
+        if (server.isDedicatedServer()) {
+            return server.usesAuthentication() && !cfg.enableInOnlineMode;
         }
-        if (!server.isDedicatedServer() && !server.isPublished()) {
+        if (!server.isPublished()) {
             return true; // plain singleplayer world
         }
-        return !server.isDedicatedServer() && !cfg.lanAuthEnabled;
+        return !cfg.lanAuthEnabled;
     }
 
     /**

@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.crypto;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -37,6 +38,7 @@ public final class CryptoUtil {
     public static final int GCM_TAG_BITS = 128;
     public static final int GCM_TAG_LENGTH = 16;
     public static final int AAD_LENGTH = 24;
+    private static final BigInteger RSA_PUBLIC_EXPONENT = BigInteger.valueOf(65537);
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -79,7 +81,7 @@ public final class CryptoUtil {
             if (rsa.getModulus().bitLength() != RSA_BITS) {
                 throw new CryptoException("RSA modulus is not 2048 bits", null);
             }
-            if (rsa.getPublicExponent() == null || rsa.getPublicExponent().intValue() != 65537) {
+            if (!RSA_PUBLIC_EXPONENT.equals(rsa.getPublicExponent())) {
                 throw new CryptoException("unexpected RSA public exponent", null);
             }
             return rsa;
