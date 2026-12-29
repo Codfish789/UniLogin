@@ -34,7 +34,7 @@ public final class IsolationSecurityPolicy {
     public static final Set<String> LOCKED_C2S_ALLOW = Set.of(
             "handleAcceptTeleportPacket", "handleClientInformation", "handleKeepAlive", "handlePong",
             "handleCustomPayload", "handleChat", "handleChatCommand", "handleSignedChatCommand",
-            "handleChatAck", "handleMovePlayer", "handleChunkBatchReceived",
+            "handleChatAck", "handleChatSessionUpdate", "handleMovePlayer", "handleChunkBatchReceived",
             "handleConfigurationAcknowledged", "handlePingRequest", "handleAnimate",
             "handleContainerClose");
 
@@ -51,7 +51,7 @@ public final class IsolationSecurityPolicy {
             "handleClientCommand", "handleContainerClick", "handlePlaceRecipe",
             "handleContainerButtonClick", "handleSetCreativeModeSlot", "handleSignUpdate",
             "handlePlayerAbilities", "handleChangeDifficulty", "handleLockDifficulty",
-            "handleChatSessionUpdate", "handleDebugSampleSubscription");
+            "handleDebugSampleSubscription");
 
     /** S2C packets dropped for a locked joining player until they are inside the void (P1-2). */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
@@ -81,12 +81,12 @@ public final class IsolationSecurityPolicy {
             "ClientboundMoveVehiclePacket", "ClientboundAnimatePacket", "ClientboundBundlePacket",
             "ClientboundCooldownPacket");
 
-    /** S2C metadata packets hidden while a locked player is isolated in the void (task-82). */
+    /** S2C metadata packets hidden while a locked player is isolated in the void (task-82; H-01 excludes ClientboundPlayerChatPacket). */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
             "ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
             "ClientboundSetObjectivePacket", "ClientboundSetScorePacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundResetScorePacket",
-            "ClientboundTabListPacket", "ClientboundPlayerChatPacket",
+            "ClientboundTabListPacket",
             "ClientboundDisguisedChatPacket", "ClientboundPlayerCombatKillPacket",
             "ClientboundCustomChatCompletionsPacket", "ClientboundDeleteChatPacket");
 

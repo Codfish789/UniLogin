@@ -3,7 +3,11 @@ package io.github.codfish789.unilogin.mixin.server;
 import io.github.codfish789.unilogin.core.AuthManager;
 import io.github.codfish789.unilogin.core.UniLoginRuntime;
 import io.github.codfish789.unilogin.core.isolation.LockedPacketFilter;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
+import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
@@ -58,7 +62,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** Hard-denied C2S handlers for locked players (all but the specially handled ones below). */
+    /** Hard-denied C2S handlers for locked players (H-01: handleChatSessionUpdate is allowed). */
     @Inject(method = {
             "handlePlayerInput", "handleMoveVehicle", "handleRecipeBookSeenRecipePacket",
             "handleRecipeBookChangeSettingsPacket", "handleSeenAdvancements", "handleCustomCommandSuggestions",
@@ -68,7 +72,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             "handleBlockEntityTagQuery", "handleUseItem", "handleTeleportToEntityPacket", "handlePaddleBoat",
             "handleSetCarriedItem", "handlePlayerCommand", "handleInteract", "handleClientCommand",
             "handlePlaceRecipe", "handleContainerButtonClick", "handleSignUpdate", "handlePlayerAbilities",
-            "handleChangeDifficulty", "handleLockDifficulty", "handleChatSessionUpdate",
+            "handleChangeDifficulty", "handleLockDifficulty",
             "handleDebugSampleSubscription"
     }, at = @At("HEAD"), cancellable = true)
     private void unilogin$denyLockedC2S(CallbackInfo ci) {
@@ -78,6 +82,48 @@ public abstract class ServerGamePacketListenerImplMixin {
             }
         } catch (Throwable ignored) {
             // never break the play listener on a guard error
+        }
+    }
+
+    /** H-01: intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
+    private void unilogin$blockLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || player == null) {
+                return;
+            }
+            if ((auth.shouldFilterLockedInfo(player) || auth.shouldFilterPreVoidOutbound(player))
+                    && !auth.isListSyncBypass(player)) {
+                ci.cancel();
+            }
+        } catch (Throwable ignored) {
+            // fail open for chat dispatch exception safety
+        }
+    }
+
+    /** H-01: block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
+    @Inject(method = "performSignedChatCommand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
+            cancellable = true)
+    private void unilogin$guardSignedChatCommand(ServerboundChatCommandSignedPacket packet, LastSeenMessages lastSeen,
+                                                 CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || !auth.isLockedPlayer(player)) {
+                return;
+            }
+            if (!auth.protection().allowedLockedCommand(packet.command())) {
+                ci.cancel();
+                AuthManager.Session s = auth.session(player.getUUID());
+                if (s != null) {
+                    auth.sendGuidePublic(s, "unilogin.error.command_not_allowed");
+                }
+            }
+        } catch (Throwable ignored) {
+            ci.cancel();
         }
     }
 

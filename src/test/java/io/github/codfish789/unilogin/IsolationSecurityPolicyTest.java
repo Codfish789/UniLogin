@@ -31,7 +31,8 @@ class IsolationSecurityPolicyTest {
         assertTrue(deny.contains("handleTeleportToEntityPacket"), "vanilla spectate packet must be denied for locked players");
         // Vanilla keep-alive / chat commands / commands / custom payload / locale stay allowed
         for (String a : List.of("handleKeepAlive", "handlePong", "handleCustomPayload", "handleChat",
-                "handleChatCommand", "handleSignedChatCommand", "handleClientInformation", "handleAcceptTeleportPacket",
+                "handleChatCommand", "handleSignedChatCommand", "handleChatAck", "handleChatSessionUpdate",
+                "handleClientInformation", "handleAcceptTeleportPacket",
                 "handleChunkBatchReceived")) {
             assertTrue(allow.contains(a), "expected allow: " + a);
             assertFalse(deny.contains(a), "must not deny: " + a);
@@ -46,7 +47,7 @@ class IsolationSecurityPolicyTest {
                 "handleSetCommandBlock", "handleSetCommandMinecart", "handleSetStructureBlock", "handleSetJigsawBlock",
                 "handleJigsawGenerate", "handleEditBook", "handleEntityTagQuery", "handleBlockEntityTagQuery",
                 "handleCustomCommandSuggestions", "handleSeenAdvancements", "handlePlayerAbilities",
-                "handleChangeDifficulty", "handleLockDifficulty", "handleClientCommand", "handleChatSessionUpdate",
+                "handleChangeDifficulty", "handleLockDifficulty", "handleClientCommand",
                 "handleRecipeBookSeenRecipePacket", "handleRecipeBookChangeSettingsPacket", "handleSignUpdate",
                 "handleDebugSampleSubscription", "handlePaddleBoat", "handlePlaceRecipe")) {
             assertTrue(deny.contains(d), "expected deny: " + d);
@@ -99,10 +100,11 @@ class IsolationSecurityPolicyTest {
         Set<String> hide = IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP;
         for (String c : List.of("ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
                 "ClientboundSetObjectivePacket", "ClientboundSetScorePacket", "ClientboundSetDisplayObjectivePacket",
-                "ClientboundResetScorePacket", "ClientboundTabListPacket", "ClientboundPlayerChatPacket",
+                "ClientboundResetScorePacket", "ClientboundTabListPacket",
                 "ClientboundDisguisedChatPacket", "ClientboundPlayerCombatKillPacket")) {
             assertTrue(hide.contains(c), "locked-info hide must include " + c);
         }
+        assertFalse(hide.contains("ClientboundPlayerChatPacket"), "H-01: signed chat intercepted at sendPlayerChatMessage HEAD");
         for (String keep : List.of("ClientboundLoginPacket", "ClientboundRespawnPacket", "ClientboundSetActionBarTextPacket",
                 "ClientboundSetTitleTextPacket", "ClientboundSetSubtitleTextPacket", "ClientboundSystemChatPacket",
                 "ClientboundPlayerInfoUpdatePacket", "ClientboundPlayerInfoRemovePacket", "ClientboundKeepAlivePacket")) {

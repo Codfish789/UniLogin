@@ -675,10 +675,17 @@ public final class AuthLogic {
                 ? st.read(c -> AccountDao.findByUuid(c, pfx, a.incomingUuid.toString(), false)) : null;
 
         boolean firstSet = false;
+        boolean firstSetRename = false;
         Account target = null;
         if (byUuid != null && byUuid.isPremiumVerified() && !byUuid.hasPassword()
-                && byUuid.usernameLower.equals(a.usernameLower) && a.strongPremium
-                && "REQUIRE_ALL".equals(cfg.premiumPolicy)) {
+                && a.strongPremium && "REQUIRE_ALL".equals(cfg.premiumPolicy)) {
+            if (!byUuid.usernameLower.equals(a.usernameLower)) {
+                if (byName != null && byName.id != byUuid.id) {
+                    return terminal(Protocol.ERR_IDENTITY_CONFLICT, Protocol.ACTION_REGISTER, remainingBefore, 0,
+                            AuthFailureReason.IDENTITY_CONFLICT, 0, "IDENTITY_CONFLICT", "rename_conflict");
+                }
+                firstSetRename = true;
+            }
             firstSet = true;
             target = byUuid;
         }
@@ -710,7 +717,12 @@ public final class AuthLogic {
             }
             final String hash = PasswordHasher.hash(plain.password, cfg.bcryptCost);
             final Account fSetTarget = target;
-            FirstSetWrite w = st.write(c -> doFirstSetPassword(st, c, cfg, a, fSetTarget, hash, now));
+            final boolean fRename = firstSetRename;
+            FirstSetWrite w = st.write(c -> doFirstSetPassword(st, c, cfg, a, fSetTarget, fRename, hash, now));
+            if (w.status == FirstSetWrite.Status.NAME_TAKEN) {
+                return terminal(Protocol.ERR_IDENTITY_CONFLICT, Protocol.ACTION_REGISTER, remainingBefore, 0,
+                        AuthFailureReason.IDENTITY_CONFLICT, 0, "IDENTITY_CONFLICT", "rename_conflict");
+            }
             if (w.status == FirstSetWrite.Status.GONE) {
                 return failure(Protocol.ERR_INVALID_PASSWORD, Protocol.ACTION_REGISTER, remainingBefore, 0, true, false, false,
                         AuthFailureReason.INVALID_PASSWORD, 0, 0, 0, true);
@@ -723,6 +735,12 @@ public final class AuthLogic {
             r.method = AuthMethod.PASSWORD;
             r.remainingAttemptsAfter = 255;
             r.source = sourceOf(w.account);
+            r.renamed = w.renamed;
+            r.oldUsername = w.oldUsername;
+            if (w.renamed) {
+                r.auditEvent = "PREMIUM_RENAME";
+                r.auditAction = null;
+            }
             return r;
         }
 
@@ -756,7 +774,8 @@ public final class AuthLogic {
             return failure(policyCode, Protocol.ACTION_REGISTER, remainingBefore, 0, true, false, false,
                     AuthFailureReason.PASSWORD_POLICY, 0, 0, 0);
         }
-        AuthSource newSource = a.offlineArrival ? AuthSource.OFFLINE : AuthSource.UNKNOWN;
+        AuthSource newSource = a.offlineArrival ? AuthSource.OFFLINE
+                : (a.strongPremium ? AuthSource.PREMIUM_VERIFIED : AuthSource.UNKNOWN);
         if (!gate.allow(a.incomingUuid, a.username, newSource, AuthMethod.PASSWORD, true)) {
             return terminal(Protocol.ERR_PREAUTH_DENIED, Protocol.ACTION_REGISTER, remainingBefore, 0,
                     AuthFailureReason.PREAUTH_DENIED, 0, null, null);
@@ -790,14 +809,16 @@ public final class AuthLogic {
     }
 
     private static final class FirstSetWrite {
-        enum Status { OK, GONE }
+        enum Status { OK, GONE, NAME_TAKEN }
 
         Status status;
         Account account;
+        boolean renamed;
+        String oldUsername;
     }
 
     private static FirstSetWrite doFirstSetPassword(Storage st, Connection c, Config cfg, Arrival a,
-                                                    Account target, String hash, long now) throws SQLException {
+                                                    Account target, boolean rename, String hash, long now) throws SQLException {
         final String pfx = cfg.tablePrefix;
         FirstSetWrite out = new FirstSetWrite();
         Account cur = AccountDao.findById(c, pfx, target.id, st.useForUpdate());
@@ -805,6 +826,19 @@ public final class AuthLogic {
             out.status = FirstSetWrite.Status.GONE;
             return out;
         }
+        if (rename && !cur.usernameLower.equals(a.usernameLower)) {
+            if (AccountDao.nameTakenByOther(c, pfx, a.usernameLower, cur.id)
+                    || AccountDao.offlineUuidTakenByOther(c, pfx, a.offlineUuid, cur.id)) {
+                out.status = FirstSetWrite.Status.NAME_TAKEN;
+                return out;
+            }
+            out.renamed = true;
+            out.oldUsername = cur.usernameCanonical;
+            cur.usernameCanonical = a.username;
+            cur.usernameLower = a.usernameLower;
+            cur.offlineUuid = a.offlineUuid;
+        }
+        cur.authSource = "PREMIUM_VERIFIED";
         cur.passwordHash = hash;
         cur.passwordUpdatedAt = now;
         cur.lastLoginTime = now;
@@ -855,7 +889,7 @@ public final class AuthLogic {
         na.usernameCanonical = a.username;
         na.uuid = a.offlineArrival ? null : (a.incomingUuid == null ? null : a.incomingUuid.toString());
         na.offlineUuid = a.offlineUuid;
-        na.authSource = a.offlineArrival ? "OFFLINE" : "UNKNOWN";
+        na.authSource = a.offlineArrival ? "OFFLINE" : (a.strongPremium ? "PREMIUM_VERIFIED" : "UNKNOWN");
         na.passwordHash = hash;
         na.registerIp = a.effectiveIp;
         na.registerTime = now;

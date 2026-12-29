@@ -97,9 +97,11 @@ class MixinWiringTest {
         for (String method : List.of("handleMovePlayer", "handleClientInformation", "handleTeleportToEntityPacket",
                 "handleUseItemOn", "handlePlayerAction", "handleContainerClick", "handleSetCreativeModeSlot",
                 "handleCustomCommandSuggestions", "handleSetCommandBlock", "handleEntityTagQuery",
-                "handlePlayerAbilities", "handleDebugSampleSubscription")) {
+                "handlePlayerAbilities", "handleDebugSampleSubscription",
+                "sendPlayerChatMessage", "performSignedChatCommand")) {
             assertTrue(play.contains(method), "missing server security injection " + method);
         }
+        assertFalse(play.contains("handleChatSessionUpdate"), "H-01: must not drop handleChatSessionUpdate");
         assertTrue(play.contains("onLockedMovePacket"));
         assertTrue(play.contains("onClientLocale"));
     }
