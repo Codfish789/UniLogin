@@ -74,10 +74,20 @@ class SecurityKATTest {
         assertEquals(75, PasswordPolicy.HARD_WHITELIST.length());
         assertTrue(PasswordPolicy.isValidWhitelistRegex(PasswordPolicy.DEFAULT_REGEX));
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]{1,64}$"));
-        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9]+$"), "must accept every hard-set character");
+        // M-07: tightening/narrowing subsets of the 75-char hard set are accepted
+        assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9]+$"), "subset tightening of hard whitelist allowed");
+        assertTrue(PasswordPolicy.isValidWhitelistRegex("^[a-z0-9_]{6,32}$"), "narrowed length/charset subset allowed");
+        // loosening / empty intersection / ReDoS rejected
         assertFalse(PasswordPolicy.isValidWhitelistRegex(".*"));
         assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=? ]+$"), "space must not be allowed");
         assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]+$|.*"), "loosening via alternation rejected");
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[ ]+$"), "disjoint from hard set rejected");
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[\\u4e00-\\u9fff]+$"), "non-ASCII empty intersection rejected");
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^(a+)+$"), "nested quantifier ReDoS rejected");
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^(a|aa)+$"), "quantified alternation ReDoS rejected");
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^([a-z])\\1+$"), "backreference rejected");
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^(?=a)[a-z]+$"), "lookaround rejected");
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[a-z]{1,200}$"), "excessive bounded repetition rejected");
         assertFalse(PasswordPolicy.isValidWhitelistRegex("["));
         assertFalse(PasswordPolicy.isValidWhitelistRegex(""));
         assertFalse(PasswordPolicy.isValidWhitelistRegex("a".repeat(257)));

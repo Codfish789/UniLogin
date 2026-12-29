@@ -3,6 +3,7 @@ plugins {
     // and Fabric's intermediary is 0.0.0. Loom 1.20's new plugin id handles this natively, so
     // no `mappings` dependency is declared. See docs/VERIFICATION.md (toolchain probe).
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'com.gradleup.shadow' version '9.2.2'
 }
 
 version = project.mod_version
@@ -95,7 +96,34 @@ tasks.withType(Test).configureEach {
 }
 
 jar {
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+shadowJar {
+    archiveClassifier = ''
     archiveFileName = "${project.archives_base_name}.jar"
+    mergeServiceFiles {
+        exclude 'META-INF/services/java.sql.Driver'
+    }
+    configurations = [project.configurations.bundled]
+    dependencies {
+        include(dependency('org.xerial:sqlite-jdbc:.*'))
+        include(dependency('com.h2database:h2:.*'))
+        include(dependency('com.mysql:mysql-connector-j:.*'))
+        include(dependency('org.mariadb.jdbc:mariadb-java-client:.*'))
+        include(dependency('org.postgresql:postgresql:.*'))
+        include(dependency('com.zaxxer:HikariCP:.*'))
+        include(dependency('at.favre.lib:bcrypt:.*'))
+        include(dependency('at.favre.lib:bytes:.*'))
+    }
+    // Relocate all non-JNI bundled libraries; org.sqlite stays un-relocated for JNI NativeDB.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'com.zaxxer.hikari', 'io.github.codfish789.unilogin.libs.com.zaxxer.hikari'
+    relocate 'at.favre', 'io.github.codfish789.unilogin.libs.at.favre'
     manifest {
         attributes(
             'Implementation-Title': 'UniLogin',
@@ -106,28 +134,47 @@ jar {
             'UniLogin-Schema-Version': '1',
             'UniLogin-API-Version': '1.0.0',
             'UniLogin-Minecraft-Version': project.minecraft_version,
-            'UniLogin-Mod-Loader': 'Fabric'
+            'UniLogin-Mod-Loader': 'Fabric',
+            'License': 'MITNC-1.0'
         )
     }
-    from('LICENSE') {
-        into 'META-INF'
-        rename { 'LICENSE-UniLogin' }
-    }
-    // Embedded runtime libraries flattened into the jar root (BCrypt/JDBC/Hikari; each driver
-    // is registered explicitly, so service files are unnecessary). Minecraft and Fabric API are
-    // deliberately NOT embedded.
-    from({ bundledFiles.collect { f -> zipTree(f) } }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'META-INF/services/java.sql.Driver'
-        exclude 'module-info.class'
-        exclude 'META-INF/versions/**/module-info.class'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
+    exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/maven/**'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'LICENSE', 'LICENSE.*', 'NOTICE', 'NOTICE.*', 'COPYING*', 'README', 'INFO_BIN', 'INFO_SRC'
+    exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    exclude 'com/sun/jna/**', 'com/google/errorprone/**', 'org/checkerframework/**', 'org/slf4j/**'
+    exclude 'org/apache/commons/logging/**', 'waffle/**', 'org/newsclub/**'
+    exclude 'com/google/protobuf/**', 'com/github/benmanes/caffeine/**'
+
+    def licenseSrc = project.file('LICENSE')
+    def noticesSrc = project.file('THIRD_PARTY_NOTICES.md')
+    inputs.files(licenseSrc, noticesSrc)
+    doLast {
+        def jarPath = archiveFile.get().asFile.toPath()
+        java.nio.file.FileSystems.newFileSystem(jarPath, (ClassLoader) null).withCloseable { fs ->
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/LICENSE'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            def metaInf = fs.getPath('/META-INF')
+            if (!java.nio.file.Files.exists(metaInf)) {
+                java.nio.file.Files.createDirectories(metaInf)
+            }
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/META-INF/LICENSE-UniLogin'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(noticesSrc.toPath(), fs.getPath('/THIRD_PARTY_NOTICES.md'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 }
 
 // Minecraft 26.4.1 is unobfuscated; Loom may not create remapJar at all. Configure it if present.
 tasks.matching { it.name == 'remapJar' }.configureEach {
     archiveFileName = "${project.archives_base_name}.jar"
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
 }
 
 tasks.named('build') {

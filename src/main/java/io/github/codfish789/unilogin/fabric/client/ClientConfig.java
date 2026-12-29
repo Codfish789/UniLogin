@@ -3,15 +3,14 @@ package io.github.codfish789.unilogin.fabric.client;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.codfish789.unilogin.core.client.ClientConfigFile;
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import net.fabricmc.loader.api.FabricLoader;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 /**
@@ -54,11 +53,11 @@ final class ClientConfig {
         rememberedUsername = null;
         rememberedPassword = null;
         Path f = file();
-        if (!Files.isRegularFile(f)) {
+        if (!Files.exists(f, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try {
-            String text = Files.readString(f, StandardCharsets.UTF_8);
+            String text = ClientConfigFile.readBoundedRegularFile(f, ClientConfigFile.MAX_CONFIG_BYTES);
             JsonObject o = JsonParser.parseString(text).getAsJsonObject();
             String m = o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive() ? o.get("lastUiMode").getAsString() : null;
             if (MODE_GUI.equals(m) || MODE_CHAT.equals(m)) {
@@ -225,13 +224,7 @@ final class ClientConfig {
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
-            io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f, o.toString());
-            try {
-                // Best effort on POSIX filesystems; Windows/non-POSIX throws and is ignored.
-                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // permissions are best effort only
-            }
+            ClientConfigFile.writePrivateAtomically(f, o.toString());
         } catch (Throwable ignored) {
             // persistence failure must never break gameplay or authentication
         }

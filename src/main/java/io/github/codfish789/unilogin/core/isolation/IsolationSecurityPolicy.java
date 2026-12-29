@@ -80,14 +80,13 @@ public final class IsolationSecurityPolicy {
      */
     public static final Set<String> LOCKED_C2S_DENY = Set.of(
             "ServerboundAttackPacket", "ServerboundBlockEntityTagQueryPacket", "ServerboundChangeDifficultyPacket",
-            "ServerboundChangeGameModePacket", "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket",
-            "ServerboundClientCommandPacket", "ServerboundContainerButtonClickPacket",
-            "ServerboundContainerClickPacket", "ServerboundContainerClosePacket",
-            "ServerboundContainerSlotStateChangedPacket", "ServerboundCustomClickActionPacket",
-            "ServerboundDebugSubscriptionRequestPacket", "ServerboundEditBookPacket",
-            "ServerboundEntityTagQueryPacket", "ServerboundInteractPacket", "ServerboundJigsawGeneratePacket",
-            "ServerboundLockDifficultyPacket", "ServerboundMovePlayerPacket", "ServerboundMoveVehiclePacket",
-            "ServerboundPaddleBoatPacket", "ServerboundPickItemFromBlockPacket",
+            "ServerboundChangeGameModePacket", "ServerboundClientCommandPacket",
+            "ServerboundContainerButtonClickPacket", "ServerboundContainerClickPacket",
+            "ServerboundContainerClosePacket", "ServerboundContainerSlotStateChangedPacket",
+            "ServerboundCustomClickActionPacket", "ServerboundDebugSubscriptionRequestPacket",
+            "ServerboundEditBookPacket", "ServerboundEntityTagQueryPacket", "ServerboundInteractPacket",
+            "ServerboundJigsawGeneratePacket", "ServerboundLockDifficultyPacket", "ServerboundMovePlayerPacket",
+            "ServerboundMoveVehiclePacket", "ServerboundPaddleBoatPacket", "ServerboundPickItemFromBlockPacket",
             "ServerboundPickItemFromEntityPacket", "ServerboundPlaceRecipePacket", "ServerboundPlayerAbilitiesPacket",
             "ServerboundPlayerActionPacket", "ServerboundPlayerCommandPacket", "ServerboundPlayerInputPacket",
             "ServerboundPongPacket", "ServerboundPunchPacket", "ServerboundRecipeBookChangeSettingsPacket",
@@ -101,18 +100,31 @@ public final class IsolationSecurityPolicy {
             "ServerboundUseItemOnPacket", "ServerboundUseItemPacket");
 
     /**
+     * C2S packets denied/guarded by dedicated server-thread {@code @At("HEAD")} handlers in
+     * {@code ServerPlayNetworkHandlerMixin} that perform movement snap-back / look-sync or client
+     * block/inventory prediction resync. {@code shouldHandleMessage} lets these packets reach their
+     * dedicated HEAD guards (never vanilla gameplay handling, except look-only camera updates).
+     */
+    public static final Set<String> LOCKED_C2S_GUARDED = Set.of(
+            "ServerboundMovePlayerPacket",
+            "ServerboundPlayerActionPacket",
+            "ServerboundUseItemOnPacket",
+            "ServerboundUseItemPacket",
+            "ServerboundContainerClickPacket",
+            "ServerboundSetCreativeModeSlotPacket");
+
+    /**
      * task-82 P2 (sec-auditor): other-player / other-entity information channels dropped for a
      * locked void player (pre-void AND while in void until authenticated). Player list and remove
      * packets are handled separately (self entries only); join/leave system message keys are also
-     * suppressed in the runtime filter. 26.4.1 names: BossBar -> ClientboundBossEventPacket,
-     * ChatMessage -> ClientboundPlayerChatPacket, ChatSuggestions -> ClientboundCustomChatCompletionsPacket,
-     * DeathMessage -> ClientboundPlayerCombatKillPacket, PlayerListHeader -> ClientboundTabListPacket,
-     * ProfilelessChatMessage -> ClientboundDisguisedChatPacket, Scoreboard* -> Clientbound{SetDisplayObjective,
-     * SetObjective,ResetScore,SetScore}Packet, Team -> ClientboundSetPlayerTeamPacket.
+     * suppressed in the runtime filter. Signed player chat ({@code ClientboundPlayerChatPacket}) is
+     * suppressed at {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD BEFORE
+     * {@code nextChatIndex++}, {@code messageSignatureCache.push}, and {@code lastSeenMessages.addPending},
+     * so it is deliberately NOT dropped post-state inside {@code send()}.
      */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
             "ClientboundBossEventPacket", "ClientboundCustomChatCompletionsPacket", "ClientboundDisguisedChatPacket",
-            "ClientboundPlayerChatPacket", "ClientboundPlayerCombatKillPacket", "ClientboundResetScorePacket",
+            "ClientboundPlayerCombatKillPacket", "ClientboundResetScorePacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundSetObjectivePacket",
             "ClientboundSetPlayerTeamPacket", "ClientboundSetScorePacket", "ClientboundTabListPacket");
 
@@ -142,16 +154,22 @@ public final class IsolationSecurityPolicy {
             "ServerboundCommandSuggestionPacket", "ServerboundCustomPayloadPacket", "ServerboundKeepAlivePacket");
 
     /**
-     * 26.4.1: harmless connection/loading plumbing that a locked vanilla client legitimately sends
-     * and that cannot move, read or modify the world: post-respawn player-loaded ack, client tick
-     * end, chunk-batch flow control, configuration-phase acknowledgement (server-initiated
-     * reconfiguration), cookie response and ping. The deny-by-default {@code shouldHandleMessage}
-     * gate passes only {@link #LOCKED_C2S_ALLOW} union this set.
+     * 26.4.1: harmless connection/loading/chat-session plumbing that a locked vanilla client
+     * legitimately sends and that cannot move, read or modify the world: post-respawn player-loaded
+     * ack, client tick end, chunk-batch flow control, configuration-phase acknowledgement, cookie
+     * response, ping, and chat signature/session state synchronization ({@code ServerboundChatAckPacket}
+     * / {@code ServerboundChatSessionUpdatePacket}). The deny-by-default {@code shouldHandleMessage}
+     * gate passes {@link #LOCKED_C2S_ALLOW} union this set union {@link #LOCKED_C2S_GUARDED}.
      */
     public static final Set<String> LOCKED_C2S_PLUMBING = Set.of(
+            "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket",
             "ServerboundChunkBatchReceivedPacket", "ServerboundClientTickEndPacket",
             "ServerboundConfigurationAcknowledgedPacket", "ServerboundCookieResponsePacket",
             "ServerboundPingRequestPacket", "ServerboundPlayerLoadedPacket");
+
+    public static boolean isLockedC2SGuarded(String packetSimpleName) {
+        return packetSimpleName != null && LOCKED_C2S_GUARDED.contains(packetSimpleName);
+    }
 
     public static boolean isLockedC2SPlumbing(String packetSimpleName) {
         return packetSimpleName != null && LOCKED_C2S_PLUMBING.contains(packetSimpleName);

@@ -41,7 +41,6 @@ import java.util.Map;
  * record into the password field (with the checkbox ticked) but never auto-submits.
  */
 public final class LoginScreen extends Screen {
-    private static final int KEY_SPACE = 32;
     /** Real vanilla dirt block texture (tiled); the 26.4.1 MENU_BACKGROUND textures are only
      * 16x16 black alpha=64 darkeners, not dirt. */
     private static final Identifier DIRT_BACKGROUND = Identifier.withDefaultNamespace("textures/block/dirt.png");
@@ -212,12 +211,14 @@ public final class LoginScreen extends Screen {
             this.rememberChecked = false;
         } else if (firstInit) {
             this.rememberChecked = false;
-            String saved = ClientConfig.rememberedPasswordFor(ClientAuthState.currentServerKey(),
-                    ClientAuthState.rememberUsername());
-            if (saved != null && !saved.isEmpty()) {
-                this.passwordField.setValue(saved);
-                this.rememberChecked = true;
-                ClientAuthState.consumeClearInput();
+            if (!ClientAuthState.isAutofillSuppressed()) {
+                String saved = ClientConfig.rememberedPasswordFor(ClientAuthState.currentServerKey(),
+                        ClientAuthState.rememberUsername());
+                if (saved != null && !saved.isEmpty()) {
+                    this.passwordField.setValue(saved);
+                    this.rememberChecked = true;
+                    ClientAuthState.consumeClearInput();
+                }
             }
         }
     }

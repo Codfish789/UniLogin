@@ -7,7 +7,6 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.network.protocol.common.ServerboundPongPacket;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
-import net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
@@ -72,14 +71,6 @@ public abstract class ServerCommonPacketListenerMixin {
     /** 26.4.1: custom click actions (dialogs etc.) are denied while locked. */
     @Inject(method = "handleCustomClickAction", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyCustomClickAction(ServerboundCustomClickActionPacket packet, CallbackInfo ci) {
-        if (unilogin$lockedPlayConnection()) {
-            ci.cancel();
-        }
-    }
-
-    /** 26.4.1: cookie responses are not part of the auth/chat/liveness plumbing for a locked play connection. */
-    @Inject(method = "handleCookieResponse", at = @At("HEAD"), cancellable = true)
-    private void unilogin$denyCookieResponse(ServerboundCookieResponsePacket packet, CallbackInfo ci) {
         if (unilogin$lockedPlayConnection()) {
             ci.cancel();
         }

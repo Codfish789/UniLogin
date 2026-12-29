@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.fabric.client;
 import io.github.codfish789.unilogin.api.AuthMethod;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
@@ -48,7 +49,7 @@ public final class ClientAuthState {
     private static String welcome = "";
     private static int minLen = 6;
     private static int maxLen = 64;
-    private static String whitelistRegex = "^[A-Za-z0-9_.\\-!@#^&*+=?]+$";
+    private static String whitelistRegex = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
     private static Pattern whitelistPattern;
     private static int challengeTtl = 30;
     private static int authTimeout = 60;
@@ -70,6 +71,7 @@ public final class ClientAuthState {
      * they are never blocked locally.
      */
     static volatile boolean authPending;
+    static volatile boolean suppressAutofill;
     static boolean guiExpected;
     static long pendingRequestId;
     static int pendingAction;
@@ -112,7 +114,7 @@ public final class ClientAuthState {
         welcome = "";
         minLen = 6;
         maxLen = 64;
-        whitelistRegex = "^[A-Za-z0-9_.\\-!@#^&*+=?]+$";
+        whitelistRegex = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
         whitelistPattern = null;
         challengeTtl = 30;
         authTimeout = 60;
@@ -127,6 +129,7 @@ public final class ClientAuthState {
         kickPending = false;
         incompatible = false;
         authPending = false;
+        suppressAutofill = false;
         guiExpected = false;
         pendingRequestId = 0;
         pendingAction = 0;
@@ -283,6 +286,8 @@ public final class ClientAuthState {
             pendingRequestId = 0;
             pendingAction = 0;
             clearPendingRemember();
+            suppressAutofill = true;
+            ClientConfig.forgetRememberedIfMatches(currentServerKey(), rememberUsername());
             errorKey = null;
             errorArgs = Map.of();
             noticeKey = null;
@@ -407,6 +412,11 @@ public final class ClientAuthState {
         guiExpected = true;
         if (og.reason() == ProtocolConstants.OPEN_REASON_COMMAND_LOGIN_GUI) {
             ClientConfig.setLastUiMode(ClientConfig.MODE_GUI);
+        } else if (og.reason() == ProtocolConstants.OPEN_REASON_REAUTH) {
+            suppressAutofill = true;
+            if (form == ProtocolConstants.FORM_REGISTER) {
+                ClientConfig.forgetRememberedIfMatches(currentServerKey(), rememberUsername());
+            }
         }
         Minecraft client = mc();
         if (client == null) {
@@ -452,6 +462,7 @@ public final class ClientAuthState {
                 }
                 authenticated = true;
                 authPending = false;
+                suppressAutofill = false;
                 errorKey = null;
                 forceCloseAndClearPending();
             } else {
@@ -608,9 +619,7 @@ public final class ClientAuthState {
         if (action == ProtocolConstants.ACTION_LOGIN) {
             if (password == null || password.isEmpty()) {
                 error = "unilogin.gui.error.emptyPassword";
-            } else if (password.length() > 128) {
-                error = "unilogin.error.password_too_long";
-            } else if (password.length() > maxLen) {
+            } else if (password.getBytes(StandardCharsets.UTF_8).length > 128) {
                 error = "unilogin.error.password_too_long";
             }
         } else {
@@ -720,7 +729,7 @@ public final class ClientAuthState {
             }
             ServerData data = client.getCurrentServer();
             if (data != null && data.ip != null && !data.ip.trim().isEmpty()) {
-                return data.ip.trim().toLowerCase(Locale.ROOT);
+                return ServerKeyNormalizer.normalize(data.ip);
             }
             if (client.isLocalServer()) {
                 return "local";
@@ -767,6 +776,35 @@ public final class ClientAuthState {
             if (cur == null || (!(cur instanceof LoginScreen) && !(cur instanceof DisconnectedScreen))) {
                 client.gui.setScreen(new LoginScreen());
             }
+        }
+    }
+
+    static boolean isAutofillSuppressed() {
+        return suppressAutofill;
+    }
+
+    /**
+     * Clears/suppresses any remembered password for the current server/user when the player sends
+     * /logout, /unregister, /changepassword, or /cp locally so stale credentials are not autofilled.
+     */
+    public static void onLocalAuthCommand(String rawCommand) {
+        if (rawCommand == null) {
+            return;
+        }
+        String trimmed = rawCommand.trim();
+        if (trimmed.startsWith("/")) {
+            trimmed = trimmed.substring(1).trim();
+        }
+        if (trimmed.isEmpty()) {
+            return;
+        }
+        int sp = trimmed.indexOf(' ');
+        String cmd = (sp < 0 ? trimmed : trimmed.substring(0, sp)).toLowerCase(Locale.ROOT);
+        if ("logout".equals(cmd) || "unregister".equals(cmd)) {
+            suppressAutofill = true;
+            ClientConfig.forgetRememberedIfMatches(currentServerKey(), rememberUsername());
+        } else if ("changepassword".equals(cmd) || "cp".equals(cmd)) {
+            ClientConfig.forgetRememberedIfMatches(currentServerKey(), rememberUsername());
         }
     }
 

@@ -229,6 +229,23 @@ public final class IpUtil {
         return normalizedIp.startsWith("127.") || normalizedIp.equals("::1");
     }
 
+    /**
+     * Fail-closed confirmation check for peer addresses: any non-IP peer string (such as
+     * {@code "local"}, {@code "<unknown>"}, {@code null}, hostnames, or port-suffixed strings where
+     * {@link #normalize(String)} returns {@code null}), loopback address, or trusted proxy address
+     * is treated as unconfirmed ({@code false}).
+     */
+    public static boolean isConfirmedClientIp(String ipRaw, java.util.function.Predicate<String> isTrustedProxy) {
+        String norm = normalize(ipRaw);
+        if (norm == null) {
+            return false;
+        }
+        if (isLoopback(norm)) {
+            return false;
+        }
+        return isTrustedProxy == null || !isTrustedProxy.test(norm);
+    }
+
     public static java.net.InetSocketAddress toAddress(String host, int port) {
         // Only called with literals already validated via normalize(); never resolves a hostname.
         try {

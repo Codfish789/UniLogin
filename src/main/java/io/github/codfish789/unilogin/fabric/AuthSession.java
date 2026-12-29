@@ -98,6 +98,11 @@ final class AuthSession {
     boolean savedAllowFlying;
     boolean savedFlying;
     long savedInvulnerableTime;
+    int savedFoodLevel = -1;
+    float savedSaturationLevel = -1f;
+    int savedAirSupply = Integer.MIN_VALUE;
+    int savedFireTicks = 0;
+    boolean appliedBlindness;
     long lastGuidanceAt;
 
     // resolved plan for the UI form / attempt

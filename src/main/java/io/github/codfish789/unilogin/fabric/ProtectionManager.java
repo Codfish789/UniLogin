@@ -1,6 +1,11 @@
 package io.github.codfish789.unilogin.fabric;
 
+import io.github.codfish789.unilogin.core.config.UniLoginConfig;
+import io.github.codfish789.unilogin.core.isolation.ChunkBatchFlowReset;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.VoidReturnPolicy;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.resources.ResourceKey;
@@ -8,9 +13,12 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.network.PlayerChunkSender;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.resources.Identifier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
@@ -23,6 +31,13 @@ public final class ProtectionManager {
     private ProtectionManager() {
     }
 
+    private static UniLoginConfig.Protection protectionConfig() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv != null && srv.config != null && srv.config.protection != null
+                ? srv.config.protection
+                : UniLoginConfig.defaults().protection;
+    }
+
     public static void onLock(AuthSession s, ServerPlayer player) {
         if (s.anchored) {
             return;
@@ -30,18 +45,66 @@ public final class ProtectionManager {
         s.anchored = true;
         s.anchorDimension = player.level().dimension().identifier().toString();
         s.anchorX = player.getX();
-        s.anchorY = player.getY();
+        // M-11: anchor Y = real ground top (never mid-air /logout anchor). Standing returns the
+        // unchanged feet Y; unloaded chunk or no safe column falls back to current Y.
+        s.anchorY = safeAnchorY(player);
         s.anchorZ = player.getZ();
         s.anchorYaw = player.getYRot();
         s.anchorPitch = player.getXRot();
         s.savedAllowFlying = player.getAbilities().mayfly;
         s.savedFlying = player.getAbilities().flying;
+        // M-01: capture pre-lock vitals so tick enforcement clamps to them without refilling above them.
+        s.savedFoodLevel = player.getFoodData().getFoodLevel();
+        s.savedSaturationLevel = player.getFoodData().getSaturationLevel();
+        s.savedAirSupply = player.getAirSupply();
+        s.savedFireTicks = Math.max(0, player.getRemainingFireTicks());
         player.getAbilities().mayfly = false;
         player.getAbilities().flying = false;
         try {
             player.onUpdateAbilities();
         } catch (Throwable ignored) {
             // best-effort sync
+        }
+        UniLoginConfig.Protection prot = protectionConfig();
+        if (prot.mobTargetImmunity) {
+            clearLockedTargets(player);
+        }
+        if (prot.blindnessEnabled) {
+            applyBlindness(s, player);
+        }
+    }
+
+    private static void applyBlindness(AuthSession s, ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        try {
+            if (!player.hasEffect(MobEffects.BLINDNESS)) {
+                player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false, false));
+                s.appliedBlindness = true;
+            } else if (s.appliedBlindness) {
+                MobEffectInstance cur = player.getEffect(MobEffects.BLINDNESS);
+                if (cur == null || cur.getDuration() < 80) {
+                    player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false, false));
+                }
+            }
+        } catch (Throwable ignored) {
+            // best-effort visual effect
+        }
+    }
+
+    public static void clearBlindnessIfApplied(AuthSession s, ServerPlayer player) {
+        if (s == null || !s.appliedBlindness) {
+            return;
+        }
+        s.appliedBlindness = false;
+        if (player == null) {
+            return;
+        }
+        try {
+            player.removeEffect(MobEffects.BLINDNESS);
+        } catch (Throwable ignored) {
+            // best-effort cleanup
         }
     }
 
@@ -73,17 +136,92 @@ public final class ProtectionManager {
         }
         s.anchorDimension = player.level().dimension().identifier().toString();
         s.anchorX = player.getX();
-        s.anchorY = player.getY();
+        s.anchorY = safeAnchorY(player);
         s.anchorZ = player.getZ();
         s.anchorYaw = player.getYRot();
         s.anchorPitch = player.getXRot();
         s.lastCorrectionAt = 0;
     }
 
+    /**
+     * M-11 & LOW-1: safe feet Y for an anchor, scanning downward (max 64) down to
+     * {@code level.getMinY() + 1} (supporting negative Y caves on 1.18+/26.4.1) for a full solid
+     * non-liquid ground block whose two cells above (feet + head) are non-solid and non-liquid.
+     */
+    private static double safeAnchorY(ServerPlayer p) {
+        try {
+            if (p == null || p.level() == null) {
+                return p == null ? 0.0D : p.getY();
+            }
+            int fx = (int) Math.floor(p.getX());
+            int fz = (int) Math.floor(p.getZ());
+            int startY = (int) Math.floor(p.getY());
+            int minY = Math.max(p.level().getMinY() + 1, startY - 64);
+            for (int y = startY; y >= minY; y--) {
+                BlockPos feet = new BlockPos(fx, y, fz);
+                if (!p.level().isLoaded(feet)) {
+                    return p.getY();
+                }
+                BlockPos below = new BlockPos(fx, y - 1, fz);
+                BlockPos head = new BlockPos(fx, y + 1, fz);
+                BlockState bsBelow = p.level().getBlockState(below);
+                if (!bsBelow.isSolid() || bsBelow.isAir()
+                        || !bsBelow.getFluidState().isEmpty()
+                        || !bsBelow.isCollisionShapeFullBlock(p.level(), below)) {
+                    continue;
+                }
+                BlockState bsFeet = p.level().getBlockState(feet);
+                BlockState bsHead = p.level().getBlockState(head);
+                boolean feetFree = !bsFeet.isSolid() && bsFeet.getFluidState().isEmpty();
+                boolean headFree = !bsHead.isSolid() && bsHead.getFluidState().isEmpty();
+                if (feetFree && headFree) {
+                    return (double) y;
+                }
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] anchor ground scan failed ({}), keeping posY={}",
+                    t.getClass().getSimpleName(), p == null ? 0.0D : p.getY());
+        }
+        UniLoginFabric.LOGGER.info("[UniLogin] anchor ground scan fallback keeps posY={}",
+                p == null ? 0.0D : p.getY());
+        return p == null ? 0.0D : p.getY();
+    }
+
+    /**
+     * M-11: clear pre-existing mobs that target a (newly) locked player. New targets are rejected
+     * in MobTargetMixin; this sweep covers targets acquired while authenticated before /logout.
+     */
+    public static void clearLockedTargets(ServerPlayer p) {
+        if (p == null || p.level() == null) {
+            return;
+        }
+        try {
+            int cleared = 0;
+            for (Entity e : p.level().getAllEntities()) {
+                if (e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() == p) {
+                    mob.setTarget(null);
+                    cleared++;
+                }
+                if (e instanceof LivingEntity le && le.getLastHurtByMob() == p) {
+                    le.setLastHurtByMob(null);
+                }
+            }
+            if (p.getLastHurtByMob() != null) {
+                p.setLastHurtByMob(null);
+            }
+            if (cleared > 0) {
+                UniLoginFabric.LOGGER.info("[UniLogin] cleared {} mob target(s) of locked player {}", cleared, p.getName().getString());
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.debug("[UniLogin] clearLockedTargets failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
     public static void onUnlock(AuthSession s, ServerPlayer player) {
         // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
         // task-160: auth-success path only -> resume chunk tracking for the target level.
         restoreFromVoid(s, player, true);
+        clearBlindnessIfApplied(s, player);
         s.anchored = false;
         player.getAbilities().mayfly = s.savedAllowFlying;
         player.getAbilities().flying = s.savedFlying && s.savedAllowFlying;
@@ -100,6 +238,7 @@ public final class ProtectionManager {
         if (s.isolationVoidActive) {
             restoreFromVoid(s, player);
         }
+        clearBlindnessIfApplied(s, player);
         s.anchored = false;
         onLock(s, player);
         // task-43: in void isolation mode a fresh /logout episode saves the current main-world point
@@ -388,12 +527,17 @@ public final class ProtectionManager {
             //      state (otherwise sendNextChunks returns forever and no chunk is ever sent again).
             // Only the auth-success path passes resumeChunkTracking=true; disconnect/kick/logout do
             // not touch chunk tracking.
-            if (resumeChunkTracking && moved && !s.isolationVoidDisconnecting) {
+            if (VoidReturnPolicy.shouldResumeChunkTracking(resumeChunkTracking, moved,
+                    s.isolationVoidDisconnecting)) {
                 try {
-                    resetSuppressedChunkBatchFlow(player);
+                    if (!resetSuppressedChunkBatchFlow(player)) {
+                        UniLoginFabric.LOGGER.warn("[UniLogin] chunk batch flow reset failed for {}; chunk streaming may stall",
+                                s.username);
+                    }
                     back.getChunkSource().move(player);
-                } catch (Throwable ignored) {
-                    // best-effort; the next movement packet will retry the vanilla move
+                } catch (Throwable t) {
+                    UniLoginFabric.LOGGER.warn("[UniLogin] chunk tracking resume failed for {}: {}",
+                            s.username, t.getClass().getSimpleName());
                 }
             }
             UniLoginFabric.LOGGER.info("[UniLogin] void isolation: {} returned to {} at ({},{},{}) gamemode={}",
@@ -407,39 +551,36 @@ public final class ProtectionManager {
     }
 
     /**
-     * task-160: the pre-void outbound filter (task-76) drops the join-time chunk batch, including
-     * {@code ClientboundChunkBatchStartPacket} / {@code ClientboundChunkBatchFinishedPacket}. The
-     * client therefore never sends {@code ServerboundChunkBatchReceivedPacket}, leaving
-     * {@code PlayerChunkSender.unacknowledgedBatches == 1 == maxUnacknowledgedBatches} (26.4.1
-     * starts with max=1 and only raises it to 10 once the first ack arrives). From then on
-     * {@code sendNextChunks} returns immediately, so after returning from the void no chunk is
-     * ever sent again and the client stays on LevelLoadingScreen until its 30 s timeout.
-     * Reset the flow-control counters right before resuming tracking for the auth-success return.
-     * Pending chunks are deliberately NOT cleared: the overworld chunks queued at join are still
-     * valid for this player. Best-effort reflection; failure leaves vanilla state untouched.
+     * M-11: reset vanilla {@code PlayerChunkSender} flow-control counters that the join-time
+     * pre-void filter deadlocked. Primary path uses {@link ChunkBatchFlowReset}; if private
+     * reflection is unavailable, falls back to the public 26.4.1 ack method
+     * {@code onChunkBatchReceivedByClient(9.0f)}.
      */
-    private static void resetSuppressedChunkBatchFlow(ServerPlayer player) {
+    private static boolean resetSuppressedChunkBatchFlow(ServerPlayer player) {
         try {
-            Object connection = player.connection;
-            if (connection == null) {
-                return;
+            if (player == null || player.connection == null) {
+                return false;
             }
-            java.lang.reflect.Field senderField = connection.getClass().getDeclaredField("chunkSender");
-            senderField.setAccessible(true);
-            Object sender = senderField.get(connection);
-            if (sender == null) {
-                return;
+            if (ChunkBatchFlowReset.resetByReflection(player.connection)) {
+                return true;
             }
-            Class<?> c = sender.getClass();
-            java.lang.reflect.Field ub = c.getDeclaredField("unacknowledgedBatches");
-            ub.setAccessible(true);
-            ub.setInt(sender, 0);
-            java.lang.reflect.Field bq = c.getDeclaredField("batchQuota");
-            bq.setAccessible(true);
-            bq.setFloat(sender, 1.0f);
-        } catch (Throwable ignored) {
-            // vanilla state untouched
+            UniLoginFabric.LOGGER.warn("[UniLogin] chunkSender reflection reset unavailable; trying public ack fallback");
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] chunkSender reflection reset failed ({}); trying public ack fallback",
+                    t.getClass().getSimpleName());
         }
+        try {
+            ServerGamePacketListenerImpl connection = player == null ? null : player.connection;
+            PlayerChunkSender sender = connection == null ? null : connection.chunkSender;
+            if (sender != null) {
+                sender.onChunkBatchReceivedByClient(9.0f);
+                return true;
+            }
+        } catch (Throwable t) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] public chunk batch ack reset failed ({}); chunk streaming may stall",
+                    t.getClass().getSimpleName());
+        }
+        return false;
     }
 
     public static boolean isLocked(ServerPlayer player) {
@@ -447,9 +588,20 @@ public final class ProtectionManager {
         return server != null && server.isLockedPlayer(player);
     }
 
-    /** Fabric ALLOW_DAMAGE hook: locked players are immune to all damage sources. */
+    /** Damage immunity hook: locked players are immune when protection.damageImmunity is enabled. */
     public static boolean allowDamage(LivingEntity entity) {
-        return !(entity instanceof ServerPlayer sp) || !isLocked(sp);
+        if (!(entity instanceof ServerPlayer sp) || !isLocked(sp)) {
+            return true;
+        }
+        return !protectionConfig().damageImmunity;
+    }
+
+    /** Mob target immunity hook: mobs cannot acquire locked players when protection.mobTargetImmunity is enabled. */
+    public static boolean allowMobTarget(LivingEntity target) {
+        if (!(target instanceof ServerPlayer sp) || !isLocked(sp)) {
+            return true;
+        }
+        return !protectionConfig().mobTargetImmunity;
     }
 
     /** Per-tick enforcement for every locked session (called from the server tick event). */
@@ -534,18 +686,30 @@ public final class ProtectionManager {
         p.setDeltaMovement(0.0, 0.0, 0.0);
         p.fallDistance = 0f;
         p.setOnGround(true);
-        if (p.getRemainingFireTicks() > 0) {
-            p.setRemainingFireTicks(0);
+        UniLoginConfig.Protection prot = protectionConfig();
+        if (prot.damageImmunity) {
+            int capFire = Math.max(0, s.savedFireTicks);
+            if (p.getRemainingFireTicks() != capFire) {
+                p.setRemainingFireTicks(capFire);
+            }
         }
-        int maxAir = Math.max(300, p.getMaxAirSupply());
-        if (p.getAirSupply() < maxAir) {
-            p.setAirSupply(maxAir);
+        if (prot.oxygenLock && s.savedAirSupply != Integer.MIN_VALUE) {
+            if (p.getAirSupply() != s.savedAirSupply) {
+                p.setAirSupply(s.savedAirSupply);
+            }
         }
-        if (p.getFoodData().getFoodLevel() < 20) {
-            p.getFoodData().setFoodLevel(20);
+        if (prot.hungerLock && s.savedFoodLevel >= 0) {
+            if (p.getFoodData().getFoodLevel() != s.savedFoodLevel) {
+                p.getFoodData().setFoodLevel(s.savedFoodLevel);
+            }
+            if (s.savedSaturationLevel >= 0f && p.getFoodData().getSaturationLevel() != s.savedSaturationLevel) {
+                p.getFoodData().setSaturation(s.savedSaturationLevel);
+            }
         }
-        if (p.getFoodData().getSaturationLevel() < 5f) {
-            p.getFoodData().setSaturation(5f);
+        if (prot.blindnessEnabled) {
+            applyBlindness(s, p);
+        } else if (s.appliedBlindness) {
+            clearBlindnessIfApplied(s, p);
         }
         // Never keep a non-default container open while locked.
         if (p.containerMenu != null && p.containerMenu != p.inventoryMenu) {
@@ -555,10 +719,12 @@ public final class ProtectionManager {
                 // ignore
             }
         }
-        // Clear any mob target lock-on (damage is also blocked by ALLOW_DAMAGE).
-        Entity attacker = p.getLastHurtByMob();
-        if (attacker != null) {
-            p.setLastHurtByMob(null);
+        // Clear any mob target lock-on when mobTargetImmunity is enabled.
+        if (prot.mobTargetImmunity) {
+            Entity attacker = p.getLastHurtByMob();
+            if (attacker != null) {
+                p.setLastHurtByMob(null);
+            }
         }
         if (p.getVehicle() != null) {
             p.stopRiding();

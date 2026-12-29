@@ -39,7 +39,12 @@ public final class UniLoginFabric implements ModInitializer {
         UniLoginServer server = new UniLoginServer();
 
         ServerLifecycleEvents.SERVER_STARTING.register(server::onServerStarting);
-        ServerLifecycleEvents.SERVER_STARTED.register(s -> server.onServerStarted());
+        ServerLifecycleEvents.SERVER_STARTED.register(s -> {
+            server.onServerStarted();
+            LOGGER.info("[UniLogin] chunk batch flow reset path: {}",
+                    io.github.codfish789.unilogin.core.isolation.ChunkBatchFlowReset.fieldsAccessible()
+                            ? "reflection (exact Fabric fields)" : "public-ack fallback");
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(s -> server.onServerStopping());
         ServerLifecycleEvents.SERVER_STOPPED.register(s -> server.onServerStopped());
 
