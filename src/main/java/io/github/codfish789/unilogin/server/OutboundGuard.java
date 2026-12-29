@@ -117,10 +117,11 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         if (msg instanceof Packet) {
             try {
-                if (msg instanceof SPacketUpdateBossInfo) {
+                boolean metaBypass = isMetaBypass();
+                if (!metaBypass && msg instanceof SPacketUpdateBossInfo) {
                     rememberBoss(uuid, (SPacketUpdateBossInfo) msg);
                 }
-                boolean drop = !isMetaBypass() && sink != null && sink.isLocked(uuid)
+                boolean drop = !metaBypass && sink != null && sink.isLocked(uuid)
                         && shouldDropLockedOutbound((Packet<?>) msg, uuid, isOwnChat());
                 if (drop) {
                     ReferenceCountUtil.release(msg);
@@ -128,12 +129,22 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
                     return;
                 }
             } catch (Throwable t) {
-                // A filter bug must never break the outbound pipeline. Log once per class so
-                // reobf/runtime method mismatches cannot silently open the privacy filter.
                 warnOnce(msg.getClass().getSimpleName(), t);
             }
         }
         ctx.write(msg, promise);
+    }
+
+    @Override
+    public void close(ChannelHandlerContext ctx, ChannelPromise promise) throws Exception {
+        clearTracking(uuid);
+        super.close(ctx, promise);
+    }
+
+    @Override
+    public void handlerRemoved(ChannelHandlerContext ctx) throws Exception {
+        clearTracking(uuid);
+        super.handlerRemoved(ctx);
     }
 
     private static final java.util.Set<String> WARNED = java.util.Collections.newSetFromMap(
@@ -275,6 +286,65 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
             // best-effort snapshot
         }
         return info;
+    }
+
+    /** Clear tracked BossBar entries when a player disconnects (M-12: prevent memory leak). */
+    static void clearTracking(UUID player) {
+        if (player != null) {
+            BOSS_BARS.remove(player);
+        }
+    }
+
+    static int trackedBossBarCount(UUID player) {
+        if (player == null) {
+            return 0;
+        }
+        java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(player);
+        return bars == null ? 0 : bars.size();
+    }
+
+    static java.util.List<SPacketUpdateBossInfo> clearBossBarPackets(UUID player) {
+        java.util.List<SPacketUpdateBossInfo> out = new java.util.ArrayList<SPacketUpdateBossInfo>();
+        if (player == null) {
+            return out;
+        }
+        try {
+            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(player);
+            if (bars == null) {
+                return out;
+            }
+            for (SPacketUpdateBossInfo latest : bars.values()) {
+                BossInfo info = bossInfoFrom(latest);
+                if (info != null) {
+                    out.add(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.REMOVE, info));
+                }
+            }
+        } catch (Throwable ignored) {
+            // best-effort
+        }
+        return out;
+    }
+
+    static java.util.List<SPacketUpdateBossInfo> restoreBossBarPackets(UUID player) {
+        java.util.List<SPacketUpdateBossInfo> out = new java.util.ArrayList<SPacketUpdateBossInfo>();
+        if (player == null) {
+            return out;
+        }
+        try {
+            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(player);
+            if (bars == null) {
+                return out;
+            }
+            for (SPacketUpdateBossInfo latest : bars.values()) {
+                BossInfo info = bossInfoFrom(latest);
+                if (info != null) {
+                    out.add(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.ADD, info));
+                }
+            }
+        } catch (Throwable ignored) {
+            // best-effort
+        }
+        return out;
     }
 
     /** /logout relock: actively remove every BossBar currently shown to this player (bypass active). */

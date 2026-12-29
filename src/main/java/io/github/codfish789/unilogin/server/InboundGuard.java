@@ -6,6 +6,7 @@ import io.netty.util.ReferenceCountUtil;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.CPacketKeepAlive;
 import net.minecraft.network.play.client.CPacketChatMessage;
+import net.minecraft.network.play.client.CPacketConfirmTeleport;
 import net.minecraft.network.play.client.CPacketPlayer;
 import net.minecraft.network.play.client.CPacketPlayerDigging;
 import net.minecraft.network.play.client.CPacketPlayerTryUseItemOnBlock;
@@ -101,16 +102,18 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                 sink.onClientLocale(uuid, lang);
             }
         }
-        if (sink.isLocked(uuid)) {
-            if (msg instanceof CPacketChatMessage) {
-                String text = ((CPacketChatMessage) msg).getMessage();
-                if (sink.onInboundChat(uuid, text)) {
-                    ReferenceCountUtil.release(msg);
-                    return;
-                }
-                ctx.fireChannelRead(msg);
+        // Intercept UniLogin chat commands both while locked AND after authentication
+        // so plaintext passwords never reach vanilla command logging.
+        if (msg instanceof CPacketChatMessage) {
+            String text = ((CPacketChatMessage) msg).getMessage();
+            if (sink.onInboundChat(uuid, text)) {
+                ReferenceCountUtil.release(msg);
                 return;
             }
+            ctx.fireChannelRead(msg);
+            return;
+        }
+        if (sink.isLocked(uuid)) {
             if (msg instanceof CPacketPlayerDigging || msg instanceof CPacketPlayerTryUseItemOnBlock) {
                 // UX_STANDARD 4: dropped dig/place gets the real block state back so client
                 // prediction cannot leave ghost blocks/holes.
@@ -174,19 +177,32 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
         super.channelInactive(ctx);
     }
 
+    static boolean isAllowedCustomChannel(String channel) {
+        return NetworkChannel.NAME.equals(channel)
+                || "FML|HS".equals(channel)
+                || "REGISTER".equals(channel)
+                || "UNREGISTER".equals(channel);
+    }
+
     /**
      * C2S allow-list for locked players (deny-by-default). C01/C07/C08 are handled explicitly
      * in {@link #channelRead}; everything else not listed here is dropped before vanilla.
      */
     static boolean isAllowedWhileLocked(Object msg) {
-        return msg instanceof CPacketKeepAlive
-                || msg instanceof CPacketPlayer // includes C04PacketPlayerPosition / C05PacketPlayerLook / C06PacketPlayerPositionLook
-                || msg instanceof CPacketClientSettings
-                || msg instanceof CPacketCustomPayload
-                // Forge 1.8.9's FML pipeline wraps inbound custom payloads into FMLProxyPacket
-                // (which implements Packet) BEFORE this netty handler: the auth frames
-                // (channel unilogin:auth) arrive as FMLProxyPacket, not as CPacketCustomPayload.
-                || msg instanceof net.minecraftforge.fml.common.network.internal.FMLProxyPacket;
+        if (msg instanceof CPacketKeepAlive
+                || msg instanceof CPacketPlayer
+                || msg instanceof CPacketConfirmTeleport
+                || msg instanceof CPacketClientSettings) {
+            return true;
+        }
+        if (msg instanceof CPacketCustomPayload) {
+            return isAllowedCustomChannel(((CPacketCustomPayload) msg).getChannelName());
+        }
+        if (msg instanceof net.minecraftforge.fml.common.network.internal.FMLProxyPacket) {
+            return isAllowedCustomChannel(
+                    ((net.minecraftforge.fml.common.network.internal.FMLProxyPacket) msg).channel());
+        }
+        return false;
     }
 
     private void scheduleResync(int x, int y, int z) {
