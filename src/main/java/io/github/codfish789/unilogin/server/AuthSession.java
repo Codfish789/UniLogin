@@ -104,6 +104,17 @@ final class AuthSession {
     int anchorDim;
     float anchorYaw, anchorPitch;
 
+    // pre-lock vitals snapshot (M-01: never heal/refill above entry snapshot on /logout)
+    boolean vitalsSnapshotted;
+    float snapHealth;
+    int snapFoodLevel;
+    float snapSaturation;
+    int snapAir;
+    int snapFireTicks;
+
+    // active Netty channel owning this session's inbound guard (H-12)
+    volatile io.netty.channel.Channel guardChannel;
+
     // command path single-submission lock shares the same inFlight slot
 
     AuthSession(UUID uuid, String name) {

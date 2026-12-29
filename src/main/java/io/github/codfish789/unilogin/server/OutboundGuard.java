@@ -104,34 +104,39 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
     }
 
     /** Installs the outbound guard on the given NetworkManager channel (idempotent). */
-    static void install(NetworkManager manager) {
+    static boolean install(NetworkManager manager) {
         if (manager == null) {
-            return;
+            return false;
         }
         try {
             Channel ch = manager.channel();
-            install(ch);
+            return install(ch);
         } catch (Throwable t) {
             UniLoginMod.LOGGER.debug("UniLogin outbound guard unavailable ({})", t.getClass().getSimpleName());
+            return false;
         }
     }
 
-    static void install(EntityPlayerMP player) {
+    static boolean install(EntityPlayerMP player) {
         if (player == null || player.connection == null) {
-            return;
+            return false;
         }
-        install(player.connection.netManager);
+        return install(player.connection.netManager);
     }
 
-    private static void install(Channel ch) {
-        if (ch == null || ch.pipeline().get(NAME) != null) {
-            return;
+    private static boolean install(Channel ch) {
+        if (ch == null || !ch.isActive()) {
+            return false;
+        }
+        if (ch.pipeline().get(NAME) != null) {
+            return true;
         }
         if (ch.pipeline().get("packet_handler") != null) {
             ch.pipeline().addBefore("packet_handler", NAME, new OutboundGuard());
         } else {
             ch.pipeline().addLast(NAME, new OutboundGuard());
         }
+        return ch.pipeline().get(NAME) != null;
     }
 
     static String guardName() {

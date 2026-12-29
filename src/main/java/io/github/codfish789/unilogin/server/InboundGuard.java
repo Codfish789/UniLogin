@@ -1,9 +1,9 @@
 package io.github.codfish789.unilogin.server;
 
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.util.ReferenceCountUtil;
-import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.client.CPacketChatMessage;
 import net.minecraft.network.play.client.CPacketClickWindow;
@@ -34,29 +34,44 @@ import java.util.UUID;
  * <ul>
  *   <li>{@link CPacketChatMessage} — routed to {@code onInboundChat} (UniLogin commands only;
  *       non-command chat and non-whitelisted commands never reach vanilla chat/logs);</li>
- *   <li>{@link CPacketCustomPayload} — only channel {@code unilogin:auth};</li>
+ *   <li>{@link CPacketCustomPayload} / {@link FMLProxyPacket} — only {@code unilogin:auth} and
+ *       required FML handshake channels ({@code FML|HS}, {@code REGISTER}, {@code UNREGISTER});</li>
  *   <li>{@link CPacketKeepAlive}, {@link CPacketConfirmTeleport}, {@link CPacketClientSettings};</li>
  *   <li>{@link CPacketPlayer} family (movement/look) — allowed through so the tick anchor
- *       enforcement can pull the player back to the anchor (lockdown keeps the map visible);
- *       look-only updates are harmless. Every other packet is denied by default, including
- *       {@code CPacketSpectate}, digging/placement/use/item, inventory/container, entity
- *       interaction, animation, entity actions/input, creative, abilities, signs, recipes,
- *       held-item, vehicle, tab-complete, resource-pack, spectate, etc.</li>
+ *       enforcement can pull the player back to the anchor.</li>
  * </ul>
- *
- * <p>Denied dig/use packets trigger an authoritative block (+ six neighbours) and full inventory
- * resync so vanilla client prediction cannot leave ghost blocks or ghost items. Negative and
- * positive coordinates use the same {@link BlockPos} logic.</p>
- *
- * <p>Authenticated players: only UniLogin root commands are intercepted (log redaction); every
- * other packet passes through untouched. Client settings refresh the player locale immediately.</p>
  */
 final class InboundGuard extends ChannelInboundHandlerAdapter {
 
-    private final UUID uuid;
+    static final String HANDLER_NAME = "unilogin_guard";
+    static final String PACKET_HANDLER_NAME = "packet_handler";
 
-    InboundGuard(UUID uuid) {
+    interface Sink {
+        boolean isCurrentGuardChannel(UUID uuid, Channel channel);
+        void onGuardChannelInactive(UUID uuid, Channel channel);
+        void onClientLocale(UUID uuid, String language);
+        boolean isInboundLocked(UUID uuid);
+        boolean onInboundChat(UUID uuid, String text);
+        void runOnMain(Runnable task);
+        void resyncBlockAndInventory(UUID uuid, BlockPos resyncPos, boolean resyncInv);
+    }
+
+    private final UUID uuid;
+    private final Channel channel;
+    private final Sink sink;
+
+    InboundGuard(UUID uuid, Channel channel, Sink sink) {
         this.uuid = uuid;
+        this.channel = channel;
+        this.sink = sink;
+    }
+
+    @Override
+    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+        if (sink != null) {
+            sink.onGuardChannelInactive(uuid, channel);
+        }
+        super.channelInactive(ctx);
     }
 
     @Override
@@ -65,27 +80,25 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
             ctx.fireChannelRead(msg);
             return;
         }
-        UniLoginRuntime rt = UniLoginRuntime.get();
-        if (rt == null) {
+        if (sink == null) {
             ctx.fireChannelRead(msg);
+            return;
+        }
+        if (!sink.isCurrentGuardChannel(uuid, channel)) {
+            // Stale connection replaced by a newer session for the same UUID: never act on new state.
+            ReferenceCountUtil.release(msg);
             return;
         }
         if (msg instanceof CPacketClientSettings) {
             String lang = ((CPacketClientSettings) msg).getLang();
             if (lang != null) {
-                rt.onClientLocale(uuid, lang);
+                sink.onClientLocale(uuid, lang);
             }
         }
-        boolean locked = rt.isInboundLocked(uuid);
+        boolean locked = sink.isInboundLocked(uuid);
         if (msg instanceof CPacketChatMessage) {
             String text = ((CPacketChatMessage) msg).getMessage();
-            EntityPlayerMP p = rt.findOnlinePlayer(uuid);
-            boolean consumed = false;
-            if (p != null) {
-                consumed = rt.onInboundChat(p, text);
-            } else if (locked) {
-                consumed = true;
-            }
+            boolean consumed = sink.onInboundChat(uuid, text);
             if (consumed) {
                 ReferenceCountUtil.release(msg);
                 return;
@@ -98,23 +111,15 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                 ctx.fireChannelRead(msg);
                 return;
             }
-            final EntityPlayerMP p = rt.findOnlinePlayer(uuid);
-            if (p != null) {
-                final BlockPos resyncPos = resyncPosition(msg);
-                final boolean resyncInv = resyncInventory(msg);
-                if (resyncPos != null || resyncInv) {
-                    rt.runOnMain(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (resyncPos != null) {
-                                rt.resyncBlockAndNeighbors(p, resyncPos);
-                            }
-                            if (resyncInv) {
-                                rt.resyncInventory(p);
-                            }
-                        }
-                    });
-                }
+            final BlockPos resyncPos = resyncPosition(msg);
+            final boolean resyncInv = resyncInventory(msg);
+            if (resyncPos != null || resyncInv) {
+                sink.runOnMain(new Runnable() {
+                    @Override
+                    public void run() {
+                        sink.resyncBlockAndInventory(uuid, resyncPos, resyncInv);
+                    }
+                });
             }
             ReferenceCountUtil.release(msg);
             return;
@@ -123,7 +128,7 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
     }
 
     /** Strict allow-list for a locked connection; everything not listed is dropped. */
-    private static boolean isAllowedWhileLocked(Object msg) {
+    static boolean isAllowedWhileLocked(Object msg) {
         if (msg instanceof CPacketPlayer) {
             return true; // movement/look: tick anchor enforcement pulls position back every tick
         }
@@ -132,16 +137,21 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
             return true;
         }
         if (msg instanceof CPacketCustomPayload) {
-            return "unilogin:auth".equals(((CPacketCustomPayload) msg).getChannelName());
+            return isAllowedCustomChannel(((CPacketCustomPayload) msg).getChannelName());
         }
         // Forge's NetworkDispatcher (fml:packet_handler) sits BEFORE the vanilla packet_handler
-        // and re-emits every registered-channel custom payload as an FMLProxyPacket, so the
-        // guard actually sees an FMLProxyPacket on the unilogin:auth channel rather than
-        // CPacketCustomPayload. Allow only our authentication channel here.
+        // and re-emits every registered-channel custom payload as an FMLProxyPacket.
         if (msg instanceof FMLProxyPacket) {
-            return "unilogin:auth".equals(((FMLProxyPacket) msg).channel());
+            return isAllowedCustomChannel(((FMLProxyPacket) msg).channel());
         }
         return false;
+    }
+
+    private static boolean isAllowedCustomChannel(String ch) {
+        return NetworkChannel.NAME.equals(ch)
+                || "FML|HS".equals(ch)
+                || "REGISTER".equals(ch)
+                || "UNREGISTER".equals(ch);
     }
 
     /** Position whose authoritative block state should be re-sent for a denied packet, if any. */

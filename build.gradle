@@ -36,15 +36,16 @@ repositories {
 }
 
 configurations {
-    // Dependencies merged unmodified into the Universal Jar. They are pure Java /
-    // JDBC drivers; MC and Forge classes are never bundled.
-    bundled
+    // Dependencies packaged into a nested unilogin-libs.jar loaded only by UniLogin's
+    // isolated URLClassLoader so they never collide with Forge's root classpath.
+    bundled {
+        transitive = false
+    }
 }
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
 
-    compileOnly 'org.mindrot:jbcrypt:0.4'
     // Forge 1.12.2 ships ASM 5.2 (asm-debug-all) for its coremod framework; used by our
     // pre-login duplicate-login guard transformer (never bundled into the jar).
     compileOnly 'org.ow2.asm:asm-debug-all:5.2'
@@ -55,9 +56,9 @@ dependencies {
     bundled 'com.mysql:mysql-connector-j:8.0.33'
     bundled 'org.mariadb.jdbc:mariadb-java-client:3.3.3'
     bundled 'org.postgresql:postgresql:42.7.3'
-    bundled 'org.slf4j:slf4j-api:1.7.36'
 
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.ow2.asm:asm-debug-all:5.2'
     testImplementation 'org.mindrot:jbcrypt:0.4'
     testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
     testImplementation 'com.h2database:h2:2.1.214'
@@ -70,7 +71,32 @@ processResources {
     }
 }
 
+// Nested library archive loaded only by UniLogin's isolated URLClassLoader so bundled
+// JDBC drivers and jBCrypt never pollute Forge's root LaunchClassLoader.
+task depsJar(type: Jar) {
+    archiveName = 'unilogin-libs.jar'
+    destinationDir = file("$buildDir/tmp/deps")
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from({ configurations.bundled.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+        exclude 'META-INF/versions/**'
+        exclude 'module-info.class'
+        exclude 'META-INF/maven/**'
+        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
+        exclude 'LICENSE*', 'NOTICE*'
+        exclude 'org/slf4j/**'
+        exclude 'org/apache/commons/logging/**'
+        exclude 'com/sun/jna/**'
+        exclude 'com/google/protobuf/**'
+        exclude 'waffle/**'
+        exclude 'com/github/benmanes/caffeine/**'
+        exclude 'org/checkerframework/**'
+    }
+}
+
 jar {
+    dependsOn depsJar
     archiveName = 'UniLogin-1.0.0-1.12.2-Forge.jar'
     manifest {
         attributes([
@@ -82,6 +108,7 @@ jar {
             'UniLogin-Protocol-Version'  : '1',
             'UniLogin-Schema-Version'    : '1',
             'UniLogin-API-Version'       : '1.0.0',
+            'UniLogin-Bundled-Libraries' : 'unilogin-libs.jar',
             // Forge 1.12.2 coremod: ASM transformer adds the pre-login duplicate guard to
             // NetHandlerLoginServer.tryAcceptPlayer (before vanilla's duplicate old-session kick).
             'FMLCorePlugin'              : 'io.github.codfish789.unilogin.coremod.UniLoginCoremod',
@@ -89,14 +116,8 @@ jar {
             'ForceLoadAsMod'             : 'true'
         ])
     }
-    from({ configurations.bundled.collect { zipTree(it) } }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'META-INF/versions/**'
-        exclude 'module-info.class'
-        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
-        exclude 'META-INF/maven/**'
-    }
+    from(depsJar.archivePath)
+    from('LICENSE')
     from('LICENSE') {
         into 'META-INF'
     }

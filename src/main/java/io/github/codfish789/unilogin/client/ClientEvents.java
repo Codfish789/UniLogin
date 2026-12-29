@@ -1,12 +1,20 @@
 package io.github.codfish789.unilogin.client;
 
+import net.minecraftforge.client.event.ClientChatEvent;
+import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
-import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 
 /** Client-bus glue: tick driver for the client runtime, modal GUI anti-popup, disconnect reset. */
 public final class ClientEvents {
+
+    @SubscribeEvent
+    public void onClientChat(ClientChatEvent e) {
+        if (e != null) {
+            ClientRuntime.onSensitiveClientCommand(e.getMessage());
+        }
+    }
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent e) {

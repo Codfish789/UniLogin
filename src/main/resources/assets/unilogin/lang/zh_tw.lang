@@ -86,3 +86,4 @@ unilogin.error.usage=Invalid arguments. Usage: {usage}
 unilogin.error.purge_min_days=Days must be at least {minDays}.
 unilogin.gui.checkbox.rememberPassword=記住密碼
 unilogin.chat.register.successLoginRequired=Registration successful. Please enter /login <password> to log in.
+unilogin.chat.protocolMismatch=Your client protocol ({clientVersion}) is not compatible with the server ({serverVersion}). Switched to chat-command login.

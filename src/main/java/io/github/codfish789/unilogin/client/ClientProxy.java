@@ -16,6 +16,7 @@ public final class ClientProxy extends CommonProxy {
 
     @Override
     public void preInit(FMLPreInitializationEvent event) {
+        super.preInit(event);
         NetworkChannel.initClientReceiver();
         ClientRuntime.init();
         ClientEvents events = new ClientEvents();

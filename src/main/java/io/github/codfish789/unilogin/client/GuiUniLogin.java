@@ -116,6 +116,7 @@ public final class GuiUniLogin extends GuiScreen {
 
     @Override
     public void initGui() {
+        org.lwjgl.input.Keyboard.enableRepeatEvents(true);
         this.computeLayout();
         this.buttonList.clear();
         // Window resize / GUI-scale changes re-run initGui on the same screen. Keep whatever the
@@ -144,7 +145,7 @@ public final class GuiUniLogin extends GuiScreen {
         rememberInitialized = true;
         boolean register = registerForm();
         String saved = null;
-        if (firstInit && !register) {
+        if (firstInit && !register && !ClientRuntime.suppressAutofill) {
             saved = ClientRuntime.rememberedPasswordFor(ClientRuntime.currentServerKey(),
                     ClientRuntime.currentUsername());
         }
@@ -261,6 +262,11 @@ public final class GuiUniLogin extends GuiScreen {
             return;
         }
         GuiTextField target = (focused == 1 && registerForm()) ? confirmField : pwField;
+        boolean masked = (target == confirmField) ? !revealConfirm : !revealPw;
+        if (masked && (GuiScreen.isKeyComboCtrlC(keyCode) || GuiScreen.isKeyComboCtrlX(keyCode)
+                || typedChar == 3 || typedChar == 24)) {
+            return; // block copy/cut while password field is masked
+        }
         if (target != null && target.textboxKeyTyped(typedChar, keyCode)) {
             localErrorKey = null;
             localErrorText = null;
@@ -416,6 +422,7 @@ public final class GuiUniLogin extends GuiScreen {
 
     @Override
     public void onGuiClosed() {
+        org.lwjgl.input.Keyboard.enableRepeatEvents(false);
         clearFields();
     }
 
@@ -637,6 +644,10 @@ public final class GuiUniLogin extends GuiScreen {
         // White 1x non-bold form-name heading with shadow.
         String titleKey = register ? "unilogin.gui.title.register" : "unilogin.gui.title.login";
         drawCenteredShadow(ClientRuntime.tr(titleKey), cx, this.headingY, 0xFFFFFFFF);
+        if (ClientRuntime.challenge != null && ClientRuntime.challenge.welcome != null
+                && !ClientRuntime.challenge.welcome.isEmpty()) {
+            drawFittedCentered(ClientRuntime.challenge.welcome, cx, this.headingY + 14, 0xFFAAAAAA, true);
+        }
 
         // White labels with shadow, left-aligned to the input edge.
         this.fontRenderer.drawStringWithShadow(ClientRuntime.tr("unilogin.gui.field.password"),

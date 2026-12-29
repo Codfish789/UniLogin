@@ -11,49 +11,44 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * Pre-login duplicate-login guard for Forge 1.12.2.
+ * Pre-login duplicate-login guard for Forge 1.12.2 (H-12: clean boolean early return instead
+ * of exception-driven control flow).
  *
- * <p>Injected at the HEAD of {@code NetHandlerLoginServer.tryAcceptPlayer}, which runs before
- * {@code PlayerList.createPlayerForUser} would kick every existing player sharing the incoming
- * UUID ({@code multiplayer.disconnect.duplicate_login}). If a live session or online player
- * already uses the same name (case-insensitive) or UUID, the NEW login is disconnected with the
- * localized {@code unilogin.kick.alreadyOnline} text and the method is aborted by exception;
- * the old session, its connection and its player-list entry are never disturbed.</p>
- *
- * <p>The incoming profile is read reflectively by field type, so the hook is independent of
- * MCP/SRG field names. Exempt joins (auth dormant: online-mode with enableInOnlineMode=false,
- * LAN auth disabled, host bypass) keep vanilla behaviour.</p>
+ * <p>Injected at the HEAD of {@code NetHandlerLoginServer.tryAcceptPlayer}: if a live session
+ * or online player already uses the same name (case-insensitive) or UUID, disconnects the NEW
+ * connection with {@code unilogin.kick.alreadyOnline} and returns {@code true} so the patched
+ * method executes a normal {@code RETURN} without disturbing the existing session.</p>
  */
 public final class LoginDuplicateGuard {
 
     private LoginDuplicateGuard() {
     }
 
-    /** Injected hook. Never throws a normal exception; only DuplicateLoginAbort for refusal. */
-    public static void check(Object handlerObj) {
+    /** Injected hook: returns true when the duplicate login was disconnected and tryAcceptPlayer must return. */
+    public static boolean shouldAbort(Object handlerObj) {
         try {
             if (!(handlerObj instanceof NetHandlerLoginServer)) {
-                return;
+                return false;
             }
             NetHandlerLoginServer handler = (NetHandlerLoginServer) handlerObj;
             GameProfile profile = readProfile(handler);
             if (profile == null || profile.getName() == null || profile.getName().isEmpty()) {
-                return;
+                return false;
             }
             UniLoginRuntime rt = UniLoginRuntime.get();
             if (rt == null) {
-                return;
+                return false;
             }
             String name = profile.getName();
             if (rt.isJoinExemptName(name)) {
-                return; // authentication dormant for this join class: keep vanilla duplicate behaviour
+                return false;
             }
             UUID id = profile.getId();
             if (id == null) {
                 id = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
             }
             if (!rt.hasActiveDuplicate(name, id)) {
-                return;
+                return false;
             }
             UniLoginMod.LOGGER.info(
                     "UniLogin: refused duplicate login for {} before vanilla duplicate-kick; existing session preserved",
@@ -65,12 +60,10 @@ public final class LoginDuplicateGuard {
                 UniLoginMod.LOGGER.warn("UniLogin: duplicate-login disconnect failed ({})",
                         t.getClass().getSimpleName());
             }
-            throw DuplicateLoginAbort.INSTANCE;
-        } catch (DuplicateLoginAbort abort) {
-            throw abort;
+            return true;
         } catch (Throwable t) {
-            // Never break the login pipeline because of the guard itself.
             UniLoginMod.LOGGER.warn("UniLogin duplicate-login guard error ({})", t.getClass().getSimpleName());
+            return false;
         }
     }
 

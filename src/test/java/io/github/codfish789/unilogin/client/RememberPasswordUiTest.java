@@ -112,7 +112,7 @@ public class RememberPasswordUiTest {
         assertTrue("second initGui does not reset the flag", init.indexOf("rememberInitialized = true;")
                 > init.indexOf("boolean firstInit = !rememberInitialized;"));
         assertTrue("only the first init+LOGIN branch queries the record",
-                init.contains("if (firstInit && !register) {") && countOccurrences(init, "rememberedPasswordFor(") == 1);
+                init.contains("if (firstInit && !register && !ClientRuntime.suppressAutofill) {") && countOccurrences(init, "rememberedPasswordFor(") == 1);
         assertTrue("password written only when a record was read on first init",
                 init.indexOf("if (hasSaved)") > init.indexOf("rememberCheckedForInit(")
                         && init.indexOf("pwField.setText(saved);") > init.indexOf("if (hasSaved)"));
@@ -129,7 +129,7 @@ public class RememberPasswordUiTest {
         assertTrue("once-per-screen guard", init.contains("boolean firstInit = !rememberInitialized;")
                 && init.contains("rememberInitialized = true;"));
         assertTrue("autofill only on first init of a LOGIN screen",
-                init.contains("if (firstInit && !register)"));
+                init.contains("if (firstInit && !register && !ClientRuntime.suppressAutofill)"));
         assertTrue("autofill hooks into initGui", init.contains("rememberedPasswordFor(ClientRuntime.currentServerKey(),"));
         assertTrue("autofill sets password field", init.contains("pwField.setText(saved);"));
         assertTrue("init state goes through explicit helper",
@@ -204,7 +204,7 @@ public class RememberPasswordUiTest {
                 && rt.contains("\"rememberedUsername\"") && rt.contains("\"rememberedPassword\""));
         assertTrue("saveConfig keeps existing fields", rt.contains("o.addProperty(\"configVersion\", 1);")
                 && rt.contains("lastUiMode") && rt.contains("keybind"));
-        assertTrue("POSIX 0600 best effort", rt.contains("setPosixFilePermissions") && rt.contains("\"rw-------\""));
+        assertTrue("POSIX 0600 atomic write helper", rt.contains("ClientConfigFile.writePrivateAtomically"));
     }
 
     @Test

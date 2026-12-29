@@ -4,23 +4,25 @@ import net.minecraft.launchwrapper.IClassTransformer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FrameNode;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 /**
- * Minimal ASM transformer for Forge 1.12.2: prepends a straight-line call
- * {@code LoginDuplicateGuard.check(this)} to {@code NetHandlerLoginServer.tryAcceptPlayer}.
+ * Minimal ASM transformer for Forge 1.12.2: prepends
+ * {@code if (LoginDuplicateGuard.shouldAbort(this)) return;} to
+ * {@code NetHandlerLoginServer.tryAcceptPlayer} ({@code func_147326_c} / obf {@code b ()V}).
  *
- * <p>Forge 1.12.2 runs coremod transformers on the <b>obfuscated</b> Minecraft class name
- * ({@code pc} = NetHandlerLoginServer), with the deobfuscated name passed as
- * {@code transformedName}; method names are still the obfuscated mapping name at this stage
- * ({@code b ()V} = {@code tryAcceptPlayer} / {@code func_147326_c} in MCP/SRG, per the
- * 1.12.2 joined mapping). Dev environments see MCP names ({@code tryAcceptPlayer}). All forms
- * are matched. The injected code adds no branch/label, so only {@code COMPUTE_MAXS} is needed
- * and the original stack-map frames stay valid.</p>
+ * <p>Uses {@code COMPUTE_MAXS} ONLY with an explicit {@code F_SAME} frame when the target
+ * class uses Java 7+ stack map frames (zero {@code COMPUTE_FRAMES}, zero {@code Class.forName},
+ * zero exception-based control flow).</p>
  */
 public final class LoginGuardTransformer implements IClassTransformer {
 
@@ -40,16 +42,26 @@ public final class LoginGuardTransformer implements IClassTransformer {
             ClassReader reader = new ClassReader(basicClass);
             ClassNode node = new ClassNode();
             reader.accept(node, 0);
+            int major = node.version & 0xFFFF;
             boolean patched = false;
             boolean obfClass = OBF_CLASS.equals(name);
             for (MethodNode method : node.methods) {
                 boolean nameMatch = "func_147326_c".equals(method.name) || "tryAcceptPlayer".equals(method.name)
                         || (obfClass && "b".equals(method.name));
-                if (nameMatch && "()V".equals(method.desc)) {
+                if (nameMatch && "()V".equals(method.desc)
+                        && (method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0) {
+                    boolean emitFrame = major >= Opcodes.V1_7 || hasFrames(method);
+                    LabelNode proceed = new LabelNode();
                     InsnList insn = new InsnList();
                     insn.add(new VarInsnNode(Opcodes.ALOAD, 0));
-                    insn.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK_OWNER, "check",
-                            "(Ljava/lang/Object;)V", false));
+                    insn.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK_OWNER, "shouldAbort",
+                            "(Ljava/lang/Object;)Z", false));
+                    insn.add(new JumpInsnNode(Opcodes.IFEQ, proceed));
+                    insn.add(new InsnNode(Opcodes.RETURN));
+                    insn.add(proceed);
+                    if (emitFrame) {
+                        insn.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+                    }
                     method.instructions.insert(insn);
                     patched = true;
                 }
@@ -67,5 +79,14 @@ public final class LoginGuardTransformer implements IClassTransformer {
                     "UniLogin coremod: login guard transform failed ({})", t.toString());
             return basicClass;
         }
+    }
+
+    private static boolean hasFrames(MethodNode m) {
+        for (AbstractInsnNode n = m.instructions.getFirst(); n != null; n = n.getNext()) {
+            if (n instanceof FrameNode) {
+                return true;
+            }
+        }
+        return false;
     }
 }

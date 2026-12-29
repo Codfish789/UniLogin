@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.server;
 
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.protocol.Frames;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -68,14 +69,21 @@ public final class NetworkChannel {
         ch.sendToServer(packet);
     }
 
-    private static byte[] copyPayload(FMLProxyPacket packet) {
+    static byte[] copyPayload(FMLProxyPacket packet, int maxBytes) {
+        if (packet == null) {
+            return null;
+        }
         ByteBuf buf = packet.payload();
         if (buf == null) {
             return null;
         }
         ByteBuf dup = buf.duplicate();
         dup.readerIndex(0);
-        byte[] data = new byte[dup.readableBytes()];
+        int readable = dup.readableBytes();
+        if (readable <= 0 || readable > maxBytes) {
+            return null;
+        }
+        byte[] data = new byte[readable];
         dup.readBytes(data);
         return data;
     }
@@ -97,7 +105,7 @@ public final class NetworkChannel {
                     return;
                 }
                 final UUID uuid = player.getUniqueID();
-                final byte[] wire = copyPayload(pkt);
+                final byte[] wire = copyPayload(pkt, Frames.MAX_INBOUND_BYTES);
                 if (wire == null || wire.length == 0) {
                     return;
                 }
@@ -125,7 +133,7 @@ public final class NetworkChannel {
                 if (pkt == null || !NAME.equals(pkt.channel())) {
                     return;
                 }
-                byte[] wire = copyPayload(pkt);
+                byte[] wire = copyPayload(pkt, 16384);
                 if (wire == null || wire.length == 0) {
                     return;
                 }

@@ -10,12 +10,13 @@ import java.util.Map;
  * {@code PlayerList.createPlayerForUser}, which kicks the existing session with
  * {@code multiplayer.disconnect.duplicate_login}. To keep the old session untouched
  * (RETROFIT_CHECKLIST §3.3), {@link LoginGuardTransformer} prepends
- * {@link LoginDuplicateGuard#check(Object)} to {@code NetHandlerLoginServer.tryAcceptPlayer}.
+ * {@link LoginDuplicateGuard#shouldAbort(Object)} to {@code NetHandlerLoginServer.tryAcceptPlayer}.
  *
  * <p>Nothing else is transformed; the coremod does not register dimensions or alter gameplay.
  * Classes of this package are excluded from transformation.</p>
  */
 @IFMLLoadingPlugin.MCVersion("1.12.2")
+@IFMLLoadingPlugin.SortingIndex(1001)
 @IFMLLoadingPlugin.TransformerExclusions({"io.github.codfish789.unilogin.coremod."})
 public final class UniLoginCoremod implements IFMLLoadingPlugin {
 

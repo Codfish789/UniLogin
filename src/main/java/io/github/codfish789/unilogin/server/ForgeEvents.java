@@ -32,7 +32,7 @@ import java.util.UUID;
 public final class ForgeEvents {
 
     private static boolean locked(EntityPlayer p) {
-        if (p == null || p.world == null || p.world.isRemote) {
+        if (p == null || p.world == null || p.world.isRemote || p instanceof net.minecraftforge.common.util.FakePlayer) {
             return false;
         }
         UniLoginRuntime rt = UniLoginRuntime.get();
