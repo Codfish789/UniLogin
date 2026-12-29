@@ -81,9 +81,6 @@ final class AuthSession {
     int uiMode = MODE_UNKNOWN;
     boolean guiOpen;
     int form = 1;
-    /** 1.10.2 mob-target guard: capabilities.disableDamage was force-enabled while locked. */
-    boolean disableDamageSet;
-    boolean priorDisableDamage;
     String clientModVersion = "";
     volatile String locale = null;
 
@@ -99,6 +96,17 @@ final class AuthSession {
     double anchorX, anchorY, anchorZ;
     int anchorDim;
     float anchorYaw, anchorPitch;
+
+    /** Netty channel owning this session (prevents stale disconnect from tearing down a reconnect). */
+    volatile io.netty.channel.Channel guardChannel;
+
+    // Pre-lock vitals snapshot (M-01: never heal/refill health, hunger, air, or extinguish fire permanently).
+    boolean vitalsSnapshotted;
+    float snapHealth;
+    int snapFoodLevel;
+    float snapSaturation;
+    int snapAir;
+    int snapFireTicks;
 
     // command path single-submission lock shares the same inFlight slot
 

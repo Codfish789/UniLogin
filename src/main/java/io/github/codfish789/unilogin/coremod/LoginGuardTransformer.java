@@ -2,29 +2,28 @@ package io.github.codfish789.unilogin.coremod;
 
 import net.minecraft.launchwrapper.IClassTransformer;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.Label;
-import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FrameNode;
+import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.JumpInsnNode;
+import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.VarInsnNode;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * ASM transformer for the 1.8.9 pre-login duplicate-session guard.
+ * ASM transformer for the 1.10.2 pre-login duplicate-session guard.
  *
- * <p>Targets {@code net.minecraft.server.management.ServerConfigurationManager} and the
- * unique descriptor {@code (Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;}
- * ({@code allowUserToConnect}; matched by descriptor so SRG method-name remapping is
- * irrelevant). It prepends:</p>
- *
- * <pre>
- *   String refusal = LoginDuplicateGuard.deny(gameProfile);
- *   if (refusal != null) return refusal;
- * </pre>
- *
- * <p>The injected branch is tiny; frames are recomputed with COMPUTE_FRAMES so the class
- * verifies on Java 8 even though the original 1.8.9 code targets major 50.</p>
+ * <p>Targets {@code net.minecraft.server.management.PlayerList} and the unique descriptor
+ * {@code (Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;}
+ * ({@code allowUserToConnect}). Uses {@code COMPUTE_MAXS} ONLY with an explicit
+ * {@code F_SAME1} frame when needed (avoiding {@code COMPUTE_FRAMES} and {@code Class.forName}).</p>
  */
 public final class LoginGuardTransformer implements IClassTransformer {
 
@@ -45,42 +44,38 @@ public final class LoginGuardTransformer implements IClassTransformer {
         }
         try {
             ClassReader cr = new ClassReader(basicClass);
-            ClassWriter cw = new SafeClassWriter(cr, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-            final boolean[] injected = {false};
-            ClassVisitor cv = new ClassVisitor(Opcodes.ASM5, cw) {
-                @Override
-                public MethodVisitor visitMethod(int access, String mName, String desc, String signature,
-                                                 String[] exceptions) {
-                    MethodVisitor mv = super.visitMethod(access, mName, desc, signature, exceptions);
-                    if (ALLOW_DESC.equals(desc) && !"<init>".equals(mName)) {
-                        injected[0] = true;
-                        final MethodVisitor out = mv;
-                        return new MethodVisitor(Opcodes.ASM5, out) {
-                            @Override
-                            public void visitCode() {
-                                super.visitCode();
-                                // local 2 = GameProfile (instance method: 0=this, 1=SocketAddress, 2=GameProfile)
-                                out.visitVarInsn(Opcodes.ALOAD, 2);
-                                out.visitMethodInsn(Opcodes.INVOKESTATIC, HOOK_OWNER, "deny",
-                                        "(Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;", false);
-                                Label proceed = new Label();
-                                out.visitInsn(Opcodes.DUP);
-                                out.visitJumpInsn(Opcodes.IFNULL, proceed);
-                                out.visitInsn(Opcodes.ARETURN);
-                                out.visitLabel(proceed);
-                                out.visitInsn(Opcodes.POP);
-                            }
-                        };
+            ClassNode node = new ClassNode();
+            cr.accept(node, 0);
+            int major = node.version & 0xFFFF;
+            boolean injected = false;
+            for (MethodNode m : node.methods) {
+                if (ALLOW_DESC.equals(m.desc) && !"<init>".equals(m.name)
+                        && (m.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0) {
+                    boolean emitFrame = major >= Opcodes.V1_7 || hasFrames(m);
+                    InsnList patch = new InsnList();
+                    LabelNode proceed = new LabelNode();
+                    patch.add(new VarInsnNode(Opcodes.ALOAD, 2));
+                    patch.add(new MethodInsnNode(Opcodes.INVOKESTATIC, HOOK_OWNER, "deny",
+                            "(Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;", false));
+                    patch.add(new InsnNode(Opcodes.DUP));
+                    patch.add(new JumpInsnNode(Opcodes.IFNULL, proceed));
+                    patch.add(new InsnNode(Opcodes.ARETURN));
+                    patch.add(proceed);
+                    if (emitFrame) {
+                        patch.add(new FrameNode(Opcodes.F_SAME1, 0, null, 1, new Object[]{"java/lang/String"}));
                     }
-                    return mv;
+                    patch.add(new InsnNode(Opcodes.POP));
+                    m.instructions.insert(patch);
+                    injected = true;
                 }
-            };
-            cr.accept(cv, ClassReader.EXPAND_FRAMES);
-            if (!injected[0]) {
+            }
+            if (!injected) {
                 System.out.println("[UniLogin] coremod: allowUserToConnect descriptor not found in "
                         + transformedName + "; duplicate-login pre-guard NOT installed");
                 return basicClass;
             }
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            node.accept(cw);
             byte[] out = cw.toByteArray();
             if (LOGGED.compareAndSet(false, true)) {
                 System.out.println("[UniLogin] coremod: pre-login duplicate-session guard installed on "
@@ -94,34 +89,12 @@ public final class LoginGuardTransformer implements IClassTransformer {
         }
     }
 
-    /** Frame computation helper: resolves hierarchies through the coremod class loader, fallback Object. */
-    private static final class SafeClassWriter extends ClassWriter {
-        SafeClassWriter(ClassReader cr, int flags) {
-            super(cr, flags);
-        }
-
-        @Override
-        protected String getCommonSuperClass(String type1, String type2) {
-            try {
-                ClassLoader cl = LoginGuardTransformer.class.getClassLoader();
-                Class<?> c = Class.forName(type1.replace('/', '.'), false, cl);
-                Class<?> d = Class.forName(type2.replace('/', '.'), false, cl);
-                if (c.isAssignableFrom(d)) {
-                    return type1;
-                }
-                if (d.isAssignableFrom(c)) {
-                    return type2;
-                }
-                if (c.isInterface() || d.isInterface()) {
-                    return "java/lang/Object";
-                }
-                do {
-                    c = c.getSuperclass();
-                } while (c != null && !c.isAssignableFrom(d));
-                return c == null ? "java/lang/Object" : c.getName().replace('.', '/');
-            } catch (Throwable t) {
-                return "java/lang/Object";
+    private static boolean hasFrames(MethodNode m) {
+        for (AbstractInsnNode n = m.instructions.getFirst(); n != null; n = n.getNext()) {
+            if (n instanceof FrameNode) {
+                return true;
             }
         }
+        return false;
     }
 }

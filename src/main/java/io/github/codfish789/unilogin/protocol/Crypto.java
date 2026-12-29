@@ -5,6 +5,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.OAEPParameterSpec;
 import javax.crypto.spec.PSource;
 import javax.crypto.spec.SecretKeySpec;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
@@ -95,8 +96,7 @@ public final class Crypto {
         if (rsa.getModulus() == null || rsa.getModulus().bitLength() != RSA_BITS) {
             throw new GeneralSecurityException("RSA modulus must be 2048 bits");
         }
-        if (rsa.getPublicExponent() == null || rsa.getPublicExponent().signum() <= 0
-                || rsa.getPublicExponent().intValue() < 3 || rsa.getPublicExponent().testBit(0) == false) {
+        if (rsa.getPublicExponent() == null || !BigInteger.valueOf(65537).equals(rsa.getPublicExponent())) {
             throw new GeneralSecurityException("invalid RSA public exponent");
         }
         return rsa;

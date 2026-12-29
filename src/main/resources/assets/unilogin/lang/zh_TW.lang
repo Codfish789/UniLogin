@@ -90,3 +90,5 @@ unilogin.reminder.subtitle.register=&b/register&r &7<密碼> <確認密碼>
 unilogin.reminder.subtitle.login=&b/login&r &7<密碼>
 unilogin.reminder.actionbar=&7剩餘時間：&6{seconds} 秒 &8· &7剩餘次數：&6{attempts}
 unilogin.gui.checkbox.rememberPassword=記住密碼
+unilogin.chat.protocolMismatch=您的客戶端協定（{clientVersion}）與伺服器（{serverVersion}）不相容。切換到聊天命令登入。
+unilogin.chat.register.successLoginRequired=註冊成功。請輸入/login <password>進行登入。
