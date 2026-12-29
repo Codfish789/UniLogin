@@ -1,29 +1,21 @@
 package io.github.codfish789.unilogin.fabric;
 
+import net.minecraft.network.listener.ClientPlayPacketListener;
 import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.s2c.common.CommonPingS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockBreakingProgressS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockEntityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockEventS2CPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
-import net.minecraft.network.packet.s2c.play.ChatMessageS2CPacket;
-import net.minecraft.network.packet.s2c.play.ChatSuggestionsS2CPacket;
-import net.minecraft.network.packet.s2c.play.DeathMessageS2CPacket;
-import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
-import net.minecraft.network.packet.s2c.play.PlayerListHeaderS2CPacket;
-import net.minecraft.network.packet.s2c.play.ProfilelessChatMessageS2CPacket;
-import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
-import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
-import net.minecraft.network.packet.s2c.play.ScoreboardPlayerUpdateS2CPacket;
-import net.minecraft.network.packet.s2c.play.TeamS2CPacket;
-import net.minecraft.text.Text;
-import net.minecraft.text.TranslatableTextContent;
 import net.minecraft.network.packet.s2c.play.BundleS2CPacket;
+import net.minecraft.network.packet.s2c.play.ChatSuggestionsS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChunkBiomeDataS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChunkDataS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChunkDeltaUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.ChunkRenderDistanceCenterS2CPacket;
 import net.minecraft.network.packet.s2c.play.DamageTiltS2CPacket;
+import net.minecraft.network.packet.s2c.play.DeathMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntitiesDestroyS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntityAnimationS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntityAttachS2CPacket;
@@ -41,21 +33,29 @@ import net.minecraft.network.packet.s2c.play.EntityTrackerUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.ExperienceOrbSpawnS2CPacket;
 import net.minecraft.network.packet.s2c.play.ExplosionS2CPacket;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.ItemPickupAnimationS2CPacket;
 import net.minecraft.network.packet.s2c.play.LightUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.LookAtS2CPacket;
 import net.minecraft.network.packet.s2c.play.MapUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.NbtQueryResponseS2CPacket;
 import net.minecraft.network.packet.s2c.play.ParticleS2CPacket;
-import net.minecraft.network.packet.s2c.common.CommonPingS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlaySoundFromEntityS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlaySoundS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListHeaderS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerRemoveS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerSpawnPositionS2CPacket;
+import net.minecraft.network.packet.s2c.play.ProfilelessChatMessageS2CPacket;
 import net.minecraft.network.packet.s2c.play.RemoveEntityStatusEffectS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardDisplayS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardObjectiveUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.ScoreboardPlayerUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.SetCameraEntityS2CPacket;
 import net.minecraft.network.packet.s2c.play.SignEditorOpenS2CPacket;
 import net.minecraft.network.packet.s2c.play.StopSoundS2CPacket;
+import net.minecraft.network.packet.s2c.play.TeamS2CPacket;
 import net.minecraft.network.packet.s2c.play.UnloadChunkS2CPacket;
 import net.minecraft.network.packet.s2c.play.VehicleMoveS2CPacket;
 import net.minecraft.network.packet.s2c.play.WorldBorderCenterChangedS2CPacket;
@@ -65,8 +65,16 @@ import net.minecraft.network.packet.s2c.play.WorldBorderSizeChangedS2CPacket;
 import net.minecraft.network.packet.s2c.play.WorldBorderWarningBlocksChangedS2CPacket;
 import net.minecraft.network.packet.s2c.play.WorldBorderWarningTimeChangedS2CPacket;
 import net.minecraft.network.packet.s2c.play.WorldEventS2CPacket;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.text.TranslatableTextContent;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * task-76 P1-2 runtime filter: suppresses world-data / entity / position / block / particle /
@@ -117,7 +125,7 @@ public final class LockedPacketFilter {
      * system messages are suppressed by {@link #isOtherPlayerJoinLeaveMessage(GameMessageS2CPacket)}.
      */
     private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
-            BossBarS2CPacket.class, ChatMessageS2CPacket.class, ChatSuggestionsS2CPacket.class,
+            BossBarS2CPacket.class, ChatSuggestionsS2CPacket.class,
             DeathMessageS2CPacket.class, PlayerListHeaderS2CPacket.class,
             ProfilelessChatMessageS2CPacket.class, ScoreboardDisplayS2CPacket.class,
             ScoreboardObjectiveUpdateS2CPacket.class, ScoreboardPlayerUpdateS2CPacket.class,
@@ -128,9 +136,82 @@ public final class LockedPacketFilter {
         return packet != null && PRE_VOID_DROP.contains(packet.getClass());
     }
 
-    /** task-82: true when this other-player info packet must be dropped for a locked void player. */
+    private static final int MAX_BUNDLE_DEPTH = 8;
+
+    /** Without a viewer, packets requiring a per-player rewrite cannot be sent intact. */
     public static boolean shouldDropLockedInfo(Packet<?> packet) {
-        return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
+        return filterLockedInfo(packet, null, 0) != packet;
+    }
+
+    /** Returns the original packet, a self-only replacement, or null to suppress delivery. */
+    public static Packet<?> filterLockedInfo(Packet<?> packet, ServerPlayerEntity player) {
+        return filterLockedInfo(packet, player, 0);
+    }
+
+    @SuppressWarnings("unchecked") // Every replacement below is a server-to-client play packet.
+    private static Packet<?> filterLockedInfo(Packet<?> packet, ServerPlayerEntity player, int depth) {
+        if (packet == null || LOCKED_INFO_DROP.contains(packet.getClass())) {
+            return null;
+        }
+        if (packet instanceof BundleS2CPacket bundle) {
+            if (depth >= MAX_BUNDLE_DEPTH) {
+                return null;
+            }
+            return BundleContents.filter(bundle, bundle.getPackets(),
+                    child -> (Packet<ClientPlayPacketListener>) filterLockedInfo(child, player, depth + 1),
+                    BundleS2CPacket::new);
+        }
+        if (packet instanceof PlayerListS2CPacket info) {
+            if (player == null) {
+                return null;
+            }
+            UUID self = player.getUuid();
+            boolean hasSelf = false;
+            boolean hasOther = false;
+            for (PlayerListS2CPacket.Entry entry : info.getEntries()) {
+                if (self.equals(entry.profileId())) {
+                    hasSelf = true;
+                } else {
+                    hasOther = true;
+                }
+            }
+            if (hasOther) {
+                return hasSelf ? new PlayerListS2CPacket(info.getActions(), List.of(player)) : null;
+            }
+        }
+        if (packet instanceof PlayerRemoveS2CPacket remove) {
+            if (player == null) {
+                return null;
+            }
+            UUID self = player.getUuid();
+            if (remove.profileIds().stream().anyMatch(id -> !self.equals(id))) {
+                return remove.profileIds().contains(self) ? new PlayerRemoveS2CPacket(List.of(self)) : null;
+            }
+        }
+        if (packet instanceof GameMessageS2CPacket message && isOtherPlayerJoinLeaveMessage(message)) {
+            return null;
+        }
+        return packet;
+    }
+
+    static final class BundleContents {
+        private BundleContents() {}
+
+        static <T, B> B filter(B original, Iterable<T> children, UnaryOperator<T> filter, Function<List<T>, B> pack) {
+            List<T> kept = new ArrayList<>();
+            boolean changed = false;
+            for (T child : children) {
+                T result = filter.apply(child);
+                if (result != null) {
+                    kept.add(result);
+                }
+                changed |= result == null || result != child;
+            }
+            if (!changed) {
+                return original;
+            }
+            return kept.isEmpty() ? null : pack.apply(kept);
+        }
     }
 
     /**

@@ -54,9 +54,9 @@ public final class IsolationSecurityPolicy {
             "ButtonClickC2SPacket", "ClickSlotC2SPacket", "ClientCommandC2SPacket",
             "ClientStatusC2SPacket", "CloseHandledScreenC2SPacket", "CraftRequestC2SPacket",
             "CreativeInventoryActionC2SPacket", "HandSwingC2SPacket", "JigsawGeneratingC2SPacket",
-            "MessageAcknowledgmentC2SPacket", "PickFromInventoryC2SPacket", "PlayerActionC2SPacket",
+            "PickFromInventoryC2SPacket", "PlayerActionC2SPacket",
             "PlayerInputC2SPacket", "PlayerInteractBlockC2SPacket", "PlayerInteractEntityC2SPacket",
-            "PlayerInteractItemC2SPacket", "PlayerMoveC2SPacket", "PlayerSessionC2SPacket",
+            "PlayerInteractItemC2SPacket", "PlayerMoveC2SPacket",
             "CommonPongC2SPacket", "QueryBlockNbtC2SPacket", "QueryEntityNbtC2SPacket",
             "RecipeBookDataC2SPacket", "RecipeCategoryOptionsC2SPacket", "RenameItemC2SPacket",
             "ResourcePackStatusC2SPacket", "SelectMerchantTradeC2SPacket", "SpectatorTeleportC2SPacket",
@@ -75,7 +75,7 @@ public final class IsolationSecurityPolicy {
      * players are removed again.
      */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
-            "BossBarS2CPacket", "ChatMessageS2CPacket", "ChatSuggestionsS2CPacket",
+            "BossBarS2CPacket", "ChatSuggestionsS2CPacket",
             "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket", "ProfilelessChatMessageS2CPacket",
             "ScoreboardDisplayS2CPacket", "ScoreboardObjectiveUpdateS2CPacket",
             "ScoreboardPlayerUpdateS2CPacket", "TeamS2CPacket");
@@ -101,8 +101,9 @@ public final class IsolationSecurityPolicy {
      */
     public static final Set<String> LOCKED_C2S_ALLOW = Set.of(
             "ChatMessageC2SPacket", "ClientOptionsC2SPacket", "CommandExecutionC2SPacket",
-            "CustomPayloadC2SPacket", "KeepAliveC2SPacket", "RequestCommandCompletionsC2SPacket",
-            "TeleportConfirmC2SPacket");
+            "CustomPayloadC2SPacket", "KeepAliveC2SPacket",
+            "MessageAcknowledgmentC2SPacket", "PlayerSessionC2SPacket",
+            "RequestCommandCompletionsC2SPacket", "TeleportConfirmC2SPacket");
 
     public static boolean isPreVoidS2CDrop(String packetSimpleName) {
         return packetSimpleName != null && PRE_VOID_S2C_DROP.contains(packetSimpleName);

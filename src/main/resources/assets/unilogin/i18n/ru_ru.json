@@ -167,5 +167,5 @@
   "unilogin.reminder.subtitle.login": "&b/login&r &7<пароль>",
   "unilogin.reminder.actionbar": "&7Осталось времени: &6{seconds} с  &8·  &7Осталось попыток: &6{attempts}",
   "unilogin.cmd.gui.disabled": "{prefix}&eВход через окно отключён сервером. Используйте &a/login &7<password>&e.",
-  "unilogin.gui.checkbox.rememberPassword": "Запомнить пароль"
+  "unilogin.gui.checkbox.rememberPassword": "Запомнить только на доверенном ПК"
 }
