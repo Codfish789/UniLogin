@@ -7,6 +7,8 @@ buildscript {
         // Canonical Minecraft 1.13.2 / Forge 25.0.x toolchain: ForgeGradle 3 + Gradle 4.9 + JDK 8.
         // Pinned so the build is reproducible; see docs/VERIFICATION.md.
         classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.169'
+        classpath 'org.ow2.asm:asm:6.2.1'
+        classpath 'org.ow2.asm:asm-commons:6.2.1'
     }
 }
 
@@ -55,21 +57,12 @@ repositories {
 }
 
 configurations {
-    // Third-party runtime libraries merged unmodified (flat) into the single Universal Jar.
-    // Minecraft/Forge are never part of this configuration.
-    bundled
+    // Third-party runtime libraries shaded (and relocated for non-JNI deps) into the Universal Jar.
+    // transitive = false excludes unused transitive deps (slf4j, jna, protobuf, waffle, caffeine, etc.).
+    bundled {
+        transitive = false
+    }
 }
-
-// Forge 1.13.2's runtime classpath ships log4j-slf4j18-impl (a SLF4J 2.x service provider) but
-// no slf4j-api; slf4j-api 2.0.7 (pulled transitively by mariadb-java-client) inside the mod jar
-// would discover that parent provider, which then cannot see slf4j-api in its own classloader
-// (NoClassDefFoundError: org/slf4j/spi/SLF4JServiceProvider). Pin the SLF4J 1.7 API + NOP binder
-// instead: sqlite-jdbc 3.46.1.3, MySQL and PostgreSQL drivers all use the 1.7 API, and only
-// MariaDB's Unix-domain-socket error path references a 2.x fluent method (TCP paths unaffected).
-configurations.bundled.resolutionStrategy {
-    force 'org.slf4j:slf4j-api:1.7.36'
-}
-configurations.bundled.exclude group: 'org.slf4j', module: 'jcl-over-slf4j'
 
 dependencies {
     minecraft "net.minecraftforge:forge:1.13.2-25.0.223"
@@ -82,8 +75,6 @@ dependencies {
     bundled 'org.mariadb.jdbc:mariadb-java-client:3.3.3'
     bundled 'org.postgresql:postgresql:42.7.3'
     bundled 'org.mindrot:jbcrypt:0.4'
-    bundled 'org.slf4j:slf4j-api:1.7.36'
-    bundled 'org.slf4j:slf4j-nop:1.7.36'
 
     testImplementation 'org.mindrot:jbcrypt:0.4'
     testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
@@ -119,10 +110,11 @@ processResources {
     }
 }
 
-// Only the Universal Jar is written to build/libs (CONTRACT.md section 1). Third-party JDBC/hash
-// libraries are merged flat (unmodified, unrelocated); Storage loads JDBC drivers by class name
-// and the sqlite-jdbc native loader relies on its hard-coded org.sqlite package. No Minecraft,
-// Forge or Mixin classes are ever bundled.
+// Only the Universal Jar is written to build/libs (CONTRACT.md section 1). First `jar` + `reobfJar`
+// reobfuscates UniLogin's classes to SRG names; then `reobfJar.doLast` merges and ASM-relocates
+// non-JNI third-party libraries under io.github.codfish789.unilogin.libs.* (keeping org.sqlite
+// un-relocated for JNI), strips colliding/service/third-party license files, and bundles
+// UniLogin's MITNC-1.0 LICENSE + THIRD_PARTY_NOTICES.md.
 jar {
     archiveName = 'UniLogin-1.0.0-1.13.2-Forge.jar'
     manifest {
@@ -139,23 +131,206 @@ jar {
                 'UniLogin-API-Version'     : '1.0.0',
         ])
     }
-    from({ configurations.bundled.collect { zipTree(it) } }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'META-INF/versions/**'
-        exclude 'module-info.class'
-        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
-        exclude 'META-INF/maven/**'
-        exclude 'META-INF/services/**'
-    }
-    from('LICENSE') {
-        into 'META-INF'
-    }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
-// ForgeGradle 3 reobfuscates the merged jar in place to SRG names for production runtime.
+// ForgeGradle 3 reobfuscates UniLogin classes in place to SRG names, then shades + relocates bundled libs.
 jar.finalizedBy('reobfJar')
+
+afterEvaluate {
+    def reobfTask = tasks.findByName('reobfJar')
+    if (reobfTask != null) {
+        reobfTask.inputs.files(configurations.bundled, file('LICENSE'), file('THIRD_PARTY_NOTICES.md'))
+        reobfTask.doLast {
+            File targetJar = jar.archivePath
+            File tempJar = new File(targetJar.parentFile, targetJar.name + '.relocating.tmp')
+
+            Map<String, String> relocations = [
+                    'org/h2'        : 'io/github/codfish789/unilogin/libs/h2',
+                    'com/mysql'     : 'io/github/codfish789/unilogin/libs/mysql',
+                    'org/mariadb'   : 'io/github/codfish789/unilogin/libs/mariadb',
+                    'org/postgresql': 'io/github/codfish789/unilogin/libs/postgresql',
+                    'org/mindrot'   : 'io/github/codfish789/unilogin/libs/jbcrypt',
+            ]
+            Map<String, String> dotRelocations = [:]
+            relocations.each { k, v -> dotRelocations[k.replace('/', '.')] = v.replace('/', '.') }
+
+            def remapPath = { String p ->
+                for (Map.Entry<String, String> e : relocations.entrySet()) {
+                    if (p == e.key || p.startsWith(e.key + '/')) {
+                        return e.value + p.substring(e.key.length())
+                    }
+                }
+                return p
+            }
+
+            def remapDot = { String s ->
+                String cur = s
+                for (Map.Entry<String, String> e : dotRelocations.entrySet()) {
+                    if (cur == e.key || cur.startsWith(e.key + '.')) {
+                        return e.value + cur.substring(e.key.length())
+                    }
+                }
+                return cur
+            }
+
+            def remapStringConstant = { String s ->
+                if (s == null || s.isEmpty() || s.contains('io.github.codfish789.unilogin.libs.')
+                        || s.contains('io/github/codfish789/unilogin/libs/')) {
+                    return s
+                }
+                String out = s
+                for (Map.Entry<String, String> e : relocations.entrySet()) {
+                    String fs = e.key
+                    String ts = e.value
+                    String fd = fs.replace('/', '.')
+                    String td = ts.replace('/', '.')
+                    if (out.contains(fs)) {
+                        out = out.replaceAll('(^|[^A-Za-z0-9_$/])' + java.util.regex.Pattern.quote(fs) + '(?=/|$)', '$1' + ts)
+                    }
+                    if (out.contains(fd)) {
+                        out = out.replaceAll('(^|[^A-Za-z0-9_$.])' + java.util.regex.Pattern.quote(fd) + '(?=\\.|$)', '$1' + td)
+                    }
+                }
+                return out
+            }
+
+            def remapper = new org.objectweb.asm.commons.Remapper() {
+                @Override
+                String map(String internalName) {
+                    return remapPath(internalName)
+                }
+
+                @Override
+                Object mapValue(Object value) {
+                    if (value instanceof String) {
+                        return remapStringConstant((String) value)
+                    }
+                    return super.mapValue(value)
+                }
+            }
+
+            def remapClassBytes = { byte[] raw ->
+                def cr = new org.objectweb.asm.ClassReader(raw)
+                def cw = new org.objectweb.asm.ClassWriter(0)
+                cr.accept(new org.objectweb.asm.commons.ClassRemapper(cw, remapper), org.objectweb.asm.ClassReader.EXPAND_FRAMES)
+                return cw.toByteArray()
+            }
+
+            def readAll = { InputStream is ->
+                def bos = new ByteArrayOutputStream()
+                byte[] buf = new byte[8192]
+                int n
+                while ((n = is.read(buf)) >= 0) {
+                    bos.write(buf, 0, n)
+                }
+                return bos.toByteArray()
+            }
+
+            def isExcludedBundledEntry = { String name ->
+                String upper = name.toUpperCase(Locale.ROOT)
+                if (name == 'META-INF/MANIFEST.MF' || name == 'module-info.class') return true
+                if (name.startsWith('META-INF/versions/') || name.startsWith('META-INF/maven/')) return true
+                if (upper.startsWith('META-INF/') && (upper.endsWith('.SF') || upper.endsWith('.DSA') || upper.endsWith('.RSA'))) return true
+                if (name == 'META-INF/services/java.sql.Driver') return true
+                if (upper == 'LICENSE' || upper.startsWith('LICENSE.') || upper == 'NOTICE' || upper.startsWith('NOTICE.')) return true
+                if (upper.startsWith('META-INF/LICENSE') || upper.startsWith('META-INF/NOTICE')
+                        || upper.startsWith('META-INF/DEPENDENCIES') || upper == 'META-INF/INDEX.LIST') return true
+                if (name.startsWith('org/slf4j/') || name.startsWith('com/sun/jna/')
+                        || name.startsWith('com/google/protobuf/') || name.startsWith('waffle/')
+                        || name.startsWith('com/github/benmanes/caffeine/') || name.startsWith('org/checkerframework/')) return true
+                return false
+            }
+
+            Set<String> written = new HashSet<>()
+            Map<String, List<String>> mergedServices = new LinkedHashMap<>()
+
+            def putEntry = { java.util.zip.ZipOutputStream zos, String name, byte[] bytes ->
+                if (!written.add(name)) {
+                    return
+                }
+                def ze = new java.util.zip.ZipEntry(name)
+                zos.putNextEntry(ze)
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+
+            new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tempJar))).withCloseable { zos ->
+                // 1. Copy UniLogin's own reobfuscated classes & resources first (remapping references to relocated libs).
+                new java.util.zip.ZipFile(targetJar).withCloseable { zf ->
+                    def entries = zf.entries()
+                    while (entries.hasMoreElements()) {
+                        def e = entries.nextElement()
+                        if (e.isDirectory()) continue
+                        String name = e.name
+                        String upper = name.toUpperCase(Locale.ROOT)
+                        if (upper == 'LICENSE' || upper == 'META-INF/LICENSE' || name == 'THIRD_PARTY_NOTICES.md') {
+                            continue // injected explicitly below from repository root files
+                        }
+                        byte[] bytes = readAll(zf.getInputStream(e))
+                        if (name.endsWith('.class')) {
+                            bytes = remapClassBytes(bytes)
+                        }
+                        putEntry(zos, name, bytes)
+                    }
+                }
+
+                // 2. Merge & relocate direct bundled dependencies.
+                for (File dep : configurations.bundled.files) {
+                    new java.util.zip.ZipFile(dep).withCloseable { zf ->
+                        def entries = zf.entries()
+                        while (entries.hasMoreElements()) {
+                            def e = entries.nextElement()
+                            if (e.isDirectory()) continue
+                            String name = e.name
+                            if (isExcludedBundledEntry(name)) continue
+                            byte[] bytes = readAll(zf.getInputStream(e))
+                            if (name.startsWith('META-INF/services/')) {
+                                String svcName = name.substring('META-INF/services/'.length())
+                                String remappedSvc = 'META-INF/services/' + remapDot(svcName)
+                                List<String> lines = mergedServices.computeIfAbsent(remappedSvc, { new ArrayList<String>() })
+                                new String(bytes, 'UTF-8').readLines().each { String line ->
+                                    String trimmed = line.trim()
+                                    if (!trimmed.isEmpty() && !trimmed.startsWith('#')) {
+                                        String remappedLine = remapDot(trimmed)
+                                        if (!lines.contains(remappedLine)) {
+                                            lines.add(remappedLine)
+                                        }
+                                    }
+                                }
+                                continue
+                            }
+                            if (name.endsWith('.class')) {
+                                String outName = remapPath(name)
+                                bytes = remapClassBytes(bytes)
+                                putEntry(zos, outName, bytes)
+                            } else {
+                                String outName = remapPath(name)
+                                putEntry(zos, outName, bytes)
+                            }
+                        }
+                    }
+                }
+
+                // 3. Emit merged non-JDBC service files (e.g. MariaDB internal ServiceLoader hooks).
+                mergedServices.each { String svcPath, List<String> lines ->
+                    if (!lines.isEmpty()) {
+                        putEntry(zos, svcPath, (lines.join('\n') + '\n').getBytes('UTF-8'))
+                    }
+                }
+
+                // 4. Bundle UniLogin's authoritative MITNC-1.0 LICENSE (root + META-INF) and THIRD_PARTY_NOTICES.md.
+                byte[] licenseBytes = file('LICENSE').bytes
+                putEntry(zos, 'LICENSE', licenseBytes)
+                putEntry(zos, 'META-INF/LICENSE', licenseBytes)
+                putEntry(zos, 'THIRD_PARTY_NOTICES.md', file('THIRD_PARTY_NOTICES.md').bytes)
+            }
+
+            java.nio.file.Files.move(tempJar.toPath(), targetJar.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
 
 tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'

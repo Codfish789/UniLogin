@@ -10,6 +10,8 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.MovementInput;
 import net.minecraft.world.dimension.DimensionType;
+import net.minecraftforge.client.event.ClientChatEvent;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -180,6 +182,30 @@ public final class ClientEvents {
     public void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getEntityPlayer())) {
             safeCancel(event);
+        }
+    }
+
+    /** Clears remembered password and suppresses autofill on /logout, /unregister, /changepassword. */
+    @SubscribeEvent
+    public void onClientChat(ClientChatEvent event) {
+        try {
+            if (event != null) {
+                ClientState.onLocalCommandSent(event.getMessage());
+            }
+        } catch (Throwable ignored) {
+            // never disrupt client chat
+        }
+    }
+
+    /** Catches server confirmation for custom aliases of /logout, /unregister, /changepassword. */
+    @SubscribeEvent
+    public void onClientChatReceived(ClientChatReceivedEvent event) {
+        try {
+            if (event != null && event.getMessage() != null) {
+                ClientState.onServerChatReceived(event.getMessage().getString());
+            }
+        } catch (Throwable ignored) {
+            // never disrupt client chat
         }
     }
 

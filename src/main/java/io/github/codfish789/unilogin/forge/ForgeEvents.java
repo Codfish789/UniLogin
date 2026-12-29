@@ -29,6 +29,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameType;
 import net.minecraft.world.dimension.DimensionType;
 import net.minecraftforge.common.DimensionManager;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.ServerChatEvent;
@@ -118,10 +119,23 @@ public final class ForgeEvents {
         UniLoginMod.stopServer();
     }
 
+    static final double MAX_RESYNC_REACH_SQ = 16.0D * 16.0D;
+
+    static boolean isFakePlayer(Entity entity) {
+        return entity instanceof FakePlayer;
+    }
+
+    static boolean isWithinResyncReach(double px, double py, double pz, int bx, int by, int bz) {
+        double dx = (bx + 0.5D) - px;
+        double dy = (by + 0.5D) - py;
+        double dz = (bz + 0.5D) - pz;
+        return dx * dx + dy * dy + dz * dz <= MAX_RESYNC_REACH_SQ;
+    }
+
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         AuthManager rm = rm();
-        if (rm == null || !(event.getPlayer() instanceof EntityPlayerMP)) {
+        if (rm == null || !(event.getPlayer() instanceof EntityPlayerMP) || isFakePlayer(event.getPlayer())) {
             return;
         }
         EntityPlayerMP player = (EntityPlayerMP) event.getPlayer();
@@ -216,7 +230,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         AuthManager rm = rm();
-        if (rm != null && event.getPlayer() instanceof EntityPlayerMP) {
+        if (rm != null && event.getPlayer() instanceof EntityPlayerMP && !isFakePlayer(event.getPlayer())) {
             rm.onPlayerQuit(event.getPlayer().getUniqueID());
         }
     }
@@ -224,7 +238,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         AuthManager rm = rm();
-        if (rm != null && event.getPlayer() instanceof EntityPlayerMP) {
+        if (rm != null && event.getPlayer() instanceof EntityPlayerMP && !isFakePlayer(event.getPlayer())) {
             rm.onRespawn(event.getPlayer().getUniqueID());
         }
     }
@@ -271,6 +285,9 @@ public final class ForgeEvents {
             return;
         }
         for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            if (isFakePlayer(player)) {
+                continue;
+            }
             try {
                 String lang = playerLanguage(player);
                 if (lang != null) {
@@ -302,7 +319,7 @@ public final class ForgeEvents {
             return;
         }
         EntityPlayerMP player = event.getPlayer();
-        if (player == null || !rm.isLocked(player.getUniqueID())) {
+        if (player == null || isFakePlayer(player) || !rm.isLocked(player.getUniqueID())) {
             return;
         }
         // Plain chat only (commands go through CommandEvent); cancel the broadcast.
@@ -324,7 +341,7 @@ public final class ForgeEvents {
             return;
         }
         CommandSource src = parsed.getContext().getSource();
-        if (!(src.getEntity() instanceof EntityPlayerMP)) {
+        if (!(src.getEntity() instanceof EntityPlayerMP) || isFakePlayer(src.getEntity())) {
             return;
         }
         EntityPlayerMP player = (EntityPlayerMP) src.getEntity();
@@ -399,7 +416,7 @@ public final class ForgeEvents {
 
     private static boolean locked(Entity entity) {
         AuthManager rm = rm();
-        return rm != null && entity instanceof EntityPlayerMP
+        return rm != null && entity instanceof EntityPlayerMP && !isFakePlayer(entity)
                 && rm.isLocked(((EntityPlayerMP) entity).getUniqueID());
     }
 
@@ -535,26 +552,44 @@ public final class ForgeEvents {
     /**
      * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
-     * leaves a "ghost" hole/block. Uses the server's authoritative level state.
+     * leaves a "ghost" hole/block. Always runs on the server main thread and enforces reach <= 16
+     * blocks and chunk-loaded checks to prevent arbitrary-coordinate chunk load DoS.
      */
     static void resyncBlock(EntityPlayerMP p, BlockPos pos) {
         if (p == null || pos == null || p.connection == null || p.world == null) {
             return;
         }
+        MinecraftServer srv = p.getServer();
+        if (srv != null && !srv.isCallingFromMinecraftThread()) {
+            srv.addScheduledTask(() -> resyncBlock(p, pos));
+            return;
+        }
+        if (!isWithinResyncReach(p.posX, p.posY, p.posZ, pos.getX(), pos.getY(), pos.getZ())) {
+            return;
+        }
         try {
-            p.connection.sendPacket(new SPacketBlockChange(p.world, pos));
+            if (p.world.isBlockLoaded(pos)) {
+                p.connection.sendPacket(new SPacketBlockChange(p.world, pos));
+            }
             for (EnumFacing d : EnumFacing.values()) {
-                p.connection.sendPacket(new SPacketBlockChange(p.world,
-                        pos.offset(d)));
+                BlockPos neighbor = pos.offset(d);
+                if (p.world.isBlockLoaded(neighbor)) {
+                    p.connection.sendPacket(new SPacketBlockChange(p.world, neighbor));
+                }
             }
         } catch (Throwable ignored) {
             // connection closing
         }
     }
 
-    /** Re-sends the authoritative inventory/container slot contents after a cancelled action. */
+    /** Re-sends the authoritative inventory/container slot contents after a cancelled action (main thread only). */
     static void resyncInventory(EntityPlayerMP p) {
         if (p == null || p.connection == null) {
+            return;
+        }
+        MinecraftServer srv = p.getServer();
+        if (srv != null && !srv.isCallingFromMinecraftThread()) {
+            srv.addScheduledTask(() -> resyncInventory(p));
             return;
         }
         try {

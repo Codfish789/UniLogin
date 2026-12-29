@@ -2,8 +2,8 @@ package io.github.codfish789.unilogin.client;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 import com.google.gson.JsonElement;
@@ -24,11 +24,13 @@ import net.minecraftforge.fml.loading.FMLPaths;
  * user ticks "Remember password" and the GUI login succeeds; by default nothing is saved.
  */
 public final class ClientConfig {
+    static final long MAX_CONFIG_BYTES = 65536L;
     private static volatile String lastUiMode = "AUTO";
     private static volatile String keybind = "NONE";
     private static volatile String rememberedServer = "";
     private static volatile String rememberedUsername = "";
     private static volatile String rememberedPassword = "";
+    private static volatile boolean autofillSuppressed;
     private static volatile Path fileOverride;
 
     private ClientConfig() {
@@ -53,13 +55,39 @@ public final class ClientConfig {
     public static synchronized void load() {
         try {
             Path f = file();
-            if (!Files.isRegularFile(f)) {
+            if (Files.isSymbolicLink(f) || !Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) {
                 rememberedServer = "";
                 rememberedUsername = "";
                 rememberedPassword = "";
                 return;
             }
-            JsonObject o = new JsonParser().parse(new String(Files.readAllBytes(f), StandardCharsets.UTF_8)).getAsJsonObject();
+            Path abs = f.toAbsolutePath().normalize();
+            Path parent = abs.getParent();
+            Path safeFile = abs;
+            if (parent != null) {
+                if (!Files.exists(parent)) {
+                    rememberedServer = "";
+                    rememberedUsername = "";
+                    rememberedPassword = "";
+                    return;
+                }
+                Path realParent = parent.toRealPath();
+                safeFile = realParent.resolve(abs.getFileName());
+            }
+            if (Files.isSymbolicLink(safeFile) || !Files.isRegularFile(safeFile, LinkOption.NOFOLLOW_LINKS)) {
+                rememberedServer = "";
+                rememberedUsername = "";
+                rememberedPassword = "";
+                return;
+            }
+            long size = Files.size(safeFile);
+            if (size < 0 || size > MAX_CONFIG_BYTES) {
+                rememberedServer = "";
+                rememberedUsername = "";
+                rememberedPassword = "";
+                return;
+            }
+            JsonObject o = new JsonParser().parse(new String(Files.readAllBytes(safeFile), StandardCharsets.UTF_8)).getAsJsonObject();
             if (o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive()) {
                 String m = o.get("lastUiMode").getAsString();
                 if ("GUI".equals(m) || "CHAT".equals(m) || "AUTO".equals(m)) {
@@ -104,11 +132,6 @@ public final class ClientConfig {
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
             io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f, o.toString() + "\n");
-            try {
-                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // POSIX permissions are best effort; Windows/unsupported filesystems are untouched.
-            }
         } catch (Throwable ignored) {
             // best effort; never let local storage failures affect gameplay
         }
@@ -157,8 +180,19 @@ public final class ClientConfig {
         return "";
     }
 
-    /** Returns the decoded password only when the stored record matches server+username. */
+    public static void suppressAutofill(boolean suppressed) {
+        autofillSuppressed = suppressed;
+    }
+
+    public static boolean isAutofillSuppressed() {
+        return autofillSuppressed;
+    }
+
+    /** Returns the decoded password only when the stored record matches server+username and autofill is not suppressed. */
     public static synchronized String rememberedPasswordFor(String server, String username) {
+        if (autofillSuppressed) {
+            return null;
+        }
         String ns = normalizeServer(server);
         String nu = normalizeUser(username);
         if (ns.isEmpty() || nu.isEmpty() || !hasRemembered()) {
@@ -181,6 +215,7 @@ public final class ClientConfig {
             forgetRemembered();
             return;
         }
+        autofillSuppressed = false;
         rememberedServer = ns;
         rememberedUsername = nu;
         rememberedPassword = encoded;

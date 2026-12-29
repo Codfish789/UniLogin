@@ -23,24 +23,29 @@ public final class ClientConfigFile {
     private ClientConfigFile() {
     }
 
-    /** Writes {@code json} to {@code target} atomically, refusing symlink targets. */
+    /** Writes {@code json} to {@code target} atomically, validating parent dir and refusing symlinks. */
     public static void writePrivateAtomically(Path target, String json) throws IOException {
-        Path abs = target.toAbsolutePath();
+        Path abs = target.toAbsolutePath().normalize();
         Path dir = abs.getParent();
+        Path targetDir;
         if (dir != null) {
             Files.createDirectories(dir);
+            targetDir = dir.toRealPath();
+        } else {
+            targetDir = abs.toRealPath().getParent();
         }
-        if (Files.isSymbolicLink(abs)) {
+        Path realTarget = targetDir == null ? abs : targetDir.resolve(abs.getFileName());
+        if (Files.isSymbolicLink(abs) || Files.isSymbolicLink(realTarget)) {
             throw new IOException("refusing to write through symlink: " + abs);
         }
         Path tmp = null;
         try {
-            if (dir != null) {
+            if (targetDir != null) {
                 try {
-                    tmp = Files.createTempFile(dir, "client.json.", ".tmp",
+                    tmp = Files.createTempFile(targetDir, "client.json.", ".tmp",
                             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
                 } catch (RuntimeException unsupported) {
-                    tmp = Files.createTempFile(dir, "client.json.", ".tmp");
+                    tmp = Files.createTempFile(targetDir, "client.json.", ".tmp");
                 }
             } else {
                 tmp = Files.createTempFile("client.json.", ".tmp");
@@ -60,17 +65,15 @@ public final class ClientConfigFile {
             } catch (Throwable ignored) {
                 // non-POSIX filesystem (Windows): best effort only
             }
+            if (Files.isSymbolicLink(realTarget)) {
+                throw new IOException("refusing to replace symlink: " + realTarget);
+            }
             try {
-                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                Files.move(tmp, realTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (Exception e) {
-                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp, realTarget, StandardCopyOption.REPLACE_EXISTING);
             }
             tmp = null;
-            try {
-                Files.setPosixFilePermissions(abs, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // non-POSIX filesystem (Windows): best effort only
-            }
         } finally {
             if (tmp != null) {
                 try {

@@ -407,10 +407,10 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
-    /** True while the online player is locked (not authenticated/exempt/closed). */
+    /** True while the online player is locked (not authenticated/exempt). */
     public boolean isLocked(UUID playerId) {
         Session s = sessions.get(playerId);
-        return s != null && !s.exempt && !s.closed && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
+        return s != null && !s.exempt && s.state != AuthState.AUTHENTICATED && s.state != AuthState.EXEMPT;
     }
 
     public double[] anchor(UUID playerId) {
@@ -1212,7 +1212,6 @@ public final class AuthManager implements ApiBackend {
         for (NonceEntry e : s.nonces.values()) {
             if (!e.consumed) {
                 e.expiresAt = Math.min(e.expiresAt, now);
-                e.consumed = true;
             }
         }
         while (s.nonces.size() >= 32) {
@@ -1373,8 +1372,17 @@ public final class AuthManager implements ApiBackend {
                                 && ("PREMIUM_AUTO_PASS".equals(config.premium.policy) || !fresh.hasPassword());
                         if (!stillAllowed) {
                             o.code = ResultCode.ERR_INVALID_STATE;
+                        } else if (!storageSuccessGuarded(fresh, n, ip, confirmed, false, null, fresh.passwordHash, o)) {
+                            Account latest = Storage.now(storage.findById(fresh.id)).orElse(null);
+                            long checkNow = now();
+                            if (latest != null && latest.banUntil > checkNow) {
+                                o.code = ResultCode.ERR_ACCOUNT_TEMP_BANNED;
+                                o.banRemainingMs = latest.banUntil - checkNow;
+                                o.terminal = true;
+                            } else {
+                                o.code = ResultCode.ERR_INVALID_STATE;
+                            }
                         } else {
-                            storageSuccess(fresh, n, ip, confirmed, false, null, o, true);
                             o.code = 0;
                             o.authenticated = true;
                             o.authMethod = Protocol.AUTH_METHOD_PREMIUM_AUTO;
@@ -1388,8 +1396,17 @@ public final class AuthManager implements ApiBackend {
                                 && ip.equals(fresh.sessionIp) && fresh.sessionExpireTime > n && fresh.banUntil <= n;
                         if (!stillAllowed) {
                             o.code = ResultCode.ERR_INVALID_STATE;
+                        } else if (!storageSuccessGuarded(fresh, n, ip, confirmed, true, null, fresh.passwordHash, o)) {
+                            Account latest = Storage.now(storage.findById(fresh.id)).orElse(null);
+                            long checkNow = now();
+                            if (latest != null && latest.banUntil > checkNow) {
+                                o.code = ResultCode.ERR_ACCOUNT_TEMP_BANNED;
+                                o.banRemainingMs = latest.banUntil - checkNow;
+                                o.terminal = true;
+                            } else {
+                                o.code = ResultCode.ERR_INVALID_STATE;
+                            }
                         } else {
-                            storageSuccess(fresh, n, ip, confirmed, true, null, o, true);
                             o.code = 0;
                             o.authenticated = true;
                             o.authMethod = Protocol.AUTH_METHOD_IP_SESSION;
@@ -1436,6 +1453,24 @@ public final class AuthManager implements ApiBackend {
         o.accountId = fresh.id;
         o.source = AuthSource.valueOf(fresh.authSource);
         return updated;
+    }
+
+    /** Atomic guarded success write that refuses to overwrite a concurrent ban or password change. */
+    private boolean storageSuccessGuarded(Account fresh, long now, String ip, boolean confirmed, boolean signSession,
+                                          String newHash, String expectedHash, Outcome o) {
+        boolean issue = signSession && config.session.ipSession.enabled
+                && AuthSource.OFFLINE.name().equals(fresh.authSource) && ip != null && confirmed;
+        long expire = issue ? now + config.session.ipSession.ttlSeconds * 1000L : 0L;
+        boolean updatedRow = Storage.now(storage.recordLoginSuccessGuarded(fresh.id, now, ip, issue, ip, expire,
+                newHash, expectedHash));
+        if (!updatedRow) {
+            return false;
+        }
+        Account updated = Storage.now(storage.findById(fresh.id)).orElse(fresh);
+        o.account = updated;
+        o.accountId = fresh.id;
+        o.source = AuthSource.valueOf(fresh.authSource);
+        return true;
     }
 
     public void onPlayerQuit(UUID playerId) {
@@ -2442,7 +2477,7 @@ public final class AuthManager implements ApiBackend {
         if (nonceCode != 0) {
             op.wipe();
             sendAuthResult(s, 0, rid, nonceCode, s.remainingAttempts, 0, 0, 0);
-            releaseToLocked(s, true);
+            releaseToLocked(s, nonceCode != ResultCode.ERR_NONCE_REPLAYED);
             return;
         }
         if (action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
@@ -2707,6 +2742,7 @@ public final class AuthManager implements ApiBackend {
             o.terminal = true;
             return o;
         }
+        final String expectedHash = fresh.passwordHash;
         String newHash = null;
         if (config.security.hash.autoUpgrade && PasswordHasher.needsUpgrade(fresh.passwordHash, config.security.hash.bcryptCost)) {
             newHash = PasswordHasher.hash(password, config.security.hash.bcryptCost);
@@ -2764,7 +2800,18 @@ public final class AuthManager implements ApiBackend {
             }
         }
         Account current = Storage.now(storage.findById(fresh.id)).orElse(fresh);
-        storageSuccess(current, now, c.ip, c.ipConfirmed, true, newHash, o, false);
+        if (!storageSuccessGuarded(current, now(), c.ip, c.ipConfirmed, true, newHash, expectedHash, o)) {
+            Account latest = Storage.now(storage.findById(fresh.id)).orElse(null);
+            long checkNow = now();
+            if (latest != null && latest.banUntil > checkNow) {
+                o.code = ResultCode.ERR_ACCOUNT_TEMP_BANNED;
+                o.banRemainingMs = latest.banUntil - checkNow;
+                o.terminal = true;
+            } else {
+                o.code = ResultCode.ERR_INVALID_PASSWORD;
+            }
+            return o;
+        }
         o.code = 0;
         o.authMethod = Protocol.AUTH_METHOD_PASSWORD;
         o.authenticated = true;
@@ -3066,7 +3113,7 @@ public final class AuthManager implements ApiBackend {
         if (o.code == 0) {
             // Registration without auto-login.
             s.state = AuthState.UNAUTHENTICATED;
-            s.authSource = AuthSource.PREMIUM_VERIFIED;
+            s.authSource = o.source != null ? o.source : expectedSource(s);
             s.form = Protocol.FORM_LOGIN;
             s.remainingAttempts = Math.max(1, config.auth.maxFailuresPerConnection);
             fire(new UniLoginRegisterEvent(s.key, s.username, o.source, RegistrationTrigger.SELF_REGISTER));
@@ -3131,17 +3178,14 @@ public final class AuthManager implements ApiBackend {
             }
             if (o.code == ResultCode.ERR_INVALID_PASSWORD && remaining == 0) {
                 sendAuthResult(s, action, rid, ResultCode.ERR_INVALID_PASSWORD, 0, 0, 0, 0);
+                fireFailureEvent(s, o, ResultCode.ERR_INVALID_PASSWORD, action);
                 clearTitle(s);
                 if (s.inVoid) {
                     leaveVoidIsolation(s, true);
                 }
-                s.state = AuthState.AUTHENTICATED;
-                s.inFlight = false;
-                s.epoch++;
-                s.attemptToken++;
-                fireFailureEvent(s, o, ResultCode.ERR_INVALID_PASSWORD, action);
                 send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
                 bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.tooManyAttempts"));
+                closeSession(s);
                 return;
             }
             sendAuthResult(s, arAction, rid, o.code, remaining, o.retryAfterMs, o.banRemainingMs, 0);
@@ -3283,15 +3327,14 @@ public final class AuthManager implements ApiBackend {
                                 "unknown_format".equals(row.backupFormat) ? "unknown_format" : "sha256_mismatch"));
                 return false;
             }
-            byte[] nbt;
             try {
-                nbt = gunzip(row.inventoryBackup);
+                gunzip(row.inventoryBackup);
             } catch (Exception e) {
                 audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
                         "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory", "gzip_failed"));
                 return false;
             }
-            if (!bridge.restoreInventoryGzip(s.key, nbt)) {
+            if (!bridge.restoreInventoryGzip(s.key, row.inventoryBackup)) {
                 audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
                         "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory", "apply_failed"));
                 return false;
@@ -4063,13 +4106,9 @@ public final class AuthManager implements ApiBackend {
                     }
                     if (targetSession != null) {
                         boolean wasAuth = targetSession.state == AuthState.AUTHENTICATED;
-                        targetSession.epoch++;
-                        targetSession.attemptToken++;
-                        targetSession.inFlight = false;
-                        targetSession.state = AuthState.AUTHENTICATED;
                         send(targetSession, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ADMIN_DISCONNECT, 0L));
-                        bridge.disconnect(targetSession.key, i18n.text(locale(targetSession), "unilogin.kick.unregistered"));
                         closeSession(targetSession);
+                        bridge.disconnect(targetSession.key, i18n.text(locale(targetSession), "unilogin.kick.unregistered"));
                         sessions.remove(targetSession.key);
                         if (wasAuth) {
                             fire(new UniLoginLogoutEvent(targetSession.key, targetSession.username, LogoutReason.ADMIN_RESET));
@@ -4205,8 +4244,15 @@ public final class AuthManager implements ApiBackend {
                     } else if (acc.banUntil > now()) {
                         code = ResultCode.ERR_ACCOUNT_TEMP_BANNED;
                     } else {
-                        Storage.now(storage.recordLoginSuccess(acc.id, now(), ip, false, null, 0L, null));
-                        source = acc.authSource;
+                        boolean updated = Storage.now(storage.recordLoginSuccessGuarded(
+                                acc.id, now(), ip, false, null, 0L, null, acc.passwordHash));
+                        if (!updated) {
+                            Account latest = Storage.now(storage.findById(acc.id)).orElse(null);
+                            code = (latest != null && latest.banUntil > now())
+                                    ? ResultCode.ERR_ACCOUNT_TEMP_BANNED : ResultCode.ERR_INVALID_STATE;
+                        } else {
+                            source = acc.authSource;
+                        }
                     }
                 } catch (StorageException e) {
                     code = ResultCode.ERR_STORAGE_UNAVAILABLE;
@@ -4228,12 +4274,26 @@ public final class AuthManager implements ApiBackend {
                         reply(actor, "unilogin.error.invalid_argument");
                         return;
                     }
+                    if (!finishRestore(session)) {
+                        clearTitle(session);
+                        if (session.inVoid) {
+                            leaveVoidIsolation(session, true);
+                        }
+                        send(session, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_RESTORE_FAILED, 0L));
+                        bridge.disconnect(session.key, i18n.text(locale(session), "unilogin.kick.restoreFailed"));
+                        closeSession(session);
+                        adminAudit(actor, "forcelogin", target, session.key.toString(), "ERROR", "ERR_RESTORE_FAILED",
+                                AuditLog.detail("online", true), "ERROR");
+                        reply(actor, errKey(ResultCode.ERR_RESTORE_FAILED));
+                        return;
+                    }
                     AuthSource authSource = AuthSource.valueOf(src);
+                    clearTitle(session);
+                    leaveVoidOnAuth(session);
                     session.epoch++;
                     session.attemptToken++;
                     session.inFlight = false;
                     session.state = AuthState.AUTHENTICATED;
-                    bridge.onAuthInfoResync(session.key);
                     session.authSource = authSource;
                     session.remainingAttempts = 0xFF;
                     session.nonces.clear();
@@ -4241,6 +4301,8 @@ public final class AuthManager implements ApiBackend {
                     session.keyPair = null;
                     session.rsaPublicKeyDer = null;
                     session.challengeSent = false;
+                    session.restoring = false;
+                    bridge.onAuthInfoResync(session.key);
                     sendAuthResult(session, 0, 0, 0, 0xFF, 0, 0, Protocol.AUTH_METHOD_FORCE_LOGIN);
                     fire(new UniLoginAuthSuccessEvent(session.key, session.username, authSource, AuthMethod.FORCE_LOGIN));
                     adminAudit(actor, "forcelogin", target, session.key.toString(), "SUCCESS", null,
@@ -4639,12 +4701,24 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         final int d = days;
+        final java.util.Set<String> onlineUsers = new java.util.HashSet<>();
+        final java.util.Set<String> onlineKeys = new java.util.HashSet<>();
+        for (Session s : sessions.values()) {
+            if (s != null) {
+                if (s.usernameLower != null) {
+                    onlineUsers.add(s.usernameLower);
+                }
+                if (s.key != null) {
+                    onlineKeys.add(s.key.toString());
+                }
+            }
+        }
         try {
             authPool.execute(() -> {
                 long cutoff = now() - d * 86400000L;
                 long[] deleted;
                 try {
-                    deleted = Storage.now(storage.purge(cutoff, now()));
+                    deleted = Storage.now(storage.purge(cutoff, now(), onlineUsers, onlineKeys));
                 } catch (StorageException e) {
                     bridge.runOnMain(() -> {
                         adminAudit(actor, "purge", null, null, "ERROR", "ERR_STORAGE_UNAVAILABLE",
@@ -4693,6 +4767,23 @@ public final class AuthManager implements ApiBackend {
 
     public void shutdown() {
         stopping = true;
+        // Restore any online locked/void players BEFORE clearing sessions so vanilla server-stop
+        // playerdata save never persists players trapped in unilogin:void Spectator mode.
+        for (Session s : new ArrayList<>(sessions.values())) {
+            if (s == null || s.exempt || s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT) {
+                continue;
+            }
+            try {
+                if (s.titleActive) {
+                    clearTitle(s);
+                }
+                if (s.inVoid) {
+                    leaveVoidIsolation(s, true);
+                }
+            } catch (Throwable t) {
+                LOG.warn("UniLogin shutdown restore failed for {}: {}", s.username, t.getClass().getSimpleName());
+            }
+        }
         authPool.shutdown();
         cryptoPool.shutdown();
         try {

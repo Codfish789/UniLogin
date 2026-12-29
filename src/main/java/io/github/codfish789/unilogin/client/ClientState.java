@@ -76,8 +76,69 @@ public final class ClientState {
         pendingSince = 0;
         pendingToken++;
         clearPendingRemember();
+        ClientConfig.suppressAutofill(false);
         serverTitle = null;
         serverWelcome = null;
+    }
+
+    /**
+     * Clears any matching saved remembered password and suppresses GUI autofill for the rest of
+     * the current session (invoked on /logout, /unregister, /changepassword and server re-auth).
+     */
+    public static void onCredentialMutated() {
+        onCredentialMutated(ClientConfig.currentServerKey(), ClientConfig.currentUsername());
+    }
+
+    static void onCredentialMutated(String server, String username) {
+        clearPendingRemember();
+        ClientConfig.forgetRememberedIfMatches(server, username);
+        ClientConfig.suppressAutofill(true);
+    }
+
+    static boolean isCredentialMutatingCommand(String rawMessage) {
+        if (rawMessage == null) {
+            return false;
+        }
+        String s = rawMessage.trim();
+        if (!s.startsWith("/")) {
+            return false;
+        }
+        s = s.substring(1).trim();
+        if (s.isEmpty()) {
+            return false;
+        }
+        int sp = s.indexOf(' ');
+        String root = (sp < 0 ? s : s.substring(0, sp)).toLowerCase(java.util.Locale.ROOT);
+        int colon = root.indexOf(':');
+        if (colon >= 0) {
+            root = root.substring(colon + 1);
+        }
+        return "logout".equals(root) || "unregister".equals(root)
+                || "changepassword".equals(root) || "cp".equals(root);
+    }
+
+    static void onLocalCommandSent(String rawMessage) {
+        if (isCredentialMutatingCommand(rawMessage)) {
+            onCredentialMutated();
+        }
+    }
+
+    static void onServerChatReceived(String plainText) {
+        if (plainText == null || plainText.isEmpty()) {
+            return;
+        }
+        String cleaned = I18n.stripFormatting(plainText).trim();
+        if (cleaned.isEmpty()) {
+            return;
+        }
+        String cpOk = text("unilogin.chat.changepassword.success").trim();
+        String logoutOk = text("unilogin.chat.logout.success").trim();
+        String unregOk = text("unilogin.chat.unregister.success").trim();
+        if ((!cpOk.isEmpty() && cleaned.contains(cpOk))
+                || (!logoutOk.isEmpty() && cleaned.contains(logoutOk))
+                || (!unregOk.isEmpty() && cleaned.contains(unregOk))) {
+            onCredentialMutated();
+        }
     }
 
     /** Remember records use the session login name first; the profile name is only a fallback. */
@@ -239,6 +300,9 @@ public final class ClientState {
         // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
         boolean reauth = phase == Phase.AUTHENTICATED;
+        if (reauth) {
+            onCredentialMutated();
+        }
         boolean freshEpisode = reauth || challenge == null;
         deadline = ClientViewPolicy.adoptOrClampDeadline(freshEpisode ? 0L : deadline, now,
                 c.authTimeoutSeconds);
@@ -275,6 +339,9 @@ public final class ClientState {
     }
 
     private static void onModeState(Messages.ModeState ms) {
+        if (ms.reason == Protocol.REASON_REAUTH) {
+            onCredentialMutated();
+        }
         serverMode = ms.mode;
         if (phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE && ms.remainingAuthTimeoutSeconds > 0) {
             // Authoritative server snapshot may only pull the deadline earlier (never extend).
@@ -290,6 +357,9 @@ public final class ClientState {
     }
 
     private static void onOpenGui(Messages.OpenGui og) {
+        if (og.reason == Protocol.GUI_REASON_REAUTH) {
+            onCredentialMutated();
+        }
         if (!canOpenGui()) {
             return;
         }
