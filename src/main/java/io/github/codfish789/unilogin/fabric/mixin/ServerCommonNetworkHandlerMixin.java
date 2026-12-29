@@ -7,9 +7,6 @@ import net.minecraft.network.packet.Packet;
 import net.minecraft.network.PacketCallbacks;
 import net.minecraft.network.packet.c2s.common.CommonPongC2SPacket;
 import net.minecraft.network.packet.c2s.common.ResourcePackStatusC2SPacket;
-import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
-import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
-import net.minecraft.network.packet.s2c.play.PlayerRemoveS2CPacket;
 import net.minecraft.server.network.ServerCommonNetworkHandler;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -18,10 +15,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 
 /**
  * 1.21.1 adaptation of the 1.20.1-Fabric task-76/82 security filters.
@@ -84,54 +77,18 @@ public abstract class ServerCommonNetworkHandlerMixin {
             if (s == null || player == null || packet == null) {
                 return;
             }
-            if (s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
-                if (packet instanceof PlayerListS2CPacket pl) {
-                    UUID self = player.getUuid();
-                    boolean hasSelf = false;
-                    boolean hasOther = false;
-                    for (PlayerListS2CPacket.Entry e : pl.getEntries()) {
-                        if (self.equals(e.profileId())) {
-                            hasSelf = true;
-                        } else {
-                            hasOther = true;
-                        }
-                    }
-                    if (hasOther) {
-                        ci.cancel();
-                        if (hasSelf) {
-                            PlayerListS2CPacket selfOnly = new PlayerListS2CPacket(pl.getActions(), List.of(player));
-                            sph.sendPacket(selfOnly);
-                        }
-                    }
-                    return;
-                }
-                if (packet instanceof PlayerRemoveS2CPacket pr) {
-                    UUID self = player.getUuid();
-                    List<UUID> keep = new ArrayList<>();
-                    for (UUID u : pr.profileIds()) {
-                        if (self.equals(u)) {
-                            keep.add(u);
-                        }
-                    }
-                    if (keep.size() != pr.profileIds().size()) {
-                        ci.cancel();
-                        if (!keep.isEmpty()) {
-                            sph.sendPacket(new PlayerRemoveS2CPacket(keep));
-                        }
-                    }
-                    return;
-                }
-                if (packet instanceof GameMessageS2CPacket gm && LockedPacketFilter.isOtherPlayerJoinLeaveMessage(gm)) {
-                    ci.cancel();
-                    return;
-                }
-                if (LockedPacketFilter.shouldDropLockedInfo(packet)) {
-                    ci.cancel();
-                    return;
-                }
-            }
-            if (s.shouldFilterPreVoidOutbound(player) && LockedPacketFilter.shouldDropPreVoid(packet)) {
+            if (LockedPacketFilter.shouldDropPreVoid(packet) && s.shouldFilterPreVoidOutbound(player)) {
                 ci.cancel();
+                return;
+            }
+            if (s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
+                Packet<?> filtered = LockedPacketFilter.filterLockedInfo(packet, player);
+                if (filtered != packet) {
+                    ci.cancel();
+                    if (filtered != null) {
+                        sph.send(filtered, callbacks);
+                    }
+                }
             }
         } catch (Throwable ignored) {
             // never let filtering fault propagate into vanilla networking

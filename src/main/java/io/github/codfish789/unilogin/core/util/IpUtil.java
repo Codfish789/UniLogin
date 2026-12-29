@@ -229,6 +229,23 @@ public final class IpUtil {
         return normalizedIp.startsWith("127.") || normalizedIp.equals("::1");
     }
 
+    public static boolean isConfirmedClientIp(String ipRaw, java.util.function.Predicate<String> isTrustedProxy) {
+        String norm = normalize(ipRaw);
+        if (norm == null) {
+            return false;
+        }
+        if (isLoopback(norm) || "0.0.0.0".equals(norm) || "::".equals(norm)) {
+            return false;
+        }
+        return isTrustedProxy == null || !isTrustedProxy.test(norm);
+    }
+
+    /** No forwarding protocol is implemented. A proxy's socket address cannot identify its clients. */
+    public static boolean isConfirmedClientIp(String ipRaw, String proxyMode,
+                                               java.util.function.Predicate<String> isTrustedProxy) {
+        return "NONE".equals(proxyMode) && isConfirmedClientIp(ipRaw, isTrustedProxy);
+    }
+
     public static java.net.InetSocketAddress toAddress(String host, int port) {
         // Only called with literals already validated via normalize(); never resolves a hostname.
         try {

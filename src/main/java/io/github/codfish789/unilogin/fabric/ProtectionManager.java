@@ -58,6 +58,7 @@ public final class ProtectionManager {
         if (s == null || player == null || s.vitalSnapshotSaved) {
             return;
         }
+        s.savedHealth = player.getHealth();
         s.savedFoodLevel = player.getHungerManager().getFoodLevel();
         s.savedSaturation = player.getHungerManager().getSaturationLevel();
         s.savedAir = player.getAir();
@@ -71,9 +72,9 @@ public final class ProtectionManager {
         }
         try {
             if (!player.hasStatusEffect(StatusEffects.BLINDNESS)) {
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, 20 * 60 * 60, 0, false, false, false));
+                player.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, 20 * 5, 0, false, false, false));
+                s.blindnessApplied = true;
             }
-            s.blindnessApplied = true;
         } catch (Throwable ignored) {
             // best-effort status effect
         }
@@ -571,6 +572,9 @@ public final class ProtectionManager {
         p.setOnGround(true);
         snapshotVitals(s, p);
         if (damageImmunityEnabled()) {
+            if (s.savedHealth > 0.0f && p.getHealth() > s.savedHealth) {
+                p.setHealth(s.savedHealth);
+            }
             if (s.savedFireTicks == 0) {
                 if (p.getFireTicks() > 0) {
                     p.setFireTicks(0);
@@ -578,17 +582,27 @@ public final class ProtectionManager {
             } else if (p.getFireTicks() != s.savedFireTicks) {
                 p.setFireTicks(s.savedFireTicks);
             }
+        } else {
+            s.savedHealth = p.getHealth();
+            s.savedFireTicks = Math.max(0, p.getFireTicks());
         }
-        if (oxygenLockEnabled() && p.getAir() < s.savedAir) {
-            p.setAir(s.savedAir);
+        if (oxygenLockEnabled()) {
+            if (p.getAir() != s.savedAir) {
+                p.setAir(s.savedAir);
+            }
+        } else {
+            s.savedAir = p.getAir();
         }
         if (hungerLockEnabled()) {
-            if (p.getHungerManager().getFoodLevel() < s.savedFoodLevel) {
+            if (p.getHungerManager().getFoodLevel() != s.savedFoodLevel) {
                 p.getHungerManager().setFoodLevel(s.savedFoodLevel);
             }
-            if (p.getHungerManager().getSaturationLevel() < s.savedSaturation) {
+            if (p.getHungerManager().getSaturationLevel() != s.savedSaturation) {
                 p.getHungerManager().setSaturationLevel(s.savedSaturation);
             }
+        } else {
+            s.savedFoodLevel = p.getHungerManager().getFoodLevel();
+            s.savedSaturation = p.getHungerManager().getSaturationLevel();
         }
         if (blindnessEnabled()) {
             applyBlindness(s, p);
