@@ -105,8 +105,10 @@ tasks.named('jar', Jar).configure {
 shadowJar {
     archiveClassifier = ''
     archiveFileName = "UniLogin-${mod_version}-${minecraft_version}-Forge.jar"
-    mergeServiceFiles()
-    configurations = [project.configurations.runtimeClasspath, project.configurations.embedded]
+    mergeServiceFiles {
+        exclude 'META-INF/services/java.sql.Driver'
+    }
+    configurations = [project.configurations.embedded]
     dependencies {
         include(dependency('org.xerial:sqlite-jdbc:.*'))
         include(dependency('com.h2database:h2:.*'))
@@ -117,25 +119,63 @@ shadowJar {
         include(dependency('at.favre.lib:bcrypt:.*'))
         include(dependency('at.favre.lib:bytes:.*'))
     }
+    // Relocate all non-JNI bundled libraries; org.sqlite stays un-relocated for JNI NativeDB.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'com.zaxxer.hikari', 'io.github.codfish789.unilogin.libs.com.zaxxer.hikari'
+    relocate 'at.favre', 'io.github.codfish789.unilogin.libs.at.favre'
     manifest {
         attributes([
-                'Specification-Title'      : mod_name,
-                'Specification-Vendor'     : 'Codfish789',
-                'Specification-Version'    : mod_version,
-                'Implementation-Title'     : mod_name,
-                'Implementation-Version'   : mod_version,
-                'Implementation-Vendor'    : 'Codfish789',
-                'UniLogin-Spec-Version'    : '1.0',
-                'UniLogin-Protocol-Version': '1',
-                'UniLogin-Schema-Version'  : '1',
-                'UniLogin-API-Version'     : '1.0.0',
+                'Specification-Title'       : mod_name,
+                'Specification-Vendor'      : 'Codfish789',
+                'Specification-Version'     : mod_version,
+                'Implementation-Title'      : mod_name,
+                'Implementation-Version'    : mod_version,
+                'Implementation-Vendor'     : 'Codfish789',
+                'UniLogin-Spec-Version'     : '1.0',
+                'UniLogin-Protocol-Version' : '1',
+                'UniLogin-Schema-Version'   : '1',
+                'UniLogin-API-Version'      : '1.0.0',
                 'UniLogin-Minecraft-Version': minecraft_version,
-                'UniLogin-Mod-Loader'      : 'Forge',
-                'MixinConfigs'             : 'unilogin.mixins.json,unilogin.client.mixins.json',
+                'UniLogin-Mod-Loader'       : 'Forge',
+                'License'                   : 'MITNC-1.0',
+                'MixinConfigs'              : 'unilogin.mixins.json,unilogin.client.mixins.json',
         ])
     }
     exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
-    exclude 'module-info.class', 'META-INF/versions/**'
+    exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/maven/**'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'LICENSE', 'LICENSE.*', 'NOTICE', 'NOTICE.*', 'COPYING*', 'README', 'INFO_BIN', 'INFO_SRC'
+    exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    exclude 'com/sun/jna/**', 'com/google/errorprone/**', 'org/checkerframework/**', 'org/slf4j/**'
+    exclude 'org/apache/commons/logging/**', 'waffle/**', 'org/newsclub/**'
+    exclude 'com/google/protobuf/**', 'com/github/benmanes/caffeine/**'
+
+    def licenseSrc = project.file('LICENSE')
+    def noticesSrc = project.file('THIRD_PARTY_NOTICES.md')
+    inputs.files(licenseSrc, noticesSrc)
+    doLast {
+        def jarPath = archiveFile.get().asFile.toPath()
+        java.nio.file.FileSystems.newFileSystem(jarPath, (ClassLoader) null).withCloseable { fs ->
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/LICENSE'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            def metaInf = fs.getPath('/META-INF')
+            if (!java.nio.file.Files.exists(metaInf)) {
+                java.nio.file.Files.createDirectories(metaInf)
+            }
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/META-INF/LICENSE-UniLogin'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(noticesSrc.toPath(), fs.getPath('/THIRD_PARTY_NOTICES.md'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
 }
 
 tasks.withType(JavaCompile).configureEach {

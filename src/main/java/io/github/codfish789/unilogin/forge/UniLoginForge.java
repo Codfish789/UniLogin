@@ -6,8 +6,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -81,15 +81,15 @@ public final class UniLoginForge {
         // never modified (no chat-validation kick).
         ServerChatEvent.BUS.addListener(e -> !s.onChatMessage(e.getPlayer(), e.getRawText()));
 
-        // Damage immunity for locked players (all sources).
-        LivingDamageEvent.BUS.addListener(e -> !ProtectionManager.allowDamage(e.getEntity()));
+        // Damage immunity for locked players (pre-knockback/armor durability via LivingAttackEvent).
+        LivingAttackEvent.BUS.addListener(e -> !ProtectionManager.allowDamage(e.getEntity()));
 
         // Target clearing: LivingChangeTargetEvent is cancellable in Forge 26.4.1 (both
         // BEHAVIOR_TARGET and MOB_TARGET use the same bus); never call setCanceled (EventBus 7
         // uses predicate return true), and additionally setNewTarget(null).
         LivingChangeTargetEvent.BUS.addListener(e -> {
             LivingEntity target = e.getNewTarget();
-            if (target instanceof ServerPlayer sp && ProtectionManager.isLocked(sp)) {
+            if (!ProtectionManager.allowMobTarget(target)) {
                 e.setNewTarget(null);
                 return true;
             }

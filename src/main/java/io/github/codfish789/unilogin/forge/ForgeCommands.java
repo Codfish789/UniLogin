@@ -94,6 +94,18 @@ final class ForgeCommands {
         }
     }
 
+    private static java.nio.file.Path configDir() {
+        try {
+            java.nio.file.Path dir = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get();
+            if (dir != null) {
+                return dir;
+            }
+        } catch (Throwable ignored) {
+            // fallback for unit tests / non-FML JVM
+        }
+        return java.nio.file.Paths.get("config");
+    }
+
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         lastDispatcher = dispatcher;
         registerRoots(dispatcher, "login", "login");
@@ -114,7 +126,7 @@ final class ForgeCommands {
         aliases.put("changepassword", "cp");
         aliases.put("unilogin", "ul");
         try {
-            java.nio.file.Path cfg = java.nio.file.Paths.get("config")
+            java.nio.file.Path cfg = configDir()
                     .resolve("unilogin").resolve("config.json");
             if (java.nio.file.Files.exists(cfg)) {
                 UniLoginConfig.LoadResult lr = UniLoginConfig.load(cfg, null, false);
@@ -267,6 +279,9 @@ final class ForgeCommands {
 
     private static int usage(CommandContext<CommandSourceStack> ctx, String usageKey) {
         UniLoginServer s = srv();
+        if (s == null || s.i18n == null) {
+            return 0;
+        }
         Map<String, Object> args = new LinkedHashMap<>();
         String loc = ctx.getSource().getPlayer() != null ? s.localeFor(ctx.getSource().getPlayer()) : s.i18n.defaultLocale();
         args.put("usage", I18n.stripColors(s.i18n.format(loc, usageKey, Map.of())));
@@ -313,72 +328,103 @@ final class ForgeCommands {
     // ------------------------------------------------------------------ player commands
 
     private static int handleLogin(CommandContext<CommandSourceStack> ctx, String args) {
-        UniLoginServer s = srv();
-        ServerPlayer p = requirePlayer(ctx);
-        if (p == null || s == null) {
+        try {
+            UniLoginServer s = srv();
+            ServerPlayer p = requirePlayer(ctx);
+            if (p == null || s == null) {
+                return 0;
+            }
+            if ("gui".equalsIgnoreCase(args.trim())) {
+                s.cmdLoginGui(p, true);
+                return 1;
+            }
+            if (args.isEmpty() || args.indexOf(' ') >= 0 || args.indexOf('\t') >= 0) {
+                return usage(ctx, "unilogin.cmd.usage.login");
+            }
+            s.cmdSubmitPassword(p, ProtocolConstants.ACTION_LOGIN, args, null);
+            return 1;
+        } catch (Throwable ex) {
+            // M-08: never rethrow into vanilla Commands.performCommand (which logs the raw command line).
+            UniLoginForge.LOGGER.error("[UniLogin] command 'login' failed: {}", ex.getClass().getSimpleName());
+            reply(ctx.getSource(), "unilogin.error.internal_error", Map.of());
             return 0;
         }
-        if ("gui".equalsIgnoreCase(args.trim())) {
-            s.cmdLoginGui(p, true);
-            return 1;
-        }
-        if (args.isEmpty() || args.indexOf(' ') >= 0 || args.indexOf('\t') >= 0) {
-            return usage(ctx, "unilogin.cmd.usage.login");
-        }
-        s.cmdSubmitPassword(p, ProtocolConstants.ACTION_LOGIN, args, null);
-        return 1;
     }
 
     private static int handleRegister(CommandContext<CommandSourceStack> ctx, String args) {
-        UniLoginServer s = srv();
-        ServerPlayer p = requirePlayer(ctx);
-        if (p == null || s == null) {
+        try {
+            UniLoginServer s = srv();
+            ServerPlayer p = requirePlayer(ctx);
+            if (p == null || s == null) {
+                return 0;
+            }
+            String[] t = strictTokens(args);
+            if (t.length != 2 || t[0].isEmpty() || t[1].isEmpty()) {
+                return usage(ctx, "unilogin.cmd.usage.register");
+            }
+            s.cmdSubmitPassword(p, ProtocolConstants.ACTION_REGISTER, t[0], t[1]);
+            return 1;
+        } catch (Throwable ex) {
+            UniLoginForge.LOGGER.error("[UniLogin] command 'register' failed: {}", ex.getClass().getSimpleName());
+            reply(ctx.getSource(), "unilogin.error.internal_error", Map.of());
             return 0;
         }
-        String[] t = strictTokens(args);
-        if (t.length != 2 || t[0].isEmpty() || t[1].isEmpty()) {
-            return usage(ctx, "unilogin.cmd.usage.register");
-        }
-        s.cmdSubmitPassword(p, ProtocolConstants.ACTION_REGISTER, t[0], t[1]);
-        return 1;
     }
 
     private static int handleLogout(CommandContext<CommandSourceStack> ctx) {
-        UniLoginServer s = srv();
-        ServerPlayer p = requirePlayer(ctx);
-        if (p == null || s == null) {
+        try {
+            UniLoginServer s = srv();
+            ServerPlayer p = requirePlayer(ctx);
+            if (p == null || s == null) {
+                return 0;
+            }
+            s.cmdLogout(p);
+            return 1;
+        } catch (Throwable ex) {
+            UniLoginForge.LOGGER.error("[UniLogin] command 'logout' failed: {}", ex.getClass().getSimpleName());
+            reply(ctx.getSource(), "unilogin.error.internal_error", Map.of());
             return 0;
         }
-        s.cmdLogout(p);
-        return 1;
     }
 
     private static int handleChangePassword(CommandContext<CommandSourceStack> ctx, String args) {
-        UniLoginServer s = srv();
-        ServerPlayer p = requirePlayer(ctx);
-        if (p == null || s == null) {
+        try {
+            UniLoginServer s = srv();
+            ServerPlayer p = requirePlayer(ctx);
+            if (p == null || s == null) {
+                return 0;
+            }
+            String[] t = strictTokens(args);
+            if (t.length != 2 || t[0].isEmpty() || t[1].isEmpty()) {
+                return usage(ctx, "unilogin.cmd.usage.changepassword");
+            }
+            s.cmdChangePassword(p, t[0], t[1]);
+            return 1;
+        } catch (Throwable ex) {
+            UniLoginForge.LOGGER.error("[UniLogin] command 'changepassword' failed: {}", ex.getClass().getSimpleName());
+            reply(ctx.getSource(), "unilogin.error.internal_error", Map.of());
             return 0;
         }
-        String[] t = strictTokens(args);
-        if (t.length != 2 || t[0].isEmpty() || t[1].isEmpty()) {
-            return usage(ctx, "unilogin.cmd.usage.changepassword");
-        }
-        s.cmdChangePassword(p, t[0], t[1]);
-        return 1;
     }
 
     private static int handleUnregister(CommandContext<CommandSourceStack> ctx, String args) {
-        UniLoginServer s = srv();
-        ServerPlayer p = requirePlayer(ctx);
-        if (p == null || s == null) {
+        try {
+            UniLoginServer s = srv();
+            ServerPlayer p = requirePlayer(ctx);
+            if (p == null || s == null) {
+                return 0;
+            }
+            String[] t = strictTokens(args);
+            if (t.length != 1 || t[0].isEmpty()) {
+                return usage(ctx, "unilogin.cmd.usage.unregister");
+            }
+            s.cmdUnregister(p, t[0]);
+            return 1;
+        } catch (Throwable ex) {
+            UniLoginForge.LOGGER.error("[UniLogin] command 'unregister' failed: {}", ex.getClass().getSimpleName());
+            reply(ctx.getSource(), "unilogin.error.internal_error", Map.of());
             return 0;
         }
-        String[] t = strictTokens(args);
-        if (t.length != 1 || t[0].isEmpty()) {
-            return usage(ctx, "unilogin.cmd.usage.unregister");
-        }
-        s.cmdUnregister(p, t[0]);
-        return 1;
     }
 
     // ------------------------------------------------------------------ admin command group
@@ -401,21 +447,28 @@ final class ForgeCommands {
                 this.ip = sess != null ? sess.ip : IpUtil.normalize(player.getIpAddress());
                 this.key = this.uuid;
             } else {
-                this.name = "CONSOLE";
+                // C-01: derive non-player actor identity from source.getTextName() instead of spoofing "CONSOLE".
+                String rawName = source == null ? null : source.getTextName();
+                String safeName = (rawName == null || rawName.trim().isEmpty()) ? "UNKNOWN_SOURCE" : rawName.trim();
+                this.name = safeName;
                 this.uuid = null;
                 this.ip = null;
-                this.key = "CONSOLE";
+                this.key = "SRC:" + safeName;
             }
         }
     }
 
+    /**
+     * C-01: enforce source.permissions().hasPermission(required) uniformly for ALL sources
+     * (players, console, RCON, command blocks, mcfunctions, /execute as). Vanilla console/RCON
+     * carries OWNER permission and passes; level-2 command blocks/functions and /execute as <op>
+     * keep the caller's lower source permissions and are denied when adminOpLevel >= 3.
+     */
     private static boolean isAdmin(CommandSourceStack source, ServerPlayer player) {
         UniLoginServer s = srv();
-        if (player == null) {
-            return true;
+        if (s == null || s.config == null || source == null) {
+            return false;
         }
-        // 26.4.1 permission model: PermissionSet on the command source / player, checked
-        // against the built-in command-level permissions (adminOpLevel 0..4).
         int lvl = Math.max(0, Math.min(4, s.config.commands.adminOpLevel));
         if (lvl == 0) {
             return true;
@@ -426,10 +479,7 @@ final class ForgeCommands {
             case 3 -> Permissions.COMMANDS_ADMIN;
             default -> Permissions.COMMANDS_OWNER;
         };
-        if (source.permissions().hasPermission(required)) {
-            return true;
-        }
-        return player.permissions().hasPermission(required);
+        return source.permissions().hasPermission(required);
     }
 
     private static int handleAdmin(CommandContext<CommandSourceStack> ctx, String rawArgs) {
@@ -512,6 +562,9 @@ final class ForgeCommands {
 
     private static String arg(CommandSourceStack source, String key) {
         UniLoginServer s = srv();
+        if (s == null || s.i18n == null) {
+            return "";
+        }
         String loc = source.getPlayer() != null ? s.localeFor(source.getPlayer()) : s.i18n.defaultLocale();
         return I18n.stripColors(s.i18n.format(loc, key, Map.of()));
     }
@@ -520,47 +573,64 @@ final class ForgeCommands {
         if (t.length != 2) {
             return reply(actor.source, "unilogin.error.usage", Map.of("usage", arg(actor.source, "unilogin.cmd.usage.admin")));
         }
-        String target = t[1];
-        String lower = target.toLowerCase(Locale.ROOT);
-        Database.AccountRecord acc;
+        final String target = t[1];
+        final String lower = target.toLowerCase(Locale.ROOT);
         try {
-            acc = s.db.findAccountByUsernameLower(lower);
-        } catch (Database.StorageException e) {
-            return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+            s.authPool.execute(() -> {
+                Database.AccountRecord acc = null;
+                boolean storageErr = false;
+                try {
+                    acc = s.db.findAccountByUsernameLower(lower);
+                } catch (Database.StorageException e) {
+                    storageErr = true;
+                }
+                final Database.AccountRecord facc = acc;
+                final boolean fStorageErr = storageErr;
+                s.server.execute(() -> {
+                    if (fStorageErr) {
+                        reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                        return;
+                    }
+                    if (facc == null) {
+                        auditCmd(s, actor, "info", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                        return;
+                    }
+                    long now = System.currentTimeMillis();
+                    reply(actor.source, "unilogin.cmd.info.header", Map.of("player", facc.usernameCanonical));
+                    reply(actor.source, "unilogin.cmd.info.registered", Map.of("value", arg(actor.source, "unilogin.cmd.value.yes")));
+                    reply(actor.source, "unilogin.cmd.info.source", Map.of("value", facc.authSource));
+                    String uuidValue = facc.uuid != null ? facc.uuid : (facc.offlineUuid != null ? facc.offlineUuid : arg(actor.source, "unilogin.cmd.value.none"));
+                    reply(actor.source, "unilogin.cmd.info.uuid", Map.of("value", uuidValue));
+                    reply(actor.source, "unilogin.cmd.info.register", Map.of("time", fmtTime(facc.registerTime, actor.source),
+                            "ip", facc.registerIp == null ? "-" : facc.registerIp));
+                    reply(actor.source, "unilogin.cmd.info.lastLogin", Map.of(
+                            "time", facc.lastLoginTime > 0 ? fmtTime(facc.lastLoginTime, actor.source) : arg(actor.source, "unilogin.cmd.value.never"),
+                            "ip", facc.lastLoginIp == null ? arg(actor.source, "unilogin.cmd.value.none") : facc.lastLoginIp));
+                    reply(actor.source, "unilogin.cmd.info.failures", Map.of("count", facc.failedAttempts));
+                    if (facc.banUntil > now) {
+                        Map<String, Object> banArgs = new LinkedHashMap<>();
+                        banArgs.put("value", strip(arg(actor.source, "unilogin.cmd.value.banRemaining"),
+                                "minutes", Math.max(1, (facc.banUntil - now + 59_999L) / 60_000L)));
+                        reply(actor.source, "unilogin.cmd.info.ban", banArgs);
+                    } else {
+                        reply(actor.source, "unilogin.cmd.info.ban", Map.of("value", arg(actor.source, "unilogin.cmd.value.none")));
+                    }
+                    if (facc.sessionExpireTime > now && facc.sessionIp != null) {
+                        Map<String, Object> sessArgs = new LinkedHashMap<>();
+                        sessArgs.put("value", strip(arg(actor.source, "unilogin.cmd.value.sessionActive"), "time", fmtTime(facc.sessionExpireTime, actor.source)));
+                        reply(actor.source, "unilogin.cmd.info.session", sessArgs);
+                    } else {
+                        reply(actor.source, "unilogin.cmd.info.session", Map.of("value", arg(actor.source, "unilogin.cmd.value.sessionNone")));
+                    }
+                    auditCmd(s, actor, "info", facc.usernameCanonical, facc.uuid, "SUCCESS", null,
+                            Map.of("registered", true, "source", facc.authSource, "banned", facc.banUntil > now));
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            auditCmd(s, actor, "info", target, null, "ERROR", "ERR_SERVER_BUSY", Map.of());
+            return reply(actor.source, "unilogin.error.server_busy", Map.of());
         }
-        if (acc == null) {
-            auditCmd(s, actor, "info", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-            return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-        }
-        long now = System.currentTimeMillis();
-        reply(actor.source, "unilogin.cmd.info.header", Map.of("player", acc.usernameCanonical));
-        reply(actor.source, "unilogin.cmd.info.registered", Map.of("value", arg(actor.source, "unilogin.cmd.value.yes")));
-        reply(actor.source, "unilogin.cmd.info.source", Map.of("value", acc.authSource));
-        String uuidValue = acc.uuid != null ? acc.uuid : (acc.offlineUuid != null ? acc.offlineUuid : arg(actor.source, "unilogin.cmd.value.none"));
-        reply(actor.source, "unilogin.cmd.info.uuid", Map.of("value", uuidValue));
-        reply(actor.source, "unilogin.cmd.info.register", Map.of("time", fmtTime(acc.registerTime, actor.source),
-                "ip", acc.registerIp == null ? "-" : acc.registerIp));
-        reply(actor.source, "unilogin.cmd.info.lastLogin", Map.of(
-                "time", acc.lastLoginTime > 0 ? fmtTime(acc.lastLoginTime, actor.source) : arg(actor.source, "unilogin.cmd.value.never"),
-                "ip", acc.lastLoginIp == null ? arg(actor.source, "unilogin.cmd.value.none") : acc.lastLoginIp));
-        reply(actor.source, "unilogin.cmd.info.failures", Map.of("count", acc.failedAttempts));
-        if (acc.banUntil > now) {
-            Map<String, Object> banArgs = new LinkedHashMap<>();
-            banArgs.put("value", strip(arg(actor.source, "unilogin.cmd.value.banRemaining"),
-                    "minutes", Math.max(1, (acc.banUntil - now + 59_999L) / 60_000L)));
-            reply(actor.source, "unilogin.cmd.info.ban", banArgs);
-        } else {
-            reply(actor.source, "unilogin.cmd.info.ban", Map.of("value", arg(actor.source, "unilogin.cmd.value.none")));
-        }
-        if (acc.sessionExpireTime > now && acc.sessionIp != null) {
-            Map<String, Object> sessArgs = new LinkedHashMap<>();
-            sessArgs.put("value", strip(arg(actor.source, "unilogin.cmd.value.sessionActive"), "time", fmtTime(acc.sessionExpireTime, actor.source)));
-            reply(actor.source, "unilogin.cmd.info.session", sessArgs);
-        } else {
-            reply(actor.source, "unilogin.cmd.info.session", Map.of("value", arg(actor.source, "unilogin.cmd.value.sessionNone")));
-        }
-        auditCmd(s, actor, "info", acc.usernameCanonical, acc.uuid, "SUCCESS", null,
-                Map.of("registered", true, "source", acc.authSource, "banned", acc.banUntil > now));
         return 1;
     }
 
@@ -579,41 +649,80 @@ final class ForgeCommands {
         if (t.length != 2) {
             return reply(actor.source, "unilogin.error.usage", Map.of("usage", arg(actor.source, "unilogin.cmd.usage.admin")));
         }
-        String target = t[1];
-        String ipNorm = IpUtil.normalize(target);
-        long now = System.currentTimeMillis();
+        final String target = t[1];
+        final String ipNorm = IpUtil.normalize(target);
+        final long now = System.currentTimeMillis();
         if (ipNorm != null) {
             try {
-                boolean deleted = s.db.deleteIpBan(ipNorm, now);
-                auditCmd(s, actor, "unban", ipNorm, null, "SUCCESS", null, Map.of("targetType", "IP"));
-                s.audit.log("UNBAN", "INFO", actor.name, actor.uuid, actor.ip, "ip", ipNorm, null, "SUCCESS", null,
-                        Map.of("targetType", "IP"));
-                reply(actor.source, deleted ? "unilogin.cmd.unban.ip.success" : "unilogin.cmd.unban.noop", Map.of("ip", ipNorm));
-                return 1;
-            } catch (Database.StorageException e) {
-                auditCmd(s, actor, "unban", ipNorm, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of("targetType", "IP"));
-                return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                s.authPool.execute(() -> {
+                    boolean deleted = false;
+                    boolean storageErr = false;
+                    try {
+                        deleted = s.db.deleteIpBan(ipNorm, now);
+                    } catch (Database.StorageException e) {
+                        storageErr = true;
+                    }
+                    final boolean fDeleted = deleted;
+                    final boolean fErr = storageErr;
+                    s.server.execute(() -> {
+                        if (fErr) {
+                            auditCmd(s, actor, "unban", ipNorm, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of("targetType", "IP"));
+                            reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                            return;
+                        }
+                        auditCmd(s, actor, "unban", ipNorm, null, "SUCCESS", null, Map.of("targetType", "IP"));
+                        s.audit.log("UNBAN", "INFO", actor.name, actor.uuid, actor.ip, "ip", ipNorm, null, "SUCCESS", null,
+                                Map.of("targetType", "IP"));
+                        reply(actor.source, fDeleted ? "unilogin.cmd.unban.ip.success" : "unilogin.cmd.unban.noop", Map.of("ip", ipNorm));
+                    });
+                });
+            } catch (RejectedExecutionException e) {
+                auditCmd(s, actor, "unban", ipNorm, null, "ERROR", "ERR_SERVER_BUSY", Map.of("targetType", "IP"));
+                return reply(actor.source, "unilogin.error.server_busy", Map.of());
             }
-        }
-        String lower = target.toLowerCase(Locale.ROOT);
-        try {
-            Database.AccountRecord acc = s.db.findAccountByUsernameLower(lower);
-            if (acc == null) {
-                auditCmd(s, actor, "unban", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of("targetType", "ACCOUNT"));
-                return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-            }
-            boolean hadSomething = acc.failedAttempts > 0 || acc.banUntil > now;
-            s.db.clearAccountFailures(acc.id, now);
-            auditCmd(s, actor, "unban", acc.usernameCanonical, acc.uuid, "SUCCESS", null, Map.of("targetType", "ACCOUNT"));
-            s.audit.log("UNBAN", "INFO", actor.name, actor.uuid, actor.ip, "account", acc.usernameCanonical, acc.uuid,
-                    "SUCCESS", null, Map.of("targetType", "ACCOUNT"));
-            reply(actor.source, hadSomething ? "unilogin.cmd.unban.account.success" : "unilogin.cmd.unban.noop",
-                    Map.of("player", acc.usernameCanonical));
             return 1;
-        } catch (Database.StorageException e) {
-            auditCmd(s, actor, "unban", target, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of("targetType", "ACCOUNT"));
-            return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
         }
+        final String lower = target.toLowerCase(Locale.ROOT);
+        try {
+            s.authPool.execute(() -> {
+                Database.AccountRecord acc = null;
+                boolean hadSomething = false;
+                boolean storageErr = false;
+                try {
+                    acc = s.db.findAccountByUsernameLower(lower);
+                    if (acc != null) {
+                        hadSomething = acc.failedAttempts > 0 || acc.banUntil > now;
+                        s.db.clearAccountFailures(acc.id, now);
+                    }
+                } catch (Database.StorageException e) {
+                    storageErr = true;
+                }
+                final Database.AccountRecord facc = acc;
+                final boolean fHad = hadSomething;
+                final boolean fErr = storageErr;
+                s.server.execute(() -> {
+                    if (fErr) {
+                        auditCmd(s, actor, "unban", target, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of("targetType", "ACCOUNT"));
+                        reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                        return;
+                    }
+                    if (facc == null) {
+                        auditCmd(s, actor, "unban", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of("targetType", "ACCOUNT"));
+                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                        return;
+                    }
+                    auditCmd(s, actor, "unban", facc.usernameCanonical, facc.uuid, "SUCCESS", null, Map.of("targetType", "ACCOUNT"));
+                    s.audit.log("UNBAN", "INFO", actor.name, actor.uuid, actor.ip, "account", facc.usernameCanonical, facc.uuid,
+                            "SUCCESS", null, Map.of("targetType", "ACCOUNT"));
+                    reply(actor.source, fHad ? "unilogin.cmd.unban.account.success" : "unilogin.cmd.unban.noop",
+                            Map.of("player", facc.usernameCanonical));
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            auditCmd(s, actor, "unban", target, null, "ERROR", "ERR_SERVER_BUSY", Map.of("targetType", "ACCOUNT"));
+            return reply(actor.source, "unilogin.error.server_busy", Map.of());
+        }
+        return 1;
     }
 
     private static int adminReload(UniLoginServer s, Actor actor) {
@@ -698,7 +807,7 @@ final class ForgeCommands {
                 }
                 final Database.PurgeResult result = pr;
                 s.server.execute(() -> {
-                    if (result.complete && result.accountsDeleted == 0) {
+                    if (result.complete && result.accountsDeleted == 0 && result.restoresDeleted == 0) {
                         reply(actor.source, "unilogin.cmd.purge.none", Map.of());
                     } else if (result.complete) {
                         Map<String, Object> a = new LinkedHashMap<>();
@@ -758,24 +867,26 @@ final class ForgeCommands {
             auditCmd(s, actor, "register", target, null, "DENIED", "ERR_PREAUTH_DENIED", Map.of());
             return reply(actor.source, "unilogin.error.preauth_denied", Map.of());
         }
-        Database.RegisterParams rp = new Database.RegisterParams();
-        rp.usernameLower = lower;
-        rp.usernameCanonical = target;
-        rp.uuid = null;
-        rp.offlineUuid = UniLoginServer.offlineUuid(target);
-        rp.authSource = "OFFLINE";
-        rp.passwordHash = PasswordHasher.hash(password, s.config.security.hash.bcryptCost, s.random);
-        rp.registerIp = "ADMIN";
-        rp.now = System.currentTimeMillis();
-        rp.maxAccountsPerIp = 0;
-        rp.ipLimitApplies = false;
-        rp.autoLogin = false;
+        final int bcryptCost = s.config.security.hash.bcryptCost;
         try {
             s.authPool.execute(() -> {
                 String result = "SUCCESS";
                 String reason = null;
                 Database.RegisterResult rr = null;
                 try {
+                    Database.RegisterParams rp = new Database.RegisterParams();
+                    rp.usernameLower = lower;
+                    rp.usernameCanonical = target;
+                    rp.uuid = null;
+                    rp.offlineUuid = UniLoginServer.offlineUuid(target);
+                    rp.authSource = "OFFLINE";
+                    // M-02: run BCrypt hashing on authPool, never on the server main thread.
+                    rp.passwordHash = PasswordHasher.hash(password, bcryptCost, s.random);
+                    rp.registerIp = "ADMIN";
+                    rp.now = System.currentTimeMillis();
+                    rp.maxAccountsPerIp = 0;
+                    rp.ipLimitApplies = false;
+                    rp.autoLogin = false;
                     rr = s.db.register(rp);
                 } catch (Database.StorageException e) {
                     result = "ERROR";
@@ -810,79 +921,116 @@ final class ForgeCommands {
         if (t.length != 2 || !validTargetName(t[1])) {
             return reply(actor.source, "unilogin.error.usage", Map.of("usage", arg(actor.source, "unilogin.cmd.usage.admin")));
         }
-        String target = t[1];
-        String lower = target.toLowerCase(Locale.ROOT);
+        final String target = t[1];
+        final String lower = target.toLowerCase(Locale.ROOT);
         try {
-            Database.AccountRecord acc = s.db.findAccountByUsernameLower(lower);
-            if (acc == null) {
-                auditCmd(s, actor, "unregister", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-                return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-            }
-            ServerPlayer online = s.server.getPlayerList().getPlayer(acc.usernameCanonical);
-            AuthSession sess = online != null ? s.sessionOf(online) : null;
-            boolean deleted = s.db.deleteAccount(acc.id);
-            if (!deleted) {
-                auditCmd(s, actor, "unregister", acc.usernameCanonical, acc.uuid, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
-                return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
-            }
-            if (online != null && sess != null) {
-                boolean wasAuthed = sess.state == AuthState.AUTHENTICATED;
-                if (wasAuthed) {
-                    sess.state = AuthState.UNAUTHENTICATED;
-                    ApiRuntime.dispatch(new UniLoginLogoutEvent(System.currentTimeMillis(), sess.playerId, sess.username, LogoutReason.ADMIN_RESET));
+            s.authPool.execute(() -> {
+                Database.AccountRecord acc = null;
+                boolean deleted = false;
+                boolean storageErr = false;
+                try {
+                    acc = s.db.findAccountByUsernameLower(lower);
+                    if (acc != null) {
+                        deleted = s.db.deleteAccount(acc.id);
+                    }
+                } catch (Database.StorageException e) {
+                    storageErr = true;
                 }
-                s.chat(online, "unilogin.kick.unregistered", Map.of());
-                if (sess.hello) {
-                    s.send(sess, new io.github.codfish789.unilogin.core.protocol.Messages.Kick(ResultCode.ERR_ADMIN_DISCONNECT.code(), 0));
-                }
-                s.disconnect(online, "unilogin.kick.unregistered", Map.of());
-                s.closeSessionPublic(sess, "admin-unregister");
-            }
-            auditCmd(s, actor, "unregister", acc.usernameCanonical, acc.uuid, "SUCCESS", null, Map.of("online", online != null));
-            reply(actor.source, "unilogin.cmd.unregister.success", Map.of("player", acc.usernameCanonical));
-            return 1;
-        } catch (Database.StorageException e) {
-            auditCmd(s, actor, "unregister", target, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
-            return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                final Database.AccountRecord facc = acc;
+                final boolean fDeleted = deleted;
+                final boolean fErr = storageErr;
+                s.server.execute(() -> {
+                    if (fErr) {
+                        auditCmd(s, actor, "unregister", target, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
+                        reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                        return;
+                    }
+                    if (facc == null) {
+                        auditCmd(s, actor, "unregister", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                        return;
+                    }
+                    if (!fDeleted) {
+                        auditCmd(s, actor, "unregister", facc.usernameCanonical, facc.uuid, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
+                        reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                        return;
+                    }
+                    ServerPlayer online = s.server.getPlayerList().getPlayer(facc.usernameCanonical);
+                    AuthSession sess = online != null ? s.sessionOf(online) : null;
+                    if (online != null && sess != null) {
+                        boolean wasAuthed = sess.state == AuthState.AUTHENTICATED;
+                        if (wasAuthed) {
+                            sess.state = AuthState.UNAUTHENTICATED;
+                            ApiRuntime.dispatch(new UniLoginLogoutEvent(System.currentTimeMillis(), sess.playerId, sess.username, LogoutReason.ADMIN_RESET));
+                        }
+                        s.chat(online, "unilogin.kick.unregistered", Map.of());
+                        if (sess.hello) {
+                            s.send(sess, new io.github.codfish789.unilogin.core.protocol.Messages.Kick(ResultCode.ERR_ADMIN_DISCONNECT.code(), 0));
+                        }
+                        s.disconnect(online, "unilogin.kick.unregistered", Map.of());
+                        s.closeSessionPublic(sess, "admin-unregister");
+                    }
+                    auditCmd(s, actor, "unregister", facc.usernameCanonical, facc.uuid, "SUCCESS", null, Map.of("online", online != null));
+                    reply(actor.source, "unilogin.cmd.unregister.success", Map.of("player", facc.usernameCanonical));
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            auditCmd(s, actor, "unregister", target, null, "ERROR", "ERR_SERVER_BUSY", Map.of());
+            return reply(actor.source, "unilogin.error.server_busy", Map.of());
         }
+        return 1;
     }
 
     private static int adminChangePassword(UniLoginServer s, Actor actor, String[] t) {
         if (t.length != 3 || !validTargetName(t[1]) || t[2].isEmpty()) {
             return reply(actor.source, "unilogin.error.usage", Map.of("usage", arg(actor.source, "unilogin.cmd.usage.admin")));
         }
-        String target = t[1];
-        String newPassword = t[2];
-        String lower = target.toLowerCase(Locale.ROOT);
-        Database.AccountRecord acc;
-        try {
-            acc = s.db.findAccountByUsernameLower(lower);
-        } catch (Database.StorageException e) {
-            return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
-        }
-        if (acc == null) {
-            auditCmd(s, actor, "changepassword", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-            return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-        }
-        ResultCode policyErr = PasswordPolicy.validateNewPassword(newPassword, acc.usernameCanonical, s.config.security.rules());
-        if (policyErr != null) {
-            auditCmd(s, actor, "changepassword", acc.usernameCanonical, acc.uuid, "DENIED", policyErr.symbol(), Map.of());
-            return reply(actor.source, UniLoginServer.errorKeyFor(policyErr.code()), policyArgs(s));
-        }
-        String newHash = PasswordHasher.hash(newPassword, s.config.security.hash.bcryptCost, s.random);
-        final long accountId = acc.id;
-        final String targetName = acc.usernameCanonical;
-        final String targetUuid = acc.uuid;
+        final String target = t[1];
+        final String newPassword = t[2];
+        final String lower = target.toLowerCase(Locale.ROOT);
+        final PasswordPolicy.Rules rules = s.config.security.rules();
+        final int bcryptCost = s.config.security.hash.bcryptCost;
         try {
             s.authPool.execute(() -> {
-                Database.ChangeResult cr;
+                Database.AccountRecord acc = null;
+                ResultCode policyErr = null;
+                Database.ChangeResult cr = null;
+                boolean storageErr = false;
                 try {
-                    cr = s.db.changePassword(accountId, null, newHash, true, System.currentTimeMillis());
+                    acc = s.db.findAccountByUsernameLower(lower);
+                    if (acc != null) {
+                        policyErr = PasswordPolicy.validateNewPassword(newPassword, acc.usernameCanonical, rules);
+                        if (policyErr == null) {
+                            String newHash = PasswordHasher.hash(newPassword, bcryptCost, s.random);
+                            cr = s.db.changePassword(acc.id, null, newHash, true, System.currentTimeMillis());
+                        }
+                    }
                 } catch (Database.StorageException e) {
-                    cr = null;
+                    storageErr = true;
                 }
+                final Database.AccountRecord facc = acc;
+                final ResultCode fPolicyErr = policyErr;
                 final Database.ChangeResult fcr = cr;
+                final boolean fErr = storageErr;
                 s.server.execute(() -> {
+                    if (fErr) {
+                        auditCmd(s, actor, "changepassword", facc != null ? facc.usernameCanonical : target,
+                                facc != null ? facc.uuid : null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
+                        reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                        return;
+                    }
+                    if (facc == null) {
+                        auditCmd(s, actor, "changepassword", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                        return;
+                    }
+                    if (fPolicyErr != null) {
+                        auditCmd(s, actor, "changepassword", facc.usernameCanonical, facc.uuid, "DENIED", fPolicyErr.symbol(), Map.of());
+                        reply(actor.source, UniLoginServer.errorKeyFor(fPolicyErr.code()), policyArgs(s));
+                        return;
+                    }
+                    final String targetName = facc.usernameCanonical;
+                    final String targetUuid = facc.uuid;
                     if (fcr == Database.ChangeResult.OK) {
                         ServerPlayer online = s.server.getPlayerList().getPlayer(targetName);
                         if (online != null && (actor.player == null || !online.getUUID().equals(actor.player.getUUID()))) {
@@ -957,7 +1105,9 @@ final class ForgeCommands {
                 }
                 final Database.AccountRecord facc = acc;
                 s.server.execute(() -> {
-                    if (s.sessionOf(online) != fs || fs.closed) {
+                    // H-02: validate attemptToken, inFlight and state before starting force-login commit.
+                    if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
+                            || fs.inFlight || fs.state == AuthState.AUTHENTICATED || fs.state == AuthState.EXEMPT) {
                         return;
                     }
                     UniLoginPreAuthEvent pre = new UniLoginPreAuthEvent(System.currentTimeMillis(), fs.playerId, fs.username,
@@ -989,30 +1139,29 @@ final class ForgeCommands {
                             }
                             final Database.LoginResult flr = lr;
                             s.server.execute(() -> {
-                                fs.inFlight = false;
-                                if (s.sessionOf(online) != fs || fs.closed) {
+                                if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
+                                        || fs.state == AuthState.AUTHENTICATED || fs.state == AuthState.EXEMPT) {
                                     return;
                                 }
                                 if (flr != null && flr.status == Database.AccountStatus.OK) {
-                                    fs.state = AuthState.AUTHENTICATED;
-                                    fs.remainingAttempts = 0xFF;
-                                    fs.ledger.clear();
-                                    fs.currentNonce = null;
-                                    fs.rsa = null;
-                                    fs.reminderActive = false;
-                                    ApiRuntime.dispatch(new UniLoginAuthSuccessEvent(System.currentTimeMillis(), fs.playerId,
-                                            fs.username, AuthSource.valueOf(flr.account.authSource), AuthMethod.FORCE_LOGIN));
-                                    if (fs.hello && fs.clientCompatible) {
-                                        s.send(fs, new io.github.codfish789.unilogin.core.protocol.Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, 4));
-                                    }
-                                    ProtectionManager.onUnlock(fs, online);
-                                    auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "SUCCESS", null, Map.of());
-                                    reply(actor.source, "unilogin.cmd.forcelogin.success", Map.of("player", fs.username));
+                                    // H-02: populate fs.account and delegate through beginRestoreBeforeAuth / finalizeAuthSuccess.
+                                    fs.account = flr.account;
+                                    s.completeForceLogin(fs, online, flr.account,
+                                            () -> {
+                                                auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "SUCCESS", null, Map.of());
+                                                reply(actor.source, "unilogin.cmd.forcelogin.success", Map.of("player", fs.username));
+                                            },
+                                            () -> {
+                                                auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "ERROR", "ERR_RESTORE_FAILED", Map.of());
+                                                reply(actor.source, "unilogin.error.restore_failed", Map.of());
+                                            });
                                 } else if (flr != null && flr.status == Database.AccountStatus.BANNED) {
+                                    fs.inFlight = false;
                                     fs.state = AuthState.UNAUTHENTICATED;
                                     auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "DENIED", "ERR_ACCOUNT_TEMP_BANNED", Map.of());
                                     reply(actor.source, "unilogin.error.account_temp_banned", Map.of("minutes", Math.max(1, (flr.banRemainingMs + 59_999L) / 60_000L)));
                                 } else {
+                                    fs.inFlight = false;
                                     fs.state = AuthState.UNAUTHENTICATED;
                                     auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
                                     reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
@@ -1036,9 +1185,9 @@ final class ForgeCommands {
         if (t.length != 3 || !validTargetName(t[1])) {
             return reply(actor.source, "unilogin.error.usage", Map.of("usage", arg(actor.source, "unilogin.cmd.usage.admin")));
         }
-        String target = t[1];
+        final String target = t[1];
         String uuidRaw = t[2];
-        String canonicalUuid;
+        final String canonicalUuid;
         try {
             UUID parsed = UUID.fromString(uuidRaw);
             canonicalUuid = parsed.toString();
@@ -1049,85 +1198,154 @@ final class ForgeCommands {
             auditCmd(s, actor, "binduuid", target, null, "DENIED", "ERR_INVALID_ARGUMENT", Map.of());
             return reply(actor.source, "unilogin.error.invalid_argument", Map.of());
         }
-        String lower = target.toLowerCase(Locale.ROOT);
+        final String lower = target.toLowerCase(Locale.ROOT);
         try {
-            Database.AccountRecord acc = s.db.findAccountByUsernameLower(lower);
-            if (acc == null) {
-                auditCmd(s, actor, "binduuid", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-                return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-            }
-            if (canonicalUuid.equals(acc.offlineUuid)) {
-                auditCmd(s, actor, "binduuid", acc.usernameCanonical, null, "DENIED", "ERR_INVALID_ARGUMENT", Map.of());
-                return reply(actor.source, "unilogin.error.invalid_argument", Map.of());
-            }
-            Database.BindOutcome bo = s.db.bindUuidAdmin(acc.id, canonicalUuid, System.currentTimeMillis());
-            switch (bo.status) {
-                case OK: {
-                    s.audit.log("MIGRATION", "INFO", actor.name, actor.uuid, actor.ip, "admin_binduuid", acc.usernameCanonical,
-                            canonicalUuid, "SUCCESS", null, Map.of("oldSource", acc.authSource, "newSource", "PREMIUM_VERIFIED", "boundUuid", canonicalUuid));
-                    auditCmd(s, actor, "binduuid", acc.usernameCanonical, canonicalUuid, "SUCCESS", null, Map.of("boundUuid", canonicalUuid));
-                    return reply(actor.source, "unilogin.cmd.binduuid.success", Map.of("player", acc.usernameCanonical, "uuid", canonicalUuid));
+            s.authPool.execute(() -> {
+                Database.AccountRecord acc = null;
+                Database.BindOutcome bo = null;
+                boolean offlineCollision = false;
+                boolean storageErr = false;
+                try {
+                    acc = s.db.findAccountByUsernameLower(lower);
+                    if (acc != null) {
+                        if (canonicalUuid.equals(acc.offlineUuid)) {
+                            offlineCollision = true;
+                        } else {
+                            bo = s.db.bindUuidAdmin(acc.id, canonicalUuid, System.currentTimeMillis());
+                        }
+                    }
+                } catch (Database.StorageException e) {
+                    storageErr = true;
                 }
-                case UUID_ALREADY_BOUND:
-                    auditCmd(s, actor, "binduuid", acc.usernameCanonical, canonicalUuid, "DENIED", "ERR_UUID_ALREADY_BOUND", Map.of());
-                    return reply(actor.source, "unilogin.error.uuid_already_bound", Map.of());
-                case UUID_IN_USE:
-                    auditCmd(s, actor, "binduuid", acc.usernameCanonical, canonicalUuid, "DENIED", "ERR_UUID_IN_USE", Map.of());
-                    return reply(actor.source, "unilogin.error.uuid_in_use", Map.of());
-                default:
-                    auditCmd(s, actor, "binduuid", acc.usernameCanonical, canonicalUuid, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-                    return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-            }
-        } catch (Database.StorageException e) {
-            auditCmd(s, actor, "binduuid", target, canonicalUuid, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
-            return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                final Database.AccountRecord facc = acc;
+                final Database.BindOutcome fbo = bo;
+                final boolean fOffline = offlineCollision;
+                final boolean fErr = storageErr;
+                s.server.execute(() -> {
+                    if (fErr) {
+                        auditCmd(s, actor, "binduuid", target, canonicalUuid, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
+                        reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                        return;
+                    }
+                    if (facc == null) {
+                        auditCmd(s, actor, "binduuid", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                        return;
+                    }
+                    if (fOffline) {
+                        auditCmd(s, actor, "binduuid", facc.usernameCanonical, null, "DENIED", "ERR_INVALID_ARGUMENT", Map.of());
+                        reply(actor.source, "unilogin.error.invalid_argument", Map.of());
+                        return;
+                    }
+                    switch (fbo.status) {
+                        case OK: {
+                            s.audit.log("MIGRATION", "INFO", actor.name, actor.uuid, actor.ip, "admin_binduuid", facc.usernameCanonical,
+                                    canonicalUuid, "SUCCESS", null, Map.of("oldSource", facc.authSource, "newSource", "PREMIUM_VERIFIED", "boundUuid", canonicalUuid));
+                            auditCmd(s, actor, "binduuid", facc.usernameCanonical, canonicalUuid, "SUCCESS", null, Map.of("boundUuid", canonicalUuid));
+                            reply(actor.source, "unilogin.cmd.binduuid.success", Map.of("player", facc.usernameCanonical, "uuid", canonicalUuid));
+                            break;
+                        }
+                        case UUID_ALREADY_BOUND:
+                            auditCmd(s, actor, "binduuid", facc.usernameCanonical, canonicalUuid, "DENIED", "ERR_UUID_ALREADY_BOUND", Map.of());
+                            reply(actor.source, "unilogin.error.uuid_already_bound", Map.of());
+                            break;
+                        case UUID_IN_USE:
+                            auditCmd(s, actor, "binduuid", facc.usernameCanonical, canonicalUuid, "DENIED", "ERR_UUID_IN_USE", Map.of());
+                            reply(actor.source, "unilogin.error.uuid_in_use", Map.of());
+                            break;
+                        default:
+                            auditCmd(s, actor, "binduuid", facc.usernameCanonical, canonicalUuid, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                            reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                            break;
+                    }
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            auditCmd(s, actor, "binduuid", target, canonicalUuid, "ERROR", "ERR_SERVER_BUSY", Map.of());
+            return reply(actor.source, "unilogin.error.server_busy", Map.of());
         }
+        return 1;
     }
 
     private static int adminMigrate(UniLoginServer s, Actor actor, String[] t) {
         if (t.length != 2 || !validTargetName(t[1])) {
             return reply(actor.source, "unilogin.error.usage", Map.of("usage", arg(actor.source, "unilogin.cmd.usage.admin")));
         }
-        String target = t[1];
-        String lower = target.toLowerCase(Locale.ROOT);
-        long now = System.currentTimeMillis();
+        final String target = t[1];
+        final String lower = target.toLowerCase(Locale.ROOT);
+        final long now = System.currentTimeMillis();
+        final UniLoginServer.PendingMigration pm = s.pendingMigration(lower, now);
         try {
-            Database.AccountRecord acc = s.db.findAccountByUsernameLower(lower);
-            if (acc == null) {
-                auditCmd(s, actor, "migrate", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-                return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-            }
-            UniLoginServer.PendingMigration pm = s.pendingMigration(lower, now);
-            if (pm == null) {
-                auditCmd(s, actor, "migrate", acc.usernameCanonical, null, "DENIED", "ERR_NO_PENDING_MIGRATION", Map.of());
-                return reply(actor.source, "unilogin.error.no_pending_migration", Map.of());
-            }
-            if (acc.uuid != null && !acc.uuid.equals(pm.uuid)) {
-                auditCmd(s, actor, "migrate", acc.usernameCanonical, pm.uuid, "DENIED", "ERR_UUID_ALREADY_BOUND", Map.of());
-                return reply(actor.source, "unilogin.error.uuid_already_bound", Map.of());
-            }
-            Database.BindOutcome bo = s.db.bindUuidAdmin(acc.id, pm.uuid, now);
-            switch (bo.status) {
-                case OK: {
-                    s.pendingMigrations.remove(lower);
-                    s.audit.log("MIGRATION", "INFO", actor.name, actor.uuid, actor.ip, "admin_migrate", acc.usernameCanonical,
-                            pm.uuid, "SUCCESS", null, Map.of("oldSource", acc.authSource, "newSource", "PREMIUM_VERIFIED", "boundUuid", pm.uuid));
-                    auditCmd(s, actor, "migrate", acc.usernameCanonical, pm.uuid, "SUCCESS", null, Map.of("boundUuid", pm.uuid));
-                    return reply(actor.source, "unilogin.cmd.migrate.success", Map.of("player", acc.usernameCanonical, "uuid", pm.uuid));
+            s.authPool.execute(() -> {
+                Database.AccountRecord acc = null;
+                Database.BindOutcome bo = null;
+                boolean uuidAlreadyDifferent = false;
+                boolean storageErr = false;
+                try {
+                    acc = s.db.findAccountByUsernameLower(lower);
+                    if (acc != null && pm != null) {
+                        if (acc.uuid != null && !acc.uuid.equals(pm.uuid)) {
+                            uuidAlreadyDifferent = true;
+                        } else {
+                            bo = s.db.bindUuidAdmin(acc.id, pm.uuid, now);
+                        }
+                    }
+                } catch (Database.StorageException e) {
+                    storageErr = true;
                 }
-                case UUID_IN_USE:
-                    auditCmd(s, actor, "migrate", acc.usernameCanonical, pm.uuid, "DENIED", "ERR_UUID_IN_USE", Map.of());
-                    return reply(actor.source, "unilogin.error.uuid_in_use", Map.of());
-                case UUID_ALREADY_BOUND:
-                    auditCmd(s, actor, "migrate", acc.usernameCanonical, pm.uuid, "DENIED", "ERR_UUID_ALREADY_BOUND", Map.of());
-                    return reply(actor.source, "unilogin.error.uuid_already_bound", Map.of());
-                default:
-                    auditCmd(s, actor, "migrate", acc.usernameCanonical, pm.uuid, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-                    return reply(actor.source, "unilogin.error.target_not_found", Map.of());
-            }
-        } catch (Database.StorageException e) {
-            auditCmd(s, actor, "migrate", target, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
-            return reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                final Database.AccountRecord facc = acc;
+                final Database.BindOutcome fbo = bo;
+                final boolean fDiff = uuidAlreadyDifferent;
+                final boolean fErr = storageErr;
+                s.server.execute(() -> {
+                    if (fErr) {
+                        auditCmd(s, actor, "migrate", target, null, "ERROR", "ERR_STORAGE_UNAVAILABLE", Map.of());
+                        reply(actor.source, "unilogin.error.storage_unavailable", Map.of());
+                        return;
+                    }
+                    if (facc == null) {
+                        auditCmd(s, actor, "migrate", target, null, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                        return;
+                    }
+                    if (pm == null) {
+                        auditCmd(s, actor, "migrate", facc.usernameCanonical, null, "DENIED", "ERR_NO_PENDING_MIGRATION", Map.of());
+                        reply(actor.source, "unilogin.error.no_pending_migration", Map.of());
+                        return;
+                    }
+                    if (fDiff) {
+                        auditCmd(s, actor, "migrate", facc.usernameCanonical, pm.uuid, "DENIED", "ERR_UUID_ALREADY_BOUND", Map.of());
+                        reply(actor.source, "unilogin.error.uuid_already_bound", Map.of());
+                        return;
+                    }
+                    switch (fbo.status) {
+                        case OK: {
+                            s.pendingMigrations.remove(lower);
+                            s.audit.log("MIGRATION", "INFO", actor.name, actor.uuid, actor.ip, "admin_migrate", facc.usernameCanonical,
+                                    pm.uuid, "SUCCESS", null, Map.of("oldSource", facc.authSource, "newSource", "PREMIUM_VERIFIED", "boundUuid", pm.uuid));
+                            auditCmd(s, actor, "migrate", facc.usernameCanonical, pm.uuid, "SUCCESS", null, Map.of("boundUuid", pm.uuid));
+                            reply(actor.source, "unilogin.cmd.migrate.success", Map.of("player", facc.usernameCanonical, "uuid", pm.uuid));
+                            break;
+                        }
+                        case UUID_IN_USE:
+                            auditCmd(s, actor, "migrate", facc.usernameCanonical, pm.uuid, "DENIED", "ERR_UUID_IN_USE", Map.of());
+                            reply(actor.source, "unilogin.error.uuid_in_use", Map.of());
+                            break;
+                        case UUID_ALREADY_BOUND:
+                            auditCmd(s, actor, "migrate", facc.usernameCanonical, pm.uuid, "DENIED", "ERR_UUID_ALREADY_BOUND", Map.of());
+                            reply(actor.source, "unilogin.error.uuid_already_bound", Map.of());
+                            break;
+                        default:
+                            auditCmd(s, actor, "migrate", facc.usernameCanonical, pm.uuid, "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                            reply(actor.source, "unilogin.error.target_not_found", Map.of());
+                            break;
+                    }
+                });
+            });
+        } catch (RejectedExecutionException e) {
+            auditCmd(s, actor, "migrate", target, null, "ERROR", "ERR_SERVER_BUSY", Map.of());
+            return reply(actor.source, "unilogin.error.server_busy", Map.of());
         }
+        return 1;
     }
 }

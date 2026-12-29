@@ -37,7 +37,6 @@ import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveMinecartPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket;
-import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerLookAtPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
@@ -129,14 +128,18 @@ public final class LockedPacketFilter {
 
     /**
      * task-82: other-player information channels that must be dropped for the entire locked void
-     * episode (pre-void + in void, until authentication): boss bars, other players' chat / chat
-     * suggestions, death messages, tab header/footer, scoreboard / teams. Player list and player
-     * remove packets are filtered entry-by-entry to self in the common-handler send filter;
-     * join/leave system messages are suppressed by {@link #isOtherPlayerJoinLeaveMessage}.
+     * episode (pre-void + in void, until authentication): boss bars, other players' chat
+     * suggestions / disguised chat, death messages, tab header/footer, scoreboard / teams.
+     * Signed player chat ({@code ClientboundPlayerChatPacket}) is suppressed at
+     * {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD before {@code nextChatIndex}
+     * / {@code LastSeenMessages} mutation, so it is deliberately not dropped post-state here.
+     * Player list and player remove packets are filtered entry-by-entry to self in the
+     * common-handler send filter; join/leave system messages are suppressed by
+     * {@link #isOtherPlayerJoinLeaveMessage}.
      */
     private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
             ClientboundBossEventPacket.class, ClientboundCustomChatCompletionsPacket.class,
-            ClientboundDisguisedChatPacket.class, ClientboundPlayerChatPacket.class,
+            ClientboundDisguisedChatPacket.class,
             ClientboundPlayerCombatKillPacket.class, ClientboundResetScorePacket.class,
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetObjectivePacket.class,
             ClientboundSetPlayerTeamPacket.class, ClientboundSetScorePacket.class,

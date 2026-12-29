@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "ClientInputAccessor",
+    "ClientPacketListenerMixin",
     "ClientPlayerInteractionManagerMixin",
     "LocalPlayerInputMixin",
     "GuiMixin",

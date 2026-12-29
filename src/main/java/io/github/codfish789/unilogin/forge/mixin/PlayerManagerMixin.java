@@ -29,4 +29,27 @@ public abstract class PlayerManagerMixin {
             // never break vanilla login on a guard error
         }
     }
+
+    /**
+     * H-06: Forge fires PlayerLoggedInEvent AFTER PlayerList.placeNewPlayer already sent
+     * scoreboard, Tab list, world chunks/entities, and boss bars and called resumeFlushing().
+     * Register the initial locked AuthSession right before updateEntireScoreboard (after
+     * ServerGamePacketListenerImpl / ClientboundLoginPacket / ClientboundPlayerAbilitiesPacket)
+     * so pre-void and locked-info outbound filters are active during placeNewPlayer (matching
+     * Fabric JOIN timing). Exempt / online-mode dormant / LAN host joins are skipped.
+     */
+    @Inject(method = "placeNewPlayer",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/server/players/PlayerList;updateEntireScoreboard(Lnet/minecraft/server/ServerScoreboard;Lnet/minecraft/server/level/ServerPlayer;)V"))
+    private void unilogin$preJoinLockBeforeMetadata(Connection connection, ServerPlayer player,
+                                                    CommonListenerCookie clientData, CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s != null) {
+                s.onPreJoinLock(player);
+            }
+        } catch (Throwable ignored) {
+            // never break vanilla login on a pre-join guard error
+        }
+    }
 }

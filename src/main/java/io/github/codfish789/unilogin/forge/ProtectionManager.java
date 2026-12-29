@@ -1,8 +1,11 @@
 package io.github.codfish789.unilogin.forge;
 
+import io.github.codfish789.unilogin.core.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.isolation.ChunkBatchFlowReset;
 import io.github.codfish789.unilogin.core.isolation.VoidReturnPolicy;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.resources.ResourceKey;
@@ -28,6 +31,13 @@ public final class ProtectionManager {
     private ProtectionManager() {
     }
 
+    private static UniLoginConfig.Protection protectionConfig() {
+        UniLoginServer srv = UniLoginServer.peek();
+        return srv != null && srv.config != null && srv.config.protection != null
+                ? srv.config.protection
+                : UniLoginConfig.defaults().protection;
+    }
+
     public static void onLock(AuthSession s, ServerPlayer player) {
         if (s.anchored) {
             return;
@@ -43,6 +53,11 @@ public final class ProtectionManager {
         s.anchorPitch = player.getXRot();
         s.savedAllowFlying = player.getAbilities().mayfly;
         s.savedFlying = player.getAbilities().flying;
+        // Capture pre-lock vitals so tick enforcement clamps to them without refilling above them.
+        s.savedFoodLevel = player.getFoodData().getFoodLevel();
+        s.savedSaturationLevel = player.getFoodData().getSaturationLevel();
+        s.savedAirSupply = player.getAirSupply();
+        s.savedFireTicks = Math.max(0, player.getRemainingFireTicks());
         player.getAbilities().mayfly = false;
         player.getAbilities().flying = false;
         try {
@@ -50,7 +65,47 @@ public final class ProtectionManager {
         } catch (Throwable ignored) {
             // best-effort sync
         }
-        clearLockedTargets(player);
+        UniLoginConfig.Protection prot = protectionConfig();
+        if (prot.mobTargetImmunity) {
+            clearLockedTargets(player);
+        }
+        if (prot.blindnessEnabled) {
+            applyBlindness(s, player);
+        }
+    }
+
+    private static void applyBlindness(AuthSession s, ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        try {
+            if (!player.hasEffect(MobEffects.BLINDNESS)) {
+                player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false, false));
+                s.appliedBlindness = true;
+            } else if (s.appliedBlindness) {
+                MobEffectInstance cur = player.getEffect(MobEffects.BLINDNESS);
+                if (cur == null || cur.getDuration() < 80) {
+                    player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false, false));
+                }
+            }
+        } catch (Throwable ignored) {
+            // best-effort visual effect
+        }
+    }
+
+    public static void clearBlindnessIfApplied(AuthSession s, ServerPlayer player) {
+        if (s == null || !s.appliedBlindness) {
+            return;
+        }
+        s.appliedBlindness = false;
+        if (player == null) {
+            return;
+        }
+        try {
+            player.removeEffect(MobEffects.BLINDNESS);
+        } catch (Throwable ignored) {
+            // best-effort cleanup
+        }
     }
 
     /**
@@ -103,7 +158,7 @@ public final class ProtectionManager {
             int fx = (int) Math.floor(p.getX());
             int fz = (int) Math.floor(p.getZ());
             int startY = (int) Math.floor(p.getY());
-            int minY = Math.max(1, startY - 64);
+            int minY = Math.max(p.level().getMinY() + 1, startY - 64);
             for (int y = startY; y >= minY; y--) {
                 BlockPos feet = new BlockPos(fx, y, fz);
                 if (!p.level().isLoaded(feet)) {
@@ -169,7 +224,12 @@ public final class ProtectionManager {
         // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
         // task-160: auth-success path only -> resume chunk tracking for the target level.
         restoreFromVoid(s, player, true);
+        clearBlindnessIfApplied(s, player);
         s.anchored = false;
+        s.savedFoodLevel = -1;
+        s.savedSaturationLevel = -1f;
+        s.savedAirSupply = Integer.MIN_VALUE;
+        s.savedFireTicks = 0;
         player.getAbilities().mayfly = s.savedAllowFlying;
         player.getAbilities().flying = s.savedFlying && s.savedAllowFlying;
         player.fallDistance = 0f;
@@ -536,9 +596,20 @@ public final class ProtectionManager {
         return server != null && server.isLockedPlayer(player);
     }
 
-    /** Fabric ALLOW_DAMAGE hook: locked players are immune to all damage sources. */
+    /** Damage immunity hook: locked players are immune when protection.damageImmunity is enabled. */
     public static boolean allowDamage(LivingEntity entity) {
-        return !(entity instanceof ServerPlayer sp) || !isLocked(sp);
+        if (!(entity instanceof ServerPlayer sp) || !isLocked(sp)) {
+            return true;
+        }
+        return !protectionConfig().damageImmunity;
+    }
+
+    /** Mob target immunity hook: mobs cannot acquire locked players when protection.mobTargetImmunity is enabled. */
+    public static boolean allowMobTarget(LivingEntity target) {
+        if (!(target instanceof ServerPlayer sp) || !isLocked(sp)) {
+            return true;
+        }
+        return !protectionConfig().mobTargetImmunity;
     }
 
     /** Per-tick enforcement for every locked session (called from the server tick event). */
@@ -623,18 +694,30 @@ public final class ProtectionManager {
         p.setDeltaMovement(0.0, 0.0, 0.0);
         p.fallDistance = 0f;
         p.setOnGround(true);
-        if (p.getRemainingFireTicks() > 0) {
-            p.setRemainingFireTicks(0);
+        UniLoginConfig.Protection prot = protectionConfig();
+        if (prot.damageImmunity) {
+            int capFire = Math.max(0, s.savedFireTicks);
+            if (p.getRemainingFireTicks() != capFire) {
+                p.setRemainingFireTicks(capFire);
+            }
         }
-        int maxAir = Math.max(300, p.getMaxAirSupply());
-        if (p.getAirSupply() < maxAir) {
-            p.setAirSupply(maxAir);
+        if (prot.oxygenLock && s.savedAirSupply != Integer.MIN_VALUE) {
+            if (p.getAirSupply() != s.savedAirSupply) {
+                p.setAirSupply(s.savedAirSupply);
+            }
         }
-        if (p.getFoodData().getFoodLevel() < 20) {
-            p.getFoodData().setFoodLevel(20);
+        if (prot.hungerLock && s.savedFoodLevel >= 0) {
+            if (p.getFoodData().getFoodLevel() != s.savedFoodLevel) {
+                p.getFoodData().setFoodLevel(s.savedFoodLevel);
+            }
+            if (s.savedSaturationLevel >= 0f && p.getFoodData().getSaturationLevel() != s.savedSaturationLevel) {
+                p.getFoodData().setSaturation(s.savedSaturationLevel);
+            }
         }
-        if (p.getFoodData().getSaturationLevel() < 5f) {
-            p.getFoodData().setSaturation(5f);
+        if (prot.blindnessEnabled) {
+            applyBlindness(s, p);
+        } else if (s.appliedBlindness) {
+            clearBlindnessIfApplied(s, p);
         }
         // Never keep a non-default container open while locked.
         if (p.containerMenu != null && p.containerMenu != p.inventoryMenu) {
@@ -644,10 +727,12 @@ public final class ProtectionManager {
                 // ignore
             }
         }
-        // Clear any mob target lock-on (damage is also blocked by ALLOW_DAMAGE).
-        Entity attacker = p.getLastHurtByMob();
-        if (attacker != null) {
-            p.setLastHurtByMob(null);
+        // Clear any mob target lock-on when mobTargetImmunity is enabled.
+        if (prot.mobTargetImmunity) {
+            Entity attacker = p.getLastHurtByMob();
+            if (attacker != null) {
+                p.setLastHurtByMob(null);
+            }
         }
         if (p.getVehicle() != null) {
             p.stopRiding();

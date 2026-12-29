@@ -91,12 +91,18 @@ final class AuthSession {
     }
 
     // protection anchor (in-memory)
+    boolean preJoinRegistered;
     boolean anchored;
     String anchorDimension;
     double anchorX, anchorY, anchorZ;
     float anchorYaw, anchorPitch;
     boolean savedAllowFlying;
     boolean savedFlying;
+    int savedFoodLevel = -1;
+    float savedSaturationLevel = -1f;
+    int savedAirSupply = Integer.MIN_VALUE;
+    int savedFireTicks;
+    boolean appliedBlindness;
     long savedInvulnerableTime;
     long lastGuidanceAt;
 

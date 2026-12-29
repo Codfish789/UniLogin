@@ -26,7 +26,11 @@ public abstract class ServerConfigurationPacketListenerMixin {
     @Shadow
     protected abstract GameProfile playerProfile();
 
-    @Inject(method = "handleConfigurationFinished", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "handleConfigurationFinished",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/network/PacketProcessor;)V",
+                    shift = At.Shift.AFTER),
+            cancellable = true)
     private void unilogin$rejectDuplicateBeforeAccept(ServerboundFinishConfigurationPacket packet, CallbackInfo ci) {
         try {
             UniLoginServer s = UniLoginServer.peek();

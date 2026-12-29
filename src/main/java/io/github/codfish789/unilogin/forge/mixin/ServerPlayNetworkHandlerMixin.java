@@ -4,6 +4,9 @@ import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.forge.UniLoginServer;
 import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
 import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
 import net.minecraft.network.protocol.game.ServerboundSpectatorActionPacket;
@@ -75,15 +78,35 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
+    private boolean unilogin$onServerThread() {
+        net.minecraft.server.MinecraftServer ms = player == null || player.level() == null
+                ? null : player.level().getServer();
+        return ms != null && ms.isSameThread();
+    }
+
     /**
-     * task-76 P0-1: deny-by-default C2S allow-list gate for locked players. 26.4.1 dispatches every
-     * inbound packet through {@code PacketListener.shouldHandleMessage(Packet)} before the handler
-     * runs; we run after vanilla's phase check (RETURN) and, when the player is locked, only let the
-     * minimal allow-list (auth custom payload, chat/command/suggestion, keep-alive, teleport
-     * confirm, client information) plus harmless connection plumbing reach vanilla. Every movement /
-     * interaction / creative / query / book / structure / gametest / spectator / container / recipe
-     * handler — including handlers added in future 26.x builds — is denied at HEAD without needing a
-     * per-handler injection (the dedicated injections below remain as defence in depth).
+     * H-01: suppress signed player chat BEFORE vanilla increments nextChatIndex, pushes to
+     * messageSignatureCache, or calls lastSeenMessages.addPending(), preventing chat index /
+     * LastSeenMessages desync kicks after authentication.
+     */
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
+    private void unilogin$suppressLockedPlayerChat(PlayerChatMessage message, ChatType.Bound boundChatType,
+                                                   CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s != null && s.shouldFilterLockedInfo(player)) {
+                ci.cancel();
+            }
+        } catch (Throwable ignored) {
+            // never break vanilla chat handling
+        }
+    }
+
+    /**
+     * task-76 P0-1 & H-07: deny-by-default C2S allow-list gate for locked players. Passes the
+     * minimal allow-list, harmless connection/chat-session plumbing, and the movement + 5
+     * resync-guarded interaction/container packets so their dedicated server-thread HEAD guards
+     * perform snap-back, look-sync, and ghost-block/inventory resync.
      */
     @Inject(method = "shouldHandleMessage", at = @At("RETURN"), cancellable = true)
     private void unilogin$lockedC2SAllowlist(Packet<?> packet, CallbackInfoReturnable<Boolean> cir) {
@@ -94,9 +117,13 @@ public abstract class ServerPlayNetworkHandlerMixin {
             if (!unilogin$locked()) {
                 return;
             }
+            if (packet instanceof ServerboundMovePlayerPacket) {
+                return; // Pos/PosRot/Rot/StatusOnly handled by handleMovePlayer server-thread HEAD guard
+            }
             String name = packet.getClass().getSimpleName();
             if (!IsolationSecurityPolicy.isLockedC2SAllowed(name)
-                    && !IsolationSecurityPolicy.isLockedC2SPlumbing(name)) {
+                    && !IsolationSecurityPolicy.isLockedC2SPlumbing(name)
+                    && !IsolationSecurityPolicy.isLockedC2SGuarded(name)) {
                 cir.setReturnValue(false);
             }
         } catch (Throwable ignored) {
@@ -139,9 +166,13 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    /** 26.4.1: signed slash-command path must obey the same locked command whitelist. */
-    @Inject(method = "handleSignedChatCommand", at = @At("HEAD"), cancellable = true)
-    private void unilogin$onSignedCommandExecution(ServerboundChatCommandSignedPacket packet, CallbackInfo ci) {
+    /**
+     * H-01: intercept signed commands on the server thread AFTER unpackAndApplyLastSeen has
+     * applied the client's LastSeenMessages update, preventing signed-chat desync kicks.
+     */
+    @Inject(method = "performSignedChatCommand", at = @At("HEAD"), cancellable = true)
+    private void unilogin$onSignedCommandExecution(ServerboundChatCommandSignedPacket packet,
+                                                   LastSeenMessages lastSeenMessages, CallbackInfo ci) {
         UniLoginServer s = UniLoginServer.peek();
         if (s != null && s.isLockedPlayer(player) && !s.onCommandExecution(player, packet.command())) {
             ci.cancel();
@@ -179,6 +210,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handlePlayerAction", at = @At("HEAD"), cancellable = true)
     private void unilogin$onPlayerAction(ServerboundPlayerActionPacket packet, CallbackInfo ci) {
+        if (!MoveGuardPolicy.mayHandleOnCurrentThread(unilogin$onServerThread())) {
+            return;
+        }
         if (unilogin$locked()) {
             ci.cancel();
             // task-36: correct client-side prediction (ghost holes / predicted item changes) by
@@ -196,6 +230,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handleUseItemOn", at = @At("HEAD"), cancellable = true)
     private void unilogin$onInteractBlock(ServerboundUseItemOnPacket packet, CallbackInfo ci) {
+        if (!MoveGuardPolicy.mayHandleOnCurrentThread(unilogin$onServerThread())) {
+            return;
+        }
         if (unilogin$locked()) {
             ci.cancel();
             try {
@@ -211,6 +248,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handleUseItem", at = @At("HEAD"), cancellable = true)
     private void unilogin$onInteractItem(ServerboundUseItemPacket packet, CallbackInfo ci) {
+        if (!MoveGuardPolicy.mayHandleOnCurrentThread(unilogin$onServerThread())) {
+            return;
+        }
         if (unilogin$locked()) {
             ci.cancel();
             try {
@@ -233,6 +273,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handleContainerClick", at = @At("HEAD"), cancellable = true)
     private void unilogin$onClickSlot(ServerboundContainerClickPacket packet, CallbackInfo ci) {
+        if (!MoveGuardPolicy.mayHandleOnCurrentThread(unilogin$onServerThread())) {
+            return;
+        }
         if (unilogin$locked()) {
             ci.cancel();
             try {
@@ -248,6 +291,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handleSetCreativeModeSlot", at = @At("HEAD"), cancellable = true)
     private void unilogin$onCreative(ServerboundSetCreativeModeSlotPacket packet, CallbackInfo ci) {
+        if (!MoveGuardPolicy.mayHandleOnCurrentThread(unilogin$onServerThread())) {
+            return;
+        }
         if (unilogin$locked()) {
             ci.cancel();
             try {
