@@ -101,7 +101,7 @@ public final class Protection {
     // ------------------------------------------------------------------ anchors
 
     private boolean locked(Player player) {
-        return player instanceof ServerPlayer sp && auth.isLocked(sp.getUUID());
+        return player instanceof ServerPlayer sp && !AuthManager.isFakePlayer(sp) && auth.isLocked(sp.getUUID());
     }
 
     @SubscribeEvent
@@ -116,7 +116,7 @@ public final class Protection {
 
     @SubscribeEvent
     public void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer p)) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || AuthManager.isFakePlayer(p)) {
             return;
         }
         Session s = auth.session(p.getUUID());
@@ -932,7 +932,7 @@ public final class Protection {
 
     @SubscribeEvent
     public void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) {
+        if (event.getEntity() instanceof ServerPlayer p && !AuthManager.isFakePlayer(p)) {
             try {
                 // Crash/forced-disconnect leftover: never start a new episode stuck in the void dimension.
                 rescueStaleVoid(p);
@@ -945,7 +945,7 @@ public final class Protection {
 
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) {
+        if (event.getEntity() instanceof ServerPlayer p && !AuthManager.isFakePlayer(p)) {
             MinecraftServer srv = auth.server();
             if (srv != null && !srv.isSameThread()) {
                 // Hardening 2.1: PlayerLoggedOutEvent is expected on the server thread; hop
@@ -1034,7 +1034,7 @@ public final class Protection {
         }
     }
 
-    private boolean allowedLockedCommand(String raw) {
+    public boolean allowedLockedCommand(String raw) {
         Config cfg = auth.config();
         String s = raw == null ? "" : raw.stripLeading();
         if (s.startsWith("/")) {

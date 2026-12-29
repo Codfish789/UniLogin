@@ -10,10 +10,11 @@ import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 /**
@@ -30,6 +31,7 @@ public final class ClientConfig {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin-Client");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     public static final String FILE = "config/unilogin/client.json";
+    public static final long MAX_FILE_BYTES = 64L * 1024L;
 
     public int configVersion = 1;
     /** null = no explicit preference (follow server default); otherwise "GUI" or "CHAT". */
@@ -57,11 +59,44 @@ public final class ClientConfig {
         INSTANCE.rememberedServer = null;
         INSTANCE.rememberedUsername = null;
         INSTANCE.rememberedPassword = null;
-        if (!Files.exists(file)) {
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try {
-            String text = Files.readString(file, StandardCharsets.UTF_8);
+            if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                LOG.warn("UniLogin client: refusing to load non-regular/symlinked client.json; using defaults");
+                return;
+            }
+            Path realGameDir = gameDir.toAbsolutePath().normalize().toRealPath();
+            Path parent = file.toAbsolutePath().normalize().getParent();
+            if (parent == null || Files.isSymbolicLink(parent)) {
+                LOG.warn("UniLogin client: refusing to load client.json from symlinked parent; using defaults");
+                return;
+            }
+            Path realParent = parent.toRealPath();
+            if (!realParent.startsWith(realGameDir)) {
+                LOG.warn("UniLogin client: client.json parent escapes game directory; using defaults");
+                return;
+            }
+            Path realFile = file.toRealPath();
+            if (!realFile.startsWith(realParent)) {
+                LOG.warn("UniLogin client: client.json resolves outside parent directory; using defaults");
+                return;
+            }
+            long size = Files.size(realFile);
+            if (size > MAX_FILE_BYTES) {
+                LOG.warn("UniLogin client: client.json exceeds 64 KiB cap ({} bytes); using defaults", size);
+                return;
+            }
+            byte[] raw;
+            try (InputStream in = Files.newInputStream(realFile, LinkOption.NOFOLLOW_LINKS)) {
+                raw = in.readNBytes((int) MAX_FILE_BYTES + 1);
+            }
+            if (raw.length > MAX_FILE_BYTES) {
+                LOG.warn("UniLogin client: client.json exceeded 64 KiB while reading; using defaults");
+                return;
+            }
+            String text = new String(raw, StandardCharsets.UTF_8);
             if (text.startsWith("\uFEFF")) {
                 text = text.substring(1);
             }
@@ -135,11 +170,6 @@ public final class ClientConfig {
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
             io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(file, GSON.toJson(o) + "\n");
-            try {
-                Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // best effort only (e.g. Windows or non-POSIX filesystem)
-            }
         } catch (Throwable t) {
             LOG.warn("UniLogin client: failed to write client.json ({})", t.getClass().getSimpleName());
         }

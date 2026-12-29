@@ -7,13 +7,15 @@ import io.github.codfish789.unilogin.core.UniLoginRuntime;
 import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQueryPacket;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
-import net.minecraft.network.protocol.game.ServerboundChatAckPacket;
-import net.minecraft.network.protocol.game.ServerboundChatSessionUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
@@ -176,6 +178,49 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
+    /** H-01: intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
+    private void unilogin$blockLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || player == null) {
+                return;
+            }
+            if ((auth.shouldFilterLockedInfo(player) || auth.shouldFilterPreVoidOutbound(player))
+                    && !auth.isIsolationListSyncBypass(player)) {
+                ci.cancel();
+            }
+        } catch (Throwable t) {
+            LOG.error("UniLogin outbound chat filter failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /** H-01: block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
+    @Inject(method = "performSignedChatCommand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
+            cancellable = true)
+    private void unilogin$guardSignedChatCommand(ServerboundChatCommandSignedPacket packet, LastSeenMessages lastSeen,
+                                                 CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || !auth.isLockedPlayer(player)) {
+                return;
+            }
+            if (!auth.protection().allowedLockedCommand(packet.command())) {
+                ci.cancel();
+                AuthManager.Session s = auth.session(player.getUUID());
+                if (s != null) {
+                    auth.sendGuidePublic(s, "unilogin.error.command_not_allowed");
+                }
+            }
+        } catch (Throwable t) {
+            LOG.error("UniLogin signed command guard failed: {}", t.getClass().getSimpleName());
+            ci.cancel();
+        }
+    }
+
     // ------------------------------------------------------------------ UX 3 / hardening: Tab completion
 
     @Inject(method = "handleCustomCommandSuggestions", at = @At("HEAD"), cancellable = true)
@@ -258,6 +303,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // C-12: defer to server thread; never resync world state from Netty IO thread
+                }
                 ci.cancel();
                 BlockResync.onBlockedPlayerAction(player, packet.getAction(), packet.getPos());
             }
@@ -272,6 +320,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // C-12: defer to server thread; never resync world state from Netty IO thread
+                }
                 ci.cancel();
                 BlockResync.onBlockedInteractBlock(player, packet.getHitResult());
             }
@@ -286,6 +337,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // C-12: defer to server thread; never resync world state from Netty IO thread
+                }
                 ci.cancel();
                 BlockResync.onBlockedInteractItem(player);
             }
@@ -305,6 +359,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // C-12: defer to server thread; never resync inventory off-thread
+                }
                 ci.cancel();
                 BlockResync.inventory(player);
             }
@@ -324,6 +381,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
+                if (!player.serverLevel().getServer().isSameThread()) {
+                    return; // C-12: defer to server thread; never resync inventory off-thread
+                }
                 ci.cancel();
                 BlockResync.inventory(player);
             }
@@ -446,11 +506,6 @@ public abstract class ServerGamePacketListenerImplMixin {
         unilogin$cancelIfLocked(ci);
     }
 
-    @Inject(method = "handleChatAck", at = @At("HEAD"), cancellable = true)
-    private void unilogin$denyChatAck(ServerboundChatAckPacket packet, CallbackInfo ci) {
-        unilogin$cancelIfLocked(ci);
-    }
-
     @Inject(method = "handleAnimate", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyAnimate(ServerboundSwingPacket packet, CallbackInfo ci) {
         unilogin$cancelIfLocked(ci);
@@ -483,11 +538,6 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = "handleLockDifficulty", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyLockDifficulty(ServerboundLockDifficultyPacket packet, CallbackInfo ci) {
-        unilogin$cancelIfLocked(ci);
-    }
-
-    @Inject(method = "handleChatSessionUpdate", at = @At("HEAD"), cancellable = true)
-    private void unilogin$denyChatSessionUpdate(ServerboundChatSessionUpdatePacket packet, CallbackInfo ci) {
         unilogin$cancelIfLocked(ci);
     }
 

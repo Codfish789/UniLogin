@@ -109,12 +109,15 @@ class MixinWiringTest {
                 "handleSetCommandMinecart", "handleRenameItem", "handleSetBeaconPacket", "handleSetStructureBlock",
                 "handleSetJigsawBlock", "handleJigsawGenerate", "handleSelectTrade", "handleEditBook",
                 "handleEntityTagQuery", "handleBlockEntityTagQuery", "handlePaddleBoat", "handleSetCarriedItem",
-                "handleChatAck", "handleAnimate", "handleClientCommand", "handleContainerClose", "handlePlaceRecipe",
-                "handleSignUpdate", "handleChangeDifficulty", "handleLockDifficulty", "handleChatSessionUpdate",
+                "handleAnimate", "handleClientCommand", "handleContainerClose", "handlePlaceRecipe",
+                "handleSignUpdate", "handleChangeDifficulty", "handleLockDifficulty",
                 "handleContainerSlotStateChanged", "handleConfigurationAcknowledged", "handlePingRequest",
+                "sendPlayerChatMessage", "performSignedChatCommand",
                 "handleClientInformation", "onDisconnect")) {
             assertTrue(b.contains(handler), "missing server guard target " + handler);
         }
+        assertFalse(b.contains("handleChatAck"), "H-01: must not drop ServerboundChatAckPacket");
+        assertFalse(b.contains("handleChatSessionUpdate"), "H-01: must not drop ServerboundChatSessionUpdatePacket");
         // pre-void gate arm from the ServerGamePacketListenerImpl constructor; disconnect restore; locale hook
         assertTrue(b.contains("<init>"));
         assertTrue(b.contains("onConnectionCreated"));
@@ -128,18 +131,21 @@ class MixinWiringTest {
         // no superclass handlers injected from the ServerGamePacketListenerImpl mixin on 1.20.4
         assertFalse(b.contains("handlePong"));
         assertFalse(b.contains("handleResourcePackResponse"));
-        // outbound filter lives on ServerCommonPacketListenerImpl in 1.20.4
+        // outbound filter lives on ServerCommonPacketListenerImpl in 1.20.6 and delegates to LockedPacketFilter.filterOutbound
         String c = classBytes("io/github/codfish789/unilogin/mixin/ServerCommonPacketListenerImplMixin");
         assertTrue(c.contains("net/minecraft/server/network/ServerCommonPacketListenerImpl"));
         assertTrue(c.contains("PacketSendListener"));
         assertTrue(c.contains("shouldFilterPreVoidOutbound"));
         assertTrue(c.contains("shouldFilterLockedInfo"));
         assertTrue(c.contains("isIsolationListSyncBypass"));
-        assertTrue(c.contains("shouldDropPreVoid"));
-        assertTrue(c.contains("shouldDropLockedInfo"));
-        assertTrue(c.contains("ClientboundPlayerInfoUpdatePacket"));
-        assertTrue(c.contains("ClientboundPlayerInfoRemovePacket"));
-        assertTrue(c.contains("isOtherPlayerJoinLeaveMessage"));
+        assertTrue(c.contains("filterOutbound"));
+        String f = classBytes("io/github/codfish789/unilogin/core/isolation/LockedPacketFilter");
+        assertTrue(f.contains("shouldDropPreVoid"));
+        assertTrue(f.contains("shouldDropLockedInfo"));
+        assertTrue(f.contains("ClientboundBundlePacket"));
+        assertTrue(f.contains("ClientboundPlayerInfoUpdatePacket"));
+        assertTrue(f.contains("ClientboundPlayerInfoRemovePacket"));
+        assertTrue(f.contains("isOtherPlayerJoinLeaveMessage"));
     }
 
     @Test

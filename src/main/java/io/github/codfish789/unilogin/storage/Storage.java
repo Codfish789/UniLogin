@@ -8,6 +8,7 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -70,6 +71,7 @@ public final class Storage {
     private boolean sqliteFullForced;
 
     private Connection writerConn;
+    private Driver jdbcDriver;
     private ReadPool readPool;
     private BlockingQueue<WriteTask<?>> writeQueue;
     private Thread writerThread;
@@ -181,6 +183,11 @@ public final class Storage {
                 LOG.error("UniLogin: write queue did not drain within {} ms; {} task(s) left (uncommitted writes rolled back)",
                         cfg.shutdownDrainTimeoutMs, writeQueue == null ? 0 : writeQueue.size());
             }
+        }
+        // M-05: close readPool BEFORE wal_checkpoint(TRUNCATE) so idle read snapshots never block WAL truncation.
+        if (readPool != null) {
+            readPool.closeAll();
+            readPool = null;
         }
         if (type == Type.SQLITE && writerConn != null) {
             try (Statement st = writerConn.createStatement(); ResultSet rs = st.executeQuery("PRAGMA wal_checkpoint(TRUNCATE)")) {
@@ -452,62 +459,87 @@ public final class Storage {
                 driver = "org.sqlite.JDBC";
                 break;
         }
-        Class.forName(driver);
+        Class<?> cls = Class.forName(driver);
+        jdbcDriver = (Driver) cls.getDeclaredConstructor().newInstance();
+    }
+
+    /** M-05: builds JDBC connection properties with backend-appropriate timeout units (seconds for PostgreSQL, ms for MySQL/MariaDB). */
+    public static Properties remoteConnectionProperties(Type type, Config cfg) {
+        Properties props = new Properties();
+        props.setProperty("user", cfg.jdbcUsername == null ? "" : cfg.jdbcUsername);
+        props.setProperty("password", cfg.jdbcPassword == null ? "" : cfg.jdbcPassword);
+        if (type == Type.POSTGRESQL) {
+            props.setProperty("connectTimeout", "5");
+            props.setProperty("socketTimeout", "15");
+        } else {
+            props.setProperty("connectTimeout", "5000");
+            props.setProperty("socketTimeout", "15000");
+        }
+        return props;
     }
 
     private String jdbcUrl(boolean writer) {
-        switch (type) {
-            case SQLITE: {
-                Path p = gameDir.resolve(cfg.sqliteFile).toAbsolutePath().normalize();
-                try {
-                    if (p.getParent() != null) {
-                        Files.createDirectories(p.getParent());
-                    }
-                } catch (Exception e) {
-                    throw new StorageException("cannot create sqlite directory");
+        if (type == Type.SQLITE) {
+            Path file = gameDir.resolve(cfg.sqliteFile).toAbsolutePath().normalize();
+            try {
+                if (file.getParent() != null) {
+                    Files.createDirectories(file.getParent());
                 }
-                // SCHEMA.md §7.1: write transactions use BEGIN IMMEDIATE (sqlite-jdbc transaction_mode).
-                // Read connections use the default deferred/none transaction mode (auto-commit reads).
-                return "jdbc:sqlite:" + p + (writer ? "?transaction_mode=IMMEDIATE" : "");
+            } catch (Exception ignored) {
+                // let sqlite report if unwritable
             }
-            case H2: {
-                Path p = gameDir.resolve(cfg.h2File).toAbsolutePath().normalize();
-                try {
-                    if (p.getParent() != null) {
-                        Files.createDirectories(p.getParent());
-                    }
-                } catch (Exception e) {
-                    throw new StorageException("cannot create h2 directory");
+            // writer uses BEGIN IMMEDIATE to avoid read->write upgrade deadlocks (SCHEMA §5.3)
+            return "jdbc:sqlite:" + file + (writer ? "?transaction_mode=IMMEDIATE" : "");
+        }
+        if (type == Type.H2) {
+            Path file = gameDir.resolve(cfg.h2File).toAbsolutePath().normalize();
+            try {
+                if (file.getParent() != null) {
+                    Files.createDirectories(file.getParent());
                 }
-                String s = p.toString();
-                if (s.endsWith(".mv.db")) {
-                    s = s.substring(0, s.length() - 6);
-                }
-                return "jdbc:h2:file:" + s + ";DB_CLOSE_ON_EXIT=FALSE";
+            } catch (Exception ignored) {
+                // ignore
             }
-            default: {
-                if (cfg.jdbcUrl == null || cfg.jdbcUrl.trim().isEmpty()) {
-                    throw new StorageException("storage.jdbc.url is empty for remote backend " + type.name());
-                }
-                if (cfg.jdbcUsername == null || cfg.jdbcUsername.isEmpty()) {
-                    throw new StorageException("storage.jdbc.username is empty for remote backend " + type.name());
-                }
-                return cfg.jdbcUrl;
+            return "jdbc:h2:file:" + file + ";DB_CLOSE_ON_EXIT=FALSE";
+        }
+        return cfg.jdbcUrl;
+    }
+
+    private Connection openDirectOrManager(String url, Properties props) throws SQLException {
+        Driver d = jdbcDriver;
+        if (d != null) {
+            Connection c = d.connect(url, props);
+            if (c != null) {
+                return c;
             }
         }
+        return DriverManager.getConnection(url, props);
     }
 
     private Connection connect(boolean writer) throws SQLException {
         String url = jdbcUrl(writer);
-        if (type == Type.SQLITE || type == Type.H2) {
-            return DriverManager.getConnection(url);
+        if (type == Type.SQLITE) {
+            return openDirectOrManager(url, new Properties());
         }
-        Properties props = new Properties();
-        props.setProperty("user", cfg.jdbcUsername);
-        props.setProperty("password", cfg.jdbcPassword == null ? "" : cfg.jdbcPassword);
-        props.setProperty("connectTimeout", "5000");
-        props.setProperty("socketTimeout", "15000");
-        return DriverManager.getConnection(url, props);
+        if (type == Type.H2) {
+            // M-06: unified H2 credentials ("sa"/"") with fallback to ""/"" on SQLState 28000 for legacy DBs.
+            Properties primary = new Properties();
+            primary.setProperty("user", "sa");
+            primary.setProperty("password", "");
+            try {
+                return openDirectOrManager(url, primary);
+            } catch (SQLException e) {
+                if ("28000".equals(e.getSQLState()) || e.getErrorCode() == 28000) {
+                    Properties fallback = new Properties();
+                    fallback.setProperty("user", "");
+                    fallback.setProperty("password", "");
+                    return openDirectOrManager(url, fallback);
+                }
+                throw e;
+            }
+        }
+        Properties props = remoteConnectionProperties(type, cfg);
+        return openDirectOrManager(url, props);
     }
 
     private Connection openWriteConnection() throws SQLException {
@@ -638,7 +670,13 @@ public final class Storage {
 
         private boolean usable(Connection c) {
             try {
-                return !c.isClosed();
+                if (c.isClosed()) {
+                    return false;
+                }
+                if (type != Type.SQLITE && type != Type.H2) {
+                    return c.isValid(1);
+                }
+                return true;
             } catch (SQLException e) {
                 return false;
             }
