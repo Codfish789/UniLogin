@@ -1,8 +1,10 @@
 # Third-party notices
 
 UniLogin itself is licensed under MITNC-1.0 (see `LICENSE`). The Universal Jar
-embeds the following third-party libraries, unmodified, to remain self-contained
-on Minecraft 1.7.10 / Java 8:
+embeds the following third-party libraries, unmodified, inside the isolated
+nested archive `unilogin-libs.jar` (loaded exclusively through UniLogin's
+isolated `URLClassLoader`, never polluting `LaunchClassLoader`) to remain
+self-contained on Minecraft 1.7.10 / Java 8–25:
 
 | Library | Version | Licence | Project |
 | --- | --- | --- | --- |
@@ -12,7 +14,6 @@ on Minecraft 1.7.10 / Java 8:
 | MySQL Connector/J | 8.0.33 | GPL-2.0 with Universal FOSS Exception | https://dev.mysql.com/downloads/connector/j/ |
 | MariaDB Connector/J | 3.3.3 | LGPL-2.1 | https://mariadb.com/kb/en/about-mariadb-connector-j/ |
 | PostgreSQL JDBC Driver | 42.7.3 | BSD-2-Clause | https://jdbc.postgresql.org/ |
-| SLF4J API | 1.7.36 | MIT | https://www.slf4j.org/ |
 
 The libraries are used only as build/runtime dependencies and are not modified.
 Each retains its own copyright and licence notices in its upstream artefact.

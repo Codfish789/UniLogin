@@ -34,11 +34,15 @@ final class GuardChannelRegistry {
 
     private final ConcurrentHashMap<UUID, Channel> channels = new ConcurrentHashMap<UUID, Channel>();
 
-    /**
-     * Install/verify the guard on the given connection's pipeline. Returns false on any
-     * failure so the caller can fail closed (kick instead of a partially protected session).
-     */
     boolean install(UUID uuid, Channel channel, InboundGuard.Sink sink) {
+        return install(uuid, channel, sink, null);
+    }
+
+    /**
+     * Install/verify the inbound guard (and optional outbound privacy guard) on the given
+     * connection's pipeline. Returns false on any failure so the caller can fail closed.
+     */
+    boolean install(UUID uuid, Channel channel, InboundGuard.Sink sink, OutboundGuard.Sink outSink) {
         if (uuid == null || channel == null || sink == null) {
             return false;
         }
@@ -55,6 +59,15 @@ final class GuardChannelRegistry {
             if (channel.pipeline().get(InboundGuard.HANDLER_NAME) == null) {
                 channel.pipeline().addBefore(InboundGuard.PACKET_HANDLER_NAME, InboundGuard.HANDLER_NAME,
                         new InboundGuard(uuid, channel, sink));
+            }
+            if (outSink != null && channel.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
+                if (channel.pipeline().get(OutboundGuard.PACKET_HANDLER_NAME) != null) {
+                    channel.pipeline().addBefore(OutboundGuard.PACKET_HANDLER_NAME, OutboundGuard.HANDLER_NAME,
+                            new OutboundGuard(uuid, outSink));
+                } else if (channel.pipeline().get(OutboundGuard.ENCODER_NAME) != null) {
+                    channel.pipeline().addBefore(OutboundGuard.ENCODER_NAME, OutboundGuard.HANDLER_NAME,
+                            new OutboundGuard(uuid, outSink));
+                }
             }
             return true;
         } catch (Throwable t) {

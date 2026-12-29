@@ -49,6 +49,7 @@ public class RememberPasswordStorageTest {
         ClientRuntime.authenticated = false;
         ClientRuntime.incompatible = false;
         ClientRuntime.kickPending = false;
+        ClientRuntime.suppressAutofill = false;
         ClientRuntime.clearPendingRemember();
     }
 
@@ -356,5 +357,34 @@ public class RememberPasswordStorageTest {
         ClientRuntime.handleAuthResult(new Frames.AuthResult(Frames.ACTION_LOGIN, 92L,
                 ResultCode.OK, 0, 0, 0, 1));
         assertEquals("newpw", ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+    }
+
+    @Test
+    public void c06UnknownOrEmptyServerKeyNeverSavesOrAutofills() throws Exception {
+        ClientRuntime.rememberLogin("unknown", "Steve", "Secret123!");
+        assertNull(ClientRuntime.rememberedPasswordFor("unknown", "Steve"));
+        assertNull(ClientRuntime.rememberedServer);
+
+        ClientRuntime.rememberLogin("", "Steve", "Secret123!");
+        assertNull(ClientRuntime.rememberedPasswordFor("", "Steve"));
+
+        // Even if a malicious/legacy client.json had rememberedServer="unknown", loadConfig rejects it.
+        write(cfg, "{\"configVersion\":1,\"rememberedServer\":\"unknown\",\"rememberedUsername\":\"Steve\","
+                + "\"rememberedPassword\":\"" + io.github.codfish789.unilogin.core.client.RememberedSecret.encode("unknown", "Steve", "Secret123!") + "\"}");
+        ClientRuntime.loadConfig();
+        assertNull("loaded unknown server key must be discarded", ClientRuntime.rememberedServer);
+        assertNull("unknown server key must never autofill", ClientRuntime.rememberedPasswordFor("unknown", "Steve"));
+    }
+
+    @Test
+    public void m04SensitiveCommandsSuppressAutofill() {
+        ClientRuntime.rememberLogin("play.example.com", "Steve", "Secret123!");
+        assertEquals("Secret123!", ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+        ClientRuntime.onSensitiveClientCommand("/logout");
+        assertTrue(ClientRuntime.suppressAutofill);
+        assertNull("autofill must be suppressed after /logout",
+                ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+        ClientRuntime.resetForNewSession();
+        assertFalse(ClientRuntime.suppressAutofill);
     }
 }

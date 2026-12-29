@@ -82,7 +82,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * pools; the results return to the main-thread queue and are validated against the
  * session's attempt token before being applied. No method uses Thread.sleep.</p>
  */
-public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.Sink {
+public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.Sink, OutboundGuard.Sink {
 
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     public static volatile UniLoginRuntime INSTANCE;
@@ -546,8 +546,22 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     // Player join / leave
     // ==================================================================
 
+    /** Configured command alias roots for command dispatcher registration (H-11). */
+    public static List<String> configuredAliasRoots() {
+        UniLoginRuntime rt = INSTANCE;
+        if (rt == null) {
+            return Collections.emptyList();
+        }
+        List<String> out = new ArrayList<String>(rt.aliasToRoot.keySet());
+        Collections.sort(out);
+        return out;
+    }
+
     /** Called from PlayerLoggedInEvent on the server main thread. */
     public void onPlayerJoin(final EntityPlayerMP player) {
+        if (player == null || player instanceof net.minecraftforge.common.util.FakePlayer) {
+            return;
+        }
         if (!ready || shuttingDown) {
             kickVanilla(player, "unilogin.kick.storageUnavailable");
             return;
@@ -619,6 +633,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             kick(s.uuid, "ERR_SERVER_BUSY", "unilogin.kick.internalError", 0);
             return;
         }
+        hideLockedMetadata(s);
         final boolean online = onlineMode;
         try {
             authPool.execute(new Runnable() {
@@ -666,18 +681,19 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             return;
         }
         if (s != null) {
+            if (s.vitalsSnapshotted && s.isLocked()) {
+                restoreVitals(player, s);
+            }
             s.closed = true;
             s.keyPair = null;
             s.nonces.clear();
             s.nonceLedgerCurrent = null;
+            s.outboundBypass.clear();
             s.inFlight = false;
             removeSession(uuid);
         }
         if (name != null) {
             pendingMigrations.remove(name.toLowerCase(Locale.ROOT));
-        }
-        pendingPurges.remove("CONSOLE");
-        if (name != null) {
             pendingPurges.remove("P:" + name.toLowerCase(Locale.ROOT));
         }
     }
@@ -731,9 +747,263 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /** True while the connection is locked (not authenticated / not exempt). */
+    @Override
     public boolean isLocked(UUID uuid) {
         AuthSession s = sessions.get(uuid);
         return s != null && !s.closed && !s.exempt && s.state != AuthState.AUTHENTICATED;
+    }
+
+    @Override
+    public String sessionPlayerName(UUID uuid) {
+        AuthSession s = sessions.get(uuid);
+        return s == null ? null : s.name;
+    }
+
+    @Override
+    public boolean consumeOutboundBypass(UUID uuid, Object packet) {
+        if (uuid == null || packet == null) {
+            return false;
+        }
+        AuthSession s = sessions.get(uuid);
+        return s != null && s.outboundBypass.remove(packet);
+    }
+
+    private void sendBypassPacket(AuthSession s, EntityPlayerMP p, net.minecraft.network.Packet pkt) {
+        if (p == null || p.playerNetServerHandler == null || pkt == null) {
+            return;
+        }
+        if (s != null) {
+            s.outboundBypass.add(pkt);
+        }
+        try {
+            p.playerNetServerHandler.sendPacket(pkt);
+        } catch (RuntimeException e) {
+            if (s != null) {
+                s.outboundBypass.remove(pkt);
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * C-07: pre-login duplicate-session refusal hook called by LoginDuplicateGuard from
+     * ServerConfigurationManager.allowUserToConnect before vanilla kicks the existing player.
+     */
+    public static String duplicateLoginReason(String name, UUID uuid) {
+        UniLoginRuntime rt = INSTANCE;
+        if (rt == null || !rt.ready || rt.shuttingDown || name == null || name.isEmpty()) {
+            return null;
+        }
+        if (rt.isJoinExemptName(name)) {
+            return null;
+        }
+        if (!rt.hasActiveDuplicate(name, uuid)) {
+            return null;
+        }
+        LOG.info("UniLogin: refused duplicate login for '{}' before vanilla duplicate-kick; existing session preserved", name);
+        rt.audit(rt.actor("SYSTEM"), null, "join", name, null, "DENIED", "ERR_ALREADY_ONLINE", null);
+        try {
+            UniLoginConfig cfg = rt.config();
+            String loc = cfg != null ? cfg.language.defaultLocale : "en_us";
+            String msg = rt.i18n.plain(loc, "unilogin.kick.alreadyOnline", Collections.<String, String>emptyMap());
+            if (msg != null && !msg.isEmpty() && !msg.equals("unilogin.kick.alreadyOnline")) {
+                return msg;
+            }
+        } catch (Throwable ignored) {
+            // fallback below
+        }
+        return "This account is already online on another connection. This connection was refused.";
+    }
+
+    boolean isJoinExemptName(String name) {
+        try {
+            MinecraftServer server = MinecraftServer.getServer();
+            if (server == null || name == null) {
+                return false;
+            }
+            UniLoginConfig cfg = config();
+            if (cfg == null) {
+                return false;
+            }
+            boolean dedicated = server.isDedicatedServer();
+            boolean onlineMode = server.isServerInOnlineMode();
+            if (dedicated && onlineMode && !cfg.auth.enableInOnlineMode) {
+                return true;
+            }
+            if (!dedicated) {
+                if (!cfg.lan.authEnabled) {
+                    return true;
+                }
+                if (cfg.lan.hostBypass && server.getServerOwner() != null
+                        && server.getServerOwner().equalsIgnoreCase(name)) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // fail closed
+        }
+        return false;
+    }
+
+    boolean hasActiveDuplicate(String name, UUID uuid) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        for (AuthSession s : sessions.values()) {
+            if (s != null && !s.closed && (lower.equals(s.nameLower) || (uuid != null && uuid.equals(s.uuid)))) {
+                return true;
+            }
+        }
+        try {
+            MinecraftServer server = MinecraftServer.getServer();
+            if (server != null && server.getConfigurationManager() != null) {
+                for (Object o : server.getConfigurationManager().playerEntityList) {
+                    if (o instanceof EntityPlayerMP && !(o instanceof net.minecraftforge.common.util.FakePlayer)) {
+                        EntityPlayerMP p = (EntityPlayerMP) o;
+                        if (name.equalsIgnoreCase(p.getCommandSenderName())
+                                || (uuid != null && uuid.equals(p.getUniqueID()))) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // ignore concurrent modification
+        }
+        return false;
+    }
+
+    /** Early FML connection hook: install guards on new connections if player is already attached. */
+    public void onServerConnection(net.minecraft.network.NetworkManager nm) {
+        if (!ready || shuttingDown || nm == null) {
+            return;
+        }
+        try {
+            net.minecraft.network.INetHandler nh = nm.getNetHandler();
+            if (nh instanceof net.minecraft.network.NetHandlerPlayServer) {
+                EntityPlayerMP p = ((net.minecraft.network.NetHandlerPlayServer) nh).playerEntity;
+                if (p != null && !(p instanceof net.minecraftforge.common.util.FakePlayer) && p.getUniqueID() != null) {
+                    installInboundGuard(p, p.getUniqueID());
+                }
+            }
+        } catch (Throwable ignored) {
+            // onPlayerJoin still installs guards fail-closed
+        }
+    }
+
+    /** Snapshot and clear Tab/scoreboard/team metadata on the main thread (C-07 & M-09). */
+    private void hideLockedMetadata(AuthSession s) {
+        if (s == null || s.closed || s.exempt || s.metaHidden) {
+            return;
+        }
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        List<net.minecraft.network.Packet> packets = new ArrayList<net.minecraft.network.Packet>();
+        try {
+            MinecraftServer srv = MinecraftServer.getServer();
+            if (srv != null && srv.getConfigurationManager() != null) {
+                for (Object o : srv.getConfigurationManager().playerEntityList) {
+                    if (o instanceof EntityPlayerMP && o != p) {
+                        String n = ((EntityPlayerMP) o).getCommandSenderName();
+                        if (n != null && !n.isEmpty()) {
+                            packets.add(new net.minecraft.network.play.server.S38PacketPlayerListItem(n, false, 0));
+                        }
+                    }
+                }
+            }
+            packets.add(new net.minecraft.network.play.server.S38PacketPlayerListItem(s.name, true, 0));
+            net.minecraft.scoreboard.Scoreboard sb = p.worldObj == null ? null : p.worldObj.getScoreboard();
+            if (sb != null) {
+                for (int slot = 0; slot < 3; slot++) {
+                    packets.add(new net.minecraft.network.play.server.S3DPacketDisplayScoreboard(slot, null));
+                }
+                for (Object oo : sb.getScoreObjectives()) {
+                    net.minecraft.scoreboard.ScoreObjective obj = (net.minecraft.scoreboard.ScoreObjective) oo;
+                    for (Object so : sb.func_96534_i(obj)) {
+                        packets.add(new net.minecraft.network.play.server.S3CPacketUpdateScore(
+                                ((net.minecraft.scoreboard.Score) so).getPlayerName()));
+                    }
+                    packets.add(new net.minecraft.network.play.server.S3BPacketScoreboardObjective(obj, 1));
+                }
+                for (Object tt : sb.getTeams()) {
+                    packets.add(new net.minecraft.network.play.server.S3EPacketTeams(
+                            (net.minecraft.scoreboard.ScorePlayerTeam) tt, 1));
+                }
+            }
+            for (net.minecraft.network.Packet pkt : packets) {
+                sendBypassPacket(s, p, pkt);
+            }
+            s.metaHidden = true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: locked metadata hide failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Restore Tab/scoreboard/team metadata after authentication (main-thread snapshot). */
+    private void restoreHiddenMetadata(AuthSession s) {
+        if (s == null || s.closed || !s.metaHidden) {
+            return;
+        }
+        s.metaHidden = false;
+        EntityPlayerMP p = onlinePlayer(s.uuid);
+        if (p == null || p.playerNetServerHandler == null) {
+            return;
+        }
+        List<net.minecraft.network.Packet> packets = new ArrayList<net.minecraft.network.Packet>();
+        try {
+            MinecraftServer srv = MinecraftServer.getServer();
+            if (srv != null && srv.getConfigurationManager() != null) {
+                for (Object o : srv.getConfigurationManager().playerEntityList) {
+                    if (o instanceof EntityPlayerMP) {
+                        EntityPlayerMP op = (EntityPlayerMP) o;
+                        String n = op.getCommandSenderName();
+                        if (n != null && !n.isEmpty()) {
+                            packets.add(new net.minecraft.network.play.server.S38PacketPlayerListItem(n, true, op.ping));
+                        }
+                    }
+                }
+            }
+            net.minecraft.scoreboard.Scoreboard sb = p.worldObj == null ? null : p.worldObj.getScoreboard();
+            if (sb != null) {
+                for (Object tt : sb.getTeams()) {
+                    net.minecraft.scoreboard.ScorePlayerTeam team = (net.minecraft.scoreboard.ScorePlayerTeam) tt;
+                    packets.add(new net.minecraft.network.play.server.S3EPacketTeams(team, 0));
+                    if (team.getMembershipCollection() != null && !team.getMembershipCollection().isEmpty()) {
+                        packets.add(new net.minecraft.network.play.server.S3EPacketTeams(team,
+                                new ArrayList(team.getMembershipCollection()), 3));
+                    }
+                }
+                Set<net.minecraft.scoreboard.ScoreObjective> sent = new HashSet<net.minecraft.scoreboard.ScoreObjective>();
+                for (int slot = 0; slot < 3; slot++) {
+                    net.minecraft.scoreboard.ScoreObjective obj = sb.func_96539_a(slot);
+                    if (obj != null && sent.add(obj)) {
+                        packets.add(new net.minecraft.network.play.server.S3BPacketScoreboardObjective(obj, 0));
+                        for (Object so : sb.func_96534_i(obj)) {
+                            packets.add(new net.minecraft.network.play.server.S3CPacketUpdateScore(
+                                    (net.minecraft.scoreboard.Score) so, 0));
+                        }
+                    }
+                    if (obj != null) {
+                        packets.add(new net.minecraft.network.play.server.S3DPacketDisplayScoreboard(slot, obj));
+                    }
+                }
+                for (Object oo : sb.getScoreObjectives()) {
+                    net.minecraft.scoreboard.ScoreObjective obj = (net.minecraft.scoreboard.ScoreObjective) oo;
+                    if (sent.add(obj)) {
+                        packets.add(new net.minecraft.network.play.server.S3BPacketScoreboardObjective(obj, 0));
+                        for (Object so : sb.func_96534_i(obj)) {
+                            packets.add(new net.minecraft.network.play.server.S3CPacketUpdateScore(
+                                    (net.minecraft.scoreboard.Score) so, 0));
+                        }
+                    }
+                }
+            }
+            for (net.minecraft.network.Packet pkt : packets) {
+                sendBypassPacket(s, p, pkt);
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin: metadata restore failed ({})", t.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -812,7 +1082,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             LOG.error("UniLogin: Netty channel unavailable for inbound guard; refusing to run a partially protected session (fail-closed)");
             return false;
         }
-        boolean ok = guardRegistry.install(uuid, ch, this);
+        boolean ok = guardRegistry.install(uuid, ch, this, this);
         if (ok) {
             AuthSession s = sessions.get(uuid);
             if (s != null) {
@@ -1362,6 +1632,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             }
         }
         AuthSession.NonceEntry entry = new AuthSession.NonceEntry(now, expiresAt);
+        while (s.nonces.size() >= 32) {
+            java.util.Iterator<AuthSession.ByteKey> it = s.nonces.keySet().iterator();
+            if (!it.hasNext()) {
+                break;
+            }
+            it.next();
+            it.remove();
+        }
         s.nonces.put(new AuthSession.ByteKey(nonce), entry);
         s.nonceLedgerCurrent = nonce;
         s.challengeExpiresAt = expiresAt;
@@ -1420,26 +1698,69 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         sendAuthResult(s.uuid, action, requestId, code, remaining, retryAfterMs, banRemainingMs, authMethod);
     }
 
-    /** Submit an auth-pool task; on saturation fail all in-flight attempts closed with ERR_SERVER_BUSY. */
+    /** Submit an auth-pool task; on saturation fail ONLY the failing session (M-09). */
+    private void submitAuth(final AuthSession owner, final Runnable r) {
+        try {
+            authPool.execute(r);
+        } catch (RejectedExecutionException e) {
+            LOG.warn("UniLogin auth queue saturated; rejecting task for '{}'",
+                    owner == null ? "unknown" : owner.name);
+            if (owner != null) {
+                runOnMain(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (owner.closed || sessions.get(owner.uuid) != owner) {
+                            return;
+                        }
+                        if (!owner.precheckDone) {
+                            owner.precheckDone = true;
+                            kick(owner.uuid, "ERR_SERVER_BUSY", "unilogin.kick.internalError", 0);
+                            return;
+                        }
+                        if (owner.inFlight) {
+                            owner.inFlight = false;
+                            owner.state = AuthState.UNAUTHENTICATED;
+                            long rid = owner.pendingRequestId;
+                            int act = owner.pendingAction;
+                            owner.pendingRequestId = 0;
+                            owner.pendingAction = 0;
+                            if (rid != 0L) {
+                                sendAuthResult(owner, act, rid, ResultCode.ERR_SERVER_BUSY, 1000, 0, 0);
+                            } else {
+                                sendChat(owner, "unilogin.error.server_busy", null);
+                            }
+                            rotateAndSendChallenge(owner);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /** Submit a command auth-pool task; on saturation reply ERR_SERVER_BUSY to ONLY this sender. */
+    private void submitAuth(final CmdSender cs, final Runnable r) {
+        try {
+            authPool.execute(r);
+        } catch (RejectedExecutionException e) {
+            LOG.warn("UniLogin auth queue saturated; rejecting command from '{}'",
+                    cs == null ? "unknown" : cs.name);
+            if (cs != null) {
+                runOnMain(new Runnable() {
+                    @Override
+                    public void run() {
+                        reply(cs, "unilogin.error.server_busy", null);
+                    }
+                });
+            }
+        }
+    }
+
+    /** Submit a background auth-pool task without aborting any other player's in-flight session. */
     private void submitAuth(final Runnable r) {
         try {
             authPool.execute(r);
         } catch (RejectedExecutionException e) {
-            LOG.warn("UniLogin auth queue saturated; rejecting in-flight attempts");
-            runOnMain(new Runnable() {
-                @Override
-                public void run() {
-                    for (AuthSession s : sessions.values()) {
-                        if (s != null && s.inFlight) {
-                            s.inFlight = false;
-                            s.state = AuthState.UNAUTHENTICATED;
-                            sendAuthResult(s, 0, s.pendingRequestId, ResultCode.ERR_SERVER_BUSY, 1000, 0, 0);
-                            s.pendingRequestId = 0;
-                            rotateAndSendChallenge(s);
-                        }
-                    }
-                }
-            });
+            LOG.warn("UniLogin auth queue saturated; background task rejected");
         }
     }
 
@@ -1783,15 +2104,22 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         long now = System.currentTimeMillis();
         if (dec.error != null) {
             finishRetryable(s, 0, rid, ResultCode.ERR_DECRYPT_FAILED, 0, null, 0);
+            violation(s);
             return;
         }
-        Frames.AuthPlaintext pt = Frames.decodeAuthPlaintext(dec.plaintext);
-        if (pt == null) {
-            finishRetryable(s, 0, rid, ResultCode.ERR_BAD_REQUEST, 0, null, 0);
-            return;
+        Frames.AuthPlaintext pt;
+        try {
+            pt = Frames.decodeAuthPlaintext(dec.plaintext);
+        } catch (RuntimeException e) {
+            pt = null;
+        } finally {
+            if (dec.plaintext != null) {
+                Arrays.fill(dec.plaintext, (byte) 0);
+            }
         }
-        if (pt.requestId != rid) {
+        if (pt == null || pt.requestId != rid) {
             finishRetryable(s, 0, rid, ResultCode.ERR_BAD_REQUEST, 0, null, 0);
+            violation(s);
             return;
         }
         // nonce ledger rules (PROTOCOL 5.7)
@@ -2489,12 +2817,19 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.nonceLedgerCurrent = null;
         s.keyPair = null;
         s.guiOpen = false;
+        s.anchored = false;
+        EntityPlayerMP unlockedPlayer = onlinePlayer(s.uuid);
+        if (unlockedPlayer != null && s.vitalsSnapshotted) {
+            restoreVitals(unlockedPlayer, s);
+        }
+        s.vitalsSnapshotted = false;
         long now = System.currentTimeMillis();
         if (action != 0) {
             sendAuthResult(s, action, rid, ResultCode.OK, 0, 0, wireMethod);
         } else if (s.hello) {
             sendAuthResult(s.uuid, 0, 0L, ResultCode.OK, 0xFF, 0, 0, wireMethod);
         }
+        restoreHiddenMetadata(s);
         fireSuccess(s, method, s.authSource);
         if (action == 0) {
             // non-AuthSubmit paths (chat command / auto / force): chat feedback handled by caller
@@ -2518,10 +2853,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     // ==================================================================
 
     private void tickLocked(EntityPlayerMP p, AuthSession s, long now) {
-        if (!s.lockedTickEligible()) {
-            return; // precheck pending: authDeadline/grace fields are not initialised yet
-        }
         UniLoginConfig cfg = config();
+        if (!s.lockedTickEligible()) {
+            // H-12: enforce anchor/protection immediately on join even while async precheck is running.
+            if (s.precheckTimedOut(now)) {
+                timeoutKick(s);
+                return;
+            }
+            enforceProtection(p, s, cfg);
+            return;
+        }
         // 1. timeout (hard)
         if (now >= s.authDeadline) {
             timeoutKick(s);
@@ -2570,10 +2911,163 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         enforceProtection(p, s, cfg);
     }
 
+    // Cached reflective field handles (resolved once; MCP + SRG names; zero sun.*/jdk.*/Unsafe).
+    private static volatile boolean reflectionInit;
+    private static java.lang.reflect.Field fieldFloatTicks;
+    private static java.lang.reflect.Field fieldEntityFire;
+    private static java.lang.reflect.Field fieldFoodLevel;
+    private static java.lang.reflect.Field fieldFoodSaturation;
+    private static java.lang.reflect.Field fieldFoodExhaustion;
+    private static java.lang.reflect.Field fieldFoodTimer;
+
+    private static java.lang.reflect.Field findField(Class<?> cls, Class<?> expectedType, String... names) {
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (String n : names) {
+                try {
+                    java.lang.reflect.Field f = c.getDeclaredField(n);
+                    if (f.getType() == expectedType) {
+                        f.setAccessible(true);
+                        return f;
+                    }
+                } catch (Throwable ignored) {
+                    // try next candidate
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void ensureReflectionFields() {
+        if (reflectionInit) {
+            return;
+        }
+        synchronized (UniLoginRuntime.class) {
+            if (reflectionInit) {
+                return;
+            }
+            fieldFloatTicks = findField(net.minecraft.network.NetHandlerPlayServer.class, int.class,
+                    "floatingTickCount", "field_147365_f");
+            fieldEntityFire = findField(net.minecraft.entity.Entity.class, int.class,
+                    "fire", "field_70151_c");
+            fieldFoodLevel = findField(net.minecraft.util.FoodStats.class, int.class,
+                    "foodLevel", "field_75127_a");
+            fieldFoodSaturation = findField(net.minecraft.util.FoodStats.class, float.class,
+                    "foodSaturationLevel", "field_75125_b");
+            fieldFoodExhaustion = findField(net.minecraft.util.FoodStats.class, float.class,
+                    "foodExhaustionLevel", "field_75126_c");
+            fieldFoodTimer = findField(net.minecraft.util.FoodStats.class, int.class,
+                    "foodTimer", "field_75123_d");
+            reflectionInit = true;
+        }
+    }
+
+    private static int readFireTicks(EntityPlayerMP p) {
+        ensureReflectionFields();
+        if (fieldEntityFire != null) {
+            try {
+                return fieldEntityFire.getInt(p);
+            } catch (Throwable ignored) {
+                // fall through
+            }
+        }
+        return p.isBurning() ? 20 : 0;
+    }
+
+    private static void writeFireTicks(EntityPlayerMP p, int ticks) {
+        ensureReflectionFields();
+        if (fieldEntityFire != null) {
+            try {
+                fieldEntityFire.setInt(p, Math.max(0, ticks));
+                return;
+            } catch (Throwable ignored) {
+                // fall through
+            }
+        }
+        try {
+            p.setFire(Math.max(0, (ticks + 19) / 20));
+        } catch (RuntimeException ignored) {
+            // ignored
+        }
+    }
+
+    private static void resetFloatingTicks(EntityPlayerMP p) {
+        ensureReflectionFields();
+        if (p == null || p.playerNetServerHandler == null || fieldFloatTicks == null) {
+            return;
+        }
+        try {
+            fieldFloatTicks.setInt(p.playerNetServerHandler, 0);
+        } catch (Throwable ignored) {
+            // ignored
+        }
+    }
+
+    private static void applyFoodSnapshot(EntityPlayerMP p, int level, float saturation) {
+        ensureReflectionFields();
+        try {
+            net.minecraft.util.FoodStats fs = p.getFoodStats();
+            if (fs == null) {
+                return;
+            }
+            if (fieldFoodLevel != null) {
+                fieldFoodLevel.setInt(fs, level);
+            }
+            if (fieldFoodSaturation != null) {
+                fieldFoodSaturation.setFloat(fs, saturation);
+            }
+            if (fieldFoodExhaustion != null) {
+                fieldFoodExhaustion.setFloat(fs, 0.0F);
+            }
+            if (fieldFoodTimer != null) {
+                fieldFoodTimer.setInt(fs, 0);
+            }
+        } catch (Throwable ignored) {
+            // ignored
+        }
+    }
+
+    private static void snapshotVitals(EntityPlayerMP p, AuthSession s) {
+        s.snapHealth = Math.max(0.5F, Math.min(p.getHealth(), p.getMaxHealth()));
+        try {
+            net.minecraft.util.FoodStats fs = p.getFoodStats();
+            s.snapFoodLevel = fs != null ? fs.getFoodLevel() : 20;
+            s.snapSaturation = fs != null ? fs.getSaturationLevel() : 5.0F;
+        } catch (RuntimeException ignored) {
+            s.snapFoodLevel = 20;
+            s.snapSaturation = 5.0F;
+        }
+        try {
+            s.snapAir = p.getAir();
+        } catch (RuntimeException ignored) {
+            s.snapAir = 300;
+        }
+        s.snapFireTicks = Math.max(0, readFireTicks(p));
+        s.vitalsSnapshotted = true;
+    }
+
+    private static void restoreVitals(EntityPlayerMP p, AuthSession s) {
+        if (p == null || s == null || !s.vitalsSnapshotted) {
+            return;
+        }
+        try {
+            if (p.getHealth() != s.snapHealth) {
+                p.setHealth(Math.max(0.5F, Math.min(s.snapHealth, p.getMaxHealth())));
+            }
+        } catch (RuntimeException ignored) {
+            // ignored
+        }
+        applyFoodSnapshot(p, s.snapFoodLevel, s.snapSaturation);
+        try {
+            p.setAir(s.snapAir);
+        } catch (RuntimeException ignored) {
+            // ignored
+        }
+        if (s.snapFireTicks > 0) {
+            writeFireTicks(p, s.snapFireTicks);
+        }
+    }
+
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
-        // Security self-check: a player who was riding a horse/minecart/boat when re-locked
-        // (/logout) must not be carried around by the vehicle's AI/momentum; dismount first.
-        // C02 interact packets are already dropped while locked, so no new mount can start.
         if (p.ridingEntity != null) {
             try {
                 p.mountEntity(null);
@@ -2581,18 +3075,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 // best-effort; anchor pull-back below still applies
             }
         }
+        if (!s.vitalsSnapshotted) {
+            snapshotVitals(p, s);
+        }
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
-            // task-131: a /logout (or relock/rejoin/respawn) while airborne after zombie
-            // knockback used to anchor at the current posY in mid-air. Server-side we then
-            // force onGround=true/motion=0 every tick, but the client keeps reporting
-            // onGround=false (no block below) -> vanilla NetHandlerPlayServer
-            // floatingTickCount > 80 kicks ~8s later ("floating too long" / "Flying is not
-            // enabled on this server"). Capture the first safe ground top (ground block Y + 1)
-            // by scanning down from the player's feet at the current x/z; standing on flat
-            // ground yields the identical Y (posY=4.0 -> 4.0), airborne lock snaps to the
-            // landing point (documented behaviour change), no safe column -> old posY fallback.
             s.anchorY = safeLockAnchorY(p);
             s.anchorZ = p.posZ;
             s.anchorDim = p.dimension;
@@ -2613,26 +3101,20 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         p.motionZ = 0;
         p.fallDistance = 0f;
         p.onGround = true;
-        try {
-            p.setFire(0);
-        } catch (RuntimeException ignored) {
-            // ignored
-        }
+        resetFloatingTicks(p);
+        writeFireTicks(p, 0);
         p.hurtTime = 0;
         p.deathTime = 0;
-        if (p.getHealth() < p.getMaxHealth()) {
-            p.setHealth(p.getMaxHealth());
+        if (p.getHealth() != s.snapHealth) {
+            p.setHealth(Math.max(0.5F, Math.min(s.snapHealth, p.getMaxHealth())));
         }
         if (cfg.protection.hungerLock) {
-            // 1.7.10 runtime FoodStats has NO setFoodLevel/setFoodSaturationLevel
-            // (func_75114_a / func_75119_b are absent from the shipped Forge server jar;
-            // confirmed by verifyRuntimeApi -> previous NoSuchMethodError every tick).
-            // addStats(int,float) == func_75122_a exists: min(20+food,20)=20 and
-            // saturation = min(sat + 20*1.0*2, 20) = 20.
-            p.getFoodStats().addStats(20, 1.0F);
+            applyFoodSnapshot(p, s.snapFoodLevel, s.snapSaturation);
         }
         if (cfg.protection.oxygenLock) {
-            p.setAir(300);
+            if (p.getAir() != s.snapAir) {
+                p.setAir(s.snapAir);
+            }
         }
         if (p.isUsingItem()) {
             p.clearItemInUse();
@@ -2810,7 +3292,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
         I18n.Message m = i18n.renderLiteralChat(effectiveLocale(s), text);
         try {
-            p.addChatMessage(toComponent(m));
+            sendBypassPacket(s, p, new net.minecraft.network.play.server.S02PacketChat(toComponent(m)));
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
         }
@@ -2959,6 +3441,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         String root = rootOf(normalized);
         boolean allowed = isPreAuthRootAllowed(root);
         if (allowed) {
+            if (!isRootKnown(root)) {
+                // M-11: non-UniLogin command on commands.preAuthWhitelist -> let vanilla dispatch it.
+                return false;
+            }
             runOnMain(new Runnable() {
                 @Override
                 public void run() {
@@ -3217,7 +3703,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
         char[] pw = args[0].toCharArray();
         if (pw.length > 128) {
+            Arrays.fill(pw, '\0');
             reply(cs, "unilogin.error.password_too_long", maxPh(cfg));
+            return;
+        }
+        // H-11: chat /login must dispatch UniLoginPreAuthEvent (matching GUI AuthSubmit & 1.6.4).
+        if (ApiRegistry.dispatchPreAuth(new UniLoginPreAuthEvent(now, s.uuid, s.name, s.authSource,
+                AuthMethod.PASSWORD, false))) {
+            Arrays.fill(pw, '\0');
+            fireFailure(s, AuthMethod.PASSWORD, AuthFailureReason.PREAUTH_DENIED, 0, 0);
+            reply(cs, "unilogin.error.preauth_denied", null);
             return;
         }
         s.inFlight = true;
@@ -3228,7 +3723,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         final byte[] pwBytes = new String(pw).getBytes(StandardCharsets.UTF_8);
         Arrays.fill(pw, '\0');
         final AuthSession ss = s;
-        submitAuth(new Runnable() {
+        submitAuth(ss, new Runnable() {
             @Override
             public void run() {
                 final AuthOutcome out = runLoginTask(ss, pwBytes, ss.authSource);
@@ -3464,9 +3959,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.reminderActive = false;
         s.form = Frames.FORM_LOGIN;
         s.anchored = false;
+        s.vitalsSnapshotted = false;
         long now = System.currentTimeMillis();
         s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
         s.remainingAttempts = cfg.auth.maxFailuresPerConnection;
+        hideLockedMetadata(s);
         ApiRegistry.dispatch(new UniLoginLogoutEvent(now, s.uuid, s.name, reason));
         auditLogout(s, reason);
         // UX_STANDARD 3: GUI mode /logout silently reopens the Login GUI (no chat line);
@@ -3804,9 +4301,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
+    /** Non-player admin sender allowlist: ONLY MinecraftServer console or RCON (C-01). */
+    static boolean isTrustedConsoleSender(net.minecraft.command.ICommandSender sender) {
+        return sender instanceof MinecraftServer
+                || sender instanceof net.minecraft.network.rcon.RConConsoleSource;
+    }
+
     private boolean isAdmin(CmdSender cs, AuthSession s, String sub) {
         if (cs.player == null) {
-            return true; // console / RCON
+            return isTrustedConsoleSender(cs.sender);
         }
         if (s == null || (s.state != AuthState.AUTHENTICATED && !s.exempt)) {
             return false;
@@ -3816,8 +4319,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             return true;
         }
         try {
-            return MinecraftServer.getServer().getConfigurationManager()
-                    .func_152596_g(cs.player.getGameProfile());
+            return cs.player.canCommandSenderUseCommand(cfg.commands.adminOpLevel, "unilogin");
         } catch (RuntimeException e) {
             return false;
         }
@@ -4890,7 +5392,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         I18n.Message m = i18n.render(locale, key, ph);
         m = withChatPrefix(locale, m);
         try {
-            p.addChatMessage(toComponent(m));
+            sendBypassPacket(s, p, new net.minecraft.network.play.server.S02PacketChat(toComponent(m)));
         } catch (RuntimeException e) {
             LOG.warn("UniLogin: failed to send chat message ({})", e.getClass().getSimpleName());
         }
@@ -5318,13 +5820,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (ip == null || proxyModeUnsupported) {
             return false;
         }
+        String literal = parseIpLiteral(ip);
+        if (literal == null) {
+            return false;
+        }
         try {
-            java.net.InetAddress addr = java.net.InetAddress.getByName(ip);
+            java.net.InetAddress addr = java.net.InetAddress.getByName(literal);
             if (addr.isLoopbackAddress() || addr.isAnyLocalAddress()) {
                 return false;
             }
             for (String cidr : config().proxy.trustedProxies) {
-                if (ipMatchesCidr(ip, cidr)) {
+                if (ipMatchesCidr(literal, cidr)) {
                     return false;
                 }
             }

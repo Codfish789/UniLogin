@@ -26,37 +26,100 @@ import org.apache.logging.log4j.Logger;
 public final class UniLoginPlayerController extends PlayerControllerMP {
 
     private static final Logger LOG = LogManager.getLogger("UniLogin");
+    private static volatile java.lang.reflect.Field gameTypeField;
+    private static volatile boolean gameTypeFieldSearched;
 
-    public UniLoginPlayerController(Minecraft mc, NetHandlerPlayClient netHandler) {
+    private final PlayerControllerMP originalController;
+
+    public UniLoginPlayerController(Minecraft mc, NetHandlerPlayClient netHandler, PlayerControllerMP original) {
         super(mc, netHandler);
+        this.originalController = original;
     }
 
-    /** Replace the vanilla controller once per client session; safe to call every tick. */
+    private static WorldSettings.GameType readGameType(PlayerControllerMP cur, Minecraft mc) {
+        if (!gameTypeFieldSearched) {
+            synchronized (UniLoginPlayerController.class) {
+                if (!gameTypeFieldSearched) {
+                    for (String name : new String[]{"currentGameType", "field_78779_k"}) {
+                        try {
+                            java.lang.reflect.Field f = PlayerControllerMP.class.getDeclaredField(name);
+                            if (WorldSettings.GameType.class.isAssignableFrom(f.getType())) {
+                                f.setAccessible(true);
+                                gameTypeField = f;
+                                break;
+                            }
+                        } catch (Throwable ignored) {
+                            // try next
+                        }
+                    }
+                    gameTypeFieldSearched = true;
+                }
+            }
+        }
+        try {
+            if (cur != null && gameTypeField != null) {
+                Object v = gameTypeField.get(cur);
+                if (v instanceof WorldSettings.GameType) {
+                    return (WorldSettings.GameType) v;
+                }
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        try {
+            if (mc != null && mc.theWorld != null && mc.theWorld.getWorldInfo() != null) {
+                return mc.theWorld.getWorldInfo().getGameType();
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        return null;
+    }
+
+    /** Replace the vanilla controller only while locally locked; restore it on unlock. */
     static void ensureInstalled(Minecraft mc) {
         if (mc == null) {
             return;
         }
         try {
             PlayerControllerMP cur = mc.playerController;
+            if (!locked()) {
+                restoreIfUnlocked(mc);
+                return;
+            }
             if (cur == null || cur instanceof UniLoginPlayerController) {
                 return;
             }
-            UniLoginPlayerController ctl = new UniLoginPlayerController(mc, mc.getNetHandler());
-            // NetHandlerPlayClient sets the game type on the vanilla controller right after
-            // creating it; our replacement must inherit it (creative/adventure accuracy).
-            try {
-                if (mc.theWorld != null && mc.theWorld.getWorldInfo() != null) {
-                    WorldSettings.GameType gt = mc.theWorld.getWorldInfo().getGameType();
-                    if (gt != null) {
-                        ctl.setGameType(gt);
-                    }
-                }
-            } catch (Throwable ignored) {
-                // keep SURVIVAL default
+            UniLoginPlayerController ctl = new UniLoginPlayerController(mc, mc.getNetHandler(), cur);
+            WorldSettings.GameType gt = readGameType(cur, mc);
+            if (gt != null) {
+                ctl.setGameType(gt);
             }
             mc.playerController = ctl;
         } catch (Throwable t) {
             LOG.warn("UniLogin client: local interaction lock unavailable ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Restore the original PlayerControllerMP once the session is unlocked/authenticated. */
+    static void restoreIfUnlocked(Minecraft mc) {
+        if (mc == null) {
+            return;
+        }
+        try {
+            PlayerControllerMP cur = mc.playerController;
+            if (cur instanceof UniLoginPlayerController) {
+                UniLoginPlayerController wrapped = (UniLoginPlayerController) cur;
+                if (wrapped.originalController != null) {
+                    WorldSettings.GameType gt = readGameType(wrapped, mc);
+                    if (gt != null) {
+                        wrapped.originalController.setGameType(gt);
+                    }
+                    mc.playerController = wrapped.originalController;
+                }
+            }
+        } catch (Throwable ignored) {
+            // best effort restore
         }
     }
 

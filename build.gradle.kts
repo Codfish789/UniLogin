@@ -25,28 +25,23 @@ repositories {
     mavenCentral()
 }
 
-// Dependencies that are merged into the Universal Jar by RFG's own `jar` task
-// and then reobfuscated by RFG's `reobfJar` (no Shadow plugin: Shadow 9.x is
-// incompatible with RFG 2.0.10 on Gradle 9.5; see scout-legacy report).
+// Dependencies packaged strictly inside the nested `unilogin-libs.jar` archive and loaded
+// ONLY by UniLogin's isolated URLClassLoader (never polluting LaunchClassLoader).
 val bundled: Configuration by configurations.creating {
     isCanBeConsumed = false
     isCanBeResolved = true
-    isTransitive = true
+    isTransitive = false
 }
 
 dependencies {
-    compileOnly("org.mindrot:jbcrypt:0.4")
-
     // Pure-Java BCrypt (ISC) + JDBC drivers (SQLite, H2 2.1.214 per RUNTIME, MySQL,
-    // MariaDB, PostgreSQL) + SLF4J API required by sqlite-jdbc.
+    // MariaDB, PostgreSQL). No SLF4J or unneeded transitive dependencies are bundled.
     bundled("org.mindrot:jbcrypt:0.4")
     bundled("org.xerial:sqlite-jdbc:3.46.1.3")
     bundled("com.h2database:h2:2.1.214")
     bundled("com.mysql:mysql-connector-j:8.0.33")
     bundled("org.mariadb.jdbc:mariadb-java-client:3.3.3")
     bundled("org.postgresql:postgresql:42.7.3")
-    bundled("org.slf4j:slf4j-api:1.7.36")
-    bundled("org.slf4j:slf4j-api:1.7.36")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mindrot:jbcrypt:0.4")
@@ -64,20 +59,11 @@ dependencies {
 // ---------------------------------------------------------------------------
 val modVersion = project.version.toString()
 
-tasks.named<Jar>("jar") {
-    archiveBaseName.set("UniLogin-$modVersion-1.7.10-Forge")
-    archiveVersion.set("")
-    destinationDirectory.set(layout.buildDirectory.dir("devlibs"))
-    manifest {
-        attributes(
-            "Implementation-Title" to "UniLogin",
-            "Implementation-Version" to modVersion,
-            "UniLogin-Spec-Version" to "1.0",
-            "UniLogin-Protocol-Version" to "1",
-            "UniLogin-Schema-Version" to "1",
-            "UniLogin-API-Version" to "1.0.0"
-        )
-    }
+val depsJar = tasks.register<Jar>("depsJar") {
+    description = "Assemble isolated third-party library archive unilogin-libs.jar."
+    archiveFileName.set("unilogin-libs.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("deps"))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from({
         bundled.files.map { zipTree(it) }
     }) {
@@ -86,8 +72,35 @@ tasks.named<Jar>("jar") {
         exclude("META-INF/versions/**")
         exclude("module-info.class")
         exclude("META-INF/LICENSE*", "META-INF/NOTICE*")
+        exclude("LICENSE*", "NOTICE*", "README*", "INFO_BIN", "INFO_SRC")
         exclude("META-INF/maven/**")
+        exclude("org/slf4j/**", "org/apache/commons/logging/**")
+        exclude("com/sun/jna/**", "com/google/protobuf/**", "com/google/errorprone/**")
+        exclude("waffle/**", "com/github/benmanes/**", "org/checkerframework/**")
     }
+}
+
+tasks.named<Jar>("jar") {
+    dependsOn(depsJar)
+    archiveBaseName.set("UniLogin-$modVersion-1.7.10-Forge")
+    archiveVersion.set("")
+    destinationDirectory.set(layout.buildDirectory.dir("devlibs"))
+    manifest {
+        attributes(
+            "Implementation-Title" to "UniLogin",
+            "Implementation-Version" to modVersion,
+            "Implementation-Vendor" to "Codfish789",
+            "UniLogin-Spec-Version" to "1.0",
+            "UniLogin-Protocol-Version" to "1",
+            "UniLogin-Schema-Version" to "1",
+            "UniLogin-API-Version" to "1.0.0",
+            "UniLogin-Bundled-Libraries" to "unilogin-libs.jar",
+            "FMLCorePlugin" to "io.github.codfish789.unilogin.coremod.LoginGuardCoremod",
+            "FMLCorePluginContainsFMLMod" to "true"
+        )
+    }
+    from(depsJar.map { it.archiveFile })
+    from("LICENSE")
     from("LICENSE") {
         into("META-INF")
     }

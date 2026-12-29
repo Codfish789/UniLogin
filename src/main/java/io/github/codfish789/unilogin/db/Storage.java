@@ -91,7 +91,7 @@ public final class Storage implements Closeable {
     private volatile boolean closed = false;
 
     private Storage(Type type, String prefix, Connection conn, UniLoginConfig cfg, String sqliteFile,
-                    String jdbcUrl, String driverClass) {
+                    String jdbcUrl, String driverClass, Properties effectiveProps) {
         this.type = type;
         this.prefix = prefix;
         this.tMeta = prefix + "meta";
@@ -132,7 +132,9 @@ public final class Storage implements Closeable {
                     }
                 }, new ThreadPoolExecutor.AbortPolicy());
         this.readProps = new Properties();
-        if (type != Type.SQLITE && type != Type.H2) {
+        if (effectiveProps != null) {
+            this.readProps.putAll(effectiveProps);
+        } else if (type != Type.SQLITE && type != Type.H2) {
             this.readProps.setProperty("user", cfg.storage.jdbc.username == null ? "" : cfg.storage.jdbc.username);
             this.readProps.setProperty("password", cfg.storage.jdbc.password == null ? "" : cfg.storage.jdbc.password);
         }
@@ -152,6 +154,9 @@ public final class Storage implements Closeable {
         String prefix = cfg.storage.tablePrefix;
         if (prefix == null || !prefix.matches("^[a-z][a-z0-9_]{0,15}$")) {
             throw new StorageException(StorageException.Kind.UNAVAILABLE, "invalid table prefix");
+        }
+        if (gameDir != null) {
+            io.github.codfish789.unilogin.util.BundledLibs.setCacheBaseDir(gameDir);
         }
         Connection conn = null;
         String sqliteFile = null;
@@ -177,6 +182,8 @@ public final class Storage implements Closeable {
                         throw new StorageException(StorageException.Kind.UNAVAILABLE, "cannot create H2 directory");
                     }
                     url = "jdbc:h2:file:" + file.getPath().replace('\\', '/');
+                    props.setProperty("user", "sa");
+                    props.setProperty("password", "");
                     break;
                 }
                 default: {
@@ -191,12 +198,28 @@ public final class Storage implements Closeable {
                     break;
                 }
             }
-            conn = driver.connect(url, props);
+            if (type == Type.H2) {
+                try {
+                    conn = driver.connect(url, props);
+                } catch (SQLException e) {
+                    if ("28000".equals(e.getSQLState())) {
+                        Properties legacyProps = new Properties();
+                        legacyProps.setProperty("user", "");
+                        legacyProps.setProperty("password", "");
+                        conn = driver.connect(url, legacyProps);
+                        props = legacyProps;
+                    } else {
+                        throw e;
+                    }
+                }
+            } else {
+                conn = driver.connect(url, props);
+            }
             if (conn == null) {
                 throw new StorageException(StorageException.Kind.UNAVAILABLE, "JDBC driver rejected connection");
             }
             conn.setAutoCommit(true);
-            Storage storage = new Storage(type, prefix, conn, cfg, sqliteFile, url, type.driverClass);
+            Storage storage = new Storage(type, prefix, conn, cfg, sqliteFile, url, type.driverClass, props);
             storage.initializeDatabase();
             storage.initReadPool();
             return storage;
@@ -232,40 +255,9 @@ public final class Storage implements Closeable {
      * the normal application loader is used.
      */
     private static Driver loadDriver(String className) throws Exception {
-        java.net.URL loc = Storage.class.getProtectionDomain().getCodeSource().getLocation();
-        ClassLoader loader = Storage.class.getClassLoader();
-        if (loc != null) {
-            String spec = loc.toString();
-            if (spec.startsWith("jar:")) {
-                for (int bang = spec.indexOf("!/"); bang > 0; bang = spec.indexOf("!/")) {
-                    spec = spec.substring(0, bang);
-                    if (spec.startsWith("jar:")) {
-                        spec = spec.substring(4);
-                    }
-                }
-            }
-            java.io.File jarFile = null;
-            try {
-                if (spec.startsWith("file:")) {
-                    jarFile = new java.io.File(new java.net.URI(spec));
-                }
-            } catch (Exception ignored) {
-                jarFile = null;
-            }
-            if (jarFile != null && jarFile.isFile()) {
-                java.net.URLClassLoader dl = driverLoader;
-                if (dl == null) {
-                    synchronized (Storage.class) {
-                        dl = driverLoader;
-                        if (dl == null) {
-                            ClassLoader parent = ClassLoader.getSystemClassLoader().getParent();
-                            dl = new java.net.URLClassLoader(new java.net.URL[]{jarFile.toURI().toURL()}, parent);
-                            driverLoader = dl;
-                        }
-                    }
-                }
-                loader = dl;
-            }
+        ClassLoader loader = io.github.codfish789.unilogin.util.BundledLibs.isolatedClassLoader();
+        if (loader == null) {
+            loader = Storage.class.getClassLoader();
         }
         try {
             Class<?> cls = Class.forName(className, true, loader);
@@ -432,8 +424,13 @@ public final class Storage implements Closeable {
         }
     }
 
+    public static String ddlResourceFor(Type type) {
+        String name = (type == Type.MARIADB) ? "mysql" : type.name().toLowerCase(java.util.Locale.ROOT);
+        return "assets/unilogin/sql/" + name + ".sql";
+    }
+
     private void applyDdl() throws SQLException {
-        String resource = "assets/unilogin/sql/" + type.name().toLowerCase(java.util.Locale.ROOT) + ".sql";
+        String resource = ddlResourceFor(type);
         InputStream in = Storage.class.getClassLoader().getResourceAsStream(resource);
         if (in == null) {
             throw new StorageException(StorageException.Kind.UNAVAILABLE, "bundled DDL missing for " + type);
@@ -901,19 +898,19 @@ public final class Storage implements Closeable {
     }
 
     private Records.Account doRegister(Records.Registration r) throws SQLException {
-        if (type != Type.SQLITE) {
-            // cross-JVM registration gate lock (SCHEMA 7.1)
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT meta_value FROM " + tMeta + " WHERE meta_key='registration_gate'" + forUpdate())) {
-                try (ResultSet rs = ps.executeQuery()) {
-                    rs.next();
-                }
-            }
-        }
         try {
             return inTx(new SqlBody<Records.Account>() {
                 @Override
                 public Records.Account run() throws SQLException {
+                    if (type != Type.SQLITE) {
+                        // cross-JVM registration gate lock MUST be held inside the transaction (SCHEMA 7.1)
+                        try (PreparedStatement ps = conn.prepareStatement(
+                                "SELECT meta_value FROM " + tMeta + " WHERE meta_key='registration_gate'" + forUpdate())) {
+                            try (ResultSet rs = ps.executeQuery()) {
+                                rs.next();
+                            }
+                        }
+                    }
                     if (selectAccount(false, "username_lower = ?", r.usernameLower) != null) {
                         throw new StorageException(StorageException.Kind.DUPLICATE, "username already registered");
                     }
@@ -1533,12 +1530,11 @@ public final class Storage implements Closeable {
                             public Void run() throws SQLException {
                                 String in = placeholders(batchIds.size());
                                 try (PreparedStatement ps = conn.prepareStatement(
-                                        "DELETE FROM " + tPending + " WHERE account_id IN (" + in + ") OR updated_at < ?")) {
+                                        "DELETE FROM " + tPending + " WHERE account_id IN (" + in + ")")) {
                                     int idx = 1;
                                     for (Long id : batchIds) {
                                         ps.setLong(idx++, id);
                                     }
-                                    ps.setLong(idx, cutoff);
                                     counts[1] = ps.executeUpdate();
                                 }
                                 try (PreparedStatement ps = conn.prepareStatement(
@@ -1558,6 +1554,18 @@ public final class Storage implements Closeable {
                             break;
                         }
                     }
+                    // Always clean up stale orphan pending_restore rows even when 0 accounts were deleted.
+                    int orphanRestores = inTx(new SqlBody<Integer>() {
+                        @Override
+                        public Integer run() throws SQLException {
+                            try (PreparedStatement ps = conn.prepareStatement(
+                                    "DELETE FROM " + tPending + " WHERE updated_at < ?")) {
+                                ps.setLong(1, cutoff);
+                                return ps.executeUpdate();
+                            }
+                        }
+                    });
+                    result.restoresDeleted += orphanRestores;
                 } catch (StorageException e) {
                     result.partial = true;
                     throw new PurgePartialException(result, e);

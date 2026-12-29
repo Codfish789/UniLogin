@@ -157,27 +157,46 @@ public final class GuiUniLogin extends GuiScreen {
 
     @Override
     public void initGui() {
+        org.lwjgl.input.Keyboard.enableRepeatEvents(true);
+        String prevPw = pwField != null ? pwField.getText() : null;
+        String prevConfirm = confirmField != null ? confirmField.getText() : null;
+        int prevFocused = focused;
         computeLayout();
-        focused = 0;
-        localErrorKey = null;
-        localErrorText = null;
-        rebuildWidgets();
         // Once-per-screen guard: initGui() also runs on window resize / form rebuild, where we
         // must NOT re-read the saved record, overwrite the user's field or re-check the box.
         boolean firstInit = !rememberInitialized;
         rememberInitialized = true;
+        if (firstInit) {
+            focused = 0;
+            localErrorKey = null;
+            localErrorText = null;
+        }
+        rebuildWidgets();
         boolean register = registerForm();
         String saved = null;
-        if (firstInit && !register) {
+        if (firstInit && !register && !ClientRuntime.suppressAutofill) {
             saved = ClientRuntime.rememberedPasswordFor(ClientRuntime.currentServerKey(),
                     ClientRuntime.currentUsername());
         }
         boolean hasSaved = saved != null && !saved.isEmpty();
         rememberChecked = UiTheme.rememberCheckedForInit(firstInit, register, rememberChecked, hasSaved);
-        if (hasSaved) {
-            pwField.setText(saved);
+        if (firstInit) {
+            if (hasSaved) {
+                pwField.setText(saved);
+            }
+            pwField.setFocused(true);
+            confirmField.setFocused(false);
+        } else {
+            if (prevPw != null) {
+                pwField.setText(prevPw);
+            }
+            if (prevConfirm != null) {
+                confirmField.setText(prevConfirm);
+            }
+            focused = register && prevFocused == 1 ? 1 : 0;
+            pwField.setFocused(focused == 0);
+            confirmField.setFocused(focused == 1 && register);
         }
-        pwField.setFocused(true);
     }
 
     private String submitLabel() {
@@ -292,16 +311,27 @@ public final class GuiUniLogin extends GuiScreen {
             }
             return;
         }
-        if (keyCode == 28) { // Enter
+        if (keyCode == 28 || keyCode == 156) { // Enter / numpad Enter
             doSubmit();
             return;
         }
         GuiTextField target = (focused == 1 && registerForm()) ? confirmField : pwField;
+        boolean masked = (target == pwField && !showPw) || (target == confirmField && !showConfirm);
+        if (masked && isCopyOrCutCombo(typedChar, keyCode)) {
+            return; // block Ctrl+C / Ctrl+X on masked password fields
+        }
         if (target != null && target.textboxKeyTyped(typedChar, keyCode)) {
             localErrorKey = null;
             localErrorText = null;
             ClientRuntime.clearError(); // server error stays visible until the player edits
         }
+    }
+
+    static boolean isCopyOrCutCombo(char typedChar, int keyCode) {
+        if (typedChar == 3 || typedChar == 24) {
+            return true;
+        }
+        return GuiScreen.isCtrlKeyDown() && (keyCode == 46 || keyCode == 45);
     }
 
     @Override
@@ -438,6 +468,7 @@ public final class GuiUniLogin extends GuiScreen {
 
     @Override
     public void onGuiClosed() {
+        org.lwjgl.input.Keyboard.enableRepeatEvents(false);
         clearFields();
     }
 

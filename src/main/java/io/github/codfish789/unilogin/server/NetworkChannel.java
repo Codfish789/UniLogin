@@ -6,6 +6,7 @@ import cpw.mods.fml.common.network.FMLNetworkEvent;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.network.internal.FMLProxyPacket;
 import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.protocol.Frames;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -67,12 +68,23 @@ public final class NetworkChannel {
         ch.sendToServer(packet);
     }
 
-    private static byte[] copyPayload(FMLProxyPacket packet) {
+    static byte[] copyPayload(FMLProxyPacket packet) {
+        return copyPayload(packet, Frames.MAX_INBOUND_BYTES);
+    }
+
+    static byte[] copyPayload(FMLProxyPacket packet, int maxBytes) {
+        if (packet == null) {
+            return null;
+        }
         ByteBuf buf = packet.payload();
         if (buf == null) {
             return null;
         }
-        byte[] data = new byte[buf.readableBytes()];
+        int readable = buf.readableBytes();
+        if (readable <= 0 || readable > maxBytes) {
+            return null;
+        }
+        byte[] data = new byte[readable];
         buf.readBytes(data);
         return data;
     }
@@ -122,7 +134,7 @@ public final class NetworkChannel {
                 if (pkt == null || !NAME.equals(pkt.channel())) {
                     return;
                 }
-                byte[] wire = copyPayload(pkt);
+                byte[] wire = copyPayload(pkt, 16384);
                 if (wire == null || wire.length == 0) {
                     return;
                 }

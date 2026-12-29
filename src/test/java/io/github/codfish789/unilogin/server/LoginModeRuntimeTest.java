@@ -135,7 +135,7 @@ public class LoginModeRuntimeTest {
 
         String literal = block(src, "private void sendLiteralChat(", "private void sendForcedChatReminder(");
         has(literal, "i18n.renderLiteralChat", "literal chat rendering with prefix once + literal braces");
-        has(literal, "p.addChatMessage", "literal chat send");
+        has(literal, "sendBypassPacket", "literal chat send through outbound bypass");
 
         String reminder = block(src, "private void sendForcedChatReminder(", "private void scheduleForcedChat(");
         has(reminder, "if (!cfg.ui.chatLogin.showChat)", "forced reminder showChat guard");

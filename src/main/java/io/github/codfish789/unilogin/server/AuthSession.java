@@ -91,6 +91,19 @@ final class AuthSession {
     int anchorDim;
     float anchorYaw, anchorPitch;
 
+    // pre-lock vital snapshots (M-01: prevent /logout free heal/refill)
+    boolean vitalsSnapshotted;
+    float snapHealth;
+    int snapFoodLevel;
+    float snapSaturation;
+    int snapAir;
+    int snapFireTicks;
+
+    // outbound privacy state (C-07): identity-keyed bypass set (main thread -> Netty event loop)
+    boolean metaHidden;
+    final java.util.Set<Object> outboundBypass = java.util.Collections.synchronizedSet(
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>()));
+
     // command path single-submission lock shares the same inFlight slot
 
     AuthSession(UUID uuid, String name) {

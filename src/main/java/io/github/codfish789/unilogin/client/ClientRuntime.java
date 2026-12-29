@@ -90,6 +90,9 @@ public final class ClientRuntime {
     static volatile String pendingUsername;
     /** Test seam only (null in production): lets storage tests point client.json at a temp file. */
     static File configFileOverride;
+    /** M-04: suppress autofill for the current episode after /logout, /unregister, /changepassword. */
+    static volatile boolean suppressAutofill;
+    private static final String CMD_WATCH_HANDLER = "unilogin_client_cmd_watch";
     private static KeyBinding keyBinding;
     private static String lastLanguage;
 
@@ -130,23 +133,11 @@ public final class ClientRuntime {
         rememberedUsername = null;
         rememberedPassword = null;
         File f = clientConfigFile();
-        if (!f.isFile()) {
+        if (!f.exists()) {
             return;
         }
         try {
-            InputStreamReader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8);
-            String text;
-            try {
-                StringBuilder sb = new StringBuilder();
-                char[] buf = new char[2048];
-                int n;
-                while ((n = r.read(buf)) >= 0) {
-                    sb.append(buf, 0, n);
-                }
-                text = sb.toString();
-            } finally {
-                r.close();
-            }
+            String text = io.github.codfish789.unilogin.core.client.ClientConfigFile.readPrivate(f.toPath());
             JsonElement el = new JsonParser().parse(text);
             if (el == null || !el.isJsonObject()) {
                 return;
@@ -175,14 +166,14 @@ public final class ClientRuntime {
                 String srv = rs.getAsString();
                 String usr = ru.getAsString();
                 String pwd = rp.getAsString();
-                if (!srv.isEmpty() && !usr.isEmpty() && !pwd.isEmpty()) {
+                if (isRememberableServerKey(srv) && !usr.isEmpty() && !pwd.isEmpty()) {
                     rememberedServer = srv;
                     rememberedUsername = usr;
                     rememberedPassword = pwd;
                 }
             }
         } catch (Throwable t) {
-            // corrupt client config -> defaults, never crash, never block joining
+            // corrupt / symlink / oversized client config -> defaults, never crash, never block joining
             lastUiMode = null;
             keybind = "NONE";
             rememberedServer = null;
@@ -204,21 +195,13 @@ public final class ClientRuntime {
                 o.addProperty("lastUiMode", lastUiMode);
             }
             o.addProperty("keybind", keybind == null ? "NONE" : keybind);
-            if (rememberedServer != null && rememberedUsername != null && rememberedPassword != null
-                    && !rememberedServer.isEmpty() && !rememberedUsername.isEmpty()
-                    && !rememberedPassword.isEmpty()) {
+            if (isRememberableServerKey(rememberedServer) && rememberedUsername != null && rememberedPassword != null
+                    && !rememberedUsername.isEmpty() && !rememberedPassword.isEmpty()) {
                 o.addProperty("rememberedServer", rememberedServer);
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
             io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f.toPath(), GSON.toJson(o) + "\n");
-            try {
-                // Best effort on POSIX filesystems; Windows is ignored.
-                java.nio.file.Files.setPosixFilePermissions(f.toPath(),
-                        java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // no POSIX support
-            }
         } catch (Throwable t) {
             LOG.warn("UniLogin client: could not save client.json ({})", t.getClass().getSimpleName());
         }
@@ -236,30 +219,38 @@ public final class ClientRuntime {
         pendingUsername = null;
     }
 
+    /** C-06: refuse to save or autofill remembered secrets for empty or "unknown" server keys. */
+    static boolean isRememberableServerKey(String server) {
+        String key = ServerKeyNormalizer.normalize(server);
+        return !key.isEmpty() && !"unknown".equals(key);
+    }
+
     private static boolean rememberedMatches(String server, String username) {
         if (server == null || username == null || rememberedServer == null || rememberedUsername == null) {
             return false;
         }
-        // Compare canonical IDNA keys with equals: equalsIgnoreCase treats ASCII i and dotless-i as
-        // equal, which would autofill one host's password on a different IDN homograph host.
         String key = ServerKeyNormalizer.normalize(server);
-        return !key.isEmpty()
-                && ServerKeyNormalizer.normalize(rememberedServer).equals(key)
+        String savedKey = ServerKeyNormalizer.normalize(rememberedServer);
+        return isRememberableServerKey(key) && isRememberableServerKey(savedKey)
+                && savedKey.equals(key)
                 && rememberedUsername.trim().toLowerCase(Locale.ROOT)
                         .equals(username.trim().toLowerCase(Locale.ROOT));
     }
 
     /** Returns the decoded password only when the saved record matches server+username (case-insensitive). */
     static synchronized String rememberedPasswordFor(String server, String username) {
-        if (!rememberedMatches(server, username) || rememberedPassword == null) {
+        if (suppressAutofill || !rememberedMatches(server, username) || rememberedPassword == null) {
             return null;
         }
         String plain = RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
         return plain == null || plain.isEmpty() ? null : plain;
     }
 
-    /** Saves the single most-recent record (last checked GUI login); empty password is equivalent to forget. */
+    /** Saves the single most-recent record (last checked GUI login); refuses unknown/empty server keys. */
     static synchronized void rememberLogin(String server, String username, String password) {
+        if (!isRememberableServerKey(server)) {
+            return;
+        }
         String srv = ServerKeyNormalizer.normalize(server);
         String usr = username == null ? "" : username.trim();
         String enc = RememberedSecret.encode(srv, usr, password);
@@ -273,6 +264,25 @@ public final class ClientRuntime {
             rememberedPassword = enc;
         }
         saveConfig();
+    }
+
+    /** M-04: clear and suppress remembered password when user runs /logout, /unregister, /changepassword. */
+    static void onSensitiveClientCommand(String rawMessage) {
+        if (rawMessage == null) {
+            return;
+        }
+        String t = rawMessage.trim();
+        if (!t.startsWith("/")) {
+            return;
+        }
+        String body = t.substring(1).trim();
+        int sp = body.indexOf(' ');
+        String root = (sp < 0 ? body : body.substring(0, sp)).toLowerCase(Locale.ROOT);
+        if ("logout".equals(root) || "unregister".equals(root)
+                || "changepassword".equals(root) || "cp".equals(root)) {
+            suppressAutofill = true;
+            forgetRememberedIfMatches(currentServerKey(), currentUsername());
+        }
     }
 
     static synchronized void forgetRemembered() {
@@ -293,36 +303,29 @@ public final class ClientRuntime {
         saveConfig();
     }
 
-    /** Normalized current server key: serverIP lowercase, "local" for singleplayer, else "unknown". */
+    /** Normalized current server key: direct ServerData.serverIP, "local", or socket address fallback (C-06). */
     static String currentServerKey() {
         try {
             Minecraft mc = Minecraft.getMinecraft();
-            Object data = null;
-            try {
-                data = mc.getClass().getMethod("getCurrentServerData").invoke(mc);
-            } catch (Throwable ignored) {
-                try {
-                    data = mc.getClass().getMethod("func_147104_D").invoke(mc);
-                } catch (Throwable ignored2) {
-                    // no server-data accessor in this mapping
-                }
-            }
-            if (data != null) {
-                String ip = null;
-                try {
-                    Object v = data.getClass().getField("serverIP").get(data);
-                    if (v instanceof String) {
-                        ip = (String) v;
-                    }
-                } catch (Throwable ignored) {
-                    // fall through to local/unknown
-                }
-                if (ip != null && !ip.trim().isEmpty()) {
-                    return ServerKeyNormalizer.normalize(ip);
-                }
+            net.minecraft.client.multiplayer.ServerData data = mc.func_147104_D();
+            if (data != null && data.serverIP != null && !data.serverIP.trim().isEmpty()) {
+                return ServerKeyNormalizer.normalize(data.serverIP);
             }
             if (mc.isSingleplayer()) {
                 return "local";
+            }
+            net.minecraft.client.network.NetHandlerPlayClient nh = mc.getNetHandler();
+            if (nh != null && nh.getNetworkManager() != null) {
+                java.net.SocketAddress sa = nh.getNetworkManager().getSocketAddress();
+                if (sa instanceof java.net.InetSocketAddress) {
+                    java.net.InetSocketAddress isa = (java.net.InetSocketAddress) sa;
+                    String host = isa.getHostString();
+                    if (host != null && !host.trim().isEmpty()) {
+                        String addr = host.indexOf(':') >= 0 ? ("[" + host + "]:" + isa.getPort())
+                                : (host + ":" + isa.getPort());
+                        return ServerKeyNormalizer.normalize(addr);
+                    }
+                }
             }
             return "unknown";
         } catch (Throwable t) {
@@ -540,7 +543,10 @@ public final class ClientRuntime {
         }
         clearPendingRemember();
         if (wasAuthenticated) {
-            // server re-locked us (e.g. /logout, admin reset): fresh unauthenticated episode
+            // server re-locked us (e.g. /logout, /unregister, admin reset): fresh unauthenticated episode;
+            // M-04: clear and suppress remembered password autofill for this re-lock.
+            suppressAutofill = true;
+            forgetRememberedIfMatches(currentServerKey(), currentUsername());
             authenticated = false;
             holding = true;
             guiShown = false;
@@ -684,6 +690,7 @@ public final class ClientRuntime {
 
     private static void markAuthenticated() {
         clearPendingRemember();
+        suppressAutofill = false;
         authenticated = true;
         guiShown = false;
         hudEnabled = false;
@@ -694,6 +701,11 @@ public final class ClientRuntime {
         guiOpen = false;
         holding = false;
         closeGui();
+        try {
+            UniLoginPlayerController.restoreIfUnlocked(Minecraft.getMinecraft());
+        } catch (Throwable ignored) {
+            // best effort
+        }
     }
 
     private static void notifyGuiRefresh() {
@@ -951,6 +963,7 @@ public final class ClientRuntime {
         drainMainQueue();
         try {
             Minecraft mc = Minecraft.getMinecraft();
+            ensureClientCommandWatcher(mc);
             UniLoginPlayerController.ensureInstalled(mc);
             boolean live = mc.thePlayer != null && mc.theWorld != null;
             if (!live) {
@@ -996,8 +1009,62 @@ public final class ClientRuntime {
      * session still starts fresh through resetForNewSession() at the main menu.
      * Called from ClientEvents.onGuiOpen (immediate) and onClientTick safety net.
      */
+    /** M-04: attach lightweight outbound watcher on client Netty pipeline to detect /logout, /unregister, /changepassword. */
+    private static void ensureClientCommandWatcher(Minecraft mc) {
+        if (mc == null) {
+            return;
+        }
+        try {
+            net.minecraft.client.network.NetHandlerPlayClient nh = mc.getNetHandler();
+            if (nh == null || nh.getNetworkManager() == null) {
+                return;
+            }
+            io.netty.channel.Channel ch = null;
+            for (java.lang.reflect.Field f : net.minecraft.network.NetworkManager.class.getDeclaredFields()) {
+                if (io.netty.channel.Channel.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    Object v = f.get(nh.getNetworkManager());
+                    if (v instanceof io.netty.channel.Channel) {
+                        ch = (io.netty.channel.Channel) v;
+                        break;
+                    }
+                }
+            }
+            if (ch == null || !ch.isActive() || ch.pipeline().get(CMD_WATCH_HANDLER) != null) {
+                return;
+            }
+            if (ch.pipeline().get("packet_handler") != null) {
+                ch.pipeline().addBefore("packet_handler", CMD_WATCH_HANDLER,
+                        new io.netty.channel.ChannelOutboundHandlerAdapter() {
+                            @Override
+                            public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg,
+                                              io.netty.channel.ChannelPromise promise) throws Exception {
+                                if (msg instanceof net.minecraft.network.play.client.C01PacketChatMessage) {
+                                    final String text = ((net.minecraft.network.play.client.C01PacketChatMessage) msg).func_149439_c();
+                                    MAIN.add(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            onSensitiveClientCommand(text);
+                                        }
+                                    });
+                                }
+                                super.write(ctx, msg, promise);
+                            }
+                        });
+            }
+        } catch (Throwable ignored) {
+            // best effort
+        }
+    }
+
     static void onDisconnectedScreen() {
         clearPendingRemember();
+        suppressAutofill = false;
+        try {
+            UniLoginPlayerController.restoreIfUnlocked(Minecraft.getMinecraft());
+        } catch (Throwable ignored) {
+            // best effort
+        }
         challenge = null;
         challengeAt = 0;
         hudEnabled = false;
@@ -1025,6 +1092,7 @@ public final class ClientRuntime {
 
     static void resetForNewSession() {
         clearPendingRemember();
+        suppressAutofill = false;
         challenge = null;
         challengeAt = 0;
         helloSent = false;

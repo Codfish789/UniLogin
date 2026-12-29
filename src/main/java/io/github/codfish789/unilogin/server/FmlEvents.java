@@ -3,10 +3,23 @@ package io.github.codfish789.unilogin.server;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
+import cpw.mods.fml.common.network.FMLNetworkEvent;
 import net.minecraft.entity.player.EntityPlayerMP;
 
 /** FML-bus lifecycle events: login/logout and the server tick that drives all timers. */
 public final class FmlEvents {
+
+    @SubscribeEvent
+    public void onServerConnection(FMLNetworkEvent.ServerConnectionFromClientEvent e) {
+        UniLoginRuntime rt = UniLoginRuntime.get();
+        if (rt != null && e != null && e.manager != null) {
+            try {
+                rt.onServerConnection(e.manager);
+            } catch (Throwable ignored) {
+                // onPlayerJoin still enforces fail-closed guard installation
+            }
+        }
+    }
 
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent e) {

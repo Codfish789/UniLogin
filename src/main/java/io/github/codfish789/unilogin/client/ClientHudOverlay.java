@@ -112,5 +112,9 @@ public final class ClientHudOverlay {
         Gui.drawRect(Math.max(2, actionX - 4), actionY - 2, Math.min(sw - 2, actionX + actionW + 4),
                 actionY + 10, 0x55000000);
         mc.fontRenderer.drawStringWithShadow(actionbar, actionX, actionY, 0xFFFFFF);
+        // Restore clean GL state for subsequent GTNH/HUD overlays (L-05).
+        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
     }
 }
