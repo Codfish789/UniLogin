@@ -7,6 +7,8 @@ buildscript {
         // Canonical Minecraft 1.15.2 / Forge 31.2.x toolchain: ForgeGradle 3 + Gradle 4.9 + JDK 8.
         // Pinned so the build is reproducible; see docs/VERIFICATION.md.
         classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197'
+        classpath 'org.ow2.asm:asm:6.2.1'
+        classpath 'org.ow2.asm:asm-commons:6.2.1'
     }
 }
 
@@ -140,23 +142,198 @@ jar {
                 'MixinConnector'           : 'io.github.codfish789.unilogin.forge.mixin.UniLoginMixinConnector',
         ])
     }
-    from({ configurations.bundled.collect { zipTree(it) } }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'META-INF/versions/**'
-        exclude 'module-info.class'
-        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
-        exclude 'META-INF/maven/**'
-        exclude 'META-INF/services/**'
-    }
-    from('LICENSE') {
-        into 'META-INF'
-    }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
-// ForgeGradle 3 reobfuscates the merged jar in place to SRG names for production runtime.
+// ForgeGradle 3 reobfuscates UniLogin classes in place to SRG names, then shades + relocates bundled libs.
 jar.finalizedBy('reobfJar')
+
+afterEvaluate {
+    def reobfTask = tasks.findByName('reobfJar')
+    if (reobfTask != null) {
+        reobfTask.inputs.files(configurations.bundled, file('LICENSE'), file('THIRD_PARTY_NOTICES.md'))
+        reobfTask.doLast {
+            File targetJar = jar.archivePath
+            File tempJar = new File(targetJar.parentFile, targetJar.name + '.relocating.tmp')
+
+            Map<String, String> relocations = [
+                    'org/h2'        : 'io/github/codfish789/unilogin/libs/h2',
+                    'com/mysql'     : 'io/github/codfish789/unilogin/libs/mysql',
+                    'org/mariadb'   : 'io/github/codfish789/unilogin/libs/mariadb',
+                    'org/postgresql': 'io/github/codfish789/unilogin/libs/postgresql',
+                    'org/mindrot'   : 'io/github/codfish789/unilogin/libs/jbcrypt',
+            ]
+            Map<String, String> dotRelocations = [:]
+            relocations.each { k, v -> dotRelocations[k.replace('/', '.')] = v.replace('/', '.') }
+
+            def remapPath = { String p ->
+                for (Map.Entry<String, String> e : relocations.entrySet()) {
+                    if (p == e.key || p.startsWith(e.key + '/')) {
+                        return e.value + p.substring(e.key.length())
+                    }
+                }
+                return p
+            }
+
+            def remapDot = { String s ->
+                String cur = s
+                for (Map.Entry<String, String> e : dotRelocations.entrySet()) {
+                    if (cur == e.key || cur.startsWith(e.key + '.')) {
+                        return e.value + cur.substring(e.key.length())
+                    }
+                }
+                return cur
+            }
+
+            def remapStringConstant = { String s ->
+                if (s == null || s.isEmpty() || s.contains('io.github.codfish789.unilogin.libs.')
+                        || s.contains('io/github/codfish789/unilogin/libs/')) {
+                    return s
+                }
+                String out = s
+                for (Map.Entry<String, String> e : relocations.entrySet()) {
+                    String fs = e.key
+                    String ts = e.value
+                    String fd = fs.replace('/', '.')
+                    String td = ts.replace('/', '.')
+                    if (out.contains(fs)) {
+                        out = out.replaceAll('(^|[^A-Za-z0-9_$/])' + java.util.regex.Pattern.quote(fs) + '(?=/|$)', '$1' + ts)
+                    }
+                    if (out.contains(fd)) {
+                        out = out.replaceAll('(^|[^A-Za-z0-9_$.])' + java.util.regex.Pattern.quote(fd) + '(?=\\.|$)', '$1' + td)
+                    }
+                }
+                return out
+            }
+
+            def remapper = new org.objectweb.asm.commons.Remapper() {
+                @Override
+                String map(String internalName) {
+                    return remapPath(internalName)
+                }
+
+                @Override
+                Object mapValue(Object value) {
+                    if (value instanceof String) {
+                        return remapStringConstant((String) value)
+                    }
+                    return super.mapValue(value)
+                }
+            }
+
+            def remapClassBytes = { byte[] raw ->
+                def cr = new org.objectweb.asm.ClassReader(raw)
+                def cw = new org.objectweb.asm.ClassWriter(0)
+                cr.accept(new org.objectweb.asm.commons.ClassRemapper(cw, remapper), org.objectweb.asm.ClassReader.EXPAND_FRAMES)
+                return cw.toByteArray()
+            }
+
+            def readAll = { InputStream is ->
+                def bos = new ByteArrayOutputStream()
+                byte[] buf = new byte[8192]
+                int n
+                while ((n = is.read(buf)) >= 0) {
+                    bos.write(buf, 0, n)
+                }
+                return bos.toByteArray()
+            }
+
+            def isExcludedBundledEntry = { String name ->
+                String upper = name.toUpperCase(Locale.ROOT)
+                if (name == 'META-INF/MANIFEST.MF' || name == 'module-info.class') return true
+                if (name.startsWith('META-INF/versions/') || name.startsWith('META-INF/maven/')) return true
+                if (upper.startsWith('META-INF/') && (upper.endsWith('.SF') || upper.endsWith('.DSA') || upper.endsWith('.RSA'))) return true
+                if (name == 'META-INF/services/java.sql.Driver') return true
+                if (upper == 'LICENSE' || upper.startsWith('LICENSE.') || upper == 'NOTICE' || upper.startsWith('NOTICE.')) return true
+                if (upper.startsWith('META-INF/LICENSE') || upper.startsWith('META-INF/NOTICE')
+                        || upper.startsWith('META-INF/DEPENDENCIES') || upper == 'META-INF/INDEX.LIST') return true
+                if (name.startsWith('org/slf4j/') || name.startsWith('com/sun/jna/')
+                        || name.startsWith('com/google/protobuf/') || name.startsWith('waffle/')
+                        || name.startsWith('com/github/benmanes/caffeine/') || name.startsWith('org/checkerframework/')) return true
+                return false
+            }
+
+            Set<String> written = new HashSet<>()
+            Map<String, List<String>> mergedServices = new LinkedHashMap<>()
+
+            def putEntry = { java.util.zip.ZipOutputStream zos, String name, byte[] bytes ->
+                if (!written.add(name)) {
+                    return
+                }
+                def ze = new java.util.zip.ZipEntry(name)
+                zos.putNextEntry(ze)
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+
+            new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tempJar))).withCloseable { zos ->
+                new java.util.zip.ZipFile(targetJar).withCloseable { zf ->
+                    def entries = zf.entries()
+                    while (entries.hasMoreElements()) {
+                        def e = entries.nextElement()
+                        if (e.isDirectory()) continue
+                        String name = e.name
+                        String upper = name.toUpperCase(Locale.ROOT)
+                        if (upper == 'LICENSE' || upper == 'META-INF/LICENSE' || name == 'THIRD_PARTY_NOTICES.md') {
+                            continue
+                        }
+                        byte[] bytes = readAll(zf.getInputStream(e))
+                        if (name.endsWith('.class')) {
+                            bytes = remapClassBytes(bytes)
+                        }
+                        putEntry(zos, name, bytes)
+                    }
+                }
+
+                for (File dep : configurations.bundled.files) {
+                    new java.util.zip.ZipFile(dep).withCloseable { zf ->
+                        def entries = zf.entries()
+                        while (entries.hasMoreElements()) {
+                            def e = entries.nextElement()
+                            if (e.isDirectory()) continue
+                            String name = e.name
+                            if (isExcludedBundledEntry(name)) continue
+                            byte[] bytes = readAll(zf.getInputStream(e))
+                            if (name.startsWith('META-INF/services/')) {
+                                String svcName = name.substring('META-INF/services/'.length())
+                                String remappedSvc = 'META-INF/services/' + remapDot(svcName)
+                                List<String> lines = mergedServices.computeIfAbsent(remappedSvc, { new ArrayList<String>() })
+                                new String(bytes, 'UTF-8').readLines().each { String line ->
+                                    String trimmed = line.trim()
+                                    if (!trimmed.isEmpty() && !trimmed.startsWith('#')) {
+                                        String remappedLine = remapDot(trimmed)
+                                        if (!lines.contains(remappedLine)) {
+                                            lines.add(remappedLine)
+                                        }
+                                    }
+                                }
+                                continue
+                            }
+                            if (name.endsWith('.class')) {
+                                bytes = remapClassBytes(bytes)
+                            }
+                            putEntry(zos, remapPath(name), bytes)
+                        }
+                    }
+                }
+
+                mergedServices.each { String svcPath, List<String> lines ->
+                    if (!lines.isEmpty()) {
+                        putEntry(zos, svcPath, (lines.join('\n') + '\n').getBytes('UTF-8'))
+                    }
+                }
+
+                byte[] licenseBytes = file('LICENSE').bytes
+                putEntry(zos, 'LICENSE', licenseBytes)
+                putEntry(zos, 'META-INF/LICENSE', licenseBytes)
+                putEntry(zos, 'THIRD_PARTY_NOTICES.md', file('THIRD_PARTY_NOTICES.md').bytes)
+            }
+
+            java.nio.file.Files.move(tempJar.toPath(), targetJar.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
 
 tasks.withType(JavaCompile) {
     options.encoding = 'UTF-8'

@@ -9,6 +9,8 @@ import net.minecraft.client.util.InputMappings;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.ActionResultType;
 import net.minecraft.util.MovementInput;
+import net.minecraftforge.client.event.ClientChatEvent;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
@@ -205,6 +207,28 @@ public final class ClientEvents {
     public void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
             cancelLocal(event);
+        }
+    }
+
+    @SubscribeEvent
+    public void onClientChat(ClientChatEvent event) {
+        try {
+            if (event != null) {
+                ClientState.onLocalCommandSent(event.getMessage());
+            }
+        } catch (Throwable ignored) {
+            // never disrupt client chat
+        }
+    }
+
+    @SubscribeEvent
+    public void onClientChatReceived(ClientChatReceivedEvent event) {
+        try {
+            if (event != null && event.getMessage() != null) {
+                ClientState.onServerChatReceived(event.getMessage().getString());
+            }
+        } catch (Throwable ignored) {
+            // never disrupt client chat
         }
     }
 

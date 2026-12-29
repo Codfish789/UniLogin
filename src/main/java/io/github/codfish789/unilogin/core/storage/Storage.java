@@ -8,16 +8,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -81,6 +85,7 @@ public final class Storage implements AutoCloseable {
     private final ExecutorService executor;
     private final AtomicBoolean closed = new AtomicBoolean();
     private volatile Connection connection;
+    private volatile String sqliteSynchronous = "NORMAL";
     private long reconnectDelay;
     private long nextReconnectAt;
 
@@ -164,6 +169,8 @@ public final class Storage implements AutoCloseable {
                 tryLoad("io.github.codfish789.unilogin.libs.h2.Driver", "org.h2.Driver");
                 Files.createDirectories(resolvePath(config.storage.h2.file).getParent());
                 url = "jdbc:h2:file:" + resolvePath(config.storage.h2.file).toString().replace('\\', '/');
+                props.setProperty("user", "sa");
+                props.setProperty("password", "");
                 break;
             case "MYSQL":
                 tryLoad("io.github.codfish789.unilogin.libs.mysql.cj.jdbc.Driver", "com.mysql.cj.jdbc.Driver");
@@ -186,24 +193,48 @@ public final class Storage implements AutoCloseable {
             default:
                 throw new StorageException("unsupported storage.type");
         }
-        Connection c = DriverManager.getConnection(url, props);
+        Connection c;
+        if ("H2".equals(type)) {
+            try {
+                c = DriverManager.getConnection(url, props);
+            } catch (SQLException e) {
+                if ("28000".equals(e.getSQLState())) {
+                    Properties fallback = new Properties();
+                    fallback.setProperty("user", "");
+                    fallback.setProperty("password", "");
+                    c = DriverManager.getConnection(url, fallback);
+                } else {
+                    throw e;
+                }
+            }
+        } else {
+            c = DriverManager.getConnection(url, props);
+        }
         if ("SQLITE".equals(type)) {
             try (Statement st = c.createStatement()) {
                 st.execute("PRAGMA busy_timeout = " + Math.max(1, config.storage.sqlite.busyTimeoutMs));
                 st.execute("PRAGMA foreign_keys = ON");
                 String sync = config.storage.sqlite.synchronous == null ? "NORMAL"
                         : config.storage.sqlite.synchronous.toUpperCase(Locale.ROOT);
-                if (!sync.matches("OFF|NORMAL|FULL|EXTRA")) {
+                if (!sync.matches("NORMAL|FULL|EXTRA")) {
                     sync = "NORMAL";
                 }
+                this.sqliteSynchronous = sync;
                 st.execute("PRAGMA synchronous = " + sync);
                 st.execute("PRAGMA wal_autocheckpoint = " + Math.max(1, config.storage.sqlite.walAutocheckpointPages));
                 try (ResultSet rs = st.executeQuery("PRAGMA journal_mode = WAL")) {
                     String mode = rs.next() ? rs.getString(1) : "";
                     if (!"wal".equalsIgnoreCase(mode)) {
-                        LOG.error("UniLogin SQLite journal_mode is {} (expected wal)", mode);
+                        try {
+                            c.close();
+                        } catch (Exception ignored) {
+                            // ignore
+                        }
+                        throw new StorageException("SQLite WAL journal_mode could not be enabled (got: " + mode + ")");
                     }
                 }
+            } catch (StorageException e) {
+                throw e;
             }
         } else if ("H2".equals(type)) {
             try (Statement st = c.createStatement()) {
@@ -226,21 +257,17 @@ public final class Storage implements AutoCloseable {
     }
 
     private static void tryLoad(String... names) {
-        String lastFailure = null;
+        Throwable last = null;
         for (String n : names) {
             try {
                 Class.forName(n);
                 return;
             } catch (Throwable t) {
-                // Try the next candidate; remember a concise, non-sensitive diagnostic.
-                lastFailure = n + ": " + t.getClass().getName()
-                        + (t.getMessage() == null ? "" : " (" + t.getMessage() + ")");
+                last = t;
+                // try next
             }
         }
-        // 1.15.2 Forge: some launchers complain "No suitable driver found" because the JDBC
-        // driver class could not be initialised inside the mod class loader. Log the reason (no
-        // credentials/URLs) so the Fail-Closed state is diagnosable.
-        LOG.error("UniLogin JDBC driver class not available: {}", lastFailure);
+        LOG.error("UniLogin JDBC driver class not available" + (last == null ? "" : " (" + last + ")"));
     }
 
     private Connection ensureConnection() {
@@ -349,17 +376,77 @@ public final class Storage implements AutoCloseable {
         }
     }
 
+    static String ddlResourceName(String backendType) {
+        String t = backendType == null ? "SQLITE" : backendType.toUpperCase(Locale.ROOT);
+        switch (t) {
+            case "POSTGRESQL":
+                return "postgres.sql";
+            case "MARIADB":
+            case "MYSQL":
+                return "mysql.sql";
+            case "H2":
+                return "h2.sql";
+            case "SQLITE":
+                return "sqlite.sql";
+            default:
+                return t.toLowerCase(Locale.ROOT) + ".sql";
+        }
+    }
+
+    private static boolean tableExists(Connection c, String tableName) throws SQLException {
+        DatabaseMetaData meta = c.getMetaData();
+        String[] candidates = {tableName, tableName.toLowerCase(Locale.ROOT), tableName.toUpperCase(Locale.ROOT)};
+        for (String cand : candidates) {
+            try (ResultSet rs = meta.getTables(c.getCatalog(), null, cand, new String[]{"TABLE"})) {
+                while (rs.next()) {
+                    String found = rs.getString("TABLE_NAME");
+                    if (found != null && found.equalsIgnoreCase(tableName)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private void initSchema() throws Exception {
         Connection c = connection;
         String ddl;
-        try (InputStream in = Storage.class.getClassLoader().getResourceAsStream("assets/unilogin/ddl/" + type.toLowerCase(Locale.ROOT) + ".sql")) {
+        String resource = "assets/unilogin/ddl/" + ddlResourceName(type);
+        try (InputStream in = Storage.class.getClassLoader().getResourceAsStream(resource)) {
             if (in == null) {
-                throw new StorageException("DDL resource missing for backend " + type);
+                throw new StorageException("DDL resource missing for backend " + type + " (" + resource + ")");
             }
             ddl = new String(readAll(in), StandardCharsets.UTF_8);
         }
         if (!"unilogin_".equals(prefix)) {
             ddl = ddl.replace("unilogin_", prefix);
+        }
+        // Fail-closed pre-check BEFORE running CREATE TABLE IF NOT EXISTS: reject unmanaged
+        // pre-existing {p}accounts tables that lack a managed {p}meta schema_version row.
+        boolean accountsExisted = tableExists(c, prefix + "accounts");
+        boolean metaExisted = tableExists(c, prefix + "meta");
+        if (accountsExisted) {
+            if (!metaExisted) {
+                throw new StorageException("pre-existing " + prefix + "accounts table found without "
+                        + prefix + "meta; refusing to manage unmanaged table");
+            }
+            String existingVersion = null;
+            try (PreparedStatement ps = c.prepareStatement("SELECT meta_value FROM " + prefix + "meta WHERE meta_key = ?")) {
+                ps.setString(1, "schema_version");
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        existingVersion = rs.getString(1);
+                    }
+                }
+            }
+            if (existingVersion == null) {
+                throw new StorageException("pre-existing " + prefix + "accounts table has no schema_version in "
+                        + prefix + "meta; refusing to start");
+            }
+            if (!"1".equals(existingVersion)) {
+                throw new StorageException("unsupported schema_version " + existingVersion + "; refusing to start");
+            }
         }
         List<String> statements = splitSql(ddl);
         boolean oldAuto = c.getAutoCommit();
@@ -505,7 +592,8 @@ public final class Storage implements AutoCloseable {
 
     public CompletableFuture<Long> countAccountsByIp(String ip) {
         return submit(() -> {
-            try (PreparedStatement ps = connection.prepareStatement("SELECT COUNT(*) FROM " + prefix + "accounts WHERE register_ip = ?")) {
+            try (PreparedStatement ps = connection.prepareStatement(
+                    "SELECT COUNT(*) FROM " + prefix + "accounts WHERE register_ip = ? AND auth_source = 'OFFLINE'")) {
                 ps.setString(1, ip);
                 try (ResultSet rs = ps.executeQuery()) {
                     return rs.next() ? rs.getLong(1) : 0L;
@@ -553,9 +641,9 @@ public final class Storage implements AutoCloseable {
     }
 
     /**
-     * Successful authentication write (SCHEMA 搂5.3). Clears account failure state, updates login
+     * Successful authentication write (SCHEMA §5.3). Clears account failure state, updates login
      * fields, bumps session epoch, optionally signs an IP session, and optionally upgrades/rotates
-     * the password hash in the same statement.
+     * the password hash in the same statement. Guards against actively banned accounts.
      */
     public CompletableFuture<Void> recordLoginSuccess(long id, long now, String ip, boolean issueSession,
                                                       String sessionIp, long sessionExpireAt, String newHash) {
@@ -565,7 +653,7 @@ public final class Storage implements AutoCloseable {
                     + " session_ip = ?, session_expire_time = ?, session_epoch = session_epoch + 1,"
                     + " password_hash = CASE WHEN ? THEN ? ELSE password_hash END,"
                     + " password_updated_at = CASE WHEN ? THEN ? ELSE password_updated_at END,"
-                    + " updated_at = ? WHERE id = ?";
+                    + " updated_at = ? WHERE id = ? AND ban_until <= ?";
             try (PreparedStatement ps = connection.prepareStatement(sql)) {
                 ps.setLong(1, now);
                 ps.setString(2, ip);
@@ -583,10 +671,57 @@ public final class Storage implements AutoCloseable {
                 ps.setLong(8, now);
                 ps.setLong(9, now);
                 ps.setLong(10, id);
+                ps.setLong(11, now);
                 if (ps.executeUpdate() != 1) {
-                    throw new StorageException("account row vanished during login");
+                    throw new StorageException("account row vanished or was banned during login");
                 }
                 return null;
+            }
+        });
+    }
+
+    /**
+     * Atomic guarded login-success write: also requires {@code password_hash} (exact match or NULL)
+     * and {@code ban_until <= now} so an in-flight password re-hash (~250ms) can never overwrite a
+     * concurrent admin ban or password reset. Returns {@code true} iff exactly 1 row was updated.
+     */
+    public CompletableFuture<Boolean> recordLoginSuccessGuarded(long id, long now, String ip, boolean issueSession,
+                                                                String sessionIp, long sessionExpireAt,
+                                                                String newHash, String expectedHash) {
+        return submit(() -> {
+            String where = expectedHash != null
+                    ? " WHERE id = ? AND password_hash = ? AND ban_until <= ?"
+                    : " WHERE id = ? AND password_hash IS NULL AND ban_until <= ?";
+            String sql = "UPDATE " + prefix + "accounts SET last_login_time = ?, last_login_ip = ?,"
+                    + " failed_attempts = 0, first_fail_time = 0, ban_until = 0,"
+                    + " session_ip = ?, session_expire_time = ?, session_epoch = session_epoch + 1,"
+                    + " password_hash = CASE WHEN ? THEN ? ELSE password_hash END,"
+                    + " password_updated_at = CASE WHEN ? THEN ? ELSE password_updated_at END,"
+                    + " updated_at = ?" + where;
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                ps.setLong(1, now);
+                ps.setString(2, ip);
+                if (issueSession) {
+                    ps.setString(3, sessionIp);
+                    ps.setLong(4, sessionExpireAt);
+                } else {
+                    ps.setString(3, null);
+                    ps.setLong(4, 0L);
+                }
+                boolean upgrade = newHash != null;
+                ps.setBoolean(5, upgrade);
+                ps.setString(6, newHash);
+                ps.setBoolean(7, upgrade);
+                ps.setLong(8, now);
+                ps.setLong(9, now);
+                ps.setLong(10, id);
+                if (expectedHash != null) {
+                    ps.setString(11, expectedHash);
+                    ps.setLong(12, now);
+                } else {
+                    ps.setLong(11, now);
+                }
+                return ps.executeUpdate() == 1;
             }
         });
     }
@@ -725,8 +860,9 @@ public final class Storage implements AutoCloseable {
         });
     }
 
-    private static String forUpdate() {
-        return "";
+    String forUpdate() {
+        return ("MYSQL".equals(type) || "MARIADB".equals(type) || "POSTGRESQL".equals(type))
+                ? " FOR UPDATE" : "";
     }
 
     public CompletableFuture<Void> changePassword(long id, String newHash, long now, boolean adminReset) {
@@ -790,32 +926,159 @@ public final class Storage implements AutoCloseable {
     }
 
     public CompletableFuture<long[]> purge(long cutoff, long now) {
+        return purge(cutoff, now, Collections.<String>emptySet(), Collections.<String>emptySet());
+    }
+
+    /**
+     * Purges inactive accounts and stale/orphaned {@code pending_restore} rows in batches of 500.
+     * Excludes currently online players and actively temp-banned accounts ({@code ban_until > now}),
+     * and cleans linked/orphan {@code pending_restore} rows even when 0 accounts match.
+     */
+    public CompletableFuture<long[]> purge(long cutoff, long now, Set<String> onlineUsernamesLower,
+                                           Set<String> onlinePlayerKeys) {
+        final Set<String> onlineUsers = onlineUsernamesLower == null
+                ? Collections.<String>emptySet() : new HashSet<>(onlineUsernamesLower);
+        final Set<String> onlineKeys = onlinePlayerKeys == null
+                ? Collections.<String>emptySet() : new HashSet<>(onlinePlayerKeys);
         return submit(() -> {
             Connection c = connection;
             boolean auto = c.getAutoCommit();
-            c.setAutoCommit(false);
+            final int batchLimit = 500;
+            long totalAccounts = 0;
+            long totalRestores = 0;
+            long lastId = 0L;
             try {
-                int accounts;
-                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + prefix + "accounts WHERE"
-                        + " (last_login_time > 0 AND last_login_time < ?) OR (last_login_time = 0 AND register_time < ?)")) {
-                    ps.setLong(1, cutoff);
-                    ps.setLong(2, cutoff);
-                    accounts = ps.executeUpdate();
+                // 1. Batched account deletion (cursor on id > lastId, LIMIT 500 per batch).
+                while (true) {
+                    List<Long> ids = new ArrayList<>();
+                    long maxSeenId = lastId;
+                    int scanned = 0;
+                    String selectSql = "SELECT id, username_lower FROM " + prefix + "accounts WHERE id > ? AND"
+                            + " ((last_login_time > 0 AND last_login_time < ?) OR (last_login_time = 0 AND register_time < ?))"
+                            + " AND (ban_until IS NULL OR ban_until <= ?) ORDER BY id ASC LIMIT " + batchLimit;
+                    try (PreparedStatement ps = c.prepareStatement(selectSql)) {
+                        ps.setLong(1, lastId);
+                        ps.setLong(2, cutoff);
+                        ps.setLong(3, cutoff);
+                        ps.setLong(4, now);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                scanned++;
+                                long id = rs.getLong(1);
+                                String uname = rs.getString(2);
+                                if (id > maxSeenId) {
+                                    maxSeenId = id;
+                                }
+                                if (uname == null || !onlineUsers.contains(uname.toLowerCase(Locale.ROOT))) {
+                                    ids.add(id);
+                                }
+                            }
+                        }
+                    }
+                    if (scanned == 0) {
+                        break;
+                    }
+                    lastId = maxSeenId;
+                    if (!ids.isEmpty()) {
+                        c.setAutoCommit(false);
+                        try {
+                            String placeholders = placeholders(ids.size());
+                            try (PreparedStatement pr = c.prepareStatement(
+                                    "DELETE FROM " + prefix + "pending_restore WHERE account_id IN (" + placeholders + ")")) {
+                                for (int i = 0; i < ids.size(); i++) {
+                                    pr.setLong(i + 1, ids.get(i));
+                                }
+                                totalRestores += pr.executeUpdate();
+                            }
+                            try (PreparedStatement pa = c.prepareStatement(
+                                    "DELETE FROM " + prefix + "accounts WHERE id IN (" + placeholders + ")")) {
+                                for (int i = 0; i < ids.size(); i++) {
+                                    pa.setLong(i + 1, ids.get(i));
+                                }
+                                totalAccounts += pa.executeUpdate();
+                            }
+                            c.commit();
+                        } catch (Exception e) {
+                            try {
+                                c.rollback();
+                            } catch (SQLException ignored) {
+                                // ignore
+                            }
+                            throw e;
+                        } finally {
+                            try {
+                                c.setAutoCommit(auto);
+                            } catch (SQLException ignored) {
+                                // ignore
+                            }
+                        }
+                    }
+                    if (scanned < batchLimit) {
+                        break;
+                    }
                 }
-                int restores;
-                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + prefix + "pending_restore WHERE updated_at < ?")) {
-                    ps.setLong(1, cutoff);
-                    restores = ps.executeUpdate();
+                // 2. Always clean stale or orphaned pending_restore rows in batches of 500, even if 0 accounts matched.
+                String lastKey = "";
+                while (true) {
+                    List<String> keys = new ArrayList<>();
+                    String maxSeenKey = lastKey;
+                    int scanned = 0;
+                    String restoreSql = "SELECT player_key FROM " + prefix + "pending_restore WHERE player_key > ? AND"
+                            + " (updated_at < ? OR (account_id IS NOT NULL AND NOT EXISTS"
+                            + " (SELECT 1 FROM " + prefix + "accounts a WHERE a.id = " + prefix + "pending_restore.account_id)))"
+                            + " ORDER BY player_key ASC LIMIT " + batchLimit;
+                    try (PreparedStatement ps = c.prepareStatement(restoreSql)) {
+                        ps.setString(1, lastKey);
+                        ps.setLong(2, cutoff);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                scanned++;
+                                String k = rs.getString(1);
+                                if (k != null) {
+                                    maxSeenKey = k;
+                                    if (!onlineKeys.contains(k)) {
+                                        keys.add(k);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (scanned == 0) {
+                        break;
+                    }
+                    lastKey = maxSeenKey;
+                    if (!keys.isEmpty()) {
+                        c.setAutoCommit(false);
+                        try {
+                            String placeholders = placeholders(keys.size());
+                            try (PreparedStatement pr = c.prepareStatement(
+                                    "DELETE FROM " + prefix + "pending_restore WHERE player_key IN (" + placeholders + ")")) {
+                                for (int i = 0; i < keys.size(); i++) {
+                                    pr.setString(i + 1, keys.get(i));
+                                }
+                                totalRestores += pr.executeUpdate();
+                            }
+                            c.commit();
+                        } catch (Exception e) {
+                            try {
+                                c.rollback();
+                            } catch (SQLException ignored) {
+                                // ignore
+                            }
+                            throw e;
+                        } finally {
+                            try {
+                                c.setAutoCommit(auto);
+                            } catch (SQLException ignored) {
+                                // ignore
+                            }
+                        }
+                    }
+                    if (scanned < batchLimit) {
+                        break;
+                    }
                 }
-                c.commit();
-                return new long[]{accounts, restores};
-            } catch (Exception e) {
-                try {
-                    c.rollback();
-                } catch (SQLException ignored) {
-                    // ignore
-                }
-                throw e;
+                return new long[]{totalAccounts, totalRestores};
             } finally {
                 try {
                     c.setAutoCommit(auto);
@@ -824,6 +1087,17 @@ public final class Storage implements AutoCloseable {
                 }
             }
         });
+    }
+
+    private static String placeholders(int count) {
+        StringBuilder sb = new StringBuilder(count * 2);
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append('?');
+        }
+        return sb.toString();
     }
 
     public CompletableFuture<Void> bindUuid(long id, String uuid, String newSource, String newLower,
@@ -866,45 +1140,62 @@ public final class Storage implements AutoCloseable {
 
     public CompletableFuture<Void> upsertPendingRestore(PendingRestore r) {
         return submit(() -> {
-            try (PreparedStatement check = connection.prepareStatement("SELECT 1 FROM " + prefix + "pending_restore WHERE player_key = ?")) {
-                check.setString(1, r.playerKey);
-                try (ResultSet rs = check.executeQuery()) {
-                    if (rs.next()) {
-                        // Existing snapshot must never be overwritten by a possibly emptied state.
-                        return null;
+            boolean elevateSync = "SQLITE".equals(type)
+                    && !"FULL".equals(sqliteSynchronous) && !"EXTRA".equals(sqliteSynchronous);
+            if (elevateSync) {
+                try (Statement st = connection.createStatement()) {
+                    st.execute("PRAGMA synchronous = FULL");
+                }
+            }
+            try {
+                try (PreparedStatement check = connection.prepareStatement("SELECT 1 FROM " + prefix + "pending_restore WHERE player_key = ?")) {
+                    check.setString(1, r.playerKey);
+                    try (ResultSet rs = check.executeQuery()) {
+                        if (rs.next()) {
+                            // Existing snapshot must never be overwritten by a possibly emptied state.
+                            return null;
+                        }
+                    }
+                }
+                String sql = "INSERT INTO " + prefix + "pending_restore (player_key, account_id, dimension, pos_x, pos_y, pos_z,"
+                        + " yaw, pitch, inventory_backup, backup_format, backup_sha256, created_at, updated_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                    ps.setString(1, r.playerKey);
+                    if (r.accountId == null) {
+                        ps.setNull(2, java.sql.Types.BIGINT);
+                    } else {
+                        ps.setLong(2, r.accountId);
+                    }
+                    ps.setString(3, r.dimension);
+                    ps.setDouble(4, r.posX);
+                    ps.setDouble(5, r.posY);
+                    ps.setDouble(6, r.posZ);
+                    ps.setFloat(7, r.yaw);
+                    ps.setFloat(8, r.pitch);
+                    if (r.inventoryBackup == null) {
+                        ps.setNull(9, java.sql.Types.BLOB);
+                        ps.setString(10, null);
+                        ps.setString(11, null);
+                    } else {
+                        ps.setBytes(9, r.inventoryBackup);
+                        ps.setString(10, r.backupFormat);
+                        ps.setString(11, r.backupSha256);
+                    }
+                    ps.setLong(12, r.createdAt);
+                    ps.setLong(13, r.updatedAt);
+                    ps.executeUpdate();
+                }
+                return null;
+            } finally {
+                if (elevateSync) {
+                    try (Statement st = connection.createStatement()) {
+                        st.execute("PRAGMA synchronous = " + sqliteSynchronous);
+                    } catch (SQLException ignored) {
+                        // best-effort restore of previous synchronous level
                     }
                 }
             }
-            String sql = "INSERT INTO " + prefix + "pending_restore (player_key, account_id, dimension, pos_x, pos_y, pos_z,"
-                    + " yaw, pitch, inventory_backup, backup_format, backup_sha256, created_at, updated_at)"
-                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-            try (PreparedStatement ps = connection.prepareStatement(sql)) {
-                ps.setString(1, r.playerKey);
-                if (r.accountId == null) {
-                    ps.setNull(2, java.sql.Types.BIGINT);
-                } else {
-                    ps.setLong(2, r.accountId);
-                }
-                ps.setString(3, r.dimension);
-                ps.setDouble(4, r.posX);
-                ps.setDouble(5, r.posY);
-                ps.setDouble(6, r.posZ);
-                ps.setFloat(7, r.yaw);
-                ps.setFloat(8, r.pitch);
-                if (r.inventoryBackup == null) {
-                    ps.setNull(9, java.sql.Types.BLOB);
-                    ps.setString(10, null);
-                    ps.setString(11, null);
-                } else {
-                    ps.setBytes(9, r.inventoryBackup);
-                    ps.setString(10, r.backupFormat);
-                    ps.setString(11, r.backupSha256);
-                }
-                ps.setLong(12, r.createdAt);
-                ps.setLong(13, r.updatedAt);
-                ps.executeUpdate();
-            }
-            return null;
         });
     }
 

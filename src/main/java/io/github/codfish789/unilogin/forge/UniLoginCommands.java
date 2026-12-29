@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.forge;
 
+import java.lang.reflect.Field;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -13,18 +14,83 @@ import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
 import net.minecraft.command.CommandSource;
 import net.minecraft.command.Commands;
+import net.minecraft.command.ICommandSource;
 import net.minecraft.entity.player.ServerPlayerEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.dimension.DimensionType;
-import net.minecraft.world.server.ServerWorld;
+import net.minecraft.network.rcon.RConConsoleSource;
+import net.minecraft.server.MinecraftServer;
 
 /**
  * Registers the UniLogin command tree, aliases and greedy argument handling for 1.15.2
  * (commands are registered from {@code FMLServerStartingEvent#getCommandDispatcher}).
  */
 public final class UniLoginCommands {
+    private static volatile Field SOURCE_FIELD;
+    private static volatile boolean SOURCE_FIELD_RESOLVED;
+
     private UniLoginCommands() {
+    }
+
+    static Object unwrapRawSource(CommandSource src) {
+        if (src == null) {
+            return null;
+        }
+        Field f = resolveSourceField();
+        if (f == null) {
+            return null;
+        }
+        try {
+            return f.get(src);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static Field resolveSourceField() {
+        if (!SOURCE_FIELD_RESOLVED) {
+            synchronized (UniLoginCommands.class) {
+                if (!SOURCE_FIELD_RESOLVED) {
+                    Field found = null;
+                    for (String name : new String[]{"field_197041_c", "source"}) {
+                        try {
+                            Field f = CommandSource.class.getDeclaredField(name);
+                            if (ICommandSource.class.isAssignableFrom(f.getType())) {
+                                f.setAccessible(true);
+                                found = f;
+                                break;
+                            }
+                        } catch (Throwable ignored) {
+                            // try next name
+                        }
+                    }
+                    if (found == null) {
+                        for (Field f : CommandSource.class.getDeclaredFields()) {
+                            if (ICommandSource.class.equals(f.getType())) {
+                                f.setAccessible(true);
+                                found = f;
+                                break;
+                            }
+                        }
+                    }
+                    SOURCE_FIELD = found;
+                    SOURCE_FIELD_RESOLVED = true;
+                }
+            }
+        }
+        return SOURCE_FIELD;
+    }
+
+    static String resolveConsoleActorName(CommandSource src) {
+        if (src == null || src.getEntity() != null) {
+            return null;
+        }
+        Object raw = unwrapRawSource(src);
+        if (raw instanceof MinecraftServer) {
+            return "CONSOLE";
+        }
+        if (raw instanceof RConConsoleSource) {
+            return "RCON";
+        }
+        return null;
     }
 
     public static void register(CommandDispatcher<CommandSource> dispatcher) {
@@ -102,34 +168,10 @@ public final class UniLoginCommands {
             rm.handleAdminCommand(actor, args == null ? "" : args);
             return 1;
         }
-        // 1.15.2 exposes no raw ICommandSource either. The vanilla server console uses the name
-        // "Server" and the vanilla RCON source uses "Recon" (sic, 1.15.2 vanilla literal; also
-        // accept "Rcon" from later/Forge sources); command blocks may be renamed, so also require
-        // the no-entity source position to be the spawn corner (or origin) in the overworld.
-        // Command blocks sit at block centers (+0.5) and are rejected even if renamed.
-        String name = src.getName();
-        boolean consoleLike = src.getServer() != null
-                && ("Server".equals(name) || "Rcon".equals(name) || "Recon".equals(name));
-        if (consoleLike) {
-            try {
-                ServerWorld ow = src.getServer().getWorld(DimensionType.OVERWORLD);
-                BlockPos sp = ow.getSpawnPoint();
-                Vec3d pos = src.getPos();
-                boolean atOrigin = pos.x == 0.0D && pos.y == 0.0D && pos.z == 0.0D;
-                boolean atSpawn = Math.abs(pos.x - sp.getX()) < 1.0E-6D
-                        && Math.abs(pos.y - sp.getY()) < 1.0E-6D
-                        && Math.abs(pos.z - sp.getZ()) < 1.0E-6D;
-                consoleLike = src.getEntity() == null && src.getWorld() == ow && (atOrigin || atSpawn);
-            } catch (Throwable t) {
-                consoleLike = false;
-            }
-        }
-        if (consoleLike) {
-            // Route admin-command replies back through the real command source so the server
-            // console log and RCON clients receive them (a synthesized console actor alone only
-            // reaches online players via bridge.chat).
+        String actorName = resolveConsoleActorName(src);
+        if (actorName != null) {
             final CommandSource source = src;
-            rm.handleAdminCommand(new AuthManager.Actor(null, "CONSOLE", null, true, 4,
+            rm.handleAdminCommand(new AuthManager.Actor(null, actorName, null, true, 4,
                     legacy -> source.sendFeedback(Components.fromLegacy(legacy), false)),
                     args == null ? "" : args);
             return 1;

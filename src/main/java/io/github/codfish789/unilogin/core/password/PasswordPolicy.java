@@ -26,8 +26,9 @@ public final class PasswordPolicy {
     }
 
     /**
-     * Validates a whitelist regex: must compile, be at most 256 chars, accept every hard-safe
-     * character, and reject all other ASCII 0x00..0x7F plus non-ASCII samples.
+     * Validates a whitelist regex: must compile, be at most 256 chars, accept at least one
+     * character/string from the hard-safe set (it may tighten/narrow the 75-char hard set),
+     * and reject all forbidden ASCII 0x00..0x7F plus non-ASCII samples.
      *
      * @param regex candidate regex
      * @return {@code null} when valid, otherwise a short diagnostic
@@ -42,23 +43,47 @@ public final class PasswordPolicy {
         } catch (PatternSyntaxException e) {
             return "regex does not compile";
         }
+        boolean acceptsAnySafe = false;
         for (int i = 0; i < HARD_SAFE_CHARS.length(); i++) {
-            String s = String.valueOf(HARD_SAFE_CHARS.charAt(i));
-            if (!pattern.matcher(s).matches()) {
-                return "regex rejects hard-safe character U+" + Integer.toHexString(HARD_SAFE_CHARS.charAt(i));
+            char ch = HARD_SAFE_CHARS.charAt(i);
+            String single = String.valueOf(ch);
+            if (pattern.matcher(single).matches()) {
+                acceptsAnySafe = true;
+                break;
             }
+            StringBuilder rep = new StringBuilder(8);
+            for (int k = 0; k < 8; k++) {
+                rep.append(ch);
+            }
+            if (pattern.matcher(rep.toString()).matches()) {
+                acceptsAnySafe = true;
+                break;
+            }
+        }
+        if (!acceptsAnySafe) {
+            String[] multiSamples = {"Aa1_.-!@", "Aa123456", "aB345678", "Password1!"};
+            for (String sample : multiSamples) {
+                if (pattern.matcher(sample).matches()) {
+                    acceptsAnySafe = true;
+                    break;
+                }
+            }
+        }
+        if (!acceptsAnySafe) {
+            return "regex rejects all hard-safe characters";
         }
         for (int c = 0; c < 0x80; c++) {
             char ch = (char) c;
             if (HARD_SAFE_CHARS.indexOf(ch) >= 0) {
                 continue;
             }
-            if (pattern.matcher(String.valueOf(ch)).matches()) {
+            String single = String.valueOf(ch);
+            if (pattern.matcher(single).matches() || pattern.matcher("Aa1" + ch + "Bb2").matches()) {
                 return "regex accepts forbidden ASCII character 0x" + Integer.toHexString(c);
             }
         }
         for (String sample : NON_ASCII_SAMPLES) {
-            if (pattern.matcher(sample).matches()) {
+            if (pattern.matcher(sample).matches() || pattern.matcher("Aa1" + sample + "Bb2").matches()) {
                 return "regex accepts forbidden non-ASCII character";
             }
         }
