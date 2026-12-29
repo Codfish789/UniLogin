@@ -168,5 +168,5 @@
   "unilogin.reminder.subtitle.login": "&b/login&r &7<contraseña>",
   "unilogin.reminder.actionbar": "&7Tiempo restante: &6{seconds}s &8· &7Intentos restantes: &6{attempts}",
   "unilogin.cmd.gui.disabled": "{prefix}&eEl inicio de sesión por ventana está desactivado por el servidor. Usa &a/login &7<password>&e.",
-  "unilogin.gui.checkbox.rememberPassword": "Recordar contraseña"
+  "unilogin.gui.checkbox.rememberPassword": "Guardar clave solo en un equipo fiable"
 }

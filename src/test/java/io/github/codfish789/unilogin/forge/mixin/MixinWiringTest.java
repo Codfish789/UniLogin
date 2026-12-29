@@ -37,16 +37,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
  * 1.20.1-Forge/task-93 and 1.17.1-Forge/task-96 tests):
  *
  * <ul>
- *   <li>the server config lists exactly the four reviewed server-only mixins and never puts them
- *       in the common/client list; the separate client config lists only {@code InputMixin};</li>
+ *   <li>the common config covers dedicated and integrated servers, and the client config only has {@code InputMixin}.</li>
  *   <li>every {@code @Inject} target method name (official alternative) actually exists on the
  *       real 1.18.2 target class, and every dual official+SRG injection uses {@code remap=false}
  *       with an {@code m_xxxx_} SRG alternative (no stale 1.20.1 handler names);</li>
  *   <li>the client movement lock injects at TAIL of {@code Input.tick} (after KeyboardInput
  *       refilled traction input), never at HEAD, and the {@code MovementInputUpdateEvent} hook is
  *       present as a second belt-and-braces clear;</li>
- *   <li>the guard's null-safe paths are inert and client-only configs never register a server
- *       config on a physical client.</li>
+ *   <li>the guard's null-safe paths are inert when a server runtime is absent.</li>
  * </ul>
  */
 class MixinWiringTest {
@@ -107,7 +105,7 @@ class MixinWiringTest {
     }
 
     @Test
-    void serverMixinConfigIsServerOnlyAndListsTheFourReviewedMixins() throws Exception {
+    void serverMixinConfigRunsOnDedicatedAndIntegratedServers() throws Exception {
         JsonObject cfg = JsonParser.parseString(resource("/unilogin.mixins.json")).getAsJsonObject();
         assertTrue(cfg.get("required").getAsBoolean());
         assertEquals("0.8", cfg.get("minVersion").getAsString());
@@ -116,13 +114,12 @@ class MixinWiringTest {
         assertEquals("unilogin.refmap.json", cfg.get("refmap").getAsString());
         assertEquals(1, cfg.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
         assertTrue(cfg.has("mixins"), "mixins array present");
-        assertEquals(0, cfg.getAsJsonArray("mixins").size(),
-                "common mixins list must stay empty; server-only targets already loaded on a client must never be prepared there");
+        assertFalse(cfg.has("server"), "integrated servers must load the same login guards");
         if (cfg.has("client")) {
             assertEquals(0, cfg.getAsJsonArray("client").size(), "no client mixins in the server config");
         }
-        assertEquals(4, cfg.getAsJsonArray("server").size(), "exactly the four reviewed server mixins");
-        String server = cfg.getAsJsonArray("server").toString();
+        assertEquals(4, cfg.getAsJsonArray("mixins").size(), "exactly the four reviewed server mixins");
+        String server = cfg.getAsJsonArray("mixins").toString();
         for (String name : new String[]{"ServerLoginPacketListenerImplMixin", "ServerGamePacketListenerImplMixin",
                 "PlayerListMixin", "ConnectionMixin"}) {
             assertTrue(server.contains(name), "missing server mixin " + name);
@@ -143,19 +140,19 @@ class MixinWiringTest {
     }
 
     @Test
-    void mixinRegistrationSeparatesDedicatedServerAndPhysicalClientConfigs() throws Exception {
-        String mod = Files.readString(Path.of("src/main/java/io/github/codfish789/unilogin/UniLoginMod.java"));
-        String connector = Files.readString(Path.of(
-                "src/main/java/io/github/codfish789/unilogin/forge/mixin/UniLoginMixinConnector.java"));
-        assertTrue(mod.contains("FMLLoader.getDist() == Dist.DEDICATED_SERVER"),
-                "mixin registration must branch on the physical dist");
-        assertTrue(mod.contains("Mixins.addConfiguration(\"unilogin.mixins.json\")"),
-                "dedicated server registers the server-only config");
-        assertTrue(mod.contains("Mixins.addConfiguration(\"unilogin.client.mixins.json\")"),
-                "physical client registers only the client input-lock config");
-        assertTrue(connector.contains("if (!dedicated)"), "connector path stays dedicated-server only");
-        assertTrue(connector.contains("Mixins.addConfiguration(\"unilogin.mixins.json\")"),
-                "connector only ever adds the server config");
+    void loginGuardsLoadBeforeTheModConstructorOnBothPhysicalSides() throws Exception {
+        String build = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("build.gradle")),
+                StandardCharsets.UTF_8);
+        String mod = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/io/github/codfish789/unilogin/UniLoginMod.java")), StandardCharsets.UTF_8);
+        String connector = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/io/github/codfish789/unilogin/forge/mixin/UniLoginMixinConnector.java")),
+                StandardCharsets.UTF_8);
+        assertTrue(build.contains("MixinConfigs") && build.contains("'unilogin.mixins.json,unilogin.client.mixins.json'"));
+        assertFalse(mod.contains("Mixins.addConfiguration("), "late registration can hit loaded classes");
+        assertFalse(connector.contains("DEDICATED_SERVER"));
+        assertTrue(connector.contains("Mixins.addConfiguration(\"unilogin.mixins.json\")"));
+        assertTrue(connector.contains("Mixins.addConfiguration(\"unilogin.client.mixins.json\")"));
     }
 
     @Test
