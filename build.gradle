@@ -122,7 +122,10 @@ jar {
 
 tasks.named('shadowJar') {
     configurations = [project.configurations.bundled]
+    // Relocate both the JDBC plugin descriptors and their provider class names.
+    mergeServiceFiles()
     archiveClassifier = 'dev-shadow'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
     manifest {
         attributes(uniLoginManifest)
     }

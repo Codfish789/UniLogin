@@ -47,6 +47,11 @@ class DatabaseTest {
         Files.writeString(f, json, StandardCharsets.UTF_8);
         UniLoginConfig.LoadResult r = UniLoginConfig.load(f, null, false);
         assertFalse(r.fatal);
+        assertEquals(type, r.config.storage.type);
+        if ("SQLITE".equals(type) || "H2".equals(type)) {
+            String selected = "H2".equals(type) ? r.config.storage.h2File : r.config.storage.sqliteFile;
+            assertEquals(path.replace('\\', '/'), selected, "embedded tests must stay in the temporary directory");
+        }
         return r.config.storage;
     }
 
@@ -610,6 +615,145 @@ class DatabaseTest {
     private static int countRows(Database db, String lower) throws Exception {
         // count via find (unique) — enough to prove one row survived
         return db.findAccountByUsernameLower(lower.toLowerCase(java.util.Locale.ROOT)) != null ? 1 : 0;
+    }
+
+    private static Database.LoginParams ipLogin(Database db, String name, String source, long expiresAt) throws Exception {
+        String ip = "203.0.113.9";
+        String uuid = "OFFLINE".equals(source) ? null : UUID.randomUUID().toString();
+        Database.RegisterParams rp = reg(name, source, uuid, "original-hash", ip);
+        rp.autoLogin = true;
+        rp.sessionIp = ip;
+        rp.sessionExpireTime = expiresAt;
+        Database.AccountRecord account = db.register(rp).account;
+        Database.LoginParams login = new Database.LoginParams();
+        login.accountId = account.id;
+        login.expectedSessionEpoch = account.sessionEpoch;
+        login.now = System.currentTimeMillis();
+        login.ip = ip;
+        login.grantIpSession = true;
+        login.sessionExpireTime = login.now + 600_000L;
+        return login;
+    }
+
+    @Test
+    void revokedIpSessionCannotBeRestoredByQueuedLogin() throws Exception {
+        Database db = open(storage("SQLITE", tmp.resolve("revoked-session.db").toString()));
+        try {
+            long expiry = System.currentTimeMillis() + 600_000L;
+            Database.LoginParams loggedOut = ipLogin(db, "LoggedOut", "OFFLINE", expiry);
+            assertTrue(db.clearSession(loggedOut.accountId, loggedOut.now));
+            assertEquals(Database.AccountStatus.IDENTITY_CONFLICT, db.completeLogin(loggedOut).status);
+            Database.AccountRecord afterLogout = db.findAccountById(loggedOut.accountId);
+            assertNull(afterLogout.sessionIp);
+            assertEquals(loggedOut.expectedSessionEpoch + 1L, afterLogout.sessionEpoch);
+
+            Database.LoginParams changed = ipLogin(db, "Changed", "OFFLINE", expiry);
+            assertEquals(Database.ChangeResult.OK, db.changePassword(changed.accountId, "original-hash",
+                    "replacement-hash", false, changed.now));
+            assertEquals(Database.AccountStatus.IDENTITY_CONFLICT, db.completeLogin(changed).status);
+            Database.AccountRecord afterChange = db.findAccountById(changed.accountId);
+            assertEquals("replacement-hash", afterChange.passwordHash);
+            assertNull(afterChange.sessionIp);
+            assertEquals(changed.expectedSessionEpoch + 1L, afterChange.sessionEpoch);
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    @Test
+    void ipLoginRechecksAddressSourceExpiryAndEpochUnderLock() throws Exception {
+        Database db = open(storage("H2", tmp.resolve("session-guard").toString()));
+        try {
+            long now = System.currentTimeMillis();
+            Database.LoginParams expired = ipLogin(db, "Expired", "OFFLINE", now - 1);
+            expired.now = now - 10_000; // the session was valid before the write was queued
+            assertEquals(Database.AccountStatus.IDENTITY_CONFLICT, db.completeLogin(expired).status);
+
+            Database.LoginParams other = ipLogin(db, "OtherSource", "UNKNOWN", now + 600_000);
+            assertEquals(Database.AccountStatus.IDENTITY_CONFLICT, db.completeLogin(other).status);
+
+            Database.LoginParams login = ipLogin(db, "ValidSession", "OFFLINE", now + 600_000);
+            login.ip = null;
+            assertEquals(Database.AccountStatus.IDENTITY_CONFLICT, db.completeLogin(login).status);
+            login.ip = "203.0.113.10";
+            assertEquals(Database.AccountStatus.IDENTITY_CONFLICT, db.completeLogin(login).status);
+            login.ip = "203.0.113.9";
+            Database.LoginResult success = db.completeLogin(login);
+            assertEquals(Database.AccountStatus.OK, success.status);
+            assertEquals(login.expectedSessionEpoch + 1L, success.account.sessionEpoch);
+            // The same IP has a fresh session, but this request still refers to the previous epoch.
+            assertEquals(Database.AccountStatus.IDENTITY_CONFLICT, db.completeLogin(login).status);
+            assertEquals(success.account.sessionEpoch, db.findAccountById(login.accountId).sessionEpoch);
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    @Test
+    void purgeLooksPastFullOnlineBatch() throws Exception {
+        Database db = open(storage("SQLITE", tmp.resolve("online-purge.db").toString()));
+        try {
+            execDb(db, "WITH RECURSIVE ids(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM ids WHERE id<501)"
+                    + " INSERT INTO unilogin_accounts (id, username_lower, username_canonical, auth_source,"
+                    + " password_hash, register_ip, register_time, updated_at)"
+                    + " SELECT id, 'user'||id, 'User'||id, 'OFFLINE', 'hash', '203.0.113.1', 1, 1 FROM ids");
+            Set<Long> online = new HashSet<>();
+            for (long id = 1; id <= 500; id++) {
+                online.add(id);
+            }
+            Database.PurgeResult result = db.purge(30, 100L * 86_400_000L, online);
+            assertTrue(result.complete);
+            assertEquals(1, result.accountsDeleted);
+            assertNotNull(db.findAccountById(1));
+            assertNotNull(db.findAccountById(500));
+            assertNull(db.findAccountById(501));
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    @Test
+    void purgeKeepsRecentRestoreAfterUnregisterUntilItExpires() throws Exception {
+        Database db = open(storage("SQLITE", tmp.resolve("unregister-purge.db").toString()));
+        try {
+            long now = 100L * 86_400_000L;
+            long id = db.register(reg("Retained", "OFFLINE", null, "hash", "203.0.113.1")).accountId;
+            db.insertPendingRestoreIfAbsent(new Database.PendingRestore("player-key", id, "minecraft:overworld",
+                    0, 64, 0, 0, 0, null, null, null, now, now));
+            assertTrue(db.deleteAccount(id));
+            Database.PurgeResult fresh = db.purge(30, now, Collections.emptySet());
+            assertTrue(fresh.complete);
+            assertEquals(0, fresh.restoresDeleted);
+            assertNotNull(db.findPendingRestore("player-key"));
+            Database.PurgeResult stale = db.purge(30, now + 31L * 86_400_000L, Collections.emptySet());
+            assertTrue(stale.complete);
+            assertEquals(0, stale.accountsDeleted);
+            assertEquals(1, stale.restoresDeleted);
+            assertNull(db.findPendingRestore("player-key"));
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    @Test
+    void purgeRollsBackPendingRestoreWhenAccountDeleteFails() throws Exception {
+        Database db = open(storage("SQLITE", tmp.resolve("rollback-purge.db").toString()));
+        try {
+            long now = 100L * 86_400_000L;
+            long id = db.register(reg("Rollback", "OFFLINE", null, "hash", "203.0.113.2")).accountId;
+            db.insertPendingRestoreIfAbsent(new Database.PendingRestore("player-key", id, "minecraft:overworld",
+                    0, 64, 0, 0, 0, null, null, null, now, now));
+            execDb(db, "CREATE TRIGGER deny_purge BEFORE DELETE ON unilogin_accounts"
+                    + " BEGIN SELECT RAISE(ABORT, 'test rollback'); END");
+            Database.PurgeResult result = db.purge(30, now, Collections.emptySet());
+            assertFalse(result.complete);
+            assertEquals(0, result.accountsDeleted);
+            assertEquals(0, result.restoresDeleted);
+            assertNotNull(db.findAccountById(id));
+            assertNotNull(db.findPendingRestore("player-key"));
+        } finally {
+            db.shutdown();
+        }
     }
 
     @Test

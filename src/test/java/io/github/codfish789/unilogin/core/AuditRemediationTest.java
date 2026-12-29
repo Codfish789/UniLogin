@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.core;
 
+import com.google.gson.JsonObject;
 import io.github.codfish789.unilogin.core.client.ClientConfigFile;
 import io.github.codfish789.unilogin.core.config.UniLoginConfig;
 import io.github.codfish789.unilogin.core.db.Database;
@@ -108,7 +109,7 @@ class AuditRemediationTest {
         assertNull(IpUtil.normalize("local"));
         assertNull(IpUtil.normalize("<unknown>"));
         String srv = src("src/main/java/io/github/codfish789/unilogin/fabric/UniLoginServer.java");
-        assertTrue(srv.contains("session.ipConfirmed = ipNorm != null && !loopback && !trusted;"),
+        assertTrue(srv.contains("session.ipConfirmed = IpUtil.isConfirmedClientIp(ipRaw, config.proxy.mode, config.proxy::isTrustedProxy);"),
                 "H-05: ipConfirmed must be false whenever IpUtil.normalize(ipRaw) == null");
     }
 
@@ -211,22 +212,36 @@ class AuditRemediationTest {
         assertTrue(state.contains("onOutgoingChatCommand("), "M-04: outgoing command hook wired");
     }
 
+    private static UniLoginConfig tempDatabaseConfig(Path dir, String type, Path dbFile) throws Exception {
+        JsonObject root = new JsonObject();
+        root.addProperty("configVersion", 1);
+        JsonObject storage = new JsonObject();
+        storage.addProperty("type", type);
+        JsonObject backend = new JsonObject();
+        String file = dbFile.toAbsolutePath().toString().replace('\\', '/');
+        backend.addProperty("file", file);
+        storage.add(type.toLowerCase(java.util.Locale.ROOT), backend);
+        root.add("storage", storage);
+        Path cfgFile = dir.resolve("config.json");
+        Files.write(cfgFile, root.toString().getBytes(StandardCharsets.UTF_8));
+        UniLoginConfig.LoadResult loaded = UniLoginConfig.load(cfgFile, null, false);
+        assertFalse(loaded.fatal);
+        UniLoginConfig.Storage selected = loaded.config.storage;
+        assertEquals(type, selected.type);
+        assertEquals(file, "H2".equals(type) ? selected.h2File : selected.sqliteFile);
+        return loaded.config;
+    }
+
     @Test
     void m06H2FallsBackFromSaToEmptyCredentials(@TempDir Path dir) throws Exception {
         // Pre-create an H2 DB with empty user/password (legacy UniLogin DB)
         Path h2Base = dir.resolve("legacy-h2");
-        String url = "jdbc:h2:file:" + h2Base.toAbsolutePath().toString().replace('\\', '/') + ";MODE=MYSQL;DATABASE_TO_LOWER=TRUE";
+        String url = "jdbc:h2:file:" + h2Base.toAbsolutePath().toString().replace('\\', '/');
         try (Connection c = DriverManager.getConnection(url, "", "")) {
             assertNotNull(c);
         }
         // Now open via UniLogin Database (which tries "sa"/"" first and must fall back to ""/"" on SQLState 28000).
-        Path cfgFile = dir.resolve("config.json");
-        String json = UniLoginConfig.defaults().toPrettyJson()
-                .replace("\"type\": \"SQLITE\"", "\"type\": \"H2\"")
-                .replace("\"h2File\": \"config/unilogin/unilogin\"",
-                        "\"h2File\": \"" + h2Base.toAbsolutePath().toString().replace("\\", "\\\\") + "\"");
-        Files.writeString(cfgFile, json, StandardCharsets.UTF_8);
-        UniLoginConfig cfg = UniLoginConfig.load(cfgFile, null, false).config;
+        UniLoginConfig cfg = tempDatabaseConfig(dir, "H2", h2Base);
         Database db = new Database(cfg.storage, msg -> {}, msg -> {});
         try {
             db.init();
@@ -296,13 +311,7 @@ class AuditRemediationTest {
                 "M-10: PRAGMA synchronous FULL + INSERT + restore inside single write() callable");
 
         // Functional test: purge cleans stale orphan pending_restore even when 0 accounts qualify for purge.
-        Path cfgFile = dir.resolve("config.json");
-        Path sqliteDb = dir.resolve("test.db");
-        String json = UniLoginConfig.defaults().toPrettyJson()
-                .replace("\"sqliteFile\": \"config/unilogin/unilogin.db\"",
-                        "\"sqliteFile\": \"" + sqliteDb.toAbsolutePath().toString().replace("\\", "\\\\") + "\"");
-        Files.writeString(cfgFile, json, StandardCharsets.UTF_8);
-        UniLoginConfig cfg = UniLoginConfig.load(cfgFile, null, false).config;
+        UniLoginConfig cfg = tempDatabaseConfig(dir, "SQLITE", dir.resolve("test.db"));
         Database db = new Database(cfg.storage, msg -> {}, msg -> {});
         try {
             db.init();
