@@ -32,6 +32,7 @@ import io.github.codfish789.unilogin.storage.AccountDao;
 import io.github.codfish789.unilogin.storage.Storage;
 import io.github.codfish789.unilogin.storage.StorageException;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -39,6 +40,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
+import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundResetScorePacket;
@@ -54,6 +56,7 @@ import net.minecraft.server.bossevents.CustomBossEvent;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -305,6 +308,11 @@ public final class AuthManager implements ApiBridge.Backend {
         return sessions.values();
     }
 
+    /** M-08: NeoForge FakePlayers (automated machines/mods) are never subject to authentication lockdown. */
+    public static boolean isFakePlayer(Entity entity) {
+        return entity instanceof net.neoforged.neoforge.common.util.FakePlayer;
+    }
+
     /** Whether this online player is currently locked (unauthenticated or verifying). */
     public boolean isLocked(UUID uuid) {
         Session s = sessions.get(uuid);
@@ -312,7 +320,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     public boolean isLockedPlayer(ServerPlayer player) {
-        return player != null && isLocked(player.getUUID());
+        return player != null && !isFakePlayer(player) && isLocked(player.getUUID());
     }
 
     private ServerPlayer player(UUID uuid) {
@@ -950,6 +958,7 @@ public final class AuthManager implements ApiBridge.Backend {
     public void onServerStarting() {
         shuttingDown = false;
         drainRequested = false;
+        PasswordLogFilter.install(this::config);
         long now = System.currentTimeMillis();
         nextReconnectAt = now + reconnectDelayMs;
         nextMaintenanceAt = now + cfg.maintenanceIntervalHours * 3_600_000L;
@@ -1435,6 +1444,7 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         authPool.shutdownNow();
         cryptoPool.shutdownNow();
+        PasswordLogFilter.uninstall();
         audit.close();
         storage.close();
         ApiBridge.uninstall();
@@ -1443,6 +1453,9 @@ public final class AuthManager implements ApiBridge.Backend {
     // ------------------------------------------------------------------ join
 
     public void onPlayerJoin(ServerPlayer player) {
+        if (isFakePlayer(player)) {
+            return;
+        }
         try {
             handleJoin(player);
         } catch (Throwable t) {
@@ -1469,27 +1482,20 @@ public final class AuthManager implements ApiBridge.Backend {
         protection.recoverFromVoidOnJoin(player);
         String lower = username.toLowerCase(Locale.ROOT);
 
+        boolean dedicated = true;
         boolean onlineMode = false;
         boolean singleplayer = false;
         boolean lanPublished = false;
-        boolean host = false;
         try {
+            dedicated = server.isDedicatedServer();
             onlineMode = server.usesAuthentication();
             singleplayer = server.isSingleplayer();
-            lanPublished = isLanPublished();
-            host = lanPublished && server.isSingleplayerOwner(new NameAndId(profile));
+            lanPublished = !dedicated && isLanPublished();
         } catch (Throwable t) {
             LOG.warn("UniLogin: could not determine server mode ({}); assuming dedicated online-mode settings", t.getClass().getSimpleName());
         }
 
-        boolean exempt = false;
-        if (onlineMode && !cfg.enableInOnlineMode) {
-            exempt = true;
-        } else if (singleplayer) {
-            exempt = true;
-        } else if (lanPublished && (!cfg.lanAuthEnabled || (cfg.lanHostBypass && host))) {
-            exempt = true;
-        }
+        boolean exempt = isExemptLogin(server, profile);
         if (exempt) {
             Session old = sessions.get(uuid);
             if (old != null) {
@@ -1504,6 +1510,10 @@ public final class AuthManager implements ApiBridge.Backend {
             s.locale = resolveInitialLocale(player);
             s.authenticatedOnce = true;
             sessions.put(uuid, s);
+            if (preVoidJoin.remove(uuid)) {
+                resyncWorldAfterPreVoidBypass(player);
+                resyncVisibilityAfterAuth(s, player);
+            }
             LOG.info("UniLogin: {} joined in EXEMPT state (onlineMode={}, singleplayer={}, lan={})", username, onlineMode, singleplayer, lanPublished);
             return;
         }
@@ -1530,26 +1540,10 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (Throwable ignored) {
             // ignore
         }
-        String effectiveIp = IpUtil.normalize(ipRaw);
-        if (effectiveIp == null) {
-            effectiveIp = ipRaw == null ? "unknown" : ipRaw;
-        }
-        boolean loopback = IpUtil.isLoopback(effectiveIp);
-        java.util.List<IpUtil.Cidr> trusted = IpUtil.parseList(cfg.trustedProxies);
-        boolean trustedPeer = IpUtil.matchesAny(effectiveIp, trusted);
-        boolean ipConfirmed = !loopback && !trustedPeer;
-        if (!ipConfirmed && !loopback) {
-            // socket peer is a listed trusted proxy but proxy mode is NONE: cannot confirm the real IP
-            LOG.warn("UniLogin: socket peer is in proxy.trustedProxies while proxy.mode=NONE; IP features disabled for this connection");
-        } else if (loopback && lastLoopbackWarn == 0) {
-            lastLoopbackWarn = System.currentTimeMillis();
-            LOG.warn("UniLogin: loopback connection detected; IP-scoped features (IP ban, IP session, per-IP registration limit) are disabled for loopback connections");
-        }
-
         UUID derived = ApiBridge.offlineUuid(username);
         boolean offlineArrival;
         boolean strong = false;
-        boolean onlineForcedStrong = onlineMode && cfg.enableInOnlineMode;
+        boolean onlineForcedStrong = dedicated && onlineMode && cfg.enableInOnlineMode;
         if (onlineForcedStrong) {
             offlineArrival = false;
             strong = true;
@@ -1565,13 +1559,14 @@ public final class AuthManager implements ApiBridge.Backend {
         a.playerKey = uuid.toString();
         a.offlineArrival = offlineArrival;
         a.strongPremium = strong;
-        a.effectiveIp = effectiveIp;
-        a.ipConfirmed = ipConfirmed;
-        a.viaTrustedProxy = false;
-        a.ipSessionAllowed = ipConfirmed && cfg.allowIpSession;
-        a.ipBanAllowed = ipConfirmed && cfg.allowIpBan;
-        a.ipRegLimitAllowed = ipConfirmed && cfg.allowIpRegistrationLimit;
-        a.ipWhitelisted = IpUtil.matchesAny(effectiveIp, IpUtil.parseList(cfg.ipWhitelist));
+        SecurityPolicies.populateArrivalIp(a, ipRaw, cfg, false);
+        boolean loopback = IpUtil.normalize(ipRaw) != null && IpUtil.isLoopback(a.effectiveIp);
+        if (!a.ipConfirmed && !loopback && IpUtil.normalize(ipRaw) != null) {
+            LOG.warn("UniLogin: socket peer is in proxy.trustedProxies while proxy.mode=NONE; IP features disabled for this connection");
+        } else if (loopback && lastLoopbackWarn == 0) {
+            lastLoopbackWarn = System.currentTimeMillis();
+            LOG.warn("UniLogin: loopback connection detected; IP-scoped features (IP ban, IP session, per-IP registration limit) are disabled for loopback connections");
+        }
         a.now = System.currentTimeMillis();
 
         Session s = new Session(uuid);
@@ -1654,15 +1649,30 @@ public final class AuthManager implements ApiBridge.Backend {
         return normLocale(cfg.defaultLocale);
     }
 
+    /** H-03: integrated servers always return isSingleplayer()==true even when published to LAN; call isPublished() directly. */
     private boolean isLanPublished() {
         MinecraftServer s = server;
-        if (s == null || s.isDedicatedServer() || s.isSingleplayer()) {
+        if (s == null || s.isDedicatedServer()) {
             return false;
         }
         try {
-            java.lang.reflect.Method m = s.getClass().getMethod("isPublished");
-            Object r = m.invoke(s);
-            return r instanceof Boolean && (Boolean) r;
+            return s.isPublished();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private boolean isExemptLogin(MinecraftServer srv, GameProfile profile) {
+        if (srv == null || cfg == null) {
+            return false;
+        }
+        try {
+            boolean dedicated = srv.isDedicatedServer();
+            boolean onlineMode = srv.usesAuthentication();
+            boolean lan = !dedicated && isLanPublished();
+            boolean host = lan && profile != null && srv.isSingleplayerOwner(new NameAndId(profile));
+            return SecurityPolicies.isLoginExempt(dedicated, onlineMode, cfg.enableInOnlineMode,
+                    lan, cfg.lanAuthEnabled, cfg.lanHostBypass, host);
         } catch (Throwable t) {
             return false;
         }
@@ -3156,10 +3166,14 @@ public final class AuthManager implements ApiBridge.Backend {
             // Non-AuthSubmit success path on a client that received a Challenge: proactive OK.
             sendAuthResult(s, 0, 0L, Protocol.OK, 255, 0, 0, method.getProtocolValue());
         }
+        boolean bypassedPreVoid = preVoidJoin.remove(s.uuid) && !s.voidIsolated;
         try {
             protection.onAuthenticated(s, p);
         } catch (Throwable t) {
             LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
+        }
+        if (bypassedPreVoid) {
+            resyncWorldAfterPreVoidBypass(p);
         }
         // task-82: locked void players only received their own player_info and no team/scoreboard/
         // bossbar metadata; restore the full visibility state now that the player is authenticated.
@@ -3195,10 +3209,14 @@ public final class AuthManager implements ApiBridge.Backend {
             sendChat(s, "unilogin.chat.login.success", java.util.Collections.emptyMap());
         }
         if (p != null) {
+            boolean bypassedPreVoid = preVoidJoin.remove(s.uuid) && !s.voidIsolated;
             try {
                 protection.onAuthenticated(s, p);
             } catch (Throwable t) {
                 LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
+            }
+            if (bypassedPreVoid) {
+                resyncWorldAfterPreVoidBypass(p);
             }
             resyncVisibilityAfterAuth(s, p);
         }
@@ -3712,14 +3730,18 @@ public final class AuthManager implements ApiBridge.Backend {
 
     // ------------------------------------------------------------------ task-73/76/81/82 security & visibility
 
-    /** task-81: reject duplicate (same UUID or case-insensitive name) logins before vanilla creates/kicks. */
+    /** task-81 & C-10: reject duplicate logins and arm preVoidJoin only when auth is active (not dormant/exempt/FakePlayer). */
     public boolean onPlaceNewPlayer(ServerPlayer player) {
         try {
-            if (player == null) {
+            if (player == null || isFakePlayer(player)) {
+                return false;
+            }
+            GameProfile profile = player.getGameProfile();
+            if (isExemptLogin(server, profile)) {
                 return false;
             }
             UUID uuid = player.getUUID();
-            String name = player.getGameProfile().name();
+            String name = profile.name();
             if (uuid == null || name == null || !validUsername(name)) {
                 safeDisconnect(player, "unilogin.kick.generic");
                 return true;
@@ -3750,6 +3772,29 @@ public final class AuthManager implements ApiBridge.Backend {
         return false;
     }
 
+    /**
+     * C-10: when a player who entered preVoidJoin resolves via an exempt/auto-authenticated path
+     * (premium auto-pass, IP session, etc.) without ever transitioning through void -> restoreFromVoid,
+     * initial position, world border, level info, entity tracking and chunks were suppressed and must
+     * be explicitly re-sent so the client never stalls on terrain loading or spawns in an empty void.
+     */
+    private void resyncWorldAfterPreVoidBypass(ServerPlayer player) {
+        if (player == null || player.connection == null || server == null) {
+            return;
+        }
+        try {
+            ServerLevel level = player.level();
+            player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+            player.connection.send(new ClientboundInitializeBorderPacket(level.getWorldBorder()));
+            server.getPlayerList().sendLevelInfo(player, level);
+            level.getChunkSource().removeEntity(player);
+            level.getChunkSource().addEntity(player);
+            player.connection.chunkSender.sendNextChunks(player);
+        } catch (Throwable t) {
+            LOG.debug("UniLogin: pre-void bypass world resync failed ({})", t.getClass().getSimpleName());
+        }
+    }
+
     public void clearPreJoin(UUID uuid) {
         if (uuid != null) {
             preVoidJoin.remove(uuid);
@@ -3757,13 +3802,13 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * task-81: login-verification duplicate guard. Runs before vanilla 1.21.1
+     * task-81: login-verification duplicate guard. Runs before vanilla
      * {@code PlayerList.disconnectAllPlayersWithProfile} kicks the existing player, so the old
      * session survives and only the new connection is rejected (same UUID or case-insensitive name).
      */
     public boolean rejectDuplicateLoginProfile(com.mojang.authlib.GameProfile profile) {
         try {
-            if (profile == null) {
+            if (profile == null || isExemptLogin(server, profile)) {
                 return false;
             }
             UUID uuid = profile.id();

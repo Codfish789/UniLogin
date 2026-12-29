@@ -29,9 +29,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerCommonPacketListenerImpl.class)
 public abstract class ServerCommonPacketListenerImplMixin {
+    private static final ThreadLocal<Boolean> UNILOGIN_REENTRANT_SEND = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
     @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lio/netty/channel/ChannelFutureListener;)V",
             at = @At("HEAD"), cancellable = true)
     private void unilogin$filterOutbound(Packet<?> packet, ChannelFutureListener listener, CallbackInfo ci) {
+        if (Boolean.TRUE.equals(UNILOGIN_REENTRANT_SEND.get())) {
+            return;
+        }
         try {
             if (!((Object) this instanceof ServerGamePacketListenerImpl self)) {
                 return;
@@ -48,10 +53,13 @@ public abstract class ServerCommonPacketListenerImplMixin {
             if (filtered == null) {
                 ci.cancel();
             } else if (filtered != packet) {
-                // Send the sanitized replacement through the normal (checked) send path; the
-                // replacement itself passes the filter on re-entry and is not re-replaced.
-                self.send(filtered);
                 ci.cancel();
+                UNILOGIN_REENTRANT_SEND.set(Boolean.TRUE);
+                try {
+                    self.send(filtered, listener);
+                } finally {
+                    UNILOGIN_REENTRANT_SEND.set(Boolean.FALSE);
+                }
             }
         } catch (Throwable ignored) {
             // never let the filter break packet delivery on an unexpected error

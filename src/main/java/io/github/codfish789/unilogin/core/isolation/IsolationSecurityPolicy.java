@@ -38,14 +38,14 @@ public final class IsolationSecurityPolicy {
     public static final Set<String> LOCKED_C2S_ALLOW = Set.of(
             "handleAcceptPlayerLoad", "handleAcceptTeleportPacket", "handleClientInformation",
             "handleKeepAlive", "handlePong", "handleCustomPayload", "handleChat",
-            "handleChatCommand", "handleSignedChatCommand", "handleChatAck", "handleMovePlayer",
-            "handleChunkBatchReceived", "handleConfigurationAcknowledged", "handlePingRequest",
-            "handleAnimate", "handleContainerClose", "handleClientTickEnd");
+            "handleChatCommand", "handleSignedChatCommand", "handleChatAck", "handleChatSessionUpdate",
+            "handleMovePlayer", "handleChunkBatchReceived", "handleConfigurationAcknowledged",
+            "handlePingRequest", "handleAnimate", "handleContainerClose", "handleClientTickEnd");
 
     /** C2S play/common handlers explicitly denied at HEAD for locked players (1.21.11 names). */
     public static final Set<String> LOCKED_C2S_DENY = Set.of(
             "handleBlockEntityTagQuery", "handleBundleItemSelectedPacket", "handleChangeDifficulty",
-            "handleChangeGameMode", "handleChatSessionUpdate", "handleClientCommand",
+            "handleChangeGameMode", "handleClientCommand",
             "handleContainerButtonClick", "handleContainerClick", "handleContainerSlotStateChanged",
             "handleCookieResponse", "handleCustomClickAction", "handleCustomCommandSuggestions",
             "handleDebugSubscriptionRequest", "handleEditBook", "handleEntityTagQuery",
@@ -94,12 +94,16 @@ public final class IsolationSecurityPolicy {
             "ClientboundDebugEntityValuePacket", "ClientboundDebugEventPacket",
             "ClientboundDebugSamplePacket");
 
-    /** S2C metadata packets hidden while a locked player is isolated in the void (task-82/100). */
+    /**
+     * S2C metadata packets hidden while a locked player is isolated in the void (task-82/100).
+     * H-01: ClientboundPlayerChatPacket is intentionally excluded and intercepted at
+     * ServerGamePacketListenerImpl.sendPlayerChatMessage HEAD before pending-signature mutation.
+     */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
             "ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
             "ClientboundSetObjectivePacket", "ClientboundSetScorePacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundResetScorePacket",
-            "ClientboundTabListPacket", "ClientboundPlayerChatPacket",
+            "ClientboundTabListPacket",
             "ClientboundDisguisedChatPacket", "ClientboundPlayerCombatKillPacket",
             "ClientboundCustomChatCompletionsPacket", "ClientboundDeleteChatPacket",
             "ClientboundTrackedWaypointPacket");

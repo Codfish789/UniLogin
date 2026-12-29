@@ -204,7 +204,8 @@ public final class AuthScreen extends Screen {
         if (form != Protocol.FORM_LOGIN) {
             this.rememberChecked = false;
         } else if (firstInit) {
-            String saved = ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername());
+            String saved = ClientBootstrap.suppressRememberAutofill
+                    ? null : ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername());
             if (saved != null && !saved.isEmpty()) {
                 if (this.passwordBox.getValue().length() == 0) {
                     this.passwordBox.setValue(saved);
@@ -464,55 +465,16 @@ public final class AuthScreen extends Screen {
         policy.put("min", Integer.toString(c.minPasswordLength));
         policy.put("max", Integer.toString(c.maxPasswordLength));
         try {
-            if (password.isEmpty()) {
-                setLocalError("unilogin.gui.error.emptyPassword", null);
-                return;
-            }
-            if (form == Protocol.FORM_REGISTER) {
-                if (confirm.isEmpty()) {
-                    setLocalError("unilogin.gui.error.emptyConfirm", null);
-                    return;
-                }
-                if (!password.equals(confirm)) {
-                    setLocalError("unilogin.gui.error.confirmMismatch", null);
+            String validationErr = ClientViewPolicy.validateClientSubmit(
+                    form, username, password, confirm,
+                    c.minPasswordLength, c.maxPasswordLength, c.whitelistRegex);
+            if (validationErr != null) {
+                boolean needsPolicy = validationErr.startsWith("unilogin.error.password_");
+                setLocalError(validationErr, needsPolicy ? policy : null);
+                if (!"unilogin.gui.error.emptyPassword".equals(validationErr)
+                        && !"unilogin.gui.error.emptyConfirm".equals(validationErr)) {
                     clearSecrets();
-                    return;
                 }
-            }
-            if (password.length() < c.minPasswordLength) {
-                setLocalError("unilogin.error.password_too_short", policy);
-                clearSecrets();
-                return;
-            }
-            if (password.length() > c.maxPasswordLength) {
-                setLocalError("unilogin.error.password_too_long", policy);
-                clearSecrets();
-                return;
-            }
-            boolean charsetOk = true;
-            for (int i = 0; i < password.length(); i++) {
-                if (Protocol.HARD_CHARSET.indexOf(password.charAt(i)) < 0) {
-                    charsetOk = false;
-                    break;
-                }
-            }
-            if (charsetOk) {
-                try {
-                    if (!Pattern.compile(c.whitelistRegex).matcher(password).matches()) {
-                        charsetOk = false;
-                    }
-                } catch (PatternSyntaxException e) {
-                    charsetOk = false;
-                }
-            }
-            if (!charsetOk) {
-                setLocalError("unilogin.error.password_charset", policy);
-                clearSecrets();
-                return;
-            }
-            if (form == Protocol.FORM_REGISTER && !username.isEmpty() && password.equalsIgnoreCase(username)) {
-                setLocalError("unilogin.error.password_equals_username", policy);
-                clearSecrets();
                 return;
             }
 
@@ -792,7 +754,7 @@ public final class AuthScreen extends Screen {
     }
 
     /** Lower-cased current server address; singleplayer/integrated -> "local", unknown -> "unknown". */
-    private static String currentServerKey() {
+    static String currentServerKey() {
         try {
             Minecraft mc = Minecraft.getInstance();
             ServerData server = mc.getCurrentServer();
@@ -815,7 +777,7 @@ public final class AuthScreen extends Screen {
     }
 
     /** Current account (session) username, used for both autofill matching and save snapshots. */
-    private static String accountUsername() {
+    static String accountUsername() {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.getUser() != null && mc.getUser().getName() != null) {

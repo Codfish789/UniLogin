@@ -100,11 +100,14 @@ class MixinWiringTest {
                 "handlePlayerAbilities", "handleDebugSubscriptionRequest", "handleBundleItemSelectedPacket",
                 "handleChangeGameMode", "handlePickItemFromBlock", "handlePickItemFromEntity",
                 "handleSetTestBlock", "handleTestInstanceBlockAction", "handleCookieResponse",
-                "handleCustomClickAction", "handleResourcePackResponse")) {
+                "handleCustomClickAction", "handleResourcePackResponse",
+                "sendPlayerChatMessage", "performSignedChatCommand")) {
             assertTrue(play.contains(method), "missing server security injection " + method);
         }
+        assertFalse(play.contains("handleChatSessionUpdate"), "H-01: handleChatSessionUpdate must not be denied");
         assertTrue(play.contains("onLockedMovePacket"));
         assertTrue(play.contains("onClientLocale"));
+        assertTrue(play.contains("unilogin$onServerThread"));
     }
 
     @Test

@@ -92,7 +92,7 @@ public final class Protection {
     // ------------------------------------------------------------------ anchors
 
     private boolean locked(Player player) {
-        return player instanceof ServerPlayer sp && auth.isLocked(sp.getUUID());
+        return player instanceof ServerPlayer sp && !AuthManager.isFakePlayer(sp) && auth.isLocked(sp.getUUID());
     }
 
     @SubscribeEvent
@@ -106,7 +106,7 @@ public final class Protection {
 
     @SubscribeEvent
     public void onPlayerTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof ServerPlayer p)) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || AuthManager.isFakePlayer(p)) {
             return;
         }
         Session s = auth.session(p.getUUID());
@@ -390,19 +390,11 @@ public final class Protection {
     }
 
     /**
-     * UX_STANDARD §4 ghost protection: after cancelling a locked block interaction/break, resend the
-     * authoritative block state so the client's prediction (ghost hole / ghost block) is corrected.
-     * (This branch ships no Mixin, so client-side packet suppression is not available; see VERIFICATION.)
+     * UX_STANDARD §4 ghost protection & C-12: delegate to {@link io.github.codfish789.unilogin.core.isolation.LockedPacketFilter#resyncBlock}
+     * which enforces server-thread dispatch, reach &lt;= 16 blocks, world bounds, and loaded-chunk checks.
      */
     private void resyncBlock(ServerPlayer p, BlockPos pos) {
-        if (p == null || pos == null) {
-            return;
-        }
-        try {
-            p.connection.send(new ClientboundBlockUpdatePacket(p.level(), pos));
-        } catch (Throwable t) {
-            LOG.debug("UniLogin: block resync failed for {} ({})", p.getGameProfile().name(), t.getClass().getSimpleName());
-        }
+        io.github.codfish789.unilogin.core.isolation.LockedPacketFilter.resyncBlock(p, pos);
     }
 
     /**
@@ -781,14 +773,14 @@ public final class Protection {
 
     @SubscribeEvent
     public void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) {
+        if (event.getEntity() instanceof ServerPlayer p && !AuthManager.isFakePlayer(p)) {
             auth.onPlayerJoin(p);
         }
     }
 
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) {
+        if (event.getEntity() instanceof ServerPlayer p && !AuthManager.isFakePlayer(p)) {
             MinecraftServer srv = auth.server();
             if (srv != null && !srv.isSameThread()) {
                 // Hardening 2.1: PlayerLoggedOutEvent is expected on the server thread; hop
@@ -874,7 +866,7 @@ public final class Protection {
         }
     }
 
-    private boolean allowedLockedCommand(String raw) {
+    public boolean allowedLockedCommand(String raw) {
         Config cfg = auth.config();
         String s = raw == null ? "" : raw.stripLeading();
         if (s.startsWith("/")) {

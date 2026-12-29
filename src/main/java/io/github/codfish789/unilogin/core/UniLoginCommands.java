@@ -18,6 +18,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.rcon.RconConsoleSource;
 import net.minecraft.world.entity.Entity;
 
 import java.sql.SQLException;
@@ -160,12 +161,12 @@ public final class UniLoginCommands {
         return e instanceof ServerPlayer p ? p : null;
     }
 
-    private static boolean commandBlock(CommandSourceStack src) {
-        if (src.getEntity() != null) {
+    /** C-01: genuine server console or RCON only (rejects command blocks, datapacks, non-player entities). */
+    private static boolean isConsoleOrRcon(CommandSourceStack src) {
+        if (src == null || src.getEntity() != null) {
             return false;
         }
-        String name = src.getTextName();
-        return name != null && name.toLowerCase(Locale.ROOT).contains("commandblock");
+        return src.source instanceof MinecraftServer || src.source instanceof RconConsoleSource;
     }
 
     private static String localeOf(CommandSourceStack src) {
@@ -235,12 +236,11 @@ public final class UniLoginCommands {
 
     private static void auditAdmin(AuthManager a, CommandSourceStack src, String action, String target, String result,
                                    String reason, Map<String, Object> detail) {
-        String actor = "CONSOLE";
+        String actor = actorName(src);
         String actorUuid = null;
         String actorIp = null;
         ServerPlayer p = player(src);
         if (p != null) {
-            actor = p.getGameProfile().name();
             actorUuid = p.getUUID().toString();
             Session s = a.session(p.getUUID());
             if (s != null && s.arrival != null) {
@@ -252,19 +252,18 @@ public final class UniLoginCommands {
     }
 
     private static boolean hasAdmin(AuthManager a, CommandSourceStack src, String sub) {
-        if (commandBlock(src)) {
+        if (a == null || src == null) {
             return false;
         }
-        ServerPlayer p = player(src);
-        if (p == null) {
-            return true;
-        }
-        if (!a.isAuthenticated(p.getUUID())) {
-            return false;
-        }
-        return src.permissions().hasPermission(new net.minecraft.server.permissions.Permission.HasCommandLevel(
+        boolean hasPerm = src.permissions().hasPermission(new net.minecraft.server.permissions.Permission.HasCommandLevel(
                 net.minecraft.server.permissions.PermissionLevel.byId(
                         Math.max(0, Math.min(4, a.config().adminOpLevel)))));
+        ServerPlayer p = player(src);
+        boolean isPlayer = p != null;
+        boolean isAuth = isPlayer && a.isAuthenticated(p.getUUID());
+        boolean hasEntity = src.getEntity() != null;
+        boolean consoleOrRcon = isConsoleOrRcon(src);
+        return SecurityPolicies.canExecuteAdmin(isPlayer, isAuth, hasEntity, consoleOrRcon, hasPerm);
     }
 
     private static void denied(AuthManager a, CommandSourceStack src, String sub, String target) {
@@ -285,95 +284,120 @@ public final class UniLoginCommands {
 
     private static int onLogin(CommandContext<CommandSourceStack> ctx, String args) {
         CommandSourceStack src = ctx.getSource();
-        ServerPlayer p = player(src);
-        if (p == null) {
-            reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
-            return 0;
-        }
-        AuthManager a = auth();
-        if (a == null) {
-            return 0;
-        }
-        if (args == null || args.isEmpty()) {
-            return usage(ctx, "unilogin.cmd.usage.login");
-        }
-        if ("gui".equals(args)) {
-            a.requestGuiFromCommand(p);
+        try {
+            ServerPlayer p = player(src);
+            if (p == null) {
+                reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+                return 0;
+            }
+            AuthManager a = auth();
+            if (a == null) {
+                return 0;
+            }
+            if (args == null || args.isEmpty()) {
+                return usage(ctx, "unilogin.cmd.usage.login");
+            }
+            if ("gui".equals(args)) {
+                a.requestGuiFromCommand(p);
+                return 1;
+            }
+            a.commandLogin(p, args);
             return 1;
+        } catch (Throwable t) {
+            reply(src, "unilogin.error.internal_error", java.util.Collections.emptyMap());
+            return 0;
         }
-        a.commandLogin(p, args);
-        return 1;
     }
 
     private static int onRegister(CommandContext<CommandSourceStack> ctx, String args) {
         CommandSourceStack src = ctx.getSource();
-        ServerPlayer p = player(src);
-        if (p == null) {
-            reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+        try {
+            ServerPlayer p = player(src);
+            if (p == null) {
+                reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+                return 0;
+            }
+            AuthManager a = auth();
+            if (a == null) {
+                return 0;
+            }
+            String[] tok = args == null ? new String[0] : args.split(" ", -1);
+            if (tok.length != 2 || tok[0].isEmpty() || tok[1].isEmpty()) {
+                return usage(ctx, "unilogin.cmd.usage.register");
+            }
+            a.commandRegister(p, tok[0], tok[1]);
+            return 1;
+        } catch (Throwable t) {
+            reply(src, "unilogin.error.internal_error", java.util.Collections.emptyMap());
             return 0;
         }
-        AuthManager a = auth();
-        if (a == null) {
-            return 0;
-        }
-        String[] tok = args == null ? new String[0] : args.split(" ", -1);
-        if (tok.length != 2 || tok[0].isEmpty() || tok[1].isEmpty()) {
-            return usage(ctx, "unilogin.cmd.usage.register");
-        }
-        a.commandRegister(p, tok[0], tok[1]);
-        return 1;
     }
 
     private static int onChangePassword(CommandContext<CommandSourceStack> ctx, String args) {
         CommandSourceStack src = ctx.getSource();
-        ServerPlayer p = player(src);
-        if (p == null) {
-            reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+        try {
+            ServerPlayer p = player(src);
+            if (p == null) {
+                reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+                return 0;
+            }
+            AuthManager a = auth();
+            if (a == null) {
+                return 0;
+            }
+            String[] tok = args == null ? new String[0] : args.split(" ", -1);
+            if (tok.length != 2 || tok[0].isEmpty() || tok[1].isEmpty()) {
+                return usage(ctx, "unilogin.cmd.usage.changepassword");
+            }
+            a.commandChangePassword(p, tok[0], tok[1]);
+            return 1;
+        } catch (Throwable t) {
+            reply(src, "unilogin.error.internal_error", java.util.Collections.emptyMap());
             return 0;
         }
-        AuthManager a = auth();
-        if (a == null) {
-            return 0;
-        }
-        String[] tok = args == null ? new String[0] : args.split(" ", -1);
-        if (tok.length != 2 || tok[0].isEmpty() || tok[1].isEmpty()) {
-            return usage(ctx, "unilogin.cmd.usage.changepassword");
-        }
-        a.commandChangePassword(p, tok[0], tok[1]);
-        return 1;
     }
 
     private static int onLogout(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack src = ctx.getSource();
-        ServerPlayer p = player(src);
-        if (p == null) {
-            reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+        try {
+            ServerPlayer p = player(src);
+            if (p == null) {
+                reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+                return 0;
+            }
+            AuthManager a = auth();
+            if (a == null) {
+                return 0;
+            }
+            a.commandLogout(p);
+            return 1;
+        } catch (Throwable t) {
+            reply(src, "unilogin.error.internal_error", java.util.Collections.emptyMap());
             return 0;
         }
-        AuthManager a = auth();
-        if (a == null) {
-            return 0;
-        }
-        a.commandLogout(p);
-        return 1;
     }
 
     private static int onUnregister(CommandContext<CommandSourceStack> ctx, String args) {
         CommandSourceStack src = ctx.getSource();
-        ServerPlayer p = player(src);
-        if (p == null) {
-            reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+        try {
+            ServerPlayer p = player(src);
+            if (p == null) {
+                reply(src, "unilogin.error.player_only", java.util.Collections.emptyMap());
+                return 0;
+            }
+            AuthManager a = auth();
+            if (a == null) {
+                return 0;
+            }
+            if (args == null || args.isEmpty() || args.indexOf(' ') >= 0) {
+                return usage(ctx, "unilogin.cmd.usage.unregister");
+            }
+            a.commandUnregister(p, args);
+            return 1;
+        } catch (Throwable t) {
+            reply(src, "unilogin.error.internal_error", java.util.Collections.emptyMap());
             return 0;
         }
-        AuthManager a = auth();
-        if (a == null) {
-            return 0;
-        }
-        if (args == null || args.isEmpty() || args.indexOf(' ') >= 0) {
-            return usage(ctx, "unilogin.cmd.usage.unregister");
-        }
-        a.commandUnregister(p, args);
-        return 1;
     }
 
     // ------------------------------------------------------------------ /unilogin
@@ -520,8 +544,17 @@ public final class UniLoginCommands {
     }
 
     private static String actorName(CommandSourceStack src) {
+        if (src == null) {
+            return "UNKNOWN";
+        }
         ServerPlayer p = player(src);
-        return p == null ? "CONSOLE" : p.getGameProfile().name();
+        boolean isConsole = src.getEntity() == null && src.source instanceof MinecraftServer;
+        boolean isRcon = src.getEntity() == null && src.source instanceof RconConsoleSource;
+        return SecurityPolicies.resolveActorName(
+                p == null ? null : p.getGameProfile().name(),
+                src.getTextName(),
+                isConsole,
+                isRcon);
     }
 
     private static String actorUuid(CommandSourceStack src) {
@@ -1134,7 +1167,7 @@ public final class UniLoginCommands {
             return 0;
         }
         boolean confirm = parts.length == 2 && "confirm".equalsIgnoreCase(parts[1]);
-        final String actorKey = player(src) == null ? "CONSOLE" : player(src).getUUID().toString();
+        final String actorKey = player(src) == null ? actorName(src) : player(src).getUUID().toString();
         if (!confirm) {
             long expireAt = System.currentTimeMillis() + cfg.confirmTimeoutSeconds * 1000L;
             pendingPurges.put(actorKey, new PendingPurge(days, expireAt));

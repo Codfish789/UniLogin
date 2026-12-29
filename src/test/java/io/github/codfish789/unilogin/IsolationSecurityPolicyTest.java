@@ -29,9 +29,10 @@ class IsolationSecurityPolicyTest {
         assertTrue(overlap.isEmpty(), "allow/deny must be disjoint: " + overlap);
         // vanilla spectate teleport must be denied
         assertTrue(deny.contains("handleTeleportToEntityPacket"), "vanilla spectate packet must be denied for locked players");
-        // Vanilla keep-alive / chat commands / commands / custom payload / locale stay allowed
+        // Vanilla keep-alive / chat commands / commands / custom payload / locale / chat session update stay allowed (H-01)
         for (String a : List.of("handleKeepAlive", "handlePong", "handleCustomPayload", "handleChat",
-                "handleChatCommand", "handleSignedChatCommand", "handleClientInformation", "handleAcceptTeleportPacket",
+                "handleChatCommand", "handleSignedChatCommand", "handleChatAck", "handleChatSessionUpdate",
+                "handleClientInformation", "handleAcceptTeleportPacket",
                 "handleChunkBatchReceived", "handleAcceptPlayerLoad", "handleClientTickEnd")) {
             assertTrue(allow.contains(a), "expected allow: " + a);
             assertFalse(deny.contains(a), "must not deny: " + a);
@@ -47,7 +48,7 @@ class IsolationSecurityPolicyTest {
                 "handleSetCommandBlock", "handleSetCommandMinecart", "handleSetStructureBlock", "handleSetJigsawBlock",
                 "handleJigsawGenerate", "handleEditBook", "handleEntityTagQuery", "handleBlockEntityTagQuery",
                 "handleCustomCommandSuggestions", "handleSeenAdvancements", "handlePlayerAbilities",
-                "handleChangeDifficulty", "handleLockDifficulty", "handleClientCommand", "handleChatSessionUpdate",
+                "handleChangeDifficulty", "handleLockDifficulty", "handleClientCommand",
                 "handleRecipeBookSeenRecipePacket", "handleRecipeBookChangeSettingsPacket", "handleSignUpdate",
                 "handleDebugSubscriptionRequest", "handlePaddleBoat", "handlePlaceRecipe",
                 "handleBundleItemSelectedPacket", "handleChangeGameMode", "handleSetTestBlock",
@@ -103,10 +104,12 @@ class IsolationSecurityPolicyTest {
         Set<String> hide = IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP;
         for (String c : List.of("ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
                 "ClientboundSetObjectivePacket", "ClientboundSetScorePacket", "ClientboundSetDisplayObjectivePacket",
-                "ClientboundResetScorePacket", "ClientboundTabListPacket", "ClientboundPlayerChatPacket",
+                "ClientboundResetScorePacket", "ClientboundTabListPacket",
                 "ClientboundDisguisedChatPacket", "ClientboundPlayerCombatKillPacket")) {
             assertTrue(hide.contains(c), "locked-info hide must include " + c);
         }
+        assertFalse(hide.contains("ClientboundPlayerChatPacket"),
+                "H-01: signed chat must be intercepted at sendPlayerChatMessage HEAD, not dropped at packet layer");
         for (String keep : List.of("ClientboundLoginPacket", "ClientboundRespawnPacket", "ClientboundSetActionBarTextPacket",
                 "ClientboundSetTitleTextPacket", "ClientboundSetSubtitleTextPacket", "ClientboundSystemChatPacket",
                 "ClientboundPlayerInfoUpdatePacket", "ClientboundPlayerInfoRemovePacket", "ClientboundKeepAlivePacket")) {
