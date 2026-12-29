@@ -78,22 +78,53 @@ public final class UniLoginFabric implements ModInitializer {
         if (server.isDedicated()) {
             return false;
         }
-        if (server.isSinglePlayer()) {
-            return true; // plain singleplayer world
+        if (!isLanPublished(server)) {
+            return true; // plain singleplayer world (not opened to LAN)
         }
         boolean exempt = !cfg.lan.authEnabled;
         if (!exempt && cfg.lan.hostBypass) {
             try {
-                // Integrated LAN world: the host is the first player in the list.
-                java.util.List<net.minecraft.entity.player.ServerPlayerEntity> players =
-                        server.getPlayerManager().getPlayers();
-                exempt = firstJoiner ? players.isEmpty()
-                        : (!players.isEmpty() && playerName.equalsIgnoreCase(players.get(0).getGameProfile().getName()));
+                // Integrated LAN world: prefer the integrated server host username, falling back
+                // to the first player in the player list.
+                String hostName = server.getUserName();
+                if (hostName != null && !hostName.isEmpty()) {
+                    exempt = playerName.equalsIgnoreCase(hostName);
+                } else {
+                    java.util.List<net.minecraft.entity.player.ServerPlayerEntity> players =
+                            server.getPlayerManager().getPlayers();
+                    exempt = firstJoiner ? players.isEmpty()
+                            : (!players.isEmpty() && playerName.equalsIgnoreCase(players.get(0).getGameProfile().getName()));
+                }
             } catch (Throwable ignored) {
-                // no host bypass if the player list is unavailable
+                // no host bypass if the host identity is unavailable
             }
         }
         return exempt;
+    }
+
+    /**
+     * Returns true when a non-dedicated (integrated) server has actually been opened to LAN.
+     * On Minecraft 1.13.2, {@link MinecraftServer#isSinglePlayer()} checks {@code userName != null},
+     * which stays true even after Open to LAN; Legacy Yarn maps {@code IntegratedServer.isPublished()}
+     * as {@link MinecraftServer#shouldBroadcastConsoleToIps()} ({@code lanPort > -1}) alongside
+     * {@link MinecraftServer#getServerPort()}.
+     */
+    static boolean isLanPublished(MinecraftServer server) {
+        if (server == null || server.isDedicated()) {
+            return false;
+        }
+        try {
+            if (server.shouldBroadcastConsoleToIps()) {
+                return true;
+            }
+        } catch (Throwable ignored) {
+            // fall through to port check
+        }
+        try {
+            return server.getServerPort() > 0;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     /** Called on the server thread from the MinecraftServer mixin before the server starts ticking. */

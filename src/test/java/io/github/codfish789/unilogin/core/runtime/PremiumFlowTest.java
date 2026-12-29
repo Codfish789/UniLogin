@@ -335,7 +335,9 @@ class PremiumFlowTest {
 
         Account after = Storage.now(storage.findByName("requser")).get();
         assertEquals(provisioned.id, after.id, "first-set password updates the existing row; no duplicate account");
-        assertEquals(1, Storage.now(storage.countAccountsByIp("203.0.113.50")), "exactly one account row exists");
+        assertEquals(provisioned.id, Storage.now(storage.findByUuid(uuid.toString())).get().id, "single account row by uuid");
+        assertEquals(0, Storage.now(storage.countAccountsByIp("203.0.113.50")),
+                "PREMIUM_VERIFIED account does not consume offline IP registration limit");
         assertEquals("PREMIUM_VERIFIED", after.authSource);
         assertEquals(uuid.toString(), after.uuid);
         assertTrue(after.passwordHash.startsWith("$unilogin$bcrypt-sha256$12$"));

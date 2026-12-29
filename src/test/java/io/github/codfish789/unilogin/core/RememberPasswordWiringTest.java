@@ -288,8 +288,10 @@ class RememberPasswordWiringTest {
         int rp = saveBody.indexOf("o.addProperty(\"rememberedPassword\"");
         assertTrue(keybind > 0 && keybind < rs && rs < ru && ru < rp, "remembered fields written after keybind");
         assertTrue(saveBody.indexOf("if (isRecordPresent()) {") < rs, "only written when a record exists");
-        assertTrue(saveBody.contains("Files.setPosixFilePermissions(f, PosixFilePermissions.fromString(\"rw-------\"));"),
-                "POSIX 0600 best effort");
+        assertTrue(saveBody.contains("ClientConfigFile.writePrivateAtomically("),
+                "atomic private write (POSIX 0600 on temp file before move)");
+        assertFalse(saveBody.contains("Files.setPosixFilePermissions(f,"),
+                "M-04: no post-move setPosixFilePermissions on destination path");
         assertTrue(cfg.contains("static volatile Path fileOverride;"), "package-visible test path hook");
         int load = cfg.indexOf("public static synchronized void load() {");
         String loadBody = cfg.substring(load, cfg.indexOf("public static synchronized void save()", load));

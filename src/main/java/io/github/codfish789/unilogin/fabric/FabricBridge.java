@@ -1,7 +1,12 @@
 package io.github.codfish789.unilogin.fabric;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -16,6 +21,9 @@ import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtList;
 import net.minecraft.network.Packet;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.BossBarS2CPacket;
@@ -60,9 +68,9 @@ public final class FabricBridge implements RuntimeBridge {
     /** task-237: per-connection flag: the client's metadata model is known-cleared (hide ran). */
     private final java.util.Set<UUID> clientMetadataCleared = java.util.Collections.newSetFromMap(
             new java.util.concurrent.ConcurrentHashMap<UUID, Boolean>());
-    private final String proxyMode;
+    /** Fallback config used only when no live AuthManager runtime is installed (e.g. unit tests). */
+    private volatile Config fallbackConfig;
     private static volatile boolean proxyWarned;
-    private static volatile boolean inventoryUnsupportedLogged;
 
     public FabricBridge(MinecraftServer server) {
         this(server, Config.defaults());
@@ -70,8 +78,16 @@ public final class FabricBridge implements RuntimeBridge {
 
     public FabricBridge(MinecraftServer server, Config cfg) {
         this.server = server;
-        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null ? "NONE" : cfg.proxy.mode;
-        this.proxyMode = mode.trim().toUpperCase(Locale.ROOT);
+        this.fallbackConfig = cfg == null ? Config.defaults() : cfg;
+    }
+
+    /** H-05: Always read proxy.mode and proxy.trustedProxies live from the active config. */
+    private Config liveConfig() {
+        AuthManager rm = io.github.codfish789.unilogin.UniLoginFabric.runtime();
+        if (rm != null && rm.config() != null) {
+            return rm.config();
+        }
+        return fallbackConfig == null ? Config.defaults() : fallbackConfig;
     }
 
     /** Drains tasks queued by netty callbacks; called every server tick on the main thread. */
@@ -210,34 +226,208 @@ public final class FabricBridge implements RuntimeBridge {
             return null;
         }
         try {
+            if (p.networkHandler != null && p.networkHandler.connection != null) {
+                SocketAddress addr = p.networkHandler.connection.getAddress();
+                if (addr instanceof InetSocketAddress) {
+                    InetAddress ia = ((InetSocketAddress) addr).getAddress();
+                    if (ia != null) {
+                        return normalizeIp(ia.getHostAddress());
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // fall through to getIp()
+        }
+        try {
             return normalizeIp(p.getIp());
         } catch (Throwable ignored) {
             return null;
         }
     }
 
+    /**
+     * H-05: Strict IP literal normalization (IPv4/IPv6 only; no DNS lookup). Non-IP strings such
+     * as "local" or "&lt;unknown&gt;" return {@code null} so callers fail closed.
+     */
     public static String normalizeIp(String raw) {
         if (raw == null) {
             return null;
         }
         String s = raw.trim();
-        if (s.isEmpty()) {
+        if (s.isEmpty() || "local".equalsIgnoreCase(s) || "<unknown>".equalsIgnoreCase(s)) {
             return null;
         }
-        int slash = s.indexOf('/');
-        if (slash >= 0) {
-            s = s.substring(0, slash);
+        if (s.startsWith("/")) {
+            s = s.substring(1);
         }
-        return s;
+        if (s.startsWith("[")) {
+            int close = s.indexOf(']');
+            if (close < 0) {
+                return null;
+            }
+            s = s.substring(1, close);
+        } else {
+            int firstColon = s.indexOf(':');
+            int lastColon = s.lastIndexOf(':');
+            if (firstColon > 0 && firstColon == lastColon) {
+                // IPv4:port
+                s = s.substring(0, firstColon);
+            }
+        }
+        int zone = s.indexOf('%');
+        if (zone >= 0) {
+            s = s.substring(0, zone);
+        }
+        if (s.isEmpty() || s.length() > 45 || !s.matches("[0-9a-fA-F:.]+")) {
+            return null;
+        }
+        boolean looksV4 = s.indexOf(':') < 0;
+        if (looksV4) {
+            String[] parts = s.split("\\.", -1);
+            if (parts.length != 4) {
+                return null;
+            }
+            for (String part : parts) {
+                if (part.isEmpty() || part.length() > 3) {
+                    return null;
+                }
+                for (int i = 0; i < part.length(); i++) {
+                    if (part.charAt(i) < '0' || part.charAt(i) > '9') {
+                        return null;
+                    }
+                }
+                int v = Integer.parseInt(part);
+                if (v < 0 || v > 255) {
+                    return null;
+                }
+            }
+        }
+        try {
+            InetAddress addr = InetAddress.getByName(s);
+            return addr.getHostAddress();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static boolean isLoopbackIp(String ip) {
+        if (ip == null) {
+            return true;
+        }
+        try {
+            return InetAddress.getByName(ip).isLoopbackAddress();
+        } catch (Throwable ignored) {
+            return ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1");
+        }
+    }
+
+    /** H-05: Checks whether {@code ip} matches any exact IP or CIDR in {@code trustedProxies}. */
+    public static boolean isTrustedProxy(String ip, List<String> trustedProxies) {
+        String norm = normalizeIp(ip);
+        if (norm == null || trustedProxies == null || trustedProxies.isEmpty()) {
+            return false;
+        }
+        byte[] target;
+        try {
+            target = InetAddress.getByName(norm).getAddress();
+        } catch (Throwable ignored) {
+            return false;
+        }
+        for (String entry : trustedProxies) {
+            if (entry == null) {
+                continue;
+            }
+            String trimmed = entry.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int slash = trimmed.indexOf('/');
+            if (slash < 0) {
+                String entryNorm = normalizeIp(trimmed);
+                if (entryNorm != null && entryNorm.equalsIgnoreCase(norm)) {
+                    return true;
+                }
+                continue;
+            }
+            String baseStr = normalizeIp(trimmed.substring(0, slash));
+            if (baseStr == null) {
+                continue;
+            }
+            int bits;
+            try {
+                bits = Integer.parseInt(trimmed.substring(slash + 1).trim());
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            try {
+                byte[] base = InetAddress.getByName(baseStr).getAddress();
+                if (base.length != target.length || bits < 0 || bits > base.length * 8) {
+                    continue;
+                }
+                boolean match = true;
+                for (int i = 0; i < target.length; i++) {
+                    int rem = bits - i * 8;
+                    if (rem >= 8) {
+                        if (target[i] != base[i]) {
+                            match = false;
+                            break;
+                        }
+                    } else if (rem > 0) {
+                        int mask = (0xFF << (8 - rem)) & 0xFF;
+                        if ((target[i] & mask) != (base[i] & mask)) {
+                            match = false;
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
+                }
+                if (match) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+                // ignore malformed CIDR
+            }
+        }
+        return false;
+    }
+
+    public static boolean isIpConfirmedForRaw(String rawIp, Config cfg) {
+        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null
+                ? "NONE" : cfg.proxy.mode.trim().toUpperCase(Locale.ROOT);
+        String ip = normalizeIp(rawIp);
+        if (ip == null) {
+            return false;
+        }
+        if (!"NONE".equals(mode)) {
+            List<String> trusted = cfg != null && cfg.proxy != null ? cfg.proxy.trustedProxies : null;
+            if (!isTrustedProxy(ip, trusted)) {
+                return false;
+            }
+            if (!proxyWarned) {
+                proxyWarned = true;
+                LOG.error("UniLogin proxy.mode={} is not implemented on 1.13.2-Fabric; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
+                        mode);
+            }
+            return false;
+        }
+        return !isLoopbackIp(ip);
     }
 
     @Override
     public boolean isIpConfirmed(UUID playerId) {
-        if (!"NONE".equals(proxyMode)) {
+        Config cfg = liveConfig();
+        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null
+                ? "NONE" : cfg.proxy.mode.trim().toUpperCase(Locale.ROOT);
+        if (!"NONE".equals(mode)) {
+            String peerIp = playerIp(playerId);
+            if (!isTrustedProxy(peerIp, cfg.proxy.trustedProxies)) {
+                return false;
+            }
             if (!proxyWarned) {
                 proxyWarned = true;
-                LOG.error("UniLogin proxy.mode={} is not implemented; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
-                        proxyMode);
+                LOG.error("UniLogin proxy.mode={} is not implemented on 1.13.2-Fabric; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
+                        mode);
             }
             return false;
         }
@@ -245,7 +435,7 @@ public final class FabricBridge implements RuntimeBridge {
         if (ip == null) {
             return false;
         }
-        return !(ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1"));
+        return !isLoopbackIp(ip);
     }
 
     static String dimensionOf(ServerPlayerEntity p) {
@@ -273,18 +463,45 @@ public final class FabricBridge implements RuntimeBridge {
 
     @Override
     public byte[] captureInventoryGzip(UUID playerId) {
-        // 1.13.2 player-data NBT inventory serialisation differs from 1.12.2; inventoryBackup /
-        // pending_restore are disabled by default and rejected when enabled (see VERIFICATION).
-        if (!inventoryUnsupportedLogged) {
-            inventoryUnsupportedLogged = true;
-            LOG.info("UniLogin inventory backup is not implemented on 1.13.2-Fabric (protection.inventoryBackup stays off)");
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || p.inventory == null) {
+            return null;
         }
-        return null;
+        try {
+            NbtCompound root = new NbtCompound();
+            root.put("Inventory", p.inventory.serialize(new NbtList()));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(root, out);
+            return out.toByteArray();
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory capture failed: {}", t.getClass().getSimpleName());
+            return null;
+        }
     }
 
     @Override
     public boolean restoreInventoryGzip(UUID playerId, byte[] gzip) {
-        return false;
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || p.inventory == null || gzip == null || gzip.length == 0) {
+            return false;
+        }
+        try {
+            NbtCompound root = NbtIo.readCompressed(new ByteArrayInputStream(gzip));
+            if (root == null || !root.contains("Inventory", 9)) {
+                return false;
+            }
+            NbtList list = root.getList("Inventory", 10);
+            p.inventory.clear();
+            p.inventory.deserialize(list);
+            p.inventory.markDirty();
+            if (p.playerScreenHandler != null) {
+                p.playerScreenHandler.sendContentUpdates();
+            }
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory restore failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
     }
 
     @Override

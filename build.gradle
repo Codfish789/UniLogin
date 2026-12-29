@@ -1,3 +1,9 @@
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+    }
+}
+
 plugins {
     // Legacy Fabric 1.13.2 toolchain (validated 2026-12-26):
     //   Gradle 9.5.0 + JDK 21 runner (options.release=8), fabric-loom 1.16.2,
@@ -7,6 +13,7 @@ plugins {
     // CustomPayload packets on channel unilogin:auth.
     id "fabric-loom" version "1.16.2"
     id "legacy-looming" version "1.16.1"
+    id "com.gradleup.shadow" version "9.6.1"
 }
 
 group = project.maven_group
@@ -21,7 +28,7 @@ repositories {
 }
 
 configurations {
-    // Pure-Java runtime libraries flattened into the Universal Jar (never MC / Fabric Loader).
+    // Pure-Java runtime libraries shaded and relocated into the Universal Jar (never MC / Fabric Loader).
     bundled {
         canBeConsumed = false
         canBeResolved = true
@@ -41,8 +48,6 @@ dependencies {
     bundled('com.mysql:mysql-connector-j:8.0.33') { transitive = false }
     bundled('org.mariadb.jdbc:mariadb-java-client:3.3.3') { transitive = false }
     bundled('org.postgresql:postgresql:42.7.3') { transitive = false }
-    bundled('org.slf4j:slf4j-api:1.7.36') { transitive = false }
-    bundled('org.slf4j:slf4j-nop:1.7.36') { transitive = false }
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
@@ -87,42 +92,78 @@ tasks.withType(Test).configureEach {
     }
 }
 
+def uniLoginManifest = [
+    'Implementation-Title': 'UniLogin',
+    'Implementation-Version': project.version,
+    'Implementation-Vendor': 'Codfish789',
+    'Specification-Title': 'UniLogin',
+    'UniLogin-Spec-Version': '1.0',
+    'UniLogin-Protocol-Version': '1',
+    'UniLogin-Schema-Version': '1',
+    'UniLogin-API-Version': '1.0.0',
+    'UniLogin-Minecraft-Version': project.minecraft_version,
+    'UniLogin-Mod-Loader': 'Fabric'
+]
+
 jar {
-    archiveFileName = "${project.archives_base_name}.jar"
+    archiveClassifier = 'dev'
     manifest {
-        attributes(
-            'Implementation-Title': 'UniLogin',
-            'Implementation-Version': project.version,
-            'Implementation-Vendor': 'Codfish789',
-            'Specification-Title': 'UniLogin',
-            'UniLogin-Spec-Version': '1.0',
-            'UniLogin-Protocol-Version': '1',
-            'UniLogin-Schema-Version': '1',
-            'UniLogin-API-Version': '1.0.0',
-            'UniLogin-Minecraft-Version': project.minecraft_version,
-            'UniLogin-Mod-Loader': 'Fabric'
-        )
+        attributes(uniLoginManifest)
     }
-    from('LICENSE') {
-        into 'META-INF'
-        rename { 'LICENSE-UniLogin' }
+}
+
+tasks.named('shadowJar') {
+    configurations = [project.configurations.bundled]
+    archiveClassifier = 'dev-shadow'
+    manifest {
+        attributes(uniLoginManifest)
     }
-    from({ configurations.bundled.files.collect { zipTree(it) } }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'META-INF/versions/**'
-        exclude 'module-info.class'
-        exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
-        exclude 'META-INF/maven/**'
-        exclude 'META-INF/services/java.sql.Driver'
-    }
+    // H-13: Relocate non-JNI bundled libraries under io.github.codfish789.unilogin.libs.*
+    // (org.sqlite stays un-relocated for JNI native library bindings).
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'org.mindrot', 'io.github.codfish789.unilogin.libs.org.mindrot'
+
+    // Strip colliding / unneeded transitive packages and third-party license/service files.
+    exclude 'org/slf4j/**'
+    exclude 'com/sun/jna/**'
+    exclude 'com/google/protobuf/**'
+    exclude 'waffle/**'
+    exclude 'com/github/benmanes/caffeine/**'
+    exclude 'org/checkerframework/**'
+    exclude 'META-INF/MANIFEST.MF'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    exclude 'META-INF/versions/**'
+    exclude 'module-info.class'
+    exclude 'META-INF/maven/**'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'LICENSE*', 'NOTICE*', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'META-INF/AL2.0', 'META-INF/LGPL2.1', 'META-INF/DEPENDENCIES'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
 // Loom's remapped jar is the single Universal Jar deliverable:
 // build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar
 tasks.named('remapJar') {
+    dependsOn tasks.named('shadowJar')
+    inputFile.set(tasks.named('shadowJar').flatMap { it.archiveFile })
     archiveFileName = "${project.archives_base_name}.jar"
+    // H-15: Bundle UniLogin's MITNC-1.0 LICENSE and THIRD_PARTY_NOTICES.md at root and META-INF.
+    from('LICENSE') {
+        into ''
+    }
+    from('LICENSE') {
+        into 'META-INF'
+    }
+    from('THIRD_PARTY_NOTICES.md') {
+        into ''
+    }
+    from('THIRD_PARTY_NOTICES.md') {
+        into 'META-INF'
+    }
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
 }
 
 tasks.named('build') {

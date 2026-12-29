@@ -60,6 +60,8 @@ public final class ClientState {
     public static volatile String pendingPassword;
     public static volatile String pendingServer;
     public static volatile String pendingUsername;
+    /** M-04: suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
+    public static volatile boolean suppressRememberAutofill;
 
     private ClientState() {
     }
@@ -81,6 +83,7 @@ public final class ClientState {
         pendingToken++;
         pendingAction = 0;
         clearPendingRemember();
+        suppressRememberAutofill = false;
         serverTitle = null;
         serverWelcome = null;
     }
@@ -157,6 +160,31 @@ public final class ClientState {
             // fall through
         }
         return "";
+    }
+
+    /**
+     * M-04: Clears/suppresses the remembered password for the active (server, username) when the
+     * user runs /logout, /unregister, or /changepassword (or their canonical/namespaced aliases).
+     */
+    public static void onOutgoingChatCommand(String rawMessage) {
+        if (rawMessage == null || !rawMessage.startsWith("/")) {
+            return;
+        }
+        String trimmed = rawMessage.substring(1).trim();
+        if (trimmed.isEmpty()) {
+            return;
+        }
+        int sp = trimmed.indexOf(' ');
+        String root = (sp < 0 ? trimmed : trimmed.substring(0, sp)).toLowerCase(Locale.ROOT);
+        int colon = root.indexOf(':');
+        if (colon >= 0) {
+            root = root.substring(colon + 1);
+        }
+        if ("logout".equals(root) || "unregister".equals(root)
+                || "changepassword".equals(root) || "cp".equals(root)) {
+            suppressRememberAutofill = true;
+            ClientConfig.forgetRememberedIfMatches(rememberServerKey(), rememberUsername());
+        }
     }
 
     public static boolean isAuthenticated() {
@@ -259,7 +287,12 @@ public final class ClientState {
         long now = System.currentTimeMillis();
         // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
-        boolean freshEpisode = phase == Phase.AUTHENTICATED || challenge == null;
+        boolean wasAuthenticated = phase == Phase.AUTHENTICATED;
+        boolean freshEpisode = wasAuthenticated || challenge == null;
+        if (wasAuthenticated) {
+            // M-04: relock after /logout or /unregister (including via custom aliases) suppresses autofill.
+            suppressRememberAutofill = true;
+        }
         deadline = ClientViewPolicy.adoptOrClampDeadline(freshEpisode ? 0L : deadline, now,
                 c.authTimeoutSeconds);
         challenge = c;
@@ -367,6 +400,7 @@ public final class ClientState {
             if (ar.authMethod >= 1 && ar.authMethod <= 4) {
                 LOG.info("UniLogin client: AuthResult OK - authenticated (authMethod={})", ar.authMethod);
                 phase = Phase.AUTHENTICATED;
+                suppressRememberAutofill = false;
                 challenge = null;
                 helloSent = false;
                 remainingAttempts = 0xFF;

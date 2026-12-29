@@ -134,11 +134,6 @@ public final class ClientRuntime {
         } catch (Throwable ignored) {
             // never break the client tick loop
         }
-        try {
-            AutoClientProbe.tick(mc);
-        } catch (Throwable ignored) {
-            // probe must never break the client tick
-        }
     }
 
     /** Handler instance currently delivering a UniLogin payload (set by ClientPlayNetworkHandlerMixin). */

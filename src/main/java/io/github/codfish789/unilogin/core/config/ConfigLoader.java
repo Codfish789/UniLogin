@@ -672,7 +672,7 @@ public final class ConfigLoader {
         Config.Audit audit = new Config.Audit(
                 bool(auo, "enabled", "audit.enabled", base.audit.enabled, ctx),
                 string(auo, "path", "audit.path", base.audit.path,
-                        v -> !v.isEmpty() && !v.contains("..") && !Paths.get(v).isAbsolute(), ctx),
+                        ConfigLoader::isSafeRelativePath, ctx),
                 enumString(auo, "rotation", "audit.rotation", base.audit.rotation, ctx, "DAILY", "SIZE", "NONE"),
                 integer(auo, "maxFileSizeMb", "audit.maxFileSizeMb", 1, 1024, base.audit.maxFileSizeMb, ctx),
                 integer(auo, "maxBackupFiles", "audit.maxBackupFiles", 0, 1000, base.audit.maxBackupFiles, ctx));
@@ -805,6 +805,17 @@ public final class ConfigLoader {
             }
         }
         return new Config.Aliases(out[0], out[1], out[2], out[3], out[4], out[5]);
+    }
+
+    private static boolean isSafeRelativePath(String v) {
+        if (v == null || v.isEmpty() || v.length() > 512 || v.contains("..")) {
+            return false;
+        }
+        try {
+            return !Paths.get(v).isAbsolute();
+        } catch (java.nio.file.InvalidPathException e) {
+            return false;
+        }
     }
 
     private static boolean hasControl(String v) {

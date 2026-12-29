@@ -2,8 +2,8 @@ package io.github.codfish789.unilogin.client;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 import com.google.gson.JsonObject;
@@ -30,8 +30,11 @@ public final class ClientConfig {
     private static volatile String rememberedUsername;
     private static volatile String rememberedPassword;
 
+    /** M-04: Maximum accepted size for client.json (64 KiB). */
+    public static final long MAX_CONFIG_BYTES = 65536L;
+
     /** Test hook: explicit client.json path; null = the real Minecraft run directory. */
-    static volatile Path fileOverride;
+    public static volatile Path fileOverride;
 
     private ClientConfig() {
     }
@@ -64,7 +67,18 @@ public final class ClientConfig {
         rememberedPassword = null;
         try {
             Path f = file();
-            if (!Files.isRegularFile(f)) {
+            if (f == null || Files.isSymbolicLink(f) || !Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) {
+                return;
+            }
+            Path parent = f.toAbsolutePath().getParent();
+            if (parent != null && Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
+                // Validate canonical parent directory before reading (reject symlink parent mismatch).
+                Path realParent = parent.toRealPath();
+                if (!realParent.equals(parent.normalize())) {
+                    return;
+                }
+            }
+            if (Files.size(f) > MAX_CONFIG_BYTES) {
                 return;
             }
             JsonObject o = new JsonParser().parse(new String(Files.readAllBytes(f), StandardCharsets.UTF_8)).getAsJsonObject();
@@ -110,12 +124,6 @@ public final class ClientConfig {
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
             io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f, o.toString() + "\n");
-            // Best effort on POSIX filesystems: owner read/write only. Windows: untouched.
-            try {
-                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // not a POSIX filesystem or unsupported: ignore
-            }
         } catch (Throwable ignored) {
             // best effort; never break gameplay or authentication
         }

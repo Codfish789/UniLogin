@@ -134,6 +134,9 @@ public final class GuiUniLogin extends Screen {
             if (!this.registerForm && this.passwordBox != null) {
                 String saved = ClientConfig.rememberedPasswordFor(ClientState.rememberServerKey(),
                         ClientState.rememberUsername());
+                if (ClientState.suppressRememberAutofill) {
+                    saved = null;
+                }
                 if (saved != null && !saved.isEmpty()) {
                     this.passwordBox.setText(saved);
                     this.passwordBox.setCursor(saved.length());

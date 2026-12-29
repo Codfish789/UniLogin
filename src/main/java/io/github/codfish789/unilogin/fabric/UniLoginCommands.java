@@ -1,5 +1,7 @@
 package io.github.codfish789.unilogin.fabric;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -11,11 +13,13 @@ import io.github.codfish789.unilogin.UniLoginFabric;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
+import net.minecraft.class_3893;
 import net.minecraft.class_3915;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
+import net.minecraft.server.command.Console;
 
 /**
  * 1.13.2 Fabric command integration:
@@ -234,15 +238,82 @@ public final class UniLoginCommands {
         }
     }
 
+    private static final Field SOURCE_OUTPUT_FIELD = findSourceOutputField();
+
+    private static Field findSourceOutputField() {
+        for (Field f : class_3915.class.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && class_3893.class.isAssignableFrom(f.getType())) {
+                try {
+                    f.setAccessible(true);
+                    return f;
+                } catch (Throwable ignored) {
+                    // try next
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Object commandOutput(class_3915 src) {
+        if (src == null || SOURCE_OUTPUT_FIELD == null) {
+            return null;
+        }
+        try {
+            return SOURCE_OUTPUT_FIELD.get(src);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static int sourcePermLevel(class_3915 src) {
+        if (src == null) {
+            return 0;
+        }
+        for (int lvl = 4; lvl >= 1; lvl--) {
+            if (src.method_17575(lvl)) {
+                return lvl;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * C-01: Validates non-player admin command sources strictly against the real CommandOutput
+     * instance ({@link MinecraftServer} or RCON {@link Console}) plus permission level 4,
+     * rejecting command blocks, datapack functions, entities, and spoofed "Server"/"Rcon" names.
+     */
+    public static boolean isAuthorizedNonPlayerSource(Entity entity, Object output, boolean hasLevel4) {
+        if (entity != null || !hasLevel4 || output == null) {
+            return false;
+        }
+        return output instanceof MinecraftServer || output instanceof Console;
+    }
+
+    public static String nonPlayerActorName(Object output) {
+        if (output instanceof Console) {
+            return "RCON";
+        }
+        if (output instanceof MinecraftServer) {
+            return "CONSOLE";
+        }
+        return "UNKNOWN";
+    }
+
     private static int runSelf(class_3915 src, String canonicalRoot, String args) {
         AuthManager rm = UniLoginFabric.runtime();
         if (rm == null) {
             return 0;
         }
         Entity e = src.method_17469();
+        Object output = commandOutput(src);
         if (!(e instanceof ServerPlayerEntity)) {
             src.method_17459(Components.fromLegacy(rm.i18n().text(rm.config().language.defaultLocale,
                     "unilogin.error.player_only")), false);
+            return 0;
+        }
+        if (output != null && output != e) {
+            src.method_17459(Components.fromLegacy(rm.i18n().text(rm.config().language.defaultLocale,
+                    "unilogin.error.command_not_allowed")), false);
             return 0;
         }
         ServerPlayerEntity p = (ServerPlayerEntity) e;
@@ -256,20 +327,25 @@ public final class UniLoginCommands {
             return 0;
         }
         Entity e = src.method_17469();
+        Object output = commandOutput(src);
         if (e instanceof ServerPlayerEntity) {
+            // C-01: Reject /execute as <player> from another player, command block, or function.
+            if (output != null && output != e) {
+                src.method_17459(Components.fromLegacy(rm.i18n().text(rm.config().language.defaultLocale,
+                        "unilogin.error.command_not_allowed")), false);
+                return 0;
+            }
             ServerPlayerEntity p = (ServerPlayerEntity) e;
+            int effectiveOp = Math.min(rm.bridge().opLevel(p.getUuid()), sourcePermLevel(src));
             AuthManager.Actor actor = new AuthManager.Actor(p.getUuid(), p.getGameProfile().getName(),
-                    rm.bridge().playerIp(p.getUuid()), false, rm.bridge().opLevel(p.getUuid()));
+                    rm.bridge().playerIp(p.getUuid()), false, effectiveOp);
             rm.handleAdminCommand(actor, args == null ? "" : args);
             return 1;
         }
-        String name = src.method_17466();
-        MinecraftServer server = src.method_17473();
-        boolean consoleLike = e == null && src.method_17575(4)
-                && (server == null || server.isDedicated() || "Server".equals(name) || "Rcon".equals(name));
-        if (consoleLike) {
+        if (isAuthorizedNonPlayerSource(e, output, src.method_17575(4))) {
             final class_3915 source = src;
-            rm.handleAdminCommand(new AuthManager.Actor(null, "CONSOLE", null, true, 4,
+            String actorName = nonPlayerActorName(output);
+            rm.handleAdminCommand(new AuthManager.Actor(null, actorName, null, true, 4,
                     legacy -> source.method_17459(Components.fromLegacy(legacy), false)),
                     args == null ? "" : args);
             return 1;

@@ -101,6 +101,50 @@ public final class UniLoginChannelGuard {
      * REMOVE packets for the same bar UUIDs clear the client-side bars again.
      */
     private static final Map<UUID, Map<UUID, BossBarS2CPacket>> BARS = new ConcurrentHashMap<>();
+    /**
+     * H-12: BossBarS2CPacket.getUuid() and getAction() are annotated @Environment(EnvType.CLIENT)
+     * and stripped on dedicated servers. Read both fields directly via cached reflection instead.
+     */
+    private static final Field BOSSBAR_UUID_FIELD = findBossBarField(UUID.class);
+    private static final Field BOSSBAR_ACTION_FIELD = findBossBarField(BossBarS2CPacket.Action.class);
+
+    private static Field findBossBarField(Class<?> type) {
+        for (Field f : BossBarS2CPacket.class.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) && f.getType() == type) {
+                try {
+                    f.setAccessible(true);
+                    return f;
+                } catch (Throwable ignored) {
+                    // try next
+                }
+            }
+        }
+        return null;
+    }
+
+    public static UUID bossBarUuid(BossBarS2CPacket packet) {
+        if (packet == null || BOSSBAR_UUID_FIELD == null) {
+            return null;
+        }
+        try {
+            Object v = BOSSBAR_UUID_FIELD.get(packet);
+            return v instanceof UUID ? (UUID) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    public static BossBarS2CPacket.Action bossBarAction(BossBarS2CPacket packet) {
+        if (packet == null || BOSSBAR_ACTION_FIELD == null) {
+            return null;
+        }
+        try {
+            Object v = BOSSBAR_ACTION_FIELD.get(packet);
+            return v instanceof BossBarS2CPacket.Action ? (BossBarS2CPacket.Action) v : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     private UniLoginChannelGuard() {
     }
@@ -231,7 +275,8 @@ public final class UniLoginChannelGuard {
     }
 
     private static void captureBossBar(UUID uuid, BossBarS2CPacket packet) {
-        if (uuid == null || packet == null || packet.getUuid() == null) {
+        UUID barUuid = bossBarUuid(packet);
+        if (uuid == null || packet == null || barUuid == null) {
             return;
         }
         Map<UUID, BossBarS2CPacket> m = BARS.get(uuid);
@@ -242,10 +287,10 @@ public final class UniLoginChannelGuard {
                 m = prev;
             }
         }
-        if (packet.getAction() == BossBarS2CPacket.Action.REMOVE) {
-            m.remove(packet.getUuid());
+        if (bossBarAction(packet) == BossBarS2CPacket.Action.REMOVE) {
+            m.remove(barUuid);
         } else {
-            m.put(packet.getUuid(), packet);
+            m.put(barUuid, packet);
         }
     }
 
@@ -263,25 +308,20 @@ public final class UniLoginChannelGuard {
      * the action + UUID for REMOVE; remaining fields are ignored on write/read).
      */
     public static BossBarS2CPacket bossBarRemovePacket(BossBarS2CPacket original) {
-        if (original == null || original.getUuid() == null) {
+        UUID barUuid = bossBarUuid(original);
+        if (original == null || barUuid == null) {
             return null;
         }
         BossBarS2CPacket p = new BossBarS2CPacket();
-        for (Field f : BossBarS2CPacket.class.getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers())) {
-                continue;
+        try {
+            if (BOSSBAR_UUID_FIELD != null) {
+                BOSSBAR_UUID_FIELD.set(p, barUuid);
             }
-            try {
-                if (f.getType() == UUID.class) {
-                    f.setAccessible(true);
-                    f.set(p, original.getUuid());
-                } else if (BossBarS2CPacket.Action.class == f.getType()) {
-                    f.setAccessible(true);
-                    f.set(p, BossBarS2CPacket.Action.REMOVE);
-                }
-            } catch (Throwable ignored) {
-                // field layout difference: best effort
+            if (BOSSBAR_ACTION_FIELD != null) {
+                BOSSBAR_ACTION_FIELD.set(p, BossBarS2CPacket.Action.REMOVE);
             }
+        } catch (Throwable ignored) {
+            // field layout difference: best effort
         }
         return p;
     }

@@ -8,6 +8,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Tickable;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -22,7 +23,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(MinecraftServer.class)
 public abstract class MinecraftServerMixin {
-    private static volatile boolean unilogin$tickableAdded;
+    @Unique
+    private boolean unilogin$tickableAdded;
 
     @Inject(method = "run", at = @At("HEAD"))
     private void unilogin$onRunHead(CallbackInfo ci) {
