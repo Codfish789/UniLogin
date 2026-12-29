@@ -21,7 +21,8 @@ import java.util.Map;
  * coremod loads before the game.</p>
  */
 @IFMLLoadingPlugin.MCVersion("1.9.4")
-@IFMLLoadingPlugin.TransformerExclusions({"io.github.codfish789.unilogin.coremod"})
+@IFMLLoadingPlugin.SortingIndex(1001)
+@IFMLLoadingPlugin.TransformerExclusions({"io.github.codfish789.unilogin.coremod."})
 public final class LoginGuardCoremod implements IFMLLoadingPlugin {
 
     @Override

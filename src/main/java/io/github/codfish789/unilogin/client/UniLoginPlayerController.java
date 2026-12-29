@@ -40,30 +40,32 @@ import org.apache.logging.log4j.Logger;
 public final class UniLoginPlayerController extends PlayerControllerMP {
 
     private static final Logger LOG = LogManager.getLogger("UniLogin");
+    private final PlayerControllerMP originalController;
 
-    public UniLoginPlayerController(Minecraft mc, NetHandlerPlayClient netHandler) {
+    public UniLoginPlayerController(Minecraft mc, NetHandlerPlayClient netHandler, PlayerControllerMP original) {
         super(mc, netHandler);
+        this.originalController = original;
     }
 
-    /** Replace the vanilla controller once per client session; safe to call every tick. */
+    /** Replace the vanilla controller only while locally locked; safe to call every tick. */
     static void ensureInstalled(Minecraft mc) {
         if (mc == null) {
             return;
         }
         try {
+            if (!locked()) {
+                restoreIfUnlocked(mc);
+                return;
+            }
             PlayerControllerMP cur = mc.playerController;
             if (cur == null || cur instanceof UniLoginPlayerController) {
                 return;
             }
-            UniLoginPlayerController ctl = new UniLoginPlayerController(mc, mc.getConnection());
-            // NetHandlerPlayClient sets the game type on the vanilla controller right after
-            // creating it; our replacement must inherit it (creative/adventure accuracy).
+            UniLoginPlayerController ctl = new UniLoginPlayerController(mc, mc.getConnection(), cur);
             try {
-                if (mc.theWorld != null && mc.theWorld.getWorldInfo() != null) {
-                    WorldSettings.GameType gt = mc.theWorld.getWorldInfo().getGameType();
-                    if (gt != null) {
-                        ctl.setGameType(gt);
-                    }
+                WorldSettings.GameType gt = cur.getCurrentGameType();
+                if (gt != null) {
+                    ctl.setGameType(gt);
                 }
             } catch (Throwable ignored) {
                 // keep SURVIVAL default
@@ -71,6 +73,32 @@ public final class UniLoginPlayerController extends PlayerControllerMP {
             mc.playerController = ctl;
         } catch (Throwable t) {
             LOG.warn("UniLogin client: local interaction lock unavailable ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    /** Restore the original PlayerControllerMP once the player is no longer locally locked. */
+    static void restoreIfUnlocked(Minecraft mc) {
+        if (mc == null) {
+            return;
+        }
+        try {
+            PlayerControllerMP cur = mc.playerController;
+            if (cur instanceof UniLoginPlayerController) {
+                PlayerControllerMP orig = ((UniLoginPlayerController) cur).originalController;
+                if (orig != null) {
+                    try {
+                        WorldSettings.GameType gt = cur.getCurrentGameType();
+                        if (gt != null) {
+                            orig.setGameType(gt);
+                        }
+                    } catch (Throwable ignored) {
+                        // best effort game type sync
+                    }
+                    mc.playerController = orig;
+                }
+            }
+        } catch (Throwable ignored) {
+            // best effort restore
         }
     }
 

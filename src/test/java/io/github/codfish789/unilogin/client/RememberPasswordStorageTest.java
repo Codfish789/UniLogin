@@ -357,4 +357,35 @@ public class RememberPasswordStorageTest {
                 ResultCode.OK, 0, 0, 0, 1));
         assertEquals("newpw", ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
     }
+
+    @Test
+    public void c06UnknownOrEmptyServerKeyNeverSavesOrAutofills() {
+        assertFalse(ClientRuntime.isRememberableServerKey(null));
+        assertFalse(ClientRuntime.isRememberableServerKey(""));
+        assertFalse(ClientRuntime.isRememberableServerKey("   "));
+        assertFalse(ClientRuntime.isRememberableServerKey("unknown"));
+        assertFalse(ClientRuntime.isRememberableServerKey("UNKNOWN"));
+        assertTrue(ClientRuntime.isRememberableServerKey("play.example.com:25565"));
+
+        ClientRuntime.rememberLogin("unknown", "Steve", "Secret123!");
+        assertNull(ClientRuntime.rememberedPasswordFor("unknown", "Steve"));
+        ClientRuntime.rememberLogin("", "Steve", "Secret123!");
+        assertNull(ClientRuntime.rememberedPasswordFor("", "Steve"));
+    }
+
+    @Test
+    public void m04SensitiveCommandsSuppressAutofill() {
+        ClientRuntime.suppressAutofill = false;
+        ClientRuntime.onSensitiveClientCommand("/logout");
+        assertTrue(ClientRuntime.suppressAutofill);
+        ClientRuntime.suppressAutofill = false;
+        ClientRuntime.onSensitiveClientCommand("/unregister OldPw!1");
+        assertTrue(ClientRuntime.suppressAutofill);
+        ClientRuntime.suppressAutofill = false;
+        ClientRuntime.onSensitiveClientCommand("/changepassword OldPw!1 NewPw!2");
+        assertTrue(ClientRuntime.suppressAutofill);
+        ClientRuntime.suppressAutofill = false;
+        ClientRuntime.onSensitiveClientCommand("plain chat");
+        assertFalse(ClientRuntime.suppressAutofill);
+    }
 }

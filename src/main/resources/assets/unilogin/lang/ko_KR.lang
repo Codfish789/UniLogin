@@ -90,3 +90,5 @@ unilogin.reminder.subtitle.register=&b/register&r &7<비밀번호> <확인>
 unilogin.reminder.subtitle.login=&b/login&r &7<비밀번호>
 unilogin.reminder.actionbar=&7남은 시간: &6{seconds}초 &8· &7남은 시도: &6{attempts}
 unilogin.gui.checkbox.rememberPassword=비밀번호 기억
+unilogin.chat.protocolMismatch=클라이언트 프로토콜({clientVersion})이 서버({serverVersion})와 호환되지 않습니다. 채팅 명령 로그인으로 전환되었습니다.
+unilogin.chat.register.successLoginRequired=등록이 완료되었습니다. 로그인하려면 /login <password>를 입력하세요.

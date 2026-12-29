@@ -90,3 +90,5 @@ unilogin.reminder.subtitle.register=&b/register&r &7<Passwort> <Bestätigung>
 unilogin.reminder.subtitle.login=&b/login&r &7<Passwort>
 unilogin.reminder.actionbar=&7Verbleibend: &6{seconds}s &8· &7Versuche übrig: &6{attempts}
 unilogin.gui.checkbox.rememberPassword=Passwort merken
+unilogin.chat.protocolMismatch=Ihr Client-Protokoll ({clientVersion}) ist nicht mit dem Server ({serverVersion}) kompatibel. Auf Chat-Befehlsanmeldung umgestellt.
+unilogin.chat.register.successLoginRequired=Registrierung erfolgreich. Bitte geben Sie /login <password> ein, um sich anzumelden.

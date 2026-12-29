@@ -1,7 +1,9 @@
 package io.github.codfish789.unilogin.core;
 
-import org.mindrot.jbcrypt.BCrypt;
+import io.github.codfish789.unilogin.util.BundledLibs;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -40,6 +42,63 @@ public final class BCryptSha256 {
 
     private static final char[] BCRYPT_ALPHABET =
             "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789".toCharArray();
+
+    private static volatile Method bcryptGensalt;
+    private static volatile Method bcryptHashpw;
+
+    private static void ensureBcryptMethods() {
+        if (bcryptGensalt != null && bcryptHashpw != null) {
+            return;
+        }
+        synchronized (BCryptSha256.class) {
+            if (bcryptGensalt != null && bcryptHashpw != null) {
+                return;
+            }
+            try {
+                ClassLoader loader = BundledLibs.isolatedClassLoader();
+                if (loader == null) {
+                    loader = BCryptSha256.class.getClassLoader();
+                }
+                Class<?> cls = Class.forName("org.mindrot.jbcrypt.BCrypt", true, loader);
+                Method gs = cls.getMethod("gensalt", int.class);
+                Method hp = cls.getMethod("hashpw", String.class, String.class);
+                bcryptGensalt = gs;
+                bcryptHashpw = hp;
+            } catch (Exception e) {
+                throw new IllegalStateException("jBCrypt unavailable", e);
+            }
+        }
+    }
+
+    private static String callGensalt(int cost) {
+        ensureBcryptMethods();
+        try {
+            return (String) bcryptGensalt.invoke(null, Integer.valueOf(cost));
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            throw new IllegalStateException("jBCrypt gensalt failed", cause);
+        } catch (Exception e) {
+            throw new IllegalStateException("jBCrypt gensalt failed", e);
+        }
+    }
+
+    private static String callHashpw(String password, String salt) {
+        ensureBcryptMethods();
+        try {
+            return (String) bcryptHashpw.invoke(null, password, salt);
+        } catch (InvocationTargetException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException) {
+                throw (RuntimeException) cause;
+            }
+            throw new IllegalStateException("jBCrypt hashpw failed", cause);
+        } catch (Exception e) {
+            throw new IllegalStateException("jBCrypt hashpw failed", e);
+        }
+    }
 
     private BCryptSha256() {
     }
@@ -110,8 +169,8 @@ public final class BCryptSha256 {
         }
         byte[] pre = prehashBytes(password);
         try {
-            String salt = BCrypt.gensalt(cost);
-            return encode(BCrypt.hashpw(new String(pre, StandardCharsets.US_ASCII), salt));
+            String salt = callGensalt(cost);
+            return encode(callHashpw(new String(pre, StandardCharsets.US_ASCII), salt));
         } finally {
             Arrays.fill(pre, (byte) 0);
         }
@@ -131,7 +190,7 @@ public final class BCryptSha256 {
         byte[] pre = prehashBytes(password);
         try {
             String bcryptSalt = "$2a$" + twoDigit(cost) + "$" + encodeBase64(salt16, SALT_BYTES, SALT_CHARS);
-            return encode(BCrypt.hashpw(new String(pre, StandardCharsets.US_ASCII), bcryptSalt));
+            return encode(callHashpw(new String(pre, StandardCharsets.US_ASCII), bcryptSalt));
         } finally {
             Arrays.fill(pre, (byte) 0);
         }
@@ -153,7 +212,7 @@ public final class BCryptSha256 {
         byte[] pre = prehashBytes(password);
         try {
             String bcryptSalt = "$2a$" + stored.substring(24, 26) + "$" + parsed.body;
-            String recomputed = BCrypt.hashpw(new String(pre, StandardCharsets.US_ASCII), bcryptSalt);
+            String recomputed = callHashpw(new String(pre, StandardCharsets.US_ASCII), bcryptSalt);
             // recomputed = "$2a$<cost>$" + <53-char body>
             if (recomputed == null || recomputed.length() != 7 + 53) {
                 return new Verification(State.CORRUPT, parsed.cost);

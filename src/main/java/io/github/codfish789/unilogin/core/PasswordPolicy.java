@@ -227,9 +227,10 @@ public final class PasswordPolicy {
 
     /**
      * Validate a configured whitelist regex per RUNTIME.md section 1.3: it must compile, be at
-     * most 256 chars, accept all 75 hard-safe characters, reject every other ASCII code point
-     * 0x00..0x7F, and reject sample non-ASCII characters (NBSP, section sign, zero-width space,
-     * ideographic space, CJK, emoji).
+     * most 256 chars, accept at least one safe password/character (may tighten/narrow the 75-char
+     * hard-safe set, e.g. alphanumeric-only), reject every non-safe ASCII code point 0x00..0x7F,
+     * and reject sample non-ASCII characters (NBSP, section sign, zero-width space, ideographic
+     * space, CJK, emoji).
      */
     public static boolean isValidWhitelistRegex(String candidate) {
         if (candidate == null || candidate.isEmpty() || candidate.length() > 256) {
@@ -242,17 +243,33 @@ public final class PasswordPolicy {
             return false;
         }
         try {
-            if (!compiled.matcher(SAFE_CHARS).matches()) {
+            boolean acceptsAnySafe = compiled.matcher(SAFE_CHARS).matches()
+                    || compiled.matcher("Abc123").matches()
+                    || compiled.matcher("Abc123_").matches();
+            if (!acceptsAnySafe) {
+                for (int i = 0; i < SAFE_ARRAY.length; i++) {
+                    if (compiled.matcher(String.valueOf(SAFE_ARRAY[i])).matches()) {
+                        acceptsAnySafe = true;
+                        break;
+                    }
+                }
+            }
+            if (!acceptsAnySafe) {
                 return false;
             }
             for (char c = 0; c < 0x80; c++) {
-                if (!isSafeChar(c) && compiled.matcher(String.valueOf(c)).matches()) {
-                    return false;
+                if (!isSafeChar(c)) {
+                    String single = String.valueOf(c);
+                    if (compiled.matcher(single).matches()
+                            || compiled.matcher("aA1" + single + "bB2").matches()) {
+                        return false;
+                    }
                 }
             }
             String[] samples = {"\u00A0", "\u00A7", "\u200B", "\u3000", "\u4E2D", "\uD83D\uDE00"};
             for (String sample : samples) {
-                if (compiled.matcher(sample).matches()) {
+                if (compiled.matcher(sample).matches()
+                        || compiled.matcher("aA1" + sample + "bB2").matches()) {
                     return false;
                 }
             }
