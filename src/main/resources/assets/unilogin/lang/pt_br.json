@@ -85,6 +85,6 @@
   "unilogin.error.not_supported": "This operation is not supported on this version.",
   "unilogin.error.usage": "Invalid arguments. Usage: {usage}",
   "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
-  "unilogin.gui.checkbox.rememberPassword": "Lembrar senha",
+  "unilogin.gui.checkbox.rememberPassword": "Salvar senha só em aparelho confiável",
   "unilogin.chat.register.successLoginRequired": "Registro concluído. Use /login <password> para entrar."
 }

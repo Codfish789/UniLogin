@@ -162,7 +162,10 @@ public abstract class ServerPlayNetworkHandlerMixin {
      * Apply the same whitelist as the unsigned path; allowed commands still run through the
      * vanilla signed-command handler untouched.
      */
-    @Inject(method = "handleCommandExecution", at = @At("HEAD"), cancellable = true)
+    // Preserve vanilla's last-seen and signed argument state even when execution is denied.
+    @Inject(method = "handleCommandExecution", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/command/CommandManager;execute(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
+            cancellable = true)
     private void unilogin$handleSignedCommandExecution(ChatCommandSignedC2SPacket packet,
                                                        LastSeenMessageList lastSeenMessages,
                                                        CallbackInfo ci) {

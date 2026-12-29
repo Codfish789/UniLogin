@@ -29,7 +29,7 @@ SQLite JDBC (`org.sqlite`) retains its original package name as required for JNI
 - License: BSD 2-Clause License
 - Copyright (c) 1997-2024 PostgreSQL Global Development Group
 
-## HikariCP (`com.zaxxer:HikariCP`)
+## HikariCP (`com.zaxxer:HikariCP:5.1.0`)
 - Relocated package: `io.github.codfish789.unilogin.libs.com.zaxxer.hikari`
 - License: Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 - Copyright (c) Brett Wooldridge

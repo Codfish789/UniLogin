@@ -116,7 +116,10 @@ jar {
 
 tasks.named('shadowJar') {
     configurations = [project.configurations.bundled]
+    // Relocate both the JDBC plugin descriptors and their provider class names.
+    mergeServiceFiles()
     archiveClassifier = 'dev-shadow'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
     manifest {
         attributes(uniLoginManifest)
     }
@@ -147,7 +150,7 @@ tasks.named('shadowJar') {
 }
 
 // Loom's remapped jar is the single Universal Jar deliverable:
-// build/libs/UniLogin-1.0.0-1.21.1-Fabric.jar
+// build/libs/UniLogin-1.0.0-1.20.6-Fabric.jar
 tasks.named('remapJar') {
     dependsOn tasks.named('shadowJar')
     inputFile.set(tasks.named('shadowJar').flatMap { it.archiveFile })

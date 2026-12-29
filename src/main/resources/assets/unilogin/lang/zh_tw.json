@@ -85,6 +85,6 @@
   "unilogin.error.not_supported": "This operation is not supported on this version.",
   "unilogin.error.usage": "Invalid arguments. Usage: {usage}",
   "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
-  "unilogin.gui.checkbox.rememberPassword": "記住密碼",
+  "unilogin.gui.checkbox.rememberPassword": "僅在可信任的裝置上記住密碼",
   "unilogin.chat.register.successLoginRequired": "註冊成功，請使用 /login <密碼> 登入。"
 }

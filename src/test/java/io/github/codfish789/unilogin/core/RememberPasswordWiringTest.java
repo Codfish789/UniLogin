@@ -294,16 +294,16 @@ class RememberPasswordWiringTest {
     @Test
     void allTenLocalesHaveTheRememberPasswordLabelWithoutPlaceholders() throws Exception {
         Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("en_us", "Remember password");
-        expected.put("zh_cn", "记住密码");
-        expected.put("zh_tw", "記住密碼");
-        expected.put("ja_jp", "パスワードを記憶");
-        expected.put("ko_kr", "비밀번호 기억");
-        expected.put("ru_ru", "Запомнить пароль");
-        expected.put("de_de", "Passwort merken");
-        expected.put("fr_fr", "Mémoriser le mot de passe");
-        expected.put("es_es", "Recordar contraseña");
-        expected.put("pt_br", "Lembrar senha");
+        expected.put("en_us", "Save password on trusted devices only");
+        expected.put("zh_cn", "仅在可信设备上记住密码");
+        expected.put("zh_tw", "僅在可信任的裝置上記住密碼");
+        expected.put("ja_jp", "信頼できる端末でのみパスワードを保存");
+        expected.put("ko_kr", "신뢰할 수 있는 기기에만 비밀번호 저장");
+        expected.put("ru_ru", "Запомнить только на доверенном ПК");
+        expected.put("de_de", "Nur auf vertrauten Geräten speichern");
+        expected.put("fr_fr", "Mémoriser uniquement sur un PC fiable");
+        expected.put("es_es", "Guardar clave solo en un equipo fiable");
+        expected.put("pt_br", "Salvar senha só em aparelho confiável");
         for (Map.Entry<String, String> e : expected.entrySet()) {
             String json = src("src/main/resources/assets/unilogin/i18n/" + e.getKey() + ".json");
             String key = "\"unilogin.gui.checkbox.rememberPassword\": \"" + e.getValue() + "\"";
@@ -318,16 +318,16 @@ class RememberPasswordWiringTest {
     @Test
     void allTenClientLangDictionariesMatchI18nRememberLabel() throws Exception {
         Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("en_us", "Remember password");
-        expected.put("zh_cn", "记住密码");
-        expected.put("zh_tw", "記住密碼");
-        expected.put("ja_jp", "パスワードを記憶");
-        expected.put("ko_kr", "비밀번호 기억");
-        expected.put("ru_ru", "Запомнить пароль");
-        expected.put("de_de", "Passwort merken");
-        expected.put("fr_fr", "Mémoriser le mot de passe");
-        expected.put("es_es", "Recordar contraseña");
-        expected.put("pt_br", "Lembrar senha");
+        expected.put("en_us", "Save password on trusted devices only");
+        expected.put("zh_cn", "仅在可信设备上记住密码");
+        expected.put("zh_tw", "僅在可信任的裝置上記住密碼");
+        expected.put("ja_jp", "信頼できる端末でのみパスワードを保存");
+        expected.put("ko_kr", "신뢰할 수 있는 기기에만 비밀번호 저장");
+        expected.put("ru_ru", "Запомнить только на доверенном ПК");
+        expected.put("de_de", "Nur auf vertrauten Geräten speichern");
+        expected.put("fr_fr", "Mémoriser uniquement sur un PC fiable");
+        expected.put("es_es", "Guardar clave solo en un equipo fiable");
+        expected.put("pt_br", "Salvar senha só em aparelho confiável");
         for (Map.Entry<String, String> e : expected.entrySet()) {
             String loc = e.getKey();
             String i18n = src("src/main/resources/assets/unilogin/i18n/" + loc + ".json");
