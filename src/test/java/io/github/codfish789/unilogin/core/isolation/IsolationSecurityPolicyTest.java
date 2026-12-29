@@ -36,10 +36,13 @@ class IsolationSecurityPolicyTest {
                 "ServerboundEditBookPacket", "ServerboundSignUpdatePacket", "ServerboundSetCommandBlockPacket",
                 "ServerboundSetStructureBlockPacket", "ServerboundSetJigsawBlockPacket",
                 "ServerboundSetBeaconPacket", "ServerboundRenameItemPacket", "ServerboundSelectTradePacket",
-                "ServerboundClientCommandPacket", "ServerboundChatSessionUpdatePacket",
+                "ServerboundClientCommandPacket",
                 "ServerboundResourcePackPacket"}) {
             assertTrue(IsolationSecurityPolicy.isLockedC2SDenied(n), n);
         }
+        // H-01: cryptographic chat session/ack packets must never be dropped.
+        assertFalse(IsolationSecurityPolicy.isLockedC2SDenied("ServerboundChatSessionUpdatePacket"));
+        assertFalse(IsolationSecurityPolicy.isLockedC2SDenied("ServerboundChatAckPacket"));
     }
 
     @Test
@@ -47,9 +50,10 @@ class IsolationSecurityPolicyTest {
         Set<String> overlap = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         overlap.retainAll(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         assertTrue(overlap.isEmpty(), "allow/deny overlap: " + overlap);
-        assertEquals(7, IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size(), "minimal allow-list");
+        assertEquals(9, IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size(), "minimal allow-list + H-01 chat session/ack");
         for (String n : new String[]{"ServerboundAcceptTeleportationPacket", "ServerboundChatPacket",
-                "ServerboundChatCommandPacket", "ServerboundClientInformationPacket",
+                "ServerboundChatCommandPacket", "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket",
+                "ServerboundClientInformationPacket",
                 "ServerboundCustomPayloadPacket", "ServerboundKeepAlivePacket",
                 "ServerboundCommandSuggestionPacket"}) {
             assertTrue(IsolationSecurityPolicy.isLockedC2SAllowed(n), n);

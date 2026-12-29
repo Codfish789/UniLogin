@@ -136,4 +136,84 @@ public final class ClientViewPolicy {
     public static boolean clearErrorOnChallenge(boolean preserveErrorForRotatedChallenge) {
         return !preserveErrorForRotatedChallenge;
     }
+
+    /**
+     * M-03: client-side pre-submit validation.
+     * Enforces new-password policy (length, HARD_CHARSET, whitelistRegex, confirm, username) ONLY
+     * on FORM_REGISTER. On FORM_LOGIN, enforces only non-empty and UTF-8 byte length <= 128 so
+     * existing accounts with passwords predating stricter policy changes can still log in.
+     */
+    public static String validateClientSubmit(int form, String username, String password, String confirm,
+                                              int minLength, int maxLength, String whitelistRegex) {
+        if (password == null || password.isEmpty()) {
+            return "unilogin.gui.error.emptyPassword";
+        }
+        if (form != Protocol.FORM_REGISTER) {
+            if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 128) {
+                return "unilogin.error.password_too_long";
+            }
+            return null;
+        }
+        if (confirm == null || confirm.isEmpty()) {
+            return "unilogin.gui.error.emptyConfirm";
+        }
+        if (!password.equals(confirm)) {
+            return "unilogin.gui.error.confirmMismatch";
+        }
+        if (password.length() < minLength) {
+            return "unilogin.error.password_too_short";
+        }
+        if (password.length() > maxLength
+                || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 128) {
+            return "unilogin.error.password_too_long";
+        }
+        for (int i = 0; i < password.length(); i++) {
+            if (Protocol.HARD_CHARSET.indexOf(password.charAt(i)) < 0) {
+                return "unilogin.error.password_charset";
+            }
+        }
+        if (whitelistRegex != null && !whitelistRegex.isEmpty()) {
+            try {
+                if (!java.util.regex.Pattern.compile(whitelistRegex).matcher(password).matches()) {
+                    return "unilogin.error.password_charset";
+                }
+            } catch (java.util.regex.PatternSyntaxException e) {
+                return "unilogin.error.password_charset";
+            }
+        }
+        if (username != null && !username.isEmpty() && password.equalsIgnoreCase(username)) {
+            return "unilogin.error.password_equals_username";
+        }
+        return null;
+    }
+
+    /**
+     * M-04: detects server system chat confirmations for /changepassword, /unregister, or /logout
+     * across all bundled locales so remembered credentials are cleared promptly.
+     */
+    public static boolean isCredentialInvalidatingChat(String plainMessage, io.github.codfish789.unilogin.core.I18n i18n) {
+        if (plainMessage == null || plainMessage.isBlank() || i18n == null) {
+            return false;
+        }
+        String normalized = io.github.codfish789.unilogin.core.I18n.stripFormatting(plainMessage).trim();
+        if (normalized.isEmpty()) {
+            return false;
+        }
+        java.util.Map<String, String> empty = java.util.Collections.emptyMap();
+        for (String loc : io.github.codfish789.unilogin.core.I18n.BUILTIN_LOCALES) {
+            String cp = i18n.plain(loc, "unilogin.chat.changepassword.success", empty).trim();
+            if (!cp.isEmpty() && normalized.equals(cp)) {
+                return true;
+            }
+            String unreg = i18n.plain(loc, "unilogin.chat.unregister.success", empty).trim();
+            if (!unreg.isEmpty() && normalized.equals(unreg)) {
+                return true;
+            }
+            String logout = i18n.plain(loc, "unilogin.chat.logout.success", empty).trim();
+            if (!logout.isEmpty() && (normalized.equals(logout) || normalized.startsWith(logout + " "))) {
+                return true;
+            }
+        }
+        return false;
+    }
 }

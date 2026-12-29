@@ -1,6 +1,7 @@
 plugins {
     id 'java-library'
     id 'net.neoforged.moddev.legacyforge' version '2.0.91'
+    id 'com.gradleup.shadow' version '8.3.8'
 }
 
 version = mod_version
@@ -51,6 +52,16 @@ configurations {
     }
 }
 
+// Pin dynamic versions pulled by Forge 47 / eventbus / unsafe so builds are deterministic and never
+// query remote maven-metadata.xml for 0.6.+ / 2.11.+ ranges.
+configurations.configureEach {
+    resolutionStrategy {
+        force 'net.jodah:typetools:0.6.3'
+        force 'org.apache.logging.log4j:log4j-api:2.19.0'
+        force 'org.apache.logging.log4j:log4j-core:2.19.0'
+    }
+}
+
 dependencies {
     // JDBC drivers / BCrypt (MIT, BSD, Apache-2.0, PostgreSQL licence). Bundled into the Universal Jar.
     implementation 'org.xerial:sqlite-jdbc:3.46.1.3'
@@ -60,14 +71,14 @@ dependencies {
     implementation 'org.mariadb.jdbc:mariadb-java-client:3.1.4'
     implementation 'org.postgresql:postgresql:42.6.0'
 
-    // Only these dependencies (and their transitive libs) are shaded into the mod jar; the Minecraft /
-    // Forge runtime on the Gradle classpath must never be bundled.
-    bundleDeps 'org.xerial:sqlite-jdbc:3.46.1.3'
-    bundleDeps 'com.h2database:h2:2.1.214'
-    bundleDeps 'org.mindrot:jbcrypt:0.4'
-    bundleDeps 'com.mysql:mysql-connector-j:8.0.33'
-    bundleDeps 'org.mariadb.jdbc:mariadb-java-client:3.1.4'
-    bundleDeps 'org.postgresql:postgresql:42.6.0'
+    // H-13: bundle ONLY direct artifacts (transitive = false) so colliding transitive libs
+    // (protobuf-java, caffeine, slf4j, jna, waffle, checker-qual, etc.) are never pulled in.
+    bundleDeps('org.xerial:sqlite-jdbc:3.46.1.3') { transitive = false }
+    bundleDeps('com.h2database:h2:2.1.214') { transitive = false }
+    bundleDeps('org.mindrot:jbcrypt:0.4') { transitive = false }
+    bundleDeps('com.mysql:mysql-connector-j:8.0.33') { transitive = false }
+    bundleDeps('org.mariadb.jdbc:mariadb-java-client:3.1.4') { transitive = false }
+    bundleDeps('org.postgresql:postgresql:42.6.0') { transitive = false }
 
     testImplementation platform('org.junit:junit-bom:5.10.2')
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -76,6 +87,7 @@ dependencies {
     testImplementation 'com.google.code.gson:gson:2.10.1'
     testImplementation 'org.slf4j:slf4j-api:2.0.1'
     testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.1'
+    testImplementation 'org.apache.logging.log4j:log4j-core:2.19.0'
     testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
     testImplementation 'com.h2database:h2:2.1.214'
     testImplementation 'org.mindrot:jbcrypt:0.4'
@@ -104,50 +116,112 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 17
 }
 
-// Universal Jar: compile output + bundled runtime dependencies (SQLite/H2/MySQL/MariaDB/PostgreSQL/JBCrypt).
 def jarName = "UniLogin-${mod_version}-${minecraft_version}-NeoForge"
+def manifestAttrs = [
+        'Implementation-Title'      : 'UniLogin',
+        'Implementation-Version'    : mod_version,
+        'Implementation-Vendor'     : mod_authors,
+        'UniLogin-Spec-Version'     : '1.0',
+        'UniLogin-Protocol-Version' : '1',
+        'UniLogin-Schema-Version'   : '1',
+        'UniLogin-API-Version'      : '1.0.0',
+        'UniLogin-Mod-Version'      : mod_version,
+        'UniLogin-Branch'           : '1.20.1-NeoForge',
+        'License'                   : 'MITNC-1.0',
+        'MixinConfigs'              : 'unilogin.mixins.json,unilogin.client.mixins.json',
+        'MixinConnector'            : 'io.github.codfish789.unilogin.mixin.UniLoginMixinConnector'
+]
+
+// Slim dev jar (mod classes + resources only) fed into legacyforge's reobfJar.
 tasks.named('jar').configure {
     archiveBaseName.set(jarName)
     archiveVersion.set('')
-    archiveClassifier.set('')
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from {
-        configurations.bundleDeps.collect { it.isDirectory() ? it : zipTree(it) }
-    }
-    exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*'
-    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-    exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
-    // JPMS split-package safety: the NeoForge/Forge server runtime already provides these packages
-    // (com.sun.jna*, org.slf4j*, org.checkerframework*, org.apache.commons.logging*, errorprone annotations).
-    // Bundling copies makes the module layer fail with ResolutionException before the mod loads.
-    // sqlite-jdbc keeps its original org/sqlite/** package because its JNI loader requires it.
-    exclude 'com/sun/jna/**', 'com/google/errorprone/**', 'org/checkerframework/**', 'org/slf4j/**'
-    exclude 'org/apache/commons/logging/**', 'waffle/**'
+    archiveClassifier.set('slim')
     manifest {
-        attributes([
-                'Implementation-Title'      : 'UniLogin',
-                'Implementation-Version'    : mod_version,
-                'Implementation-Vendor'     : mod_authors,
-                'UniLogin-Spec-Version'     : '1.0',
-                'UniLogin-Protocol-Version' : '1',
-                'UniLogin-Schema-Version'   : '1',
-                'UniLogin-API-Version'      : '1.0.0',
-                'UniLogin-Mod-Version'      : mod_version,
-                'UniLogin-Branch'           : '1.20.1-NeoForge',
-                'License'                   : 'MITNC-1.0',
-                'MixinConfigs'              : 'unilogin.mixins.json,unilogin.client.mixins.json',
-                'MixinConnector'            : 'io.github.codfish789.unilogin.mixin.UniLoginMixinConnector'
-        ])
+        attributes(manifestAttrs)
     }
 }
 
-// The legacyforge plugin's reobfJar remaps the jar; force the exact contract file name (no version suffix).
+// Legacyforge reobfJar remaps only our mod classes to SRG in build/devlibs/.
 tasks.matching { it.name == 'reobfJar' }.configureEach {
     if (it.hasProperty('archiveBaseName')) {
         it.archiveBaseName.set(jarName)
         it.archiveVersion.set('')
-        it.archiveClassifier.set('')
+        it.archiveClassifier.set('reobf')
+        it.destinationDirectory.set(layout.buildDirectory.dir('devlibs'))
     }
+}
+
+// Disable default shadowJar (which pulls un-remapped sourceSets.main.output) in favour of universalJar.
+tasks.named('shadowJar').configure {
+    enabled = false
+}
+
+// H-13 & H-15: Universal Jar = SRG-remapped mod classes + relocated direct bundled dependencies
+// (keeping org.sqlite un-relocated for JNI NativeDB) + UniLogin MITNC-1.0 LICENSE + THIRD_PARTY_NOTICES.md.
+tasks.register('universalJar', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    dependsOn tasks.named('reobfJar')
+    inputs.files(file('LICENSE'), file('THIRD_PARTY_NOTICES.md'))
+
+    archiveBaseName.set(jarName)
+    archiveVersion.set('')
+    archiveClassifier.set('')
+    destinationDirectory.set(layout.buildDirectory.dir('libs'))
+
+    from(tasks.named('reobfJar').map { zipTree(it.archiveFile.get().asFile) })
+    configurations = [project.configurations.bundleDeps]
+
+    // Relocate non-JNI shaded dependencies to avoid split-package / version collisions.
+    // org.sqlite is intentionally kept un-relocated because its JNI NativeDB binds to org/sqlite/core/NativeDB.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'org.mindrot', 'io.github.codfish789.unilogin.libs.org.mindrot'
+
+    mergeServiceFiles()
+
+    exclude 'com/google/protobuf/**'
+    exclude 'com/github/benmanes/**'
+    exclude 'waffle/**'
+    exclude 'org/slf4j/**'
+    exclude 'com/sun/jna/**'
+    exclude 'com/google/errorprone/**'
+    exclude 'org/checkerframework/**'
+    exclude 'org/apache/commons/logging/**'
+    exclude 'META-INF/maven/**'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES'
+    exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'LICENSE*', 'NOTICE*'
+    exclude 'INFO_BIN', 'INFO_SRC', 'README*'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+
+    manifest {
+        attributes(manifestAttrs)
+    }
+
+    doLast {
+        // Inject UniLogin's authoritative MITNC-1.0 LICENSE (root + META-INF) and THIRD_PARTY_NOTICES.md
+        // after third-party license/notice exclusions have run.
+        def jarPath = archiveFile.get().asFile.toPath()
+        def licenseBytes = file('LICENSE').bytes
+        def noticesBytes = file('THIRD_PARTY_NOTICES.md').bytes
+        def uri = java.net.URI.create('jar:' + jarPath.toUri().toString())
+        java.nio.file.FileSystems.newFileSystem(uri, [:]).withCloseable { fs ->
+            java.nio.file.Files.write(fs.getPath('/LICENSE'), licenseBytes)
+            def metaInf = fs.getPath('/META-INF')
+            if (!java.nio.file.Files.exists(metaInf)) {
+                java.nio.file.Files.createDirectories(metaInf)
+            }
+            java.nio.file.Files.write(fs.getPath('/META-INF/LICENSE'), licenseBytes)
+            java.nio.file.Files.write(fs.getPath('/THIRD_PARTY_NOTICES.md'), noticesBytes)
+        }
+    }
+}
+
+tasks.named('assemble').configure {
+    dependsOn tasks.named('universalJar')
 }
 
 tasks.named('test') {

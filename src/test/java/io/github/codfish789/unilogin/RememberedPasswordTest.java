@@ -285,7 +285,8 @@ class RememberedPasswordTest {
         String init = squashed(method(src, "protected void init()"));
         assertTrue(init.contains("boolean firstInit = this.autofillPending; this.autofillPending = false;"));
         assertTrue(init.contains("if (form != Protocol.FORM_LOGIN) { this.rememberChecked = false; } else if (firstInit) {"));
-        assertTrue(init.contains("String saved = ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername());"));
+        assertTrue(init.contains("ClientConfig.rememberedPasswordFor(currentServerKey(), accountUsername())"));
+        assertTrue(init.contains("ClientBootstrap.suppressRememberAutofill"));
         assertTrue(init.contains("if (this.passwordBox.getValue().length() == 0) { this.passwordBox.setValue(saved); } this.rememberChecked = true;"));
         assertTrue(init.contains("} else { this.rememberChecked = false; }"));
         assertTrue(init.contains("this.setInitialFocus(this.passwordBox);"));
@@ -347,13 +348,13 @@ class RememberedPasswordTest {
         assertTrue(submit.indexOf("ClientBootstrap.setPendingRemember(rememberChecked") < submit.indexOf("NetworkHandler.sendToServer(Protocol.C2S_AUTH_SUBMIT, appFrame);"));
         assertTrue(submit.contains("setLocalError(\"unilogin.error.internal_error\", null); ClientBootstrap.clearPendingRemember(); clearSecrets();"));
 
-        String server = squashed(method(src, "private static String currentServerKey()"));
+        String server = squashed(method(src, "static String currentServerKey()"));
         assertTrue(server.contains("ServerData server = mc.getCurrentServer();"));
         assertTrue(server.contains("String address = server.ip;"));
         assertTrue(server.contains("return address.trim().toLowerCase(java.util.Locale.ROOT);"));
         assertTrue(server.contains("return \"local\";"));
         assertTrue(server.contains("return \"unknown\";"));
-        String account = squashed(method(src, "private static String accountUsername()"));
+        String account = squashed(method(src, "static String accountUsername()"));
         assertTrue(account.contains("mc.getUser() != null && mc.getUser().getName() != null"));
         assertTrue(account.contains("return username();"));
     }
@@ -423,7 +424,7 @@ class RememberedPasswordTest {
                         < handle.indexOf("if (pendingLogin && r.code == Protocol.ERR_INVALID_PASSWORD)"),
                 "stale/mismatched results return before any remember save/clear");
         assertEquals(1, count(sq, "ClientConfig.rememberLogin("), "only the pending GUI LOGIN success path writes a record");
-        assertEquals(2, count(sq, "ClientConfig.forgetRememberedIfMatches("), "success-with-unchecked + invalid_password");
+        assertEquals(3, count(sq, "ClientConfig.forgetRememberedIfMatches("), "success-with-unchecked + invalid_password + M-04 lifecycle clear");
         assertFalse(sq.contains("ClientConfig.forgetRemembered()"), "invalid/other failures must only clear matching records");
 
         for (String sig : new String[] {

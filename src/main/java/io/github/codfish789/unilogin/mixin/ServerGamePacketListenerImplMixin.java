@@ -7,14 +7,15 @@ import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.isolation.LockedPacketFilter;
 
 import net.minecraft.network.Connection;
+import net.minecraft.network.PacketSendListener;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQuery;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
-import net.minecraft.network.protocol.game.ServerboundChatAckPacket;
-import net.minecraft.network.protocol.game.ServerboundChatSessionUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
@@ -58,10 +59,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
-import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.UUID;
+import javax.annotation.Nullable;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,6 +104,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+    private static final ThreadLocal<Boolean> UNILOGIN_REENTRANT_SEND = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private ServerPlayer unilogin$player() {
         return ((ServerGamePacketListenerImpl) (Object) this).player;
@@ -146,76 +145,82 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    @Inject(method = "send", at = @At("HEAD"), cancellable = true)
-    private void unilogin$filterPreVoidOutbound(Packet<?> packet, CallbackInfo ci) {
+    /** H-06: intercept 2-arg send(Packet, PacketSendListener) (1-arg delegates here) with recursive BundlePacket unrolling. */
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterPreVoidOutbound(Packet<?> packet, @Nullable PacketSendListener listener, CallbackInfo ci) {
+        if (Boolean.TRUE.equals(UNILOGIN_REENTRANT_SEND.get())) {
+            return;
+        }
         try {
             AuthManager auth = UniLoginRuntime.auth();
             ServerPlayer player = unilogin$player();
             if (auth == null || player == null || packet == null) {
                 return;
             }
-            // task-82/94 locked-info filter: self-only PlayerList/PlayerRemove, drop other-player
-            // metadata (team/scoreboard/bossbar/chat/join-leave/tab header) for the whole locked
-            // void episode. Uses the early pre-void gate before the session exists too, so the
-            // initial locked join receives zero metadata (placeNewPlayer sends player list,
-            // scoreboard/teams and bossbar packets before PlayerLoggedInEvent creates the session).
-            boolean lockedInfo = auth.shouldFilterLockedInfo(player) || auth.shouldFilterPreVoidOutbound(player);
-            if (lockedInfo && !auth.isIsolationListSyncBypass(player)) {
-                if (packet instanceof ClientboundPlayerInfoUpdatePacket pl) {
-                    UUID self = player.getUUID();
-                    boolean hasSelf = false;
-                    boolean hasOther = false;
-                    for (ClientboundPlayerInfoUpdatePacket.Entry e : pl.entries()) {
-                        if (self.equals(e.profileId())) {
-                            hasSelf = true;
-                        } else {
-                            hasOther = true;
-                        }
-                    }
-                    if (hasOther) {
-                        ci.cancel();
-                        if (hasSelf) {
-                            try {
-                                player.connection.send(new ClientboundPlayerInfoUpdatePacket(
-                                        EnumSet.copyOf(pl.actions()), List.of(player)));
-                            } catch (Throwable ignored) {
-                                // best effort; next update/resync repairs
-                            }
-                        }
-                    }
-                    return;
-                }
-                if (packet instanceof ClientboundPlayerInfoRemovePacket pr) {
-                    UUID self = player.getUUID();
-                    List<UUID> keep = new ArrayList<>();
-                    for (UUID u : pr.profileIds()) {
-                        if (self.equals(u)) {
-                            keep.add(u);
-                        }
-                    }
-                    if (keep.size() != pr.profileIds().size()) {
-                        ci.cancel();
-                        if (!keep.isEmpty()) {
-                            try {
-                                player.connection.send(new ClientboundPlayerInfoRemovePacket(keep));
-                            } catch (Throwable ignored) {
-                                // best effort
-                            }
-                        }
-                    }
-                    return;
-                }
-                if (LockedPacketFilter.isOtherPlayerJoinLeaveMessage(packet)
-                        || LockedPacketFilter.shouldDropLockedInfo(packet)) {
-                    ci.cancel();
-                    return;
-                }
+            boolean preVoid = auth.shouldFilterPreVoidOutbound(player);
+            boolean lockedInfo = (auth.shouldFilterLockedInfo(player) || preVoid)
+                    && !auth.isIsolationListSyncBypass(player);
+            if (!lockedInfo && !preVoid) {
+                return;
             }
-            if (auth.shouldFilterPreVoidOutbound(player) && LockedPacketFilter.shouldDropPreVoid(packet)) {
+            LockedPacketFilter.FilterOutcome outcome = LockedPacketFilter.filterOutbound(packet, player, lockedInfo, preVoid);
+            if (outcome.action == LockedPacketFilter.FilterOutcome.Action.DROP) {
                 ci.cancel();
+            } else if (outcome.action == LockedPacketFilter.FilterOutcome.Action.REPLACE && outcome.replacement != null) {
+                ci.cancel();
+                UNILOGIN_REENTRANT_SEND.set(Boolean.TRUE);
+                try {
+                    ((ServerGamePacketListenerImpl) (Object) this).send(outcome.replacement, listener);
+                } finally {
+                    UNILOGIN_REENTRANT_SEND.set(Boolean.FALSE);
+                }
             }
         } catch (Throwable t) {
             LOG.error("UniLogin outbound isolation filter failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /** H-01: intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
+    private void unilogin$blockLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || player == null) {
+                return;
+            }
+            if ((auth.shouldFilterLockedInfo(player) || auth.shouldFilterPreVoidOutbound(player))
+                    && !auth.isIsolationListSyncBypass(player)) {
+                ci.cancel();
+            }
+        } catch (Throwable t) {
+            LOG.error("UniLogin outbound chat filter failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /** H-01: block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
+    @Inject(method = "performChatCommand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)I"),
+            cancellable = true)
+    private void unilogin$guardSignedChatCommand(ServerboundChatCommandPacket packet, LastSeenMessages lastSeen,
+                                                 CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || !auth.isLockedPlayer(player)) {
+                return;
+            }
+            if (!auth.protection().allowedLockedCommand(packet.command())) {
+                ci.cancel();
+                AuthManager.Session s = auth.session(player.getUUID());
+                if (s != null) {
+                    auth.sendGuidePublic(s, "unilogin.error.command_not_allowed");
+                }
+            }
+        } catch (Throwable t) {
+            LOG.error("UniLogin signed command guard failed: {}", t.getClass().getSimpleName());
+            ci.cancel();
         }
     }
 
@@ -516,11 +521,6 @@ public abstract class ServerGamePacketListenerImplMixin {
         unilogin$cancelIfLocked(ci);
     }
 
-    @Inject(method = "handleChatAck", at = @At("HEAD"), cancellable = true)
-    private void unilogin$denyChatAck(ServerboundChatAckPacket packet, CallbackInfo ci) {
-        unilogin$cancelIfLocked(ci);
-    }
-
     @Inject(method = "handleAnimate", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyAnimate(ServerboundSwingPacket packet, CallbackInfo ci) {
         unilogin$cancelIfLocked(ci);
@@ -553,11 +553,6 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = "handleLockDifficulty", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyLockDifficulty(ServerboundLockDifficultyPacket packet, CallbackInfo ci) {
-        unilogin$cancelIfLocked(ci);
-    }
-
-    @Inject(method = "handleChatSessionUpdate", at = @At("HEAD"), cancellable = true)
-    private void unilogin$denyChatSessionUpdate(ServerboundChatSessionUpdatePacket packet, CallbackInfo ci) {
         unilogin$cancelIfLocked(ci);
     }
 

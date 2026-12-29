@@ -1,9 +1,11 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAwardStatsPacket;
 import net.minecraft.network.protocol.game.ClientboundBlockChangedAckPacket;
 import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
+import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundChangeDifficultyPacket;
 import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
@@ -57,24 +59,49 @@ import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateRecipesPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateTagsPacket;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /**
- * Runtime pre-void outbound filter (NeoForge 1.20.1 / Mojmap).
+ * Runtime pre-void and locked-info outbound filter (NeoForge 1.20.1 / Mojmap).
  *
- * <p>Between the player's connection being created and the server moving the locked player into
- * {@code unilogin:void}, every outbound game-package packet is dropped unless it is in the
- * deliberate login/auth/UI allow-list below. This is the broad, deny-by-default counterpart of the
- * Fabric task-76 {@code LockedPacketFilter}: chunk/light/block/entity/particle/sound/map/world-border
- * /position/respawn packets can never reach the client before void entry (no overworld chunk or
- * entity/position leak), while login, custom payload, keep-alive, chat, title/subtitle/actionbar,
- * inventory, recipe and command-tree packets still work. Once {@code isolationVoidActive} is set
- * (before the void teleport packets are sent) the filter is off, so void chunks/position arrive
- * normally. Common-package packets (keep-alive/ping/custom payload if any) pass untouched.</p>
+ * <p>H-06: recursively unrolls {@link ClientboundBundlePacket} so bundled entity/chunk/metadata
+ * packets are filtered identically to standalone packets.</p>
+ *
+ * <p>H-01: {@link ClientboundPlayerChatPacket} is intentionally NOT dropped at the low-level
+ * {@code send()} layer; locked signed chat is intercepted earlier at
+ * {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD before pending signature chain
+ * state is mutated.</p>
  */
 public final class LockedPacketFilter {
+    private static final int MAX_BUNDLE_DEPTH = 8;
+
     private LockedPacketFilter() {
+    }
+
+    /** Outcome of filtering a single outbound packet. */
+    public static final class FilterOutcome {
+        public static final FilterOutcome ALLOW = new FilterOutcome(Action.ALLOW, null);
+        public static final FilterOutcome DROP = new FilterOutcome(Action.DROP, null);
+
+        public enum Action { ALLOW, DROP, REPLACE }
+
+        public final Action action;
+        public final Packet<?> replacement;
+
+        private FilterOutcome(Action action, Packet<?> replacement) {
+            this.action = action;
+            this.replacement = replacement;
+        }
+
+        public static FilterOutcome replace(Packet<?> packet) {
+            return new FilterOutcome(Action.REPLACE, packet);
+        }
     }
 
     private static final String GAME_PACKAGE_PREFIX = "net.minecraft.network.protocol.game.";
@@ -129,14 +156,13 @@ public final class LockedPacketFilter {
 
     /**
      * Other-player information channels dropped for the entire locked void episode (pre-void join
-     * window + in void, until authentication): boss bars, other players' chat / chat suggestions /
+     * window + in void, until authentication): boss bars, disguised chat / chat suggestions /
      * death messages, tab header/footer, scoreboard objectives/scores/display slots and teams.
-     * PlayerList / PlayerRemove packets are rewritten entry-by-entry to SELF only in the server
-     * Mixin; vanilla join/leave system messages are suppressed by
-     * {@link #isOtherPlayerJoinLeaveMessage(Packet)}.
+     * H-01: ClientboundPlayerChatPacket is intentionally excluded here and intercepted earlier in
+     * ServerGamePacketListenerImpl.sendPlayerChatMessage HEAD before pending signature mutation.
      */
     private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
-            ClientboundBossEventPacket.class, ClientboundPlayerChatPacket.class,
+            ClientboundBossEventPacket.class,
             ClientboundDisguisedChatPacket.class, ClientboundCustomChatCompletionsPacket.class,
             ClientboundPlayerCombatKillPacket.class, ClientboundTabListPacket.class,
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetObjectivePacket.class,
@@ -168,5 +194,91 @@ public final class LockedPacketFilter {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    /**
+     * H-06: filters an outbound packet (including recursive unrolling of {@link ClientboundBundlePacket}).
+     */
+    public static FilterOutcome filterOutbound(Packet<?> packet, ServerPlayer player,
+                                               boolean filterLockedInfo, boolean filterPreVoid) {
+        return filterOutboundDepth(packet, player, filterLockedInfo, filterPreVoid, 0);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static FilterOutcome filterOutboundDepth(Packet<?> packet, ServerPlayer player,
+                                                     boolean filterLockedInfo, boolean filterPreVoid,
+                                                     int depth) {
+        if (packet == null || (!filterLockedInfo && !filterPreVoid)) {
+            return FilterOutcome.ALLOW;
+        }
+        if (packet instanceof ClientboundBundlePacket bundle) {
+            if (depth >= MAX_BUNDLE_DEPTH) {
+                return FilterOutcome.DROP;
+            }
+            List<Packet<ClientGamePacketListener>> kept = new ArrayList<>();
+            boolean modified = false;
+            for (Packet<ClientGamePacketListener> sub : bundle.subPackets()) {
+                FilterOutcome subOut = filterOutboundDepth(sub, player, filterLockedInfo, filterPreVoid, depth + 1);
+                if (subOut.action == FilterOutcome.Action.ALLOW) {
+                    kept.add(sub);
+                } else if (subOut.action == FilterOutcome.Action.REPLACE && subOut.replacement != null) {
+                    kept.add((Packet<ClientGamePacketListener>) subOut.replacement);
+                    modified = true;
+                } else {
+                    modified = true;
+                }
+            }
+            if (!modified) {
+                return FilterOutcome.ALLOW;
+            }
+            if (kept.isEmpty()) {
+                return FilterOutcome.DROP;
+            }
+            return FilterOutcome.replace(new ClientboundBundlePacket(kept));
+        }
+        if (filterLockedInfo) {
+            if (packet instanceof ClientboundPlayerInfoUpdatePacket pl) {
+                UUID self = player.getUUID();
+                boolean hasSelf = false;
+                boolean hasOther = false;
+                for (ClientboundPlayerInfoUpdatePacket.Entry e : pl.entries()) {
+                    if (self.equals(e.profileId())) {
+                        hasSelf = true;
+                    } else {
+                        hasOther = true;
+                    }
+                }
+                if (hasOther) {
+                    if (hasSelf) {
+                        return FilterOutcome.replace(new ClientboundPlayerInfoUpdatePacket(
+                                EnumSet.copyOf(pl.actions()), List.of(player)));
+                    }
+                    return FilterOutcome.DROP;
+                }
+                return FilterOutcome.ALLOW;
+            }
+            if (packet instanceof ClientboundPlayerInfoRemovePacket pr) {
+                UUID self = player.getUUID();
+                List<UUID> keep = new ArrayList<>();
+                for (UUID u : pr.profileIds()) {
+                    if (self.equals(u)) {
+                        keep.add(u);
+                    }
+                }
+                if (keep.size() != pr.profileIds().size()) {
+                    return keep.isEmpty()
+                            ? FilterOutcome.DROP
+                            : FilterOutcome.replace(new ClientboundPlayerInfoRemovePacket(keep));
+                }
+                return FilterOutcome.ALLOW;
+            }
+            if (isOtherPlayerJoinLeaveMessage(packet) || shouldDropLockedInfo(packet)) {
+                return FilterOutcome.DROP;
+            }
+        }
+        if (filterPreVoid && shouldDropPreVoid(packet)) {
+            return FilterOutcome.DROP;
+        }
+        return FilterOutcome.ALLOW;
     }
 }

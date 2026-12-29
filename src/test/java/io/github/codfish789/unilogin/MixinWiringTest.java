@@ -97,7 +97,12 @@ class MixinWiringTest {
                 {"handlePickItem", "m_7965_"},
                 {"handlePlayerCommand", "m_5681_"},
                 {"onDisconnect", "m_7026_"},
-                {"send", "m_9829_"},
+                {"send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
+                        "m_243119_(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V"},
+                {"sendPlayerChatMessage", "m_245431_"},
+                {"performChatCommand", "m_246958_"},
+                {"Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)I",
+                        "Lnet/minecraft/commands/Commands;m_242674_(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)I"},
                 {"handleClientInformation", "m_5617_"},
                 {"handleTeleportToEntityPacket", "m_6936_"},
                 {"handlePlayerInput", "m_5918_"},
@@ -110,13 +115,12 @@ class MixinWiringTest {
                 {"handleAnimate", "m_7953_"},
                 {"handleClientCommand", "m_6272_"},
                 {"handleContainerClose", "m_7951_"},
-                {"handlePlaceRecipe", "m_7191_"},
-                {"handleChatSessionUpdate", "m_252797_"}
+                {"handlePlaceRecipe", "m_7191_"}
         });
-        // task-79 deny-by-default audit covers 31 new handlers on top of the task-47 set.
+        // task-79 deny-by-default audit + H-01/H-06 chat/bundle guards (handleChatAck & handleChatSessionUpdate removed).
         assertTrue(ref.getAsJsonObject("mappings")
                 .getAsJsonObject("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin")
-                .size() >= 44, "refmap must map every compiled server guard target");
+                .size() >= 45, "refmap must map every compiled server guard target");
         assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin", new String[][]{
                 {"startDestroyBlock", "m_105269_"},
                 {"continueDestroyBlock", "m_105283_"},
@@ -146,11 +150,15 @@ class MixinWiringTest {
         for (String m : new String[]{"handleCustomCommandSuggestions", "handlePlayerAction", "handleUseItemOn",
                 "handleUseItem", "handleMovePlayer", "handleInteract", "handleContainerClick",
                 "handleContainerButtonClick", "handleSetCreativeModeSlot", "handlePickItem", "handlePlayerCommand",
-                "onDisconnect", "send", "handleClientInformation", "handleTeleportToEntityPacket",
-                "handlePlayerInput", "handlePlayerAbilities", "handleChatSessionUpdate",
+                "onDisconnect", "send(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketSendListener;)V",
+                "sendPlayerChatMessage", "performChatCommand",
+                "handleClientInformation", "handleTeleportToEntityPacket",
+                "handlePlayerInput", "handlePlayerAbilities",
                 "handleResourcePackResponse", "handleClientCommand", "handleAnimate"}) {
             assertTrue(server.contains(m), "server guard target " + m);
         }
+        assertFalse(server.contains("handleChatSessionUpdate"), "H-01: must not drop ServerboundChatSessionUpdatePacket");
+        assertFalse(server.contains("handleChatAck"), "H-01: must not drop ServerboundChatAckPacket");
         assertTrue(server.contains("org/spongepowered/asm/mixin/injection/Inject"), "@Inject present");
         assertTrue(server.contains("HEAD"), "@At HEAD present");
         assertTrue(server.contains("cancellable"), "cancellable=true present");
