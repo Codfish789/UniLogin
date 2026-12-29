@@ -84,8 +84,8 @@ class IsolationSecurityPolicyTest {
                 "ServerboundSetStructureBlockPacket", "ServerboundSetJigsawBlockPacket",
                 "ServerboundJigsawGeneratePacket", "ServerboundPlayerCommandPacket",
                 "ServerboundClientCommandPacket", "ServerboundPunchPacket", "ServerboundAttackPacket",
-                "ServerboundResourcePackPacket", "ServerboundPongPacket", "ServerboundChatAckPacket",
-                "ServerboundChatSessionUpdatePacket", "ServerboundChangeDifficultyPacket",
+                "ServerboundResourcePackPacket", "ServerboundPongPacket",
+                "ServerboundChangeDifficultyPacket",
                 "ServerboundLockDifficultyPacket", "ServerboundSetGameRulePacket", "ServerboundSetTestBlockPacket",
                 "ServerboundTestInstanceBlockActionPacket", "ServerboundCustomClickActionPacket",
                 "ServerboundContainerSlotStateChangedPacket", "ServerboundSelectBundleItemPacket",
@@ -101,11 +101,25 @@ class IsolationSecurityPolicyTest {
                 "ServerboundClientInformationPacket", "ServerboundCommandSuggestionPacket",
                 "ServerboundCustomPayloadPacket", "ServerboundKeepAlivePacket"),
                 IsolationSecurityPolicy.LOCKED_C2S_ALLOW, "minimal locked C2S allow-list");
+        // H-01: chat ack / session update are harmless signature-state plumbing and must pass so
+        // post-auth signed chat never desyncs.
         assertEquals(Set.of(
+                "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket",
                 "ServerboundChunkBatchReceivedPacket", "ServerboundClientTickEndPacket",
                 "ServerboundConfigurationAcknowledgedPacket", "ServerboundCookieResponsePacket",
                 "ServerboundPingRequestPacket", "ServerboundPlayerLoadedPacket"),
-                IsolationSecurityPolicy.LOCKED_C2S_PLUMBING, "harmless connection plumbing allow-list");
+                IsolationSecurityPolicy.LOCKED_C2S_PLUMBING, "harmless connection/chat-session plumbing allow-list");
+        // H-07: movement + 5 interaction/container packets pass shouldHandleMessage to their dedicated
+        // server-thread HEAD cancel-and-resync guards.
+        assertEquals(Set.of(
+                "ServerboundMovePlayerPacket", "ServerboundPlayerActionPacket",
+                "ServerboundUseItemOnPacket", "ServerboundUseItemPacket",
+                "ServerboundContainerClickPacket", "ServerboundSetCreativeModeSlotPacket"),
+                IsolationSecurityPolicy.LOCKED_C2S_GUARDED, "resync-guarded C2S packets");
+        for (String guarded : IsolationSecurityPolicy.LOCKED_C2S_GUARDED) {
+            assertTrue(IsolationSecurityPolicy.isLockedC2SGuarded(guarded));
+            assertTrue(IsolationSecurityPolicy.isLockedC2SDenied(guarded), "guarded packet remains denied to vanilla gameplay");
+        }
         for (String allow : IsolationSecurityPolicy.LOCKED_C2S_ALLOW) {
             assertFalse(IsolationSecurityPolicy.isLockedC2SDenied(allow), "allow-list must not overlap deny: " + allow);
         }
@@ -116,15 +130,16 @@ class IsolationSecurityPolicyTest {
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundSpectatorActionPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundTeleportToEntityPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundBlockEntityTagQueryPacket"));
-        assertTrue(IsolationSecurityPolicy.LOCKED_C2S_DENY.size() >= 50, "broad C2S deny set");
+        assertTrue(IsolationSecurityPolicy.LOCKED_C2S_DENY.size() >= 48, "broad C2S deny set");
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed(null));
         assertFalse(IsolationSecurityPolicy.isLockedC2SPlumbing(null));
+        assertFalse(IsolationSecurityPolicy.isLockedC2SGuarded(null));
     }
 
     @Test
     void lockedInfoDropCoversOtherPlayerChannelsButLeavesEssentialUiAndPlayerListSync() {
         String[] drop = {
-                "ClientboundBossEventPacket", "ClientboundPlayerChatPacket",
+                "ClientboundBossEventPacket",
                 "ClientboundCustomChatCompletionsPacket", "ClientboundPlayerCombatKillPacket",
                 "ClientboundTabListPacket", "ClientboundDisguisedChatPacket",
                 "ClientboundSetDisplayObjectivePacket", "ClientboundSetObjectivePacket",
@@ -133,6 +148,10 @@ class IsolationSecurityPolicyTest {
         for (String n : drop) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(n), "locked void must drop other-info channel: " + n);
         }
+        // H-01: ClientboundPlayerChatPacket is suppressed at sendPlayerChatMessage HEAD (before
+        // nextChatIndex / LastSeenMessages mutation), NOT dropped post-state inside send().
+        assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundPlayerChatPacket"),
+                "signed player chat must be suppressed before send(), not in LOCKED_INFO_S2C_DROP");
         // player list / player remove are filtered entry-by-entry (self only) in the runtime filter,
         // never wholesale-dropped; essential login/UI/chat-command/self-state packets stay.
         String[] keep = {
@@ -172,6 +191,7 @@ class IsolationSecurityPolicyTest {
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_PLUMBING);
+        all.addAll(IsolationSecurityPolicy.LOCKED_C2S_GUARDED);
         all.addAll(IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP);
         ClassLoader cl = IsolationSecurityPolicyTest.class.getClassLoader();
         Class<?> packetBase = Class.forName("net.minecraft.network.protocol.Packet", false, cl);

@@ -29,4 +29,24 @@ public abstract class PlayerManagerMixin {
             // never break vanilla login on a guard error
         }
     }
+
+    /**
+     * H-06: register the initial locked session right before vanilla's updateEntireScoreboard,
+     * broadcastSystemMessage, teleport, Tab list, world/chunk sync, bossbars, and resumeFlushing()
+     * so pre-void and locked-info outbound filters are active before any join-time world/tab leak.
+     */
+    @Inject(method = "placeNewPlayer",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/server/players/PlayerList;updateEntireScoreboard(Lnet/minecraft/server/ServerScoreboard;Lnet/minecraft/server/level/ServerPlayer;)V"))
+    private void unilogin$armPreJoinLock(Connection connection, ServerPlayer player,
+                                         CommonListenerCookie clientData, CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s != null) {
+                s.onPreJoinLock(player);
+            }
+        } catch (Throwable ignored) {
+            // never break vanilla join on pre-lock error; onJoin fallback still locks
+        }
+    }
 }

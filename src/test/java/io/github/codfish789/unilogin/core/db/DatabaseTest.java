@@ -769,6 +769,53 @@ class DatabaseTest {
         }
     }
 
+    @Test
+    void h2LegacyEmptyCredentialsFallbackWorks() throws Exception {
+        // M-06: create a legacy H2 database initialized with empty user "" / password "",
+        // then verify Database opens it automatically via SQLState 28000 fallback.
+        Path h2Base = tmp.resolve("legacy-h2/unilogin-legacy");
+        Files.createDirectories(h2Base.getParent());
+        String url = "jdbc:h2:file:" + h2Base.toAbsolutePath().toString().replace("\\", "/")
+                + ";MODE=MYSQL;DATABASE_TO_LOWER=TRUE;AUTO_RECONNECT=FALSE";
+        Class.forName("org.h2.Driver");
+        try (Connection c = DriverManager.getConnection(url, "", ""); Statement st = c.createStatement()) {
+            st.execute("SELECT 1");
+        }
+        UniLoginConfig.Storage s = storage("H2", h2Base.toString());
+        Database db = open(s);
+        try {
+            assertTrue(db.isReady());
+            String hash = PasswordHasher.hash("Passw0rd!", 10, new SecureRandom());
+            Database.RegisterResult r = db.register(reg("LegacyH2", "OFFLINE", null, hash, "203.0.113.9"));
+            assertEquals(ResultCode.OK, r.code);
+            assertNotNull(db.findAccountByUsernameLower("legacyh2"));
+        } finally {
+            db.shutdown();
+        }
+    }
+
+    @Test
+    void purgeCleansOrphanPendingRestoresEvenWhenZeroAccountsDeleted() throws Exception {
+        // M-10: purge() must delete stale orphan pending_restore rows even if 0 accounts qualify.
+        UniLoginConfig.Storage s = storage("SQLITE", tmp.resolve("orphan-purge.db").toString());
+        Database db = open(s);
+        try {
+            long now = 100L * 86_400_000L;
+            db.insertPendingRestoreIfAbsent(new Database.PendingRestore("orphan-1", null, "minecraft:overworld",
+                    0, 64, 0, 0, 0, null, null, null, 1L, now - 45L * 86_400_000L));
+            db.insertPendingRestoreIfAbsent(new Database.PendingRestore("fresh-1", null, "minecraft:overworld",
+                    0, 64, 0, 0, 0, null, null, null, 1L, now - 2L * 86_400_000L));
+            Database.PurgeResult pr = db.purge(30, now, Collections.emptySet());
+            assertTrue(pr.complete);
+            assertEquals(0, pr.accountsDeleted);
+            assertEquals(1, pr.restoresDeleted, "orphan pending_restore older than cutoff must be cleaned");
+            assertNull(db.findPendingRestore("orphan-1"));
+            assertNotNull(db.findPendingRestore("fresh-1"));
+        } finally {
+            db.shutdown();
+        }
+    }
+
     private static String hex(byte[] b) {
         StringBuilder sb = new StringBuilder();
         for (byte x : b) {

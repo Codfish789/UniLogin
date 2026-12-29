@@ -295,20 +295,50 @@ public final class Database implements AutoCloseable {
         }
     }
 
+    private static final String SHADED_LIBS_PREFIX = "io.github.codfish789.unilogin.libs.";
+
+    /**
+     * Loads a shaded JDBC driver by trying its relocated package name first (inside the Universal
+     * Jar) and falling back to its original package name (unshaded unit tests / dev runtime).
+     * {@code org.sqlite.JDBC} is intentionally un-relocated for JNI {@code NativeDB}.
+     */
+    static String loadShadedDriver(String originalClassName) throws ClassNotFoundException {
+        String relocated = originalClassName.startsWith(SHADED_LIBS_PREFIX)
+                ? originalClassName
+                : SHADED_LIBS_PREFIX + originalClassName;
+        try {
+            Class.forName(relocated);
+            return relocated;
+        } catch (ClassNotFoundException ignored) {
+            Class.forName(originalClassName);
+            return originalClassName;
+        }
+    }
+
     private void initH2() throws Exception {
         Path file = Paths.get(cfg.h2File).toAbsolutePath().normalize();
         if (file.getParent() != null) {
             Files.createDirectories(file.getParent());
         }
-        Class.forName("org.h2.Driver");
+        loadShadedDriver("org.h2.Driver");
         String url = "jdbc:h2:file:" + file.toString().replace('\\', '/');
-        writeConn = DriverManager.getConnection(url, "sa", "");
+        String h2User = "sa";
+        try {
+            writeConn = DriverManager.getConnection(url, h2User, "");
+        } catch (SQLException e) {
+            if ("28000".equals(e.getSQLState())) {
+                h2User = "";
+                writeConn = DriverManager.getConnection(url, h2User, "");
+            } else {
+                throw e;
+            }
+        }
         try (Statement st = writeConn.createStatement()) {
             st.execute("SET WRITE_DELAY 0");
         }
         readPoolSize = Math.max(1, cfg.poolMaximumPoolSize);
         for (int i = 0; i < readPoolSize; i++) {
-            Connection rc = DriverManager.getConnection(url, "sa", "");
+            Connection rc = DriverManager.getConnection(url, h2User, "");
             readPool.offer(rc);
             readPoolAll.add(rc);
         }
@@ -325,13 +355,13 @@ public final class Database implements AutoCloseable {
         hc.setPassword(cfg.jdbcPassword == null ? "" : cfg.jdbcPassword);
         switch (cfg.type) {
             case "MYSQL":
-                hc.setDriverClassName("com.mysql.cj.jdbc.Driver");
+                hc.setDriverClassName(loadShadedDriver("com.mysql.cj.jdbc.Driver"));
                 break;
             case "MARIADB":
-                hc.setDriverClassName("org.mariadb.jdbc.Driver");
+                hc.setDriverClassName(loadShadedDriver("org.mariadb.jdbc.Driver"));
                 break;
             case "POSTGRESQL":
-                hc.setDriverClassName("org.postgresql.Driver");
+                hc.setDriverClassName(loadShadedDriver("org.postgresql.Driver"));
                 break;
             default:
                 throw new StorageException(ResultCode.ERR_STORAGE_UNAVAILABLE.code(), "unknown storage type");
@@ -633,8 +663,13 @@ public final class Database implements AutoCloseable {
         // All schema work runs on the write thread: it touches the write connection.
         String result = write(() -> {
             Connection c = wc();
-            exec(c, "CREATE TABLE IF NOT EXISTS " + t("meta")
-                    + " (meta_key VARCHAR(64) NOT NULL PRIMARY KEY, meta_value VARCHAR(255) NOT NULL, updated_at BIGINT NOT NULL)");
+            boolean mysqlFamily = "MYSQL".equals(cfg.type) || "MARIADB".equals(cfg.type);
+            String metaDdl = mysqlFamily
+                    ? "CREATE TABLE IF NOT EXISTS `" + t("meta")
+                    + "` (`meta_key` VARCHAR(64) NOT NULL, `meta_value` VARCHAR(255) NOT NULL, `updated_at` BIGINT NOT NULL, PRIMARY KEY (`meta_key`)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
+                    : "CREATE TABLE IF NOT EXISTS " + t("meta")
+                    + " (meta_key VARCHAR(64) NOT NULL PRIMARY KEY, meta_value VARCHAR(255) NOT NULL, updated_at BIGINT NOT NULL)";
+            exec(c, metaDdl);
             String existing = null;
             try (PreparedStatement ps = c.prepareStatement("SELECT meta_value FROM " + t("meta") + " WHERE meta_key='schema_version'")) {
                 try (ResultSet rs = ps.executeQuery()) {
@@ -1478,96 +1513,91 @@ public final class Database implements AutoCloseable {
      */
     public PendingRestore insertPendingRestoreIfAbsent(PendingRestore r) throws StorageException {
         boolean full = sqlite && !"FULL".equalsIgnoreCase(cfg.sqliteSynchronous);
-        if (full) {
-            // PRAGMA must run on the write connection outside a transaction.
-            try {
-                write(() -> {
-                    try (Statement st = writeConn.createStatement()) {
-                        st.execute("PRAGMA synchronous = FULL");
-                    }
-                    return null;
-                });
-            } catch (StorageException e) {
-                throw e;
-            }
-        }
-        try {
-            return write(() -> {
-                try {
-                    return tx(c -> {
-                        try (PreparedStatement ps = c.prepareStatement("SELECT * FROM " + t("pending_restore") + " WHERE player_key=?" + forUpdate())) {
-                            ps.setString(1, r.playerKey);
-                            try (ResultSet rs = ps.executeQuery()) {
-                                if (rs.next()) {
-                                    PendingRestore existing = mapPending(rs);
-                                    if (existing.accountId == null && r.accountId != null) {
-                                        try (PreparedStatement up = c.prepareStatement("UPDATE " + t("pending_restore")
-                                                + " SET account_id=?, updated_at=? WHERE player_key=? AND account_id IS NULL")) {
-                                            up.setLong(1, r.accountId);
-                                            up.setLong(2, r.updatedAt);
-                                            up.setString(3, r.playerKey);
-                                            up.executeUpdate();
-                                        }
-                                        existing = new PendingRestore(existing.playerKey, r.accountId, existing.dimension,
-                                                existing.posX, existing.posY, existing.posZ, existing.yaw, existing.pitch,
-                                                existing.inventoryBackup, existing.backupFormat, existing.backupSha256,
-                                                existing.createdAt, r.updatedAt);
-                                    }
-                                    return existing;
-                                }
-                            }
-                        }
-                        try (PreparedStatement ins = c.prepareStatement("INSERT INTO " + t("pending_restore")
-                                + " (player_key, account_id, dimension, pos_x, pos_y, pos_z, yaw, pitch, inventory_backup,"
-                                + " backup_format, backup_sha256, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
-                            ins.setString(1, r.playerKey);
-                            if (r.accountId == null) {
-                                ins.setNull(2, java.sql.Types.BIGINT);
-                            } else {
-                                ins.setLong(2, r.accountId);
-                            }
-                            ins.setString(3, r.dimension);
-                            ins.setDouble(4, r.posX);
-                            ins.setDouble(5, r.posY);
-                            ins.setDouble(6, r.posZ);
-                            ins.setFloat(7, r.yaw);
-                            ins.setFloat(8, r.pitch);
-                            if (r.inventoryBackup == null) {
-                                ins.setNull(9, java.sql.Types.BLOB);
-                                ins.setNull(10, java.sql.Types.VARCHAR);
-                                ins.setNull(11, java.sql.Types.VARCHAR);
-                            } else {
-                                ins.setBytes(9, r.inventoryBackup);
-                                ins.setString(10, r.backupFormat);
-                                ins.setString(11, r.backupSha256);
-                            }
-                            ins.setLong(12, r.createdAt);
-                            ins.setLong(13, r.updatedAt);
-                            ins.executeUpdate();
-                        }
-                        return r;
-                    });
-                } catch (SQLException e) {
-                    if (isUniqueViolation(e)) {
-                        return findPendingRestore(r.playerKey);
-                    }
-                    throw storageSql(e);
-                }
-            });
-        } finally {
+        return write(() -> {
             if (full) {
-                try {
-                    write(() -> {
-                        try (Statement st = writeConn.createStatement()) {
-                            st.execute("PRAGMA synchronous = " + cfg.sqliteSynchronous);
-                        }
-                        return null;
-                    });
-                } catch (StorageException ignored) {
-                    error.accept("failed to restore SQLite synchronous mode after pending_restore write");
+                // PRAGMA must run on the write connection outside a transaction; keep PRAGMA ->
+                // INSERT -> restore PRAGMA inside a single write() callable so no queued write can
+                // interleave and observe the temporary synchronous mode.
+                try (Statement st = writeConn.createStatement()) {
+                    st.execute("PRAGMA synchronous = FULL");
                 }
             }
-        }
+            try {
+                return tx(c -> {
+                    try (PreparedStatement ps = c.prepareStatement("SELECT * FROM " + t("pending_restore") + " WHERE player_key=?" + forUpdate())) {
+                        ps.setString(1, r.playerKey);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            if (rs.next()) {
+                                PendingRestore existing = mapPending(rs);
+                                if (existing.accountId == null && r.accountId != null) {
+                                    try (PreparedStatement up = c.prepareStatement("UPDATE " + t("pending_restore")
+                                            + " SET account_id=?, updated_at=? WHERE player_key=? AND account_id IS NULL")) {
+                                        up.setLong(1, r.accountId);
+                                        up.setLong(2, r.updatedAt);
+                                        up.setString(3, r.playerKey);
+                                        up.executeUpdate();
+                                    }
+                                    existing = new PendingRestore(existing.playerKey, r.accountId, existing.dimension,
+                                            existing.posX, existing.posY, existing.posZ, existing.yaw, existing.pitch,
+                                            existing.inventoryBackup, existing.backupFormat, existing.backupSha256,
+                                            existing.createdAt, r.updatedAt);
+                                }
+                                return existing;
+                            }
+                        }
+                    }
+                    try (PreparedStatement ins = c.prepareStatement("INSERT INTO " + t("pending_restore")
+                            + " (player_key, account_id, dimension, pos_x, pos_y, pos_z, yaw, pitch, inventory_backup,"
+                            + " backup_format, backup_sha256, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                        ins.setString(1, r.playerKey);
+                        if (r.accountId == null) {
+                            ins.setNull(2, java.sql.Types.BIGINT);
+                        } else {
+                            ins.setLong(2, r.accountId);
+                        }
+                        ins.setString(3, r.dimension);
+                        ins.setDouble(4, r.posX);
+                        ins.setDouble(5, r.posY);
+                        ins.setDouble(6, r.posZ);
+                        ins.setFloat(7, r.yaw);
+                        ins.setFloat(8, r.pitch);
+                        if (r.inventoryBackup == null) {
+                            ins.setNull(9, java.sql.Types.BLOB);
+                            ins.setNull(10, java.sql.Types.VARCHAR);
+                            ins.setNull(11, java.sql.Types.VARCHAR);
+                        } else {
+                            ins.setBytes(9, r.inventoryBackup);
+                            ins.setString(10, r.backupFormat);
+                            ins.setString(11, r.backupSha256);
+                        }
+                        ins.setLong(12, r.createdAt);
+                        ins.setLong(13, r.updatedAt);
+                        ins.executeUpdate();
+                    }
+                    return r;
+                });
+            } catch (SQLException e) {
+                if (isUniqueViolation(e)) {
+                    try (PreparedStatement ps = wc().prepareStatement("SELECT * FROM " + t("pending_restore") + " WHERE player_key=?")) {
+                        ps.setString(1, r.playerKey);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            return rs.next() ? mapPending(rs) : null;
+                        }
+                    } catch (SQLException e2) {
+                        throw storageSql(e2);
+                    }
+                }
+                throw storageSql(e);
+            } finally {
+                if (full) {
+                    try (Statement st = writeConn.createStatement()) {
+                        st.execute("PRAGMA synchronous = " + cfg.sqliteSynchronous);
+                    } catch (SQLException ignored) {
+                        error.accept("failed to restore SQLite synchronous mode after pending_restore write");
+                    }
+                }
+            }
+        });
     }
 
     /**
@@ -1704,7 +1734,12 @@ public final class Database implements AutoCloseable {
                                 }
                             }
                             if (ids.isEmpty()) {
-                                return new int[]{0, 0};
+                                int rdel;
+                                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore") + " WHERE updated_at < ?")) {
+                                    ps.setLong(1, fcut);
+                                    rdel = ps.executeUpdate();
+                                }
+                                return new int[]{0, rdel};
                             }
                             int rdel = 0;
                             // rows of purged accounts

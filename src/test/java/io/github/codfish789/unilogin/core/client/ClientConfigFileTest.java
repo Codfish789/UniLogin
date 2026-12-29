@@ -66,11 +66,56 @@ class ClientConfigFileTest {
     }
 
     @Test
-    void clientConfigUsesTheSafeWriter() throws Exception {
-        Path src = Paths.get("src/main/java/io/github/codfish789/unilogin/neoforge/client/ClientConfig.java");
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.isRegularFile(src), "run from project dir: " + src);
+    void readBoundedRegularFileAcceptsSmallFileAndRejectsOversizedAndSymlink() throws Exception {
+        Path dir = tmp.resolve("read-bounds");
+        Files.createDirectories(dir);
+        Path ok = dir.resolve("client.json");
+        Files.writeString(ok, "{\"configVersion\":1}", StandardCharsets.UTF_8);
+        assertEquals("{\"configVersion\":1}",
+                ClientConfigFile.readBoundedRegularFile(ok, ClientConfigFile.MAX_CONFIG_BYTES));
+
+        // Exactly 64 KiB + 1 byte must be rejected
+        Path tooBig = dir.resolve("oversized.json");
+        Files.write(tooBig, new byte[ClientConfigFile.MAX_CONFIG_BYTES + 1]);
+        boolean bigRejected = false;
+        try {
+            ClientConfigFile.readBoundedRegularFile(tooBig, ClientConfigFile.MAX_CONFIG_BYTES);
+        } catch (java.io.IOException expected) {
+            bigRejected = true;
+        }
+        assertTrue(bigRejected, "files exceeding 64 KiB must be rejected");
+
+        // Symlink file must be rejected
+        Path sym = dir.resolve("link.json");
+        try {
+            Files.createSymbolicLink(sym, ok);
+            boolean symRejected = false;
+            try {
+                ClientConfigFile.readBoundedRegularFile(sym, ClientConfigFile.MAX_CONFIG_BYTES);
+            } catch (java.io.IOException expected) {
+                symRejected = true;
+            }
+            assertTrue(symRejected, "symlinked config file must be rejected on read");
+        } catch (UnsupportedOperationException | java.io.IOException | SecurityException ignored) {
+            // symlinks unsupported on this host
+        }
+    }
+
+    @Test
+    void clientConfigUsesTheSafeWriterAndBoundedReader() throws Exception {
+        Path src = null;
+        for (String loader : new String[]{"forge", "neoforge", "fabric"}) {
+            Path p = Paths.get("src/main/java/io/github/codfish789/unilogin/" + loader + "/client/ClientConfig.java");
+            if (Files.isRegularFile(p)) {
+                src = p;
+                break;
+            }
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(src != null, "run from project dir");
         String code = new String(Files.readAllBytes(src), StandardCharsets.UTF_8);
         assertTrue(code.contains("ClientConfigFile.writePrivateAtomically"), "save() must use the safe writer");
+        assertTrue(code.contains("ClientConfigFile.readBoundedRegularFile"), "load() must use bounded symlink-safe reader");
+        assertFalse(code.contains("Files.setPosixFilePermissions("), "no redundant post-move chmod on target path");
         assertFalse(code.contains("resolveSibling(\"client.json.tmp\")"), "no fixed-name temp file");
     }
 }

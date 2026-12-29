@@ -48,6 +48,8 @@ final class AuthSession {
     boolean isolationVoidDisconnecting;
     /** task-82: server-initiated player list resync/hide packet must bypass the self-only list filter. */
     boolean isolationListSyncBypass;
+    /** H-06: true when pre-join locked session was already registered before updateEntireScoreboard. */
+    boolean preJoinRegistered;
 
     int mode; // 0 unknown, 1 GUI, 2 CHAT
     int violations;
@@ -98,6 +100,11 @@ final class AuthSession {
     boolean savedAllowFlying;
     boolean savedFlying;
     long savedInvulnerableTime;
+    int savedFoodLevel = -1;
+    float savedSaturationLevel = -1f;
+    int savedAirSupply = Integer.MIN_VALUE;
+    int savedFireTicks = 0;
+    boolean appliedBlindness;
     long lastGuidanceAt;
 
     // resolved plan for the UI form / attempt

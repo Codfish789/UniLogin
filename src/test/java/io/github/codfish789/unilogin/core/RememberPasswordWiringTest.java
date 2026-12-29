@@ -73,7 +73,9 @@ class RememberPasswordWiringTest {
         assertEquals(1, count(init, "this.rememberChecked = true;"));
         assertEquals(1, count(init, "ClientAuthState.consumeClearInput();"),
                 "the autofill block consumes the pending clear exactly once");
-        assertTrue(init.indexOf("            }\n        }\n    }", consume) > consume,
+        assertTrue(init.contains("if (!ClientAuthState.isAutofillSuppressed()) {"),
+                "autofill respects post-logout/unregister/changepassword suppression");
+        assertTrue(init.indexOf("                }\n            }\n        }\n    }", consume) > consume,
                 "the autofill/consume block is closed before init() returns (nothing after it refills)");
         assertEquals(1, count(screen, "rememberedPasswordFor("),
                 "only the guarded first-init path reads the saved record (rebuild/resize cannot refill)");
@@ -110,7 +112,7 @@ class RememberPasswordWiringTest {
                         && lookup > firstBranch,
                 "guard is marked before the branches; only the first-init LOGIN branch can look up the record");
         // The only fill/consume in init() live inside the first-init branch (checked above by order and count).
-        assertTrue(init.substring(firstBranch).contains("ClientAuthState.consumeClearInput();\n            }\n        }\n    }"),
+        assertTrue(init.substring(firstBranch).contains("ClientAuthState.consumeClearInput();\n                }\n            }\n        }\n    }"),
                 "the first-init branch owns fill/check/consume and ends before non-first init can run");
 
         // rebuildWidgets() re-enters init() on the SAME screen instance (form switch; resize does too).
@@ -267,7 +269,12 @@ class RememberPasswordWiringTest {
         assertTrue(result.contains("if (guiLoginResult && ar.code() == 1) {\n            ClientConfig.forgetRememberedIfMatches(rememberServer, rememberUsername);\n        }"),
                 "ERR_INVALID_PASSWORD clears only a matching record, regardless of the checkbox");
         assertEquals(1, count(state, "ClientConfig.rememberLogin("), "only the OK+checked branch saves");
-        assertEquals(2, count(state, "ClientConfig.forgetRememberedIfMatches("), "OK+unchecked and invalid_password only");
+        assertEquals(6, count(state, "ClientConfig.forgetRememberedIfMatches("),
+                "OK+unchecked, invalid_password, REAUTH Challenge/REGISTER OpenGui, and /unregister+/changepassword");
+        assertTrue(state.contains("static boolean isAutofillSuppressed()"),
+                "autofill suppression getter present for LoginScreen");
+        assertTrue(state.contains("public static void onLocalAuthCommand(String rawCommand)"),
+                "local auth command hook clears/suppresses remembered credentials");
         assertFalse(state.contains("ClientConfig.forgetRemembered()"), "never clear a non-matching/other record");
         // Pending is cleared on every terminal path (saved record untouched).
         for (String method : new String[]{"static void reset() {", "private static void forceCloseAndClearPending() {",
@@ -310,8 +317,12 @@ class RememberPasswordWiringTest {
         assertTrue(save.indexOf("o.addProperty(\"rememberedServer\"") > remembered);
         assertTrue(save.indexOf("o.addProperty(\"rememberedUsername\"") > remembered);
         assertTrue(save.indexOf("o.addProperty(\"rememberedPassword\"") > remembered);
-        assertTrue(save.contains("Files.setPosixFilePermissions(f, PosixFilePermissions.fromString(\"rw-------\"));"),
-                "best-effort POSIX 0600");
+        assertTrue(load.contains("ClientConfigFile.readBoundedRegularFile("),
+                "load rejects symlinks and oversized files");
+        assertTrue(save.contains("ClientConfigFile.writePrivateAtomically("),
+                "atomic private write sets 0600 before moving into place");
+        assertFalse(save.contains("Files.setPosixFilePermissions("),
+                "no redundant post-move chmod on destination path");
         assertTrue(save.contains("catch (Throwable ignored)"), "persistence/permission failures are silent");
         String lookup = between(cfg, "static synchronized String rememberedPasswordFor(String server, String username) {", "static synchronized void rememberLogin(");
         assertTrue(lookup.contains("if (!sameRecord(server, username)) {")

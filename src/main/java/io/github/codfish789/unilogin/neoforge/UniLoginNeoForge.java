@@ -148,7 +148,7 @@ public final class UniLoginNeoForge {
     @SubscribeEvent
     public void onChangeTarget(LivingChangeTargetEvent e) {
         LivingEntity target = e.getNewAboutToBeSetTarget();
-        if (target instanceof ServerPlayer sp && ProtectionManager.isLocked(sp)) {
+        if (!ProtectionManager.allowMobTarget(target)) {
             e.setNewAboutToBeSetTarget(null);
             e.setCanceled(true);
             return;

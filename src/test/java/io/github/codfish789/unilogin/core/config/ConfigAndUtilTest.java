@@ -416,4 +416,45 @@ class ConfigAndUtilTest {
         assertFalse(r.config.registration.isIpWhitelisted("192.168.1.1"));
         assertTrue(r.config.registration.isIpWhitelisted("2001:db8::99"));
     }
+
+    @Test
+    void hotReloadStringKeysApplyNewValuesAndKeepOldOnInvalid() throws Exception {
+        // H-08: UniLoginConfig.Builder.str() must read from the NEW root on reload, not old!
+        Path f1 = writeTemp("{\"configVersion\":1,\"language\":{\"defaultLocale\":\"en_us\",\"serverAnnouncement\":\"Hello v1\"},"
+                + "\"ui\":{\"loginMode\":\"CHAT\",\"chatLogin\":{\"titleText\":\"OldTitle\",\"chatText\":\"OldChat\"}}}");
+        UniLoginConfig base = UniLoginConfig.load(f1, null, false).config;
+        assertEquals("en_us", base.language.defaultLocale);
+        assertEquals("Hello v1", base.language.serverAnnouncement);
+        assertEquals("OldTitle", base.ui.chatLogin.titleText);
+        assertEquals("OldChat", base.ui.chatLogin.chatText);
+
+        Path f2 = writeTemp("{\"configVersion\":1,\"language\":{\"defaultLocale\":\"zh_cn\",\"serverAnnouncement\":\"Hello v2\"},"
+                + "\"ui\":{\"loginMode\":\"CHAT\",\"chatLogin\":{\"titleText\":\"NewTitle\",\"chatText\":\"NewChat\"}}}");
+        UniLoginConfig.LoadResult r = UniLoginConfig.load(f2, base, true);
+        assertFalse(r.fatal);
+        assertEquals("zh_cn", r.config.language.defaultLocale, "H-08: reloaded string key must apply new value");
+        assertEquals("Hello v2", r.config.language.serverAnnouncement, "H-08: reloaded announcement must apply new value");
+        assertEquals("NewTitle", r.config.ui.chatLogin.titleText, "H-08: reloaded titleText must apply new value");
+        assertEquals("NewChat", r.config.ui.chatLogin.chatText, "H-08: reloaded chatText must apply new value");
+
+        // Invalid string value during reload falls back to previous valid value
+        Path f3 = writeTemp("{\"configVersion\":1,\"language\":{\"defaultLocale\":\"!!!INVALID!!!\"}}");
+        UniLoginConfig.LoadResult rBad = UniLoginConfig.load(f3, r.config, true);
+        assertFalse(rBad.fatal);
+        assertEquals("zh_cn", rBad.config.language.defaultLocale, "invalid string reload must keep previous value");
+    }
+
+    @Test
+    void nonIpStringsFailClosedForConfirmedClientIp() {
+        // H-05: "local", "<unknown>", null, loopback, and trusted proxies must never be confirmed client IPs.
+        assertFalse(IpUtil.isConfirmedClientIp("local", ip -> false));
+        assertFalse(IpUtil.isConfirmedClientIp("<unknown>", ip -> false));
+        assertFalse(IpUtil.isConfirmedClientIp(null, ip -> false));
+        assertFalse(IpUtil.isConfirmedClientIp("", ip -> false));
+        assertFalse(IpUtil.isConfirmedClientIp("127.0.0.1", ip -> false));
+        assertFalse(IpUtil.isConfirmedClientIp("::1", ip -> false));
+        assertFalse(IpUtil.isConfirmedClientIp("10.0.0.1", ip -> "10.0.0.1".equals(ip)));
+        assertTrue(IpUtil.isConfirmedClientIp("203.0.113.10", ip -> false));
+        assertTrue(IpUtil.isConfirmedClientIp("::ffff:203.0.113.10", ip -> false));
+    }
 }
