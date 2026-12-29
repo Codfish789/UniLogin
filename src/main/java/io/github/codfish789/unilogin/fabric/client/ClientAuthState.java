@@ -42,7 +42,7 @@ public final class ClientAuthState {
     private static String welcome = "";
     private static int minLen = 6;
     private static int maxLen = 64;
-    private static String whitelistRegex = "^[A-Za-z0-9_.\\-!@#^&*+=?]+$";
+    private static String whitelistRegex = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
     private static Pattern whitelistPattern;
     private static int challengeTtl = 30;
     private static int authTimeout = 60;
@@ -74,6 +74,7 @@ public final class ClientAuthState {
     static String pendingPassword;
     static String pendingServer;
     static String pendingUsername;
+    static volatile boolean suppressRememberAutofill;
     static long retryAt;
     static String errorKey;
     static Map<String, Object> errorArgs = Map.of();
@@ -104,7 +105,7 @@ public final class ClientAuthState {
         welcome = "";
         minLen = 6;
         maxLen = 64;
-        whitelistRegex = "^[A-Za-z0-9_.\\-!@#^&*+=?]+$";
+        whitelistRegex = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
         whitelistPattern = null;
         challengeTtl = 30;
         authTimeout = 60;
@@ -123,6 +124,7 @@ public final class ClientAuthState {
         pendingRequestId = 0;
         pendingAction = 0;
         clearPendingRemember();
+        suppressRememberAutofill = false;
         pendingSince = 0;
         retryAt = 0;
         errorKey = null;
@@ -283,6 +285,7 @@ public final class ClientAuthState {
             retryAt = 0;
             form = ProtocolConstants.FORM_LOGIN;
             clearInputRequested = true;
+            suppressRememberAutofill = true;
             // New episode: the new Challenge carries the full remaining auth timeout again.
             authDeadline = 0;
             challengeDeadline = 0;
@@ -445,6 +448,7 @@ public final class ClientAuthState {
                 }
                 authenticated = true;
                 authPending = false;
+                suppressRememberAutofill = false;
                 errorKey = null;
                 forceCloseAndClearPending();
             } else {
@@ -590,9 +594,7 @@ public final class ClientAuthState {
         if (action == ProtocolConstants.ACTION_LOGIN) {
             if (password == null || password.isEmpty()) {
                 error = "unilogin.gui.error.emptyPassword";
-            } else if (password.length() > 128) {
-                error = "unilogin.error.password_too_long";
-            } else if (password.length() > maxLen) {
+            } else if (password.getBytes(StandardCharsets.UTF_8).length > 128) {
                 error = "unilogin.error.password_too_long";
             }
         } else {
@@ -756,9 +758,34 @@ public final class ClientAuthState {
         return ClientViewPolicy.interactionLocked(authPending, authenticated, incompatible, kickPending);
     }
 
+    /**
+     * M-04: clear or suppress remembered-password autofill when the user executes /logout,
+     * /unregister, or /changepassword (/cp) so stale or logged-out credentials are never refilled.
+     */
+    static void onOutgoingChatCommand(String rawCommand) {
+        if (rawCommand == null) {
+            return;
+        }
+        String s = rawCommand.trim();
+        if (s.startsWith("/")) {
+            s = s.substring(1).trim();
+        }
+        if (s.isEmpty()) {
+            return;
+        }
+        int sp = s.indexOf(' ');
+        String root = (sp >= 0 ? s.substring(0, sp) : s).toLowerCase(java.util.Locale.ROOT);
+        if ("logout".equals(root) || "unregister".equals(root)
+                || "changepassword".equals(root) || "cp".equals(root)) {
+            suppressRememberAutofill = true;
+            ClientConfig.forgetRememberedIfMatches(rememberServerKey(), rememberUsername());
+        }
+    }
+
     static void markAuthenticated() {
         authenticated = true;
         authPending = false;
+        suppressRememberAutofill = false;
         kickPending = false;
         forceCloseAndClearPending();
     }

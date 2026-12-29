@@ -277,14 +277,18 @@ class RememberPasswordWiringTest {
         int rp = saveBody.indexOf("o.addProperty(\"rememberedPassword\"");
         assertTrue(keybind > 0 && keybind < rs && rs < ru && ru < rp, "remembered fields written after keybind");
         assertTrue(saveBody.indexOf("if (isRecordPresent()) {") < rs, "only written when a record exists");
-        assertTrue(saveBody.contains("Files.setPosixFilePermissions(f, PosixFilePermissions.fromString(\"rw-------\"));"),
-                "POSIX 0600 best effort");
+        assertTrue(saveBody.contains("ClientConfigFile.writePrivateAtomically(f, o.toString());"),
+                "atomic private write handles POSIX 0600 before rename");
+        assertFalse(saveBody.contains("Files.setPosixFilePermissions(f,"),
+                "M-04: no post-move chmod on destination path");
         assertTrue(cfg.contains("static volatile Path fileOverride;"), "package-visible test path hook");
         // forget removes the fields by not writing them; load resets them before reading.
         int load = cfg.indexOf("static synchronized void load() {");
         String loadBody = cfg.substring(load, cfg.indexOf("private static String stringField", load));
-        assertTrue(loadBody.indexOf("rememberedServer = null;") < loadBody.indexOf("Files.isRegularFile(f)"),
-                "load resets remembered fields");
+        assertTrue(loadBody.indexOf("rememberedServer = null;") < loadBody.indexOf("Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)"),
+                "load resets remembered fields and rejects symlinks");
+        assertTrue(loadBody.contains("Files.isSymbolicLink(f)") && loadBody.contains("MAX_CONFIG_BYTES"),
+                "M-04: load rejects symlinks and caps file size at 64 KiB");
     }
 
     @Test

@@ -132,9 +132,9 @@ public final class PasswordPolicy {
     }
 
     /**
-     * Validates a configured whitelist regex: compiles, length &lt;= 256, accepts every character of
-     * the hard safety set (and the whole set), rejects every ASCII character outside the hard set
-     * and a sample of non-ASCII characters.
+     * Validates a configured whitelist regex: compiles, length &lt;= 256, accepts at least one
+     * hard-safe character/sample (M-07: allows tightening/narrowing the 75-char hard set), and
+     * rejects every ASCII character outside the hard set and sample non-ASCII characters.
      */
     public static boolean isValidWhitelistRegex(String regex) {
         if (regex == null || regex.isEmpty() || regex.length() > 256) {
@@ -147,26 +147,44 @@ public final class PasswordPolicy {
             return false;
         }
         try {
+            String anchorChar = null;
             for (int i = 0; i < HARD_WHITELIST.length(); i++) {
                 String ch = String.valueOf(HARD_WHITELIST.charAt(i));
-                if (!pattern.matcher(ch).matches()) {
-                    return false;
+                if (pattern.matcher(ch).matches()) {
+                    anchorChar = ch;
+                    break;
                 }
             }
+            if (anchorChar == null) {
+                for (int i = 0; i < HARD_WHITELIST.length(); i++) {
+                    String ch = String.valueOf(HARD_WHITELIST.charAt(i));
+                    StringBuilder rep = new StringBuilder(12);
+                    for (int k = 0; k < 12; k++) {
+                        rep.append(ch);
+                    }
+                    if (pattern.matcher(rep.toString()).matches()) {
+                        anchorChar = ch;
+                        break;
+                    }
+                }
+            }
+            if (anchorChar == null) {
+                return false;
+            }
+            String pad = anchorChar + anchorChar + anchorChar + anchorChar + anchorChar + anchorChar + anchorChar;
             for (int c = 0; c <= 0x7F; c++) {
                 if (HARD_WHITELIST.indexOf(c) < 0) {
                     String ch = String.valueOf((char) c);
-                    if (pattern.matcher(ch).matches()) {
+                    if (pattern.matcher(ch).matches() || pattern.matcher(pad + ch).matches()) {
                         return false;
                     }
                 }
             }
             for (String s : SAMPLE_NON_ASCII) {
-                if (pattern.matcher(s).matches()) {
+                if (pattern.matcher(s).matches() || pattern.matcher(pad + s).matches()) {
                     return false;
                 }
             }
-            // A regex containing '*' or '+' on its own etc. is already covered by the character tests.
             return true;
         } catch (RuntimeException e) {
             return false;

@@ -93,8 +93,8 @@ class IsolationSecurityPolicyTest {
                 "UpdateCommandBlockC2SPacket", "UpdateCommandBlockMinecartC2SPacket",
                 "UpdateStructureBlockC2SPacket", "UpdateJigsawC2SPacket", "JigsawGeneratingC2SPacket",
                 "ClientCommandC2SPacket", "ClientStatusC2SPacket", "HandSwingC2SPacket",
-                "ResourcePackStatusC2SPacket", "CommonPongC2SPacket", "MessageAcknowledgmentC2SPacket",
-                "PlayerSessionC2SPacket", "UpdateDifficultyC2SPacket", "UpdateDifficultyLockC2SPacket",
+                "ResourcePackStatusC2SPacket", "CommonPongC2SPacket",
+                "UpdateDifficultyC2SPacket", "UpdateDifficultyLockC2SPacket",
                 // 1.21.11 additions
                 "ChangeGameModeC2SPacket", "BundleItemSelectedC2SPacket", "DebugSubscriptionRequestC2SPacket",
                 "SetTestBlockC2SPacket", "SlotChangedStateC2SPacket", "TestInstanceBlockActionC2SPacket",
@@ -108,17 +108,18 @@ class IsolationSecurityPolicyTest {
                 "AcknowledgeChunksC2SPacket", "AcknowledgeReconfigurationC2SPacket",
                 "ChatCommandSignedC2SPacket", "ChatMessageC2SPacket", "ClientOptionsC2SPacket",
                 "ClientTickEndC2SPacket", "CommandExecutionC2SPacket", "CustomPayloadC2SPacket",
-                "KeepAliveC2SPacket", "PlayerLoadedC2SPacket", "RequestCommandCompletionsC2SPacket",
+                "KeepAliveC2SPacket", "MessageAcknowledgmentC2SPacket", "PlayerLoadedC2SPacket",
+                "PlayerSessionC2SPacket", "RequestCommandCompletionsC2SPacket",
                 "TeleportConfirmC2SPacket"),
-                IsolationSecurityPolicy.LOCKED_C2S_ALLOW, "minimal locked C2S allow-list");
+                IsolationSecurityPolicy.LOCKED_C2S_ALLOW, "minimal locked C2S allow-list (H-01 allows chat session state)");
         for (String allow : IsolationSecurityPolicy.LOCKED_C2S_ALLOW) {
             assertFalse(IsolationSecurityPolicy.isLockedC2SDenied(allow), "allow-list must not overlap deny: " + allow);
         }
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("SpectatorTeleportC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("QueryBlockNbtC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("UpdatePlayerAbilitiesC2SPacket"));
-        assertEquals(50, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
-        assertEquals(12, IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size());
+        assertEquals(48, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
+        assertEquals(14, IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size());
         Set<String> all = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         assertEquals(62, all.size(), "all real 1.21.11 play C2S handlers are either denied/guarded or explicitly allow-listed");
@@ -167,6 +168,9 @@ class IsolationSecurityPolicyTest {
         // P0-1 explicit: the spectator-teleport guard must be in the play-handler mixin.
         assertTrue(src.contains("method = \"onSpectatorTeleport\""), "spectate guard missing");
         assertTrue(src.contains("onSpectatorTeleport(SpectatorTeleportC2SPacket"), "spectate guard signature missing");
+        // H-01 explicit: signed chat suppression at sendChatMessage HEAD and signed commands at handleCommandExecution.
+        assertTrue(src.contains("method = \"sendChatMessage\""), "H-01 sendChatMessage HEAD guard missing");
+        assertTrue(src.contains("method = \"handleCommandExecution\""), "H-01 handleCommandExecution guard missing");
     }
 
     private static String findHandlerMethod(Class<?> playHandler, Class<?> commonHandler, String packetSimpleName)
@@ -185,7 +189,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedInfoDropCoversOtherPlayerChannelsButLeavesEssentialUiAndPlayerListSync() {
         String[] drop = {
-                "BossBarS2CPacket", "ChatMessageS2CPacket", "ChatSuggestionsS2CPacket",
+                "BossBarS2CPacket", "ChatSuggestionsS2CPacket",
                 "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket",
                 "ProfilelessChatMessageS2CPacket", "ScoreboardDisplayS2CPacket",
                 "ScoreboardObjectiveUpdateS2CPacket", "ScoreboardScoreUpdateS2CPacket",
@@ -194,6 +198,10 @@ class IsolationSecurityPolicyTest {
         for (String n : drop) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(n), "locked void must drop other-info channel: " + n);
         }
+        // H-01: ChatMessageS2CPacket is suppressed at ServerPlayNetworkHandler.sendChatMessage HEAD
+        // (before nextChatIndex/lastSeenMessages mutation), never dropped after signature state mutation.
+        assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ChatMessageS2CPacket"),
+                "H-01: ChatMessageS2CPacket must not be dropped in low-level send()");
         // player list / player remove are filtered entry-by-entry (self only) in the runtime filter,
         // never wholesale-dropped; essential login/UI/chat-command/self-state packets stay.
         String[] keep = {

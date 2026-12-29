@@ -80,11 +80,11 @@ public final class IsolationSecurityPolicy {
             "CloseHandledScreenC2SPacket", "CommonPongC2SPacket", "CookieResponseC2SPacket",
             "CraftRequestC2SPacket", "CreativeInventoryActionC2SPacket",
             "CustomClickActionC2SPacket", "DebugSubscriptionRequestC2SPacket",
-            "HandSwingC2SPacket", "JigsawGeneratingC2SPacket", "MessageAcknowledgmentC2SPacket",
+            "HandSwingC2SPacket", "JigsawGeneratingC2SPacket",
             "PickItemFromBlockC2SPacket", "PickItemFromEntityC2SPacket", "PlayerActionC2SPacket",
             "PlayerInputC2SPacket", "PlayerInteractBlockC2SPacket",
             "PlayerInteractEntityC2SPacket", "PlayerInteractItemC2SPacket",
-            "PlayerMoveC2SPacket", "PlayerSessionC2SPacket", "QueryBlockNbtC2SPacket",
+            "PlayerMoveC2SPacket", "QueryBlockNbtC2SPacket",
             "QueryEntityNbtC2SPacket", "RecipeBookDataC2SPacket", "RecipeCategoryOptionsC2SPacket",
             "RenameItemC2SPacket", "ResourcePackStatusC2SPacket", "SelectMerchantTradeC2SPacket",
             "SetTestBlockC2SPacket", "SlotChangedStateC2SPacket", "SpectatorTeleportC2SPacket",
@@ -126,18 +126,20 @@ public final class IsolationSecurityPolicy {
             "AcknowledgeChunksC2SPacket", "AcknowledgeReconfigurationC2SPacket",
             "ChatCommandSignedC2SPacket", "ChatMessageC2SPacket", "ClientOptionsC2SPacket",
             "ClientTickEndC2SPacket", "CommandExecutionC2SPacket", "CustomPayloadC2SPacket",
-            "KeepAliveC2SPacket", "PlayerLoadedC2SPacket", "RequestCommandCompletionsC2SPacket",
+            "KeepAliveC2SPacket", "MessageAcknowledgmentC2SPacket", "PlayerLoadedC2SPacket",
+            "PlayerSessionC2SPacket", "RequestCommandCompletionsC2SPacket",
             "TeleportConfirmC2SPacket");
 
     /**
      * task-82 P2: other-player / other-entity information channels dropped for a locked void
      * player (pre-void AND while in void until authenticated). Player list and remove packets are
      * handled separately (self entries only); join/leave system GameMessage keys are also
-     * suppressed in the runtime filter. 1.21.11 adds {@code WaypointS2CPacket} (locator-bar
-     * waypoints can disclose other players' positions / world coordinates).
+     * suppressed in the runtime filter. Signed outbound chat is suppressed at
+     * {@code ServerPlayNetworkHandler.sendChatMessage} HEAD (H-01) before signature-chain mutation
+     * rather than dropping {@code ChatMessageS2CPacket} in {@code send()}.
      */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
-            "BossBarS2CPacket", "ChatMessageS2CPacket", "ChatSuggestionsS2CPacket",
+            "BossBarS2CPacket", "ChatSuggestionsS2CPacket",
             "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket", "ProfilelessChatMessageS2CPacket",
             "ScoreboardDisplayS2CPacket", "ScoreboardObjectiveUpdateS2CPacket",
             "ScoreboardScoreResetS2CPacket", "ScoreboardScoreUpdateS2CPacket", "TeamS2CPacket",
