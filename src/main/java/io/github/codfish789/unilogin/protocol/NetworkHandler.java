@@ -178,27 +178,58 @@ public final class NetworkHandler {
                 .send(new ServerboundCustomPayloadPacket(new UniLoginPayload(messageType, Wire.withDiscriminator(messageType, appFrame), false)));
     }
 
+    /** H-07: immutable copy of payload bytes extracted safely on the Netty thread before server-thread dispatch. */
+    public record ExtractedFrame(int messageType, byte[] appFrame, boolean oversized) {
+    }
+
+    /** H-07: safely copies bytes out of NeoForge 20.2 SimplePayload on the Netty thread. */
+    public static ExtractedFrame extractPayload(SimplePayload simple) {
+        if (simple == null || !CHANNEL_NAME.equals(simple.id())) {
+            return null;
+        }
+        int messageType = simple.packetIndex();
+        FriendlyByteBuf buf = simple.buffer();
+        int n = buf.readableBytes();
+        boolean oversized = n > HARD_FRAME_LIMIT;
+        byte[] appFrame = new byte[Math.min(n, HARD_FRAME_LIMIT)];
+        if (appFrame.length > 0) {
+            buf.readBytes(appFrame);
+        }
+        return new ExtractedFrame(messageType, appFrame, oversized);
+    }
+
+    /** H-07: dispatches a copied frame strictly on the server main thread. */
+    public static void dispatchServerPayload(ServerPlayer player, ExtractedFrame frame) {
+        if (player == null || frame == null) {
+            return;
+        }
+        try {
+            UniLoginRuntime.onClientFrame(player, frame.messageType(), frame.appFrame(), frame.oversized());
+        } catch (Throwable t) {
+            LOG.error("UniLogin: server payload dispatch error ({})", t.getClass().getSimpleName());
+        }
+    }
+
     /**
-     * Server-side inbound dispatch: called from the {@code ServerCommonPacketListenerImplMixin}
-     * HEAD of {@code handleCustomPayload}. NeoForge 20.2 decoded the leading wire byte (our
-     * message type) as the {@link SimplePayload#packetIndex()} varint and left the appFrame in
-     * {@link SimplePayload#buffer()}. Returns true when the packet belonged to {@code unilogin:auth}
-     * and was consumed.
+     * Server-side inbound dispatch: copies payload bytes safely on the calling (Netty) thread and
+     * dispatches onto the main server thread via {@code server.execute(...)}. Returns true when the
+     * packet belonged to {@code unilogin:auth} and was consumed.
      */
     public static boolean handleServerPayload(ServerPlayer player, SimplePayload simple) {
         if (simple == null || player == null || !CHANNEL_NAME.equals(simple.id())) {
             return false;
         }
         try {
-            int messageType = simple.packetIndex();
-            FriendlyByteBuf buf = simple.buffer();
-            int n = buf.readableBytes();
-            boolean oversized = n > HARD_FRAME_LIMIT;
-            byte[] appFrame = new byte[Math.min(n, HARD_FRAME_LIMIT)];
-            if (appFrame.length > 0) {
-                buf.readBytes(appFrame);
+            final ExtractedFrame frame = extractPayload(simple);
+            if (frame == null) {
+                return false;
             }
-            UniLoginRuntime.onClientFrame(player, messageType, appFrame, oversized);
+            MinecraftServer srv = player.getServer();
+            if (srv != null && !srv.isSameThread()) {
+                srv.execute(() -> dispatchServerPayload(player, frame));
+            } else {
+                dispatchServerPayload(player, frame);
+            }
             return true;
         } catch (Throwable t) {
             LOG.error("UniLogin: server payload dispatch error ({})", t.getClass().getSimpleName());
@@ -207,26 +238,28 @@ public final class NetworkHandler {
     }
 
     /**
-     * Client-side inbound dispatch: called from the client-only {@code ClientPacketListenerMixin}
-     * HEAD of {@code handleCustomPayload(ClientboundCustomPayloadPacket, CustomPacketPayload)}.
-     * Returns true when the payload belonged to {@code unilogin:auth} and was consumed.
+     * Client-side inbound dispatch: copies payload bytes safely and ensures client-thread execution.
      */
     public static boolean handleClientPayload(CustomPacketPayload payload) {
         if (!(payload instanceof SimplePayload simple) || !CHANNEL_NAME.equals(simple.id())) {
             return false;
         }
         try {
-            int messageType = simple.packetIndex();
-            FriendlyByteBuf buf = simple.buffer();
-            int n = buf.readableBytes();
-            boolean oversized = n > HARD_FRAME_LIMIT;
-            byte[] appFrame = new byte[Math.min(n, HARD_FRAME_LIMIT)];
-            if (appFrame.length > 0) {
-                buf.readBytes(appFrame);
+            final ExtractedFrame frame = extractPayload(simple);
+            if (frame == null) {
+                return false;
             }
-            ClientFrameSink sink = clientSink;
-            if (sink != null) {
-                sink.accept(messageType, appFrame, oversized);
+            Minecraft mc = Minecraft.getInstance();
+            Runnable deliver = () -> {
+                ClientFrameSink sink = clientSink;
+                if (sink != null) {
+                    sink.accept(frame.messageType(), frame.appFrame(), frame.oversized());
+                }
+            };
+            if (mc != null && !mc.isSameThread()) {
+                mc.execute(deliver);
+            } else {
+                deliver.run();
             }
             return true;
         } catch (Throwable t) {

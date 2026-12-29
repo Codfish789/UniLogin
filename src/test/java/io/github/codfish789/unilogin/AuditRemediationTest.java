@@ -1,0 +1,372 @@
+package io.github.codfish789.unilogin;
+
+import io.github.codfish789.unilogin.api.AuthSource;
+import io.github.codfish789.unilogin.client.ClientConfig;
+import io.github.codfish789.unilogin.core.ApiBridge;
+import io.github.codfish789.unilogin.core.AuditLog;
+import io.github.codfish789.unilogin.core.AuthLogic;
+import io.github.codfish789.unilogin.core.Config;
+import io.github.codfish789.unilogin.core.ConfigLoader;
+import io.github.codfish789.unilogin.core.I18n;
+import io.github.codfish789.unilogin.core.PasswordLogFilter;
+import io.github.codfish789.unilogin.core.PendingMigrations;
+import io.github.codfish789.unilogin.core.SecurityPolicies;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.crypto.CryptoUtil;
+import io.github.codfish789.unilogin.crypto.PasswordHasher;
+import io.github.codfish789.unilogin.protocol.Messages;
+import io.github.codfish789.unilogin.protocol.Protocol;
+import io.github.codfish789.unilogin.storage.Account;
+import io.github.codfish789.unilogin.storage.AccountDao;
+import io.github.codfish789.unilogin.storage.Storage;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.Filter;
+import org.apache.logging.log4j.core.impl.Log4jLogEvent;
+import org.apache.logging.log4j.message.SimpleMessage;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyFactory;
+import java.security.KeyPair;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.RSAPublicKeySpec;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Comprehensive unit/regression tests for the audit remediation checklist on 1.20.2-NeoForge
+ * (C-01, C-08, C-12, H-01, H-03, H-04, H-05, H-06, H-07, M-03, M-04, M-05, M-06, M-08, M-10, L-01, L-05).
+ */
+class AuditRemediationTest {
+
+    private static String readSrc(String rel) throws Exception {
+        return Files.readString(Path.of(rel), StandardCharsets.UTF_8);
+    }
+
+    private static String extractMethod(String src, String sig) {
+        int start = src.indexOf(sig);
+        assertTrue(start >= 0, "missing method: " + sig);
+        int brace = src.indexOf('{', start);
+        int depth = 0;
+        for (int i = brace; i < src.length(); i++) {
+            if (src.charAt(i) == '{') depth++;
+            else if (src.charAt(i) == '}') {
+                depth--;
+                if (depth == 0) return src.substring(start, i + 1);
+            }
+        }
+        throw new AssertionError("unclosed method: " + sig);
+    }
+
+    @Test
+    void c01AdminPrivilegeEscalationAndActorSpoofingFixed() throws Exception {
+        assertTrue(SecurityPolicies.canExecuteAdmin(true, true, true, false, true));
+        assertFalse(SecurityPolicies.canExecuteAdmin(true, false, true, false, true));
+        assertFalse(SecurityPolicies.canExecuteAdmin(true, true, true, false, false));
+        assertTrue(SecurityPolicies.canExecuteAdmin(false, false, false, true, true));
+        assertFalse(SecurityPolicies.canExecuteAdmin(false, false, false, true, false));
+        assertFalse(SecurityPolicies.canExecuteAdmin(false, false, false, false, true));
+        assertFalse(SecurityPolicies.canExecuteAdmin(false, false, true, true, true));
+        assertEquals("Steve", SecurityPolicies.resolveActorName("Steve", "Steve", false, false));
+        assertEquals("CONSOLE", SecurityPolicies.resolveActorName(null, "Server", true, false));
+        assertEquals("Rcon", SecurityPolicies.resolveActorName(null, "Rcon", false, true));
+        assertEquals("@", SecurityPolicies.resolveActorName(null, "@", false, false));
+
+        String src = readSrc("src/main/java/io/github/codfish789/unilogin/core/UniLoginCommands.java");
+        assertFalse(src.contains("private static boolean commandBlock("));
+        assertFalse(src.contains("if (p == null) { return true; }"));
+        assertTrue(src.contains("RconConsoleSource"));
+    }
+
+    @Test
+    void c08AuthScreenNeverPassesNullToSetFormatter() throws Exception {
+        String src = readSrc("src/main/java/io/github/codfish789/unilogin/client/AuthScreen.java");
+        assertFalse(src.contains("setFormatter(this.passwordRevealed ? null"));
+        assertFalse(src.contains("setFormatter(this.confirmRevealed ? null"));
+        assertTrue(src.contains("FormattedCharSequence.forward(str, Style.EMPTY)"));
+    }
+
+    @Test
+    void c12BlockResyncEnforcesReachLoadedChunkAndServerThread() throws Exception {
+        assertTrue(SecurityPolicies.withinBlockResyncReach(0.5, 64.5, 0.5, 0, 64, 0));
+        assertTrue(SecurityPolicies.withinBlockResyncReach(0.5, 64.5, 0.5, 16, 64, 0));
+        assertFalse(SecurityPolicies.withinBlockResyncReach(0.5, 64.5, 0.5, 17, 64, 0));
+        assertFalse(SecurityPolicies.withinBlockResyncReach(0.0, 64.0, 0.0, 1_000_000, 64, 1_000_000));
+        assertFalse(SecurityPolicies.withinBlockResyncReach(Double.NaN, 64.0, 0.0, 0, 64, 0));
+
+        String src = readSrc("src/main/java/io/github/codfish789/unilogin/core/BlockResync.java");
+        assertTrue(src.contains("srv.isSameThread()"));
+        assertTrue(src.contains("level.hasChunkAt(pos)"));
+        assertTrue(src.contains("level.isInWorldBounds(pos)"));
+        assertTrue(src.contains("withinReach("));
+    }
+
+    @Test
+    void h01H06H07SignedChatBundleAndNettyDispatchWired() throws Exception {
+        String filter = readSrc("src/main/java/io/github/codfish789/unilogin/core/isolation/LockedPacketFilter.java");
+        assertTrue(filter.contains("ClientboundBundlePacket"));
+        int infoIdx = filter.indexOf("LOCKED_INFO_DROP");
+        int infoEnd = filter.indexOf(";", infoIdx);
+        assertFalse(filter.substring(infoIdx, infoEnd).contains("ClientboundPlayerChatPacket"));
+
+        String gameMixin = readSrc("src/main/java/io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin.java");
+        assertTrue(gameMixin.contains("method = \"sendPlayerChatMessage\""));
+        assertTrue(gameMixin.contains("method = \"performChatCommand\""));
+        assertFalse(gameMixin.contains("handleChatAck"));
+        assertFalse(gameMixin.contains("handleChatSessionUpdate"));
+
+        String commonMixin = readSrc("src/main/java/io/github/codfish789/unilogin/mixin/ServerCommonPacketListenerImplMixin.java");
+        assertTrue(commonMixin.contains("LockedPacketFilter.filterOutbound("));
+        // H-07: payload bytes copied on Netty thread and dispatched onto main server thread via srv.execute(...)
+        assertTrue(commonMixin.contains("NetworkHandler.extractPayload("));
+        assertTrue(commonMixin.contains("srv.execute(() -> NetworkHandler.dispatchServerPayload("));
+    }
+
+    @Test
+    void h03LanAuthAndSingleplayerExemptionWorkProperly() throws Exception {
+        assertTrue(SecurityPolicies.isLoginExempt(true, true, false, false, false, true, false));
+        assertFalse(SecurityPolicies.isLoginExempt(true, true, true, false, false, true, false));
+        assertFalse(SecurityPolicies.isLoginExempt(true, false, false, false, false, true, false));
+        assertTrue(SecurityPolicies.isLoginExempt(false, true, false, false, true, false, true));
+        assertFalse(SecurityPolicies.isLoginExempt(false, true, false, true, true, true, false));
+        assertTrue(SecurityPolicies.isLoginExempt(false, true, false, true, true, true, true));
+        assertFalse(SecurityPolicies.isLoginExempt(false, true, false, true, true, false, true));
+        assertTrue(SecurityPolicies.isLoginExempt(false, true, false, true, false, false, false));
+
+        String src = readSrc("src/main/java/io/github/codfish789/unilogin/core/AuthManager.java");
+        String lanMethod = extractMethod(src, "private boolean isLanPublished()");
+        assertFalse(lanMethod.contains("isSingleplayer()"));
+        assertTrue(lanMethod.contains("s.isPublished()"));
+    }
+
+    @Test
+    void h04DirectIpFeaturesAndH05NonIpFailClosed() {
+        Config cfg = ConfigLoader.defaults();
+        AuthLogic.Arrival direct = new AuthLogic.Arrival();
+        SecurityPolicies.populateArrivalIp(direct, "203.0.113.42", cfg, false);
+        assertTrue(direct.ipConfirmed);
+        assertTrue(direct.ipSessionAllowed);
+        assertTrue(direct.ipBanAllowed);
+        assertTrue(direct.ipRegLimitAllowed);
+
+        AuthLogic.Arrival proxied = new AuthLogic.Arrival();
+        SecurityPolicies.populateArrivalIp(proxied, "203.0.113.42", cfg, true);
+        assertFalse(proxied.ipSessionAllowed);
+        assertFalse(proxied.ipBanAllowed);
+        assertFalse(proxied.ipRegLimitAllowed);
+
+        for (String bad : new String[]{"local", "<unknown>", "unknown", "", null, "not-an-ip", "127.0.0.1", "::1"}) {
+            AuthLogic.Arrival a = new AuthLogic.Arrival();
+            SecurityPolicies.populateArrivalIp(a, bad, cfg, false);
+            assertFalse(a.ipConfirmed, "H-05 fail-closed for " + bad);
+            assertFalse(a.ipSessionAllowed);
+            assertFalse(a.ipBanAllowed);
+        }
+    }
+
+    @Test
+    void m03ClientLoginOnlyChecksNonEmptyAndMaxUtf8Bytes() {
+        assertNull(ClientViewPolicy.validateClientSubmit(
+                Protocol.FORM_LOGIN, "Alice", "a", "", 12, 32, "^[A-Za-z0-9]+$"));
+        assertNull(ClientViewPolicy.validateClientSubmit(
+                Protocol.FORM_LOGIN, "Alice", "pass word \u4e2d", "", 12, 32, "^[A-Za-z0-9]+$"));
+        assertEquals("unilogin.gui.error.emptyPassword", ClientViewPolicy.validateClientSubmit(
+                Protocol.FORM_LOGIN, "Alice", "", "", 6, 64, "^[A-Za-z0-9]+$"));
+        assertEquals("unilogin.error.password_too_long", ClientViewPolicy.validateClientSubmit(
+                Protocol.FORM_LOGIN, "Alice", "a".repeat(129), "", 6, 64, "^[A-Za-z0-9]+$"));
+        assertEquals("unilogin.error.password_too_short", ClientViewPolicy.validateClientSubmit(
+                Protocol.FORM_REGISTER, "Alice", "Ab1!", "Ab1!", 6, 64, "^[A-Za-z0-9!]+$"));
+        assertNull(ClientViewPolicy.validateClientSubmit(
+                Protocol.FORM_REGISTER, "Alice", "Abcdef1!", "Abcdef1!", 6, 64, "^[A-Za-z0-9!]+$"));
+    }
+
+    @Test
+    void m04ClientConfigCapsSizeAndDetectsLifecycleChats(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("config/unilogin/client.json");
+        Files.createDirectories(file.getParent());
+        String huge = "{\"configVersion\":1,\"rememberedServer\":\"s\",\"rememberedUsername\":\"u\","
+                + "\"rememberedPassword\":\"v1:uUakU45SmSCkgF+1+A==\",\"pad\":\"" + "A".repeat(70_000) + "\"}";
+        Files.writeString(file, huge, StandardCharsets.UTF_8);
+        ClientConfig.load(dir);
+        assertNull(ClientConfig.rememberedPasswordFor("s", "u"));
+
+        I18n i18n = new I18n(dir, ConfigLoader.defaults());
+        assertTrue(ClientViewPolicy.isCredentialInvalidatingChat(
+                "[UniLogin] Password changed. All previous sessions have been revoked.", i18n));
+        assertTrue(ClientViewPolicy.isCredentialInvalidatingChat(
+                "[UniLogin] Your account has been deleted. You may register again to continue.", i18n));
+        assertTrue(ClientViewPolicy.isCredentialInvalidatingChat("[UniLogin] Logged out.", i18n));
+        assertFalse(ClientViewPolicy.isCredentialInvalidatingChat("[UniLogin] Login successful. Welcome back!", i18n));
+
+        String boot = readSrc("src/main/java/io/github/codfish789/unilogin/client/ClientBootstrap.java");
+        assertTrue(boot.contains("FMLPaths.GAMEDIR.get()"));
+        assertTrue(boot.contains("suppressRememberAutofill"));
+    }
+
+    @Test
+    void m05AndM06StorageTimeoutsCheckpointOrderAndH2Fallback(@TempDir Path dir) throws Exception {
+        Config cfg = ConfigLoader.defaults();
+        Properties pg = Storage.remoteConnectionProperties(Storage.Type.POSTGRESQL, cfg);
+        assertEquals("5", pg.getProperty("connectTimeout"));
+        assertEquals("15", pg.getProperty("socketTimeout"));
+        Properties mysql = Storage.remoteConnectionProperties(Storage.Type.MYSQL, cfg);
+        assertEquals("5000", mysql.getProperty("connectTimeout"));
+        assertEquals("15000", mysql.getProperty("socketTimeout"));
+
+        String storageSrc = readSrc("src/main/java/io/github/codfish789/unilogin/storage/Storage.java");
+        int closeIdx = storageSrc.indexOf("public void close()");
+        int poolCloseIdx = storageSrc.indexOf("readPool.closeAll()", closeIdx);
+        int checkpointIdx = storageSrc.indexOf("PRAGMA wal_checkpoint(TRUNCATE)", closeIdx);
+        assertTrue(closeIdx > 0 && poolCloseIdx > closeIdx && checkpointIdx > poolCloseIdx);
+        assertTrue(storageSrc.contains("c.isValid(1)"));
+
+        Path legacyDb = dir.resolve("config/unilogin/legacy-h2").toAbsolutePath();
+        Files.createDirectories(legacyDb.getParent());
+        Class.forName("org.h2.Driver");
+        try (Connection c = DriverManager.getConnection("jdbc:h2:file:" + legacyDb + ";DB_CLOSE_ON_EXIT=FALSE", "", "")) {
+            assertFalse(c.isClosed());
+        }
+        Config h2Cfg = ConfigLoader.defaults();
+        h2Cfg.storageType = "H2";
+        h2Cfg.h2File = "config/unilogin/legacy-h2";
+        Storage h2 = new Storage(dir, h2Cfg);
+        try {
+            assertTrue(h2.init());
+        } finally {
+            h2.close();
+        }
+    }
+
+    @Test
+    void m08PasswordLogFilterAndFakePlayerExemption() throws Exception {
+        Config cfg = ConfigLoader.defaults();
+        cfg.aliasLogin = "l";
+        cfg.aliasUnilogin = "ul";
+        assertEquals("Steve issued server command: /login [REDACTED]",
+                PasswordLogFilter.redactIfSensitive("Steve issued server command: /login Secret1!", cfg));
+        assertEquals("Steve issued server command: /l [REDACTED]",
+                PasswordLogFilter.redactIfSensitive("Steve issued server command: /l Secret1!", cfg));
+        assertEquals("Steve issued server command: /ul register Bob [REDACTED]",
+                PasswordLogFilter.redactIfSensitive("Steve issued server command: /ul register Bob Secret1!", cfg));
+        assertNull(PasswordLogFilter.redactIfSensitive("Steve issued server command: /say hi", cfg));
+
+        PasswordLogFilter filter = new PasswordLogFilter(() -> cfg);
+        Log4jLogEvent sensitive = Log4jLogEvent.newBuilder()
+                .setLoggerName("net.minecraft.server.MinecraftServer")
+                .setLevel(Level.INFO)
+                .setMessage(new SimpleMessage("Steve issued server command: /login Secret99"))
+                .build();
+        assertEquals(Filter.Result.DENY, filter.filter(sensitive));
+
+        String authSrc = readSrc("src/main/java/io/github/codfish789/unilogin/core/AuthManager.java");
+        assertTrue(authSrc.contains("FakePlayer"));
+        assertTrue(authSrc.contains("PasswordLogFilter.install("));
+        assertTrue(authSrc.contains("PasswordLogFilter.uninstall()"));
+    }
+
+    @Test
+    void m10RequireAllRenamedPremiumPasswordSetup(@TempDir Path dir) {
+        Config cfg = ConfigLoader.defaults();
+        cfg.sqliteFile = "config/unilogin/m10.db";
+        cfg.bcryptCost = 10;
+        cfg.premiumPolicy = "REQUIRE_ALL";
+        Storage storage = new Storage(dir, cfg);
+        assertTrue(storage.init());
+        try {
+            UUID premiumUuid = UUID.nameUUIDFromBytes("premium-uuid:OldName".getBytes(StandardCharsets.UTF_8));
+            Account acc = new Account();
+            acc.usernameLower = "oldname";
+            acc.usernameCanonical = "OldName";
+            acc.uuid = premiumUuid.toString();
+            acc.offlineUuid = ApiBridge.offlineUuid("OldName").toString();
+            acc.authSource = "PREMIUM_VERIFIED";
+            acc.passwordHash = null;
+            acc.registerIp = "203.0.113.10";
+            acc.registerTime = System.currentTimeMillis();
+            acc.updatedAt = acc.registerTime;
+            long id = storage.write(c -> AccountDao.insert(c, cfg.tablePrefix, acc));
+
+            AuthLogic.Arrival arrival = new AuthLogic.Arrival();
+            arrival.username = "NewName";
+            arrival.usernameLower = "newname";
+            arrival.offlineUuid = ApiBridge.offlineUuid("NewName").toString();
+            arrival.incomingUuid = premiumUuid;
+            arrival.playerKey = premiumUuid.toString();
+            arrival.offlineArrival = false;
+            arrival.strongPremium = true;
+            arrival.effectiveIp = "203.0.113.10";
+            arrival.ipConfirmed = true;
+            arrival.ipBanAllowed = true;
+            arrival.ipRegLimitAllowed = true;
+            arrival.now = System.currentTimeMillis();
+
+            PendingMigrations pending = new PendingMigrations();
+            AuthLogic.ArrivalPlan plan = AuthLogic.resolve(storage, cfg, arrival, pending);
+            assertEquals(AuthLogic.ArrivalPlan.Kind.FIRST_SET_PASSWORD, plan.kind);
+            assertTrue(plan.rename);
+
+            Messages.AuthPlaintext pt = new Messages.AuthPlaintext();
+            pt.username = "NewName";
+            pt.password = "Abcdef1!";
+            pt.passwordBytes = pt.password.getBytes(StandardCharsets.UTF_8);
+            pt.action = Protocol.ACTION_REGISTER;
+
+            AuthLogic.SubmitResult res = AuthLogic.processSubmit(
+                    storage, cfg, pending, arrival,
+                    (u, n, src, m, r) -> true, pt, Protocol.ACTION_REGISTER, 3, 0L, System.currentTimeMillis());
+            assertEquals(AuthLogic.SubmitResult.Kind.SUCCESS_PASSWORD, res.kind);
+            assertEquals(AuthSource.PREMIUM_VERIFIED, res.source);
+
+            Account updated = storage.read(c -> AccountDao.findById(c, cfg.tablePrefix, id, false));
+            assertEquals("NewName", updated.usernameCanonical);
+            assertEquals("newname", updated.usernameLower);
+            assertTrue(PasswordHasher.verify("Abcdef1!", updated.passwordHash));
+        } finally {
+            storage.close();
+        }
+    }
+
+    @Test
+    void l01AuditLogStemAndL05RsaExponent(@TempDir Path dir) throws Exception {
+        Config c = ConfigLoader.defaults();
+        c.auditEnabled = true;
+        c.auditPath = "logs/custom-auth.jsonl";
+        c.auditRotation = "SIZE";
+        c.auditMaxFileSizeMb = 1;
+        c.auditMaxBackupFiles = 2;
+        AuditLog log = new AuditLog(dir, c);
+        String big = "y".repeat(120_000);
+        for (int i = 0; i < 24; i++) {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("i", i);
+            d.put("pad", big);
+            log.record("ADMIN_CMD", "INFO", "CONSOLE", null, null, "info", "p" + i, null, "SUCCESS", null, d);
+        }
+        log.close();
+        try (Stream<Path> s = Files.list(dir.resolve("logs"))) {
+            java.util.List<String> names = s.map(p -> p.getFileName().toString()).toList();
+            long custom = names.stream().filter(n -> n.matches("custom-auth-\\d{8}-\\d{6}(-\\d+)?\\.jsonl")).count();
+            long hardcoded = names.stream().filter(n -> n.startsWith("unilogin-audit-")).count();
+            assertTrue(custom >= 1 && custom <= 2);
+            assertEquals(0, hardcoded);
+        }
+
+        KeyPair kp = CryptoUtil.generateRsaKeyPair();
+        RSAPublicKey valid = (RSAPublicKey) kp.getPublic();
+        BigInteger spoofedExp = BigInteger.valueOf(65537L).add(BigInteger.ONE.shiftLeft(32));
+        RSAPublicKey spoofed = (RSAPublicKey) KeyFactory.getInstance("RSA")
+                .generatePublic(new RSAPublicKeySpec(valid.getModulus(), spoofedExp));
+        assertThrows(CryptoUtil.CryptoException.class, () -> CryptoUtil.parseRsaPublicKey(spoofed.getEncoded()));
+    }
+}

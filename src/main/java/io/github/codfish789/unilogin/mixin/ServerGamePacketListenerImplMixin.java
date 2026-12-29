@@ -7,12 +7,14 @@ import io.github.codfish789.unilogin.core.UniLoginRuntime;
 import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.PlayerChatMessage;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQuery;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
-import net.minecraft.network.protocol.game.ServerboundChatAckPacket;
-import net.minecraft.network.protocol.game.ServerboundChatSessionUpdatePacket;
+import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
@@ -136,6 +138,49 @@ public abstract class ServerGamePacketListenerImplMixin {
             }
         } catch (Throwable t) {
             LOG.debug("UniLogin pre-void gate arm failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /** H-01: intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
+    private void unilogin$blockLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || player == null) {
+                return;
+            }
+            if ((auth.shouldFilterLockedInfo(player) || auth.shouldFilterPreVoidOutbound(player))
+                    && !auth.isIsolationListSyncBypass(player)) {
+                ci.cancel();
+            }
+        } catch (Throwable t) {
+            LOG.error("UniLogin outbound chat filter failed: {}", t.getClass().getSimpleName());
+        }
+    }
+
+    /** H-01: block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
+    @Inject(method = "performChatCommand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)I"),
+            cancellable = true)
+    private void unilogin$guardSignedChatCommand(ServerboundChatCommandPacket packet, LastSeenMessages lastSeen,
+                                                 CallbackInfo ci) {
+        try {
+            AuthManager auth = UniLoginRuntime.auth();
+            ServerPlayer player = unilogin$player();
+            if (auth == null || !auth.isLockedPlayer(player)) {
+                return;
+            }
+            if (!auth.protection().allowedLockedCommand(packet.command())) {
+                ci.cancel();
+                AuthManager.Session s = auth.session(player.getUUID());
+                if (s != null) {
+                    auth.sendGuidePublic(s, "unilogin.error.command_not_allowed");
+                }
+            }
+        } catch (Throwable t) {
+            LOG.error("UniLogin signed command guard failed: {}", t.getClass().getSimpleName());
+            ci.cancel();
         }
     }
 
@@ -426,11 +471,6 @@ public abstract class ServerGamePacketListenerImplMixin {
         unilogin$cancelIfLocked(ci);
     }
 
-    @Inject(method = "handleChatAck", at = @At("HEAD"), cancellable = true)
-    private void unilogin$denyChatAck(ServerboundChatAckPacket packet, CallbackInfo ci) {
-        unilogin$cancelIfLocked(ci);
-    }
-
     @Inject(method = "handleAnimate", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyAnimate(ServerboundSwingPacket packet, CallbackInfo ci) {
         unilogin$cancelIfLocked(ci);
@@ -463,11 +503,6 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = "handleLockDifficulty", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyLockDifficulty(ServerboundLockDifficultyPacket packet, CallbackInfo ci) {
-        unilogin$cancelIfLocked(ci);
-    }
-
-    @Inject(method = "handleChatSessionUpdate", at = @At("HEAD"), cancellable = true)
-    private void unilogin$denyChatSessionUpdate(ServerboundChatSessionUpdatePacket packet, CallbackInfo ci) {
         unilogin$cancelIfLocked(ci);
     }
 
