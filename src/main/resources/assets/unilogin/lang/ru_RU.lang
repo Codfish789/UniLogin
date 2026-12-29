@@ -90,3 +90,5 @@ unilogin.reminder.subtitle.register=&b/register&r &7<пароль> <подтве
 unilogin.reminder.subtitle.login=&b/login&r &7<пароль>
 unilogin.reminder.actionbar=&7Осталось времени: &6{seconds} с &8· &7Осталось попыток: &6{attempts}
 unilogin.gui.checkbox.rememberPassword=Запомнить пароль
+unilogin.chat.protocolMismatch=Ваш клиентский протокол ({clientVersion}) несовместим с сервером ({serverVersion}). Переключен на вход в чат-команду.
+unilogin.chat.register.successLoginRequired=Регистрация прошла успешно. Пожалуйста, введите /login <password>, чтобы войти.

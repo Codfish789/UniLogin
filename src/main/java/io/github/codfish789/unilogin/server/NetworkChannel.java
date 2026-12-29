@@ -68,12 +68,21 @@ public final class NetworkChannel {
         ch.sendToServer(packet);
     }
 
-    private static byte[] copyPayload(FMLProxyPacket packet) {
+    private static final int MAX_S2C_BYTES = 16384;
+
+    static byte[] copyPayload(FMLProxyPacket packet, int maxBytes) {
+        if (packet == null) {
+            return null;
+        }
         ByteBuf buf = packet.payload();
         if (buf == null) {
             return null;
         }
-        byte[] data = new byte[buf.readableBytes()];
+        int readable = buf.readableBytes();
+        if (readable <= 0 || readable > maxBytes) {
+            return null;
+        }
+        byte[] data = new byte[readable];
         buf.readBytes(data);
         return data;
     }
@@ -95,7 +104,7 @@ public final class NetworkChannel {
                     return;
                 }
                 final UUID uuid = player.getUniqueID();
-                final byte[] wire = copyPayload(pkt);
+                final byte[] wire = copyPayload(pkt, io.github.codfish789.unilogin.protocol.Frames.MAX_INBOUND_BYTES);
                 if (wire == null || wire.length == 0) {
                     return;
                 }
@@ -123,7 +132,7 @@ public final class NetworkChannel {
                 if (pkt == null || !NAME.equals(pkt.channel())) {
                     return;
                 }
-                byte[] wire = copyPayload(pkt);
+                byte[] wire = copyPayload(pkt, MAX_S2C_BYTES);
                 if (wire == null || wire.length == 0) {
                     return;
                 }

@@ -32,6 +32,15 @@ public final class ClientEvents {
     }
 
     @SubscribeEvent
+    public void onNetworkDisconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent e) {
+        try {
+            ClientRuntime.onDisconnectedScreen();
+        } catch (Throwable ignored) {
+            // never block disconnecting
+        }
+    }
+
+    @SubscribeEvent
     public void onGuiOpen(GuiOpenEvent e) {
         try {
             if (ClientRuntime.shouldBlockGuiOpen(e.gui)) {

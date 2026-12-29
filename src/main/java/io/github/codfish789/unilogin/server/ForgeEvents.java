@@ -42,7 +42,7 @@ public final class ForgeEvents {
     private static final boolean AI_DIAG = Boolean.getBoolean("unilogin.aiDiag");
 
     private static boolean locked(EntityPlayer p) {
-        if (!(p instanceof EntityPlayerMP)) {
+        if (!(p instanceof EntityPlayerMP) || p instanceof net.minecraftforge.common.util.FakePlayer) {
             return false;
         }
         UniLoginRuntime rt = UniLoginRuntime.get();
