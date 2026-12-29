@@ -98,6 +98,14 @@ final class AuthSession {
     long savedInvulnerableTime;
     long lastGuidanceAt;
 
+    // pre-lock vital snapshots (M-01: prevent /logout refill/extinguish exploit; honor protection flags)
+    boolean vitalSnapshotSaved;
+    int savedFoodLevel = 20;
+    float savedSaturation = 5.0f;
+    int savedAir = 300;
+    int savedFireTicks = 0;
+    boolean blindnessApplied;
+
     // resolved plan for the UI form / attempt
     Database.AccountRecord account;
 

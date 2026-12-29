@@ -25,10 +25,13 @@ public final class ClientConfigFile {
 
     /** Writes {@code json} to {@code target} atomically, refusing symlink targets. */
     public static void writePrivateAtomically(Path target, String json) throws IOException {
-        Path abs = target.toAbsolutePath();
+        Path abs = target.toAbsolutePath().normalize();
         Path dir = abs.getParent();
         if (dir != null) {
             Files.createDirectories(dir);
+            if (!dir.toRealPath().equals(dir)) {
+                throw new IOException("refusing to write under symlinked directory: " + dir);
+            }
         }
         if (Files.isSymbolicLink(abs)) {
             throw new IOException("refusing to write through symlink: " + abs);
@@ -66,11 +69,6 @@ public final class ClientConfigFile {
                 Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING);
             }
             tmp = null;
-            try {
-                Files.setPosixFilePermissions(abs, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // non-POSIX filesystem (Windows): best effort only
-            }
         } finally {
             if (tmp != null) {
                 try {

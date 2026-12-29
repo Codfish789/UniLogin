@@ -5,6 +5,7 @@ import io.github.codfish789.unilogin.fabric.UniLoginFabric;
 import io.github.codfish789.unilogin.fabric.UniLoginPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.MinecraftClient;
@@ -42,6 +43,7 @@ public final class UniLoginFabricClient implements ClientModInitializer {
         });
         UniLoginFabric.LOGGER.debug("[UniLogin] client receiver registered channel={}", ClientAuthState.CHANNEL);
         ClientTickEvents.END_CLIENT_TICK.register(ClientAuthState::onClientTick);
+        ClientSendMessageEvents.COMMAND.register(cmd -> ClientAuthState.onOutgoingChatCommand("/" + cmd));
         UniLoginFabric.LOGGER.info("[UniLogin] client GUI initialized");
     }
 

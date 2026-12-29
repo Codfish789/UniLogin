@@ -295,20 +295,41 @@ public final class Database implements AutoCloseable {
         }
     }
 
+    private static String resolveDriverClass(String relocated, String original) throws ClassNotFoundException {
+        try {
+            Class.forName(relocated);
+            return relocated;
+        } catch (ClassNotFoundException ignored) {
+            Class.forName(original);
+            return original;
+        }
+    }
+
     private void initH2() throws Exception {
         Path file = Paths.get(cfg.h2File).toAbsolutePath().normalize();
         if (file.getParent() != null) {
             Files.createDirectories(file.getParent());
         }
-        Class.forName("org.h2.Driver");
+        resolveDriverClass("io.github.codfish789.unilogin.libs.org.h2.Driver", "org." + "h2.Driver");
         String url = "jdbc:h2:file:" + file.toString().replace('\\', '/');
-        writeConn = DriverManager.getConnection(url, "sa", "");
+        // M-06: Use "sa"/"" with automatic fallback to ""/"" on SQLState 28000 for legacy DBs.
+        String h2User = "sa";
+        try {
+            writeConn = DriverManager.getConnection(url, h2User, "");
+        } catch (SQLException e) {
+            if ("28000".equals(e.getSQLState())) {
+                h2User = "";
+                writeConn = DriverManager.getConnection(url, h2User, "");
+            } else {
+                throw e;
+            }
+        }
         try (Statement st = writeConn.createStatement()) {
             st.execute("SET WRITE_DELAY 0");
         }
         readPoolSize = Math.max(1, cfg.poolMaximumPoolSize);
         for (int i = 0; i < readPoolSize; i++) {
-            Connection rc = DriverManager.getConnection(url, "sa", "");
+            Connection rc = DriverManager.getConnection(url, h2User, "");
             readPool.offer(rc);
             readPoolAll.add(rc);
         }
@@ -325,13 +346,16 @@ public final class Database implements AutoCloseable {
         hc.setPassword(cfg.jdbcPassword == null ? "" : cfg.jdbcPassword);
         switch (cfg.type) {
             case "MYSQL":
-                hc.setDriverClassName("com.mysql.cj.jdbc.Driver");
+                hc.setDriverClassName(resolveDriverClass(
+                        "io.github.codfish789.unilogin.libs.com.mysql.cj.jdbc.Driver", "com." + "mysql.cj.jdbc.Driver"));
                 break;
             case "MARIADB":
-                hc.setDriverClassName("org.mariadb.jdbc.Driver");
+                hc.setDriverClassName(resolveDriverClass(
+                        "io.github.codfish789.unilogin.libs.org.mariadb.jdbc.Driver", "org." + "mariadb.jdbc.Driver"));
                 break;
             case "POSTGRESQL":
-                hc.setDriverClassName("org.postgresql.Driver");
+                hc.setDriverClassName(resolveDriverClass(
+                        "io.github.codfish789.unilogin.libs.org.postgresql.Driver", "org." + "postgresql.Driver"));
                 break;
             default:
                 throw new StorageException(ResultCode.ERR_STORAGE_UNAVAILABLE.code(), "unknown storage type");
@@ -633,8 +657,12 @@ public final class Database implements AutoCloseable {
         // All schema work runs on the write thread: it touches the write connection.
         String result = write(() -> {
             Connection c = wc();
-            exec(c, "CREATE TABLE IF NOT EXISTS " + t("meta")
-                    + " (meta_key VARCHAR(64) NOT NULL PRIMARY KEY, meta_value VARCHAR(255) NOT NULL, updated_at BIGINT NOT NULL)");
+            String metaDdl = "CREATE TABLE IF NOT EXISTS " + t("meta")
+                    + " (meta_key VARCHAR(64) NOT NULL PRIMARY KEY, meta_value VARCHAR(255) NOT NULL, updated_at BIGINT NOT NULL)";
+            if ("MYSQL".equals(cfg.type) || "MARIADB".equals(cfg.type)) {
+                metaDdl += " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
+            }
+            exec(c, metaDdl);
             String existing = null;
             try (PreparedStatement ps = c.prepareStatement("SELECT meta_value FROM " + t("meta") + " WHERE meta_key='schema_version'")) {
                 try (ResultSet rs = ps.executeQuery()) {
@@ -1477,22 +1505,15 @@ public final class Database implements AutoCloseable {
      * @return the authoritative row after the operation
      */
     public PendingRestore insertPendingRestoreIfAbsent(PendingRestore r) throws StorageException {
-        boolean full = sqlite && !"FULL".equalsIgnoreCase(cfg.sqliteSynchronous);
-        if (full) {
-            // PRAGMA must run on the write connection outside a transaction.
-            try {
-                write(() -> {
-                    try (Statement st = writeConn.createStatement()) {
-                        st.execute("PRAGMA synchronous = FULL");
-                    }
-                    return null;
-                });
-            } catch (StorageException e) {
-                throw e;
+        final boolean full = sqlite && !"FULL".equalsIgnoreCase(cfg.sqliteSynchronous);
+        // M-10: Execute PRAGMA synchronous = FULL -> INSERT -> restore sync inside ONE write() callable.
+        return write(() -> {
+            if (full) {
+                try (Statement st = writeConn.createStatement()) {
+                    st.execute("PRAGMA synchronous = FULL");
+                }
             }
-        }
-        try {
-            return write(() -> {
+            try {
                 try {
                     return tx(c -> {
                         try (PreparedStatement ps = c.prepareStatement("SELECT * FROM " + t("pending_restore") + " WHERE player_key=?" + forUpdate())) {
@@ -1549,25 +1570,29 @@ public final class Database implements AutoCloseable {
                     });
                 } catch (SQLException e) {
                     if (isUniqueViolation(e)) {
-                        return findPendingRestore(r.playerKey);
+                        try (PreparedStatement ps = wc().prepareStatement("SELECT * FROM " + t("pending_restore") + " WHERE player_key=?")) {
+                            ps.setString(1, r.playerKey);
+                            try (ResultSet rs = ps.executeQuery()) {
+                                if (rs.next()) {
+                                    return mapPending(rs);
+                                }
+                            }
+                        } catch (SQLException ignored) {
+                            // fall through
+                        }
                     }
                     throw storageSql(e);
                 }
-            });
-        } finally {
-            if (full) {
-                try {
-                    write(() -> {
-                        try (Statement st = writeConn.createStatement()) {
-                            st.execute("PRAGMA synchronous = " + cfg.sqliteSynchronous);
-                        }
-                        return null;
-                    });
-                } catch (StorageException ignored) {
-                    error.accept("failed to restore SQLite synchronous mode after pending_restore write");
+            } finally {
+                if (full) {
+                    try (Statement st = writeConn.createStatement()) {
+                        st.execute("PRAGMA synchronous = " + cfg.sqliteSynchronous);
+                    } catch (SQLException ignored) {
+                        error.accept("failed to restore SQLite synchronous mode after pending_restore write");
+                    }
                 }
             }
-        }
+        });
     }
 
     /**
@@ -1704,7 +1729,15 @@ public final class Database implements AutoCloseable {
                                 }
                             }
                             if (ids.isEmpty()) {
-                                return new int[]{0, 0};
+                                // M-10: Always clean stale/orphan pending_restore rows even when no accounts are purged.
+                                int rdel;
+                                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore")
+                                        + " WHERE updated_at < ? OR (account_id IS NOT NULL AND account_id NOT IN (SELECT id FROM "
+                                        + t("accounts") + "))")) {
+                                    ps.setLong(1, fcut);
+                                    rdel = ps.executeUpdate();
+                                }
+                                return new int[]{0, rdel};
                             }
                             int rdel = 0;
                             // rows of purged accounts
@@ -1715,17 +1748,19 @@ public final class Database implements AutoCloseable {
                                 }
                                 rdel += ps.executeUpdate();
                             }
-                            // any stale rows regardless of account (updated_at < cutoff)
-                            try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore") + " WHERE updated_at < ?")) {
-                                ps.setLong(1, fcut);
-                                rdel += ps.executeUpdate();
-                            }
                             int adel;
                             try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("accounts") + " WHERE id IN (" + in + ")")) {
                                 for (int i = 0; i < ids.size(); i++) {
                                     ps.setLong(i + 1, ids.get(i));
                                 }
                                 adel = ps.executeUpdate();
+                            }
+                            // any stale/orphan rows regardless of account (updated_at < cutoff or dangling account_id)
+                            try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore")
+                                    + " WHERE updated_at < ? OR (account_id IS NOT NULL AND account_id NOT IN (SELECT id FROM "
+                                    + t("accounts") + "))")) {
+                                ps.setLong(1, fcut);
+                                rdel += ps.executeUpdate();
                             }
                             return new int[]{adel, rdel};
                         });

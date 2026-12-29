@@ -70,8 +70,8 @@ class IsolationSecurityPolicyTest {
                 "UpdateCommandBlockC2SPacket", "UpdateCommandBlockMinecartC2SPacket",
                 "UpdateStructureBlockC2SPacket", "UpdateJigsawC2SPacket", "JigsawGeneratingC2SPacket",
                 "ClientCommandC2SPacket", "ClientStatusC2SPacket", "HandSwingC2SPacket",
-                "ResourcePackStatusC2SPacket", "CommonPongC2SPacket", "MessageAcknowledgmentC2SPacket",
-                "PlayerSessionC2SPacket", "UpdateDifficultyC2SPacket", "UpdateDifficultyLockC2SPacket"
+                "ResourcePackStatusC2SPacket", "CommonPongC2SPacket",
+                "UpdateDifficultyC2SPacket", "UpdateDifficultyLockC2SPacket"
         };
         for (String n : mustDeny) {
             assertTrue(IsolationSecurityPolicy.isLockedC2SDenied(n), "locked player must be denied: " + n);
@@ -80,6 +80,7 @@ class IsolationSecurityPolicyTest {
         assertEquals(Set.of(
                 "ChatCommandSignedC2SPacket", "ChatMessageC2SPacket", "ClientOptionsC2SPacket",
                 "CommandExecutionC2SPacket", "CustomPayloadC2SPacket", "KeepAliveC2SPacket",
+                "MessageAcknowledgmentC2SPacket", "PlayerSessionC2SPacket",
                 "RequestCommandCompletionsC2SPacket", "TeleportConfirmC2SPacket"),
                 IsolationSecurityPolicy.LOCKED_C2S_ALLOW, "minimal locked C2S allow-list");
         for (String allow : IsolationSecurityPolicy.LOCKED_C2S_ALLOW) {
@@ -88,8 +89,8 @@ class IsolationSecurityPolicyTest {
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("SpectatorTeleportC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("QueryBlockNbtC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed(urlSafe("UpdatePlayerAbilitiesC2SPacket")));
-        // no unknown / missing entries: deny list is exactly the mirrored set (41 handlers)
-        assertEquals(41, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
+        // no unknown / missing entries: deny list is exactly the mirrored set (39 handlers; H-01 allows session/ack)
+        assertEquals(39, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
         Set<String> all = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         assertEquals(49, all.size(), "all locked C2S handlers are either denied/guarded or explicitly allow-listed");
@@ -98,7 +99,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedInfoDropCoversOtherPlayerChannelsButLeavesEssentialUiAndPlayerListSync() {
         String[] drop = {
-                "BossBarS2CPacket", "ChatMessageS2CPacket", "ChatSuggestionsS2CPacket",
+                "BossBarS2CPacket", "ChatSuggestionsS2CPacket",
                 "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket",
                 "ProfilelessChatMessageS2CPacket", "ScoreboardDisplayS2CPacket",
                 "ScoreboardObjectiveUpdateS2CPacket", "ScoreboardScoreUpdateS2CPacket",
@@ -107,6 +108,8 @@ class IsolationSecurityPolicyTest {
         for (String n : drop) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(n), "locked void must drop other-info channel: " + n);
         }
+        assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ChatMessageS2CPacket"),
+                "H-01: ChatMessageS2CPacket suppressed at sendChatMessage HEAD, not dropped in send()");
         // player list / player remove are filtered entry-by-entry (self only) in the runtime filter,
         // never wholesale-dropped; essential login/UI/chat-command/self-state packets stay.
         String[] keep = {

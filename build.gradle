@@ -1,5 +1,6 @@
 plugins {
     id 'fabric-loom' version "${loom_version}"
+    id 'com.gradleup.shadow' version '8.3.8'
 }
 
 version = project.mod_version
@@ -18,8 +19,7 @@ repositories {
 }
 
 configurations {
-    // Libraries that are embedded (jar-in-jar). They are on the compile/test classpath and are
-    // copied into META-INF/jars of the final jar, listed in fabric.mod.json "jars".
+    // Pure-Java runtime libraries shaded and relocated into the Universal Jar (never MC / Fabric).
     bundled {
         canBeConsumed = false
         canBeResolved = true
@@ -49,18 +49,6 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-def bundledFiles = configurations.bundled.incoming.artifactView {
-    attributes {
-        attribute(Attribute.of('artifactType', String), 'jar')
-    }
-}.files
-
-// Fabric's nested-jar (JiJ) classes proved unreliable from mod-created worker threads (BCrypt
-// NoClassDefFoundError in auth-pool stage 2), so ALL bundled runtime libraries are flattened into
-// the main Universal Jar root. Each JDBC driver is registered explicitly (Class.forName / Hikari
-// driverClassName), so the driver service file is not needed.
-def flatLib = { File f -> true }
-
 processResources {
     inputs.properties([
         version: project.version,
@@ -73,14 +61,10 @@ processResources {
         expand inputs.properties
     }
     doLast {
-        // Register embedded libraries in fabric.mod.json "jars" (Fabric jar-in-jar).
-        // sqlite-jdbc is flattened into the main jar root (not nested) so its JDBC driver and
-        // native SQLite library are discovered by the Fabric Knot class loader.
         def modJson = new File(destinationDir, 'fabric.mod.json')
         if (modJson.exists()) {
             def parsed = new groovy.json.JsonSlurper().parse(modJson)
-            def jars = bundledFiles.findAll { f -> !flatLib(f) }.collect { f -> [file: "META-INF/jars/${f.name}"] }
-            parsed.jars = jars
+            parsed.jars = []
             modJson.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(parsed))
         }
     }
@@ -111,44 +95,78 @@ tasks.withType(Test).configureEach {
     systemProperty 'unilogin.test', 'true'
 }
 
+def uniLoginManifest = [
+    'Implementation-Title': 'UniLogin',
+    'Implementation-Version': project.version,
+    'Implementation-Vendor': 'Codfish789',
+    'UniLogin-Spec-Version': '1.0',
+    'UniLogin-Protocol-Version': '1',
+    'UniLogin-Schema-Version': '1',
+    'UniLogin-API-Version': '1.0.0',
+    'UniLogin-Minecraft-Version': project.minecraft_version,
+    'UniLogin-Mod-Loader': 'Fabric'
+]
+
 jar {
-    archiveFileName = "${project.archives_base_name}.jar"
+    archiveClassifier = 'dev'
     manifest {
-        attributes(
-            'Implementation-Title': 'UniLogin',
-            'Implementation-Version': project.version,
-            'Implementation-Vendor': 'Codfish789',
-            'UniLogin-Spec-Version': '1.0',
-            'UniLogin-Protocol-Version': '1',
-            'UniLogin-Schema-Version': '1',
-            'UniLogin-API-Version': '1.0.0',
-            'UniLogin-Minecraft-Version': project.minecraft_version,
-            'UniLogin-Mod-Loader': 'Fabric'
-        )
-    }
-    from('LICENSE') {
-        into 'META-INF'
-        rename { 'LICENSE-UniLogin' }
-    }
-    // Embedded runtime libraries. sqlite-jdbc is flattened into the jar root (classes + native
-    // libraries) because DriverManager/native resource lookup is unreliable inside nested jars on
-    // Fabric; the remaining libraries are nested under META-INF/jars.
-    from(bundledFiles.findAll { f -> !flatLib(f) }) {
-        into 'META-INF/jars'
-    }
-    from({ bundledFiles.findAll { f -> flatLib(f) }.collect { f -> zipTree(f) } }) {
-        exclude 'META-INF/MANIFEST.MF'
-        exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
-        exclude 'META-INF/services/java.sql.Driver'
-        exclude 'module-info.class'
-        exclude 'META-INF/versions/**/module-info.class'
+        attributes(uniLoginManifest)
     }
 }
 
+tasks.named('shadowJar') {
+    configurations = [project.configurations.bundled]
+    archiveClassifier = 'dev-shadow'
+    manifest {
+        attributes(uniLoginManifest)
+    }
+    // H-13: Relocate non-JNI bundled libraries under io.github.codfish789.unilogin.libs.*
+    // (org.sqlite stays un-relocated for JNI native library bindings).
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'at.favre', 'io.github.codfish789.unilogin.libs.at.favre'
+    relocate 'com.zaxxer.hikari', 'io.github.codfish789.unilogin.libs.com.zaxxer.hikari'
+
+    exclude 'org/slf4j/**'
+    exclude 'com/sun/jna/**'
+    exclude 'com/google/protobuf/**'
+    exclude 'waffle/**'
+    exclude 'com/github/benmanes/caffeine/**'
+    exclude 'org/checkerframework/**'
+    exclude 'META-INF/MANIFEST.MF'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'META-INF/maven/**'
+    exclude 'module-info.class'
+    exclude 'META-INF/versions/**'
+    exclude 'LICENSE*', 'NOTICE*', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'META-INF/AL2.0', 'META-INF/LGPL2.1', 'META-INF/DEPENDENCIES'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
 // Loom's remapped jar is the single Universal Jar deliverable:
-// build/libs/UniLogin-1.0.0-1.20.6-Fabric.jar
+// build/libs/UniLogin-1.0.0-1.21.1-Fabric.jar
 tasks.named('remapJar') {
+    dependsOn tasks.named('shadowJar')
+    inputFile.set(tasks.named('shadowJar').flatMap { it.archiveFile })
     archiveFileName = "${project.archives_base_name}.jar"
+    inputs.file(project.file('LICENSE'))
+    inputs.file(project.file('THIRD_PARTY_NOTICES.md'))
+    doLast {
+        def outJar = archiveFile.get().asFile.toPath()
+        def uri = URI.create("jar:${outJar.toUri()}")
+        java.nio.file.FileSystems.newFileSystem(uri, [:]).withCloseable { fs ->
+            def lic = project.file('LICENSE').toPath()
+            def notices = project.file('THIRD_PARTY_NOTICES.md').toPath()
+            java.nio.file.Files.createDirectories(fs.getPath('/META-INF'))
+            java.nio.file.Files.copy(lic, fs.getPath('/LICENSE'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(lic, fs.getPath('/META-INF/LICENSE'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(notices, fs.getPath('/THIRD_PARTY_NOTICES.md'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(notices, fs.getPath('/META-INF/THIRD_PARTY_NOTICES.md'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
 }
 
 tasks.named('build') {
