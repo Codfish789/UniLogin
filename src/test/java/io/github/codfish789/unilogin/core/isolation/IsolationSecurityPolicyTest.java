@@ -54,7 +54,7 @@ class IsolationSecurityPolicyTest {
 
     @Test
     void lockedC2SDeniesEveryDangerousHandlerAndAllowsOnlyMinimalSafeSet() {
-        // 1.20.4 (protocol 765) real top-level C2S play+common packet classes: 43 denied + 8 allowed = 51.
+        // 1.20.4 (protocol 765) real top-level C2S play+common packet classes: 41 denied + 10 allowed = 51.
         String[] mustDeny = {
                 "SpectatorTeleportC2SPacket", // P0-1: vanilla spectator teleport to another player
                 "UpdatePlayerAbilitiesC2SPacket", "VehicleMoveC2SPacket", "BoatPaddleStateC2SPacket",
@@ -69,8 +69,8 @@ class IsolationSecurityPolicyTest {
                 "UpdateCommandBlockC2SPacket", "UpdateCommandBlockMinecartC2SPacket",
                 "UpdateStructureBlockC2SPacket", "UpdateJigsawC2SPacket", "JigsawGeneratingC2SPacket",
                 "ClientCommandC2SPacket", "ClientStatusC2SPacket", "HandSwingC2SPacket",
-                "ResourcePackStatusC2SPacket", "CommonPongC2SPacket", "MessageAcknowledgmentC2SPacket",
-                "PlayerSessionC2SPacket", "UpdateDifficultyC2SPacket", "UpdateDifficultyLockC2SPacket",
+                "ResourcePackStatusC2SPacket", "CommonPongC2SPacket",
+                "UpdateDifficultyC2SPacket", "UpdateDifficultyLockC2SPacket",
                 // 1.20.4 additions (protocol 765)
                 "SlotChangedStateC2SPacket", "AcknowledgeReconfigurationC2SPacket"
         };
@@ -79,6 +79,7 @@ class IsolationSecurityPolicyTest {
             assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed(n), "denied packet must not be allow-listed: " + n);
         }
         assertEquals(Set.of(
+                "MessageAcknowledgmentC2SPacket", "PlayerSessionC2SPacket",
                 "AcknowledgeChunksC2SPacket", "ChatMessageC2SPacket", "ClientOptionsC2SPacket",
                 "CommandExecutionC2SPacket", "CustomPayloadC2SPacket", "KeepAliveC2SPacket",
                 "RequestCommandCompletionsC2SPacket", "TeleportConfirmC2SPacket"),
@@ -89,8 +90,8 @@ class IsolationSecurityPolicyTest {
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("SpectatorTeleportC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("QueryBlockNbtC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("UpdatePlayerAbilitiesC2SPacket"));
-        // no unknown / missing entries: deny list is exactly the mirrored 1.20.4 set (43 handlers)
-        assertEquals(43, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
+        // no unknown / missing entries: deny list is exactly the mirrored 1.20.4 set (41 handlers)
+        assertEquals(41, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
         Set<String> all = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         assertEquals(51, all.size(), "all 51 locked C2S play/common handlers are denied or explicitly allow-listed");
@@ -98,7 +99,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedInfoDropCoversOtherPlayerChannelsButLeavesEssentialUiAndPlayerListSync() {
         String[] drop = {
-                "BossBarS2CPacket", "ChatMessageS2CPacket", "ChatSuggestionsS2CPacket",
+                "BossBarS2CPacket", "ChatSuggestionsS2CPacket",
                 "DeathMessageS2CPacket", "PlayerListHeaderS2CPacket",
                 "ProfilelessChatMessageS2CPacket", "ScoreboardDisplayS2CPacket",
                 "ScoreboardObjectiveUpdateS2CPacket", "ScoreboardScoreUpdateS2CPacket",

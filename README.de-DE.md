@@ -6,10 +6,10 @@
 
 UniLogin ist eine serverautoritative Mod für Anmeldung und Registrierung für Minecraft Java Edition 1.20.4 auf Fabric 0.16.14. Sie hält jeden nicht authentifizierten oder nicht registrierten Spieler gesperrt, bis er die Registrierung oder Anmeldung abschließt, und schützt so Server im Offline-Modus sowie Server mit gemischter Authentifizierung vor unbefugtem Spielen.
 
-Dasselbe Universal Jar wird auf dem Server und optional auch auf dem Client installiert. Das Client-Add-on ist optional: Vanilla-Clients können sich vollständig über Chat-Befehle authentifizieren.
+Installiere die Universal Jar auf dem Server. Spieler können Chatbefehle auch ohne UniLogin auf dem Client verwenden.
 
 - Registrierung und Anmeldung über Chat-Befehle oder eine optionale In-Game-GUI.
-- Verschlüsseltes Authentifizierungsprotokoll; Passwörter werden nur als gesalzene Hashes gespeichert.
+- Der Server speichert Passwörter als `bcrypt-sha256`-Hashes mit individuellem Salt.
 - Konfigurierbare Spielerisolierung, Versuchslimits, Authentifizierungs-Timeout, zeitlich begrenzte Konten-/IP-Sperren, IP-Sitzungen, Audit-Logging, Lokalisierung und Administrationsbefehle.
 - Version: Minecraft 1.20.4 · Fabric 0.16.14 · Java 17 · Mod-Version 1.0.0.
 - Artefakt: `UniLogin-1.0.0-1.20.4-Fabric.jar`.
@@ -18,12 +18,14 @@ Dasselbe Universal Jar wird auf dem Server und optional auch auf dem Client inst
 
 ### Installation
 
-1. Installiere Minecraft 1.20.4 mit Fabric 0.16.14.
-2. Lege `UniLogin-1.0.0-1.20.4-Fabric.jar` in das Verzeichnis `mods/` des Servers. Diese einzelne Datei ist sowohl der Server- als auch der Client-Build.
+1. Installiere Minecraft 1.20.4 mit Fabric 0.16.14. Installiere überall, wo du UniLogin verwendest, auch eine passende Version der Fabric API.
+2. Lege `UniLogin-1.0.0-1.20.4-Fabric.jar` im Ordner `mods/` des Servers ab.
 3. Wenn du die optionale Anmelde-GUI nutzen möchtest, lege dasselbe Jar auch in das Verzeichnis `mods/` des Clients.
 4. Starte den Server. Beim ersten Start erstellt UniLogin seine Konfiguration und Datenbank unter `config/unilogin/`.
 
 Wenn das Client-Add-on installiert ist, wird der Anmeldebildschirm angezeigt, sobald der Server ihn anfordert; ohne das Client-Add-on bleiben Chat-Befehle vollständig nutzbar.
+
+> **Passwort merken** speichert das Passwort reversibel verschleiert in `config/unilogin/client.json`. Wer diese Datei lesen kann, kann das Passwort wiederherstellen. Lass die Option auf gemeinsam genutzten Rechnern deaktiviert.
 
 ### Erste Verbindung
 
@@ -45,20 +47,23 @@ Der standardmäßige Isolierungsmodus ist `void`: Der Spieler wird in die Datenp
 | `/login gui`, `/unilogin gui` | Anmeldebildschirm öffnen (erfordert das Client-Add-on). |
 | `/logout` | Abmelden und in den gesperrten Zustand zurückkehren. |
 | `/changepassword <old> <new>` | Kontopasswort ändern. |
+| `/unregister <password>` | Das eigene Konto löschen, sofern die Funktion aktiviert ist. |
 | `/unilogin info`, `register`, `unregister`, `changepassword`, `forcelogin`, `unban`, `binduuid`, `migrate`, `reload`, `purge` | Administrationsbefehle (standardmäßig Berechtigungsstufe 4). |
 
 - Passwörter sind 6–64 Zeichen lang und dürfen Buchstaben, Ziffern und `_ . - ! @ # % ^ & * + = ?` enthalten. Ein Passwort darf nicht mit dem Benutzernamen übereinstimmen und nicht auf der integrierten Liste gängiger Passwörter stehen.
 - Konfiguration: `config/unilogin/config.json`. Sie umfasst Authentifizierungs-Timeout und -Versuche, Isolierungsmodus, Anzeige und Intervall der Erinnerungen, Speicherung, Sperren, Sitzungen, Lokalisierung und verwandte Optionen. Starte den Server neu oder führe `/unilogin reload` aus, um unterstützte Änderungen anzuwenden.
 - Speicherung: Standardmäßig wird SQLite unter `config/unilogin/` verwendet; H2, MySQL/MariaDB und PostgreSQL werden per Konfiguration unterstützt.
+- Verwende bei direkten Verbindungen `NONE` für `proxy.mode`. UniLogin unterstützt die IP-Weiterleitung für `BUNGEE` und `VELOCITY` noch nicht. In beiden Modi erkennt der Server die Proxy-Adresse nicht als Spieler-IP an und deaktiviert IP-Sitzungen, IP-Sperren und Registrierungslimits pro IP.
+- Diese Version enthält **H2 2.2.224**. Stoppe vor einem Upgrade oder einem Wechsel des Modloaders den Server und sichere die Datenbank. Prüfe, ob die Version der H2-Engine, das Dateiformat und die Klassennamen in den JAR-Dateien kompatibel sind. Auch bei gleicher H2-Version können die Klassennamen abweichen. Bei Inkompatibilitäten nutze die bisherige Version und die ursprüngliche JAR-Datei für einen SQL-Export aus einer Kopie der Datenbank. Importiere die SQL-Datei in eine neue Datenbank der Zielversion. Überschreibe die Originaldateien nicht.
 
 ## Funktionsweise
 
 - **Serverautorität.** Kontostatus, Challenges, Fristen, Versuchszähler und Sperren werden auf dem Server geführt. Die Client-GUI ist nur eine Ansicht; der Server vertraut niemals einem vom Client gelieferten „authentifiziert“-Flag.
-- **Verschlüsselter Austausch.** Nach dem Vanilla-Beitritt sendet der Server eine verschlüsselte Challenge über die benutzerdefinierte Payload `unilogin:auth`. Der Client antwortet mit einer Anfrage, die durch RSA-2048 OAEP-SHA-256 und AES-128-GCM geschützt ist; Anforderungs-IDs, zugehörige Daten und Einmal-Nonces verhindern Replay-Angriffe. Passwörter werden als `bcrypt-sha256`-Hashes gespeichert.
+- Mit Protokoll 1 schützen Clients Anmeldeanfragen auf `unilogin:auth` durch RSA-2048 OAEP-SHA-256 und AES-128-GCM. Diese Verschlüsselung gilt nicht für Chatbefehle.
 - **Isolierung.** Nicht authentifizierte Spieler werden gesperrt, bevor das normale Spiel beginnt. Im Modus `void` verwendet die Mod eine reine Datenpaket-Dimension (`unilogin:void`; keine Java-Dimensionsregistrierung), versetzt den Spieler an einen privaten Ankerpunkt im SPECTATOR-Modus und friert Bewegung und Interaktion ein. Im Modus `lockdown` bleibt der Spieler an seiner ursprünglichen Position und in seinem ursprünglichen Spielmodus, während sämtliche Bewegung, Interaktion und Containerzugriffe blockiert werden. Das Umsehen mit der Maus ist erlaubt; jede Positionsabweichung wird sofort zurückgezogen.
 - **Datenschutz und Wiederherstellung im gesperrten Zustand.** Während der Sperre werden Tab-Liste, Scoreboard-, Team- und Bossbar-Metadaten anderer Spieler sowie der Chat ausgeblendet, und der Bildschirm zeigt dauerhafte Titel-/Untertitel-/Actionbar-Erinnerungen. Nach der Authentifizierung werden ursprüngliche Position, Spielmodus und Metadaten wiederhergestellt; `/logout` blendet sie erneut aus. Die Wiederverbindungs-Wiederherstellung bringt Spieler, die in der Leere gestrandet sind, an einen sicheren Ort zurück.
 - **Chat und GUI.** Der Server steuert denselben Ablauf über Chat-Befehle und lokalisierte Vanilla-Titel-/Actionbar-Nachrichten. Wenn das Client-Add-on installiert ist, öffnet `/login gui` den Anmeldebildschirm; andernfalls bleibt der Chat-Ablauf vollständig nutzbar.
-- **Kompatibilität.** Für eine Minecraft-Version teilen sich die Forge-, Fabric- und NeoForge-Builds (sofern verfügbar) Protokoll 1, Schema 1 und API 1.0.0, sodass dieselben Konten und dieselbe Datenbank laderseitig übergreifend verwendet werden können. Unterschiedliche Minecraft-Versionen sind nicht drahtkompatibel. Das Client-Add-on muss zur Minecraft-Version und zum Loader des Servers passen.
+- Für jede Minecraft-Version verwenden alle unterstützten Modloader Protokoll 1, Schema 1 und API 1.0.0. Prüfe vor der Übernahme vorhandener Daten den Datenbanktyp, das Schema und das Dateiformat. Verwende für die optionale Client-Mod dieselbe Minecraft-Version und denselben Modloader wie auf dem Server.
 
 ## Build
 
@@ -71,9 +76,11 @@ Der standardmäßige Isolierungsmodus ist `void`: Der Spieler wird in die Datenp
 
 Unter Windows `gradlew.bat clean build` verwenden.
 
-- Ergebnis: `build/libs/UniLogin-1.0.0-1.20.4-Fabric.jar` — das einzige Artefakt. Es ist das Universal Jar für Server und Client.
+- Installiere nur `build/libs/UniLogin-1.0.0-1.20.4-Fabric.jar`. Dateien mit `dev` oder `dev-shadow` sind für die Entwicklung bestimmt.
 - Tests mit `./gradlew test` ausführen.
 
 ## Lizenz
 
 MITNC-1.0 — siehe [LICENSE](LICENSE).
+
+Im Jar enthaltene Drittanbieter-Komponenten und ihre Lizenzen sind in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) aufgeführt.

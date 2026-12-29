@@ -1,6 +1,9 @@
 package io.github.codfish789.unilogin.fabric.mixin;
 
 import io.github.codfish789.unilogin.fabric.UniLoginServer;
+import net.minecraft.network.message.LastSeenMessageList;
+import net.minecraft.network.message.MessageType;
+import net.minecraft.network.message.SignedMessage;
 import net.minecraft.network.packet.c2s.play.AcknowledgeReconfigurationC2SPacket;
 import net.minecraft.network.packet.c2s.play.AdvancementTabC2SPacket;
 import net.minecraft.network.packet.c2s.play.BoatPaddleStateC2SPacket;
@@ -14,7 +17,6 @@ import net.minecraft.network.packet.c2s.play.CreativeInventoryActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.CloseHandledScreenC2SPacket;
 import net.minecraft.network.packet.c2s.play.HandSwingC2SPacket;
 import net.minecraft.network.packet.c2s.play.JigsawGeneratingC2SPacket;
-import net.minecraft.network.packet.c2s.play.MessageAcknowledgmentC2SPacket;
 import net.minecraft.network.packet.c2s.play.PickFromInventoryC2SPacket;
 import net.minecraft.network.packet.c2s.play.QueryBlockNbtC2SPacket;
 import net.minecraft.network.packet.c2s.play.QueryEntityNbtC2SPacket;
@@ -29,7 +31,6 @@ import net.minecraft.network.packet.c2s.play.UpdateDifficultyLockC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateJigsawC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdatePlayerAbilitiesC2SPacket;
 import net.minecraft.network.packet.c2s.play.UpdateStructureBlockC2SPacket;
-import net.minecraft.network.packet.c2s.play.PlayerSessionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInputC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerInteractBlockC2SPacket;
@@ -64,10 +65,40 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerPlayNetworkHandlerMixin {
     @Shadow
     public ServerPlayerEntity player;
+    @Shadow
+    private boolean floating;
+    @Shadow
+    private int floatingTicks;
+    @Shadow
+    private boolean vehicleFloating;
+    @Shadow
+    private int vehicleFloatingTicks;
 
     private boolean unilogin$locked() {
         UniLoginServer s = UniLoginServer.peek();
         return s != null && s.isLockedPlayer(player);
+    }
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void unilogin$resetFloatingTicksWhileLocked(CallbackInfo ci) {
+        if (unilogin$locked()) {
+            this.floating = false;
+            this.floatingTicks = 0;
+            this.vehicleFloating = false;
+            this.vehicleFloatingTicks = 0;
+        }
+    }
+
+    @Inject(method = "sendChatMessage", at = @At("HEAD"), cancellable = true)
+    private void unilogin$suppressLockedChatMessage(SignedMessage message, MessageType.Parameters params, CallbackInfo ci) {
+        try {
+            UniLoginServer s = UniLoginServer.peek();
+            if (s != null && player != null && s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
+                ci.cancel();
+            }
+        } catch (Throwable ignored) {
+            // never let chat filter fault break vanilla networking
+        }
     }
 
     /**
@@ -112,8 +143,13 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    @Inject(method = "onCommandExecution", at = @At("HEAD"), cancellable = true)
-    private void unilogin$onCommandExecution(CommandExecutionC2SPacket packet, CallbackInfo ci) {
+    // Preserve vanilla's last-seen and signed argument state even when execution is denied.
+    @Inject(method = "handleCommandExecution", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/command/CommandManager;execute(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
+            cancellable = true)
+    private void unilogin$handleSignedCommandExecution(CommandExecutionC2SPacket packet,
+                                                       LastSeenMessageList lastSeenMessages,
+                                                       CallbackInfo ci) {
         UniLoginServer s = UniLoginServer.peek();
         if (s != null && s.isLockedPlayer(player) && !s.onCommandExecution(player, packet.command())) {
             ci.cancel();
@@ -384,11 +420,6 @@ public abstract class ServerPlayNetworkHandlerMixin {
         if (unilogin$locked()) ci.cancel();
     }
 
-    @Inject(method = "onMessageAcknowledgment", at = @At("HEAD"), cancellable = true)
-    private void unilogin$onMessageAcknowledgment(MessageAcknowledgmentC2SPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
-    }
-
     @Inject(method = "onHandSwing", at = @At("HEAD"), cancellable = true)
     private void unilogin$onHandSwing(HandSwingC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) ci.cancel();
@@ -406,11 +437,6 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "onUpdateDifficultyLock", at = @At("HEAD"), cancellable = true)
     private void unilogin$onUpdateDifficultyLock(UpdateDifficultyLockC2SPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
-    }
-
-    @Inject(method = "onPlayerSession", at = @At("HEAD"), cancellable = true)
-    private void unilogin$onPlayerSession(PlayerSessionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) ci.cancel();
     }
 
