@@ -9,9 +9,11 @@ import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.block.BlockState;
@@ -21,8 +23,23 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompoundNBT;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.ListNBT;
+import net.minecraft.network.IPacket;
+import net.minecraft.network.play.server.SChatPacket;
+import net.minecraft.network.play.server.SDisplayObjectivePacket;
+import net.minecraft.network.play.server.SPlayerListHeaderFooterPacket;
+import net.minecraft.network.play.server.SPlayerListItemPacket;
+import net.minecraft.network.play.server.SScoreboardObjectivePacket;
 import net.minecraft.network.play.server.SSetSlotPacket;
+import net.minecraft.network.play.server.STeamsPacket;
 import net.minecraft.network.play.server.STitlePacket;
+import net.minecraft.network.play.server.SUpdateBossInfoPacket;
+import net.minecraft.network.play.server.SUpdateScorePacket;
+import net.minecraft.scoreboard.Score;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.ServerScoreboard;
+import net.minecraft.server.CustomServerBossInfo;
+import net.minecraft.server.CustomServerBossInfoManager;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.OpEntry;
 import net.minecraft.util.ResourceLocation;
@@ -49,8 +66,8 @@ import org.apache.logging.log4j.LogManager;
 public final class ForgeBridge implements RuntimeBridge {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     private final MinecraftServer server;
-    private final String proxyMode;
-    private static volatile boolean proxyWarned;
+    private final Config fallbackConfig;
+    private static volatile String lastWarnedProxyMode;
 
     /** Set while UniLogin itself moves a player between dimensions (isolation/return). */
     private static final ThreadLocal<Boolean> INTERNAL_TELEPORT = new ThreadLocal<>();
@@ -73,8 +90,15 @@ public final class ForgeBridge implements RuntimeBridge {
 
     public ForgeBridge(MinecraftServer server, Config cfg) {
         this.server = server;
-        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null ? "NONE" : cfg.proxy.mode;
-        this.proxyMode = mode.trim().toUpperCase(java.util.Locale.ROOT);
+        this.fallbackConfig = cfg == null ? Config.defaults() : cfg;
+    }
+
+    private Config activeConfig() {
+        AuthManager rm = UniLoginMod.runtime();
+        if (rm != null && rm.config() != null) {
+            return rm.config();
+        }
+        return fallbackConfig;
     }
 
     @Override
@@ -131,8 +155,10 @@ public final class ForgeBridge implements RuntimeBridge {
         final String text = withChatPrefix(raw);
         runOnMain(() -> {
             ServerPlayerEntity p = player(playerId);
-            if (p != null) {
-                p.sendMessage(Components.fromLegacy(text));
+            if (p != null && p.connection != null) {
+                SChatPacket packet = new SChatPacket(Components.fromLegacy(text));
+                UniLoginChannelGuard.markOwnChat(packet);
+                p.connection.sendPacket(packet);
             }
         });
     }
@@ -230,22 +256,133 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public boolean isIpConfirmed(UUID playerId) {
-        // RUNTIME §3.7: BUNGEE/VELOCITY forwarding is not implemented in this branch. Any non-NONE
-        // proxy.mode must Fail-Closed: the socket address is NOT a confirmed real IP, so IP bans,
-        // IP sessions and per-IP registration limits stay disabled (never act on the proxy address).
-        if (!"NONE".equals(proxyMode)) {
-            if (!proxyWarned) {
-                proxyWarned = true;
+        return isIpConfirmedForPeer(playerIp(playerId), activeConfig());
+    }
+
+    static boolean isIpConfirmedForPeer(String rawIp, Config cfg) {
+        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null
+                ? "NONE" : cfg.proxy.mode.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"NONE".equals(mode)) {
+            if (!mode.equals(lastWarnedProxyMode)) {
+                lastWarnedProxyMode = mode;
                 LOG.error("UniLogin proxy.mode={} is not implemented; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
-                        proxyMode);
+                        mode);
             }
             return false;
         }
-        String ip = playerIp(playerId);
-        if (ip == null) {
+        InetAddress addr = parseNumericIpLiteral(rawIp);
+        if (addr == null || addr.isLoopbackAddress() || addr.isAnyLocalAddress()) {
             return false;
         }
-        return !(ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1"));
+        if (cfg != null && cfg.proxy != null && cfg.proxy.trustedProxies != null) {
+            for (String entry : cfg.proxy.trustedProxies) {
+                if (matchesIpOrCidr(addr, entry)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static InetAddress parseNumericIpLiteral(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.length() > 64) {
+            return null;
+        }
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        if (s.startsWith("[") && s.endsWith("]") && s.length() > 2) {
+            s = s.substring(1, s.length() - 1);
+        }
+        int pct = s.indexOf('%');
+        if (pct > 0) {
+            s = s.substring(0, pct);
+        }
+        if (s.indexOf(':') >= 0) {
+            if (!s.matches("[0-9a-fA-F:.]+")) {
+                return null;
+            }
+        } else {
+            String[] octets = s.split("\\.", -1);
+            if (octets.length != 4) {
+                return null;
+            }
+            for (String part : octets) {
+                if (part.isEmpty() || part.length() > 3) {
+                    return null;
+                }
+                for (int i = 0; i < part.length(); i++) {
+                    char ch = part.charAt(i);
+                    if (ch < '0' || ch > '9') {
+                        return null;
+                    }
+                }
+                int val = Integer.parseInt(part);
+                if (val < 0 || val > 255) {
+                    return null;
+                }
+            }
+        }
+        try {
+            return InetAddress.getByName(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static boolean matchesIpOrCidr(InetAddress target, String entry) {
+        if (target == null || entry == null) {
+            return false;
+        }
+        String s = entry.trim();
+        if (s.isEmpty()) {
+            return false;
+        }
+        int slash = s.indexOf('/');
+        if (slash < 0) {
+            InetAddress other = parseNumericIpLiteral(s);
+            return other != null && java.util.Arrays.equals(target.getAddress(), other.getAddress());
+        }
+        String host = s.substring(0, slash).trim();
+        String prefixStr = s.substring(slash + 1).trim();
+        InetAddress base = parseNumericIpLiteral(host);
+        if (base == null) {
+            return false;
+        }
+        byte[] a = target.getAddress();
+        byte[] b = base.getAddress();
+        if (a.length != b.length) {
+            return false;
+        }
+        int bits;
+        try {
+            bits = Integer.parseInt(prefixStr);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        if (bits < 0 || bits > a.length * 8) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            int rem = bits - i * 8;
+            if (rem >= 8) {
+                if (a[i] != b[i]) {
+                    return false;
+                }
+            } else if (rem > 0) {
+                int mask = 0xff << (8 - rem);
+                if ((a[i] & mask) != (b[i] & mask)) {
+                    return false;
+                }
+            } else {
+                break;
+            }
+        }
+        return true;
     }
 
     /** Current dimension key of a player, e.g. {@code minecraft:overworld} / {@code unilogin:void}. */
@@ -280,17 +417,32 @@ public final class ForgeBridge implements RuntimeBridge {
         }
         try {
             ListNBT inv = p.inventory.write(new ListNBT());
-            CompoundNBT root = new CompoundNBT();
-            root.put("Inventory", inv);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            try (DataOutputStream dos = new DataOutputStream(new GZIPOutputStream(bos))) {
-                CompressedStreamTools.write(root, dos);
-            }
-            return bos.toByteArray();
+            return encodeInventoryNbtGzip(inv);
         } catch (Throwable t) {
             LOG.warn("UniLogin inventory capture failed: {}", t.getClass().getSimpleName());
             return null;
         }
+    }
+
+    static byte[] encodeInventoryNbtGzip(ListNBT inv) throws java.io.IOException {
+        CompoundNBT root = new CompoundNBT();
+        root.put("Inventory", inv == null ? new ListNBT() : inv);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (DataOutputStream dos = new DataOutputStream(new GZIPOutputStream(bos))) {
+            CompressedStreamTools.write(root, dos);
+        }
+        return bos.toByteArray();
+    }
+
+    static ListNBT decodeInventoryNbtGzip(byte[] gzip) throws java.io.IOException {
+        if (gzip == null || gzip.length == 0) {
+            return null;
+        }
+        CompoundNBT root;
+        try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
+            root = CompressedStreamTools.read(dis);
+        }
+        return root == null ? null : root.getList("Inventory", 10);
     }
 
     @Override
@@ -300,14 +452,10 @@ public final class ForgeBridge implements RuntimeBridge {
             return false;
         }
         try {
-            CompoundNBT root;
-            try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
-                root = CompressedStreamTools.read(dis);
-            }
-            if (root == null) {
+            ListNBT inv = decodeInventoryNbtGzip(gzip);
+            if (inv == null) {
                 return false;
             }
-            ListNBT inv = root.getList("Inventory", 10);
             p.inventory.read(inv);
             p.inventory.markDirty();
             resyncSlots(p);
@@ -410,6 +558,204 @@ public final class ForgeBridge implements RuntimeBridge {
         } finally {
             endInternalTeleport();
         }
+    }
+
+    // ------------------------------------------------------------------ locked metadata hide/resync
+
+    @Override
+    public void onAuthInfoResync(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            ForgeEvents.resetVanillaFloating(p);
+            AuthManager rm = UniLoginMod.runtime();
+            if (rm == null) {
+                return;
+            }
+            boolean prev = rm.isListSyncBypass(playerId);
+            rm.setListSyncBypass(playerId, true);
+            try {
+                java.util.List<ServerPlayerEntity> all = new java.util.ArrayList<>(server.getPlayerList().getPlayers());
+                if (!all.isEmpty()) {
+                    sendMeta(p, new SPlayerListItemPacket(SPlayerListItemPacket.Action.ADD_PLAYER, all));
+                }
+                sendMeta(p, headerFooterPacket(serverTabHeader(), serverTabFooter()));
+                ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    for (ScorePlayerTeam team : sb.getTeams()) {
+                        sendMeta(p, new STeamsPacket(team, 0));
+                    }
+                    for (ScoreObjective obj : sb.getScoreObjectives()) {
+                        sendMeta(p, new SScoreboardObjectivePacket(obj, 0));
+                        for (Score sc : sb.getSortedScores(obj)) {
+                            sendMeta(p, new SUpdateScorePacket(ServerScoreboard.Action.CHANGE,
+                                    obj.getName(), sc.getPlayerName(), sc.getScorePoints()));
+                        }
+                    }
+                    int slots = ScoreboardSlots.count();
+                    for (int i = 0; i < slots; i++) {
+                        sendMeta(p, new SDisplayObjectivePacket(i, sb.getObjectiveInDisplaySlot(i)));
+                    }
+                }
+                CustomServerBossInfoManager bars = server.getCustomBossEvents();
+                if (bars != null) {
+                    for (CustomServerBossInfo bar : bars.getBossbars()) {
+                        try {
+                            sendMeta(p, new SUpdateBossInfoPacket(SUpdateBossInfoPacket.Operation.ADD, bar));
+                        } catch (Throwable ignored) {
+                            // skip malformed bar
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.warn("UniLogin auth metadata resync failed: {}", t.getClass().getSimpleName());
+            } finally {
+                rm.setListSyncBypass(playerId, prev);
+            }
+        });
+    }
+
+    @Override
+    public void onRelockInfoHide(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null || server == null) {
+                return;
+            }
+            ForgeEvents.resetVanillaFloating(p);
+            AuthManager rm = UniLoginMod.runtime();
+            if (rm == null) {
+                return;
+            }
+            boolean prev = rm.isListSyncBypass(playerId);
+            rm.setListSyncBypass(playerId, true);
+            try {
+                java.util.List<ServerPlayerEntity> others = new java.util.ArrayList<>();
+                for (ServerPlayerEntity q : server.getPlayerList().getPlayers()) {
+                    if (q != null && !playerId.equals(q.getUniqueID())) {
+                        others.add(q);
+                    }
+                }
+                if (!others.isEmpty()) {
+                    sendMeta(p, new SPlayerListItemPacket(SPlayerListItemPacket.Action.REMOVE_PLAYER, others));
+                }
+                ITextComponent empty = new StringTextComponent("");
+                sendMeta(p, headerFooterPacket(empty, empty));
+                ServerScoreboard sb = server.getScoreboard();
+                if (sb != null) {
+                    int slots = ScoreboardSlots.count();
+                    for (int i = 0; i < slots; i++) {
+                        sendMeta(p, new SDisplayObjectivePacket(i, null));
+                    }
+                    for (ScoreObjective obj : sb.getScoreObjectives()) {
+                        try {
+                            for (Score sc : sb.getSortedScores(obj)) {
+                                sendMeta(p, new SUpdateScorePacket(ServerScoreboard.Action.REMOVE,
+                                        obj.getName(), sc.getPlayerName(), 0));
+                            }
+                        } catch (Throwable ignored) {
+                            // objective vanished concurrently
+                        }
+                        sendMeta(p, new SScoreboardObjectivePacket(obj, 1));
+                    }
+                    for (ScorePlayerTeam team : sb.getTeams()) {
+                        sendMeta(p, new STeamsPacket(team, 1));
+                    }
+                }
+                CustomServerBossInfoManager bars = server.getCustomBossEvents();
+                if (bars != null) {
+                    for (CustomServerBossInfo bar : bars.getBossbars()) {
+                        try {
+                            sendMeta(p, new SUpdateBossInfoPacket(SUpdateBossInfoPacket.Operation.REMOVE, bar));
+                        } catch (Throwable ignored) {
+                            // skip malformed bar
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                LOG.warn("UniLogin metadata hide/clear failed: {}", t.getClass().getSimpleName());
+            } finally {
+                rm.setListSyncBypass(playerId, prev);
+            }
+        });
+    }
+
+    private static void sendMeta(ServerPlayerEntity p, IPacket<?> packet) {
+        UniLoginChannelGuard.markMetaBypass(packet);
+        p.connection.sendPacket(packet);
+    }
+
+    @Override
+    public void onInfoDisconnect(UUID playerId) {
+    }
+
+    private static final class ScoreboardSlots {
+        static int count() {
+            try {
+                int n = net.minecraft.scoreboard.Scoreboard.getDisplaySlotStrings().length;
+                return n > 0 ? n : 19;
+            } catch (Throwable t) {
+                return 19;
+            }
+        }
+    }
+
+    private static SPlayerListHeaderFooterPacket headerFooterPacket(ITextComponent header, ITextComponent footer) {
+        SPlayerListHeaderFooterPacket pkt = new SPlayerListHeaderFooterPacket();
+        try {
+            java.util.List<java.lang.reflect.Field> parts = new java.util.ArrayList<>(2);
+            for (java.lang.reflect.Field f : SPlayerListHeaderFooterPacket.class.getDeclaredFields()) {
+                if (ITextComponent.class.isAssignableFrom(f.getType())
+                        && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
+                    f.setAccessible(true);
+                    parts.add(f);
+                }
+            }
+            if (parts.size() >= 1) {
+                parts.get(0).set(pkt, header == null ? new StringTextComponent("") : header);
+            }
+            if (parts.size() >= 2) {
+                parts.get(1).set(pkt, footer == null ? new StringTextComponent("") : footer);
+            }
+        } catch (Throwable ignored) {
+            // empty text fallback
+        }
+        return pkt;
+    }
+
+    private ITextComponent serverTabHeader() {
+        return serverTabHeaderFooter()[0];
+    }
+
+    private ITextComponent serverTabFooter() {
+        return serverTabHeaderFooter()[1];
+    }
+
+    private ITextComponent[] serverTabHeaderFooter() {
+        ITextComponent header = new StringTextComponent("");
+        ITextComponent footer = new StringTextComponent("");
+        try {
+            int idx = 0;
+            for (java.lang.reflect.Field f : server.getPlayerList().getClass().getDeclaredFields()) {
+                if (ITextComponent.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    Object v = f.get(server.getPlayerList());
+                    if (v instanceof ITextComponent) {
+                        if (idx == 0) {
+                            header = (ITextComponent) v;
+                        } else if (idx == 1) {
+                            footer = (ITextComponent) v;
+                        }
+                        idx++;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // default empty strings
+        }
+        return new ITextComponent[]{header, footer};
     }
 
     // ------------------------------------------------------------------ UX_STANDARD title reminders

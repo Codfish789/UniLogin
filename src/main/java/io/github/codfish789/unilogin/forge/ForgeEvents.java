@@ -29,6 +29,7 @@ import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.GameType;
 import net.minecraft.world.dimension.DimensionType;
 import net.minecraft.world.server.ServerWorld;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.event.TickEvent;
@@ -111,10 +112,23 @@ public final class ForgeEvents {
         UniLoginMod.stopServer();
     }
 
+    static final double MAX_RESYNC_REACH_SQ = 16.0D * 16.0D;
+
+    static boolean isFakePlayer(Entity entity) {
+        return entity instanceof FakePlayer;
+    }
+
+    static boolean isWithinResyncReach(double px, double py, double pz, int bx, int by, int bz) {
+        double dx = (bx + 0.5D) - px;
+        double dy = (by + 0.5D) - py;
+        double dz = (bz + 0.5D) - pz;
+        return dx * dx + dy * dy + dz * dz <= MAX_RESYNC_REACH_SQ;
+    }
+
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         AuthManager rm = rm();
-        if (rm == null || !(event.getPlayer() instanceof ServerPlayerEntity)) {
+        if (rm == null || !(event.getPlayer() instanceof ServerPlayerEntity) || isFakePlayer(event.getPlayer())) {
             return;
         }
         ServerPlayerEntity player = (ServerPlayerEntity) event.getPlayer();
@@ -142,6 +156,12 @@ public final class ForgeEvents {
             } catch (Throwable t) {
                 LOG.error("UniLogin duplicate-login guard failed: {}", t.getClass().getName());
             }
+            if (!UniLoginChannelGuard.install(player)) {
+                LOG.error("UniLogin guard install failed for {}; disconnecting (fail-closed)", name);
+                player.connection.disconnect(Components.fromLegacy(
+                        "\u00a7cUniLogin: security guard could not be installed. Please reconnect."));
+                return;
+            }
         }
         boolean strong = false;
         if (!exempt) {
@@ -153,6 +173,9 @@ public final class ForgeEvents {
             }
         }
         rm.onPlayerJoin(player.getUniqueID(), name, player.getUniqueID(), exempt, strong);
+        if (!exempt) {
+            rm.bridge().onRelockInfoHide(player.getUniqueID());
+        }
     }
 
     /**
@@ -194,7 +217,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         AuthManager rm = rm();
-        if (rm != null && event.getPlayer() instanceof ServerPlayerEntity) {
+        if (rm != null && event.getPlayer() instanceof ServerPlayerEntity && !isFakePlayer(event.getPlayer())) {
             rm.onPlayerQuit(event.getPlayer().getUniqueID());
         }
     }
@@ -202,7 +225,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         AuthManager rm = rm();
-        if (rm != null && event.getPlayer() instanceof ServerPlayerEntity) {
+        if (rm != null && event.getPlayer() instanceof ServerPlayerEntity && !isFakePlayer(event.getPlayer())) {
             rm.onRespawn(event.getPlayer().getUniqueID());
         }
     }
@@ -249,6 +272,9 @@ public final class ForgeEvents {
             return;
         }
         for (ServerPlayerEntity player : server.getPlayerList().getPlayers()) {
+            if (isFakePlayer(player)) {
+                continue;
+            }
             try {
                 String lang = playerLanguage(player);
                 if (lang != null) {
@@ -277,7 +303,7 @@ public final class ForgeEvents {
             return;
         }
         ServerPlayerEntity player = event.getPlayer();
-        if (player == null || !rm.isLocked(player.getUniqueID())) {
+        if (player == null || isFakePlayer(player) || !rm.isLocked(player.getUniqueID())) {
             return;
         }
         // Plain chat only (commands go through CommandEvent); cancel the broadcast.
@@ -299,7 +325,7 @@ public final class ForgeEvents {
             return;
         }
         CommandSource src = parsed.getContext().getSource();
-        if (!(src.getEntity() instanceof ServerPlayerEntity)) {
+        if (!(src.getEntity() instanceof ServerPlayerEntity) || isFakePlayer(src.getEntity())) {
             return;
         }
         ServerPlayerEntity player = (ServerPlayerEntity) src.getEntity();
@@ -374,7 +400,7 @@ public final class ForgeEvents {
 
     private static boolean locked(Entity entity) {
         AuthManager rm = rm();
-        return rm != null && entity instanceof ServerPlayerEntity
+        return rm != null && entity instanceof ServerPlayerEntity && !isFakePlayer(entity)
                 && rm.isLocked(((ServerPlayerEntity) entity).getUniqueID());
     }
 
@@ -599,24 +625,41 @@ public final class ForgeEvents {
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Uses the server's authoritative level state.
      */
-    private static void resyncBlock(ServerPlayerEntity p, BlockPos pos) {
+    static void resyncBlock(ServerPlayerEntity p, BlockPos pos) {
         if (p == null || pos == null || p.connection == null || p.world == null) {
             return;
         }
+        MinecraftServer srv = p.getServer();
+        if (srv != null && !srv.isOnExecutionThread()) {
+            srv.execute(() -> resyncBlock(p, pos));
+            return;
+        }
+        if (!isWithinResyncReach(p.posX, p.posY, p.posZ, pos.getX(), pos.getY(), pos.getZ())) {
+            return;
+        }
         try {
-            p.connection.sendPacket(new SChangeBlockPacket(p.world, pos));
+            if (p.world.isBlockLoaded(pos)) {
+                p.connection.sendPacket(new SChangeBlockPacket(p.world, pos));
+            }
             for (Direction d : Direction.values()) {
-                p.connection.sendPacket(new SChangeBlockPacket(p.world,
-                        pos.offset(d)));
+                BlockPos neighbor = pos.offset(d);
+                if (p.world.isBlockLoaded(neighbor)) {
+                    p.connection.sendPacket(new SChangeBlockPacket(p.world, neighbor));
+                }
             }
         } catch (Throwable ignored) {
             // connection closing
         }
     }
 
-    /** Re-sends the authoritative inventory/container slot contents after a cancelled action. */
-    private static void resyncInventory(ServerPlayerEntity p) {
+    /** Re-sends the authoritative inventory/container slot contents after a cancelled action (main thread only). */
+    static void resyncInventory(ServerPlayerEntity p) {
         if (p == null || p.connection == null) {
+            return;
+        }
+        MinecraftServer srv = p.getServer();
+        if (srv != null && !srv.isOnExecutionThread()) {
+            srv.execute(() -> resyncInventory(p));
             return;
         }
         try {

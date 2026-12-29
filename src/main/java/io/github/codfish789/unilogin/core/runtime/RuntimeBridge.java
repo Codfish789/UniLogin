@@ -48,13 +48,37 @@ public interface RuntimeBridge {
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
     /**
-     * P1 (1.7.10/1.13.2 same-source audit): feet Y of a safe grounded relock anchor at (x, z)
-     * near y. relockAfterLogout uses it so an authenticated player knocked into mid-air who runs
-     * /logout is anchored on solid ground instead of floating (vanilla "floating too long" kick).
-     * Default keeps y for test/headless bridges.
+     * P1 (1.7.10 same-source audit): feet Y of a safe grounded relock anchor at (x, z) near y,
+     * scanning downward for solid ground with two passable blocks above. Used by
+     * relockAfterLogout so an authenticated player knocked into mid-air who runs /logout does not
+     * get anchored floating (which causes vanilla "floating too long" kicks). Default keeps y for
+     * test/headless bridges.
      */
     default double safeAnchorY(UUID playerId, double x, double y, double z) {
         return y;
+    }
+
+    // ---- locked-player metadata privacy / restore / logout clear (default no-op for test bridges) ----
+
+    /**
+     * After authentication in lockdown: re-send the current server metadata to this player
+     * (PlayerList self+others, Team/Scoreboard/objectives/scores/display slots, BossBars, Tab
+     * header/footer) so metadata hidden or cleared while locked is restored from real state.
+     */
+    default void onAuthInfoResync(UUID playerId) {
+    }
+
+    /**
+     * On /logout or /unregister relock: hide other players and actively CLEAR the client-side
+     * metadata model already shown in the authenticated phase (remove others from Tab, remove
+     * every Team, remove every Objective + scores + display-slot booking, remove viewer BossBars,
+     * clear Tab header/footer). Server state is not modified.
+     */
+    default void onRelockInfoHide(UUID playerId) {
+    }
+
+    /** Drop per-player metadata filter state at disconnect. */
+    default void onInfoDisconnect(UUID playerId) {
     }
 
     // ---- UX_STANDARD title / actionbar reminders (default no-op for test bridges) ----
@@ -102,8 +126,8 @@ public interface RuntimeBridge {
     }
 
     /**
-     * Whether this platform can host the data-driven {@code unilogin:void} dimension. 1.14.4 has
-     * no data-pack dimensions (they only exist from 1.16.2), so the Forge 1.14.4 bridge returns
+     * Whether this platform can host the data-driven {@code unilogin:void} dimension. 1.13.2 has
+     * no data-pack dimensions (they only exist from 1.16.2), so the Forge bridge returns
      * false; configured {@code void} then falls back to lockdown with a WARN instead of faking it
      * with a Java-registered dimension. See docs/VERIFICATION.md.
      */
