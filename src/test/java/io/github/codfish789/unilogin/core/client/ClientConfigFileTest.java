@@ -73,4 +73,53 @@ class ClientConfigFileTest {
         assertTrue(code.contains("ClientConfigFile.writePrivateAtomically"), "save() must use the safe writer");
         assertFalse(code.contains("resolveSibling(\"client.json.tmp\")"), "no fixed-name temp file");
     }
+
+    @Test
+    public void privateConfigHonorsByteLimitAndKeepsPreviousValueOnFailure() throws Exception {
+        Path dir = Files.createTempDirectory("unilogin-private");
+        Path target = dir.resolve("client.json");
+        try {
+            String full = new String(new char[ClientConfigFile.MAX_CONFIG_BYTES / 2]).replace('\0', '\u00e9');
+            ClientConfigFile.writePrivateAtomically(target, full);
+            assertEquals(full, ClientConfigFile.readBoundedRegularFile(target, ClientConfigFile.MAX_CONFIG_BYTES));
+            boolean rejected = false;
+            try {
+                ClientConfigFile.writePrivateAtomically(target, full + "!");
+            } catch (java.io.IOException expected) {
+                rejected = true;
+            }
+            assertTrue(rejected);
+            assertEquals(full, ClientConfigFile.readBoundedRegularFile(target, ClientConfigFile.MAX_CONFIG_BYTES));
+            Files.write(target, new byte[ClientConfigFile.MAX_CONFIG_BYTES + 1]);
+            rejected = false;
+            try {
+                ClientConfigFile.readBoundedRegularFile(target, ClientConfigFile.MAX_CONFIG_BYTES);
+            } catch (java.io.IOException expected) {
+                rejected = true;
+            }
+            assertTrue(rejected);
+            ClientConfigFile.writePrivateAtomically(target, "{}");
+            if (!Files.getFileStore(target).supportsFileAttributeView("posix")) {
+                java.nio.file.attribute.AclFileAttributeView view = Files.getFileAttributeView(
+                        target, java.nio.file.attribute.AclFileAttributeView.class);
+                assertEquals(1, view.getAcl().size());
+                assertEquals(view.getOwner(), view.getAcl().get(0).principal());
+                assertEquals(java.nio.file.attribute.AclEntryType.ALLOW, view.getAcl().get(0).type());
+            }
+        } finally {
+            Files.deleteIfExists(target);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    @Test
+    void unresolvedAddressesNeverIdentifyRememberedCredentials() {
+        assertFalse(ServerKeyNormalizer.isKnown(null));
+        assertFalse(ServerKeyNormalizer.isKnown("   "));
+        assertFalse(ServerKeyNormalizer.isKnown(" UnKnOwN "));
+        assertFalse(ServerKeyNormalizer.isKnown("<unknown>"));
+        assertTrue(ServerKeyNormalizer.isKnown("local"));
+        assertTrue(ServerKeyNormalizer.isKnown("unknown.example.org:25565"));
+        assertTrue(ServerKeyNormalizer.isKnown("[::1]:25565"));
+    }
 }

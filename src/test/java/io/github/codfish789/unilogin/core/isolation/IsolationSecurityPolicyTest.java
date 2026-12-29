@@ -38,12 +38,14 @@ class IsolationSecurityPolicyTest {
         Set<String> overlap = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         overlap.retainAll(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         assertTrue(overlap.isEmpty(), "allow/deny overlap: " + overlap);
-        assertTrue(IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size() <= 8,
+        assertTrue(IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size() <= 10,
                 "locked C2S allow-list stays minimal: " + IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         for (String allowed : new String[]{"ServerboundAcceptTeleportationPacket", "ServerboundKeepAlivePacket",
                 "ServerboundClientInformationPacket", "ServerboundCustomPayloadPacket",
-                "ServerboundChatCommandPacket", "ServerboundChatPacket", "ServerboundCommandSuggestionPacket"}) {
-            assertTrue(IsolationSecurityPolicy.LOCKED_C2S_ALLOW.contains(allowed), "auth plumbing allowed: " + allowed);
+                "ServerboundChatCommandPacket", "ServerboundChatPacket", "ServerboundCommandSuggestionPacket",
+                "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket"}) {
+            assertTrue(IsolationSecurityPolicy.LOCKED_C2S_ALLOW.contains(allowed), "auth/chat-session plumbing allowed: " + allowed);
+            assertFalse(IsolationSecurityPolicy.isLockedC2SDenied(allowed), "must not deny chat session plumbing: " + allowed);
         }
         // Interactive/creative/world-read/query packets are never in the allow-list.
         for (String denied : new String[]{"ServerboundSetCarriedItemPacket", "ServerboundEditBookPacket",
@@ -73,18 +75,21 @@ class IsolationSecurityPolicyTest {
             assertTrue(c != null && c.getSimpleName().equals(name), "not a real packet class: " + name);
             checked++;
         }
-        assertTrue(checked >= 100, "policy covers C2S allow/deny + pre-void/info S2C sets: " + checked);
+        assertTrue(checked >= 98, "policy covers C2S allow/deny + pre-void/info S2C sets: " + checked);
     }
 
     @Test
     void lockedInfoFilterCoversBossBarTeamScoreboardOtherChatAndHeader() {
         for (String drop : new String[]{"ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
                 "ClientboundSetObjectivePacket", "ClientboundSetDisplayObjectivePacket",
-                "ClientboundSetScorePacket", "ClientboundTabListPacket", "ClientboundPlayerChatPacket",
+                "ClientboundSetScorePacket", "ClientboundTabListPacket",
                 "ClientboundDisguisedChatPacket", "ClientboundCustomChatCompletionsPacket",
                 "ClientboundPlayerCombatKillPacket"}) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(drop), "must drop while locked: " + drop);
         }
+        // [H-01] Signed player chat is suppressed upstream at sendPlayerChatMessage HEAD (not send()).
+        assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundPlayerChatPacket"),
+                "signed player chat must be suppressed at sendPlayerChatMessage HEAD, not dropped in send()");
         // Own system chat + title/actionbar + gameplay/void packets must NOT be in the info drop set.
         for (String keep : new String[]{"ClientboundSystemChatPacket", "ClientboundSetTitleTextPacket",
                 "ClientboundSetActionBarTextPacket", "ClientboundClearTitlesPacket",
