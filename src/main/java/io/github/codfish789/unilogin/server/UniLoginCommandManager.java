@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.server;
 
 import io.github.codfish789.unilogin.util.Log;
+import net.minecraft.command.ICommand;
 import net.minecraft.command.ICommandManager;
 import net.minecraft.command.ICommandSender;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -146,17 +147,32 @@ public final class UniLoginCommandManager implements ICommandManager {
     }
 
     @Override
+    @SuppressWarnings({"rawtypes", "unchecked"})
     public List getPossibleCommands(ICommandSender sender) {
         try {
             if (sender instanceof EntityPlayerMP) {
                 String name = ((EntityPlayerMP) sender).getCommandSenderName();
                 if (name != null && runtime.isLocked(name)) {
-                    return new ArrayList<String>(runtime.allowedCommandRootsForLocked());
+                    java.util.Set<String> allowed = new java.util.HashSet<String>(runtime.allowedCommandRootsForLocked());
+                    List delegateList = delegate.getPossibleCommands(sender);
+                    List<ICommand> out = new ArrayList<ICommand>();
+                    if (delegateList != null) {
+                        for (Object obj : delegateList) {
+                            if (obj instanceof ICommand) {
+                                ICommand cmd = (ICommand) obj;
+                                String cmdName = cmd.getCommandName();
+                                if (cmdName != null && allowed.contains(cmdName.toLowerCase(Locale.ROOT))) {
+                                    out.add(cmd);
+                                }
+                            }
+                        }
+                    }
+                    return out;
                 }
             }
             return delegate.getPossibleCommands(sender);
         } catch (RuntimeException e) {
-            return new ArrayList<String>();
+            return new ArrayList<ICommand>();
         }
     }
 

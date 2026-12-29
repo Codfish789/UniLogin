@@ -1,8 +1,11 @@
 package io.github.codfish789.unilogin.server;
 
+import net.minecraft.entity.EntityLiving;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.EnumStatus;
+import net.minecraftforge.common.FakePlayer;
 import net.minecraftforge.event.Event;
 import net.minecraftforge.event.EventPriority;
 import net.minecraftforge.event.ForgeSubscribe;
@@ -37,8 +40,10 @@ public final class ForgeEvents {
         return UniLoginRuntime.INSTANCE;
     }
 
+    private static final ThreadLocal<Boolean> CLEARING_TARGET = new ThreadLocal<Boolean>();
+
     private static boolean locked(EntityPlayer p) {
-        if (!(p instanceof EntityPlayerMP)) {
+        if (!(p instanceof EntityPlayerMP) || p instanceof FakePlayer) {
             return false;
         }
         UniLoginRuntime r = rt();
@@ -51,7 +56,7 @@ public final class ForgeEvents {
 
     @ForgeSubscribe(priority = EventPriority.HIGHEST)
     public void onServerChat(ServerChatEvent e) {
-        if (e == null || e.player == null) {
+        if (e == null || e.player == null || e.player instanceof FakePlayer) {
             return;
         }
         UniLoginRuntime r = rt();
@@ -175,6 +180,34 @@ public final class ForgeEvents {
     public void onOpenContainer(PlayerOpenContainerEvent e) {
         if (locked(e.entityPlayer)) {
             e.setResult(Event.Result.DENY);
+        }
+    }
+
+    /** 1.6.4 LivingSetAttackTargetEvent is NOT @Cancelable; clear mob targets safely. */
+    @ForgeSubscribe(priority = EventPriority.HIGHEST)
+    public void onSetAttackTarget(LivingSetAttackTargetEvent e) {
+        if (e == null || e.entityLiving == null || !(e.target instanceof EntityPlayer)) {
+            return;
+        }
+        if (!locked((EntityPlayer) e.target) || Boolean.TRUE.equals(CLEARING_TARGET.get())) {
+            return;
+        }
+        CLEARING_TARGET.set(Boolean.TRUE);
+        try {
+            EntityLivingBase mob = e.entityLiving;
+            if (mob instanceof EntityLiving) {
+                EntityLiving living = (EntityLiving) mob;
+                if (living.getAttackTarget() == e.target) {
+                    living.setAttackTarget(null);
+                }
+            }
+            if (mob.getAITarget() == e.target) {
+                mob.setRevengeTarget(null);
+            }
+        } catch (RuntimeException ignored) {
+            // protection must never crash mob AI ticking
+        } finally {
+            CLEARING_TARGET.remove();
         }
     }
 

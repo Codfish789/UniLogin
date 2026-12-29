@@ -107,26 +107,28 @@ public class PasswordPolicyTest {
 
     @Test
     public void configuredPolicyCanOnlyTighten() {
-        // Requires at least one digit; still accepts every hard-safe char? No: this regex
-        // violates the configuration rule and must be rejected by the config validator.
-        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[a-z]+$"));
-        assertFalse(PasswordPolicy.isValidWhitelistRegex("^.+$"));
-        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]+$|.*"));
-        assertFalse(PasswordPolicy.isValidWhitelistRegex("(["));
-        assertFalse(PasswordPolicy.isValidWhitelistRegex(""));
+        // M-07: narrowing/tightening subsets of the 75 hard-safe characters are allowed.
+        assertTrue(PasswordPolicy.isValidWhitelistRegex("^[a-z]+$"));
+        assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_]+$"));
         assertTrue(PasswordPolicy.isValidWhitelistRegex(PasswordPolicy.DEFAULT_REGEX));
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]+$"));
-        // A regex that accepts all safe chars but adds "must start with a letter" would reject
-        // some safe char as a single-char password only if it did not accept; config validation
-        // only requires accepting the full safe set as a whole.
+        // Widening beyond hard-safe characters, empty, or invalid patterns MUST be rejected.
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^.+$"));
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]+$|.*"));
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9 ]+$"));
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("(["));
+        assertFalse(PasswordPolicy.isValidWhitelistRegex(""));
+        assertFalse(PasswordPolicy.isValidWhitelistRegex("^$"));
     }
 
     @Test
     public void tightenedWhitelistIsEnforced() {
-        // A regex capping length at 10 is NOT a valid config: it rejects most of the hard-safe
-        // set (the contract requires the configured regex to accept every hard-safe character).
-        String regex = "^(?=.{1,10}$)[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
-        assertFalse(PasswordPolicy.isValidWhitelistRegex(regex));
+        String regex = "^[A-Za-z0-9_]+$";
+        assertTrue(PasswordPolicy.isValidWhitelistRegex(regex));
+        PasswordPolicy tightened = new PasswordPolicy(6, 64, regex, true, null);
+        assertEquals(ResultCode.OK, tightened.checkNewPassword("Alpha_99".toCharArray(), "alice"));
+        assertEquals(ResultCode.ERR_PASSWORD_CHARSET, tightened.checkNewPassword("Alpha!99".toCharArray(), "alice"));
+
         PasswordPolicy p = new PasswordPolicy(6, 64, PasswordPolicy.DEFAULT_REGEX, true,
                 Arrays.asList("weakpass", "bad char", "BAD!!", "123456"));
         assertEquals(ResultCode.ERR_PASSWORD_WEAK, p.checkNewPassword("weakpass".toCharArray(), "alice"));

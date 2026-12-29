@@ -184,12 +184,7 @@ configurations {
     bundled {
         canBeConsumed = false
         canBeResolved = true
-        transitive = true
-        attributes {
-            // Some transitive drivers publish both 'external' and 'shadowed' variants (caffeine).
-            attribute(org.gradle.api.attributes.Bundling.BUNDLING_ATTRIBUTE,
-                    objects.named(org.gradle.api.attributes.Bundling, 'external'))
-        }
+        transitive = false
     }
     testLibs {
         canBeConsumed = false
@@ -209,7 +204,6 @@ dependencies {
     add('bundled', 'com.mysql:mysql-connector-j:8.0.33')
     add('bundled', 'org.mariadb.jdbc:mariadb-java-client:3.3.3')
     add('bundled', 'org.postgresql:postgresql:42.7.3')
-    add('bundled', 'org.slf4j:slf4j-api:1.7.36')
 
     add('testLibs', 'junit:junit:4.13.2')
     add('testLibs', 'org.mindrot:jbcrypt:0.4')
@@ -406,7 +400,11 @@ tasks.register('depsJar', Jar) {
         exclude 'META-INF/versions/**'
         exclude 'module-info.class'
         exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*'
+        exclude 'LICENSE*', 'NOTICE*', 'README*', 'INFO_BIN', 'INFO_SRC'
         exclude 'META-INF/maven/**'
+        exclude 'org/slf4j/**', 'org/apache/commons/logging/**'
+        exclude 'com/sun/jna/**', 'com/google/protobuf/**', 'com/google/errorprone/**'
+        exclude 'waffle/**', 'com/github/benmanes/**', 'org/checkerframework/**'
     }
 }
 
@@ -434,6 +432,7 @@ tasks.register('bundleJar', Jar) {
         exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
     }
     from(new File(depsDir, 'unilogin-libs.jar'))
+    from('LICENSE')
     from('LICENSE') {
         into 'META-INF'
     }

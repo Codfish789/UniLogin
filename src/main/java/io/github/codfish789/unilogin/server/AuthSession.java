@@ -87,6 +87,14 @@ final class AuthSession {
     float anchorYaw;
     float anchorPitch;
 
+    // pre-lock vital snapshots (prevents /logout free heal/refill)
+    boolean vitalsSnapshotted;
+    float snapHealth;
+    int snapFoodLevel;
+    float snapSaturation;
+    int snapAir;
+    int snapFireTicks;
+
     AuthSession(String name) {
         this.name = name;
         this.nameLower = name.toLowerCase(java.util.Locale.ROOT);

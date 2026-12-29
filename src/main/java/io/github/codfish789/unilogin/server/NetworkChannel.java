@@ -4,6 +4,7 @@ import cpw.mods.fml.common.network.IPacketHandler;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.network.PacketDispatcher;
 import cpw.mods.fml.common.network.Player;
+import io.github.codfish789.unilogin.protocol.Frames;
 import io.github.codfish789.unilogin.util.Log;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.INetworkManager;
@@ -53,7 +54,7 @@ public final class NetworkChannel {
         public void onPacketData(INetworkManager manager, Packet250CustomPayload packet, Player player) {
             try {
                 if (packet == null || !CHANNEL.equals(packet.channel) || packet.data == null
-                        || packet.data.length == 0 || packet.data.length > MAX_CUSTOM_PAYLOAD) {
+                        || packet.data.length == 0 || packet.data.length > Frames.MAX_INBOUND_BYTES) {
                     return;
                 }
                 if (!(player instanceof EntityPlayerMP)) {

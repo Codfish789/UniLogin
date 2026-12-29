@@ -423,6 +423,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                     continue;
                 }
                 EntityPlayerMP p = (EntityPlayerMP) o;
+                if (p instanceof net.minecraftforge.common.FakePlayer) {
+                    continue;
+                }
                 String name = p.getCommandSenderName();
                 if (name == null || name.isEmpty()) {
                     continue;
@@ -457,12 +460,45 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
+    /** Immediate entry from ConnectionGuard.playerLoggedIn before the first server tick. */
+    void onPlayerLoggedInImmediate(final EntityPlayerMP p) {
+        if (p == null || p instanceof net.minecraftforge.common.FakePlayer) {
+            return;
+        }
+        String name = p.getCommandSenderName();
+        if (name == null || name.isEmpty()) {
+            return;
+        }
+        final String lower = name.toLowerCase(Locale.ROOT);
+        knownOnline.add(lower);
+        onPlayerJoin(p);
+    }
+
     private void onPlayerJoin(EntityPlayerMP p) {
+        if (p == null || p instanceof net.minecraftforge.common.FakePlayer) {
+            return;
+        }
         UniLoginConfig cfg = config();
         String name = p.getCommandSenderName();
         String lower = name.toLowerCase(Locale.ROOT);
         if (sessions.containsKey(lower)) {
             return;
+        }
+        MinecraftServer srv = MinecraftServer.getServer();
+        boolean dedicated = srv != null && srv.isDedicatedServer();
+        boolean onlineMode = srv != null && srv.isServerInOnlineMode();
+        boolean singleplayer = srv != null && srv.isSinglePlayer();
+        boolean exempt = false;
+        if (dedicated && onlineMode && !cfg.auth.enableInOnlineMode) {
+            exempt = true;
+        }
+        if (srv != null && (singleplayer || !dedicated)) {
+            if (!cfg.lan.authEnabled) {
+                exempt = true;
+            } else if (cfg.lan.hostBypass && srv.getServerOwner() != null
+                    && srv.getServerOwner().equalsIgnoreCase(name)) {
+                exempt = true;
+            }
         }
         AuthSession s = new AuthSession(name);
         long now = System.currentTimeMillis();
@@ -471,16 +507,24 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.remainingAttempts = cfg.auth.maxFailuresPerConnection;
         s.ip = resolveIp(p);
         s.ipConfirmed = isIpConfirmed(s.ip);
+        if (exempt) {
+            s.exempt = true;
+            s.precheckDone = true;
+            s.state = AuthState.EXEMPT;
+            s.authSource = onlineMode ? AuthSource.PREMIUM_VERIFIED : AuthSource.OFFLINE;
+            sessions.put(lower, s);
+            LOG.info("UniLogin session opened in EXEMPT mode for '{}'", name);
+            return;
+        }
         sessions.put(lower, s);
         LOG.info("UniLogin session opened for '{}' (ip={}, ipConfirmed={})", name, s.ip, s.ipConfirmed);
-        // Install the outbound filter before anything else and reset any Tab/scoreboard/team
-        // state vanilla may already have sent during the join handshake. A locked player
-        // therefore starts with only its own player_info entry and no objectives/teams.
+        // Install the inbound/outbound guards before anything else and reset any Tab/scoreboard/team
+        // state vanilla may already have sent during the join handshake.
         GuardedNetServerHandler.install(this, p);
         OutboundFilter.install(this, p);
         sendMetaClear(s, true);
         final AuthSession ss = s;
-        submitAuth(new Runnable() {
+        submitAuth(ss, new Runnable() {
             @Override
             public void run() {
                 precheckTask(ss);
@@ -698,6 +742,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     private void onPlayerLeave(String lower) {
         AuthSession s = sessions.remove(lower);
         if (s != null) {
+            if (s.vitalsSnapshotted && s.isLocked()) {
+                EntityPlayerMP leaving = onlinePlayer(lower);
+                if (leaving != null) {
+                    restoreVitals(leaving, s);
+                }
+            }
             s.closed = true;
             s.inFlight = false;
             s.keyPair = null;
@@ -707,12 +757,26 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
+    private static boolean sessionEligible(AuthSession s, Records.Account a, UniLoginConfig cfg, long now) {
+        return cfg.session.ipSession.enabled
+                && cfg.proxy.allowIpSession
+                && s.ipConfirmed
+                && a != null
+                && "OFFLINE".equals(a.authSource)
+                && a.sessionIp != null
+                && !a.sessionIp.isEmpty()
+                && a.sessionIp.equals(s.ip)
+                && a.sessionExpireTime > now;
+    }
+
     private void precheckTask(AuthSession s) {
         boolean exists = false;
+        long accountId = 0L;
         long banUntil = 0L;
         boolean ipBanned = false;
         long ipBanUntil = 0L;
         boolean storageDown = false;
+        boolean ipSessionAuto = false;
         long now = System.currentTimeMillis();
         String ip = s.ip;
         UniLoginConfig cfg = config();
@@ -724,6 +788,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 Records.Account a = st.findAccountByUsernameLower(s.nameLower);
                 if (a != null) {
                     exists = true;
+                    accountId = a.id;
                     if (a.banUntil > now) {
                         banUntil = a.banUntil;
                     }
@@ -735,6 +800,19 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                         ipBanUntil = b.banUntil;
                     }
                 }
+                if (!ipBanned && a != null && banUntil <= now && sessionEligible(s, a, cfg, now)) {
+                    Records.LoginUpdate u = new Records.LoginUpdate();
+                    u.accountId = a.id;
+                    u.loginIp = ip;
+                    u.now = now;
+                    u.sessionIp = ip;
+                    u.sessionExpireTime = now + cfg.session.ipSession.ttlSeconds * 1000L;
+                    Records.Account updated = st.recordLoginSuccess(u);
+                    if (updated != null) {
+                        accountId = updated.id;
+                        ipSessionAuto = true;
+                    }
+                }
             }
         } catch (StorageException e) {
             logStorageError("precheck", e);
@@ -744,25 +822,28 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             storageDown = true;
         }
         final boolean fExists = exists;
+        final long fAccountId = accountId;
         final long fBanUntil = banUntil;
         final boolean fIpBanned = ipBanned;
         final long fIpBanUntil = ipBanUntil;
         final boolean fDown = storageDown;
+        final boolean fAuto = ipSessionAuto;
         runOnMain(new Runnable() {
             @Override
             public void run() {
-                applyPrecheck(s, fExists, fBanUntil, fIpBanned, fIpBanUntil, fDown);
+                applyPrecheck(s, fExists, fAccountId, fBanUntil, fIpBanned, fIpBanUntil, fDown, fAuto);
             }
         });
     }
 
-    private void applyPrecheck(final AuthSession s, boolean exists, long banUntil,
-                               boolean ipBanned, long ipBanUntil, boolean storageDown) {
+    private void applyPrecheck(final AuthSession s, boolean exists, long accountId, long banUntil,
+                               boolean ipBanned, long ipBanUntil, boolean storageDown, boolean ipSessionAuto) {
         if (s.closed || sessions.get(s.nameLower) != s) {
             return;
         }
         s.precheckDone = true;
         s.accountExists = exists;
+        s.bindAccount(accountId);
         s.authSource = exists ? AuthSource.OFFLINE : AuthSource.UNKNOWN;
         s.remainingAttempts = config().auth.maxFailuresPerConnection;
         s.form = (exists || storageDown) ? Frames.FORM_LOGIN : Frames.FORM_REGISTER;
@@ -779,6 +860,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             kick(s.nameLower, "ERR_IP_TEMP_BANNED", "unilogin.kick.ipTempBanned", ipBanUntil - now);
             return;
         }
+        if (ipSessionAuto) {
+            if (ApiRegistry.dispatchPreAuth(new UniLoginPreAuthEvent(now, null, s.name, AuthSource.OFFLINE,
+                    AuthMethod.IP_SESSION, false))) {
+                fireFailure(s, AuthMethod.IP_SESSION, AuthFailureReason.PREAUTH_DENIED, 0, 0);
+                kick(s.nameLower, "ERR_PREAUTH_DENIED", "unilogin.kick.preauthDenied", 0);
+                return;
+            }
+            finalizeSuccess(s, AuthMethod.IP_SESSION, AuthSource.OFFLINE, 0, 0L, Frames.AUTH_METHOD_IP_SESSION);
+            return;
+        }
         sendChallengeAfterKey(s);
     }
 
@@ -790,14 +881,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             timeoutKick(s);
             return;
         }
-        if (!s.precheckDone) {
-            return;
-        }
         EntityPlayerMP p = onlinePlayer(s.nameLower);
         if (p == null) {
             return;
         }
         UniLoginConfig cfg = config();
+        // Enforce anchor/protection immediately on join even while async precheck is still running.
+        if (!s.precheckDone) {
+            enforceProtection(p, s, cfg);
+            return;
+        }
         // Late ClientSettings/locale refresh (1.6.4: Packet204ClientInfo -> EntityPlayerMP.translator).
         pollClientLocale(p, s);
         // challenge TTL rotation (only while no in-flight request)
@@ -898,6 +991,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 e.expiresAt = now; // superseded nonces expire immediately
             }
         }
+        while (s.nonces.size() >= 32) {
+            java.util.Iterator<AuthSession.ByteKey> it = s.nonces.keySet().iterator();
+            if (!it.hasNext()) {
+                break;
+            }
+            it.next();
+            it.remove();
+        }
         s.nonces.put(new AuthSession.ByteKey(nonce), new AuthSession.NonceEntry(now, expiresAt));
         s.nonceLedgerCurrent = nonce;
         s.challengeExpiresAt = expiresAt;
@@ -955,26 +1056,69 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 banRemainingMs, authMethod);
     }
 
-    /** Submit an auth-pool task; on saturation fail every in-flight attempt closed with ERR_SERVER_BUSY. */
+    /** Submit an auth-pool task; on saturation fail ONLY the failing session (M-09). */
+    private void submitAuth(final AuthSession owner, final Runnable r) {
+        try {
+            authPool.execute(r);
+        } catch (RejectedExecutionException e) {
+            LOG.warn("UniLogin auth queue saturated; rejecting task for '{}'",
+                    owner == null ? "unknown" : owner.name);
+            if (owner != null) {
+                runOnMain(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (owner.closed || sessions.get(owner.nameLower) != owner) {
+                            return;
+                        }
+                        if (!owner.precheckDone) {
+                            owner.precheckDone = true;
+                            kick(owner.nameLower, "ERR_SERVER_BUSY", "unilogin.kick.internalError", 0);
+                            return;
+                        }
+                        if (owner.inFlight) {
+                            owner.inFlight = false;
+                            owner.state = AuthState.UNAUTHENTICATED;
+                            long rid = owner.pendingRequestId;
+                            int act = owner.pendingAction;
+                            owner.pendingRequestId = 0;
+                            owner.pendingAction = 0;
+                            if (rid != 0L) {
+                                sendAuthResult(owner, act, rid, ResultCode.ERR_SERVER_BUSY, 1000, 0, 0);
+                            } else {
+                                sendChat(owner, "unilogin.error.server_busy", null);
+                            }
+                            rotateAndSendChallenge(owner);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /** Submit a command auth-pool task; on saturation reply ERR_SERVER_BUSY to ONLY this sender. */
+    private void submitAuth(final CmdSender cs, final Runnable r) {
+        try {
+            authPool.execute(r);
+        } catch (RejectedExecutionException e) {
+            LOG.warn("UniLogin auth queue saturated; rejecting command from '{}'",
+                    cs == null ? "unknown" : cs.name);
+            if (cs != null) {
+                runOnMain(new Runnable() {
+                    @Override
+                    public void run() {
+                        reply(cs, "unilogin.error.server_busy", null);
+                    }
+                });
+            }
+        }
+    }
+
+    /** Submit a background auth-pool task without touching any other player's in-flight session. */
     private void submitAuth(final Runnable r) {
         try {
             authPool.execute(r);
         } catch (RejectedExecutionException e) {
-            LOG.warn("UniLogin auth queue saturated; rejecting in-flight attempts");
-            runOnMain(new Runnable() {
-                @Override
-                public void run() {
-                    for (AuthSession s : sessions.values()) {
-                        if (s != null && s.inFlight) {
-                            s.inFlight = false;
-                            s.state = AuthState.UNAUTHENTICATED;
-                            sendAuthResult(s, 0, s.pendingRequestId, ResultCode.ERR_SERVER_BUSY, 1000, 0, 0);
-                            s.pendingRequestId = 0;
-                            rotateAndSendChallenge(s);
-                        }
-                    }
-                }
-            });
+            LOG.warn("UniLogin auth queue saturated; background task rejected");
         }
     }
 
@@ -1224,6 +1368,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         long now = System.currentTimeMillis();
         if (dec.error != null) {
             finishRetryable(s, 0, rid, ResultCode.ERR_DECRYPT_FAILED, 0, null, 0);
+            violation(s);
             return;
         }
         Frames.AuthPlaintext pt;
@@ -1238,6 +1383,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         if (pt == null || pt.requestId != rid) {
             finishRetryable(s, 0, rid, ResultCode.ERR_BAD_REQUEST, 0, null, 0);
+            violation(s);
             return;
         }
         // one-time nonce ledger (PROTOCOL 5.7)
@@ -1742,6 +1888,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.uiMode = AuthSession.MODE_CHAT;
         s.reminderNextAt = 0L;
         s.anchored = false;
+        EntityPlayerMP unlockedPlayer = onlinePlayer(s.nameLower);
+        if (unlockedPlayer != null && s.vitalsSnapshotted) {
+            restoreVitals(unlockedPlayer, s);
+        }
+        s.vitalsSnapshotted = false;
         if (action != 0) {
             sendAuthResult(s, action, rid, ResultCode.OK, 0, 0, wireMethod);
         }
@@ -1803,7 +1954,173 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return p.posY;
     }
 
+    // Cached reflective field handles (resolved once on first use; MCP + SRG + notch names).
+    private static volatile boolean reflectionInit;
+    private static java.lang.reflect.Field fieldFloatTicks;
+    private static java.lang.reflect.Field fieldEntityFire;
+    private static java.lang.reflect.Field fieldFoodLevel;
+    private static java.lang.reflect.Field fieldFoodSaturation;
+    private static java.lang.reflect.Field fieldFoodExhaustion;
+    private static java.lang.reflect.Field fieldFoodTimer;
+
+    private static java.lang.reflect.Field findField(Class<?> cls, Class<?> expectedType, String... names) {
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (String n : names) {
+                try {
+                    java.lang.reflect.Field f = c.getDeclaredField(n);
+                    if (f.getType() == expectedType) {
+                        f.setAccessible(true);
+                        return f;
+                    }
+                } catch (Throwable ignored) {
+                    // try next candidate
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void ensureReflectionFields() {
+        if (reflectionInit) {
+            return;
+        }
+        synchronized (UniLoginRuntime.class) {
+            if (reflectionInit) {
+                return;
+            }
+            fieldFloatTicks = findField(net.minecraft.network.NetServerHandler.class, int.class,
+                    "ticksForFloatKick", "field_72578_g", "f");
+            fieldEntityFire = findField(net.minecraft.entity.Entity.class, int.class,
+                    "fire", "field_70151_c", "d");
+            fieldFoodLevel = findField(net.minecraft.util.FoodStats.class, int.class,
+                    "foodLevel", "field_75127_a", "a");
+            fieldFoodSaturation = findField(net.minecraft.util.FoodStats.class, float.class,
+                    "foodSaturationLevel", "field_75125_b", "b");
+            fieldFoodExhaustion = findField(net.minecraft.util.FoodStats.class, float.class,
+                    "foodExhaustionLevel", "field_75126_c", "c");
+            fieldFoodTimer = findField(net.minecraft.util.FoodStats.class, int.class,
+                    "foodTimer", "field_75123_d", "d");
+            reflectionInit = true;
+        }
+    }
+
+    private static int readFireTicks(EntityPlayerMP p) {
+        ensureReflectionFields();
+        if (fieldEntityFire != null) {
+            try {
+                return fieldEntityFire.getInt(p);
+            } catch (Throwable ignored) {
+                // fall through
+            }
+        }
+        return p.isBurning() ? 20 : 0;
+    }
+
+    private static void writeFireTicks(EntityPlayerMP p, int ticks) {
+        ensureReflectionFields();
+        if (fieldEntityFire != null) {
+            try {
+                fieldEntityFire.setInt(p, Math.max(0, ticks));
+                return;
+            } catch (Throwable ignored) {
+                // fall through
+            }
+        }
+        try {
+            p.setFire(Math.max(0, (ticks + 19) / 20));
+        } catch (RuntimeException ignored) {
+            // ignored
+        }
+    }
+
+    private static void resetFloatingTicks(EntityPlayerMP p) {
+        ensureReflectionFields();
+        if (p == null || p.playerNetServerHandler == null || fieldFloatTicks == null) {
+            return;
+        }
+        try {
+            fieldFloatTicks.setInt(p.playerNetServerHandler, 0);
+        } catch (Throwable ignored) {
+            // ignored
+        }
+    }
+
+    private static void applyFoodSnapshot(EntityPlayerMP p, int level, float saturation) {
+        ensureReflectionFields();
+        try {
+            net.minecraft.util.FoodStats fs = p.getFoodStats();
+            if (fs == null) {
+                return;
+            }
+            if (fieldFoodLevel != null) {
+                fieldFoodLevel.setInt(fs, level);
+            }
+            if (fieldFoodSaturation != null) {
+                fieldFoodSaturation.setFloat(fs, saturation);
+            }
+            if (fieldFoodExhaustion != null) {
+                fieldFoodExhaustion.setFloat(fs, 0.0F);
+            }
+            if (fieldFoodTimer != null) {
+                fieldFoodTimer.setInt(fs, 0);
+            }
+        } catch (Throwable ignored) {
+            // ignored
+        }
+    }
+
+    private static void snapshotVitals(EntityPlayerMP p, AuthSession s) {
+        s.snapHealth = Math.max(0.5F, Math.min(p.getHealth(), p.getMaxHealth()));
+        try {
+            net.minecraft.util.FoodStats fs = p.getFoodStats();
+            s.snapFoodLevel = fs != null ? fs.getFoodLevel() : 20;
+            s.snapSaturation = fs != null ? fs.getSaturationLevel() : 5.0F;
+        } catch (RuntimeException ignored) {
+            s.snapFoodLevel = 20;
+            s.snapSaturation = 5.0F;
+        }
+        try {
+            s.snapAir = p.getAir();
+        } catch (RuntimeException ignored) {
+            s.snapAir = 300;
+        }
+        s.snapFireTicks = Math.max(0, readFireTicks(p));
+        s.vitalsSnapshotted = true;
+    }
+
+    private static void restoreVitals(EntityPlayerMP p, AuthSession s) {
+        if (p == null || s == null || !s.vitalsSnapshotted) {
+            return;
+        }
+        try {
+            if (p.getHealth() > s.snapHealth || p.getHealth() < s.snapHealth) {
+                p.setHealth(Math.max(0.5F, Math.min(s.snapHealth, p.getMaxHealth())));
+            }
+        } catch (RuntimeException ignored) {
+            // ignored
+        }
+        applyFoodSnapshot(p, s.snapFoodLevel, s.snapSaturation);
+        try {
+            p.setAir(s.snapAir);
+        } catch (RuntimeException ignored) {
+            // ignored
+        }
+        if (s.snapFireTicks > 0) {
+            writeFireTicks(p, s.snapFireTicks);
+        }
+    }
+
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
+        if (p.ridingEntity != null) {
+            try {
+                p.mountEntity(null);
+            } catch (RuntimeException ignored) {
+                // best-effort dismount
+            }
+        }
+        if (!s.vitalsSnapshotted) {
+            snapshotVitals(p, s);
+        }
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
@@ -1835,26 +2152,23 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         p.motionZ = 0;
         p.fallDistance = 0f;
         p.onGround = true;
-        try {
-            p.setFire(0);
-        } catch (RuntimeException ignored) {
-            // ignored
-        }
+        resetFloatingTicks(p);
+        // Pause fire while locked (restored to snapFireTicks on unlock/disconnect: no free extinguish).
+        writeFireTicks(p, 0);
         p.hurtTime = 0;
         p.deathTime = 0;
-        if (p.getHealth() < p.getMaxHealth()) {
-            p.setHealth(p.getMaxHealth());
+        // Clamp health to pre-lock snapshot (M-01: never free-heal above snapshot).
+        if (p.getHealth() != s.snapHealth) {
+            p.setHealth(Math.max(0.5F, Math.min(s.snapHealth, p.getMaxHealth())));
         }
         if (cfg.protection.hungerLock) {
-            try {
-                p.getFoodStats().addStats(20, 1.0F);
-            } catch (RuntimeException ignored) {
-                // ignored
-            }
+            applyFoodSnapshot(p, s.snapFoodLevel, s.snapSaturation);
         }
         if (cfg.protection.oxygenLock) {
             try {
-                p.setAir(300);
+                if (p.getAir() != s.snapAir) {
+                    p.setAir(s.snapAir);
+                }
             } catch (RuntimeException ignored) {
                 // ignored
             }
@@ -2109,14 +2423,22 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
 
     /** Forge event helper: is this player currently locked? */
     public boolean isLocked(String username) {
-        AuthSession s = sessions.get(normalizeName(username));
+        String lower = normalizeName(username);
+        if (lower == null) {
+            return false;
+        }
+        AuthSession s = sessions.get(lower);
         return s != null && s.isLocked();
     }
 
     /** Forge event helper: is this player tracked and authenticated/exempt? */
     public boolean isAuthenticated(String username) {
-        AuthSession s = sessions.get(normalizeName(username));
-        return s != null && !s.closed && s.state == AuthState.AUTHENTICATED;
+        String lower = normalizeName(username);
+        if (lower == null) {
+            return false;
+        }
+        AuthSession s = sessions.get(lower);
+        return s != null && !s.closed && (s.state == AuthState.AUTHENTICATED || s.state == AuthState.EXEMPT);
     }
 
     /**
@@ -2343,7 +2665,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         final byte[] pwBytes = new String(pw).getBytes(StandardCharsets.UTF_8);
         Arrays.fill(pw, '\0');
         final AuthSession ss = s;
-        submitAuth(new Runnable() {
+        submitAuth(ss, new Runnable() {
             @Override
             public void run() {
                 final AuthOutcome out = runLoginTask(ss, pwBytes);
@@ -2460,7 +2782,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         final byte[] pwBytes = new String(pw).getBytes(StandardCharsets.UTF_8);
         Arrays.fill(pw, '\0');
         final AuthSession ss = s;
-        submitAuth(new Runnable() {
+        submitAuth(ss, new Runnable() {
             @Override
             public void run() {
                 final AuthOutcome out = runRegisterTask(ss, pwBytes);
@@ -2551,6 +2873,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         s.reminderNextAt = 0L;
         s.form = Frames.FORM_LOGIN;
         s.anchored = false;
+        s.vitalsSnapshotted = false;
         s.guideSent = true; // logout line already tells the player to log in again
         long now = System.currentTimeMillis();
         s.authDeadline = now + cfg.protocol.authTimeoutSeconds * 1000L;
@@ -2636,7 +2959,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         Arrays.fill(newPw, '\0');
         final AuthSession ss = s;
         final long accountId = s.accountId;
-        submitAuth(new Runnable() {
+        submitAuth(cs, new Runnable() {
             @Override
             public void run() {
                 final ResultCode result = performSelfPasswordChange(ss, accountId, oldBytes, newBytes);
@@ -2723,7 +3046,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         final byte[] pwBytes = args[0].getBytes(StandardCharsets.UTF_8);
         final long accountId = s.accountId;
         final AuthSession ss = s;
-        submitAuth(new Runnable() {
+        submitAuth(cs, new Runnable() {
             @Override
             public void run() {
                 Storage st = storage;
@@ -2850,9 +3173,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
+    /** Non-player admin sender allowlist: ONLY dedicated server console or RCON (C-01). */
+    static boolean isTrustedConsoleSender(ICommandSender sender) {
+        return sender instanceof MinecraftServer
+                || sender instanceof net.minecraft.network.rcon.RConConsoleSource;
+    }
+
     private boolean isAdmin(CmdSender cs, AuthSession s) {
         if (cs.player == null) {
-            return true; // console / RCON
+            return isTrustedConsoleSender(cs.sender);
         }
         if (s == null || s.isLocked()) {
             return false;
@@ -4075,13 +4404,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (ip == null || proxyModeUnsupported) {
             return false;
         }
+        String literal = parseIpLiteral(ip);
+        if (literal == null) {
+            return false;
+        }
         try {
-            java.net.InetAddress addr = java.net.InetAddress.getByName(ip);
+            java.net.InetAddress addr = java.net.InetAddress.getByName(literal);
             if (addr.isLoopbackAddress() || addr.isAnyLocalAddress()) {
                 return false;
             }
             for (String cidr : config().proxy.trustedProxies) {
-                if (ipMatchesCidr(ip, cidr)) {
+                if (ipMatchesCidr(literal, cidr)) {
                     return false;
                 }
             }

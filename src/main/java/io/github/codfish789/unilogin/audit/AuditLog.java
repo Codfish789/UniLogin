@@ -15,10 +15,13 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -36,8 +39,12 @@ import java.util.concurrent.TimeUnit;
 public final class AuditLog {
 
     private static final Log LOG = Log.getLogger("UniLogin");
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+    private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
     private static final TimeZone UTC = TimeZone.getTimeZone("UTC");
+    private static final Set<String> ALLOWED_EVENTS = Collections.unmodifiableSet(new HashSet<String>(
+            Arrays.asList("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT", "MIGRATION",
+                    "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE", "SCHEMA_FAILURE")));
+    private static final String REDACTED = "[REDACTED]";
 
     private final File gameDir;
     private final ThreadPoolExecutor executor;
@@ -110,7 +117,7 @@ public final class AuditLog {
 
     /** Submit an audit record asynchronously. Never blocks or throws. */
     public void log(final Event event) {
-        if (closed || event == null) {
+        if (closed || event == null || event.event == null || !ALLOWED_EVENTS.contains(event.event)) {
             return;
         }
         final Settings s = settings;
@@ -160,26 +167,34 @@ public final class AuditLog {
             o.addProperty("time", iso(now));
             o.addProperty("event", e.event);
             o.addProperty("level", e.level);
-            o.addProperty("actor", e.actor);
+            o.addProperty("actor", scrubString(e.actor));
             o.addProperty("actorUuid", e.actorUuid);
             o.addProperty("actorIp", e.actorIp);
-            o.addProperty("action", e.action);
-            o.addProperty("target", e.target);
+            o.addProperty("action", scrubString(e.action));
+            o.addProperty("target", scrubString(e.target));
             o.addProperty("targetUuid", e.targetUuid);
             o.addProperty("result", e.result);
-            o.addProperty("reason", e.reason);
+            o.addProperty("reason", scrubString(e.reason));
             JsonObject detail = new JsonObject();
             if (e.detail != null) {
                 for (Map.Entry<String, Object> d : e.detail.entrySet()) {
+                    String k = d.getKey();
+                    if (k == null) {
+                        continue;
+                    }
+                    if (isSensitiveKey(k)) {
+                        detail.addProperty(k, REDACTED);
+                        continue;
+                    }
                     Object v = d.getValue();
                     if (v == null) {
-                        detail.add(d.getKey(), com.google.gson.JsonNull.INSTANCE);
+                        detail.add(k, com.google.gson.JsonNull.INSTANCE);
                     } else if (v instanceof Number) {
-                        detail.addProperty(d.getKey(), (Number) v);
+                        detail.addProperty(k, (Number) v);
                     } else if (v instanceof Boolean) {
-                        detail.addProperty(d.getKey(), (Boolean) v);
+                        detail.addProperty(k, (Boolean) v);
                     } else {
-                        detail.addProperty(d.getKey(), String.valueOf(v));
+                        detail.addProperty(k, scrubString(String.valueOf(v)));
                     }
                 }
             }
@@ -292,7 +307,27 @@ public final class AuditLog {
         }
     }
 
-    private void closeWriterQuietly() {
+    private static boolean isSensitiveKey(String key) {
+        String k = key.toLowerCase(Locale.ROOT);
+        return k.contains("password") || k.contains("passwd") || k.equals("pwd")
+                || k.contains("secret") || k.contains("hash") || k.contains("salt")
+                || k.contains("nonce") || k.contains("privatekey") || k.contains("aeskey")
+                || k.contains("token") || k.contains("credential");
+    }
+
+    private static String scrubString(String value) {
+        if (value == null) {
+            return null;
+        }
+        String lower = value.toLowerCase(Locale.ROOT);
+        if (lower.contains("$unilogin$") || lower.contains("$2a$") || lower.contains("$2b$")
+                || lower.contains("$2y$") || lower.contains("password=") || lower.contains("passwd=")) {
+            return REDACTED;
+        }
+        return value;
+    }
+
+    private synchronized void closeWriterQuietly() {
         if (writer != null) {
             try {
                 writer.flush();
@@ -324,32 +359,31 @@ public final class AuditLog {
         }
         closed = true;
         try {
-            executor.shutdown();
-            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
-                LOG.warn("UniLogin audit: close timed out; pending audit records may be lost");
-            } else {
-                // final flush on the audit thread
+            try {
                 executor.execute(new Runnable() {
                     @Override
                     public void run() {
-                        // no-op: writer closed below on caller thread after executor is done
+                        closeWriterQuietly();
                     }
                 });
+            } catch (RejectedExecutionException ignored) {
+                // queue full or already stopped; writer closed below after shutdown
+            }
+            executor.shutdown();
+            if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                LOG.warn("UniLogin audit: close timed out; pending audit records may be lost");
+                executor.shutdownNow();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            executor.shutdownNow();
         } catch (RuntimeException ignored) {
             // ignored
         }
         closeWriterQuietly();
     }
 
-    /**
-     * Flush/close writer synchronously after executor termination. close() already awaits
-     * the executor before calling the writer cleanup, so no records are lost.
-     */
     static List<String> fixedEvents() {
-        return Arrays.asList("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT", "MIGRATION",
-                "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE", "SCHEMA_FAILURE");
+        return new ArrayList<String>(ALLOWED_EVENTS);
     }
 }

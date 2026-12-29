@@ -2,6 +2,7 @@ package io.github.codfish789.unilogin.server;
 
 import cpw.mods.fml.common.network.IConnectionHandler;
 import cpw.mods.fml.common.network.Player;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.INetworkManager;
 import net.minecraft.network.NetLoginHandler;
 import net.minecraft.network.packet.NetHandler;
@@ -46,6 +47,18 @@ public final class ConnectionGuard implements IConnectionHandler {
 
     @Override
     public void playerLoggedIn(Player player, NetHandler netHandler, INetworkManager manager) {
+        try {
+            if (!(player instanceof EntityPlayerMP)) {
+                return;
+            }
+            final EntityPlayerMP mp = (EntityPlayerMP) player;
+            final UniLoginRuntime runtime = UniLoginRuntime.get();
+            if (runtime != null) {
+                runtime.onPlayerLoggedInImmediate(mp);
+            }
+        } catch (Throwable ignored) {
+            // Tick poller remains a safety net
+        }
     }
 
     @Override

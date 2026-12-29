@@ -12,7 +12,9 @@ import net.minecraft.network.packet.Packet130UpdateSign;
 import net.minecraft.network.packet.Packet14BlockDig;
 import net.minecraft.network.packet.Packet15Place;
 import net.minecraft.network.packet.Packet19EntityAction;
+import net.minecraft.network.packet.Packet202PlayerAbilities;
 import net.minecraft.network.packet.Packet205ClientCommand;
+import net.minecraft.network.packet.Packet250CustomPayload;
 import net.minecraft.network.packet.Packet27PlayerInput;
 import net.minecraft.network.packet.Packet7UseEntity;
 import net.minecraft.network.packet.Packet9Respawn;
@@ -187,6 +189,33 @@ final class GuardedNetServerHandler extends NetServerHandler {
             return;
         }
         super.func_110774_a(pkt);
+    }
+
+    @Override
+    public void handlePlayerAbilities(Packet202PlayerAbilities pkt) {
+        if (locked()) {
+            deny("PlayerAbilities");
+            return;
+        }
+        super.handlePlayerAbilities(pkt);
+    }
+
+    @Override
+    public void handleCustomPayload(Packet250CustomPayload pkt) {
+        if (locked() && !isAllowedCustomPayloadChannel(pkt == null ? null : pkt.channel)) {
+            deny("CustomPayload");
+            return;
+        }
+        super.handleCustomPayload(pkt);
+    }
+
+    /** Strict custom-payload channel allowlist while locked (C-04). */
+    static boolean isAllowedCustomPayloadChannel(String channel) {
+        return NetworkChannel.CHANNEL.equals(channel)
+                || "FML".equals(channel)
+                || "FML|HS".equals(channel)
+                || "REGISTER".equals(channel)
+                || "UNREGISTER".equals(channel);
     }
 
     // ------------------------------------------------------------------
