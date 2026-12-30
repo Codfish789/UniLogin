@@ -14,6 +14,7 @@ import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.block.BlockState;
@@ -407,6 +408,12 @@ public final class ForgeBridge implements RuntimeBridge {
             return null;
         }
             return new double[]{p.posX, p.posY, p.posZ, p.rotationYaw, p.rotationPitch};
+    }
+
+    @Override
+    public LockedVitals createLockedVitals(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        return p == null ? null : new PlayerVitals(p);
     }
 
     @Override

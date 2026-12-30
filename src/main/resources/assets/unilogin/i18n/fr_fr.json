@@ -168,5 +168,5 @@
   "unilogin.reminder.subtitle.login": "&b/login&r &7<mot de passe>",
   "unilogin.reminder.actionbar": "&7Temps restant : &6{seconds}&r&7s  &8·  &7Tentatives restantes : &6{attempts}&r&7",
   "unilogin.cmd.gui.disabled": "{prefix}&eLa connexion par fenêtre est désactivée par le serveur. Utilisez &a/login &7<password>&e.",
-  "unilogin.gui.checkbox.rememberPassword": "Mémoriser le mot de passe"
+  "unilogin.gui.checkbox.rememberPassword": "Mémoriser uniquement sur un PC fiable"
 }
