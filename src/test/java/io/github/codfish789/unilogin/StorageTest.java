@@ -262,6 +262,31 @@ class StorageTest {
     }
 
     @Test
+    void oldRecoveryCannotConsumeANewerPendingRestore(@TempDir Path dir) {
+        Config c = cfg();
+        Storage s = new Storage(dir, c);
+        assertTrue(s.init());
+        try {
+            PendingRestore r = new PendingRestore();
+            r.playerKey = "00000000-0000-4000-8000-000000000003";
+            r.dimension = "minecraft:overworld";
+            r.createdAt = 1000L;
+            r.updatedAt = 1000L;
+            assertFalse(s.<Boolean>read(conn -> PendingRestoreDao.exists(conn, c.tablePrefix, r.playerKey)));
+            PendingRestore stored = s.writeFull(conn -> PendingRestoreDao.saveIfAbsent(conn, c.tablePrefix, r, 1000L));
+            assertTrue(s.<Boolean>read(conn -> PendingRestoreDao.exists(conn, c.tablePrefix, r.playerKey)));
+            assertFalse(s.<Boolean>write(conn -> PendingRestoreDao.deleteIfUnchanged(conn, c.tablePrefix,
+                    r.playerKey, stored.updatedAt - 1)));
+            assertTrue(s.<Boolean>read(conn -> PendingRestoreDao.exists(conn, c.tablePrefix, r.playerKey)));
+            assertTrue(s.<Boolean>write(conn -> PendingRestoreDao.deleteIfUnchanged(conn, c.tablePrefix,
+                    r.playerKey, stored.updatedAt)));
+            assertFalse(s.<Boolean>read(conn -> PendingRestoreDao.exists(conn, c.tablePrefix, r.playerKey)));
+        } finally {
+            s.close();
+        }
+    }
+
+    @Test
     void pendingRestoreSaveIsAuthoritativeAndNeverOverwritten(@TempDir Path dir) {
         Config c = cfg();
         Storage s = new Storage(dir, c);
