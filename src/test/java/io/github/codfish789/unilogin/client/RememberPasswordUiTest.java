@@ -222,7 +222,7 @@ public class RememberPasswordUiTest {
             assertNotNull("missing remember checkbox label for " + loc, raw);
             assertFalse("no placeholders in " + loc + ": " + raw, raw.contains("{") || raw.contains("}"));
         }
-        assertEquals("Remember password", i18n.raw("en_us", "unilogin.gui.checkbox.rememberPassword"));
-        assertEquals("\u8bb0\u4f4f\u5bc6\u7801", i18n.raw("zh_cn", "unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("Save password on trusted devices only", i18n.raw("en_us", "unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("\u4ec5\u5728\u53ef\u4fe1\u8bbe\u5907\u4e0a\u8bb0\u4f4f\u5bc6\u7801", i18n.raw("zh_cn", "unilogin.gui.checkbox.rememberPassword"));
     }
 }

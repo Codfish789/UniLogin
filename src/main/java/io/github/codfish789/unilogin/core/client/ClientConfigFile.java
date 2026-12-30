@@ -1,130 +1,142 @@
 package io.github.codfish789.unilogin.core.client;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
-import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.util.HashSet;
-import java.util.Set;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.Collections;
+import java.util.EnumSet;
 
-/**
- * SEC-04 / M-04: safe persistence & reading for the client credential file (client.json).
- *
- * <p>Writes use an atomic unique temp file in the same directory created owner-only (0600) on
- * POSIX filesystems and refuse symlink targets before any write. Reads refuse symlink targets
- * and enforce a strict 64 KiB cap.</p>
- */
+/** Owner-only persistence for client.json, which may contain a reversible remembered password. */
 public final class ClientConfigFile {
-
-    public static final int MAX_CONFIG_BYTES = 65536;
+    public static final int MAX_CONFIG_BYTES = 64 * 1024;
 
     private ClientConfigFile() {
     }
 
-    /** Reads {@code target} safely, refusing symlinks and files larger than 64 KiB (M-04). */
-    public static String readPrivate(Path target) throws IOException {
-        Path abs = target.toAbsolutePath();
-        if (Files.isSymbolicLink(abs)) {
-            throw new IOException("refusing to read through symlink: " + abs);
+    private static Path checkedPath(Path target, boolean create) throws IOException {
+        Path file = target.toAbsolutePath().normalize();
+        Path dir = file.getParent();
+        if (dir == null || Files.isSymbolicLink(dir) || Files.isSymbolicLink(file)) {
+            throw new IOException("unsafe client config path");
         }
-        if (!Files.isRegularFile(abs, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("not a regular file: " + abs);
+        Path config = dir.getParent();
+        if (config != null && Files.isSymbolicLink(config)) {
+            throw new IOException("symlinked config directory");
         }
-        SeekableByteChannel ch;
-        try {
-            Set<OpenOption> opts = new HashSet<OpenOption>();
-            opts.add(StandardOpenOption.READ);
-            opts.add(LinkOption.NOFOLLOW_LINKS);
-            ch = Files.newByteChannel(abs, opts);
-        } catch (UnsupportedOperationException fallback) {
-            if (Files.isSymbolicLink(abs)) {
-                throw new IOException("refusing to read through symlink: " + abs);
+        if (create) {
+            Files.createDirectories(dir);
+        }
+        Path realDir = dir.toRealPath();
+        // A launcher can place the game under a symlink, but config and unilogin must stay under it.
+        if (config != null && config.getParent() != null) {
+            Path expected = config.getParent().toRealPath().resolve(config.getFileName()).resolve(dir.getFileName());
+            if (!realDir.equals(expected)) {
+                throw new IOException("redirected client config directory");
             }
-            ch = Files.newByteChannel(abs, StandardOpenOption.READ);
         }
-        try {
-            if (ch.size() > MAX_CONFIG_BYTES) {
-                throw new IOException("client.json exceeds maximum allowed size (" + MAX_CONFIG_BYTES + " bytes)");
+        Path checked = realDir.resolve(file.getFileName());
+        if (Files.exists(checked, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(checked, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("client config must be a regular file");
+        }
+        return checked;
+    }
+
+    public static String readPrivate(Path file) throws IOException {
+        String value = readBoundedRegularFile(file, MAX_CONFIG_BYTES);
+        if (value == null) {
+            throw new java.nio.file.NoSuchFileException(file.toString());
+        }
+        return value;
+    }
+
+    /** Reject an oversized file even if it grows between the size check and the read. */
+    public static String readBoundedRegularFile(Path target, int maxBytes) throws IOException {
+        if (maxBytes < 0 || maxBytes > MAX_CONFIG_BYTES) {
+            throw new IllegalArgumentException("invalid client config size limit");
+        }
+        if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        Path file = checkedPath(target, false);
+        try (SeekableByteChannel in = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            if (in.size() > maxBytes) {
+                throw new IOException("client config exceeds size limit");
             }
-            ByteArrayOutputStream bos = new ByteArrayOutputStream(2048);
-            ByteBuffer buf = ByteBuffer.allocate(2048);
-            int total = 0;
-            while (ch.read(buf) > 0) {
-                buf.flip();
-                total += buf.remaining();
-                if (total > MAX_CONFIG_BYTES) {
-                    throw new IOException("client.json exceeds maximum allowed size (" + MAX_CONFIG_BYTES + " bytes)");
+            ByteBuffer data = ByteBuffer.allocate(maxBytes + 1);
+            while (in.read(data) >= 0) {
+                if (!data.hasRemaining()) {
+                    throw new IOException("client config exceeds size limit");
                 }
-                byte[] chunk = new byte[buf.remaining()];
-                buf.get(chunk);
-                bos.write(chunk);
-                buf.clear();
             }
-            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
-        } finally {
-            ch.close();
+            return new String(data.array(), 0, data.position(), StandardCharsets.UTF_8);
         }
     }
 
-    /** Writes {@code json} to {@code target} atomically, refusing symlink targets. */
+    private static void restrictToOwner(Path file) throws IOException {
+        AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS);
+        if (view == null) {
+            throw new IOException("owner-only permissions unavailable for client config");
+        }
+        UserPrincipal owner = view.getOwner();
+        AclEntry grant = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build();
+        view.setAcl(Collections.singletonList(grant));
+        for (AclEntry entry : view.getAcl()) {
+            if (entry.type() == AclEntryType.ALLOW && !owner.equals(entry.principal())) {
+                throw new IOException("client config ACL still permits other users");
+            }
+        }
+    }
+
     public static void writePrivateAtomically(Path target, String json) throws IOException {
-        Path abs = target.toAbsolutePath();
-        Path dir = abs.getParent();
-        if (dir != null) {
-            Files.createDirectories(dir);
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_CONFIG_BYTES) {
+            throw new IOException("client config exceeds size limit");
         }
-        if (Files.isSymbolicLink(abs)) {
-            throw new IOException("refusing to write through symlink: " + abs);
-        }
-        Path tmp = null;
+        Path file = checkedPath(target, true);
+        Path dir = file.getParent();
+        boolean posix = Files.getFileStore(dir).supportsFileAttributeView("posix");
+        Path temp = posix
+                ? Files.createTempFile(dir, ".client-", ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                : Files.createTempFile(dir, ".client-", ".tmp");
         try {
-            if (dir != null) {
-                try {
-                    tmp = Files.createTempFile(dir, "client.json.", ".tmp",
-                            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-                } catch (RuntimeException unsupported) {
-                    tmp = Files.createTempFile(dir, "client.json.", ".tmp");
-                }
-            } else {
-                tmp = Files.createTempFile("client.json.", ".tmp");
+            // Do not write secret bytes until the temporary file is private.
+            if (!posix) {
+                restrictToOwner(temp);
             }
-            Set<OpenOption> options = new HashSet<OpenOption>();
-            options.add(StandardOpenOption.WRITE);
-            options.add(StandardOpenOption.TRUNCATE_EXISTING);
-            options.add(LinkOption.NOFOLLOW_LINKS);
-            try (SeekableByteChannel ch = Files.newByteChannel(tmp, options)) {
-                ByteBuffer buf = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
-                while (buf.hasRemaining()) {
-                    ch.write(buf);
+            try (SeekableByteChannel out = Files.newByteChannel(temp, StandardOpenOption.WRITE,
+                    LinkOption.NOFOLLOW_LINKS)) {
+                ByteBuffer data = ByteBuffer.wrap(bytes);
+                while (data.hasRemaining()) {
+                    out.write(data);
                 }
             }
-            try {
-                Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // non-POSIX filesystem (Windows): best effort only
+            if (!checkedPath(target, false).equals(file)) {
+                throw new IOException("client config directory changed during save");
             }
             try {
-                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (Exception e) {
-                Files.move(tmp, abs, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
             }
-            tmp = null;
         } finally {
-            if (tmp != null) {
-                try {
-                    Files.deleteIfExists(tmp);
-                } catch (Throwable ignored) {
-                    // best effort cleanup
-                }
-            }
+            Files.deleteIfExists(temp);
         }
     }
 }

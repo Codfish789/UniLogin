@@ -47,6 +47,7 @@ public class GuardReconnectProbeTest {
     private static final class FakeSink implements InboundGuard.Sink {
         final GuardChannelRegistry registry = new GuardChannelRegistry();
         boolean locked = true;
+        boolean defer;
         final List<String> chats = new ArrayList<String>();
         final List<String> locales = new ArrayList<String>();
         final List<int[]> resyncs = new ArrayList<int[]>();
@@ -81,7 +82,9 @@ public class GuardReconnectProbeTest {
         @Override
         public void runOnMain(Runnable task) {
             mainTasks.add(task);
-            task.run();
+            if (!defer) {
+                task.run();
+            }
         }
 
         @Override
@@ -203,6 +206,21 @@ public class GuardReconnectProbeTest {
                     sink.registry.isInstalled(id));
             assertNull(sink.registry.current(id));
         }
+    }
+
+    @Test
+    public void queuedResyncIsDiscardedWhenConnectionChangesBeforeTick() {
+        UUID id = UUID.randomUUID();
+        FakeSink sink = new FakeSink();
+        sink.defer = true;
+        Conn oldConn = connect(id, sink);
+        write(oldConn, dig(-5, 64, -5));
+        assertEquals(1, sink.mainTasks.size());
+        Conn newConn = connect(id, sink);
+        sink.mainTasks.get(0).run();
+        assertTrue(sink.resyncs.isEmpty());
+        oldConn.close();
+        newConn.close();
     }
 
     @Test
