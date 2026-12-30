@@ -2007,9 +2007,9 @@ public final class UniLoginServer {
 
     /** Force-saves all online player data (vanilla {@code PlayerManager.saveAllPlayerData}; the single-player save method is protected). */
     private void savePlayerDataStrict(ServerPlayerEntity player) throws Exception {
-        // saveAllPlayerData() writes every online player's data, including this player, so the
-        // restored position/inventory are durable before the pending_restore row is consumed.
+        PlayerSaveVerifier verifier = PlayerSaveVerifier.capture(server, player);
         server.getPlayerManager().saveAllPlayerData();
+        verifier.verify();
     }
 
     /** Common AUTHENTICATED transition: events, OK result, protection unlock and logging. */
