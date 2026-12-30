@@ -134,4 +134,25 @@ class MetadataPreclearOrderTest {
         int world = text.indexOf("public boolean shouldFilterPreVoidOutbound(");
         assertTrue(world > 0 && text.substring(world, text.indexOf("\n    }", world)).contains("isVoidIsolationEnabled()"));
     }
+
+    @Test
+    void restoreShowsOnlyVisibleBossBarsAssignedToThisPlayer() throws Exception {
+        String text = source();
+        int send = text.indexOf("ClientboundBossEventPacket.createAddPacket(bar)");
+        assertTrue(send > 0);
+        int guard = text.lastIndexOf("bar != null && bar.isVisible() && bar.getPlayers()", send);
+        assertTrue(guard > 0 && send - guard < 500);
+    }
+
+    @Test
+    void metadataCleanupNeverPublishesUndisplayedObjectives() throws Exception {
+        String code = source();
+        int method = code.indexOf("private static java.util.Set<Objective> displayedObjectives(");
+        assertTrue(method > 0);
+        String scope = code.substring(method, code.indexOf("\n    }", method));
+        assertTrue(scope.contains("sb.getDisplayObjective(slot)"));
+        assertTrue(scope.contains("visible.add(current)"));
+        assertTrue(code.contains("displayedObjectives(sb)"));
+        assertTrue(!code.contains("sb.getObjectives()"));
+    }
 }

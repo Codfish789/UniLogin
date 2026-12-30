@@ -909,7 +909,7 @@ public final class AuthLogic {
             long id = AccountDao.insert(c, pfx, na);
             na.id = id;
         } catch (SQLException e) {
-            if (isUniqueViolation(e)) {
+            if (UniqueViolation.matches(e)) {
                 out.status = InsertWrite.Status.ALREADY_EXISTS;
                 return out;
             }
@@ -923,18 +923,6 @@ public final class AuthLogic {
         return out;
     }
 
-    private static boolean isUniqueViolation(SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
-        String msg = e.getMessage();
-        if (msg == null) {
-            return false;
-        }
-        String m = msg.toLowerCase(Locale.ROOT);
-        return m.contains("unique") || m.contains("duplicate entry");
-    }
 
     // ------------------------------------------------------------------ password policy
 

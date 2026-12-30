@@ -1465,7 +1465,10 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         // UX_STANDARD §5.2 crash/force-kill recovery: a player left in unilogin:void is first
         // returned to the overworld spawn (SURVIVAL); void isolation then re-applies for the new episode.
-        protection.recoverFromVoidOnJoin(player);
+        if (!protection.recoverFromVoidOnJoin(player)) {
+            safeDisconnect(player, "unilogin.kick.restoreFailed");
+            return;
+        }
         String lower = username.toLowerCase(Locale.ROOT);
 
         boolean dedicated = true;
@@ -2009,7 +2012,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 try {
                     na.id = AccountDao.insert(c, pfx, na);
                 } catch (java.sql.SQLException e) {
-                    if (isUnique(e)) {
+                    if (UniqueViolation.matches(e)) {
                         out.status = AutoResult.Status.STALE;
                         return out;
                     }
@@ -2067,7 +2070,7 @@ public final class AuthManager implements ApiBridge.Backend {
             out.status = AutoResult.Status.OK;
             return out;
         } catch (java.sql.SQLException e) {
-            if (isUnique(e)) {
+            if (UniqueViolation.matches(e)) {
                 out.status = AutoResult.Status.STALE;
                 return out;
             }
@@ -2075,14 +2078,6 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    private static boolean isUnique(java.sql.SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
-        String m = e.getMessage();
-        return m != null && (m.toLowerCase(Locale.ROOT).contains("unique") || m.toLowerCase(Locale.ROOT).contains("duplicate entry"));
-    }
 
     private void performAutoIpSession(Session s, AuthLogic.ArrivalPlan plan, long now) {
         Arrival a = s.arrival;
@@ -3916,7 +3911,7 @@ public final class AuthManager implements ApiBridge.Backend {
             }
             try {
                 net.minecraft.server.ServerScoreboard sb = srv.getScoreboard();
-                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                for (Objective obj : displayedObjectives(sb)) {
                     for (var pkt : sb.getStartTrackingPackets(obj)) {
                         p.connection.send(pkt);
                     }
@@ -3932,7 +3927,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 if (bbm != null) {
                     for (CustomBossEvent bar : bbm.getEvents()) {
                         // 1.21.1 CustomBossEvent#getPlayers() returns the online ServerPlayer viewers.
-                        boolean viewer = bar != null && bar.getPlayers().stream()
+                        boolean viewer = bar != null && bar.isVisible() && bar.getPlayers().stream()
                                 .anyMatch(viewerPlayer -> viewerPlayer != null && viewerPlayer.getUUID().equals(p.getUUID()));
                         if (viewer) {
                             p.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
@@ -3981,7 +3976,7 @@ public final class AuthManager implements ApiBridge.Backend {
                     // best effort per team
                 }
             }
-            for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+            for (Objective obj : displayedObjectives(sb)) {
                 try {
                     for (net.minecraft.world.scores.PlayerScoreEntry entry : new java.util.ArrayList<>(sb.listPlayerScores(obj))) {
                         try {
@@ -4019,7 +4014,7 @@ public final class AuthManager implements ApiBridge.Backend {
                     }
                     // Remove only bars this player is actually a viewer of; server viewer sets are
                     // untouched so the auth resync re-adds the bar.
-                    boolean viewer = bar.getPlayers().stream()
+                    boolean viewer = bar.isVisible() && bar.getPlayers().stream()
                             .anyMatch(v -> v != null && v.getUUID().equals(p.getUUID()));
                     if (viewer) {
                         try {
@@ -4085,7 +4080,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 for (PlayerTeam team : new java.util.ArrayList<>(sb.getPlayerTeams())) {
                     p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
                 }
-                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                for (Objective obj : displayedObjectives(sb)) {
                     // Explicit per-score removal first: ClientboundResetScorePacket(owner, objective)
                     // clears every score entry known for the objective on the client.
                     for (net.minecraft.world.scores.PlayerScoreEntry entry : new java.util.ArrayList<>(sb.listPlayerScores(obj))) {
@@ -4109,7 +4104,7 @@ public final class AuthManager implements ApiBridge.Backend {
                         }
                         // Remove only bars this player is actually a viewer of; leave server-side
                         // viewer sets untouched so auth resync can re-add the bar.
-                        boolean viewer = bar.getPlayers().stream()
+                        boolean viewer = bar.isVisible() && bar.getPlayers().stream()
                                 .anyMatch(viewerPlayer -> viewerPlayer != null && viewerPlayer.getUUID().equals(p.getUUID()));
                         if (viewer) {
                             p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
@@ -4124,5 +4119,17 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.isolationListSyncBypass = prev;
             }
         }
+    }
+
+    /** Vanilla only tracks displayed objectives. Even a removal discloses score holders. */
+    private static java.util.Set<Objective> displayedObjectives(net.minecraft.server.ServerScoreboard sb) {
+        java.util.Set<Objective> visible = new java.util.LinkedHashSet<>();
+        for (DisplaySlot slot : DisplaySlot.values()) {
+            Objective current = sb.getDisplayObjective(slot);
+            if (current != null) {
+                visible.add(current);
+            }
+        }
+        return visible;
     }
 }

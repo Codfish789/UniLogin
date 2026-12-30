@@ -11,11 +11,11 @@ authors="${mod_authors}"
 description='''${mod_description}'''
 displayTest="IGNORE_ALL_VERSION"
 
-# UX_STANDARD §4 client-side ghost protection (client-only mixins; ignored on dedicated servers).
+# Client-side ghost protection (client-only mixins; ignored on dedicated servers).
 [[mixins]]
 config="unilogin.client.mixins.json"
 
-# task-76/81/82 Logical server filters also apply to integrated servers opened to LAN.
+# Logical server filters also apply to integrated servers opened to LAN.
 [[mixins]]
 config="unilogin.server.mixins.json"
 

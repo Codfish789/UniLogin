@@ -343,11 +343,17 @@ public final class Protection {
             p.getInventory().clearContent();
         }
         if (!s.voidIsolated && cfg.safeSpawnEnabled) {
-            teleportToSafeSpawn(p);
+            if (!teleportToSafeSpawn(p)) {
+                s.restoreBlocked = true;
+            }
         }
     }
 
     static boolean validSnapshot(PendingRestore row) {
+        // A saved return position must never designate the temporary isolation world.
+        if (IsolationPolicy.isVoidDimension(row.dimension)) {
+            return false;
+        }
         if (!row.hasBackup()) {
             return row.inventoryBackup == null && row.backupFormat == null && row.backupSha256 == null;
         }
@@ -356,16 +362,26 @@ public final class Protection {
                         .equalsIgnoreCase(row.backupSha256);
     }
 
-    private void teleportToSafeSpawn(ServerPlayer p) {
+    private boolean teleportToSafeSpawn(ServerPlayer p) {
         try {
             MinecraftServer srv = auth.server();
             if (srv == null) {
-                return;
+                return false;
             }
             ServerLevel level = srv.overworld();
-            BlockPos spawn = level.getSharedSpawnPos();
-            p.teleportTo(level, spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
+            BlockPos spawn = SafeSpawn.find(level);
+            if (spawn == null) {
+                return false;
+            }
+            p.teleportTo(level, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
+            if (p.level() != level || Math.abs(p.getX() - (spawn.getX() + 0.5)) > 0.01
+                    || Math.abs(p.getY() - spawn.getY()) > 0.01
+                    || Math.abs(p.getZ() - (spawn.getZ() + 0.5)) > 0.01) {
+                return false;
+            }
             p.setDeltaMovement(Vec3.ZERO);
+            p.resetFallDistance();
+            p.setOnGround(true);
             // Freeze against the new location, leaving the persisted return coordinates untouched.
             Anchor anchor = anchors.get(p.getUUID());
             if (anchor != null) {
@@ -374,8 +390,10 @@ public final class Protection {
                 anchor.y = p.getY();
                 anchor.z = p.getZ();
             }
+            return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: safe spawn teleport failed ({})", t.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -420,7 +438,8 @@ public final class Protection {
                 LOG.error("UniLogin: expected pending restore is missing for {}", s.username);
                 return false;
             }
-            if (!key.equals(row.playerKey) || (!row.hasBackup() && !validSnapshot(row))) {
+            if (!key.equals(row.playerKey) || IsolationPolicy.isVoidDimension(row.dimension)
+                    || (!row.hasBackup() && !validSnapshot(row))) {
                 auditRestoreFailure(s, "unknown_format");
                 return false;
             }
@@ -723,9 +742,12 @@ public final class Protection {
                 yaw = s.voidReturnYaw;
                 pitch = s.voidReturnPitch;
             } else {
-                BlockPos spawn = level.getSharedSpawnPos();
+                BlockPos spawn = SafeSpawn.find(level);
+                if (spawn == null) {
+                    return false;
+                }
                 x = spawn.getX() + 0.5;
-                y = spawn.getY() + 1.0;
+                y = spawn.getY();
                 z = spawn.getZ() + 0.5;
                 yaw = 0.0f;
                 pitch = 0.0f;
@@ -737,6 +759,10 @@ public final class Protection {
                 p.setGameMode(GameType.SURVIVAL);
             }
             p.teleportTo(level, x, y, z, yaw, pitch);
+            if (p.level() != level) {
+                return false;
+            }
+            p.resetFallDistance();
             p.setDeltaMovement(Vec3.ZERO);
             s.voidIsolated = false;
             s.voidReturnValid = false;
@@ -756,27 +782,36 @@ public final class Protection {
      * Join-time recovery (crash / force-kill / stale playerdata): if the joining player is still in
      * unilogin:void, move them to the overworld spawn and restore SURVIVAL before the normal flow.
      */
-    public void recoverFromVoidOnJoin(ServerPlayer p) {
+    public boolean recoverFromVoidOnJoin(ServerPlayer p) {
         if (p == null) {
-            return;
+            return false;
         }
         try {
             String dim = p.level().dimension().location().toString();
             if (!IsolationPolicy.isVoidDimension(dim)) {
-                return;
+                return true;
             }
             MinecraftServer srv = auth.server();
             ServerLevel overworld = srv == null ? null : srv.overworld();
             if (overworld == null) {
-                return;
+                return false;
             }
-            BlockPos spawn = overworld.getSharedSpawnPos();
+            BlockPos spawn = SafeSpawn.find(overworld);
+            if (spawn == null) {
+                return false;
+            }
             p.setGameMode(GameType.SURVIVAL);
-            p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5, 0.0f, 0.0f);
+            p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0f, 0.0f);
+            if (p.level() != overworld) {
+                return false;
+            }
             p.setDeltaMovement(Vec3.ZERO);
+            p.resetFallDistance();
             LOG.info("UniLogin: recovered {} from stale void isolation to the overworld spawn", p.getGameProfile().getName());
+            return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: void recovery on join failed ({})", t.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -808,8 +843,11 @@ public final class Protection {
         if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
             Anchor a = snapshotAnchor(p);
             anchors.put(p.getUUID(), a);
-            if (auth.config().safeSpawnEnabled) {
-                teleportToSafeSpawn(p);
+            if (auth.config().safeSpawnEnabled && !teleportToSafeSpawn(p)) {
+                Session session = auth.session(p.getUUID());
+                if (session != null) {
+                    session.restoreBlocked = true;
+                }
             }
         }
     }
