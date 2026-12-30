@@ -617,7 +617,7 @@ public final class UniLoginServer {
                 // the add packet for every custom boss bar the player is currently a viewer of.
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
                         }
                     } catch (Throwable ignored) {
@@ -683,7 +683,7 @@ public final class UniLoginServer {
             if (bbm != null) {
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(
                                     ClientboundBossEventPacket.createRemovePacket(bar.getId()));
                         }
@@ -795,7 +795,7 @@ public final class UniLoginServer {
                 if (bbm != null) {
                     for (CustomBossEvent bar : bbm.getEvents()) {
                         try {
-                            if (bar != null && bar.getPlayers().contains(player)) {
+                            if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                                 player.connection.send(
                                         ClientboundBossEventPacket.createRemovePacket(bar.getId()));
                             }

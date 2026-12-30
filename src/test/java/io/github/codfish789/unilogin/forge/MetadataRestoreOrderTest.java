@@ -103,4 +103,13 @@ class MetadataRestoreOrderTest {
         assertEquals(1, count(relock, "clearScoreboardTeamBossBarForLocked(player)"),
                 "clear the previous authenticated view on logout");
     }
+
+    @Test
+    void restoreShowsOnlyVisibleBossBarsAssignedToThisPlayer() throws Exception {
+        String text = source();
+        int send = text.indexOf("ClientboundBossEventPacket.createAddPacket(bar)");
+        assertTrue(send > 0);
+        int guard = text.lastIndexOf("bar != null && bar.isVisible() && bar.getPlayers()", send);
+        assertTrue(guard > 0 && send - guard < 500);
+    }
 }
