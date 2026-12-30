@@ -253,6 +253,39 @@ public final class Protection {
         return a;
     }
 
+    // A dimension-change callback can run synchronously inside the teleport itself. Authorize only
+    // the player and destination of this transfer, including nested calls on the same server thread.
+    private final ThreadLocal<Transfer> currentTransfer = new ThreadLocal<>();
+
+    private record Transfer(ServerPlayer player, ServerLevel destination) {}
+
+    private boolean isOurTransfer(ServerPlayer player, ResourceKey<Level> destination) {
+        Transfer transfer = currentTransfer.get();
+        return transfer != null && transfer.player() == player
+                && transfer.destination().dimension().equals(destination);
+    }
+
+    private void transfer(ServerPlayer player, ServerLevel target, double x, double y, double z,
+                          float yaw, float pitch) {
+        Transfer previous = currentTransfer.get();
+        currentTransfer.set(new Transfer(player, target));
+        try {
+            if (!player.teleportTo(target, x, y, z, java.util.Set.of(), yaw, pitch, true)) {
+                throw new IllegalStateException("Player transfer rejected");
+            }
+            if (player.level() != target || Math.abs(player.getX() - x) > 0.01
+                    || Math.abs(player.getY() - y) > 0.01 || Math.abs(player.getZ() - z) > 0.01) {
+                throw new IllegalStateException("Player did not reach the requested destination");
+            }
+        } finally {
+            if (previous == null) {
+                currentTransfer.remove();
+            } else {
+                currentTransfer.set(previous);
+            }
+        }
+    }
+
     private void teleportToAnchor(ServerPlayer p, Anchor a) {
         MinecraftServer srv = auth.server();
         if (srv == null) {
@@ -263,7 +296,7 @@ public final class Protection {
             return;
         }
         try {
-            p.teleportTo(level, a.x, a.y, a.z, java.util.Set.of(), a.yaw, a.pitch, true);
+            transfer(p, level, a.x, a.y, a.z, a.yaw, a.pitch);
             p.setDeltaMovement(Vec3.ZERO);
         } catch (Throwable t) {
             LOG.warn("UniLogin: anchor teleport failed for {} ({})", p.getGameProfile().name(), t.getClass().getSimpleName());
@@ -286,6 +319,9 @@ public final class Protection {
         // UX_STANDARD §5.2: isolationMode=void -> spectator in the empty unilogin:void dimension.
         if (auth.isVoidIsolationEnabled()) {
             enterVoidIsolation(s, p);
+            if (s.restoreBlocked) {
+                return;
+            }
             // An older lockdown row still owns the inventory and the final return position.
             if (!s.restoreRowPresent) {
                 return;
@@ -388,7 +424,7 @@ public final class Protection {
             if (spawn == null) {
                 return false;
             }
-            p.teleportTo(level, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, java.util.Set.of(), p.getYRot(), p.getXRot(), true);
+            transfer(p, level, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, p.getYRot(), p.getXRot());
             if (p.level() != level || Math.abs(p.getX() - (spawn.getX() + 0.5)) > 0.01
                     || Math.abs(p.getY() - spawn.getY()) > 0.01
                     || Math.abs(p.getZ() - (spawn.getZ() + 0.5)) > 0.01) {
@@ -555,7 +591,7 @@ public final class Protection {
                     auditRestoreFailure(s, "unknown_format");
                     return false;
                 }
-                p.teleportTo(level, row.posX, row.posY, row.posZ, java.util.Set.of(), row.yaw, row.pitch, true);
+                transfer(p, level, row.posX, row.posY, row.posZ, row.yaw, row.pitch);
                 p.setDeltaMovement(Vec3.ZERO);
             } catch (Throwable t) {
                 LOG.error("UniLogin: pending_restore teleport failed for {} ({}); fail-closed", s.username, t.getClass().getSimpleName());
@@ -724,10 +760,11 @@ public final class Protection {
             anchors.computeIfAbsent(s.uuid, id -> snapshotAnchor(p));
             p.setGameMode(GameType.SPECTATOR);
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
-            p.teleportTo(level, spot.x(), spot.y(), spot.z(), java.util.Set.of(), p.getYRot(), p.getXRot(), true);
+            transfer(p, level, spot.x(), spot.y(), spot.z(), p.getYRot(), p.getXRot());
             p.setDeltaMovement(Vec3.ZERO);
         } catch (Throwable t) {
-            LOG.warn("UniLogin: void isolation failed for {} ({}); in-place lock remains active", s.username, t.getClass().getSimpleName());
+            s.restoreBlocked = true;
+            LOG.warn("UniLogin: void isolation failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
     }
 
@@ -744,7 +781,7 @@ public final class Protection {
                 spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON);
         if (moved) {
             try {
-                p.teleportTo(level, spot.x(), spot.y(), spot.z(), java.util.Set.of(), p.getYRot(), p.getXRot(), true);
+                transfer(p, level, spot.x(), spot.y(), spot.z(), p.getYRot(), p.getXRot());
                 p.setDeltaMovement(Vec3.ZERO);
                 p.resetFallDistance();
                 p.setOnGround(true);
@@ -825,7 +862,7 @@ public final class Protection {
             } catch (Throwable t) {
                 p.setGameMode(GameType.SURVIVAL);
             }
-            p.teleportTo(level, x, y, z, java.util.Set.of(), yaw, pitch, true);
+            transfer(p, level, x, y, z, yaw, pitch);
             if (p.level() != level) {
                 return false;
             }
@@ -868,7 +905,7 @@ public final class Protection {
                 return false;
             }
             p.setGameMode(GameType.SURVIVAL);
-            p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, java.util.Set.of(), 0.0f, 0.0f, true);
+            transfer(p, overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, 0.0f, 0.0f);
             if (p.level() != overworld) {
                 return false;
             }
@@ -921,31 +958,26 @@ public final class Protection {
 
     @SubscribeEvent
     public void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())
+                && !isOurTransfer(p, p.level().dimension())) {
+            Session session = auth.session(p.getUUID());
+            if (session != null && session.voidIsolated) {
+                enforceVoid(p, session);
+                return;
+            }
             Anchor a = anchors.get(p.getUUID());
-            if (a != null) {
+            if (a != null && !p.level().dimension().equals(a.dimension)) {
                 teleportToAnchor(p, a);
             }
-            // PlayerChangedDimensionEvent is informational in NeoForge 21.1 (not cancellable); the
-            // anchor teleport above pulls the player back. EntityTravelToDimensionEvent (below)
-            // blocks the actual dimension change for locked players.
         }
     }
 
     @SubscribeEvent
     public void onTravelToDimension(EntityTravelToDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p) {
-            Session s = auth.session(p.getUUID());
-            // In-place lockdown blocks portal/dimension travel. In isolationMode=void the server's
-            // own teleports into/out of unilogin:void must pass (voidIsolated=true), while a
-            // void-isolated player still cannot portal away (spectator; and cancelled once restored).
-            // 1.21.11: ServerPlayer.teleportTo(level, x,y,z, ...) also fires this event for SAME-
-            // dimension teleports; our own anchor snap-back must be allowed. Only block actual
-            // dimension changes (portals) for a locked player.
-            if (s != null && !s.voidIsolated && auth.isLocked(p.getUUID())
-                    && !event.getDimension().equals(p.level().dimension())) {
-                event.setCanceled(true);
-            }
+        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())
+                && !event.getDimension().equals(p.level().dimension())
+                && !isOurTransfer(p, event.getDimension())) {
+            event.setCanceled(true);
         }
     }
 
