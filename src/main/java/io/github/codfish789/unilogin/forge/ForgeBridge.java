@@ -1,5 +1,10 @@
 package io.github.codfish789.unilogin.forge;
 
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -17,6 +22,10 @@ import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
+import net.minecraft.block.Blocks;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.world.border.WorldBorder;
+import net.minecraft.world.gen.Heightmap;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.Container;
@@ -26,21 +35,16 @@ import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.ListNBT;
 import net.minecraft.network.IPacket;
 import net.minecraft.network.play.server.SChatPacket;
-import net.minecraft.network.play.server.SDisplayObjectivePacket;
 import net.minecraft.network.play.server.SPlayerListHeaderFooterPacket;
 import net.minecraft.network.play.server.SPlayerListItemPacket;
-import net.minecraft.network.play.server.SScoreboardObjectivePacket;
 import net.minecraft.network.play.server.SSetSlotPacket;
 import net.minecraft.network.play.server.STeamsPacket;
 import net.minecraft.network.play.server.STitlePacket;
-import net.minecraft.network.play.server.SUpdateBossInfoPacket;
-import net.minecraft.network.play.server.SUpdateScorePacket;
-import net.minecraft.scoreboard.Score;
+import net.minecraft.network.play.server.SDisplayObjectivePacket;
+import net.minecraft.network.play.server.SScoreboardObjectivePacket;
 import net.minecraft.scoreboard.ScoreObjective;
 import net.minecraft.scoreboard.ScorePlayerTeam;
 import net.minecraft.scoreboard.ServerScoreboard;
-import net.minecraft.server.CustomServerBossInfo;
-import net.minecraft.server.CustomServerBossInfoManager;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.management.OpEntry;
 import net.minecraft.util.ResourceLocation;
@@ -449,7 +453,131 @@ public final class ForgeBridge implements RuntimeBridge {
         try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
             root = CompressedStreamTools.read(dis);
         }
-        return root == null ? null : root.getList("Inventory", 10);
+        if (root == null || !root.contains("Inventory", 9)) {
+            return null;
+        }
+        ListNBT list = (ListNBT) root.get("Inventory");
+        return list.isEmpty() || list.getTagType() == 10 ? list : null;
+    }
+
+    @Override
+    public boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            ListNBT inv = decodeInventoryNbtGzip(gzip);
+            if (inv == null) {
+                return false;
+            }
+            // The native reader silently ignores unknown items, out-of-range slots and duplicates.
+            // Do a lossless round trip on a detached inventory before touching the live one.
+            PlayerInventory probe = new PlayerInventory(p);
+            probe.read(inv);
+            return inv.equals(probe.write(new ListNBT()));
+        } catch (RuntimeException | java.io.IOException invalid) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean clearInventory(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || !p.inventory.getItemStack().isEmpty()) {
+            return false;
+        }
+        p.inventory.clear();
+        p.inventory.markDirty();
+        resyncSlots(p);
+        return p.inventory.write(new ListNBT()).isEmpty();
+    }
+
+    @Override
+    public boolean savePlayerData(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || !server.isOnExecutionThread()) {
+            return false;
+        }
+        try {
+            ServerWorld overworld = server.getWorld(DimensionType.OVERWORLD);
+            Path file = overworld.getSaveHandler().getWorldDirectory().toPath()
+                    .resolve("playerdata").resolve(playerId + ".dat");
+            ListNBT inventory = p.inventory.write(new ListNBT());
+            int dimension = p.world.dimension.getType().getId();
+            double[] location = position(playerId);
+            // SaveHandler logs and swallows I/O errors. A normal return does not establish
+            // that the new player file exists or contains the inventory we just restored.
+            overworld.getSaveHandler().writePlayerData(p);
+            try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+                channel.force(true);
+                CompoundNBT saved = CompressedStreamTools.readCompressed(Channels.newInputStream(channel));
+                return matchesPlayerSave(saved, playerId, dimension, location, inventory);
+            }
+        } catch (java.io.IOException | RuntimeException failure) {
+            LOG.error("UniLogin failed to save or verify restored player data ({})", failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    static boolean matchesPlayerSave(CompoundNBT saved, UUID playerId, int dimension,
+                                     double[] location, ListNBT expected) {
+        if (saved == null || location == null || location.length < 5 || expected == null
+                || !saved.hasUniqueId("UUID") || !playerId.equals(saved.getUniqueId("UUID"))
+                || !saved.contains("Dimension", 3) || saved.getInt("Dimension") != dimension
+                || !expected.equals(saved.get("Inventory"))) {
+            return false;
+        }
+        ListNBT pos = saved.getList("Pos", 6);
+        ListNBT rotation = saved.getList("Rotation", 5);
+        return pos.size() == 3 && rotation.size() == 2
+                && pos.getDouble(0) == location[0] && pos.getDouble(1) == location[1]
+                && pos.getDouble(2) == location[2] && rotation.getFloat(0) == (float) location[3]
+                && rotation.getFloat(1) == (float) location[4];
+    }
+
+    static boolean safeSpawnColumn(WorldBorder border, int x, int z) {
+        // WorldBorder.contains(BlockPos) admits partially overlapping edge blocks.
+        return x >= border.minX() && x + 1.0 <= border.maxX()
+                && z >= border.minZ() && z + 1.0 <= border.maxZ();
+    }
+
+    @Override
+    public boolean teleportToSafeSpawn(UUID playerId) {
+        ServerWorld world = server.getWorld(DimensionType.OVERWORLD);
+        if (world == null) {
+            return false;
+        }
+        BlockPos spawn = world.getSpawnPoint();
+        for (int radius = 0; radius <= 4; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                        continue;
+                    }
+                    int x = spawn.getX() + dx;
+                    int z = spawn.getZ() + dz;
+                    if (!safeSpawnColumn(world.getWorldBorder(), x, z)) {
+                        continue;
+                    }
+                    int y = world.getHeight(Heightmap.Type.WORLD_SURFACE, x, z);
+                    if (y <= 0 || y + 1 >= world.getActualHeight()) {
+                        continue;
+                    }
+                    BlockPos feet = new BlockPos(x, y, z);
+                    BlockPos below = feet.down();
+                    if (world.isAirBlock(feet) && world.isAirBlock(feet.up())
+                            && world.getFluidState(feet).isEmpty() && world.getFluidState(feet.up()).isEmpty()
+                            && world.getFluidState(below).isEmpty()
+                            && world.getBlockState(below).isNormalCube(world, below)
+                            && world.getBlockState(below).getBlock() != Blocks.MAGMA_BLOCK) {
+                        return teleport(playerId, "minecraft:overworld", x + 0.5, y, z + 0.5, 0f, 0f);
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     @Override
@@ -460,13 +588,13 @@ public final class ForgeBridge implements RuntimeBridge {
         }
         try {
             ListNBT inv = decodeInventoryNbtGzip(gzip);
-            if (inv == null) {
+            if (inv == null || !p.inventory.getItemStack().isEmpty()) {
                 return false;
             }
             p.inventory.read(inv);
             p.inventory.markDirty();
             resyncSlots(p);
-            return true;
+            return inv.equals(p.inventory.write(new ListNBT()));
         } catch (Throwable t) {
             LOG.warn("UniLogin inventory restore failed: {}", t.getClass().getSimpleName());
             return false;
@@ -594,27 +722,14 @@ public final class ForgeBridge implements RuntimeBridge {
                     for (ScorePlayerTeam team : sb.getTeams()) {
                         sendMeta(p, new STeamsPacket(team, 0));
                     }
-                    for (ScoreObjective obj : sb.getScoreObjectives()) {
-                        sendMeta(p, new SScoreboardObjectivePacket(obj, 0));
-                        for (Score sc : sb.getSortedScores(obj)) {
-                            sendMeta(p, new SUpdateScorePacket(ServerScoreboard.Action.CHANGE,
-                                    obj.getName(), sc.getPlayerName(), sc.getScorePoints()));
+                    for (ScoreObjective obj : VisibleObjectives.from(sb)) {
+                        for (IPacket<?> update : sb.getCreatePackets(obj)) {
+                            sendMeta(p, update);
                         }
-                    }
-                    int slots = ScoreboardSlots.count();
-                    for (int i = 0; i < slots; i++) {
-                        sendMeta(p, new SDisplayObjectivePacket(i, sb.getObjectiveInDisplaySlot(i)));
                     }
                 }
-                CustomServerBossInfoManager bars = server.getCustomBossEvents();
-                if (bars != null) {
-                    for (CustomServerBossInfo bar : bars.getBossbars()) {
-                        try {
-                            sendMeta(p, new SUpdateBossInfoPacket(SUpdateBossInfoPacket.Operation.ADD, bar));
-                        } catch (Throwable ignored) {
-                            // skip malformed bar
-                        }
-                    }
+                for (IPacket<?> update : UniLoginChannelGuard.bossPackets(playerId, false)) {
+                    sendMeta(p, update);
                 }
             } catch (Throwable t) {
                 LOG.warn("UniLogin auth metadata resync failed: {}", t.getClass().getSimpleName());
@@ -652,34 +767,21 @@ public final class ForgeBridge implements RuntimeBridge {
                 sendMeta(p, headerFooterPacket(empty, empty));
                 ServerScoreboard sb = server.getScoreboard();
                 if (sb != null) {
-                    int slots = ScoreboardSlots.count();
-                    for (int i = 0; i < slots; i++) {
-                        sendMeta(p, new SDisplayObjectivePacket(i, null));
-                    }
-                    for (ScoreObjective obj : sb.getScoreObjectives()) {
-                        try {
-                            for (Score sc : sb.getSortedScores(obj)) {
-                                sendMeta(p, new SUpdateScorePacket(ServerScoreboard.Action.REMOVE,
-                                        obj.getName(), sc.getPlayerName(), 0));
-                            }
-                        } catch (Throwable ignored) {
-                            // objective vanished concurrently
-                        }
-                        sendMeta(p, new SScoreboardObjectivePacket(obj, 1));
-                    }
                     for (ScorePlayerTeam team : sb.getTeams()) {
                         sendMeta(p, new STeamsPacket(team, 1));
                     }
-                }
-                CustomServerBossInfoManager bars = server.getCustomBossEvents();
-                if (bars != null) {
-                    for (CustomServerBossInfo bar : bars.getBossbars()) {
-                        try {
-                            sendMeta(p, new SUpdateBossInfoPacket(SUpdateBossInfoPacket.Operation.REMOVE, bar));
-                        } catch (Throwable ignored) {
-                            // skip malformed bar
+                    // getDestroyPackets would advertise the still-active server display slots.
+                    for (int i = 0; i < ScoreboardSlots.count(); i++) {
+                        if (sb.getObjectiveInDisplaySlot(i) != null) {
+                            sendMeta(p, new SDisplayObjectivePacket(i, null));
                         }
                     }
+                    for (ScoreObjective obj : VisibleObjectives.from(sb)) {
+                        sendMeta(p, new SScoreboardObjectivePacket(obj, 1));
+                    }
+                }
+                for (IPacket<?> update : UniLoginChannelGuard.bossPackets(playerId, true)) {
+                    sendMeta(p, update);
                 }
             } catch (Throwable t) {
                 LOG.warn("UniLogin metadata hide/clear failed: {}", t.getClass().getSimpleName());

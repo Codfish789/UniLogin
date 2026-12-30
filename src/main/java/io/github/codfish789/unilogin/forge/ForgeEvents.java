@@ -16,6 +16,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.MobEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.network.play.server.SPlayerListItemPacket;
 import net.minecraft.inventory.container.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.server.SChangeBlockPacket;
@@ -141,6 +142,8 @@ public final class ForgeEvents {
         boolean onlineMode = server.isServerInOnlineMode();
         String name = player.getScoreboardName();
         boolean exempt = isExemptJoin(server, name, cfg);
+        boolean guardedFromStart = !exempt && UniLoginChannelGuard.isCurrent(
+                player.getUniqueID(), player.connection.netManager.channel());
         if (!exempt) {
             // Forge 1.14.4 / 28.2.x ships no Mixin runtime and has no login-phase event, so the
             // earliest plugin hook is PlayerLoggedInEvent. Refuse a duplicate newcomer here before
@@ -157,7 +160,7 @@ public final class ForgeEvents {
             } catch (Throwable t) {
                 LOG.error("UniLogin duplicate-login guard failed: {}", t.getClass().getName());
             }
-            if (!UniLoginChannelGuard.install(player)) {
+            if (!guardedFromStart && !UniLoginChannelGuard.install(player)) {
                 LOG.error("UniLogin guard install failed for {}; disconnecting (fail-closed)", name);
                 player.connection.disconnect(Components.fromLegacy(
                         "\u00a7cUniLogin: security guard could not be installed. Please reconnect."));
@@ -174,8 +177,15 @@ public final class ForgeEvents {
             }
         }
         rm.onPlayerJoin(player.getUniqueID(), name, player.getUniqueID(), exempt, strong);
-        if (!exempt) {
-            rm.bridge().onRelockInfoHide(player.getUniqueID());
+        if (!exempt && rm.isLocked(player.getUniqueID())) {
+            if (!guardedFromStart) {
+                // Integrated servers use the vanilla list and can only install at this event.
+                rm.bridge().onRelockInfoHide(player.getUniqueID());
+            }
+            SPlayerListItemPacket self = new SPlayerListItemPacket(
+                    SPlayerListItemPacket.Action.ADD_PLAYER, player);
+            UniLoginChannelGuard.markMetaBypass(self);
+            player.connection.sendPacket(self);
         }
     }
 
