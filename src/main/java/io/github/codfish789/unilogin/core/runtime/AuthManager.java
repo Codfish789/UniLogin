@@ -718,8 +718,9 @@ public final class AuthManager implements ApiBackend {
         long now = now();
         // UX_STANDARD §5.2: stale playerdata left in unilogin:void (crash/force-kill) is rescued to
         // the overworld spawn with a normal game mode before the regular join flow starts.
-        if (IsolationPolicy.isVoidDimension(bridge.dimension(playerId))) {
-            rescueStaleVoid(playerId);
+        if (IsolationPolicy.isVoidDimension(bridge.dimension(playerId)) && !rescueStaleVoid(playerId)) {
+            bridge.disconnect(playerId, i18n.text(locale(null), "unilogin.kick.restoreFailed"));
+            return;
         }
         String offlineDerived = offlineUuid(name);
         String incoming = incomingUuid == null ? null : incomingUuid.toString();
@@ -1192,7 +1193,8 @@ public final class AuthManager implements ApiBackend {
     }
 
     private boolean validSnapshot(Session s, PendingRestore row) {
-        if (row == null || !s.key.toString().equals(row.playerKey) || row.dimension == null || row.dimension.isEmpty()
+        if (row == null || !s.key.toString().equals(row.playerKey) || row.dimension == null || row.dimension.trim().isEmpty()
+                || IsolationPolicy.isVoidDimension(row.dimension.trim())
                 || !Double.isFinite(row.posX) || !Double.isFinite(row.posY) || !Double.isFinite(row.posZ)
                 || !Float.isFinite(row.yaw) || !Float.isFinite(row.pitch)) {
             return false;
@@ -2098,11 +2100,8 @@ public final class AuthManager implements ApiBackend {
                 ok &= bridge.teleport(s.key, IsolationPolicy.returnDimension(s.returnDim), s.returnX, s.returnY,
                         s.returnZ, s.returnYaw, s.returnPitch);
             }
-            if (!ok) {
-                double[] sp = bridge.overworldSpawn(s.key);
-                ok = bridge.gameMode(s.key) == 0 || bridge.setGameMode(s.key, 0);
-                ok &= bridge.teleport(s.key, IsolationPolicy.OVERWORLD_DIMENSION, sp[0], sp[1], sp[2],
-                        (float) sp[3], (float) sp[4]);
+            if (!ok || (restoreAnchor && !s.returnAnchorSet)) {
+                ok = moveToOverworldSpawn(s.key);
             }
         } catch (Throwable t) {
             LOG.warn("UniLogin leave void isolation failed: {}", t.getClass().getSimpleName());
@@ -2122,17 +2121,26 @@ public final class AuthManager implements ApiBackend {
     }
 
     /** Crash/force-kill fallback: a player found in unilogin:void is returned to the overworld spawn. */
-    private void rescueStaleVoid(UUID playerId) {
+    private boolean rescueStaleVoid(UUID playerId) {
         try {
-            double[] sp = bridge.overworldSpawn(playerId);
-            bridge.setGameMode(playerId, 0);
-            bridge.teleport(playerId, IsolationPolicy.OVERWORLD_DIMENSION, sp[0], sp[1], sp[2],
-                    (float) sp[3], (float) sp[4]);
+            if (!moveToOverworldSpawn(playerId)) {
+                return false;
+            }
             audit("WARN", "VOID_RESCUE", "SYSTEM", null, null, "stale_void_rescue", null, playerId.toString(),
                     "SUCCESS", null, AuditLog.detail("reasonCategory", "VOID_STALE"));
+            return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin stale-void rescue failed: {}", t.getClass().getSimpleName());
+            return false;
         }
+    }
+
+    private boolean moveToOverworldSpawn(UUID playerId) {
+        double[] sp = bridge.overworldSpawn(playerId);
+        return sp != null && sp.length >= 5 && (bridge.gameMode(playerId) == 0 || bridge.setGameMode(playerId, 0))
+                && bridge.teleport(playerId, IsolationPolicy.OVERWORLD_DIMENSION, sp[0], sp[1], sp[2],
+                        (float) sp[3], (float) sp[4])
+                && IsolationPolicy.OVERWORLD_DIMENSION.equals(bridge.dimension(playerId));
     }
 
     private ClientViewPolicy.LogoutChat logoutKind(Session s) {
@@ -3324,10 +3332,8 @@ public final class AuthManager implements ApiBackend {
                     failure.run();
                     return;
                 }
-                // A stale void coordinate cannot be the return destination of an authenticated player.
-                boolean moved = IsolationPolicy.isVoidDimension(row.dimension)
-                        ? bridge.teleportToSafeSpawn(s.key)
-                        : bridge.teleport(s.key, row.dimension, row.posX, row.posY, row.posZ, row.yaw, row.pitch);
+                // validSnapshot rejects reserved targets. Never consume a row by substituting spawn.
+                boolean moved = bridge.teleport(s.key, row.dimension, row.posX, row.posY, row.posZ, row.yaw, row.pitch);
                 if (!moved || IsolationPolicy.isVoidDimension(bridge.dimension(s.key))) {
                     restoreFailure(s, "return_failed");
                     failure.run();

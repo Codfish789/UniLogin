@@ -24,7 +24,6 @@ import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
@@ -602,18 +601,9 @@ public final class FabricBridge implements RuntimeBridge {
         if (world == null) {
             return false;
         }
-        BlockPos spawn = world.method_3585();
-        for (int y = 253; y >= 0; y--) {
-            BlockPos ground = new BlockPos(spawn.getX(), y, spawn.getZ());
-            BlockState state = world.getBlockState(ground);
-            if (state.getMaterial().isSolid() && state.getBlock() != Blocks.MAGMA_BLOCK
-                    && state.getBlock() != Blocks.CACTUS && world.getBlockState(ground.up()).isAir()
-                    && world.getBlockState(ground.up().up()).isAir()) {
-                return teleport(playerId, "minecraft:overworld", ground.getX() + 0.5, y + 1.0,
-                        ground.getZ() + 0.5, 0.0F, 0.0F);
-            }
-        }
-        return false;
+        BlockPos landing = SafeLanding.find(world);
+        return landing != null && teleport(playerId, "minecraft:overworld",
+                landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5, 0.0F, 0.0F);
     }
 
     static DimensionType teleportDimension(String requested) {
@@ -1120,18 +1110,10 @@ public final class FabricBridge implements RuntimeBridge {
 
     @Override
     public double[] overworldSpawn(UUID playerId) {
-        try {
-            ServerWorld ow = server.method_20312(DimensionType.OVERWORLD);
-            if (ow != null) {
-                BlockPos sp = new BlockPos(ow.method_3588().getSpawnX(), ow.method_3588().getSpawnY(), ow.method_3588().getSpawnZ());
-                if (sp != null) {
-                    return new double[]{sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5, 0.0, 0.0};
-                }
-            }
-        } catch (Throwable ignored) {
-            // fall through
-        }
-        return new double[]{0.5, 64.0, 0.5, 0.0, 0.0};
+        ServerWorld world = server.method_20312(DimensionType.OVERWORLD);
+        BlockPos landing = world == null ? null : SafeLanding.find(world);
+        return landing == null ? null : new double[]{
+                landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5, 0.0, 0.0};
     }
 
     /**

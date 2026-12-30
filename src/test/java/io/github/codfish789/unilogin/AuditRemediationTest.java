@@ -696,6 +696,34 @@ class AuditRemediationTest {
         return out.toByteArray();
     }
 
+    @Test
+    void reservedRestoreDimensionIsRetainedAndRejectedBeforeChallenge() throws Exception {
+        Config cfg = sqliteConfig(tmp.resolve("reserved.db"), true, false, 3, false);
+        UUID id = UUID.fromString(AuthManager.offlineUuid("Reserved"));
+        TestBridge b = new TestBridge(id, "Reserved");
+        Storage store = new Storage(cfg, tmp);
+        store.open();
+        AuditLog audit = new AuditLog(tmp, false, "logs/reserved.jsonl", "NONE", 10, 1);
+        AuthManager mgr = new AuthManager(cfg, tmp.resolve("cfg.json"), tmp,
+                new I18n("en_us", tmp, null), audit, store, b);
+        try {
+            PendingRestore row = new PendingRestore(id.toString(), null, "unilogin:void",
+                    26.5, 71.0, 45.5, 0, 0, null, null, null, b.now(), b.now());
+            Storage.now(store.upsertPendingRestore(row));
+            mgr.onPlayerJoin(id, "Reserved", id, false, false);
+            pumpUntil(b, () -> !b.disconnects.isEmpty(), 8000);
+            assertTrue(b.sent.stream().noneMatch(f -> f.type == Protocol.S2C_AUTH_CHALLENGE));
+            assertEquals(0, b.cleared);
+            assertEquals(0, b.saved);
+            assertEquals(0, b.spawned);
+            assertTrue(row.sameSnapshot(Storage.now(store.findPendingRestore(id.toString())).get()));
+        } finally {
+            mgr.shutdown();
+            store.close();
+            audit.close();
+        }
+    }
+
     private void exerciseSnapshot(boolean backup, boolean safeSpawn, boolean previous, boolean saveOk) throws Exception {
         Config cfg = sqliteConfig(tmp.resolve("snap.db"), true, backup, 3, safeSpawn);
         UUID id = UUID.fromString(AuthManager.offlineUuid("SnapUser"));
