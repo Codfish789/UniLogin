@@ -348,6 +348,64 @@ class StorageTest {
     }
 
     @Test
+    void purgeDoesNotTruncateTheSetOfOnlinePlayers(@TempDir Path dir) {
+        Config c = cfg();
+        Storage s = new Storage(dir, c);
+        assertTrue(s.init());
+        try {
+            Account online = account("Protected", "OFFLINE");
+            Account inactive = account("Inactive", "OFFLINE");
+            online.registerTime = inactive.registerTime = 1L;
+            s.write(conn -> AccountDao.insert(conn, c.tablePrefix, online));
+            s.write(conn -> AccountDao.insert(conn, c.tablePrefix, inactive));
+            Set<String> names = new java.util.LinkedHashSet<>();
+            for (int i = 0; i < 500; i++) {
+                names.add("player" + i);
+            }
+            names.add(online.usernameLower);
+            AccountDao.PurgeBatch batch = s.write(conn ->
+                    AccountDao.purgeBatch(conn, c.tablePrefix, 100L, 1000L, names, 1));
+            assertEquals(1, batch.accountsDeleted);
+            assertNotNull(s.read(conn -> AccountDao.findByName(conn, c.tablePrefix, online.usernameLower, false)));
+            assertNull(s.read(conn -> AccountDao.findByName(conn, c.tablePrefix, inactive.usernameLower, false)));
+        } finally {
+            s.close();
+        }
+    }
+
+    @Test
+    void outstandingReaderClosesOnReturnAfterShutdown(@TempDir Path dir) throws Exception {
+        Storage storage = new Storage(dir, cfg());
+        assertTrue(storage.init());
+        try {
+            Connection retired = storage.read(connection -> {
+                storage.close();
+                return connection;
+            });
+            assertTrue(retired.isClosed());
+        } finally {
+            storage.close();
+        }
+    }
+
+    @Test
+    void outstandingReaderNeverJoinsReplacementPool(@TempDir Path dir) throws Exception {
+        Storage storage = new Storage(dir, cfg());
+        assertTrue(storage.init());
+        try {
+            Connection retired = storage.read(connection -> {
+                storage.close();
+                assertTrue(storage.init());
+                return connection;
+            });
+            assertTrue(retired.isClosed());
+            assertTrue(storage.<Boolean>read(connection -> !connection.isClosed()));
+        } finally {
+            storage.close();
+        }
+    }
+
+    @Test
     void purgeBatchDeletesInactiveAndKeepsOnlineBannedAndRecent(@TempDir Path dir) {
         Config c = cfg();
         Storage s = new Storage(dir, c);

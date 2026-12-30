@@ -6,7 +6,8 @@
   "client": [
     "client.ClientPacketListenerMixin",
     "client.MinecraftMixin",
-    "client.MultiPlayerGameModeMixin"
+    "client.MultiPlayerGameModeMixin",
+    "client.CredentialCommandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

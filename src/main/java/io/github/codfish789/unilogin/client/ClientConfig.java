@@ -10,8 +10,6 @@ import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -78,25 +76,11 @@ public final class ClientConfig {
                 LOG.warn("UniLogin client: client.json parent escapes game directory; using defaults");
                 return;
             }
-            Path realFile = file.toRealPath();
-            if (!realFile.startsWith(realParent)) {
-                LOG.warn("UniLogin client: client.json resolves outside parent directory; using defaults");
+            String text = io.github.codfish789.unilogin.core.client.ClientConfigFile
+                    .readBoundedRegularFile(file, (int) MAX_FILE_BYTES);
+            if (text == null) {
                 return;
             }
-            long size = Files.size(realFile);
-            if (size > MAX_FILE_BYTES) {
-                LOG.warn("UniLogin client: client.json exceeds 64 KiB cap ({} bytes); using defaults", size);
-                return;
-            }
-            byte[] raw;
-            try (InputStream in = Files.newInputStream(realFile, LinkOption.NOFOLLOW_LINKS)) {
-                raw = in.readNBytes((int) MAX_FILE_BYTES + 1);
-            }
-            if (raw.length > MAX_FILE_BYTES) {
-                LOG.warn("UniLogin client: client.json exceeded 64 KiB while reading; using defaults");
-                return;
-            }
-            String text = new String(raw, StandardCharsets.UTF_8);
             if (text.startsWith("\uFEFF")) {
                 text = text.substring(1);
             }
@@ -154,16 +138,13 @@ public final class ClientConfig {
         storageDir = gameDir;
         try {
             Path file = gameDir.resolve(FILE);
-            if (file.getParent() != null) {
-                Files.createDirectories(file.getParent());
-            }
             JsonObject o = new JsonObject();
             o.addProperty("configVersion", 1);
             if (lastUiMode != null && ("GUI".equals(lastUiMode) || "CHAT".equals(lastUiMode))) {
                 o.addProperty("lastUiMode", lastUiMode);
             }
             o.addProperty("keybind", keybind == null ? "NONE" : keybind);
-            if (rememberedServer != null && rememberedUsername != null && rememberedPassword != null
+            if (ServerKeyNormalizer.isKnown(rememberedServer) && rememberedServer != null && rememberedUsername != null && rememberedPassword != null
                     && !rememberedServer.isEmpty() && !rememberedUsername.isEmpty() && !rememberedPassword.isEmpty()) {
                 o.addProperty("rememberedServer", rememberedServer);
                 o.addProperty("rememberedUsername", rememberedUsername);
@@ -180,6 +161,9 @@ public final class ClientConfig {
      * (case-insensitive) and decodes cleanly; otherwise null.
      */
     public static synchronized String rememberedPasswordFor(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return null;
+        }
         if (server == null || username == null) {
             return null;
         }
@@ -212,7 +196,7 @@ public final class ClientConfig {
     public static synchronized void rememberLogin(String server, String username, String password) {
         String key = ServerKeyNormalizer.normalize(server);
         String u = username == null ? null : username.trim();
-        String encoded = RememberedSecret.encode(key, u, password);
+        String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(key, u, password) : "";
         if (encoded.isEmpty()) {
             INSTANCE.rememberedServer = null;
             INSTANCE.rememberedUsername = null;
@@ -236,6 +220,9 @@ public final class ClientConfig {
 
     /** Clears the remembered record only when it matches this server+username (case-insensitive). */
     public static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return;
+        }
         if (server == null || username == null) {
             return;
         }

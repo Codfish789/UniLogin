@@ -1,11 +1,10 @@
 package io.github.codfish789.unilogin.protocol;
 
+import io.github.codfish789.unilogin.core.WhitelistRegex;
 import io.github.codfish789.unilogin.crypto.CryptoUtil;
 
 import java.nio.charset.StandardCharsets;
 import java.security.interfaces.RSAPublicKey;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * Protocol v1 message codecs. All encoders emit a complete {@code appFrame}
@@ -148,10 +147,8 @@ public final class Messages {
             if (regexBytes.length < 1 || regexBytes.length > MAX_REGEX_BYTES) {
                 throw new IllegalArgumentException("whitelistRegex length out of range");
             }
-            try {
-                Pattern.compile(whitelistRegex);
-            } catch (PatternSyntaxException e) {
-                throw new IllegalArgumentException("whitelistRegex does not compile");
+            if (WhitelistRegex.validate(whitelistRegex, Protocol.HARD_CHARSET) == null) {
+                throw new IllegalArgumentException("invalid or unsafe whitelistRegex");
             }
             String t = title == null ? "" : title;
             String w = welcome == null ? "" : welcome;
@@ -216,10 +213,8 @@ public final class Messages {
                     throw bad("whitelistLen out of range");
                 }
                 c.whitelistRegex = in.utf8Strict(regexLen);
-                try {
-                    Pattern.compile(c.whitelistRegex);
-                } catch (PatternSyntaxException e) {
-                    throw bad("whitelistRegex does not compile");
+                if (WhitelistRegex.validate(c.whitelistRegex, Protocol.HARD_CHARSET) == null) {
+                    throw bad("invalid or unsafe whitelistRegex");
                 }
                 int titleLen = in.u16();
                 if (titleLen > MAX_TITLE_BYTES) {

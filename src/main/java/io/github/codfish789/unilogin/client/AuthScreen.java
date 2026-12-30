@@ -737,10 +737,8 @@ public final class AuthScreen extends Screen {
             ServerData server = mc.getCurrentServer();
             if (server != null) {
                 String address = server.ip;
-                if (address == null || address.isEmpty()) {
-                    address = server.name;
-                }
-                if (address != null && !address.isEmpty()) {
+                // Display names are editable and can be shared by unrelated servers.
+                if (address != null && !address.trim().isEmpty()) {
                     return address.trim().toLowerCase(java.util.Locale.ROOT);
                 }
             }

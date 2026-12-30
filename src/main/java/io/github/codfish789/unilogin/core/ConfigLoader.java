@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * Loads, validates and writes {@code config/unilogin/config.json} (RUNTIME.md §1, §2).
@@ -33,7 +32,6 @@ public final class ConfigLoader {
     private static final Pattern PREAUTH_CMD = Pattern.compile("^[a-z0-9_.:-]{1,32}$");
     private static final Pattern LOCALE = Pattern.compile("^[a-z]{2,8}(_[a-z0-9]{2,8})?$");
     private static final String[] ROOT_COMMANDS = {"login", "register", "logout", "changepassword", "unregister", "unilogin"};
-    private static final String[] HARD_DISALLOWED_SAMPLES = {"\u00A0", "\u00A7", "\u200B", "\u3000", "\u4E2D", "\uD83D\uDE00"};
 
     private ConfigLoader() {
     }
@@ -777,42 +775,11 @@ public final class ConfigLoader {
     }
 
     /**
-     * Validates a password whitelist regex: compiles, length <= 256, and never matches any character
-     * outside the hard safety charset (all ASCII plus sample non-ASCII). Returns null when invalid.
+     * Reject unsafe structure and widening in sample matches. Actual passwords must also pass
+     * the independent hard character check. Returns null when invalid.
      */
     public static Pattern validateWhitelistRegex(String regex) {
-        if (regex == null || regex.isEmpty() || regex.length() > 256) {
-            return null;
-        }
-        Pattern compiled;
-        try {
-            compiled = Pattern.compile(regex);
-        } catch (PatternSyntaxException e) {
-            return null;
-        }
-        for (int c = 0; c < 128; c++) {
-            char ch = (char) c;
-            if (Protocol.HARD_CHARSET.indexOf(ch) >= 0) {
-                continue;
-            }
-            try {
-                if (compiled.matcher(String.valueOf(ch)).matches()) {
-                    return null;
-                }
-            } catch (RuntimeException e) {
-                return null;
-            }
-        }
-        for (String sample : HARD_DISALLOWED_SAMPLES) {
-            if (compiled.matcher(sample).matches()) {
-                return null;
-            }
-        }
-        // Empty password must never match; it is also rejected by min length, but keep the regex sane.
-        if (compiled.matcher("").matches()) {
-            return null;
-        }
-        return compiled;
+        return WhitelistRegex.validate(regex, Protocol.HARD_CHARSET);
     }
 
     /** Resolves legal aliases per RUNTIME §2.11: invalid/reserved/conflicting aliases are disabled. */
