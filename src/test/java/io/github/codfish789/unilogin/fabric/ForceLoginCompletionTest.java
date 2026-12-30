@@ -67,6 +67,26 @@ class ForceLoginCompletionTest {
     }
 
     @Test
+    void resetPacketUsesObjectiveBeforePlayerName() throws Exception {
+        String clear = method("UniLoginServer", "public void clearScoreboardTeamBossBarForLocked(");
+        ordered(clear, "new ScoreboardPlayerUpdateS2CPacket(", "ServerScoreboard.UpdateMode.REMOVE,",
+                "objective.getName(),", "score.getPlayerName(), 0");
+    }
+
+    @Test
+    void scoreboardSyncUsesDistinctDisplayedObjectives() throws Exception {
+        String displayed = method("UniLoginServer", " displayedObjectives(ServerScoreboard sb)");
+        ordered(displayed, "LinkedHashSet<>", "sb.getObjectiveForSlot(slot)", "if (objective != null)",
+                "displayed.add(objective)", "return displayed");
+        for (String name : new String[]{"resyncScoreboardAndBossBarsAfterAuth",
+                "clearScoreboardTeamBossBarForLocked"}) {
+            String body = method("UniLoginServer", "public void " + name + "(");
+            assertFalse(body.contains("sb.getObjectives()"));
+            assertTrue(body.contains("for (ScoreboardObjective objective : displayedObjectives(sb))"));
+        }
+    }
+
+    @Test
     void bossBarsAreReplayedOnlyToVisibleMembers() throws Exception {
         String restore = method("UniLoginServer", "public void resyncScoreboardAndBossBarsAfterAuth(");
         String clear = method("UniLoginServer", "public void clearScoreboardTeamBossBarForLocked(");
