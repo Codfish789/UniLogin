@@ -643,7 +643,7 @@ public final class Protection {
         if (IsolationPolicy.isVoidDimension(p.level().dimension().location().toString())) {
             rescueStaleVoid(p);
         }
-        if (isVoidIsolationEnabled() && enterVoidIsolation(s, p, true)) {
+        if (!s.restoreRowPresent && isVoidIsolationEnabled() && enterVoidIsolation(s, p, true)) {
             return;
         }
         Anchor a = anchors.get(s.uuid);
@@ -652,26 +652,14 @@ public final class Protection {
             anchors.put(s.uuid, a);
         }
         Config cfg = auth.config();
-        if (!cfg.inventoryBackupEnabled && !cfg.safeSpawnEnabled) {
-            return;
-        }
-        if (s.restoreRowPresent) {
-            // already holding an authoritative row from a previous join/restart
-            applyPlacement(p, s, null);
+        // An explicit logout re-locks the player in place, without taking another snapshot.
+        if (s.authenticatedOnce || (!s.restoreRowPresent && !cfg.inventoryBackupEnabled && !cfg.safeSpawnEnabled)) {
             return;
         }
         try {
             PendingRestore existing = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, s.arrival.playerKey));
-            if (existing != null) {
-                s.restoreRowPresent = true;
-                if (existing.hasBackup() && BACKUP_FORMAT.equals(existing.backupFormat)) {
-                    if (cfg.inventoryBackupEnabled) {
-                        p.getInventory().clearContent();
-                    }
-                }
-                if (cfg.safeSpawnEnabled) {
-                    teleportToSafeSpawn(p);
-                }
+            if (existing != null || s.restoreRowPresent) {
+                applyPlacement(p, s, existing);
                 return;
             }
             PendingRestore row = new PendingRestore();
@@ -705,13 +693,7 @@ public final class Protection {
                 s.restoreBlocked = true;
                 return;
             }
-            s.restoreRowPresent = stored != null;
-            if (cfg.inventoryBackupEnabled) {
-                p.getInventory().clearContent();
-            }
-            if (cfg.safeSpawnEnabled) {
-                teleportToSafeSpawn(p);
-            }
+            applyPlacement(p, s, stored);
         } catch (Throwable t) {
             LOG.error("UniLogin: pending_restore setup failed for {} ({}); fail-closed", s.username, t.getClass().getSimpleName());
             s.restoreBlocked = true;
@@ -719,14 +701,29 @@ public final class Protection {
     }
 
     private void applyPlacement(ServerPlayer p, Session s, PendingRestore row) {
-        // Existing row: current online inventory is not authoritative; clear it when backup is enabled.
+        // A position-only restore must never authorize clearing the player's live inventory.
+        if (row == null || !s.arrival.playerKey.equals(row.playerKey) || !validSnapshot(row)) {
+            LOG.error("UniLogin: missing or invalid persisted restore for {}", s.username);
+            s.restoreBlocked = true;
+            return;
+        }
+        s.restoreRowPresent = true;
         Config cfg = auth.config();
-        if (cfg.inventoryBackupEnabled) {
+        if (row.hasBackup() && cfg.inventoryBackupEnabled) {
             p.getInventory().clearContent();
         }
         if (cfg.safeSpawnEnabled) {
             teleportToSafeSpawn(p);
         }
+    }
+
+    static boolean validSnapshot(PendingRestore row) {
+        if (!row.hasBackup()) {
+            return row.inventoryBackup == null && row.backupFormat == null && row.backupSha256 == null;
+        }
+        return BACKUP_FORMAT.equals(row.backupFormat) && row.backupSha256 != null
+                && io.github.codfish789.unilogin.crypto.CryptoUtil.sha256Hex(row.inventoryBackup)
+                        .equalsIgnoreCase(row.backupSha256);
     }
 
     private void teleportToSafeSpawn(ServerPlayer p) {
@@ -739,6 +736,14 @@ public final class Protection {
             BlockPos spawn = level.getSharedSpawnPos();
             runAllowingTravel(() -> p.teleportTo(level, spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5, p.getYRot(), p.getXRot()));
             p.setDeltaMovement(Vec3.ZERO);
+            // Freeze against the new location, leaving the persisted return coordinates untouched.
+            Anchor anchor = anchors.get(p.getUUID());
+            if (anchor != null) {
+                anchor.dimension = p.level().dimension();
+                anchor.x = p.getX();
+                anchor.y = p.getY();
+                anchor.z = p.getZ();
+            }
         } catch (Throwable t) {
             LOG.warn("UniLogin: safe spawn teleport failed ({})", t.getClass().getSimpleName());
         }
@@ -757,7 +762,7 @@ public final class Protection {
     }
 
     public boolean hasPendingRestore(Session s) {
-        return s.restoreRowPresent;
+        return s.restoreRowPresent || s.restoreBlocked;
     }
 
     /**
@@ -766,13 +771,16 @@ public final class Protection {
      * Any failure keeps the row and returns false (caller kicks with ERR_RESTORE_FAILED 37).
      */
     public boolean restoreBeforeAuthenticated(Session s, ServerPlayer p) {
+        if (s.restoreBlocked) {
+            return false;
+        }
         Config cfg = auth.config();
         String key = s.arrival == null ? s.uuid.toString() : s.arrival.playerKey;
         try {
             PendingRestore row = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, key));
             if (row == null) {
-                s.restoreRowPresent = false;
-                return true;
+                LOG.error("UniLogin: expected pending restore is missing for {}", s.username);
+                return false;
             }
             if (row.hasBackup()) {
                 if (!BACKUP_FORMAT.equals(row.backupFormat) || row.backupSha256 == null) {
@@ -831,7 +839,7 @@ public final class Protection {
             }
             Boolean deleted;
             try {
-                deleted = auth.storage().write(c -> PendingRestoreDao.delete(c, cfg.tablePrefix, key));
+                deleted = auth.storage().write(c -> PendingRestoreDao.deleteIfUnchanged(c, cfg.tablePrefix, key, row.updatedAt));
             } catch (StorageException e) {
                 auditRestoreFailure(s, "delete_failed");
                 return false;
@@ -870,6 +878,7 @@ public final class Protection {
             if (players.getPlayer(p.getUUID()) != p) {
                 return false;
             }
+            PlayerSaveVerifier verifier = PlayerSaveVerifier.capture(srv, p);
             // DedicatedPlayerList inherits this protected method from PlayerList.
             Method save = PlayerList.class.getDeclaredMethod("save", ServerPlayer.class);
             if (save.trySetAccessible()) {
@@ -878,6 +887,7 @@ public final class Protection {
                 // Some module configurations disallow deep reflection. Use the public save path.
                 players.saveAll();
             }
+            verifier.verify();
             return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: force save via PlayerList.save failed ({})", t.getClass().getSimpleName());
