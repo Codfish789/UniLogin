@@ -258,19 +258,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * isolationMode=void (custom empty dimension) is NOT implemented on 1.7.10-Forge (see
-     * VERIFICATION). The option is accepted by config validation for forward compatibility,
-     * but the runtime keeps the fully-tested lockdown behaviour and logs an explicit ERROR so
-     * operators are never silently misled.
+     * Accept shared configs that request void isolation. This build only supports
+     * lockdown, so warn once each time the configuration switches to void.
      */
     private void refreshIsolationMode(UniLoginConfig c) {
         boolean voidRequested = "void".equals(c.protocol.isolationMode);
         if (voidRequested) {
             if (!isolationVoidWarned) {
                 isolationVoidWarned = true;
-                LOG.warn("UniLogin: protocol.isolationMode=void is not supported on 1.7.10-Forge "
-                        + "(no datapack/custom-dimension mechanism; no Java dimension or vanilla-dimension "
-                        + "substitute is used) — falling back to lockdown (fail-safe; see docs/VERIFICATION.md)");
+                LOG.warn("UniLogin: 1.7.10-Forge only supports lockdown isolation. "
+                        + "Falling back to lockdown for protocol.isolationMode=void. "
+                        + "See the project README for supported isolation modes.");
             }
         } else {
             isolationVoidWarned = false;
