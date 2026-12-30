@@ -2,8 +2,11 @@ package io.github.codfish789.unilogin.mixin;
 
 import io.github.codfish789.unilogin.UniLoginFabric;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.fabric.UniLoginChannelGuard;
+import io.netty.util.concurrent.GenericFutureListener;
 
 import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.network.Packet;
 import net.minecraft.server.network.ServerPlayNetworkHandler;
 import net.minecraft.text.Text;
 
@@ -19,6 +22,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerPlayNetworkHandler.class)
 public abstract class ServerPlayNetworkHandlerMixin {
+    @Inject(method = "method_21319", at = @At("HEAD"), cancellable = true)
+    private void unilogin$protectInitialMetadata(Packet<?> packet, GenericFutureListener<?> listener, CallbackInfo ci) {
+        ServerPlayerEntity player = ((ServerPlayNetworkHandler) (Object) this).player;
+        if (UniLoginChannelGuard.shouldDropBeforeJoin(player, packet)) {
+            ci.cancel();
+        }
+    }
+
     /**
      * task-173 real-client/raw protect probe: vanilla {@code ServerPlayNetworkHandler.tick()}
      * increments its floating counter whenever the last movement packet left {@code floating}=true

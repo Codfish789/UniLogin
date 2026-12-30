@@ -10,29 +10,19 @@ import java.nio.file.Paths;
 
 import org.junit.jupiter.api.Test;
 
-/**
- * task-237 (sec-auditor task-222 RISK-B): metadata pre-clear order pin for 1.13.2-Fabric.
- *
- * <p>Vanilla 1.13.2 {@code PlayerManager.method_12827} calls {@code sendScoreboard(...)} BEFORE our
- * join TAIL hook installs the channel guards and runs the join-time hide; and auto-auth-at-join
- * paths ({@code AuthManager.beginPremiumProvision}) call {@code onAuthInfoResync} from inside
- * {@code onPlayerJoin}, i.e. before {@code onRelockInfoHide}. A plain re-send (TeamS2CPacket
- * mode 0 / ScoreboardObjectiveUpdateS2CPacket mode 0 / bossbar ADD) on top of objects the client
- * already holds triggers "Requested creation of existing team" / "objective already exists".
- * Therefore {@code onAuthInfoResync} must call the metadata-only {@code clearClientMetadata(...)}
- * pre-clear FIRST, before the player-list/Tab snapshot and before any create packet.</p>
- *
- * <p>This test pins the source order (a seam-level check; the runtime behaviour is covered by the
- * raw meta E2E and the real-client metapre probe).</p>
- */
+/** Metadata privacy on the first join, re-lock and repeated authentication. */
 class MetadataRestoreOrderTest {
     private static String source() throws Exception {
-        String rel = "src/main/java/io/github/codfish789/unilogin/fabric/FabricBridge.java";
+        return source("fabric/FabricBridge");
+    }
+
+    private static String source(String name) throws Exception {
+        String rel = "src/main/java/io/github/codfish789/unilogin/" + name + ".java";
         Path p = Paths.get(rel);
         if (!Files.isRegularFile(p)) {
             p = Paths.get("1.13.2-Fabric", rel);
         }
-        assertTrue(Files.isRegularFile(p), "FabricBridge.java source must be locatable from the test working dir");
+        assertTrue(Files.isRegularFile(p), name + " source must be locatable from the test working dir");
         return new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
     }
 
@@ -50,6 +40,23 @@ class MetadataRestoreOrderTest {
         int b = src.indexOf(nextMarker, a + signature.length());
         assertTrue(b > a, "missing end marker after " + signature + ": " + nextMarker);
         return src.substring(a, b);
+    }
+
+    @Test
+    void initialMetadataIsFilteredBeforeTheClientReceivesTheJoinSnapshot() throws Exception {
+        String network = source("mixin/ServerPlayNetworkHandlerMixin");
+        assertTrue(network.contains("method = \"method_21319\", at = @At(\"HEAD\"), cancellable = true"));
+        assertTrue(network.contains("UniLoginChannelGuard.shouldDropBeforeJoin(player, packet)"));
+        String join = source("mixin/PlayerManagerMixin");
+        int install = join.indexOf("UniLoginChannelGuard.install(player)");
+        int hide = join.indexOf("rm.bridge().onInitialInfoHide(uuid)");
+        assertTrue(install >= 0 && hide > install && join.indexOf("rm.onPlayerJoin(") > hide);
+        assertFalse(join.contains("rm.bridge().onRelockInfoHide(uuid)"));
+        String initial = slice(source(), "public void onInitialInfoHide(", "private void clearClientMetadata(");
+        assertTrue(initial.contains("clientMetadataCleared.add(playerId)"));
+        assertTrue(initial.contains("PlayerListS2CPacket.Action.ADD_PLAYER, self"));
+        assertFalse(initial.contains("REMOVE_PLAYER"));
+        assertTrue(source().contains("bar.method_21247() && bar.method_12770().contains(p)"));
     }
 
     @Test

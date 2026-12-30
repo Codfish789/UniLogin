@@ -328,6 +328,21 @@ public final class UniLoginChannelGuard {
         return p;
     }
 
+    /**
+     * The vanilla join sends teams, objectives and Tab entries before the Netty guard can
+     * inspect a live session. Suppress those writes at their source for this short window.
+     */
+    public static boolean shouldDropBeforeJoin(ServerPlayerEntity player, Packet<?> packet) {
+        if (player == null || CURRENT.containsKey(player.getUuid())
+                || !shouldDropOutbound(player.getUuid(), packet, false)) {
+            return false;
+        }
+        AuthManager manager = rm();
+        MinecraftServer server = UniLoginFabric.server();
+        return manager != null && server != null && !UniLoginFabric.isExemptJoin(server,
+                player.getGameProfile().getName(), manager.config(), false);
+    }
+
     /** Decision for one outbound packet; exposed for unit tests (no Netty/MC runtime required). */
     static boolean shouldDropOutbound(UUID uuid, Packet<?> packet, boolean ownChat) {
         if (packet instanceof TitleS2CPacket) {

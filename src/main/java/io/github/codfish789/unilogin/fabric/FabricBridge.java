@@ -841,20 +841,19 @@ public final class FabricBridge implements RuntimeBridge {
         return new Text[]{header, footer};
     }
 
-    /**
-     * task-237 (sec-auditor task-222 RISK-B): metadata-only pre-clear used by onAuthInfoResync
-     * BEFORE the authoritative snapshot is re-sent. Vanilla 1.13.2 PlayerManager.method_12827
-     * calls sendScoreboard(...) before our join TAIL hook installs the guards / runs the
-     * join-time hide; auto-auth-at-join paths (beginPremiumProvision) call onAuthInfoResync
-     * inside onPlayerJoin, i.e. before onRelockInfoHide -> the client can already hold the
-     * vanilla-sent team/objective/score/display/bossbar objects. Re-sending plain "create"
-     * packets (TeamS2CPacket mode 0 / ScoreboardObjectiveUpdateS2CPacket mode 0 / bossbar ADD)
-     * on top of existing objects triggers "Requested creation of existing team" /
-     * "objective already exists". This pre-clear removes teams, objective scores, objectives,
-     * display slots and viewer bossbars first so the restore below is idempotent.
-     * Metadata-only: does NOT touch the player list / Tab header-footer / server state and does
-     * NOT open/close the metadata-bypass window. Best-effort per packet.
-     */
+    @Override
+    public void onInitialInfoHide(UUID playerId) {
+        ServerPlayerEntity self = player(playerId);
+        if (self == null || self.networkHandler == null) {
+            return;
+        }
+        // No other Tab entries or scoreboard objects have been sent. Removing unknown
+        // teams can crash a vanilla 1.13.2 client and would reveal the hidden names.
+        clientMetadataCleared.add(playerId);
+        sendMeta(self, new PlayerListS2CPacket(PlayerListS2CPacket.Action.ADD_PLAYER, self));
+    }
+
+    /** Pre-clear a previously delivered snapshot so an explicit resync is idempotent. */
     private void clearClientMetadata(ServerPlayerEntity p, UUID playerId) {
         try {
             ServerScoreboard sb = server.method_20333();
@@ -983,8 +982,10 @@ public final class FabricBridge implements RuntimeBridge {
                     net.minecraft.class_4403 bars = server.method_20336();
                     if (bars != null) {
                         for (net.minecraft.class_4402 bar : bars.method_20483()) {
-                            sendMeta(p, new BossBarS2CPacket(BossBarS2CPacket.Action.ADD, bar));
-                            sentBars = true;
+                            if (bar.method_21247() && bar.method_12770().contains(p)) {
+                                sendMeta(p, new BossBarS2CPacket(BossBarS2CPacket.Action.ADD, bar));
+                                sentBars = true;
+                            }
                         }
                     }
                 } catch (Throwable t) {

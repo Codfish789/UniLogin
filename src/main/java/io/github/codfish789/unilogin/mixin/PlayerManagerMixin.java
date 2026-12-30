@@ -38,8 +38,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *       preserving the old session (both authenticated and still-locked) and refusing
  *       same-name/case-variant new connections with a real login-phase disconnect reason.</li>
  *   <li>TAIL: install the per-connection Netty guards (fail-closed), compute exemptions, notify
- *       the runtime ({@code onPlayerJoin}) and clear the metadata that vanilla already wrote for
- *       the locked player (others in Tab, teams/scoreboard, Tab header, chat not yet).</li>
+ *       the runtime ({@code onPlayerJoin}) after initializing the self-only Tab view. Initial
+ *       outbound metadata is gated by {@link ServerPlayNetworkHandlerMixin}.</li>
  * </ul>
  */
 @Mixin(PlayerManager.class)
@@ -109,10 +109,10 @@ public abstract class PlayerManagerMixin {
             }
         }
         try {
-            rm.onPlayerJoin(uuid, name, uuid, exempt, strong);
             if (!exempt) {
-                rm.bridge().onRelockInfoHide(uuid);
+                rm.bridge().onInitialInfoHide(uuid);
             }
+            rm.onPlayerJoin(uuid, name, uuid, exempt, strong);
         } catch (Throwable t) {
             unilogin$LOG.error("UniLogin onPlayerJoin failed for {}: {}", name, t.getClass().getSimpleName());
         }

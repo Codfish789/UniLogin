@@ -102,6 +102,10 @@ public interface RuntimeBridge {
     default void onRelockInfoHide(UUID playerId) {
     }
 
+    /** Deliver just the new player's own Tab entry before the first authentication decision. */
+    default void onInitialInfoHide(UUID playerId) {
+    }
+
     /** Drop per-player metadata filter state at disconnect. */
     default void onInfoDisconnect(UUID playerId) {
     }
