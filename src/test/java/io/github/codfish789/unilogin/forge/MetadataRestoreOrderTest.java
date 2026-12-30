@@ -83,7 +83,7 @@ class MetadataRestoreOrderTest {
     }
 
     @Test
-    void joinClearsPreExistingMetadataAfterLockBeforeAsyncPreparation() throws Exception {
+    void filterInitialMetadataWithoutSendingPrivateRemovalPackets() throws Exception {
         String s = source();
         int join = s.indexOf("public void onJoin(ServerPlayer player)");
         assertTrue(join > 0, "onJoin anchor");
@@ -95,10 +95,12 @@ class MetadataRestoreOrderTest {
         int clear = j.indexOf("clearScoreboardTeamBossBarForLocked(player)");
         int async = j.indexOf("authPool.execute(");
         assertTrue(lock > 0, "onJoin locks the session first");
-        assertTrue(clear > lock, "join-time pre-existing metadata is cleared after the session/lock exists");
-        assertTrue(async > clear, "join clear happens before async prep (and before any void teleport)");
-        assertEquals(1, count(j, "clearScoreboardTeamBossBarForLocked(player)"), "one join-time clear");
-        assertTrue(count(s, "clearScoreboardTeamBossBarForLocked(player)") >= 2,
-                "existing /logout relock metadata clear is preserved (not replaced)");
+        assertEquals(-1, clear, "a fresh join cannot receive named removals");
+        assertTrue(async > lock, "guard the initial sync before asynchronous preparation");
+        int logout = s.indexOf("private void relockAfterLogout(");
+        assertTrue(logout > 0);
+        String relock = s.substring(logout, s.indexOf("\n    }", logout));
+        assertEquals(1, count(relock, "clearScoreboardTeamBossBarForLocked(player)"),
+                "clear the previous authenticated view on logout");
     }
 }

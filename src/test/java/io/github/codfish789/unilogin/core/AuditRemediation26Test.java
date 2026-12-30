@@ -192,8 +192,13 @@ class AuditRemediation26Test {
         int join = srv.indexOf("public void onJoin(ServerPlayer player)");
         int prep = srv.indexOf("private void onPrepared(", join);
         String joinBody = srv.substring(join, prep);
-        assertTrue(joinBody.contains("hideOtherPlayersInList(player);"),
-                "H-06: onJoin must call hideOtherPlayersInList as defense-in-depth");
+        assertFalse(joinBody.contains("hideOtherPlayersInList(player);"));
+        assertFalse(joinBody.contains("clearScoreboardTeamBossBarForLocked(player);"));
+        int relock = srv.indexOf("private void relockAfterLogout(");
+        assertTrue(relock > 0);
+        String body = srv.substring(relock, srv.indexOf("\n    }", relock));
+        assertTrue(body.contains("hideOtherPlayersInList(player);"));
+        assertTrue(body.contains("clearScoreboardTeamBossBarForLocked(player);"));
         if (!"fabric".equals(pkg)) {
             String pmMixin = read("src/main/java/io/github/codfish789/unilogin/" + pkg + "/mixin/PlayerManagerMixin.java");
             assertTrue(pmMixin.contains("updateEntireScoreboard") && pmMixin.contains("onPreJoinLock(player)"),
