@@ -86,7 +86,6 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.levelgen.Heightmap;
 import org.slf4j.Logger;
 
 import java.io.ByteArrayInputStream;
@@ -1471,7 +1470,10 @@ public final class UniLoginServer {
         // Fabric JOIN fires before vanilla finishes placing the player; refresh the protection
         // anchor now that the join is complete (main thread, before Challenge dispatch).
         if (s.anchored && s.state == AuthState.UNAUTHENTICATED) {
-            ProtectionManager.refreshAnchor(s, player);
+            if (!ProtectionManager.refreshAnchor(s, player)) {
+                restoreFailBeforeChallenge(s, player, "spawn_unavailable");
+                return;
+            }
         }
         LOG.debug("[UniLogin][diag] onPrepared user={} state={} hello={} player={} flags[safeSpawn={},inventoryBackup={}]",
                 s.username, s.state, s.hello, player.getUUID(), config.protection.safeSpawnEnabled,
@@ -1858,8 +1860,8 @@ public final class UniLoginServer {
     }
 
     /**
-     * Moves a locked player to the configured safe spawn (overworld spawn column, top motion-blocking
-     * block). Updates the protection anchor to the safe point; the original position remains in the
+     * Moves a locked player to the configured safe spawn (nearest safe column around the
+     * overworld spawn). Updates the protection anchor to the safe point; the original position remains in the
      * pending_restore row for recovery. Returns false on any failure (caller kicks Fail-Closed).
      */
     private boolean teleportToSafeSpawn(AuthSession s, ServerPlayer player) {
@@ -1868,13 +1870,12 @@ public final class UniLoginServer {
             if (overworld == null) {
                 return false;
             }
-            BlockPos sp = overworld.getRespawnData().pos();
-            int y = overworld.getHeight(Heightmap.Types.MOTION_BLOCKING, sp.getX(), sp.getZ());
-            if (y <= overworld.getMinY()) {
-                y = sp.getY();
+            BlockPos sp = SafeSpawn.find(overworld);
+            if (sp == null) {
+                return false;
             }
             double x = sp.getX() + 0.5;
-            double yy = y;
+            double yy = sp.getY();
             double z = sp.getZ() + 0.5;
             boolean ok = player.teleportTo(overworld, x, yy, z, Set.of(), 0f, 0f, true);
             if (!ok) {
