@@ -633,6 +633,9 @@ public final class UniLoginServer {
      * server thread inside finishAuthSuccess.
      */
     public void clearClientMetadataBeforeAuthRestore(ServerPlayer player) {
+        if (player == null || !MetadataView.hasDefinitions(player.connection)) {
+            return;
+        }
         if (player == null || server == null || config == null) {
             return;
         }
@@ -640,6 +643,9 @@ public final class UniLoginServer {
             ServerScoreboard sb = player.level() instanceof ServerLevel sl ? sl.getScoreboard() : null;
             if (sb != null) {
                 for (PlayerTeam team : sb.getPlayerTeams()) {
+                    if (!MetadataView.hasTeam(player.connection, team.getName())) {
+                        continue;
+                    }
                     try {
                         player.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
                     } catch (Throwable ignored) {
@@ -647,6 +653,9 @@ public final class UniLoginServer {
                     }
                 }
                 for (Objective objective : displayedObjectives(sb)) {
+                    if (!MetadataView.hasObjective(player.connection, objective.getName())) {
+                        continue;
+                    }
                     try {
                         for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
                             player.connection.send(new ClientboundResetScorePacket(

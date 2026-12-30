@@ -97,8 +97,10 @@ public abstract class ServerCommonPacketListenerMixin {
                     if (filtered != null) {
                         sph.send(filtered, callbacks);
                     }
+                    return;
                 }
             }
+            LockedPacketFilter.recordMetadata(sph, packet);
         } catch (Throwable ignored) {
             // never let filtering fault propagate into vanilla networking
         }
