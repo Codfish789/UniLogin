@@ -44,12 +44,13 @@ class IsolationSecurityPolicyTest {
         Set<String> overlap = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         overlap.retainAll(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         assertTrue(overlap.isEmpty(), "allow/deny overlap: " + overlap);
-        assertTrue(IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size() <= 10,
+        assertTrue(IsolationSecurityPolicy.LOCKED_C2S_ALLOW.size() == 11,
                 "locked C2S allow-list stays minimal: " + IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
         for (String allowed : new String[]{"ServerboundAcceptTeleportationPacket", "ServerboundKeepAlivePacket",
                 "ServerboundClientInformationPacket", "ServerboundCustomPayloadPacket",
                 "ServerboundChatCommandPacket", "ServerboundChatCommandSignedPacket", "ServerboundChatPacket",
-                "ServerboundCommandSuggestionPacket", "ServerboundChunkBatchReceivedPacket"}) {
+                "ServerboundCommandSuggestionPacket", "ServerboundChunkBatchReceivedPacket",
+                "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket"}) {
             assertTrue(IsolationSecurityPolicy.LOCKED_C2S_ALLOW.contains(allowed), "auth/plumbing allowed: " + allowed);
         }
     }
@@ -97,12 +98,12 @@ class IsolationSecurityPolicyTest {
         for (String drop : new String[]{"ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
                 "ClientboundSetObjectivePacket", "ClientboundSetDisplayObjectivePacket",
                 "ClientboundSetScorePacket", "ClientboundResetScorePacket", "ClientboundTabListPacket",
-                "ClientboundPlayerChatPacket", "ClientboundDisguisedChatPacket",
+                "ClientboundDisguisedChatPacket",
                 "ClientboundCustomChatCompletionsPacket", "ClientboundPlayerCombatKillPacket"}) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(drop), "must drop while locked: " + drop);
         }
         // Our own system chat + title/actionbar + gameplay/void packets are NOT in the info drop set.
-        for (String keep : new String[]{"ClientboundSystemChatPacket", "ClientboundSetTitleTextPacket",
+        for (String keep : new String[]{"ClientboundPlayerChatPacket", "ClientboundSystemChatPacket", "ClientboundSetTitleTextPacket",
                 "ClientboundSetActionBarTextPacket", "ClientboundClearTitlesPacket", "ClientboundLevelChunkWithLightPacket",
                 "ClientboundPlayerPositionPacket", "ClientboundCustomPayloadPacket"}) {
             assertFalse(IsolationSecurityPolicy.isLockedInfoDrop(keep), "must keep during locked episode: " + keep);

@@ -2,11 +2,13 @@ package io.github.codfish789.unilogin.forge.mixin;
 
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.PlayerChatMessage;
+import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
 
 import net.minecraft.network.protocol.game.ServerboundBlockEntityTagQueryPacket;
 import net.minecraft.network.protocol.game.ServerboundChangeDifficultyPacket;
-import net.minecraft.network.protocol.game.ServerboundChatAckPacket;
-import net.minecraft.network.protocol.game.ServerboundChatSessionUpdatePacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
 import net.minecraft.network.protocol.game.ServerboundConfigurationAcknowledgedPacket;
@@ -184,11 +186,6 @@ public abstract class ServerGamePacketListenerImplMixin {
         if (unilogin$locked()) ci.cancel();
     }
 
-    @Inject(method = {"handleChatAck", "m_241885_"}, at = @At("HEAD"), cancellable = true, remap = false)
-    private void unilogin$denyChatAck(ServerboundChatAckPacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
-    }
-
     @Inject(method = {"handlePickItem", "m_7965_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyPickItem(ServerboundPickItemPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) ci.cancel();
@@ -230,11 +227,6 @@ public abstract class ServerGamePacketListenerImplMixin {
             ci.cancel();
             ForgeIsolationGuard.onBlockedInteract(((ServerGamePacketListenerImpl) (Object) this).player, packet);
         }
-    }
-
-    @Inject(method = {"handleChatSessionUpdate", "m_252797_"}, at = @At("HEAD"), cancellable = true, remap = false)
-    private void unilogin$denyChatSessionUpdate(ServerboundChatSessionUpdatePacket packet, CallbackInfo ci) {
-        if (unilogin$locked()) ci.cancel();
     }
 
     @Inject(method = {"handleBlockEntityTagQuery", "m_6780_"}, at = @At("HEAD"), cancellable = true, remap = false)
@@ -335,5 +327,26 @@ public abstract class ServerGamePacketListenerImplMixin {
     @Inject(method = "handleDebugSampleSubscription", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyDebugSampleSubscription(ServerboundDebugSampleSubscriptionPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) ci.cancel();
+    }
+
+    // Suppress delivery before vanilla changes the recipient's signed message chain.
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true, remap = false)
+    private void unilogin$suppressLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
+        ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+        if (ForgeIsolationGuard.shouldFilterLockedInfo(player)) {
+            ci.cancel();
+        }
+    }
+
+    // Let vanilla consume acknowledgements and signed arguments before deciding whether to execute.
+    @Inject(method = "performSignedChatCommand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
+            cancellable = true, remap = false)
+    private void unilogin$blockLockedSignedCommand(ServerboundChatCommandSignedPacket packet,
+                                                    LastSeenMessages lastSeen, CallbackInfo ci) {
+        ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+        if (ForgeIsolationGuard.shouldBlockLockedCommand(player, packet.command())) {
+            ci.cancel();
+        }
     }
 }

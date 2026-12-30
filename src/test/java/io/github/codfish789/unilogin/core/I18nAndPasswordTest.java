@@ -27,8 +27,8 @@ class I18nAndPasswordTest {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
         assertEquals(170, en.size(), "en_us key count (all locales share the same keys and placeholders)");
-        assertEquals("Remember password", en.get("unilogin.gui.checkbox.rememberPassword"));
-        assertEquals("记住密码", i18n.snapshot("zh_cn").get("unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("Save password on trusted devices only", en.get("unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("仅在可信设备上记住密码", i18n.snapshot("zh_cn").get("unilogin.gui.checkbox.rememberPassword"));
         assertNotNull(en.get("unilogin.reminder.actionbar"), "actionbar key present");
         assertTrue(en.get("unilogin.reminder.actionbar").contains("{seconds}")
                 && en.get("unilogin.reminder.actionbar").contains("{attempts}"), "actionbar placeholders");

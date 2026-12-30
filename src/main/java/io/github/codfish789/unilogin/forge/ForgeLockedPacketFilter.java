@@ -135,7 +135,6 @@ public final class ForgeLockedPacketFilter {
             return false;
         }
         return packet instanceof net.minecraft.network.protocol.game.ClientboundBossEventPacket
-                || packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerChatPacket
                 || packet instanceof net.minecraft.network.protocol.game.ClientboundCustomChatCompletionsPacket
                 || packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket
                 || packet instanceof net.minecraft.network.protocol.game.ClientboundTabListPacket

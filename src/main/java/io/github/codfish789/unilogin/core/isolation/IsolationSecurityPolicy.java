@@ -60,7 +60,7 @@ public final class IsolationSecurityPolicy {
      * remove packets are filtered entry-by-entry to self; vanilla join/leave messages suppressed.
      */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
-            "ClientboundBossEventPacket", "ClientboundPlayerChatPacket", "ClientboundCustomChatCompletionsPacket",
+            "ClientboundBossEventPacket", "ClientboundCustomChatCompletionsPacket",
             "ClientboundPlayerCombatKillPacket", "ClientboundTabListPacket", "ClientboundDisguisedChatPacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundSetObjectivePacket",
             "ClientboundSetScorePacket", "ClientboundResetScorePacket", "ClientboundSetPlayerTeamPacket");
@@ -68,7 +68,7 @@ public final class IsolationSecurityPolicy {
     /**
      * C2S packets allowed while locked. Everything else (movement, actions, interactions,
      * containers/inventory/creative, books/signs, command blocks/structure/jigsaw, trade/beacon/
-     * rename/recipe, vehicle/boat/input/abilities, NBT queries, tab suggestions, chat ack/session,
+     * rename/recipe, vehicle/boat/input/abilities, NBT queries, tab suggestions,
      * resource-pack/pong, spectator teleport, ...) is denied at HEAD.
      */
     public static final Set<String> LOCKED_C2S_ALLOW = Set.of(
@@ -76,7 +76,8 @@ public final class IsolationSecurityPolicy {
             "ServerboundClientInformationPacket", "ServerboundCustomPayloadPacket",
             "ServerboundChatCommandPacket", "ServerboundChatCommandSignedPacket",
             "ServerboundChatPacket", "ServerboundCommandSuggestionPacket",
-            "ServerboundChunkBatchReceivedPacket");
+            "ServerboundChunkBatchReceivedPacket",
+            "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket");
 
     /** Handlers denied for locked players (all 1.21.1 play C2S packets outside the allow-list). */
     public static final Set<String> LOCKED_C2S_DENY = Set.of(
@@ -85,10 +86,10 @@ public final class IsolationSecurityPolicy {
             "ServerboundContainerClickPacket", "ServerboundPlayerCommandPacket",
             "ServerboundClientCommandPacket", "ServerboundContainerClosePacket",
             "ServerboundPlaceRecipePacket", "ServerboundSetCreativeModeSlotPacket",
-            "ServerboundSwingPacket", "ServerboundJigsawGeneratePacket", "ServerboundChatAckPacket",
+            "ServerboundSwingPacket", "ServerboundJigsawGeneratePacket",
             "ServerboundPickItemPacket", "ServerboundPlayerActionPacket",
             "ServerboundPlayerInputPacket", "ServerboundUseItemOnPacket", "ServerboundInteractPacket",
-            "ServerboundUseItemPacket", "ServerboundChatSessionUpdatePacket",
+            "ServerboundUseItemPacket",
             "ServerboundBlockEntityTagQueryPacket", "ServerboundEntityTagQueryPacket",
             "ServerboundRecipeBookSeenRecipePacket", "ServerboundRecipeBookChangeSettingsPacket",
             "ServerboundRenameItemPacket", "ServerboundSetCarriedItemPacket",

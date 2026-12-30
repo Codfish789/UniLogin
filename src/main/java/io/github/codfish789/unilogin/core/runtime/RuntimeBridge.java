@@ -44,6 +44,11 @@ public interface RuntimeBridge {
     /** {x, y, z, yaw, pitch}. */
     double[] position(UUID playerId);
 
+    /** Called on the server thread. Return null while the player entity is not yet available. */
+    default LockedVitals createLockedVitals(UUID playerId) {
+        return null;
+    }
+
     /** Gzip-compressed vanilla inventory NBT, or null when capture is unsupported/failed. */
     byte[] captureInventoryGzip(UUID playerId);
 
