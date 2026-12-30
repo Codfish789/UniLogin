@@ -1,0 +1,88 @@
+package io.github.codfish789.unilogin.forge;
+
+import io.github.codfish789.unilogin.api.AuthState;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ForceLoginCompletionTest {
+    private static AuthSession pending(UUID id) {
+        AuthSession session = new AuthSession(id, "Player", id.toString(), true);
+        session.attemptToken = 4L;
+        session.inFlight = true;
+        session.state = AuthState.AUTHENTICATING;
+        return session;
+    }
+
+    @Test
+    void reconnectOrNewAttemptInvalidatesEarlierCompletion() {
+        UUID id = new UUID(1L, 2L);
+        AuthSession original = pending(id);
+        assertTrue(UniLoginServer.AuthAttempt.isPending(original, original, 4L));
+        assertFalse(UniLoginServer.AuthAttempt.isPending(null, original, 4L));
+        assertFalse(UniLoginServer.AuthAttempt.isPending(pending(id), original, 4L));
+        original.attemptToken++;
+        assertFalse(UniLoginServer.AuthAttempt.isPending(original, original, 4L));
+        assertTrue(UniLoginServer.AuthAttempt.isPending(original, original, 5L));
+        original.closed = true;
+        assertFalse(UniLoginServer.AuthAttempt.isPending(original, original, 5L));
+    }
+
+    @Test
+    void completionRequiresLiveAuthenticatingState() {
+        AuthSession session = pending(new UUID(3L, 4L));
+        session.inFlight = false;
+        assertFalse(UniLoginServer.AuthAttempt.isPending(session, session, 4L));
+        session.inFlight = true;
+        for (AuthState state : AuthState.values()) {
+            if (state != AuthState.AUTHENTICATING) {
+                session.state = state;
+                assertFalse(UniLoginServer.AuthAttempt.isPending(session, session, 4L));
+            }
+        }
+    }
+
+    private static String method(String file, String signature) throws Exception {
+        byte[] bytes = Files.readAllBytes(Paths.get("src/main/java/io/github/codfish789/unilogin/forge",
+                file + ".java"));
+        String source = new String(bytes, StandardCharsets.UTF_8);
+        int start = source.indexOf(signature);
+        assertTrue(start >= 0, signature);
+        return source.substring(start, source.indexOf("\n    }", start));
+    }
+
+    private static void ordered(String source, String... parts) {
+        int cursor = 0;
+        for (String part : parts) {
+            int next = source.indexOf(part, cursor);
+            assertTrue(next >= 0, part);
+            cursor = next + part.length();
+        }
+    }
+
+    @Test
+    void restoreMustCompleteBeforeAdminSuccess() throws Exception {
+        String cmd = method("ForgeCommands", "private static int adminForceLogin(");
+        ordered(cmd, "fs.attemptToken != token", "if (facc == null)", "ApiRuntime.dispatch(pre)",
+                "fs.attemptToken != token", "s.db.completeLogin(lp)", "AuthAttempt.isPending(",
+                "s.completeForceLogin(", "() -> {", "unilogin.cmd.forcelogin.success", "},",
+                "() -> {", "ERR_RESTORE_FAILED", "unilogin.error.restore_failed", "});");
+        ordered(method("UniLoginServer", "void completeForceLogin("), "AuthAttempt.isPending(",
+                "o.onSuccessCallback =", "o.onRestoreFailCallback =", "beginRestoreBeforeAuth(", "true, token);");
+        ordered(method("UniLoginServer", "private void beginRestoreBeforeAuth("), "AuthAttempt.isPending(",
+                "db.consumePendingRestore(", "afterRestoreConsumed(", "autoPath, token, fok)");
+        ordered(method("UniLoginServer", "private void afterRestoreConsumed("), "AuthAttempt.isPending(",
+                "if (!ok)", "restoreFailAfterAuth(", "return;", "s.restoreArmed = false;", "finalizeAuthSuccess(");
+        String failed = method("UniLoginServer", "private void restoreFailAfterAuth(");
+        assertTrue(failed.contains("o.onRestoreFailCallback.run()"));
+        assertFalse(failed.contains("o.onSuccessCallback.run()"));
+        ordered(method("UniLoginServer", "private void finalizeAuthSuccess("), "s.state = AuthState.AUTHENTICATED;",
+                "resyncScoreboardAndBossBarsAfterAuth(player);", "o.onSuccessCallback.run()");
+    }
+}

@@ -3,6 +3,7 @@ package io.github.codfish789.unilogin.forge;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
@@ -38,6 +39,8 @@ import net.minecraft.network.protocol.game.ClientboundMoveMinecartPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerCombatKillPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerLookAtPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerRotationPacket;
@@ -74,8 +77,14 @@ import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundTrackedWaypointPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
+import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * task-76 P1-2 runtime filter: suppresses world-data / entity / position / block / particle /
@@ -150,9 +159,82 @@ public final class LockedPacketFilter {
         return packet != null && PRE_VOID_DROP.contains(packet.getClass());
     }
 
-    /** task-82: true when this other-player info packet must be dropped for a locked void player. */
+    private static final int MAX_BUNDLE_DEPTH = 8;
+
+    /** Without a viewer, packets requiring a per-player rewrite cannot be sent intact. */
     public static boolean shouldDropLockedInfo(Packet<?> packet) {
-        return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
+        return filterLockedInfo(packet, null, 0) != packet;
+    }
+
+    /** Returns the original packet, a self-only replacement, or null to suppress delivery. */
+    public static Packet<?> filterLockedInfo(Packet<?> packet, ServerPlayer player) {
+        return filterLockedInfo(packet, player, 0);
+    }
+
+    @SuppressWarnings("unchecked") // Every replacement below is a server-to-client play packet.
+    private static Packet<?> filterLockedInfo(Packet<?> packet, ServerPlayer player, int depth) {
+        if (packet == null || LOCKED_INFO_DROP.contains(packet.getClass())) {
+            return null;
+        }
+        if (packet instanceof ClientboundBundlePacket bundle) {
+            if (depth >= MAX_BUNDLE_DEPTH) {
+                return null;
+            }
+            return BundleContents.filter(bundle, bundle.subPackets(),
+                    child -> (Packet<? super ClientGamePacketListener>) filterLockedInfo(child, player, depth + 1),
+                    ClientboundBundlePacket::new);
+        }
+        if (packet instanceof ClientboundPlayerInfoUpdatePacket info) {
+            if (player == null) {
+                return null;
+            }
+            UUID self = player.getUUID();
+            boolean hasSelf = false;
+            boolean hasOther = false;
+            for (ClientboundPlayerInfoUpdatePacket.Entry entry : info.entries()) {
+                if (self.equals(entry.profileId())) {
+                    hasSelf = true;
+                } else {
+                    hasOther = true;
+                }
+            }
+            if (hasOther) {
+                return hasSelf ? new ClientboundPlayerInfoUpdatePacket(info.actions(), List.of(player)) : null;
+            }
+        }
+        if (packet instanceof ClientboundPlayerInfoRemovePacket remove) {
+            if (player == null) {
+                return null;
+            }
+            UUID self = player.getUUID();
+            if (remove.profileIds().stream().anyMatch(id -> !self.equals(id))) {
+                return remove.profileIds().contains(self) ? new ClientboundPlayerInfoRemovePacket(List.of(self)) : null;
+            }
+        }
+        if (packet instanceof ClientboundSystemChatPacket message && isOtherPlayerJoinLeaveMessage(message)) {
+            return null;
+        }
+        return packet;
+    }
+
+    static final class BundleContents {
+        private BundleContents() {}
+
+        static <T, B> B filter(B original, Iterable<T> children, UnaryOperator<T> filter, Function<List<T>, B> pack) {
+            List<T> kept = new ArrayList<>();
+            boolean changed = false;
+            for (T child : children) {
+                T result = filter.apply(child);
+                if (result != null) {
+                    kept.add(result);
+                }
+                changed |= result == null || result != child;
+            }
+            if (!changed) {
+                return original;
+            }
+            return kept.isEmpty() ? null : pack.apply(kept);
+        }
     }
 
     /**

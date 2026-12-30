@@ -1075,14 +1075,14 @@ final class ForgeCommands {
             return reply(actor.source, "unilogin.error.target_not_online", Map.of());
         }
         AuthSession sess = s.sessionOf(online);
-        if (sess == null) {
+        if (sess == null || sess.closed) {
             return reply(actor.source, "unilogin.error.target_not_online", Map.of());
         }
         if (sess.state == AuthState.AUTHENTICATED || sess.state == AuthState.EXEMPT) {
             auditCmd(s, actor, "forcelogin", sess.username, sess.playerId.toString(), "DENIED", "ERR_ALREADY_AUTHENTICATED", Map.of());
             return reply(actor.source, "unilogin.error.already_authenticated", Map.of());
         }
-        if (sess.inFlight) {
+        if (sess.inFlight || sess.state == AuthState.AUTHENTICATING) {
             auditCmd(s, actor, "forcelogin", sess.username, sess.playerId.toString(), "DENIED", "ERR_REQUEST_IN_FLIGHT", Map.of());
             return reply(actor.source, "unilogin.error.in_flight", Map.of());
         }
@@ -1096,23 +1096,25 @@ final class ForgeCommands {
                 } catch (Database.StorageException e) {
                     acc = null;
                 }
-                if (acc == null) {
-                    s.server.execute(() -> {
-                        auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
-                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
-                    });
-                    return;
-                }
                 final Database.AccountRecord facc = acc;
                 s.server.execute(() -> {
                     // H-02: validate attemptToken, inFlight and state before starting force-login commit.
                     if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
-                            || fs.inFlight || fs.state == AuthState.AUTHENTICATED || fs.state == AuthState.EXEMPT) {
+                            || fs.inFlight || fs.state != AuthState.UNAUTHENTICATED) {
+                        return;
+                    }
+                    if (facc == null) {
+                        auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "DENIED", "ERR_TARGET_NOT_FOUND", Map.of());
+                        reply(actor.source, "unilogin.error.target_not_found", Map.of());
                         return;
                     }
                     UniLoginPreAuthEvent pre = new UniLoginPreAuthEvent(System.currentTimeMillis(), fs.playerId, fs.username,
                             AuthSource.valueOf(facc.authSource), AuthMethod.FORCE_LOGIN, false);
                     ApiRuntime.dispatch(pre);
+                    if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
+                            || fs.inFlight || fs.state != AuthState.UNAUTHENTICATED) {
+                        return;
+                    }
                     if (pre.isCancelled()) {
                         s.emitFailurePublic(fs, 36, AuthMethod.FORCE_LOGIN, 0, 0);
                         auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "DENIED", "ERR_PREAUTH_DENIED", Map.of());
@@ -1139,14 +1141,13 @@ final class ForgeCommands {
                             }
                             final Database.LoginResult flr = lr;
                             s.server.execute(() -> {
-                                if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
-                                        || fs.state == AuthState.AUTHENTICATED || fs.state == AuthState.EXEMPT) {
+                                if (!UniLoginServer.AuthAttempt.isPending(s.sessionOf(online), fs, token)) {
                                     return;
                                 }
-                                if (flr != null && flr.status == Database.AccountStatus.OK) {
+                                if (flr != null && flr.status == Database.AccountStatus.OK && flr.account != null) {
                                     // H-02: populate fs.account and delegate through beginRestoreBeforeAuth / finalizeAuthSuccess.
                                     fs.account = flr.account;
-                                    s.completeForceLogin(fs, online, flr.account,
+                                    s.completeForceLogin(fs, online, flr.account, token,
                                             () -> {
                                                 auditCmd(s, actor, "forcelogin", fs.username, fs.playerId.toString(), "SUCCESS", null, Map.of());
                                                 reply(actor.source, "unilogin.cmd.forcelogin.success", Map.of("player", fs.username));
