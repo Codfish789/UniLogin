@@ -55,6 +55,7 @@ class AuthFlowTest {
     }
 
     static final class FakeBridge implements RuntimeBridge {
+        final java.util.Set<UUID> additionalOnline = java.util.concurrent.ConcurrentHashMap.newKeySet();
         final List<Sent> sent = new CopyOnWriteArrayList<>();
         final List<String> chats = new CopyOnWriteArrayList<>();
         final List<String> disconnects = new CopyOnWriteArrayList<>();
@@ -114,7 +115,7 @@ class AuthFlowTest {
         }
 
         public boolean isOnline(UUID playerId) {
-            return uuid.equals(playerId);
+            return uuid.equals(playerId) || additionalOnline.contains(playerId);
         }
 
         public UUID findOnlineUuid(String usernameLower) {

@@ -68,6 +68,14 @@ final class MetadataRestorePolicyTest {
         assertTrue(teamCreate > clear, "clear before team create");
         assertTrue(objectiveAdd > clear, "clear before objective start-tracking ADD");
         assertTrue(bossAdd > clear, "clear before bossbar add");
+        assertFalse(bridge.contains("sb.getObjectives()"), "never send or clear hidden objectives");
+        assertTrue(bridge.contains("objective.getName(), score.getOwner(), 0"),
+                "score removal constructor expects the objective before the score holder");
+        assertTrue(resync.contains("sb.getDisplayObjective(slot)") || resync.contains("displayedObjectives(sb)"),
+                "restore only objectives visible in display slots");
+        int visibleToPlayer = resync.indexOf("bar.isVisible() && bar.getPlayers().contains(p)");
+        assertTrue(visibleToPlayer > clear && visibleToPlayer < bossAdd,
+                "resync only visible boss bars assigned to this player");
         assertEquals(1, count(resync, "createAddOrModifyPacket("), "exactly one team restore send");
         assertEquals(1, count(resync, "getStartTrackingPackets("), "exactly one objective restore path");
         assertEquals(1, count(resync, "createAddPacket("), "exactly one bossbar restore send");
