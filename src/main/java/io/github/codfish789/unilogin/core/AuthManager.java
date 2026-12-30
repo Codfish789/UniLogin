@@ -1454,6 +1454,10 @@ public final class AuthManager implements ApiBridge.Backend {
             safeDisconnect(player, "unilogin.kick.shuttingDown");
             return;
         }
+        if (!protection.recoverFromVoidOnJoin(player)) {
+            safeDisconnect(player, "unilogin.kick.restoreFailed");
+            return;
+        }
         GameProfile profile = player.getGameProfile();
         String username = profile.getName();
         UUID uuid = profile.getId();
@@ -1994,7 +1998,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 try {
                     na.id = AccountDao.insert(c, pfx, na);
                 } catch (java.sql.SQLException e) {
-                    if (isUnique(e)) {
+                    if (UniqueViolation.matches(e)) {
                         out.status = AutoResult.Status.STALE;
                         return out;
                     }
@@ -2052,7 +2056,7 @@ public final class AuthManager implements ApiBridge.Backend {
             out.status = AutoResult.Status.OK;
             return out;
         } catch (java.sql.SQLException e) {
-            if (isUnique(e)) {
+            if (UniqueViolation.matches(e)) {
                 out.status = AutoResult.Status.STALE;
                 return out;
             }
@@ -2060,14 +2064,6 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    private static boolean isUnique(java.sql.SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
-        String m = e.getMessage();
-        return m != null && (m.toLowerCase(Locale.ROOT).contains("unique") || m.toLowerCase(Locale.ROOT).contains("duplicate entry"));
-    }
 
     private void performAutoIpSession(Session s, AuthLogic.ArrivalPlan plan, long now) {
         Arrival a = s.arrival;
@@ -3458,7 +3454,7 @@ public final class AuthManager implements ApiBridge.Backend {
                         // best-effort per team
                     }
                 }
-                for (Objective objective : sb.getObjectives()) {
+                for (Objective objective : displayedObjectives(sb)) {
                     try {
                         for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
                             player.connection.send(new ClientboundResetScorePacket(entry.owner(), objective.getName()));
@@ -3661,7 +3657,7 @@ public final class AuthManager implements ApiBridge.Backend {
                         // best-effort per team
                     }
                 }
-                for (Objective objective : sb.getObjectives()) {
+                for (Objective objective : displayedObjectives(sb)) {
                     try {
                         for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
                             player.connection.send(new ClientboundResetScorePacket(entry.owner(), objective.getName()));
@@ -4173,5 +4169,17 @@ public final class AuthManager implements ApiBridge.Backend {
 
     public int cryptoPoolQueueRemaining() {
         return cryptoPool.getQueue().remainingCapacity();
+    }
+
+    /** Vanilla only tracks displayed objectives. Even a removal discloses score holders. */
+    private static java.util.Set<Objective> displayedObjectives(net.minecraft.server.ServerScoreboard sb) {
+        java.util.Set<Objective> visible = new java.util.LinkedHashSet<>();
+        for (DisplaySlot slot : DisplaySlot.values()) {
+            Objective current = sb.getDisplayObjective(slot);
+            if (current != null) {
+                visible.add(current);
+            }
+        }
+        return visible;
     }
 }
