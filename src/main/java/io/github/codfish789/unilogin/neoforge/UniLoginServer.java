@@ -2169,11 +2169,20 @@ public final class UniLoginServer {
         }
     }
 
-    /** Force-saves all online player data (vanilla {@code PlayerManager.saveAllPlayerData}; the single-player save method is protected). */
+    /** The vanilla writer can swallow an I/O failure. Verify the replacement before deleting the backup. */
     private void savePlayerDataStrict(ServerPlayer player) throws Exception {
-        // saveAllPlayerData() writes every online player's data, including this player, so the
-        // restored position/inventory are durable before the pending_restore row is consumed.
+        if (!server.isSameThread() || server.getPlayerList().getPlayer(player.getUUID()) != player) {
+            throw new IOException("Player is not attached to this server");
+        }
+        net.minecraft.world.level.storage.TagValueOutput out = net.minecraft.world.level.storage.TagValueOutput
+                .createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, player.registryAccess());
+        player.saveWithoutId(out);
+        CompoundTag expected = out.buildResult();
+        PlayerSaveVerifier verifier = new PlayerSaveVerifier(
+                server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR)
+                        .resolve(player.getUUID() + ".dat"), expected::get);
         server.getPlayerList().saveAll();
+        verifier.verify(input -> NbtIo.readCompressed(input, net.minecraft.nbt.NbtAccounter.create(64L << 20))::get);
     }
 
     /** Common AUTHENTICATED transition: events, OK result, protection unlock and logging. */
