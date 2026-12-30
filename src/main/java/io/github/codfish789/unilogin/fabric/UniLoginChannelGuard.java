@@ -96,12 +96,7 @@ public final class UniLoginChannelGuard {
     private static final Set<Packet<?>> META_BYPASS_PACKETS =
             Collections.newSetFromMap(new ConcurrentHashMap<Packet<?>, Boolean>());
     private static final Map<UUID, Channel> CURRENT = new ConcurrentHashMap<>();
-    /**
-     * Boss bars are managed outside the classic scoreboard packets in 1.13.2. While a player is
-     * locked every BossBarS2CPacket sent to them is captured here (latest state per bar UUID) and
-     * dropped; on authentication the captured packets are replayed (bypass-marked) and on /logout
-     * REMOVE packets for the same bar UUIDs clear the client-side bars again.
-     */
+    /** ADD packets for non-scoreboard bars. A natural REMOVE revokes them even while logged in. */
     private static final Map<UUID, Map<UUID, BossBarS2CPacket>> BARS = new ConcurrentHashMap<>();
     /**
      * H-12: BossBarS2CPacket.getUuid() and getAction() are annotated @Environment(EnvType.CLIENT)
@@ -281,22 +276,19 @@ public final class UniLoginChannelGuard {
         if (uuid == null || packet == null || barUuid == null) {
             return;
         }
-        Map<UUID, BossBarS2CPacket> m = BARS.get(uuid);
-        if (m == null) {
-            m = new ConcurrentHashMap<>();
-            Map<UUID, BossBarS2CPacket> prev = BARS.putIfAbsent(uuid, m);
-            if (prev != null) {
-                m = prev;
+        BossBarS2CPacket.Action action = bossBarAction(packet);
+        if (action == BossBarS2CPacket.Action.REMOVE) {
+            Map<UUID, BossBarS2CPacket> m = BARS.get(uuid);
+            if (m != null) {
+                m.remove(barUuid);
             }
-        }
-        if (bossBarAction(packet) == BossBarS2CPacket.Action.REMOVE) {
-            m.remove(barUuid);
-        } else {
-            m.put(barUuid, packet);
+        } else if (action == BossBarS2CPacket.Action.ADD) {
+            // An UPDATE packet alone cannot create a bar on a freshly cleared client.
+            BARS.computeIfAbsent(uuid, ignored -> new ConcurrentHashMap<>()).put(barUuid, packet);
         }
     }
 
-    /** Captured server boss bars for a locked player, in no particular order. */
+    /** Captured server boss bars for this connection, in no particular order. */
     public static List<BossBarS2CPacket> barsOf(UUID uuid) {
         Map<UUID, BossBarS2CPacket> m = uuid == null ? null : BARS.get(uuid);
         if (m == null || m.isEmpty()) {
@@ -558,17 +550,10 @@ public final class UniLoginChannelGuard {
             if (msg instanceof Packet) {
                 boolean own = consumeOwnChat((Packet<?>) msg);
                 boolean metaBypass = consumeMetaBypass((Packet<?>) msg);
-                if (msg instanceof BossBarS2CPacket && !metaBypass) {
-                    try {
-                        AuthManager r = rm();
-                        if (r != null && r.shouldFilterLockedInfo(uuid)) {
-                            captureBossBar(uuid, (BossBarS2CPacket) msg);
-                        }
-                    } catch (Throwable t) {
-                        LOG.debug("UniLogin bossbar capture fault: {}", t.getClass().getSimpleName());
-                    }
-                }
                 if (isCurrent(uuid, ctx.channel())) {
+                    if (msg instanceof BossBarS2CPacket && !metaBypass) {
+                        captureBossBar(uuid, (BossBarS2CPacket) msg);
+                    }
                     try {
                         AuthManager rm = rm();
                         if (rm != null && rm.shouldFilterLockedInfo(uuid) && !rm.isListSyncBypass(uuid)

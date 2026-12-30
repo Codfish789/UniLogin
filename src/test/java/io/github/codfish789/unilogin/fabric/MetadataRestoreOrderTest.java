@@ -56,7 +56,39 @@ class MetadataRestoreOrderTest {
         assertTrue(initial.contains("clientMetadataCleared.add(playerId)"));
         assertTrue(initial.contains("PlayerListS2CPacket.Action.ADD_PLAYER, self"));
         assertFalse(initial.contains("REMOVE_PLAYER"));
-        assertTrue(source().contains("bar.method_21247() && bar.method_12770().contains(p)"));
+    }
+
+    @Test
+    void scoreboardSyncUsesDistinctDisplayedObjectives() throws Exception {
+        String src = source();
+        assertFalse(src.contains("sb.getObjectives()"));
+        assertTrue(count(src, "for (ScoreboardObjective obj : displayedObjectives(sb))") == 3);
+        String displayed = slice(src, " displayedObjectives(ServerScoreboard sb)", "private void clearClientMetadata(");
+        assertTrue(displayed.contains("LinkedHashSet<>"));
+        assertTrue(displayed.contains("sb.getObjectiveForSlot(slot)"));
+        assertTrue(displayed.contains("if (objective != null)"));
+        assertTrue(displayed.contains("displayed.add(objective)"));
+    }
+
+    @Test
+    void bossBarClearAndRestoreShareViewerScopeAndDiscardRevokedEntries() throws Exception {
+        String src = source();
+        String sync = slice(src, "private void syncBossBars(", "private void clearClientMetadata(");
+        String scope = "bar.method_21247() && bar.method_12770().contains(p)";
+        assertTrue(sync.contains(scope));
+        assertTrue(sync.indexOf("managed.add(") >= 0 && sync.indexOf("managed.add(") < sync.indexOf(scope));
+        assertTrue(sync.indexOf(scope) < sync.indexOf("sendMeta(p, packet)"));
+        assertTrue(sync.contains("id == null || managed.contains(id)"));
+        assertTrue(sync.contains("UniLoginChannelGuard.bossBarRemovePacket(bp)"));
+        assertTrue(count(src, "syncBossBars(p, playerId, BossBarS2CPacket.Action.REMOVE)") == 2);
+        assertTrue(count(src, "syncBossBars(p, playerId, BossBarS2CPacket.Action.ADD)") == 1);
+        String guard = source("fabric/UniLoginChannelGuard");
+        String capture = slice(guard, "private static void captureBossBar(", "public static List<BossBarS2CPacket> barsOf(");
+        assertTrue(capture.contains("Action.REMOVE") && capture.contains("m.remove(barUuid)"));
+        assertTrue(capture.contains("else if (action == BossBarS2CPacket.Action.ADD)"));
+        String outbound = slice(guard, "boolean metaBypass = consumeMetaBypass(", "captureBossBar(uuid,");
+        assertTrue(outbound.contains("isCurrent(uuid, ctx.channel())") && outbound.contains("!metaBypass"));
+        assertFalse(outbound.contains("shouldFilterLockedInfo"));
     }
 
     @Test
@@ -91,8 +123,7 @@ class MetadataRestoreOrderTest {
                 "objective score remove");
         assertTrue(body.contains("new ScoreboardObjectiveUpdateS2CPacket(obj, 1)"), "objective remove (mode 1)");
         assertTrue(body.contains("new ScoreboardDisplayS2CPacket(i, null)"), "all display slots -> null");
-        assertTrue(body.contains("new BossBarS2CPacket(BossBarS2CPacket.Action.REMOVE, bar)"), "viewer bossbar remove (manager)");
-        assertTrue(body.contains("UniLoginChannelGuard.bossBarRemovePacket(bp)"), "captured bossbar remove fallback");
+        assertTrue(body.contains("syncBossBars(p, playerId, BossBarS2CPacket.Action.REMOVE)"), "clear viewer bossbars");
         assertTrue(body.contains("for (int i = 0; i < DISPLAY_SLOTS; i++)"), "all display slots covered");
 
         // Metadata-only: must NOT touch the player list / Tab header-footer / bypass window / server state.

@@ -10,8 +10,10 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -853,6 +855,51 @@ public final class FabricBridge implements RuntimeBridge {
         sendMeta(self, new PlayerListS2CPacket(PlayerListS2CPacket.Action.ADD_PLAYER, self));
     }
 
+    /**
+     * Use the same viewer scope when clearing and restoring. For a managed bar the
+     * current visibility and players supersede any cached packets, including when
+     * no managed bar is visible. Keep separately captured mod bars per connection.
+     */
+    private void syncBossBars(ServerPlayerEntity p, UUID playerId, BossBarS2CPacket.Action action) {
+        Set<UUID> managed = new HashSet<>();
+        net.minecraft.class_4403 bars = server.method_20336();
+        if (bars != null) {
+            for (net.minecraft.class_4402 bar : bars.method_20483()) {
+                BossBarS2CPacket packet = new BossBarS2CPacket(action, bar);
+                managed.add(UniLoginChannelGuard.bossBarUuid(packet));
+                if (bar.method_21247() && bar.method_12770().contains(p)) {
+                    sendMeta(p, packet);
+                }
+            }
+        }
+        for (BossBarS2CPacket bp : UniLoginChannelGuard.barsOf(playerId)) {
+            UUID id = UniLoginChannelGuard.bossBarUuid(bp);
+            if (id == null || managed.contains(id)) {
+                continue;
+            }
+            BossBarS2CPacket packet = action == BossBarS2CPacket.Action.REMOVE
+                    ? UniLoginChannelGuard.bossBarRemovePacket(bp) : bp;
+            if (packet != null) {
+                sendMeta(p, packet);
+            }
+        }
+    }
+
+    /**
+     * Vanilla only synchronizes displayed objectives. Even a reset for a private objective
+     * reveals its name and score holders. An objective can occupy more than one slot.
+     */
+    private static java.util.Set<ScoreboardObjective> displayedObjectives(ServerScoreboard sb) {
+        java.util.Set<ScoreboardObjective> displayed = new java.util.LinkedHashSet<>();
+        for (int slot = 0; slot < DISPLAY_SLOTS; slot++) {
+            ScoreboardObjective objective = sb.getObjectiveForSlot(slot);
+            if (objective != null) {
+                displayed.add(objective);
+            }
+        }
+        return displayed;
+    }
+
     /** Pre-clear a previously delivered snapshot so an explicit resync is idempotent. */
     private void clearClientMetadata(ServerPlayerEntity p, UUID playerId) {
         try {
@@ -865,7 +912,7 @@ public final class FabricBridge implements RuntimeBridge {
                         // best-effort per team
                     }
                 }
-                for (ScoreboardObjective obj : sb.getObjectives()) {
+                for (ScoreboardObjective obj : displayedObjectives(sb)) {
                     try {
                         Collection<ScoreboardPlayerScore> scores = sb.getAllPlayerScores(obj);
                         if (scores != null) {
@@ -899,30 +946,7 @@ public final class FabricBridge implements RuntimeBridge {
         } catch (Throwable t) {
             LOG.debug("UniLogin auth metadata pre-clear (scoreboard) failed: {}", t.getClass().getSimpleName());
         }
-        try {
-            net.minecraft.class_4403 bars = server.method_20336();
-            if (bars != null) {
-                for (net.minecraft.class_4402 bar : bars.method_20483()) {
-                    try {
-                        sendMeta(p, new BossBarS2CPacket(BossBarS2CPacket.Action.REMOVE, bar));
-                    } catch (Throwable ignored) {
-                        // best-effort per bar
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            LOG.debug("UniLogin auth metadata pre-clear (bossbar manager) failed: {}", t.getClass().getSimpleName());
-        }
-        try {
-            for (BossBarS2CPacket bp : UniLoginChannelGuard.barsOf(playerId)) {
-                BossBarS2CPacket removePkt = UniLoginChannelGuard.bossBarRemovePacket(bp);
-                if (removePkt != null) {
-                    sendMeta(p, removePkt);
-                }
-            }
-        } catch (Throwable t) {
-            LOG.debug("UniLogin auth metadata pre-clear (captured bossbar) failed: {}", t.getClass().getSimpleName());
-        }
+        syncBossBars(p, playerId, BossBarS2CPacket.Action.REMOVE);
     }
 
     @Override
@@ -959,7 +983,7 @@ public final class FabricBridge implements RuntimeBridge {
                     for (Team team : sb.getTeams()) {
                         sendMeta(p, new TeamS2CPacket(team, 0));
                     }
-                    for (ScoreboardObjective obj : sb.getObjectives()) {
+                    for (ScoreboardObjective obj : displayedObjectives(sb)) {
                         sendMeta(p, new ScoreboardObjectiveUpdateS2CPacket(obj, 0));
                         Collection<ScoreboardPlayerScore> scores = sb.getAllPlayerScores(obj);
                         if (scores != null) {
@@ -974,28 +998,7 @@ public final class FabricBridge implements RuntimeBridge {
                         sendMeta(p, new ScoreboardDisplayS2CPacket(i, sb.getObjectiveForSlot(i)));
                     }
                 }
-                // Boss bars: re-send every vanilla custom boss bar from the authoritative server
-                // manager (class_4403) — same semantics as the 1.13.2-Forge resync. If the manager
-                // is unavailable, fall back to the packets captured by the outbound guard.
-                boolean sentBars = false;
-                try {
-                    net.minecraft.class_4403 bars = server.method_20336();
-                    if (bars != null) {
-                        for (net.minecraft.class_4402 bar : bars.method_20483()) {
-                            if (bar.method_21247() && bar.method_12770().contains(p)) {
-                                sendMeta(p, new BossBarS2CPacket(BossBarS2CPacket.Action.ADD, bar));
-                                sentBars = true;
-                            }
-                        }
-                    }
-                } catch (Throwable t) {
-                    LOG.debug("UniLogin bossbar manager resync unavailable: {}", t.getClass().getSimpleName());
-                }
-                if (!sentBars) {
-                    for (BossBarS2CPacket bp : UniLoginChannelGuard.barsOf(playerId)) {
-                        sendMeta(p, bp);
-                    }
-                }
+                syncBossBars(p, playerId, BossBarS2CPacket.Action.ADD);
                 // The client holds the authoritative snapshot again; a later re-resync (without
                 // an intervening hide) will pre-clear first.
                 clientMetadataCleared.remove(playerId);
@@ -1036,7 +1039,7 @@ public final class FabricBridge implements RuntimeBridge {
                     for (int i = 0; i < DISPLAY_SLOTS; i++) {
                         sendMeta(p, new ScoreboardDisplayS2CPacket(i, null));
                     }
-                    for (ScoreboardObjective obj : sb.getObjectives()) {
+                    for (ScoreboardObjective obj : displayedObjectives(sb)) {
                         Collection<ScoreboardPlayerScore> scores = sb.getAllPlayerScores(obj);
                         if (scores != null) {
                             for (ScoreboardPlayerScore sc : scores) {
@@ -1051,23 +1054,7 @@ public final class FabricBridge implements RuntimeBridge {
                         sendMeta(p, new TeamS2CPacket(team, 1));
                     }
                 }
-                // Actively clear the client-side boss bars that were shown after authentication.
-                try {
-                    net.minecraft.class_4403 bars = server.method_20336();
-                    if (bars != null) {
-                        for (net.minecraft.class_4402 bar : bars.method_20483()) {
-                            sendMeta(p, new BossBarS2CPacket(BossBarS2CPacket.Action.REMOVE, bar));
-                        }
-                    }
-                } catch (Throwable t) {
-                    LOG.debug("UniLogin bossbar clear unavailable: {}", t.getClass().getSimpleName());
-                }
-                for (BossBarS2CPacket bp : UniLoginChannelGuard.barsOf(playerId)) {
-                    BossBarS2CPacket removePkt = UniLoginChannelGuard.bossBarRemovePacket(bp);
-                    if (removePkt != null) {
-                        sendMeta(p, removePkt);
-                    }
-                }
+                syncBossBars(p, playerId, BossBarS2CPacket.Action.REMOVE);
             } catch (Throwable t) {
                 LOG.warn("UniLogin relock metadata hide failed: {}", t.getClass().getSimpleName());
             } finally {
