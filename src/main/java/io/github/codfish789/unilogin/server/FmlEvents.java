@@ -4,9 +4,18 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
 
 /** FML-bus lifecycle events: login/logout and the server tick that drives all timers. */
 public final class FmlEvents {
+
+    @SubscribeEvent
+    public void onServerConnection(FMLNetworkEvent.ServerConnectionFromClientEvent event) {
+        UniLoginRuntime runtime = UniLoginRuntime.get();
+        if (runtime != null) {
+            runtime.onServerConnection(event.getManager());
+        }
+    }
 
     @SubscribeEvent
     public void onLogin(PlayerEvent.PlayerLoggedInEvent e) {

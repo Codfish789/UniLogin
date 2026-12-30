@@ -202,7 +202,7 @@ public class SecurityAuditRemediationTest {
         EmbeddedChannel ch = new EmbeddedChannel(guard);
         ch.writeOutbound(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.ADD, info));
         assertNull(ch.readOutbound());
-        assertEquals(1, OutboundGuard.trackedBossBarCount(playerId));
+        assertEquals(1, guard.trackedBossBarCount());
 
         OutboundGuard.runWithMetaBypass(new Runnable() {
             @Override
@@ -211,10 +211,10 @@ public class SecurityAuditRemediationTest {
             }
         });
         assertNotNull(ch.readOutbound());
-        assertEquals("bypass REMOVE must keep tracked bar for auth restore", 1, OutboundGuard.trackedBossBarCount(playerId));
+        assertEquals("bypass REMOVE must keep tracked bar for auth restore", 1, guard.trackedBossBarCount());
 
         ch.close();
-        assertEquals(0, OutboundGuard.trackedBossBarCount(playerId));
+        assertEquals(0, guard.trackedBossBarCount());
     }
 
     @Test
