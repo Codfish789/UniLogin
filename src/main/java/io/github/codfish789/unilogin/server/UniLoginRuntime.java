@@ -79,7 +79,6 @@ import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -119,7 +118,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     private final ConcurrentHashMap<UUID, AuthSession> sessions = new ConcurrentHashMap<UUID, AuthSession>();
     private final ConcurrentHashMap<String, UUID> byLower = new ConcurrentHashMap<String, UUID>();
-    private final ConcurrentLinkedQueue<Runnable> mainQueue = new ConcurrentLinkedQueue<Runnable>();
+    private final MainThreadQueue mainQueue = new MainThreadQueue();
     private final ConcurrentHashMap<String, PendingMigration> pendingMigrations = new ConcurrentHashMap<String, PendingMigration>();
     private final ConcurrentHashMap<String, PendingPurge> pendingPurges = new ConcurrentHashMap<String, PendingPurge>();
     private final Map<String, String> aliasToRoot = new ConcurrentHashMap<String, String>();
@@ -429,13 +428,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         ready = false;
         try {
             for (AuthSession s : sessions.values()) {
+                if (s.vitalsSnapshotted) {
+                    restoreVitals(onlinePlayer(s.uuid), s);
+                }
                 s.closed = true;
                 s.state = AuthState.UNAUTHENTICATED;
                 s.keyPair = null;
             }
             sessions.clear();
             byLower.clear();
-            mainQueue.clear();
+            mainQueue.close();
             if (authPool != null) {
                 authPool.shutdown();
                 authPool.awaitTermination(config().storage.shutdownDrainTimeoutMs, TimeUnit.MILLISECONDS);
@@ -468,8 +470,18 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     // ==================================================================
 
     public void runOnMain(Runnable r) {
-        if (r != null) {
-            mainQueue.add(r);
+        mainQueue.offerInput(r);
+    }
+
+    private void completeOnMain(Runnable result) {
+        if (shuttingDown) {
+            return;
+        }
+        if (isServerThread()) {
+            // A rejected submission may already be on the thread that drains this queue.
+            result.run();
+        } else {
+            mainQueue.complete(result);
         }
     }
 
@@ -568,6 +580,45 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     // Player join / leave
     // ==================================================================
 
+    private static boolean isLoginExempt(MinecraftServer server, boolean dedicated, boolean onlineMode,
+                                         UniLoginConfig cfg, String name) {
+        if (server == null || cfg == null || name == null) {
+            return false;
+        }
+        if (dedicated) {
+            return onlineMode && !cfg.auth.enableInOnlineMode;
+        }
+        return isIntegratedLoginExempt(server, cfg, server.getServerOwner(), name);
+    }
+
+    // Integrated servers can report online mode without verifying a remote LAN account.
+    static boolean forceOnlineMode(boolean dedicated, boolean onlineMode, boolean enableInOnlineMode) {
+        return dedicated && onlineMode && enableInOnlineMode;
+    }
+
+    // IntegratedServer belongs to the client distribution. Resolve its MCP/SRG getter
+    // only on integrated servers and read the current value on each login.
+    static boolean isIntegratedLoginExempt(Object server, UniLoginConfig cfg, String owner, String name) {
+        if (!cfg.lan.authEnabled || (cfg.lan.hostBypass && owner != null && owner.equalsIgnoreCase(name))) {
+            return true;
+        }
+        for (String getter : new String[]{"getPublic", "func_71344_c"}) {
+            try {
+                java.lang.reflect.Method method = server.getClass().getMethod(getter);
+                if (method.getReturnType() == boolean.class && !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+                    // An unpublished singleplayer world is always exempt, even with hostBypass disabled.
+                    return Boolean.FALSE.equals(method.invoke(server));
+                }
+            } catch (NoSuchMethodException missing) {
+                // Try the other namespace.
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return false;
+            }
+        }
+        // An unknown publication state must not grant a remote login exemption.
+        return false;
+    }
+
     /** Called from PlayerLoggedInEvent on the server main thread. */
     public void onPlayerJoin(final EntityPlayerMP player) {
         if (player == null || player instanceof net.minecraftforge.common.util.FakePlayer) {
@@ -591,18 +642,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         boolean dedicated = server != null && server.isDedicatedServer();
         boolean onlineMode = server != null && server.isServerInOnlineMode();
         UniLoginConfig cfg = config();
-        boolean exempt = false;
-        if (dedicated && onlineMode && !cfg.auth.enableInOnlineMode) {
-            exempt = true;
-        }
-        if (server != null && !dedicated) {
-            if (!cfg.lan.authEnabled) {
-                exempt = true;
-            } else if (cfg.lan.hostBypass && server.getServerOwner() != null
-                    && server.getServerOwner().equalsIgnoreCase(name)) {
-                exempt = true;
-            }
-        }
+        boolean exempt = isLoginExempt(server, dedicated, onlineMode, cfg, name);
         // anti-collision: another live session with the same lowercase name or (non-offline) UUID
         AuthSession existingName = sessionByLower(lower);
         if (existingName != null && !existingName.uuid.equals(uuid)) {
@@ -628,7 +668,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (exempt) {
             s.exempt = true;
             s.state = AuthState.EXEMPT;
-            if (onlineMode) {
+            if (dedicated && onlineMode) {
                 s.authSource = AuthSource.PREMIUM_VERIFIED;
             }
             LOG.info("UniLogin: {} joined in EXEMPT mode", name);
@@ -649,13 +689,13 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         // Scoreboard/display slots and Tab header/footer; the outbound guard keeps them
         // hidden until authentication (and after /logout relock).
         lockHideMetadata(s);
-        final boolean online = onlineMode;
+        final boolean forcedOnlineMode = forceOnlineMode(dedicated, onlineMode, cfg.auth.enableInOnlineMode);
         try {
             authPool.execute(new Runnable() {
                 @Override
                 public void run() {
-                    Precheck p = doPrecheck(s, online);
-                    runOnMain(new Runnable() {
+                    Precheck p = doPrecheck(s, forcedOnlineMode);
+                    completeOnMain(new Runnable() {
                         @Override
                         public void run() {
                             applyPrecheck(s, p);
@@ -676,11 +716,15 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             return;
         }
         UUID uuid = player.getUniqueID();
+        if (uuid == null) {
+            return;
+        }
         String name = player.getName();
         io.netty.channel.Channel leavingChannel = findGuardChannel(player);
         AuthSession s = sessions.get(uuid);
         if (s != null) {
-            if (leavingChannel != null && s.guardChannel != null && s.guardChannel != leavingChannel) {
+            if (s.guardChannel != null && s.guardChannel != leavingChannel
+                    && (leavingChannel != null || guardRegistry.isInstalled(uuid))) {
                 // Stale disconnect from an older connection for the same UUID: never tear down the active session!
                 guardRegistry.onInactive(uuid, leavingChannel);
                 return;
@@ -835,8 +879,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     // BEFORE the vanilla encoder turns them into ByteBuf, the filter must be
                     // AFTER "encoder" in pipeline order (closer to the tail). addBefore(encoder)
                     // only ever saw encoded ByteBufs and silently filtered nothing.
-                    ch.pipeline().addAfter(OutboundGuard.ENCODER_NAME, OutboundGuard.HANDLER_NAME,
-                            new OutboundGuard(uuid, this));
+                    if (ch.pipeline().get(OutboundGuard.ENCODER_NAME) != null) {
+                        ch.pipeline().addAfter(OutboundGuard.ENCODER_NAME, OutboundGuard.HANDLER_NAME,
+                                new OutboundGuard(uuid, this));
+                    } else {
+                        // Integrated-server local channels pass packets directly without an encoder.
+                        ch.pipeline().addBefore(InboundGuard.PACKET_HANDLER_NAME, OutboundGuard.HANDLER_NAME,
+                                new OutboundGuard(uuid, this));
+                    }
                 }
                 if (ch.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
                     ok = false;
@@ -1284,7 +1334,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                         kp = null;
                     }
                     final KeyPair result = kp;
-                    runOnMain(new Runnable() {
+                    completeOnMain(new Runnable() {
                         @Override
                         public void run() {
                             if (s.closed || sessions.get(s.uuid) != s || s.attemptToken != epoch) {
@@ -1374,7 +1424,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     out.code = ResultCode.ERR_INTERNAL;
                     LOG.error("UniLogin auto-login failed ({})", e.getClass().getSimpleName());
                 }
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         applyAutoOutcome(s, out, offlineArrival);
@@ -1428,7 +1478,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 @Override
                 public void run() {
                     final KeyPair kp = Crypto.generateRsaKeyPair();
-                    runOnMain(new Runnable() {
+                    completeOnMain(new Runnable() {
                         @Override
                         public void run() {
                             if (s.closed || sessions.get(s.uuid) != s || s.attemptToken != epoch) {
@@ -1538,7 +1588,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         } catch (RejectedExecutionException e) {
             LOG.warn("UniLogin auth queue saturated; rejecting current request only");
             if (onRejected != null) {
-                runOnMain(onRejected);
+                completeOnMain(onRejected);
             }
         }
     }
@@ -1552,10 +1602,6 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
             }
         });
-    }
-
-    private void submitAuth(final Runnable r) {
-        submitAuth(r, (Runnable) null);
     }
 
     private void sendAuthResult(UUID uuid, int action, long requestId, ResultCode code, int remaining,
@@ -1574,7 +1620,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     // Inbound protocol frames (called on main thread)
     // ==================================================================
 
-    public void onWire(UUID uuid, byte[] wire) {
+    void onWire(UUID uuid, byte[] wire, EntityPlayerMP source) {
+        // A packet queued before disconnect must never reach a replacement session.
+        if (source == null || onlinePlayer(uuid) != source) {
+            return;
+        }
         AuthSession s = sessions.get(uuid);
         if (s == null || s.closed || s.exempt) {
             return;
@@ -1840,7 +1890,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 @Override
                 public void run() {
                     final Decrypted dec = decryptSubmit(kp, rid, rsaCt, iv, ct);
-                    runOnMain(new Runnable() {
+                    completeOnMain(new Runnable() {
                         @Override
                         public void run() {
                             handleDecrypted(s, token, rid, dec);
@@ -1978,7 +2028,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     final AuthOutcome out = action == Frames.ACTION_LOGIN
                             ? runLoginTask(s, password, preSource)
                             : runRegisterTask(s, password, preSource);
-                    runOnMain(new Runnable() {
+                    completeOnMain(new Runnable() {
                         @Override
                         public void run() {
                             applySubmitOutcome(s, token, action, rid, out);
@@ -2837,7 +2887,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             return;
         }
         s.vitalsSnapshotted = true;
-        s.snapHealth = Math.max(0.5f, p.getHealth());
+        s.snapHealth = p.getHealth();
         net.minecraft.util.FoodStats fs = p.getFoodStats();
         s.snapFoodLevel = fs != null ? fs.getFoodLevel() : 20;
         s.snapSaturation = fs != null ? fs.getSaturationLevel() : 5.0f;
@@ -2845,25 +2895,36 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.snapFireTicks = Math.max(0, readFireTicks(p));
     }
 
-    private static void restoreVitals(EntityPlayerMP p, AuthSession s) {
-        if (s == null || !s.vitalsSnapshotted) {
+    private void restoreVitals(EntityPlayerMP p, AuthSession s) {
+        if (p == null || s == null || !s.vitalsSnapshotted) {
             return;
         }
         s.vitalsSnapshotted = false;
-        if (p == null) {
-            return;
-        }
         try {
-            float maxHp = p.getMaxHealth();
-            float targetHp = Math.min(maxHp, Math.max(0.5f, s.snapHealth));
-            if (p.getHealth() != targetHp) {
-                p.setHealth(targetHp);
+            applyLockedVitals(p, s, config().protection, true);
+        } catch (RuntimeException ignored) {
+            // Disconnect must still complete if another mod has already torn down the player.
+        }
+    }
+
+    private static void applyLockedVitals(EntityPlayerMP p, AuthSession s,
+                                          UniLoginConfig.Protection protection, boolean restoring) {
+        if (protection.damageImmunity) {
+            writeFireTicks(p, restoring ? s.snapFireTicks : 0);
+            if (!restoring) {
+                p.hurtTime = 0;
+                p.deathTime = 0;
             }
+            float hp = Math.min(s.snapHealth, p.getMaxHealth());
+            if (hp > 0f && p.getHealth() != hp) {
+                p.setHealth(hp);
+            }
+        }
+        if (protection.hungerLock) {
             writeFoodStats(p, s.snapFoodLevel, s.snapSaturation);
+        }
+        if (protection.oxygenLock && p.getAir() != s.snapAir) {
             p.setAir(s.snapAir);
-            writeFireTicks(p, s.snapFireTicks);
-        } catch (Throwable ignored) {
-            // best effort
         }
     }
 
@@ -2903,22 +2964,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         p.fallDistance = 0f;
         p.onGround = true;
         resetFloatingTicks(p);
-        // M-01: hold vitals at their pre-lock snapshot (never grant free heal/food/air/extinguish on /logout).
-        writeFireTicks(p, 0);
-        p.hurtTime = 0;
-        p.deathTime = 0;
-        if (s.vitalsSnapshotted) {
-            float targetHp = Math.min(p.getMaxHealth(), Math.max(0.5f, s.snapHealth));
-            if (p.getHealth() != targetHp) {
-                p.setHealth(targetHp);
-            }
-            if (cfg.protection.hungerLock) {
-                writeFoodStats(p, s.snapFoodLevel, s.snapSaturation);
-            }
-            if (cfg.protection.oxygenLock) {
-                p.setAir(s.snapAir);
-            }
-        }
+        applyLockedVitals(p, s, cfg.protection, false);
         if (p.isUsingItem()) {
             p.clearItemInUse();
         }
@@ -3692,27 +3738,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     // ==================================================================
 
     /**
-     * Channel-bound inbound chat entry used by {@link InboundGuard}
-     * ({@link InboundGuard.Sink#onInboundChat(UUID, String)}). Resolves the live player on the
-     * Netty thread; a missing player is always consumed (fail-closed: never leak raw chat).
-     */
-    @Override
-    public boolean onInboundChat(UUID uuid, String rawMessage) {
-        EntityPlayerMP p = onlinePlayer(uuid);
-        if (p == null) {
-            return true;
-        }
-        return onInboundChat(p, rawMessage);
-    }
-
-    /**
      * Called from the netty inbound guard for C01PacketChatMessage. Returns true when the
      * packet was consumed (must NOT be forwarded to vanilla, so no chat/command logging),
      * false when vanilla should process it normally.
      */
-    public boolean onInboundChat(final EntityPlayerMP player, String rawMessage) {
-        final UUID uuid = player.getUniqueID();
-        final AuthSession s = sessions.get(uuid);
+    public boolean onInboundChat(EntityPlayerMP player, String rawMessage) {
+        return player == null || onInboundChat(player.getUniqueID(), rawMessage);
+    }
+
+    @Override
+    public boolean onInboundChat(UUID uuid, String rawMessage) {
+        final AuthSession s = uuid == null ? null : sessions.get(uuid);
         String normalized = org.apache.commons.lang3.StringUtils.normalizeSpace(rawMessage == null ? "" : rawMessage);
         if (s == null || s.closed) {
             return true; // untracked connection: never let chat leak before authentication state exists
@@ -3725,7 +3761,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 runOnMain(new Runnable() {
                     @Override
                     public void run() {
-                        processPlayerCommand(player, normalized);
+                        processQueuedCommand(s, normalized);
                     }
                 });
                 return true;
@@ -3737,7 +3773,9 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             runOnMain(new Runnable() {
                 @Override
                 public void run() {
-                    sendChat(s, "unilogin.chat.missingSlash", null);
+                    if (!s.closed && sessions.get(s.uuid) == s) {
+                        sendChat(s, "unilogin.chat.missingSlash", null);
+                    }
                 }
             });
             return true; // drop: never broadcast, never log
@@ -3753,18 +3791,30 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             runOnMain(new Runnable() {
                 @Override
                 public void run() {
-                    processPlayerCommand(player, normalized);
+                    processQueuedCommand(s, normalized);
                 }
             });
         } else {
             runOnMain(new Runnable() {
                 @Override
                 public void run() {
-                    sendChat(s, "unilogin.error.command_not_allowed", null);
+                    if (!s.closed && sessions.get(s.uuid) == s) {
+                        sendChat(s, "unilogin.error.command_not_allowed", null);
+                    }
                 }
             });
         }
         return true;
+    }
+
+    /** Resolve the player only on the server thread, against the session that sent the command. */
+    private void processQueuedCommand(AuthSession s, String command) {
+        if (!s.closed && sessions.get(s.uuid) == s) {
+            EntityPlayerMP player = onlinePlayer(s.uuid);
+            if (player != null) {
+                processPlayerCommand(player, command);
+            }
+        }
     }
 
     /**
@@ -4103,7 +4153,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             @Override
             public void run() {
                 final AuthOutcome out = runLoginTask(ss, pwBytes, ss.authSource);
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         applyCommandLoginOutcome(cs, ss, token, out);
@@ -4114,6 +4164,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             @Override
             public void run() {
                 if (!ss.closed && sessions.get(ss.uuid) == ss && ss.attemptToken == token) {
+                    ss.attemptToken++;
                     ss.inFlight = false;
                     ss.state = AuthState.UNAUTHENTICATED;
                     replyErrorForCode(cs, ResultCode.ERR_SERVER_BUSY, config());
@@ -4245,7 +4296,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             @Override
             public void run() {
                 final AuthOutcome out = runRegisterTask(ss, pwBytes, null);
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         applyCommandRegisterOutcome(cs, ss, token, out);
@@ -4256,6 +4307,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             @Override
             public void run() {
                 if (!ss.closed && sessions.get(ss.uuid) == ss && ss.attemptToken == token) {
+                    ss.attemptToken++;
                     ss.inFlight = false;
                     ss.state = AuthState.UNAUTHENTICATED;
                     replyErrorForCode(cs, ResultCode.ERR_SERVER_BUSY, config());
@@ -4380,7 +4432,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                         logStorageError("logout", e);
                     }
                 }
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (ss.closed || sessions.get(ss.uuid) != ss) {
@@ -4393,7 +4445,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                                 @Override
                                 public void run() {
                                     final KeyPair kp = Crypto.generateRsaKeyPair();
-                                    runOnMain(new Runnable() {
+                                    completeOnMain(new Runnable() {
                                         @Override
                                         public void run() {
                                             if (ss.closed || sessions.get(ss.uuid) != ss || ss.attemptToken != epoch) {
@@ -4450,6 +4502,13 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     }
                 });
             }
+        }, new Runnable() {
+            @Override
+            public void run() {
+                if (!ss.closed && sessions.get(ss.uuid) == ss) {
+                    sendChallengeAfterKey(ss);
+                }
+            }
         });
     }
 
@@ -4489,7 +4548,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             @Override
             public void run() {
                 final ResultCode result = performSelfPasswordChange(ss, accountId, oldBytes, newBytes);
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (result == ResultCode.OK) {
@@ -4601,7 +4660,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     Arrays.fill(pwBytes, (byte) 0);
                 }
                 final ResultCode res = result;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res == ResultCode.OK) {
@@ -4813,7 +4872,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     Arrays.fill(pwChars, '\0');
                 }
                 final ResultCode res = result;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res == ResultCode.OK) {
@@ -4865,7 +4924,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
                 final Records.Account acc = targetAcc;
                 final ResultCode res = result;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res != ResultCode.OK) {
@@ -4951,7 +5010,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
                 final Records.Account account = acc;
                 final ResultCode res = result;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res != ResultCode.OK) {
@@ -5045,7 +5104,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     out.code = ResultCode.ERR_STORAGE_UNAVAILABLE;
                 }
                 final AuthOutcome res = out;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res.code == ResultCode.OK) {
@@ -5159,7 +5218,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 final boolean ipT = ipTarget;
                 final boolean ch = changed;
                 final String canon = canonical;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res != ResultCode.OK) {
@@ -5217,7 +5276,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     }
                 } catch (StorageException e) {
                     logStorageError("info", e);
-                    runOnMain(new Runnable() {
+                    completeOnMain(new Runnable() {
                         @Override
                         public void run() {
                             replyErrorForCode(cs, ResultCode.ERR_STORAGE_UNAVAILABLE, config());
@@ -5225,7 +5284,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     });
                     return;
                 }
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res != ResultCode.OK || a == null) {
@@ -5336,7 +5395,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
                 final Records.Account account = acc;
                 final ResultCode res = result;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res == ResultCode.OK) {
@@ -5419,7 +5478,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
                 final Records.Account account = acc;
                 final ResultCode res = result;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (res == ResultCode.OK) {
@@ -5624,7 +5683,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
                 final Records.PurgeResult r = result;
                 final boolean err = error;
-                runOnMain(new Runnable() {
+                completeOnMain(new Runnable() {
                     @Override
                     public void run() {
                         if (r == null) {
@@ -5883,6 +5942,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
         EntityPlayerMP p = onlinePlayer(uuid);
         if (p != null) {
+            restoreVitals(p, s);
             String locale = s != null ? effectiveLocale(s) : config().language.defaultLocale;
             Map<String, String> ph = new HashMap<String, String>();
             if (banMs > 0) {

@@ -49,6 +49,16 @@ public final class ForgeEvents {
         return rt != null && rt.isLocked(((EntityPlayerMP) p).getUniqueID());
     }
 
+    private static boolean damageProtected(EntityPlayer player) {
+        UniLoginRuntime runtime = UniLoginRuntime.get();
+        return runtime != null && runtime.config().protection.damageImmunity && locked(player);
+    }
+
+    private static boolean targetProtected(EntityPlayer player) {
+        UniLoginRuntime runtime = UniLoginRuntime.get();
+        return runtime != null && runtime.config().protection.mobTargetImmunity && locked(player);
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent e) {
         if (locked(e.entityPlayer)) {
@@ -71,7 +81,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onLivingAttack(LivingAttackEvent e) {
-        if (e.entity instanceof EntityPlayer && locked((EntityPlayer) e.entity)) {
+        if (e.entity instanceof EntityPlayer && damageProtected((EntityPlayer) e.entity)) {
             e.setCanceled(true);
         }
         if (e.source != null && e.source.getEntity() instanceof EntityPlayer
@@ -82,7 +92,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onLivingHurt(LivingHurtEvent e) {
-        if (e.entity instanceof EntityPlayer && locked((EntityPlayer) e.entity)) {
+        if (e.entity instanceof EntityPlayer && damageProtected((EntityPlayer) e.entity)) {
             e.ammount = 0f;
             e.setCanceled(true);
         }
@@ -90,7 +100,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onLivingFall(LivingFallEvent e) {
-        if (e.entity instanceof EntityPlayer && locked((EntityPlayer) e.entity)) {
+        if (e.entity instanceof EntityPlayer && damageProtected((EntityPlayer) e.entity)) {
             e.distance = 0f;
             e.setCanceled(true);
         }
@@ -105,7 +115,7 @@ public final class ForgeEvents {
         // server tick. Instead clear the attacker's attackTarget field again (field write is
         // exactly what getAttackTarget() and all targeting/attack AI tasks read). No event is
         // re-posted, so there is no recursion and no cancelable-event misuse.
-        if (e.target instanceof EntityPlayer && locked((EntityPlayer) e.target)) {
+        if (e.target instanceof EntityPlayer && targetProtected((EntityPlayer) e.target)) {
             if (e.entity instanceof EntityLivingBase) {
                 boolean cleared = clearAttackTargetField((EntityLivingBase) e.entity);
                 if (AI_DIAG) {
@@ -245,7 +255,7 @@ public final class ForgeEvents {
                     living++;
                     EntityLiving mob = (EntityLiving) o;
                     EntityLivingBase target = readAttackTarget(mob);
-                    if (target instanceof EntityPlayer && locked((EntityPlayer) target)) {
+                    if (target instanceof EntityPlayer && targetProtected((EntityPlayer) target)) {
                         lockedMatched++;
                         if (clearAttackTargetField(mob)) {
                             cleared++;

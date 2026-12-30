@@ -69,6 +69,51 @@ import static org.junit.Assert.fail;
  */
 public class SecurityAuditRemediationTest {
 
+    public static final class McpIntegratedServer {
+        boolean published;
+
+        public boolean getPublic() {
+            return published;
+        }
+    }
+
+    public static final class SrgIntegratedServer {
+        boolean published;
+
+        public boolean func_71344_c() {
+            return published;
+        }
+    }
+
+    @Test
+    public void h03OnlyDedicatedOnlineAuthenticationForcesPremiumVerification() {
+        assertFalse(UniLoginRuntime.forceOnlineMode(false, true, true));
+        assertFalse(UniLoginRuntime.forceOnlineMode(true, false, true));
+        assertFalse(UniLoginRuntime.forceOnlineMode(true, true, false));
+        assertTrue(UniLoginRuntime.forceOnlineMode(true, true, true));
+    }
+
+    @Test
+    public void h03SingleplayerAndPublishedLanUseCurrentMcpOrSrgState() {
+        UniLoginConfig cfg = new UniLoginConfig();
+        cfg.lan.authEnabled = true;
+        cfg.lan.hostBypass = false;
+        McpIntegratedServer mcp = new McpIntegratedServer();
+        SrgIntegratedServer srg = new SrgIntegratedServer();
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Host"));
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "Host"));
+        mcp.published = true;
+        srg.published = true;
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Host"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "Guest"));
+        cfg.lan.hostBypass = true;
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "host"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Guest"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(new Object(), cfg, "Host", "Guest"));
+        cfg.lan.authEnabled = false;
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Guest"));
+    }
+
     @Test
     public void c01TrustedConsoleSenderRejectsCommandBlocksAndUnknownSenders() {
         assertFalse(UniLoginRuntime.isTrustedConsoleSender(null));
