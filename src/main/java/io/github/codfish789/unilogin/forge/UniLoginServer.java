@@ -589,20 +589,12 @@ public final class UniLoginServer {
                 for (PlayerTeam team : sb.getPlayerTeams()) {
                     player.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
                 }
-                java.util.Set<Objective> seen = new java.util.HashSet<>();
-                for (Objective objective : sb.getObjectives()) {
-                    if (objective != null && seen.add(objective)) {
-                        for (var packet : sb.getStartTrackingPackets(objective)) {
-                            player.connection.send(packet);
-                        }
+                for (Objective objective : displayedObjectives(sb)) {
+                    for (var packet : sb.getStartTrackingPackets(objective)) {
+                        player.connection.send(packet);
                     }
                 }
-                for (DisplaySlot slot : DisplaySlot.values()) {
-                    Objective objective = sb.getDisplayObjective(slot);
-                    if (objective != null) {
-                        player.connection.send(new ClientboundSetDisplayObjectivePacket(slot, objective));
-                    }
-                }
+                // getStartTrackingPackets already includes each display slot for this objective.
             }
             CustomBossEvents bbm = server.getCustomBossEvents();
             if (bbm != null) {
@@ -655,7 +647,7 @@ public final class UniLoginServer {
                         // best-effort per team
                     }
                 }
-                for (Objective objective : sb.getObjectives()) {
+                for (Objective objective : displayedObjectives(sb)) {
                     try {
                         for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
                             player.connection.send(new ClientboundResetScorePacket(
@@ -767,7 +759,7 @@ public final class UniLoginServer {
                             // best-effort per team
                         }
                     }
-                    for (Objective objective : sb.getObjectives()) {
+                    for (Objective objective : displayedObjectives(sb)) {
                         try {
                             for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
                                 player.connection.send(new ClientboundResetScorePacket(
@@ -5627,5 +5619,17 @@ public final class UniLoginServer {
             return null;
         }
         return lower;
+    }
+
+    /** Vanilla only tracks displayed objectives. Even a removal discloses score holders. */
+    private static java.util.Set<Objective> displayedObjectives(net.minecraft.server.ServerScoreboard sb) {
+        java.util.Set<Objective> visible = new java.util.LinkedHashSet<>();
+        for (DisplaySlot slot : DisplaySlot.values()) {
+            Objective current = sb.getDisplayObjective(slot);
+            if (current != null) {
+                visible.add(current);
+            }
+        }
+        return visible;
     }
 }
