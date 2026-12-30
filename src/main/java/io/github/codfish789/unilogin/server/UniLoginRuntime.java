@@ -974,8 +974,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 for (int slot = 0; slot < 3; slot++) {
                     packets.add(new net.minecraft.network.play.server.S3DPacketDisplayScoreboard(slot, null));
                 }
-                for (Object oo : sb.getScoreObjectives()) {
-                    net.minecraft.scoreboard.ScoreObjective obj = (net.minecraft.scoreboard.ScoreObjective) oo;
+                for (net.minecraft.scoreboard.ScoreObjective obj : VisibleObjectives.from(sb)) {
                     for (Object so : sb.func_96534_i(obj)) {
                         packets.add(new net.minecraft.network.play.server.S3CPacketUpdateScore(
                                 ((net.minecraft.scoreboard.Score) so).getPlayerName()));
@@ -1030,28 +1029,17 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                                 new ArrayList(team.getMembershipCollection()), 3));
                     }
                 }
-                Set<net.minecraft.scoreboard.ScoreObjective> sent = new HashSet<net.minecraft.scoreboard.ScoreObjective>();
-                for (int slot = 0; slot < 3; slot++) {
-                    net.minecraft.scoreboard.ScoreObjective obj = sb.func_96539_a(slot);
-                    if (obj != null && sent.add(obj)) {
-                        packets.add(new net.minecraft.network.play.server.S3BPacketScoreboardObjective(obj, 0));
-                        for (Object so : sb.func_96534_i(obj)) {
-                            packets.add(new net.minecraft.network.play.server.S3CPacketUpdateScore(
-                                    (net.minecraft.scoreboard.Score) so, 0));
-                        }
-                    }
-                    if (obj != null) {
-                        packets.add(new net.minecraft.network.play.server.S3DPacketDisplayScoreboard(slot, obj));
+                for (net.minecraft.scoreboard.ScoreObjective obj : VisibleObjectives.from(sb)) {
+                    packets.add(new net.minecraft.network.play.server.S3BPacketScoreboardObjective(obj, 0));
+                    for (Object so : sb.func_96534_i(obj)) {
+                        packets.add(new net.minecraft.network.play.server.S3CPacketUpdateScore(
+                                (net.minecraft.scoreboard.Score) so, 0));
                     }
                 }
-                for (Object oo : sb.getScoreObjectives()) {
-                    net.minecraft.scoreboard.ScoreObjective obj = (net.minecraft.scoreboard.ScoreObjective) oo;
-                    if (sent.add(obj)) {
-                        packets.add(new net.minecraft.network.play.server.S3BPacketScoreboardObjective(obj, 0));
-                        for (Object so : sb.func_96534_i(obj)) {
-                            packets.add(new net.minecraft.network.play.server.S3CPacketUpdateScore(
-                                    (net.minecraft.scoreboard.Score) so, 0));
-                        }
+                for (int slot = 0; slot < 3; slot++) {
+                    net.minecraft.scoreboard.ScoreObjective obj = sb.func_96539_a(slot);
+                    if (obj != null) {
+                        packets.add(new net.minecraft.network.play.server.S3DPacketDisplayScoreboard(slot, obj));
                     }
                 }
             }
