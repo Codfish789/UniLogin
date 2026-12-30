@@ -619,7 +619,6 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return false;
     }
 
-    /** Called from PlayerLoggedInEvent on the server main thread. */
     /** Forge exposes the channel before vanilla sends the initial roster and scoreboard. */
     void onServerConnection(net.minecraft.network.NetworkManager manager) {
         if (!ready || shuttingDown || manager == null) {
@@ -645,6 +644,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
+    /** Called from PlayerLoggedInEvent on the server main thread. */
     public void onPlayerJoin(final EntityPlayerMP player) {
         if (player == null || player instanceof net.minecraftforge.common.util.FakePlayer) {
             return;
