@@ -643,8 +643,11 @@ public final class Protection {
         if (IsolationPolicy.isVoidDimension(p.level().dimension().location().toString())) {
             rescueStaleVoid(p);
         }
-        if (!s.restoreRowPresent && isVoidIsolationEnabled() && enterVoidIsolation(s, p, true)) {
-            return;
+        if (isVoidIsolationEnabled() && enterVoidIsolation(s, p, true)) {
+            // An older lockdown row still owns the inventory and the final return position.
+            if (!s.restoreRowPresent) {
+                return;
+            }
         }
         Anchor a = anchors.get(s.uuid);
         if (a == null) {
@@ -709,10 +712,10 @@ public final class Protection {
         }
         s.restoreRowPresent = true;
         Config cfg = auth.config();
-        if (row.hasBackup() && cfg.inventoryBackupEnabled) {
+        if (row.hasBackup()) {
             p.getInventory().clearContent();
         }
-        if (cfg.safeSpawnEnabled) {
+        if (!s.isolationVoidActive && cfg.safeSpawnEnabled) {
             teleportToSafeSpawn(p);
         }
     }
@@ -780,6 +783,16 @@ public final class Protection {
             PendingRestore row = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, key));
             if (row == null) {
                 LOG.error("UniLogin: expected pending restore is missing for {}", s.username);
+                return false;
+            }
+            if (!key.equals(row.playerKey) || (!row.hasBackup() && !validSnapshot(row))) {
+                auditRestoreFailure(s, "unknown_format");
+                return false;
+            }
+            // Leave spectator mode before applying the saved state. A later void return
+            // would overwrite the authoritative position with the temporary safe spawn.
+            if (s.isolationVoidActive && !restoreFromVoid(s, p)) {
+                auditRestoreFailure(s, "return_failed");
                 return false;
             }
             if (row.hasBackup()) {

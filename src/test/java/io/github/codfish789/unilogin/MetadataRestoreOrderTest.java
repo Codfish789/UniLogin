@@ -28,10 +28,14 @@ final class MetadataRestoreOrderTest {
         assertTrue(clearCall > 0, "pre-clear call at the auth resync entry");
         int resync = code.indexOf("public void resyncScoreboardAndBossBarsAfterAuth(ServerPlayer player)");
         assertTrue(resync > clearCall, "pre-clear call must precede the metadata restore implementation");
-        // both auth resync call sites: clear -> player list -> scoreboard/bossbar
-        assertEquals(2, count(code, "clearClientMetadataBeforeRestore(p);"), "both auth resync call sites clear first");
-        assertEquals(2, count(code, "resyncPlayerListAfterAuth(p);"), "both player-list resync call sites kept");
-        assertEquals(2, count(code, "resyncScoreboardAndBossBarsAfterAuth(p);"), "both metadata resync call sites kept");
+        // Forced login delegates to the same checked transition as a password login.
+        int forced = code.indexOf("public boolean completeNonSubmitSuccess(");
+        assertTrue(forced > clearCall);
+        String route = code.substring(forced, code.indexOf("\n    }", forced));
+        assertTrue(route.contains("finalizeAuthenticated(s, account, method,"));
+        assertEquals(1, count(code, "clearClientMetadataBeforeRestore(p);"));
+        assertEquals(1, count(code, "resyncPlayerListAfterAuth(p);"));
+        assertEquals(1, count(code, "resyncScoreboardAndBossBarsAfterAuth(p);"));
         int first = code.indexOf("            clearClientMetadataBeforeRestore(p);");
         assertTrue(first > 0, "pre-clear call indentation");
         String site = code.substring(first, first + 500);
@@ -95,5 +99,28 @@ final class MetadataRestoreOrderTest {
         int n = 0, i = 0;
         while ((i = s.indexOf(needle, i)) >= 0) { n++; i += needle.length(); }
         return n;
+    }
+
+    @Test
+    void privacyAppliesToInitialJoinAndLockdownWithoutSuppressingWorldPackets() throws Exception {
+        String text = Files.readString(Path.of(AUTH));
+        int start = text.indexOf("public boolean shouldFilterLockedInfo(");
+        assertTrue(start > 0);
+        String guard = text.substring(start, text.indexOf("\n    }", start));
+        assertTrue(guard.contains("!isFakePlayer(player) && !isExemptLogin("));
+        assertTrue(guard.contains("!s.isolationListSyncBypass"));
+        assertTrue(guard.contains("s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING"));
+        assertTrue(!guard.contains("isVoidIsolationEnabled()") && !guard.contains("isolationVoidFailed"));
+        int world = text.indexOf("public boolean shouldFilterPreVoidOutbound(");
+        assertTrue(world > 0 && text.substring(world, text.indexOf("\n    }", world)).contains("isVoidIsolationEnabled()"));
+    }
+
+    @Test
+    void restoreShowsOnlyVisibleBossBarsAssignedToThisPlayer() throws Exception {
+        String text = Files.readString(Path.of(AUTH));
+        int send = text.indexOf("ClientboundBossEventPacket.createAddPacket(bar)");
+        assertTrue(send > 0);
+        int guard = text.lastIndexOf("bar != null && bar.isVisible() && bar.getPlayers()", send);
+        assertTrue(guard > 0 && send - guard < 500);
     }
 }
