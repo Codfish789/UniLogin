@@ -17,7 +17,6 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.GameMode;
-import net.minecraft.world.Heightmap;
 
 /**
  * Unauthenticated-player protection ("lock") enforcement. Packet-level interception lives in the
@@ -127,23 +126,20 @@ public final class ProtectionManager {
      * after the join has completed and refreshes it before the Challenge is sent. Does not touch
      * saved ability flags.
      */
-    public static void refreshAnchor(AuthSession s, ServerPlayerEntity player) {
+    public static boolean refreshAnchor(AuthSession s, ServerPlayerEntity player) {
         if (!s.anchored || player == null) {
-            return;
+            return false;
         }
         // task-43: stale void playerdata (crash / forced disconnect): return to the overworld safe
         // spawn + default gamemode first; then continue with the normal flow (which may re-enter void).
         String curDim = player.getWorld().getRegistryKey().getValue().toString();
-        boolean joinedInVoid = IsolationPolicy.isVoidDimension(curDim);
-        if (joinedInVoid) {
-            rescueFromVoid(s, player);
-            curDim = player.getWorld().getRegistryKey().getValue().toString();
-            joinedInVoid = IsolationPolicy.isVoidDimension(curDim);
+        if (IsolationPolicy.isVoidDimension(curDim) && !rescueFromVoid(s, player)) {
+            return false;
         }
         // task-43: void isolation mode (default lockdown keeps the normal anchor below).
-        if (!joinedInVoid && voidIsolationEffective()) {
+        if (voidIsolationEffective()) {
             if (enterVoidIsolation(s, player, true)) {
-                return;
+                return true;
             }
             // void dimension unavailable -> fall through to the lockdown anchor (enter warned once)
         }
@@ -154,6 +150,7 @@ public final class ProtectionManager {
         s.anchorYaw = player.getYaw();
         s.anchorPitch = player.getPitch();
         s.lastCorrectionAt = 0;
+        return !IsolationPolicy.isVoidDimension(s.anchorDimension);
     }
 
     public static void onUnlock(AuthSession s, ServerPlayerEntity player) {
@@ -173,18 +170,14 @@ public final class ProtectionManager {
     }
 
     /** /logout: lock again in place, keeping current position as the new anchor (no inventory backup). */
-    public static void onRelock(AuthSession s, ServerPlayerEntity player) {
-        if (s.isolationVoidActive) {
-            restoreFromVoid(s, player);
+    public static boolean onRelock(AuthSession s, ServerPlayerEntity player) {
+        if (s.isolationVoidActive && !restoreFromVoid(s, player)) {
+            return false;
         }
         s.vitalSnapshotSaved = false;
         s.anchored = false;
         onLock(s, player);
-        // task-43: in void isolation mode a fresh /logout episode saves the current main-world point
-        // as the new return anchor, switches to spectator and moves to the per-player void spot.
-        if (voidIsolationEffective()) {
-            enterVoidIsolation(s, player, true);
-        }
+        return refreshAnchor(s, player);
     }
 
     // ------------------------------------------------------------------ task-43 void isolation
@@ -218,12 +211,9 @@ public final class ProtectionManager {
         if (ow == null) {
             return null;
         }
-        BlockPos sp = ow.getSpawnPos();
-        int y = ow.getTopY(Heightmap.Type.MOTION_BLOCKING, sp.getX(), sp.getZ());
-        if (y <= ow.getBottomY()) {
-            y = sp.getY();
-        }
-        return new double[]{sp.getX() + 0.5, y, sp.getZ() + 0.5};
+        BlockPos landing = SafeLanding.find(ow);
+        return landing == null ? null : new double[]{
+                landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5};
     }
 
     private static GameMode defaultNonSpectatorGameMode(ServerPlayerEntity player) {
@@ -248,6 +238,10 @@ public final class ProtectionManager {
             GameMode gm = defaultNonSpectatorGameMode(player);
             player.changeGameMode(gm);
             player.teleport(ow, spot[0], spot[1], spot[2], 0f, 0f);
+            if (player.getWorld() != ow || Math.abs(player.getX() - spot[0]) > 0.01
+                    || Math.abs(player.getY() - spot[1]) > 0.01 || Math.abs(player.getZ() - spot[2]) > 0.01) {
+                return false;
+            }
             player.setVelocity(0.0, 0.0, 0.0);
             player.fallDistance = 0f;
             player.setOnGround(true);
@@ -291,13 +285,7 @@ public final class ProtectionManager {
                 if (IsolationPolicy.isVoidDimension(dim)) {
                     // Never save the void as a return point; fall back to the overworld safe spawn.
                     if (!rescueFromVoid(s, player)) {
-                        s.isolationReturnDim = OVERWORLD_DIM;
-                        s.isolationReturnX = 0.5;
-                        s.isolationReturnY = 100.0;
-                        s.isolationReturnZ = 0.5;
-                        s.isolationReturnYaw = 0f;
-                        s.isolationReturnPitch = 0f;
-                        s.isolationReturnGameMode = defaultNonSpectatorGameMode(player);
+                        return false;
                     }
                 } else {
                     s.isolationReturnDim = dim;
@@ -377,20 +365,17 @@ public final class ProtectionManager {
             double z = s.isolationReturnZ;
             float yaw = s.isolationReturnYaw;
             float pitch = s.isolationReturnPitch;
-            if (back == null) {
+            if (back == null || !dim.equals(s.isolationReturnDim)) {
                 back = player.getServer() == null ? null : player.getServer().getOverworld();
                 double[] spot = overworldSpawnSpot(player);
-                if (spot != null) {
-                    x = spot[0];
-                    y = spot[1];
-                    z = spot[2];
-                    yaw = 0f;
-                    pitch = 0f;
+                if (spot == null || back == null) {
+                    return false;
                 }
-                dim = OVERWORLD_DIM;
-            }
-            if (back == null) {
-                return false;
+                x = spot[0];
+                y = spot[1];
+                z = spot[2];
+                yaw = 0f;
+                pitch = 0f;
             }
             GameMode gm = s.isolationReturnGameMode == null
                     ? defaultNonSpectatorGameMode(player) : s.isolationReturnGameMode;
@@ -401,14 +386,18 @@ public final class ProtectionManager {
             boolean ok = player.getWorld() == back;
             if (!ok) {
                 double[] spot = overworldSpawnSpot(player);
-                if (spot != null && player.getServer() != null && player.getServer().getOverworld() != null) {
-                    back = player.getServer().getOverworld();
-                    x = spot[0];
-                    y = spot[1];
-                    z = spot[2];
-                    yaw = 0f;
-                    pitch = 0f;
-                    player.teleport(back, x, y, z, yaw, pitch);
+                if (spot == null) {
+                    return false;
+                }
+                back = player.getServer().getOverworld();
+                x = spot[0];
+                y = spot[1];
+                z = spot[2];
+                yaw = 0f;
+                pitch = 0f;
+                player.teleport(back, x, y, z, yaw, pitch);
+                if (player.getWorld() != back) {
+                    return false;
                 }
             }
             player.setVelocity(0.0, 0.0, 0.0);
