@@ -3441,6 +3441,9 @@ public final class AuthManager implements ApiBridge.Backend {
      * the server thread right before resyncPlayerListAfterAuth/resyncScoreboardAndBossBarsAfterAuth.
      */
     private void clearClientMetadataBeforeRestore(ServerPlayer player) {
+        if (player == null || !MetadataView.hasDefinitions(player.connection)) {
+            return;
+        }
         if (player == null || server == null || cfg == null) {
             return;
         }
@@ -3448,6 +3451,9 @@ public final class AuthManager implements ApiBridge.Backend {
             ServerScoreboard sb = server.getScoreboard();
             if (sb != null) {
                 for (PlayerTeam team : sb.getPlayerTeams()) {
+                    if (!MetadataView.hasTeam(player.connection, team.getName())) {
+                        continue;
+                    }
                     try {
                         player.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
                     } catch (Throwable ignored) {
@@ -3455,6 +3461,9 @@ public final class AuthManager implements ApiBridge.Backend {
                     }
                 }
                 for (Objective objective : displayedObjectives(sb)) {
+                    if (!MetadataView.hasObjective(player.connection, objective.getName())) {
+                        continue;
+                    }
                     try {
                         // 1.20.2 has no ClientboundResetScorePacket (added in 1.20.3); the old
                         // ClientboundSetScorePacket(Method.REMOVE, objectiveName, owner, 0) is the
