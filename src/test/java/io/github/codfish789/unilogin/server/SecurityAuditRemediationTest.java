@@ -67,6 +67,51 @@ import static org.junit.Assert.fail;
 /** Security audit remediation tests for 1.12.2-Forge. */
 public class SecurityAuditRemediationTest {
 
+    public static final class McpIntegratedServer {
+        boolean published;
+
+        public boolean getPublic() {
+            return published;
+        }
+    }
+
+    public static final class SrgIntegratedServer {
+        boolean published;
+
+        public boolean func_71344_c() {
+            return published;
+        }
+    }
+
+    @Test
+    public void h03OnlyDedicatedOnlineAuthenticationForcesPremiumVerification() {
+        assertFalse(UniLoginRuntime.forceOnlineMode(false, true, true));
+        assertFalse(UniLoginRuntime.forceOnlineMode(true, false, true));
+        assertFalse(UniLoginRuntime.forceOnlineMode(true, true, false));
+        assertTrue(UniLoginRuntime.forceOnlineMode(true, true, true));
+    }
+
+    @Test
+    public void h03SingleplayerAndPublishedLanUseCurrentMcpOrSrgState() {
+        UniLoginConfig cfg = new UniLoginConfig();
+        cfg.lan.authEnabled = true;
+        cfg.lan.hostBypass = false;
+        McpIntegratedServer mcp = new McpIntegratedServer();
+        SrgIntegratedServer srg = new SrgIntegratedServer();
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Host"));
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "Host"));
+        mcp.published = true;
+        srg.published = true;
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Host"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "Guest"));
+        cfg.lan.hostBypass = true;
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "host"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Guest"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(new Object(), cfg, "Host", "Guest"));
+        cfg.lan.authEnabled = false;
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Guest"));
+    }
+
     @Test
     public void c01TrustedConsoleSenderRejectsCommandBlocksAndUnknownSenders() {
         assertFalse(UniLoginRuntime.isTrustedConsoleSender(null));
@@ -104,17 +149,21 @@ public class SecurityAuditRemediationTest {
         final List<String> intercepted = new ArrayList<String>();
         final List<Object> forwarded = new ArrayList<Object>();
         final GuardChannelRegistry reg = new GuardChannelRegistry();
+        final boolean[] locked = {false};
+        final List<Runnable> queued = new ArrayList<Runnable>();
         InboundGuard.Sink sink = new InboundGuard.Sink() {
             @Override public boolean isCurrentGuardChannel(UUID u, io.netty.channel.Channel c) { return reg.isCurrent(u, c); }
             @Override public void onGuardChannelInactive(UUID u, io.netty.channel.Channel c) { reg.onInactive(u, c); }
             @Override public void onClientLocale(UUID u, String lang) {}
-            @Override public boolean isInboundLocked(UUID u) { return false; }
+            @Override public boolean isInboundLocked(UUID u) { return locked[0]; }
             @Override public boolean onInboundChat(UUID u, String text) {
                 intercepted.add(text);
                 return text.startsWith("/changepassword");
             }
-            @Override public void runOnMain(Runnable task) { task.run(); }
-            @Override public void resyncBlockAndInventory(UUID u, BlockPos pos, boolean inv) {}
+            @Override public void runOnMain(Runnable task) { queued.add(task); }
+            @Override public void resyncBlockAndInventory(UUID u, BlockPos pos, boolean inv) {
+                fail("late resync must not reach a replacement connection");
+            }
         };
         EmbeddedChannel ch1 = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
         ch1.pipeline().addBefore(ch1.pipeline().names().get(0), "packet_handler", new ChannelInboundHandlerAdapter() {
@@ -133,12 +182,17 @@ public class SecurityAuditRemediationTest {
         assertEquals(2, intercepted.size());
         assertEquals(1, forwarded.size());
 
+        locked[0] = true;
+        ch1.pipeline().fireChannelRead(new net.minecraft.network.play.client.CPacketCloseWindow(0));
+        assertEquals(1, queued.size());
+
         // Same-UUID reconnect gets a fresh guard; closing stale ch1 does NOT detach ch2.
         EmbeddedChannel ch2 = new EmbeddedChannel(new ChannelInboundHandlerAdapter());
         ch2.pipeline().addBefore(ch2.pipeline().names().get(0), "packet_handler", new ChannelInboundHandlerAdapter() {
             @Override public void channelRead(ChannelHandlerContext ctx, Object msg) { forwarded.add(msg); }
         });
         assertTrue(reg.install(id, ch2, sink));
+        queued.get(0).run();
         assertFalse(reg.isCurrent(id, ch1));
         assertTrue(reg.isCurrent(id, ch2));
 

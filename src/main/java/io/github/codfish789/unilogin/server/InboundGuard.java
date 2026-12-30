@@ -117,7 +117,9 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                 sink.runOnMain(new Runnable() {
                     @Override
                     public void run() {
-                        sink.resyncBlockAndInventory(uuid, resyncPos, resyncInv);
+                        if (sink.isCurrentGuardChannel(uuid, channel) && sink.isInboundLocked(uuid)) {
+                            sink.resyncBlockAndInventory(uuid, resyncPos, resyncInv);
+                        }
                     }
                 });
             }

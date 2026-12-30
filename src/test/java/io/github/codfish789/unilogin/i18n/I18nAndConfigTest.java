@@ -633,7 +633,7 @@ public class I18nAndConfigTest {
             String line = lang.substring(first, end < 0 ? lang.length() : end);
             assertEquals(pair[1] + " .lang remember label must match i18n/" + pair[0] + ".json", prefix + expected, line.trim());
         }
-        assertEquals("Remember password", new com.google.gson.JsonParser()
+        assertEquals("Save password on trusted devices only", new com.google.gson.JsonParser()
                 .parse(legacyTestResourceText("/assets/unilogin/i18n/en_us.json")).getAsJsonObject().get(key).getAsString());
     }
 

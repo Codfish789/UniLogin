@@ -99,7 +99,7 @@
   "unilogin.gui.label.remainingAttempts": "Tentativas restantes: {attempts}",
   "unilogin.gui.label.countdown": "Tempo restante: {seconds}s",
   "unilogin.gui.label.welcome": "Welcome, {player}!",
-  "unilogin.gui.checkbox.rememberPassword": "Lembrar senha",
+  "unilogin.gui.checkbox.rememberPassword": "Salvar senha só em aparelho confiável",
   "unilogin.gui.tooltip.showPassword": "Toggle password visibility",
   "unilogin.gui.tooltip.disconnect": "Disconnect from the server",
   "unilogin.gui.tooltip.switchToChat": "Fechar esta janela e usar comandos de chat",

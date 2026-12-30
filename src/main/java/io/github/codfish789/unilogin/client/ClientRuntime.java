@@ -7,6 +7,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.UxPolicy;
+import io.github.codfish789.unilogin.core.PasswordPolicy;
+import io.github.codfish789.unilogin.core.WhitelistRegex;
 import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import io.github.codfish789.unilogin.i18n.I18n;
@@ -37,7 +39,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Optional client runtime (1.12.2). Holds UI/protocol state: Challenge, pending request id,
@@ -52,7 +55,9 @@ public final class ClientRuntime {
 
     private static final Logger LOG = LogManager.getLogger("UniLogin");
 
-    private static final ConcurrentLinkedQueue<Runnable> MAIN = new ConcurrentLinkedQueue<Runnable>();
+    private static final ArrayBlockingQueue<Runnable> MAIN = new ArrayBlockingQueue<Runnable>(256);
+    // This cleanup must survive both a full packet queue and an immediate disconnect.
+    private static final AtomicReference<Runnable> PENDING_FORGET = new AtomicReference<Runnable>();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     static volatile Frames.Challenge challenge;
@@ -232,24 +237,37 @@ public final class ClientRuntime {
     /** C-06: never save or autofill passwords under empty or sentinel "unknown" server keys. */
     static boolean isRememberableServerKey(String server) {
         String key = ServerKeyNormalizer.normalize(server);
-        return !key.isEmpty() && !"unknown".equals(key);
+        return !key.isEmpty() && !"unknown".equals(key) && !"<unknown>".equals(key);
     }
 
     /** M-04: clear remembered secret and suppress autofill on /logout, /unregister, /changepassword. */
     static void onSensitiveClientCommand(String message) {
+        onSensitiveClientCommand(message, currentServerKey(), currentUsername());
+    }
+
+    static void onSensitiveClientCommand(String message, final String server, final String username) {
         if (message == null) {
             return;
         }
-        String t = message.trim();
-        if (!t.startsWith("/")) {
+        String text = message.trim();
+        if (!text.startsWith("/")) {
             return;
         }
-        int sp = t.indexOf(' ');
-        String root = (sp < 0 ? t.substring(1) : t.substring(1, sp)).toLowerCase(Locale.ROOT);
+        int end = 1;
+        while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
+            end++;
+        }
+        String root = text.substring(1, end).toLowerCase(Locale.ROOT);
         if ("logout".equals(root) || "unregister".equals(root)
                 || "changepassword".equals(root) || "cp".equals(root)) {
             suppressAutofill = true;
-            forgetRememberedIfMatches(currentServerKey(), currentUsername());
+            // Never retain chat text or password arguments in the tick queue.
+            PENDING_FORGET.set(new Runnable() {
+                @Override
+                public void run() {
+                    forgetRememberedIfMatches(server, username);
+                }
+            });
         }
     }
 
@@ -268,7 +286,7 @@ public final class ClientRuntime {
 
     /** Returns the decoded password only when the saved record matches server+username (case-insensitive). */
     static synchronized String rememberedPasswordFor(String server, String username) {
-        if (!isRememberableServerKey(server) || !rememberedMatches(server, username) || rememberedPassword == null) {
+        if (suppressAutofill || !rememberedMatches(server, username) || rememberedPassword == null) {
             return null;
         }
         String plain = RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
@@ -395,6 +413,8 @@ public final class ClientRuntime {
 
     /** Exact English fallback values for the most critical GUI keys (never show a bare key). */
     private static String fallbackEnglish(String key) {
+        if ("unilogin.gui.checkbox.rememberPassword".equals(key)) return "Save password on trusted devices only";
+        if ("unilogin.gui.tooltip.rememberPassword".equals(key)) return "Anyone who can read the local file can recover the password.";
         if ("unilogin.gui.error.emptyPassword".equals(key)) return "Please enter a password.";
         if ("unilogin.gui.error.emptyConfirm".equals(key)) return "Please enter the password again.";
         if ("unilogin.gui.error.confirmMismatch".equals(key)) return "The two passwords do not match.";
@@ -461,7 +481,7 @@ public final class ClientRuntime {
     // ------------------------------------------------------------------
 
     public static void onWireFromNetty(final byte[] wire) {
-        MAIN.add(new Runnable() {
+        MAIN.offer(new Runnable() {
             @Override
             public void run() {
                 handleWire(wire);
@@ -470,6 +490,10 @@ public final class ClientRuntime {
     }
 
     static void drainMainQueue() {
+        Runnable forget = PENDING_FORGET.getAndSet(null);
+        if (forget != null) {
+            forget.run();
+        }
         Runnable r;
         int n = 0;
         while (n++ < 256 && (r = MAIN.poll()) != null) {
@@ -824,8 +848,8 @@ public final class ClientRuntime {
                     errorPh = phMinMax(ch);
                     return false;
                 }
-                java.util.regex.Pattern pat = java.util.regex.Pattern.compile(ch.whitelistRegex);
-                if (!pat.matcher(pwStr).matches()) {
+                if (!PasswordPolicy.containsOnlySafeChars(pwStr)
+                        || !WhitelistRegex.matches(WhitelistRegex.compile(ch.whitelistRegex), pwStr)) {
                     errorKey = "unilogin.error.password_charset";
                     errorPh = Collections.emptyMap();
                     return false;
@@ -1051,6 +1075,7 @@ public final class ClientRuntime {
     }
 
     static void resetForNewSession() {
+        MAIN.clear();
         clearPendingRemember();
         suppressAutofill = false;
         challenge = null;

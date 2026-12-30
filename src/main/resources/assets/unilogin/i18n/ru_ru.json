@@ -99,7 +99,7 @@
   "unilogin.gui.label.remainingAttempts": "Осталось попыток: {attempts}",
   "unilogin.gui.label.countdown": "Осталось времени: {seconds} с",
   "unilogin.gui.label.welcome": "Welcome, {player}!",
-  "unilogin.gui.checkbox.rememberPassword": "Запомнить пароль",
+  "unilogin.gui.checkbox.rememberPassword": "Запомнить только на доверенном ПК",
   "unilogin.gui.tooltip.showPassword": "Toggle password visibility",
   "unilogin.gui.tooltip.disconnect": "Disconnect from the server",
   "unilogin.gui.tooltip.switchToChat": "Закрыть окно и использовать чат-команды",
