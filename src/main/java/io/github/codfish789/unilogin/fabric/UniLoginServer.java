@@ -487,6 +487,11 @@ public final class UniLoginServer {
         if (s == null || s.isolationVoidDisconnecting) {
             return false;
         }
+        // The pending restore is already leaving isolation. Its final position packet must
+        // reach the client even while the database commit is still in flight.
+        if (s.restoreArmed && !s.anchored && s.state == AuthState.AUTHENTICATING) {
+            return false;
+        }
         boolean voidLoaded = false;
         try {
             Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
@@ -506,44 +511,30 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-82 P2: true for the whole locked void episode (pre-void join window and while inside
-     * unilogin:void): other players' player-list entries, other player info channels (team, bossbar,
-     * scoreboard, other chat, join/leave messages) are suppressed. Authenticated players, explicit
-     * lockdown, exempt sessions and void-failed lockdown fallbacks are never filtered.
+     * Hide other players' chat and metadata for any locked connection. World isolation is
+     * separate: switching to lockdown or losing the void dimension must not end privacy.
      */
     public boolean shouldFilterLockedInfo(ServerPlayerEntity player) {
-        if (player == null || config == null || server == null || !isVoidIsolationEnabled()) {
+        if (player == null || config == null || server == null) {
             return false;
         }
         AuthSession s = sessions.get(player.getUuid());
-        if (s == null || s.closed || s.isolationVoidFailed || s.isolationVoidDisconnecting) {
-            return false;
+        if (s == null) {
+            // Vanilla may start its initial player-list sync before Fabric's JOIN callback.
+            return !isFakePlayer(player) && !isLoginExempt(server, player.getGameProfile());
         }
-        boolean locked = s.state == AuthState.UNAUTHENTICATED || s.state == AuthState.AUTHENTICATING;
-        if (!locked) {
-            return false;
-        }
-        try {
-            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
-            return id != null && server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) != null;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return !s.closed && (s.state == AuthState.UNAUTHENTICATED || s.state == AuthState.AUTHENTICATING);
     }
 
     /**
      * task-82: restore the complete player list (Tab: all online players) after successful
-     * authentication in void mode, because the locked episode only delivered the player's own entry.
+     * authentication, because the locked episode only delivered the player's own entry.
      */
     public void resyncPlayerListAfterAuth(ServerPlayerEntity player) {
-        if (player == null || server == null || config == null || !isVoidIsolationEnabled()) {
+        if (player == null || server == null || config == null) {
             return;
         }
         try {
-            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
-            if (id == null || server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null) {
-                return;
-            }
             List<ServerPlayerEntity> online = new ArrayList<>(server.getPlayerManager().getPlayerList());
             AuthSession s = sessions.get(player.getUuid());
             boolean bypass = s != null && s.isolationListSyncBypass;
@@ -566,35 +557,41 @@ public final class UniLoginServer {
     }
 
     /**
+     * Vanilla only synchronizes displayed objectives. Even a reset for a private objective
+     * reveals its name and score holders. An objective can occupy more than one slot.
+     */
+    private static java.util.Set<ScoreboardObjective> displayedObjectives(ServerScoreboard sb) {
+        java.util.Set<ScoreboardObjective> displayed = new java.util.LinkedHashSet<>();
+        for (net.minecraft.scoreboard.ScoreboardDisplaySlot slot : net.minecraft.scoreboard.ScoreboardDisplaySlot.values()) {
+            ScoreboardObjective objective = sb.getObjectiveForSlot(slot);
+            if (objective != null) {
+                displayed.add(objective);
+            }
+        }
+        return displayed;
+    }
+
+    /**
      * task-82 follow-up (sec-auditor): Team / Scoreboard / BossBar packets are suppressed while a
-     * locked void player is isolated, so after authentication re-send the current server state just
+     * locked player is isolated, so after authentication re-send the current server state just
      * like vanilla PlayerManager.sendScoreboard + BossBarManager.onPlayerConnect do on join:
      * every team (TeamS2CPacket.updateTeam(team, true)), every displayed objective slot's change
      * packets (createChangePackets, de-duplicated), and all command boss bars for this player.
      * Called on every auth success path (finalizeAuthSuccess: /register, /login, GUI, auto).
      */
     public void resyncScoreboardAndBossBarsAfterAuth(ServerPlayerEntity player) {
-        if (player == null || server == null || config == null || !isVoidIsolationEnabled()) {
+        if (player == null || server == null || config == null) {
             return;
         }
         try {
-            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
-            if (id == null || server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null) {
-                return;
-            }
             ServerScoreboard sb = player.getServerWorld() == null ? null : player.getServerWorld().getScoreboard();
             if (sb != null) {
                 for (Team team : sb.getTeams()) {
                     player.networkHandler.sendPacket(net.minecraft.network.packet.s2c.play.TeamS2CPacket.updateTeam(team, true));
                 }
-                java.util.Set<ScoreboardObjective> seen = new java.util.HashSet<>();
-                // 1.20.6: scoreboard display slots are the ScoreboardDisplaySlot enum (19 values).
-                for (net.minecraft.scoreboard.ScoreboardDisplaySlot slot : net.minecraft.scoreboard.ScoreboardDisplaySlot.values()) {
-                    ScoreboardObjective objective = sb.getObjectiveForSlot(slot);
-                    if (objective != null && seen.add(objective)) {
-                        for (var packet : sb.createChangePackets(objective)) {
-                            player.networkHandler.sendPacket(packet);
-                        }
+                for (ScoreboardObjective objective : displayedObjectives(sb)) {
+                    for (var packet : sb.createChangePackets(objective)) {
+                        player.networkHandler.sendPacket(packet);
                     }
                 }
             }
@@ -611,7 +608,7 @@ public final class UniLoginServer {
                 // BossBarS2CPacket.add for every command boss bar the player is currently a viewer of.
                 for (var bar : bbm.getAll()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.networkHandler.sendPacket(
                                     net.minecraft.network.packet.s2c.play.BossBarS2CPacket.add(bar));
                         }
@@ -631,14 +628,10 @@ public final class UniLoginServer {
      * filter while locked; auth resync re-adds everyone.
      */
     public void hideOtherPlayersInList(ServerPlayerEntity player) {
-        if (player == null || server == null || config == null || !isVoidIsolationEnabled()) {
+        if (player == null || server == null || config == null) {
             return;
         }
         try {
-            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
-            if (id == null || server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null) {
-                return;
-            }
             List<UUID> others = new ArrayList<>();
             for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
                 if (p != null && !p.getUuid().equals(player.getUuid())) {
@@ -680,17 +673,13 @@ public final class UniLoginServer {
      * display slots are the ScoreboardDisplaySlot enum; Scoreboard.getScoreboardEntries(objective)
      * replaces getAllPlayerScores. Runs under {@code isolationListSyncBypass} so the deliberate
      * remove/clear packets pass the locked-info filter; any new metadata packets while locked stay
-     * filtered. No-op when void isolation is not effective (explicit lockdown).
+     * filtered.
      */
     public void clearScoreboardTeamBossBarForLocked(ServerPlayerEntity player) {
-        if (player == null || server == null || config == null || !isVoidIsolationEnabled()) {
+        if (player == null || server == null || config == null) {
             return;
         }
         try {
-            Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
-            if (id == null || server.getWorld(RegistryKey.of(RegistryKeys.WORLD, id)) == null) {
-                return;
-            }
             AuthSession s = sessions.get(player.getUuid());
             boolean bypass = s != null && s.isolationListSyncBypass;
             if (s != null) {
@@ -707,7 +696,7 @@ public final class UniLoginServer {
                             // best-effort per team
                         }
                     }
-                    for (ScoreboardObjective objective : sb.getObjectives()) {
+                    for (ScoreboardObjective objective : displayedObjectives(sb)) {
                         try {
                             for (net.minecraft.scoreboard.ScoreboardEntry entry : sb.getScoreboardEntries(objective)) {
                                 player.networkHandler.sendPacket(
@@ -740,7 +729,7 @@ public final class UniLoginServer {
                 if (bbm != null) {
                     for (var bar : bbm.getAll()) {
                         try {
-                            if (bar != null && bar.getPlayers().contains(player)) {
+                            if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                                 player.networkHandler.sendPacket(
                                         net.minecraft.network.packet.s2c.play.BossBarS2CPacket.remove(bar.getUuid()));
                             }
@@ -1638,7 +1627,7 @@ public final class UniLoginServer {
         s.restoreArmed = true;
         s.restoreRow = rl.row;
         s.restoreInventory = rl.parsed;
-        if (config.protection.inventoryBackupEnabled && rl.row.inventoryBackup != null) {
+        if (rl.row.inventoryBackup != null) {
             clearOnlineInventory(player);
             LOG.info("[UniLogin] pending_restore reused for {}: inventory cleared for staged restore", s.username);
         }
@@ -1901,6 +1890,12 @@ public final class UniLoginServer {
         }
         if (err == null) {
             try {
+                // Reconnecting after a policy change can combine a pending restore with void
+                // isolation. Leave spectator mode before saving. Otherwise onUnlock would also
+                // teleport the player back to the temporary safe spawn after consuming the row.
+                if (s.isolationVoidActive && !ProtectionManager.restoreFromVoid(s, player)) {
+                    throw new IllegalStateException("Could not leave void isolation");
+                }
                 // The player is about to be moved back to the original position; disable the
                 // safe-spawn anchor enforcement for this AUTHENTICATING window (the tick guard
                 // would otherwise pull the restored position back to the safe spawn).
@@ -2012,9 +2007,9 @@ public final class UniLoginServer {
 
     /** Force-saves all online player data (vanilla {@code PlayerManager.saveAllPlayerData}; the single-player save method is protected). */
     private void savePlayerDataStrict(ServerPlayerEntity player) throws Exception {
-        // saveAllPlayerData() writes every online player's data, including this player, so the
-        // restored position/inventory are durable before the pending_restore row is consumed.
+        PlayerSaveVerifier verifier = PlayerSaveVerifier.capture(server, player);
         server.getPlayerManager().saveAllPlayerData();
+        verifier.verify();
     }
 
     /** Common AUTHENTICATED transition: events, OK result, protection unlock and logging. */
@@ -2056,7 +2051,7 @@ public final class UniLoginServer {
                     Map.of());
         }
         ProtectionManager.onUnlock(s, player);
-        // task-82: locked void episodes only show self in Tab and suppress team/scoreboard/bossbar;
+        // task-82: locked sessions only show self in Tab and suppress team/scoreboard/bossbar;
         // after auth re-send the full player list + current scoreboard/team/bossbar state.
         resyncPlayerListAfterAuth(player);
         resyncScoreboardAndBossBarsAfterAuth(player);
@@ -5059,7 +5054,7 @@ public final class UniLoginServer {
         s.restoreRow = null;
         s.restoreInventory = null;
         ProtectionManager.onRelock(s, player);
-        // task-82: hide all other online players from the newly locked void player's Tab again.
+        // task-82: hide all other online players from the newly locked player's Tab again.
         hideOtherPlayersInList(player);
         // task-97 (sync with 1.20.1-Fabric task-91): actively clear Team/Scoreboard/BossBar metadata
         // already present on the client from the authenticated phase (new locked metadata stays
