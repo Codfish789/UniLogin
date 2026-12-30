@@ -63,7 +63,10 @@ final class SafeLanding {
     }
 
     private static BlockPos column(ServerWorld world, int x, int z) {
-        int y = world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+        // A cold column returns the build minimum from World.getTopY. Load the bounded
+        // candidate's chunk before sampling, even if the last player saved in the void.
+        int y = world.getChunk(x >> 4, z >> 4)
+                .sampleHeightmap(Heightmap.Type.MOTION_BLOCKING, x & 15, z & 15) + 1;
         if (!fitsHeight(y, world.getBottomY(), world.getHeight())) {
             return null;
         }
