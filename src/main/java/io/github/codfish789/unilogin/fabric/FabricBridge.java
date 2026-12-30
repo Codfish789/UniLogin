@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import io.github.codfish789.unilogin.core.client.ReminderStyle;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.block.BlockState;
@@ -459,6 +460,12 @@ public final class FabricBridge implements RuntimeBridge {
             return null;
         }
         return new double[]{p.x, p.y, p.z, p.yaw, p.pitch};
+    }
+
+    @Override
+    public LockedVitals createLockedVitals(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        return p == null ? null : new PlayerVitals(p);
     }
 
     @Override

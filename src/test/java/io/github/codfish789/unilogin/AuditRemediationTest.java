@@ -44,7 +44,9 @@ import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
+import io.github.codfish789.unilogin.core.isolation.ProtectionPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 import io.github.codfish789.unilogin.core.storage.Account;
 import io.github.codfish789.unilogin.core.storage.PendingRestore;
@@ -77,7 +79,97 @@ class AuditRemediationTest {
         }
     }
 
+    private static final class Vitals extends LockedVitals {
+        float hp = 7;
+        int air = 31;
+        int fire = 89;
+        int food = 8;
+        int savedFood;
+        boolean blind;
+
+        @Override protected float getHealth() { return hp; }
+        @Override protected void setHealth(float value) { hp = value; }
+        @Override protected int getFireTicks() { return fire; }
+        @Override protected void setFireTicks(int value) { fire = value; }
+        @Override protected int getAirSupply() { return air; }
+        @Override protected void setAirSupply(int value) { air = value; }
+        @Override protected void captureFood() { savedFood = food; }
+        @Override protected void restoreFood() { food = savedFood; }
+        @Override protected void blindness(boolean enabled) { blind = enabled; }
+    }
+
+    @Test
+    void lockedVitalsFreezeAtEntryAndHonorLiveProtectionSettings() {
+        Config.Protection all = new Config.Protection(true, true, true, true,
+                new Config.Blindness(true), new Config.InventoryBackup(false), new Config.SafeSpawn(false));
+        Config.Protection none = new Config.Protection(false, false, false, false,
+                new Config.Blindness(false), new Config.InventoryBackup(false), new Config.SafeSpawn(false));
+        Vitals v = new Vitals();
+        v.enforce(all);
+        v.hp = 20;
+        v.air = 300;
+        v.food = 20;
+        v.fire = 0;
+        v.enforce(all);
+        assertEquals(7.0F, v.hp);
+        assertEquals(31, v.air);
+        assertEquals(8, v.food);
+        assertEquals(89, v.fire);
+        assertTrue(v.blind);
+
+        v.hp = 3;
+        v.air = 10;
+        v.food = 2;
+        v.fire = 20;
+        v.enforce(none);
+        assertEquals(3.0F, v.hp);
+        assertEquals(10, v.air);
+        assertEquals(2, v.food);
+        assertEquals(20, v.fire);
+        assertFalse(v.blind);
+
+        v.enforce(all);
+        v.food = 16;
+        v.hp = 9;
+        v.enforce(all);
+        assertEquals(2, v.food, "re-enabled protections take a fresh snapshot");
+        assertEquals(3.0F, v.hp);
+        v.hp = 0;
+        v.enforce(all);
+        assertEquals(0.0F, v.hp, "never resurrect a dead player");
+        v.release();
+        assertFalse(v.blind);
+    }
+
+    @Test
+    void hungerLockAloneAllowsDamageWithoutFreeRegeneration() {
+        Config.Protection hunger = new Config.Protection(false, true, false, false,
+                new Config.Blindness(false), new Config.InventoryBackup(false), new Config.SafeSpawn(false));
+        Vitals v = new Vitals();
+        v.enforce(hunger);
+        v.hp = 4;
+        v.food = 6;
+        v.air = 19;
+        v.fire = 74;
+        v.enforce(hunger);
+        assertEquals(4.0F, v.hp);
+        assertEquals(8, v.food);
+        assertEquals(19, v.air);
+        assertEquals(74, v.fire);
+        v.hp = 5;
+        v.enforce(hunger);
+        assertEquals(4.0F, v.hp);
+    }
+
     private static final class TestBridge implements RuntimeBridge {
+        Vitals vitals;
+
+        @Override
+        public LockedVitals createLockedVitals(UUID playerId) {
+            vitals = new Vitals();
+            return vitals;
+        }
+
         final Queue<Runnable> main = new ConcurrentLinkedQueue<>();
         final List<Frame> sent = new CopyOnWriteArrayList<>();
         final List<String> chats = new CopyOnWriteArrayList<>();
@@ -269,6 +361,10 @@ class AuditRemediationTest {
             Storage.now(storage.insertAccount(na));
 
             mgr.onPlayerJoin(uuid, "Bob", uuid, false, false);
+            assertNotNull(bridge.vitals);
+            bridge.vitals.food = 20;
+            mgr.tick();
+            assertEquals(8, bridge.vitals.food);
             pumpUntil(bridge, () -> bridge.sent.stream().anyMatch(f -> f.type == Protocol.S2C_AUTH_CHALLENGE), 8000);
             assertTrue(Storage.now(storage.findPendingRestore(uuid.toString())).isPresent(), "pending_restore saved on join");
 
@@ -282,8 +378,10 @@ class AuditRemediationTest {
             assertTrue(bridge.infoResyncs.get() >= 1, "H-02: metadata resynced on forcelogin");
 
             // C-11: Logout Bob so Bob is locked again, then call shutdown() directly without prior kickAll.
+            Vitals previous = bridge.vitals;
             mgr.handleSelfCommand(uuid, "logout", "");
             pumpUntil(bridge, () -> mgr.getAuthState(uuid) == AuthState.UNAUTHENTICATED, 10000);
+            assertTrue(previous != bridge.vitals, "relocking must capture a new snapshot");
             int kicksBefore = bridge.disconnects.size();
             mgr.shutdown();
             assertTrue(bridge.disconnects.size() > kicksBefore, "C-11: shutdown() disconnects remaining locked sessions before clear()");
@@ -375,7 +473,11 @@ class AuditRemediationTest {
             // Purge: off1 is actively banned, prem1 is passed as online -> NEITHER is deleted!
             Storage.now(st.upsertPendingRestore(new PendingRestore("orphan-key", 999999L, "minecraft:overworld",
                     0, 64, 0, 0, 0, null, null, null, now, now)));
-            long[] purged = Storage.now(st.purge(now - 5 * 86400000L, now, Collections.singletonList("prem1")));
+            Storage.now(st.upsertPendingRestore(new PendingRestore("online-key", null, "minecraft:overworld",
+                    0, 64, 0, 0, 0, null, null, null, 1L, 1L)));
+            long[] purged = Storage.now(st.purge(now - 5 * 86400000L, now,
+                    Collections.singleton("prem1"), Collections.singleton("online-key")));
+            assertTrue(Storage.now(st.findPendingRestore("online-key")).isPresent());
             assertEquals(0L, purged[0], "online and actively-banned accounts must be excluded from purge");
             assertEquals(1L, purged[1], "orphan pending_restore must be cleaned by purge");
             assertTrue(Storage.now(st.findById(offId)).isPresent());
@@ -436,6 +538,11 @@ class AuditRemediationTest {
         ClientState.reset();
         ClientState.onOutgoingChatCommand("/logout");
         assertTrue(ClientState.suppressRememberAutofill, "M-04: /logout suppresses remembered autofill");
+        ClientState.reset();
+        ClientState.pendingRemember = true;
+        ClientState.onOutgoingChatCommand("/unilogin:unregister");
+        assertTrue(ClientState.suppressRememberAutofill);
+        assertFalse(ClientState.pendingRemember);
         ClientState.reset();
         ClientState.onOutgoingChatCommand("/changepassword old new");
         assertTrue(ClientState.suppressRememberAutofill, "M-04: /changepassword suppresses remembered autofill");
@@ -522,5 +629,12 @@ class AuditRemediationTest {
             audit.close();
             storage.close();
         }
+    }
+
+    @Test
+    void blockCorrectionChecksDistanceFromCenterWithoutIntegerOverflow() {
+        assertTrue(ProtectionPolicy.isWithinResyncReach(0.5, 64.5, 0.5, 16, 64, 0));
+        assertFalse(ProtectionPolicy.isWithinResyncReach(0.5, 64.5, 0.5, 16, 65, 0));
+        assertFalse(ProtectionPolicy.isWithinResyncReach(0.5, 64.5, 0.5, Integer.MIN_VALUE, 64, 0));
     }
 }

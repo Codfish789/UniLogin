@@ -33,7 +33,8 @@ public abstract class MobEntityMixin {
                 return;
             }
             AuthManager rm = UniLoginFabric.runtime();
-            if (rm != null && ProtectionPolicy.blocksMobTarget(rm.isLocked(target.getUuid()), true)) {
+            if (rm != null && rm.config().protection.mobTargetImmunity
+                    && ProtectionPolicy.blocksMobTarget(rm.isLocked(target.getUuid()), true)) {
                 ci.cancel();
                 long now = System.currentTimeMillis();
                 if (now - unilogin$lastLogAt > 2000L) {

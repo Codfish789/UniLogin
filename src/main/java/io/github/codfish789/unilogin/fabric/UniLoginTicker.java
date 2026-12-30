@@ -122,7 +122,9 @@ public final class UniLoginTicker {
         } catch (Throwable ignored) {
             // field unavailable in this build: server position is authoritative anyway
         }
-        clearNearbyMobTargets(p);
+        if (rm.config().protection.mobTargetImmunity) {
+            clearNearbyMobTargets(p);
+        }
     }
 
     /**

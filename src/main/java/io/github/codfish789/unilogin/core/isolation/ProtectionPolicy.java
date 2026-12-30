@@ -32,4 +32,12 @@ public final class ProtectionPolicy {
     public static boolean blocksMobTarget(boolean locked, boolean targetIsPlayer) {
         return locked && targetIsPlayer;
     }
+
+    /** Only nearby block corrections may inspect loaded server chunks. */
+    public static boolean isWithinResyncReach(double px, double py, double pz, int bx, int by, int bz) {
+        double dx = bx + 0.5D - px;
+        double dy = by + 0.5D - py;
+        double dz = bz + 0.5D - pz;
+        return dx * dx + dy * dy + dz * dz <= 16.0D * 16.0D;
+    }
 }

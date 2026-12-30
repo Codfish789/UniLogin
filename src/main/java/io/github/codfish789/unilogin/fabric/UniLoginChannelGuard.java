@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.codfish789.unilogin.UniLoginFabric;
+import io.github.codfish789.unilogin.core.isolation.ProtectionPolicy;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
@@ -23,6 +24,7 @@ import io.netty.channel.ChannelPromise;
 import io.netty.util.ReferenceCountUtil;
 
 import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.network.Packet;
 import net.minecraft.network.packet.c2s.play.ChatMessageC2SPacket;
@@ -572,6 +574,15 @@ public final class UniLoginChannelGuard {
 
     // ------------------------------------------------------------------ scheduled ghost resync
 
+    private static boolean canResync(ServerPlayerEntity player, BlockPos pos) {
+        if (!(player.world instanceof ServerWorld)
+                || !ProtectionPolicy.isWithinResyncReach(player.x, player.y, player.z, pos.getX(), pos.getY(), pos.getZ())) {
+            return false;
+        }
+        // Legacy Yarn 1.13.2: ServerChunkProvider.method_3864 only checks loadedChunksMap.
+        return ((ServerWorld) player.world).method_12782().method_3864(pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
     private static void scheduleBlockResync(final UUID uuid, final BlockPos pos) {
         if (uuid == null || pos == null) {
             return;
@@ -590,12 +601,15 @@ public final class UniLoginChannelGuard {
                         return;
                     }
                     ServerPlayerEntity p = server.getPlayerManager().getPlayer(uuid);
-                    if (p == null || p.networkHandler == null || p.world == null) {
+                    if (p == null || p.networkHandler == null || !canResync(p, pos)) {
                         return;
                     }
                     p.networkHandler.sendPacket(new BlockUpdateS2CPacket(p.world, pos));
                     for (Direction d : Direction.values()) {
-                        p.networkHandler.sendPacket(new BlockUpdateS2CPacket(p.world, pos.offset(d)));
+                        BlockPos neighbor = pos.offset(d);
+                        if (canResync(p, neighbor)) {
+                            p.networkHandler.sendPacket(new BlockUpdateS2CPacket(p.world, neighbor));
+                        }
                     }
                 } catch (Throwable ignored) {
                     // connection closing

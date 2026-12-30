@@ -8,6 +8,7 @@ import com.mojang.authlib.GameProfile;
 import io.github.codfish789.unilogin.UniLoginFabric;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LoginExemptionPolicy;
 import io.github.codfish789.unilogin.fabric.Components;
 import io.github.codfish789.unilogin.fabric.TrueUuidBridge;
 import io.github.codfish789.unilogin.fabric.UniLoginChannelGuard;
@@ -100,7 +101,7 @@ public abstract class PlayerManagerMixin {
         }
         boolean strong = false;
         if (!exempt) {
-            if (server.isOnlineMode() && cfg.auth.enableInOnlineMode) {
+            if (LoginExemptionPolicy.verifiedByOnlineMode(server.isDedicated(), server.isOnlineMode(), cfg.auth.enableInOnlineMode)) {
                 strong = true; // online-mode session already verified by Mojang
             }
             if (!strong) {

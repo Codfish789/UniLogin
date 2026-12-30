@@ -1,6 +1,5 @@
 package io.github.codfish789.unilogin.client;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -70,18 +69,12 @@ public final class ClientConfig {
             if (f == null || Files.isSymbolicLink(f) || !Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) {
                 return;
             }
-            Path parent = f.toAbsolutePath().getParent();
-            if (parent != null && Files.exists(parent, LinkOption.NOFOLLOW_LINKS)) {
-                // Validate canonical parent directory before reading (reject symlink parent mismatch).
-                Path realParent = parent.toRealPath();
-                if (!realParent.equals(parent.normalize())) {
-                    return;
-                }
-            }
-            if (Files.size(f) > MAX_CONFIG_BYTES) {
+            String text = io.github.codfish789.unilogin.core.client.ClientConfigFile
+                    .readBoundedRegularFile(f, (int) MAX_CONFIG_BYTES);
+            if (text == null) {
                 return;
             }
-            JsonObject o = new JsonParser().parse(new String(Files.readAllBytes(f), StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject o = new JsonParser().parse(text).getAsJsonObject();
             if (o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive()) {
                 String m = o.get("lastUiMode").getAsString();
                 if ("GUI".equals(m) || "CHAT".equals(m) || "AUTO".equals(m)) {
@@ -111,14 +104,11 @@ public final class ClientConfig {
     public static synchronized void save() {
         try {
             Path f = file();
-            if (f.getParent() != null) {
-                Files.createDirectories(f.getParent());
-            }
             JsonObject o = new JsonObject();
             o.addProperty("configVersion", 1);
             o.addProperty("lastUiMode", lastUiMode);
             o.addProperty("keybind", keybind);
-            if (isRecordPresent()) {
+            if (ServerKeyNormalizer.isKnown(rememberedServer) && isRecordPresent()) {
                 o.addProperty("rememberedServer", rememberedServer);
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
@@ -160,6 +150,9 @@ public final class ClientConfig {
      * be decoded/validated.
      */
     public static synchronized String rememberedPasswordFor(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return null;
+        }
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return null;
         }
@@ -177,7 +170,7 @@ public final class ClientConfig {
     /** REMEMBER_PASSWORD_SPEC §3.3: store/overwrite the single remembered record (empty -> forget). */
     public static synchronized void rememberLogin(String server, String username, String password) {
         String key = ServerKeyNormalizer.normalize(server);
-        String encoded = RememberedSecret.encode(key, username, password);
+        String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(key, username, password) : "";
         if (encoded.isEmpty()) {
             clearRememberedFields();
             save();
@@ -197,6 +190,9 @@ public final class ClientConfig {
 
     /** Clears the record only when it belongs to the same (server, username); otherwise untouched. */
     public static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return;
+        }
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return;
         }

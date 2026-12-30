@@ -182,9 +182,14 @@ public final class ClientState {
         }
         if ("logout".equals(root) || "unregister".equals(root)
                 || "changepassword".equals(root) || "cp".equals(root)) {
-            suppressRememberAutofill = true;
-            ClientConfig.forgetRememberedIfMatches(rememberServerKey(), rememberUsername());
+            onCredentialMutated();
         }
+    }
+
+    private static void onCredentialMutated() {
+        clearPendingRemember();
+        suppressRememberAutofill = true;
+        ClientConfig.forgetRememberedIfMatches(rememberServerKey(), rememberUsername());
     }
 
     public static boolean isAuthenticated() {
@@ -290,8 +295,8 @@ public final class ClientState {
         boolean wasAuthenticated = phase == Phase.AUTHENTICATED;
         boolean freshEpisode = wasAuthenticated || challenge == null;
         if (wasAuthenticated) {
-            // M-04: relock after /logout or /unregister (including via custom aliases) suppresses autofill.
-            suppressRememberAutofill = true;
+            // A relock may follow a custom command alias that the client did not recognize.
+            onCredentialMutated();
         }
         deadline = ClientViewPolicy.adoptOrClampDeadline(freshEpisode ? 0L : deadline, now,
                 c.authTimeoutSeconds);

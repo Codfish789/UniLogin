@@ -15,7 +15,7 @@ SQLite JDBC (`org.sqlite`) retains its original package name as required for JNI
 - Copyright (c) Taro L. Saito and contributors
 
 ## H2 Database Engine (`com.h2database:h2:2.1.214`)
-- Relocated package: `io.github.codfish789.unilogin.libs.org.h2`
+- Relocated package: `io.github.codfish789.unilogin.libs.h2`
 - License: Dual licensed under MPL 2.0 or EPL 1.0 (https://www.h2database.com/html/license.html)
 - Copyright (c) 2004-2022 H2 Group
 

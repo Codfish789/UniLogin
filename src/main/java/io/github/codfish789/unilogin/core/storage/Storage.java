@@ -165,7 +165,7 @@ public final class Storage implements AutoCloseable {
                 url = "jdbc:sqlite:" + resolvePath(config.storage.sqlite.file).toString().replace('\\', '/');
                 break;
             case "H2":
-                tryLoad("io.github.codfish789.unilogin.libs.org.h2.Driver", "org." + "h2.Driver");
+                tryLoad("io.github.codfish789.unilogin.libs.h2.Driver", "org." + "h2.Driver");
                 Files.createDirectories(resolvePath(config.storage.h2.file).getParent());
                 url = "jdbc:h2:file:" + resolvePath(config.storage.h2.file).toString().replace('\\', '/');
                 break;
@@ -905,112 +905,126 @@ public final class Storage implements AutoCloseable {
         });
     }
 
-    public CompletableFuture<long[]> purge(long cutoff, long now) {
-        return purge(cutoff, now, Collections.emptySet());
-    }
-
-    /**
-     * H-10: Purges inactive accounts in batches while excluding currently online accounts and
-     * actively-banned accounts ({@code ban_until > now}), and cleans both linked and orphaned/stale
-     * {@code pending_restore} rows.
-     */
     public CompletableFuture<long[]> purge(long cutoff, long now, Collection<String> onlineUsernamesLower) {
-        final Set<String> online = new HashSet<>();
+        Set<String> users = new HashSet<>();
         if (onlineUsernamesLower != null) {
-            for (String u : onlineUsernamesLower) {
-                if (u != null && !u.isEmpty()) {
-                    online.add(u.toLowerCase(Locale.ROOT));
+            for (String user : onlineUsernamesLower) {
+                if (user != null) {
+                    users.add(user.toLowerCase(Locale.ROOT));
                 }
             }
         }
+        return purge(cutoff, now, users, Collections.<String>emptySet());
+    }
+
+    public CompletableFuture<long[]> purge(long cutoff, long now) {
+        return purge(cutoff, now, Collections.<String>emptySet(), Collections.<String>emptySet());
+    }
+
+    /**
+     * Advance by the last scanned key even when every entry in a batch is protected.
+     * On shared databases retain row locks from eligibility checks through each batch commit.
+     */
+    public CompletableFuture<long[]> purge(long cutoff, long now, Set<String> onlineUsernamesLower,
+                                           Set<String> onlinePlayerKeys) {
+        final Set<String> onlineUsers = onlineUsernamesLower == null
+                ? Collections.<String>emptySet() : new HashSet<>(onlineUsernamesLower);
+        final Set<String> onlineKeys = onlinePlayerKeys == null
+                ? Collections.<String>emptySet() : new HashSet<>(onlinePlayerKeys);
         return submit(() -> {
             Connection c = connection;
             boolean auto = c.getAutoCommit();
-            long accountsDeleted = 0L;
-            long restoresDeleted = 0L;
-            final int batchSize = 200;
+            final int batchLimit = 500;
+            long accounts = 0;
+            long restores = 0;
             try {
-                List<Long> toDelete = new ArrayList<>();
-                String selectSql = "SELECT id, username_lower FROM " + prefix + "accounts WHERE"
-                        + " ((last_login_time > 0 AND last_login_time < ?) OR (last_login_time = 0 AND register_time < ?))"
-                        + " AND ban_until <= ?";
-                try (PreparedStatement ps = c.prepareStatement(selectSql)) {
-                    ps.setLong(1, cutoff);
-                    ps.setLong(2, cutoff);
-                    ps.setLong(3, now);
-                    try (ResultSet rs = ps.executeQuery()) {
-                        while (rs.next()) {
-                            String uname = rs.getString(2);
-                            if (uname != null && online.contains(uname.toLowerCase(Locale.ROOT))) {
-                                continue;
-                            }
-                            toDelete.add(rs.getLong(1));
-                        }
-                    }
-                }
-                for (int off = 0; off < toDelete.size(); off += batchSize) {
-                    int end = Math.min(off + batchSize, toDelete.size());
-                    List<Long> chunk = toDelete.subList(off, end);
-                    StringBuilder placeholders = new StringBuilder();
-                    for (int i = 0; i < chunk.size(); i++) {
-                        if (i > 0) {
-                            placeholders.append(',');
-                        }
-                        placeholders.append('?');
-                    }
-                    c.setAutoCommit(false);
-                    try {
-                        try (PreparedStatement ps = c.prepareStatement(
-                                "DELETE FROM " + prefix + "pending_restore WHERE account_id IN (" + placeholders + ")")) {
-                            for (int i = 0; i < chunk.size(); i++) {
-                                ps.setLong(i + 1, chunk.get(i));
-                            }
-                            restoresDeleted += ps.executeUpdate();
-                        }
-                        try (PreparedStatement ps = c.prepareStatement(
-                                "DELETE FROM " + prefix + "accounts WHERE id IN (" + placeholders + ") AND ban_until <= ?")) {
-                            for (int i = 0; i < chunk.size(); i++) {
-                                ps.setLong(i + 1, chunk.get(i));
-                            }
-                            ps.setLong(chunk.size() + 1, now);
-                            accountsDeleted += ps.executeUpdate();
-                        }
-                        c.commit();
-                    } catch (Exception e) {
-                        try {
-                            c.rollback();
-                        } catch (SQLException ignored) {
-                            // ignore
-                        }
-                        throw e;
-                    }
-                }
                 c.setAutoCommit(false);
-                try {
-                    try (PreparedStatement ps = c.prepareStatement(
-                            "DELETE FROM " + prefix + "pending_restore WHERE updated_at < ?"
-                                    + " OR (account_id IS NOT NULL AND account_id NOT IN (SELECT id FROM " + prefix + "accounts))")) {
-                        ps.setLong(1, cutoff);
-                        restoresDeleted += ps.executeUpdate();
+                long lastId = 0;
+                String selectAccounts = "SELECT id, username_lower FROM " + prefix + "accounts WHERE id > ?"
+                        + " AND ((last_login_time > 0 AND last_login_time < ?) OR (last_login_time = 0 AND register_time < ?))"
+                        + " AND ban_until <= ? ORDER BY id ASC LIMIT " + batchLimit + forUpdate();
+                int scanned;
+                do {
+                    List<Long> ids = new ArrayList<>();
+                    scanned = 0;
+                    try (PreparedStatement ps = c.prepareStatement(selectAccounts)) {
+                        ps.setLong(1, lastId);
+                        ps.setLong(2, cutoff);
+                        ps.setLong(3, cutoff);
+                        ps.setLong(4, now);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                scanned++;
+                                lastId = rs.getLong(1);
+                                if (!onlineUsers.contains(rs.getString(2))) {
+                                    ids.add(lastId);
+                                }
+                            }
+                        }
+                    }
+                    if (!ids.isEmpty()) {
+                        try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + prefix
+                                + "accounts WHERE id IN (" + placeholders(ids.size()) + ")")) {
+                            for (int i = 0; i < ids.size(); i++) {
+                                ps.setLong(i + 1, ids.get(i));
+                            }
+                            accounts += ps.executeUpdate();
+                        }
                     }
                     c.commit();
-                } catch (Exception e) {
-                    try {
-                        c.rollback();
-                    } catch (SQLException ignored) {
-                        // ignore
+                } while (scanned == batchLimit);
+
+                // The independent restore pass also handles orphans from any previous purge.
+                String lastKey = "";
+                String selectRestores = "SELECT r.player_key FROM " + prefix + "pending_restore r WHERE r.player_key > ?"
+                        + " AND (r.updated_at < ? OR (r.account_id IS NOT NULL AND NOT EXISTS"
+                        + " (SELECT 1 FROM " + prefix + "accounts a WHERE a.id = r.account_id)))"
+                        + " AND NOT EXISTS (SELECT 1 FROM " + prefix + "accounts a WHERE a.id = r.account_id AND a.ban_until > ?)"
+                        + " ORDER BY r.player_key ASC LIMIT " + batchLimit + forUpdate();
+                do {
+                    List<String> keys = new ArrayList<>();
+                    scanned = 0;
+                    try (PreparedStatement ps = c.prepareStatement(selectRestores)) {
+                        ps.setString(1, lastKey);
+                        ps.setLong(2, cutoff);
+                        ps.setLong(3, now);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            while (rs.next()) {
+                                scanned++;
+                                lastKey = rs.getString(1);
+                                if (!onlineKeys.contains(lastKey)) {
+                                    keys.add(lastKey);
+                                }
+                            }
+                        }
                     }
-                    throw e;
-                }
-                return new long[]{accountsDeleted, restoresDeleted};
-            } finally {
+                    if (!keys.isEmpty()) {
+                        try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + prefix
+                                + "pending_restore WHERE player_key IN (" + placeholders(keys.size()) + ")")) {
+                            for (int i = 0; i < keys.size(); i++) {
+                                ps.setString(i + 1, keys.get(i));
+                            }
+                            restores += ps.executeUpdate();
+                        }
+                    }
+                    c.commit();
+                } while (scanned == batchLimit);
+                return new long[]{accounts, restores};
+            } catch (Exception e) {
                 try {
-                    c.setAutoCommit(auto);
-                } catch (SQLException ignored) {
-                    // ignore
+                    c.rollback();
+                } catch (SQLException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
                 }
+                throw e;
+            } finally {
+                c.setAutoCommit(auto);
             }
         });
+    }
+
+    private static String placeholders(int count) {
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 
     public CompletableFuture<Void> bindUuid(long id, String uuid, String newSource, String newLower,
@@ -1041,11 +1055,12 @@ public final class Storage implements AutoCloseable {
     public CompletableFuture<Boolean> setFirstPassword(long id, String newHash, long now) {
         return submit(() -> {
             try (PreparedStatement ps = connection.prepareStatement("UPDATE " + prefix + "accounts SET password_hash = ?,"
-                    + " password_updated_at = ?, updated_at = ? WHERE id = ? AND password_hash IS NULL")) {
+                    + " password_updated_at = ?, updated_at = ? WHERE id = ? AND password_hash IS NULL AND ban_until <= ?")) {
                 ps.setString(1, newHash);
                 ps.setLong(2, now);
                 ps.setLong(3, now);
                 ps.setLong(4, id);
+                ps.setLong(5, now);
                 return ps.executeUpdate() == 1;
             }
         });
@@ -1086,7 +1101,7 @@ public final class Storage implements AutoCloseable {
                     ps.setFloat(7, r.yaw);
                     ps.setFloat(8, r.pitch);
                     if (r.inventoryBackup == null) {
-                        ps.setNull(9, java.sql.Types.BLOB);
+                        ps.setNull(9, java.sql.Types.VARBINARY);
                         ps.setString(10, null);
                         ps.setString(11, null);
                     } else {

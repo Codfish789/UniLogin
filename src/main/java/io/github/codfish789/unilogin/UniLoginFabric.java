@@ -8,6 +8,7 @@ import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.config.ConfigLoader;
 import io.github.codfish789.unilogin.core.i18n.I18n;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LoginExemptionPolicy;
 import io.github.codfish789.unilogin.core.storage.Storage;
 import io.github.codfish789.unilogin.fabric.Components;
 import io.github.codfish789.unilogin.fabric.FabricBridge;
@@ -64,42 +65,25 @@ public final class UniLoginFabric implements ModInitializer {
      * RUNTIME §3.6 online-mode dormancy and singleplayer/LAN exemptions (Fabric port). Shared by
      * the join handler and the pre-Play duplicate-connection gate so both agree exactly.
      *
-     * @param firstJoiner true when evaluated before the joining player is in the player list
-     *                    (used only for the integrated-server LAN host bypass)
+     * @param firstJoiner retained for binary compatibility, never used to infer ownership
      */
     public static boolean isExemptJoin(MinecraftServer server, String playerName, Config cfg, boolean firstJoiner) {
         if (server == null || playerName == null || cfg == null) {
             return false;
         }
-        boolean onlineMode = server.isOnlineMode();
-        if (onlineMode && !cfg.auth.enableInOnlineMode) {
-            return true; // online-mode dormancy
-        }
-        if (server.isDedicated()) {
-            return false;
-        }
-        if (!isLanPublished(server)) {
-            return true; // plain singleplayer world (not opened to LAN)
-        }
-        boolean exempt = !cfg.lan.authEnabled;
-        if (!exempt && cfg.lan.hostBypass) {
+        boolean dedicated = server.isDedicated();
+        boolean published = !dedicated && isLanPublished(server);
+        boolean owner = false;
+        if (published && cfg.lan.authEnabled && cfg.lan.hostBypass) {
             try {
-                // Integrated LAN world: prefer the integrated server host username, falling back
-                // to the first player in the player list.
-                String hostName = server.getUserName();
-                if (hostName != null && !hostName.isEmpty()) {
-                    exempt = playerName.equalsIgnoreCase(hostName);
-                } else {
-                    java.util.List<net.minecraft.entity.player.ServerPlayerEntity> players =
-                            server.getPlayerManager().getPlayers();
-                    exempt = firstJoiner ? players.isEmpty()
-                            : (!players.isEmpty() && playerName.equalsIgnoreCase(players.get(0).getGameProfile().getName()));
-                }
+                String ownerName = server.getUserName();
+                owner = ownerName != null && !ownerName.isEmpty() && ownerName.equalsIgnoreCase(playerName);
             } catch (Throwable ignored) {
-                // no host bypass if the host identity is unavailable
+                // An unavailable owner identity cannot grant the host exemption.
             }
         }
-        return exempt;
+        return LoginExemptionPolicy.isLoginExempt(dedicated, server.isOnlineMode(), cfg.auth.enableInOnlineMode,
+                published, cfg.lan.authEnabled, cfg.lan.hostBypass, owner);
     }
 
     /**

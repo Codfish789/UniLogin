@@ -242,6 +242,7 @@ public final class AuthManager implements ApiBackend {
         public boolean incompatible;
         public volatile int mode = 0;
         public volatile boolean closed;
+        private LockedVitals vitals;
         public int pendingPostChallenge;
         public int form = Protocol.FORM_LOGIN;
         public String clientLocale;
@@ -462,6 +463,8 @@ public final class AuthManager implements ApiBackend {
         if (s == null || s.exempt || s.closed || s.state == AuthState.AUTHENTICATED) {
             return;
         }
+        releaseLockedVitals(s);
+        updateLockedVitals(s);
         double[] pos = bridge.position(playerId);
         if (pos != null && pos.length >= 5) {
             s.anchorDim = bridge.dimension(playerId);
@@ -763,6 +766,7 @@ public final class AuthManager implements ApiBackend {
         s.authDeadline = now + config.protocol.authTimeoutSeconds * 1000L;
         s.graceDeadline = now + Math.max(0, config.protocol.noClientGraceTicks) * 50L;
         sessions.put(playerId, s);
+        updateLockedVitals(s);
         final long epoch = s.epoch;
 
         CompletableFuture<Optional<Account>> byName = storage.findByName(lower);
@@ -812,7 +816,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     private boolean isCurrent(Session s, long epoch) {
-        return sessions.get(s.key) == s && s.epoch == epoch && !stopping;
+        return sessions.get(s.key) == s && s.epoch == epoch && !s.closed && !stopping;
     }
 
     /** Backward-compatible no-op kept for potential external callers; all state is tick-driven. */
@@ -967,6 +971,7 @@ public final class AuthManager implements ApiBackend {
                             s.attemptToken++;
                             s.inFlight = false;
                             s.state = AuthState.AUTHENTICATED;
+                            releaseLockedVitals(s);
                             s.remainingAttempts = 0xFF;
                             s.form = Protocol.FORM_LOGIN;
                             s.nonces.clear();
@@ -1447,6 +1452,7 @@ public final class AuthManager implements ApiBackend {
         bridge.onInfoDisconnect(playerId);
         Session s = sessions.remove(playerId);
         if (s != null) {
+            releaseLockedVitals(s);
             if (s.titleActive) {
                 clearTitle(s);
             }
@@ -1503,6 +1509,32 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
+    private void updateLockedVitals(Session s) {
+        try {
+            if (s.vitals == null) {
+                s.vitals = bridge.createLockedVitals(s.key);
+            }
+            if (s.vitals != null) {
+                s.vitals.enforce(config.protection);
+            }
+        } catch (RuntimeException ex) {
+            // A platform hook must never prevent authentication or timeout handling.
+            LOG.warn("UniLogin protection update failed for {}: {}", s.username, ex.getClass().getSimpleName());
+        }
+    }
+
+    private void releaseLockedVitals(Session s) {
+        LockedVitals previous = s.vitals;
+        s.vitals = null;
+        if (previous != null) {
+            try {
+                previous.release();
+            } catch (RuntimeException ex) {
+                LOG.warn("UniLogin protection release failed for {}: {}", s.username, ex.getClass().getSimpleName());
+            }
+        }
+    }
+
     private void tickSession(Session s, long now) {
         if (s==null || s.exempt || s.closed || s.state == AuthState.EXEMPT) {
             return;
@@ -1513,6 +1545,7 @@ public final class AuthManager implements ApiBackend {
             }
             return;
         }
+        updateLockedVitals(s);
         if (!s.loaded) {
             if (now >= s.authDeadline) {
                 timeoutKick(s);
@@ -1647,6 +1680,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     private void closeSession(Session s) {
+        releaseLockedVitals(s);
         if (s.titleActive) {
             clearTitle(s);
         }
@@ -1975,31 +2009,32 @@ public final class AuthManager implements ApiBackend {
         boolean ok = true;
         try {
             int gm = s.returnAnchorSet ? s.returnGameMode : 0;
-            ok &= bridge.setGameMode(s.key, gm);
+            ok = bridge.gameMode(s.key) == gm || bridge.setGameMode(s.key, gm);
             if (restoreAnchor && s.returnAnchorSet) {
                 ok &= bridge.teleport(s.key, IsolationPolicy.returnDimension(s.returnDim), s.returnX, s.returnY,
                         s.returnZ, s.returnYaw, s.returnPitch);
             }
             if (!ok) {
                 double[] sp = bridge.overworldSpawn(s.key);
-                bridge.setGameMode(s.key, 0);
-                bridge.teleport(s.key, IsolationPolicy.OVERWORLD_DIMENSION, sp[0], sp[1], sp[2],
+                ok = bridge.gameMode(s.key) == 0 || bridge.setGameMode(s.key, 0);
+                ok &= bridge.teleport(s.key, IsolationPolicy.OVERWORLD_DIMENSION, sp[0], sp[1], sp[2],
                         (float) sp[3], (float) sp[4]);
             }
         } catch (Throwable t) {
             LOG.warn("UniLogin leave void isolation failed: {}", t.getClass().getSimpleName());
             ok = false;
         }
+        s.inVoid = !ok; // Retain the return point if a disconnect retry is needed.
         return ok;
     }
 
     /** Auth success: return to the saved original position/dimension and game mode. */
-    private void leaveVoidOnAuth(Session s) {
-        if (!s.inVoid) {
-            return;
+    private boolean leaveVoidOnAuth(Session s) {
+        if (s.inVoid && !leaveVoidIsolation(s, true)) {
+            return false;
         }
-        leaveVoidIsolation(s, true);
         s.returnAnchorSet = false;
+        return true;
     }
 
     /** Crash/force-kill fallback: a player found in unilogin:void is returned to the overworld spawn. */
@@ -2806,6 +2841,10 @@ public final class AuthManager implements ApiBackend {
                 return o;
             }
             Account updated = Storage.now(storage.findById(account.id)).orElse(account);
+            if (!hash.equals(updated.passwordHash)) {
+                o.code = ResultCode.ERR_INVALID_STATE;
+                return o;
+            }
             storageSuccess(updated, now, c.ip, c.ipConfirmed, false, null, o, false);
             o.code = 0;
             o.authMethod = Protocol.AUTH_METHOD_PASSWORD;
@@ -2943,14 +2982,14 @@ public final class AuthManager implements ApiBackend {
             s.remainingAttempts = o.remainingAttempts;
         }
         if (o.code == 0 && o.authenticated) {
-            if (!finishRestore(s)) {
+            if (!finishRestore(s) || !leaveVoidOnAuth(s)) {
                 o.code = ResultCode.ERR_RESTORE_FAILED;
                 o.authenticated = false;
                 o.terminal = true;
             } else {
                 clearTitle(s);
-                leaveVoidOnAuth(s);
                 s.state = AuthState.AUTHENTICATED;
+                releaseLockedVitals(s);
                 bridge.onAuthInfoResync(s.key);
                 s.authSource = o.source;
                 s.remainingAttempts = 0xFF;
@@ -3185,7 +3224,7 @@ public final class AuthManager implements ApiBackend {
             try {
                 // Validate gzip integrity and 16 MiB zip-bomb cap without passing decompressed bytes
                 // to bridge.restoreInventoryGzip (C-03: avoids double-GZIP decompression ZipException).
-                gunzip(row.inventoryBackup);
+                validateInventoryGzip(row.inventoryBackup);
             } catch (Exception e) {
                 audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
                         "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory", "gzip_failed"));
@@ -3198,7 +3237,9 @@ public final class AuthManager implements ApiBackend {
             }
         }
         if (config.protection.safeSpawn != null && config.protection.safeSpawn.enabled && s.anchorSet) {
-            bridge.teleport(s.key, s.anchorDim, s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch);
+            if (!bridge.teleport(s.key, s.anchorDim, s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch)) {
+                return false; // Keep the pending row so the next login can retry the return.
+            }
         }
         try {
             Storage.now(storage.deletePendingRestore(s.key.toString()));
@@ -3211,18 +3252,17 @@ public final class AuthManager implements ApiBackend {
         return true;
     }
 
-    private static byte[] gunzip(byte[] data) throws Exception {
-        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(data));
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                if (out.size() > 16 * 1024 * 1024) {
+    private static void validateInventoryGzip(byte[] data) throws Exception {
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(data))) {
+            byte[] buffer = new byte[4096];
+            int remaining = 16 * 1024 * 1024;
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                if (count > remaining) {
                     throw new IllegalStateException("restore too large");
                 }
-                out.write(buf, 0, n);
+                remaining -= count;
             }
-            return out.toByteArray();
         }
     }
 
@@ -3560,6 +3600,8 @@ public final class AuthManager implements ApiBackend {
         s.authOpToken++;
         s.inFlight = false;
         s.state = AuthState.UNAUTHENTICATED;
+        releaseLockedVitals(s);
+        updateLockedVitals(s);
         s.authSource = AuthSource.UNKNOWN;
         s.hello = s.hello;
         // LOGIN_MODE §2.4: forced modes override prevMode for compatible sessions (AUTO keeps prevMode/default).
@@ -3958,10 +4000,11 @@ public final class AuthManager implements ApiBackend {
                     }
                     if (targetSession != null) {
                         boolean wasAuth = targetSession.state == AuthState.AUTHENTICATED;
+                        // Disconnect may complete later. Keep the closed session locked until quit.
+                        targetSession.state = AuthState.UNAUTHENTICATED;
+                        closeSession(targetSession);
                         send(targetSession, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_ADMIN_DISCONNECT, 0L));
                         bridge.disconnect(targetSession.key, i18n.text(locale(targetSession), "unilogin.kick.unregistered"));
-                        closeSession(targetSession);
-                        sessions.remove(targetSession.key);
                         if (wasAuth) {
                             fire(new UniLoginLogoutEvent(targetSession.key, targetSession.username, LogoutReason.ADMIN_RESET));
                         }
@@ -4077,6 +4120,13 @@ public final class AuthManager implements ApiBackend {
             reply(actor, "unilogin.error.already_authenticated");
             return;
         }
+        if (session.closed || !session.loaded || session.inFlight || stopping
+                || session.state != AuthState.UNAUTHENTICATED || !bridge.isOnline(session.key)) {
+            adminAudit(actor, "forcelogin", target, session.key.toString(), "DENIED", "ERR_INVALID_STATE",
+                    AuditLog.detail("online", true), "WARN");
+            reply(actor, "unilogin.error.invalid_argument");
+            return;
+        }
         if (!firePreAuth(session, expectedSource(session), AuthMethod.FORCE_LOGIN, false)) {
             adminAudit(actor, "forcelogin", target, session.key.toString(), "DENIED", "ERR_PREAUTH_DENIED",
                     AuditLog.detail(), "WARN");
@@ -4122,7 +4172,7 @@ public final class AuthManager implements ApiBackend {
                         reply(actor, errKey(res));
                         return;
                     }
-                    if (session.state == AuthState.AUTHENTICATED) {
+                    if (session.state != AuthState.UNAUTHENTICATED || !bridge.isOnline(session.key)) {
                         adminAudit(actor, "forcelogin", target, session.key.toString(), "NOOP", "ERR_ALREADY_AUTHENTICATED",
                                 AuditLog.detail("online", true), "WARN");
                         reply(actor, "unilogin.error.already_authenticated");
@@ -4130,7 +4180,7 @@ public final class AuthManager implements ApiBackend {
                     }
                     // H-02: Restore pending_restore, clear reminder titles/actionbar, leave void,
                     // and resync Tab/scoreboard/bossbars cleanly on admin forcelogin.
-                    if (!finishRestore(session)) {
+                    if (!finishRestore(session) || !leaveVoidOnAuth(session)) {
                         clearTitle(session);
                         if (session.inVoid) {
                             leaveVoidIsolation(session, true);
@@ -4145,10 +4195,10 @@ public final class AuthManager implements ApiBackend {
                     }
                     AuthSource authSource = AuthSource.valueOf(src);
                     clearTitle(session);
-                    leaveVoidOnAuth(session);
                     session.epoch++;
                     session.attemptToken++;
                     session.state = AuthState.AUTHENTICATED;
+                    releaseLockedVitals(session);
                     bridge.onAuthInfoResync(session.key);
                     session.authSource = authSource;
                     session.remainingAttempts = 0xFF;
@@ -4598,10 +4648,12 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         final int d = days;
-        final List<String> onlineUsers = new ArrayList<>();
+        final java.util.Set<String> onlineUsers = new java.util.HashSet<>();
+        final java.util.Set<String> onlineKeys = new java.util.HashSet<>();
         for (Session s : sessions.values()) {
-            if (s != null && s.usernameLower != null) {
+            if (s != null) {
                 onlineUsers.add(s.usernameLower);
+                onlineKeys.add(s.key.toString());
             }
         }
         try {
@@ -4609,7 +4661,7 @@ public final class AuthManager implements ApiBackend {
                 long cutoff = now() - d * 86400000L;
                 long[] deleted;
                 try {
-                    deleted = Storage.now(storage.purge(cutoff, now(), onlineUsers));
+                    deleted = Storage.now(storage.purge(cutoff, now(), onlineUsers, onlineKeys));
                 } catch (StorageException e) {
                     bridge.runOnMain(() -> {
                         adminAudit(actor, "purge", null, null, "ERROR", "ERR_STORAGE_UNAVAILABLE",
@@ -4663,6 +4715,7 @@ public final class AuthManager implements ApiBackend {
             if (s == null) {
                 continue;
             }
+            releaseLockedVitals(s);
             if (s.titleActive) {
                 clearTitle(s);
             }

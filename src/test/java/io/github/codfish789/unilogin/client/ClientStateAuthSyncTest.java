@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.codfish789.unilogin.core.password.PasswordPolicy;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
 import io.github.codfish789.unilogin.core.protocol.ProtocolFormatException;
@@ -50,7 +51,7 @@ class ClientStateAuthSyncTest {
     private static io.github.codfish789.unilogin.core.protocol.Messages.Challenge challenge() {
         try {
             return ProtocolCodec.parseChallenge(ProtocolCodec.challenge(new byte[16], rsaDer(),
-                    Protocol.UI_MODE_GUI, 120, 60, 3, 6, 64, ".*", "Register", "Welcome"));
+                    Protocol.UI_MODE_GUI, 120, 60, 3, 6, 64, PasswordPolicy.DEFAULT_REGEX, "Register", "Welcome"));
         } catch (Exception e) {
             throw new AssertionError(e);
         }
@@ -199,6 +200,18 @@ class ClientStateAuthSyncTest {
     }
 
     @Test
+    void malformedWhitelistCannotTriggerRelock() {
+        ClientState.phase = ClientState.Phase.AUTHENTICATED;
+        byte[] invalid = ProtocolCodec.challenge(new byte[16], rsaDer(),
+                Protocol.UI_MODE_GUI, 120, 60, 3, 6, 64, ".*", "Login", "Welcome");
+        assertThrows(ProtocolFormatException.class, () -> ProtocolCodec.parseChallenge(invalid));
+        ClientState.onServerFrame(Protocol.S2C_AUTH_CHALLENGE, invalid);
+        assertEquals(ClientState.Phase.AUTHENTICATED, ClientState.phase);
+        assertNull(ClientState.challenge);
+        assertFalse(ClientState.interactionLocked());
+    }
+
+    @Test
     void relockChallengeWhileAuthenticatedReturnsToLocked() {
         ClientState.reset();
         ClientState.phase = ClientState.Phase.AUTHENTICATED;
@@ -209,7 +222,7 @@ class ClientStateAuthSyncTest {
 
         // server relock after /logout: fresh Challenge frame
         ClientState.onServerFrame(Protocol.S2C_AUTH_CHALLENGE, ProtocolCodec.challenge(new byte[16], rsaDer(),
-                Protocol.UI_MODE_GUI, 120, 60, 3, 6, 64, ".*", "Login", "Welcome"));
+                Protocol.UI_MODE_GUI, 120, 60, 3, 6, 64, PasswordPolicy.DEFAULT_REGEX, "Login", "Welcome"));
 
         assertEquals(ClientState.Phase.CHALLENGE_READY, ClientState.phase,
                 "/logout Challenge while AUTHENTICATED -> CHALLENGE_READY (fresh re-auth episode)");

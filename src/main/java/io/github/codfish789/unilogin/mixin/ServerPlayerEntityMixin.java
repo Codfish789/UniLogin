@@ -28,7 +28,7 @@ public abstract class ServerPlayerEntityMixin {
         try {
             ServerPlayerEntity self = (ServerPlayerEntity) (Object) this;
             AuthManager rm = UniLoginFabric.runtime();
-            if (rm == null || !rm.isLocked(self.getUuid())) {
+            if (rm == null || !rm.config().protection.damageImmunity || !rm.isLocked(self.getUuid())) {
                 return;
             }
             boolean outOfWorld = source != null && source.isOutOfWorld();
