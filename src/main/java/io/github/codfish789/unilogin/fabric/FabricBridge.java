@@ -614,6 +614,12 @@ public final class FabricBridge implements RuntimeBridge {
         return false;
     }
 
+    static DimensionType teleportDimension(String requested) {
+        // In 1.13.2 the dimension registry has no default. SimpleRegistry.get always throws
+        // UnsupportedOperationException there, even for the overworld.
+        return Registry.DIMENSION_TYPE.getByIdentifier(new Identifier(requested));
+    }
+
     @Override
     public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
         ServerPlayerEntity p = player(playerId);
@@ -622,10 +628,8 @@ public final class FabricBridge implements RuntimeBridge {
         }
         try {
             DimensionType target = null;
-            String requested = dim;
-            if (requested != null) {
-                String key = requested.indexOf(':') >= 0 ? requested : "minecraft:" + requested;
-                target = Registry.DIMENSION_TYPE.get(new Identifier(key));
+            if (dim != null) {
+                target = teleportDimension(dim);
                 if (target == null) {
                     LOG.warn("UniLogin teleport target dimension {} is not available; not moving player", dim);
                     return false;
