@@ -2,6 +2,10 @@ package io.github.codfish789.unilogin.fabric;
 
 import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
 import io.netty.util.concurrent.GenericFutureListener;
+import net.minecraft.network.MessageType;
+import net.minecraft.network.packet.s2c.play.GameMessageS2CPacket;
+import net.minecraft.text.LiteralText;
+import net.minecraft.text.TranslatableText;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
@@ -18,6 +22,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -598,6 +603,28 @@ class Fabric1171AdaptationTest {
                 "PlayerListS2CPacket", "new PlayerListS2CPacket(pl.getAction(), List.of(player))",
                 "shouldFilterPreVoidOutbound(player)"}) {
             assertTrue(mixinSrc.contains(op), "sendPacket filter missing: " + op);
+        }
+    }
+
+    @Test
+    void lockedWhispersAndTeamChatDoNotHideAuthenticationFeedback() {
+        UUID self = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        UUID system = new UUID(0, 0);
+        for (String key : List.of("commands.message.display.incoming", "chat.type.team.text",
+                "chat.type.team.sent", "chat.type.emote", "death.attack.player")) {
+            for (UUID sender : List.of(other, system)) {
+                assertTrue(LockedPacketFilter.shouldDropLockedGameMessage(new GameMessageS2CPacket(
+                        new TranslatableText(key, "Bob", "secret"), MessageType.SYSTEM, sender), self), key);
+            }
+        }
+        assertTrue(LockedPacketFilter.shouldDropLockedGameMessage(new GameMessageS2CPacket(
+                new LiteralText("private message"), MessageType.SYSTEM, other), self));
+        for (MessageType type : List.of(MessageType.CHAT, MessageType.SYSTEM, MessageType.GAME_INFO)) {
+            for (UUID sender : List.of(system, self)) {
+                assertFalse(LockedPacketFilter.shouldDropLockedGameMessage(new GameMessageS2CPacket(
+                        new LiteralText("[UniLogin] Incorrect password."), type, sender), self));
+            }
         }
     }
 }

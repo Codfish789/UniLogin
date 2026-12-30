@@ -158,38 +158,31 @@ public final class LockedPacketFilter {
     }
 
     /**
-     * task-95 selective 1.17.1 chat filter (there is no separate clientbound player-chat packet):
-     * <ul>
-     *   <li>{@code MessageType.CHAT} with a non-zero sender UUID = other players' chat (or /me) →
-     *       drop; {@code MessageType.CHAT} with the zero UUID = server/UniLogin feedback (guide,
-     *       errors, success confirmations, logout line) → keep;</li>
-     *   <li>{@code MessageType.SYSTEM} translatable {@code multiplayer.player.joined} /
-     *       {@code multiplayer.player.left} / {@code multiplayer.player.joined.renamed} → drop so
-     *       other players' names do not leak through join/leave broadcasts; other system messages
-     *       and {@code GAME_INFO} (actionbar-class) → keep.</li>
-     * </ul>
+     * Vanilla whispers and team messages also use SYSTEM in 1.17.1. Check both the sender
+     * and the translation key, including server-forwarded messages with no player UUID.
+     * Keep the player's own literal authentication feedback and action bar visible.
      */
     public static boolean shouldDropLockedGameMessage(GameMessageS2CPacket packet, UUID selfUuid) {
-        try {
-            if (packet == null) {
-                return false;
-            }
-            MessageType location = packet.getLocation();
-            if (location == MessageType.CHAT) {
-                UUID sender = packet.getSender();
-                return sender != null && !ZERO_UUID.equals(sender);
-            }
-            if (location == MessageType.SYSTEM) {
-                Text message = packet.getMessage();
-                if (message instanceof TranslatableText) {
-                    String key = ((TranslatableText) message).getKey();
-                    return "multiplayer.player.joined".equals(key)
-                            || "multiplayer.player.left".equals(key)
-                            || "multiplayer.player.joined.renamed".equals(key);
-                }
-            }
-        } catch (Throwable ignored) {
-            // best-effort classification: never drop if uncertain
+        if (packet == null) {
+            return false;
+        }
+        MessageType location = packet.getLocation();
+        if (location != MessageType.CHAT && location != MessageType.SYSTEM) {
+            return false;
+        }
+        UUID sender = packet.getSender();
+        if (sender != null && !ZERO_UUID.equals(sender) && !sender.equals(selfUuid)) {
+            return true;
+        }
+        Text message = packet.getMessage();
+        if (message instanceof TranslatableText translated) {
+            String key = translated.getKey();
+            return key != null && (key.startsWith("commands.message.display.")
+                    || key.startsWith("chat.type.")
+                    || key.startsWith("death.")
+                    || "multiplayer.player.joined".equals(key)
+                    || "multiplayer.player.left".equals(key)
+                    || "multiplayer.player.joined.renamed".equals(key));
         }
         return false;
     }
