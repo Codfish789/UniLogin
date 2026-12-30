@@ -82,7 +82,7 @@ public final class ForgeLoginGuard {
             return;
         }
         AuthManager rm = UniLoginMod.runtime();
-        if (rm == null || !rm.voidFilterActive() || ForgeEvents.isFakePlayer(player)) {
+        if (rm == null || ForgeEvents.isFakePlayer(player)) {
             return;
         }
         MinecraftServer server = player.getServer();
@@ -114,11 +114,11 @@ public final class ForgeLoginGuard {
                 return false;
             }
             boolean preVoid = rm.shouldFilterPreVoidOutbound(id);
-            boolean locked = rm.isLocked(id);
+            boolean locked = rm.shouldFilterLockedInfo(id);
             if (preVoid && LockedPacketFilter.shouldDropPreVoid(packet)) {
                 return true;
             }
-            if ((preVoid || locked) && LockedPacketFilter.isPlayerInfo(packet)) {
+            if (locked && LockedPacketFilter.isPlayerInfo(packet)) {
                 ClientboundPlayerInfoPacket info = (ClientboundPlayerInfoPacket) packet;
                 List<ClientboundPlayerInfoPacket.PlayerUpdate> entries = info.getEntries();
                 boolean onlySelf = entries.size() == 1 && entries.get(0).getProfile() != null
@@ -142,12 +142,12 @@ public final class ForgeLoginGuard {
                 }
                 return true;
             }
-            // task-96 + task-104: for the whole locked void episode (pre-void join window and in
-            // void), drop new Team / Scoreboard / BossBar metadata, Tab header/footer, the
+            // task-96 + task-104: throughout the join and lock, including lockdown and
+            // void, drop new Team / Scoreboard / BossBar metadata, Tab header/footer, the
             // combat-kill death screen packet, and selectively other players' chat / join-leave /
             // death system messages. UniLogin's own literal SYSTEM chat, command feedback,
             // title/subtitle/actionbar and GAME_INFO stay untouched (see shouldDropLockedChat).
-            if (rm.voidFilterActive() && (preVoid || locked)) {
+            if (locked) {
                 if (LockedPacketFilter.shouldDropLockedInfo(packet)
                         || LockedPacketFilter.shouldDropLockedChat(packet)) {
                     return true;

@@ -500,6 +500,7 @@ class CommandFlowTest {
             String n = "LoopUser" + i;
             UUID u = UUID.fromString(AuthManager.offlineUuid(n));
             int from = bridge.sent.size();
+            bridge.additionalOnline.add(u);
             manager.onPlayerJoin(u, n, u, false, false);
             pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
             manager.handleSelfCommand(u, "register", password + " " + password);
@@ -513,6 +514,7 @@ class CommandFlowTest {
         UUID u5 = UUID.fromString(AuthManager.offlineUuid(n5));
         int from = bridge.sent.size();
         bridge.chats.clear();
+        bridge.additionalOnline.add(u5);
         manager.onPlayerJoin(u5, n5, u5, false, false);
         pumpUntil(() -> !frames(Protocol.S2C_AUTH_CHALLENGE, from).isEmpty(), 8000);
         manager.handleSelfCommand(u5, "register", password + " " + password);

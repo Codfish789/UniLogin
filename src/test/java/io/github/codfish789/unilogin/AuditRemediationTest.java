@@ -65,6 +65,11 @@ public class AuditRemediationTest {
     Path tmp;
 
     private static Config sqliteConfig(Path dbFile, boolean autoLoginOnRegister, boolean invBackup, String isolationMode) {
+        return sqliteConfig(dbFile, autoLoginOnRegister, invBackup, isolationMode, false);
+    }
+
+    private static Config sqliteConfig(Path dbFile, boolean autoLoginOnRegister, boolean invBackup,
+                                       String isolationMode, boolean safeSpawn) {
         Config d = Config.defaults();
         Config.Sqlite sq = new Config.Sqlite(dbFile.toString(), 5000, "NORMAL", 1000);
         Config.Storage st = new Config.Storage("SQLITE", "unilogin_", sq, d.storage.h2, d.storage.jdbc,
@@ -74,7 +79,7 @@ public class AuditRemediationTest {
         Config.ProtocolCfg pr = new Config.ProtocolCfg(30000, 10, 60, 0, 1, 8192, 48, 500, 10, "chat", isolationMode);
         Config.Registration reg = new Config.Registration(true, autoLoginOnRegister, 0, Collections.<String>emptyList());
         Config.Protection prot = new Config.Protection(true, true, true, true,
-                new Config.Blindness(false), new Config.InventoryBackup(invBackup), new Config.SafeSpawn(false));
+                new Config.Blindness(false), new Config.InventoryBackup(invBackup), new Config.SafeSpawn(safeSpawn));
         return new Config(d.language, pr, d.threads, d.logging, sec, d.auth, d.lan, d.premium, reg,
                 d.bans, d.session, d.proxy, prot, d.ui, d.commands, d.audit, st);
     }
@@ -228,6 +233,28 @@ public class AuditRemediationTest {
         @Override public boolean isIpConfirmed(UUID playerId) { return true; }
         @Override public String dimension(UUID playerId) { return dim; }
         @Override public double[] position(UUID playerId) { return new double[]{x, y, z, yaw, pitch}; }
+        int cleared, saved, spawned;
+        boolean allowSave = true;
+        Runnable beforeClear = () -> { };
+        Runnable beforeSave = () -> { };
+
+        @Override public boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+            return gzip != null && gzip.length > 2 && gzip[0] == (byte) 0x1f && gzip[1] == (byte) 0x8b;
+        }
+        @Override public boolean clearInventory(UUID playerId) {
+            beforeClear.run();
+            cleared++;
+            return true;
+        }
+        @Override public boolean savePlayerData(UUID playerId) {
+            beforeSave.run();
+            saved++;
+            return allowSave;
+        }
+        @Override public boolean teleportToSafeSpawn(UUID playerId) {
+            spawned++;
+            return teleport(playerId, "minecraft:overworld", 100.5, 72, 100.5, 0, 0);
+        }
         @Override public byte[] captureInventoryGzip(UUID playerId) { return capturedInv; }
         @Override public boolean restoreInventoryGzip(UUID playerId, byte[] gzip) {
             restoreInvCalls.incrementAndGet();
@@ -361,6 +388,185 @@ public class AuditRemediationTest {
     // ------------------------------------------------------------------ [C-03]
 
     @Test
+    void snapshotIsDurableBeforeClearAndLogoutDoesNotStartAnotherSnapshot() throws Exception {
+        exerciseSnapshot(true, true, false, true);
+    }
+
+    @Test
+    void disablingBothFeaturesDoesNotAbandonAnExistingInventory() throws Exception {
+        exerciseSnapshot(false, false, true, true);
+    }
+
+    @Test
+    void failedPlayerSaveKeepsSnapshotAndRejectsAuthentication() throws Exception {
+        exerciseSnapshot(true, false, false, false);
+    }
+
+    @Test
+    void positionOnlySnapshotDoesNotClearInventory() throws Exception {
+        exerciseSnapshot(false, true, false, true);
+    }
+
+    @Test
+    void pendingInventoryStillEntersVoidAndRestoresTheSavedPositionAndGameMode() throws Exception {
+        exerciseSnapshot(false, false, true, true, true);
+    }
+
+    private static byte[] inventoryFixture() throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream zip = new java.util.zip.GZIPOutputStream(out)) {
+            zip.write(new byte[]{10, 0, 0, 9, 0, 9, 'I', 'n', 'v', 'e', 'n', 't', 'o', 'r', 'y', 10, 0, 0, 0, 0, 0});
+        }
+        return out.toByteArray();
+    }
+
+    private void exerciseSnapshot(boolean backup, boolean safeSpawn, boolean previous, boolean saveOk) throws Exception {
+        exerciseSnapshot(backup, safeSpawn, previous, saveOk, false);
+    }
+
+    private void exerciseSnapshot(boolean backup, boolean safeSpawn, boolean previous, boolean saveOk,
+            boolean useVoid) throws Exception {
+        Config cfg = sqliteConfig(tmp.resolve("snap.db"), true, backup, useVoid ? "void" : "lockdown", safeSpawn);
+        TestBridge b = new TestBridge();
+        b.supportsVoid = useVoid;
+        b.allowSave = saveOk;
+        byte[] snapshot = inventoryFixture();
+        b.capturedInv = backup ? snapshot : null;
+        UUID id = UUID.fromString(AuthManager.offlineUuid("SnapUser"));
+        Storage st = new Storage(cfg, tmp);
+        st.open();
+        AuditLog audit = new AuditLog(tmp, false, "logs/snap.jsonl", "NONE", 10, 1);
+        AuthManager mgr = new AuthManager(cfg, tmp.resolve("cfg.json"), tmp, new I18n("en_us", tmp, null), audit, st, b);
+        try {
+            if (previous) {
+                byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(snapshot);
+                String sha = String.format(java.util.Locale.ROOT, "%064x", new java.math.BigInteger(1, hash));
+                Storage.now(st.upsertPendingRestore(new PendingRestore(id.toString(), null, "minecraft:overworld",
+                        26.5, 71.0, 45.5, 0, 0, snapshot, "unilogin:nbt-gzip-v1", sha, b.now(), b.now())));
+            }
+            b.beforeClear = () -> assertTrue(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+            b.beforeSave = () -> {
+                assertTrue(mgr.shouldFilterLockedInfo(id), "Metadata stays hidden until the restore commits");
+                assertTrue(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+                assertEquals(previous ? 26.5 : 10.5, b.x, 0.001);
+                assertEquals(IsolationPolicy.OVERWORLD_DIMENSION, b.dim);
+                assertEquals(1, b.gameMode);
+                assertFalse(mgr.shouldFilterPreVoidOutbound(id));
+                assertEquals(backup || previous ? 1 : 0, b.restoreInvCalls.get());
+            };
+            mgr.markPreVoidPending(id);
+            assertTrue(mgr.shouldFilterLockedInfo(id), "Tab and scoreboard are hidden before placement");
+            assertEquals(useVoid, mgr.shouldFilterPreVoidOutbound(id), "Only void suppresses the world");
+            assertTrue(mgr.shouldFilterLockedInfo(id), "World delivery does not release metadata");
+            mgr.onPlayerJoin(id, "SnapUser", id, false, false);
+            assertTrue(mgr.shouldFilterLockedInfo(id), "Lockdown and void hide player metadata at join");
+            b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, 0);
+            assertEquals(backup || previous ? 1 : 0, b.cleared);
+            assertEquals(safeSpawn ? 1 : 0, b.spawned);
+            if (useVoid) {
+                assertEquals(IsolationPolicy.VOID_DIMENSION, b.dim);
+                assertEquals(3, b.gameMode);
+            } else {
+                assertEquals(safeSpawn ? 100.5 : 10.5, mgr.anchor(id)[0], 0.001);
+            }
+            assertEquals(0, b.saved);
+            PendingRestore row = Storage.now(st.findPendingRestore(id.toString())).get();
+            assertEquals(previous ? 26.5 : 10.5, row.posX, 0.001);
+            assertTrue(java.util.Arrays.equals(backup || previous ? snapshot : null, row.inventoryBackup));
+            mgr.handleClientFrame(id, Protocol.C2S_CLIENT_HELLO, ProtocolCodec.clientHello("en_us", 1, "1.0.0"));
+            Messages.Challenge ch = latestChallenge(b, 0);
+            AuthSubmitCrypto.BuiltSubmit built = AuthSubmitCrypto.buildSubmit(
+                    Crypto.parseRsaPublicKeySpki(ch.rsaPublicKeyDer), ch.nonce, 196L, Protocol.ACTION_REGISTER,
+                    "SnapUser", "GoodPass_123".getBytes(StandardCharsets.UTF_8));
+            mgr.handleClientFrame(id, Protocol.C2S_AUTH_SUBMIT, built.appFrame);
+            b.pumpUntil(() -> !b.disconnects.isEmpty() || mgr.getAuthState(id) == AuthState.AUTHENTICATED,
+                    "restore completion or disconnect");
+            assertEquals(1, b.saved);
+            if (!saveOk) {
+                assertFalse(b.disconnects.isEmpty());
+                assertFalse(mgr.getAuthState(id) == AuthState.AUTHENTICATED);
+                assertTrue(row.sameSnapshot(Storage.now(st.findPendingRestore(id.toString())).get()));
+                return;
+            }
+            assertEquals(AuthState.AUTHENTICATED, mgr.getAuthState(id));
+            assertFalse(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+            assertFalse(mgr.shouldFilterLockedInfo(id), "Authentication releases the metadata gate");
+            mgr.handleSelfCommand(id, "logout", "");
+            b.pumpUntil(() -> mgr.isLocked(id), "explicit logout");
+            assertTrue(mgr.shouldFilterLockedInfo(id), "Logout restores metadata privacy");
+            assertEquals(backup || previous ? 1 : 0, b.cleared);
+            assertEquals(safeSpawn ? 1 : 0, b.spawned);
+            if (useVoid) {
+                assertEquals(IsolationPolicy.VOID_DIMENSION, b.dim);
+            } else {
+                assertEquals(previous ? 26.5 : 10.5, b.x, 0.001);
+            }
+            assertFalse(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+        } finally {
+            mgr.shutdown();
+            st.close();
+            audit.close();
+        }
+    }
+
+    @Test
+    void invalidVoidSnapshotNeverAuthorizesOrConsumesTheStoredInventory() throws Exception {
+        Config cfg = sqliteConfig(tmp.resolve("void-row.db"), true, false, "lockdown");
+        TestBridge b = new TestBridge();
+        UUID id = UUID.fromString(AuthManager.offlineUuid("VoidRow"));
+        byte[] inventory = inventoryFixture();
+        byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(inventory);
+        String digest = String.format(java.util.Locale.ROOT, "%064x", new java.math.BigInteger(1, hash));
+        PendingRestore row = new PendingRestore(id.toString(), null, IsolationPolicy.VOID_DIMENSION,
+                512.5, 100, 1024.5, 0, 0, inventory, "unilogin:nbt-gzip-v1", digest, b.now(), b.now());
+        Storage st = new Storage(cfg, tmp);
+        st.open();
+        AuditLog audit = new AuditLog(tmp, false, "logs/void-row.jsonl", "NONE", 10, 1);
+        AuthManager mgr = new AuthManager(cfg, tmp.resolve("cfg.json"), tmp, new I18n("en_us", tmp, null), audit, st, b);
+        try {
+            Storage.now(st.upsertPendingRestore(row));
+            mgr.onPlayerJoin(id, "VoidRow", id, false, false);
+            b.pumpUntil(() -> !b.disconnects.isEmpty(), "invalid destination disconnect");
+            assertEquals(0, b.cleared);
+            assertEquals(0, b.saved);
+            assertEquals(0, b.restoreInvCalls.get());
+            assertEquals(IsolationPolicy.OVERWORLD_DIMENSION, b.dim);
+            assertFalse(mgr.getAuthState(id) == AuthState.AUTHENTICATED);
+            assertTrue(b.sent.stream().noneMatch(m -> (Integer) m[0] == Protocol.S2C_AUTH_CHALLENGE));
+            PendingRestore retained = Storage.now(st.findPendingRestore(id.toString())).get();
+            assertTrue(row.sameSnapshot(retained));
+            assertEquals(row.updatedAt, retained.updatedAt);
+        } finally {
+            mgr.shutdown();
+            st.close();
+            audit.close();
+        }
+    }
+
+    @Test
+    void captureFailureLeavesLiveInventoryUntouchedAndDoesNotSendChallenge() throws Exception {
+        Config cfg = sqliteConfig(tmp.resolve("capture.db"), true, true, "lockdown");
+        TestBridge b = new TestBridge();
+        UUID id = UUID.fromString(AuthManager.offlineUuid("Capture"));
+        Storage st = new Storage(cfg, tmp);
+        st.open();
+        AuditLog audit = new AuditLog(tmp, false, "logs/capture.jsonl", "NONE", 10, 1);
+        AuthManager mgr = new AuthManager(cfg, tmp.resolve("cfg.json"), tmp, new I18n("en_us", tmp, null), audit, st, b);
+        try {
+            mgr.onPlayerJoin(id, "Capture", id, false, false);
+            b.pumpUntil(() -> !b.disconnects.isEmpty(), "failed snapshot disconnect");
+            assertEquals(0, b.cleared);
+            assertEquals(0, b.saved);
+            assertFalse(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+            assertTrue(b.sent.stream().noneMatch(m -> (Integer) m[0] == Protocol.S2C_AUTH_CHALLENGE));
+        } finally {
+            mgr.shutdown();
+            st.close();
+            audit.close();
+        }
+    }
+
+    @Test
     void inventoryBackupRoundtripPassesValidGzipWithoutDoubleGunzip() throws Exception {
         Config cfg = sqliteConfig(tmp.resolve("c03-inv.db"), true, true, "lockdown");
         TestBridge b = new TestBridge();
@@ -386,12 +592,16 @@ public class AuditRemediationTest {
             UUID id = UUID.fromString(AuthManager.offlineUuid("InvUser"));
             mgr.onPlayerJoin(id, "InvUser", id, false, false);
             b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, 0);
+            assertEquals(IsolationPolicy.OVERWORLD_DIMENSION, b.dim);
+            assertEquals(b.dim, mgr.anchorDimension(id));
+            assertEquals(10.5, mgr.anchor(id)[0], 1e-4);
             mgr.handleClientFrame(id, Protocol.C2S_CLIENT_HELLO, ProtocolCodec.clientHello("en_us", 1, "1.0.0"));
             Messages.Challenge ch = latestChallenge(b, 0);
             Messages.AuthResult ar = submit(mgr, b, id, "InvUser", Protocol.ACTION_REGISTER, ch, "GoodPass_123", 202L);
             assertEquals(0, ar.code);
             assertEquals(AuthState.AUTHENTICATED, mgr.getAuthState(id));
             assertEquals(1, b.restoreInvCalls.get(), "restoreInventoryGzip must be called once");
+            assertFalse(Storage.now(st.findPendingRestore(id.toString())).isPresent());
             assertNotNull(b.restoredInvBytes);
             // Decoding with ForgeBridge.decodeInventoryNbtGzip MUST succeed without ZipException!
             net.minecraft.nbt.ListTag decoded = (net.minecraft.nbt.ListTag) dec.invoke(null, (Object) b.restoredInvBytes);
@@ -407,6 +617,36 @@ public class AuditRemediationTest {
     }
 
     // ------------------------------------------------------------------ [C-11] & [H-02]
+
+    @Test
+    void timeoutKeepsDisconnectAnchorAtRestoredPosition() throws Exception {
+        Config cfg = sqliteConfig(tmp.resolve("disconnect.db"), true, false, "void");
+        TestBridge b = new TestBridge();
+        b.supportsVoid = true;
+        Storage st = new Storage(cfg, tmp);
+        st.open();
+        AuditLog audit = new AuditLog(tmp, false, "logs/a.jsonl", "NONE", 10, 1);
+        AuthManager mgr = new AuthManager(cfg, tmp.resolve("cfg.json"), tmp, new I18n("en_us", tmp, null), audit, st, b);
+        try {
+            UUID id = UUID.fromString(AuthManager.offlineUuid("Waiting"));
+            mgr.onPlayerJoin(id, "Waiting", id, false, false);
+            b.pumpUntil(() -> IsolationPolicy.VOID_DIMENSION.equals(b.dim), "void entry");
+            b.clock.addAndGet(61_000L);
+            mgr.tick();
+            b.pump();
+            assertEquals(1, b.disconnects.size());
+            assertTrue(mgr.isLocked(id), "keep the lock until vanilla removes the player");
+            assertEquals(IsolationPolicy.OVERWORLD_DIMENSION, b.dim);
+            assertEquals(b.dim, mgr.anchorDimension(id), "a pending kick must not pull the player back into void");
+            assertEquals(10.5, mgr.anchor(id)[0], 1e-4);
+            assertEquals(70.0, mgr.anchor(id)[1], 1e-4);
+            assertEquals(-4.5, mgr.anchor(id)[2], 1e-4);
+        } finally {
+            mgr.shutdown();
+            st.close();
+            audit.close();
+        }
+    }
 
     @Test
     void shutdownRestoresVoidPlayersBeforeClearingSessions() throws Exception {
@@ -485,6 +725,8 @@ public class AuditRemediationTest {
             b.pumpUntil(() -> !b.disconnects.isEmpty(), "unregister disconnect");
             assertFalse(b.disconnects.isEmpty());
             assertTrue(mgr.isLocked(id), "a delayed admin disconnect must stay locked");
+            assertEquals(IsolationPolicy.OVERWORLD_DIMENSION, mgr.anchorDimension(id));
+            assertEquals(b.x, mgr.anchor(id)[0], 1e-4);
             mgr.onPlayerQuit(id);
             assertFalse(mgr.isLocked(id));
         } finally {
