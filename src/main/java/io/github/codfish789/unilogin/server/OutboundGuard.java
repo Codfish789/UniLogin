@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.server;
 
 import com.mojang.authlib.GameProfile;
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -60,6 +61,36 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
 
     private final UUID uuid;
     private final Sink sink;
+    private volatile boolean joining;
+
+    static OutboundGuard install(Channel channel, UUID viewer, Sink sink, boolean joining) {
+        if (channel == null || !channel.isActive()) {
+            return null;
+        }
+        if (channel.pipeline().get(HANDLER_NAME) == null) {
+            OutboundGuard guard = new OutboundGuard(viewer, sink);
+            guard.joining = joining;
+            // Outbound traffic runs from tail to head, before packet encoding.
+            if (channel.pipeline().get(ENCODER_NAME) != null) {
+                channel.pipeline().addAfter(ENCODER_NAME, HANDLER_NAME, guard);
+            } else {
+                channel.pipeline().addBefore(InboundGuard.PACKET_HANDLER_NAME, HANDLER_NAME, guard);
+            }
+        }
+        io.netty.channel.ChannelHandler installed = channel.pipeline().get(HANDLER_NAME);
+        if (!(installed instanceof OutboundGuard)) {
+            return null;
+        }
+        OutboundGuard guard = (OutboundGuard) installed;
+        return viewer.equals(guard.uuid) && sink == guard.sink ? guard : null;
+    }
+
+    boolean finishJoin() {
+        boolean covered = joining;
+        joining = false;
+        return covered;
+    }
+
 
     OutboundGuard(UUID uuid, Sink sink) {
         this.uuid = uuid;
@@ -112,7 +143,7 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         if (msg instanceof Packet) {
             try {
-                boolean drop = !isMetaBypass() && sink != null && sink.isLocked(uuid)
+                boolean drop = !isMetaBypass() && (joining || (sink != null && sink.isLocked(uuid)))
                         && shouldDropLockedOutbound((Packet<?>) msg, uuid, isOwnChat());
                 if (drop) {
                     ReferenceCountUtil.release(msg);

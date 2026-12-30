@@ -620,6 +620,31 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /** Called from PlayerLoggedInEvent on the server main thread. */
+    /** Forge exposes the channel before vanilla sends the initial roster and scoreboard. */
+    void onServerConnection(net.minecraft.network.NetworkManager manager) {
+        if (!ready || shuttingDown || manager == null) {
+            return;
+        }
+        try {
+            net.minecraft.network.INetHandler handler = manager.getNetHandler();
+            if (!(handler instanceof net.minecraft.network.NetHandlerPlayServer)) {
+                return;
+            }
+            EntityPlayerMP player = ((net.minecraft.network.NetHandlerPlayServer) handler).playerEntity;
+            if (player == null || player instanceof net.minecraftforge.common.util.FakePlayer
+                    || player.getUniqueID() == null) {
+                return;
+            }
+            MinecraftServer server = MinecraftServer.getServer();
+            if (!isLoginExempt(server, server != null && server.isDedicatedServer(),
+                    server != null && server.isServerInOnlineMode(), config(), player.getName())) {
+                OutboundGuard.install(manager.channel(), player.getUniqueID(), this, true);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: early roster filter unavailable ({})", e.getClass().getSimpleName());
+        }
+    }
+
     public void onPlayerJoin(final EntityPlayerMP player) {
         if (player == null || player instanceof net.minecraftforge.common.util.FakePlayer) {
             return;
@@ -874,22 +899,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         boolean ok = guardRegistry.install(uuid, ch, this);
         if (ok) {
             try {
-                if (ch.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
-                    // Outbound events travel from tail to head: to intercept Packet objects
-                    // BEFORE the vanilla encoder turns them into ByteBuf, the filter must be
-                    // AFTER "encoder" in pipeline order (closer to the tail). addBefore(encoder)
-                    // only ever saw encoded ByteBufs and silently filtered nothing.
-                    if (ch.pipeline().get(OutboundGuard.ENCODER_NAME) != null) {
-                        ch.pipeline().addAfter(OutboundGuard.ENCODER_NAME, OutboundGuard.HANDLER_NAME,
-                                new OutboundGuard(uuid, this));
-                    } else {
-                        // Integrated-server local channels pass packets directly without an encoder.
-                        ch.pipeline().addBefore(InboundGuard.PACKET_HANDLER_NAME, OutboundGuard.HANDLER_NAME,
-                                new OutboundGuard(uuid, this));
-                    }
-                }
-                if (ch.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
+                OutboundGuard guard = OutboundGuard.install(ch, uuid, this, false);
+                if (guard == null) {
                     ok = false;
+                } else if (session != null && guard.finishJoin()) {
+                    // No other entries were ever delivered. Sending removals would reveal them.
+                    session.metaHidden = true;
+                    player.playerNetServerHandler.sendPacket(new S38PacketPlayerListItem(
+                            S38PacketPlayerListItem.Action.ADD_PLAYER, player));
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin: outbound packet guard unavailable ({}); refusing to run a partially protected session (fail-closed)",
@@ -3527,7 +3544,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                         // best-effort per team
                     }
                 }
-                for (ScoreObjective obj : new ArrayList<ScoreObjective>(board.getScoreObjectives())) {
+                for (ScoreObjective obj : VisibleObjectives.from(board)) {
                     for (Score score : new ArrayList<Score>(board.getSortedScores(obj))) {
                         try {
                             String playerName = scorePlayerName(score);
@@ -3609,7 +3626,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                         // best-effort per team
                     }
                 }
-                for (ScoreObjective obj : new ArrayList<ScoreObjective>(board.getScoreObjectives())) {
+                for (ScoreObjective obj : VisibleObjectives.from(board)) {
                     try {
                         packets.add(new S3BPacketScoreboardObjective(obj, 0));
                         for (Score score : new ArrayList<Score>(board.getSortedScores(obj))) {
