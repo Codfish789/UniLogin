@@ -192,16 +192,28 @@ public class AuditRemediationTest {
             }
         }
 
-        void pumpUntil(java.util.function.BooleanSupplier cond, long timeoutMs) throws InterruptedException {
-            long end = System.currentTimeMillis() + timeoutMs;
-            while (System.currentTimeMillis() < end) {
+        // Bound real executor delays independently from the simulated login clock.
+        void pumpUntil(java.util.function.BooleanSupplier condition, String expected) throws InterruptedException {
+            long start = System.nanoTime();
+            long timeout = java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            while (System.nanoTime() - start < timeout) {
                 pump();
-                if (cond.getAsBoolean()) {
-                    return;
-                }
+                if (condition.getAsBoolean()) return;
                 Thread.sleep(10);
             }
             pump();
+            assertTrue(condition.getAsBoolean(), () -> "Timed out waiting for " + expected
+                    + " (sent=" + sent.size() + ", queued=" + mainTasks.size()
+                    + ", disconnects=" + disconnects.size() + ")");
+        }
+
+        void awaitFrame(int type, int fromIndex) throws InterruptedException {
+            pumpUntil(() -> {
+                for (int i = fromIndex; i < sent.size(); i++) {
+                    if ((Integer) sent.get(i)[0] == type) return true;
+                }
+                return false;
+            }, "server frame " + type + " from index " + fromIndex);
         }
 
         @Override public long now() { return clock.get(); }
@@ -260,12 +272,7 @@ public class AuditRemediationTest {
                 Crypto.parseRsaPublicKeySpki(ch.rsaPublicKeyDer), ch.nonce, rid, action, user,
                 pw.getBytes(StandardCharsets.UTF_8));
         mgr.handleClientFrame(id, Protocol.C2S_AUTH_SUBMIT, built.appFrame);
-        b.pumpUntil(() -> {
-            for (int i = before; i < b.sent.size(); i++) {
-                if ((Integer) b.sent.get(i)[0] == Protocol.S2C_AUTH_RESULT) return true;
-            }
-            return false;
-        }, 5000);
+        b.awaitFrame(Protocol.S2C_AUTH_RESULT, before);
         return latestAuthResult(b, before);
     }
 
@@ -294,9 +301,7 @@ public class AuditRemediationTest {
 
             UUID id = UUID.fromString(na.offlineUuid);
             mgr.onPlayerJoin(id, "Alice", id, false, false);
-            b.pumpUntil(() -> {
-                try { return latestChallenge(b, 0) != null; } catch (Exception e) { return false; }
-            }, 5000);
+            b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, 0);
             mgr.handleClientFrame(id, Protocol.C2S_CLIENT_HELLO, ProtocolCodec.clientHello("en_us", 1, "1.0.0"));
 
             Random rnd = new Random(7);
@@ -308,9 +313,7 @@ public class AuditRemediationTest {
                 assertEquals(ResultCode.ERR_INVALID_PASSWORD, ar.code);
                 assertEquals(3 - i, ar.remainingAttempts);
                 if (i < 3) {
-                    b.pumpUntil(() -> {
-                        try { return latestChallenge(b, before) != null; } catch (Exception e) { return false; }
-                    }, 5000);
+                    b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, before);
                 }
             }
             assertEquals(1, b.disconnects.size(), "must disconnect on password exhaustion");
@@ -335,9 +338,7 @@ public class AuditRemediationTest {
         try {
             UUID id = UUID.fromString(AuthManager.offlineUuid("OfflineBob"));
             mgr.onPlayerJoin(id, "OfflineBob", id, false, false);
-            b.pumpUntil(() -> {
-                try { return latestChallenge(b, 0) != null; } catch (Exception e) { return false; }
-            }, 5000);
+            b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, 0);
             mgr.handleClientFrame(id, Protocol.C2S_CLIENT_HELLO, ProtocolCodec.clientHello("en_us", 1, "1.0.0"));
             Messages.Challenge ch = latestChallenge(b, 0);
             Messages.AuthResult ar = submit(mgr, b, id, "OfflineBob", Protocol.ACTION_REGISTER, ch, "GoodPass_99", 101L);
@@ -384,9 +385,7 @@ public class AuditRemediationTest {
         try {
             UUID id = UUID.fromString(AuthManager.offlineUuid("InvUser"));
             mgr.onPlayerJoin(id, "InvUser", id, false, false);
-            b.pumpUntil(() -> {
-                try { return latestChallenge(b, 0) != null; } catch (Exception e) { return false; }
-            }, 5000);
+            b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, 0);
             mgr.handleClientFrame(id, Protocol.C2S_CLIENT_HELLO, ProtocolCodec.clientHello("en_us", 1, "1.0.0"));
             Messages.Challenge ch = latestChallenge(b, 0);
             Messages.AuthResult ar = submit(mgr, b, id, "InvUser", Protocol.ACTION_REGISTER, ch, "GoodPass_123", 202L);
@@ -422,7 +421,7 @@ public class AuditRemediationTest {
         try {
             UUID id = UUID.fromString(AuthManager.offlineUuid("VoidPlayer"));
             mgr.onPlayerJoin(id, "VoidPlayer", id, false, false);
-            b.pumpUntil(() -> IsolationPolicy.VOID_DIMENSION.equals(b.dim), 5000);
+            b.pumpUntil(() -> IsolationPolicy.VOID_DIMENSION.equals(b.dim), "entry into the void dimension");
             assertEquals(IsolationPolicy.VOID_DIMENSION, b.dim);
             assertEquals(3, b.gameMode, "entered void as SPECTATOR");
 
@@ -464,12 +463,12 @@ public class AuditRemediationTest {
             b.vitals.food = 20;
             mgr.tick();
             assertEquals(8, b.vitals.food, "join must freeze food before async account lookup completes");
-            b.pumpUntil(() -> IsolationPolicy.VOID_DIMENSION.equals(b.dim), 5000);
+            b.pumpUntil(() -> IsolationPolicy.VOID_DIMENSION.equals(b.dim), "entry into the void dimension");
             assertEquals(3, b.gameMode);
 
             AuthManager.Actor console = new AuthManager.Actor(null, "CONSOLE", null, true, 4);
             mgr.handleAdminCommand(console, "forcelogin Trapped");
-            b.pumpUntil(() -> mgr.getAuthState(id) == AuthState.AUTHENTICATED, 5000);
+            b.pumpUntil(() -> mgr.getAuthState(id) == AuthState.AUTHENTICATED, "forced login");
             assertEquals(AuthState.AUTHENTICATED, mgr.getAuthState(id));
             assertEquals(IsolationPolicy.OVERWORLD_DIMENSION, b.dim, "H-02: forcelogin must exit void");
             assertEquals(2, b.gameMode, "H-02: forcelogin must restore original gamemode");
@@ -479,11 +478,11 @@ public class AuditRemediationTest {
             mgr.tick();
             assertEquals(3, previous.food, "successful authentication must release the lock snapshot");
             mgr.handleSelfCommand(id, "logout", "");
-            b.pumpUntil(() -> mgr.isLocked(id), 5000);
+            b.pumpUntil(() -> mgr.isLocked(id), "session lock after logout");
             assertTrue(mgr.isLocked(id));
             assertTrue(previous != b.vitals, "relocking must capture a new snapshot");
             mgr.handleAdminCommand(console, "unregister Trapped");
-            b.pumpUntil(() -> !b.disconnects.isEmpty(), 5000);
+            b.pumpUntil(() -> !b.disconnects.isEmpty(), "unregister disconnect");
             assertFalse(b.disconnects.isEmpty());
             assertTrue(mgr.isLocked(id), "a delayed admin disconnect must stay locked");
             mgr.onPlayerQuit(id);
@@ -508,9 +507,7 @@ public class AuditRemediationTest {
         try {
             UUID id = UUID.fromString(AuthManager.offlineUuid("NonceTester"));
             mgr.onPlayerJoin(id, "NonceTester", id, false, false);
-            b.pumpUntil(() -> {
-                try { return latestChallenge(b, 0) != null; } catch (Exception e) { return false; }
-            }, 5000);
+            b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, 0);
             mgr.handleClientFrame(id, Protocol.C2S_CLIENT_HELLO, ProtocolCodec.clientHello("en_us", 1, "1.0.0"));
             Messages.Challenge ch1 = latestChallenge(b, 0);
 
@@ -518,9 +515,7 @@ public class AuditRemediationTest {
             int beforeRot = b.sent.size();
             b.clock.addAndGet(31_000L);
             mgr.tick();
-            b.pumpUntil(() -> {
-                try { return latestChallenge(b, beforeRot) != null; } catch (Exception e) { return false; }
-            }, 5000);
+            b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, beforeRot);
             Messages.Challenge ch2 = latestChallenge(b, beforeRot);
             assertNotNull(ch2);
 
@@ -534,9 +529,7 @@ public class AuditRemediationTest {
             int beforeConsume = b.sent.size();
             Messages.AuthResult consumeAr = submit(mgr, b, id, "NonceTester", Protocol.ACTION_LOGIN, ch3, "AnyPass1!", 302L);
             assertEquals(ResultCode.ERR_NOT_REGISTERED, consumeAr.code);
-            b.pumpUntil(() -> {
-                try { return latestChallenge(b, beforeConsume) != null; } catch (Exception e) { return false; }
-            }, 5000);
+            b.awaitFrame(Protocol.S2C_AUTH_CHALLENGE, beforeConsume);
             Messages.Challenge ch4 = latestChallenge(b, beforeConsume);
 
             // Replay consumed ch3 nonce -> ERR_NONCE_REPLAYED AND must NOT rotate active ch4!
