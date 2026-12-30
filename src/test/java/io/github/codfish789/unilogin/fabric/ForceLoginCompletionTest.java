@@ -67,6 +67,45 @@ class ForceLoginCompletionTest {
     }
 
     @Test
+    void bossBarsAreReplayedOnlyToVisibleMembers() throws Exception {
+        String restore = method("UniLoginServer", "public void resyncScoreboardAndBossBarsAfterAuth(");
+        String clear = method("UniLoginServer", "public void clearScoreboardTeamBossBarForLocked(");
+        String viewer = "bar.isVisible() && bar.getPlayers().contains(player)";
+        assertTrue(restore.contains(viewer));
+        assertTrue(clear.contains(viewer));
+    }
+
+    @Test
+    void metadataPrivacyIsIndependentOfVoidIsolation() throws Exception {
+        String guard = method("UniLoginServer", "public boolean shouldFilterLockedInfo(");
+        ordered(guard, "if (s == null)", "!isFakePlayer(player)", "!isLoginExempt(",
+                "!s.closed", "AuthState.UNAUTHENTICATED", "AuthState.AUTHENTICATING");
+        assertFalse(guard.contains("isVoidIsolationEnabled"));
+        assertFalse(guard.contains("isolationVoidFailed"));
+        for (String name : new String[]{"resyncPlayerListAfterAuth",
+                "resyncScoreboardAndBossBarsAfterAuth",
+                "hideOtherPlayersInList",
+                "clearScoreboardTeamBossBarForLocked"}) {
+            String body = method("UniLoginServer", "public void " + name + "(");
+            assertFalse(body.contains("isVoidIsolationEnabled()"));
+            assertFalse(body.contains("voidDimensionLoaded()"));
+            assertFalse(body.contains("IsolationPolicy.VOID_DIMENSION"));
+        }
+    }
+
+    @Test
+    void pendingRestoreLeavesVoidBeforeApplyingDurableState() throws Exception {
+        ordered(method("UniLoginServer", "private boolean applyExistingRestore("),
+                "if (rl.row.inventoryBackup != null)", "clearOnlineInventory(player);");
+        ordered(method("UniLoginServer", "private void beginRestoreBeforeAuth("),
+                "s.isolationVoidActive && !ProtectionManager.restoreFromVoid(s, player)",
+                "throw new IllegalStateException(", "s.anchored = false;", "if (invList != null)",
+                "savePlayerDataStrict(player);", "db.consumePendingRestore(");
+        ordered(method("UniLoginServer", "public boolean shouldFilterPreVoidOutbound("),
+                "s.restoreArmed && !s.anchored && s.state == AuthState.AUTHENTICATING", "return false;");
+    }
+
+    @Test
     void restoreMustCompleteBeforeAdminSuccess() throws Exception {
         String cmd = method("FabricCommands", "private static int adminForceLogin(");
         ordered(cmd, "fs.attemptToken != token", "if (facc == null)", "ApiRuntime.dispatch(pre)",
