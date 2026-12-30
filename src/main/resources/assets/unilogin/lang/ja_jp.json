@@ -85,7 +85,7 @@
   "unilogin.error.not_supported": "This operation is not supported on this version.",
   "unilogin.error.usage": "Invalid arguments. Usage: {usage}",
   "unilogin.error.purge_min_days": "Days must be at least {minDays}.",
-  "unilogin.gui.checkbox.rememberPassword": "パスワードを記憶",
+  "unilogin.gui.checkbox.rememberPassword": "信頼できる端末でのみパスワードを保存",
   "unilogin.chat.wait": "確認中です。しばらくお待ちください...",
   "unilogin.chat.register.successLoginRequired": "登録が完了しました。/login <パスワード> でログインしてください。"
 }

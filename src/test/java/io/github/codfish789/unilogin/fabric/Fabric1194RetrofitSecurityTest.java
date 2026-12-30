@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>the actual 48 play-state C2S packet classes of 1.19.4 (scanned from the Minecraft jar on
  *       the test classpath, not hard-coded) are partitioned exactly by
  *       {@link IsolationSecurityPolicy#LOCKED_C2S_ALLOW} / {@link #LOCKED_C2S_DENY}
- *       (7 allowed + 41 denied, no gaps, no overlap);</li>
+ *       (9 allowed + 39 denied, no gaps, no overlap);</li>
  *   <li>the runtime {@code LockedPacketFilter} class literals cover the full policy sets;</li>
  *   <li>all new Mixin injection targets (spectate deny, deny-by-default C2S, login duplicate guard,
  *       client tickMovement AFTER+TAIL) exist with the expected 1.19.4 bytecode/API shape;</li>
@@ -108,9 +108,9 @@ public class Fabric1194RetrofitSecurityTest {
         assertEquals(Set.of(), intersection(allow, deny), "a packet must not be both allowed and denied");
         Set<String> covered = new TreeSet<>(allow);
         covered.addAll(deny);
-        assertEquals(actual, covered, "the 41 deny + 7 allow entries must cover every real 1.19.4 C2S play packet");
-        assertEquals(7, allow.size(), "minimal allow-list size");
-        assertEquals(41, deny.size(), "deny-by-default size");
+        assertEquals(actual, covered, "the 39 deny + 9 allow entries must cover every real 1.19.4 C2S play packet");
+        assertEquals(9, allow.size(), "minimal allow-list size");
+        assertEquals(39, deny.size(), "deny-by-default size");
         assertTrue(allow.contains("CustomPayloadC2SPacket"), "auth channel");
         assertTrue(allow.contains("CommandExecutionC2SPacket"), "chat commands");
         assertTrue(allow.contains("ClientSettingsC2SPacket"), "locale");
@@ -118,6 +118,10 @@ public class Fabric1194RetrofitSecurityTest {
         assertTrue(allow.contains("KeepAliveC2SPacket"));
         assertTrue(allow.contains("RequestCommandCompletionsC2SPacket"));
         assertTrue(allow.contains("ChatMessageC2SPacket"));
+        assertTrue(allow.contains("MessageAcknowledgmentC2SPacket"), "keep signed chat acknowledgments in sync");
+        assertTrue(allow.contains("PlayerSessionC2SPacket"), "keep the public chat session up to date");
+        org.junit.jupiter.api.Assertions.assertFalse(IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP.contains("ChatMessageS2CPacket"),
+                "filter signed chat before vanilla records the outgoing message");
         assertTrue(deny.contains("SpectatorTeleportC2SPacket"), "P0 spectate must be denied");
         assertTrue(deny.contains("PlayerMoveC2SPacket"));
         assertTrue(deny.contains("UpdatePlayerAbilitiesC2SPacket"));
@@ -147,7 +151,7 @@ public class Fabric1194RetrofitSecurityTest {
         assertEquals(IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP.size(), LockedPacketFilter.lockedInfoDropClassCount(),
                 "LockedPacketFilter LOCKED_INFO_DROP must cover every policy entry");
         assertEquals(52, IsolationSecurityPolicy.PRE_VOID_S2C_DROP.size(), "pre-void drop policy size");
-        assertEquals(10, IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP.size(), "locked info drop policy size");
+        assertEquals(9, IsolationSecurityPolicy.LOCKED_INFO_S2C_DROP.size(), "locked info drop policy size");
     }
 
     @Test
