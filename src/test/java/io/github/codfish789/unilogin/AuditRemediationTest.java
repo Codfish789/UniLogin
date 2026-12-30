@@ -178,6 +178,7 @@ class AuditRemediationTest {
         final AtomicInteger infoResyncs = new AtomicInteger();
         final AtomicReference<byte[]> restoredGzip = new AtomicReference<>();
         volatile byte[] capturedGzip;
+        double x = 10.5;
         volatile long clock = System.currentTimeMillis();
         final UUID playerId;
         final String name;
@@ -205,7 +206,29 @@ class AuditRemediationTest {
         @Override public String playerIp(UUID id) { return "203.0.113.42"; }
         @Override public boolean isIpConfirmed(UUID id) { return true; }
         @Override public String dimension(UUID id) { return "minecraft:overworld"; }
-        @Override public double[] position(UUID id) { return new double[]{10.5, 64.0, -4.5, 45f, 0f}; }
+        @Override public double[] position(UUID id) { return new double[]{x, 64.0, -4.5, 45f, 0f}; }
+        int cleared, saved, spawned;
+        boolean allowSave = true;
+        Runnable beforeClear = () -> { };
+        Runnable beforeSave = () -> { };
+
+        @Override public boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+            return gzip != null && gzip.length > 2 && gzip[0] == (byte) 0x1f && gzip[1] == (byte) 0x8b;
+        }
+        @Override public boolean clearInventory(UUID playerId) {
+            beforeClear.run();
+            cleared++;
+            return true;
+        }
+        @Override public boolean savePlayerData(UUID playerId) {
+            beforeSave.run();
+            saved++;
+            return allowSave;
+        }
+        @Override public boolean teleportToSafeSpawn(UUID playerId) {
+            spawned++;
+            return teleport(playerId, "minecraft:overworld", 100.5, 72, 100.5, 0, 0);
+        }
         @Override public byte[] captureInventoryGzip(UUID id) { return capturedGzip; }
         @Override public boolean restoreInventoryGzip(UUID id, byte[] gzip) {
             // Verify the received bytes are valid GZIP (C-03: not already decompressed).
@@ -221,7 +244,10 @@ class AuditRemediationTest {
             restoredGzip.set(gzip);
             return true;
         }
-        @Override public boolean teleport(UUID id, String d, double x, double y, double z, float yaw, float pitch) { return true; }
+        @Override public boolean teleport(UUID id, String d, double x, double y, double z, float yaw, float pitch) {
+            this.x = x;
+            return true;
+        }
         @Override public void clearReminderTitle(UUID id) { clearTitles.incrementAndGet(); }
         @Override public void onAuthInfoResync(UUID id) { infoResyncs.incrementAndGet(); }
     }
@@ -235,13 +261,17 @@ class AuditRemediationTest {
     }
 
     private static Config sqliteConfig(Path db, boolean autoLogin, boolean invBackup, int maxFailures) {
+        return sqliteConfig(db, autoLogin, invBackup, maxFailures, false);
+    }
+
+    private static Config sqliteConfig(Path db, boolean autoLogin, boolean invBackup, int maxFailures, boolean safeSpawn) {
         Config b = Config.defaults();
         Config.Storage st = new Config.Storage("SQLITE", "unilogin_",
                 new Config.Sqlite(db.toString(), 5000, "NORMAL", 1000),
                 b.storage.h2, b.storage.jdbc, b.storage.pool, b.storage.writeQueue, 10000, 24, b.storage.reconnect);
         Config.Registration reg = new Config.Registration(true, autoLogin, 0, Collections.emptyList());
         Config.Protection prot = new Config.Protection(true, true, true, true,
-                new Config.Blindness(false), new Config.InventoryBackup(invBackup), new Config.SafeSpawn(false));
+                new Config.Blindness(false), new Config.InventoryBackup(invBackup), new Config.SafeSpawn(safeSpawn));
         Config.Auth auth = new Config.Auth(false, maxFailures);
         Config.ProtocolCfg proto = new Config.ProtocolCfg(60000, 20, 60, 0, 1, 2048, 32, 0, 0, "title", "lockdown");
         return new Config(b.language, proto, b.threads, b.logging, b.security, auth, b.lan, b.premium,
@@ -636,5 +666,119 @@ class AuditRemediationTest {
         assertTrue(ProtectionPolicy.isWithinResyncReach(0.5, 64.5, 0.5, 16, 64, 0));
         assertFalse(ProtectionPolicy.isWithinResyncReach(0.5, 64.5, 0.5, 16, 65, 0));
         assertFalse(ProtectionPolicy.isWithinResyncReach(0.5, 64.5, 0.5, Integer.MIN_VALUE, 64, 0));
+    }
+
+    @Test
+    void snapshotIsDurableBeforeClearAndLogoutDoesNotStartAnotherSnapshot() throws Exception {
+        exerciseSnapshot(true, true, false, true);
+    }
+
+    @Test
+    void disablingBothFeaturesDoesNotAbandonAnExistingInventory() throws Exception {
+        exerciseSnapshot(false, false, true, true);
+    }
+
+    @Test
+    void failedPlayerSaveKeepsSnapshotAndRejectsAuthentication() throws Exception {
+        exerciseSnapshot(true, false, false, false);
+    }
+
+    @Test
+    void positionOnlySnapshotDoesNotClearInventory() throws Exception {
+        exerciseSnapshot(false, true, false, true);
+    }
+
+    private static byte[] inventoryFixture() throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.GZIPOutputStream zip = new java.util.zip.GZIPOutputStream(out)) {
+            zip.write(new byte[]{10, 0, 0, 9, 0, 9, 'I', 'n', 'v', 'e', 'n', 't', 'o', 'r', 'y', 10, 0, 0, 0, 0, 0});
+        }
+        return out.toByteArray();
+    }
+
+    private void exerciseSnapshot(boolean backup, boolean safeSpawn, boolean previous, boolean saveOk) throws Exception {
+        Config cfg = sqliteConfig(tmp.resolve("snap.db"), true, backup, 3, safeSpawn);
+        UUID id = UUID.fromString(AuthManager.offlineUuid("SnapUser"));
+        TestBridge b = new TestBridge(id, "SnapUser");
+        b.allowSave = saveOk;
+        byte[] snapshot = inventoryFixture();
+        b.capturedGzip = backup ? snapshot : null;
+        Storage st = new Storage(cfg, tmp);
+        st.open();
+        AuditLog audit = new AuditLog(tmp, false, "logs/snap.jsonl", "NONE", 10, 1);
+        AuthManager mgr = new AuthManager(cfg, tmp.resolve("cfg.json"), tmp, new I18n("en_us", tmp, null), audit, st, b);
+        try {
+            if (previous) {
+                byte[] hash = java.security.MessageDigest.getInstance("SHA-256").digest(snapshot);
+                String sha = String.format(java.util.Locale.ROOT, "%064x", new java.math.BigInteger(1, hash));
+                Storage.now(st.upsertPendingRestore(new PendingRestore(id.toString(), null, "minecraft:overworld",
+                        26.5, 71.0, 45.5, 0, 0, snapshot, "unilogin:nbt-gzip-v1", sha, b.now(), b.now())));
+            }
+            b.beforeClear = () -> assertTrue(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+            b.beforeSave = () -> {
+                assertTrue(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+                assertEquals(previous ? 26.5 : 10.5, b.x, 0.001);
+                assertEquals(backup || previous ? 1 : 0, (b.restoredGzip.get() == null ? 0 : 1));
+            };
+            mgr.onPlayerJoin(id, "SnapUser", id, false, false);
+            pumpUntil(b, () -> b.sent.stream().anyMatch(f -> f.type == Protocol.S2C_AUTH_CHALLENGE), 8000);
+            assertEquals(backup ? 1 : 0, b.cleared);
+            assertEquals(safeSpawn ? 1 : 0, b.spawned);
+            assertEquals(safeSpawn ? 100.5 : 10.5, mgr.anchor(id)[0], 0.001);
+            assertEquals(0, b.saved);
+            PendingRestore row = Storage.now(st.findPendingRestore(id.toString())).get();
+            assertEquals(previous ? 26.5 : 10.5, row.posX, 0.001);
+            assertTrue(java.util.Arrays.equals(backup || previous ? snapshot : null, row.inventoryBackup));
+            mgr.handleClientFrame(id, Protocol.C2S_CLIENT_HELLO, ProtocolCodec.clientHello("en_us", 1, "1.0.0"));
+            Frame frame = b.sent.stream().filter(f -> f.type == Protocol.S2C_AUTH_CHALLENGE).findFirst().get();
+            Messages.Challenge ch = ProtocolCodec.parseChallenge(frame.data);
+            AuthSubmitCrypto.BuiltSubmit built = AuthSubmitCrypto.buildSubmit(
+                    Crypto.parseRsaPublicKeySpki(ch.rsaPublicKeyDer), ch.nonce, 196L, Protocol.ACTION_REGISTER,
+                    "SnapUser", "GoodPass_123".getBytes(StandardCharsets.UTF_8));
+            mgr.handleClientFrame(id, Protocol.C2S_AUTH_SUBMIT, built.appFrame);
+            pumpUntil(b, () -> !b.disconnects.isEmpty() || mgr.getAuthState(id) == AuthState.AUTHENTICATED, 12000);
+            assertEquals(1, b.saved);
+            if (!saveOk) {
+                assertFalse(b.disconnects.isEmpty());
+                assertFalse(mgr.getAuthState(id) == AuthState.AUTHENTICATED);
+                assertTrue(row.sameSnapshot(Storage.now(st.findPendingRestore(id.toString())).get()));
+                return;
+            }
+            assertEquals(AuthState.AUTHENTICATED, mgr.getAuthState(id));
+            assertFalse(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+            mgr.handleSelfCommand(id, "logout", "");
+            pumpUntil(b, () -> mgr.isLocked(id), 12000);
+            assertEquals(backup ? 1 : 0, b.cleared);
+            assertEquals(safeSpawn ? 1 : 0, b.spawned);
+            assertEquals(previous ? 26.5 : 10.5, b.x, 0.001);
+            assertFalse(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+        } finally {
+            mgr.shutdown();
+            st.close();
+            audit.close();
+        }
+    }
+
+    @Test
+    void captureFailureLeavesLiveInventoryUntouchedAndDoesNotSendChallenge() throws Exception {
+        Config cfg = sqliteConfig(tmp.resolve("capture.db"), true, true, 3);
+        UUID id = UUID.fromString(AuthManager.offlineUuid("Capture"));
+        TestBridge b = new TestBridge(id, "Capture");
+        Storage st = new Storage(cfg, tmp);
+        st.open();
+        AuditLog audit = new AuditLog(tmp, false, "logs/capture.jsonl", "NONE", 10, 1);
+        AuthManager mgr = new AuthManager(cfg, tmp.resolve("cfg.json"), tmp, new I18n("en_us", tmp, null), audit, st, b);
+        try {
+            mgr.onPlayerJoin(id, "Capture", id, false, false);
+            pumpUntil(b, () -> !b.disconnects.isEmpty(), 12000);
+            assertEquals(0, b.cleared);
+            assertEquals(0, b.saved);
+            assertFalse(Storage.now(st.findPendingRestore(id.toString())).isPresent());
+            assertTrue(b.sent.stream().noneMatch(m -> m.type == Protocol.S2C_AUTH_CHALLENGE));
+        } finally {
+            mgr.shutdown();
+            st.close();
+            audit.close();
+        }
     }
 }

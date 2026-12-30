@@ -227,6 +227,7 @@ public final class Storage implements AutoCloseable {
         } else if ("H2".equals(type)) {
             try (Statement st = c.createStatement()) {
                 st.execute("SET LOCK_TIMEOUT " + Math.max(1000, config.storage.sqlite.busyTimeoutMs));
+                st.execute("SET WRITE_DELAY 0");
             }
         }
         return c;
@@ -1066,82 +1067,138 @@ public final class Storage implements AutoCloseable {
         });
     }
 
-    public CompletableFuture<Void> upsertPendingRestore(PendingRestore r) {
+    /** Snapshot writes are serialized by the existing single writer. Never replace an older inventory. */
+    public CompletableFuture<Void> upsertPendingRestore(PendingRestore row) {
+        return claimPendingRestore(row).thenApply(saved -> null);
+    }
+
+    /** Return the row that actually won, including a snapshot left by a previous connection. */
+    public CompletableFuture<PendingRestore> claimPendingRestore(PendingRestore row) {
         return submit(() -> {
-            try (PreparedStatement check = connection.prepareStatement("SELECT 1 FROM " + prefix + "pending_restore WHERE player_key = ?")) {
-                check.setString(1, r.playerKey);
-                try (ResultSet rs = check.executeQuery()) {
-                    if (rs.next()) {
-                        // Existing snapshot must never be overwritten by a possibly emptied state.
-                        return null;
+            requireRestoreDurability();
+            if (!"SQLITE".equals(type)) {
+                return insertOrReadRestore(row);
+            }
+            try (Statement st = connection.createStatement()) {
+                st.execute("PRAGMA synchronous = FULL");
+                try {
+                    st.execute("BEGIN IMMEDIATE");
+                    boolean committed = false;
+                    try {
+                        PendingRestore saved = insertOrReadRestore(row);
+                        st.execute("COMMIT");
+                        committed = true;
+                        return saved;
+                    } finally {
+                        if (!committed) {
+                            st.execute("ROLLBACK");
+                        }
                     }
+                } finally {
+                    st.execute("PRAGMA synchronous = " + configuredSqliteSync());
                 }
             }
-            boolean elevateSync = "SQLITE".equals(type) && "NORMAL".equals(configuredSqliteSync());
-            if (elevateSync) {
-                try (Statement st = connection.createStatement()) {
-                    st.execute("PRAGMA synchronous = FULL");
-                }
-            }
-            try {
-                String sql = "INSERT INTO " + prefix + "pending_restore (player_key, account_id, dimension, pos_x, pos_y, pos_z,"
-                        + " yaw, pitch, inventory_backup, backup_format, backup_sha256, created_at, updated_at)"
-                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-                try (PreparedStatement ps = connection.prepareStatement(sql)) {
-                    ps.setString(1, r.playerKey);
-                    if (r.accountId == null) {
-                        ps.setNull(2, java.sql.Types.BIGINT);
-                    } else {
-                        ps.setLong(2, r.accountId);
-                    }
-                    ps.setString(3, r.dimension);
-                    ps.setDouble(4, r.posX);
-                    ps.setDouble(5, r.posY);
-                    ps.setDouble(6, r.posZ);
-                    ps.setFloat(7, r.yaw);
-                    ps.setFloat(8, r.pitch);
-                    if (r.inventoryBackup == null) {
-                        ps.setNull(9, java.sql.Types.VARBINARY);
-                        ps.setString(10, null);
-                        ps.setString(11, null);
-                    } else {
-                        ps.setBytes(9, r.inventoryBackup);
-                        ps.setString(10, r.backupFormat);
-                        ps.setString(11, r.backupSha256);
-                    }
-                    ps.setLong(12, r.createdAt);
-                    ps.setLong(13, r.updatedAt);
-                    ps.executeUpdate();
-                }
-            } finally {
-                if (elevateSync) {
-                    try (Statement st = connection.createStatement()) {
-                        st.execute("PRAGMA synchronous = " + configuredSqliteSync());
-                    } catch (SQLException ignored) {
-                        // best effort restore
-                    }
-                }
-            }
-            return null;
         });
     }
 
+    private void requireRestoreDurability() throws SQLException {
+        if ("SQLITE".equals(type) || "H2".equals(type)) {
+            return;
+        }
+        boolean postgres = "POSTGRESQL".equals(type);
+        String probe = postgres ? "SELECT current_setting('synchronous_commit'), current_setting('fsync')"
+                : "SELECT @@innodb_flush_log_at_trx_commit";
+        try (Statement st = connection.createStatement(); ResultSet rs = st.executeQuery(probe)) {
+            if (!rs.next() || (postgres ? !("on".equalsIgnoreCase(rs.getString(1))
+                    || "local".equalsIgnoreCase(rs.getString(1))) || !"on".equalsIgnoreCase(rs.getString(2))
+                    : rs.getInt(1) != 1)) {
+                throw new StorageException("pending_restore requires synchronous commits");
+            }
+        }
+    }
+
+    private PendingRestore insertOrReadRestore(PendingRestore r) throws SQLException {
+        Optional<PendingRestore> current = readPendingRestore(r.playerKey);
+        if (current.isPresent()) {
+            return current.get();
+        }
+        String sql = "INSERT INTO " + prefix + "pending_restore (player_key, account_id, dimension, pos_x, pos_y, pos_z,"
+                + " yaw, pitch, inventory_backup, backup_format, backup_sha256, created_at, updated_at)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, r.playerKey);
+            if (r.accountId == null) {
+                ps.setNull(2, java.sql.Types.BIGINT);
+            } else {
+                ps.setLong(2, r.accountId);
+            }
+            ps.setString(3, r.dimension);
+            ps.setDouble(4, r.posX);
+            ps.setDouble(5, r.posY);
+            ps.setDouble(6, r.posZ);
+            ps.setFloat(7, r.yaw);
+            ps.setFloat(8, r.pitch);
+            if (r.inventoryBackup == null) {
+                ps.setNull(9, java.sql.Types.VARBINARY);
+            } else {
+                ps.setBytes(9, r.inventoryBackup);
+            }
+            ps.setString(10, r.backupFormat);
+            ps.setString(11, r.backupSha256);
+            ps.setLong(12, r.createdAt);
+            ps.setLong(13, r.updatedAt);
+            if (ps.executeUpdate() != 1) {
+                throw new StorageException("pending_restore insert was not confirmed");
+            }
+        }
+        return readPendingRestore(r.playerKey).orElseThrow(() -> new StorageException("missing pending_restore"));
+    }
+
     public CompletableFuture<Optional<PendingRestore>> findPendingRestore(String playerKey) {
+        return submit(() -> readPendingRestore(playerKey));
+    }
+
+    private Optional<PendingRestore> readPendingRestore(String playerKey) throws SQLException {
+        try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM " + prefix + "pending_restore WHERE player_key = ?")) {
+            ps.setString(1, playerKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                long accountId = rs.getLong("account_id");
+                Long aid = rs.wasNull() ? null : accountId;
+                return Optional.of(new PendingRestore(rs.getString("player_key"), aid, rs.getString("dimension"),
+                        rs.getDouble("pos_x"), rs.getDouble("pos_y"), rs.getDouble("pos_z"), rs.getFloat("yaw"),
+                        rs.getFloat("pitch"), rs.getBytes("inventory_backup"), rs.getString("backup_format"),
+                        rs.getString("backup_sha256"), rs.getLong("created_at"), rs.getLong("updated_at")));
+            }
+        }
+    }
+
+    /** Only consume the snapshot verified and saved by this authentication attempt. */
+    public CompletableFuture<Void> deletePendingRestoreIfUnchanged(PendingRestore saved) {
         return submit(() -> {
-            try (PreparedStatement ps = connection.prepareStatement("SELECT * FROM " + prefix + "pending_restore WHERE player_key = ?")) {
-                ps.setString(1, playerKey);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (!rs.next()) {
-                        return Optional.empty();
-                    }
-                    long accountId = rs.getLong("account_id");
-                    Long aid = rs.wasNull() ? null : accountId;
-                    return Optional.of(new PendingRestore(rs.getString("player_key"), aid, rs.getString("dimension"),
-                            rs.getDouble("pos_x"), rs.getDouble("pos_y"), rs.getDouble("pos_z"), rs.getFloat("yaw"),
-                            rs.getFloat("pitch"), rs.getBytes("inventory_backup"), rs.getString("backup_format"),
-                            rs.getString("backup_sha256"), rs.getLong("created_at"), rs.getLong("updated_at")));
+            Optional<PendingRestore> current = readPendingRestore(saved.playerKey);
+            if (!current.isPresent()) {
+                return null;
+            }
+            if (!saved.sameSnapshot(current.get()) || saved.updatedAt != current.get().updatedAt) {
+                throw new StorageException("pending_restore changed before deletion");
+            }
+            String sql = "DELETE FROM " + prefix + "pending_restore WHERE player_key = ? AND created_at = ? AND updated_at = ?"
+                    + (saved.inventoryBackup == null ? " AND inventory_backup IS NULL" : " AND backup_sha256 = ?");
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                ps.setString(1, saved.playerKey);
+                ps.setLong(2, saved.createdAt);
+                ps.setLong(3, saved.updatedAt);
+                if (saved.inventoryBackup != null) {
+                    ps.setString(4, saved.backupSha256);
+                }
+                if (ps.executeUpdate() != 1) {
+                    throw new StorageException("pending_restore changed during deletion");
                 }
             }
+            return null;
         });
     }
 

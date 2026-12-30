@@ -2,6 +2,7 @@ package io.github.codfish789.unilogin.fabric;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.net.InetAddress;
@@ -21,7 +22,9 @@ import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtList;
@@ -49,6 +52,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.registry.Registry;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.SaveHandler;
 import net.minecraft.world.dimension.DimensionType;
 
 import org.apache.logging.log4j.LogManager;
@@ -477,38 +481,137 @@ public final class FabricBridge implements RuntimeBridge {
         try {
             NbtCompound root = new NbtCompound();
             root.put("Inventory", p.inventory.serialize(new NbtList()));
+            ItemStack cursor = p.inventory.getCursorStack();
+            if (!cursor.isEmpty()) {
+                root.put("Cursor", cursor.toNbt(new NbtCompound()));
+            }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             NbtIo.writeCompressed(root, out);
             return out.toByteArray();
-        } catch (Throwable t) {
-            LOG.warn("UniLogin inventory capture failed: {}", t.getClass().getSimpleName());
+        } catch (Exception ex) {
+            LOG.warn("UniLogin inventory capture failed: {}", ex.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /** Reject invalid slots, duplicates and unknown items before clearing the player's only live copy. */
+    private static NbtCompound decodeInventory(byte[] gzip) throws IOException {
+        NbtCompound root = NbtIo.readCompressed(new ByteArrayInputStream(gzip));
+        if (root == null || !root.contains("Inventory", 9)) {
+            throw new IOException("Missing inventory list");
+        }
+        NbtList slots = (NbtList) root.get("Inventory");
+        if ((!slots.isEmpty() && slots.getElementType() != 10) || slots.size() > 41) {
+            throw new IOException("Invalid inventory list");
+        }
+        boolean[] seen = new boolean[151];
+        for (int i = 0; i < slots.size(); i++) {
+            NbtCompound stack = slots.getCompound(i);
+            int index = stack.getByte("Slot") & 255;
+            if (!stack.contains("Slot", 1) || !(index < 36 || (index >= 100 && index < 104) || index == 150)
+                    || seen[index] || ItemStack.from(stack).isEmpty()) {
+                throw new IOException("Invalid stored item");
+            }
+            seen[index] = true;
+        }
+        if (root.contains("Cursor") && (!root.contains("Cursor", 10)
+                || ItemStack.from(root.getCompound("Cursor")).isEmpty())) {
+            throw new IOException("Invalid stored cursor");
+        }
+        return root;
+    }
+
+    @Override
+    public boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+        try {
+            decodeInventory(gzip);
+            return true;
+        } catch (Exception ex) {
+            LOG.warn("UniLogin inventory validation failed: {}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static void syncInventory(ServerPlayerEntity player) {
+        player.inventory.markDirty();
+        if (player.playerScreenHandler != null) {
+            player.playerScreenHandler.sendContentUpdates();
+        }
+    }
+
+    @Override
+    public boolean clearInventory(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || p.inventory == null || !server.isOnThread()) {
+            return false;
+        }
+        p.inventory.clear();
+        p.inventory.setCursorStack(ItemStack.EMPTY);
+        syncInventory(p);
+        return p.inventory.serialize(new NbtList()).isEmpty() && p.inventory.getCursorStack().isEmpty();
     }
 
     @Override
     public boolean restoreInventoryGzip(UUID playerId, byte[] gzip) {
         ServerPlayerEntity p = player(playerId);
-        if (p == null || p.inventory == null || gzip == null || gzip.length == 0) {
+        if (p == null || p.inventory == null || !server.isOnThread()) {
             return false;
         }
         try {
-            NbtCompound root = NbtIo.readCompressed(new ByteArrayInputStream(gzip));
-            if (root == null || !root.contains("Inventory", 9)) {
-                return false;
-            }
+            NbtCompound root = decodeInventory(gzip);
             NbtList list = root.getList("Inventory", 10);
+            ItemStack cursor = root.contains("Cursor", 10) ? ItemStack.from(root.getCompound("Cursor")) : ItemStack.EMPTY;
             p.inventory.clear();
             p.inventory.deserialize(list);
-            p.inventory.markDirty();
-            if (p.playerScreenHandler != null) {
-                p.playerScreenHandler.sendContentUpdates();
-            }
-            return true;
-        } catch (Throwable t) {
-            LOG.warn("UniLogin inventory restore failed: {}", t.getClass().getSimpleName());
+            p.inventory.setCursorStack(cursor);
+            syncInventory(p);
+            return p.inventory.serialize(new NbtList()).size() == list.size();
+        } catch (Exception ex) {
+            LOG.warn("UniLogin inventory restore failed: {}", ex.getClass().getSimpleName());
             return false;
         }
+    }
+
+    @Override
+    public boolean savePlayerData(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || server == null || !server.isOnThread()) {
+            return false;
+        }
+        try {
+            // The 1.13.2 world save handler catches IO exceptions and ignores failed renames.
+            // The restore row may be consumed only after the replacement was verified on disk.
+            SaveHandler save = server.method_20312(DimensionType.OVERWORLD).method_3587();
+            PlayerSaveVerifier verifier = new PlayerSaveVerifier(
+                    save.getWorldFolder().toPath().resolve("playerdata").resolve(playerId + ".dat"),
+                    p.toNbt(new NbtCompound()));
+            save.getInstance().savePlayerData(p);
+            verifier.verify();
+            return true;
+        } catch (Exception ex) {
+            LOG.warn("UniLogin player save verification failed: {}", ex.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    @Override
+    public boolean teleportToSafeSpawn(UUID playerId) {
+        ServerWorld world = server.method_20312(DimensionType.OVERWORLD);
+        if (world == null) {
+            return false;
+        }
+        BlockPos spawn = world.method_3585();
+        for (int y = 253; y >= 0; y--) {
+            BlockPos ground = new BlockPos(spawn.getX(), y, spawn.getZ());
+            BlockState state = world.getBlockState(ground);
+            if (state.getMaterial().isSolid() && state.getBlock() != Blocks.MAGMA_BLOCK
+                    && state.getBlock() != Blocks.CACTUS && world.getBlockState(ground.up()).isAir()
+                    && world.getBlockState(ground.up().up()).isAir()) {
+                return teleport(playerId, "minecraft:overworld", ground.getX() + 0.5, y + 1.0,
+                        ground.getZ() + 0.5, 0.0F, 0.0F);
+            }
+        }
+        return false;
     }
 
     @Override

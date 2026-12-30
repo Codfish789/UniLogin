@@ -104,8 +104,10 @@ class AuthFlowTest {
             disconnects.add(legacyText);
         }
 
+        final java.util.Set<UUID> otherPlayers = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
         public boolean isOnline(UUID playerId) {
-            return uuid.equals(playerId);
+            return uuid.equals(playerId) || otherPlayers.contains(playerId);
         }
 
         public UUID findOnlineUuid(String usernameLower) {
