@@ -16,10 +16,10 @@ import static org.junit.Assume.assumeTrue;
 /** SEC-04: client credential persistence must be atomic, symlink-safe and owner-only on POSIX. */
 public class ClientConfigFileTest {
     private static void deleteRecursively(Path p) throws Exception {
-        if (p == null || !Files.exists(p)) {
+        if (p == null || !Files.exists(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        if (Files.isDirectory(p)) {
+        if (Files.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             java.io.File[] children = p.toFile().listFiles();
             if (children != null) {
                 for (java.io.File c : children) {
