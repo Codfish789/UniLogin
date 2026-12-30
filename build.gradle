@@ -121,6 +121,8 @@ jar {
 }
 
 tasks.named('shadowJar') {
+    // All version-specific dependency entries are excluded below.
+    addMultiReleaseAttribute.set(false)
     configurations = [project.configurations.bundled]
     // Relocate both the JDBC plugin descriptors and their provider class names.
     mergeServiceFiles()
