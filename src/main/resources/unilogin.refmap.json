@@ -10,8 +10,7 @@
       "setScreen": "m_91152_",
       "startAttack": "m_202354_",
       "continueAttack": "m_91386_",
-      "startUseItem": "m_91277_",
-      "screen": "f_91080_"
+      "startUseItem": "m_91277_"
     },
     "io/github/codfish789/unilogin/forge/mixin/MultiPlayerGameModeMixin": {
       "startDestroyBlock": "m_105269_",
@@ -37,8 +36,7 @@
         "setScreen": "m_91152_",
         "startAttack": "m_202354_",
         "continueAttack": "m_91386_",
-        "startUseItem": "m_91277_",
-        "screen": "f_91080_"
+        "startUseItem": "m_91277_"
       },
       "io/github/codfish789/unilogin/forge/mixin/MultiPlayerGameModeMixin": {
         "startDestroyBlock": "m_105269_",

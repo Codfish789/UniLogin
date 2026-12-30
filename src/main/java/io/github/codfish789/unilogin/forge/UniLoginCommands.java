@@ -107,6 +107,19 @@ public final class UniLoginCommands {
         return 1;
     }
 
+    static String resolveConsoleActorName(CommandSourceStack src) {
+        if (src == null || src.getEntity() != null) {
+            return null;
+        }
+        if (src.source instanceof MinecraftServer) {
+            return "CONSOLE";
+        }
+        if (src.source instanceof RconConsoleSource) {
+            return "RCON";
+        }
+        return null;
+    }
+
     private static int runAdmin(CommandSourceStack src, String args) {
         AuthManager rm = UniLoginMod.runtime();
         if (rm == null) {
@@ -118,8 +131,9 @@ public final class UniLoginCommands {
             rm.handleAdminCommand(actor, args == null ? "" : args);
             return 1;
         }
-        if (src.source instanceof MinecraftServer || src.source instanceof RconConsoleSource) {
-            rm.handleAdminCommand(new AuthManager.Actor(null, "CONSOLE", null, true, 4), args == null ? "" : args);
+        String consoleActor = resolveConsoleActorName(src);
+        if (consoleActor != null) {
+            rm.handleAdminCommand(new AuthManager.Actor(null, consoleActor, null, true, 4), args == null ? "" : args);
             return 1;
         }
         // Command blocks and other non-player, non-console sources are rejected.

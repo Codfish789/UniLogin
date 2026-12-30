@@ -33,7 +33,7 @@ final class MixinWiringTest {
             "ServerLoginPacketListenerImplMixin", "ServerGamePacketListenerImplMixin",
             "ServerCommonPacketListenerImplMixin", "PlayerListMixin");
     private static final List<String> CLIENT_MIXINS = List.of(
-            "MinecraftMixin", "MultiPlayerGameModeMixin");
+            "MinecraftMixin", "MultiPlayerGameModeMixin", "ClientPacketListenerMixin");
     /**
      * Mixins whose target methods are written with official names and translated by the refmap.
      * The 2026-12-25 retrofit mixins (ServerCommonPacketListenerImplMixin / PlayerListMixin and the
@@ -49,15 +49,19 @@ final class MixinWiringTest {
         JsonObject cfg = load("unilogin.mixins.json");
         assertEquals("JAVA_17", cfg.get("compatibilityLevel").getAsString());
         assertEquals("unilogin.refmap.json", cfg.get("refmap").getAsString());
-        assertTrue(cfg.getAsJsonArray("mixins").isEmpty(), "common mixin list must stay empty");
-        List<String> server = cfg.getAsJsonArray("server").asList().stream().map(e -> e.getAsString()).toList();
+        assertFalse(cfg.has("server"), "LAN guards must also load on integrated servers");
+        String build = java.nio.file.Files.readString(java.nio.file.Path.of("build.gradle"));
+        assertTrue(build.contains("MixinConfigs") && build.contains("unilogin.mixins.json"));
+        String mod = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/codfish789/unilogin/UniLoginMod.java"));
+        assertFalse(mod.contains("Mixins.addConfiguration("), "register before mod construction");
+        List<String> server = cfg.getAsJsonArray("mixins").asList().stream().map(e -> e.getAsString()).toList();
         List<String> client = cfg.getAsJsonArray("client").asList().stream().map(e -> e.getAsString()).toList();
         assertEquals(SERVER_MIXINS, server);
         assertEquals(CLIENT_MIXINS, client);
         assertEquals(1, cfg.get("injectors").getAsJsonObject().get("defaultRequire").getAsInt());
-        // 2026-12-25 retrofit mixins must be server-only (never loaded on a physical client).
         assertTrue(server.contains("PlayerListMixin") && server.contains("ServerCommonPacketListenerImplMixin"),
-                "early-join + outbound-filter mixins must be in the server list");
+                "early-join + outbound-filter mixins must be shared by dedicated and integrated servers");
         assertTrue(!client.contains("PlayerListMixin") && !client.contains("ServerCommonPacketListenerImplMixin"),
                 "early-join / outbound filter mixins must never be client mixins");
     }
@@ -84,7 +88,14 @@ final class MixinWiringTest {
         JsonObject game = mappings.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin");
         assertEquals("m_7741_", game.get("handleCustomCommandSuggestions").getAsString());
         JsonObject mc = mappings.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/MinecraftMixin");
-        assertEquals("f_91080_", mc.get("screen").getAsString());
+        assertFalse(mc.has("screen"), "the public Minecraft.screen field is remapped by ForgeGradle");
+        try (InputStream in = getClass().getResourceAsStream("/io/github/codfish789/unilogin/forge/mixin/MinecraftMixin.class")) {
+            assertNotNull(in);
+            String compiled = new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+            assertTrue(compiled.contains("net/minecraft/client/Minecraft"));
+            assertTrue(compiled.contains("screen"));
+            assertFalse(compiled.contains("org/spongepowered/asm/mixin/Shadow"));
+        }
         assertEquals("m_91152_", mc.get("setScreen").getAsString());
         assertEquals("m_202354_", mc.get("startAttack").getAsString());
         assertEquals("m_91386_", mc.get("continueAttack").getAsString());

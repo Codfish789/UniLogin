@@ -26,7 +26,6 @@ import net.minecraft.network.protocol.game.ClientboundMapItemDataPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ClientboundOpenSignEditorPacket;
-import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerLookAtPacket;
@@ -155,7 +154,6 @@ public final class ForgeLockedPacketFilter {
                 || packet instanceof ClientboundSetObjectivePacket
                 || packet instanceof ClientboundSetScorePacket
                 || packet instanceof ClientboundSetDisplayObjectivePacket
-                || packet instanceof ClientboundPlayerChatPacket
                 || packet instanceof ClientboundDisguisedChatPacket
                 || packet instanceof ClientboundTabListPacket;
     }

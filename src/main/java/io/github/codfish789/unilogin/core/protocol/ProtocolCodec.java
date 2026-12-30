@@ -1,10 +1,9 @@
 package io.github.codfish789.unilogin.core.protocol;
 
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 import io.github.codfish789.unilogin.core.crypto.Crypto;
+import io.github.codfish789.unilogin.core.password.PasswordPolicy;
 import io.github.codfish789.unilogin.core.util.StrictUtf8;
 
 /**
@@ -378,9 +377,7 @@ public final class ProtocolCodec {
             throw malformed("whitelistRegex length out of range");
         }
         String regex = decodeUtf8(r.bytes(regexLen));
-        try {
-            Pattern.compile(regex);
-        } catch (PatternSyntaxException e) {
+        if (PasswordPolicy.validateRegex(regex) != null) {
             throw malformed("invalid whitelist regex");
         }
         String title = readText(r, 128);

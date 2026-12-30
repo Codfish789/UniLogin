@@ -26,7 +26,6 @@ import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLPaths;
 
-import org.spongepowered.asm.mixin.Mixins;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,26 +42,9 @@ public final class UniLoginMod {
     private static IEventBus MOD_BUS;
 
     public UniLoginMod() {
-        registerMixins();
         MOD_BUS = FMLJavaModLoadingContext.get().getModEventBus();
         MOD_BUS.addListener(this::onCommonSetup);
         MinecraftForge.EVENT_BUS.register(ForgeEvents.class);
-    }
-
-    /**
-     * Registers the single mixin config. Server-only mixins live in the config's {@code "server"}
-     * list and client-only mixins in its {@code "client"} list: Mixin 0.8.5 prepares each list only
-     * on the matching environment side, so a physical client never attempts to transform the
-     * already-loaded {@code ServerGamePacketListenerImpl}/{@code ServerLoginPacketListenerImpl}.
-     * The manifest {@code MixinConfigs} entry is kept as an early path; duplicate registrations
-     * are idempotent.
-     */
-    private static void registerMixins() {
-        try {
-            Mixins.addConfiguration("unilogin.mixins.json");
-        } catch (Throwable t) {
-            LOG.error("UniLogin failed to register Mixin configuration: {}", t.getClass().getName());
-        }
     }
 
     public static AuthManager runtime() {

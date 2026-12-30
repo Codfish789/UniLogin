@@ -9,7 +9,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -31,12 +30,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
-    @Shadow
-    public Screen screen;
-
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
     private void unilogin$guardScreen(Screen screen, CallbackInfo ci) {
-        if (this.screen instanceof UniLoginScreen && screen != null
+        // Use a normal field reference so ForgeGradle also remaps it in the production jar.
+        if (((Minecraft) (Object) this).screen instanceof UniLoginScreen && screen != null
                 && !(screen instanceof UniLoginScreen)
                 && !(screen instanceof DisconnectedScreen)
                 && !(screen instanceof TitleScreen)) {
