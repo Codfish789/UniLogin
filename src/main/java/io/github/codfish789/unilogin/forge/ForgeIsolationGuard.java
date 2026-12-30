@@ -146,10 +146,9 @@ public final class ForgeIsolationGuard {
     }
 
     /**
-     * 1.18.2 task-104 parity: selective filter for the single {@code ClientboundChatPacket}
-     * (1.18.2 has no separate system-chat/player-chat packets). Other players' CHAT (non-nil
-     * sender) and vanilla join/leave/death SYSTEM messages are dropped while locked; UniLogin's
-     * own literal SYSTEM feedback (nil UUID sender) and GAME_INFO actionbar-class messages pass.
+     * Block CHAT packets from other players and classify server chat by translation key.
+     * Whispers, team chat, joins, leaves and deaths can also arrive as SYSTEM messages.
+     * Keep literal UniLogin feedback and GAME_INFO action bars visible.
      */
     public static boolean shouldDropLockedChat(Packet<?> packet) {
         try {
@@ -159,13 +158,17 @@ public final class ForgeIsolationGuard {
             ChatType type = chat.getType();
             if (type == ChatType.CHAT) {
                 UUID sender = chat.getSender();
-                return sender != null && !ZERO_UUID.equals(sender);
+                if (sender != null && !ZERO_UUID.equals(sender)) {
+                    return true;
+                }
             }
-            if (type == ChatType.SYSTEM) {
+            if (type == ChatType.SYSTEM || type == ChatType.CHAT) {
                 Component message = chat.getMessage();
                 if (message instanceof TranslatableComponent tc) {
                     String key = tc.getKey();
-                    return isJoinLeaveKey(key) || isDeathKey(key);
+                    return isJoinLeaveKey(key) || isDeathKey(key)
+                            || "commands.message.display.incoming".equals(key)
+                            || "chat.type.team.text".equals(key);
                 }
             }
             return false;

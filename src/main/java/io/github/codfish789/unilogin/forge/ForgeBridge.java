@@ -21,6 +21,12 @@ import io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy;
 import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.Util;
 import net.minecraft.core.Registry;
 import net.minecraft.nbt.CompoundTag;
@@ -382,7 +388,7 @@ public final class ForgeBridge implements RuntimeBridge {
     @Override
     public byte[] captureInventoryGzip(UUID playerId) {
         ServerPlayer p = player(playerId);
-        if (p == null) {
+        if (p == null || !server.isSameThread() || !p.containerMenu.getCarried().isEmpty()) {
             return null;
         }
         try {
@@ -412,26 +418,26 @@ public final class ForgeBridge implements RuntimeBridge {
         try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
             root = NbtIo.read(dis);
         }
-        return root == null ? null : root.getList("Inventory", 10);
+        if (root == null || !(root.get("Inventory") instanceof ListTag)) {
+            return null;
+        }
+        return (ListTag) root.get("Inventory");
     }
 
     @Override
     public boolean restoreInventoryGzip(UUID playerId, byte[] gzip) {
         ServerPlayer p = player(playerId);
-        if (p == null || gzip == null) {
+        if (p == null || gzip == null || !server.isSameThread()) {
             return false;
         }
         try {
             ListTag inv = decodeInventoryNbtGzip(gzip);
-            if (inv == null) {
+            if (!validInventory(p, inv) || !p.containerMenu.getCarried().isEmpty()) {
                 return false;
             }
             p.getInventory().load(inv);
-            p.getInventory().setChanged();
-            if (p.containerMenu != null) {
-                p.containerMenu.broadcastChanges();
-            }
-            return true;
+            syncInventory(p);
+            return inv.equals(p.getInventory().save(new ListTag()));
         } catch (Throwable t) {
             LOG.warn("UniLogin inventory restore failed: {}", t.getClass().getSimpleName());
             return false;
@@ -439,21 +445,108 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     @Override
-    public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
+    public boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+        ServerPlayer p = player(playerId);
+        if (p == null || !server.isSameThread()) {
+            return false;
+        }
+        try {
+            ListTag inv = decodeInventoryNbtGzip(gzip);
+            return validInventory(p, inv);
+        } catch (IOException | RuntimeException invalid) {
+            return false;
+        }
+    }
+
+    private static boolean validInventory(ServerPlayer p, ListTag inv) {
+        if (inv == null || inv.size() > 41) {
+            return false;
+        }
+        boolean[] occupied = new boolean[151];
+        for (int i = 0; i < inv.size(); i++) {
+            CompoundTag item = inv.getCompound(i);
+            if (!item.contains("Slot", 1)) {
+                return false;
+            }
+            int slot = item.getByte("Slot") & 255;
+            // Vanilla uses 0..35 for the main inventory, 100..103 for armor and 150 for offhand.
+            if (!(slot < 36 || (slot >= 100 && slot <= 103) || slot == 150) || occupied[slot]) {
+                return false;
+            }
+            occupied[slot] = true;
+            ItemStack stack = ItemStack.of(item);
+            if (stack.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean clearInventory(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null || !server.isSameThread() || !p.containerMenu.getCarried().isEmpty()) {
+            return false;
+        }
+        p.getInventory().clearContent();
+        syncInventory(p);
+        return p.getInventory().isEmpty();
+    }
+
+    private static void syncInventory(ServerPlayer p) {
+        p.getInventory().setChanged();
+        p.inventoryMenu.sendAllDataToRemote();
+        p.inventoryMenu.broadcastChanges();
+    }
+
+    @Override
+    public boolean savePlayerData(UUID playerId) {
         ServerPlayer p = player(playerId);
         if (p == null) {
+            return false;
+        }
+        try {
+            PlayerSaveVerifier.save(server, p);
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            LOG.warn("UniLogin player save could not be verified: {}", failure.getMessage());
+            return false;
+        }
+    }
+
+    @Override
+    public boolean teleportToSafeSpawn(UUID playerId) {
+        ServerPlayer p = player(playerId);
+        if (p == null || !server.isSameThread()) {
+            return false;
+        }
+        double[] spot = overworldSpawn(playerId);
+        if (spot == null || !teleport(playerId, "minecraft:overworld", spot[0], spot[1], spot[2], 0, 0)) {
+            return false;
+        }
+        p.setDeltaMovement(0.0, 0.0, 0.0);
+        p.fallDistance = 0.0f;
+        return true;
+    }
+
+    @Override
+    public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
+        ServerPlayer p = player(playerId);
+        if (p == null || !server.isSameThread()) {
             return false;
         }
         try {
             ServerLevel target = p.getLevel();
             if (dim != null) {
                 ResourceLocation rl = ResourceLocation.tryParse(dim);
-                if (rl != null) {
-                    ServerLevel resolve = server.getLevel(ResourceKey.create(Registry.DIMENSION_REGISTRY, rl));
-                    if (resolve != null) {
-                        target = resolve;
-                    }
+                if (rl == null) {
+                    return false;
                 }
+                ServerLevel resolve = server.getLevel(ResourceKey.create(Registry.DIMENSION_REGISTRY, rl));
+                if (resolve == null) {
+                    return false;
+                }
+                target = resolve;
             }
             // 1.18.2 has no Set<RelativeMovement> overload; plain teleportTo is a void method.
             p.teleportTo(target, x, y, z, yaw, pitch);
@@ -649,13 +742,50 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public double[] overworldSpawn(UUID playerId) {
-        try {
-            ServerLevel ow = server.overworld();
-            net.minecraft.core.BlockPos sp = ow.getSharedSpawnPos();
-            return new double[]{sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5, 0.0, 0.0};
-        } catch (Throwable t) {
-            return new double[]{0.5, 64.0, 0.5, 0.0, 0.0};
+        if (server == null || !server.isSameThread()) {
+            return null;
         }
+        ServerLevel world = server.overworld();
+        if (world == null) {
+            return null;
+        }
+        BlockPos spawn = world.getSharedSpawnPos();
+        for (int ring = 0; ring <= 4; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) {
+                        continue;
+                    }
+                    int x = spawn.getX() + dx;
+                    int z = spawn.getZ() + dz;
+                    if (x < world.getWorldBorder().getMinX() || x + 1.0 > world.getWorldBorder().getMaxX()
+                            || z < world.getWorldBorder().getMinZ() || z + 1.0 > world.getWorldBorder().getMaxZ()) {
+                        continue;
+                    }
+                    // A stale void player may be the only player online. Load the spawn chunk
+                    // explicitly because a world height lookup can return minY for unloaded chunks.
+                    int y = world.getChunk(x >> 4, z >> 4).getHeight(
+                            Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15) + 1;
+                    if (y <= world.getMinBuildHeight() || y + 1 >= world.getMaxBuildHeight()) {
+                        continue;
+                    }
+                    BlockPos feet = new BlockPos(x, y, z);
+                    BlockPos below = feet.below();
+                    BlockState floor = world.getBlockState(below);
+                    if (!world.isEmptyBlock(feet) || !world.isEmptyBlock(feet.above())
+                            || !world.getFluidState(feet).isEmpty() || !world.getFluidState(feet.above()).isEmpty()
+                            || !floor.isFaceSturdy(world, below, Direction.UP)
+                            || !floor.getFluidState().isEmpty() || floor.getBlock() == Blocks.MAGMA_BLOCK
+                            || floor.getBlock() == Blocks.CACTUS || floor.getBlock() == Blocks.WITHER_ROSE
+                            || floor.getBlock() == Blocks.SWEET_BERRY_BUSH || floor.getBlock() == Blocks.POWDER_SNOW
+                            || floor.getBlock() == Blocks.CAMPFIRE || floor.getBlock() == Blocks.SOUL_CAMPFIRE) {
+                        continue;
+                    }
+                    return new double[]{x + 0.5, y, z + 0.5, 0.0, 0.0};
+                }
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------ task-82/93 locked metadata
@@ -718,7 +848,6 @@ public final class ForgeBridge implements RuntimeBridge {
      * task-93: /logout relock - clear buffered info, remove every other online player from this
      * player's Tab and actively clear the client-side Team/Scoreboard/BossBar model already shown
      * from the authenticated phase. New updates stay filtered until the next authentication.
-     * Explicit lockdown is a no-op here (locked-info filtering only applies in void mode).
      */
     @Override
     public void onRelockInfoHide(UUID playerId) {
@@ -783,7 +912,7 @@ public final class ForgeBridge implements RuntimeBridge {
                     }
                 }
                 Set<String> sent = new HashSet<>();
-                for (Objective objective : sb.getObjectives()) {
+                for (Objective objective : displayedObjectives(sb)) {
                     if (objective == null || !sent.add(objective.getName())) {
                         continue;
                     }
@@ -809,7 +938,7 @@ public final class ForgeBridge implements RuntimeBridge {
             if (bosses != null) {
                 for (CustomBossEvent bar : bosses.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(p)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(p)) {
                             p.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
                         }
                     } catch (Throwable ignored) {
@@ -825,7 +954,7 @@ public final class ForgeBridge implements RuntimeBridge {
     /**
      * task-93 (Fabric task-91 parity): actively clear Team/Scoreboard/BossBar metadata already on
      * the client when relocking on /logout: team removes, score removes + objective removes for
-     * every objective, all 19 display slots cleared to null, and remove packets for every command
+     * every displayed objective, all 19 display slots cleared to null, and remove packets for every command
      * boss bar this player is a viewer of (server viewers are NOT removed; auth resync re-adds).
      * Runs under listSyncBypass so the locked info filter lets these deliberate clears through and
      * does not buffer them; any new metadata updates while locked stay filtered.
@@ -852,13 +981,19 @@ public final class ForgeBridge implements RuntimeBridge {
                     // best-effort header/footer clear
                 }
                 for (PlayerTeam team : sb.getPlayerTeams()) {
+                    if (!MetadataView.hasTeam(p.connection, team.getName())) {
+                        continue;
+                    }
                     try {
                         p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
                     } catch (Throwable ignored) {
                         // best-effort per team
                     }
                 }
-                for (Objective objective : sb.getObjectives()) {
+                for (Objective objective : displayedObjectives(sb)) {
+                    if (!MetadataView.hasObjective(p.connection, objective.getName())) {
+                        continue;
+                    }
                     try {
                         for (Score score : sb.getPlayerScores(objective)) {
                             // 1.18.2 constructor order: (method, objectiveName, owner, score).
@@ -886,7 +1021,8 @@ public final class ForgeBridge implements RuntimeBridge {
             if (bosses != null) {
                 for (CustomBossEvent bar : bosses.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(p)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(p)
+                                && MetadataView.hasBoss(p.connection, bar.getId())) {
                             p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
                         }
                     } catch (Throwable ignored) {
@@ -901,5 +1037,18 @@ public final class ForgeBridge implements RuntimeBridge {
                 rm.setListSyncBypass(p.getUUID(), bypass);
             }
         }
+    }
+
+    /** Vanilla tracks only objectives assigned to display slots. Never expose private scores,
+     * even in removal packets. Multiple slots may refer to the same objective. */
+    private static java.util.Set<Objective> displayedObjectives(ServerScoreboard sb) {
+        java.util.Set<Objective> shown = new java.util.LinkedHashSet<>();
+        for (int slot = 0; slot < Scoreboard.DISPLAY_SLOTS; slot++) {
+            Objective objective = sb.getDisplayObjective(slot);
+            if (objective != null) {
+                shown.add(objective);
+            }
+        }
+        return shown;
     }
 }

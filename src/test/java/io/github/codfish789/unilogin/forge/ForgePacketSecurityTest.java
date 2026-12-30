@@ -219,6 +219,12 @@ class ForgePacketSecurityTest {
                 ChatType.SYSTEM, Util.NIL_UUID);
         assertTrue(ForgeIsolationGuard.shouldDropLockedChat(death), "death message hidden");
         assertFalse(ForgeIsolationGuard.isJoinLeaveSystemMessage(death));
+        for (String key : new String[] {"commands.message.display.incoming", "chat.type.team.text"}) {
+            assertTrue(ForgeIsolationGuard.shouldDropLockedChat(new ClientboundChatPacket(
+                    new TranslatableComponent(key, "GrdA", "private"), ChatType.SYSTEM, Util.NIL_UUID)));
+            assertTrue(ForgeIsolationGuard.shouldDropLockedChat(new ClientboundChatPacket(
+                    new TranslatableComponent(key, "GrdA", "private"), ChatType.CHAT, Util.NIL_UUID)));
+        }
         Packet<?> otherSystem = new ClientboundChatPacket(new TranslatableComponent("commands.time.query"), ChatType.SYSTEM, Util.NIL_UUID);
         assertFalse(ForgeIsolationGuard.shouldDropLockedChat(otherSystem));
         // GAME_INFO (actionbar-class chat) -> kept.
