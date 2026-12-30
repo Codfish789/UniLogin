@@ -127,16 +127,12 @@ public final class ClientState {
         if (plainText == null || plainText.isEmpty()) {
             return;
         }
-        String cleaned = I18n.stripFormatting(plainText).trim();
-        if (cleaned.isEmpty()) {
-            return;
-        }
-        String cpOk = text("unilogin.chat.changepassword.success").trim();
-        String logoutOk = text("unilogin.chat.logout.success").trim();
-        String unregOk = text("unilogin.chat.unregister.success").trim();
-        if ((!cpOk.isEmpty() && cleaned.contains(cpOk))
-                || (!logoutOk.isEmpty() && cleaned.contains(logoutOk))
-                || (!unregOk.isEmpty() && cleaned.contains(unregOk))) {
+        String cleaned = I18n.stripFormatting(plainText.replace('\u00a7', '&')).trim();
+        String prefix = text("unilogin.chat.prefix");
+        if (!cleaned.isEmpty()
+                && (cleaned.equals(text("unilogin.chat.changepassword.success", "prefix", prefix).trim())
+                || cleaned.equals(text("unilogin.chat.logout.success", "prefix", prefix).trim())
+                || cleaned.equals(text("unilogin.chat.unregister.success", "prefix", prefix).trim()))) {
             onCredentialMutated();
         }
     }

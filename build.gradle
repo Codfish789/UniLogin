@@ -186,7 +186,8 @@ afterEvaluate {
                     String fd = fs.replace('/', '.')
                     String td = ts.replace('/', '.')
                     if (out.contains(fs)) {
-                        out = out.replaceAll('(^|[^A-Za-z0-9_$/])' + java.util.regex.Pattern.quote(fs) + '(?=/|$)', '$1' + ts)
+                        // Class.getResourceAsStream can address bundled resources from the classpath root.
+                        out = out.replaceAll('(^/?|[^A-Za-z0-9_$/])' + java.util.regex.Pattern.quote(fs) + '(?=/|$)', '$1' + ts)
                     }
                     if (out.contains(fd)) {
                         out = out.replaceAll('(^|[^A-Za-z0-9_$.])' + java.util.regex.Pattern.quote(fd) + '(?=\\.|$)', '$1' + td)
@@ -324,6 +325,11 @@ afterEvaluate {
                 putEntry(zos, 'LICENSE', licenseBytes)
                 putEntry(zos, 'META-INF/LICENSE', licenseBytes)
                 putEntry(zos, 'THIRD_PARTY_NOTICES.md', file('THIRD_PARTY_NOTICES.md').bytes)
+            }
+
+            // Exercise Connector/J's TLS resource lookup using only the finished jar and the JDK.
+            new URLClassLoader([tempJar.toURI().toURL()] as URL[], ClassLoader.getSystemClassLoader().getParent()).withCloseable { loader ->
+                Class.forName(remapDot('com.mysql.cj.protocol.ExportControlled'), true, loader)
             }
 
             java.nio.file.Files.move(tempJar.toPath(), targetJar.toPath(),
