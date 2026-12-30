@@ -618,6 +618,31 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return false;
     }
 
+    /** Forge exposes the channel before vanilla sends the initial roster and scoreboard. */
+    void onServerConnection(net.minecraft.network.NetworkManager manager) {
+        if (!ready || shuttingDown || manager == null) {
+            return;
+        }
+        try {
+            net.minecraft.network.INetHandler handler = manager.getNetHandler();
+            if (!(handler instanceof net.minecraft.network.NetHandlerPlayServer)) {
+                return;
+            }
+            EntityPlayerMP player = ((net.minecraft.network.NetHandlerPlayServer) handler).playerEntity;
+            if (player == null || player instanceof net.minecraftforge.common.util.FakePlayer
+                    || player.getUniqueID() == null) {
+                return;
+            }
+            MinecraftServer server = net.minecraftforge.fml.common.FMLCommonHandler.instance().getMinecraftServerInstance();
+            if (!isLoginExempt(server, server != null && server.isDedicatedServer(),
+                    server != null && server.isServerInOnlineMode(), config(), player.getName())) {
+                OutboundGuard.install(manager.channel(), player.getUniqueID(), this, true);
+            }
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin: early roster filter unavailable ({})", e.getClass().getSimpleName());
+        }
+    }
+
     /** Called from PlayerLoggedInEvent on the server main thread. */
     public void onPlayerJoin(final EntityPlayerMP player) {
         if (player == null || player instanceof net.minecraftforge.common.util.FakePlayer) {
@@ -734,7 +759,6 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             s.inFlight = false;
             removeSession(uuid);
         }
-        OutboundGuard.clearTracking(uuid);
         try {
             if (leavingChannel != null) {
                 guardRegistry.onInactive(uuid, leavingChannel);
@@ -871,18 +895,14 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         boolean ok = guardRegistry.install(uuid, ch, this);
         if (ok) {
             try {
-                if (ch.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
-                    if (ch.pipeline().get(OutboundGuard.ENCODER_NAME) != null) {
-                        ch.pipeline().addAfter(OutboundGuard.ENCODER_NAME, OutboundGuard.HANDLER_NAME,
-                                new OutboundGuard(uuid, this));
-                    } else {
-                        // Integrated-server local channels pass packets directly without an encoder.
-                        ch.pipeline().addBefore(InboundGuard.PACKET_HANDLER_NAME, OutboundGuard.HANDLER_NAME,
-                                new OutboundGuard(uuid, this));
-                    }
-                }
-                if (ch.pipeline().get(OutboundGuard.HANDLER_NAME) == null) {
+                OutboundGuard guard = OutboundGuard.install(ch, uuid, this, false);
+                if (guard == null) {
                     ok = false;
+                } else if (session != null && guard.finishJoin()) {
+                    // No other entries were ever delivered. Sending removals would reveal them.
+                    session.metaHidden = true;
+                    player.connection.sendPacket(new SPacketPlayerListItem(
+                            SPacketPlayerListItem.Action.ADD_PLAYER, player));
                 }
             } catch (Throwable t) {
                 LOG.error("UniLogin: outbound packet guard unavailable ({}); refusing to run a partially protected session (fail-closed)",
@@ -3438,7 +3458,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
      * remove every score + objective and clear all 3 display slots. Server-side scoreboard
      * state (and the players' own state) is never modified; the packets go through inside
      * {@link OutboundGuard#runWithMetaBypass} so the locked outbound filter lets the clear
-     * packets pass. 1.8.9 has no BossBar API (N/A). While locked the outbound guard keeps
+     * packets pass. A separate connection-local snapshot covers BossBars. While locked the outbound guard keeps
      * dropping any new PlayerList(other)/Team/Scoreboard/header-footer packet.
      */
     private void lockHideMetadata(final AuthSession s) {
@@ -3480,7 +3500,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                         // best-effort per team
                     }
                 }
-                for (ScoreObjective obj : new ArrayList<ScoreObjective>(board.getScoreObjectives())) {
+                for (ScoreObjective obj : VisibleObjectives.from(board)) {
                     for (Score score : new ArrayList<Score>(board.getSortedScores(obj))) {
                         try {
                             String playerName = scorePlayerName(score);
@@ -3506,7 +3526,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     }
                 }
             }
-            packets.addAll(OutboundGuard.clearBossBarPackets(self));
+            packets.addAll(OutboundGuard.bossPackets(s.guardChannel, true));
             runMetaBypassOnEventLoop(p, new Runnable() {
                 @Override
                 public void run() {
@@ -3563,7 +3583,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                         // best-effort per team
                     }
                 }
-                for (ScoreObjective obj : new ArrayList<ScoreObjective>(board.getScoreObjectives())) {
+                for (ScoreObjective obj : VisibleObjectives.from(board)) {
                     try {
                         packets.add(new SPacketScoreboardObjective(obj, 0));
                         for (Score score : new ArrayList<Score>(board.getSortedScores(obj))) {
@@ -3587,7 +3607,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             } catch (Throwable ignored) {
                 // best-effort empty header/footer
             }
-            packets.addAll(OutboundGuard.restoreBossBarPackets(self));
+            packets.addAll(OutboundGuard.bossPackets(s.guardChannel, false));
             runMetaBypassOnEventLoop(p, new Runnable() {
                 @Override
                 public void run() {

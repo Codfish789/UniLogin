@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.server;
 
 import com.mojang.authlib.GameProfile;
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -14,10 +15,6 @@ import net.minecraft.network.play.server.SPacketDisplayObjective;
 import net.minecraft.network.play.server.SPacketTeams;
 import net.minecraft.network.play.server.SPacketPlayerListHeaderFooter;
 import net.minecraft.network.play.server.SPacketUpdateBossInfo;
-import net.minecraft.util.text.ITextComponent;
-import net.minecraft.util.text.TextComponentString;
-import net.minecraft.world.BossInfo;
-import net.minecraft.entity.player.EntityPlayerMP;
 
 import java.util.List;
 import java.util.UUID;
@@ -48,7 +45,7 @@ import java.lang.reflect.Field;
  * {@link #runWithMetaBypass(Runnable)} and are never filtered. Normal gameplay packets
  * (titles, kick/disconnect, position, block-change resync, keep-alive, inventory, ...) are
  * not matched and pass unchanged; once authenticated the session is no longer locked and the
- * filter is completely inactive. 1.8.9 has no BossBar packet/API (N/A).</p>
+ * filter is completely inactive. Boss bars are replayed only on the recipient connection.</p>
  */
 final class OutboundGuard extends ChannelOutboundHandlerAdapter {
 
@@ -63,8 +60,54 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
     private static final ThreadLocal<Integer> META_BYPASS_DEPTH = new ThreadLocal<Integer>();
     private static final ThreadLocal<Integer> OWN_CHAT_DEPTH = new ThreadLocal<Integer>();
 
+    private final ViewerBossBars bars = new ViewerBossBars();
+
+    int trackedBossBarCount() {
+        return bars.size();
+    }
+
+    static List<Packet<?>> bossPackets(Channel channel, boolean locked) throws java.io.IOException {
+        if (channel != null) {
+            io.netty.channel.ChannelHandler guard = channel.pipeline().get(HANDLER_NAME);
+            if (guard instanceof OutboundGuard) {
+                return ((OutboundGuard) guard).bars.bossPackets(locked);
+            }
+        }
+        return java.util.Collections.emptyList();
+    }
+
     private final UUID uuid;
     private final Sink sink;
+    private volatile boolean joining;
+
+    static OutboundGuard install(Channel channel, UUID viewer, Sink sink, boolean joining) {
+        if (channel == null || !channel.isActive()) {
+            return null;
+        }
+        if (channel.pipeline().get(HANDLER_NAME) == null) {
+            OutboundGuard guard = new OutboundGuard(viewer, sink);
+            guard.joining = joining;
+            // Outbound traffic runs from tail to head, before packet encoding.
+            if (channel.pipeline().get(ENCODER_NAME) != null) {
+                channel.pipeline().addAfter(ENCODER_NAME, HANDLER_NAME, guard);
+            } else {
+                channel.pipeline().addBefore(InboundGuard.PACKET_HANDLER_NAME, HANDLER_NAME, guard);
+            }
+        }
+        io.netty.channel.ChannelHandler installed = channel.pipeline().get(HANDLER_NAME);
+        if (!(installed instanceof OutboundGuard)) {
+            return null;
+        }
+        OutboundGuard guard = (OutboundGuard) installed;
+        return viewer.equals(guard.uuid) && sink == guard.sink ? guard : null;
+    }
+
+    boolean finishJoin() {
+        boolean covered = joining;
+        joining = false;
+        return covered;
+    }
+
 
     OutboundGuard(UUID uuid, Sink sink) {
         this.uuid = uuid;
@@ -118,11 +161,15 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
         if (msg instanceof Packet) {
             try {
                 boolean metaBypass = isMetaBypass();
-                if (!metaBypass && msg instanceof SPacketUpdateBossInfo) {
-                    rememberBoss(uuid, (SPacketUpdateBossInfo) msg);
-                }
-                boolean drop = !metaBypass && sink != null && sink.isLocked(uuid)
+                boolean drop = !metaBypass && (joining || (sink != null && sink.isLocked(uuid)))
                         && shouldDropLockedOutbound((Packet<?>) msg, uuid, isOwnChat());
+                if (!metaBypass && msg instanceof SPacketUpdateBossInfo) {
+                    try {
+                        bars.remember((SPacketUpdateBossInfo) msg);
+                    } catch (Exception e) {
+                        warnOnce("boss tracking", e);
+                    }
+                }
                 if (drop) {
                     ReferenceCountUtil.release(msg);
                     promise.setSuccess();
@@ -139,13 +186,13 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
 
     @Override
     public void close(ChannelHandlerContext ctx, ChannelPromise promise) throws Exception {
-        clearTracking(uuid);
+        bars.clear();
         super.close(ctx, promise);
     }
 
     @Override
     public void handlerRemoved(ChannelHandlerContext ctx) throws Exception {
-        clearTracking(uuid);
+        bars.clear();
         super.handlerRemoved(ctx);
     }
 
@@ -242,157 +289,6 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
             // fall through
         }
         return 0;
-    }
-
-    // ---- BossBar tracking (1.10.2): the latest state per bar, used for clear/restore ----
-
-    private static final java.util.concurrent.ConcurrentHashMap<UUID,
-            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo>> BOSS_BARS =
-            new java.util.concurrent.ConcurrentHashMap<UUID,
-                    java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo>>();
-
-    private static void rememberBoss(UUID player, SPacketUpdateBossInfo pkt) {
-        try {
-            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(player);
-            if (bars == null) {
-                bars = new java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo>();
-                java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> prev = BOSS_BARS.putIfAbsent(player, bars);
-                if (prev != null) {
-                    bars = prev;
-                }
-            }
-            UUID id = pkt.getUniqueId();
-            if (id == null) {
-                return;
-            }
-            if (pkt.getOperation() == SPacketUpdateBossInfo.Operation.REMOVE) {
-                bars.remove(id);
-            } else {
-                bars.put(id, pkt);
-            }
-        } catch (Throwable ignored) {
-            // tracking is best-effort; hiding is handled by shouldDropLockedOutbound
-        }
-    }
-
-    private static BossInfo bossInfoFrom(SPacketUpdateBossInfo src) {
-        if (src == null || src.getUniqueId() == null) {
-            return null;
-        }
-        ITextComponent name = src.getName() == null ? new TextComponentString("") : src.getName();
-        BossInfo.Color color = src.getColor() == null ? BossInfo.Color.WHITE : src.getColor();
-        BossInfo.Overlay overlay = src.getOverlay() == null ? BossInfo.Overlay.PROGRESS : src.getOverlay();
-        BossInfo info = new BossInfo(src.getUniqueId(), name, color, overlay) { };
-        try {
-            info.setPercent(src.getPercent());
-            info.setDarkenSky(src.shouldDarkenSky());
-            info.setPlayEndBossMusic(src.shouldPlayEndBossMusic());
-            info.setCreateFog(src.shouldCreateFog());
-        } catch (Throwable ignored) {
-            // best-effort snapshot
-        }
-        return info;
-    }
-
-    /** Clear tracked BossBar entries when a player disconnects (M-12: prevent memory leak). */
-    static void clearTracking(UUID player) {
-        if (player != null) {
-            BOSS_BARS.remove(player);
-        }
-    }
-
-    static int trackedBossBarCount(UUID player) {
-        if (player == null) {
-            return 0;
-        }
-        java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(player);
-        return bars == null ? 0 : bars.size();
-    }
-
-    static java.util.List<SPacketUpdateBossInfo> clearBossBarPackets(UUID player) {
-        java.util.List<SPacketUpdateBossInfo> out = new java.util.ArrayList<SPacketUpdateBossInfo>();
-        if (player == null) {
-            return out;
-        }
-        try {
-            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(player);
-            if (bars == null) {
-                return out;
-            }
-            for (SPacketUpdateBossInfo latest : bars.values()) {
-                BossInfo info = bossInfoFrom(latest);
-                if (info != null) {
-                    out.add(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.REMOVE, info));
-                }
-            }
-        } catch (Throwable ignored) {
-            // best-effort
-        }
-        return out;
-    }
-
-    static java.util.List<SPacketUpdateBossInfo> restoreBossBarPackets(UUID player) {
-        java.util.List<SPacketUpdateBossInfo> out = new java.util.ArrayList<SPacketUpdateBossInfo>();
-        if (player == null) {
-            return out;
-        }
-        try {
-            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(player);
-            if (bars == null) {
-                return out;
-            }
-            for (SPacketUpdateBossInfo latest : bars.values()) {
-                BossInfo info = bossInfoFrom(latest);
-                if (info != null) {
-                    out.add(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.ADD, info));
-                }
-            }
-        } catch (Throwable ignored) {
-            // best-effort
-        }
-        return out;
-    }
-
-    /** /logout relock: actively remove every BossBar currently shown to this player (bypass active). */
-    static void clearBossBars(EntityPlayerMP p) {
-        if (p == null) {
-            return;
-        }
-        try {
-            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(p.getUniqueID());
-            if (bars == null) {
-                return;
-            }
-            for (SPacketUpdateBossInfo latest : bars.values()) {
-                BossInfo info = bossInfoFrom(latest);
-                if (info != null) {
-                    p.connection.sendPacket(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.REMOVE, info));
-                }
-            }
-        } catch (Throwable ignored) {
-            // best-effort
-        }
-    }
-
-    /** Auth restore: re-add every BossBar the server has sent to this player (latest state). */
-    static void restoreBossBars(EntityPlayerMP p) {
-        if (p == null) {
-            return;
-        }
-        try {
-            java.util.concurrent.ConcurrentHashMap<UUID, SPacketUpdateBossInfo> bars = BOSS_BARS.get(p.getUniqueID());
-            if (bars == null) {
-                return;
-            }
-            for (SPacketUpdateBossInfo latest : bars.values()) {
-                BossInfo info = bossInfoFrom(latest);
-                if (info != null) {
-                    p.connection.sendPacket(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.ADD, info));
-                }
-            }
-        } catch (Throwable ignored) {
-            // best-effort
-        }
     }
 
     private static Object listField(Object owner) {

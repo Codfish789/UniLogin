@@ -200,12 +200,12 @@ public class SecurityAuditRemediationTest {
             @Override public boolean isLocked(UUID uuid) { return true; }
         });
         EmbeddedChannel ch = new EmbeddedChannel(guard);
-        // 1. Server sends ADD while locked -> dropped from wire, tracked in BOSS_BARS
+        // 1. Server sends ADD while locked -> dropped from wire, tracked in connection tracking
         ch.writeOutbound(new SPacketUpdateBossInfo(SPacketUpdateBossInfo.Operation.ADD, info));
         assertNull(ch.readOutbound());
-        assertEquals(1, OutboundGuard.trackedBossBarCount(playerId));
+        assertEquals(1, guard.trackedBossBarCount());
 
-        // 2. Deliberate REMOVE inside meta bypass must NOT erase BOSS_BARS tracking!
+        // 2. Deliberate REMOVE inside meta bypass must NOT erase connection tracking tracking!
         OutboundGuard.runWithMetaBypass(new Runnable() {
             @Override
             public void run() {
@@ -213,11 +213,11 @@ public class SecurityAuditRemediationTest {
             }
         });
         assertNotNull(ch.readOutbound());
-        assertEquals("bypass REMOVE must keep tracked bar for auth restore", 1, OutboundGuard.trackedBossBarCount(playerId));
+        assertEquals("bypass REMOVE must keep tracked bar for auth restore", 1, guard.trackedBossBarCount());
 
-        // 3. Closing channel triggers channelInactive -> BOSS_BARS cleaned up (no memory leak)
+        // 3. Closing channel triggers channelInactive -> connection tracking cleaned up (no memory leak)
         ch.close();
-        assertEquals(0, OutboundGuard.trackedBossBarCount(playerId));
+        assertEquals(0, guard.trackedBossBarCount());
     }
 
     @Test
