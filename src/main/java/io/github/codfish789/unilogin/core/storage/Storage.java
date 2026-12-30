@@ -348,33 +348,19 @@ public final class Storage implements AutoCloseable {
                 } catch (SQLException e) {
                     invalidateConnection();
                     future.completeExceptionally(new StorageException("database error: " + e.getClass().getSimpleName(),
-                            e, isUnique(e)));
+                            e, UniqueViolation.matches(e)));
                 } catch (Throwable e) {
                     if (e instanceof RuntimeException && e.getCause() instanceof SQLException) {
                         invalidateConnection();
                     }
                     future.completeExceptionally(new StorageException("storage failure: " + e.getClass().getSimpleName(), e,
-                            e instanceof SQLException && isUnique((SQLException) e)));
+                            e instanceof SQLException && UniqueViolation.matches((SQLException) e)));
                 }
             });
         } catch (RejectedExecutionException e) {
             future.completeExceptionally(new StorageException("storage write queue full"));
         }
         return future;
-    }
-
-    private static boolean isUnique(SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && (state.equals("23505") || state.equals("23000"))) {
-            return true;
-        }
-        int code = e.getErrorCode();
-        if (code == 19 || code == 1062 || code == 23505) {
-            return true;
-        }
-        String m = e.getMessage();
-        return m != null && (m.contains("UNIQUE constraint failed") || m.contains("Duplicate entry")
-                || m.contains("Unique index or primary key violation") || m.contains("duplicate key value"));
     }
 
     public static <T> T now(CompletableFuture<T> f) {
