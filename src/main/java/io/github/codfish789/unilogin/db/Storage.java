@@ -753,18 +753,21 @@ public final class Storage implements Closeable {
                 "storage operation failed: " + e.getClass().getSimpleName(), e);
     }
 
-    private static boolean isUniqueViolation(SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
+    static boolean isUniqueViolation(SQLException e) {
+        // SQLState class 23 and SQLite's base code 19 also cover triggers, CHECK,
+        // NOT NULL and foreign keys. Those are storage failures, not name conflicts.
         int code = e.getErrorCode();
-        if (code == 1062 || code == 23505 || code == 19) {
+        if ("23505".equals(e.getSQLState()) || code == 1062 || code == 23505
+                || code == 1555 || code == 2067 || code == 2579) {
             return true;
         }
+        // Xerial reports the base code via JDBC and prefixes its message with
+        // the extended result name. Never match arbitrary trigger text inside it.
         String msg = e.getMessage();
-        return msg != null && (msg.contains("UNIQUE constraint failed") || msg.contains("Duplicate entry")
-                || msg.contains("unique constraint") || msg.contains("Unique index or primary key violation"));
+        return msg != null && (msg.startsWith("[SQLITE_CONSTRAINT_UNIQUE]")
+                || msg.startsWith("[SQLITE_CONSTRAINT_PRIMARYKEY]")
+                || msg.startsWith("[SQLITE_CONSTRAINT_ROWID]")
+                || msg.startsWith("UNIQUE constraint failed:"));
     }
 
     private String forUpdate() {

@@ -447,7 +447,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 if (!knownOnline.contains(lower)) {
                     knownOnline.add(lower);
                     try {
-                        onPlayerJoin(p);
+                        onPlayerJoin(p, false);
                     } catch (Throwable t) {
                         LOG.error("UniLogin join handling failed for '{}' ({})", name, t.getClass().getSimpleName(), t);
                     }
@@ -473,7 +473,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     }
 
     /** Immediate entry from ConnectionGuard.playerLoggedIn before the first server tick. */
-    void onPlayerLoggedInImmediate(final EntityPlayerMP p) {
+    void onPlayerLoggedInImmediate(final EntityPlayerMP p, boolean initialViewFiltered) {
         if (p == null || p instanceof net.minecraftforge.common.FakePlayer) {
             return;
         }
@@ -483,7 +483,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         final String lower = name.toLowerCase(Locale.ROOT);
         knownOnline.add(lower);
-        onPlayerJoin(p);
+        onPlayerJoin(p, initialViewFiltered);
     }
 
     private static boolean isLoginExempt(MinecraftServer server, boolean dedicated, boolean onlineMode,
@@ -520,7 +520,13 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return false;
     }
 
-    private void onPlayerJoin(EntityPlayerMP p) {
+    boolean needsLoginFilter(String name) {
+        MinecraftServer srv = MinecraftServer.getServer();
+        return !isLoginExempt(srv, srv != null && srv.isDedicatedServer(),
+                srv != null && srv.isServerInOnlineMode(), config(), name);
+    }
+
+    private void onPlayerJoin(EntityPlayerMP p, boolean initialViewFiltered) {
         if (p == null || p instanceof net.minecraftforge.common.FakePlayer) {
             return;
         }
@@ -559,7 +565,12 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             return;
         }
         enforceProtection(p, s, cfg);
-        sendMetaClear(s, true);
+        if (initialViewFiltered) {
+            // Nothing except self was sent. A reset here would reveal the hidden names again.
+            OutboundFilter.sendBypassed(p, new Packet201PlayerInfo(s.name, true, 0));
+        } else {
+            sendMetaClear(s, true);
+        }
         final AuthSession ss = s;
         submitAuth(ss, new Runnable() {
             @Override
@@ -634,6 +645,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         if (s == null || s.closed || !s.isLocked()) {
             return true;
         }
+        return allowWhileLocked(s.name, p);
+    }
+
+    static boolean allowWhileLocked(String viewer, Packet p) {
         if (p instanceof Packet250CustomPayload) {
             return true; // unilogin auth frames + FML/Forge channel traffic
         }
@@ -642,7 +657,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
         if (p instanceof Packet201PlayerInfo) {
             String n = ((Packet201PlayerInfo) p).playerName;
-            return n != null && n.equalsIgnoreCase(s.name);
+            return n != null && n.equalsIgnoreCase(viewer);
         }
         if (p instanceof Packet206SetObjective || p instanceof Packet207SetScore
                 || p instanceof Packet208SetDisplayObjective || p instanceof Packet209SetPlayerTeam) {
@@ -688,8 +703,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 for (int slot = 0; slot < 3; slot++) {
                     OutboundFilter.sendBypassed(p, new Packet208SetDisplayObjective(slot, null));
                 }
-                for (Object oo : sb.getScoreObjectives()) {
-                    ScoreObjective obj = (ScoreObjective) oo;
+                for (ScoreObjective obj : VisibleObjectives.from(sb)) {
                     for (Object so : sb.func_96534_i(obj)) {
                         OutboundFilter.sendBypassed(p, new Packet207SetScore((Score) so, 1));
                     }
@@ -715,7 +729,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
 
     /**
      * Re-send the full visible meta after a successful authentication: player_info for all
-     * online players, every team, objectives + scores and the three display slots. Mirrors
+     * online players, every team, displayed objectives + scores and the three display slots. Mirrors
      * the vanilla join snapshot (ServerConfigurationManager.func_96456_a) for 1.6.4.
      */
     private void sendMetaRestore(AuthSession s) {
@@ -748,27 +762,16 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                             team.getMembershipCollection(), 3));
                 }
             }
-            Set<ScoreObjective> sent = new HashSet<ScoreObjective>();
+            for (ScoreObjective obj : VisibleObjectives.from(sb)) {
+                OutboundFilter.sendBypassed(p, new Packet206SetObjective(obj, 0));
+                for (Object so : sb.func_96534_i(obj)) {
+                    OutboundFilter.sendBypassed(p, new Packet207SetScore((Score) so, 0));
+                }
+            }
             for (int slot = 0; slot < 3; slot++) {
                 ScoreObjective obj = sb.func_96539_a(slot);
-                if (obj == null) {
-                    continue;
-                }
-                if (sent.add(obj)) {
-                    OutboundFilter.sendBypassed(p, new Packet206SetObjective(obj, 0));
-                    for (Object so : sb.func_96534_i(obj)) {
-                        OutboundFilter.sendBypassed(p, new Packet207SetScore((Score) so, 0));
-                    }
-                }
-                OutboundFilter.sendBypassed(p, new Packet208SetDisplayObjective(slot, obj));
-            }
-            for (Object oo : sb.getScoreObjectives()) {
-                ScoreObjective obj = (ScoreObjective) oo;
-                if (sent.add(obj)) {
-                    OutboundFilter.sendBypassed(p, new Packet206SetObjective(obj, 0));
-                    for (Object so : sb.func_96534_i(obj)) {
-                        OutboundFilter.sendBypassed(p, new Packet207SetScore((Score) so, 0));
-                    }
+                if (obj != null) {
+                    OutboundFilter.sendBypassed(p, new Packet208SetDisplayObjective(slot, obj));
                 }
             }
         } catch (RuntimeException e) {

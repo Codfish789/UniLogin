@@ -2,6 +2,7 @@ package io.github.codfish789.unilogin.server;
 
 import cpw.mods.fml.common.network.IConnectionHandler;
 import cpw.mods.fml.common.network.Player;
+import io.github.codfish789.unilogin.util.Log;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.network.INetworkManager;
 import net.minecraft.network.NetLoginHandler;
@@ -22,6 +23,7 @@ import net.minecraft.server.MinecraftServer;
  * not affected.</p>
  */
 public final class ConnectionGuard implements IConnectionHandler {
+    private static final Log LOG = Log.getLogger("UniLogin");
 
     @Override
     public String connectionReceived(NetLoginHandler netLoginHandler, INetworkManager manager) {
@@ -39,9 +41,14 @@ public final class ConnectionGuard implements IConnectionHandler {
             if (name.isEmpty()) {
                 return null;
             }
-            return runtime.duplicateLoginKick(name);
-        } catch (Throwable t) {
-            return null;
+            String rejection = runtime.duplicateLoginKick(name);
+            if (rejection == null && runtime.needsLoginFilter(name)) {
+                LoginPacketQueue.begin(manager, name);
+            }
+            return rejection;
+        } catch (Exception e) {
+            LOG.error("UniLogin: cannot guard the initial roster ({})", e.getClass().getSimpleName());
+            return "UniLogin: please reconnect.";
         }
     }
 
@@ -54,10 +61,16 @@ public final class ConnectionGuard implements IConnectionHandler {
             final EntityPlayerMP mp = (EntityPlayerMP) player;
             final UniLoginRuntime runtime = UniLoginRuntime.get();
             if (runtime != null) {
-                runtime.onPlayerLoggedInImmediate(mp);
+                boolean guarded = LoginPacketQueue.installed(manager);
+                runtime.onPlayerLoggedInImmediate(mp, guarded);
+                if (guarded) {
+                    LoginPacketQueue.finish(manager);
+                }
             }
-        } catch (Throwable ignored) {
-            // Tick poller remains a safety net
+        } catch (Exception e) {
+            LOG.error("UniLogin: unable to hand off the initial connection ({})",
+                    e.getClass().getSimpleName());
+            manager.networkShutdown("disconnect.genericReason", "UniLogin: please reconnect.");
         }
     }
 
