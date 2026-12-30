@@ -17,6 +17,10 @@ public interface RuntimeBridge {
     /** Sends a legacy-formatted system chat message. */
     void chat(UUID playerId, String legacyText);
 
+    /** Restore player information after successful login, or hide it when re-locking. */
+    default void syncPlayerView(UUID playerId, boolean locked) {
+    }
+
     /** Vanilla disconnect with a legacy-formatted message. */
     void disconnect(UUID playerId, String legacyText);
 
@@ -59,6 +63,26 @@ public interface RuntimeBridge {
 
     /** Replaces the player's inventory from gzip NBT; returns false when invalid/failed. */
     boolean restoreInventoryGzip(UUID playerId, byte[] gzip);
+
+    /** Check the complete platform inventory before touching a player's live slots. */
+    default boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+        return false;
+    }
+
+    /** Empty the backed-up slots without dropping items, and resynchronize the client. */
+    default boolean clearInventory(UUID playerId) {
+        return false;
+    }
+
+    /** Save the restored player synchronously and verify that the save succeeded. */
+    default boolean savePlayerData(UUID playerId) {
+        return false;
+    }
+
+    /** Move to a standable, safe point in the overworld. */
+    default boolean teleportToSafeSpawn(UUID playerId) {
+        return false;
+    }
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
@@ -119,7 +143,7 @@ public interface RuntimeBridge {
         return false;
     }
 
-    /** Overworld shared spawn position {x,y,z,yaw,pitch} for stale-void rescue. */
+    /** Raw spawn coordinates for display only. Recovery must use teleportToSafeSpawn. */
     default double[] overworldSpawn(UUID playerId) {
         return new double[]{0.5, 64.0, 0.5, 0.0, 0.0};
     }

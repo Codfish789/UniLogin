@@ -23,6 +23,7 @@ import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.inventory.container.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.server.SChangeBlockPacket;
+import net.minecraft.network.play.server.SPlayerListItemPacket;
 import net.minecraft.network.play.server.SSetSlotPacket;
 import net.minecraft.pathfinding.PathNavigator;
 import net.minecraft.server.MinecraftServer;
@@ -131,6 +132,10 @@ public final class ForgeEvents {
             }
         }
         rm.onPlayerJoin(player.getUniqueID(), name, player.getUniqueID(), exempt, strong);
+        if (!exempt && rm.isLocked(player.getUniqueID())) {
+            LockedPlayerView.sendOwned(player,
+                    new SPlayerListItemPacket(SPlayerListItemPacket.Action.ADD_PLAYER, player));
+        }
     }
 
     /**

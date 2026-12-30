@@ -242,7 +242,6 @@ public final class AuthManager implements ApiBackend {
         public volatile int mode = 0;
         public volatile boolean closed;
         private LockedVitals vitals;
-        private CompletableFuture<Void> pendingWrite;
         public int pendingPostChallenge;
         public int form = Protocol.FORM_LOGIN;
         public String clientLocale;
@@ -712,8 +711,9 @@ public final class AuthManager implements ApiBackend {
         long now = now();
         // UX_STANDARD §5.2: stale playerdata left in unilogin:void (crash/force-kill) is rescued to
         // the overworld spawn with a normal game mode before the regular join flow starts.
-        if (IsolationPolicy.isVoidDimension(bridge.dimension(playerId))) {
-            rescueStaleVoid(playerId);
+        if (IsolationPolicy.isVoidDimension(bridge.dimension(playerId)) && !rescueStaleVoid(playerId)) {
+            bridge.disconnect(playerId, i18n.text(locale(null), "unilogin.kick.restoreFailed"));
+            return;
         }
         String offlineDerived = offlineUuid(name);
         String incoming = incomingUuid == null ? null : incomingUuid.toString();
@@ -904,10 +904,11 @@ public final class AuthManager implements ApiBackend {
             s.authSource = AuthSource.UNKNOWN;
             s.form = Protocol.FORM_REGISTER;
         }
-        s.loaded = true;
-        beginLockIsolation(s, account, now);
-        startEpisode(s, now);
-        maybeAutoLogin(s, account, now);
+        final Account resolved = account;
+        prepareJoin(s, resolved, false, () -> {
+            startEpisode(s, now());
+            maybeAutoLogin(s, resolved, now());
+        });
     }
 
     /**
@@ -956,39 +957,40 @@ public final class AuthManager implements ApiBackend {
                         if (!isCurrent(s, epoch) || s.closed) {
                             return;
                         }
-                        s.loaded = true;
                         s.strongPremium = true;
                         s.authSource = AuthSource.PREMIUM_VERIFIED;
                         s.renameNeeded = false;
                         s.migrationNeeded = false;
                         if (!requireAll) {
-                            // Passwordless auto pass: no Challenge was sent, so no proactive AR is needed.
-                            s.epoch++;
-                            s.attemptToken++;
-                            s.inFlight = false;
-                            s.state = AuthState.AUTHENTICATED;
-                            releaseLockedVitals(s);
-                            s.remainingAttempts = 0xFF;
-                            s.form = Protocol.FORM_LOGIN;
-                            s.nonces.clear();
-                            s.nonce = null;
-                            s.keyPair = null;
-                            s.rsaPublicKeyDer = null;
-                            s.rsaReady = false;
-                            s.challengeSent = false;
-                            s.challengeExpiresAt = Long.MAX_VALUE;
-                            auditSystem("REGISTER", "premium_auto", s.username, "SUCCESS", null,
-                                    AuditLog.detail("authSource", "PREMIUM_VERIFIED", "registerIp", ip));
-                            fire(new UniLoginRegisterEvent(s.key, s.username, AuthSource.PREMIUM_VERIFIED,
-                                    RegistrationTrigger.PREMIUM_AUTO_PROVISION));
-                            fire(new UniLoginAuthSuccessEvent(s.key, s.username, AuthSource.PREMIUM_VERIFIED,
-                                    AuthMethod.PREMIUM_AUTO));
-                            auditSystem("AUTH_SUCCESS", "premium_auto", s.username, "SUCCESS", null,
-                                    AuditLog.detail("method", "PREMIUM_AUTO", "policy", config.premium.policy));
+                            prepareJoin(s, created, true, () -> finishRestore(s, () -> {
+                                // Passwordless auto pass: no Challenge was sent, so no proactive AR is needed.
+                                s.epoch++;
+                                s.attemptToken++;
+                                s.inFlight = false;
+                                s.state = AuthState.AUTHENTICATED;
+                                releaseLockedVitals(s);
+                                bridge.syncPlayerView(s.key, false);
+                                s.remainingAttempts = 0xFF;
+                                s.form = Protocol.FORM_LOGIN;
+                                s.nonces.clear();
+                                s.nonce = null;
+                                s.keyPair = null;
+                                s.rsaPublicKeyDer = null;
+                                s.rsaReady = false;
+                                s.challengeSent = false;
+                                s.challengeExpiresAt = Long.MAX_VALUE;
+                                auditSystem("REGISTER", "premium_auto", s.username, "SUCCESS", null,
+                                        AuditLog.detail("authSource", "PREMIUM_VERIFIED", "registerIp", ip));
+                                fire(new UniLoginRegisterEvent(s.key, s.username, AuthSource.PREMIUM_VERIFIED,
+                                        RegistrationTrigger.PREMIUM_AUTO_PROVISION));
+                                fire(new UniLoginAuthSuccessEvent(s.key, s.username, AuthSource.PREMIUM_VERIFIED,
+                                        AuthMethod.PREMIUM_AUTO));
+                                auditSystem("AUTH_SUCCESS", "premium_auto", s.username, "SUCCESS", null,
+                                        AuditLog.detail("method", "PREMIUM_AUTO", "policy", config.premium.policy));
+                            }, () -> { }));
                         } else {
                             s.form = Protocol.FORM_REGISTER;
-                            beginLockIsolation(s, created, now());
-                            startEpisode(s, now());
+                            prepareJoin(s, created, false, () -> startEpisode(s, now()));
                         }
                     });
                 } catch (StorageException e) {
@@ -1012,12 +1014,12 @@ public final class AuthManager implements ApiBackend {
                                     denyConflict(s, "premium_unverified", acc);
                                     return;
                                 }
-                                s.loaded = true;
                                 s.authSource = AuthSource.valueOf(acc.authSource);
                                 s.form = acc.hasPassword() ? Protocol.FORM_LOGIN : Protocol.FORM_REGISTER;
-                                setupAnchorAndRestore(s, acc, now());
-                                startEpisode(s, now());
-                                maybeAutoLogin(s, acc, now());
+                                prepareJoin(s, acc, false, () -> {
+                                    startEpisode(s, now());
+                                    maybeAutoLogin(s, acc, now());
+                                });
                             }));
                         });
                     } else {
@@ -1082,14 +1084,100 @@ public final class AuthManager implements ApiBackend {
         closeSession(s);
     }
 
-    private void setupAnchorAndRestore(Session s, Account account, long now) {
-        Config.Protection p = config.protection;
-        boolean want = p != null && ((p.inventoryBackup != null && p.inventoryBackup.enabled)
-                || (p.safeSpawn != null && p.safeSpawn.enabled));
+    private void prepareJoin(Session s, Account account, boolean autoPass, Runnable ready) {
+        // Even with both options disabled a previous server may still hold the player's items.
+        s.loaded = false;
+        final long epoch = s.epoch;
+        storage.findPendingRestore(s.key.toString()).whenComplete((found, error) -> bridge.runOnMain(() -> {
+            if (!isCurrent(s, epoch) || !bridge.isOnline(s.key)) {
+                return;
+            }
+            if (error != null) {
+                restoreFailure(s, "lookup_failed");
+                return;
+            }
+            Config.Protection protection = config.protection;
+            boolean inventory = !autoPass && protection != null && protection.inventoryBackup != null
+                    && protection.inventoryBackup.enabled;
+            boolean spawn = !autoPass && protection != null && protection.safeSpawn != null && protection.safeSpawn.enabled;
+            if (found.isPresent()) {
+                lockWithSnapshot(s, found.get(), inventory, spawn, ready);
+                return;
+            }
+            if (!inventory && !spawn) {
+                if (!autoPass) {
+                    beginLockIsolation(s, account, now());
+                }
+                s.loaded = true;
+                ready.run();
+                return;
+            }
+            try {
+                double[] pos = bridge.position(s.key);
+                String dim = bridge.dimension(s.key);
+                if (pos == null || pos.length < 5 || dim == null || dim.isEmpty()) {
+                    restoreFailure(s, "missing_position");
+                    return;
+                }
+                byte[] backup = inventory ? bridge.captureInventoryGzip(s.key) : null;
+                if (inventory && backup == null) {
+                    restoreFailure(s, "capture_failed");
+                    return;
+                }
+                long created = now();
+                PendingRestore row = new PendingRestore(s.key.toString(), account == null ? null : account.id,
+                        dim, pos[0], pos[1], pos[2], (float) pos[3], (float) pos[4], backup,
+                        backup == null ? null : "unilogin:nbt-gzip-v1", backup == null ? null : sha256Hex(backup),
+                        created, created);
+                if (!validSnapshot(s, row)) {
+                    restoreFailure(s, "invalid_capture");
+                    return;
+                }
+                // No challenge, inventory mutation or teleport before the durable commit completes.
+                storage.claimPendingRestore(row).whenComplete((saved, failure) -> bridge.runOnMain(() -> {
+                    if (!isCurrent(s, epoch) || !bridge.isOnline(s.key)) {
+                        return;
+                    }
+                    if (failure != null || saved == null) {
+                        restoreFailure(s, "write_failed");
+                        return;
+                    }
+                    lockWithSnapshot(s, saved, inventory, spawn, ready);
+                }));
+            } catch (RuntimeException ex) {
+                restoreFailure(s, "capture_failed");
+            }
+        }));
+    }
+
+    private void lockWithSnapshot(Session s, PendingRestore row, boolean inventory, boolean spawn, Runnable ready) {
+        if (!validSnapshot(s, row)) {
+            restoreFailure(s, "invalid_snapshot");
+            return;
+        }
+        s.pendingRow = row;
+        try {
+            if (inventory && row.inventoryBackup != null && !bridge.clearInventory(s.key)) {
+                restoreFailure(s, "clear_failed");
+                return;
+            }
+            if (spawn && !bridge.teleportToSafeSpawn(s.key)) {
+                restoreFailure(s, "safe_spawn_failed");
+                return;
+            }
+            anchorAtPlayer(s);
+        } catch (RuntimeException ex) {
+            restoreFailure(s, "isolation_failed");
+            return;
+        }
+        s.loaded = true;
+        ready.run();
+    }
+
+    private void anchorAtPlayer(Session s) {
         double[] pos = bridge.position(s.key);
-        String dim = bridge.dimension(s.key);
         if (pos != null && pos.length >= 5) {
-            s.anchorDim = dim;
+            s.anchorDim = bridge.dimension(s.key);
             s.anchorX = pos[0];
             s.anchorY = safeAnchorY(s.key, pos);
             s.anchorZ = pos[2];
@@ -1097,40 +1185,39 @@ public final class AuthManager implements ApiBackend {
             s.anchorPitch = (float) pos[4];
             s.anchorSet = true;
         }
-        if (!want) {
-            return;
+    }
+
+    private boolean validSnapshot(Session s, PendingRestore row) {
+        if (row == null || !s.key.toString().equals(row.playerKey) || row.dimension == null
+                || !row.dimension.equals(IsolationPolicy.returnDimension(row.dimension))
+                || !Double.isFinite(row.posX) || !Double.isFinite(row.posY) || !Double.isFinite(row.posZ)
+                || !Float.isFinite(row.yaw) || !Float.isFinite(row.pitch)) {
+            return false;
+        }
+        if (row.inventoryBackup == null) {
+            return row.backupFormat == null && row.backupSha256 == null;
+        }
+        if (!"unilogin:nbt-gzip-v1".equals(row.backupFormat) || row.backupSha256 == null
+                || row.backupSha256.length() != 64 || !sha256Hex(row.inventoryBackup).equals(row.backupSha256)) {
+            return false;
         }
         try {
-            Optional<PendingRestore> existing = Storage.now(storage.findPendingRestore(s.key.toString()));
-            if (existing.isPresent()) {
-                PendingRestore r = existing.get();
-                s.pendingRow = r;
-                s.anchorDim = r.dimension;
-                s.anchorX = r.posX;
-                s.anchorY = r.posY;
-                s.anchorZ = r.posZ;
-                s.anchorYaw = r.yaw;
-                s.anchorPitch = r.pitch;
-                s.anchorSet = true;
-                bridge.teleport(s.key, r.dimension, r.posX, r.posY, r.posZ, r.yaw, r.pitch);
-                return;
-            }
-            byte[] backup = null;
-            if (p.inventoryBackup != null && p.inventoryBackup.enabled) {
-                backup = bridge.captureInventoryGzip(s.key);
-                if (backup == null) {
-                    LOG.warn("UniLogin could not capture inventory backup for {}", s.username);
-                }
-            }
-            PendingRestore row = new PendingRestore(s.key.toString(), account == null ? null : account.id, dim,
-                    pos == null ? 0 : pos[0], pos == null ? 0 : pos[1], pos == null ? 0 : pos[2],
-                    pos == null ? 0f : (float) pos[3], pos == null ? 0f : (float) pos[4], backup,
-                    backup == null ? null : "unilogin:nbt-gzip-v1", backup == null ? null : sha256Hex(backup), now, now);
-            s.pendingWrite = storage.upsertPendingRestore(row);
-            s.pendingRow = row;
-        } catch (StorageException e) {
-            LOG.error("UniLogin pending_restore setup failed: {}", e.getMessage());
+            validateInventoryGzip(row.inventoryBackup);
+            return bridge.validateInventoryGzip(s.key, row.inventoryBackup);
+        } catch (Exception ex) {
+            return false;
         }
+    }
+
+    private void restoreFailure(Session s, String reason) {
+        LOG.error("UniLogin pending_restore failed for {}: {}", s.username, reason);
+        audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
+                "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory", reason));
+        if (s.challengeSent) {
+            send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_RESTORE_FAILED, 0L));
+        }
+        bridge.disconnect(s.key, i18n.text(locale(s), "unilogin.kick.restoreFailed"));
+        closeSession(s);
     }
 
     private static String sha256Hex(byte[] data) {
@@ -1544,7 +1631,7 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         updateLockedVitals(s);
-        if (!s.loaded) {
+        if (!s.loaded || s.restoring) {
             if (now >= s.authDeadline) {
                 timeoutKick(s);
             }
@@ -1555,7 +1642,7 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         // UX_STANDARD §5: isolationMode reload takes effect for locked sessions.
-        boolean wantVoid = voidEffective();
+        boolean wantVoid = s.pendingRow == null && voidEffective();
         if (wantVoid != s.inVoid) {
             if (wantVoid) {
                 enterVoidIsolation(s);
@@ -1982,7 +2069,7 @@ public final class AuthManager implements ApiBackend {
             }
             LOG.warn("UniLogin void isolation unavailable for {}; falling back to lockdown", s.username);
         }
-        setupAnchorAndRestore(s, account, now);
+        anchorAtPlayer(s);
     }
 
     /**
@@ -2059,17 +2146,18 @@ public final class AuthManager implements ApiBackend {
         s.inVoid = false;
         boolean ok = true;
         try {
-            int gm = s.returnAnchorSet ? s.returnGameMode : 0;
-            ok = bridge.gameMode(s.key) == gm || bridge.setGameMode(s.key, gm);
-            if (restoreAnchor && s.returnAnchorSet) {
-                ok &= bridge.teleport(s.key, IsolationPolicy.returnDimension(s.returnDim), s.returnX, s.returnY,
-                        s.returnZ, s.returnYaw, s.returnPitch);
+            ok = s.returnAnchorSet && !IsolationPolicy.isVoidDimension(s.returnDim);
+            if (ok) {
+                int gm = s.returnGameMode;
+                ok = bridge.gameMode(s.key) == gm || bridge.setGameMode(s.key, gm);
+                if (restoreAnchor) {
+                    ok &= bridge.teleport(s.key, IsolationPolicy.returnDimension(s.returnDim),
+                            s.returnX, s.returnY, s.returnZ, s.returnYaw, s.returnPitch);
+                    ok &= !IsolationPolicy.isVoidDimension(bridge.dimension(s.key));
+                }
             }
             if (!ok) {
-                double[] sp = bridge.overworldSpawn(s.key);
-                ok = bridge.gameMode(s.key) == 0 || bridge.setGameMode(s.key, 0);
-                ok &= bridge.teleport(s.key, IsolationPolicy.OVERWORLD_DIMENSION, sp[0], sp[1], sp[2],
-                        (float) sp[3], (float) sp[4]);
+                ok = moveToSafeOverworld(s.key);
             }
         } catch (Throwable t) {
             LOG.warn("UniLogin leave void isolation failed: {}", t.getClass().getSimpleName());
@@ -2088,18 +2176,25 @@ public final class AuthManager implements ApiBackend {
         return true;
     }
 
-    /** Crash/force-kill fallback: a player found in unilogin:void is returned to the overworld spawn. */
-    private void rescueStaleVoid(UUID playerId) {
+    private boolean moveToSafeOverworld(UUID playerId) {
+        return bridge.teleportToSafeSpawn(playerId)
+                && IsolationPolicy.OVERWORLD_DIMENSION.equals(bridge.dimension(playerId))
+                && (bridge.gameMode(playerId) == 0 || bridge.setGameMode(playerId, 0))
+                && bridge.gameMode(playerId) == 0;
+    }
+
+    /** Only a stranded player is rescued. A void dimension in a stored snapshot is invalid. */
+    private boolean rescueStaleVoid(UUID playerId) {
+        boolean moved = false;
         try {
-            double[] sp = bridge.overworldSpawn(playerId);
-            bridge.setGameMode(playerId, 0);
-            bridge.teleport(playerId, IsolationPolicy.OVERWORLD_DIMENSION, sp[0], sp[1], sp[2],
-                    (float) sp[3], (float) sp[4]);
-            audit("WARN", "VOID_RESCUE", "SYSTEM", null, null, "stale_void_rescue", null, playerId.toString(),
-                    "SUCCESS", null, AuditLog.detail("reasonCategory", "VOID_STALE"));
-        } catch (Throwable t) {
-            LOG.warn("UniLogin stale-void rescue failed: {}", t.getClass().getSimpleName());
+            moved = moveToSafeOverworld(playerId);
+        } catch (RuntimeException e) {
+            LOG.warn("UniLogin stale-void rescue failed: {}", e.getClass().getSimpleName());
         }
+        audit(moved ? "WARN" : "ERROR", "VOID_RESCUE", "SYSTEM", null, null, "stale_void_rescue",
+                null, playerId.toString(), moved ? "SUCCESS" : "ERROR", moved ? null : "ERR_RESTORE_FAILED",
+                AuditLog.detail("reasonCategory", "VOID_STALE"));
+        return moved;
     }
 
     private ClientViewPolicy.LogoutChat logoutKind(Session s) {
@@ -3070,13 +3165,17 @@ public final class AuthManager implements ApiBackend {
         if (!isCurrent(s, s.epoch) || s.attemptToken != token) {
             return;
         }
+        if (o.code == 0 && o.authenticated && s.pendingRow != null) {
+            finishRestore(s, () -> applyOutcome(s, token, rid, action, o, viaProtocol, admin), () -> { });
+            return;
+        }
         s.inFlight = false;
         s.pendingRequestId = 0;
         if (o.remainingAttempts >= 0) {
             s.remainingAttempts = o.remainingAttempts;
         }
         if (o.code == 0 && o.authenticated) {
-            if (!finishRestore(s) || !leaveVoidOnAuth(s)) {
+            if (!leaveVoidOnAuth(s)) {
                 o.code = ResultCode.ERR_RESTORE_FAILED;
                 o.authenticated = false;
                 o.terminal = true;
@@ -3084,6 +3183,7 @@ public final class AuthManager implements ApiBackend {
                 clearTitle(s);
                 s.state = AuthState.AUTHENTICATED;
                 releaseLockedVitals(s);
+                bridge.syncPlayerView(s.key, false);
                 s.authSource = o.source;
                 s.remainingAttempts = 0xFF;
                 s.nonces.clear();
@@ -3320,54 +3420,66 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
-    private boolean finishRestore(Session s) {
-        if (s.pendingWrite != null) {
+    /** Stay locked through the final database read, synchronous player save, and guarded deletion. */
+    private void finishRestore(Session s, Runnable success, Runnable failure) {
+        PendingRestore expected = s.pendingRow;
+        if (expected == null) {
+            success.run();
+            return;
+        }
+        final long epoch = s.epoch;
+        final long token = s.attemptToken;
+        s.restoring = true;
+        s.inFlight = true;
+        storage.findPendingRestore(s.key.toString()).whenComplete((found, error) -> bridge.runOnMain(() -> {
+            if (!isCurrent(s, epoch) || s.attemptToken != token || !bridge.isOnline(s.key)) {
+                return;
+            }
+            PendingRestore row = error == null && found != null ? found.orElse(null) : null;
+            if (!expected.sameSnapshot(row) || !validSnapshot(s, row)) {
+                restoreFailure(s, "snapshot_changed");
+                failure.run();
+                return;
+            }
             try {
-                Storage.now(s.pendingWrite);
-                s.pendingWrite = null;
-            } catch (StorageException e) {
-                LOG.error("UniLogin pending_restore write failed for {}: {}", s.username, e.getClass().getSimpleName());
-                return false;
+                if (row.inventoryBackup != null && !bridge.restoreInventoryGzip(s.key, row.inventoryBackup)) {
+                    restoreFailure(s, "apply_failed");
+                    failure.run();
+                    return;
+                }
+                boolean moved = bridge.teleport(s.key, row.dimension, row.posX, row.posY,
+                        row.posZ, row.yaw, row.pitch);
+                if (!moved || IsolationPolicy.isVoidDimension(bridge.dimension(s.key))) {
+                    restoreFailure(s, "return_failed");
+                    failure.run();
+                    return;
+                }
+                anchorAtPlayer(s);
+                if (!bridge.savePlayerData(s.key)) {
+                    restoreFailure(s, "save_failed");
+                    failure.run();
+                    return;
+                }
+            } catch (RuntimeException ex) {
+                restoreFailure(s, "apply_or_save_failed");
+                failure.run();
+                return;
             }
-        }
-        PendingRestore row = s.pendingRow;
-        if (row == null) {
-            return true;
-        }
-        if (row.inventoryBackup != null) {
-            if (!"unilogin:nbt-gzip-v1".equals(row.backupFormat) || !sha256Hex(row.inventoryBackup).equals(row.backupSha256)) {
-                audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
-                        "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory",
-                                "unknown_format".equals(row.backupFormat) ? "unknown_format" : "sha256_mismatch"));
-                return false;
-            }
-            try {
-                validateInventoryGzip(row.inventoryBackup);
-            } catch (Exception e) {
-                audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
-                        "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory", "gzip_failed"));
-                return false;
-            }
-            if (!bridge.restoreInventoryGzip(s.key, row.inventoryBackup)) {
-                audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
-                        "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory", "apply_failed"));
-                return false;
-            }
-        }
-        if (config.protection.safeSpawn != null && config.protection.safeSpawn.enabled && s.anchorSet) {
-            if (!bridge.teleport(s.key, s.anchorDim, s.anchorX, s.anchorY, s.anchorZ, s.anchorYaw, s.anchorPitch)) {
-                return false; // Keep the pending row so the next login can retry the return.
-            }
-        }
-        try {
-            Storage.now(storage.deletePendingRestore(s.key.toString()));
-            s.pendingRow = null;
-        } catch (StorageException e) {
-            audit("ERROR", "RESTORE_FAILURE", "SYSTEM", null, null, "restore", s.username, s.key.toString(),
-                    "ERROR", "ERR_RESTORE_FAILED", AuditLog.detail("reasonCategory", "delete_failed"));
-            return false;
-        }
-        return true;
+            storage.deletePendingRestoreIfUnchanged(row).whenComplete((ignored, deleteError) -> bridge.runOnMain(() -> {
+                if (!isCurrent(s, epoch) || s.attemptToken != token || !bridge.isOnline(s.key)) {
+                    return;
+                }
+                if (deleteError != null) {
+                    restoreFailure(s, "delete_failed");
+                    failure.run();
+                    return;
+                }
+                s.pendingRow = null;
+                s.restoring = false;
+                s.inFlight = false;
+                success.run();
+            }));
+        }));
     }
 
     private static void validateInventoryGzip(byte[] data) throws Exception {
@@ -3718,6 +3830,7 @@ public final class AuthManager implements ApiBackend {
         s.authOpToken++;
         s.inFlight = false;
         s.state = AuthState.UNAUTHENTICATED;
+        bridge.syncPlayerView(s.key, true);
         releaseLockedVitals(s);
         updateLockedVitals(s);
         s.authSource = AuthSource.UNKNOWN;
@@ -4301,39 +4414,46 @@ public final class AuthManager implements ApiBackend {
                         reply(actor, errKey(res));
                         return;
                     }
-                    if (!finishRestore(session) || !leaveVoidOnAuth(session)) {
+                    finishRestore(session, () -> {
+                        if (!leaveVoidOnAuth(session)) {
+                            clearTitle(session);
+                            if (session.inVoid) { leaveVoidIsolation(session, true); }
+                            send(session, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_RESTORE_FAILED, 0L));
+                            bridge.disconnect(session.key, i18n.text(locale(session), "unilogin.kick.restoreFailed"));
+                            closeSession(session);
+                            adminAudit(actor, "forcelogin", target, session.key.toString(), "ERROR", "ERR_RESTORE_FAILED",
+                                    AuditLog.detail("online", true), "ERROR");
+                            reply(actor, errKey(ResultCode.ERR_RESTORE_FAILED));
+                            return;
+                        }
+                        AuthSource authSource = AuthSource.valueOf(src);
                         clearTitle(session);
-                        if (session.inVoid) { leaveVoidIsolation(session, true); }
-                        send(session, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_RESTORE_FAILED, 0L));
-                        bridge.disconnect(session.key, i18n.text(locale(session), "unilogin.kick.restoreFailed"));
-                        closeSession(session);
+                        session.epoch++;
+                        session.attemptToken++;
+                        session.state = AuthState.AUTHENTICATED;
+                        releaseLockedVitals(session);
+                        bridge.syncPlayerView(session.key, false);
+                        session.authSource = authSource;
+                        session.remainingAttempts = 0xFF;
+                        session.nonces.clear();
+                        session.nonce = null;
+                        session.keyPair = null;
+                        session.rsaPublicKeyDer = null;
+                        session.challengeSent = false;
+                        session.restoring = false;
+
+                        sendAuthResult(session, 0, 0, 0, 0xFF, 0, 0, Protocol.AUTH_METHOD_FORCE_LOGIN);
+                        fire(new UniLoginAuthSuccessEvent(session.key, session.username, authSource, AuthMethod.FORCE_LOGIN));
+                        adminAudit(actor, "forcelogin", target, session.key.toString(), "SUCCESS", null,
+                                AuditLog.detail("online", true), "INFO");
+                        auditSystem("AUTH_SUCCESS", "forcelogin", target, "SUCCESS", null,
+                                AuditLog.detail("method", "FORCE_LOGIN"));
+                        reply(actor, "unilogin.cmd.forcelogin.success", "player", target);
+                    }, () -> {
                         adminAudit(actor, "forcelogin", target, session.key.toString(), "ERROR", "ERR_RESTORE_FAILED",
                                 AuditLog.detail("online", true), "ERROR");
                         reply(actor, errKey(ResultCode.ERR_RESTORE_FAILED));
-                        return;
-                    }
-                    AuthSource authSource = AuthSource.valueOf(src);
-                    clearTitle(session);
-                    session.epoch++;
-                    session.attemptToken++;
-                    session.state = AuthState.AUTHENTICATED;
-                    releaseLockedVitals(session);
-                    session.authSource = authSource;
-                    session.remainingAttempts = 0xFF;
-                    session.nonces.clear();
-                    session.nonce = null;
-                    session.keyPair = null;
-                    session.rsaPublicKeyDer = null;
-                    session.challengeSent = false;
-                    session.restoring = false;
-
-                    sendAuthResult(session, 0, 0, 0, 0xFF, 0, 0, Protocol.AUTH_METHOD_FORCE_LOGIN);
-                    fire(new UniLoginAuthSuccessEvent(session.key, session.username, authSource, AuthMethod.FORCE_LOGIN));
-                    adminAudit(actor, "forcelogin", target, session.key.toString(), "SUCCESS", null,
-                            AuditLog.detail("online", true), "INFO");
-                    auditSystem("AUTH_SUCCESS", "forcelogin", target, "SUCCESS", null,
-                            AuditLog.detail("method", "FORCE_LOGIN"));
-                    reply(actor, "unilogin.cmd.forcelogin.success", "player", target);
+                    });
                 });
             });
         } catch (RejectedExecutionException e) {

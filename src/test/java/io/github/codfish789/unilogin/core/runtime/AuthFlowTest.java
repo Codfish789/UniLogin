@@ -31,6 +31,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.storage.Account;
+import io.github.codfish789.unilogin.core.storage.PendingRestore;
 import io.github.codfish789.unilogin.core.storage.Storage;
 
 import org.junit.jupiter.api.AfterEach;
@@ -102,8 +103,10 @@ class AuthFlowTest {
             disconnects.add(legacyText);
         }
 
+        final java.util.Set<UUID> additionalOnline = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
         public boolean isOnline(UUID playerId) {
-            return uuid.equals(playerId);
+            return uuid.equals(playerId) || additionalOnline.contains(playerId);
         }
 
         public UUID findOnlineUuid(String usernameLower) {
@@ -122,8 +125,30 @@ class AuthFlowTest {
             return ipConfirmed;
         }
 
+        String dimension = "minecraft:overworld";
+        boolean safeLanding = true;
+        int gameMode;
+        int rescueAttempts;
+
         public String dimension(UUID playerId) {
-            return "minecraft:overworld";
+            return dimension;
+        }
+
+        public int gameMode(UUID playerId) {
+            return gameMode;
+        }
+
+        public boolean setGameMode(UUID playerId, int mode) {
+            gameMode = mode;
+            return true;
+        }
+
+        public boolean teleportToSafeSpawn(UUID playerId) {
+            rescueAttempts++;
+            if (safeLanding) {
+                dimension = "minecraft:overworld";
+            }
+            return safeLanding;
         }
 
         public double[] position(UUID playerId) {
@@ -247,6 +272,42 @@ class AuthFlowTest {
         manager.onPlayerJoin(uuid, name, uuid, false, false);
         pumpUntil(() -> last(Protocol.S2C_AUTH_CHALLENGE, from) != null, 8000);
         return ProtocolCodec.parseChallenge(last(Protocol.S2C_AUTH_CHALLENGE, from).frame);
+    }
+
+    @Test
+    void strandedPlayerIsRescuedBeforeChallenge() throws Exception {
+        bridge.dimension = "unilogin:void";
+        bridge.gameMode = 3;
+        joinAndGetChallenge();
+        assertEquals(1, bridge.rescueAttempts);
+        assertEquals("minecraft:overworld", bridge.dimension);
+        assertEquals(0, bridge.gameMode);
+        assertTrue(bridge.disconnects.isEmpty());
+    }
+
+    @Test
+    void strandedPlayerCannotEnterWithoutSafeGround() {
+        bridge.dimension = "unilogin:void";
+        bridge.gameMode = 3;
+        bridge.safeLanding = false;
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        assertEquals(1, bridge.rescueAttempts);
+        assertEquals(1, bridge.disconnects.size());
+        assertTrue(bridge.sent.isEmpty());
+        assertEquals(3, bridge.gameMode);
+    }
+
+    @Test
+    void invalidVoidSnapshotIsRetainedInsteadOfBeingRescued() throws Exception {
+        PendingRestore invalid = new PendingRestore(uuid.toString(), null, "unilogin:void",
+                1, 2, 3, 0, 0, null, null, null, 1700000000000L, 1700000000000L);
+        Storage.now(storage.upsertPendingRestore(invalid));
+        manager.onPlayerJoin(uuid, name, uuid, false, false);
+        pumpUntil(() -> !bridge.disconnects.isEmpty(), 8000);
+        assertEquals(0, bridge.rescueAttempts);
+        assertTrue(bridge.teleports.isEmpty());
+        assertTrue(last(Protocol.S2C_AUTH_CHALLENGE, 0) == null);
+        assertTrue(invalid.sameSnapshot(Storage.now(storage.findPendingRestore(uuid.toString())).get()));
     }
 
     private void sayHello() throws Exception {

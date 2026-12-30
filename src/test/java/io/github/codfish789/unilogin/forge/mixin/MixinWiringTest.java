@@ -98,6 +98,9 @@ class MixinWiringTest {
                     map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
                             .get("processTabComplete").getAsString(),
                     section + ": processTabComplete -> SRG");
+            assertEquals("func_211148_a(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V",
+                    map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
+                            .get("sendPacket(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V").getAsString());
         }
     }
 
@@ -108,6 +111,12 @@ class MixinWiringTest {
         assertHeadCancel(ServerGamePacketListenerImplMixin.class, "unilogin$blockLockedCommandSuggestions",
                 "processTabComplete", ServerPlayNetHandler.class,
                 CTabCompletePacket.class);
+        assertHeadCancel(ServerGamePacketListenerImplMixin.class, "unilogin$filterLockedView",
+                "sendPacket(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V",
+                ServerPlayNetHandler.class, net.minecraft.network.IPacket.class,
+                io.netty.util.concurrent.GenericFutureListener.class);
+        assertNotNull(ServerPlayNetHandler.class.getDeclaredMethod("sendPacket",
+                net.minecraft.network.IPacket.class, io.netty.util.concurrent.GenericFutureListener.class));
         // 1.15.2 target mapping sanity: the mapped dev names exist on the real vanilla classes and
         // the refmap maps them onto the SRG methods present in the production runtime jar.
         assertNotNull(ServerLoginNetHandler.class.getDeclaredMethod("processLoginStart", CLoginStartPacket.class));

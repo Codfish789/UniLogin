@@ -1,6 +1,11 @@
 package io.github.codfish789.unilogin.forge.mixin;
 
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
+import io.github.codfish789.unilogin.forge.LockedPlayerView;
+import io.netty.util.concurrent.Future;
+import io.netty.util.concurrent.GenericFutureListener;
+import net.minecraft.network.IPacket;
+import org.spongepowered.asm.mixin.Unique;
 
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.play.ServerPlayNetHandler;
@@ -21,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Brigadier command parsing for chat commands (/register, /login, ...) does not use this handler.
  */
 @Mixin(ServerPlayNetHandler.class)
-public abstract class ServerGamePacketListenerImplMixin {
+public abstract class ServerGamePacketListenerImplMixin implements LockedPlayerView.Holder {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     @Inject(method = "processTabComplete", at = @At("HEAD"), cancellable = true)
@@ -34,6 +39,25 @@ public abstract class ServerGamePacketListenerImplMixin {
         } catch (Throwable t) {
             // Fail-closed for suggestions: a guard fault must not expose command/player names.
             LOG.error("UniLogin tab-completion guard failed: {}", t.getClass().getName());
+            ci.cancel();
+        }
+    }
+
+    @Unique
+    private final LockedPlayerView unilogin$playerView = new LockedPlayerView();
+
+    @Override
+    public LockedPlayerView unilogin$view() {
+        return unilogin$playerView;
+    }
+
+    // The one-argument overload delegates here. Filter before Netty schedules the write.
+    @Inject(method = "sendPacket(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V",
+            at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterLockedView(IPacket<?> packet,
+            GenericFutureListener<? extends Future<? super Void>> listener, CallbackInfo ci) {
+        ServerPlayerEntity player = ((ServerPlayNetHandler) (Object) this).player;
+        if (unilogin$playerView.suppress(player, packet)) {
             ci.cancel();
         }
     }
