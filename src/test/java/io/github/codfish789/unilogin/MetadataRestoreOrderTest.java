@@ -114,4 +114,13 @@ final class MetadataRestoreOrderTest {
         int world = text.indexOf("public boolean shouldFilterPreVoidOutbound(");
         assertTrue(world > 0 && text.substring(world, text.indexOf("\n    }", world)).contains("isVoidIsolationEnabled()"));
     }
+
+    @Test
+    void restoreShowsOnlyVisibleBossBarsAssignedToThisPlayer() throws Exception {
+        String text = Files.readString(Path.of(AUTH));
+        int send = text.indexOf("ClientboundBossEventPacket.createAddPacket(bar)");
+        assertTrue(send > 0);
+        int guard = text.lastIndexOf("bar != null && bar.isVisible() && bar.getPlayers()", send);
+        assertTrue(guard > 0 && send - guard < 500);
+    }
 }

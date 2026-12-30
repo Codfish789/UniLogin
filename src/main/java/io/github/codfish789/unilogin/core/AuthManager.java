@@ -3484,7 +3484,7 @@ public final class AuthManager implements ApiBridge.Backend {
             if (bbm != null) {
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
                         }
                     } catch (Throwable ignored) {
@@ -3575,7 +3575,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 }
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
                         }
                     } catch (Throwable ignored) {
@@ -3687,7 +3687,7 @@ public final class AuthManager implements ApiBridge.Backend {
             if (bbm != null) {
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
                         }
                     } catch (Throwable ignored) {
