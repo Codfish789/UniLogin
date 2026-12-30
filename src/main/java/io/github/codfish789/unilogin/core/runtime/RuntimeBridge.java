@@ -50,6 +50,26 @@ public interface RuntimeBridge {
     /** Replaces the player's inventory from gzip NBT; returns false when invalid/failed. */
     boolean restoreInventoryGzip(UUID playerId, byte[] gzip);
 
+    /** Check the complete platform inventory before touching a player's live slots. */
+    default boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+        return false;
+    }
+
+    /** Empty the backed-up slots without dropping items, and resynchronize the client. */
+    default boolean clearInventory(UUID playerId) {
+        return false;
+    }
+
+    /** Save the restored player synchronously and verify that the save succeeded. */
+    default boolean savePlayerData(UUID playerId) {
+        return false;
+    }
+
+    /** Move to a standable, safe point in the overworld. */
+    default boolean teleportToSafeSpawn(UUID playerId) {
+        return false;
+    }
+
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
     // ------------------------------------------------------------------ UX_STANDARD §3 reminders
