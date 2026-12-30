@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.server;
 
 import com.mojang.authlib.GameProfile;
+import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -56,22 +57,59 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
     /** Minimal runtime bridge: is this UUID still locked (unauthenticated, not exempt/closed)? */
     interface Sink {
         boolean isLocked(UUID uuid);
-
-        /**
-         * Observes every SPacketUpdateBossInfo written to this connection (dropped or passed).
-         * The runtime uses it to remember active bars so it can actively REMOVE them on
-         * /logout and re-send their ADD snapshot after a later authentication.
-         */
-        default void onBossBar(UUID uuid, net.minecraft.network.play.server.SPacketUpdateBossInfo packet,
-                               boolean dropped) {
-        }
     }
 
     private static final ThreadLocal<Integer> META_BYPASS_DEPTH = new ThreadLocal<Integer>();
     private static final ThreadLocal<Integer> OWN_CHAT_DEPTH = new ThreadLocal<Integer>();
 
+    private final ViewerBossBars bars = new ViewerBossBars();
+
+    int trackedBossBarCount() {
+        return bars.size();
+    }
+
+    static List<Packet<?>> bossPackets(Channel channel, boolean locked) throws java.io.IOException {
+        if (channel != null) {
+            io.netty.channel.ChannelHandler guard = channel.pipeline().get(HANDLER_NAME);
+            if (guard instanceof OutboundGuard) {
+                return ((OutboundGuard) guard).bars.bossPackets(locked);
+            }
+        }
+        return java.util.Collections.emptyList();
+    }
+
     private final UUID uuid;
     private final Sink sink;
+    private volatile boolean joining;
+
+    static OutboundGuard install(Channel channel, UUID viewer, Sink sink, boolean joining) {
+        if (channel == null || !channel.isActive()) {
+            return null;
+        }
+        if (channel.pipeline().get(HANDLER_NAME) == null) {
+            OutboundGuard guard = new OutboundGuard(viewer, sink);
+            guard.joining = joining;
+            // Outbound traffic runs from tail to head, before packet encoding.
+            if (channel.pipeline().get(ENCODER_NAME) != null) {
+                channel.pipeline().addAfter(ENCODER_NAME, HANDLER_NAME, guard);
+            } else {
+                channel.pipeline().addBefore(InboundGuard.PACKET_HANDLER_NAME, HANDLER_NAME, guard);
+            }
+        }
+        io.netty.channel.ChannelHandler installed = channel.pipeline().get(HANDLER_NAME);
+        if (!(installed instanceof OutboundGuard)) {
+            return null;
+        }
+        OutboundGuard guard = (OutboundGuard) installed;
+        return viewer.equals(guard.uuid) && sink == guard.sink ? guard : null;
+    }
+
+    boolean finishJoin() {
+        boolean covered = joining;
+        joining = false;
+        return covered;
+    }
+
 
     OutboundGuard(UUID uuid, Sink sink) {
         this.uuid = uuid;
@@ -125,15 +163,13 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
         if (msg instanceof Packet) {
             try {
                 boolean metaBypass = isMetaBypass();
-                boolean drop = !metaBypass && sink != null && sink.isLocked(uuid)
+                boolean drop = !metaBypass && (joining || (sink != null && sink.isLocked(uuid)))
                         && shouldDropLockedOutbound((Packet<?>) msg, uuid, isOwnChat());
-                if (!metaBypass && sink != null
-                        && msg instanceof net.minecraft.network.play.server.SPacketUpdateBossInfo) {
+                if (!metaBypass && msg instanceof SPacketUpdateBossInfo) {
                     try {
-                        sink.onBossBar(uuid,
-                                (net.minecraft.network.play.server.SPacketUpdateBossInfo) msg, drop);
-                    } catch (Throwable ignored) {
-                        // observation must never break the outbound pipeline
+                        bars.remember((SPacketUpdateBossInfo) msg);
+                    } catch (Exception e) {
+                        warnOnce("boss tracking", e);
                     }
                 }
                 if (drop) {
@@ -148,6 +184,18 @@ final class OutboundGuard extends ChannelOutboundHandlerAdapter {
             }
         }
         ctx.write(msg, promise);
+    }
+
+    @Override
+    public void close(ChannelHandlerContext ctx, ChannelPromise promise) throws Exception {
+        bars.clear();
+        super.close(ctx, promise);
+    }
+
+    @Override
+    public void handlerRemoved(ChannelHandlerContext ctx) throws Exception {
+        bars.clear();
+        super.handlerRemoved(ctx);
     }
 
     private static final java.util.Set<String> WARNED = java.util.Collections.newSetFromMap(
