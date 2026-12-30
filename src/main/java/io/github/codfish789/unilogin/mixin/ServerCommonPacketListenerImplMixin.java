@@ -50,9 +50,13 @@ public abstract class ServerCommonPacketListenerImplMixin {
             boolean lockedInfo = (auth.shouldFilterLockedInfo(player) || preVoid)
                     && !auth.isIsolationListSyncBypass(player);
             if (!lockedInfo && !preVoid) {
+                LockedPacketFilter.recordMetadata(this, packet);
                 return;
             }
             LockedPacketFilter.FilterOutcome outcome = LockedPacketFilter.filterOutbound(packet, player, lockedInfo, preVoid);
+            if (outcome.action == LockedPacketFilter.FilterOutcome.Action.REPLACE && outcome.replacement != null) {
+                LockedPacketFilter.recordMetadata(this, outcome.replacement);
+            }
             if (outcome.action == LockedPacketFilter.FilterOutcome.Action.DROP) {
                 ci.cancel();
             } else if (outcome.action == LockedPacketFilter.FilterOutcome.Action.REPLACE && outcome.replacement != null) {
