@@ -1,10 +1,11 @@
 # Third-party notices
 
-UniLogin itself is licensed under MITNC-1.0 (see `LICENSE`). The Universal Jar
-embeds the following third-party libraries, unmodified, inside the isolated
-nested archive `unilogin-libs.jar` (loaded exclusively through UniLogin's
-isolated `URLClassLoader`, never polluting `LaunchClassLoader`) to remain
-self-contained on Minecraft 1.7.10 / Java 8–25:
+UniLogin for Minecraft 1.7.10 Forge is licensed under MITNC-1.0 (see [LICENSE](LICENSE)).
+
+The Universal Jar contains a nested `unilogin-libs.jar`. UniLogin loads these
+libraries with a dedicated `URLClassLoader` whose parent is the JVM platform
+or extension class loader. The build merges library classes and resources
+into that archive and filters duplicate metadata and signatures.
 
 | Library | Version | Licence | Project |
 | --- | --- | --- | --- |
@@ -15,10 +16,6 @@ self-contained on Minecraft 1.7.10 / Java 8–25:
 | MariaDB Connector/J | 3.3.3 | LGPL-2.1 | https://mariadb.com/kb/en/about-mariadb-connector-j/ |
 | PostgreSQL JDBC Driver | 42.7.3 | BSD-2-Clause | https://jdbc.postgresql.org/ |
 
-The libraries are used only as build/runtime dependencies and are not modified.
-Each retains its own copyright and licence notices in its upstream artefact.
-MySQL Connector/J is distributed under GPL-2.0 with the Universal FOSS
-Exception; users who redistribute UniLogin are responsible for complying with
-the licences of these bundled dependencies. If you prefer not to bundle a
-driver, remove it from the `bundled` configuration in `build.gradle.kts` and
-provide it on the server classpath instead.
+Each library retains its own licence. The project links above provide the
+upstream sources and licence information. MySQL Connector/J is distributed
+under GPL-2.0 with the Universal FOSS Exception.

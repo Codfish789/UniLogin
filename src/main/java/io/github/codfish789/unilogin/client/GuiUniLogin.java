@@ -597,7 +597,11 @@ public final class GuiUniLogin extends GuiScreen {
         drawStatusLine();
 
         // Native hover tooltip for the eye buttons.
-        if (eyePwButton != null && eyePwButton.visible && eyePwButton.func_146115_a()) {
+        if (rememberHit(mouseX, mouseY)) {
+            drawHoveringText(this.fontRendererObj.listFormattedStringToWidth(
+                    ClientRuntime.tr("unilogin.gui.tooltip.rememberPassword"), Math.max(80, Math.min(200, width / 2 - 16))),
+                    mouseX, mouseY, this.fontRendererObj);
+        } else if (eyePwButton != null && eyePwButton.visible && eyePwButton.func_146115_a()) {
             drawHoveringText(Arrays.asList(ClientRuntime.tr(showPw
                     ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword")),
                     mouseX, mouseY, this.fontRendererObj);

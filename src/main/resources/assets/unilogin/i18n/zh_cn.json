@@ -99,7 +99,7 @@
  "unilogin.gui.label.remainingAttempts": "剩余尝试次数：{attempts}",
  "unilogin.gui.label.countdown": "剩余时间：{seconds} 秒",
  "unilogin.gui.label.welcome": "欢迎，{player}！",
- "unilogin.gui.checkbox.rememberPassword": "记住密码",
+ "unilogin.gui.checkbox.rememberPassword": "仅在可信设备上记住密码",
  "unilogin.gui.tooltip.showPassword": "切换密码显示/隐藏",
  "unilogin.gui.tooltip.disconnect": "断开与服务器的连接",
  "unilogin.gui.tooltip.switchToChat": "关闭窗口并改用聊天命令",

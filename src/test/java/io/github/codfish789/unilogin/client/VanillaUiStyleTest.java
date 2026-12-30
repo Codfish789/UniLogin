@@ -91,6 +91,17 @@ public class VanillaUiStyleTest {
     }
 
     @Test
+    public void hudRestoresMatrixAndForgeDefaultsEvenIfDrawingThrows() throws Exception {
+        String hud = source("client/ClientHudOverlay.java").replaceAll("(?m)//.*$", "").replaceAll("\\s+", " ");
+        assertTrue("the title transform must be scoped", hud.contains("GL11.glPushMatrix(); try {"));
+        assertTrue("the title must pop even on failure", hud.contains("finally { GL11.glPopMatrix(); }"));
+        assertTrue("the background draw also changes GL state", hud.contains("try { Gui.drawRect(bandX1"));
+        assertTrue("restore the Forge HUD state after any draw", hud.contains(
+                "finally { GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F); GL11.glEnable(GL11.GL_BLEND); "
+                        + "GL11.glEnable(GL11.GL_TEXTURE_2D); }"));
+    }
+
+    @Test
     public void guiAndHudSourceAreVanillaV2WithNoDarkThemeOrGradient() throws Exception {
         String gui = source("client/GuiUniLogin.java");
         assertTrue("1.7.10 real dirt menu surface (options_background.png via drawBackground(0))",

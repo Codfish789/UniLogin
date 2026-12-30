@@ -99,7 +99,7 @@
  "unilogin.gui.label.remainingAttempts": "剩餘嘗試次數：{attempts}",
  "unilogin.gui.label.countdown": "剩餘時間：{seconds}s",
  "unilogin.gui.label.welcome": "歡迎，{player}！",
- "unilogin.gui.checkbox.rememberPassword": "記住密碼",
+ "unilogin.gui.checkbox.rememberPassword": "僅在可信任的裝置上記住密碼",
  "unilogin.gui.tooltip.showPassword": "切換密碼可見性",
  "unilogin.gui.tooltip.disconnect": "與伺服器斷開連接",
  "unilogin.gui.tooltip.switchToChat": "關閉視窗並改用聊天指令",

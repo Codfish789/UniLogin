@@ -115,7 +115,7 @@ public final class NetworkChannel {
                     rt.runOnMain(new Runnable() {
                         @Override
                         public void run() {
-                            rt.onWire(uuid, wire);
+                            rt.onWire(uuid, wire, player);
                         }
                     });
                 }

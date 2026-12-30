@@ -92,29 +92,35 @@ public final class ClientHudOverlay {
         int subY = (int) (titleY + 9 * scale + 6);
         int subW = mc.fontRenderer.getStringWidth(subtitle);
         int subX = (sw - subW) / 2;
-        Gui.drawRect(bandX1, titleY - 4, bandX2, subY + 11, 0x55000000);
+        try {
+            Gui.drawRect(bandX1, titleY - 4, bandX2, subY + 11, 0x55000000);
 
-        GL11.glPushMatrix();
-        GL11.glTranslatef(titleX, titleY, 0.0F);
-        GL11.glScalef(scale, scale, 1.0F);
-        mc.fontRenderer.drawStringWithShadow(drawTitle, 0, 0, UiTheme.HUD_TITLE_GOLD);
-        GL11.glPopMatrix();
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslatef(titleX, titleY, 0.0F);
+                GL11.glScalef(scale, scale, 1.0F);
+                mc.fontRenderer.drawStringWithShadow(drawTitle, 0, 0, UiTheme.HUD_TITLE_GOLD);
+            } finally {
+                GL11.glPopMatrix();
+            }
 
-        mc.fontRenderer.drawStringWithShadow(subtitle, subX, subY, 0xFFFFFF);
+            mc.fontRenderer.drawStringWithShadow(subtitle, subX, subY, 0xFFFFFF);
 
-        // task-83/88 actionbar: the "smallest title" at the native overlay position
-        // (sh-59: 181 at 427x240, clear of the chat last line ~199-208 and above hotbar 218).
-        // Vanilla v2: entire line NOT bold; labels grey, numbers gold, separator dark grey
-        // (baked into the localized template, which carries no &l). Updates every frame.
-        int actionY = ReminderText.actionbarY(sh);
-        int actionW = mc.fontRenderer.getStringWidth(actionbar);
-        int actionX = (sw - actionW) / 2;
-        Gui.drawRect(Math.max(2, actionX - 4), actionY - 2, Math.min(sw - 2, actionX + actionW + 4),
-                actionY + 10, 0x55000000);
-        mc.fontRenderer.drawStringWithShadow(actionbar, actionX, actionY, 0xFFFFFF);
-        // Restore clean GL state for subsequent GTNH/HUD overlays (L-05).
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
+            // task-83/88 actionbar: the "smallest title" at the native overlay position
+            // (sh-59: 181 at 427x240, clear of the chat last line ~199-208 and above hotbar 218).
+            // Vanilla v2: entire line NOT bold; labels grey, numbers gold, separator dark grey
+            // (baked into the localized template, which carries no &l). Updates every frame.
+            int actionY = ReminderText.actionbarY(sh);
+            int actionW = mc.fontRenderer.getStringWidth(actionbar);
+            int actionX = (sw - actionW) / 2;
+            Gui.drawRect(Math.max(2, actionX - 4), actionY - 2, Math.min(sw - 2, actionX + actionW + 4),
+                    actionY + 10, 0x55000000);
+            mc.fontRenderer.drawStringWithShadow(actionbar, actionX, actionY, 0xFFFFFF);
+        } finally {
+            // Keep the Forge HUD defaults even when a modded font renderer throws (L-03).
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+        }
     }
 }

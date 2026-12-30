@@ -39,6 +39,8 @@ public class RememberPasswordStorageTest {
     }
 
     private static void resetRuntimeState() {
+        ClientRuntime.suppressAutofill = false;
+        ClientRuntime.drainMainQueue();
         ClientRuntime.lastUiMode = null;
         ClientRuntime.keybind = "NONE";
         ClientRuntime.rememberedServer = null;
@@ -49,7 +51,6 @@ public class RememberPasswordStorageTest {
         ClientRuntime.authenticated = false;
         ClientRuntime.incompatible = false;
         ClientRuntime.kickPending = false;
-        ClientRuntime.suppressAutofill = false;
         ClientRuntime.clearPendingRemember();
     }
 
@@ -81,6 +82,28 @@ public class RememberPasswordStorageTest {
     private void authOkLogin(long requestId) {
         ClientRuntime.handleAuthResult(new Frames.AuthResult(Frames.ACTION_LOGIN, requestId,
                 ResultCode.OK, 0, 0, 0, 1));
+    }
+
+    @Test
+    public void sensitiveCommandsSuppressImmediatelyAndForgetOnlyTheMatchingRecord() throws Exception {
+        for (String command : new String[]{"/LOGOUT", "/unregister example", "/changepassword old new", "/cp old new"}) {
+            ClientRuntime.suppressAutofill = false;
+            ClientRuntime.rememberLogin("play.example.com", "Steve", "TestPass1");
+            ClientRuntime.onSensitiveClientCommand(command, "PLAY.example.com", "steve");
+            assertNull(ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+            ClientRuntime.resetForNewSession();
+            ClientRuntime.drainMainQueue();
+            reloadFromDisk();
+            assertNull(ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
+            assertFalse(read(cfg).contains("rememberedPassword"));
+        }
+        ClientRuntime.rememberLogin("play.example.com", "Steve", "TestPass2");
+        ClientRuntime.onSensitiveClientCommand("/logout", "other.example.com", "Steve");
+        ClientRuntime.drainMainQueue();
+        ClientRuntime.resetForNewSession();
+        ClientRuntime.onSensitiveClientCommand("/logoutLater", "play.example.com", "Steve");
+        ClientRuntime.drainMainQueue();
+        assertEquals("TestPass2", ClientRuntime.rememberedPasswordFor("play.example.com", "Steve"));
     }
 
     @Test
@@ -363,6 +386,8 @@ public class RememberPasswordStorageTest {
     public void c06UnknownOrEmptyServerKeyNeverSavesOrAutofills() throws Exception {
         ClientRuntime.rememberLogin("unknown", "Steve", "Secret123!");
         assertNull(ClientRuntime.rememberedPasswordFor("unknown", "Steve"));
+        ClientRuntime.rememberLogin(" <UNKNOWN> ", "Steve", "Secret123!");
+        assertNull(ClientRuntime.rememberedPasswordFor("<unknown>", "Steve"));
         assertNull(ClientRuntime.rememberedServer);
 
         ClientRuntime.rememberLogin("", "Steve", "Secret123!");

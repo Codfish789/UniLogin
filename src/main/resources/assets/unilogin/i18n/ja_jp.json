@@ -99,7 +99,7 @@
  "unilogin.gui.label.remainingAttempts": "残りの試行数: {attempts}",
  "unilogin.gui.label.countdown": "残り時間: {seconds}s",
  "unilogin.gui.label.welcome": "ようこそ、{player}!",
- "unilogin.gui.checkbox.rememberPassword": "パスワードを記憶",
+ "unilogin.gui.checkbox.rememberPassword": "信頼できる端末でのみパスワードを保存",
  "unilogin.gui.tooltip.showPassword": "パスワードの表示を切り替えます",
  "unilogin.gui.tooltip.disconnect": "サーバーから切断する",
  "unilogin.gui.tooltip.switchToChat": "この画面を閉じてチャットコマンドを使用",

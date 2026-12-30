@@ -181,7 +181,9 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
         target.runOnMain(new Runnable() {
             @Override
             public void run() {
-                target.resyncBlock(id, fx, fy, fz);
+                if (target.isCurrentGuardChannel(id, channel) && target.isLocked(id)) {
+                    target.resyncBlock(id, fx, fy, fz);
+                }
             }
         });
     }
