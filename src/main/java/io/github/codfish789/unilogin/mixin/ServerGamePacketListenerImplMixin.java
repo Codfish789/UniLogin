@@ -140,6 +140,24 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
 
+    @Shadow private boolean clientIsFloating;
+    @Shadow private int aboveGroundTickCount;
+    @Shadow private boolean clientVehicleIsFloating;
+    @Shadow private int aboveGroundVehicleTickCount;
+
+    // Vanilla tracks hovering independently of onGround, including stale vehicle state.
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void unilogin$resetLockedFloating(CallbackInfo ci) {
+        AuthManager auth = UniLoginRuntime.auth();
+        if (auth == null || !auth.isLockedPlayer(unilogin$player())) {
+            return;
+        }
+        this.clientIsFloating = false;
+        this.aboveGroundTickCount = 0;
+        this.clientVehicleIsFloating = false;
+        this.aboveGroundVehicleTickCount = 0;
+    }
+
     private ServerPlayer unilogin$player() {
         return ((ServerGamePacketListenerImpl) (Object) this).player;
     }

@@ -147,7 +147,8 @@ tasks.named('shadowJar').configure {
     configurations = [project.configurations.bundleDeps]
 
     // Relocate non-JNI shaded dependencies; keep org.sqlite un-relocated for JNI NativeDB.
-    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    // MVStore persists type names. Keep H2 2.1.x in the same namespace as Forge.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.h2'
     relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
     relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
     relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
@@ -175,6 +176,8 @@ tasks.named('shadowJar').configure {
 
     manifest {
         attributes(manifestAttrs)
+        // Shadow 8 retains version-specific H2 and MariaDB classes in the Universal Jar.
+        attributes('Multi-Release': 'true')
     }
 
     doLast {

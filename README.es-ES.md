@@ -6,10 +6,10 @@
 
 UniLogin es un mod de inicio de sesión y registro con autoridad en el servidor para Minecraft Java Edition 1.20.6 en NeoForge 20.6.144. Mantiene bloqueado a todo jugador no autenticado o no registrado hasta que completa el registro o el inicio de sesión, protegiendo a los servidores en modo offline y de autenticación mixta frente al juego no autorizado.
 
-El mismo Universal Jar se instala en el servidor y, opcionalmente, en el cliente. El complemento de cliente es opcional: los clientes vanilla pueden autenticarse por completo mediante comandos de chat.
+Instala el Universal Jar en el servidor. Los jugadores pueden usar los comandos de chat sin instalar UniLogin en el cliente.
 
 - Registro e inicio de sesión mediante comandos de chat o una interfaz gráfica (GUI) opcional dentro del juego.
-- Protocolo de autenticación cifrado; las contraseñas se almacenan solo como hashes con sal.
+- El servidor almacena las contraseñas como hashes `bcrypt-sha256` con una sal individual.
 - Aislamiento configurable de jugadores, límites de intentos, tiempo de espera de autenticación, bloqueos temporales de cuenta/IP, sesiones por IP, registro de auditoría, localización y comandos administrativos.
 - Versión: Minecraft 1.20.6 · NeoForge 20.6.144 · Java 21 · Versión del mod 1.0.0.
 - Artefacto: `UniLogin-1.0.0-1.20.6-NeoForge.jar`.
@@ -19,11 +19,13 @@ El mismo Universal Jar se instala en el servidor y, opcionalmente, en el cliente
 ### Instalación
 
 1. Instala Minecraft 1.20.6 con NeoForge 20.6.144.
-2. Coloca `UniLogin-1.0.0-1.20.6-NeoForge.jar` en el directorio `mods/` del servidor. Este único archivo es la compilación para servidor y cliente.
+2. Coloca `UniLogin-1.0.0-1.20.6-NeoForge.jar` en el directorio `mods/` del servidor.
 3. Para usar la GUI de inicio de sesión opcional, coloca también el mismo jar en el directorio `mods/` del cliente.
 4. Inicia el servidor. En el primer arranque, UniLogin crea su configuración y base de datos en `config/unilogin/`.
 
 Con el complemento de cliente instalado, la pantalla de inicio de sesión se muestra cuando el servidor la solicita; sin el complemento de cliente, los comandos de chat siguen siendo completamente utilizables.
+
+> **Recordar contraseña** guarda la contraseña en `config/unilogin/client.json` con una ofuscación reversible. Cualquiera que pueda leer el archivo podrá recuperar la contraseña. Desactiva esta opción en equipos compartidos.
 
 ### Primera conexión
 
@@ -45,20 +47,23 @@ El modo de aislamiento predeterminado es `void`: el jugador se traslada a la dim
 | `/login gui`, `/unilogin gui` | Abre la pantalla de inicio de sesión (requiere el complemento de cliente). |
 | `/logout` | Cierra la sesión y vuelve al estado bloqueado. |
 | `/changepassword <old> <new>` | Cambia la contraseña de la cuenta. |
+| `/unregister <password>` | Elimina tu propia cuenta si esta opción está habilitada. |
 | `/unilogin info`, `register`, `unregister`, `changepassword`, `forcelogin`, `unban`, `binduuid`, `migrate`, `reload`, `purge` | Comandos de administrador (nivel de permiso 4 de forma predeterminada). |
 
 - Las contraseñas tienen entre 6 y 64 caracteres y pueden contener letras, dígitos y `_ . - ! @ # % ^ & * + = ?`. Una contraseña no puede ser igual al nombre de usuario ni figurar en la lista integrada de contraseñas comunes.
 - Configuración: `config/unilogin/config.json`. Abarca el tiempo de espera y los intentos de autenticación, el modo de aislamiento, la visualización e intervalo de los recordatorios, el almacenamiento, los bloqueos, las sesiones, la localización y las opciones relacionadas. Reinicia el servidor o ejecuta `/unilogin reload` para aplicar los cambios admitidos.
 - Almacenamiento: de forma predeterminada se usa SQLite en `config/unilogin/`; H2, MySQL/MariaDB y PostgreSQL son compatibles mediante configuración.
+- Usa `NONE` en `proxy.mode` para las conexiones directas. UniLogin aún no admite el reenvío de IP de `BUNGEE` ni de `VELOCITY`. En ambos modos, descarta la dirección del proxy como IP del jugador y desactiva las sesiones, los bloqueos y los límites de registro por IP.
+- Esta versión incluye **H2 2.1.214**. Antes de actualizar o cambiar de cargador de mods, detén el servidor y haz una copia de seguridad de la base de datos. Comprueba la compatibilidad de la versión del motor H2, el formato de archivo y los nombres de las clases del JAR. Estos nombres pueden variar incluso con la misma versión de H2. Si hay incompatibilidades, usa la versión y el JAR originales para exportar los datos de una copia a SQL. Importa el SQL en una base de datos nueva de la versión de destino. No sobrescribas los archivos originales.
 
 ## Cómo funciona
 
 - **Autoridad del servidor.** El estado de la cuenta, los desafíos, los plazos, los contadores de intentos y los bloqueos se mantienen en el servidor. La GUI del cliente es solo una vista; el servidor nunca confía en una marca «authenticated» proporcionada por el cliente.
-- **Intercambio cifrado.** Tras la unión vanilla, el servidor envía un desafío cifrado mediante el payload personalizado `unilogin:auth`. El cliente responde con una solicitud protegida por RSA-2048 OAEP-SHA-256 y AES-128-GCM; los ID de solicitud, los datos asociados y los nonces de un solo uso evitan la repetición. Las contraseñas se almacenan como hashes `bcrypt-sha256`.
+- Los clientes compatibles con el protocolo 1 protegen las solicitudes de autenticación en `unilogin:auth` con RSA-2048 OAEP-SHA-256 y AES-128-GCM. Los comandos de chat no usan este cifrado.
 - **Aislamiento.** Los jugadores no autenticados se bloquean antes de que comience el juego normal. En el modo `void`, el mod usa una dimensión de data-pack pura (`unilogin:void`; sin registro de dimensión Java), sitúa al jugador en SPECTATOR en un ancla privada y congela el movimiento y la interacción. En el modo `lockdown`, el jugador permanece en su posición y modo de juego originales con todo movimiento, interacción y acceso a contenedores bloqueados. Se permite mirar con el ratón; cualquier desviación de la posición se corrige de inmediato.
 - **Privacidad y recuperación en estado bloqueado.** Mientras está bloqueado, se ocultan a otros jugadores los metadatos de la lista de jugadores (Tab-list), la tabla de puntuaciones, el equipo y la barra de jefe, así como el chat, y la pantalla muestra recordatorios persistentes de título/subtítulo/barra de acción. Tras la autenticación, se restauran la posición, el modo de juego y los metadatos originales; `/logout` vuelve a ocultarlos. La recuperación al reconectar devuelve a un lugar seguro a los jugadores varados en el vacío.
 - **Chat y GUI.** El servidor dirige el mismo flujo con comandos de chat y mensajes localizados de título/barra de acción de vanilla. Si el complemento de cliente está instalado, `/login gui` abre la pantalla de inicio de sesión; de lo contrario, el flujo de chat sigue siendo completamente utilizable.
-- **Compatibilidad.** Para una misma versión de Minecraft, las compilaciones de Forge, Fabric y NeoForge (cuando están disponibles) comparten Protocol 1, Schema 1 y API 1.0.0, de modo que las mismas cuentas y la misma base de datos pueden usarse entre cargadores. Las distintas versiones de Minecraft no son compatibles a nivel de protocolo. El complemento de cliente debe coincidir con la versión de Minecraft y el cargador del servidor.
+- Para cada versión de Minecraft, los cargadores compatibles comparten el protocolo 1, el esquema 1 y la API 1.0.0. Antes de reutilizar los datos, comprueba el motor de la base de datos, el esquema y el formato de archivo. Si instalas el complemento del cliente, usa la misma versión de Minecraft y el mismo cargador que el servidor.
 
 ## Compilación
 
@@ -71,9 +76,11 @@ El modo de aislamiento predeterminado es `void`: el jugador se traslada a la dim
 
 En Windows, usa `gradlew.bat clean build`.
 
-- Resultado: `build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar` — el único artefacto. Es el Universal Jar tanto para servidor como para cliente.
+- Instala solo `build/libs/UniLogin-1.0.0-1.20.6-NeoForge.jar`. Los archivos marcados con `dev` o `dev-shadow` son para desarrollo.
 - Ejecuta las pruebas con `./gradlew test`.
 
 ## Licencia
 
 MITNC-1.0 — consulta [LICENSE](LICENSE).
+
+Los componentes de terceros incluidos en el jar y sus licencias se enumeran en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

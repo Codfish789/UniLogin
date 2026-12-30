@@ -53,7 +53,7 @@ class MixinWiringTest {
         JsonArray client = root.getAsJsonArray("client");
         List<String> names = new ArrayList<>();
         client.forEach(e -> names.add(e.getAsString()));
-        assertEquals(List.of("client.MinecraftMixin", "client.MultiPlayerGameModeMixin"), names);
+        assertEquals(List.of("client.MinecraftMixin", "client.MultiPlayerGameModeMixin", "client.CredentialCommandMixin"), names);
         assertEquals(1, root.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
 
         String toml = resource("/META-INF/neoforge.mods.toml");
