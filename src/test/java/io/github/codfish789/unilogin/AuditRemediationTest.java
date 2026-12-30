@@ -570,4 +570,37 @@ class AuditRemediationTest {
         assertTrue(code.contains("players.saveAll()"));
         assertTrue(code.contains("PlayerList.class.getDeclaredMethod(\"m_6765_\", ServerPlayer.class)"));
     }
+
+    @Test
+    void forcedLoginCannotBypassRestoreOrReportSuccessAfterFailure() throws Exception {
+        String auth = readSrc("src/main/java/io/github/codfish789/unilogin/core/AuthManager.java");
+        int start = auth.indexOf("public boolean completeNonSubmitSuccess(");
+        assertTrue(start >= 0);
+        String forced = auth.substring(start, auth.indexOf("\n    }", start));
+        assertTrue(forced.contains("finalizeAuthenticated(s, account, method,"));
+        assertTrue(forced.contains("s.state != State.AUTHENTICATED"));
+        assertFalse(forced.contains("s.state = State.AUTHENTICATED"));
+        String cmd = readSrc("src/main/java/io/github/codfish789/unilogin/core/UniLoginCommands.java");
+        int check = cmd.indexOf("if (!a.completeNonSubmitSuccess(");
+        int failure = cmd.indexOf("ERR_RESTORE_FAILED", check);
+        int success = cmd.indexOf("unilogin.cmd.forcelogin.success", check);
+        assertTrue(check >= 0 && failure > check && success > failure);
+        assertTrue(cmd.substring(failure, success).contains("return;"));
+    }
+
+    @Test
+    void existingRestoreWinsOverTemporaryVoidReturn() throws Exception {
+        String source = readSrc("src/main/java/io/github/codfish789/unilogin/core/Protection.java");
+        int start = source.indexOf("public boolean restoreBeforeAuthenticated(");
+        int leave = source.indexOf("s.isolationVoidActive && !restoreFromVoid(s, p)", start);
+        int move = source.indexOf("p.teleportTo(level, row.posX", start);
+        int save = source.indexOf("forceSavePlayer(p)", start);
+        int consume = source.indexOf("PendingRestoreDao.deleteIfUnchanged(", start);
+        assertTrue(start >= 0 && leave > start && move > leave && save > move && consume > save);
+        int placement = source.indexOf("private void applyPlacement(");
+        assertTrue(placement > 0);
+        String body = source.substring(placement, source.indexOf("\n    }", placement));
+        assertTrue(body.contains("if (row.hasBackup())"));
+        assertTrue(body.contains("!s.isolationVoidActive && cfg.safeSpawnEnabled"));
+    }
 }
