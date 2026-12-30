@@ -81,6 +81,25 @@ public abstract class ServerPlayNetworkHandlerMixin {
     @Shadow
     public ServerPlayerEntity player;
 
+    @Shadow
+    private boolean floating;
+    @Shadow
+    private int floatingTicks;
+    @Shadow
+    private boolean vehicleFloating;
+    @Shadow
+    private int vehicleFloatingTicks;
+
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void unilogin$resetFloatingTicksWhileLocked(CallbackInfo ci) {
+        if (unilogin$locked()) {
+            this.floating = false;
+            this.floatingTicks = 0;
+            this.vehicleFloating = false;
+            this.vehicleFloatingTicks = 0;
+        }
+    }
+
     private boolean unilogin$locked() {
         UniLoginServer s = UniLoginServer.peek();
         return s != null && s.isLockedPlayer(player);

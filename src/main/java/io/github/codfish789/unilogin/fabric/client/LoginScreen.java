@@ -170,6 +170,9 @@ public final class LoginScreen extends Screen {
             if (!this.isRegister()) {
                 String saved = ClientConfig.rememberedPasswordFor(ClientAuthState.rememberServerKey(),
                         ClientAuthState.rememberUsername());
+                if (ClientAuthState.suppressRememberAutofill) {
+                    saved = null;
+                }
                 if (saved != null && !saved.isEmpty()) {
                     this.passwordField.setText(saved);
                     this.rememberChecked = true;

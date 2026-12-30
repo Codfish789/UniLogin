@@ -97,7 +97,10 @@ class Fabric1171AdaptationTest {
         assertTrue(build.contains("options.release = 17"), "compile target must stay Java 17 (class major 61)");
         assertTrue(build.contains("id 'fabric-loom'"), "Fabric Loom build");
         assertTrue(build.contains("archiveFileName = \"${project.archives_base_name}.jar\""), "fixed jar file name");
-        assertFalse(build.contains("shadowJar"), "no shading plugin");
+        assertTrue(build.contains("inputFile.set(tasks.named('shadowJar')"), "remap the isolated dependencies");
+        assertTrue(build.contains("mergeServiceFiles()"), "relocate MariaDB service providers");
+        assertTrue(build.contains("relocate 'org.h2'"), "isolate embedded drivers");
+        assertFalse(build.contains("relocate 'org.sqlite'"), "preserve SQLite JNI bindings");
         String wrapper = read("gradle/wrapper/gradle-wrapper.properties");
         assertTrue(wrapper.contains("gradle-8.8-bin.zip"), "Gradle 8.8 wrapper is committed");
         assertTrue(Files.exists(Path.of("gradlew")) && Files.exists(Path.of("gradlew.bat")), "wrapper scripts committed");

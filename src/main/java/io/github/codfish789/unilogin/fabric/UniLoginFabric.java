@@ -32,6 +32,7 @@ public final class UniLoginFabric implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        io.github.codfish789.unilogin.core.logging.LogRedactionFilter.install();
         LOGGER.info("[UniLogin] Fabric 1.17.1 bootstrap (Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0)");
         UniLoginServer server = new UniLoginServer();
 
