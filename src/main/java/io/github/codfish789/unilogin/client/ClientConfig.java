@@ -1,9 +1,8 @@
 package io.github.codfish789.unilogin.client;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 import com.google.gson.JsonElement;
@@ -23,12 +22,14 @@ import net.minecraftforge.fml.loading.FMLPaths;
  * succeeds. No other credentials/secrets are stored locally.
  */
 public final class ClientConfig {
+    static final long MAX_CONFIG_BYTES = 65536L;
     private static volatile String lastUiMode = "AUTO";
     private static volatile String keybind = "NONE";
     private static volatile String rememberedServer;
     private static volatile String rememberedUsername;
     private static volatile String rememberedPassword;
     /** Test-only override; never set in production. */
+    private static volatile boolean autofillSuppressed;
     private static volatile Path fileOverride;
 
     private ClientConfig() {
@@ -52,11 +53,15 @@ public final class ClientConfig {
         rememberedUsername = null;
         rememberedPassword = null;
         try {
-            if (!Files.isRegularFile(f)) {
+            if (Files.isSymbolicLink(f) || !Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) {
                 return;
             }
-            JsonObject o = JsonParser.parseString(new String(Files.readAllBytes(f), StandardCharsets.UTF_8))
-                    .getAsJsonObject();
+            String text = io.github.codfish789.unilogin.core.client.ClientConfigFile
+                    .readBoundedRegularFile(f, (int) MAX_CONFIG_BYTES);
+            if (text == null) {
+                return;
+            }
+            JsonObject o = JsonParser.parseString(text).getAsJsonObject();
             if (o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive()) {
                 String m = o.get("lastUiMode").getAsString();
                 if ("GUI".equals(m) || "CHAT".equals(m) || "AUTO".equals(m)) {
@@ -90,14 +95,11 @@ public final class ClientConfig {
     public static synchronized void save() {
         try {
             Path f = file();
-            if (f.getParent() != null) {
-                Files.createDirectories(f.getParent());
-            }
             JsonObject o = new JsonObject();
             o.addProperty("configVersion", 1);
             o.addProperty("lastUiMode", lastUiMode);
             o.addProperty("keybind", keybind);
-            if (rememberedServer != null && !rememberedServer.isEmpty()
+            if (ServerKeyNormalizer.isKnown(rememberedServer) && rememberedServer != null && !rememberedServer.isEmpty()
                     && rememberedUsername != null && !rememberedUsername.isEmpty()
                     && rememberedPassword != null && !rememberedPassword.isEmpty()) {
                 o.addProperty("rememberedServer", rememberedServer);
@@ -106,11 +108,6 @@ public final class ClientConfig {
             }
             io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f, o.toString() + "\n");
             // Best effort: restrict the file to the current user on POSIX filesystems.
-            try {
-                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // Windows / non-POSIX filesystem: leave permissions unchanged
-            }
         } catch (Throwable ignored) {
             // best effort; never crash the client on config write failure
         }
@@ -175,7 +172,21 @@ public final class ClientConfig {
     }
 
     /** Returns the decoded saved password for this server/username, or null when absent/mismatched/corrupt. */
+    public static void suppressAutofill(boolean suppressed) {
+        autofillSuppressed = suppressed;
+    }
+
+    public static boolean isAutofillSuppressed() {
+        return autofillSuppressed;
+    }
+
     public static synchronized String rememberedPasswordFor(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return null;
+        }
+        if (autofillSuppressed) {
+            return null;
+        }
         String key = ServerKeyNormalizer.normalize(server);
         String user = username == null ? "" : username.trim();
         if (key.isEmpty() || user.isEmpty() || rememberedServer == null || rememberedUsername == null
@@ -195,11 +206,12 @@ public final class ClientConfig {
     public static synchronized void rememberLogin(String server, String username, String password) {
         String serverKey = ServerKeyNormalizer.normalize(server);
         String user = username == null ? "" : username.trim();
-        String encoded = RememberedSecret.encode(serverKey, user, password);
+        String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(serverKey, user, password) : "";
         if (encoded.isEmpty()) {
             forgetRemembered();
             return;
         }
+        autofillSuppressed = false;
         rememberedServer = serverKey;
         rememberedUsername = user;
         rememberedPassword = encoded;
@@ -216,6 +228,9 @@ public final class ClientConfig {
 
     /** Clears only when the saved record belongs to this exact server+username (case-insensitive). */
     public static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return;
+        }
         String key = ServerKeyNormalizer.normalize(server);
         String user = username == null ? "" : username.trim();
         if (key.isEmpty() || user.isEmpty() || rememberedServer == null || rememberedUsername == null) {

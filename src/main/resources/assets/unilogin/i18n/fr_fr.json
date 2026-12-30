@@ -84,7 +84,7 @@
   "unilogin.gui.subtitle.setPassword": "Définir un mot de passe de connexion pour votre compte premium",
   "unilogin.gui.field.password": "Mot de passe",
   "unilogin.gui.field.confirmPassword": "Confirmez le mot de passe",
-  "unilogin.gui.checkbox.rememberPassword": "Mémoriser le mot de passe",
+  "unilogin.gui.checkbox.rememberPassword": "Mémoriser uniquement sur un PC fiable",
   "unilogin.gui.placeholder.password": "Entrez le mot de passe",
   "unilogin.gui.placeholder.confirmPassword": "Entrez à nouveau le mot de passe",
   "unilogin.gui.button.login": "Se connecter",

@@ -36,20 +36,6 @@ public final class ForgeLoginGuard {
     }
 
     /**
-     * Auth dormancy (RUNTIME §4.1: online-mode sleep / singleplayer / LAN auth disabled) disables
-     * every UniLogin protection including duplicate-login refusal, so vanilla behaviour is kept.
-     */
-    private static boolean isAuthDormant(MinecraftServer server, Config cfg) {
-        if (server.usesAuthentication() && !cfg.auth.enableInOnlineMode) {
-            return true;
-        }
-        if (!server.isDedicatedServer() && !server.isPublished()) {
-            return true; // plain singleplayer world
-        }
-        return !server.isDedicatedServer() && !cfg.lan.authEnabled;
-    }
-
-    /**
      * Anti-impersonation gate (RUNTIME §4.1 #4 / UX hardening): called from
      * {@code ServerLoginPacketListenerImpl.verifyLoginAndFinishConnectionSetup(GameProfile)} HEAD —
      * i.e. after the handshake but before login success, before any Play-phase packet, and before
@@ -78,7 +64,7 @@ public final class ForgeLoginGuard {
             if (server == null || cfg == null) {
                 return false;
             }
-            if (isAuthDormant(server, cfg)) {
+            if (ForgeEvents.isExemptJoin(server, profile.getName(), cfg)) {
                 return false;
             }
             final UUID incoming = profile.getId();

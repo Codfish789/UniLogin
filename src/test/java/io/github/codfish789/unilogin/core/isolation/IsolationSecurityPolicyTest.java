@@ -79,6 +79,10 @@ final class IsolationSecurityPolicyTest {
         }
         // Default-deny means everything else is blocked at shouldHandleMessage. Assert the obvious
         // dangerous ones are NOT allow-listed.
+        assertTrue(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundChatAckPacket"),
+                "H-01: chat ack must pass while locked to keep signed chat chain intact");
+        assertTrue(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundChatSessionUpdatePacket"),
+                "H-01: chat session update must pass while locked to keep signed chat session intact");
         for (String banned : new String[]{
                 "ServerboundTeleportToEntityPacket", "ServerboundMovePlayerPacket",
                 "ServerboundPlayerActionPacket", "ServerboundUseItemOnPacket", "ServerboundUseItemPacket",
@@ -90,7 +94,6 @@ final class IsolationSecurityPolicyTest {
                 "ServerboundSignUpdatePacket", "ServerboundMoveVehiclePacket",
                 "ServerboundPlayerCommandPacket", "ServerboundPlayerInputPacket",
                 "ServerboundPlayerAbilitiesPacket", "ServerboundSetCarriedItemPacket",
-                "ServerboundChatSessionUpdatePacket", "ServerboundChatAckPacket",
                 "ServerboundPongPacket", "ServerboundResourcePackPacket",
                 "ServerboundConfigurationAcknowledgedPacket"}) {
             assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed(banned),
@@ -103,7 +106,7 @@ final class IsolationSecurityPolicyTest {
                 denied++;
             }
         }
-        assertTrue(denied >= 30, "default-deny covers all non-allow packages (" + denied + ")");
+        assertTrue(denied >= 28, "default-deny covers all non-allow packages (" + denied + ")");
     }
 
     @Test
@@ -158,6 +161,8 @@ final class IsolationSecurityPolicyTest {
         assertTrue(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundTabListPacket"));
         assertTrue(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundPlayerInfoUpdatePacket"));
         assertTrue(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundPlayerInfoRemovePacket"));
+        assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundPlayerChatPacket"),
+                "H-01: signed player chat is suppressed at sendPlayerChatMessage HEAD, not dropped in send()");
         assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundSystemChatPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundSetActionBarTextPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundBossEventPacket "),

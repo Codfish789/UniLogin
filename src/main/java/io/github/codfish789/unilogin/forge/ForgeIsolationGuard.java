@@ -296,4 +296,41 @@ public final class ForgeIsolationGuard {
             // server shutting down
         }
     }
+
+    /** [H-01] True while outbound signed player chat must be suppressed before nextChatIndex++. */
+    public static boolean shouldFilterLockedInfo(ServerPlayer player) {
+        try {
+            if (player == null) {
+                return false;
+            }
+            AuthManager rm = rm();
+            return rm != null && rm.shouldFilterLockedInfo(player.getUUID());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * [H-01] Intercepts disallowed signed commands on the server thread AFTER vanilla has already
+     * applied {@code unpackAndApplyLastSeen}, preserving the signed chat validation chain.
+     */
+    public static boolean shouldBlockLockedCommand(ServerPlayer player, String rawCommand) {
+        try {
+            AuthManager rm = rm();
+            if (player == null || ForgeEvents.isFakePlayer(player) || rm == null) {
+                return false;
+            }
+            if (!rm.isLocked(player.getUUID())) {
+                return false;
+            }
+            if (ForgeEvents.isCommandAllowedWhileLocked(rm.config(), rawCommand)) {
+                return false;
+            }
+            rm.sendLocalized(player.getUUID(), "unilogin.error.command_not_allowed");
+            return true;
+        } catch (Throwable t) {
+            LOG.debug("UniLogin signed command guard fault: {}", t.getClass().getSimpleName());
+            return ForgeLoginGuard.isLocked(player);
+        }
+    }
 }

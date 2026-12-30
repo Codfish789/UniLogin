@@ -68,8 +68,8 @@ class I18nAndPasswordTest {
         assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"));
         assertEquals("&b/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
-        assertEquals("Remember password", en.get("unilogin.gui.checkbox.rememberPassword"));
-        assertEquals("记住密码", i18n.snapshot("zh_cn").get("unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("Save password on trusted devices only", en.get("unilogin.gui.checkbox.rememberPassword"));
+        assertEquals("仅在可信设备上记住密码", i18n.snapshot("zh_cn").get("unilogin.gui.checkbox.rememberPassword"));
         assertEquals("&b/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));
     }
 
