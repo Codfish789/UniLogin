@@ -79,7 +79,7 @@ public final class IsolationSecurityPolicy {
             "ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
             "ClientboundSetObjectivePacket", "ClientboundSetScorePacket", "ClientboundResetScorePacket",
             "ClientboundSetDisplayObjectivePacket",
-            "ClientboundPlayerChatPacket", "ClientboundDisguisedChatPacket",
+            "ClientboundDisguisedChatPacket",
             "ClientboundTabListPacket", "ClientboundPlayerInfoUpdatePacket",
             "ClientboundPlayerInfoRemovePacket");
 
@@ -109,7 +109,8 @@ public final class IsolationSecurityPolicy {
             "ServerboundAcceptTeleportationPacket", "ServerboundKeepAlivePacket",
             "ServerboundClientInformationPacket", "ServerboundCustomPayloadPacket",
             "ServerboundChatCommandPacket", "ServerboundChatCommandSignedPacket", "ServerboundChatPacket",
-            "ServerboundCommandSuggestionPacket", "ServerboundChunkBatchReceivedPacket");
+            "ServerboundCommandSuggestionPacket", "ServerboundChunkBatchReceivedPacket",
+            "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket");
 
     public static boolean isPreVoidS2CDrop(String packetSimpleName) {
         return packetSimpleName != null && PRE_VOID_S2C_DROP.contains(packetSimpleName);

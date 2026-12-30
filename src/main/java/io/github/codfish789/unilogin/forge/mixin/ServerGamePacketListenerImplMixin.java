@@ -5,6 +5,10 @@ import io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.LastSeenMessages;
+import net.minecraft.network.chat.PlayerChatMessage;
+import net.minecraft.network.protocol.game.ServerboundChatCommandSignedPacket;
 
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
@@ -142,6 +146,27 @@ public abstract class ServerGamePacketListenerImplMixin {
         } catch (Throwable t) {
             // Fail-closed for suggestions: a guard fault must not expose command/player names.
             LOG.error("UniLogin tab-completion guard failed: {}", t.getClass().getName());
+            ci.cancel();
+        }
+    }
+
+    // Suppress delivery before vanilla changes the recipient's signed message chain.
+    @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true, remap = false)
+    private void unilogin$suppressLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
+        ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+        if (ForgeIsolationGuard.shouldFilterLockedInfo(player)) {
+            ci.cancel();
+        }
+    }
+
+    // Let vanilla consume acknowledgements and signed arguments before deciding whether to execute.
+    @Inject(method = "performSignedChatCommand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
+            cancellable = true, remap = false)
+    private void unilogin$blockLockedSignedCommand(ServerboundChatCommandSignedPacket packet,
+                                                    LastSeenMessages lastSeen, CallbackInfo ci) {
+        ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
+        if (ForgeIsolationGuard.shouldBlockLockedCommand(player, packet.command())) {
             ci.cancel();
         }
     }

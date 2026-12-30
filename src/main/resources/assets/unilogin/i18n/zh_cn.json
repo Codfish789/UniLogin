@@ -86,7 +86,7 @@
   "unilogin.gui.subtitle.setPassword": "请为你的正版账号设置登录密码",
   "unilogin.gui.field.password": "密码",
   "unilogin.gui.field.confirmPassword": "确认密码",
-  "unilogin.gui.checkbox.rememberPassword": "记住密码",
+  "unilogin.gui.checkbox.rememberPassword": "仅在可信设备上记住密码",
   "unilogin.gui.placeholder.password": "输入密码",
   "unilogin.gui.placeholder.confirmPassword": "再次输入密码",
   "unilogin.gui.button.login": "登录",

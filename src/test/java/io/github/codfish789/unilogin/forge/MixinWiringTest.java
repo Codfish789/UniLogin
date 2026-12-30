@@ -38,7 +38,7 @@ final class MixinWiringTest {
             "ServerLoginPacketListenerImplMixin", "ServerGamePacketListenerImplMixin",
             "ServerCommonPacketListenerImplMixin", "PlayerListMixin");
     private static final List<String> CLIENT_MIXINS = List.of(
-            "MinecraftMixin", "MultiPlayerGameModeMixin");
+            "MinecraftMixin", "MultiPlayerGameModeMixin", "ClientPacketListenerMixin");
 
     @Test
     void configSplitsServerAndClientMixinsWithoutRefmapOnForge50() throws Exception {
@@ -52,14 +52,19 @@ final class MixinWiringTest {
         assertFalse(cfg.has("refmap"), "Forge 50 official runtime: no SRG refmap may be configured");
         assertNull(MixinWiringTest.class.getClassLoader().getResourceAsStream("unilogin.refmap.json"),
                 "stale SRG refmap must not be packaged for Forge 50 official runtime");
-        assertTrue(cfg.getAsJsonArray("mixins").isEmpty(), "common mixin list must stay empty");
-        List<String> server = cfg.getAsJsonArray("server").asList().stream().map(e -> e.getAsString()).toList();
+        assertFalse(cfg.has("server"), "LAN guards must also load on integrated servers");
+        String build = java.nio.file.Files.readString(java.nio.file.Path.of("build.gradle"));
+        assertTrue(build.contains("MixinConfigs") && build.contains("unilogin.mixins.json"));
+        String mod = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/io/github/codfish789/unilogin/UniLoginMod.java"));
+        assertFalse(mod.contains("Mixins.addConfiguration("), "register before mod construction");
+        List<String> server = cfg.getAsJsonArray("mixins").asList().stream().map(e -> e.getAsString()).toList();
         List<String> client = cfg.getAsJsonArray("client").asList().stream().map(e -> e.getAsString()).toList();
         assertEquals(SERVER_MIXINS, server);
         assertEquals(CLIENT_MIXINS, client);
         assertEquals(1, cfg.get("injectors").getAsJsonObject().get("defaultRequire").getAsInt());
         assertTrue(server.contains("PlayerListMixin") && server.contains("ServerCommonPacketListenerImplMixin"),
-                "early-join + outbound-filter mixins must be in the server list");
+                "early-join + outbound-filter mixins must be shared by dedicated and integrated servers");
         assertTrue(!client.contains("PlayerListMixin") && !client.contains("ServerCommonPacketListenerImplMixin"),
                 "early-join / outbound filter mixins must never be client mixins");
     }

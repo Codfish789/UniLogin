@@ -39,6 +39,11 @@ public interface RuntimeBridge {
     /** {x, y, z, yaw, pitch}. */
     double[] position(UUID playerId);
 
+    /** Called on the server thread. Return null while the player entity is not yet available. */
+    default LockedVitals createLockedVitals(UUID playerId) {
+        return null;
+    }
+
     /**
      * task-139/143 (anchor landing): safe anchor Y at the player's current column (ground below an
      * airborne relock / join), never the void grid y. Default returns the raw current Y so pure

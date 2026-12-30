@@ -86,7 +86,7 @@
   "unilogin.gui.subtitle.setPassword": "Set a login password for your premium account",
   "unilogin.gui.field.password": "パスワード",
   "unilogin.gui.field.confirmPassword": "パスワード（確認）",
-  "unilogin.gui.checkbox.rememberPassword": "パスワードを記憶",
+  "unilogin.gui.checkbox.rememberPassword": "信頼できる端末でのみパスワードを保存",
   "unilogin.gui.placeholder.password": "Enter password",
   "unilogin.gui.placeholder.confirmPassword": "Enter password again",
   "unilogin.gui.button.login": "ログイン",
