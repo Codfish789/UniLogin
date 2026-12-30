@@ -312,7 +312,7 @@ class RememberPasswordWiringTest {
         assertTrue(stringField.contains("!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()"), "non-string fields -> no record");
         String save = between(cfg, "private static void save() {", "\n}\n");
         int keybind = save.indexOf("o.addProperty(\"keybind\"");
-        int remembered = save.indexOf("if (hasRemembered()) {");
+        int remembered = save.indexOf("if (ServerKeyNormalizer.isKnown(rememberedServer) && hasRemembered()) {");
         assertTrue(keybind > 0 && remembered > keybind, "remembered fields are appended after keybind");
         assertTrue(save.indexOf("o.addProperty(\"rememberedServer\"") > remembered);
         assertTrue(save.indexOf("o.addProperty(\"rememberedUsername\"") > remembered);
@@ -330,7 +330,11 @@ class RememberPasswordWiringTest {
         String remember = between(cfg, "static synchronized void rememberLogin(String server, String username, String password) {", "static synchronized void forgetRemembered() {");
         assertTrue(remember.contains("String serverKey = ServerKeyNormalizer.normalize(server);"));
         assertTrue(cfg.contains("import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;"));
-        assertTrue(remember.contains("String encoded = RememberedSecret.encode(serverKey, user, password);"));
+        assertTrue(remember.contains("String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(serverKey, user, password) : \"\";"),
+                "unresolved addresses must clear the record without encoding a secret");
+        assertTrue(lookup.contains("if (!ServerKeyNormalizer.isKnown(server)) {")
+                && lookup.indexOf("ServerKeyNormalizer.isKnown(server)") < lookup.indexOf("RememberedSecret.decode("),
+                "reject ambiguous addresses before autofill");
         assertFalse(cfg.contains("rememberedServer.equalsIgnoreCase")
                         || cfg.contains("rememberedUsername.equalsIgnoreCase"),
                 "canonical keys use equals(), usernames Locale.ROOT lower-case equality (no equalsIgnoreCase)");
@@ -346,10 +350,10 @@ class RememberPasswordWiringTest {
     @Test
     void allTenLocalesHaveRememberLabelInI18nAndClientLang() throws Exception {
         String[][] expected = {
-                {"en_us", "Remember password"}, {"zh_cn", "记住密码"}, {"zh_tw", "記住密碼"},
-                {"ja_jp", "パスワードを記憶"}, {"ko_kr", "비밀번호 기억"}, {"ru_ru", "Запомнить пароль"},
-                {"de_de", "Passwort merken"}, {"fr_fr", "Mémoriser le mot de passe"},
-                {"es_es", "Recordar contraseña"}, {"pt_br", "Lembrar senha"}
+                {"en_us", "Save password on trusted devices only"}, {"zh_cn", "仅在可信设备上记住密码"}, {"zh_tw", "僅在可信任的裝置上記住密碼"},
+                {"ja_jp", "信頼できる端末でのみパスワードを保存"}, {"ko_kr", "신뢰할 수 있는 기기에만 비밀번호 저장"}, {"ru_ru", "Запомнить только на доверенном ПК"},
+                {"de_de", "Nur auf vertrauten Geräten speichern"}, {"fr_fr", "Mémoriser uniquement sur un PC fiable"},
+                {"es_es", "Guardar clave solo en un equipo fiable"}, {"pt_br", "Salvar senha só em aparelho confiável"}
         };
         for (String[] e : expected) {
             String line = "\"unilogin.gui.checkbox.rememberPassword\": \"" + e[1] + "\"";

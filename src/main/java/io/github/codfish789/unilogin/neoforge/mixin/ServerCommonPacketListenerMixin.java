@@ -7,9 +7,6 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundCustomClickActionPacket;
 import net.minecraft.network.protocol.common.ServerboundPongPacket;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -17,10 +14,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 
 /**
  * 26.4.1 adaptation of the task-76/82 security filters.
@@ -93,53 +86,18 @@ public abstract class ServerCommonPacketListenerMixin {
             if (s == null || player == null || packet == null) {
                 return;
             }
-            if (s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
-                if (packet instanceof ClientboundPlayerInfoUpdatePacket pl) {
-                    UUID self = player.getUUID();
-                    boolean hasSelf = false;
-                    boolean hasOther = false;
-                    for (ClientboundPlayerInfoUpdatePacket.Entry e : pl.entries()) {
-                        if (self.equals(e.profileId())) {
-                            hasSelf = true;
-                        } else {
-                            hasOther = true;
-                        }
-                    }
-                    if (hasOther) {
-                        ci.cancel();
-                        if (hasSelf) {
-                            sph.send(new ClientboundPlayerInfoUpdatePacket(pl.actions(), List.of(player)));
-                        }
-                    }
-                    return;
-                }
-                if (packet instanceof ClientboundPlayerInfoRemovePacket pr) {
-                    UUID self = player.getUUID();
-                    List<UUID> keep = new ArrayList<>();
-                    for (UUID u : pr.profileIds()) {
-                        if (self.equals(u)) {
-                            keep.add(u);
-                        }
-                    }
-                    if (keep.size() != pr.profileIds().size()) {
-                        ci.cancel();
-                        if (!keep.isEmpty()) {
-                            sph.send(new ClientboundPlayerInfoRemovePacket(keep));
-                        }
-                    }
-                    return;
-                }
-                if (packet instanceof ClientboundSystemChatPacket gm && LockedPacketFilter.isOtherPlayerJoinLeaveMessage(gm)) {
-                    ci.cancel();
-                    return;
-                }
-                if (LockedPacketFilter.shouldDropLockedInfo(packet)) {
-                    ci.cancel();
-                    return;
-                }
-            }
-            if (s.shouldFilterPreVoidOutbound(player) && LockedPacketFilter.shouldDropPreVoid(packet)) {
+            if (LockedPacketFilter.shouldDropPreVoid(packet) && s.shouldFilterPreVoidOutbound(player)) {
                 ci.cancel();
+                return;
+            }
+            if (s.shouldFilterLockedInfo(player) && !s.isIsolationListSyncBypass(player)) {
+                Packet<?> filtered = LockedPacketFilter.filterLockedInfo(packet, player);
+                if (filtered != packet) {
+                    ci.cancel();
+                    if (filtered != null) {
+                        sph.send(filtered, callbacks);
+                    }
+                }
             }
         } catch (Throwable ignored) {
             // never let filtering fault propagate into vanilla networking

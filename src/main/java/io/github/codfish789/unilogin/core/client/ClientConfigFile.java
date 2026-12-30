@@ -4,143 +4,131 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.Collections;
 import java.util.EnumSet;
 
-/**
- * SEC-04: safe persistence for the client credential file (client.json).
- *
- * <p>Atomic unique temp file in the same directory, created owner-only (0600) on POSIX filesystems
- * and never written through a symlink (a symlinked target throws IOException before any write); the target is replaced with an atomic move when supported.
- * A symlinked target is refused. Windows/non-POSIX keeps the default ACL (best effort only).</p>
- */
+/** Owner-only persistence for client.json, which may contain a reversible remembered password. */
 public final class ClientConfigFile {
+    public static final int MAX_CONFIG_BYTES = 64 * 1024;
+
     private ClientConfigFile() {
     }
 
-    /** Maximum accepted client.json size (64 KiB). */
-    public static final int MAX_CONFIG_BYTES = 64 * 1024;
-
-    /**
-     * Reads {@code target} safely as UTF-8, refusing symlinks (both parent directory and target)
-     * and files exceeding {@code maxBytes}. Returns {@code null} when the file does not exist.
-     */
-    public static String readBoundedRegularFile(Path target, int maxBytes) throws IOException {
-        Path abs = target.toAbsolutePath().normalize();
-        if (Files.isSymbolicLink(abs)) {
-            throw new IOException("refusing to read symlink: " + abs);
+    private static Path checkedPath(Path target, boolean create) throws IOException {
+        Path file = target.toAbsolutePath().normalize();
+        Path dir = file.getParent();
+        if (dir == null || Files.isSymbolicLink(dir) || Files.isSymbolicLink(file)) {
+            throw new IOException("unsafe client config path");
         }
-        Path dir = abs.getParent();
-        if (dir == null || !Files.exists(dir, LinkOption.NOFOLLOW_LINKS)) {
-            return null;
+        Path config = dir.getParent();
+        if (config != null && Files.isSymbolicLink(config)) {
+            throw new IOException("symlinked config directory");
         }
-        if (Files.isSymbolicLink(dir)) {
-            throw new IOException("refusing to read through symlinked directory: " + dir);
+        if (create) {
+            Files.createDirectories(dir);
         }
         Path realDir = dir.toRealPath();
-        Path realTarget = realDir.resolve(abs.getFileName());
-        if (!Files.exists(realTarget, LinkOption.NOFOLLOW_LINKS)) {
+        // A launcher can place the game under a symlink, but config and unilogin must stay under it.
+        if (config != null && config.getParent() != null) {
+            Path expected = config.getParent().toRealPath().resolve(config.getFileName()).resolve(dir.getFileName());
+            if (!realDir.equals(expected)) {
+                throw new IOException("redirected client config directory");
+            }
+        }
+        Path checked = realDir.resolve(file.getFileName());
+        if (Files.exists(checked, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(checked, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("client config must be a regular file");
+        }
+        return checked;
+    }
+
+    /** Reject an oversized file even if it grows between the size check and the read. */
+    public static String readBoundedRegularFile(Path target, int maxBytes) throws IOException {
+        if (maxBytes < 0 || maxBytes > MAX_CONFIG_BYTES) {
+            throw new IllegalArgumentException("invalid client config size limit");
+        }
+        if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) {
             return null;
         }
-        if (Files.isSymbolicLink(realTarget) || !Files.isRegularFile(realTarget, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("refusing to read non-regular or symlinked file: " + realTarget);
-        }
-        long size = Files.size(realTarget);
-        if (size > maxBytes) {
-            throw new IOException("client config exceeds size limit (" + size + " > " + maxBytes + ")");
-        }
-        java.util.Set<java.nio.file.OpenOption> options = new java.util.HashSet<java.nio.file.OpenOption>();
-        options.add(StandardOpenOption.READ);
-        options.add(LinkOption.NOFOLLOW_LINKS);
-        try (SeekableByteChannel ch = Files.newByteChannel(realTarget, options)) {
-            if (ch.size() > maxBytes) {
+        Path file = checkedPath(target, false);
+        try (SeekableByteChannel in = Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            if (in.size() > maxBytes) {
                 throw new IOException("client config exceeds size limit");
             }
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream((int) Math.min(size, maxBytes));
-            ByteBuffer buf = ByteBuffer.allocate(4096);
-            int total = 0;
-            while (true) {
-                buf.clear();
-                int n = ch.read(buf);
-                if (n < 0) {
-                    break;
+            ByteBuffer data = ByteBuffer.allocate(maxBytes + 1);
+            while (in.read(data) >= 0) {
+                if (!data.hasRemaining()) {
+                    throw new IOException("client config exceeds size limit");
                 }
-                total += n;
-                if (total > maxBytes) {
-                    throw new IOException("client config exceeded size limit during read");
-                }
-                out.write(buf.array(), 0, n);
             }
-            return out.toString(StandardCharsets.UTF_8);
+            return new String(data.array(), 0, data.position(), StandardCharsets.UTF_8);
         }
     }
 
-    /** Writes {@code json} to {@code target} atomically, refusing symlink targets and validating parent real path. */
+    private static void restrictToOwner(Path file) throws IOException {
+        AclFileAttributeView view = Files.getFileAttributeView(file, AclFileAttributeView.class,
+                LinkOption.NOFOLLOW_LINKS);
+        if (view == null) {
+            throw new IOException("owner-only permissions unavailable for client config");
+        }
+        UserPrincipal owner = view.getOwner();
+        AclEntry grant = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+                .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build();
+        view.setAcl(Collections.singletonList(grant));
+        for (AclEntry entry : view.getAcl()) {
+            if (entry.type() == AclEntryType.ALLOW && !owner.equals(entry.principal())) {
+                throw new IOException("client config ACL still permits other users");
+            }
+        }
+    }
+
     public static void writePrivateAtomically(Path target, String json) throws IOException {
-        Path abs = target.toAbsolutePath().normalize();
-        Path dir = abs.getParent();
-        Path realTarget = abs;
-        Path realDir = dir;
-        if (dir != null) {
-            if (Files.exists(dir, LinkOption.NOFOLLOW_LINKS) && Files.isSymbolicLink(dir)) {
-                throw new IOException("refusing to write through symlinked directory: " + dir);
-            }
-            Files.createDirectories(dir);
-            if (Files.isSymbolicLink(dir)) {
-                throw new IOException("refusing to write through symlinked directory: " + dir);
-            }
-            realDir = dir.toRealPath();
-            realTarget = realDir.resolve(abs.getFileName());
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_CONFIG_BYTES) {
+            throw new IOException("client config exceeds size limit");
         }
-        if (Files.isSymbolicLink(abs) || Files.isSymbolicLink(realTarget)) {
-            throw new IOException("refusing to write through symlink: " + abs);
-        }
-        Path tmp = null;
+        Path file = checkedPath(target, true);
+        Path dir = file.getParent();
+        boolean posix = Files.getFileStore(dir).supportsFileAttributeView("posix");
+        Path temp = posix
+                ? Files.createTempFile(dir, ".client-", ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+                : Files.createTempFile(dir, ".client-", ".tmp");
         try {
-            if (realDir != null) {
-                try {
-                    tmp = Files.createTempFile(realDir, "client.json.", ".tmp",
-                            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-                } catch (RuntimeException unsupported) {
-                    tmp = Files.createTempFile(realDir, "client.json.", ".tmp");
-                }
-            } else {
-                tmp = Files.createTempFile("client.json.", ".tmp");
+            // Do not write secret bytes until the temporary file is private.
+            if (!posix) {
+                restrictToOwner(temp);
             }
-            java.util.Set<java.nio.file.OpenOption> options = new java.util.HashSet<java.nio.file.OpenOption>();
-            options.add(StandardOpenOption.WRITE);
-            options.add(StandardOpenOption.TRUNCATE_EXISTING);
-            options.add(LinkOption.NOFOLLOW_LINKS);
-            try (SeekableByteChannel ch = Files.newByteChannel(tmp, options)) {
-                ByteBuffer buf = ByteBuffer.wrap(json.getBytes(StandardCharsets.UTF_8));
-                while (buf.hasRemaining()) {
-                    ch.write(buf);
+            try (SeekableByteChannel out = Files.newByteChannel(temp, StandardOpenOption.WRITE,
+                    LinkOption.NOFOLLOW_LINKS)) {
+                ByteBuffer data = ByteBuffer.wrap(bytes);
+                while (data.hasRemaining()) {
+                    out.write(data);
                 }
             }
-            try {
-                Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // non-POSIX filesystem (Windows): best effort only
+            if (!checkedPath(target, false).equals(file)) {
+                throw new IOException("client config directory changed during save");
             }
             try {
-                Files.move(tmp, realTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (Exception e) {
-                Files.move(tmp, realTarget, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
             }
-            tmp = null;
         } finally {
-            if (tmp != null) {
-                try {
-                    Files.deleteIfExists(tmp);
-                } catch (Throwable ignored) {
-                    // best effort cleanup
-                }
-            }
+            Files.deleteIfExists(temp);
         }
     }
 }

@@ -1030,6 +1030,8 @@ public final class Database implements AutoCloseable {
         public String expectedPasswordHash;
         /** If non-null, the current auth_source must equal this. */
         public String expectedSource;
+        /** Set only for IP auto-login, using the epoch observed during account resolution. */
+        public Long expectedSessionEpoch;
         public long now;
         public String ip;
         public boolean grantIpSession;
@@ -1057,7 +1059,7 @@ public final class Database implements AutoCloseable {
     /**
      * Atomically applies a successful authentication (password/premium/ip-session/forcelogin),
      * including optional hash upgrade, rename, source upgrade and UUID binding. Re-checks the
-     * verified hash and ban state inside the transaction.
+     * verified hash, IP session and ban state inside the transaction.
      */
     public LoginResult completeLogin(LoginParams p) throws StorageException {
         return write(() -> {
@@ -1075,6 +1077,14 @@ public final class Database implements AutoCloseable {
                     }
                     if (cur.banUntil > p.now) {
                         return new LoginResult(AccountStatus.BANNED, cur, cur.banUntil - p.now);
+                    }
+                    // The queued request may predate a logout, password change or session renewal.
+                    // Check the locked row and the time after acquiring it, before mutating anything.
+                    if (p.expectedSessionEpoch != null && (cur.sessionEpoch != p.expectedSessionEpoch.longValue()
+                            || !"OFFLINE".equals(cur.authSource) || p.ip == null || p.ip.isEmpty()
+                            || !p.ip.equals(cur.sessionIp)
+                            || cur.sessionExpireTime <= Math.max(p.now, System.currentTimeMillis()))) {
+                        return new LoginResult(AccountStatus.IDENTITY_CONFLICT, cur, 0);
                     }
                     if (p.bindUuid != null && !p.bindUuid.equals(cur.uuid)) {
                         try (PreparedStatement ps = c.prepareStatement("SELECT id FROM " + t("accounts") + " WHERE uuid=? AND id<>?")) {
@@ -1562,7 +1572,8 @@ public final class Database implements AutoCloseable {
                         ins.setFloat(7, r.yaw);
                         ins.setFloat(8, r.pitch);
                         if (r.inventoryBackup == null) {
-                            ins.setNull(9, java.sql.Types.BLOB);
+                            // PostgreSQL maps VARBINARY to bytea, while BLOB selects an OID.
+                            ins.setNull(9, java.sql.Types.VARBINARY);
                             ins.setNull(10, java.sql.Types.VARCHAR);
                             ins.setNull(11, java.sql.Types.VARCHAR);
                         } else {
@@ -1708,24 +1719,26 @@ public final class Database implements AutoCloseable {
      * before the cutoff. Already committed batches stay committed when a later batch fails (partial).
      */
     public PurgeResult purge(int days, long now, Set<Long> onlineAccountIds) throws StorageException {
-        long cutoff = now - days * 86_400_000L;
+        final long cutoff = now - days * 86_400_000L;
+        final Set<Long> online = onlineAccountIds == null ? java.util.Collections.emptySet() : new HashSet<>(onlineAccountIds);
         int accounts = 0;
         int restores = 0;
         while (true) {
             try {
-                final long fcut = cutoff;
-                final Set<Long> online = onlineAccountIds == null ? Set.of() : new HashSet<>(onlineAccountIds);
                 int[] batch = write(() -> {
                     try {
                         return tx(c -> {
                             List<Long> ids = new ArrayList<>();
+                            // A full page of online accounts must not hide later inactive players.
+                            // Lock candidates until the snapshot and account deletes commit together.
                             String sql = "SELECT id FROM " + t("accounts") + " WHERE COALESCE(NULLIF(last_login_time,0), register_time) < ?"
-                                    + " AND (ban_until = 0 OR ban_until <= ?) ORDER BY id LIMIT 500";
+                                    + " AND (ban_until = 0 OR ban_until <= ?) ORDER BY id LIMIT ?" + forUpdate();
                             try (PreparedStatement ps = c.prepareStatement(sql)) {
-                                ps.setLong(1, fcut);
+                                ps.setLong(1, cutoff);
                                 ps.setLong(2, now);
+                                ps.setLong(3, 500L + online.size());
                                 try (ResultSet rs = ps.executeQuery()) {
-                                    while (rs.next()) {
+                                    while (ids.size() < 500 && rs.next()) {
                                         long id = rs.getLong(1);
                                         if (!online.contains(id)) {
                                             ids.add(id);
@@ -1733,34 +1746,28 @@ public final class Database implements AutoCloseable {
                                     }
                                 }
                             }
-                            if (ids.isEmpty()) {
-                                int rdel;
-                                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore") + " WHERE updated_at < ?")) {
-                                    ps.setLong(1, fcut);
+                            int rdel = 0;
+                            int adel = 0;
+                            if (!ids.isEmpty()) {
+                                String in = placeholders(ids.size());
+                                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore") + " WHERE account_id IN (" + in + ")")) {
+                                    for (int i = 0; i < ids.size(); i++) {
+                                        ps.setLong(i + 1, ids.get(i));
+                                    }
                                     rdel = ps.executeUpdate();
                                 }
-                                return new int[]{0, rdel};
-                            }
-                            int rdel = 0;
-                            // rows of purged accounts
-                            String in = placeholders(ids.size());
-                            try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore") + " WHERE account_id IN (" + in + ")")) {
-                                for (int i = 0; i < ids.size(); i++) {
-                                    ps.setLong(i + 1, ids.get(i));
+                                try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("accounts") + " WHERE id IN (" + in + ")")) {
+                                    for (int i = 0; i < ids.size(); i++) {
+                                        ps.setLong(i + 1, ids.get(i));
+                                    }
+                                    adel = ps.executeUpdate();
                                 }
-                                rdel += ps.executeUpdate();
                             }
-                            // any stale rows regardless of account (updated_at < cutoff)
+                            // /unregister intentionally leaves a recoverable snapshot. Expire it by
+                            // age, even when there are no eligible accounts in this batch.
                             try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("pending_restore") + " WHERE updated_at < ?")) {
-                                ps.setLong(1, fcut);
+                                ps.setLong(1, cutoff);
                                 rdel += ps.executeUpdate();
-                            }
-                            int adel;
-                            try (PreparedStatement ps = c.prepareStatement("DELETE FROM " + t("accounts") + " WHERE id IN (" + in + ")")) {
-                                for (int i = 0; i < ids.size(); i++) {
-                                    ps.setLong(i + 1, ids.get(i));
-                                }
-                                adel = ps.executeUpdate();
                             }
                             return new int[]{adel, rdel};
                         });
@@ -1770,7 +1777,7 @@ public final class Database implements AutoCloseable {
                 });
                 accounts += batch[0];
                 restores += batch[1];
-                if (batch[0] == 0) {
+                if (batch[0] < 500) {
                     return new PurgeResult(accounts, restores, true);
                 }
             } catch (StorageException e) {

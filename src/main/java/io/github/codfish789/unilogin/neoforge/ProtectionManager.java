@@ -54,6 +54,7 @@ public final class ProtectionManager {
         s.savedAllowFlying = player.getAbilities().mayfly;
         s.savedFlying = player.getAbilities().flying;
         // Capture pre-lock vitals so tick enforcement clamps to them without refilling above them.
+        s.savedHealth = player.getHealth();
         s.savedFoodLevel = player.getFoodData().getFoodLevel();
         s.savedSaturationLevel = player.getFoodData().getSaturationLevel();
         s.savedAirSupply = player.getAirSupply();
@@ -625,6 +626,10 @@ public final class ProtectionManager {
                 continue;
             }
             try {
+                // The vanilla connection tracks floating ticks separately from the entity's onGround flag.
+                if (p.connection != null) {
+                    p.connection.resetFlyingTicks();
+                }
                 enforce(s, p, now);
             } catch (Throwable t) {
                 UniLoginNeoForge.LOGGER.debug("[UniLogin] protection tick error for {}: {}", s.username, t.getClass().getSimpleName());
@@ -693,15 +698,23 @@ public final class ProtectionManager {
         p.setOnGround(true);
         UniLoginConfig.Protection prot = protectionConfig();
         if (prot.damageImmunity) {
+            if (s.savedHealth > 0.0f && p.getHealth() > s.savedHealth) {
+                p.setHealth(s.savedHealth);
+            }
             int capFire = Math.max(0, s.savedFireTicks);
             if (p.getRemainingFireTicks() != capFire) {
                 p.setRemainingFireTicks(capFire);
             }
+        } else {
+            s.savedHealth = p.getHealth();
+            s.savedFireTicks = Math.max(0, p.getRemainingFireTicks());
         }
         if (prot.oxygenLock && s.savedAirSupply != Integer.MIN_VALUE) {
             if (p.getAirSupply() != s.savedAirSupply) {
                 p.setAirSupply(s.savedAirSupply);
             }
+        } else {
+            s.savedAirSupply = p.getAirSupply();
         }
         if (prot.hungerLock && s.savedFoodLevel >= 0) {
             if (p.getFoodData().getFoodLevel() != s.savedFoodLevel) {
@@ -710,6 +723,9 @@ public final class ProtectionManager {
             if (s.savedSaturationLevel >= 0f && p.getFoodData().getSaturationLevel() != s.savedSaturationLevel) {
                 p.getFoodData().setSaturation(s.savedSaturationLevel);
             }
+        } else {
+            s.savedFoodLevel = p.getFoodData().getFoodLevel();
+            s.savedSaturationLevel = p.getFoodData().getSaturationLevel();
         }
         if (prot.blindnessEnabled) {
             applyBlindness(s, p);

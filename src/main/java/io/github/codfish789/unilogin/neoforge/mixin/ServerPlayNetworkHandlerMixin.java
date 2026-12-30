@@ -166,11 +166,10 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    /**
-     * H-01: intercept signed commands on the server thread AFTER unpackAndApplyLastSeen has
-     * applied the client's LastSeenMessages update, preventing signed-chat desync kicks.
-     */
-    @Inject(method = "performSignedChatCommand", at = @At("HEAD"), cancellable = true)
+    // Let vanilla apply last-seen updates and collect signed arguments before blocking execution.
+    @Inject(method = "performSignedChatCommand", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/commands/Commands;performCommand(Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/commands/ParseBox$Result;Ljava/lang/String;)V"),
+            cancellable = true)
     private void unilogin$onSignedCommandExecution(ServerboundChatCommandSignedPacket packet,
                                                    LastSeenMessages lastSeenMessages, CallbackInfo ci) {
         UniLoginServer s = UniLoginServer.peek();

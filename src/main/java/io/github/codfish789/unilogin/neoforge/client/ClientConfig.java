@@ -69,6 +69,9 @@ final class ClientConfig {
         }
         try {
             String text = ClientConfigFile.readBoundedRegularFile(f, ClientConfigFile.MAX_CONFIG_BYTES);
+            if (text == null) {
+                return;
+            }
             JsonObject o = JsonParser.parseString(text).getAsJsonObject();
             String m = o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive() ? o.get("lastUiMode").getAsString() : null;
             if (MODE_GUI.equals(m) || MODE_CHAT.equals(m)) {
@@ -133,6 +136,9 @@ final class ClientConfig {
      * this exact canonical server + lower-cased username and passes checksum/UTF-8 validation.
      */
     static synchronized String rememberedPasswordFor(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return null;
+        }
         ensureLoaded();
         if (!sameRecord(server, username)) {
             return null;
@@ -148,7 +154,7 @@ final class ClientConfig {
         ensureLoaded();
         String serverKey = ServerKeyNormalizer.normalize(server);
         String user = username == null ? "" : username.trim();
-        String encoded = RememberedSecret.encode(serverKey, user, password);
+        String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(serverKey, user, password) : "";
         if (encoded == null || encoded.isEmpty()) {
             rememberedServer = null;
             rememberedUsername = null;
@@ -173,6 +179,9 @@ final class ClientConfig {
 
     /** Removes the remembered record only when it matches the given server + username. */
     static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return;
+        }
         ensureLoaded();
         if (!sameRecord(server, username)) {
             return;
@@ -226,14 +235,13 @@ final class ClientConfig {
     private static void save() {
         Path f = file();
         try {
-            Files.createDirectories(f.getParent());
             JsonObject o = new JsonObject();
             o.addProperty("configVersion", 1);
             if (lastUiMode != null) {
                 o.addProperty("lastUiMode", lastUiMode);
             }
             o.addProperty("keybind", keybind == null ? "NONE" : keybind);
-            if (hasRemembered()) {
+            if (ServerKeyNormalizer.isKnown(rememberedServer) && hasRemembered()) {
                 o.addProperty("rememberedServer", rememberedServer);
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);

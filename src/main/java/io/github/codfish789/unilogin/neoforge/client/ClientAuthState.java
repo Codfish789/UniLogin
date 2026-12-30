@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.neoforge.client;
 
 import io.github.codfish789.unilogin.api.AuthMethod;
+import io.github.codfish789.unilogin.core.WhitelistRegex;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
@@ -9,6 +10,7 @@ import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCrypto;
 import io.github.codfish789.unilogin.core.protocol.WireCodec;
+import io.github.codfish789.unilogin.core.security.PasswordPolicy;
 import io.github.codfish789.unilogin.neoforge.UniLoginNeoForge;
 import io.github.codfish789.unilogin.neoforge.NeoForgeNetwork;
 import net.minecraft.client.Minecraft;
@@ -306,12 +308,9 @@ public final class ClientAuthState {
                     e.getClass().getSimpleName(), e.getMessage());
             return;
         }
-        Pattern p;
-        try {
-            p = Pattern.compile(ch.whitelistRegex());
-        } catch (RuntimeException e) {
-            UniLoginNeoForge.LOGGER.warn("[UniLogin] client Challenge rejected: whitelist regex compile failed: {}: {}",
-                    e.getClass().getSimpleName(), e.getMessage());
+        Pattern p = PasswordPolicy.compileWhitelist(ch.whitelistRegex());
+        if (p == null) {
+            UniLoginNeoForge.LOGGER.warn("[UniLogin] client Challenge rejected: invalid or unsafe whitelist regex");
             return;
         }
         if (ch.defaultUiMode() != 1 && ch.defaultUiMode() != 2) {
@@ -632,7 +631,8 @@ public final class ClientAuthState {
                 error = "unilogin.error.password_too_short";
             } else if (password.length() > maxLen) {
                 error = "unilogin.error.password_too_long";
-            } else if (whitelistPattern == null || !whitelistPattern.matcher(password).matches()) {
+            } else if (!PasswordPolicy.hardCharsetValid(password)
+                    || !WhitelistRegex.matches(whitelistPattern, password)) {
                 error = "unilogin.error.password_charset";
             } else if (username() != null && password.equalsIgnoreCase(username())) {
                 error = "unilogin.error.password_equals_username";
