@@ -49,7 +49,7 @@ class VoidReturnWiringTest {
     }
 
     @Test
-    void resumeFlagOnlyFromOnUnlock() throws Exception {
+    void resumeFlagOnlyDuringUnlockOrDurableRestore() throws Exception {
         String pm = read("ProtectionManager.java");
         int onUnlock = pm.indexOf("public static void onUnlock(");
         int onRelock = pm.indexOf("public static void onRelock(", onUnlock);
@@ -62,7 +62,14 @@ class VoidReturnWiringTest {
                 "resume=true must not be passed from any non-onUnlock path");
 
         String server = read("UniLoginServer.java");
-        assertFalse(server.contains("restoreFromVoid(s, player, true)"), "disconnect/pre-disconnect must not resume");
+        int start = server.indexOf("private void beginRestoreBeforeAuth(");
+        int end = server.indexOf("private void afterRestoreConsumed(", start);
+        assertTrue(start >= 0 && end > start);
+        String restore = server.substring(start, end);
+        int leave = restore.indexOf("restoreFromVoid(s, player, true)");
+        assertTrue(leave >= 0 && leave < restore.indexOf("savePlayerDataStrict(player);"));
+        String nonRestore = server.substring(0, start) + server.substring(end);
+        assertFalse(nonRestore.contains("restoreFromVoid(s, player, true)"), "disconnect/pre-disconnect must not resume");
         assertFalse(server.contains("restoreFromVoid(existing, player, true)"), "disconnect/rescue must not resume");
         assertTrue(server.contains("ProtectionManager.restoreFromVoid(s, player);"), "old 2-arg call sites kept");
     }
