@@ -395,39 +395,27 @@ public final class AccountDao {
      */
     public static PurgeBatch purgeBatch(Connection c, String prefix, long cutoff, long now, Set<String> onlineLower, int limit) throws SQLException {
         PurgeBatch out = new PurgeBatch();
-        StringBuilder sql = new StringBuilder("SELECT id, username_lower FROM " + prefix + "accounts "
-                + "WHERE COALESCE(NULLIF(last_login_time, 0), register_time) < ? AND ban_until <= ?");
-        List<String> online = new ArrayList<>();
-        if (onlineLower != null) {
-            for (String s : onlineLower) {
-                if (online.size() < 300) {
-                    online.add(s);
-                }
-            }
-        }
-        if (!online.isEmpty()) {
-            sql.append(" AND username_lower NOT IN (");
-            for (int i = 0; i < online.size(); i++) {
-                sql.append(i == 0 ? "?" : ",?");
-            }
-            sql.append(")");
-        }
-        sql.append(" ORDER BY id LIMIT ").append(Math.max(1, limit));
+        int batchSize = Math.max(1, Math.min(500, limit));
+        // Avoid a SQL bind limit or truncation of the online set. Reading one extra
+        // candidate per online player suffices to find a full batch when one exists.
+        int onlineCount = onlineLower == null ? 0 : onlineLower.size();
+        String sql = "SELECT id, username_lower FROM " + prefix + "accounts "
+                + "WHERE COALESCE(NULLIF(last_login_time, 0), register_time) < ? AND ban_until <= ?"
+                + " ORDER BY id LIMIT ?" + (c.getMetaData().supportsSelectForUpdate() ? " FOR UPDATE" : "");
         List<Long> ids = new ArrayList<>();
-        try (PreparedStatement ps = c.prepareStatement(sql.toString())) {
-            int idx = 1;
-            ps.setLong(idx++, cutoff);
-            ps.setLong(idx++, now);
-            for (String s : online) {
-                ps.setString(idx++, s);
-            }
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, cutoff);
+            ps.setLong(2, now);
+            ps.setLong(3, (long) batchSize + onlineCount);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    out.candidates++;
-                    ids.add(rs.getLong(1));
+                while (ids.size() < batchSize && rs.next()) {
+                    if (onlineLower == null || !onlineLower.contains(rs.getString(2))) {
+                        ids.add(rs.getLong(1));
+                    }
                 }
             }
         }
+        out.candidates = ids.size();
         if (!ids.isEmpty()) {
             StringBuilder del = new StringBuilder("DELETE FROM " + prefix + "pending_restore WHERE account_id IN (");
             for (int i = 0; i < ids.size(); i++) {

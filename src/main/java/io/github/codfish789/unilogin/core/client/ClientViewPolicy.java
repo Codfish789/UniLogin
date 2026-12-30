@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.core.client;
 
+import io.github.codfish789.unilogin.core.WhitelistRegex;
 import io.github.codfish789.unilogin.protocol.Protocol;
 
 /**
@@ -163,14 +164,9 @@ public final class ClientViewPolicy {
                 return "unilogin.error.password_charset";
             }
         }
-        if (whitelistRegex != null && !whitelistRegex.isEmpty()) {
-            try {
-                if (!java.util.regex.Pattern.compile(whitelistRegex).matcher(password).matches()) {
-                    return "unilogin.error.password_charset";
-                }
-            } catch (java.util.regex.PatternSyntaxException e) {
-                return "unilogin.error.password_charset";
-            }
+        if (whitelistRegex != null && !whitelistRegex.isEmpty()
+                && !WhitelistRegex.matches(WhitelistRegex.compile(whitelistRegex), password)) {
+            return "unilogin.error.password_charset";
         }
         if (username != null && !username.isEmpty() && password.equalsIgnoreCase(username)) {
             return "unilogin.error.password_equals_username";
@@ -203,5 +199,20 @@ public final class ClientViewPolicy {
             }
         }
         return false;
+    }
+
+    /** Inspect only the command name. Never retain the argument string. */
+    public static boolean invalidatesRememberedPassword(String command) {
+        if (command == null) {
+            return false;
+        }
+        int start = command.startsWith("/") ? 1 : 0;
+        int end = start;
+        while (end < command.length() && !Character.isWhitespace(command.charAt(end))) {
+            end++;
+        }
+        String name = command.substring(start, end);
+        return "logout".equalsIgnoreCase(name) || "unregister".equalsIgnoreCase(name)
+                || "changepassword".equalsIgnoreCase(name) || "cp".equalsIgnoreCase(name);
     }
 }
