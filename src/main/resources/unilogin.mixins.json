@@ -9,9 +9,14 @@
     "PlayerListS2CPacketAccessor",
     "PlayerManagerMixin",
     "ServerLoginNetworkHandlerMixin",
-    "ServerPlayNetworkHandlerMixin"
+    "ServerPlayNetworkHandlerMixin",
+    "MobEntityMixin",
+    "ServerPlayerEntityMixin",
+    "HungerManagerAccessor"
   ],
-  "client": [],
+  "client": [
+    "ClientPlayerEntityMixin"
+  ],
   "server": [],
   "injectors": {
     "defaultRequire": 1

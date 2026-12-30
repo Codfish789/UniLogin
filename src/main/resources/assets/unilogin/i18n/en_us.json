@@ -167,5 +167,5 @@
   "unilogin.reminder.subtitle.login": "&b/login&r &7<password>",
   "unilogin.reminder.actionbar": "&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}",
   "unilogin.cmd.gui.disabled": "{prefix}&eWindow login is disabled by the server. Please use &a/login &7<password>&e.",
-  "unilogin.gui.checkbox.rememberPassword": "Remember password"
+  "unilogin.gui.checkbox.rememberPassword": "Save password on trusted devices only"
 }

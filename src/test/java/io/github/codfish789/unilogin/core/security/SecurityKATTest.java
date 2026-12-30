@@ -74,7 +74,7 @@ class SecurityKATTest {
         assertEquals(75, PasswordPolicy.HARD_WHITELIST.length());
         assertTrue(PasswordPolicy.isValidWhitelistRegex(PasswordPolicy.DEFAULT_REGEX));
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]{1,64}$"));
-        assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9]+$"), "must accept every hard-set character");
+        assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9]+$"), "M-07: narrowing the hard whitelist is allowed");
         assertFalse(PasswordPolicy.isValidWhitelistRegex(".*"));
         assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=? ]+$"), "space must not be allowed");
         assertFalse(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]+$|.*"), "loosening via alternation rejected");

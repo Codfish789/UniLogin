@@ -86,30 +86,20 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Shadow
     private boolean floating;
-
     @Shadow
     private int floatingTicks;
+    @Shadow
+    private boolean vehicleFloating;
+    @Shadow
+    private int vehicleFloatingTicks;
 
-    /**
-     * 1.16.5-specific false-positive fix (retrofit task-107): this handler cancels locked players'
-     * movement packets at HEAD (freeze / void snap-back), so vanilla's {@code onPlayerMove} never
-     * recomputes the server-side {@code floating} flag. Vanilla {@code ServerPlayNetworkHandler.tick()}
-     * increments {@code floatingTicks} whenever that stale flag is true (even for spectators) and
-     * disconnects at &gt;80 ticks with {@code multiplayer.disconnect.flying}. A player who was
-     * airborne (e.g. /logout while jumping, or raw movement over air) just before locking would be
-     * kicked ~4s into the void wait room. Clear the stale anti-fly state every tick while locked;
-     * after authentication the flag is recomputed normally by vanilla from real movement packets.
-     */
     @Inject(method = "tick", at = @At("HEAD"))
-    private void unilogin$clearStaleFloatingAntiFly(CallbackInfo ci) {
-        try {
-            UniLoginServer s = UniLoginServer.peek();
-            if (s != null && s.isLockedPlayer(player) && (floating || floatingTicks != 0)) {
-                floating = false;
-                floatingTicks = 0;
-            }
-        } catch (Throwable ignored) {
-            // never let the anti-fly reset interfere with vanilla tick handling
+    private void unilogin$resetFloatingTicksWhileLocked(CallbackInfo ci) {
+        if (unilogin$locked()) {
+            this.floating = false;
+            this.floatingTicks = 0;
+            this.vehicleFloating = false;
+            this.vehicleFloatingTicks = 0;
         }
     }
 
@@ -132,8 +122,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
      *  - authentication re-sends the full player list and disables these filters; /logout hides
      *    other players and actively clears already-delivered client metadata.
      */
-    @Inject(method = "sendPacket(Lnet/minecraft/network/Packet;)V", at = @At("HEAD"), cancellable = true)
-    private void unilogin$filterLockedOutbound(Packet<?> packet, CallbackInfo ci) {
+    @Inject(method = "sendPacket(Lnet/minecraft/network/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V", at = @At("HEAD"), cancellable = true)
+    private void unilogin$filterLockedOutbound(Packet<?> packet,
+            io.netty.util.concurrent.GenericFutureListener<?> listener, CallbackInfo ci) {
         try {
             UniLoginServer s = UniLoginServer.peek();
             if (s == null || player == null || packet == null) {

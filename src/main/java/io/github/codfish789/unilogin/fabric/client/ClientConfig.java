@@ -6,11 +6,9 @@ import io.github.codfish789.unilogin.core.client.RememberedSecret;
 import io.github.codfish789.unilogin.core.client.ServerKeyNormalizer;
 import net.fabricmc.loader.api.FabricLoader;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 
 /**
@@ -28,6 +26,7 @@ final class ClientConfig {
 
     static final String MODE_GUI = "GUI";
     static final String MODE_CHAT = "CHAT";
+    static final long MAX_CONFIG_BYTES = 65_536L;
 
     private static String lastUiMode; // null = no memory yet
     private static String keybind = "NONE";
@@ -54,11 +53,16 @@ final class ClientConfig {
         rememberedUsername = null;
         rememberedPassword = null;
         Path f = file();
-        if (!Files.isRegularFile(f)) {
+        if (!Files.exists(f, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(f)
+                || !Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
         try {
-            String text = io.github.codfish789.unilogin.core.util.J8.readString(f, StandardCharsets.UTF_8);
+            String text = io.github.codfish789.unilogin.core.client.ClientConfigFile
+                    .readBoundedRegularFile(f, (int) MAX_CONFIG_BYTES);
+            if (text == null) {
+                return;
+            }
             JsonObject o = new JsonParser().parse(text).getAsJsonObject();
             String m = o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive() ? o.get("lastUiMode").getAsString() : null;
             if (MODE_GUI.equals(m) || MODE_CHAT.equals(m)) {
@@ -131,6 +135,9 @@ final class ClientConfig {
      * be decoded/validated.
      */
     static synchronized String rememberedPasswordFor(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return null;
+        }
         ensureLoaded();
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return null;
@@ -150,7 +157,7 @@ final class ClientConfig {
     static synchronized void rememberLogin(String server, String username, String password) {
         ensureLoaded();
         String key = ServerKeyNormalizer.normalize(server);
-        String encoded = RememberedSecret.encode(key, username, password);
+        String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(key, username, password) : "";
         if (encoded.isEmpty()) {
             clearRememberedFields();
             save();
@@ -171,6 +178,9 @@ final class ClientConfig {
 
     /** Clears the record only when it belongs to the same (server, username); otherwise untouched. */
     static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return;
+        }
         ensureLoaded();
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return;
@@ -200,25 +210,18 @@ final class ClientConfig {
     private static void save() {
         Path f = file();
         try {
-            Files.createDirectories(f.getParent());
             JsonObject o = new JsonObject();
             o.addProperty("configVersion", 1);
             if (lastUiMode != null) {
                 o.addProperty("lastUiMode", lastUiMode);
             }
             o.addProperty("keybind", keybind == null ? "NONE" : keybind);
-            if (isRecordPresent()) {
+            if (ServerKeyNormalizer.isKnown(rememberedServer) && isRecordPresent()) {
                 o.addProperty("rememberedServer", rememberedServer);
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
             }
             io.github.codfish789.unilogin.core.client.ClientConfigFile.writePrivateAtomically(f, o.toString());
-            // Best effort on POSIX filesystems: owner read/write only. Windows: untouched.
-            try {
-                Files.setPosixFilePermissions(f, PosixFilePermissions.fromString("rw-------"));
-            } catch (Throwable ignored) {
-                // not a POSIX filesystem or unsupported: ignore
-            }
         } catch (Throwable ignored) {
             // persistence failure must never break gameplay or authentication
         }

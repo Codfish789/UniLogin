@@ -726,7 +726,7 @@ public final class UniLoginConfig {
         private String str(String secName, String path, String def, java.util.function.Predicate<String> valid) {
             // path may be nested with dots relative to secName; only one level supported here
             String full = secName.isEmpty() ? path : secName + "." + path;
-            JsonObject sec = section(secName, reload && old != null);
+            JsonObject sec = section(secName, false);
             String raw = null;
             if (secName.isEmpty()) {
                 raw = rawString(root, "", path, null);
