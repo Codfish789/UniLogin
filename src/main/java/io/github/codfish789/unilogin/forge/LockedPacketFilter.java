@@ -180,19 +180,9 @@ public final class LockedPacketFilter {
     private static final UUID ZERO_UUID = new UUID(0L, 0L);
 
     /**
-     * task-104: selective filter for 1.16.5's single {@code SChatPacket} (ChatType CHAT / SYSTEM /
-     * GAME_INFO):
-     * <ul>
-     *   <li>{@code CHAT} with a non-zero sender UUID = another player's chat (or /me) → drop;
-     *       {@code CHAT} with the zero UUID = server/UniLogin feedback → keep;</li>
-     *   <li>{@code SYSTEM}: vanilla join/leave broadcasts (translatable
-     *       {@code multiplayer.player.joined / left / joined.renamed}) and death messages
-     *       (translatable keys starting with {@code death.}) → drop; every other SYSTEM message
-     *       (UniLogin guide / errors / green confirmations / logout line, command feedback) → keep;</li>
-     *   <li>{@code GAME_INFO} (actionbar-class messages) → keep.</li>
-     * </ul>
-     * UniLogin's own chat is sent via {@code ServerPlayer.sendMessage(Component, Util.NIL_UUID)}
-     * which is {@code SChatPacket(SYSTEM, zeroUUID)} and literal text → always kept.
+     * Block all CHAT packets because dedicated servers can strip the sender accessor.
+     * Whispers, team chat, joins, leaves and deaths can also arrive as SYSTEM messages.
+     * Keep literal UniLogin feedback and GAME_INFO action bars visible.
      */
     public static boolean shouldDropLockedChat(IPacket<?> packet) {
         if (!(packet instanceof SChatPacket)) {
@@ -217,7 +207,7 @@ public final class LockedPacketFilter {
                 return true;
             }
             if (type == ChatType.SYSTEM) {
-                return isJoinLeaveOrDeathMessage(chatMessage(chat));
+                return isLockedPlayerMessage(chatMessage(chat));
             }
             // GAME_INFO (actionbar-class), unknown or unreadable: keep (never hide UniLogin/feedback).
             return false;
@@ -282,12 +272,14 @@ public final class LockedPacketFilter {
         }
     }
 
-    /** task-104: vanilla 1.16.5 join/leave and death broadcasts are translatable system chat. */
-    private static boolean isJoinLeaveOrDeathMessage(ITextComponent message) {
+    /** Vanilla sends whispers and team messages as translatable components. */
+    private static boolean isLockedPlayerMessage(ITextComponent message) {
         if (message instanceof TranslationTextComponent) {
             String key = translationKey((TranslationTextComponent) message);
             return IsolationSecurityPolicy.isJoinLeaveMessageKey(key)
-                    || IsolationSecurityPolicy.isDeathMessageKey(key);
+                    || IsolationSecurityPolicy.isDeathMessageKey(key)
+                    || "commands.message.display.incoming".equals(key)
+                    || "chat.type.team.text".equals(key);
         }
         return false;
     }

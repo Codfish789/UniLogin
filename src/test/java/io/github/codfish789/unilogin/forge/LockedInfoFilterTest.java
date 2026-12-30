@@ -63,6 +63,11 @@ class LockedInfoFilterTest {
         }
         // death/join messages are dropped regardless of a non-zero sender as well
         assertTrue(LockedPacketFilter.shouldDropLockedChat(translatable("death.attack.mob", ChatType.SYSTEM, OTHER)));
+        for (String key : new String[] {"commands.message.display.incoming", "chat.type.team.text"}) {
+            assertTrue(LockedPacketFilter.shouldDropLockedChat(translatable(key, ChatType.SYSTEM, OTHER)));
+            assertTrue(LockedPacketFilter.shouldDropLockedChat(translatable(key, ChatType.SYSTEM, ZERO)));
+            assertTrue(LockedPacketFilter.shouldDropLockedChat(translatable(key, ChatType.CHAT, ZERO)));
+        }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.forge.mixin;
 
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
+import io.github.codfish789.unilogin.forge.MetadataView;
 
 import io.netty.util.concurrent.Future;
 import io.netty.util.concurrent.GenericFutureListener;
@@ -45,11 +46,9 @@ public abstract class ServerGamePacketListenerImplMixin {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
 
     /**
-     * task-76 P1-2: as soon as a player's play connection is created (before the vanilla join
-     * packets / chunks / position are sent) mark it as pre-void pending so the send hook below can
-     * suppress overworld world-data until the player is actually inside unilogin:void. Only done
-     * when the effective isolation mode is void (explicit lockdown / fallback never filters).
-     */
+      * Hide player metadata before vanilla join packets arrive in both isolation modes.
+      * World and position packets are withheld only for players entering the void.
+      */
     @Inject(method = "<init>", at = @At("RETURN"))
     private void unilogin$beginPreVoidWindow(MinecraftServer server, NetworkManager connection,
                                               ServerPlayerEntity player, CallbackInfo ci) {
@@ -95,6 +94,8 @@ public abstract class ServerGamePacketListenerImplMixin {
             ServerPlayerEntity player = ((ServerPlayNetHandler) (Object) this).player;
             if (ForgeLoginGuard.shouldDropOutbound(player, packet)) {
                 ci.cancel();
+            } else {
+                MetadataView.record(this, packet);
             }
         } catch (Throwable t) {
             LOG.warn("UniLogin outbound packet filter (listener overload) failed: {}", t.getClass().getSimpleName());

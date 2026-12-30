@@ -62,6 +62,12 @@ class MetadataRestoreOrderTest {
         assertTrue(team > clear, "team create must be after pre-clear");
         assertTrue(obj > clear, "objective ADD must be after pre-clear");
         assertTrue(bar > clear, "bossbar add must be after pre-clear");
+        assertFalse(src.contains("sb.getObjectives()"), "never send or clear hidden objectives");
+        assertTrue(restore.contains("sb.getDisplayObjective(slot)") || restore.contains("displayedObjectives(sb)"),
+                "restore only objectives visible in display slots");
+        int visibleToPlayer = restore.indexOf("bar.isVisible() && bar.getPlayers().contains(p)");
+        assertTrue(visibleToPlayer > clear && visibleToPlayer < bar,
+                "resync only visible boss bars assigned to this player");
         assertEquals(1, count(restore, "new net.minecraft.network.play.server.STeamsPacket(team, 0)"), "one team create loop");
         assertEquals(1, count(restore, "STeamsPacket(team, 0)"), "one team create loop");
         assertEquals(1, count(restore, "Operation.ADD"), "one bossbar add loop");

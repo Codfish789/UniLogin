@@ -82,7 +82,7 @@ public final class ForgeLoginGuard {
             return;
         }
         AuthManager rm = UniLoginMod.runtime();
-        if (rm == null || !rm.voidFilterActive() || ForgeEvents.isFakePlayer(player)) {
+        if (rm == null || ForgeEvents.isFakePlayer(player)) {
             return;
         }
         MinecraftServer server = player.getServer();
@@ -115,22 +115,17 @@ public final class ForgeLoginGuard {
             }
             boolean voidFilter = rm.voidFilterActive();
             boolean preVoid = rm.shouldFilterPreVoidOutbound(id);
-            boolean locked = rm.isLocked(id);
+            boolean locked = rm.shouldFilterLockedInfo(id);
             if (preVoid && LockedPacketFilter.shouldDropPreVoid(packet)) {
                 return true;
             }
-            if (!voidFilter) {
-                // Explicit legacy lockdown / fallback: the in-place protection only. Tab / chat /
-                // metadata are NOT hidden here (old mode keeps the world/Tab visible).
-                return false;
-            }
-            if ((preVoid || locked) && LockedPacketFilter.shouldDropLockedWorldState(packet)) {
+            if (voidFilter && locked && LockedPacketFilter.shouldDropLockedWorldState(packet)) {
                 // Vanilla sends spawn-position / world-border after PlayerLoggedInEvent, i.e. after
                 // the void teleport already consumed the pre-void mark: never leak overworld
                 // world-state into the locked void waiting room.
                 return true;
             }
-            if ((preVoid || locked) && LockedPacketFilter.isPlayerInfo(packet)) {
+            if (locked && LockedPacketFilter.isPlayerInfo(packet)) {
                 // 1.16.5's dedicated-server runtime jar omits the client-only
                 // SPlayerListItemPacket getters (getEntries/getAction), so never introspect the
                 // packet: drop it and re-send ONLY the locked player's own entry, built
@@ -150,11 +145,11 @@ public final class ForgeLoginGuard {
                 }
                 return true;
             }
-            // task-96 + task-104: for the whole locked void episode (pre-void join window and in
-            // void), drop new Team / Scoreboard / BossBar metadata, Tab header/footer, the
+            // task-96 + task-104: throughout the join and lock, including lockdown and
+            // void, drop new Team / Scoreboard / BossBar metadata, Tab header/footer, the
             // combat-kill death screen packet, and selectively other players' chat / join-leave /
             // death system messages.
-            if ((preVoid || locked) && (LockedPacketFilter.shouldDropLockedInfo(packet)
+            if (locked && (LockedPacketFilter.shouldDropLockedInfo(packet)
                     || LockedPacketFilter.shouldDropLockedChat(packet))) {
                 return true;
             }

@@ -33,4 +33,15 @@ public final class PendingRestore {
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
+
+    /** Registration may backfill the account ID and updatedAt without changing the escrowed data. */
+    public boolean sameSnapshot(PendingRestore other) {
+        return other != null && playerKey.equals(other.playerKey) && createdAt == other.createdAt
+                && java.util.Objects.equals(dimension, other.dimension)
+                && posX == other.posX && posY == other.posY && posZ == other.posZ
+                && yaw == other.yaw && pitch == other.pitch
+                && java.util.Objects.equals(backupFormat, other.backupFormat)
+                && java.util.Objects.equals(backupSha256, other.backupSha256)
+                && java.util.Arrays.equals(inventoryBackup, other.inventoryBackup);
+    }
 }
