@@ -10,15 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * task-236 static wiring/order tests for the metadata pre-clear before auth restore and the
- * join-time metadata clear (NeoForge 1.21.1 / 1.21.11; session is created via PlayerLoggedInEvent,
- * after vanilla already delivered join-time pre-existing Team/Scoreboard/BossBar state).
- *
- * <p>Minecraft classes are not on the test compile/runtime classpath, so these pin the source
- * order and the compiled class marker instead of instantiating AuthManager. Raw meta31 / real
- * client evidence lives in the scratch verification logs.</p>
- */
+/** Verifies outbound filtering, relock cleanup and the order of post-authentication sync. */
 class MetadataPreclearOrderTest {
     private static final Path AUTH_SRC =
             Path.of("src/main/java/io/github/codfish789/unilogin/core/AuthManager.java");
@@ -71,7 +63,6 @@ class MetadataPreclearOrderTest {
         // check executable body only (the javadoc deliberately mentions what the helper does NOT do).
         String helper = helperSrc.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//.*$", "");
         for (String need : new String[]{
-                "isVoidIsolationEnabled()",
                 "ClientboundSetPlayerTeamPacket.createRemovePacket(team)",
                 "listPlayerScores(obj)",
                 "ClientboundResetScorePacket",
@@ -101,25 +92,12 @@ class MetadataPreclearOrderTest {
     }
 
     @Test
-    void joinTimeClearRunsAfterSessionRegistrationAndBeforeAuthWork() throws Exception {
-        String join = slice(source(),
-                "private void handleJoin(ServerPlayer player)",
-                "private long lastLoopbackWarn;");
+    void initialJoinCannotDiscloseNamesThroughRemovalPackets() throws Exception {
+        String join = slice(source(), "private void handleJoin(ServerPlayer player)", "private long lastLoopbackWarn;");
         int put = join.lastIndexOf("sessions.put(uuid, s);");
-        int bypass = join.indexOf("s.isolationListSyncBypass = true;", put);
-        int clear = join.indexOf("clearClientMetadataBeforeAuthRestore(player);", put);
-        int submit = join.indexOf("submitAuth(", put);
-        assertTrue(put >= 0, "normal (locked) session must still be registered");
-        assertTrue(bypass > put, "join clear must run under isolationListSyncBypass after session put");
-        assertTrue(clear > bypass, "join clear must call the metadata-only helper");
-        assertTrue(submit > clear, "join clear must run before the auth worker is submitted");
-        // the bypass flag is restored right after the clear and the clear is gated on void mode.
-        assertTrue(join.contains("s.isolationListSyncBypass = prevBypass;"));
-        assertTrue(join.contains("if (isVoidIsolationEnabled())"));
-        // join clear itself must not remove other players from the list/Tab (metadata-only).
-        String block = join.substring(bypass, join.indexOf("s.isolationListSyncBypass = prevBypass;", bypass));
-        assertFalse(block.contains("ClientboundPlayerInfoRemovePacket"));
-        assertFalse(block.contains("ClientboundPlayerInfoUpdatePacket"));
+        assertTrue(put >= 0 && join.indexOf("submitAuth(", put) > put);
+        assertFalse(join.contains("clearClientMetadataBeforeAuthRestore(player);"));
+        assertFalse(join.contains("s.isolationListSyncBypass = true;"));
     }
 
     @Test
@@ -141,5 +119,19 @@ class MetadataPreclearOrderTest {
         assertTrue(exemptPut > 0 && lockedPut > exemptPut, "exempt and locked join paths must stay distinct");
         // the metadata-only helper is a separate method and the relock clear keeps its own player-list removal.
         assertTrue(src.contains("public void clearClientMetadataBeforeAuthRestore(ServerPlayer p)"));
+    }
+
+    @Test
+    void privacyAppliesToInitialJoinAndLockdownWithoutSuppressingWorldPackets() throws Exception {
+        String text = source();
+        int start = text.indexOf("public boolean shouldFilterLockedInfo(");
+        assertTrue(start > 0);
+        String guard = text.substring(start, text.indexOf("\n    }", start));
+        assertTrue(guard.contains("!isFakePlayer(player) && !isExemptLogin("));
+        assertTrue(guard.contains("!s.isolationListSyncBypass"));
+        assertTrue(guard.contains("s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING"));
+        assertTrue(!guard.contains("isVoidIsolationEnabled()") && !guard.contains("isolationVoidFailed"));
+        int world = text.indexOf("public boolean shouldFilterPreVoidOutbound(");
+        assertTrue(world > 0 && text.substring(world, text.indexOf("\n    }", world)).contains("isVoidIsolationEnabled()"));
     }
 }

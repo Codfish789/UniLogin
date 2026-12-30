@@ -739,7 +739,17 @@ public final class UniLoginCommands {
                                     reply(src, "unilogin.error.account_temp_banned", Map.of("minutes", Long.toString(Math.max(1L, (updated.banUntil - now + 59_999L) / 60_000L))));
                                     return;
                                 }
-                                a.completeNonSubmitSuccess(ts, updated, io.github.codfish789.unilogin.api.AuthMethod.FORCE_LOGIN, true);
+                                if (a.session(ts.uuid) != ts || (ts.state != AuthManager.State.UNAUTHENTICATED
+                                        && ts.state != AuthManager.State.AUTHENTICATING)) {
+                                    reply(src, "unilogin.error.target_not_online", java.util.Collections.emptyMap());
+                                    auditAdmin(a, src, "forcelogin", target, "DENIED", "ERR_TARGET_NOT_ONLINE", null);
+                                    return;
+                                }
+                                if (!a.completeNonSubmitSuccess(ts, updated, io.github.codfish789.unilogin.api.AuthMethod.FORCE_LOGIN, true)) {
+                                    auditAdmin(a, src, "forcelogin", updated.usernameCanonical, "ERROR", "ERR_RESTORE_FAILED", null);
+                                    reply(src, "unilogin.error.restore_failed", java.util.Collections.emptyMap());
+                                    return;
+                                }
                                 auditAdmin(a, src, "forcelogin", updated.usernameCanonical, "SUCCESS", null, null);
                                 reply(src, "unilogin.cmd.forcelogin.success", Map.of("player", updated.usernameCanonical));
                             });

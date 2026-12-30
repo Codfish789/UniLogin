@@ -1569,24 +1569,8 @@ public final class AuthManager implements ApiBridge.Backend {
         // the very next tick before any Challenge is sent.
         armJoinDeadline(s, System.currentTimeMillis(), cfg.authTimeoutSeconds);
         sessions.put(uuid, s);
-        // task-236: Forge/Neo players join via PlayerLoggedInEvent, which fires AFTER vanilla has
-        // already sent join-time pre-existing Team/Scoreboard(sidebar/objective)/BossBar state to
-        // this client. With the session now registered the locked-info filter covers later
-        // updates; clear the already-delivered metadata once (under bypass) so the locked void
-        // view does not leak sidebar/team/bossbar. Metadata-only: server state/player list stay.
-        try {
-            if (isVoidIsolationEnabled()) {
-                boolean prevBypass = s.isolationListSyncBypass;
-                s.isolationListSyncBypass = true;
-                try {
-                    clearClientMetadataBeforeAuthRestore(player);
-                } finally {
-                    s.isolationListSyncBypass = prevBypass;
-                }
-            }
-        } catch (Throwable t) {
-            LOG.debug("UniLogin: join-time metadata clear failed ({})", t.getClass().getSimpleName());
-        }
+        // The outbound filter already protects the initial connection. Removal packets
+        // expose names and IDs, so send them only when clearing a previous authenticated view.
 
         final ServerPlayer playerRef = player;
         boolean submitted = submitAuth(() -> resolveArrivalAsync(s, playerRef, onlineForcedStrong));
@@ -1669,6 +1653,10 @@ public final class AuthManager implements ApiBridge.Backend {
     private void resolveArrivalAsync(Session s, ServerPlayer player, boolean onlineForcedStrong) {
         try {
             Arrival a = s.arrival;
+            // A previous connection may have staged a restore before the operator changed modes.
+            // Auto-login paths must see it too. Do the existence check off the server thread.
+            s.restoreRowPresent = storage.read(c -> io.github.codfish789.unilogin.storage.PendingRestoreDao
+                    .exists(c, cfg.tablePrefix, a.playerKey));
             if (!a.offlineArrival && !onlineForcedStrong) {
                 boolean hasTextures = false;
                 try {
@@ -1802,6 +1790,7 @@ public final class AuthManager implements ApiBridge.Backend {
         try {
             protection.onLockStarted(s);
         } catch (Throwable t) {
+            s.restoreBlocked = true;
             LOG.error("UniLogin: protection lock start failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
     }
@@ -3168,47 +3157,19 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /** Applies a non-AuthSubmit success path (chat command, admin forcelogin, etc.). */
-    public void completeNonSubmitSuccess(Session s, Account account, AuthMethod method, boolean sendChatSuccess) {
-        if (s == null || s.state == State.CLOSED || account == null) {
-            return;
+    public boolean completeNonSubmitSuccess(Session s, Account account, AuthMethod method, boolean sendChatSuccess) {
+        if (s == null || s.state == State.CLOSED || sessions.get(s.uuid) != s || account == null) {
+            return false;
         }
-        boolean bypassedPreVoid = preVoidJoin.remove(s.uuid) && !s.voidIsolated;
-        s.state = State.AUTHENTICATED;
-        s.inFlight = false;
-        s.apiSource = AuthLogic.sourceOf(account);
-        s.accountId = account.id;
-        s.authenticatedSessionEpoch = account.sessionEpoch;
-        s.authenticatedSessionExpiry = account.sessionExpireTime;
-        s.remainingAttempts = 255;
-        s.attemptToken++;
-        s.pendingRequestId = 0;
-        s.nextReminderAt = 0;
-        s.violations = 0;
-        s.authenticatedOnce = true;
-        boolean hadChallenge = s.challengeSent;
-        destroyKeys(s);
-        s.challengeSent = false;
-        ServerPlayer p = player(s.uuid);
-        clearTitle(s, p);
-        ApiBridge.dispatch(new UniLoginAuthSuccessEvent(System.currentTimeMillis(), s.uuid, account.usernameCanonical,
-                s.apiSource, method));
-        if (hadChallenge && s.hello) {
-            sendAuthResult(s, 0, 0L, Protocol.OK, 255, 0, 0, method.getProtocolValue());
+        // Administrative login must pass the same durable restore barrier as a password login.
+        finalizeAuthenticated(s, account, method, AuthLogic.sourceOf(account), null, null);
+        if (sessions.get(s.uuid) != s || s.state != State.AUTHENTICATED) {
+            return false;
         }
         if (sendChatSuccess) {
             sendChat(s, "unilogin.chat.login.success", java.util.Collections.emptyMap());
         }
-        if (p != null) {
-            try {
-                protection.onAuthenticated(s, p);
-            } catch (Throwable t) {
-                LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
-            }
-            if (bypassedPreVoid) {
-                resyncWorldAfterPreVoidBypass(p);
-            }
-            resyncVisibilityAfterAuth(s, p);
-        }
+        return true;
     }
 
     // ------------------------------------------------------------------ disconnect / cleanup
@@ -3842,24 +3803,18 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    /** task-82: hide other players' list entries / team / scoreboard / bossbar / chat while locked in void mode. */
+    /** Privacy is independent of the dimension or fallback used to lock a player. */
     public boolean shouldFilterLockedInfo(ServerPlayer player) {
-        if (player == null || !isVoidIsolationEnabled()) {
+        if (player == null || cfg == null || server == null) {
             return false;
         }
-        try {
-            Session s = sessions.get(player.getUUID());
-            if (s == null) {
-                return preVoidJoin.contains(player.getUUID());
-            }
-            if (s.isolationListSyncBypass || s.state == State.CLOSED
-                    || s.state == State.AUTHENTICATED || s.state == State.EXEMPT) {
-                return false;
-            }
-            return s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING;
-        } catch (Throwable t) {
-            return false;
+        Session s = sessions.get(player.getUUID());
+        if (s == null) {
+            // Vanilla's first scoreboard and Tab updates can precede PlayerLoggedInEvent.
+            return !isFakePlayer(player) && !isExemptLogin(server, player.getGameProfile());
         }
+        return !s.isolationListSyncBypass
+                && (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING);
     }
 
     public boolean isListSyncBypass(ServerPlayer player) {
@@ -3934,7 +3889,7 @@ public final class AuthManager implements ApiBridge.Backend {
 
     /** task-82: after successful authentication restore the full player list / scoreboard / bossbar state. */
     public void resyncVisibilityAfterAuth(Session s, ServerPlayer p) {
-        if (p == null || !isVoidIsolationEnabled()) {
+        if (p == null) {
             return;
         }
         boolean prev = s != null && s.isolationListSyncBypass;
@@ -4010,7 +3965,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * already be authenticated) so the clear packets pass the locked-info filter.
      */
     public void clearClientMetadataBeforeAuthRestore(ServerPlayer p) {
-        if (p == null || !isVoidIsolationEnabled()) {
+        if (p == null) {
             return;
         }
         MinecraftServer srv = server;
@@ -4100,7 +4055,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * Any new metadata packets while locked stay filtered; a later /login re-syncs the full state.
      */
     public void hideOtherInfoOnRelock(Session s, ServerPlayer p) {
-        if (p == null || !isVoidIsolationEnabled()) {
+        if (p == null) {
             return;
         }
         boolean prev = s != null && s.isolationListSyncBypass;
