@@ -2163,11 +2163,11 @@ public final class UniLoginServer {
         }
     }
 
-    /** Force-saves all online player data (vanilla {@code PlayerManager.saveAllPlayerData}; the single-player save method is protected). */
+    /** The vanilla writer can swallow an I/O failure. Verify the replacement before deleting the backup. */
     private void savePlayerDataStrict(ServerPlayer player) throws Exception {
-        // saveAllPlayerData() writes every online player's data, including this player, so the
-        // restored position/inventory are durable before the pending_restore row is consumed.
+        PlayerSaveVerifier verifier = PlayerSaveVerifier.capture(server, player);
         server.getPlayerList().saveAll();
+        verifier.verify();
     }
 
     /** Common AUTHENTICATED transition: events, OK result, protection unlock and logging. */
