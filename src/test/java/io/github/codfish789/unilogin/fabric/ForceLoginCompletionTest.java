@@ -67,6 +67,18 @@ class ForceLoginCompletionTest {
     }
 
     @Test
+    void pendingRestoreLeavesVoidBeforeApplyingDurableState() throws Exception {
+        ordered(method("UniLoginServer", "private boolean applyExistingRestore("),
+                "if (rl.row.inventoryBackup != null)", "clearOnlineInventory(player);");
+        ordered(method("UniLoginServer", "private void beginRestoreBeforeAuth("),
+                "s.isolationVoidActive && !ProtectionManager.restoreFromVoid(s, player)",
+                "throw new IllegalStateException(", "s.anchored = false;", "if (invList != null)",
+                "savePlayerDataStrict(player);", "db.consumePendingRestore(");
+        ordered(method("UniLoginServer", "public boolean shouldFilterPreVoidOutbound("),
+                "s.restoreArmed && !s.anchored && s.state == AuthState.AUTHENTICATING", "return false;");
+    }
+
+    @Test
     void restoreMustCompleteBeforeAdminSuccess() throws Exception {
         String cmd = method("FabricCommands", "private static int adminForceLogin(");
         ordered(cmd, "fs.attemptToken != token", "if (facc == null)", "ApiRuntime.dispatch(pre)",

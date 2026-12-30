@@ -482,6 +482,11 @@ public final class UniLoginServer {
         if (s == null || s.isolationVoidDisconnecting) {
             return false;
         }
+        // The pending restore is already leaving isolation. Its final position packet must
+        // reach the client even while the database commit is still in flight.
+        if (s.restoreArmed && !s.anchored && s.state == AuthState.AUTHENTICATING) {
+            return false;
+        }
         boolean voidLoaded = false;
         try {
             Identifier id = Identifier.tryParse(IsolationPolicy.VOID_DIMENSION);
@@ -1633,7 +1638,7 @@ public final class UniLoginServer {
         s.restoreArmed = true;
         s.restoreRow = rl.row;
         s.restoreInventory = rl.parsed;
-        if (config.protection.inventoryBackupEnabled && rl.row.inventoryBackup != null) {
+        if (rl.row.inventoryBackup != null) {
             clearOnlineInventory(player);
             LOG.info("[UniLogin] pending_restore reused for {}: inventory cleared for staged restore", s.username);
         }
@@ -1896,6 +1901,12 @@ public final class UniLoginServer {
         }
         if (err == null) {
             try {
+                // Reconnecting after a policy change can combine a pending restore with void
+                // isolation. Leave spectator mode before saving. Otherwise onUnlock would also
+                // teleport the player back to the temporary safe spawn after consuming the row.
+                if (s.isolationVoidActive && !ProtectionManager.restoreFromVoid(s, player)) {
+                    throw new IllegalStateException("Could not leave void isolation");
+                }
                 // The player is about to be moved back to the original position; disable the
                 // safe-spawn anchor enforcement for this AUTHENTICATING window (the tick guard
                 // would otherwise pull the restored position back to the safe spawn).
