@@ -67,6 +67,24 @@ class ForceLoginCompletionTest {
     }
 
     @Test
+    void metadataPrivacyIsIndependentOfVoidIsolation() throws Exception {
+        String guard = method("UniLoginServer", "public boolean shouldFilterLockedInfo(");
+        ordered(guard, "if (s == null)", "!isFakePlayer(player)", "!isLoginExempt(",
+                "!s.closed", "AuthState.UNAUTHENTICATED", "AuthState.AUTHENTICATING");
+        assertFalse(guard.contains("isVoidIsolationEnabled"));
+        assertFalse(guard.contains("isolationVoidFailed"));
+        for (String name : new String[]{"resyncPlayerListAfterAuth",
+                "resyncScoreboardAndBossBarsAfterAuth",
+                "hideOtherPlayersInList",
+                "clearScoreboardTeamBossBarForLocked"}) {
+            String body = method("UniLoginServer", "public void " + name + "(");
+            assertFalse(body.contains("isVoidIsolationEnabled()"));
+            assertFalse(body.contains("voidDimensionLoaded()"));
+            assertFalse(body.contains("IsolationPolicy.VOID_DIMENSION"));
+        }
+    }
+
+    @Test
     void pendingRestoreLeavesVoidBeforeApplyingDurableState() throws Exception {
         ordered(method("UniLoginServer", "private boolean applyExistingRestore("),
                 "if (rl.row.inventoryBackup != null)", "clearOnlineInventory(player);");
