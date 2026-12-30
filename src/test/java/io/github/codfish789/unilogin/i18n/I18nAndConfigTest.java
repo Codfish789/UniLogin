@@ -22,6 +22,14 @@ import static org.junit.Assert.assertTrue;
 /** i18n dictionaries/fallback/rendering + config defaults/validation/reload tests. */
 public class I18nAndConfigTest {
 
+    @Test
+    public void guiPasswordAlphabetPreservesLiteralAmpersandsAndPercentSigns() {
+        String symbols = "_ . - ! @ # % ^ & * + = ?";
+        assertEquals(symbols, I18n.toLegacyText(symbols));
+        assertEquals("\u00a7cError \u00a76" + symbols + "\u00a7R &z &",
+                I18n.toLegacyText("&cError &6" + symbols + "&R &z &"));
+    }
+
     private static final Set<String> ALLOWED_GUI = new HashSet<String>(Arrays.asList("/login gui", "/unilogin gui"));
 
     @Test
