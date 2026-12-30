@@ -260,14 +260,6 @@ public final class UniLoginCommands {
         reply(src, "unilogin.error.no_permission", java.util.Collections.emptyMap());
     }
 
-    private static boolean isUnique(SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
-        String m = e.getMessage();
-        return m != null && (m.toLowerCase(Locale.ROOT).contains("unique") || m.toLowerCase(Locale.ROOT).contains("duplicate entry"));
-    }
 
     // ------------------------------------------------------------------ player commands
 
@@ -500,7 +492,7 @@ public final class UniLoginCommands {
                     try {
                         return (int) AccountDao.insert(c, cfg.tablePrefix, na);
                     } catch (SQLException e) {
-                        if (isUnique(e)) {
+                        if (UniqueViolation.matches(e)) {
                             return -1;
                         }
                         throw e;
