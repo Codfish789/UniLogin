@@ -705,7 +705,11 @@ public final class GuiUniLogin extends GuiScreen {
         super.drawScreen(mouseX, mouseY, partialTicks);
 
         // Tooltips last (native hover text); eye icons are code-drawn over the grey buttons.
-        if (pwEye != null && pwEye.visible && inside(mouseX, mouseY, this.eyeX, this.passBoxY,
+        if (rememberHit(mouseX, mouseY)) {
+            drawHoveringText(this.fontRenderer.listFormattedStringToWidth(
+                    ClientRuntime.tr("unilogin.gui.tooltip.rememberPassword"), Math.max(80, Math.min(200, width / 2 - 16))),
+                    mouseX, mouseY, this.fontRenderer);
+        } else if (pwEye != null && pwEye.visible && inside(mouseX, mouseY, this.eyeX, this.passBoxY,
                 VanillaUiLayout.EYE_SIZE, VanillaUiLayout.EYE_SIZE)) {
             drawHoveringText(Collections.singletonList(ClientRuntime.tr(revealPw
                     ? "unilogin.gui.button.hidePassword" : "unilogin.gui.button.showPassword")),
