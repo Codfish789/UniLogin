@@ -9,6 +9,8 @@ import com.mojang.authlib.GameProfile;
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.NetworkManager;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
@@ -71,6 +73,18 @@ public final class UniLoginPlayerList extends DedicatedPlayerList {
                     t.getClass().getName(), t.getMessage());
             return new String[0];
         }
+    }
+
+    @Override
+    public void initializeConnectionToPlayer(NetworkManager manager, EntityPlayerMP player) {
+        // Vanilla queues the initial roster, scoreboard and teams before PlayerLoggedInEvent.
+        AuthManager auth = UniLoginMod.runtime();
+        if (auth != null && !ForgeEvents.isExemptJoin(mcServer, player.getScoreboardName(), auth.config())
+                && !UniLoginChannelGuard.install(player, manager)) {
+            manager.closeChannel(Components.fromLegacy("UniLogin: please reconnect."));
+            return;
+        }
+        super.initializeConnectionToPlayer(manager, player);
     }
 
     @Override

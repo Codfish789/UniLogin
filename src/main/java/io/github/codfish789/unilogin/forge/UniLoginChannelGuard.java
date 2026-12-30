@@ -53,7 +53,7 @@ import org.apache.logging.log4j.Logger;
 
 /**
  * Forge 1.13.2 per-connection Netty guards for unauthenticated (locked) players, installed on the
- * player's own channel pipeline at {@code PlayerLoggedInEvent}. Forge 1.13.2 / 25.0.x ships no
+ * player's own channel pipeline before the first roster snapshot. Forge 1.13.2 / 25.0.x ships no
  * SpongePowered Mixin runtime, so the guards are plain Netty channel handlers rather than mixins.
  *
  * <p><b>Inbound deny-by-default allowlist while locked</b> (locked state = AuthManager
@@ -161,18 +161,18 @@ public final class UniLoginChannelGuard {
     }
 
     /**
-     * Installs the inbound + outbound guards on THIS connection's pipeline at PlayerLoggedInEvent.
+     * Installs the inbound + outbound guards on THIS connection's pipeline before the first roster snapshot.
      * Always inspects the current channel's pipeline (never a UUID-keyed "already installed" flag):
      * a same-UUID reconnect is a brand-new Netty channel and must get its own handlers. Returns
      * false on any failure so the caller can fail closed (disconnect instead of running with
      * partial protection).
      */
     public static boolean install(EntityPlayerMP player) {
-        if (player == null || player.connection == null) {
-            return false;
-        }
+        return player != null && player.connection != null && install(player, player.connection.netManager);
+    }
+
+    static boolean install(EntityPlayerMP player, NetworkManager manager) {
         try {
-            NetworkManager manager = player.connection.netManager;
             Channel channel = manager == null ? null : manager.channel();
             if (channel == null || !channel.isActive()) {
                 LOG.error("UniLogin guard install failed: Netty channel unavailable for {}",
@@ -180,7 +180,6 @@ public final class UniLoginChannelGuard {
                 return false;
             }
             UUID uuid = player.getUniqueID();
-//__CHANNEL_BODY__
             ChannelPipeline p = channel.pipeline();
             if (p.get(INBOUND_NAME) == null) {
                 if (p.get(PACKET_HANDLER_NAME) == null) {
@@ -208,6 +207,12 @@ public final class UniLoginChannelGuard {
                     t.getClass().getName());
             return false;
         }
+    }
+
+    static java.util.List<Packet<?>> bossPackets(UUID uuid, boolean locked) throws java.io.IOException {
+        Channel channel = CURRENT.get(uuid);
+        Outbound guard = channel == null ? null : (Outbound) channel.pipeline().get(OUTBOUND_NAME);
+        return guard == null ? Collections.emptyList() : guard.bars.bossPackets(locked);
     }
 
     public static boolean isInstalled(UUID uuid) {
@@ -385,6 +390,7 @@ public final class UniLoginChannelGuard {
     }
 
     private static final class Outbound extends ChannelOutboundHandlerAdapter {
+        private final ViewerBossBars bars = new ViewerBossBars();
         private final UUID uuid;
 
         Outbound(UUID uuid) {
@@ -398,19 +404,22 @@ public final class UniLoginChannelGuard {
                 // never accumulates packets after authentication.
                 boolean own = consumeOwnChat((Packet<?>) msg);
                 boolean metaBypass = consumeMetaBypass((Packet<?>) msg);
-                if (isCurrent(uuid, ctx.channel())) {
-                    try {
-                        AuthManager rm = rm();
-                        if (rm != null && rm.shouldFilterLockedInfo(uuid) && !rm.isListSyncBypass(uuid)
-                                && !metaBypass
-                                && shouldDropOutbound(uuid, (Packet<?>) msg, own)) {
-                            ReferenceCountUtil.release(msg);
-                            promise.setSuccess();
-                            return;
+                if (isCurrent(uuid, ctx.channel()) && !metaBypass) {
+                    if (msg instanceof SPacketUpdateBossInfo) {
+                        try {
+                            bars.remember((SPacketUpdateBossInfo) msg);
+                        } catch (RuntimeException | java.io.IOException ex) {
+                            LOG.warn("UniLogin could not record boss state: {}", ex.getClass().getSimpleName());
                         }
-                    } catch (Throwable t) {
-                        // Never break the network pipeline; fail open only for this single packet type.
-                        LOG.debug("UniLogin outbound guard fault: {}", t.getClass().getSimpleName());
+                    }
+                    AuthManager auth = rm();
+                    // Until the session is created the client is also untrusted. Deliberate
+                    // clears and resyncs carry their own per-packet bypass, not a time window.
+                    if ((auth == null || !auth.isAuthenticated(uuid))
+                            && shouldDropOutbound(uuid, (Packet<?>) msg, own)) {
+                        ReferenceCountUtil.release(msg);
+                        promise.trySuccess();
+                        return;
                     }
                 }
             }

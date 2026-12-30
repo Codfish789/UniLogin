@@ -16,6 +16,7 @@ import net.minecraft.entity.EntityLiving;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.play.server.SPacketPlayerListItem;
 import net.minecraft.inventory.Container;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.server.SPacketBlockChange;
@@ -148,6 +149,8 @@ public final class ForgeEvents {
         boolean onlineMode = server.isServerInOnlineMode();
         String name = player.getScoreboardName();
         boolean exempt = isExemptJoin(server, name, cfg);
+        boolean guardedFromStart = !exempt && UniLoginChannelGuard.isCurrent(
+                player.getUniqueID(), player.connection.netManager.channel());
         if (!exempt) {
             // Forge 1.13.2 / 25.0.x ships no Mixin runtime and has no API login event. The primary
             // duplicate-login gate is UniLoginPlayerList.canPlayerLogin (installed via the public
@@ -167,7 +170,7 @@ public final class ForgeEvents {
             // outbound locked metadata privacy) BEFORE the UniLogin session is created. Forge
             // 1.13.2 has no Mixin: plain pipeline handlers are the equivalent. Fail closed if the
             // pipeline layout is unexpected (never run a partially protected session).
-            if (!UniLoginChannelGuard.install(player)) {
+            if (!guardedFromStart && !UniLoginChannelGuard.install(player)) {
                 LOG.error("UniLogin guard install failed for {}; disconnecting (fail-closed)", name);
                 player.connection.disconnect(Components.fromLegacy(
                         "\u00a7cUniLogin: security guard could not be installed. Please reconnect."));
@@ -184,11 +187,15 @@ public final class ForgeEvents {
             }
         }
         rm.onPlayerJoin(player.getUniqueID(), name, player.getUniqueID(), exempt, strong);
-        if (!exempt) {
-            // Wrap-up: packets already sent during the login/initial-join phase (other players
-            // in Tab, Teams/Scoreboard/objectives/BossBars, Tab header/footer) are cleared now;
-            // all subsequent metadata broadcasts are filtered by the outbound guard.
-            rm.bridge().onRelockInfoHide(player.getUniqueID());
+        if (!exempt && rm.isLocked(player.getUniqueID())) {
+            if (!guardedFromStart) {
+                // Integrated servers use the vanilla list and can only install at this event.
+                rm.bridge().onRelockInfoHide(player.getUniqueID());
+            }
+            SPacketPlayerListItem self = new SPacketPlayerListItem(
+                    SPacketPlayerListItem.Action.ADD_PLAYER, player);
+            UniLoginChannelGuard.markMetaBypass(self);
+            player.connection.sendPacket(self);
         }
     }
 
