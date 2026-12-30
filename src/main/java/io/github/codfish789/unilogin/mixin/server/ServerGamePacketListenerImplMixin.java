@@ -16,6 +16,7 @@ import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -39,6 +40,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
+    @Shadow private boolean clientIsFloating;
+    @Shadow private int aboveGroundTickCount;
+    @Shadow private boolean clientVehicleIsFloating;
+    @Shadow private int aboveGroundVehicleTickCount;
+
+    // Vanilla tracks hovering independently of onGround, including stale vehicle state.
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void unilogin$resetLockedFloating(CallbackInfo ci) {
+        AuthManager auth = UniLoginRuntime.auth();
+        if (auth == null || !auth.isLockedPlayer(unilogin$player())) {
+            return;
+        }
+        this.clientIsFloating = false;
+        this.aboveGroundTickCount = 0;
+        this.clientVehicleIsFloating = false;
+        this.aboveGroundVehicleTickCount = 0;
+    }
+
     private ServerPlayer unilogin$player() {
         return ((ServerGamePacketListenerImpl) (Object) this).player;
     }

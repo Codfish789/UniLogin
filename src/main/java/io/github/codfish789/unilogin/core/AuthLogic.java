@@ -955,7 +955,7 @@ public final class AuthLogic {
         if (passwordBytes.length > cfg.maxPasswordLength) {
             return Protocol.ERR_PASSWORD_TOO_LONG;
         }
-        if (!cfg.whitelistPattern.matcher(password).matches()) {
+        if (!WhitelistRegex.matches(cfg.whitelistPattern, password)) {
             return Protocol.ERR_PASSWORD_CHARSET;
         }
         for (int i = 0; i < password.length(); i++) {

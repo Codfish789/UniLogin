@@ -72,7 +72,7 @@ public final class Storage {
 
     private Connection writerConn;
     private Driver jdbcDriver;
-    private ReadPool readPool;
+    private volatile ReadPool readPool;
     private BlockingQueue<WriteTask<?>> writeQueue;
     private Thread writerThread;
 
@@ -249,21 +249,27 @@ public final class Storage {
 
     /** Executes a read-only SQL function on a pooled read connection (auto-commit). */
     public <T> T read(SqlFunction<T> fn) {
-        if (!available) {
+        // A reconnect can replace the pool during the callback. Return the connection
+        // only to the pool that issued it, even if that pool has since been retired.
+        ReadPool pool = readPool;
+        if (!available || pool == null) {
             throw new StorageException("storage unavailable");
         }
         Connection c;
         try {
-            c = readPool.borrow();
+            c = pool.borrow();
         } catch (SQLException e) {
             throw new StorageException("connection acquisition failed (" + safeSqlState(e) + ")", e);
         }
         try {
+            if (!available || readPool != pool) {
+                throw new StorageException("storage unavailable");
+            }
             return fn.apply(c);
         } catch (SQLException e) {
             throw new StorageException("read failed (" + safeSqlState(e) + ")", e);
         } finally {
-            readPool.release(c);
+            pool.release(c);
         }
     }
 
@@ -600,6 +606,7 @@ public final class Storage {
         private final LinkedBlockingQueue<Connection> idle = new LinkedBlockingQueue<>();
         private final AtomicInteger created = new AtomicInteger();
         private final int max;
+        private volatile boolean closed;
 
         ReadPool() {
             this.max = Math.max(1, cfg.poolMaximumPoolSize);
@@ -608,6 +615,9 @@ public final class Storage {
         Connection borrow() throws SQLException {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(100, cfg.poolConnectionTimeoutMs));
             while (true) {
+                if (closed) {
+                    throw new SQLException("read pool closed");
+                }
                 Connection c = idle.poll();
                 if (c != null) {
                     if (usable(c)) {
@@ -653,19 +663,24 @@ public final class Storage {
             if (c == null) {
                 return;
             }
-            if (usable(c) && idle.offer(c)) {
-                return;
+            if (!closed && usable(c)) {
+                synchronized (this) {
+                    if (!closed && idle.offer(c)) {
+                        return;
+                    }
+                }
             }
             closeQuietly(c);
             created.decrementAndGet();
         }
 
-        void closeAll() {
+        synchronized void closeAll() {
+            closed = true;
             Connection c;
             while ((c = idle.poll()) != null) {
                 closeQuietly(c);
+                created.decrementAndGet();
             }
-            created.set(0);
         }
 
         private boolean usable(Connection c) {

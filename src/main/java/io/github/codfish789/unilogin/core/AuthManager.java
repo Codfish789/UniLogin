@@ -125,6 +125,8 @@ public final class AuthManager implements ApiBridge.Backend {
         public boolean rename;
         public boolean upgradeToPremium;
         public Long accountId;
+        private long authenticatedSessionEpoch;
+        private long authenticatedSessionExpiry;
         public boolean autoProvision;
         public String lastClientVersion = "";
 
@@ -207,6 +209,7 @@ public final class AuthManager implements ApiBridge.Backend {
     private final ThreadPoolExecutor cryptoPool;
 
     private final ConcurrentHashMap<UUID, Session> sessions = new ConcurrentHashMap<>();
+    private final IpSessionRevocations ipRevocations = new IpSessionRevocations();
     /** Joining players that must not receive pre-void overworld world packets until their void entry. */
     private final java.util.Set<UUID> preVoidJoin = ConcurrentHashMap.newKeySet();
     private volatile MinecraftServer server;
@@ -222,7 +225,7 @@ public final class AuthManager implements ApiBridge.Backend {
         this.gameDir = gameDir;
         Config loaded = ConfigLoader.loadOrCreate(gameDir, LOG);
         if (!"NONE".equals(loaded.proxyMode)) {
-            LOG.error("UniLogin: proxy.mode={} is not implemented in this branch (first release optional capability); running with mode NONE (fail-closed, forwarded headers are never trusted)", loaded.proxyMode);
+            LOG.error("UniLogin: proxy.mode={} is unsupported. IP sessions, bans and registration limits are disabled.", loaded.proxyMode);
         }
         this.cfg = loaded;
         this.i18n = new I18n(gameDir, loaded);
@@ -841,6 +844,12 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         final Config cfgSnapshot = cfg;
         final Long accountId = s.accountId;
+        final long epoch = s.authenticatedSessionEpoch;
+        if (accountId != null) {
+            ipRevocations.revoke(accountId, epoch, s.authenticatedSessionExpiry, System.currentTimeMillis());
+        }
+        // Close the local session before scheduling JDBC, including when the queue is full.
+        relockAfterLogout(s, LogoutReason.COMMAND_LOGOUT, true, false);
         boolean submitted = submitAuth(() -> {
             try {
                 final long now = System.currentTimeMillis();
@@ -856,18 +865,19 @@ public final class AuthManager implements ApiBridge.Backend {
                         }
                         return null;
                     });
+                    ipRevocations.committed(accountId, epoch);
                 }
                 postToMain(() -> {
                     Map<String, Object> detail = new java.util.LinkedHashMap<>();
                     audit.record("LOGOUT", "INFO", s.username, s.uuid.toString(),
                             s.arrival == null ? null : s.arrival.effectiveIp, "COMMAND_LOGOUT", s.username, null, "SUCCESS", null, detail);
-                    relockAfterLogout(s, LogoutReason.COMMAND_LOGOUT, true, false);
                 });
             } catch (Throwable t) {
-                LOG.error("UniLogin: logout storage failure ({}); re-locking in memory", t.getClass().getSimpleName());
+                LOG.error("UniLogin: logout storage failure ({}), local session already locked", t.getClass().getSimpleName());
                 postToMain(() -> {
-                    relockAfterLogout(s, LogoutReason.COMMAND_LOGOUT, true, false);
-                    sendChat(s, "unilogin.error.storage_unavailable", java.util.Collections.emptyMap());
+                    if (sessions.get(s.uuid) == s && s.state != State.CLOSED) {
+                        sendChat(s, "unilogin.error.storage_unavailable", java.util.Collections.emptyMap());
+                    }
                 });
             }
         });
@@ -1634,7 +1644,8 @@ public final class AuthManager implements ApiBridge.Backend {
         try {
             return s.isPublished();
         } catch (Throwable t) {
-            return false;
+            // An unknown publication state must not exempt remote players.
+            return true;
         }
     }
 
@@ -1963,8 +1974,9 @@ public final class AuthManager implements ApiBridge.Backend {
             return;
         }
         AutoResult res = storage.write(c -> doAutoPremiumWrite(c, a, plan, now));
-        final AutoResult fres = res;
-        postToMain(() -> applyAutoResult(s, fres, AuthMethod.PREMIUM_AUTO));
+        Account fallback = res.status == AutoResult.Status.OK || res.banRemainingMs > 0
+                ? null : loadFallbackAccount(a);
+        postToMain(() -> applyAutoResult(s, res, AuthMethod.PREMIUM_AUTO, fallback));
     }
 
     private static final class AutoResult {
@@ -2090,8 +2102,8 @@ public final class AuthManager implements ApiBridge.Backend {
             return;
         }
         IpWrite w = storage.write(c -> doIpSessionWrite(c, a, plan, now));
-        final IpWrite fw = w;
-        postToMain(() -> applyAutoIpResult(s, fw));
+        Account fallback = w.status == IpWrite.Status.STALE ? loadFallbackAccount(a) : null;
+        postToMain(() -> applyAutoIpResult(s, w, fallback));
     }
 
     private static final class IpWrite {
@@ -2107,7 +2119,10 @@ public final class AuthManager implements ApiBridge.Backend {
         String pfx = cfg.tablePrefix;
         try {
             Account cur = AccountDao.findById(c, pfx, plan.account.id, storage.useForUpdate());
-            if (cur == null || !cur.isOfflineSource() || cur.sessionIp == null || cur.sessionExpireTime <= now
+            now = Math.max(now, System.currentTimeMillis());
+            if (cur == null || !cur.isOfflineSource() || cur.sessionEpoch != plan.account.sessionEpoch
+                    || ipRevocations.blocks(cur.id, cur.sessionEpoch, now)
+                    || cur.sessionIp == null || cur.sessionExpireTime <= now
                     || !cur.sessionIp.equals(a.effectiveIp) || !cfg.ipSessionEnabled || !a.ipSessionAllowed) {
                 out.status = IpWrite.Status.STALE;
                 return out;
@@ -2135,7 +2150,17 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    private void applyAutoIpResult(Session s, IpWrite w) {
+    /** Called on the auth worker before the fallback is dispatched to the game thread. */
+    private Account loadFallbackAccount(Arrival arrival) {
+        try {
+            return storage.read(c -> AccountDao.findByName(c, cfg.tablePrefix, arrival.usernameLower, false));
+        } catch (StorageException unavailable) {
+            // The password episode reads the account again when credentials are submitted.
+            return null;
+        }
+    }
+
+    private void applyAutoIpResult(Session s, IpWrite w, Account fallbackAccount) {
         if (s.state == State.CLOSED || sessions.get(s.uuid) != s || s.state != State.UNAUTHENTICATED) {
             return;
         }
@@ -2155,18 +2180,11 @@ public final class AuthManager implements ApiBridge.Backend {
         ArrivalPlan fallback = new ArrivalPlan();
         fallback.kind = ArrivalPlan.Kind.LOCK_LOGIN;
         fallback.form = Protocol.FORM_LOGIN;
-        if (s.arrival != null) {
-            try {
-                Account acc = storage.read(c -> AccountDao.findByName(c, cfg.tablePrefix, s.arrival.usernameLower, false));
-                fallback.account = acc;
-            } catch (RuntimeException ignored) {
-                // leave null
-            }
-        }
+        fallback.account = fallbackAccount;
         beginEpisode(s, fallback);
     }
 
-    private void applyAutoResult(Session s, AutoResult res, AuthMethod method) {
+    private void applyAutoResult(Session s, AutoResult res, AuthMethod method, Account fallbackAccount) {
         if (s.state == State.CLOSED || sessions.get(s.uuid) != s || s.state != State.UNAUTHENTICATED) {
             return;
         }
@@ -2201,14 +2219,7 @@ public final class AuthManager implements ApiBridge.Backend {
         ArrivalPlan fallback = new ArrivalPlan();
         fallback.kind = ArrivalPlan.Kind.LOCK_LOGIN;
         fallback.form = Protocol.FORM_LOGIN;
-        if (s.arrival != null) {
-            try {
-                Account acc = storage.read(c -> AccountDao.findByName(c, cfg.tablePrefix, s.arrival.usernameLower, false));
-                fallback.account = acc;
-            } catch (RuntimeException ignored) {
-                // leave null
-            }
-        }
+        fallback.account = fallbackAccount;
         beginEpisode(s, fallback);
     }
 
@@ -3113,6 +3124,8 @@ public final class AuthManager implements ApiBridge.Backend {
         s.inFlight = false;
         s.apiSource = source == null ? AuthLogic.sourceOf(account) : source;
         s.accountId = account.id;
+        s.authenticatedSessionEpoch = account.sessionEpoch;
+        s.authenticatedSessionExpiry = account.sessionExpireTime;
         s.remainingAttempts = 255;
         s.attemptToken++;
         s.pendingRequestId = 0;
@@ -3164,6 +3177,8 @@ public final class AuthManager implements ApiBridge.Backend {
         s.inFlight = false;
         s.apiSource = AuthLogic.sourceOf(account);
         s.accountId = account.id;
+        s.authenticatedSessionEpoch = account.sessionEpoch;
+        s.authenticatedSessionExpiry = account.sessionExpireTime;
         s.remainingAttempts = 255;
         s.attemptToken++;
         s.pendingRequestId = 0;

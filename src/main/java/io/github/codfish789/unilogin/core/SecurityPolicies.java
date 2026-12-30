@@ -75,7 +75,10 @@ public final class SecurityPolicies {
         boolean trustedPeer = validIp && !viaTrustedProxy
                 && IpUtil.matchesAny(effectiveIp, IpUtil.parseList(cfg.trustedProxies));
         // H-05: non-IP addresses ("local", "<unknown>", unparseable) fail closed (ipConfirmed = false).
-        boolean ipConfirmed = validIp && !loopback && !trustedPeer;
+        // Until a forwarding protocol is verified, the peer address identifies the proxy only.
+        boolean ipConfirmed = validIp && !loopback && !trustedPeer
+                && !"0.0.0.0".equals(normalized) && !"::".equals(normalized)
+                && (viaTrustedProxy || "NONE".equals(cfg.proxyMode));
         a.effectiveIp = effectiveIp;
         a.ipConfirmed = ipConfirmed;
         a.viaTrustedProxy = viaTrustedProxy;

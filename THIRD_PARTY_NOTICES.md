@@ -18,7 +18,7 @@ for JNI `NativeDB` compatibility):
 - **Artifact:** `com.h2database:h2:2.1.214`
 - **Project:** https://www.h2database.com/
 - **License:** Dual-licensed under Mozilla Public License 2.0 (MPL-2.0) and Eclipse Public License 1.0 (EPL-1.0).
-  Relocated under `io.github.codfish789.unilogin.libs.org.h2`.
+  Relocated under `io.github.codfish789.unilogin.libs.h2`.
 
 ## 3. jBCrypt 0.4
 - **Artifact:** `org.mindrot:jbcrypt:0.4`

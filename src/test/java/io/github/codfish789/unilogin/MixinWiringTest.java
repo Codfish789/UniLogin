@@ -54,25 +54,25 @@ class MixinWiringTest {
         List<String> names = new ArrayList<>();
         client.forEach(e -> names.add(e.getAsString()));
         assertEquals(List.of("client.MinecraftMixin", "client.MultiPlayerGameModeMixin",
-                "client.KeyboardInputMixin", "client.LocalPlayerMixin"), names);
+                "client.KeyboardInputMixin", "client.LocalPlayerMixin", "client.CredentialCommandMixin"), names);
         assertEquals(1, root.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
 
         String toml = resource("/META-INF/neoforge.mods.toml");
         assertTrue(toml.contains("[[mixins]]"), "neoforge.mods.toml must register the mixin config");
         assertTrue(toml.contains("config=\"unilogin.client.mixins.json\""));
-        assertTrue(toml.contains("config=\"unilogin.server.mixins.json\""), "dedicated-server security mixin config must be registered");
+        assertTrue(toml.contains("config=\"unilogin.server.mixins.json\""), "logical server security mixin config must be registered");
     }
 
     @Test
-    void serverMixinConfigCoversDedicatedSecurityFilters() throws Exception {
+    void serverMixinConfigCoversDedicatedAndIntegratedServers() throws Exception {
         String json = resource("/unilogin.server.mixins.json");
         JsonObject root = JsonParser.parseString(json).getAsJsonObject();
         assertEquals("io.github.codfish789.unilogin.mixin", root.get("package").getAsString());
         assertTrue(root.get("required").getAsBoolean());
         assertEquals("JAVA_21", root.get("compatibilityLevel").getAsString());
-        assertFalse(root.has("client"), "server security mixins must be server-only (no client load)");
-        assertFalse(root.has("mixins"), "server security mixins must not be in the common list");
-        JsonArray server = root.getAsJsonArray("server");
+        assertFalse(root.has("client"), "logical server guards must not be client-only");
+        assertFalse(root.has("server"), "LAN runs on a physical client and also needs the guards");
+        JsonArray server = root.getAsJsonArray("mixins");
         List<String> names = new ArrayList<>();
         server.forEach(e -> names.add(e.getAsString()));
         assertEquals(List.of("server.PlayerListMixin", "server.ServerLoginPacketListenerImplMixin",

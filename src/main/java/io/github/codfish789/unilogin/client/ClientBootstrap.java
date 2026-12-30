@@ -361,6 +361,12 @@ public final class ClientBootstrap {
         }
     }
 
+    public static void onOutgoingCommand(String command) {
+        if (ClientViewPolicy.invalidatesRememberedPassword(command)) {
+            invalidateRememberedForLifecycle(true);
+        }
+    }
+
     /** M-04: clears matching remembered password and suppresses autofill after /logout, /unregister, /changepassword. */
     static void invalidateRememberedForLifecycle(boolean suppressAutofill) {
         if (suppressAutofill) {
