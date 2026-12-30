@@ -286,7 +286,10 @@ public final class Protection {
         // UX_STANDARD §5.2: isolationMode=void -> spectator in the empty unilogin:void dimension.
         if (auth.isVoidIsolationEnabled()) {
             enterVoidIsolation(s, p);
-            return;
+            // An older lockdown row still owns the inventory and the final return position.
+            if (!s.restoreRowPresent) {
+                return;
+            }
         }
         Anchor a = anchors.get(s.uuid);
         if (a == null) {
@@ -294,26 +297,14 @@ public final class Protection {
             anchors.put(s.uuid, a);
         }
         Config cfg = auth.config();
-        if (!cfg.inventoryBackupEnabled && !cfg.safeSpawnEnabled) {
-            return;
-        }
-        if (s.restoreRowPresent) {
-            // already holding an authoritative row from a previous join/restart
-            applyPlacement(p, s, null);
+        // An explicit logout re-locks the player in place, without taking another snapshot.
+        if (s.authenticatedOnce || (!s.restoreRowPresent && !cfg.inventoryBackupEnabled && !cfg.safeSpawnEnabled)) {
             return;
         }
         try {
             PendingRestore existing = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, s.arrival.playerKey));
-            if (existing != null) {
-                s.restoreRowPresent = true;
-                if (existing.hasBackup() && BACKUP_FORMAT.equals(existing.backupFormat)) {
-                    if (cfg.inventoryBackupEnabled) {
-                        p.getInventory().clearContent();
-                    }
-                }
-                if (cfg.safeSpawnEnabled) {
-                    teleportToSafeSpawn(p);
-                }
+            if (existing != null || s.restoreRowPresent) {
+                applyPlacement(p, s, existing);
                 return;
             }
             PendingRestore row = new PendingRestore();
@@ -347,13 +338,7 @@ public final class Protection {
                 s.restoreBlocked = true;
                 return;
             }
-            s.restoreRowPresent = stored != null;
-            if (cfg.inventoryBackupEnabled) {
-                p.getInventory().clearContent();
-            }
-            if (cfg.safeSpawnEnabled) {
-                teleportToSafeSpawn(p);
-            }
+            applyPlacement(p, s, stored);
         } catch (Throwable t) {
             LOG.error("UniLogin: pending_restore setup failed for {} ({}); fail-closed", s.username, t.getClass().getSimpleName());
             s.restoreBlocked = true;
@@ -361,28 +346,69 @@ public final class Protection {
     }
 
     private void applyPlacement(ServerPlayer p, Session s, PendingRestore row) {
-        // Existing row: current online inventory is not authoritative; clear it when backup is enabled.
+        // A position-only restore must never authorize clearing the player's live inventory.
+        if (row == null || !s.arrival.playerKey.equals(row.playerKey) || !validSnapshot(row)) {
+            LOG.error("UniLogin: missing or invalid persisted restore for {}", s.username);
+            s.restoreBlocked = true;
+            return;
+        }
+        s.restoreRowPresent = true;
         Config cfg = auth.config();
-        if (cfg.inventoryBackupEnabled) {
+        if (row.hasBackup()) {
             p.getInventory().clearContent();
         }
-        if (cfg.safeSpawnEnabled) {
-            teleportToSafeSpawn(p);
+        if (!s.voidIsolated && cfg.safeSpawnEnabled) {
+            if (!teleportToSafeSpawn(p)) {
+                s.restoreBlocked = true;
+            }
         }
     }
 
-    private void teleportToSafeSpawn(ServerPlayer p) {
+    static boolean validSnapshot(PendingRestore row) {
+        // A saved return position must never designate the temporary isolation world.
+        if (IsolationPolicy.isVoidDimension(row.dimension)) {
+            return false;
+        }
+        if (!row.hasBackup()) {
+            return row.inventoryBackup == null && row.backupFormat == null && row.backupSha256 == null;
+        }
+        return BACKUP_FORMAT.equals(row.backupFormat) && row.backupSha256 != null
+                && io.github.codfish789.unilogin.crypto.CryptoUtil.sha256Hex(row.inventoryBackup)
+                        .equalsIgnoreCase(row.backupSha256);
+    }
+
+    private boolean teleportToSafeSpawn(ServerPlayer p) {
         try {
             MinecraftServer srv = auth.server();
             if (srv == null) {
-                return;
+                return false;
             }
             ServerLevel level = srv.overworld();
-            BlockPos spawn = level.getRespawnData().pos();
-            p.teleportTo(level, spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5, java.util.Set.of(), p.getYRot(), p.getXRot(), true);
+            BlockPos spawn = SafeSpawn.find(level);
+            if (spawn == null) {
+                return false;
+            }
+            p.teleportTo(level, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, java.util.Set.of(), p.getYRot(), p.getXRot(), true);
+            if (p.level() != level || Math.abs(p.getX() - (spawn.getX() + 0.5)) > 0.01
+                    || Math.abs(p.getY() - spawn.getY()) > 0.01
+                    || Math.abs(p.getZ() - (spawn.getZ() + 0.5)) > 0.01) {
+                return false;
+            }
             p.setDeltaMovement(Vec3.ZERO);
+            p.resetFallDistance();
+            p.setOnGround(true);
+            // Freeze against the new location, leaving the persisted return coordinates untouched.
+            Anchor anchor = anchors.get(p.getUUID());
+            if (anchor != null) {
+                anchor.dimension = p.level().dimension();
+                anchor.x = p.getX();
+                anchor.y = p.getY();
+                anchor.z = p.getZ();
+            }
+            return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: safe spawn teleport failed ({})", t.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -396,9 +422,17 @@ public final class Protection {
         try {
             net.minecraft.world.level.storage.TagValueOutput out = net.minecraft.world.level.storage.TagValueOutput
                     .createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, p.registryAccess());
-            out.putInt("version", 1);
+            out.putInt("version", 2);
             p.getInventory().save(out.list("inventory", net.minecraft.world.ItemStackWithSlot.CODEC));
-            net.minecraft.world.item.ItemStack cursor = p.containerMenu == null
+            // Inventory.save only covers main slots. clearContent also clears EntityEquipment.
+        net.minecraft.world.entity.EntityEquipment equipment = new net.minecraft.world.entity.EntityEquipment();
+        for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+            if (slot != net.minecraft.world.entity.EquipmentSlot.MAINHAND && !p.getItemBySlot(slot).isEmpty()) {
+                equipment.set(slot, p.getItemBySlot(slot).copy());
+            }
+        }
+        out.store("equipment", net.minecraft.world.entity.EntityEquipment.CODEC, equipment);
+        net.minecraft.world.item.ItemStack cursor = p.containerMenu == null
                     ? net.minecraft.world.item.ItemStack.EMPTY : p.containerMenu.getCarried();
             if (cursor != null && !cursor.isEmpty()) {
                 out.store("cursor", net.minecraft.world.item.ItemStack.CODEC, cursor);
@@ -413,7 +447,7 @@ public final class Protection {
     }
 
     public boolean hasPendingRestore(Session s) {
-        return s.restoreRowPresent;
+        return s.restoreRowPresent || s.restoreBlocked;
     }
 
     /**
@@ -430,13 +464,27 @@ public final class Protection {
      * Any failure keeps the row and returns false (caller kicks with ERR_RESTORE_FAILED 37).
      */
     public boolean restoreBeforeAuthenticated(Session s, ServerPlayer p) {
+        if (s.restoreBlocked) {
+            return false;
+        }
         Config cfg = auth.config();
         String key = s.arrival == null ? s.uuid.toString() : s.arrival.playerKey;
         try {
             PendingRestore row = auth.storage().read(c -> PendingRestoreDao.find(c, cfg.tablePrefix, key));
             if (row == null) {
-                s.restoreRowPresent = false;
-                return true;
+                LOG.error("UniLogin: expected pending restore is missing for {}", s.username);
+                return false;
+            }
+            if (!key.equals(row.playerKey) || IsolationPolicy.isVoidDimension(row.dimension)
+                    || (!row.hasBackup() && !validSnapshot(row))) {
+                auditRestoreFailure(s, "unknown_format");
+                return false;
+            }
+            // Leave spectator mode before applying the saved state. A later void return
+            // would overwrite the authoritative position with the temporary safe spawn.
+            if (s.voidIsolated && !restoreFromVoid(s, p, true)) {
+                auditRestoreFailure(s, "return_failed");
+                return false;
             }
             if (row.hasBackup()) {
                 if (!BACKUP_FORMAT.equals(row.backupFormat) || row.backupSha256 == null) {
@@ -470,6 +518,15 @@ public final class Protection {
                     }
                     p.getInventory().clearContent();
                     p.getInventory().load(vin.listOrEmpty("inventory", net.minecraft.world.ItemStackWithSlot.CODEC));
+                vin.read("equipment", net.minecraft.world.entity.EntityEquipment.CODEC).ifPresent(equipment -> {
+                    for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+                        if (slot != net.minecraft.world.entity.EquipmentSlot.MAINHAND && !equipment.get(slot).isEmpty()) {
+                            p.setItemSlot(slot, equipment.get(slot).copy());
+                        }
+                    }
+                });
+                p.getInventory().setChanged();
+                p.inventoryMenu.sendAllDataToRemote();
                     if (p.containerMenu != null) {
                         p.containerMenu.setCarried(net.minecraft.world.item.ItemStack.EMPTY);
                         vin.read("cursor", net.minecraft.world.item.ItemStack.CODEC).ifPresent(c -> {
@@ -512,7 +569,7 @@ public final class Protection {
             }
             Boolean deleted;
             try {
-                deleted = auth.storage().write(c -> PendingRestoreDao.delete(c, cfg.tablePrefix, key));
+                deleted = auth.storage().write(c -> PendingRestoreDao.deleteIfUnchanged(c, cfg.tablePrefix, key, row.updatedAt));
             } catch (StorageException e) {
                 auditRestoreFailure(s, "delete_failed");
                 return false;
@@ -551,6 +608,13 @@ public final class Protection {
             if (players.getPlayer(p.getUUID()) != p) {
                 return false;
             }
+            net.minecraft.world.level.storage.TagValueOutput out = net.minecraft.world.level.storage.TagValueOutput
+                    .createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, p.registryAccess());
+            p.saveWithoutId(out);
+            CompoundTag expected = out.buildResult();
+            PlayerSaveVerifier verifier = new PlayerSaveVerifier(
+                    srv.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR)
+                            .resolve(p.getUUID() + ".dat"), expected::get);
             // DedicatedPlayerList inherits this protected method from PlayerList.
             Method save = PlayerList.class.getDeclaredMethod("save", ServerPlayer.class);
             if (save.trySetAccessible()) {
@@ -559,6 +623,7 @@ public final class Protection {
                 // Some module configurations disallow deep reflection. Use the public save path.
                 players.saveAll();
             }
+            verifier.verify(input -> NbtIo.readCompressed(input, net.minecraft.nbt.NbtAccounter.create(64L << 20))::get);
             return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: force save via PlayerList.save failed ({})", t.getClass().getSimpleName());
@@ -744,9 +809,12 @@ public final class Protection {
                 yaw = s.voidReturnYaw;
                 pitch = s.voidReturnPitch;
             } else {
-                BlockPos spawn = level.getRespawnData().pos();
+                BlockPos spawn = SafeSpawn.find(level);
+                if (spawn == null) {
+                    return false;
+                }
                 x = spawn.getX() + 0.5;
-                y = spawn.getY() + 1.0;
+                y = spawn.getY();
                 z = spawn.getZ() + 0.5;
                 yaw = 0.0f;
                 pitch = 0.0f;
@@ -758,6 +826,10 @@ public final class Protection {
                 p.setGameMode(GameType.SURVIVAL);
             }
             p.teleportTo(level, x, y, z, java.util.Set.of(), yaw, pitch, true);
+            if (p.level() != level) {
+                return false;
+            }
+            p.resetFallDistance();
             p.setDeltaMovement(Vec3.ZERO);
             s.voidIsolated = false;
             s.voidReturnValid = false;
@@ -777,27 +849,36 @@ public final class Protection {
      * Join-time recovery (crash / force-kill / stale playerdata): if the joining player is still in
      * unilogin:void, move them to the overworld spawn and restore SURVIVAL before the normal flow.
      */
-    public void recoverFromVoidOnJoin(ServerPlayer p) {
+    public boolean recoverFromVoidOnJoin(ServerPlayer p) {
         if (p == null) {
-            return;
+            return false;
         }
         try {
             String dim = p.level().dimension().identifier().toString();
             if (!IsolationPolicy.isVoidDimension(dim)) {
-                return;
+                return true;
             }
             MinecraftServer srv = auth.server();
             ServerLevel overworld = srv == null ? null : srv.overworld();
             if (overworld == null) {
-                return;
+                return false;
             }
-            BlockPos spawn = overworld.getRespawnData().pos();
+            BlockPos spawn = SafeSpawn.find(overworld);
+            if (spawn == null) {
+                return false;
+            }
             p.setGameMode(GameType.SURVIVAL);
-            p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY() + 1.0, spawn.getZ() + 0.5, java.util.Set.of(), 0.0f, 0.0f, true);
+            p.teleportTo(overworld, spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, java.util.Set.of(), 0.0f, 0.0f, true);
+            if (p.level() != overworld) {
+                return false;
+            }
             p.setDeltaMovement(Vec3.ZERO);
+            p.resetFallDistance();
             LOG.info("UniLogin: recovered {} from stale void isolation to the overworld spawn", p.getGameProfile().name());
+            return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: void recovery on join failed ({})", t.getClass().getSimpleName());
+            return false;
         }
     }
 
@@ -829,8 +910,11 @@ public final class Protection {
         if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
             Anchor a = snapshotAnchor(p);
             anchors.put(p.getUUID(), a);
-            if (auth.config().safeSpawnEnabled) {
-                teleportToSafeSpawn(p);
+            if (auth.config().safeSpawnEnabled && !teleportToSafeSpawn(p)) {
+                Session session = auth.session(p.getUUID());
+                if (session != null) {
+                    session.restoreBlocked = true;
+                }
             }
         }
     }

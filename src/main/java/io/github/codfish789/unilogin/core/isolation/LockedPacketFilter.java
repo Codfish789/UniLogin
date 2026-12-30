@@ -161,6 +161,12 @@ public final class LockedPacketFilter {
 
     /** S2C world/entity/position packets dropped until the joining player is inside the void. */
     public static boolean isPreVoidDrop(Packet<?> packet) {
+        // NeoForge pairs each chunk with its auxiliary light payload. Keeping that payload by
+        // itself can produce an empty bundle when the receiver has no matching mod channel.
+        if (packet instanceof net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket custom
+                && custom.payload() instanceof net.neoforged.neoforge.network.payload.AuxiliaryLightDataPayload) {
+            return true;
+        }
         if (packet == null) {
             return false;
         }

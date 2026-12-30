@@ -1489,7 +1489,10 @@ public final class AuthManager implements ApiBridge.Backend {
         }
         // UX_STANDARD §5.2 crash/force-kill recovery: a player left in unilogin:void is first
         // returned to the overworld spawn (SURVIVAL); void isolation then re-applies for the new episode.
-        protection.recoverFromVoidOnJoin(player);
+        if (!protection.recoverFromVoidOnJoin(player)) {
+            safeDisconnect(player, "unilogin.kick.restoreFailed");
+            return;
+        }
         String lower = username.toLowerCase(Locale.ROOT);
 
         boolean dedicated = true;
@@ -1593,24 +1596,8 @@ public final class AuthManager implements ApiBridge.Backend {
         // the very next tick before any Challenge is sent.
         armJoinDeadline(s, System.currentTimeMillis(), cfg.authTimeoutSeconds);
         sessions.put(uuid, s);
-        // task-236: Forge/Neo players join via PlayerLoggedInEvent, which fires AFTER vanilla has
-        // already sent join-time pre-existing Team/Scoreboard(sidebar/objective)/BossBar state to
-        // this client. With the session now registered the locked-info filter covers later
-        // updates; clear the already-delivered metadata once (under bypass) so the locked void
-        // view does not leak sidebar/team/bossbar. Metadata-only: server state/player list stay.
-        try {
-            if (isVoidIsolationEnabled()) {
-                boolean prevBypass = s.isolationListSyncBypass;
-                s.isolationListSyncBypass = true;
-                try {
-                    clearClientMetadataBeforeAuthRestore(player);
-                } finally {
-                    s.isolationListSyncBypass = prevBypass;
-                }
-            }
-        } catch (Throwable t) {
-            LOG.debug("UniLogin: join-time metadata clear failed ({})", t.getClass().getSimpleName());
-        }
+        // The outbound filter already protects the initial connection. Removal packets
+        // expose names and IDs, so send them only when clearing a previous authenticated view.
 
         final ServerPlayer playerRef = player;
         boolean submitted = submitAuth(() -> resolveArrivalAsync(s, playerRef, onlineForcedStrong));
@@ -1693,6 +1680,10 @@ public final class AuthManager implements ApiBridge.Backend {
     private void resolveArrivalAsync(Session s, ServerPlayer player, boolean onlineForcedStrong) {
         try {
             Arrival a = s.arrival;
+            // A previous connection may have staged a restore before the operator changed modes.
+            // Auto-login paths must see it too. Do the existence check off the server thread.
+            s.restoreRowPresent = storage.read(c -> io.github.codfish789.unilogin.storage.PendingRestoreDao
+                    .exists(c, cfg.tablePrefix, a.playerKey));
             if (!a.offlineArrival && !onlineForcedStrong) {
                 boolean hasTextures = false;
                 try {
@@ -1826,6 +1817,7 @@ public final class AuthManager implements ApiBridge.Backend {
         try {
             protection.onLockStarted(s);
         } catch (Throwable t) {
+            s.restoreBlocked = true;
             LOG.error("UniLogin: protection lock start failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
     }
@@ -2044,7 +2036,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 try {
                     na.id = AccountDao.insert(c, pfx, na);
                 } catch (java.sql.SQLException e) {
-                    if (isUnique(e)) {
+                    if (UniqueViolation.matches(e)) {
                         out.status = AutoResult.Status.STALE;
                         return out;
                     }
@@ -2102,7 +2094,7 @@ public final class AuthManager implements ApiBridge.Backend {
             out.status = AutoResult.Status.OK;
             return out;
         } catch (java.sql.SQLException e) {
-            if (isUnique(e)) {
+            if (UniqueViolation.matches(e)) {
                 out.status = AutoResult.Status.STALE;
                 return out;
             }
@@ -2110,14 +2102,6 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    private static boolean isUnique(java.sql.SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
-        String m = e.getMessage();
-        return m != null && (m.toLowerCase(Locale.ROOT).contains("unique") || m.toLowerCase(Locale.ROOT).contains("duplicate entry"));
-    }
 
     private void performAutoIpSession(Session s, AuthLogic.ArrivalPlan plan, long now) {
         Arrival a = s.arrival;
@@ -3194,47 +3178,19 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /** Applies a non-AuthSubmit success path (chat command, admin forcelogin, etc.). */
-    public void completeNonSubmitSuccess(Session s, Account account, AuthMethod method, boolean sendChatSuccess) {
-        if (s == null || s.state == State.CLOSED || account == null) {
-            return;
+    public boolean completeNonSubmitSuccess(Session s, Account account, AuthMethod method, boolean sendChatSuccess) {
+        if (s == null || s.state == State.CLOSED || sessions.get(s.uuid) != s || account == null) {
+            return false;
         }
-        s.state = State.AUTHENTICATED;
-        s.inFlight = false;
-        s.apiSource = AuthLogic.sourceOf(account);
-        s.accountId = account.id;
-        s.authenticatedSessionEpoch = account.sessionEpoch;
-        s.authenticatedSessionExpiry = account.sessionExpireTime;
-        s.remainingAttempts = 255;
-        s.attemptToken++;
-        s.pendingRequestId = 0;
-        s.nextReminderAt = 0;
-        s.violations = 0;
-        s.authenticatedOnce = true;
-        boolean hadChallenge = s.challengeSent;
-        destroyKeys(s);
-        s.challengeSent = false;
-        ServerPlayer p = player(s.uuid);
-        clearTitle(s, p);
-        ApiBridge.dispatch(new UniLoginAuthSuccessEvent(System.currentTimeMillis(), s.uuid, account.usernameCanonical,
-                s.apiSource, method));
-        if (hadChallenge && s.hello) {
-            sendAuthResult(s, 0, 0L, Protocol.OK, 255, 0, 0, method.getProtocolValue());
+        // Administrative login must pass the same durable restore barrier as a password login.
+        finalizeAuthenticated(s, account, method, AuthLogic.sourceOf(account), null, null);
+        if (sessions.get(s.uuid) != s || s.state != State.AUTHENTICATED) {
+            return false;
         }
         if (sendChatSuccess) {
             sendChat(s, "unilogin.chat.login.success", java.util.Collections.emptyMap());
         }
-        if (p != null) {
-            boolean bypassedPreVoid = preVoidJoin.remove(s.uuid) && !s.voidIsolated;
-            try {
-                protection.onAuthenticated(s, p);
-            } catch (Throwable t) {
-                LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
-            }
-            if (bypassedPreVoid) {
-                resyncWorldAfterPreVoidBypass(p);
-            }
-            resyncVisibilityAfterAuth(s, p);
-        }
+        return true;
     }
 
     // ------------------------------------------------------------------ disconnect / cleanup
@@ -3876,24 +3832,18 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    /** task-82: hide other players' list entries / team / scoreboard / bossbar / chat while locked in void mode. */
+    /** Privacy is independent of the dimension or fallback used to lock a player. */
     public boolean shouldFilterLockedInfo(ServerPlayer player) {
-        if (player == null || !isVoidIsolationEnabled()) {
+        if (player == null || cfg == null || server == null) {
             return false;
         }
-        try {
-            Session s = sessions.get(player.getUUID());
-            if (s == null) {
-                return preVoidJoin.contains(player.getUUID());
-            }
-            if (s.isolationListSyncBypass || s.state == State.CLOSED
-                    || s.state == State.AUTHENTICATED || s.state == State.EXEMPT) {
-                return false;
-            }
-            return s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING;
-        } catch (Throwable t) {
-            return false;
+        Session s = sessions.get(player.getUUID());
+        if (s == null) {
+            // Vanilla's first scoreboard and Tab updates can precede PlayerLoggedInEvent.
+            return !isFakePlayer(player) && !isExemptLogin(server, player.getGameProfile());
         }
+        return !s.isolationListSyncBypass
+                && (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING);
     }
 
     public boolean isListSyncBypass(ServerPlayer player) {
@@ -3973,7 +3923,7 @@ public final class AuthManager implements ApiBridge.Backend {
 
     /** task-82: after successful authentication restore the full player list / scoreboard / bossbar state. */
     public void resyncVisibilityAfterAuth(Session s, ServerPlayer p) {
-        if (p == null || !isVoidIsolationEnabled()) {
+        if (p == null) {
             return;
         }
         boolean prev = s != null && s.isolationListSyncBypass;
@@ -4000,7 +3950,7 @@ public final class AuthManager implements ApiBridge.Backend {
             }
             try {
                 net.minecraft.server.ServerScoreboard sb = srv.getScoreboard();
-                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                for (Objective obj : displayedObjectives(sb)) {
                     for (var pkt : sb.getStartTrackingPackets(obj)) {
                         p.connection.send(pkt);
                     }
@@ -4016,7 +3966,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 if (bbm != null) {
                     for (CustomBossEvent bar : bbm.getEvents()) {
                         // 1.21.1 CustomBossEvent#getPlayers() returns the online ServerPlayer viewers.
-                        boolean viewer = bar != null && bar.getPlayers().stream()
+                        boolean viewer = bar != null && bar.isVisible() && bar.getPlayers().stream()
                                 .anyMatch(viewerPlayer -> viewerPlayer != null && viewerPlayer.getUUID().equals(p.getUUID()));
                         if (viewer) {
                             p.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
@@ -4049,7 +3999,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * already be authenticated) so the clear packets pass the locked-info filter.
      */
     public void clearClientMetadataBeforeAuthRestore(ServerPlayer p) {
-        if (p == null || !isVoidIsolationEnabled()) {
+        if (p == null) {
             return;
         }
         MinecraftServer srv = server;
@@ -4065,7 +4015,7 @@ public final class AuthManager implements ApiBridge.Backend {
                     // best effort per team
                 }
             }
-            for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+            for (Objective obj : displayedObjectives(sb)) {
                 try {
                     for (net.minecraft.world.scores.PlayerScoreEntry entry : new java.util.ArrayList<>(sb.listPlayerScores(obj))) {
                         try {
@@ -4103,7 +4053,7 @@ public final class AuthManager implements ApiBridge.Backend {
                     }
                     // Remove only bars this player is actually a viewer of; server viewer sets are
                     // untouched so the auth resync re-adds the bar.
-                    boolean viewer = bar.getPlayers().stream()
+                    boolean viewer = bar.isVisible() && bar.getPlayers().stream()
                             .anyMatch(v -> v != null && v.getUUID().equals(p.getUUID()));
                     if (viewer) {
                         try {
@@ -4139,7 +4089,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * Any new metadata packets while locked stay filtered; a later /login re-syncs the full state.
      */
     public void hideOtherInfoOnRelock(Session s, ServerPlayer p) {
-        if (p == null || !isVoidIsolationEnabled()) {
+        if (p == null) {
             return;
         }
         boolean prev = s != null && s.isolationListSyncBypass;
@@ -4169,7 +4119,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 for (PlayerTeam team : new java.util.ArrayList<>(sb.getPlayerTeams())) {
                     p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
                 }
-                for (Objective obj : new java.util.ArrayList<>(sb.getObjectives())) {
+                for (Objective obj : displayedObjectives(sb)) {
                     // Explicit per-score removal first: ClientboundResetScorePacket(owner, objective)
                     // clears every score entry known for the objective on the client.
                     for (net.minecraft.world.scores.PlayerScoreEntry entry : new java.util.ArrayList<>(sb.listPlayerScores(obj))) {
@@ -4193,7 +4143,7 @@ public final class AuthManager implements ApiBridge.Backend {
                         }
                         // Remove only bars this player is actually a viewer of; leave server-side
                         // viewer sets untouched so auth resync can re-add the bar.
-                        boolean viewer = bar.getPlayers().stream()
+                        boolean viewer = bar.isVisible() && bar.getPlayers().stream()
                                 .anyMatch(viewerPlayer -> viewerPlayer != null && viewerPlayer.getUUID().equals(p.getUUID()));
                         if (viewer) {
                             p.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
@@ -4208,5 +4158,17 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.isolationListSyncBypass = prev;
             }
         }
+    }
+
+    /** Vanilla only tracks displayed objectives. Even a removal discloses score holders. */
+    private static java.util.Set<Objective> displayedObjectives(net.minecraft.server.ServerScoreboard sb) {
+        java.util.Set<Objective> visible = new java.util.LinkedHashSet<>();
+        for (DisplaySlot slot : DisplaySlot.values()) {
+            Objective current = sb.getDisplayObjective(slot);
+            if (current != null) {
+                visible.add(current);
+            }
+        }
+        return visible;
     }
 }
