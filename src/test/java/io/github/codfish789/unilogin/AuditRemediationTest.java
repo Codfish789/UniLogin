@@ -179,6 +179,16 @@ class AuditRemediationTest {
         assertFalse(cfg.allowIpBan);
         assertFalse(cfg.allowIpRegistrationLimit);
 
+        for (String mode : new String[]{"BUNGEE", "VELOCITY"}) {
+            cfg.proxyMode = mode;
+            AuthLogic.Arrival unverified = new AuthLogic.Arrival();
+            SecurityPolicies.populateArrivalIp(unverified, "203.0.113.42", cfg, false);
+            assertFalse(unverified.ipConfirmed);
+            assertFalse(unverified.ipSessionAllowed);
+            assertFalse(unverified.ipBanAllowed);
+            assertFalse(unverified.ipRegLimitAllowed);
+        }
+        cfg.proxyMode = "NONE";
         AuthLogic.Arrival direct = new AuthLogic.Arrival();
         SecurityPolicies.populateArrivalIp(direct, "203.0.113.42", cfg, false);
         assertEquals("203.0.113.42", direct.effectiveIp);
@@ -504,5 +514,60 @@ class AuditRemediationTest {
                 .generatePublic(new RSAPublicKeySpec(valid.getModulus(), spoofedExp));
         assertThrows(CryptoUtil.CryptoException.class, () -> CryptoUtil.parseRsaPublicKey(spoofed.getEncoded()),
                 "L-05: must reject RSA public key with exponent != 65537 (even when low 32 bits == 65537)");
+    }
+
+    @Test
+    void lockPreservesVitalsAndHonorsProtectionOptions() throws Exception {
+        String code = readSrc("src/main/java/io/github/codfish789/unilogin/core/Protection.java");
+        assertTrue(code.contains("a.food = p.getFoodData().getFoodLevel()"));
+        assertTrue(code.contains("p.getFoodData().setFoodLevel(a.food)"));
+        assertTrue(code.contains("p.getFoodData().setSaturation(a.saturation)"));
+        assertTrue(code.contains("p.setAirSupply(a.air)"));
+        assertTrue(code.contains("p.setRemainingFireTicks(a.fireTicks)"));
+        assertTrue(code.contains("p.getHealth() > a.health"));
+        assertFalse(code.contains("p.setHealth(p.getMaxHealth())"));
+        assertFalse(code.contains("p.setInvulnerable(true)"));
+        assertTrue(code.contains("auth.config().damageImmunity && auth.isLocked("));
+        assertTrue(code.contains("mobTargetImmunity"));
+        assertTrue(code.contains("cfg.oxygenLock"));
+        assertTrue(code.contains("cfg.hungerLock"));
+        assertTrue(code.contains("cfg.blindnessEnabled"));
+    }
+
+    @Test
+    void rememberedPasswordIsClearedForCredentialCommandsOnly() {
+        for (String command : new String[]{"logout", "/unregister", "ChangePassword old new", "cp old new"}) {
+            assertTrue(ClientViewPolicy.invalidatesRememberedPassword(command), command);
+        }
+        assertFalse(ClientViewPolicy.invalidatesRememberedPassword("login secret"));
+        assertFalse(ClientViewPolicy.invalidatesRememberedPassword("msg user logout"));
+        assertFalse(ClientViewPolicy.invalidatesRememberedPassword("logoutAll"));
+        assertFalse(ClientViewPolicy.invalidatesRememberedPassword(null));
+    }
+
+    @Test
+    void logoutLocksImmediatelyAndDelayedIpSessionsAreRevalidated() throws Exception {
+        String manager = readSrc("src/main/java/io/github/codfish789/unilogin/core/AuthManager.java");
+        int start = manager.indexOf("public void commandLogout(");
+        int lock = manager.indexOf("relockAfterLogout(", start);
+        assertTrue(start >= 0 && lock > start && lock < manager.indexOf("submitAuth(", start));
+        assertTrue(manager.contains("cur.sessionEpoch != plan.account.sessionEpoch"));
+        assertTrue(manager.contains("ipRevocations.blocks(cur.id, cur.sessionEpoch, now)"));
+        for (String callback : new String[]{"applyAutoIpResult", "applyAutoResult"}) {
+            int from = manager.indexOf("private void " + callback + "(");
+            String body = manager.substring(from, manager.indexOf("\n    }", from));
+            assertFalse(body.contains("storage.read("));
+            assertTrue(body.contains("fallback.account = fallbackAccount"));
+        }
+    }
+
+    @Test
+    void inventoryRestoreSavesTheConnectedPlayerThroughTheDeclaringClass() throws Exception {
+        String code = readSrc("src/main/java/io/github/codfish789/unilogin/core/Protection.java");
+        assertTrue(code.contains("PlayerList.class.getDeclaredMethod(\"save\", ServerPlayer.class)"));
+        assertFalse(code.contains("getPlayerList().getClass().getDeclaredMethod("));
+        assertTrue(code.contains("players.getPlayer(p.getUUID()) != p"));
+        assertTrue(code.contains("players.saveAll()"));
+        assertTrue(code.contains("PlayerList.class.getDeclaredMethod(\"m_6765_\", ServerPlayer.class)"));
     }
 }

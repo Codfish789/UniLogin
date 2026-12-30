@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_17",
   "refmap": "unilogin.refmap.json",
   "client": [
-    "MultiPlayerGameModeMixin"
+    "MultiPlayerGameModeMixin",
+    "CredentialCommandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

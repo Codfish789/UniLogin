@@ -64,6 +64,7 @@ import javax.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -105,6 +106,24 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ServerGamePacketListenerImplMixin {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     private static final ThreadLocal<Boolean> UNILOGIN_REENTRANT_SEND = ThreadLocal.withInitial(() -> Boolean.FALSE);
+
+    @Shadow(aliases = "f_9736_") private boolean clientIsFloating;
+    @Shadow(aliases = "f_9737_") private int aboveGroundTickCount;
+    @Shadow(aliases = "f_9738_") private boolean clientVehicleIsFloating;
+    @Shadow(aliases = "f_9739_") private int aboveGroundVehicleTickCount;
+
+    // Vanilla tracks hovering independently of onGround, including stale vehicle state.
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void unilogin$resetLockedFloating(CallbackInfo ci) {
+        AuthManager auth = UniLoginRuntime.auth();
+        if (auth == null || !auth.isLockedPlayer(unilogin$player())) {
+            return;
+        }
+        this.clientIsFloating = false;
+        this.aboveGroundTickCount = 0;
+        this.clientVehicleIsFloating = false;
+        this.aboveGroundVehicleTickCount = 0;
+    }
 
     private ServerPlayer unilogin$player() {
         return ((ServerGamePacketListenerImpl) (Object) this).player;

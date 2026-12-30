@@ -78,7 +78,7 @@
  "unilogin.cmd.value.sessionNone": "none",
  "unilogin.cmd.value.sessionActive": "active until {time}",
  "unilogin.gui.title": "UniLogin",
- "unilogin.gui.checkbox.rememberPassword": "Запомнить пароль",
+ "unilogin.gui.checkbox.rememberPassword": "Запомнить только на доверенном ПК",
  "unilogin.gui.title.login": "Вход",
  "unilogin.gui.title.register": "Регистрация",
  "unilogin.gui.title.setPassword": "Установить пароль",

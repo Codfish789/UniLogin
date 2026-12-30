@@ -4,6 +4,7 @@
       "handleAcceptedLogin": "m_10055_"
     },
     "io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin": {
+      "tick": "m_9933_",
       "handleCustomCommandSuggestions": "m_7741_",
       "handlePlayerAction": "m_7502_",
       "handleUseItemOn": "m_6371_",
@@ -61,6 +62,10 @@
       "attack": "m_105223_",
       "interact": "m_105226_",
       "interactAt": "m_105230_"
+    },
+    "io/github/codfish789/unilogin/client/mixin/CredentialCommandMixin": {
+      "sendCommand": "m_246623_",
+      "sendUnsignedCommand": "m_246979_"
     }
   },
   "data": {
@@ -69,6 +74,7 @@
         "handleAcceptedLogin": "m_10055_"
       },
       "io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin": {
+        "tick": "m_9933_",
         "handleCustomCommandSuggestions": "m_7741_",
         "handlePlayerAction": "m_7502_",
         "handleUseItemOn": "m_6371_",
@@ -126,6 +132,10 @@
         "attack": "m_105223_",
         "interact": "m_105226_",
         "interactAt": "m_105230_"
+      },
+      "io/github/codfish789/unilogin/client/mixin/CredentialCommandMixin": {
+        "sendCommand": "m_246623_",
+        "sendUnsignedCommand": "m_246979_"
       }
     }
   }

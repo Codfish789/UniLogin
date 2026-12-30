@@ -77,7 +77,8 @@ public final class PendingRestoreDao {
             ps.setFloat(7, r.yaw);
             ps.setFloat(8, r.pitch);
             if (r.inventoryBackup == null) {
-                ps.setNull(9, java.sql.Types.BLOB);
+                // PostgreSQL maps VARBINARY to bytea, while BLOB selects an OID.
+                ps.setNull(9, java.sql.Types.VARBINARY);
                 ps.setNull(10, java.sql.Types.VARCHAR);
                 ps.setNull(11, java.sql.Types.VARCHAR);
             } else {

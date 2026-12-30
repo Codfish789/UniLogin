@@ -26,6 +26,9 @@ legacyForge {
 
     runs {
         configureEach {
+            // Development runs load exploded classes without the production manifest.
+            programArgument '--mixin.config=unilogin.mixins.json'
+            programArgument '--mixin.config=unilogin.client.mixins.json'
             systemProperty 'forge.logging.markers', 'REGISTRIES'
             logLevel = org.slf4j.event.Level.INFO
         }
@@ -173,7 +176,8 @@ tasks.register('universalJar', com.github.jengelman.gradle.plugins.shadow.tasks.
 
     // Relocate non-JNI shaded dependencies to avoid split-package / version collisions.
     // org.sqlite is intentionally kept un-relocated because its JNI NativeDB binds to org/sqlite/core/NativeDB.
-    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    // MVStore persists type names. Keep H2 2.1.x in the same namespace as Forge.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.h2'
     relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
     relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
     relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
@@ -199,6 +203,8 @@ tasks.register('universalJar', com.github.jengelman.gradle.plugins.shadow.tasks.
 
     manifest {
         attributes(manifestAttrs)
+        // Shadow 8 retains version-specific H2 and MariaDB classes in the Universal Jar.
+        attributes('Multi-Release': 'true')
     }
 
     doLast {

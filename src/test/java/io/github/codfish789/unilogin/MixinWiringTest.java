@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Locks the NeoForge 47.1.106 Mixin wiring without requiring Minecraft classes on the test
- * classpath: mixin configs are split into server-only ({@code "server"}) and client-only
+ * classpath: mixin configs are split into logical server ({@code "mixins"}) and client-only
  * ({@code "client"}) lists, the refmap maps every compiled target to its SRG name, and the compiled
  * mixin bytecode declares the expected targets/handlers with no cross-side class references.
  */
@@ -48,7 +48,7 @@ class MixinWiringTest {
     }
 
     @Test
-    void serverOnlyMixinsAreNeverInTheCommonListAndClientMixinsLiveInTheClientConfig() throws Exception {
+    void logicalServerMixinsAlsoCoverLanAndClientMixinsStayClientOnly() throws Exception {
         JsonObject server = JsonParser.parseString(resource("/unilogin.mixins.json")).getAsJsonObject();
         assertTrue(server.get("required").getAsBoolean());
         assertEquals("0.8", server.get("minVersion").getAsString());
@@ -56,13 +56,12 @@ class MixinWiringTest {
         assertEquals("io.github.codfish789.unilogin.mixin", server.get("package").getAsString());
         assertEquals("unilogin.refmap.json", server.get("refmap").getAsString());
         assertEquals(1, server.getAsJsonObject("injectors").get("defaultRequire").getAsInt());
-        // Forge 7501443 hardening: server-only mixins belong in "server"; the common list must stay empty
-        // so a physical client never prepares them (its target classes are already loaded there).
-        assertEquals(0, server.getAsJsonArray("mixins").size(), "common mixin list must be empty");
-        String serverList = server.getAsJsonArray("server").toString();
+        assertFalse(server.has("server"), "physical server lists omit integrated LAN hosts");
+        assertFalse(server.has("client"));
+        String serverList = server.getAsJsonArray("mixins").toString();
         assertTrue(serverList.contains("ServerLoginPacketListenerImplMixin"), "login guard mixin (server list)");
         assertTrue(serverList.contains("ServerGamePacketListenerImplMixin"), "network guard mixin (server list)");
-        assertEquals(2, server.getAsJsonArray("server").size());
+        assertEquals(2, server.getAsJsonArray("mixins").size());
 
         JsonObject client = JsonParser.parseString(resource("/unilogin.client.mixins.json")).getAsJsonObject();
         assertTrue(client.get("required").getAsBoolean());
@@ -73,7 +72,8 @@ class MixinWiringTest {
         assertEquals(0, client.get("mixins") == null ? 0 : client.getAsJsonArray("mixins").size());
         String clientList = client.getAsJsonArray("client").toString();
         assertTrue(clientList.contains("MultiPlayerGameModeMixin"), "local interaction lock mixin");
-        assertEquals(1, client.getAsJsonArray("client").size());
+        assertTrue(clientList.contains("CredentialCommandMixin"));
+        assertEquals(2, client.getAsJsonArray("client").size());
         assertFalse(clientList.contains("Server"), "client config must not reference server mixins");
         assertFalse(clientList.contains("MinecraftMixin"), "Minecraft is already loaded when the client mixin config is prepared");
     }
@@ -85,6 +85,7 @@ class MixinWiringTest {
                 {"handleAcceptedLogin", "m_10055_"}
         });
         assertMappings(ref, "io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin", new String[][]{
+                {"tick", "m_9933_"},
                 {"handleCustomCommandSuggestions", "m_7741_"},
                 {"handlePlayerAction", "m_7502_"},
                 {"handleUseItemOn", "m_6371_"},
@@ -121,6 +122,9 @@ class MixinWiringTest {
         assertTrue(ref.getAsJsonObject("mappings")
                 .getAsJsonObject("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin")
                 .size() >= 45, "refmap must map every compiled server guard target");
+        assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/CredentialCommandMixin", new String[][]{
+                {"sendCommand", "m_246623_"}, {"sendUnsignedCommand", "m_246979_"}
+        });
         assertMappings(ref, "io/github/codfish789/unilogin/client/mixin/MultiPlayerGameModeMixin", new String[][]{
                 {"startDestroyBlock", "m_105269_"},
                 {"continueDestroyBlock", "m_105283_"},
@@ -178,6 +182,8 @@ class MixinWiringTest {
         assertTrue(connector.contains("org/spongepowered/asm/mixin/connect/IMixinConnector"), "connector interface");
         assertTrue(connector.contains("unilogin.mixins.json"), "connector registers the server config");
         assertTrue(connector.contains("unilogin.client.mixins.json"), "connector registers the client config");
-        assertTrue(connector.contains("getDist"), "connector is dist-gated");
+        assertFalse(connector.contains("DEDICATED_SERVER"), "logical server guards are required on both distributions");
+        String mod = classAscii("/io/github/codfish789/unilogin/UniLoginMod.class");
+        assertFalse(mod.contains("org/spongepowered/asm/mixin/Mixins"), "never register mixins late at mod construction");
     }
 }
