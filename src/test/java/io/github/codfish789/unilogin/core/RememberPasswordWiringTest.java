@@ -314,29 +314,33 @@ class RememberPasswordWiringTest {
         int rp = saveBody.indexOf("o.addProperty(\"rememberedPassword\"");
         assertTrue(keybind > 0 && keybind < rs && rs < ru && ru < rp, "remembered fields written after keybind");
         assertTrue(saveBody.indexOf("if (isRecordPresent()) {") < rs, "only written when a record exists");
-        assertTrue(saveBody.contains("Files.setPosixFilePermissions(f, PosixFilePermissions.fromString(\"rw-------\"));"),
-                "POSIX 0600 best effort");
+        assertTrue(saveBody.contains("ClientConfigFile.writePrivateAtomically(f, o.toString());"),
+                "atomic private write handles POSIX 0600 before rename");
+        assertFalse(saveBody.contains("Files.setPosixFilePermissions(f,"),
+                "M-04: no post-move chmod on destination path");
         assertTrue(cfg.contains("static volatile Path fileOverride;"), "package-visible test path hook");
         // forget removes the fields by not writing them; load resets them before reading.
         int load = cfg.indexOf("static synchronized void load() {");
         String loadBody = cfg.substring(load, cfg.indexOf("private static String stringField", load));
-        assertTrue(loadBody.indexOf("rememberedServer = null;") < loadBody.indexOf("Files.isRegularFile(f)"),
-                "load resets remembered fields");
+        assertTrue(loadBody.indexOf("rememberedServer = null;") < loadBody.indexOf("Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)"),
+                "load resets remembered fields and rejects symlinks");
+        assertTrue(loadBody.contains("Files.isSymbolicLink(f)") && loadBody.contains("MAX_CONFIG_BYTES"),
+                "M-04: load rejects symlinks and caps file size at 64 KiB");
     }
 
     @Test
     void allTenLocalesHaveTheRememberPasswordLabelWithoutPlaceholders() throws Exception {
         Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("en_us", "Remember password");
-        expected.put("zh_cn", "记住密码");
-        expected.put("zh_tw", "記住密碼");
-        expected.put("ja_jp", "パスワードを記憶");
-        expected.put("ko_kr", "비밀번호 기억");
-        expected.put("ru_ru", "Запомнить пароль");
-        expected.put("de_de", "Passwort merken");
-        expected.put("fr_fr", "Mémoriser le mot de passe");
-        expected.put("es_es", "Recordar contraseña");
-        expected.put("pt_br", "Lembrar senha");
+        expected.put("en_us", "Save password on trusted devices only");
+        expected.put("zh_cn", "仅在可信设备上记住密码");
+        expected.put("zh_tw", "僅在可信任的裝置上記住密碼");
+        expected.put("ja_jp", "信頼できる端末でのみパスワードを保存");
+        expected.put("ko_kr", "신뢰할 수 있는 기기에만 비밀번호 저장");
+        expected.put("ru_ru", "Запомнить только на доверенном ПК");
+        expected.put("de_de", "Nur auf vertrauten Geräten speichern");
+        expected.put("fr_fr", "Mémoriser uniquement sur un PC fiable");
+        expected.put("es_es", "Guardar clave solo en un equipo fiable");
+        expected.put("pt_br", "Salvar senha só em aparelho confiável");
         for (Map.Entry<String, String> e : expected.entrySet()) {
             String json = src("src/main/resources/assets/unilogin/i18n/" + e.getKey() + ".json");
             String key = "\"unilogin.gui.checkbox.rememberPassword\": \"" + e.getValue() + "\"";
@@ -351,16 +355,16 @@ class RememberPasswordWiringTest {
     @Test
     void allTenClientLangDictionariesMatchI18nRememberLabel() throws Exception {
         Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("en_us", "Remember password");
-        expected.put("zh_cn", "记住密码");
-        expected.put("zh_tw", "記住密碼");
-        expected.put("ja_jp", "パスワードを記憶");
-        expected.put("ko_kr", "비밀번호 기억");
-        expected.put("ru_ru", "Запомнить пароль");
-        expected.put("de_de", "Passwort merken");
-        expected.put("fr_fr", "Mémoriser le mot de passe");
-        expected.put("es_es", "Recordar contraseña");
-        expected.put("pt_br", "Lembrar senha");
+        expected.put("en_us", "Save password on trusted devices only");
+        expected.put("zh_cn", "仅在可信设备上记住密码");
+        expected.put("zh_tw", "僅在可信任的裝置上記住密碼");
+        expected.put("ja_jp", "信頼できる端末でのみパスワードを保存");
+        expected.put("ko_kr", "신뢰할 수 있는 기기에만 비밀번호 저장");
+        expected.put("ru_ru", "Запомнить только на доверенном ПК");
+        expected.put("de_de", "Nur auf vertrauten Geräten speichern");
+        expected.put("fr_fr", "Mémoriser uniquement sur un PC fiable");
+        expected.put("es_es", "Guardar clave solo en un equipo fiable");
+        expected.put("pt_br", "Salvar senha só em aparelho confiável");
         for (Map.Entry<String, String> e : expected.entrySet()) {
             String loc = e.getKey();
             String i18n = src("src/main/resources/assets/unilogin/i18n/" + loc + ".json");

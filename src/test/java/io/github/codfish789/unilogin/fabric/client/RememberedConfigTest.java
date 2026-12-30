@@ -188,6 +188,11 @@ class RememberedConfigTest {
         ClientConfig.rememberLogin("", "Alex", "hunter2");
         assertNull(ClientConfig.rememberedPasswordFor("local", "Alex"), "empty server -> forget");
         ClientConfig.rememberLogin("local", "Alex", "hunter2");
+        ClientConfig.rememberLogin("UNKNOWN", "Alex", "ignored");
+        assertNull(ClientConfig.rememberedPasswordFor("local", "Alex"), "unknown server -> forget");
+        assertNull(ClientConfig.rememberedPasswordFor("unknown", "Alex"));
+        assertFalse(hasKey(read(), "rememberedPassword"));
+        ClientConfig.rememberLogin("local", "Alex", "hunter2");
         ClientConfig.rememberLogin("local", "", "hunter2");
         assertNull(ClientConfig.rememberedPasswordFor("local", "Alex"), "empty username -> forget");
     }
