@@ -46,6 +46,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCodec;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 import io.github.codfish789.unilogin.core.storage.Account;
 import io.github.codfish789.unilogin.core.storage.PendingRestore;
@@ -78,7 +79,97 @@ public class AuditRemediationTest {
                 d.bans, d.session, d.proxy, prot, d.ui, d.commands, d.audit, st);
     }
 
+    private static final class Vitals extends LockedVitals {
+        float hp = 7;
+        int air = 31;
+        int fire = 89;
+        int food = 8;
+        int savedFood;
+        boolean blind;
+
+        @Override protected float getHealth() { return hp; }
+        @Override protected void setHealth(float value) { hp = value; }
+        @Override protected int getFireTicks() { return fire; }
+        @Override protected void setFireTicks(int value) { fire = value; }
+        @Override protected int getAirSupply() { return air; }
+        @Override protected void setAirSupply(int value) { air = value; }
+        @Override protected void captureFood() { savedFood = food; }
+        @Override protected void restoreFood() { food = savedFood; }
+        @Override protected void blindness(boolean enabled) { blind = enabled; }
+    }
+
+    @Test
+    void lockedVitalsFreezeAtEntryAndHonorLiveProtectionSettings() {
+        Config.Protection all = new Config.Protection(true, true, true, true,
+                new Config.Blindness(true), new Config.InventoryBackup(false), new Config.SafeSpawn(false));
+        Config.Protection none = new Config.Protection(false, false, false, false,
+                new Config.Blindness(false), new Config.InventoryBackup(false), new Config.SafeSpawn(false));
+        Vitals v = new Vitals();
+        v.enforce(all);
+        v.hp = 20;
+        v.air = 300;
+        v.food = 20;
+        v.fire = 0;
+        v.enforce(all);
+        assertEquals(7.0F, v.hp);
+        assertEquals(31, v.air);
+        assertEquals(8, v.food);
+        assertEquals(89, v.fire);
+        assertTrue(v.blind);
+
+        v.hp = 3;
+        v.air = 10;
+        v.food = 2;
+        v.fire = 20;
+        v.enforce(none);
+        assertEquals(3.0F, v.hp);
+        assertEquals(10, v.air);
+        assertEquals(2, v.food);
+        assertEquals(20, v.fire);
+        assertFalse(v.blind);
+
+        v.enforce(all);
+        v.food = 16;
+        v.hp = 9;
+        v.enforce(all);
+        assertEquals(2, v.food, "re-enabled protections take a fresh snapshot");
+        assertEquals(3.0F, v.hp);
+        v.hp = 0;
+        v.enforce(all);
+        assertEquals(0.0F, v.hp, "never resurrect a dead player");
+        v.release();
+        assertFalse(v.blind);
+    }
+
+    @Test
+    void hungerLockAloneAllowsDamageWithoutFreeRegeneration() {
+        Config.Protection hunger = new Config.Protection(false, true, false, false,
+                new Config.Blindness(false), new Config.InventoryBackup(false), new Config.SafeSpawn(false));
+        Vitals v = new Vitals();
+        v.enforce(hunger);
+        v.hp = 4;
+        v.food = 6;
+        v.air = 19;
+        v.fire = 74;
+        v.enforce(hunger);
+        assertEquals(4.0F, v.hp);
+        assertEquals(8, v.food);
+        assertEquals(19, v.air);
+        assertEquals(74, v.fire);
+        v.hp = 5;
+        v.enforce(hunger);
+        assertEquals(4.0F, v.hp);
+    }
+
     private static final class TestBridge implements RuntimeBridge {
+        Vitals vitals;
+
+        @Override
+        public LockedVitals createLockedVitals(UUID playerId) {
+            vitals = new Vitals();
+            return vitals;
+        }
+
         final AtomicLong clock = new AtomicLong(1_700_000_000_000L);
         final List<Runnable> mainTasks = new CopyOnWriteArrayList<>();
         final List<Object[]> sent = new CopyOnWriteArrayList<>();
@@ -367,6 +458,10 @@ public class AuditRemediationTest {
 
             UUID id = UUID.fromString(na.offlineUuid);
             mgr.onPlayerJoin(id, "Trapped", id, false, false);
+            assertNotNull(b.vitals);
+            b.vitals.food = 20;
+            mgr.tick();
+            assertEquals(8, b.vitals.food, "join must freeze food before async account lookup completes");
             b.pumpUntil(() -> IsolationPolicy.VOID_DIMENSION.equals(b.dim), 5000);
             assertEquals(3, b.gameMode);
 
@@ -377,6 +472,20 @@ public class AuditRemediationTest {
             assertEquals(IsolationPolicy.OVERWORLD_DIMENSION, b.dim, "H-02: forcelogin must exit void");
             assertEquals(2, b.gameMode, "H-02: forcelogin must restore original gamemode");
             
+            Vitals previous = b.vitals;
+            previous.food = 3;
+            mgr.tick();
+            assertEquals(3, previous.food, "successful authentication must release the lock snapshot");
+            mgr.handleSelfCommand(id, "logout", "");
+            b.pumpUntil(() -> mgr.isLocked(id), 5000);
+            assertTrue(mgr.isLocked(id));
+            assertTrue(previous != b.vitals, "relocking must capture a new snapshot");
+            mgr.handleAdminCommand(console, "unregister Trapped");
+            b.pumpUntil(() -> !b.disconnects.isEmpty(), 5000);
+            assertFalse(b.disconnects.isEmpty());
+            assertTrue(mgr.isLocked(id), "a delayed admin disconnect must stay locked");
+            mgr.onPlayerQuit(id);
+            assertFalse(mgr.isLocked(id));
         } finally {
             mgr.shutdown();
             st.close();
@@ -498,8 +607,11 @@ public class AuditRemediationTest {
             // Online + temp-banned accounts must be excluded from purge; orphan pending_restore cleaned even with 0 account matches.
             Storage.now(s.upsertPendingRestore(new PendingRestore("orphan-key", 999999L, "minecraft:overworld",
                     0, 64, 0, 0, 0, null, null, null, old, old)));
+            Storage.now(s.upsertPendingRestore(new PendingRestore("online-key", null, "minecraft:overworld",
+                    0, 64, 0, 0, 0, null, null, null, old, old)));
             Set<String> online = new HashSet<>(Arrays.asList("prem1"));
-            long[] purged = Storage.now(s.purge(now - 30L * 86_400_000L, now, online, Collections.<String>emptySet()));
+            long[] purged = Storage.now(s.purge(now - 30L * 86_400_000L, now, online, Collections.singleton("online-key")));
+            assertTrue(Storage.now(s.findPendingRestore("online-key")).isPresent());
             assertEquals(0L, purged[0], "M-06: banned off1 and online prem1 must NOT be purged");
             assertEquals(1L, purged[1], "M-06: orphan pending_restore must still be cleaned when 0 accounts match");
             assertFalse(Storage.now(s.findPendingRestore("orphan-key")).isPresent());
@@ -605,6 +717,13 @@ public class AuditRemediationTest {
             assertEquals("Hunter2!", ClientConfig.rememberedPasswordFor("play.example.com", "Steve"));
 
             // Mutating command (/logout, /unregister, /changepassword) forgets & suppresses autofill.
+            java.lang.reflect.Method command = ClientState.class.getDeclaredMethod("isCredentialMutatingCommand", String.class);
+            command.setAccessible(true);
+            for (String text : new String[]{"/logout", "/unregister", "/unilogin:changepassword old new", "/CP old new"}) {
+                assertTrue((Boolean) command.invoke(null, text));
+            }
+            assertFalse((Boolean) command.invoke(null, "/login"));
+            assertFalse((Boolean) command.invoke(null, "ordinary chat mentioning /logout"));
             java.lang.reflect.Method mut = ClientState.class.getDeclaredMethod("onCredentialMutated", String.class, String.class);
             mut.setAccessible(true);
             mut.invoke(null, "play.example.com", "Steve");

@@ -12,6 +12,7 @@ import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LoginExemptionPolicy;
 
 import net.minecraft.command.CommandSource;
 import net.minecraft.entity.Entity;
@@ -122,7 +123,7 @@ public final class ForgeEvents {
         boolean exempt = isExemptJoin(server, name, cfg);
         boolean strong = false;
         if (!exempt) {
-            if (onlineMode && cfg.auth.enableInOnlineMode) {
+            if (LoginExemptionPolicy.verifiedByOnlineMode(server.isDedicatedServer(), onlineMode, cfg.auth.enableInOnlineMode)) {
                 strong = true; // online-mode session already verified by Mojang
             }
             if (!strong) {
@@ -144,28 +145,19 @@ public final class ForgeEvents {
         if (server == null || playerName == null || cfg == null) {
             return false;
         }
-        boolean onlineMode = server.isServerInOnlineMode();
-        if (onlineMode && !cfg.auth.enableInOnlineMode) {
-            return true; // online-mode dormancy
-        }
-        if (server.isDedicatedServer()) {
-            return false;
-        }
-        if (!server.getPublic()) {
-            return true; // plain singleplayer world
-        }
-        boolean exempt = !cfg.lan.authEnabled;
-        if (!exempt && cfg.lan.hostBypass) {
+        boolean dedicated = server.isDedicatedServer();
+        boolean published = !dedicated && server.getPublic();
+        boolean owner = false;
+        if (published && cfg.lan.authEnabled && cfg.lan.hostBypass) {
             try {
-                String owner = server.getServerOwner();
-                if (owner != null && owner.equalsIgnoreCase(playerName)) {
-                    exempt = true; // LAN host bypass
-                }
+                String ownerName = server.getServerOwner();
+                owner = ownerName != null && !ownerName.isEmpty() && ownerName.equalsIgnoreCase(playerName);
             } catch (Throwable ignored) {
-                // no host bypass if the singleplayer owner API is unavailable
+                // An unavailable owner identity cannot grant the host exemption.
             }
         }
-        return exempt;
+        return LoginExemptionPolicy.isLoginExempt(dedicated, server.isServerInOnlineMode(), cfg.auth.enableInOnlineMode,
+                published, cfg.lan.authEnabled, cfg.lan.hostBypass, owner);
     }
 
     @SubscribeEvent
@@ -249,7 +241,7 @@ public final class ForgeEvents {
         // when the player got locked (e.g. /logout) - or re-acquired one without firing the event -
         // drop it. Locked players only; after auth the sweep stops touching them, so normal mob
         // targeting/damage resumes.
-        if (!lockedIds.isEmpty()) {
+        if (rm.config().protection.mobTargetImmunity && !lockedIds.isEmpty()) {
             try {
                 sweepLockedMobTargets(server, lockedIds);
             } catch (Throwable t) {
@@ -432,13 +424,6 @@ public final class ForgeEvents {
         p.fallDistance = 0.0F;
         p.onGround = true;
         resetVanillaFloating(p);
-        p.setAir(p.getMaxAir());
-        p.setFireTimer(0);
-        try {
-            p.getFoodStats().setFoodLevel(20);
-        } catch (Throwable ignored) {
-            // food API difference: not security relevant
-        }
         if (p.openContainer != null && p.openContainer != p.container) {
             p.closeContainer();
         }
@@ -499,12 +484,18 @@ public final class ForgeEvents {
     }
 
     static void resyncBlock(ServerPlayerEntity p, BlockPos pos) {
-        if (p == null || pos == null || p.connection == null || p.world == null) {
+        if (p == null || pos == null) {
             return;
         }
         MinecraftServer srv = p.getServer();
-        if (srv != null && !srv.isOnExecutionThread()) {
+        if (srv == null) {
+            return;
+        }
+        if (!srv.isOnExecutionThread()) {
             srv.execute(() -> resyncBlock(p, pos));
+            return;
+        }
+        if (p.connection == null || p.world == null) {
             return;
         }
         if (!isWithinResyncReach(p.getPosX(), p.getPosY(), p.getPosZ(), pos.getX(), pos.getY(), pos.getZ())) {
@@ -516,7 +507,8 @@ public final class ForgeEvents {
             }
             for (Direction d : Direction.values()) {
                 BlockPos neighbor = pos.offset(d);
-                if (p.world.isBlockPresent(neighbor)) {
+                if (isWithinResyncReach(p.getPosX(), p.getPosY(), p.getPosZ(), neighbor.getX(), neighbor.getY(), neighbor.getZ())
+                        && p.world.isBlockPresent(neighbor)) {
                     p.connection.sendPacket(new SChangeBlockPacket(p.world, neighbor));
                 }
             }
@@ -531,7 +523,10 @@ public final class ForgeEvents {
             return;
         }
         MinecraftServer srv = p.getServer();
-        if (srv != null && !srv.isOnExecutionThread()) {
+        if (srv == null) {
+            return;
+        }
+        if (!srv.isOnExecutionThread()) {
             srv.execute(() -> resyncInventory(p));
             return;
         }
@@ -586,6 +581,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public void onLivingAttack(LivingAttackEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.damageImmunity) {
+            return;
+        }
         if (event.getEntityLiving() instanceof ServerPlayerEntity && locked(event.getEntityLiving())) {
             cancel(event);
         }
@@ -593,6 +592,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public void onLivingHurt(LivingHurtEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.damageImmunity) {
+            return;
+        }
         if (event.getEntityLiving() instanceof ServerPlayerEntity && locked(event.getEntityLiving())) {
             cancel(event);
         }
@@ -600,6 +603,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public void onLivingDamage(LivingDamageEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.damageImmunity) {
+            return;
+        }
         if (event.getEntityLiving() instanceof ServerPlayerEntity && locked(event.getEntityLiving())) {
             cancel(event);
         }
@@ -761,6 +768,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public void onTarget(LivingSetAttackTargetEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.mobTargetImmunity) {
+            return;
+        }
         LivingEntity target = event.getTarget();
         if (!(target instanceof ServerPlayerEntity) || !locked(target)) {
             return;

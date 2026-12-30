@@ -1,6 +1,5 @@
 package io.github.codfish789.unilogin.client;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -61,32 +60,15 @@ public final class ClientConfig {
                 rememberedPassword = "";
                 return;
             }
-            Path abs = f.toAbsolutePath().normalize();
-            Path parent = abs.getParent();
-            Path safeFile = abs;
-            if (parent != null) {
-                if (!Files.exists(parent)) {
-                    rememberedServer = "";
-                    rememberedUsername = "";
-                    rememberedPassword = "";
-                    return;
-                }
-                safeFile = parent.toRealPath().resolve(abs.getFileName());
-            }
-            if (Files.isSymbolicLink(safeFile) || !Files.isRegularFile(safeFile, LinkOption.NOFOLLOW_LINKS)) {
+            String text = io.github.codfish789.unilogin.core.client.ClientConfigFile
+                    .readBoundedRegularFile(f, (int) MAX_CONFIG_BYTES);
+            if (text == null) {
                 rememberedServer = "";
                 rememberedUsername = "";
                 rememberedPassword = "";
                 return;
             }
-            long size = Files.size(safeFile);
-            if (size < 0 || size > MAX_CONFIG_BYTES) {
-                rememberedServer = "";
-                rememberedUsername = "";
-                rememberedPassword = "";
-                return;
-            }
-            JsonObject o = new JsonParser().parse(new String(Files.readAllBytes(safeFile), StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject o = new JsonParser().parse(text).getAsJsonObject();
             if (o.has("lastUiMode") && o.get("lastUiMode").isJsonPrimitive()) {
                 String m = o.get("lastUiMode").getAsString();
                 if ("GUI".equals(m) || "CHAT".equals(m) || "AUTO".equals(m)) {
@@ -118,14 +100,11 @@ public final class ClientConfig {
     public static synchronized void save() {
         try {
             Path f = file();
-            if (f.getParent() != null) {
-                Files.createDirectories(f.getParent());
-            }
             JsonObject o = new JsonObject();
             o.addProperty("configVersion", 1);
             o.addProperty("lastUiMode", lastUiMode);
             o.addProperty("keybind", keybind);
-            if (hasRemembered()) {
+            if (ServerKeyNormalizer.isKnown(rememberedServer) && hasRemembered()) {
                 o.addProperty("rememberedServer", rememberedServer);
                 o.addProperty("rememberedUsername", rememberedUsername);
                 o.addProperty("rememberedPassword", rememberedPassword);
@@ -189,6 +168,9 @@ public final class ClientConfig {
     }
 
     public static synchronized String rememberedPasswordFor(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return null;
+        }
         if (autofillSuppressed) {
             return null;
         }
@@ -209,7 +191,7 @@ public final class ClientConfig {
     public static synchronized void rememberLogin(String server, String username, String password) {
         String ns = normalizeServer(server);
         String nu = normalizeUser(username);
-        String encoded = RememberedSecret.encode(ns, nu, password);
+        String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(ns, nu, password) : "";
         if (encoded.isEmpty()) {
             forgetRemembered();
             return;
@@ -229,6 +211,9 @@ public final class ClientConfig {
     }
 
     public static synchronized void forgetRememberedIfMatches(String server, String username) {
+        if (!ServerKeyNormalizer.isKnown(server)) {
+            return;
+        }
         String ns = normalizeServer(server);
         String nu = normalizeUser(username);
         if (ns.isEmpty() || nu.isEmpty() || !hasRemembered()) {

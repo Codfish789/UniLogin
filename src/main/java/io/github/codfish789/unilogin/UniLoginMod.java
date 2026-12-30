@@ -24,7 +24,6 @@ import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.fml.loading.FMLLoader;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.fml.network.FMLNetworkConstants;
 
@@ -32,7 +31,6 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
-import org.spongepowered.asm.mixin.Mixins;
 
 /**
  * UniLogin 1.16.5 Forge entry point. One Universal Jar serves dedicated servers and optional
@@ -48,40 +46,9 @@ public final class UniLoginMod {
     public UniLoginMod() {
         ModLoadingContext.get().registerExtensionPoint(ExtensionPoint.DISPLAYTEST,
                 () -> Pair.of(() -> FMLNetworkConstants.IGNORESERVERONLY, (remote, isServer) -> true));
-        registerMixins();
         FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onCommonSetup);
         // EventBus only accepts listener instances here, not class objects.
         MinecraftForge.EVENT_BUS.register(new ForgeEvents());
-    }
-
-    /**
-     * Both mixins are <b>server-only</b> and live in the config's {@code "server"} list (never in
-     * the common {@code "mixins"} list): Mixin 0.8.5's {@code MixinConfig.prepare} prepares the
-     * {@code server} list only when {@code MixinEnvironment.getSide() == SERVER}. On the Forge
-     * client (side CLIENT) no server mixin is prepared, so the already-loaded
-     * {@code ServerGamePacketListenerImpl} no longer triggers
-     * {@code MixinTargetAlreadyLoadedException}. In addition the config is only registered on a
-     * dedicated server (FMLLoader dist), so physical clients never even see this config path.
-     * A manifest {@code MixinConfigs}/{@code MixinConnector} entry is kept as an early path for
-     * dedicated servers; duplicate addConfiguration calls are idempotent.
-     */
-    private static void registerMixins() {
-        if (!isDedicatedServer()) {
-            return;
-        }
-        try {
-            Mixins.addConfiguration("unilogin.mixins.json");
-        } catch (Throwable t) {
-            LOG.error("UniLogin failed to register Mixin configuration: {}", t.getClass().getName());
-        }
-    }
-
-    private static boolean isDedicatedServer() {
-        try {
-            return FMLLoader.getDist() == Dist.DEDICATED_SERVER;
-        } catch (Throwable t) {
-            return false;
-        }
     }
 
     public static AuthManager runtime() {

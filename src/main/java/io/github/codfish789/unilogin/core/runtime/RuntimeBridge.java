@@ -39,6 +39,11 @@ public interface RuntimeBridge {
     /** {x, y, z, yaw, pitch}. */
     double[] position(UUID playerId);
 
+    /** Called on the server thread. Return null while the player entity is not yet available. */
+    default LockedVitals createLockedVitals(UUID playerId) {
+        return null;
+    }
+
     /**
      * Ground-safe lockdown anchor Y at the given column (P1 task-138): standing on full ground
      * keeps the current Y; airborne players snap down to the top of the highest full solid

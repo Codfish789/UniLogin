@@ -3,8 +3,8 @@ package io.github.codfish789.unilogin.core.password;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Locale;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
+
+import io.github.codfish789.unilogin.core.WhitelistRegex;
 
 /**
  * Password policy: hard safe charset (75 characters: 52 letters + 10 digits + 13 symbols),
@@ -16,7 +16,6 @@ public final class PasswordPolicy {
     public static final String DEFAULT_REGEX = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
     public static final int HARD_MIN_LENGTH = 6;
     public static final int HARD_MAX_LENGTH = 128;
-    private static final String[] NON_ASCII_SAMPLES = {"\u00A0", "\u00A7", "\u200B", "\u3000", "\u4E2D", "\uD83D\uDE00"};
 
     private PasswordPolicy() {
     }
@@ -37,57 +36,8 @@ public final class PasswordPolicy {
         if (regex == null || regex.isEmpty() || regex.length() > 256) {
             return "regex length must be 1..256";
         }
-        Pattern pattern;
-        try {
-            pattern = Pattern.compile(regex);
-        } catch (PatternSyntaxException e) {
-            return "regex does not compile";
-        }
-        boolean acceptsAnySafe = false;
-        for (int i = 0; i < HARD_SAFE_CHARS.length(); i++) {
-            char ch = HARD_SAFE_CHARS.charAt(i);
-            String single = String.valueOf(ch);
-            if (pattern.matcher(single).matches()) {
-                acceptsAnySafe = true;
-                break;
-            }
-            StringBuilder rep = new StringBuilder(8);
-            for (int k = 0; k < 8; k++) {
-                rep.append(ch);
-            }
-            if (pattern.matcher(rep.toString()).matches()) {
-                acceptsAnySafe = true;
-                break;
-            }
-        }
-        if (!acceptsAnySafe) {
-            String[] multiSamples = {"Aa1_.-!@", "Aa123456", "aB345678", "Password1!"};
-            for (String sample : multiSamples) {
-                if (pattern.matcher(sample).matches()) {
-                    acceptsAnySafe = true;
-                    break;
-                }
-            }
-        }
-        if (!acceptsAnySafe) {
-            return "regex rejects all hard-safe characters";
-        }
-        for (int c = 0; c < 0x80; c++) {
-            char ch = (char) c;
-            if (HARD_SAFE_CHARS.indexOf(ch) >= 0) {
-                continue;
-            }
-            String single = String.valueOf(ch);
-            if (pattern.matcher(single).matches() || pattern.matcher("Aa1" + ch + "Bb2").matches()) {
-                return "regex accepts forbidden ASCII character 0x" + Integer.toHexString(c);
-            }
-        }
-        for (String sample : NON_ASCII_SAMPLES) {
-            if (pattern.matcher(sample).matches() || pattern.matcher("Aa1" + sample + "Bb2").matches()) {
-                return "regex accepts forbidden non-ASCII character";
-            }
-        }
-        return null;
+        return WhitelistRegex.validate(regex, HARD_SAFE_CHARS) != null
+                ? null : "invalid, overly complex or unsafe password whitelist";
     }
 
     /**
@@ -103,11 +53,7 @@ public final class PasswordPolicy {
                 return false;
             }
         }
-        try {
-            return Pattern.compile(whitelistRegex).matcher(password).matches();
-        } catch (PatternSyntaxException e) {
-            return false;
-        }
+        return WhitelistRegex.matches(WhitelistRegex.compile(whitelistRegex), password);
     }
 
     /**
