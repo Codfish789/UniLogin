@@ -485,7 +485,7 @@ class AuditRemediationTest {
         String source = readSrc("src/main/java/io/github/codfish789/unilogin/core/Protection.java");
         int start = source.indexOf("public boolean restoreBeforeAuthenticated(");
         int leave = source.indexOf("s.voidIsolated && !restoreFromVoid(s, p, true)", start);
-        int move = source.indexOf("p.teleportTo(level, row.posX", start);
+        int move = source.indexOf("transfer(p, level, row.posX", start);
         int save = source.indexOf("forceSavePlayer(p)", start);
         int consume = source.indexOf("PendingRestoreDao.deleteIfUnchanged(", start);
         assertTrue(start >= 0 && leave > start && move > leave && save > move && consume > save);
@@ -494,5 +494,17 @@ class AuditRemediationTest {
         String body = source.substring(placement, source.indexOf("\n    }", placement));
         assertTrue(body.contains("if (row.hasBackup())"));
         assertTrue(body.contains("!s.voidIsolated && cfg.safeSpawnEnabled"));
+    }
+
+    @org.junit.jupiter.api.Test
+    void isolationTravelDoesNotBounceBackToTheLockedReturnAnchor() throws Exception {
+        String code = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
+                "src/main/java/io/github/codfish789/unilogin/core/Protection.java")), java.nio.charset.StandardCharsets.UTF_8);
+        org.junit.jupiter.api.Assertions.assertTrue(code.contains("transfer(p, level, spot.x(), spot.y(), spot.z()"));
+        org.junit.jupiter.api.Assertions.assertTrue(code.contains("!isOurTransfer(p, p.level().dimension())"));
+        org.junit.jupiter.api.Assertions.assertTrue(code.contains("!isOurTransfer(p, event.getDimension())"));
+        org.junit.jupiter.api.Assertions.assertTrue(code.contains("transfer.player() == player"));
+        org.junit.jupiter.api.Assertions.assertTrue(code.contains("transfer.destination().dimension().equals(destination)"));
+        org.junit.jupiter.api.Assertions.assertTrue(code.contains("currentTransfer.remove();"));
     }
 }

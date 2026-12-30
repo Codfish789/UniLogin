@@ -352,4 +352,23 @@ public final class LockedPacketFilter {
             return "error " + t.getClass().getSimpleName();
         }
     }
+
+    /** Record only definitions that pass the outbound filters. */
+    public static void recordMetadata(Object listener, Packet<?> packet) {
+        if (packet instanceof ClientboundSetPlayerTeamPacket team) {
+            var action = team.getTeamAction();
+            if (action != null) {
+                io.github.codfish789.unilogin.core.MetadataView.team(listener, team.getName(), action == ClientboundSetPlayerTeamPacket.Action.ADD);
+            }
+        } else if (packet instanceof ClientboundSetObjectivePacket objective) {
+            int method = objective.getMethod();
+            if (method == ClientboundSetObjectivePacket.METHOD_ADD || method == ClientboundSetObjectivePacket.METHOD_REMOVE) {
+                io.github.codfish789.unilogin.core.MetadataView.objective(listener, objective.getObjectiveName(), method == ClientboundSetObjectivePacket.METHOD_ADD);
+            }
+        } else if (packet instanceof ClientboundBundlePacket bundle) {
+            for (var element : bundle.subPackets()) {
+                recordMetadata(listener, element);
+            }
+        }
+    }
 }

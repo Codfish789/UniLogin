@@ -3960,6 +3960,9 @@ public final class AuthManager implements ApiBridge.Backend {
      * already be authenticated) so the clear packets pass the locked-info filter.
      */
     public void clearClientMetadataBeforeAuthRestore(ServerPlayer p) {
+        if (p == null || !MetadataView.hasDefinitions(p.connection)) {
+            return;
+        }
         if (p == null) {
             return;
         }
@@ -3970,6 +3973,9 @@ public final class AuthManager implements ApiBridge.Backend {
         try {
             net.minecraft.server.ServerScoreboard sb = srv.getScoreboard();
             for (PlayerTeam team : new java.util.ArrayList<>(sb.getPlayerTeams())) {
+                if (!MetadataView.hasTeam(p.connection, team.getName())) {
+                    continue;
+                }
                 try {
                     p.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
                 } catch (Throwable ignored) {
@@ -3977,6 +3983,9 @@ public final class AuthManager implements ApiBridge.Backend {
                 }
             }
             for (Objective obj : displayedObjectives(sb)) {
+                if (!MetadataView.hasObjective(p.connection, obj.getName())) {
+                    continue;
+                }
                 try {
                     for (net.minecraft.world.scores.PlayerScoreEntry entry : new java.util.ArrayList<>(sb.listPlayerScores(obj))) {
                         try {

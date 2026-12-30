@@ -39,6 +39,9 @@ public abstract class ServerCommonPacketListenerImplMixin {
                 return;
             }
             Packet<?> filtered = LockedPacketFilter.filterOutbound(auth, player, packet);
+            if (filtered != null) {
+                LockedPacketFilter.recordMetadata(this, filtered);
+            }
             if (filtered == null) {
                 ci.cancel();
             } else if (filtered != packet) {
