@@ -595,6 +595,18 @@ public final class I18n {
         return n;
     }
 
+    /** Convert only actual style codes. The password alphabet includes a literal ampersand. */
+    public static String toLegacyText(String text) {
+        StringBuilder converted = new StringBuilder(text);
+        for (int i = 0; i + 1 < text.length(); i++) {
+            if (text.charAt(i) == '&' && isFormatCode(Character.toLowerCase(text.charAt(i + 1)))) {
+                converted.setCharAt(i, '\u00a7');
+                i++;
+            }
+        }
+        return converted.toString();
+    }
+
     private static boolean isFormatCode(char c) {
         return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'k' && c <= 'o') || c == 'r';
     }

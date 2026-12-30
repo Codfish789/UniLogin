@@ -400,7 +400,7 @@ public final class ClientRuntime {
                 sb.replace(idx, idx + p.length(), v);
             }
         }
-        return sb.toString().replace('&', '\u00a7');
+        return I18n.toLegacyText(sb.toString());
     }
 
     /** Exact English fallback values for the most critical GUI keys (never show a bare key). */
