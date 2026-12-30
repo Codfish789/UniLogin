@@ -41,7 +41,9 @@ final class SafeSpawn {
                 || z < border.getMinZ() || z + 1.0 > border.getMaxZ()) {
             return null;
         }
-        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+        // The overworld may have no loaded chunks when recovering a player from another dimension.
+        int y = level.getChunk(x >> 4, z >> 4)
+                .getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15) + 1;
         BlockPos feet = new BlockPos(x, y, z);
         BlockPos below = feet.below();
         BlockPos head = feet.above();
