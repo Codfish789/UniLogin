@@ -98,6 +98,7 @@ final class AuthSession {
     boolean savedAllowFlying;
     boolean savedFlying;
     long savedInvulnerableTime;
+    float savedHealth;
     int savedFoodLevel = -1;
     float savedSaturationLevel = -1f;
     int savedAirSupply = Integer.MIN_VALUE;

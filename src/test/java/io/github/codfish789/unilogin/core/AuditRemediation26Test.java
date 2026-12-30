@@ -130,8 +130,14 @@ class AuditRemediation26Test {
         String mixin = read("src/main/java/io/github/codfish789/unilogin/" + pkg + "/mixin/ServerPlayNetworkHandlerMixin.java");
         assertTrue(mixin.contains("@Inject(method = \"sendPlayerChatMessage\", at = @At(\"HEAD\"), cancellable = true)"),
                 "H-01: must suppress player chat at sendPlayerChatMessage HEAD before nextChatIndex++");
-        assertTrue(mixin.contains("@Inject(method = \"performSignedChatCommand\", at = @At(\"HEAD\"), cancellable = true)"),
-                "H-01: signed command guard must run at performSignedChatCommand HEAD after unpackAndApplyLastSeen");
+        int signed = mixin.indexOf("@Inject(method = \"performSignedChatCommand\"");
+        assertTrue(signed >= 0, "H-01: signed command guard is registered");
+        String guard = mixin.substring(signed, mixin.indexOf("private void unilogin$onSignedCommandExecution", signed));
+        assertTrue(guard.contains("@At(value = \"INVOKE\"") && guard.contains("cancellable = true")
+                        && guard.contains("Lnet/minecraft/commands/Commands;performCommand(Lnet/minecraft/commands/CommandSourceStack;Lnet/minecraft/commands/ParseBox$Result;Ljava/lang/String;)V"),
+                "H-01: only block dispatch after vanilla consumes last-seen updates and signed arguments");
+        assertFalse(mixin.contains("@Inject(method = \"performSignedChatCommand\", at = @At(\"HEAD\")"),
+                "H-01: cancelling at method entry would skip signed arguments");
         assertFalse(mixin.contains("@Inject(method = \"handleSignedChatCommand\""),
                 "H-01: must not cancel handleSignedChatCommand before LastSeenMessages update");
 
