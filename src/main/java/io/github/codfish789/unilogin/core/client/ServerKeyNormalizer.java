@@ -23,6 +23,12 @@ public final class ServerKeyNormalizer {
     private ServerKeyNormalizer() {
     }
 
+    /** The fallback used before a server entry exists must never identify a credential. */
+    public static boolean isKnown(String server) {
+        String key = normalize(server);
+        return !key.isEmpty() && !"unknown".equals(key) && !"<unknown>".equals(key);
+    }
+
     /** Returns the canonical key; null/blank input yields "". Never throws. */
     public static String normalize(String server) {
         if (server == null) {

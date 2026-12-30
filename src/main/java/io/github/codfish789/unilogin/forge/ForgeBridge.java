@@ -10,8 +10,11 @@ import java.util.UUID;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
+import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LockedVitals;
 import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
 
 import net.minecraft.entity.player.ServerPlayerEntity;
@@ -44,8 +47,8 @@ import org.apache.logging.log4j.LogManager;
 public final class ForgeBridge implements RuntimeBridge {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     private final MinecraftServer server;
-    private final String proxyMode;
-    private static volatile boolean proxyWarned;
+    private final Config fallbackConfig;
+    private static volatile String lastWarnedProxyMode;
 
     /** Set while UniLogin itself moves a player between dimensions (isolation/return). */
     private static final ThreadLocal<Boolean> INTERNAL_TELEPORT = new ThreadLocal<>();
@@ -68,8 +71,15 @@ public final class ForgeBridge implements RuntimeBridge {
 
     public ForgeBridge(MinecraftServer server, Config cfg) {
         this.server = server;
-        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null ? "NONE" : cfg.proxy.mode;
-        this.proxyMode = mode.trim().toUpperCase(java.util.Locale.ROOT);
+        this.fallbackConfig = cfg == null ? Config.defaults() : cfg;
+    }
+
+    private Config activeConfig() {
+        AuthManager rm = UniLoginMod.runtime();
+        if (rm != null && rm.config() != null) {
+            return rm.config();
+        }
+        return fallbackConfig;
     }
 
     @Override
@@ -290,22 +300,133 @@ public final class ForgeBridge implements RuntimeBridge {
 
     @Override
     public boolean isIpConfirmed(UUID playerId) {
-        // RUNTIME §3.7: BUNGEE/VELOCITY forwarding is not implemented in this branch. Any non-NONE
-        // proxy.mode must Fail-Closed: the socket address is NOT a confirmed real IP, so IP bans,
-        // IP sessions and per-IP registration limits stay disabled (never act on the proxy address).
-        if (!"NONE".equals(proxyMode)) {
-            if (!proxyWarned) {
-                proxyWarned = true;
+        return isIpConfirmedForPeer(playerIp(playerId), activeConfig());
+    }
+
+    static boolean isIpConfirmedForPeer(String rawIp, Config cfg) {
+        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null
+                ? "NONE" : cfg.proxy.mode.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"NONE".equals(mode)) {
+            if (!mode.equals(lastWarnedProxyMode)) {
+                lastWarnedProxyMode = mode;
                 LOG.error("UniLogin proxy.mode={} is not implemented; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
-                        proxyMode);
+                        mode);
             }
             return false;
         }
-        String ip = playerIp(playerId);
-        if (ip == null) {
+        InetAddress addr = parseNumericIpLiteral(rawIp);
+        if (addr == null || addr.isLoopbackAddress() || addr.isAnyLocalAddress()) {
             return false;
         }
-        return !(ip.startsWith("127.") || ip.equals("::1") || ip.equals("0:0:0:0:0:0:0:1"));
+        if (cfg != null && cfg.proxy != null && cfg.proxy.trustedProxies != null) {
+            for (String entry : cfg.proxy.trustedProxies) {
+                if (matchesIpOrCidr(addr, entry)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static InetAddress parseNumericIpLiteral(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.length() > 64) {
+            return null;
+        }
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        if (s.startsWith("[") && s.endsWith("]") && s.length() > 2) {
+            s = s.substring(1, s.length() - 1);
+        }
+        int pct = s.indexOf('%');
+        if (pct > 0) {
+            s = s.substring(0, pct);
+        }
+        if (s.indexOf(':') >= 0) {
+            if (!s.matches("[0-9a-fA-F:.]+")) {
+                return null;
+            }
+        } else {
+            String[] octets = s.split("\\.", -1);
+            if (octets.length != 4) {
+                return null;
+            }
+            for (String part : octets) {
+                if (part.isEmpty() || part.length() > 3) {
+                    return null;
+                }
+                for (int i = 0; i < part.length(); i++) {
+                    char ch = part.charAt(i);
+                    if (ch < '0' || ch > '9') {
+                        return null;
+                    }
+                }
+                int val = Integer.parseInt(part);
+                if (val < 0 || val > 255) {
+                    return null;
+                }
+            }
+        }
+        try {
+            return InetAddress.getByName(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static boolean matchesIpOrCidr(InetAddress target, String entry) {
+        if (target == null || entry == null) {
+            return false;
+        }
+        String s = entry.trim();
+        if (s.isEmpty()) {
+            return false;
+        }
+        int slash = s.indexOf('/');
+        if (slash < 0) {
+            InetAddress other = parseNumericIpLiteral(s);
+            return other != null && java.util.Arrays.equals(target.getAddress(), other.getAddress());
+        }
+        String host = s.substring(0, slash).trim();
+        String prefixStr = s.substring(slash + 1).trim();
+        InetAddress base = parseNumericIpLiteral(host);
+        if (base == null) {
+            return false;
+        }
+        byte[] a = target.getAddress();
+        byte[] b = base.getAddress();
+        if (a.length != b.length) {
+            return false;
+        }
+        int bits;
+        try {
+            bits = Integer.parseInt(prefixStr);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        if (bits < 0 || bits > a.length * 8) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            int rem = bits - i * 8;
+            if (rem >= 8) {
+                if (a[i] != b[i]) {
+                    return false;
+                }
+            } else if (rem > 0) {
+                int mask = 0xff << (8 - rem);
+                if ((a[i] & mask) != (b[i] & mask)) {
+                    return false;
+                }
+            } else {
+                break;
+            }
+        }
+        return true;
     }
 
     @Override
@@ -324,6 +445,12 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     @Override
+    public LockedVitals createLockedVitals(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        return p == null ? null : new PlayerVitals(p);
+    }
+
+    @Override
     public byte[] captureInventoryGzip(UUID playerId) {
         ServerPlayerEntity p = player(playerId);
         if (p == null) {
@@ -331,17 +458,32 @@ public final class ForgeBridge implements RuntimeBridge {
         }
         try {
             ListNBT inv = p.inventory.save(new ListNBT());
-            CompoundNBT root = new CompoundNBT();
-            root.put("Inventory", inv);
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            try (DataOutputStream dos = new DataOutputStream(new GZIPOutputStream(bos))) {
-                CompressedStreamTools.write(root, dos);
-            }
-            return bos.toByteArray();
+            return encodeInventoryNbtGzip(inv);
         } catch (Throwable t) {
             LOG.warn("UniLogin inventory capture failed: {}", t.getClass().getSimpleName());
             return null;
         }
+    }
+
+    static byte[] encodeInventoryNbtGzip(ListNBT inv) throws IOException {
+        CompoundNBT root = new CompoundNBT();
+        root.put("Inventory", inv == null ? new ListNBT() : inv);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (DataOutputStream dos = new DataOutputStream(new GZIPOutputStream(bos))) {
+            CompressedStreamTools.write(root, dos);
+        }
+        return bos.toByteArray();
+    }
+
+    static ListNBT decodeInventoryNbtGzip(byte[] gzip) throws IOException {
+        if (gzip == null || gzip.length == 0) {
+            return null;
+        }
+        CompoundNBT root;
+        try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
+            root = CompressedStreamTools.read(dis);
+        }
+        return root == null ? null : root.getList("Inventory", 10);
     }
 
     @Override
@@ -351,14 +493,10 @@ public final class ForgeBridge implements RuntimeBridge {
             return false;
         }
         try {
-            CompoundNBT root;
-            try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
-                root = CompressedStreamTools.read(dis);
-            }
-            if (root == null) {
+            ListNBT inv = decodeInventoryNbtGzip(gzip);
+            if (inv == null) {
                 return false;
             }
-            ListNBT inv = root.getList("Inventory", 10);
             p.inventory.load(inv);
             p.inventory.setChanged();
             resyncSlots(p);

@@ -33,6 +33,8 @@ minecraft {
 
     runs {
         client {
+            args '--mixin.config=unilogin.mixins.json'
+            args '--mixin.config=unilogin.client.mixins.json'
             workingDirectory project.file('run')
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'info'
@@ -43,6 +45,7 @@ minecraft {
             }
         }
         server {
+            args '--mixin.config=unilogin.mixins.json'
             workingDirectory project.file('run')
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'info'
@@ -89,7 +92,7 @@ dependencies {
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
-    testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'
+    // All UniLogin logging in 1.16.5 uses Log4j2 directly (no SLF4J binding required).
     testImplementation 'com.google.code.gson:gson:2.10.1'
 }
 
@@ -124,7 +127,7 @@ tasks.named('jar', Jar).configure {
                 'UniLogin-Protocol-Version': '1',
                 'UniLogin-Schema-Version'  : '1',
                 'UniLogin-API-Version'     : '1.0.0',
-                'MixinConfigs'             : 'unilogin.mixins.json',
+                'MixinConfigs'             : 'unilogin.mixins.json,unilogin.client.mixins.json',
                 'MixinConnector'           : 'io.github.codfish789.unilogin.forge.mixin.UniLoginMixinConnector',
         ])
     }
@@ -162,11 +165,38 @@ shadowJar {
                 'UniLogin-Protocol-Version': '1',
                 'UniLogin-Schema-Version'  : '1',
                 'UniLogin-API-Version'     : '1.0.0',
-                'MixinConfigs'             : 'unilogin.mixins.json',
+                'MixinConfigs'             : 'unilogin.mixins.json,unilogin.client.mixins.json',
                 'MixinConnector'           : 'io.github.codfish789.unilogin.forge.mixin.UniLoginMixinConnector',
         ])
     }
-    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
+    inputs.file(file('LICENSE'))
+    inputs.file(file('THIRD_PARTY_NOTICES.md'))
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF',
+            'META-INF/services/java.sql.Driver', 'META-INF/LICENSE*', 'META-INF/NOTICE*',
+            'META-INF/DEPENDENCIES*', 'META-INF/INDEX.LIST', 'LICENSE', 'LICENSE.*', 'NOTICE', 'NOTICE.*',
+            'META-INF/versions/**', 'module-info.class'
+    doLast {
+        def jarPath = archiveFile.get().asFile.toPath()
+        def uri = URI.create('jar:' + jarPath.toUri().toString())
+        java.nio.file.FileSystems.newFileSystem(uri, Collections.emptyMap()).withCloseable { fs ->
+            ['META-INF/services/java.sql.Driver', 'LICENSE', 'LICENSE.txt', 'LICENSE.md',
+             'NOTICE', 'NOTICE.txt', 'NOTICE.md', 'META-INF/LICENSE', 'META-INF/LICENSE.txt',
+             'META-INF/LICENSE.md', 'META-INF/NOTICE', 'META-INF/NOTICE.txt', 'META-INF/NOTICE.md'].each { p ->
+                def fp = fs.getPath(p)
+                if (java.nio.file.Files.exists(fp)) {
+                    java.nio.file.Files.delete(fp)
+                }
+            }
+            byte[] lic = file('LICENSE').bytes
+            java.nio.file.Files.write(fs.getPath('LICENSE'), lic)
+            def metaInf = fs.getPath('META-INF')
+            if (!java.nio.file.Files.exists(metaInf)) {
+                java.nio.file.Files.createDirectories(metaInf)
+            }
+            java.nio.file.Files.write(fs.getPath('META-INF/LICENSE'), lic)
+            java.nio.file.Files.write(fs.getPath('THIRD_PARTY_NOTICES.md'), file('THIRD_PARTY_NOTICES.md').bytes)
+        }
+    }
 }
 
 reobf {

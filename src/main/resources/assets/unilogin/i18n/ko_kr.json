@@ -168,5 +168,5 @@
   "unilogin.reminder.subtitle.login": "&b/login&r &7<비밀번호>",
   "unilogin.reminder.actionbar": "&7남은 시간: &6{seconds}초  &8·  &7남은 시도: &6{attempts}",
   "unilogin.cmd.gui.disabled": "{prefix}&e창 로그인이 서버에서 비활성화되었습니다. &a/login &7<password>&e 를 사용하세요.",
-  "unilogin.gui.checkbox.rememberPassword": "비밀번호 기억"
+  "unilogin.gui.checkbox.rememberPassword": "신뢰할 수 있는 기기에만 비밀번호 저장"
 }
