@@ -55,6 +55,8 @@ import io.github.codfish789.unilogin.core.storage.StorageException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 
 /**
  * End-to-end regression suite covering every Critical, High, Medium and Low audit remediation
@@ -823,17 +825,36 @@ public class AuditRemediationTest {
         boolean deniesChatAck = false;
         boolean deniesChatSession = false;
         for (java.lang.reflect.Method m : mixin.getDeclaredMethods()) {
-            org.spongepowered.asm.mixin.injection.Inject inj = m.getAnnotation(org.spongepowered.asm.mixin.injection.Inject.class);
+            Inject inj = m.getAnnotation(Inject.class);
             if (inj == null) continue;
             for (String target : inj.method()) {
-                if (target.startsWith("sendPlayerChatMessage")) hasSendChat = true;
-                if (target.startsWith("performSignedChatCommand")) hasSignedCmd = true;
+                if (target.startsWith("sendPlayerChatMessage")) {
+                    assertTrue(inj.cancellable());
+                    assertEquals(1, inj.at().length);
+                    assertEquals("HEAD", inj.at()[0].value());
+                    assertEquals(At.Shift.NONE, inj.at()[0].shift());
+                    hasSendChat = true;
+                }
+                if (target.startsWith("performSignedChatCommand")) {
+                    // Vanilla must consume the signed arguments before the guard can cancel execution.
+                    String owner = "Lnet/minecraft/commands/Commands;";
+                    String signature = "(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V";
+                    Set<String> calls = new HashSet<>();
+                    assertTrue(inj.cancellable());
+                    for (At at : inj.at()) {
+                        assertEquals("INVOKE", at.value());
+                        assertEquals(At.Shift.NONE, at.shift());
+                        calls.add(at.target());
+                    }
+                    assertEquals(Set.of(owner + "performCommand" + signature), calls);
+                    hasSignedCmd = true;
+                }
                 if (target.startsWith("handleChatAck")) deniesChatAck = true;
                 if (target.startsWith("handleChatSessionUpdate")) deniesChatSession = true;
             }
         }
         assertTrue(hasSendChat, "H-01: must intercept sendPlayerChatMessage at HEAD");
-        assertTrue(hasSignedCmd, "H-01: must intercept performSignedChatCommand at HEAD");
+        assertTrue(hasSignedCmd, "H-01: must intercept performSignedChatCommand at Commands.performCommand");
         assertFalse(deniesChatAck, "H-01: must NOT deny handleChatAck while locked");
         assertFalse(deniesChatSession, "H-01: must NOT deny handleChatSessionUpdate while locked");
         Class<?> fe = Class.forName("io.github.codfish789.unilogin.forge.ForgeEvents");
