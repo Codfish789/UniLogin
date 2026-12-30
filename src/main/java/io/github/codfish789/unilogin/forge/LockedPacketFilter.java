@@ -270,4 +270,23 @@ public final class LockedPacketFilter {
     public static int lockedInfoDropClassCount() {
         return LOCKED_INFO_DROP.size();
     }
+
+    /** Record only definitions that pass the outbound filters. */
+    public static void recordMetadata(Object listener, Packet<?> packet) {
+        if (packet instanceof ClientboundSetPlayerTeamPacket team) {
+            var action = team.getTeamAction();
+            if (action != null) {
+                MetadataView.team(listener, team.getName(), action == ClientboundSetPlayerTeamPacket.Action.ADD);
+            }
+        } else if (packet instanceof ClientboundSetObjectivePacket objective) {
+            int method = objective.getMethod();
+            if (method == ClientboundSetObjectivePacket.METHOD_ADD || method == ClientboundSetObjectivePacket.METHOD_REMOVE) {
+                MetadataView.objective(listener, objective.getObjectiveName(), method == ClientboundSetObjectivePacket.METHOD_ADD);
+            }
+        } else if (packet instanceof ClientboundBundlePacket bundle) {
+            for (var element : bundle.subPackets()) {
+                recordMetadata(listener, element);
+            }
+        }
+    }
 }
