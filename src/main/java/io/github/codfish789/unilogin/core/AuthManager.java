@@ -179,7 +179,7 @@ public final class AuthManager implements ApiBridge.Backend {
         float isolationReturnYaw;
         float isolationReturnPitch;
         net.minecraft.world.level.GameType isolationReturnGameType;
-        /** task-94: void entry failed -> lockdown fallback; locked-info filters must not apply. */
+        /** Void entry failed. Keep privacy filtering while allowing normal world packets. */
         boolean isolationVoidFailed;
         /** task-94: true while intentionally sending player-list resync/hide/clear packets. */
         boolean isolationListSyncBypass;
@@ -1463,6 +1463,10 @@ public final class AuthManager implements ApiBridge.Backend {
             safeDisconnect(player, "unilogin.kick.shuttingDown");
             return;
         }
+        if (!protection.recoverFromVoidOnJoin(player)) {
+            safeDisconnect(player, "unilogin.kick.restoreFailed");
+            return;
+        }
         GameProfile profile = player.getGameProfile();
         String username = profile.getName();
         UUID uuid = profile.getId();
@@ -1642,6 +1646,10 @@ public final class AuthManager implements ApiBridge.Backend {
     private void resolveArrivalAsync(Session s, ServerPlayer player, boolean onlineForcedStrong) {
         try {
             Arrival a = s.arrival;
+            // A previous connection may have staged a restore before the operator changed modes.
+            // Auto-login paths must see it too. Do the existence check off the server thread.
+            s.restoreRowPresent = storage.read(c -> io.github.codfish789.unilogin.storage.PendingRestoreDao
+                    .exists(c, cfg.tablePrefix, a.playerKey));
             if (!a.offlineArrival && !onlineForcedStrong) {
                 boolean hasTextures = false;
                 try {
@@ -1777,6 +1785,7 @@ public final class AuthManager implements ApiBridge.Backend {
         try {
             protection.onLockStarted(s);
         } catch (Throwable t) {
+            s.restoreBlocked = true;
             LOG.error("UniLogin: protection lock start failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
         // task-79: episode started (void entered or lockdown fallback decided); consume pre-void gate.
@@ -1998,7 +2007,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 try {
                     na.id = AccountDao.insert(c, pfx, na);
                 } catch (java.sql.SQLException e) {
-                    if (isUnique(e)) {
+                    if (UniqueViolation.matches(e)) {
                         out.status = AutoResult.Status.STALE;
                         return out;
                     }
@@ -2056,7 +2065,7 @@ public final class AuthManager implements ApiBridge.Backend {
             out.status = AutoResult.Status.OK;
             return out;
         } catch (java.sql.SQLException e) {
-            if (isUnique(e)) {
+            if (UniqueViolation.matches(e)) {
                 out.status = AutoResult.Status.STALE;
                 return out;
             }
@@ -2064,14 +2073,6 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    private static boolean isUnique(java.sql.SQLException e) {
-        String state = e.getSQLState();
-        if (state != null && state.startsWith("23")) {
-            return true;
-        }
-        String m = e.getMessage();
-        return m != null && (m.toLowerCase(Locale.ROOT).contains("unique") || m.toLowerCase(Locale.ROOT).contains("duplicate entry"));
-    }
 
     private void performAutoIpSession(Session s, AuthLogic.ArrivalPlan plan, long now) {
         Arrival a = s.arrival;
@@ -3154,56 +3155,19 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /** Applies a non-AuthSubmit success path (chat command, admin forcelogin, etc.). */
-    public void completeNonSubmitSuccess(Session s, Account account, AuthMethod method, boolean sendChatSuccess) {
-        if (s == null || s.state == State.CLOSED || account == null) {
-            return;
+    public boolean completeNonSubmitSuccess(Session s, Account account, AuthMethod method, boolean sendChatSuccess) {
+        if (s == null || s.state == State.CLOSED || sessions.get(s.uuid) != s || account == null) {
+            return false;
         }
-        boolean bypassedPreVoid = preVoidGates.remove(s.uuid) && !s.isolationVoidActive;
-        s.state = State.AUTHENTICATED;
-        s.inFlight = false;
-        s.apiSource = AuthLogic.sourceOf(account);
-        s.accountId = account.id;
-        s.authenticatedSessionEpoch = account.sessionEpoch;
-        s.authenticatedSessionExpiry = account.sessionExpireTime;
-        s.remainingAttempts = 255;
-        s.attemptToken++;
-        s.pendingRequestId = 0;
-        s.nextReminderAt = 0;
-        s.violations = 0;
-        s.authenticatedOnce = true;
-        boolean hadChallenge = s.challengeSent;
-        destroyKeys(s);
-        s.challengeSent = false;
-        ServerPlayer p = player(s.uuid);
-        ApiBridge.dispatch(new UniLoginAuthSuccessEvent(System.currentTimeMillis(), s.uuid, account.usernameCanonical,
-                s.apiSource, method));
-        if (hadChallenge && s.hello) {
-            sendAuthResult(s, 0, 0L, Protocol.OK, 255, 0, 0, method.getProtocolValue());
+        // Administrative login must pass the same durable restore barrier as a password login.
+        finalizeAuthenticated(s, account, method, AuthLogic.sourceOf(account), null, null);
+        if (sessions.get(s.uuid) != s || s.state != State.AUTHENTICATED) {
+            return false;
         }
         if (sendChatSuccess) {
             sendChat(s, "unilogin.chat.login.success", java.util.Collections.emptyMap());
         }
-        if (p != null) {
-            try {
-                protection.onAuthenticated(s, p);
-            } catch (Throwable t) {
-                LOG.error("UniLogin: protection unlock failed for {} ({})", s.username, t.getClass().getSimpleName());
-            }
-            if (bypassedPreVoid) {
-                resyncWorldAfterPreVoidBypass(p);
-            }
-        }
-        // Clear after the (void-restore) teleport / respawn has been sent (see finalizeAuthenticated).
-        clearTitle(s, p);
-        if (p != null) {
-            try {
-                clearClientMetadataBeforeRestore(p);
-                resyncPlayerListAfterAuth(p);
-                resyncScoreboardAndBossBarsAfterAuth(p);
-            } catch (Throwable t) {
-                LOG.debug("UniLogin: auth metadata resync failed ({})", t.getClass().getSimpleName());
-            }
-        }
+        return true;
     }
 
     // ------------------------------------------------------------------ disconnect / cleanup
@@ -3454,22 +3418,18 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    /**
-     * task-82/94: true for the whole locked void episode (pre-void join window and while inside
-     * unilogin:void): other players' player-list entries, other player info channels (team,
-     * bossbar, scoreboard, other chat, join/leave messages) are suppressed. Authenticated players,
-     * explicit lockdown, exempt sessions and void-failed lockdown fallbacks are never filtered.
-     */
+    /** Privacy is independent of the dimension or fallback used to lock a player. */
     public boolean shouldFilterLockedInfo(ServerPlayer player) {
-        if (player == null || cfg == null || server == null
-                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+        if (player == null || cfg == null || server == null) {
             return false;
         }
         Session s = sessions.get(player.getUUID());
-        if (s == null || s.state == State.CLOSED || s.isolationVoidFailed) {
-            return false;
+        if (s == null) {
+            // Vanilla's first scoreboard and Tab updates can precede PlayerLoggedInEvent.
+            return !isFakePlayer(player) && !isExemptLogin(server, player.getGameProfile());
         }
-        return s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING;
+        return !s.isolationListSyncBypass
+                && (s.state == State.UNAUTHENTICATED || s.state == State.AUTHENTICATING);
     }
 
     /** task-82/91/94: true while the server intentionally sends a player-list/team/scoreboard/bossbar sync packet. */
@@ -3493,8 +3453,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * the server thread right before resyncPlayerListAfterAuth/resyncScoreboardAndBossBarsAfterAuth.
      */
     private void clearClientMetadataBeforeRestore(ServerPlayer player) {
-        if (player == null || server == null || cfg == null
-                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+        if (player == null || server == null || cfg == null) {
             return;
         }
         try {
@@ -3507,7 +3466,7 @@ public final class AuthManager implements ApiBridge.Backend {
                         // best-effort per team
                     }
                 }
-                for (Objective objective : sb.getObjectives()) {
+                for (Objective objective : displayedObjectives(sb)) {
                     try {
                         for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
                             player.connection.send(new ClientboundResetScorePacket(entry.owner(), objective.getName()));
@@ -3533,7 +3492,7 @@ public final class AuthManager implements ApiBridge.Backend {
             if (bbm != null) {
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
                         }
                     } catch (Throwable ignored) {
@@ -3551,8 +3510,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * authentication in void mode, because the locked episode only delivered the player's own entry.
      */
     public void resyncPlayerListAfterAuth(ServerPlayer player) {
-        if (player == null || server == null || cfg == null
-                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+        if (player == null || server == null || cfg == null) {
             return;
         }
         try {
@@ -3584,8 +3542,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * The locked episode dropped all of these (initial locked has no meta); /logout clears them.
      */
     public void resyncScoreboardAndBossBarsAfterAuth(ServerPlayer player) {
-        if (player == null || server == null || cfg == null
-                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+        if (player == null || server == null || cfg == null) {
             return;
         }
         Session s = sessions.get(player.getUUID());
@@ -3626,7 +3583,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 }
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(ClientboundBossEventPacket.createAddPacket(bar));
                         }
                     } catch (Throwable ignored) {
@@ -3649,8 +3606,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * locked-info outbound filter; auth resync re-adds everyone.
      */
     private void hideOtherPlayersInList(ServerPlayer player) {
-        if (player == null || server == null || cfg == null
-                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+        if (player == null || server == null || cfg == null) {
             return;
         }
         try {
@@ -3695,8 +3651,7 @@ public final class AuthManager implements ApiBridge.Backend {
      * while any subsequent new metadata packets stay filtered.
      */
     private void clearScoreboardTeamBossBarForLocked(ServerPlayer player) {
-        if (player == null || server == null || cfg == null
-                || !protection.isVoidIsolationEnabled() || !protection.isVoidWorldLoaded()) {
+        if (player == null || server == null || cfg == null) {
             return;
         }
         Session s = sessions.get(player.getUUID());
@@ -3714,7 +3669,7 @@ public final class AuthManager implements ApiBridge.Backend {
                         // best-effort per team
                     }
                 }
-                for (Objective objective : sb.getObjectives()) {
+                for (Objective objective : displayedObjectives(sb)) {
                     try {
                         for (PlayerScoreEntry entry : sb.listPlayerScores(objective)) {
                             player.connection.send(new ClientboundResetScorePacket(entry.owner(), objective.getName()));
@@ -3740,7 +3695,7 @@ public final class AuthManager implements ApiBridge.Backend {
             if (bbm != null) {
                 for (CustomBossEvent bar : bbm.getEvents()) {
                     try {
-                        if (bar != null && bar.getPlayers().contains(player)) {
+                        if (bar != null && bar.isVisible() && bar.getPlayers().contains(player)) {
                             player.connection.send(ClientboundBossEventPacket.createRemovePacket(bar.getId()));
                         }
                     } catch (Throwable ignored) {
@@ -4225,5 +4180,17 @@ public final class AuthManager implements ApiBridge.Backend {
 
     public int cryptoPoolQueueRemaining() {
         return cryptoPool.getQueue().remainingCapacity();
+    }
+
+    /** Vanilla only tracks displayed objectives. Even a removal discloses score holders. */
+    private static java.util.Set<Objective> displayedObjectives(net.minecraft.server.ServerScoreboard sb) {
+        java.util.Set<Objective> visible = new java.util.LinkedHashSet<>();
+        for (DisplaySlot slot : DisplaySlot.values()) {
+            Objective current = sb.getDisplayObjective(slot);
+            if (current != null) {
+                visible.add(current);
+            }
+        }
+        return visible;
     }
 }
