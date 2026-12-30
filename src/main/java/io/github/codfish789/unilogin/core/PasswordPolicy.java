@@ -38,7 +38,7 @@ import java.util.regex.Pattern;
  */
 public final class PasswordPolicy {
 
-    /** The 64 hard-safe characters, in a fixed order. */
+    /** The 75 hard-safe characters, in a fixed order. */
     public static final String SAFE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-!@#%^&*+=?";
 
     public static final String DEFAULT_REGEX = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
@@ -170,7 +170,7 @@ public final class PasswordPolicy {
                 return ResultCode.ERR_PASSWORD_CHARSET;
             }
         }
-        if (!pattern.matcher(new String(password)).matches()) {
+        if (!WhitelistRegex.matches(pattern, java.nio.CharBuffer.wrap(password))) {
             return ResultCode.ERR_PASSWORD_CHARSET;
         }
         return ResultCode.OK;
@@ -233,50 +233,7 @@ public final class PasswordPolicy {
      * space, CJK, emoji).
      */
     public static boolean isValidWhitelistRegex(String candidate) {
-        if (candidate == null || candidate.isEmpty() || candidate.length() > 256) {
-            return false;
-        }
-        final Pattern compiled;
-        try {
-            compiled = Pattern.compile(candidate);
-        } catch (RuntimeException e) {
-            return false;
-        }
-        try {
-            boolean acceptsAnySafe = compiled.matcher(SAFE_CHARS).matches()
-                    || compiled.matcher("Abc123").matches()
-                    || compiled.matcher("Abc123_").matches();
-            if (!acceptsAnySafe) {
-                for (int i = 0; i < SAFE_ARRAY.length; i++) {
-                    if (compiled.matcher(String.valueOf(SAFE_ARRAY[i])).matches()) {
-                        acceptsAnySafe = true;
-                        break;
-                    }
-                }
-            }
-            if (!acceptsAnySafe) {
-                return false;
-            }
-            for (char c = 0; c < 0x80; c++) {
-                if (!isSafeChar(c)) {
-                    String single = String.valueOf(c);
-                    if (compiled.matcher(single).matches()
-                            || compiled.matcher("aA1" + single + "bB2").matches()) {
-                        return false;
-                    }
-                }
-            }
-            String[] samples = {"\u00A0", "\u00A7", "\u200B", "\u3000", "\u4E2D", "\uD83D\uDE00"};
-            for (String sample : samples) {
-                if (compiled.matcher(sample).matches()
-                        || compiled.matcher("aA1" + sample + "bB2").matches()) {
-                    return false;
-                }
-            }
-        } catch (RuntimeException e) {
-            return false;
-        }
-        return true;
+        return WhitelistRegex.validate(candidate, SAFE_CHARS) != null;
     }
 
     /** Validate and sanitise a configured weak-password list (unsafe entries are dropped). */

@@ -43,6 +43,16 @@ public final class ForgeEvents {
         return rt != null && rt.isLocked(((EntityPlayerMP) p).getUniqueID());
     }
 
+    private static boolean damageProtected(EntityPlayer player) {
+        UniLoginRuntime runtime = UniLoginRuntime.get();
+        return runtime != null && runtime.config().protection.damageImmunity && locked(player);
+    }
+
+    private static boolean targetProtected(EntityPlayer player) {
+        UniLoginRuntime runtime = UniLoginRuntime.get();
+        return runtime != null && runtime.config().protection.mobTargetImmunity && locked(player);
+    }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent e) {
         if (locked(e.getEntityPlayer())) {
@@ -79,7 +89,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onLivingAttack(LivingAttackEvent e) {
-        if (e.getEntityLiving() instanceof EntityPlayer && locked((EntityPlayer) e.getEntityLiving())) {
+        if (e.getEntityLiving() instanceof EntityPlayer && damageProtected((EntityPlayer) e.getEntityLiving())) {
             e.setCanceled(true);
         }
         if (e.getSource() != null && e.getSource().getEntity() instanceof EntityPlayer
@@ -90,7 +100,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onLivingHurt(LivingHurtEvent e) {
-        if (e.getEntityLiving() instanceof EntityPlayer && locked((EntityPlayer) e.getEntityLiving())) {
+        if (e.getEntityLiving() instanceof EntityPlayer && damageProtected((EntityPlayer) e.getEntityLiving())) {
             e.setAmount(0f);
             e.setCanceled(true);
         }
@@ -98,7 +108,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onLivingFall(LivingFallEvent e) {
-        if (e.getEntityLiving() instanceof EntityPlayer && locked((EntityPlayer) e.getEntityLiving())) {
+        if (e.getEntityLiving() instanceof EntityPlayer && damageProtected((EntityPlayer) e.getEntityLiving())) {
             e.setDistance(0f);
             e.setCanceled(true);
         }
@@ -115,7 +125,7 @@ public final class ForgeEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onSetAttackTarget(LivingSetAttackTargetEvent e) {
         EntityLivingBase target = e.getTarget();
-        if (target instanceof EntityPlayer && locked((EntityPlayer) target)) {
+        if (target instanceof EntityPlayer && targetProtected((EntityPlayer) target)) {
             EntityLivingBase mob = e.getEntityLiving();
             if (mob instanceof net.minecraft.entity.EntityLiving) {
                 try {
