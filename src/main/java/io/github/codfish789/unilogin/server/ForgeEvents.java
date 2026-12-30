@@ -50,6 +50,16 @@ public final class ForgeEvents {
         return r != null && r.isLocked(p.getCommandSenderName());
     }
 
+    private static boolean damageProtected(EntityPlayer player) {
+        UniLoginRuntime runtime = UniLoginRuntime.get();
+        return runtime != null && runtime.config().protection.damageImmunity && locked(player);
+    }
+
+    private static boolean targetProtected(EntityPlayer player) {
+        UniLoginRuntime runtime = UniLoginRuntime.get();
+        return runtime != null && runtime.config().protection.mobTargetImmunity && locked(player);
+    }
+
     private static EntityPlayerMP mp(EntityPlayer p) {
         return p instanceof EntityPlayerMP ? (EntityPlayerMP) p : null;
     }
@@ -122,7 +132,7 @@ public final class ForgeEvents {
 
     @ForgeSubscribe(priority = EventPriority.HIGHEST)
     public void onLivingAttack(LivingAttackEvent e) {
-        if (e.entity instanceof EntityPlayer && locked((EntityPlayer) e.entity)) {
+        if (e.entity instanceof EntityPlayer && damageProtected((EntityPlayer) e.entity)) {
             e.setCanceled(true);
         }
         if (e.source != null && e.source.getEntity() instanceof EntityPlayer
@@ -133,7 +143,7 @@ public final class ForgeEvents {
 
     @ForgeSubscribe(priority = EventPriority.HIGHEST)
     public void onLivingHurt(LivingHurtEvent e) {
-        if (e.entity instanceof EntityPlayer && locked((EntityPlayer) e.entity)) {
+        if (e.entity instanceof EntityPlayer && damageProtected((EntityPlayer) e.entity)) {
             e.ammount = 0f;
             e.setCanceled(true);
         }
@@ -141,7 +151,7 @@ public final class ForgeEvents {
 
     @ForgeSubscribe(priority = EventPriority.HIGHEST)
     public void onLivingFall(LivingFallEvent e) {
-        if (e.entity instanceof EntityPlayer && locked((EntityPlayer) e.entity)) {
+        if (e.entity instanceof EntityPlayer && damageProtected((EntityPlayer) e.entity)) {
             e.distance = 0f;
             e.setCanceled(true);
         }
@@ -189,7 +199,7 @@ public final class ForgeEvents {
         if (e == null || e.entityLiving == null || !(e.target instanceof EntityPlayer)) {
             return;
         }
-        if (!locked((EntityPlayer) e.target) || Boolean.TRUE.equals(CLEARING_TARGET.get())) {
+        if (!targetProtected((EntityPlayer) e.target) || Boolean.TRUE.equals(CLEARING_TARGET.get())) {
             return;
         }
         CLEARING_TARGET.set(Boolean.TRUE);

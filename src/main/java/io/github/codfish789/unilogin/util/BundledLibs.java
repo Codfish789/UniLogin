@@ -2,12 +2,12 @@ package io.github.codfish789.unilogin.util;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 
@@ -109,34 +109,22 @@ public final class BundledLibs {
                 return null;
             }
             File out = new File(dir, "unilogin-deps-" + tag + ".jar");
-            if (!out.isFile() || out.length() != raw.length) {
-                File tmp = new File(dir, "unilogin-deps-" + tag + "-" + System.nanoTime() + ".tmp");
-                OutputStream os = new FileOutputStream(tmp);
+            if (!matchesBundle(out, raw)) {
+                File tmp = Files.createTempFile(dir.toPath(), "unilogin-deps-", ".jar").toFile();
                 try {
-                    os.write(raw);
-                    os.flush();
-                } finally {
-                    try {
-                        os.close();
-                    } catch (Exception ignored) {
-                        // ignored
-                    }
-                }
-                if (!tmp.renameTo(out)) {
+                    Files.write(tmp.toPath(), raw);
                     try {
                         Files.move(tmp.toPath(), out.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    } catch (Exception moveEx) {
-                        // Another JVM may hold the target file on Windows; verify length or fall back.
-                        if (out.isFile() && out.length() == raw.length) {
-                            try {
-                                tmp.delete();
-                            } catch (Exception ignored) {
-                                // ignored
-                            }
-                        } else {
+                    } catch (IOException busy) {
+                        // Windows can lock the cached jar while another game instance is running.
+                        if (!matchesBundle(out, raw)) {
                             out = tmp;
                             out.deleteOnExit();
                         }
+                    }
+                } finally {
+                    if (out != tmp) {
+                        Files.deleteIfExists(tmp.toPath());
                     }
                 }
             }
@@ -158,6 +146,31 @@ public final class BundledLibs {
                     // ignored
                 }
             }
+        }
+    }
+
+    /** The filename and length are cache hints. Only load the bytes shipped with this mod. */
+    static boolean matchesBundle(File file, byte[] bundled) {
+        if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) || file.length() != bundled.length) {
+            return false;
+        }
+        try (InputStream in = Files.newInputStream(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            byte[] buffer = new byte[65536];
+            int offset = 0;
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                if (count > bundled.length - offset) {
+                    return false;
+                }
+                for (int i = 0; i < count; i++) {
+                    if (buffer[i] != bundled[offset++]) {
+                        return false;
+                    }
+                }
+            }
+            return offset == bundled.length;
+        } catch (IOException unreadable) {
+            return false;
         }
     }
 

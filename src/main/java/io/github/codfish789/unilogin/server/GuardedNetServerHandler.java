@@ -64,6 +64,19 @@ final class GuardedNetServerHandler extends NetServerHandler {
         return runtime.isLocked(nameLower);
     }
 
+    // The normal tick poll observes departures only after vanilla has saved the player.
+    @Override
+    public void kickPlayerFromServer(String reason) {
+        runtime.restoreBeforeDisconnect(playerEntity, nameLower);
+        super.kickPlayerFromServer(reason);
+    }
+
+    @Override
+    public void handleErrorMessage(String message, Object[] args) {
+        runtime.restoreBeforeDisconnect(playerEntity, nameLower);
+        super.handleErrorMessage(message, args);
+    }
+
     private void deny(String label) {
         runtime.noteLockedPacketDenied(nameLower, label);
     }

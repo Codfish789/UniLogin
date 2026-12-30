@@ -44,6 +44,61 @@ import static org.junit.Assert.fail;
  */
 public class SecurityAuditRemediationTest {
 
+    public static final class McpIntegratedServer {
+        boolean published;
+
+        public boolean getPublic() {
+            return published;
+        }
+    }
+
+    public static final class SrgIntegratedServer {
+        boolean published;
+
+        public boolean func_71344_c() {
+            return published;
+        }
+    }
+
+    @Test
+    public void h03SingleplayerAndPublishedLanUseCurrentMcpOrSrgState() {
+        UniLoginConfig cfg = new UniLoginConfig();
+        cfg.lan.authEnabled = true;
+        cfg.lan.hostBypass = false;
+        McpIntegratedServer mcp = new McpIntegratedServer();
+        SrgIntegratedServer srg = new SrgIntegratedServer();
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Host"));
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "Host"));
+        mcp.published = true;
+        srg.published = true;
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Host"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "Guest"));
+        cfg.lan.hostBypass = true;
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(srg, cfg, "Host", "host"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Guest"));
+        assertFalse(UniLoginRuntime.isIntegratedLoginExempt(new Object(), cfg, "Host", "Guest"));
+        cfg.lan.authEnabled = false;
+        assertTrue(UniLoginRuntime.isIntegratedLoginExempt(mcp, cfg, "Host", "Guest"));
+    }
+
+    @Test
+    public void m08ResolvesFloatingCounterInMcpSrgAndNotchNamespaces() throws Exception {
+        class SrgHandler {
+            private int field_72572_g = 35;
+        }
+        class NotchHandler {
+            private int f = 42;
+        }
+        assertEquals("ticksForFloatKick", UniLoginRuntime.resolveFloatingTickField(
+                net.minecraft.network.NetServerHandler.class).getName());
+        SrgHandler handler = new SrgHandler();
+        java.lang.reflect.Field counter = UniLoginRuntime.resolveFloatingTickField(SrgHandler.class);
+        assertNotNull("SRG-only handler must support the floating reset", counter);
+        counter.setInt(handler, 0);
+        assertEquals(0, handler.field_72572_g);
+        assertEquals(42, UniLoginRuntime.resolveFloatingTickField(NotchHandler.class).getInt(new NotchHandler()));
+    }
+
     @Test
     public void c01TrustedConsoleSenderAllowlistRejectsCommandBlocksAndUnknownSenders() {
         assertFalse(UniLoginRuntime.isTrustedConsoleSender(null));

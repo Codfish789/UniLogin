@@ -1423,7 +1423,7 @@ public final class Storage implements Closeable {
                                 ps.setFloat(7, p.yaw);
                                 ps.setFloat(8, p.pitch);
                                 if (p.inventoryBackup == null) {
-                                    ps.setNull(9, java.sql.Types.BLOB);
+                                    ps.setNull(9, java.sql.Types.VARBINARY);
                                 } else {
                                     ps.setBytes(9, p.inventoryBackup);
                                 }

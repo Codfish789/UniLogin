@@ -385,7 +385,7 @@ tasks.register('reobfJar', JavaExec) {
 // Third-party libraries are stored as a nested archive `unilogin-libs.jar` instead of being
 // unzipped at the top level: FML 6.4's mod-jar scanner (ASM 4.1) rejects the major-52 class
 // files inside sqlite-jdbc/H2/MySQL/etc. and would log SEVERE scan errors / abort discovery.
-// BundledLibs.java extracts this nested jar at pre-init and adds it to FML's ModClassLoader.
+// BundledLibs extracts the nested jar at pre-init and loads it in an isolated URLClassLoader.
 def depsDir = new File(buildDirFile, 'deps')
 tasks.register('depsJar', Jar) {
     description = 'Merge bundled third-party libraries into unilogin-libs.jar.'

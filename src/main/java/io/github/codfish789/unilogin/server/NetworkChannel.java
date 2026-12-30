@@ -76,7 +76,7 @@ public final class NetworkChannel {
                 rt.runOnMain(new Runnable() {
                     @Override
                     public void run() {
-                        rt.onWire(lower, data);
+                        rt.onWire(lower, data, p);
                     }
                 });
             } catch (Throwable t) {
