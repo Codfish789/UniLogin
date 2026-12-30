@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.forge.mixin;
 
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
+import io.github.codfish789.unilogin.forge.MetadataView;
 
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.protocol.Packet;
@@ -58,6 +59,8 @@ public abstract class ServerCommonPacketListenerImplMixin {
             ServerPlayer p = unilogin$player();
             if (p != null && ForgeIsolationGuard.shouldDropOutbound(p, packet)) {
                 ci.cancel();
+            } else {
+                MetadataView.record(this, packet);
             }
         } catch (Throwable ignored) {
             // filter faults must never break the vanilla network pipeline (gates stay authoritative)
