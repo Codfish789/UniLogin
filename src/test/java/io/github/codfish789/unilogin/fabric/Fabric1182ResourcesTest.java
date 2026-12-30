@@ -57,7 +57,10 @@ class Fabric1182ResourcesTest {
         assertTrue(build.contains("options.release = 17"), "compile target must stay Java 17 (class major 61)");
         assertTrue(build.contains("id 'fabric-loom'"), "Fabric Loom build");
         assertTrue(build.contains("archiveFileName = \"${project.archives_base_name}.jar\""), "fixed jar file name");
-        assertFalse(build.contains("shadowJar"), "no shading plugin");
+        assertTrue(build.contains("inputFile.set(tasks.named('shadowJar')"), "remap the isolated dependencies");
+        assertTrue(build.contains("mergeServiceFiles()"), "relocate MariaDB service providers");
+        assertTrue(build.contains("relocate 'org.h2'"), "isolate embedded drivers");
+        assertFalse(build.contains("relocate 'org.sqlite'"), "preserve SQLite JNI bindings");
     }
 
     @Test

@@ -1,6 +1,7 @@
 package io.github.codfish789.unilogin.fabric.client;
 
 import io.github.codfish789.unilogin.api.AuthMethod;
+import io.github.codfish789.unilogin.core.WhitelistRegex;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
 import io.github.codfish789.unilogin.core.i18n.I18n;
@@ -8,6 +9,7 @@ import io.github.codfish789.unilogin.core.protocol.Messages;
 import io.github.codfish789.unilogin.core.protocol.ProtocolConstants;
 import io.github.codfish789.unilogin.core.protocol.ProtocolCrypto;
 import io.github.codfish789.unilogin.core.protocol.WireCodec;
+import io.github.codfish789.unilogin.core.security.PasswordPolicy;
 import io.github.codfish789.unilogin.fabric.UniLoginFabric;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
@@ -43,7 +45,7 @@ public final class ClientAuthState {
     private static String welcome = "";
     private static int minLen = 6;
     private static int maxLen = 64;
-    private static String whitelistRegex = "^[A-Za-z0-9_.\\-!@#^&*+=?]+$";
+    private static String whitelistRegex = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
     private static Pattern whitelistPattern;
     private static int challengeTtl = 30;
     private static int authTimeout = 60;
@@ -75,6 +77,7 @@ public final class ClientAuthState {
     static String pendingPassword;
     static String pendingServer;
     static String pendingUsername;
+    static volatile boolean suppressRememberAutofill;
     static long retryAt;
     static String errorKey;
     static Map<String, Object> errorArgs = Map.of();
@@ -105,7 +108,7 @@ public final class ClientAuthState {
         welcome = "";
         minLen = 6;
         maxLen = 64;
-        whitelistRegex = "^[A-Za-z0-9_.\\-!@#^&*+=?]+$";
+        whitelistRegex = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
         whitelistPattern = null;
         challengeTtl = 30;
         authTimeout = 60;
@@ -124,6 +127,7 @@ public final class ClientAuthState {
         pendingRequestId = 0;
         pendingAction = 0;
         clearPendingRemember();
+        suppressRememberAutofill = false;
         pendingSince = 0;
         retryAt = 0;
         errorKey = null;
@@ -286,6 +290,7 @@ public final class ClientAuthState {
             retryAt = 0;
             form = ProtocolConstants.FORM_LOGIN;
             clearInputRequested = true;
+            suppressRememberAutofill = true;
             // New episode: the new Challenge carries the full remaining auth timeout again.
             authDeadline = 0;
             challengeDeadline = 0;
@@ -298,12 +303,9 @@ public final class ClientAuthState {
                     e.getClass().getSimpleName(), e.getMessage());
             return;
         }
-        Pattern p;
-        try {
-            p = Pattern.compile(ch.whitelistRegex());
-        } catch (RuntimeException e) {
-            UniLoginFabric.LOGGER.warn("[UniLogin] client Challenge rejected: whitelist regex compile failed: {}: {}",
-                    e.getClass().getSimpleName(), e.getMessage());
+        Pattern p = PasswordPolicy.compileWhitelist(ch.whitelistRegex());
+        if (p == null) {
+            UniLoginFabric.LOGGER.warn("[UniLogin] client Challenge rejected: invalid or unsafe whitelist regex");
             return;
         }
         if (ch.defaultUiMode() != 1 && ch.defaultUiMode() != 2) {
@@ -448,6 +450,7 @@ public final class ClientAuthState {
                 }
                 authenticated = true;
                 authPending = false;
+                suppressRememberAutofill = false;
                 errorKey = null;
                 forceCloseAndClearPending();
             } else {
@@ -589,9 +592,7 @@ public final class ClientAuthState {
         if (action == ProtocolConstants.ACTION_LOGIN) {
             if (password == null || password.isEmpty()) {
                 error = "unilogin.gui.error.emptyPassword";
-            } else if (password.length() > 128) {
-                error = "unilogin.error.password_too_long";
-            } else if (password.length() > maxLen) {
+            } else if (password.getBytes(StandardCharsets.UTF_8).length > 128) {
                 error = "unilogin.error.password_too_long";
             }
         } else {
@@ -605,7 +606,8 @@ public final class ClientAuthState {
                 error = "unilogin.error.password_too_short";
             } else if (password.length() > maxLen) {
                 error = "unilogin.error.password_too_long";
-            } else if (whitelistPattern == null || !whitelistPattern.matcher(password).matches()) {
+            } else if (!PasswordPolicy.hardCharsetValid(password)
+                    || !WhitelistRegex.matches(whitelistPattern, password)) {
                 error = "unilogin.error.password_charset";
             } else if (username() != null && password.equalsIgnoreCase(username())) {
                 error = "unilogin.error.password_equals_username";
@@ -756,9 +758,30 @@ public final class ClientAuthState {
         return ClientViewPolicy.interactionLocked(authPending, authenticated, incompatible, kickPending);
     }
 
+    public static void onOutgoingChatCommand(String rawCommand) {
+        if (rawCommand == null) {
+            return;
+        }
+        String s = rawCommand.trim();
+        if (s.startsWith("/")) {
+            s = s.substring(1).trim();
+        }
+        if (s.isEmpty()) {
+            return;
+        }
+        int sp = s.indexOf(' ');
+        String root = (sp >= 0 ? s.substring(0, sp) : s).toLowerCase(java.util.Locale.ROOT);
+        if ("logout".equals(root) || "unregister".equals(root)
+                || "changepassword".equals(root) || "cp".equals(root)) {
+            suppressRememberAutofill = true;
+            ClientConfig.forgetRememberedIfMatches(rememberServerKey(), rememberUsername());
+        }
+    }
+
     static void markAuthenticated() {
         authenticated = true;
         authPending = false;
+        suppressRememberAutofill = false;
         kickPending = false;
         forceCloseAndClearPending();
     }

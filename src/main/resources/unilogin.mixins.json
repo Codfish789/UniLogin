@@ -7,9 +7,12 @@
     "PlayerManagerMixin",
     "ServerLoginNetworkHandlerMixin",
     "ServerPlayNetworkHandlerMixin",
-    "ServerPlayerEntityMixin"
+    "ServerPlayerEntityMixin",
+    "MobEntityMixin"
   ],
-  "client": [],
+  "client": [
+    "ClientPlayerEntityMixin"
+  ],
   "server": [],
   "injectors": {
     "defaultRequire": 1

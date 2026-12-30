@@ -31,6 +31,7 @@ import io.github.codfish789.unilogin.core.protocol.ProtocolCrypto;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
 import io.github.codfish789.unilogin.core.protocol.WireCodec;
 import io.github.codfish789.unilogin.core.restore.RestoreCodec;
+import io.github.codfish789.unilogin.core.security.LoginExemptionPolicy;
 import io.github.codfish789.unilogin.core.security.PasswordHasher;
 import io.github.codfish789.unilogin.core.security.PasswordPolicy;
 import io.github.codfish789.unilogin.core.util.IpUtil;
@@ -139,6 +140,8 @@ public final class UniLoginServer {
     ThreadPoolExecutor authPool;
     ThreadPoolExecutor cryptoPool;
     final Map<UUID, AuthSession> sessions = new ConcurrentHashMap<>();
+    private final io.github.codfish789.unilogin.core.IpSessionRevocations ipRevocations =
+            new io.github.codfish789.unilogin.core.IpSessionRevocations();
     final Map<String, PendingMigration> pendingMigrations = new ConcurrentHashMap<>();
     final Map<String, PurgePending> pendingPurges = new ConcurrentHashMap<>();
     final SecureRandom random = new SecureRandom();
@@ -146,7 +149,6 @@ public final class UniLoginServer {
     volatile boolean stopping;
     volatile boolean storageOk;
     volatile boolean initialized;
-    UUID hostUuid;
     long lastMaintenanceAt;
 
     // ------------------------------------------------------------------ small data types
@@ -197,6 +199,16 @@ public final class UniLoginServer {
     static final int R_AUTO_PROVISION = 8;
     static final int R_KICK = 9;
 
+    /** Main-thread check shared by login and the asynchronous pending-restore completion. */
+    static final class AuthAttempt {
+        private AuthAttempt() {}
+
+        static boolean isPending(AuthSession current, AuthSession expected, long token) {
+            return current == expected && expected != null && !expected.closed && expected.attemptToken == token
+                    && expected.inFlight && expected.state == AuthState.AUTHENTICATING;
+        }
+    }
+
     static final class Outcome {
         int action;
         long requestId;
@@ -224,6 +236,9 @@ public final class UniLoginServer {
         int nextForm;
         int newRemainingAttempts; // used on password failure
         boolean hasNewRemaining;
+        Database.AccountRecord account;
+        Runnable onFinalized;
+        Runnable onFailed;
     }
 
     // ------------------------------------------------------------------ text / i18n helpers
@@ -480,6 +495,7 @@ public final class UniLoginServer {
             LOG.error("[UniLogin] config: {} (using built-in safe defaults)", lr.error);
         }
         this.config = lr.config;
+        io.github.codfish789.unilogin.core.logging.LogRedactionFilter.updateAliases(this.config.commands.aliases);
         this.i18n = new I18n(config, gameDir, s -> LOG.warn("[UniLogin] {}", s), s -> LOG.error("[UniLogin] {}", s));
         this.audit = new AuditLog(config.audit, gameDir, s -> LOG.warn("[UniLogin] {}", s), s -> LOG.error("[UniLogin] {}", s));
         this.db = new Database(config.storage, s -> LOG.warn("[UniLogin] {}", s), s -> LOG.error("[UniLogin] {}", s));
@@ -627,10 +643,65 @@ public final class UniLoginServer {
     // ------------------------------------------------------------------ join / leave
 
     private static final UUID ZERO_UUID = new UUID(0L, 0L);
+    private static final Class<?> FABRIC_FAKE_PLAYER_CLASS = resolveFakePlayerClass();
+
+    private static Class<?> resolveFakePlayerClass() {
+        try {
+            return Class.forName("net.fabricmc.fabric.api.entity.FakePlayer");
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static boolean isFakePlayer(ServerPlayerEntity player) {
+        if (player == null) {
+            return true;
+        }
+        if (FABRIC_FAKE_PLAYER_CLASS != null && FABRIC_FAKE_PLAYER_CLASS.isInstance(player)) {
+            return true;
+        }
+        if (player.networkHandler == null) {
+            return true;
+        }
+        Class<?> cls = player.getClass();
+        if (cls != ServerPlayerEntity.class) {
+            for (Class<?> c = cls; c != null && c != ServerPlayerEntity.class; c = c.getSuperclass()) {
+                String n = c.getName();
+                if (n.contains("FakePlayer") || n.contains("EntityPlayerMPFake") || n.endsWith("Fake")) {
+                    return true;
+                }
+            }
+        }
+        String handlerName = player.networkHandler.getClass().getName();
+        return handlerName.contains("Fake") || handlerName.contains("Dummy");
+    }
+
+    /** Yarn isRemote() means published to LAN on integrated servers and is also true on dedicated servers. */
+    private boolean isLoginExempt(MinecraftServer current, com.mojang.authlib.GameProfile profile) {
+        UniLoginConfig cfg = config;
+        boolean dedicated = current.isDedicated();
+        boolean published = !dedicated && current.isRemote();
+        boolean owner = published && cfg.lan.authEnabled && cfg.lan.hostBypass && profile != null
+                && current.isHost(profile);
+        return LoginExemptionPolicy.isExempt(dedicated, current.isOnlineMode(), cfg.auth.enableInOnlineMode,
+                published, cfg.lan.authEnabled, cfg.lan.hostBypass, owner);
+    }
 
     public void onJoin(ServerPlayerEntity player) {
         if (server == null || stopping) {
             disconnect(player, "unilogin.kick.shuttingDown", Map.of());
+            return;
+        }
+        if (isFakePlayer(player)) {
+            UUID fakeId = player.getUuid();
+            String fakeName = player.getGameProfile() != null && player.getGameProfile().getName() != null
+                    ? player.getGameProfile().getName() : "FakePlayer";
+            if (fakeId != null) {
+                AuthSession fakeSession = new AuthSession(fakeId, fakeName, offlineUuid(fakeName), true);
+                fakeSession.state = AuthState.EXEMPT;
+                sessions.put(fakeId, fakeSession);
+            }
+            LOG.debug("[UniLogin] {} exempt: fake player ({})", fakeName, player.getClass().getName());
             return;
         }
         UUID uuid = player.getUuid();
@@ -652,27 +723,9 @@ public final class UniLoginServer {
             closeSession(old, "replaced");
         }
 
-        boolean onlineModeDormant = server.isOnlineMode() && !config.auth.enableInOnlineMode;
-        boolean integrated = !server.isRemote();
-        if (onlineModeDormant) {
+        if (isLoginExempt(server, player.getGameProfile())) {
             session.state = AuthState.EXEMPT;
-            LOG.debug("[UniLogin] {} exempt: online-mode dormancy", name);
             return;
-        }
-        if (integrated) {
-            if (!config.lan.authEnabled) {
-                session.state = AuthState.EXEMPT;
-                return;
-            }
-            if (config.lan.hostBypass) {
-                if (hostUuid == null) {
-                    hostUuid = uuid;
-                }
-                if (hostUuid.equals(uuid)) {
-                    session.state = AuthState.EXEMPT;
-                    return;
-                }
-            }
         }
         if (stopping) {
             sessions.remove(uuid);
@@ -686,21 +739,16 @@ public final class UniLoginServer {
         session.graceDeadline = now + config.protocol.noClientGraceTicks * 50L;
         String ipRaw = player.getIp();
         String ipNorm = IpUtil.normalize(ipRaw);
-        session.ip = ipNorm != null ? ipNorm : (ipRaw == null ? "127.0.0.1" : ipRaw);
-        boolean loopback = IpUtil.isLoopback(session.ip);
-        boolean trusted = config.proxy.isTrustedProxy(session.ip);
-        session.ipConfirmed = !loopback && !trusted;
-        if (!session.ipConfirmed) {
-            warnOnce("ip-unconfirmed", "loopback or unconfirmed proxy address detected; IP-dimension features are disabled for such connections");
-        }
-        boolean viaProxy = trusted;
-        session.ipSessionAllowed = config.session.ipSession.enabled && session.ipConfirmed
-                && (!viaProxy || config.proxy.allowIpSession);
-        session.ipBanAllowed = config.bans.ip.enabled && session.ipConfirmed
-                && (!viaProxy || config.proxy.allowIpBan);
-        session.ipRegLimitAllowed = session.ipConfirmed && (!viaProxy || config.proxy.allowIpRegistrationLimit);
+        session.ip = ipNorm != null ? ipNorm : (ipRaw == null || ipRaw.isEmpty() ? "127.0.0.1" : ipRaw);
+        session.ipConfirmed = IpUtil.isConfirmedClientIp(ipRaw, config.proxy.mode, config.proxy::isTrustedProxy);
+        session.ipSessionAllowed = config.session.ipSession.enabled && session.ipConfirmed;
+        session.ipBanAllowed = config.bans.ip.enabled && session.ipConfirmed;
+        session.ipRegLimitAllowed = session.ipConfirmed;
         if (!"NONE".equals(config.proxy.mode)) {
-            warnOnce("proxy-unsupported", "proxy.mode=" + config.proxy.mode + " is not implemented in this build; running in NONE mode (Fail-Closed)");
+            warnOnce("proxy-unsupported", "proxy.mode=" + config.proxy.mode
+                    + " is not implemented. IP sessions, bans and registration limits are disabled.");
+        } else if (!session.ipConfirmed) {
+            warnOnce("ip-unconfirmed", "IP features disabled for connections without a confirmed client address");
         }
         session.strongPremium = computeStrongPremium(player, session);
 
@@ -719,10 +767,11 @@ public final class UniLoginServer {
                     KeyPair kp = ProtocolCrypto.generateRsaKeyPair();
                     Database.AccountRecord byUuid = offlineArrival ? null : db.findAccountByUuid(uuid.toString());
                     Database.AccountRecord byName = db.findAccountByUsernameLower(lower);
+                    long ipBanUntil = session.ipBanAllowed ? db.findIpBanUntil(session.ip) : 0L;
                     // pending_restore is read on the auth worker (never on the main thread); an
                     // existing row is authoritative and is validated/parsed here.
                     RestoreLoad restoreLoad = loadPendingRestore(session.playerKey(), byUuid, byName, System.currentTimeMillis());
-                    server.execute(() -> onPrepared(session, kp, byUuid, byName, restoreLoad));
+                    server.execute(() -> onPrepared(session, kp, byUuid, byName, ipBanUntil, restoreLoad));
                 } catch (Throwable t) {
                     server.execute(() -> {
                         if (sessions.get(uuid) != session) {
@@ -764,7 +813,8 @@ public final class UniLoginServer {
     }
 
     private boolean computeStrongPremium(ServerPlayerEntity player, AuthSession session) {
-        if (server.isOnlineMode() && config.auth.enableInOnlineMode) {
+        if (LoginExemptionPolicy.onlineModeVerifiesIdentity(server.isDedicated(),
+                server.isOnlineMode(), config.auth.enableInOnlineMode)) {
             return true;
         }
         if (session.offlineArrival) {
@@ -901,8 +951,16 @@ public final class UniLoginServer {
         if (s.offlineArrival) {
             if (byName != null) {
                 if ("OFFLINE".equals(byName.authSource)) {
-                    r.kind = R_OFFLINE_LOGIN;
                     r.account = byName;
+                    if (s.ipSessionAllowed && config.session.ipSession.enabled
+                            && !ipRevocations.blocks(byName.id, byName.sessionEpoch, now)
+                            && s.ip != null && s.ip.equals(byName.sessionIp)
+                            && byName.sessionExpireTime > now && byName.banUntil <= now) {
+                        r.kind = R_AUTO;
+                        r.ipSessionRenew = true;
+                    } else {
+                        r.kind = R_OFFLINE_LOGIN;
+                    }
                 } else {
                     r.kind = R_KICK;
                     r.kickCode = ResultCode.ERR_IDENTITY_CONFLICT;
@@ -1019,7 +1077,7 @@ public final class UniLoginServer {
     // ------------------------------------------------------------------ prepared (after async load)
 
     private void onPrepared(AuthSession s, KeyPair kp, Database.AccountRecord byUuid, Database.AccountRecord byName,
-                            RestoreLoad restoreLoad) {
+                            long ipBanUntil, RestoreLoad restoreLoad) {
         if (sessions.get(s.playerId) != s || s.closed) {
             return;
         }
@@ -1058,23 +1116,15 @@ public final class UniLoginServer {
             closeSession(s, "banned");
             return;
         }
-        if (s.ipBanAllowed) {
-            try {
-                long ipBan = db.findIpBanUntil(s.ip);
-                if (ipBan > now) {
-                    long rem = ipBan - now;
-                    emitFailure(s, 24, AuthMethod.PASSWORD, 0, rem);
-                    if (s.hello) {
-                        send(s, new Messages.Kick(ResultCode.ERR_IP_TEMP_BANNED.code(), rem));
-                    }
-                    disconnect(player, "unilogin.kick.ipTempBanned", minutesArgs(rem));
-                    closeSession(s, "ip-banned");
-                    return;
-                }
-            } catch (Database.StorageException e) {
-                failClosedKick(s, player);
-                return;
+        if (s.ipBanAllowed && ipBanUntil > now) {
+            long rem = ipBanUntil - now;
+            emitFailure(s, 24, AuthMethod.PASSWORD, 0, rem);
+            if (s.hello) {
+                send(s, new Messages.Kick(ResultCode.ERR_IP_TEMP_BANNED.code(), rem));
             }
+            disconnect(player, "unilogin.kick.ipTempBanned", minutesArgs(rem));
+            closeSession(s, "ip-banned");
+            return;
         }
         Resolution res = resolve(s, byUuid, byName, now);
         s.account = res.account;
@@ -1138,6 +1188,14 @@ public final class UniLoginServer {
             }
             case R_AUTO:
             case R_AUTO_PROVISION: {
+                if (res.ipSessionRenew && (!config.session.ipSession.enabled
+                        || res.account.sessionExpireTime <= now
+                        || ipRevocations.blocks(res.account.id, res.account.sessionEpoch, now))) {
+                    // A delayed IP attempt must never turn into premium authentication.
+                    res.kind = R_OFFLINE_LOGIN;
+                    res.ipSessionRenew = false;
+                    break;
+                }
                 runAuto(s, res);
                 return;
             }
@@ -1479,7 +1537,10 @@ public final class UniLoginServer {
      * kicked with ERR_RESTORE_FAILED (37) and never admitted.
      */
     private void beginRestoreBeforeAuth(AuthSession s, ServerPlayerEntity player, Outcome o, boolean fromCommand,
-                                        long requestId, int action, boolean autoPath) {
+                                        long requestId, int action, boolean autoPath, long token) {
+        if (!AuthAttempt.isPending(sessions.get(s.playerId), s, token)) {
+            return;
+        }
         Database.PendingRestore row = s.restoreRow;
         String err = null;
         NbtList invList = null;
@@ -1556,6 +1617,9 @@ public final class UniLoginServer {
                 err = "save_failed";
             }
         }
+        if (!AuthAttempt.isPending(sessions.get(s.playerId), s, token)) {
+            return;
+        }
         if (err != null) {
             restoreFailAfterAuth(s, player, o, fromCommand, requestId, action, autoPath, err);
             return;
@@ -1570,7 +1634,7 @@ public final class UniLoginServer {
                     ok = false;
                 }
                 final boolean fok = ok;
-                server.execute(() -> afterRestoreConsumed(s, player, o, fromCommand, requestId, action, autoPath, fok));
+                server.execute(() -> afterRestoreConsumed(s, player, o, fromCommand, requestId, action, autoPath, token, fok));
             });
         } catch (RejectedExecutionException e) {
             restoreFailAfterAuth(s, player, o, fromCommand, requestId, action, autoPath, "delete_failed");
@@ -1578,8 +1642,8 @@ public final class UniLoginServer {
     }
 
     private void afterRestoreConsumed(AuthSession s, ServerPlayerEntity player, Outcome o, boolean fromCommand,
-                                      long requestId, int action, boolean autoPath, boolean ok) {
-        if (sessions.get(s.playerId) != s || s.closed) {
+                                      long requestId, int action, boolean autoPath, long token, boolean ok) {
+        if (!AuthAttempt.isPending(sessions.get(s.playerId), s, token)) {
             return;
         }
         if (!ok) {
@@ -1616,6 +1680,13 @@ public final class UniLoginServer {
         }
         if (player != null) {
             disconnect(player, "unilogin.kick.restoreFailed", Map.of());
+        }
+        if (o != null && o.onFailed != null) {
+            try {
+                o.onFailed.run();
+            } catch (Throwable ignored) {
+                // best-effort callback
+            }
         }
         closeSession(s, "restore-failed:" + category);
     }
@@ -1657,6 +1728,8 @@ public final class UniLoginServer {
         } else {
             if (!autoPath) {
                 send(s, new Messages.AuthResult(action, requestId, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
+            } else if (o.apiMethod == AuthMethod.FORCE_LOGIN && s.hello && s.clientCompatible) {
+                send(s, new Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, ProtocolConstants.AUTH_METHOD_FORCE_LOGIN));
             }
             // task-36: one short green confirmation line after a successful GUI (AuthSubmit) or
             // auto authentication, so old "not registered"/guide chat lines are not the last word.
@@ -1669,10 +1742,44 @@ public final class UniLoginServer {
         // scoreboard/team/bossbar state (server state was never modified).
         resyncPlayerListAfterAuth(player);
         resyncScoreboardAndBossBarsAfterAuth(player);
+        if (o.onFinalized != null) {
+            try {
+                o.onFinalized.run();
+            } catch (Throwable ignored) {
+                // The session is already authenticated.
+            }
+        }
         if (autoPath) {
             LOG.info("[UniLogin] {} authenticated via {} (auto path)", s.username, o.apiMethod);
         } else {
             LOG.info("[UniLogin] {} authenticated (action={}, method={})", s.username, action, o.apiMethod);
+        }
+    }
+
+    void completeForceLogin(AuthSession fs, ServerPlayerEntity player, long token,
+                            Database.AccountRecord acc, Runnable onSuccess, Runnable onRestoreFailed) {
+        if (fs == null || player == null || acc == null
+                || !AuthAttempt.isPending(sessions.get(fs.playerId), fs, token)) {
+            return;
+        }
+        fs.account = acc;
+        Outcome o = new Outcome();
+        o.action = 0;
+        o.requestId = 0;
+        o.code = 0;
+        o.authMethod = ProtocolConstants.AUTH_METHOD_FORCE_LOGIN;
+        o.authenticated = true;
+        o.remainingAttempts = 0xFF;
+        o.successEvent = true;
+        o.apiMethod = AuthMethod.FORCE_LOGIN;
+        o.authSource = AuthSource.valueOf(acc.authSource);
+        o.account = acc;
+        o.onFinalized = onSuccess;
+        o.onFailed = onRestoreFailed;
+        if (fs.restoreArmed) {
+            beginRestoreBeforeAuth(fs, player, o, false, 0, 0, true, token);
+        } else {
+            finalizeAuthSuccess(fs, player, o, false, 0, 0, true);
         }
     }
 
@@ -2515,11 +2622,19 @@ public final class UniLoginServer {
                     r.kickReason = ResultCode.ERR_IDENTITY_CONFLICT.code();
                     r.kickKey = res.kickKey == null ? "unilogin.kick.identityConflict" : res.kickKey;
                     return r;
+                case R_AUTO:
+                    if (res.account != null && res.account.passwordHash != null) {
+                        r.preAuthNeeded = true;
+                        r.preAuthSource = AuthSource.valueOf(res.account.authSource);
+                        r.preAuthMethod = AuthMethod.PASSWORD;
+                        r.registrationAttempt = false;
+                        return r;
+                    }
+                    // fall through
                 case R_OFFLINE_NEW:
                 case R_UNKNOWN_NEW:
                 case R_AUTO_PROVISION:
                 case R_FIRST_PASSWORD:
-                case R_AUTO:
                 default:
                     // Login attempt against an account that does not exist / has no password.
                     r.errorCode = ResultCode.ERR_NOT_REGISTERED.code();
@@ -2677,37 +2792,53 @@ public final class UniLoginServer {
         o.kickKey = r1.kickKey;
         o.retryAfterMs = Math.max(0, r1.retryAfterMs);
         if (r1.retryAfterMs == -1) {
-            // ERR_NOT_REGISTERED: optional IP counter; switch GUI form to REGISTER
             o.nextForm = ProtocolConstants.FORM_REGISTER;
             o.retryAfterMs = 0;
             if (s.ipBanAllowed) {
+                Database.FailureParams fp = new Database.FailureParams();
+                fp.accountId = null;
+                fp.ip = s.ip;
+                fp.accountEnabled = false;
+                fp.ipEnabled = true;
+                fp.accountThreshold = config.bans.account.threshold;
+                fp.accountWindowMs = config.bans.account.windowSeconds * 1000L;
+                fp.accountBanMs = config.bans.account.banSeconds * 1000L;
+                fp.ipThreshold = config.bans.ip.threshold;
+                fp.ipWindowMs = config.bans.ip.windowSeconds * 1000L;
+                fp.ipBanMs = config.bans.ip.banSeconds * 1000L;
+                fp.now = System.currentTimeMillis();
                 try {
-                    Database.FailureParams fp = new Database.FailureParams();
-                    fp.accountId = null;
-                    fp.ip = s.ip;
-                    fp.accountEnabled = false;
-                    fp.ipEnabled = true;
-                    fp.accountThreshold = config.bans.account.threshold;
-                    fp.accountWindowMs = config.bans.account.windowSeconds * 1000L;
-                    fp.accountBanMs = config.bans.account.banSeconds * 1000L;
-                    fp.ipThreshold = config.bans.ip.threshold;
-                    fp.ipWindowMs = config.bans.ip.windowSeconds * 1000L;
-                    fp.ipBanMs = config.bans.ip.banSeconds * 1000L;
-                    fp.now = System.currentTimeMillis();
-                    Database.FailureOutcome fo = db.recordFailure(fp);
-                    if (fo.ipBanUntil > fp.now) {
-                        o.code = ResultCode.ERR_IP_TEMP_BANNED.code();
-                        o.banRemainingMs = fo.ipBanUntil - fp.now;
-                        o.terminal = true;
-                        o.kickReason = ResultCode.ERR_IP_TEMP_BANNED.code();
-                        o.kickKey = "unilogin.kick.ipTempBanned";
-                        o.rotate = false;
-                        o.remainingAttempts = 0;
-                    }
-                } catch (Database.StorageException e) {
-                    o.code = ResultCode.ERR_STORAGE_UNAVAILABLE.code();
-                    o.rotate = true;
-                    o.retryAfterMs = 1000;
+                    authPool.execute(() -> {
+                        try {
+                            Database.FailureOutcome fo = db.recordFailure(fp);
+                            if (fo.ipBanUntil > fp.now) {
+                                o.code = ResultCode.ERR_IP_TEMP_BANNED.code();
+                                o.banRemainingMs = fo.ipBanUntil - fp.now;
+                                o.terminal = true;
+                                o.kickReason = ResultCode.ERR_IP_TEMP_BANNED.code();
+                                o.kickKey = "unilogin.kick.ipTempBanned";
+                                o.rotate = false;
+                                o.remainingAttempts = 0;
+                            }
+                        } catch (Database.StorageException e) {
+                            o.code = ResultCode.ERR_STORAGE_UNAVAILABLE.code();
+                            o.rotate = true;
+                            o.retryAfterMs = 1000;
+                        }
+                        if (r1.expiredKick26) {
+                            o.terminal = true;
+                            o.kickReason = ResultCode.ERR_IDLE_TIMEOUT.code();
+                            o.kickKey = "unilogin.kick.timeout";
+                            o.rotate = false;
+                            o.remainingAttempts = 0;
+                        }
+                        o.failureEvent = o.code != 0 && isAuthFailureForEvent(o.code);
+                        o.failMethod = AuthMethod.PASSWORD;
+                        server.execute(() -> applyOutcome(s, token, o));
+                    });
+                    return;
+                } catch (RejectedExecutionException ignored) {
+                    // fall through
                 }
             }
         }
@@ -2935,6 +3066,7 @@ public final class UniLoginServer {
                 o.successEvent = true;
                 o.apiMethod = AuthMethod.PASSWORD;
                 o.authSource = AuthSource.valueOf(lr.account.authSource);
+                o.account = lr.account;
                 o.rotate = false;
                 // RUNTIME §8 audit event enum: successful password login has no dedicated event
                 // (covered by REGISTER / PASSWORD_CHANGE / LOGOUT / ADMIN_CMD where applicable).
@@ -3058,6 +3190,7 @@ public final class UniLoginServer {
                 o.successEvent = true;
                 o.apiMethod = AuthMethod.PASSWORD;
                 o.authSource = AuthSource.valueOf(lr.account.authSource);
+                o.account = lr.account;
                 o.rotate = false;
                 audit.log("PASSWORD_CHANGE", "INFO", s.username, s.playerId.toString(), s.ip, "self_first_password",
                         s.username, lr.account.uuid, "SUCCESS", null, Map.of("firstPassword", true));
@@ -3119,6 +3252,7 @@ public final class UniLoginServer {
             o.registerEvent = true;
             o.trigger = RegistrationTrigger.SELF_REGISTER;
             o.authSource = AuthSource.valueOf(rr.account.authSource);
+            o.account = rr.account;
             audit.log("REGISTER", "INFO", s.username, s.playerId.toString(), s.ip, "self", s.username, rr.account.uuid,
                     "SUCCESS", null, Map.of("authSource", rr.account.authSource, "registerIp", s.ip));
             if (config.registration.autoLoginOnRegister) {
@@ -3171,9 +3305,7 @@ public final class UniLoginServer {
         s.autoInFlight = true;
         s.state = AuthState.AUTHENTICATING;
         s.lastAcceptedAt = 0;
-        boolean ipSession = res.kind == R_AUTO && res.account != null && "OFFLINE".equals(res.account.authSource)
-                && s.ipSessionAllowed && s.ip != null && s.ip.equals(res.account.sessionIp)
-                && res.account.sessionExpireTime > System.currentTimeMillis() && res.account.banUntil <= System.currentTimeMillis();
+        boolean ipSession = res.ipSessionRenew;
         AuthMethod method = ipSession ? AuthMethod.IP_SESSION : AuthMethod.PREMIUM_AUTO;
         AuthSource preSource = res.kind == R_AUTO_PROVISION ? AuthSource.PREMIUM_VERIFIED
                 : (ipSession ? AuthSource.OFFLINE : AuthSource.valueOf(res.account.authSource));
@@ -3283,6 +3415,7 @@ public final class UniLoginServer {
                         o.successEvent = true;
                         o.apiMethod = AuthMethod.PREMIUM_AUTO;
                         o.authSource = AuthSource.PREMIUM_VERIFIED;
+                        o.account = lr.account;
                         o.remainingAttempts = 0xFF;
                         return ctx;
                     }
@@ -3316,6 +3449,9 @@ public final class UniLoginServer {
         lp.now = now;
         lp.ip = s.ip;
         lp.grantIpSession = ipSession;
+        if (ipSession) {
+            lp.expectedSessionEpoch = a.sessionEpoch;
+        }
         lp.sessionExpireTime = ipSession ? now + config.session.ipSession.ttlSeconds * 1000L : 0L;
         if (res.rename) {
             lp.renameLower = res.renameLower;
@@ -3335,6 +3471,7 @@ public final class UniLoginServer {
                     o.successEvent = true;
                     o.apiMethod = ipSession ? AuthMethod.IP_SESSION : AuthMethod.PREMIUM_AUTO;
                     o.authSource = AuthSource.valueOf(lr.account.authSource);
+                    o.account = lr.account;
                     o.remainingAttempts = 0xFF;
                     if (lp.renameLower != null) {
                         audit.log("PREMIUM_RENAME", "INFO", s.username, s.playerId.toString(), s.ip, "premium_rename",
@@ -3406,6 +3543,9 @@ public final class UniLoginServer {
             return;
         }
         if (o.code == 0 && o.authenticated) {
+            if (o.account != null) {
+                s.account = o.account;
+            }
             // Events (Register -> AuthSuccess) then state + active OK + unlock; recovery runs first
             // when a pending_restore row is armed for this episode.
             if (o.registerEvent) {
@@ -3416,7 +3556,7 @@ public final class UniLoginServer {
             o.action = 0;
             o.requestId = 0;
             if (s.restoreArmed) {
-                beginRestoreBeforeAuth(s, player, o, false, 0, 0, true);
+                beginRestoreBeforeAuth(s, player, o, false, 0, 0, true, token);
             } else {
                 finalizeAuthSuccess(s, player, o, false, 0, 0, true);
             }
@@ -3475,7 +3615,8 @@ public final class UniLoginServer {
             return;
         }
         long now = System.currentTimeMillis();
-        s.inFlight = false;
+        // Keep this attempt reserved while pending_restore is applied, saved and consumed.
+        s.inFlight = o.code == 0 && o.authenticated && s.restoreArmed;
         s.autoInFlight = false;
         boolean fromCommand = o.fromCommand || s.pendingFromCommand;
         s.pendingFromCommand = false;
@@ -3484,6 +3625,9 @@ public final class UniLoginServer {
 
         if (o.code == 0) {
             // ---- success path
+            if (o.account != null) {
+                s.account = o.account;
+            }
             if (o.registerEvent) {
                 ApiRuntime.dispatch(new UniLoginRegisterEvent(now, s.playerId, s.username,
                         o.authSource == null ? AuthSource.OFFLINE : o.authSource,
@@ -3493,7 +3637,7 @@ public final class UniLoginServer {
                 if (s.restoreArmed) {
                     // pending_restore recovery must fully succeed (apply + force-save + row delete)
                     // before the player may be admitted; failures kick with ERR_RESTORE_FAILED (37).
-                    beginRestoreBeforeAuth(s, player, o, fromCommand, requestId, action, false);
+                    beginRestoreBeforeAuth(s, player, o, fromCommand, requestId, action, false, token);
                 } else {
                     finalizeAuthSuccess(s, player, o, fromCommand, requestId, action, false);
                 }
@@ -3595,10 +3739,6 @@ public final class UniLoginServer {
             if (s.hello && s.mode == ProtocolConstants.UI_GUI && s.state == AuthState.UNAUTHENTICATED) {
                 sendOpenGui(s, ProtocolConstants.OPEN_REASON_INITIAL);
             }
-        }
-        if (s.state == AuthState.UNAUTHENTICATED) {
-            // re-enter the locked state (protection remains active; anchor unchanged)
-            s.attemptToken = s.attemptToken;
         }
     }
 
@@ -4050,9 +4190,7 @@ public final class UniLoginServer {
         if (server == null || config == null || incoming == null) {
             return false;
         }
-        boolean dormant = (server.isOnlineMode() && !config.auth.enableInOnlineMode)
-                || (!server.isRemote() && !config.lan.authEnabled);
-        if (dormant) {
+        if (isLoginExempt(server, incoming.getGameProfile())) {
             return false;
         }
         String name = incoming.getGameProfile().getName();
@@ -4099,9 +4237,7 @@ public final class UniLoginServer {
         if (loginServer == null || profile == null || connection == null || config == null) {
             return false;
         }
-        boolean dormant = (loginServer.isOnlineMode() && !config.auth.enableInOnlineMode)
-                || (!loginServer.isRemote() && !config.lan.authEnabled);
-        if (dormant) {
+        if (isLoginExempt(loginServer, profile)) {
             return false;
         }
         String name = profile.getName();
@@ -4493,6 +4629,15 @@ public final class UniLoginServer {
                     r.kickReason = ResultCode.ERR_IDENTITY_CONFLICT.code();
                     r.kickKey = res.kickKey;
                     return r;
+                case R_AUTO:
+                    if (res.account != null && res.account.passwordHash != null) {
+                        r.preAuthNeeded = true;
+                        r.preAuthSource = AuthSource.valueOf(res.account.authSource);
+                        r.preAuthMethod = AuthMethod.PASSWORD;
+                        r.registrationAttempt = false;
+                        return r;
+                    }
+                    // fall through
                 default:
                     r.errorCode = ResultCode.ERR_NOT_REGISTERED.code();
                     r.rotate = true;
@@ -4553,32 +4698,43 @@ public final class UniLoginServer {
             o.fromCommand = true;
             if (r1.retryAfterMs == -1) {
                 o.nextForm = ProtocolConstants.FORM_REGISTER;
+                o.retryAfterMs = 0;
                 if (s.ipBanAllowed) {
+                    Database.FailureParams fp = new Database.FailureParams();
+                    fp.accountId = null;
+                    fp.ip = s.ip;
+                    fp.accountEnabled = false;
+                    fp.ipEnabled = true;
+                    fp.accountThreshold = config.bans.account.threshold;
+                    fp.accountWindowMs = config.bans.account.windowSeconds * 1000L;
+                    fp.accountBanMs = config.bans.account.banSeconds * 1000L;
+                    fp.ipThreshold = config.bans.ip.threshold;
+                    fp.ipWindowMs = config.bans.ip.windowSeconds * 1000L;
+                    fp.ipBanMs = config.bans.ip.banSeconds * 1000L;
+                    fp.now = System.currentTimeMillis();
                     try {
-                        Database.FailureParams fp = new Database.FailureParams();
-                        fp.accountId = null;
-                        fp.ip = s.ip;
-                        fp.accountEnabled = false;
-                        fp.ipEnabled = true;
-                        fp.accountThreshold = config.bans.account.threshold;
-                        fp.accountWindowMs = config.bans.account.windowSeconds * 1000L;
-                        fp.accountBanMs = config.bans.account.banSeconds * 1000L;
-                        fp.ipThreshold = config.bans.ip.threshold;
-                        fp.ipWindowMs = config.bans.ip.windowSeconds * 1000L;
-                        fp.ipBanMs = config.bans.ip.banSeconds * 1000L;
-                        fp.now = System.currentTimeMillis();
-                        Database.FailureOutcome fo = db.recordFailure(fp);
-                        if (fo.ipBanUntil > fp.now) {
-                            o.code = ResultCode.ERR_IP_TEMP_BANNED.code();
-                            o.banRemainingMs = fo.ipBanUntil - fp.now;
-                            o.terminal = true;
-                            o.kickReason = ResultCode.ERR_IP_TEMP_BANNED.code();
-                            o.kickKey = "unilogin.kick.ipTempBanned";
-                            o.rotate = false;
-                        }
-                    } catch (Database.StorageException e) {
-                        o.code = ResultCode.ERR_STORAGE_UNAVAILABLE.code();
-                        o.rotate = true;
+                        authPool.execute(() -> {
+                            try {
+                                Database.FailureOutcome fo = db.recordFailure(fp);
+                                if (fo.ipBanUntil > fp.now) {
+                                    o.code = ResultCode.ERR_IP_TEMP_BANNED.code();
+                                    o.banRemainingMs = fo.ipBanUntil - fp.now;
+                                    o.terminal = true;
+                                    o.kickReason = ResultCode.ERR_IP_TEMP_BANNED.code();
+                                    o.kickKey = "unilogin.kick.ipTempBanned";
+                                    o.rotate = false;
+                                }
+                            } catch (Database.StorageException e) {
+                                o.code = ResultCode.ERR_STORAGE_UNAVAILABLE.code();
+                                o.rotate = true;
+                            }
+                            o.failureEvent = isAuthFailureForEvent(o.code);
+                            o.failMethod = AuthMethod.PASSWORD;
+                            server.execute(() -> applyOutcome(s, token, o));
+                        });
+                        return;
+                    } catch (RejectedExecutionException ignored) {
+                        // fall through
                     }
                 }
             }
@@ -4653,32 +4809,48 @@ public final class UniLoginServer {
             chat(player, "unilogin.error.not_authenticated", Map.of());
             return;
         }
-        Database.AccountRecord acc = s.account;
-        if (acc == null) {
-            try {
-                acc = db.findAccountByUsernameLower(s.usernameLower);
-            } catch (Database.StorageException e) {
-                acc = null;
-            }
+        final Database.AccountRecord cachedAcc = s.account;
+        final String username = s.username;
+        final String usernameLower = s.usernameLower;
+        final String playerIdStr = s.playerId.toString();
+        final String incomingUuidStr = s.incomingUuid == null ? null : s.incomingUuid.toString();
+        final String ip = s.ip;
+        if (cachedAcc != null) {
+            ipRevocations.revoke(cachedAcc.id, cachedAcc.sessionEpoch, cachedAcc.sessionExpireTime,
+                    System.currentTimeMillis());
         }
-        boolean dbOk = true;
-        if (acc != null) {
-            try {
-                db.clearSession(acc.id, System.currentTimeMillis());
-            } catch (Database.StorageException e) {
-                dbOk = false;
-                LOG.error("[UniLogin] /logout session revoke failed for {}: Fail-Closed (local state locked)", s.username);
-            }
-        }
-        // Lock locally regardless of DB outcome (never stay authenticated after /logout).
-        // task-36: the single short logout line / GUI reopen is produced by relockAfterLogout
-        // (async, after the fresh Challenge); only a storage failure adds one error line here.
         relockAfterLogout(s, player, LogoutReason.COMMAND_LOGOUT);
-        if (!dbOk) {
+        try {
+            authPool.execute(() -> {
+                boolean dbOk = true;
+                try {
+                    Database.AccountRecord acc = cachedAcc != null ? cachedAcc : db.findAccountByUsernameLower(usernameLower);
+                    if (acc != null) {
+                        db.clearSession(acc.id, System.currentTimeMillis());
+                        ipRevocations.committed(acc.id, acc.sessionEpoch);
+                    }
+                } catch (Database.StorageException e) {
+                    dbOk = false;
+                    LOG.error("[UniLogin] /logout session revoke failed for {}: Fail-Closed (local state locked)", username);
+                }
+                final boolean fDbOk = dbOk;
+                audit.log("LOGOUT", fDbOk ? "INFO" : "ERROR", username, playerIdStr, ip, "COMMAND_LOGOUT",
+                        username, incomingUuidStr, fDbOk ? "SUCCESS" : "ERROR", fDbOk ? null : "ERR_STORAGE_UNAVAILABLE", Map.of());
+                if (!fDbOk) {
+                    server.execute(() -> {
+                        ServerPlayerEntity pNow = playerOf(s);
+                        if (pNow != null) {
+                            chat(pNow, "unilogin.error.storage_unavailable", Map.of());
+                        }
+                    });
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            LOG.error("[UniLogin] /logout session revoke skipped (authPool saturated) for {}: local state locked", username);
+            audit.log("LOGOUT", "ERROR", username, playerIdStr, ip, "COMMAND_LOGOUT",
+                    username, incomingUuidStr, "ERROR", "ERR_SERVER_BUSY", Map.of());
             chat(player, "unilogin.error.storage_unavailable", Map.of());
         }
-        audit.log("LOGOUT", dbOk ? "INFO" : "ERROR", s.username, s.playerId.toString(), s.ip, "COMMAND_LOGOUT",
-                s.username, s.incomingUuid.toString(), dbOk ? "SUCCESS" : "ERROR", dbOk ? null : "ERR_STORAGE_UNAVAILABLE", Map.of());
     }
 
     /** Re-enters a fresh UNAUTHENTICATED episode in place (no inventory backup / safe spawn on /logout). */
@@ -4728,12 +4900,13 @@ public final class UniLoginServer {
             authPool.execute(() -> {
                 try {
                     KeyPair kp = ProtocolCrypto.generateRsaKeyPair();
+                    int form = determineForm(sess);
                     server.execute(() -> {
                         if (sessions.get(sess.playerId) != sess || sess.closed) {
                             return;
                         }
                         sess.rsa = kp;
-                        sess.currentForm = determineForm(sess);
+                        sess.currentForm = form;
                         sess.graceDeadline = System.currentTimeMillis() + config.protocol.noClientGraceTicks * 50L;
                         sendChallenge(sess);
                         boolean guiMode = sess.mode != ProtocolConstants.UI_CHAT;
@@ -5007,6 +5180,7 @@ public final class UniLoginServer {
             return lr;
         }
         config = lr.config;
+        io.github.codfish789.unilogin.core.logging.LogRedactionFilter.updateAliases(config.commands.aliases);
         i18n.reload(config, gameDir, s -> LOG.warn("[UniLogin] {}", s), s -> LOG.error("[UniLogin] {}", s));
         audit.reload(config.audit, gameDir);
         onReminderConfigChanged(); // task-40: switch/clear persistent title or chat schedule immediately
