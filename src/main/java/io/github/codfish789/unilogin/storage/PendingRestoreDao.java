@@ -10,6 +10,16 @@ public final class PendingRestoreDao {
     private PendingRestoreDao() {
     }
 
+    public static boolean exists(Connection c, String prefix, String playerKey) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "SELECT 1 FROM " + prefix + "pending_restore WHERE player_key = ?")) {
+            ps.setString(1, playerKey);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
     public static PendingRestore find(Connection c, String prefix, String playerKey) throws SQLException {
         try (PreparedStatement ps = c.prepareStatement(
                 "SELECT player_key, account_id, dimension, pos_x, pos_y, pos_z, yaw, pitch, inventory_backup, backup_format, "
@@ -91,6 +101,16 @@ public final class PendingRestoreDao {
             ps.executeUpdate();
         }
         return find(c, prefix, r.playerKey);
+    }
+
+    public static boolean deleteIfUnchanged(Connection c, String prefix, String playerKey, long updatedAt)
+            throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                "DELETE FROM " + prefix + "pending_restore WHERE player_key = ? AND updated_at = ?")) {
+            ps.setString(1, playerKey);
+            ps.setLong(2, updatedAt);
+            return ps.executeUpdate() > 0;
+        }
     }
 
     public static boolean delete(Connection c, String prefix, String playerKey) throws SQLException {

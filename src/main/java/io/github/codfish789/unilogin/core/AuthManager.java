@@ -1491,6 +1491,10 @@ public final class AuthManager implements ApiBridge.Backend {
     private void resolveArrivalAsync(Session s, ServerPlayer player, boolean onlineForcedStrong) {
         try {
             Arrival a = s.arrival;
+            // A previous connection may have staged a restore before the operator changed modes.
+            // Auto-login paths must see it too. Do the existence check off the server thread.
+            s.restoreRowPresent = storage.read(c -> io.github.codfish789.unilogin.storage.PendingRestoreDao
+                    .exists(c, cfg.tablePrefix, a.playerKey));
             if (!a.offlineArrival && !onlineForcedStrong) {
                 boolean hasTextures = false;
                 try {
@@ -1626,6 +1630,7 @@ public final class AuthManager implements ApiBridge.Backend {
         try {
             protection.onLockStarted(s);
         } catch (Throwable t) {
+            s.restoreBlocked = true;
             LOG.error("UniLogin: protection lock start failed for {} ({})", s.username, t.getClass().getSimpleName());
         }
         // task-79: episode started (void entered or lockdown fallback decided); consume pre-void gate.
