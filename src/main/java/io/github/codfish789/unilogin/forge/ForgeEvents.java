@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.forge;
 
+import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.Locale;
 import java.util.Map;
@@ -12,6 +13,7 @@ import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LoginExemptionPolicy;
 
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
@@ -29,6 +31,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.ServerChatEvent;
@@ -70,9 +73,23 @@ public final class ForgeEvents {
         return UniLoginMod.runtime();
     }
 
+    static final double MAX_RESYNC_REACH_SQ = 16.0D * 16.0D;
+
+    static boolean isFakePlayer(Entity entity) {
+        return entity instanceof FakePlayer;
+    }
+
+    static boolean isWithinResyncReach(double px, double py, double pz, int bx, int by, int bz) {
+        double dx = (bx + 0.5D) - px;
+        double dy = (by + 0.5D) - py;
+        double dz = (bz + 0.5D) - pz;
+        return dx * dx + dy * dy + dz * dz <= MAX_RESYNC_REACH_SQ;
+    }
+
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
         UniLoginMod.startServer(event.getServer());
+        UniLoginCommands.registerConfiguredAliases(event.getServer());
     }
 
     @SubscribeEvent
@@ -88,7 +105,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         AuthManager rm = rm();
-        if (rm == null || !(event.getEntity() instanceof ServerPlayer player)) {
+        if (rm == null || !(event.getEntity() instanceof ServerPlayer player) || isFakePlayer(player)) {
             return;
         }
         // task-78: PlayerListMixin already created the session at the very start of
@@ -115,7 +132,7 @@ public final class ForgeEvents {
         try {
             AuthManager rm = rm();
             MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-            if (rm == null || server == null || player == null || player.getUUID() == null) {
+            if (rm == null || server == null || player == null || player.getUUID() == null || isFakePlayer(player)) {
                 return;
             }
             if (rm.hasSession(player.getUUID())) {
@@ -134,7 +151,7 @@ public final class ForgeEvents {
         boolean exempt = isExemptJoin(server, player.getScoreboardName(), cfg);
         boolean strong = false;
         if (!exempt) {
-            if (onlineMode && cfg.auth.enableInOnlineMode) {
+            if (LoginExemptionPolicy.verifiedByOnlineMode(server.isDedicatedServer(), onlineMode, cfg.auth.enableInOnlineMode)) {
                 strong = true; // online-mode session already verified by Mojang
             }
             if (!strong) {
@@ -156,35 +173,26 @@ public final class ForgeEvents {
         if (server == null || playerName == null || cfg == null) {
             return false;
         }
-        boolean onlineMode = server.usesAuthentication();
-        if (onlineMode && !cfg.auth.enableInOnlineMode) {
-            return true; // online-mode dormancy
-        }
-        if (server.isDedicatedServer()) {
-            return false;
-        }
-        if (!server.isPublished()) {
-            return true; // plain singleplayer world
-        }
-        boolean exempt = !cfg.lan.authEnabled;
-        if (!exempt && cfg.lan.hostBypass) {
+        boolean dedicated = server.isDedicatedServer();
+        boolean published = !dedicated && server.isPublished();
+        boolean owner = false;
+        if (published && cfg.lan.authEnabled && cfg.lan.hostBypass) {
             try {
-                com.mojang.authlib.GameProfile owner = server.getSingleplayerProfile();
-                if (owner != null && owner.getName() != null
-                        && owner.getName().equalsIgnoreCase(playerName)) {
-                    exempt = true; // LAN host bypass
-                }
+                com.mojang.authlib.GameProfile profile = server.getSingleplayerProfile();
+                String ownerName = profile == null ? null : profile.getName();
+                owner = ownerName != null && !ownerName.isEmpty() && ownerName.equalsIgnoreCase(playerName);
             } catch (Throwable ignored) {
-                // no host bypass if the singleplayer profile API is unavailable
+                // An unavailable owner identity cannot grant the host exemption.
             }
         }
-        return exempt;
+        return LoginExemptionPolicy.isLoginExempt(dedicated, server.usesAuthentication(), cfg.auth.enableInOnlineMode,
+                published, cfg.lan.authEnabled, cfg.lan.hostBypass, owner);
     }
 
     @SubscribeEvent
     public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         AuthManager rm = rm();
-        if (rm != null && event.getEntity() instanceof ServerPlayer player) {
+        if (rm != null && event.getEntity() instanceof ServerPlayer player && !isFakePlayer(player)) {
             // HARDENING: logout may be delivered off the server thread (e.g. Netty). Hop the whole
             // void restore + session cleanup to the server thread so world/gamemode are never
             // mutated concurrently with a server-thread restore/tick.
@@ -206,7 +214,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         AuthManager rm = rm();
-        if (rm != null && event.getEntity() instanceof ServerPlayer player) {
+        if (rm != null && event.getEntity() instanceof ServerPlayer player && !isFakePlayer(player)) {
             rm.onRespawn(player.getUUID());
         }
     }
@@ -230,6 +238,9 @@ public final class ForgeEvents {
             return;
         }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (isFakePlayer(player)) {
+                continue;
+            }
             try {
                 String lang = player.getLanguage();
                 if (lang != null) {
@@ -238,7 +249,9 @@ public final class ForgeEvents {
                 boolean locked = rm.isLocked(player.getUUID());
                 Boolean wasLocked = LAST_LOCKED.put(player.getUUID(), locked);
                 if (locked && !Boolean.TRUE.equals(wasLocked)) {
-                    clearMobTargetsForLocked(player);
+                    if (rm.config().protection.mobTargetImmunity) {
+                        clearMobTargetsForLocked(player);
+                    }
                 }
                 if (locked) {
                     enforceLock(player, rm);
@@ -292,7 +305,7 @@ public final class ForgeEvents {
             return;
         }
         ServerPlayer player = event.getPlayer();
-        if (player == null || !rm.isLocked(player.getUUID())) {
+        if (player == null || isFakePlayer(player) || !rm.isLocked(player.getUUID())) {
             return;
         }
         // Cancel only; never rewrite or forge signed chat content.
@@ -314,17 +327,23 @@ public final class ForgeEvents {
             return;
         }
         CommandSourceStack src = parsed.getContext().getSource();
-        if (!(src.getEntity() instanceof ServerPlayer player)) {
+        if (!(src.getEntity() instanceof ServerPlayer player) || isFakePlayer(player)) {
             return;
         }
         if (!rm.isLocked(player.getUUID())) {
             return;
         }
-        String raw = parsed.getReader().getString();
-        if (raw == null) {
-            raw = "";
+        if (!isCommandAllowedWhileLocked(rm.config(), parsed.getReader().getString())) {
+            event.setCanceled(true);
+            rm.sendLocalized(player.getUUID(), "unilogin.error.command_not_allowed");
         }
-        String s = raw;
+    }
+
+    static boolean isCommandAllowedWhileLocked(Config cfg, String raw) {
+        if (cfg == null) {
+            return false;
+        }
+        String s = raw == null ? "" : raw;
         int idx = 0;
         while (idx < s.length() && Character.isWhitespace(s.charAt(idx))) {
             idx++;
@@ -347,10 +366,7 @@ public final class ForgeEvents {
         if (root.indexOf(':') >= 0) {
             root = root.substring(root.indexOf(':') + 1);
         }
-        if (!preAuthAllowed(rm.config(), root, rest)) {
-            event.setCanceled(true);
-            rm.sendLocalized(player.getUUID(), "unilogin.error.command_not_allowed");
-        }
+        return preAuthAllowed(cfg, root, rest);
     }
 
     private static boolean preAuthAllowed(Config cfg, String root, String rest) {
@@ -388,7 +404,7 @@ public final class ForgeEvents {
 
     private static boolean locked(Player player) {
         AuthManager rm = rm();
-        return rm != null && player instanceof ServerPlayer sp && rm.isLocked(sp.getUUID());
+        return rm != null && player instanceof ServerPlayer sp && !isFakePlayer(sp) && rm.isLocked(sp.getUUID());
     }
 
     private static void cancel(Event event) {
@@ -446,11 +462,7 @@ public final class ForgeEvents {
         p.setDeltaMovement(Vec3.ZERO);
         p.fallDistance = 0.0F;
         p.setOnGround(true);
-        p.setAirSupply(p.getMaxAirSupply());
-        p.setRemainingFireTicks(0);
-        p.getFoodData().setFoodLevel(20);
-        p.getFoodData().setSaturation(20.0F);
-        p.getFoodData().setExhaustion(0.0F);
+        resetVanillaFloating(p);
         if (p.containerMenu != p.inventoryMenu) {
             p.closeContainer();
         }
@@ -459,28 +471,104 @@ public final class ForgeEvents {
 
     // ------------------------------------------------------------------ protection hooks
 
-    /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
-     * real block state (target + neighbours) back to that client so client-side prediction never
-     * leaves a "ghost" hole/block. Uses the server's authoritative level state.
-     */
-    public static void resyncBlock(ServerPlayer p, BlockPos pos) {
-        if (p == null || pos == null || p.connection == null || p.level() == null) {
+    private static volatile Field floatingFlagField;
+    private static volatile Field floatingTicksField;
+    private static volatile boolean floatingFieldsResolved;
+
+    static void resetVanillaFloating(ServerPlayer p) {
+        if (p == null || p.connection == null) {
             return;
         }
         try {
-            p.connection.send(new ClientboundBlockUpdatePacket(p.level(), pos));
+            if (!floatingFieldsResolved) {
+                synchronized (ForgeEvents.class) {
+                    if (!floatingFieldsResolved) {
+                        Class<?> c = p.connection.getClass();
+                        for (String name : new String[]{"clientIsFloating", "f_9736_"}) {
+                            try {
+                                Field f = c.getDeclaredField(name);
+                                f.setAccessible(true);
+                                floatingFlagField = f;
+                                break;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        for (String name : new String[]{"aboveGroundTickCount", "f_9737_"}) {
+                            try {
+                                Field f = c.getDeclaredField(name);
+                                f.setAccessible(true);
+                                floatingTicksField = f;
+                                break;
+                            } catch (Throwable ignored) {
+                            }
+                        }
+                        floatingFieldsResolved = true;
+                    }
+                }
+            }
+            if (floatingFlagField != null && floatingFlagField.getBoolean(p.connection)) {
+                floatingFlagField.setBoolean(p.connection, false);
+            }
+            if (floatingTicksField != null && floatingTicksField.getInt(p.connection) != 0) {
+                floatingTicksField.setInt(p.connection, 0);
+            }
+        } catch (Throwable ignored) {
+            // field layout differs
+        }
+    }
+
+    /**
+     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * real block state (target + neighbours) back to that client so client-side prediction never
+     * leaves a "ghost" hole/block. Enforces main-thread execution, reach <= 16 blocks, and
+     * loaded-chunk checks to prevent off-thread access or unloaded chunk-load DoS.
+     */
+    public static void resyncBlock(ServerPlayer p, BlockPos pos) {
+        if (p == null || pos == null) {
+            return;
+        }
+        MinecraftServer srv = p.getServer();
+        if (srv == null) {
+            return;
+        }
+        if (!srv.isSameThread()) {
+            srv.execute(() -> resyncBlock(p, pos));
+            return;
+        }
+        if (p.connection == null || p.level() == null) {
+            return;
+        }
+        if (!isWithinResyncReach(p.getX(), p.getY(), p.getZ(), pos.getX(), pos.getY(), pos.getZ())) {
+            return;
+        }
+        try {
+            ServerLevel level = (ServerLevel) p.level();
+            if (level.hasChunkAt(pos)) {
+                p.connection.send(new ClientboundBlockUpdatePacket(level, pos));
+            }
             for (Direction d : Direction.values()) {
-                p.connection.send(new ClientboundBlockUpdatePacket(p.level(), pos.relative(d)));
+                BlockPos neighbor = pos.relative(d);
+                if (isWithinResyncReach(p.getX(), p.getY(), p.getZ(), neighbor.getX(), neighbor.getY(), neighbor.getZ())
+                        && level.hasChunkAt(neighbor)) {
+                    p.connection.send(new ClientboundBlockUpdatePacket(level, neighbor));
+                }
             }
         } catch (Throwable ignored) {
             // connection closing
         }
     }
 
-    /** Re-sends the authoritative inventory/menu contents after a cancelled use/attack/toss. */
+    /** Re-sends the authoritative inventory/menu contents after a cancelled use/attack/toss (main thread only). */
     public static void resyncInventory(ServerPlayer p) {
         if (p == null || p.connection == null) {
+            return;
+        }
+        MinecraftServer srv = p.getServer();
+        if (srv == null) {
+            return;
+        }
+        if (!srv.isSameThread()) {
+            srv.execute(() -> resyncInventory(p));
             return;
         }
         try {
@@ -521,6 +609,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public static void onLivingAttack(LivingAttackEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.damageImmunity) {
+            return;
+        }
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
             cancel(event);
         }
@@ -528,6 +620,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public static void onLivingHurt(LivingHurtEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.damageImmunity) {
+            return;
+        }
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
             cancel(event);
         }
@@ -535,6 +631,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public static void onLivingDamage(LivingDamageEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.damageImmunity) {
+            return;
+        }
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
             cancel(event);
         }
@@ -559,6 +659,10 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public static void onTarget(LivingChangeTargetEvent event) {
+        AuthManager manager = rm();
+        if (manager == null || !manager.config().protection.mobTargetImmunity) {
+            return;
+        }
         LivingEntity target = event.getNewTarget();
         if (target instanceof ServerPlayer p && locked(p)) {
             cancel(event);

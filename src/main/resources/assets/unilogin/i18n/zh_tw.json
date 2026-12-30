@@ -86,7 +86,7 @@
   "unilogin.gui.subtitle.setPassword": "Set a login password for your premium account",
   "unilogin.gui.field.password": "密碼",
   "unilogin.gui.field.confirmPassword": "確認密碼",
-  "unilogin.gui.checkbox.rememberPassword": "記住密碼",
+  "unilogin.gui.checkbox.rememberPassword": "僅在可信任的裝置上記住密碼",
   "unilogin.gui.placeholder.password": "Enter password",
   "unilogin.gui.placeholder.confirmPassword": "Enter password again",
   "unilogin.gui.button.login": "登入",

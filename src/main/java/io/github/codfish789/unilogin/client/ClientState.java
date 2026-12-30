@@ -78,6 +78,7 @@ public final class ClientState {
         serverTitle = null;
         serverWelcome = null;
         clearPendingRemember();
+        ClientConfig.suppressAutofill(false);
     }
 
     private static void clearPendingRemember() {
@@ -85,6 +86,74 @@ public final class ClientState {
         pendingRememberServer = null;
         pendingRememberUsername = null;
         pendingRememberPassword = null;
+    }
+
+
+    public static void onCredentialMutated() {
+        onCredentialMutated(ClientConfig.currentServerKey(), ClientConfig.currentUsername());
+    }
+
+    static void onCredentialMutated(String server, String username) {
+        clearPendingRemember();
+        ClientConfig.forgetRememberedIfMatches(server, username);
+        ClientConfig.suppressAutofill(true);
+    }
+
+    static boolean isCredentialMutatingCommand(String rawMessage) {
+        if (rawMessage == null) {
+            return false;
+        }
+        String s = rawMessage.trim();
+        if (!s.startsWith("/")) {
+            return false;
+        }
+        s = s.substring(1).trim();
+        if (s.isEmpty()) {
+            return false;
+        }
+        int sp = s.indexOf(' ');
+        String root = (sp < 0 ? s : s.substring(0, sp)).toLowerCase(java.util.Locale.ROOT);
+        int colon = root.indexOf(':');
+        if (colon >= 0) {
+            root = root.substring(colon + 1);
+        }
+        return "logout".equals(root) || "unregister".equals(root)
+                || "changepassword".equals(root) || "cp".equals(root);
+    }
+
+    static void onLocalCommandSent(String rawMessage) {
+        if (isCredentialMutatingCommand(rawMessage)) {
+            onCredentialMutated();
+        }
+    }
+
+    /** The vanilla command packet omits the slash. Only copy the command name, never its arguments. */
+    public static void onCommandSent(String command) {
+        if (command == null || command.isEmpty()) {
+            return;
+        }
+        int space = command.indexOf(' ');
+        String root = space < 0 ? command : command.substring(0, space);
+        try {
+            onLocalCommandSent(root.startsWith("/") ? root : "/" + root);
+        } catch (RuntimeException ignored) {
+            // A local config failure must not interrupt command delivery.
+        }
+    }
+
+
+    static void onServerChatReceived(String plainText) {
+        if (plainText == null || plainText.isEmpty()) {
+            return;
+        }
+        String cleaned = I18n.stripFormatting(plainText.replace('\u00a7', '&')).trim();
+        String prefix = text("unilogin.chat.prefix");
+        if (!cleaned.isEmpty()
+                && (cleaned.equals(text("unilogin.chat.changepassword.success", "prefix", prefix).trim())
+                || cleaned.equals(text("unilogin.chat.logout.success", "prefix", prefix).trim())
+                || cleaned.equals(text("unilogin.chat.unregister.success", "prefix", prefix).trim()))) {
+            onCredentialMutated();
+        }
     }
 
     public static String locale() {
@@ -199,7 +268,11 @@ public final class ClientState {
         long now = System.currentTimeMillis();
         // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
-        boolean freshEpisode = phase == Phase.AUTHENTICATED || challenge == null;
+        boolean reauth = phase == Phase.AUTHENTICATED;
+        if (reauth) {
+            onCredentialMutated();
+        }
+        boolean freshEpisode = reauth || challenge == null;
         deadline = ClientViewPolicy.adoptOrClampDeadline(freshEpisode ? 0L : deadline, now,
                 c.authTimeoutSeconds);
         challenge = c;
@@ -232,6 +305,9 @@ public final class ClientState {
     }
 
     private static void onModeState(Messages.ModeState ms) {
+        if (ms.reason == Protocol.REASON_REAUTH) {
+            onCredentialMutated();
+        }
         serverMode = ms.mode;
         if (phase != Phase.AUTHENTICATED && phase != Phase.INCOMPATIBLE && ms.remainingAuthTimeoutSeconds > 0) {
             // Authoritative server snapshot may only pull the deadline earlier (never extend).
@@ -247,6 +323,9 @@ public final class ClientState {
     }
 
     private static void onOpenGui(Messages.OpenGui og) {
+        if (og.reason == Protocol.GUI_REASON_REAUTH) {
+            onCredentialMutated();
+        }
         if (!canOpenGui()) {
             return;
         }

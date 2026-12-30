@@ -3,8 +3,8 @@ package io.github.codfish789.unilogin.core.password;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Locale;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
+
+import io.github.codfish789.unilogin.core.WhitelistRegex;
 
 /**
  * Password policy: hard safe charset (75 characters: 52 letters + 10 digits + 13 symbols),
@@ -16,7 +16,6 @@ public final class PasswordPolicy {
     public static final String DEFAULT_REGEX = "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$";
     public static final int HARD_MIN_LENGTH = 6;
     public static final int HARD_MAX_LENGTH = 128;
-    private static final String[] NON_ASCII_SAMPLES = {"\u00A0", "\u00A7", "\u200B", "\u3000", "\u4E2D", "\uD83D\uDE00"};
 
     private PasswordPolicy() {
     }
@@ -26,8 +25,9 @@ public final class PasswordPolicy {
     }
 
     /**
-     * Validates a whitelist regex: must compile, be at most 256 chars, accept every hard-safe
-     * character, and reject all other ASCII 0x00..0x7F plus non-ASCII samples.
+     * Validates a whitelist regex: must compile, be at most 256 chars, accept at least one
+     * character/string from the hard-safe set (it may tighten/narrow the 75-char hard set),
+     * and reject all forbidden ASCII 0x00..0x7F plus non-ASCII samples.
      *
      * @param regex candidate regex
      * @return {@code null} when valid, otherwise a short diagnostic
@@ -36,33 +36,8 @@ public final class PasswordPolicy {
         if (regex == null || regex.isEmpty() || regex.length() > 256) {
             return "regex length must be 1..256";
         }
-        Pattern pattern;
-        try {
-            pattern = Pattern.compile(regex);
-        } catch (PatternSyntaxException e) {
-            return "regex does not compile";
-        }
-        for (int i = 0; i < HARD_SAFE_CHARS.length(); i++) {
-            String s = String.valueOf(HARD_SAFE_CHARS.charAt(i));
-            if (!pattern.matcher(s).matches()) {
-                return "regex rejects hard-safe character U+" + Integer.toHexString(HARD_SAFE_CHARS.charAt(i));
-            }
-        }
-        for (int c = 0; c < 0x80; c++) {
-            char ch = (char) c;
-            if (HARD_SAFE_CHARS.indexOf(ch) >= 0) {
-                continue;
-            }
-            if (pattern.matcher(String.valueOf(ch)).matches()) {
-                return "regex accepts forbidden ASCII character 0x" + Integer.toHexString(c);
-            }
-        }
-        for (String sample : NON_ASCII_SAMPLES) {
-            if (pattern.matcher(sample).matches()) {
-                return "regex accepts forbidden non-ASCII character";
-            }
-        }
-        return null;
+        return WhitelistRegex.validate(regex, HARD_SAFE_CHARS) != null
+                ? null : "invalid, overly complex or unsafe password whitelist";
     }
 
     /**
@@ -78,11 +53,7 @@ public final class PasswordPolicy {
                 return false;
             }
         }
-        try {
-            return Pattern.compile(whitelistRegex).matcher(password).matches();
-        } catch (PatternSyntaxException e) {
-            return false;
-        }
+        return WhitelistRegex.matches(WhitelistRegex.compile(whitelistRegex), password);
     }
 
     /**

@@ -4,19 +4,26 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -34,6 +41,13 @@ public final class AuditLog implements AutoCloseable {
     private static final DateTimeFormatter ISO = DateTimeFormatter
             .ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
+    public static final Set<String> ALLOWED_EVENTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "ADMIN_CMD", "ADMIN_COMMAND", "ALREADY_ONLINE", "AUTH_FAILURE", "AUTH_SUCCESS",
+            "CONFIG_RELOAD", "IDENTITY_CONFLICT", "KICK", "LOGOUT", "MIGRATION",
+            "PASSWORD_CHANGE", "PREMIUM_RENAME", "PURGE", "REGISTER", "RESTORE_FAILURE",
+            "SECURITY", "SYSTEM", "TEMP_BAN", "UNBAN", "VOID_RESCUE")));
+    private static final Pattern SENSITIVE_KEY = Pattern.compile(
+            "(?i).*(pass|pwd|secret|token|hash|priv|credential|auth_?key|api_?key|aes|rsa).*");
 
     private final Path file;
     private final boolean enabled;
@@ -47,14 +61,31 @@ public final class AuditLog implements AutoCloseable {
     private final AtomicLong errors = new AtomicLong();
 
     public AuditLog(Path gameDir, boolean enabled, String path, String rotation, int maxFileSizeMb, int maxBackupFiles) {
-        this.file = gameDir.resolve(path == null || path.trim().isEmpty() ? "logs/unilogin-audit.log" : path).normalize();
+        this.file = resolveAuditFile(gameDir, path);
         this.enabled = enabled;
-        this.rotation = rotation == null ? "NONE" : rotation.toUpperCase(java.util.Locale.ROOT);
+        this.rotation = rotation == null ? "NONE" : rotation.toUpperCase(Locale.ROOT);
         this.maxBytes = Math.max(1L, maxFileSizeMb) * 1024L * 1024L;
         this.maxBackups = Math.max(0, maxBackupFiles);
         this.writer = new Thread(this::writerLoop, "UniLogin-Audit");
         this.writer.setDaemon(true);
         this.writer.start();
+    }
+
+    private static Path resolveAuditFile(Path gameDir, String path) {
+        String p = (path == null || path.trim().isEmpty()) ? "logs/unilogin-audit.log" : path.trim();
+        try {
+            return gameDir.resolve(p).normalize();
+        } catch (InvalidPathException e) {
+            return gameDir.resolve("logs/unilogin-audit.log").normalize();
+        }
+    }
+
+    public static boolean isAllowedEvent(String event) {
+        return event != null && ALLOWED_EVENTS.contains(event);
+    }
+
+    public static boolean isSensitiveDetailKey(String key) {
+        return key != null && SENSITIVE_KEY.matcher(key).matches();
     }
 
     public Path file() {
@@ -63,7 +94,7 @@ public final class AuditLog implements AutoCloseable {
 
     public void record(String level, String event, String actor, String actorUuid, String actorIp, String action,
                        String target, String targetUuid, String result, String reason, Map<String, Object> detail) {
-        if (!enabled || !running.get()) {
+        if (!enabled || !running.get() || !isAllowedEvent(event)) {
             return;
         }
         long ts = System.currentTimeMillis();
@@ -83,7 +114,7 @@ public final class AuditLog implements AutoCloseable {
         JsonObject d = new JsonObject();
         if (detail != null) {
             for (Map.Entry<String, Object> e : detail.entrySet()) {
-                if (e.getKey() == null || e.getValue() == null) {
+                if (e.getKey() == null || e.getValue() == null || isSensitiveDetailKey(e.getKey())) {
                     continue;
                 }
                 Object v = e.getValue();
@@ -152,10 +183,23 @@ public final class AuditLog implements AutoCloseable {
                             lastSizeCheck = now;
                         }
                     }
-                    out.write(line);
-                    out.newLine();
-                    out.flush();
+                    try {
+                        out.write(line);
+                        out.newLine();
+                        out.flush();
+                    } catch (IOException firstErr) {
+                        closeQuietly(out);
+                        out = null;
+                        // Reopen writer and retry once on transient IOException.
+                        out = open(true);
+                        currentDay = Instant.now().atZone(ZoneOffset.UTC).toLocalDate().toString();
+                        out.write(line);
+                        out.newLine();
+                        out.flush();
+                    }
                 } catch (IOException e) {
+                    closeQuietly(out);
+                    out = null;
                     if (errors.incrementAndGet() == 1) {
                         LOG.error("UniLogin audit write failed: {}", e.getClass().getSimpleName());
                     }
@@ -184,26 +228,46 @@ public final class AuditLog implements AutoCloseable {
                 append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING);
     }
 
+    private static void closeQuietly(BufferedWriter w) {
+        if (w != null) {
+            try {
+                w.close();
+            } catch (IOException ignored) {
+                // ignore
+            }
+        }
+    }
+
+    static String[] stemAndExt(String filename) {
+        int dot = filename.lastIndexOf('.');
+        if (dot > 0 && dot < filename.length() - 1) {
+            return new String[]{filename.substring(0, dot), filename.substring(dot)};
+        }
+        return new String[]{filename, ""};
+    }
+
     private void rotate() {
         try {
             if (!Files.exists(file)) {
                 return;
             }
+            String base = file.getFileName().toString();
+            String[] parts = stemAndExt(base);
+            String stem = parts[0];
+            String ext = parts[1];
             String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC).format(Instant.now());
-            Path target = file.resolveSibling("unilogin-audit-" + stamp + ".log");
+            Path target = file.resolveSibling(stem + "-" + stamp + ext);
             int n = 1;
             while (Files.exists(target)) {
-                target = file.resolveSibling("unilogin-audit-" + stamp + "-" + (n++) + ".log");
+                target = file.resolveSibling(stem + "-" + stamp + "-" + (n++) + ext);
             }
             Files.move(file, target, StandardCopyOption.REPLACE_EXISTING);
             // Retain only the newest maxBackups rotated files.
             if (maxBackups >= 0) {
-                String base = file.getFileName().toString();
-                String stem = base.endsWith(".log") ? base.substring(0, base.length() - 4) : base;
                 Path dir = file.getParent();
                 if (dir != null) {
                     java.util.List<Path> rotated = new java.util.ArrayList<>();
-                    try (java.nio.file.DirectoryStream<Path> ds = Files.newDirectoryStream(dir, stem + "-*.log")) {
+                    try (java.nio.file.DirectoryStream<Path> ds = Files.newDirectoryStream(dir, stem + "-*" + ext)) {
                         for (Path p : ds) {
                             rotated.add(p);
                         }

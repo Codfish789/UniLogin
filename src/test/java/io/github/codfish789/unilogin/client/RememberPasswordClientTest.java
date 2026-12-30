@@ -62,6 +62,13 @@ class RememberPasswordClientTest {
     }
 
     @Test
+    void unknownServerCannotSaveOrReturnCredentials() {
+        ClientConfig.rememberLogin("unknown", "SessionUser", "ignored");
+        assertNull(ClientConfig.rememberedPasswordFor("unknown", "SessionUser"));
+        assertNull(ClientConfig.rememberedPasswordFor(" UNKNOWN ", "SessionUser"));
+    }
+
+    @Test
     void clientConfigStoresObfuscatedRecordAndPreservesOtherFields() throws Exception {
         assertNull(ClientConfig.rememberedPasswordFor("play.example.com", "Steve"), "old 3-key file has no record");
         ClientConfig.rememberLogin("Play.Example.com", "Steve", "P@ssw0rd!");
@@ -262,6 +269,18 @@ class RememberPasswordClientTest {
             previousPlayer = playerField.get(mc);
             playerField.set(mc, player);
 
+            // An unresolved address must never be a credential key. Give this simulated
+            // connection a real server entry so a successful submission can be remembered.
+            Object server = allocateInstance(Class.forName("net.minecraft.client.multiplayer.ServerData"));
+            server.getClass().getField("ip").set(server, "play.example.test:25565");
+            Object listener = allocateInstance(Class.forName("net.minecraft.client.multiplayer.ClientPacketListener"));
+            Field serverData = listener.getClass().getDeclaredField("serverData");
+            serverData.setAccessible(true);
+            serverData.set(listener, server);
+            Field connection = player.getClass().getField("connection");
+            connection.setAccessible(true);
+            connection.set(player, listener);
+
             ClientState.sendForTesting = (type, frame) -> sent.add(frame);
         }
 
@@ -311,6 +330,7 @@ class RememberPasswordClientTest {
         List<byte[]> sent = new ArrayList<>();
         try (FakeClient ignored = new FakeClient("SessionUser", "ProfileUser", sent)) {
             String server = ClientConfig.currentServerKey();
+            assertEquals("play.example.test:25565", server);
             readyGuiLogin(fixture.challenge);
             assertNull(ClientState.submit(false, "FirstPass_1!", "", true), "first submit accepted");
             long rid = ClientState.pendingId;
@@ -355,6 +375,7 @@ class RememberPasswordClientTest {
         List<byte[]> sent = new ArrayList<>();
         try (FakeClient ignored = new FakeClient("SessionUser", "ProfileUser", sent)) {
             String server = ClientConfig.currentServerKey();
+            assertEquals("play.example.test:25565", server);
             ClientConfig.rememberLogin(server, "SessionUser", "OldPass_123!");
             readyGuiLogin(fixture.challenge);
             assertNull(ClientState.submit(false, "WrongPass_1!", "", true), "first submit accepted");

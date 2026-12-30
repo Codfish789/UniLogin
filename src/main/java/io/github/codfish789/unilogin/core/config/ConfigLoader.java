@@ -700,7 +700,7 @@ public final class ConfigLoader {
         Config.Audit audit = new Config.Audit(
                 bool(auo, "enabled", "audit.enabled", base.audit.enabled, ctx),
                 string(auo, "path", "audit.path", base.audit.path,
-                        v -> !v.isEmpty() && !v.contains("..") && !Paths.get(v).isAbsolute(), ctx),
+                        v -> isSafeRelativePath(v), ctx),
                 enumString(auo, "rotation", "audit.rotation", base.audit.rotation, ctx, "DAILY", "SIZE", "NONE"),
                 integer(auo, "maxFileSizeMb", "audit.maxFileSizeMb", 1, 1024, base.audit.maxFileSizeMb, ctx),
                 integer(auo, "maxBackupFiles", "audit.maxBackupFiles", 0, 1000, base.audit.maxBackupFiles, ctx));
@@ -1074,5 +1074,16 @@ public final class ConfigLoader {
     /** Default config path relative to the server working directory. */
     public static Path defaultPath() {
         return Paths.get("config", "unilogin", "config.json");
+    }
+
+    private static boolean isSafeRelativePath(String v) {
+        if (v == null || v.isEmpty() || v.contains("..") || v.indexOf('\0') >= 0) {
+            return false;
+        }
+        try {
+            return !java.nio.file.Paths.get(v).isAbsolute();
+        } catch (java.nio.file.InvalidPathException e) {
+            return false;
+        }
     }
 }

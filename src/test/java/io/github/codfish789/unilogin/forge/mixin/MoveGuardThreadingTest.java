@@ -86,12 +86,12 @@ class MoveGuardThreadingTest {
 
         // Every inbound @Inject(...HEAD...) whose vanilla handler calls
         // PacketUtils.ensureRunningOnSameThread must defer off-thread, so vanilla re-dispatches
-        // onto the server thread. Audit of 1.20.1 vanilla: handleEditBook/handleChatAck/
-        // handlePong/handleSignUpdate do NOT ensure server thread; those four are cancel-only
+        // onto the server thread. Audit of 1.20.1 vanilla: handleEditBook/
+        // handlePong/handleSignUpdate do NOT ensure server thread; those three are cancel-only
         // guards (no teleport/resync/state mutation) and must keep cancelling directly on Netty.
         // Outbound send() filtering must also not be deferred (it runs on whatever thread sends).
         Set<String> vanillaNoEnsure = new HashSet<>(Arrays.asList(
-                "handleEditBook", "handleChatAck", "handlePong", "handleSignUpdate"));
+                "handleEditBook", "handlePong", "handleSignUpdate"));
         String[] blocks = src.split("\\n    @Inject\\(");
         List<String> offenders = new ArrayList<>();
         List<String> noEnsureSeen = new ArrayList<>();
@@ -99,7 +99,8 @@ class MoveGuardThreadingTest {
         for (int i = 1; i < blocks.length; i++) {
             String b = blocks[i];
             boolean isHead = b.contains("at = @At(\"HEAD\")");
-            boolean isOutbound = b.contains("unilogin$filterPreVoidOutbound");
+            boolean isOutbound = b.contains("unilogin$filterPreVoidOutbound")
+                    || b.contains("unilogin$suppressLockedPlayerChat");
             boolean noEnsure = false;
             for (String target : vanillaNoEnsure) {
                 if (b.contains("\"" + target + "\"")) {
@@ -128,14 +129,14 @@ class MoveGuardThreadingTest {
                 }
             }
         }
-        assertEquals(4, noEnsureSeen.size(),
-                "the four vanilla handlers without ensureRunningOnSameThread must keep direct cancel: " + noEnsureSeen);
+        assertEquals(vanillaNoEnsure.size(), noEnsureSeen.size(),
+                "the three vanilla handlers without ensureRunningOnSameThread must keep direct cancel: " + noEnsureSeen);
         assertTrue(headInbound >= 40, "expected >=40 inbound HEAD guards, got " + headInbound);
         assertTrue(offenders.isEmpty(), "inbound HEAD guards missing server-thread deferral: " + offenders);
 
-        // Direct cancel is allowed ONLY for the four no-ensure cancel-only handlers.
+        // Direct cancel is allowed ONLY for the three no-ensure cancel-only handlers.
         int directCancel = src.split("if \\(unilogin\\$locked\\(\\)\\) ci\\.cancel\\(\\);", -1).length - 1;
-        assertEquals(4, directCancel, "direct Netty cancel allowed only for the 4 no-ensure cancel-only handlers");
+        assertEquals(vanillaNoEnsure.size(), directCancel, "direct Netty cancel allowed only for the 3 no-ensure cancel-only handlers");
     }
 
     @Test

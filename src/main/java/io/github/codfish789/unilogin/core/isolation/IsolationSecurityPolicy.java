@@ -80,17 +80,17 @@ public final class IsolationSecurityPolicy {
             "ServerboundAcceptTeleportationPacket", "ServerboundKeepAlivePacket",
             "ServerboundClientInformationPacket", "ServerboundCustomPayloadPacket",
             "ServerboundChatCommandPacket", "ServerboundChatPacket",
-            "ServerboundCommandSuggestionPacket");
+            "ServerboundCommandSuggestionPacket",
+            "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket");
 
     /**
-     * task-82/93: other-player info channels dropped for the whole locked void episode (pre-void
-     * and while in void until auth): boss bars, other players' chat / chat suggestions / disguised
-     * chat / death messages, tab header/footer, scoreboard/objectives/scores/teams. Player-list and
-     * remove packets are filtered entry-by-entry to self in the mixin; join/leave system messages
-     * are suppressed via ForgeIsolationGuard.isJoinLeaveSystemMessage.
+     * task-82/93 + [H-01]: other-player info channels dropped in send() for the whole locked void
+     * episode (pre-void and while in void until auth). Signed player chat is suppressed upstream
+     * at {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD before {@code nextChatIndex++}
+     * / {@code lastSeenMessages.addPending()} so the cryptographic signature chain never desyncs.
      */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
-            "ClientboundBossEventPacket", "ClientboundPlayerChatPacket", "ClientboundCustomChatCompletionsPacket",
+            "ClientboundBossEventPacket", "ClientboundCustomChatCompletionsPacket",
             "ClientboundPlayerCombatKillPacket", "ClientboundTabListPacket", "ClientboundDisguisedChatPacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundSetObjectivePacket",
             "ClientboundSetScorePacket", "ClientboundSetPlayerTeamPacket");
@@ -102,10 +102,10 @@ public final class IsolationSecurityPolicy {
             "ServerboundContainerClickPacket", "ServerboundPlayerCommandPacket",
             "ServerboundClientCommandPacket", "ServerboundContainerClosePacket",
             "ServerboundPlaceRecipePacket", "ServerboundSetCreativeModeSlotPacket",
-            "ServerboundSwingPacket", "ServerboundJigsawGeneratePacket", "ServerboundChatAckPacket",
+            "ServerboundSwingPacket", "ServerboundJigsawGeneratePacket",
             "ServerboundPickItemPacket", "ServerboundPongPacket", "ServerboundPlayerActionPacket",
             "ServerboundPlayerInputPacket", "ServerboundUseItemOnPacket", "ServerboundInteractPacket",
-            "ServerboundUseItemPacket", "ServerboundChatSessionUpdatePacket",
+            "ServerboundUseItemPacket",
             "ServerboundBlockEntityTagQuery", "ServerboundEntityTagQuery",
             "ServerboundRecipeBookSeenRecipePacket", "ServerboundRecipeBookChangeSettingsPacket",
             "ServerboundRenameItemPacket", "ServerboundResourcePackPacket",
