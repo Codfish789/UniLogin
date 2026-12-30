@@ -40,6 +40,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class ServerGamePacketListenerImplMixin {
+    // Vanilla tracks hovering independently of onGround, including stale vehicle state.
+    @Inject(method = "tick", at = @At("HEAD"))
+    private void unilogin$resetLockedFloating(CallbackInfo ci) {
+        AuthManager auth = UniLoginRuntime.auth();
+        if (auth == null || !auth.isLockedPlayer(unilogin$player())) {
+            return;
+        }
+        ((ServerGamePacketListenerImpl) (Object) this).resetFlyingTicks();
+    }
+
     private ServerPlayer unilogin$player() {
         return ((ServerGamePacketListenerImpl) (Object) this).player;
     }

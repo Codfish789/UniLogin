@@ -16,6 +16,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -80,7 +81,11 @@ public final class Protection {
         float pitch;
         boolean hadMayFly;
         boolean hadFlying;
-        boolean hadInvulnerable;
+        float health;
+        int food;
+        float saturation;
+        int air;
+        int fireTicks;
         boolean hadBlindness;
         boolean blindnessApplied;
     }
@@ -141,6 +146,10 @@ public final class Protection {
         // them back to the pre-auth overworld anchor and never touch their spectator abilities.
         if (s.voidIsolated) {
             enforceVoid(p, s);
+            Anchor original = anchors.get(s.uuid);
+            if (original != null) {
+                maintainVitals(p, original, auth.config());
+            }
             return;
         }
         Config cfg = auth.config();
@@ -160,16 +169,7 @@ public final class Protection {
         }
         p.setDeltaMovement(Vec3.ZERO);
         p.resetFallDistance();
-        p.setRemainingFireTicks(0);
-        p.setAirSupply(p.getMaxAirSupply());
-        if (cfg.hungerLock) {
-            try {
-                p.getFoodData().setFoodLevel(20);
-                p.getFoodData().setSaturation(5.0f);
-            } catch (Throwable ignored) {
-                // ignore
-            }
-        }
+        maintainVitals(p, a, cfg);
         if (p.containerMenu != p.inventoryMenu) {
             try {
                 p.closeContainer();
@@ -177,27 +177,50 @@ public final class Protection {
                 // ignore
             }
         }
-        if (cfg.damageImmunity) {
-            if (p.getHealth() < p.getMaxHealth()) {
-                p.setHealth(p.getMaxHealth());
-            }
-            p.setInvulnerable(true);
-        }
-        try {
+        // Damage events enforce immunity without persisting invulnerable flags to player data.
+        if ((p.getAbilities().mayfly || p.getAbilities().flying)) {
             p.getAbilities().mayfly = false;
             p.getAbilities().flying = false;
-            p.getAbilities().invulnerable = cfg.damageImmunity;
             p.onUpdateAbilities();
-        } catch (Throwable ignored) {
-            // ignore
         }
-        if (cfg.blindnessEnabled && !a.blindnessApplied && !a.hadBlindness) {
-            try {
-                p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 20 * 30, 0, false, false, false));
-                a.blindnessApplied = true;
-            } catch (Throwable ignored) {
-                // ignore
+    }
+
+    private static void maintainVitals(ServerPlayer p, Anchor a, Config cfg) {
+        // No healing, hunger refill, free air or extinguishing on logout/reconnect.
+        if (cfg.damageImmunity) {
+            if (p.getHealth() > a.health && a.health > 0.0f) {
+                p.setHealth(a.health);
             }
+            if (p.getRemainingFireTicks() != a.fireTicks) {
+                p.setRemainingFireTicks(a.fireTicks);
+            }
+        } else {
+            a.health = p.getHealth();
+            a.fireTicks = p.getRemainingFireTicks();
+        }
+        if (cfg.oxygenLock) {
+            if (p.getAirSupply() != a.air) {
+                p.setAirSupply(a.air);
+            }
+        } else {
+            a.air = p.getAirSupply();
+        }
+        if (cfg.hungerLock) {
+            if (p.getFoodData().getFoodLevel() != a.food) {
+                p.getFoodData().setFoodLevel(a.food);
+            }
+            if (p.getFoodData().getSaturationLevel() != a.saturation) {
+                p.getFoodData().setSaturation(a.saturation);
+            }
+        } else {
+            a.food = p.getFoodData().getFoodLevel();
+            a.saturation = p.getFoodData().getSaturationLevel();
+        }
+        if (cfg.blindnessEnabled && !a.hadBlindness && !p.hasEffect(MobEffects.BLINDNESS)) {
+            a.blindnessApplied = p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 20 * 5, 0, false, false, false));
+        } else if (!cfg.blindnessEnabled && a.blindnessApplied) {
+            p.removeEffect(MobEffects.BLINDNESS);
+            a.blindnessApplied = false;
         }
     }
 
@@ -215,10 +238,14 @@ public final class Protection {
         a.z = p.getZ();
         a.yaw = p.getYRot();
         a.pitch = p.getXRot();
+        a.health = p.getHealth();
+        a.food = p.getFoodData().getFoodLevel();
+        a.saturation = p.getFoodData().getSaturationLevel();
+        a.air = p.getAirSupply();
+        a.fireTicks = p.getRemainingFireTicks();
         try {
             a.hadMayFly = p.getAbilities().mayfly;
             a.hadFlying = p.getAbilities().flying;
-            a.hadInvulnerable = p.getAbilities().invulnerable;
             a.hadBlindness = p.hasEffect(MobEffects.BLINDNESS);
         } catch (Throwable ignored) {
             // ignore
@@ -520,9 +547,18 @@ public final class Protection {
             if (srv == null) {
                 return false;
             }
-            Method m = srv.getPlayerList().getClass().getDeclaredMethod("save", ServerPlayer.class);
-            m.setAccessible(true);
-            m.invoke(srv.getPlayerList(), p);
+            PlayerList players = srv.getPlayerList();
+            if (players.getPlayer(p.getUUID()) != p) {
+                return false;
+            }
+            // DedicatedPlayerList inherits this protected method from PlayerList.
+            Method save = PlayerList.class.getDeclaredMethod("save", ServerPlayer.class);
+            if (save.trySetAccessible()) {
+                save.invoke(players, p);
+            } else {
+                // Some module configurations disallow deep reflection. Use the public save path.
+                players.saveAll();
+            }
             return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: force save via PlayerList.save failed ({})", t.getClass().getSimpleName());
@@ -538,10 +574,8 @@ public final class Protection {
         Anchor a = anchors.remove(s.uuid);
         if (a != null) {
             try {
-                p.setInvulnerable(a.hadInvulnerable);
                 p.getAbilities().mayfly = a.hadMayFly;
                 p.getAbilities().flying = a.hadFlying && a.hadMayFly;
-                p.getAbilities().invulnerable = a.hadInvulnerable;
                 p.onUpdateAbilities();
             } catch (Throwable ignored) {
                 // ignore
@@ -569,9 +603,8 @@ public final class Protection {
             ServerPlayer p = auth.playerOf(s.uuid);
             if (p != null) {
                 try {
-                    p.setInvulnerable(a.hadInvulnerable);
                     p.getAbilities().mayfly = a.hadMayFly;
-                    p.getAbilities().invulnerable = a.hadInvulnerable;
+                    p.getAbilities().flying = a.hadFlying && a.hadMayFly;
                     p.onUpdateAbilities();
                     if (a.blindnessApplied && !a.hadBlindness) {
                         p.removeEffect(MobEffects.BLINDNESS);
@@ -623,7 +656,7 @@ public final class Protection {
                 // task-76 P1-2: void entry is complete; stop dropping pre-void world packets.
                 auth.clearPreJoin(s.uuid);
             }
-            anchors.remove(s.uuid);
+            anchors.computeIfAbsent(s.uuid, id -> snapshotAnchor(p));
             p.setGameMode(GameType.SPECTATOR);
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
             p.teleportTo(level, spot.x(), spot.y(), spot.z(), java.util.Set.of(), p.getYRot(), p.getXRot(), true);
@@ -729,7 +762,6 @@ public final class Protection {
             s.voidIsolated = false;
             s.voidReturnValid = false;
             s.voidReturnDim = null;
-            anchors.remove(s.uuid);
             return true;
         } catch (Throwable t) {
             LOG.warn("UniLogin: void restore failed for {} ({})", s.username, t.getClass().getSimpleName());
@@ -962,7 +994,7 @@ public final class Protection {
     /** 1.21.1 NeoForge: LivingAttackEvent/LivingHurtEvent were replaced by the cancellable incoming-damage event. */
     @SubscribeEvent
     public void onLivingIncomingDamage(LivingIncomingDamageEvent event) {
-        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.config().damageImmunity && auth.isLocked(p.getUUID())) {
             event.setCanceled(true);
         }
     }
@@ -970,7 +1002,7 @@ public final class Protection {
     /** Defence in depth: even if another handler un-cancels incoming damage, zero the final damage. */
     @SubscribeEvent
     public void onLivingDamagePre(LivingDamageEvent.Pre event) {
-        if (event.getEntity() instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
+        if (event.getEntity() instanceof ServerPlayer p && auth.config().damageImmunity && auth.isLocked(p.getUUID())) {
             event.setNewDamage(0.0f);
         }
     }

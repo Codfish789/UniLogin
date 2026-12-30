@@ -15,7 +15,7 @@ displayTest="IGNORE_ALL_VERSION"
 [[mixins]]
 config="unilogin.client.mixins.json"
 
-# task-76/81/82 dedicated-server security filters (server-only mixins; skipped on clients).
+# task-76/81/82 Logical server filters also apply to integrated servers opened to LAN.
 [[mixins]]
 config="unilogin.server.mixins.json"
 
