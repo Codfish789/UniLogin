@@ -47,6 +47,8 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.network.packet.c2s.play.PlayerActionC2SPacket;
 import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket;
+import net.minecraft.entity.EntityEquipment;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.boss.BossBarManager;
 import net.minecraft.scoreboard.ScoreboardObjective;
 import net.minecraft.scoreboard.ServerScoreboard;
@@ -1758,13 +1760,28 @@ public final class UniLoginServer {
     private static byte[] serializeInventory(ServerPlayerEntity player) throws IOException {
         // 1.21.11 moved player inventory/NBT serialization to the storage ReadView/WriteView API.
         NbtWriteView view = NbtWriteView.create(ErrorReporter.EMPTY, player.getEntityWorld().getRegistryManager());
-        view.putInt("version", 1);
+        view.putInt("version", 2);
         player.getInventory().writeData(view.getListAppender("inventory", StackWithSlot.CODEC));
+        // PlayerInventory.writeData covers the main slots only. clear() also removes
+        // armor and the offhand. The selected main hand is already in the inventory.
+        EntityEquipment equipment = new EntityEquipment();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            if (slot != EquipmentSlot.MAINHAND) {
+                ItemStack item = player.getEquippedStack(slot);
+                if (!item.isEmpty()) {
+                    equipment.put(slot, item.copy());
+                }
+            }
+        }
+        view.put("equipment", EntityEquipment.CODEC, equipment);
         ItemStack cursor = player.currentScreenHandler == null ? ItemStack.EMPTY : player.currentScreenHandler.getCursorStack();
         if (cursor != null && !cursor.isEmpty()) {
             view.put("cursor", ItemStack.CODEC, cursor);
         }
         NbtCompound root = view.getNbt();
+        if (!root.contains("equipment")) {
+            throw new IOException("Unable to serialize equipment");
+        }
         ByteArrayOutputStream bos = new ByteArrayOutputStream(1024);
         try (DataOutputStream out = new DataOutputStream(bos)) {
             NbtIo.write(root, out);
@@ -1929,15 +1946,27 @@ public final class UniLoginServer {
                     }
                     ReadView readView = NbtReadView.create(ErrorReporter.EMPTY,
                             player.getEntityWorld().getRegistryManager(), s.restoreInventory);
+                    // Existing v1 rows do not carry an equipment field. Decode all
+                    // supplied stacks before clearing any live slot.
+                    EntityEquipment equipment = s.restoreInventory.contains("equipment")
+                            ? readView.read("equipment", EntityEquipment.CODEC)
+                                    .orElseThrow(() -> new IOException("Invalid equipment in inventory backup"))
+                            : new EntityEquipment();
+                    ItemStack cursor = s.restoreInventory.contains("cursor")
+                            ? readView.read("cursor", ItemStack.CODEC)
+                                    .orElseThrow(() -> new IOException("Invalid cursor stack in inventory backup"))
+                            : ItemStack.EMPTY;
                     player.getInventory().clear();
                     player.getInventory().readData(readView.getTypedListView("inventory", StackWithSlot.CODEC));
-                    player.playerScreenHandler.setCursorStack(ItemStack.EMPTY);
-                    if (s.restoreInventory != null && s.restoreInventory.contains("cursor")) {
-                        ItemStack cursor = s.restoreInventory.get("cursor", ItemStack.CODEC).orElse(ItemStack.EMPTY);
-                        if (cursor != null && !cursor.isEmpty()) {
-                            player.playerScreenHandler.setCursorStack(cursor);
+                    for (EquipmentSlot slot : EquipmentSlot.values()) {
+                        if (slot != EquipmentSlot.MAINHAND) {
+                            ItemStack item = equipment.get(slot);
+                            if (!item.isEmpty()) {
+                                player.equipStack(slot, item.copy());
+                            }
                         }
                     }
+                    player.playerScreenHandler.setCursorStack(cursor);
                     player.getInventory().markDirty();
                     player.playerScreenHandler.syncState();
                     player.playerScreenHandler.sendContentUpdates();
@@ -2033,9 +2062,9 @@ public final class UniLoginServer {
 
     /** Force-saves all online player data (vanilla {@code PlayerManager.saveAllPlayerData}; the single-player save method is protected). */
     private void savePlayerDataStrict(ServerPlayerEntity player) throws Exception {
-        // saveAllPlayerData() writes every online player's data, including this player, so the
-        // restored position/inventory are durable before the pending_restore row is consumed.
+        PlayerSaveVerifier verifier = PlayerSaveVerifier.capture(server, player);
         server.getPlayerManager().saveAllPlayerData();
+        verifier.verify();
     }
 
     /** Common AUTHENTICATED transition: events, OK result, protection unlock and logging. */
