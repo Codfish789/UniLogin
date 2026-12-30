@@ -973,7 +973,7 @@ public final class Database implements AutoCloseable {
                     return new RegisterResult(ResultCode.OK, id, acc);
                 });
             } catch (SQLException e) {
-                if (isUniqueViolation(e)) {
+                if (UniqueViolation.matches(e)) {
                     return new RegisterResult(ResultCode.ERR_ALREADY_REGISTERED, 0, null);
                 }
                 throw e;
@@ -988,21 +988,6 @@ public final class Database implements AutoCloseable {
         }
     }
 
-    private static boolean isUniqueViolation(SQLException e) {
-        SQLException cur = e;
-        while (cur != null) {
-            String state = cur.getSQLState();
-            int code = cur.getErrorCode();
-            String msg = cur.getMessage() == null ? "" : cur.getMessage().toLowerCase(java.util.Locale.ROOT);
-            // Only UNIQUE / PRIMARY KEY violations; CHECK/NOT NULL/FK violations are never "already exists".
-            if ("23505".equals(state) || code == 1062 || code == 23505
-                    || (msg.contains("unique constraint") || msg.contains("primary key") || msg.contains("duplicate entry"))) {
-                return true;
-            }
-            cur = cur.getNextException();
-        }
-        return false;
-    }
 
     private AccountRecord selectById(Connection c, long id, boolean forUpdate) throws SQLException {
         String sql = "SELECT * FROM " + t("accounts") + " WHERE id=?" + (forUpdate ? forUpdate() : "");
@@ -1137,7 +1122,7 @@ public final class Database implements AutoCloseable {
                     return new LoginResult(AccountStatus.OK, after, 0);
                 });
             } catch (SQLException e) {
-                if (isUniqueViolation(e)) {
+                if (UniqueViolation.matches(e)) {
                     // Race: rename/bind collided with a concurrent insert.
                     return new LoginResult(AccountStatus.IDENTITY_CONFLICT, null, 0);
                 }
@@ -1484,7 +1469,7 @@ public final class Database implements AutoCloseable {
                     return new BindOutcome(AccountStatus.OK, selectById(c, cur.id, false));
                 });
             } catch (SQLException e) {
-                if (isUniqueViolation(e)) {
+                if (UniqueViolation.matches(e)) {
                     return new BindOutcome(AccountStatus.UUID_IN_USE, null);
                 }
                 throw storageSql(e);
@@ -1588,7 +1573,7 @@ public final class Database implements AutoCloseable {
                     return r;
                 });
             } catch (SQLException e) {
-                if (isUniqueViolation(e)) {
+                if (UniqueViolation.matches(e)) {
                     try (PreparedStatement ps = wc().prepareStatement("SELECT * FROM " + t("pending_restore") + " WHERE player_key=?")) {
                         ps.setString(1, r.playerKey);
                         try (ResultSet rs = ps.executeQuery()) {

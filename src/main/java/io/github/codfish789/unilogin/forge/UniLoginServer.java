@@ -1666,6 +1666,10 @@ public final class UniLoginServer {
 
     /** Validates format/sha and parses the NBT backup of a row into {@code r.parsed}; returns a category or null. */
     private static String validateAndParse(Database.PendingRestore row, RestoreLoad r) {
+        // A saved return position must never designate the temporary isolation world.
+        if (IsolationPolicy.isVoidDimension(row.dimension)) {
+            return "dimension_invalid";
+        }
         String err = RestoreCodec.validate(row.backupFormat, row.inventoryBackup, row.backupSha256);
         if (err != null) {
             return err;
@@ -1963,7 +1967,7 @@ public final class UniLoginServer {
             if (err == null) {
                 try {
                     Identifier id = Identifier.tryParse(row.dimension);
-                    if (id == null) {
+                    if (id == null || IsolationPolicy.isVoidDimension(id.toString())) {
                         err = "dimension_invalid";
                     } else {
                         target = server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
