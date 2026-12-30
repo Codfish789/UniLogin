@@ -1258,7 +1258,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * Authentication success: restore the full Tab list, teams, scoreboard objectives/scores/
+     * Authentication success: restore the full Tab list, teams, displayed objectives/scores/
      * display slots, boss bars tracked on the wire, and force an empty Tab header/footer.
      * Called after state=AUTHENTICATED (so new metadata is no longer filtered) and uses bypass
      * marks anyway for deterministic delivery.
@@ -1291,11 +1291,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 for (net.minecraft.scoreboard.ScorePlayerTeam team : sb.getTeams()) {
                     sendBypassPacket(p, new net.minecraft.network.play.server.SPacketTeams(team, 0));
                 }
-                for (net.minecraft.scoreboard.ScoreObjective obj : sb.getScoreObjectives()) {
+                for (net.minecraft.scoreboard.ScoreObjective obj : VisibleObjectives.from(sb)) {
                     sendBypassPacket(p, new net.minecraft.network.play.server.SPacketScoreboardObjective(obj, 0));
-                }
-                for (net.minecraft.scoreboard.Score score : sb.getScores()) {
-                    sendBypassPacket(p, new net.minecraft.network.play.server.SPacketUpdateScore(score));
+                    for (net.minecraft.scoreboard.Score score : sb.getSortedScores(obj)) {
+                        sendBypassPacket(p, new net.minecraft.network.play.server.SPacketUpdateScore(score));
+                    }
                 }
                 for (int slot = 0; slot < 19; slot++) {
                     net.minecraft.scoreboard.ScoreObjective obj = null;
@@ -1347,9 +1347,11 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 }
                 java.util.Set<String> scoreNames = new java.util.HashSet<String>();
                 try {
-                    for (net.minecraft.scoreboard.Score score : sb.getScores()) {
-                        if (score != null && score.getPlayerName() != null) {
-                            scoreNames.add(score.getPlayerName());
+                    for (net.minecraft.scoreboard.ScoreObjective obj : VisibleObjectives.from(sb)) {
+                        for (net.minecraft.scoreboard.Score score : sb.getSortedScores(obj)) {
+                            if (score != null && score.getPlayerName() != null) {
+                                scoreNames.add(score.getPlayerName());
+                            }
                         }
                     }
                 } catch (Throwable ignored) {
@@ -1359,7 +1361,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                     sendBypassPacket(p, new net.minecraft.network.play.server.SPacketUpdateScore(n));
                 }
                 try {
-                    for (net.minecraft.scoreboard.ScoreObjective obj : sb.getScoreObjectives()) {
+                    for (net.minecraft.scoreboard.ScoreObjective obj : VisibleObjectives.from(sb)) {
                         sendBypassPacket(p, new net.minecraft.network.play.server.SPacketScoreboardObjective(obj, 1));
                     }
                 } catch (Throwable ignored) {
