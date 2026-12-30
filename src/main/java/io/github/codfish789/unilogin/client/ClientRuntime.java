@@ -389,7 +389,9 @@ public final class ClientRuntime {
     static String tr(String key, Object... pairs) {
         String raw;
         try {
-            raw = net.minecraft.client.resources.I18n.format(key);
+            // LanguageManager populates this map from the active resource packs.
+            // I18n.format treats the literal percent in the password rules as a format specifier.
+            raw = net.minecraft.util.text.translation.I18n.translateToLocal(key);
         } catch (Throwable t) {
             raw = key;
         }
@@ -408,7 +410,7 @@ public final class ClientRuntime {
                 sb.replace(idx, idx + p.length(), v);
             }
         }
-        return sb.toString().replace('&', '\u00a7');
+        return I18n.toLegacyText(sb.toString());
     }
 
     /** Exact English fallback values for the most critical GUI keys (never show a bare key). */
