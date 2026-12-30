@@ -67,6 +67,28 @@ class ForceLoginCompletionTest {
     }
 
     @Test
+    void scoreboardSyncUsesDistinctDisplayedObjectives() throws Exception {
+        String displayed = method("UniLoginServer", " displayedObjectives(ServerScoreboard sb)");
+        ordered(displayed, "LinkedHashSet<>", "sb.getObjectiveForSlot(slot)", "if (objective != null)",
+                "displayed.add(objective)", "return displayed");
+        for (String name : new String[]{"resyncScoreboardAndBossBarsAfterAuth",
+                "clearScoreboardTeamBossBarForLocked"}) {
+            String body = method("UniLoginServer", "public void " + name + "(");
+            assertFalse(body.contains("sb.getObjectives()"));
+            assertTrue(body.contains("for (ScoreboardObjective objective : displayedObjectives(sb))"));
+        }
+    }
+
+    @Test
+    void bossBarsAreReplayedOnlyToVisibleMembers() throws Exception {
+        String restore = method("UniLoginServer", "public void resyncScoreboardAndBossBarsAfterAuth(");
+        String clear = method("UniLoginServer", "public void clearScoreboardTeamBossBarForLocked(");
+        String viewer = "bar.isVisible() && bar.getPlayers().contains(player)";
+        assertTrue(restore.contains(viewer));
+        assertTrue(clear.contains(viewer));
+    }
+
+    @Test
     void metadataPrivacyIsIndependentOfVoidIsolation() throws Exception {
         String guard = method("UniLoginServer", "public boolean shouldFilterLockedInfo(");
         ordered(guard, "if (s == null)", "!isFakePlayer(player)", "!isLoginExempt(",
