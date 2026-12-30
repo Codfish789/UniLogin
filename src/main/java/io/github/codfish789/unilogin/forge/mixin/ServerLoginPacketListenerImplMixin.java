@@ -34,7 +34,7 @@ public abstract class ServerLoginPacketListenerImplMixin {
     // runtime without relying on the field part of the refmap (method injections still use the
     // official->SRG refmap). Using the plain official name here made Mixin 0.8.4 fail with
     // "@Shadow field gameProfile was not located ... Using refmap unilogin.refmap.json".
-    @Shadow
+    @Shadow(aliases = "gameProfile")
     private GameProfile f_10021_;
 
     @Inject(method = "handleAcceptedLogin", at = @At("HEAD"), cancellable = true)

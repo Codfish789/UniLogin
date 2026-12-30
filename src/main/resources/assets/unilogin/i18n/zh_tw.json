@@ -169,5 +169,5 @@
   "unilogin.reminder.actionbar": "&7剩餘時間：&6{seconds} 秒  &8·  &7剩餘次數：&6{attempts}",
   "unilogin.reminder.actionbar.timeOnly": "&7剩餘時間：&6{seconds} 秒",
   "unilogin.cmd.gui.disabled": "{prefix}&e伺服器已停用視窗登入，請使用 &a/login &7<密碼>&e。",
-  "unilogin.gui.checkbox.rememberPassword": "記住密碼"
+  "unilogin.gui.checkbox.rememberPassword": "僅在可信任的裝置上記住密碼"
 }

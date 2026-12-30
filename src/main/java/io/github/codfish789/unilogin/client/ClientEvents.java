@@ -9,6 +9,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.client.event.ClientChatEvent;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
@@ -166,6 +168,28 @@ public final class ClientEvents {
     public static void onLocalAttack(AttackEntityEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
             tryCancel(event);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientChat(ClientChatEvent event) {
+        try {
+            if (event != null) {
+                ClientState.onLocalCommandSent(event.getMessage());
+            }
+        } catch (Throwable ignored) {
+            // never disrupt client chat
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientChatReceived(ClientChatReceivedEvent event) {
+        try {
+            if (event != null && event.getMessage() != null) {
+                ClientState.onServerChatReceived(event.getMessage().getString());
+            }
+        } catch (Throwable ignored) {
+            // never disrupt client chat
         }
     }
 }

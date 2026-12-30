@@ -169,5 +169,5 @@
   "unilogin.reminder.actionbar": "&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
   "unilogin.reminder.actionbar.timeOnly": "&7剩余时间：&6{seconds} 秒",
   "unilogin.cmd.gui.disabled": "{prefix}&e服务器已禁用窗口登录，请使用 &a/login &7<密码>&e。",
-  "unilogin.gui.checkbox.rememberPassword": "记住密码"
+  "unilogin.gui.checkbox.rememberPassword": "仅在可信设备上记住密码"
 }

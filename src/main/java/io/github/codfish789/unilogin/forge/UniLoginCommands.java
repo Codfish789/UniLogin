@@ -1,5 +1,6 @@
 package io.github.codfish789.unilogin.forge;
 
+import java.lang.reflect.Field;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -11,13 +12,26 @@ import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.config.Config;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.rcon.RconConsoleSource;
 
 /** Registers the UniLogin command tree, aliases and greedy argument handling. */
 public final class UniLoginCommands {
+    private static volatile Field SOURCE_FIELD;
+    private static volatile boolean SOURCE_FIELD_RESOLVED;
+
     private UniLoginCommands() {
+    }
+
+    public static void registerConfiguredAliases(MinecraftServer server) {
+        if (server == null || server.getCommands() == null) {
+            return;
+        }
+        register(server.getCommands().getDispatcher());
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -82,6 +96,67 @@ public final class UniLoginCommands {
         return 1;
     }
 
+    private static Field resolveSourceField() {
+        if (!SOURCE_FIELD_RESOLVED) {
+            synchronized (UniLoginCommands.class) {
+                if (!SOURCE_FIELD_RESOLVED) {
+                    Field found = null;
+                    for (String name : new String[]{"source", "f_81288_"}) {
+                        try {
+                            Field f = CommandSourceStack.class.getDeclaredField(name);
+                            if (CommandSource.class.isAssignableFrom(f.getType())) {
+                                f.setAccessible(true);
+                                found = f;
+                                break;
+                            }
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    if (found == null) {
+                        for (Field f : CommandSourceStack.class.getDeclaredFields()) {
+                            if (CommandSource.class.isAssignableFrom(f.getType())) {
+                                f.setAccessible(true);
+                                found = f;
+                                break;
+                            }
+                        }
+                    }
+                    SOURCE_FIELD = found;
+                    SOURCE_FIELD_RESOLVED = true;
+                }
+            }
+        }
+        return SOURCE_FIELD;
+    }
+
+    /**
+     * Strictly resolves real console/RCON sources by inspecting the underlying {@link CommandSource}
+     * field on {@link CommandSourceStack} (never trusting text names, coordinates, or permission
+     * level heuristics). Returns {@code "CONSOLE"}, {@code "RCON"}, or {@code null} for any other
+     * non-player source (command blocks, minecarts, functions, datapacks, /execute wrappers).
+     */
+    static String resolveConsoleActorName(CommandSourceStack src) {
+        if (src == null || src.getEntity() != null) {
+            return null;
+        }
+        Field f = resolveSourceField();
+        if (f == null) {
+            return null;
+        }
+        try {
+            Object underlying = f.get(src);
+            if (underlying instanceof MinecraftServer) {
+                return "CONSOLE";
+            }
+            if (underlying instanceof RconConsoleSource) {
+                return "RCON";
+            }
+            return null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private static int runAdmin(CommandSourceStack src, String args) {
         AuthManager rm = UniLoginMod.runtime();
         if (rm == null) {
@@ -93,13 +168,12 @@ public final class UniLoginCommands {
             rm.handleAdminCommand(actor, args == null ? "" : args);
             return 1;
         }
-        // 1.17.1 keeps CommandSourceStack.source private; console/RCON have no entity and
-        // permission level 4, while command blocks (level 2) are rejected below (RUNTIME §5).
-        if (src.getEntity() == null && src.hasPermission(4)) {
-            rm.handleAdminCommand(new AuthManager.Actor(null, "CONSOLE", null, true, 4), args == null ? "" : args);
+        String consoleActor = resolveConsoleActorName(src);
+        if (consoleActor != null) {
+            rm.handleAdminCommand(new AuthManager.Actor(null, consoleActor, null, true, 4), args == null ? "" : args);
             return 1;
         }
-        // Command blocks and other non-player, non-console sources are rejected.
+        // Command blocks, datapacks, functions, and spoofed non-console sources are rejected fail-closed.
         src.sendFailure(Components.fromLegacy(rm.i18n().text(rm.config().language.defaultLocale,
                 "unilogin.error.command_not_allowed")));
         return 0;

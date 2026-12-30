@@ -82,7 +82,11 @@ public final class ForgeLoginGuard {
             return;
         }
         AuthManager rm = UniLoginMod.runtime();
-        if (rm != null && rm.voidFilterActive()) {
+        if (rm == null || !rm.voidFilterActive() || ForgeEvents.isFakePlayer(player)) {
+            return;
+        }
+        MinecraftServer server = player.getServer();
+        if (server != null && !ForgeEvents.isExemptJoin(server, player.getScoreboardName(), rm.config())) {
             rm.markPreVoidPending(player.getUUID());
         }
     }

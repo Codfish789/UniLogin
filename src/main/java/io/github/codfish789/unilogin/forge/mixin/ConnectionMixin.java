@@ -41,7 +41,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ConnectionMixin {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
 
-    @Shadow
+    @Shadow(aliases = "packetListener")
     private PacketListener f_129470_;
 
     @Inject(

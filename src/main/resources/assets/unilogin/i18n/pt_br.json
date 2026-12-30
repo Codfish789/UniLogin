@@ -169,5 +169,5 @@
   "unilogin.reminder.actionbar": "&7Tempo restante: &6{seconds}s  &8·  &7Tentativas restantes: &6{attempts}",
   "unilogin.reminder.actionbar.timeOnly": "&7Tempo restante: &6{seconds}s",
   "unilogin.cmd.gui.disabled": "{prefix}&eO login por janela está desativado pelo servidor. Use &a/login &7<password>&e.",
-  "unilogin.gui.checkbox.rememberPassword": "Lembrar senha"
+  "unilogin.gui.checkbox.rememberPassword": "Salvar senha só em aparelho confiável"
 }

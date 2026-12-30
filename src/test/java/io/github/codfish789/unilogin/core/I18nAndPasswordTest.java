@@ -30,7 +30,7 @@ class I18nAndPasswordTest {
         assertNotNull(en.get("unilogin.cmd.gui.disabled"), "forced-CHAT /login gui refusal key");
         assertEquals("[{prefix}]", placeholders(en.get("unilogin.cmd.gui.disabled")),
                 "gui.disabled only has {prefix}");
-        assertEquals("Remember password", en.get("unilogin.gui.checkbox.rememberPassword"),
+        assertEquals("Save password on trusted devices only", en.get("unilogin.gui.checkbox.rememberPassword"),
                 "remember-password checkbox label");
         assertEquals("[]", placeholders(en.get("unilogin.gui.checkbox.rememberPassword")),
                 "remember-password label has no placeholders");
