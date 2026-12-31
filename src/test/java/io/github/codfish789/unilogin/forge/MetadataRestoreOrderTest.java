@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-219 (same-source as 1.20.2/1.20.6-Forge task-216, 1.21.1 task-200): join-time pre-existing
+ * (same-source as 1.20.2/1.20.6-Forge, 1.21.1): join-time pre-existing
  * metadata fallback.
  *
  * <p>The post-auth metadata restore must first clear any team/objective/score/display/bossbar

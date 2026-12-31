@@ -42,7 +42,7 @@ class I18nAndPasswordTest {
                 assertFalse(v.isEmpty(), loc + " empty " + e.getKey());
                 assertEquals(placeholders(e.getValue()), placeholders(v), loc + " placeholders for " + e.getKey());
             }
-            // Vanilla v2 (2026-12-27): subtitle is the command hint ONLY (no countdown/seconds) and
+            // Vanilla v2: subtitle is the command hint ONLY (no countdown/seconds) and
             // NOT bold; the actionbar carries {seconds} + {attempts} with gray labels, gold numbers
             // (non-bold) and a dark-gray dot.
             assertEquals("[]", placeholders(m.get("unilogin.reminder.subtitle.register")),

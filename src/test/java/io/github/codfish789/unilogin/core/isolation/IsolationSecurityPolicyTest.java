@@ -23,7 +23,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.junit.jupiter.api.Test;
 
 /**
- * 2026-12-25 P0-1/P1-2/P2 static audit of the 1.20.4 security tables, cross-checked against the
+ * Checks the 1.20.4 packet rules against the
  * real Minecraft/Forge classes on the compile/test classpath:
  * <ul>
  *   <li>every C2S allow-list entry exists and has a real {@code ServerGamePacketListenerImpl}

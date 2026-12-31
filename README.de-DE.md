@@ -12,7 +12,11 @@ Installiere die Universal Jar auf dem Server. Spieler können Chatbefehle auch o
 - Der Server speichert Passwörter als `bcrypt-sha256`-Hashes mit individuellem Salt.
 - Konfigurierbare Spielerisolierung, Versuchslimits, Authentifizierungs-Timeout, zeitlich begrenzte Konten-/IP-Sperren, IP-Sitzungen, Audit-Logging, Lokalisierung und Administrationsbefehle.
 - Version: Minecraft 1.20.4 · Forge 49.2.13 · Java 17 · Mod-Version 1.0.0.
-- Artefakt: `UniLogin-1.0.0-1.20.4-Forge.jar`.
+- [Download](https://github.com/Codfish789/UniLogin/releases/tag/1.20.4-Forge) · [`UniLogin-1.0.0-1.20.4-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.20.4-Forge/UniLogin-1.0.0-1.20.4-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.20.4-Forge/SHA256SUMS.txt)
+
+Vergleiche vor der Installation die SHA-256-Prüfsumme der JAR-Datei mit dem Wert in der beigefügten Datei `SHA256SUMS.txt`. Halte vor einem Upgrade den Server an und sichere die Welt, die Konfiguration und die Datenbank zusammen.
+
+Auf dedizierten Servern mit `online-mode=true` überspringt UniLogin standardmäßig die eigene Anmeldung. Behalte diese Einstellung in `server.properties` bei. Für eine zusätzliche Passwortabfrage setze nach dem ersten Start in `config/unilogin/config.json` die Option `auth.enableInOnlineMode` auf `true`. Ändere außerdem `premium.policy` vom Standardwert `"PREMIUM_AUTO_PASS"` auf `"REQUIRE_ALL"`.
 
 ## Verwendung
 
@@ -61,7 +65,7 @@ Der standardmäßige Isolierungsmodus ist `void`: Der Spieler wird in die Datenp
 - **Serverautorität.** Kontostatus, Challenges, Fristen, Versuchszähler und Sperren werden auf dem Server geführt. Die Client-GUI ist nur eine Ansicht; der Server vertraut niemals einem vom Client gelieferten „authentifiziert“-Flag.
 - Mit Protokoll 1 schützen Clients Anmeldeanfragen auf `unilogin:auth` durch RSA-2048 OAEP-SHA-256 und AES-128-GCM. Diese Verschlüsselung gilt nicht für Chatbefehle.
 - **Isolierung.** Nicht authentifizierte Spieler werden gesperrt, bevor das normale Spiel beginnt. Im Modus `void` verwendet die Mod eine reine Datenpaket-Dimension (`unilogin:void`; keine Java-Dimensionsregistrierung), versetzt den Spieler an einen privaten Ankerpunkt im SPECTATOR-Modus und friert Bewegung und Interaktion ein. Im Modus `lockdown` bleibt der Spieler an seiner ursprünglichen Position und in seinem ursprünglichen Spielmodus, während sämtliche Bewegung, Interaktion und Containerzugriffe blockiert werden. Das Umsehen mit der Maus ist erlaubt; jede Positionsabweichung wird sofort zurückgezogen.
-- **Datenschutz und Wiederherstellung im gesperrten Zustand.** Während der Sperre werden Tab-Liste, Scoreboard-, Team- und Bossbar-Metadaten anderer Spieler sowie der Chat ausgeblendet, und der Bildschirm zeigt dauerhafte Titel-/Untertitel-/Actionbar-Erinnerungen. Nach der Authentifizierung werden ursprüngliche Position, Spielmodus und Metadaten wiederhergestellt; `/logout` blendet sie erneut aus. Die Wiederverbindungs-Wiederherstellung bringt Spieler, die in der Leere gestrandet sind, an einen sicheren Ort zurück.
+- **Datenschutz und Wiederherstellung im gesperrten Zustand.** UniLogin verwirft öffentliche und private Chatnachrichten für den gesperrten Spieler. Nach der Anmeldung erhält er nur neue Nachrichten. Während der Sperre sieht der Spieler weder die Einträge anderer Spieler in der Tab-Liste noch deren Scoreboard-, Team- und Bossleisten-Daten. Erinnerungen über Titel, Untertitel und Aktionsleiste bleiben sichtbar. Nach der Authentifizierung werden ursprüngliche Position, Spielmodus und Metadaten wiederhergestellt; `/logout` blendet sie erneut aus. Die Wiederverbindungs-Wiederherstellung bringt Spieler, die in der Leere gestrandet sind, an einen sicheren Ort zurück.
 - **Chat und GUI.** Der Server steuert denselben Ablauf über Chat-Befehle und lokalisierte Vanilla-Titel-/Actionbar-Nachrichten. Wenn das Client-Add-on installiert ist, öffnet `/login gui` den Anmeldebildschirm; andernfalls bleibt der Chat-Ablauf vollständig nutzbar.
 - Für jede Minecraft-Version verwenden alle unterstützten Modloader Protokoll 1, Schema 1 und API 1.0.0. Prüfe vor der Übernahme vorhandener Daten den Datenbanktyp, das Schema und das Dateiformat. Verwende für die optionale Client-Mod dieselbe Minecraft-Version und denselben Modloader wie auf dem Server.
 

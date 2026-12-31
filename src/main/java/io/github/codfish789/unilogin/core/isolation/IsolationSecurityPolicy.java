@@ -3,11 +3,11 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * 2026-12-25 retrofit pure security policy tables for locked (unauthenticated) players on
+ * pure security policy tables for locked (unauthenticated) players on
  * 1.20.4-Forge (Mojmap simple class names; runtime code uses {@code instanceof}, never name
  * reflection).
  *
- * <p><b>P0-1 (C2S allow-list):</b> a locked player may only reach a small allow-list of packets
+ * <p><b>(C2S allow-list):</b> a locked player may only reach a small allow-list of packets
  * needed for authentication, chat commands / chat guard, client locale, keep-alive, teleport
  * acknowledgement and the UniLogin custom payload channel. Everything else (all movement,
  * action/interact, container/inventory/creative, book/sign/command-block/structure/jigsaw,
@@ -18,13 +18,13 @@ import java.util.Set;
  * {@code handleTeleportToEntityPacket}, which would let a void spectator teleport to an
  * authenticated player and stream overworld chunks/entities to them.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the join window between vanilla login and the server moving
+ * <p><b>(S2C pre-void):</b> during the join window between vanilla login and the server moving
  * the player into {@code unilogin:void}, every world-data/entity/position packet in
  * {@link #PRE_VOID_S2C_DROP} is suppressed for that player. Login/respawn/custom payload/keep-alive/
  * chat/title/subtitle/actionbar/command-tree packets are not in the set. Once the player is in the
  * void, this filter is off and void chunks/positions/entities arrive normally.</p>
  *
- * <p><b>P2 (locked metadata):</b> for the whole locked episode (pre-void + in void) other-player
+ * <p><b>(locked metadata):</b> for the whole locked episode (pre-void + in void) other-player
  * information and server metadata ({@link #LOCKED_INFO_DROP}: boss bars, teams, objectives,
  * scores, other-player chat, Tab header/footer, player-info updates) are suppressed; player-info
  * updates are rewritten to self only, UniLogin's own system chat lines stay allowed. After

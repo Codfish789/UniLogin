@@ -11,8 +11,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-195 regression (sec-auditor task-194 ADDENDUM14 Forge MoveGuard; same root cause as
- * NeoForge 1.20.6 task-167 / 1.20.4-Neo task-182):
+ * regression ( Forge MoveGuard; same root cause as
+ * NeoForge 1.20.6 / 1.20.4-Neo):
  *
  * <p>(1) the move guard must NEVER call {@code ForgeIsolationGuard.handleLockedMove()} /
  * {@code connection.teleport()} from the Netty thread: HEAD injects run before vanilla
@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>(3) all HEAD resync paths in this branch go through {@code ForgeIsolationGuard.schedule()}
  * which calls {@code player.getServer().execute(task)} (server thread), unlike 1.20.1/1.18.2
- * (P2 finding); the source-order assertions pin both the mixin gate and the guard's defence in
+ * (finding); the source-order assertions pin both the mixin gate and the guard's defence in
  * depth against a refactor that reintroduces the race.</p>
  */
 class MoveGuardPolicyTest {

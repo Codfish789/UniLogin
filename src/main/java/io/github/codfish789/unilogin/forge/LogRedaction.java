@@ -27,7 +27,7 @@ import org.apache.logging.log4j.message.Message;
 import org.apache.logging.log4j.LogManager;
 
 /**
- * Second line of defence for log redaction (RUNTIME §7.2): attaches a filter to every Log4j2
+ * Second line of defence for log redaction: attaches a filter to every Log4j2
  * appender that drops any line mentioning a sensitive UniLogin command (with password arguments).
  * Dropping the entire line is preferred over retaining any part of a credential.
  */

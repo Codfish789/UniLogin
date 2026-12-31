@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 2026-12-25 P1-2/P2 outbound filter entry point for 1.20.4-Forge. In 1.20.4 both
+ * outbound filter entry point for 1.20.4-Forge. In 1.20.4 both
  * {@code send(Packet)} and {@code send(Packet, PacketSendListener)} are declared on
  * {@link ServerCommonPacketListenerImpl}; this mixin intercepts both for the play-phase listener
  * ({@link ServerGamePacketListenerImpl}) and delegates to {@link ForgeIsolationGuard}:

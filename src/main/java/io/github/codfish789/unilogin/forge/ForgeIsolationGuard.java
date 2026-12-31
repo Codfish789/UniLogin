@@ -26,7 +26,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 2026-12-25 bridge between the server-side packet Mixins and the OS-independent UniLogin
+ * bridge between the server-side packet Mixins and the OS-independent UniLogin
  * runtime. Handles the pre-void outbound filter gate, locked metadata hiding, hard-freeze
  * movement snap-back (look-only allowed), late ClientSettings locale refresh and ghost-resync for
  * denied interaction packets.
@@ -183,7 +183,7 @@ public final class ForgeIsolationGuard {
             if (!rm.isLocked(id)) {
                 return false;
             }
-            // 2026-12-26 task-195 P0 defence in depth: NEVER read/mutate player state or
+            // defence in depth: NEVER read/mutate player state or
             // teleport from off the server thread. The mixin HEAD defers to vanilla's
             // ensureRunningOnSameThread re-dispatch (return without cancel); if this method is
             // ever reached on Netty anyway, return false (no snap, no cancel) so the same
@@ -297,7 +297,7 @@ public final class ForgeIsolationGuard {
         }
     }
 
-    /** [H-01] True while outbound signed player chat must be suppressed before nextChatIndex++. */
+    /** [] True while outbound signed player chat must be suppressed before nextChatIndex++. */
     public static boolean shouldFilterLockedInfo(ServerPlayer player) {
         try {
             if (player == null) {
@@ -311,7 +311,7 @@ public final class ForgeIsolationGuard {
     }
 
     /**
-     * [H-01] Intercepts disallowed signed commands on the server thread AFTER vanilla has already
+     * [] Intercepts disallowed signed commands on the server thread AFTER vanilla has already
      * applied {@code unpackAndApplyLastSeen}, preserving the signed chat validation chain.
      */
     public static boolean shouldBlockLockedCommand(ServerPlayer player, String rawCommand) {

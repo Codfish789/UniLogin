@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Client-side guards (UX_STANDARD.md §4 + modal GUI):
+ * Client-side guards:
  * <ul>
  *   <li>Popup suppression: while the modal UniLogin GUI is active, other mods' screens cannot
  *       replace it. Only the login screen itself, the vanilla disconnect screen and the title

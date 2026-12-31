@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Second client-side interaction-lock layer (UX_STANDARD.md §4): {@link MultiPlayerGameMode} is the
+ * Second client-side interaction-lock layer: {@link MultiPlayerGameMode} is the
  * single point where local attack/break/place/use prediction and the corresponding C2S packets
  * originate. While this connection awaits authentication it refuses every local interaction here
  * too (covers non-keyboard callers such as other mods / test harnesses that call the interaction

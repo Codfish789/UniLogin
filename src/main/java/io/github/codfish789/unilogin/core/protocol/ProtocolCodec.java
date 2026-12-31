@@ -480,7 +480,7 @@ public final class ProtocolCodec {
                     throw malformed("OK with authMethod=0 requires action=REGISTER");
                 }
             } else if (action == 0) {
-                // 2026-12-26 P1: the server's PROACTIVE OK notification (chat `/register`,
+                // the server's PROACTIVE OK notification (chat `/register`,
                 // `/login`, `/l`, auto-login/premium and admin forcelogin) is defined by the
                 // contract as requestId==0 && action==0 && code==OK && authMethod in 1..4.
                 // Rejecting action==0 here made ClientState drop the frame (parse threw) and

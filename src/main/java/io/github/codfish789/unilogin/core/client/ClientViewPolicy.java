@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.client;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 
 /**
- * Pure UX/state policy for the authentication GUI and chat guide (UX_STANDARD.md §2/§3/§4;
+ * Pure state policy for the authentication GUI and chat guide (
  * no Minecraft types so every rule is unit-testable).
  */
 public final class ClientViewPolicy {

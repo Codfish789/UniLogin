@@ -51,7 +51,7 @@ public final class Network {
         if (CHANNEL != null) {
             return;
         }
-        // 2026-12-26 P0: networkProtocolVersion MUST be set BEFORE optional().
+        // networkProtocolVersion MUST be set BEFORE optional().
         // optional() == optionalServer()+optionalClient(), and those build + cache the accepted
         // version test from the CURRENT networkProtocolVersion (default 0): exact(0) | ACCEPT_VANILLA |
         // ACCEPT_MISSING. Calling networkProtocolVersion(1) afterwards only changes the advertised

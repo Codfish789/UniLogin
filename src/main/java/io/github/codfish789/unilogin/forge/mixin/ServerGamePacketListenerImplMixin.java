@@ -28,10 +28,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 2026-12-25 server-side network guards for locked (unauthenticated) players on 1.20.4-Forge:
+ * server-side network guards for locked (unauthenticated) players on 1.20.4-Forge:
  *
  * <ul>
- *   <li><b>P0-1 C2S allow-list:</b> {@code shouldHandleMessage} is the central gate used by
+ *   <li><b>C2S allow-list:</b> {@code shouldHandleMessage} is the central gate used by
  *       {@code Connection.channelRead0} before any packet is dispatched. For a locked player only
  *       {@link IsolationSecurityPolicy#LOCKED_C2S_ALLOW} may pass (auth payload, chat command /
  *       chat / tab-request with their existing guards, keep-alive, teleport ack, ClientSettings).
@@ -100,7 +100,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * [H-01] Suppresses outbound signed player chat for locked players BEFORE vanilla increments
+     * [] Suppresses outbound signed player chat for locked players BEFORE vanilla increments
      * {@code nextChatIndex} or appends to {@code lastSeenMessages.addPending()}, preventing chat
      * signature chain desync on subsequent messages.
      */
@@ -119,7 +119,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * [H-01] Intercepts disallowed signed commands on the server thread AFTER vanilla has already
+     * [] Intercepts disallowed signed commands on the server thread AFTER vanilla has already
      * validated last-seen messages and consumed signed arguments, just before dispatch.
      */
     @Inject(method = {"performChatCommand(Lnet/minecraft/network/protocol/game/ServerboundChatCommandPacket;Lnet/minecraft/network/chat/LastSeenMessages;)V",
@@ -143,7 +143,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** P0: vanilla spectator teleport-to-entity must never run for a locked spectator. */
+    /** vanilla spectator teleport-to-entity must never run for a locked spectator. */
     @Inject(method = {"handleTeleportToEntityPacket", "m_6936_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyTeleportToEntity(ServerboundTeleportToEntityPacket packet, CallbackInfo ci) {
         try {
@@ -161,7 +161,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     /**
      * Hard freeze: look-only passes (anchor rotation follows); any position change snaps back.
      *
-     * <p><b>2026-12-26 task-195 P0 (audit ADDENDUM14 A, same root cause as NeoForge task-167):</b>
+     * <p><b>(same root cause as NeoForge):</b>
      * this HEAD injection runs on the Netty thread <em>before</em> vanilla's
      * {@code PacketUtils.ensureRunningOnSameThread}. We must NOT cancel, teleport or mutate any
      * player state on that thread: {@code snap()} -&gt; {@code connection.teleport(...)} racing the

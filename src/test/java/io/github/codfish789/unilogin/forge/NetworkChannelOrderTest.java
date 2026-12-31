@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * 2026-12-26 P0 regression pin for the Forge ChannelBuilder order bug.
+ * regression pin for the Forge ChannelBuilder order bug.
  *
  * <p>Forge 49.2.13 {@code ChannelBuilder.optional()} invokes {@code optionalServer()}+{@code optionalClient()},
  * which build and CACHE the accepted-version tests from the CURRENT {@code networkProtocolVersion}
@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>This is a source-order test because constructing a real {@code EventNetworkChannel} needs a
  * bootstrapped Forge runtime; the bytecode proof on Forge 49.2.13 is recorded in
- * {@code docs/VERIFICATION.md} §... (optionalServer/optionalClient/getClientAcceptedVersions).
+ * {@code verification} §... (optionalServer/optionalClient/getClientAcceptedVersions).
  * It pins both the direct literal form and the absence of any optional() before version in the
  * builder chain, so a refactor that reintroduces the bug fails the build.</p>
  */

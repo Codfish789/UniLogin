@@ -1,10 +1,10 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-195 (sec-auditor task-194 ADDENDUM14 Forge MoveGuard) policy, same root cause as
- * NeoForge 1.20.6 task-167 / 1.20.4-Neo task-182.
+ * Forge movement guard policy, same root cause as
+ * NeoForge 1.20.6 / 1.20.4-Neo.
  *
- * <p><b>Threading (audit A):</b> the {@code ServerGamePacketListenerImplMixin.handleMovePlayer}
+ * <p><b>Threading:</b> the {@code ServerGamePacketListenerImplMixin.handleMovePlayer}
  * HEAD injection runs on the Netty thread <em>before</em> vanilla's
  * {@code PacketUtils.ensureRunningOnSameThread(...)}. Calling
  * {@code ForgeIsolationGuard.handleLockedMove(...)} -&gt; {@code snap(...)} -&gt;
@@ -17,12 +17,12 @@ package io.github.codfish789.unilogin.core.isolation;
  * Rule: a locked player's move packet may be cancelled + snapped ONLY on the server thread. On
  * any other thread the guard returns without cancelling and without mutating state; vanilla's
  * {@code ensureRunningOnSameThread} (verified in 1.20.4 bytecode: {@code executeIfPossible(
- * () -&gt; { if (shouldHandleMessage(packet)) packet.handle(listener); })} then throws
+ * -&gt; { if (shouldHandleMessage(packet)) packet.handle(listener); })} then throws
  * {@code RunningOnDifferentThreadException}) re-dispatches {@code handleMovePlayer} onto the
  * server thread, where the HEAD injection runs again and may cancel/snap safely. Unlocked
  * players always PASS.</p>
  *
- * <p><b>Movement (audit B, already OK):</b> only cancel + snap when the packet carries a
+ * <p><b>Movement:</b> only cancel + snap when the packet carries a
  * position AND that position is actually beyond the anchor epsilon. Unchanged PosRot and
  * look-only packets must reach vanilla so the camera rotation is applied (no teleport &lt;-&gt;
  * PosRot feedback loop).</p>

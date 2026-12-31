@@ -125,7 +125,7 @@ public final class ForgeBridge implements RuntimeBridge {
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
             if (p != null) {
-                // 2026-12-25 P2: mark our own feedback lines so the locked-info outbound filter
+                // mark our own feedback lines so the locked-info outbound filter
                 // lets them through while dropping other players' chat / join-leave / broadcasts.
                 ForgeIsolationGuard.beginOwnSystemChat();
                 try {
@@ -154,7 +154,7 @@ public final class ForgeBridge implements RuntimeBridge {
     @Override
     public void disconnect(UUID playerId, String legacyText) {
         runOnMain(() -> {
-            // UX_STANDARD §5: restore game mode + anchor before any kick/timeout/shutdown
+            // restore game mode + anchor before any kick/timeout/shutdown
             // disconnect so playerdata is never saved while the player is inside unilogin:void.
             try {
                 io.github.codfish789.unilogin.core.runtime.AuthManager rm =
@@ -561,7 +561,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §3 titles
+    // ------------------------------------------------------------------ titles
 
     /**
      * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
@@ -634,7 +634,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * 2026-12-25: actionbar (overlay message, the smallest title above the hotbar) carries
+     * actionbar (overlay message, the smallest title above the hotbar) carries
      * "Time left: Ns · Attempts left: N". Works for CHAT clients and vanilla/no-mod players alike
      * (the packet is a vanilla play-phase S2C packet; no ClientHello is required).
      */
@@ -684,7 +684,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ 2026-12-25 locked metadata
+    // ------------------------------------------------------------------ locked metadata
 
     /**
      * Full post-authentication resync for a player who was locked in void mode: player list (all
@@ -700,7 +700,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // 2026-12-26 task-216: join-time pre-existing metadata fallback. The client may
+                // join-time pre-existing metadata fallback. The client may
                 // already hold team/objective/score/display/bossbar objects (they existed on the
                 // server before this locked player joined, or were sent on some earlier path).
                 // Always clear those client-side objects FIRST (metadata-only remove packets,
@@ -781,7 +781,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * 2026-12-26 task-216 pre-restore metadata-only clear. Sends remove/reset packets for every
+     * pre-restore metadata-only clear. Sends remove/reset packets for every
      * team, objective (+ scores), display slot and every visible command boss bar this player is a viewer
      * of, so a client that already holds those objects discards them before
      * {@link #metadataRestore} re-creates the current server state. Must run on the server thread
@@ -966,7 +966,7 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+    // ------------------------------------------------------------------ isolation
 
     @Override
     public String gameMode(UUID playerId) {

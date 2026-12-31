@@ -11,7 +11,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 
 import org.junit.jupiter.api.Test;
 
-/** UX_STANDARD.md pure policy: GUI heading/attempts/deadline, reminders, logout chat, isolation. */
+/** pure policy: GUI heading/attempts/deadline, reminders, logout chat, isolation. */
 class UxPolicyTest {
     @Test
     void guiHeadingAndAttemptsFollowForm() {
@@ -148,7 +148,7 @@ class UxPolicyTest {
         assertTrue(IsolationPolicy.isVoidDimension("unilogin:void"));
         assertFalse(IsolationPolicy.isVoidDimension("minecraft:overworld"));
 
-        // 2026-12-25 hard freeze helpers: only look-only packets stay allowed; any position drift
+        // hard freeze helpers: only look-only packets stay allowed; any position drift
         // beyond 1e-4 in the void is a snap-back candidate. Pre-void outbound filter gate.
         assertTrue(IsolationPolicy.movementFrozen(true, true));
         assertFalse(IsolationPolicy.movementFrozen(false, true));

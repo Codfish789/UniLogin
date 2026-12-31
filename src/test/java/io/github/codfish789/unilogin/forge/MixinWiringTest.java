@@ -36,7 +36,7 @@ final class MixinWiringTest {
             "MinecraftMixin", "MultiPlayerGameModeMixin", "ClientPacketListenerMixin");
     /**
      * Mixins whose target methods are written with official names and translated by the refmap.
-     * The 2026-12-25 retrofit mixins (ServerCommonPacketListenerImplMixin / PlayerListMixin and the
+     * The mixins (ServerCommonPacketListenerImplMixin / PlayerListMixin and the
      * new guards in ServerGamePacketListenerImplMixin) list both the official and the 1.20.4 SRG
      * name with {@code remap = false} (same pattern as 1.20.1-Forge), so they need no refmap entry.
      */
@@ -82,7 +82,7 @@ final class MixinWiringTest {
                         "non-SRG refmap value for " + cls + "." + e.getKey() + ": " + e.getValue());
             }
         }
-        // Exact 1.20.4 SRG names derived from srg_to_official_1.20.4.tsrg (see docs/VERIFICATION.md).
+        // Exact 1.20.4 SRG names derived from srg_to_official_1.20.4.tsrg.
         JsonObject login = mappings.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin");
         assertEquals("m_294778_", login.get("verifyLoginAndFinishConnectionSetup").getAsString());
         JsonObject game = mappings.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin");
