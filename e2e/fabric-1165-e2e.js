@@ -5,7 +5,7 @@
  * A vanilla-protocol client without the UniLogin client mod: exercises the wire protocol
  * (wire = [messageType u8] || appFrame), chat-command login, titles/chat reminders and RCON truth.
  */
-const mc = require('D:/Project/UniLogin-scratch/cross-e2e/client/node_modules/minecraft-protocol');
+const mc = require('minecraft-protocol');
 const crypto = require('crypto');
 const net = require('net');
 const fs = require('fs');
@@ -13,8 +13,8 @@ const fs = require('fs');
 const args = {};
 for (let i = 2; i < process.argv.length; i++) { const a = process.argv[i]; if (a.startsWith('--')) { const eq = a.indexOf('='); if (eq > 0) args[a.slice(2, eq)] = a.slice(eq + 1); else { args[a.slice(2)] = process.argv[i + 1]; i++; } } }
 const opt = { host: args.host || '127.0.0.1', port: Number(args.port || 25580), phase: args.phase || 'lockdown',
-  user: args.user || ('Raw' + Date.now().toString(36).slice(-7)), pw: args.pw || 'E2ePass!2345', newPw: args.newPw || 'E2eNewPass#6789',
-  rconPort: Number(args.rconPort || 25581), rconPass: args.rconPass || 'unilogin-e2e-rcon', out: args.out || null,
+  user: args.user || ('Raw' + Date.now().toString(36).slice(-7)), pw: args.pw || process.env.UNILOGIN_TEST_PASSWORD || ('T' + crypto.randomBytes(10).toString('hex') + '!'), newPw: args.newPw || process.env.UNILOGIN_TEST_NEW_PASSWORD || ('T' + crypto.randomBytes(10).toString('hex') + '!'),
+  rconPort: Number(args.rconPort || 25581), rconPass: args.rconPass || process.env.RCON_PASSWORD || '', out: args.out || null,
   locale: args.locale || 'en_us' };
 const logLines = [];
 function log(...a) { const s = `[${new Date().toISOString().slice(11, 23)}] ` + a.join(' '); console.log(s); logLines.push(s); }

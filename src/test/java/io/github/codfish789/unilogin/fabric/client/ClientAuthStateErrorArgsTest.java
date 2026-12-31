@@ -8,7 +8,7 @@ import java.lang.reflect.Method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * task-wave2: Login GUI inline error formatting needs the real remaining attempts argument.
+ * Login GUI inline error formatting needs the real remaining attempts argument.
  * AUTH_RESULT invalid_password carries remainingAttempts; onResult must expose it as the
  * "{attempts}" placeholder (1.17.1-Fabric found the literal placeholder in the real client).
  */

@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (task-40): persistent title/subtitle,
+ * Pure style/timing policy for title-mode login reminders: persistent title/subtitle,
  * per-second countdown refresh, title gradient palette and countdown rounding. No Minecraft types
  * here so the values are unit-testable.
  */
@@ -17,11 +17,11 @@ public final class ReminderStyle {
     /** Subtitle/actionbar refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
-    /** task-69: the actionbar (overlay message) carries Time left + Attempts left and refreshes every second. */
+    /** the actionbar (overlay message) carries Time left + Attempts left and refreshes every second. */
     public static final long ACTIONBAR_REFRESH_MS = 1000L;
 
     /**
-     * task-69: real remaining attempts shown on the actionbar (0..254); 0xFF/unknown and out-of-range
+     * real remaining attempts shown on the actionbar (0..254); 0xFF/unknown and out-of-range
      * values display as 0 (only reachable after auth, when the persistent title/actionbar is cleared).
      */
     public static int remainingAttemptsForDisplay(int remainingAttempts) {
@@ -29,7 +29,7 @@ public final class ReminderStyle {
     }
 
     /**
-     * task-71: whether a client locale change must immediately re-send title + subtitle + actionbar.
+     * whether a client locale change must immediately re-send title + subtitle + actionbar.
      * Only an active persistent-title CHAT episode of an unauthenticated player in title display
      * mode with reminders enabled is refreshed; GUI, authenticated, chat-display and interval=0
      * sessions must never receive a title/actionbar from a late ClientSettings packet.

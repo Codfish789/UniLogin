@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Vanilla UI style v2 rollout (1.16.5/1.17.1 Fabric): approved layout metrics, measured secondary
+ * Vanilla layout on 1.16.5/1.17.1 Fabric includes the measured dimensions, measured secondary
  * button widths, original dirt/white/grey palette (no dark theme/aurora), default 60s/3, HUD title
  * gold bold (no gradient) and the legacy {@code &8[&bUniLogin&8]&r } chat prefix.
  */

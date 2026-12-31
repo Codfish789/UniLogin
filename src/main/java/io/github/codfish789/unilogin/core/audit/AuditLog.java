@@ -35,7 +35,7 @@ import java.util.function.Consumer;
 public final class AuditLog implements AutoCloseable {
     public static final int FIELD_COUNT = 13;
 
-    /** Contract event enum (RUNTIME §8). Records with any other event name are rejected. */
+    /** Contract event enum. Records with any other event name are rejected. */
     public static final Set<String> ALLOWED_EVENTS = io.github.codfish789.unilogin.core.util.J8.set("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT",
             "MIGRATION", "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE", "SCHEMA_FAILURE");
 

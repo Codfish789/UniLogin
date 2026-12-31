@@ -24,7 +24,7 @@ import java.sql.DriverManager;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Audit remediation regression tests covering Critical, High, Medium and Low fixes for Modern Fabric.
+ * Regression tests for authentication, storage and client state on Fabric.
  */
 class AuditRemediationTest {
 

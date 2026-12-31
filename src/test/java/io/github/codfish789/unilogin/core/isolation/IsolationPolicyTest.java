@@ -18,7 +18,7 @@ class IsolationPolicyTest {
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        // task-73: the default is void; only an explicit lockdown selects lockdown. Empty/null/
+        // the default is void; only an explicit lockdown selects lockdown. Empty/null/
         // invalid normalize to void (config parsing additionally warns for invalid values).
         assertEquals("void", IsolationPolicy.normalizeMode(""));
         assertEquals("void", IsolationPolicy.normalizeMode(null));
@@ -41,7 +41,7 @@ class IsolationPolicyTest {
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, false), "safeSpawn owns anchor -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", false, true), "inventoryBackup -> lockdown");
         assertEquals("lockdown", IsolationPolicy.effectiveMode("void", true, true));
-        // task-73: missing/invalid values default to void when compatible with protection options
+        // missing/invalid values default to void when compatible with protection options
         assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false));
         assertEquals("void", IsolationPolicy.effectiveMode(null, false, false));
         assertEquals("lockdown", IsolationPolicy.effectiveMode("bogus", true, false), "strict options still win -> lockdown");
@@ -53,7 +53,7 @@ class IsolationPolicyTest {
 
     @Test
     void voidMovementIsHardFrozenAtAnchorAndLookOnlyNeverMoves() {
-        // task-73: movement is frozen only for an anchored, void-isolated player
+        // movement is frozen only for an anchored, void-isolated player
         assertTrue(IsolationPolicy.movementFrozen(true, true));
         assertFalse(IsolationPolicy.movementFrozen(true, false), "lockdown keeps its legacy pull-back path");
         assertFalse(IsolationPolicy.movementFrozen(false, true), "unanchored/non-locked players never freeze");
@@ -122,7 +122,7 @@ class IsolationPolicyTest {
 
     @Test
     void preVoidOutboundFilterOnlyAppliesToUnenteredLockedVoidSessions() {
-        // task-76 P1-2: filter world data only for a live, unauthenticated locked session that is
+        // filter world data only for a live, unauthenticated locked session that is
         // not yet in void, while void is usable+loaded and entry has not failed; every other state
         // passes through untouched.
         assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, false));

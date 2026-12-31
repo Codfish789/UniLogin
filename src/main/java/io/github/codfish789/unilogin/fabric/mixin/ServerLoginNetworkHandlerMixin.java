@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-81 P1: vanilla 1.16.5 {@code PlayerManager.createPlayer(GameProfile)} (called from
+ * vanilla 1.16.5 {@code PlayerManager.createPlayer(GameProfile)} (called
  * {@code ServerLoginNetworkHandler.acceptPlayer}) disconnects an already-online player with
  * {@code multiplayer.disconnect.duplicate_login} BEFORE our {@code PlayerManager.onPlayerConnect}
  * HEAD guard could run. That let a new connection with the exact same username take over the old

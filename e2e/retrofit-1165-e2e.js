@@ -1,5 +1,5 @@
 ﻿'use strict';
-// UniLogin 1.16.5-Fabric retrofit raw E2E runner (task-107).
+// UniLogin 1.16.5-Fabric retrofit raw E2E runner.
 const L = require('./retrofit-1165-lib.js');
 const fs = require('fs');
 const phases = Object.assign({}, require('./retrofit-1165-phases-a.js'), require('./retrofit-1165-phases-b.js'));

@@ -35,7 +35,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * task-76/82/91 reflection acceptance against the real 1.16.5 Yarn classes:
+ * reflection acceptance against the real 1.16.5 Yarn classes:
  * <ul>
  *   <li>every C2S Play handler in {@code ServerPlayNetworkHandler} is either in the minimal
  *       allow-list or covered by a HEAD guard in {@code ServerPlayNetworkHandlerMixin} (the mixin
@@ -93,7 +93,7 @@ class IsolationSecurityReflectionTest {
         for (String n : deny) {
             assertTrue(seenPackets.contains(n), "deny-list names a real 1.16.5 C2S handler packet: " + n);
         }
-        // P0: spectator teleport to an online entity is a real 1.16.5 handler and is explicitly denied.
+        // spectator teleport to an online entity is a real 1.16.5 handler and is explicitly denied.
         assertTrue(handlers.containsValue("SpectatorTeleportC2SPacket"));
         assertTrue(deny.contains("SpectatorTeleportC2SPacket"));
         assertTrue(mixin.contains("@Inject(method = \"onSpectatorTeleport\""));

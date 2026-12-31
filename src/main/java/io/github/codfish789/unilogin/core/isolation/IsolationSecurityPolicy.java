@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * Pure security policy tables for locked (unauthenticated) players on Minecraft 1.16.5 / Fabric.
  *
- * <p><b>C2S (P0):</b> a locked player may only reach the minimal set of handlers needed for
+ * <p><b>C2S:</b> a locked player may only reach the minimal set of handlers needed for
  * authentication / chat commands / connection liveness ({@link #LOCKED_C2S_ALLOW}); every other
  * C2S Play handler is denied at HEAD ({@link #LOCKED_C2S_DENY}). In particular the vanilla
  * spectator-teleport packet ({@code SpectatorTeleportC2SPacket}) must never reach
@@ -26,7 +26,7 @@ import java.util.Set;
  * returns an empty completion result. No {@code PlayPongC2SPacket}, {@code MessageAcknowledgmentC2SPacket}
  * or {@code PlayerSessionC2SPacket} exists in 1.16.5.</p>
  *
- * <p><b>S2C pre-void (P1-2):</b> during the join window between vanilla login and the server moving
+ * <p><b>S2C pre-void:</b> during the join window between vanilla login and the server moving
  * the player into {@code unilogin:void}, world-data / entity / position / block / particle / sound /
  * map / world-border packets in {@link #PRE_VOID_S2C_DROP} are suppressed. GameJoin, respawn,
  * custom payload, keep-alive, chat/command UI, title/subtitle/actionbar, player list, command tree,
@@ -34,7 +34,7 @@ import java.util.Set;
  * Once the player is in the void ({@code isolationVoidActive}), the filter is off and void chunks /
  * entities are delivered normally.</p>
  *
- * <p><b>S2C other-player info (P2):</b> other-player information channels in
+ * <p><b>S2C other-player info:</b> other-player information channels in
  * {@link #LOCKED_INFO_S2C_DROP} (boss bars, tabs header/footer, scoreboard/teams) are dropped for
  * the whole locked episode. Player list entries are filtered entry-by-entry to self in the runtime
  * filter; in 1.16.5 other players' chat, join/leave, death messages and tab-list chat all travel as
@@ -50,7 +50,7 @@ public final class IsolationSecurityPolicy {
         return Collections.unmodifiableSet(new LinkedHashSet<String>(Arrays.asList(names)));
     }
 
-    /** S2C packets dropped for a locked player until they are inside the void (P1-2). */
+    /** S2C packets dropped for a locked player until they are inside the void. */
     public static final Set<String> PRE_VOID_S2C_DROP = set(
             "BlockBreakingProgressS2CPacket", "BlockEntityUpdateS2CPacket", "BlockEventS2CPacket",
             "BlockUpdateS2CPacket", "ChunkDataS2CPacket", "ChunkDeltaUpdateS2CPacket",

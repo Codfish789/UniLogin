@@ -57,21 +57,21 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Server-side network guards for unauthenticated players on Minecraft 1.16.5 (retrofit task-107):
+ * Server-side network guards for unauthenticated players on Minecraft 1.16.5 (retrofit):
  *
  * <ul>
- *   <li><b>Outbound isolation filter (task-76/82/91):</b> while locked in void isolation: player list
+ *   <li><b>Outbound isolation filter:</b> while locked in void isolation: player list
  *       entries are filtered entry-by-entry to SELF only; other-player info channels (bossbar, tab
  *       header/footer, scoreboard/teams, other players' chat/join-leave/death GameMessages) are
  *       dropped; during the pre-void join window all world/entity/position/block/particle/sound/
  *       map/world-border packets are dropped. Server-initiated resync/clear packets bypass via
  *       {@code isolationListSyncBypass}; disconnect/kick drain bypasses all filters via
  *       {@code isolationVoidDisconnecting} so ClearTitle/empty actionbar/Kick are delivered.</li>
- *   <li><b>C2S deny (task-76 P0):</b> every 1.16.5 Play handler is either in the minimal allowlist
+ *   <li><b>C2S deny:</b> every 1.16.5 Play handler is either in the minimal allowlist
  *       (chat/commands, ClientSettings, CustomPayload, KeepAlive, TeleportConfirm, command
  *       completions) or has a HEAD-cancel guard here. In particular {@code onSpectatorTeleport} is
- *       cancelled for locked spectators (the P0 void-escape/overview leak).</li>
- *   <li><b>Movement (task-73):</b> look-only {@code PlayerMoveC2SPacket.LookOnly} packets are
+ *       cancelled for locked spectators (the void-escape/overview leak).</li>
+ *   <li><b>Movement:</b> look-only {@code PlayerMoveC2SPacket.LookOnly} packets are
  *       allowed through so the camera turns; position-changing packets are cancelled and snapped
  *       back immediately by {@link UniLoginServer#onMovePacket} (no throttle in void).</li>
  *   <li><b>Chat (1.16.5):</b> chat and slash commands share {@code onGameMessage(ChatMessageC2SPacket)};
@@ -108,7 +108,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         return s != null && s.isLockedPlayer(player);
     }
 
-    // ------------------------------------------------------------------ task-76/82 outbound filter
+    // ------------------------------------------------------------------ outbound filter
 
     /**
      * Outbound isolation filter (all locked void episodes):
@@ -175,7 +175,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * return a void-isolated player to the real world BEFORE vanilla removes and saves the
      * player, so even an abrupt client disconnect never persists the void position/gamemode.
      */
     @Inject(method = "onDisconnected", at = @At("HEAD"))
@@ -191,7 +191,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-73: look-only packets pass through (camera turns); position-changing packets are
+     * look-only packets pass through (camera turns); position-changing packets are
      * cancelled and snapped back immediately by {@link UniLoginServer#onMovePacket}. In 1.16.5 all
      * movement variants share PlayerMoveC2SPacket (LookOnly/PositionOnly/Both subclasses).
      */
@@ -268,9 +268,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    // ------------------------------------------------------------------ task-76 P0-1: deny guards
+    // ------------------------------------------------------------------ deny guards
 
-    /** P0-1: vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
+    /** vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
     @Inject(method = "onSpectatorTeleport", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSpectatorTeleport(SpectatorTeleportC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {

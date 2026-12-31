@@ -66,18 +66,18 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * task-76/82 runtime outbound filter for locked void players on Minecraft 1.16.5. Mirrors
+ * runtime outbound filter for locked void players on Minecraft 1.16.5. Mirrors
  * {@link io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy} using class literals
  * (production packet names are remapped, so runtime checks must not rely on simple-name strings).
  *
- * <p><b>Pre-void (P1-2):</b> drops world-data / entity / position / block / particle / sound / map /
+ * <p><b>Pre-void:</b> drops world-data / entity / position / block / particle / sound / map /
  * world-border S2C packets while the locked player is still in the overworld join window before
  * {@code isolationVoidActive}. Deliberately NOT dropped: GameJoin, respawn, custom payload,
  * keep-alive, chat/command UI, title/subtitle/actionbar, player list, command tree, recipes,
  * inventory, abilities, game state, metadata, health, experience, screen packets. Once the void
  * flag is set (before the void teleport), the pre-void filter is off so void chunks/position pass.</p>
  *
- * <p><b>Other-player info (P2, whole locked episode):</b> drops boss bars, tab header/footer,
+ * <p><b>Other-player info (whole locked episode):</b> drops boss bars, tab header/footer,
  * scoreboard and team packets; player list packets are filtered entry-by-entry to self in the
  * mixin; other players' chat / join-leave / death messages (all travel as GameMessageS2CPacket in
  * 1.16.5) are dropped via {@link #isHiddenOtherPlayerMessage(GameMessageS2CPacket)}. UniLogin's own
@@ -113,7 +113,7 @@ public final class LockedPacketFilter {
             SignEditorOpenS2CPacket.class, StopSoundS2CPacket.class, UnloadChunkS2CPacket.class,
             VehicleMoveS2CPacket.class, WorldBorderS2CPacket.class, WorldEventS2CPacket.class);
 
-    /** task-82: other-player information channels dropped for the whole locked episode. */
+    /** other-player information channels dropped for the whole locked episode. */
     private static final Set<Class<?>> LOCKED_INFO_DROP = set(
             BossBarS2CPacket.class, PlayerListHeaderS2CPacket.class,
             PlayerSpawnPositionS2CPacket.class, ScoreboardDisplayS2CPacket.class,
@@ -125,7 +125,7 @@ public final class LockedPacketFilter {
         return packet != null && PRE_VOID_DROP.contains(packet.getClass());
     }
 
-    /** task-82: true when this other-player info packet must be dropped for a locked void player. */
+    /** true when this other-player info packet must be dropped for a locked void player. */
     public static boolean shouldDropLockedInfo(Packet<?> packet) {
         return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
     }

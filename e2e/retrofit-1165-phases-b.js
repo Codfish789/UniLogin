@@ -256,7 +256,7 @@ async function phaseSpectate() {
     const newChunks = A.inbox.find(e => e.kind === 'chunk' && e.seq > mark);
     const newSpawns = A.inbox.find(e => e.kind === 'spawn' && e.seq > mark);
     step('spectate denied: no overworld position/chunk/entity packets leaked to A', newPos.every(e => isVoidSpotNear(e.x, e.z, spotA, 0.6)) && newChunks.every(e => isVoidSpotNear((e.x + 0.5) * 16, (e.z + 0.5) * 16, spotA, 16 * 8)) && newSpawns.length === 0, `pos=${newPos.length} chunks=${newChunks.length} spawns=${newSpawns.length}`);
-    // P0 guard also holds after A authenticates? After auth A is normal player, spectate is allowed by design; not tested here.
+    // guard also holds after A authenticates? After auth A is normal player, spectate is allowed by design; not tested here.
   } catch (e) { log('EXCEPTION ' + (e && e.stack || e)); step('spectate phase completed without exception', false, String(e && e.message || e)); }
   finally { if (A) A.close('done'); B.close('done'); await sleep(500); }
 }

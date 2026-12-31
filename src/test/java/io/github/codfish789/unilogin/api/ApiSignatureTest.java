@@ -22,7 +22,7 @@ import java.util.concurrent.CompletableFuture;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Compile/reflection-level conformance of the public API surface with API.md v1.0.0: exact
+ * Compile/reflection-level conformance of the public API surface with api v1.0.0: exact
  * class/method/enum names and signatures, final classes, no platform types in public signatures,
  * and no sensitive accessors (hash/salt/key/token/password).
  */

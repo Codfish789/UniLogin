@@ -3,12 +3,13 @@
 exist in the intermediary runtime jar (client+server merged). Catches Yarn<->intermediary mapping
 mismatches (e.g. Yarn 1.16.5+build.10's Formatting.byCode / Style.withUnderline / HungerManager
 saturation IDs) before they become NoSuchMethodError in production."""
-import re, subprocess, zipfile
+import os, re, subprocess, zipfile
+from pathlib import Path
 from collections import defaultdict
 
-OUR_JAR = r"D:\Project\UniLogin-worktrees\1.16.5-Fabric\build\libs\UniLogin-1.0.0-1.16.5-Fabric.jar"
-RUNTIME = r"C:\Users\PC\.gradle\caches\fabric-loom\minecraftMaven\net\minecraft\minecraft-merged-intermediary\1.16.5-net.fabricmc.yarn.1_16_5.1.16.5+build.10-v2\minecraft-merged-intermediary-1.16.5-net.fabricmc.yarn.1_16_5.1.16.5+build.10-v2.jar"
-JAVAP = r"C:\Program Files\Java\jdk-17.0.20.1\bin\javap.exe"
+OUR_JAR = os.environ.get("UNILOGIN_JAR", str(Path(__file__).resolve().parents[1] / "build" / "libs" / "UniLogin-1.0.0-1.16.5-Fabric.jar"))
+RUNTIME = os.environ["MINECRAFT_JAR"]
+JAVAP = os.path.join(os.environ["JAVA_HOME"], "bin", "javap.exe" if os.name == "nt" else "javap") if os.environ.get("JAVA_HOME") else "javap"
 
 def javap(*args):
     return subprocess.run([JAVAP] + list(args), capture_output=True, text=True, errors="replace").stdout

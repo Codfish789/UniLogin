@@ -15,9 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * HARDENING_SPEC (2026-12-28) regression pins: void-restore thread safety (A), registration failure
+ * Regression checks: void-restore thread safety (A), registration failure
  * limit wiring (B), canonical SQLite DDL (C), pool maxLifetimeMs upper bound 86,400,000 (D) and the
- * RT-06 P2 unsupported-action action=0 fix.
+ * RT-06 unsupported-action action=0 fix.
  */
 class HardeningRegressionTest {
     private static final String[] CANON_SQLITE = {

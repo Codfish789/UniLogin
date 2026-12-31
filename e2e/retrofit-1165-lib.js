@@ -1,14 +1,14 @@
 'use strict';
-// Shared raw-client helpers for UniLogin 1.16.5-Fabric retrofit E2E (scratch; copied to e2e/ later).
+// Shared raw-client helpers for UniLogin 1.16.5-Fabric retrofit E2E.
 const net = require('net');
 const fs = require('fs');
 const crypto = require('crypto');
-const mc = require('D:/Project/UniLogin-scratch/cross-e2e/client/node_modules/minecraft-protocol');
+const mc = require('minecraft-protocol');
 
 const opt = {
-  host: '127.0.0.1', port: 25580, rconPort: 25581, rconPass: 'unilogin-e2e-rcon',
-  cfgPath: 'D:/Project/UniLogin-scratch/1165fabric-server/config/unilogin/config.json',
-  phase: 'actionbar', user: '', pw: 'E2ePass!2345', newPw: 'E2eNewPass#6789', out: null,
+  host: '127.0.0.1', port: 25580, rconPort: 25581, rconPass: process.env.RCON_PASSWORD || '',
+  cfgPath: process.env.UNILOGIN_TEST_CONFIG,
+  phase: 'actionbar', user: '', pw: process.env.UNILOGIN_TEST_PASSWORD || ('T' + crypto.randomBytes(10).toString('hex') + '!'), newPw: process.env.UNILOGIN_TEST_NEW_PASSWORD || ('T' + crypto.randomBytes(10).toString('hex') + '!'), out: null,
 };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];

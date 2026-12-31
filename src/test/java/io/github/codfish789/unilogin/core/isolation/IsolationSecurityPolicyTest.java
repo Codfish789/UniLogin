@@ -8,7 +8,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** task-76/82 pure security lists for the 1.16.5 Fabric retrofit (spectator bypass, pre-void leak, info hiding). */
+/** pure security lists for the 1.16.5 Fabric retrofit (spectator bypass, pre-void leak, info hiding). */
 class IsolationSecurityPolicyTest {
 
     @Test
@@ -53,7 +53,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedC2SDeniesEveryDangerousHandlerAndAllowsOnlyMinimalSafeSet() {
         String[] mustDeny = {
-                "SpectatorTeleportC2SPacket", // P0: vanilla spectator teleport to another player
+                "SpectatorTeleportC2SPacket", // vanilla spectator teleport to another player
                 "UpdatePlayerAbilitiesC2SPacket", "VehicleMoveC2SPacket", "BoatPaddleStateC2SPacket",
                 "PlayerActionC2SPacket", "PlayerInteractBlockC2SPacket", "PlayerInteractItemC2SPacket",
                 "PlayerInteractEntityC2SPacket", "PlayerInputC2SPacket", "PlayerMoveC2SPacket",

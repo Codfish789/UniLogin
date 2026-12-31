@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Second client-side interaction-lock layer (task-36): the interaction manager is the single point
+ * Second client-side interaction-lock layer: the interaction manager is the single point
  * where local attack/break/place/use prediction and the corresponding C2S packets originate. While
  * the client is on a UniLogin server awaiting authentication it refuses every local interaction
  * here as well (covers non-keyboard callers such as other mods and the real-client E2E harness that

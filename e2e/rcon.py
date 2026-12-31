@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-import socket, struct, sys, time
-HOST = "127.0.0.1"; PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 25581; PASS = "unilogin-e2e-rcon"
+import os, socket, struct, sys, time
+HOST = "127.0.0.1"; PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 25581
+PASS = os.environ["RCON_PASSWORD"]
 def pkt(rid, typ, body):
     b = body.encode("utf-8") + b"\x00\x00"
     return struct.pack("<iii", len(b) + 8, rid, typ) + b
