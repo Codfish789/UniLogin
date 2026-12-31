@@ -1,0 +1,982 @@
+package io.github.codfish789.unilogin.forge;
+
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.net.InetAddress;
+import java.util.UUID;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
+
+import io.github.codfish789.unilogin.UniLoginMod;
+import io.github.codfish789.unilogin.core.client.ReminderStyle;
+import io.github.codfish789.unilogin.core.config.Config;
+import io.github.codfish789.unilogin.core.i18n.I18n;
+import io.github.codfish789.unilogin.core.protection.SafeLockAnchor;
+import io.github.codfish789.unilogin.core.runtime.AuthManager;
+import io.github.codfish789.unilogin.core.runtime.LockedVitals;
+import io.github.codfish789.unilogin.core.runtime.RuntimeBridge;
+
+import net.minecraft.block.Blocks;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.world.border.WorldBorder;
+import net.minecraft.world.gen.Heightmap;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.material.Material;
+import net.minecraft.entity.player.ServerPlayerEntity;
+import net.minecraft.inventory.container.Container;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.CompoundNBT;
+import net.minecraft.nbt.CompressedStreamTools;
+import net.minecraft.nbt.ListNBT;
+import net.minecraft.network.play.server.SChatPacket;
+import net.minecraft.network.play.server.SSetSlotPacket;
+import net.minecraft.network.play.server.STitlePacket;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.management.OpEntry;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.shapes.VoxelShape;
+import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.StringTextComponent;
+import net.minecraft.util.text.Style;
+import net.minecraft.util.text.TextFormatting;
+import net.minecraft.world.GameType;
+import net.minecraft.world.dimension.DimensionType;
+import net.minecraft.world.server.ServerWorld;
+
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
+
+/**
+ * Forge 1.15.2 implementation of the platform bridge. All player access happens on the server
+ * thread. 1.15.2 API differences: {@code DimensionType} instead of {@code RegistryKey},
+ * {@code ServerWorld#getSpawnPoint}, {@code ServerPlayerEntity#teleport}/{@code #getServerWorld},
+ * {@code interactionManager.getGameType()}, {@code getPlayerIP()}, {@code PlayerInventory
+ * write/read}, and legacy {@link TextFormatting} instead of RGB {@code Color} for the gradient
+ * title palette.
+ */
+public final class ForgeBridge implements RuntimeBridge {
+    private static final Logger LOG = LogManager.getLogger("UniLogin");
+    private final MinecraftServer server;
+    private final Config fallbackConfig;
+    private static volatile String lastWarnedProxyMode;
+
+    /** Set while UniLogin itself moves a player between dimensions (isolation/return). */
+    private static final ThreadLocal<Boolean> INTERNAL_TELEPORT = new ThreadLocal<>();
+
+    static void beginInternalTeleport() {
+        INTERNAL_TELEPORT.set(Boolean.TRUE);
+    }
+
+    static void endInternalTeleport() {
+        INTERNAL_TELEPORT.remove();
+    }
+
+    static boolean isInternalTeleport() {
+        return Boolean.TRUE.equals(INTERNAL_TELEPORT.get());
+    }
+
+    public ForgeBridge(MinecraftServer server) {
+        this(server, Config.defaults());
+    }
+
+    public ForgeBridge(MinecraftServer server, Config cfg) {
+        this.server = server;
+        this.fallbackConfig = cfg == null ? Config.defaults() : cfg;
+    }
+
+    private Config activeConfig() {
+        AuthManager rm = UniLoginMod.runtime();
+        if (rm != null && rm.config() != null) {
+            return rm.config();
+        }
+        return fallbackConfig;
+    }
+
+    @Override
+    public long now() {
+        return System.currentTimeMillis();
+    }
+
+    @Override
+    public void runOnMain(Runnable task) {
+        MinecraftServer s = server;
+        if (s == null) {
+            task.run();
+            return;
+        }
+        if (s.isOnExecutionThread()) {
+            task.run();
+        } else {
+            s.execute(task);
+        }
+    }
+
+    private ServerPlayerEntity player(UUID id) {
+        if (server == null || id == null) {
+            return null;
+        }
+        return server.getPlayerList().getPlayerByUUID(id);
+    }
+
+    @Override
+    public void sendFrame(UUID playerId, int messageType, byte[] appFrame) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p != null) {
+                Network.sendToPlayer(p, messageType, appFrame);
+            }
+        });
+    }
+
+    @Override
+    public void chat(UUID playerId, String legacyText) {
+        final String raw = legacyText == null ? "" : legacyText;
+        if (playerId == null) {
+            // Console/log path: do NOT add the in-game prefix here (LOG already tags UniLogin).
+            if (server != null && server.isOnExecutionThread()) {
+                server.sendMessage(Components.fromLegacy(raw));
+            } else {
+                LOG.info("[UniLogin] {}", I18n.stripFormatting(raw));
+            }
+            return;
+        }
+        // Vanilla UI style v2: every in-game chat/system feedback line starts with the existing
+        // vanilla legacy prefix. Messages whose template lacks {prefix} (e.g. invalid_password)
+        // get it here; existing-prefixed lines are not duplicated. Clickable markers are untouched.
+        final String text = withChatPrefix(raw);
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p != null && p.connection != null) {
+                LockedPlayerView.sendOwned(p, new SChatPacket(Components.fromLegacy(text)));
+            }
+        });
+    }
+
+    /**
+     * Adds {@code &8[&bUniLogin&8]&r } to non-empty text whose plain form does not already start
+     * with {@code [UniLogin]}. Package-private for tests; no console/log effect.
+     */
+    static String withChatPrefix(String text) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        if (I18n.stripFormatting(text).startsWith("[UniLogin]")) {
+            return text;
+        }
+        return "&8[&bUniLogin&8]&r " + text;
+    }
+
+    @Override
+    public void disconnect(UUID playerId, String legacyText) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p != null && p.connection != null) {
+                p.connection.disconnect(Components.fromLegacy(legacyText == null ? "" : legacyText));
+            }
+        });
+    }
+
+    @Override
+    public boolean isOnline(UUID playerId) {
+        return player(playerId) != null;
+    }
+
+    @Override
+    public UUID findOnlineUuid(String usernameLower) {
+        if (server == null || usernameLower == null) {
+            return null;
+        }
+        for (ServerPlayerEntity p : server.getPlayerList().getPlayers()) {
+            if (p.getScoreboardName().toLowerCase(java.util.Locale.ROOT).equals(usernameLower)) {
+                return p.getUniqueID();
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public int opLevel(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return 0;
+        }
+        try {
+            OpEntry entry = server.getPlayerList().getOppedPlayers().getEntry(p.getGameProfile());
+            return entry == null ? 0 : entry.getPermissionLevel();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    @Override
+    public String playerIp(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        return normalizeIp(p.getPlayerIP());
+    }
+
+    public static String normalizeIp(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.equalsIgnoreCase("localhost")) {
+            return s.isEmpty() ? null : "127.0.0.1";
+        }
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        int pct = s.indexOf('%');
+        if (pct > 0) {
+            s = s.substring(0, pct);
+        }
+        if (s.matches("[0-9a-fA-F:.]+")) {
+            try {
+                InetAddress a = InetAddress.getByName(s);
+                return a.getHostAddress().toLowerCase(java.util.Locale.ROOT);
+            } catch (Exception ignored) {
+                // fall through
+            }
+        }
+        return s.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    @Override
+    public boolean isIpConfirmed(UUID playerId) {
+        return isIpConfirmedForPeer(playerIp(playerId), activeConfig());
+    }
+
+    static boolean isIpConfirmedForPeer(String rawIp, Config cfg) {
+        String mode = cfg == null || cfg.proxy == null || cfg.proxy.mode == null
+                ? "NONE" : cfg.proxy.mode.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!"NONE".equals(mode)) {
+            if (!mode.equals(lastWarnedProxyMode)) {
+                lastWarnedProxyMode = mode;
+                LOG.error("UniLogin proxy.mode={} is not implemented; treating every IP as unconfirmed and disabling IP features (Fail-Closed)",
+                        mode);
+            }
+            return false;
+        }
+        InetAddress addr = parseNumericIpLiteral(rawIp);
+        if (addr == null || addr.isLoopbackAddress() || addr.isAnyLocalAddress()) {
+            return false;
+        }
+        if (cfg != null && cfg.proxy != null && cfg.proxy.trustedProxies != null) {
+            for (String entry : cfg.proxy.trustedProxies) {
+                if (matchesIpOrCidr(addr, entry)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static InetAddress parseNumericIpLiteral(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.length() > 64) {
+            return null;
+        }
+        if (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        if (s.startsWith("[") && s.endsWith("]") && s.length() > 2) {
+            s = s.substring(1, s.length() - 1);
+        }
+        int pct = s.indexOf('%');
+        if (pct > 0) {
+            s = s.substring(0, pct);
+        }
+        if (s.indexOf(':') >= 0) {
+            if (!s.matches("[0-9a-fA-F:.]+")) {
+                return null;
+            }
+        } else {
+            String[] octets = s.split("\\.", -1);
+            if (octets.length != 4) {
+                return null;
+            }
+            for (String part : octets) {
+                if (part.isEmpty() || part.length() > 3) {
+                    return null;
+                }
+                for (int i = 0; i < part.length(); i++) {
+                    char ch = part.charAt(i);
+                    if (ch < '0' || ch > '9') {
+                        return null;
+                    }
+                }
+                int val = Integer.parseInt(part);
+                if (val < 0 || val > 255) {
+                    return null;
+                }
+            }
+        }
+        try {
+            return InetAddress.getByName(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static boolean matchesIpOrCidr(InetAddress target, String entry) {
+        if (target == null || entry == null) {
+            return false;
+        }
+        String s = entry.trim();
+        if (s.isEmpty()) {
+            return false;
+        }
+        int slash = s.indexOf('/');
+        if (slash < 0) {
+            InetAddress other = parseNumericIpLiteral(s);
+            return other != null && java.util.Arrays.equals(target.getAddress(), other.getAddress());
+        }
+        String host = s.substring(0, slash).trim();
+        String prefixStr = s.substring(slash + 1).trim();
+        InetAddress base = parseNumericIpLiteral(host);
+        if (base == null) {
+            return false;
+        }
+        byte[] a = target.getAddress();
+        byte[] b = base.getAddress();
+        if (a.length != b.length) {
+            return false;
+        }
+        int bits;
+        try {
+            bits = Integer.parseInt(prefixStr);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        if (bits < 0 || bits > a.length * 8) {
+            return false;
+        }
+        for (int i = 0; i < a.length; i++) {
+            int rem = bits - i * 8;
+            if (rem >= 8) {
+                if (a[i] != b[i]) {
+                    return false;
+                }
+            } else if (rem > 0) {
+                int mask = 0xff << (8 - rem);
+                if ((a[i] & mask) != (b[i] & mask)) {
+                    return false;
+                }
+            } else {
+                break;
+            }
+        }
+        return true;
+    }
+
+    /** Current dimension key of a player, e.g. {@code minecraft:overworld} / {@code unilogin:void}. */
+    static String dimensionOf(ServerPlayerEntity p) {
+        try {
+            return DimensionType.getKey(p.world.dimension.getType()).toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    @Override
+    public String dimension(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        return p == null ? null : dimensionOf(p);
+    }
+
+    @Override
+    public double[] position(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        return new double[]{p.getPosX(), p.getPosY(), p.getPosZ(), p.rotationYaw, p.rotationPitch};
+    }
+
+    /**
+     * ground-safe lockdown anchor Y. Scans straight down the current block column
+     * for the highest full solid non-liquid block (collision shape exactly the 1x1x1 block cube)
+     * with two passable non-liquid blocks above, and returns groundY+1 (feet on the ground top).
+     * Standing on flat full-block ground returns the identical Y; an airborne player (zombie
+     * knockback then /logout) snaps to the landing point so vanilla's "floating too long" check
+     * never triggers. No safe column / unloaded chunk / exception -> raw y fallback.
+     */
+    @Override
+    public double safeLockAnchorY(UUID playerId, final double x, final double y, final double z) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || p.world == null) {
+            return y;
+        }
+        try {
+            final net.minecraft.world.World w = p.world;
+            final int ix = MathHelper.floor(x);
+            final int iz = MathHelper.floor(z);
+            int startY = MathHelper.floor(y);
+            if (startY > SafeLockAnchor.MAX_Y) {
+                startY = SafeLockAnchor.MAX_Y;
+            }
+            if (startY < 0) {
+                return y;
+            }
+            final java.util.function.IntPredicate ground = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int yy) {
+                    if (yy < 0 || yy > SafeLockAnchor.MAX_Y) {
+                        return false;
+                    }
+                    BlockPos pos = new BlockPos(ix, yy, iz);
+                    if (!w.isBlockPresent(pos)) {
+                        return false;
+                    }
+                    BlockState st = w.getBlockState(pos);
+                    if (st == null) {
+                        return false;
+                    }
+                    Material mat = st.getMaterial();
+                    if (mat == null || !mat.isSolid() || mat.isLiquid()) {
+                        return false;
+                    }
+                    VoxelShape shape = st.getCollisionShape(w, pos);
+                    if (shape == null || shape.isEmpty()) {
+                        return false;
+                    }
+                    AxisAlignedBB bb = shape.getBoundingBox();
+                    return bb != null && Math.abs(bb.minX) < 1.0E-7D && Math.abs(bb.minY) < 1.0E-7D
+                            && Math.abs(bb.minZ) < 1.0E-7D && Math.abs(bb.maxX - 1.0D) < 1.0E-7D
+                            && Math.abs(bb.maxY - 1.0D) < 1.0E-7D && Math.abs(bb.maxZ - 1.0D) < 1.0E-7D;
+                }
+            };
+            final java.util.function.IntPredicate open = new java.util.function.IntPredicate() {
+                @Override
+                public boolean test(int yy) {
+                    if (yy < 0 || yy > SafeLockAnchor.MAX_Y) {
+                        return false;
+                    }
+                    BlockPos pos = new BlockPos(ix, yy, iz);
+                    if (!w.isBlockPresent(pos)) {
+                        return false;
+                    }
+                    BlockState st = w.getBlockState(pos);
+                    if (st == null) {
+                        return false;
+                    }
+                    Material mat = st.getMaterial();
+                    if (mat == null || mat.isSolid() || mat.isLiquid()) {
+                        return false;
+                    }
+                    VoxelShape shape = st.getCollisionShape(w, pos);
+                    return shape == null || shape.isEmpty();
+                }
+            };
+            int groundY = SafeLockAnchor.findSafeGroundY(startY, 0, ground, open);
+            if (groundY != SafeLockAnchor.NO_GROUND) {
+                return groundY + 1.0D;
+            }
+        } catch (Throwable t) {
+            LOG.warn("UniLogin safe lock anchor scan failed ({}); falling back to current Y",
+                    t.getClass().getSimpleName());
+        }
+        return y;
+    }
+
+    @Override
+    public LockedVitals createLockedVitals(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        return p == null ? null : new PlayerVitals(p);
+    }
+
+    @Override
+    public byte[] captureInventoryGzip(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return null;
+        }
+        try {
+            ListNBT inv = p.inventory.write(new ListNBT());
+            return encodeInventoryNbtGzip(inv);
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory capture failed: {}", t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    static byte[] encodeInventoryNbtGzip(ListNBT inv) throws java.io.IOException {
+        CompoundNBT root = new CompoundNBT();
+        root.put("Inventory", inv == null ? new ListNBT() : inv);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (DataOutputStream dos = new DataOutputStream(new GZIPOutputStream(bos))) {
+            CompressedStreamTools.write(root, dos);
+        }
+        return bos.toByteArray();
+    }
+
+    static ListNBT decodeInventoryNbtGzip(byte[] gzip) throws java.io.IOException {
+        if (gzip == null || gzip.length == 0) {
+            return null;
+        }
+        CompoundNBT root;
+        try (DataInputStream dis = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(gzip)))) {
+            root = CompressedStreamTools.read(dis);
+        }
+        if (root == null || !root.contains("Inventory", 9)) {
+            return null;
+        }
+        ListNBT list = (ListNBT) root.get("Inventory");
+        return list.isEmpty() || list.getTagType() == 10 ? list : null;
+    }
+
+    @Override
+    public boolean validateInventoryGzip(UUID playerId, byte[] gzip) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            ListNBT inv = decodeInventoryNbtGzip(gzip);
+            if (inv == null) {
+                return false;
+            }
+            // The native reader silently ignores unknown items, out-of-range slots and duplicates.
+            // Do a lossless round trip on a detached inventory before touching the live one.
+            PlayerInventory probe = new PlayerInventory(p);
+            probe.read(inv);
+            return inv.equals(probe.write(new ListNBT()));
+        } catch (RuntimeException | java.io.IOException invalid) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean clearInventory(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || !p.inventory.getItemStack().isEmpty()) {
+            return false;
+        }
+        p.inventory.clear();
+        p.inventory.markDirty();
+        resyncSlots(p);
+        return p.inventory.write(new ListNBT()).isEmpty();
+    }
+
+    @Override
+    public boolean savePlayerData(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || !server.isOnExecutionThread()) {
+            return false;
+        }
+        try {
+            ServerWorld overworld = server.getWorld(DimensionType.OVERWORLD);
+            Path file = overworld.getSaveHandler().getWorldDirectory().toPath()
+                    .resolve("playerdata").resolve(playerId + ".dat");
+            ListNBT inventory = p.inventory.write(new ListNBT());
+            int dimension = p.world.dimension.getType().getId();
+            double[] location = position(playerId);
+            // SaveHandler logs and swallows I/O errors. A normal return does not establish
+            // that the new player file exists or contains the inventory we just restored.
+            overworld.getSaveHandler().writePlayerData(p);
+            try (FileChannel channel = FileChannel.open(file, StandardOpenOption.READ,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
+                channel.force(true);
+                CompoundNBT saved = CompressedStreamTools.readCompressed(Channels.newInputStream(channel));
+                return matchesPlayerSave(saved, playerId, dimension, location, inventory);
+            }
+        } catch (java.io.IOException | RuntimeException failure) {
+            LOG.error("UniLogin failed to save or verify restored player data ({})", failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    static boolean matchesPlayerSave(CompoundNBT saved, UUID playerId, int dimension,
+                                     double[] location, ListNBT expected) {
+        if (saved == null || location == null || location.length < 5 || expected == null
+                || !saved.hasUniqueId("UUID") || !playerId.equals(saved.getUniqueId("UUID"))
+                || !saved.contains("Dimension", 3) || saved.getInt("Dimension") != dimension
+                || !expected.equals(saved.get("Inventory"))) {
+            return false;
+        }
+        ListNBT pos = saved.getList("Pos", 6);
+        ListNBT rotation = saved.getList("Rotation", 5);
+        return pos.size() == 3 && rotation.size() == 2
+                && pos.getDouble(0) == location[0] && pos.getDouble(1) == location[1]
+                && pos.getDouble(2) == location[2] && rotation.getFloat(0) == (float) location[3]
+                && rotation.getFloat(1) == (float) location[4];
+    }
+
+    static boolean safeSpawnColumn(WorldBorder border, int x, int z) {
+        // WorldBorder.contains(BlockPos) admits partially overlapping edge blocks.
+        return x >= border.minX() && x + 1.0 <= border.maxX()
+                && z >= border.minZ() && z + 1.0 <= border.maxZ();
+    }
+
+    @Override
+    public boolean teleportToSafeSpawn(UUID playerId) {
+        ServerWorld world = server.getWorld(DimensionType.OVERWORLD);
+        if (world == null) {
+            return false;
+        }
+        BlockPos spawn = world.getSpawnPoint();
+        for (int radius = 0; radius <= 4; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                        continue;
+                    }
+                    int x = spawn.getX() + dx;
+                    int z = spawn.getZ() + dz;
+                    if (!safeSpawnColumn(world.getWorldBorder(), x, z)) {
+                        continue;
+                    }
+                    int y = world.getHeight(Heightmap.Type.WORLD_SURFACE, x, z);
+                    if (y <= 0 || y + 1 >= world.getActualHeight()) {
+                        continue;
+                    }
+                    BlockPos feet = new BlockPos(x, y, z);
+                    BlockPos below = feet.down();
+                    if (world.isAirBlock(feet) && world.isAirBlock(feet.up())
+                            && world.getFluidState(feet).isEmpty() && world.getFluidState(feet.up()).isEmpty()
+                            && world.getFluidState(below).isEmpty()
+                            && world.getBlockState(below).isNormalCube(world, below)
+                            && world.getBlockState(below).getBlock() != Blocks.MAGMA_BLOCK) {
+                        return teleport(playerId, "minecraft:overworld", x + 0.5, y, z + 0.5, 0f, 0f);
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean restoreInventoryGzip(UUID playerId, byte[] gzip) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null || gzip == null) {
+            return false;
+        }
+        try {
+            ListNBT inv = decodeInventoryNbtGzip(gzip);
+            if (inv == null || !p.inventory.getItemStack().isEmpty()) {
+                return false;
+            }
+            p.inventory.read(inv);
+            p.inventory.markDirty();
+            resyncSlots(p);
+            return inv.equals(p.inventory.write(new ListNBT()));
+        } catch (Throwable t) {
+            LOG.warn("UniLogin inventory restore failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static void resyncSlots(ServerPlayerEntity p) {
+        try {
+            // 1.15.2: the player's own inventory container is `container`; openContainer is the
+            // currently opened chest/etc. (may be null).
+            Container c = p.openContainer != null ? p.openContainer : p.container;
+            if (c == null || p.connection == null) {
+                return;
+            }
+            for (int i = 0; i < c.inventorySlots.size(); i++) {
+                ItemStack stack = c.inventorySlots.get(i).getStack();
+                p.connection.sendPacket(new SSetSlotPacket(c.windowId, i, stack.copy()));
+            }
+        } catch (Throwable ignored) {
+            // connection closing
+        }
+    }
+
+    @Override
+    public boolean teleport(UUID playerId, String dim, double x, double y, double z, float yaw, float pitch) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        beginInternalTeleport();
+        try {
+            ServerWorld target = p.getServerWorld();
+            if (dim != null) {
+                DimensionType type = DimensionType.byName(new ResourceLocation(dim));
+                ServerWorld resolve = type == null ? null : server.getWorld(type);
+                if (resolve == null) {
+                    // 1.15.2 has no data-pack custom dimensions: an unknown target (e.g.
+                    // unilogin:void, which is never registered on 1.15.2) must fail without moving
+                    // the player. The caller (AuthManager.enterVoidIsolation) falls back to lockdown.
+                    LOG.warn("UniLogin teleport target dimension {} is not available; not moving player", dim);
+                    return false;
+                }
+                target = resolve;
+            }
+            p.teleport(target, x, y, z, yaw, pitch);
+            if (dim != null) {
+                String actual = dimensionOf(p);
+                if (!dim.equals(actual)) {
+                    // Never report success when the requested dimension change was aborted (e.g.
+                    // a cancelled travel event); the caller falls back to lockdown instead.
+                    LOG.warn("UniLogin teleport to {} did not complete (still in {})", dim, actual);
+                    return false;
+                }
+            }
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin teleport failed: {}", t.getClass().getSimpleName());
+            return false;
+        } finally {
+            endInternalTeleport();
+        }
+    }
+
+    @Override
+    public void syncPlayerView(UUID playerId, boolean locked) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p != null && p.connection != null) {
+                ((LockedPlayerView.Holder) p.connection).unilogin$view().sync(p, locked);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ title reminders
+
+    @Override
+    public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.sendPacket(new STitlePacket(
+                        ReminderStyle.TITLE_FADE_IN_TICKS,
+                        ReminderStyle.TITLE_STAY_TICKS,
+                        ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.TITLE,
+                        gradientTitle(plainTitle == null ? "" : plainTitle)));
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.SUBTITLE,
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /**
+     * 1.15.2 has no RGB text colors (only {@link TextFormatting}), so the title gradient is a
+     * multi-stop palette mapped deterministically from {@link ReminderStyle#gradientRgb}: teal
+     * (DARK_AQUA) -> cyan (AQUA) -> indigo (BLUE) -> violet (LIGHT_PURPLE), all bold; the brackets
+     * use sky/violet accents. Never plain white.
+     */
+    static TextFormatting gradientFormatting(int rgb) {
+        final int[] palette = {0x00AAAA, 0x55FFFF, 0x5555FF, 0xFF55FF};
+        final TextFormatting[] colors = {TextFormatting.DARK_AQUA, TextFormatting.AQUA,
+                TextFormatting.BLUE, TextFormatting.LIGHT_PURPLE};
+        int best = 0;
+        long bestDist = Long.MAX_VALUE;
+        for (int i = 0; i < palette.length; i++) {
+            int dr = ((rgb >> 16) & 0xFF) - ((palette[i] >> 16) & 0xFF);
+            int dg = ((rgb >> 8) & 0xFF) - ((palette[i] >> 8) & 0xFF);
+            int db = (rgb & 0xFF) - (palette[i] & 0xFF);
+            long dist = (long) dr * dr + (long) dg * dg + (long) db * db;
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = i;
+            }
+        }
+        return colors[best];
+    }
+
+    @Override
+    public void reminderTitleCustom(UUID playerId, String titleLegacy, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.sendPacket(new STitlePacket(
+                        ReminderStyle.TITLE_FADE_IN_TICKS,
+                        ReminderStyle.TITLE_STAY_TICKS,
+                        ReminderStyle.TITLE_FADE_OUT_TICKS));
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.TITLE,
+                        customTitle(titleLegacy == null ? "" : titleLegacy)));
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.SUBTITLE,
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin custom reminder title send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    /** Custom title keeps its own & colour codes and has no automatic brackets; default = gold bold. */
+    private static ITextComponent customTitle(String legacy) {
+        StringTextComponent root = new StringTextComponent("");
+        root.appendSibling(Components.fromLegacy(legacy));
+        return root.setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true));
+    }
+
+    /**
+     * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
+     * single gold #FFAA00 ({@link TextFormatting#GOLD}), bold, with the vanilla title shadow.
+     * No aurora gradient. Method name kept for the reminder call site / source pins.
+     */
+    private static ITextComponent gradientTitle(String text) {
+        String full = "[" + " " + (text == null ? "" : text) + " " + "]";
+        return new StringTextComponent(full)
+                .setStyle(new Style().setColor(TextFormatting.GOLD).setBold(true));
+    }
+
+    @Override
+    public void reminderSubtitle(UUID playerId, String subtitleLegacy) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.SUBTITLE,
+                        Components.fromLegacy(subtitleLegacy == null ? "" : subtitleLegacy)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder subtitle send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void reminderActionbar(UUID playerId, String legacyText) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // S45/actionbar in 1.15.2 is the vanilla STitlePacket ACTIONBAR type (overlay
+                // message above the hotbar). It is independent from TITLE/SUBTITLE and is sent on
+                // the vanilla path too (no ClientHello needed).
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.ACTIONBAR,
+                        Components.fromLegacy(legacyText == null ? "" : legacyText)));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin actionbar send failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void clearReminderActionbar(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // Empty overlay message clears the actionbar immediately.
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.ACTIONBAR,
+                        new StringTextComponent("")));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin actionbar clear failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    @Override
+    public void clearReminderTitle(UUID playerId) {
+        runOnMain(() -> {
+            ServerPlayerEntity p = player(playerId);
+            if (p == null || p.connection == null) {
+                return;
+            }
+            try {
+                // (same defect as 1.16.5): CLEAR is decoded with fade/stay=0 and
+                // handleTitle falls into displayTitle(null,null,0,0,0), which leaves
+                // displayedTitle/displayedSubTitle stale. RESET maps to displayTitle(null,null,
+                // -1,-1,-1) + reset times, which actually nulls both fields.
+                p.connection.sendPacket(new STitlePacket(STitlePacket.Type.RESET, null));
+            } catch (Throwable t) {
+                LOG.debug("UniLogin reminder title clear failed: {}", t.getClass().getSimpleName());
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ void isolation
+
+    private static volatile boolean voidUnsupportedWarned;
+
+    /**
+     * 1.15.2 has no data-driven (data-pack) custom dimensions. The {@code data/<ns>/dimension/*}
+     * JSON format only became data-driven in Minecraft 1.16; vanilla 1.15.2 only knows its three
+     * built-in dimensions, and Forge 1.15.2 would require a Java ModDimension registration (which
+     * this branch deliberately does NOT do: isolation must be data-pack defined, never a
+     * server-registered Java dimension). Therefore {@code unilogin:void} is NOT available on
+     * 1.15.2: report unsupported so the runtime stays in the default lockdown mode with a single
+     * warning instead of attempting a teleport every tick.
+     */
+    @Override
+    public boolean supportsVoidIsolation() {
+        boolean supported = false;
+        try {
+            // No code ever registers unilogin:void on 1.15.2 (no data-pack dimension support).
+            supported = DimensionType.byName(new ResourceLocation("unilogin", "void")) != null;
+        } catch (Throwable ignored) {
+            supported = false;
+        }
+        if (!supported && !voidUnsupportedWarned) {
+            voidUnsupportedWarned = true;
+            LOG.warn("UniLogin isolationMode=void is not available on Minecraft 1.15.2 (no data-pack custom dimensions; no Java dimension is registered); falling back to lockdown");
+        }
+        return supported;
+    }
+
+    @Override
+    public int gameMode(UUID playerId) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return 0;
+        }
+        try {
+            return p.interactionManager.getGameType().getID();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    @Override
+    public boolean setGameMode(UUID playerId, int gameMode) {
+        ServerPlayerEntity p = player(playerId);
+        if (p == null) {
+            return false;
+        }
+        try {
+            GameType gt = GameType.getByID(gameMode);
+            if (gt == null) {
+                gt = GameType.SURVIVAL;
+            }
+            p.setGameType(gt);
+            return true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin setGameMode failed: {}", t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    @Override
+    public double[] overworldSpawn(UUID playerId) {
+        try {
+            ServerWorld ow = server.getWorld(DimensionType.OVERWORLD);
+            BlockPos sp = ow.getSpawnPoint();
+            return new double[]{sp.getX() + 0.5, sp.getY(), sp.getZ() + 0.5, 0.0, 0.0};
+        } catch (Throwable t) {
+            return new double[]{0.5, 64.0, 0.5, 0.0, 0.0};
+        }
+    }
+}

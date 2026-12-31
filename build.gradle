@@ -1,0 +1,371 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net' }
+        mavenCentral()
+    }
+    dependencies {
+        // Canonical Minecraft 1.15.2 / Forge 31.2.x toolchain: ForgeGradle 3 + Gradle 4.9 + JDK 8.
+        // Pinned so the build is reproducible;.
+        classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197'
+        classpath 'org.ow2.asm:asm:6.2.1'
+        classpath 'org.ow2.asm:asm-commons:6.2.1'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'java'
+
+group = 'io.github.codfish789'
+// Produces exactly build/libs/UniLogin-1.0.0-1.15.2-Forge.jar.
+version = '1.0.0'
+
+sourceCompatibility = targetCompatibility = '1.8'
+
+println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
+minecraft {
+    // Final MCP snapshot for 1.15.x (the official 1.15.2 Forge MDK mapping).
+    mappings channel: 'snapshot', version: '20200514-1.15.1'
+
+    runs {
+        client {
+            args '--mixin.config=unilogin.mixins.json'
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'info'
+            mods {
+                unilogin {
+                    source sourceSets.main
+                }
+            }
+        }
+        server {
+            args '--mixin.config=unilogin.mixins.json'
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'info'
+            args '--nogui'
+            mods {
+                unilogin {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    // Third-party runtime libraries merged unmodified (flat) into the single Universal Jar.
+    // Minecraft/Forge/Mixin are never part of this configuration. ONLY the explicitly listed
+    // jars are merged: transitive dependencies (JNA, protobuf, caffeine, checkerframework,
+    // commons-logging, slf4j-api 1.7 ...) are not needed and must not leak into the Universal
+    // Jar. In particular an old slf4j-api makes sqlite-jdbc 3.46 take the SLF4J 2.x code path
+    // and fail with NoClassDefFoundError: org/slf4j/spi/SLF4JServiceProvider; without slf4j it
+    // falls back cleanly to java.util.logging (verified on the real 1.15.2 Forge server).
+    bundled {
+        transitive = false
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:1.15.2-31.2.57"
+
+    // Forge 1.15.2 ships Mixin 0.8.2 at runtime in its libraries directory: compile/test only.
+    compileOnly 'org.spongepowered:mixin:0.8.2'
+    testImplementation 'org.spongepowered:mixin:0.8.2'
+
+    compileOnly 'org.mindrot:jbcrypt:0.4'
+
+    bundled 'org.xerial:sqlite-jdbc:3.46.1.3'
+    bundled 'com.h2database:h2:2.1.214'
+    bundled 'com.mysql:mysql-connector-j:8.0.33'
+    bundled 'org.mariadb.jdbc:mariadb-java-client:3.3.3'
+    bundled 'org.postgresql:postgresql:42.7.3'
+    bundled 'org.mindrot:jbcrypt:0.4'
+
+    testImplementation 'org.mindrot:jbcrypt:0.4'
+    testImplementation 'org.xerial:sqlite-jdbc:3.46.1.3'
+    testImplementation 'com.h2database:h2:2.1.214'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+// Minecraft classes are only needed by the Mixin wiring test; make the deobfuscated Forge
+// dependency and Mixin available to the test source set as well.
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+def replaceProperties = [
+        minecraft_version      : minecraft_version,
+        minecraft_version_range: minecraft_version_range,
+        forge_version          : forge_version,
+        forge_version_range    : forge_version_range,
+        loader_version_range   : loader_version_range,
+        mod_id                 : mod_id,
+        mod_name               : mod_name,
+        mod_license            : mod_license,
+        mod_version            : mod_version,
+        mod_authors            : mod_authors,
+        mod_description        : mod_description,
+]
+
+processResources {
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+// Only the Universal Jar is written to build/libs. Third-party JDBC/hash
+// libraries are merged flat (unmodified, unrelocated); Storage loads JDBC drivers by class name
+// and the sqlite-jdbc native loader relies on its hard-coded org.sqlite package. No Minecraft,
+// Forge or Mixin classes are ever bundled.
+jar {
+    archiveName = 'UniLogin-1.0.0-1.15.2-Forge.jar'
+    manifest {
+        attributes([
+                'Specification-Title'      : 'UniLogin',
+                'Specification-Vendor'     : 'Codfish789',
+                'Specification-Version'    : '1.0.0',
+                'Implementation-Title'     : 'UniLogin',
+                'Implementation-Version'   : '1.0.0',
+                'Implementation-Vendor'    : 'Codfish789',
+                'UniLogin-Spec-Version'    : '1.0',
+                'UniLogin-Protocol-Version': '1',
+                'UniLogin-Schema-Version'  : '1',
+                'UniLogin-API-Version'     : '1.0.0',
+                'MixinConfigs'             : 'unilogin.mixins.json',
+                'MixinConnector'           : 'io.github.codfish789.unilogin.forge.mixin.UniLoginMixinConnector',
+        ])
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+// ForgeGradle 3 reobfuscates UniLogin classes in place to SRG names, then shades + relocates bundled libs.
+jar.finalizedBy('reobfJar')
+
+afterEvaluate {
+    def reobfTask = tasks.findByName('reobfJar')
+    if (reobfTask != null) {
+        reobfTask.inputs.files(configurations.bundled, file('LICENSE'), file('THIRD_PARTY_NOTICES.md'))
+        reobfTask.doLast {
+            File targetJar = jar.archivePath
+            File tempJar = new File(targetJar.parentFile, targetJar.name + '.relocating.tmp')
+
+            Map<String, String> relocations = [
+                    'org/h2'        : 'io/github/codfish789/unilogin/libs/h2',
+                    'com/mysql'     : 'io/github/codfish789/unilogin/libs/mysql',
+                    'org/mariadb'   : 'io/github/codfish789/unilogin/libs/mariadb',
+                    'org/postgresql': 'io/github/codfish789/unilogin/libs/postgresql',
+                    'org/mindrot'   : 'io/github/codfish789/unilogin/libs/jbcrypt',
+            ]
+            Map<String, String> dotRelocations = [:]
+            relocations.each { k, v -> dotRelocations[k.replace('/', '.')] = v.replace('/', '.') }
+
+            def remapPath = { String p ->
+                for (Map.Entry<String, String> e : relocations.entrySet()) {
+                    if (p == e.key || p.startsWith(e.key + '/')) {
+                        return e.value + p.substring(e.key.length())
+                    }
+                }
+                return p
+            }
+
+            def remapDot = { String s ->
+                String cur = s
+                for (Map.Entry<String, String> e : dotRelocations.entrySet()) {
+                    if (cur == e.key || cur.startsWith(e.key + '.')) {
+                        return e.value + cur.substring(e.key.length())
+                    }
+                }
+                return cur
+            }
+
+            def remapStringConstant = { String s ->
+                if (s == null || s.isEmpty() || s.contains('io.github.codfish789.unilogin.libs.')
+                        || s.contains('io/github/codfish789/unilogin/libs/')) {
+                    return s
+                }
+                String out = s
+                for (Map.Entry<String, String> e : relocations.entrySet()) {
+                    String fs = e.key
+                    String ts = e.value
+                    String fd = fs.replace('/', '.')
+                    String td = ts.replace('/', '.')
+                    if (out.contains(fs)) {
+                        // Class.getResourceAsStream can address bundled resources from the classpath root.
+                        out = out.replaceAll('(^/?|[^A-Za-z0-9_$/])' + java.util.regex.Pattern.quote(fs) + '(?=/|$)', '$1' + ts)
+                    }
+                    if (out.contains(fd)) {
+                        out = out.replaceAll('(^|[^A-Za-z0-9_$.])' + java.util.regex.Pattern.quote(fd) + '(?=\\.|$)', '$1' + td)
+                    }
+                }
+                return out
+            }
+
+            def remapper = new org.objectweb.asm.commons.Remapper() {
+                @Override
+                String map(String internalName) {
+                    return remapPath(internalName)
+                }
+
+                @Override
+                Object mapValue(Object value) {
+                    if (value instanceof String) {
+                        return remapStringConstant((String) value)
+                    }
+                    return super.mapValue(value)
+                }
+            }
+
+            def remapClassBytes = { byte[] raw ->
+                def cr = new org.objectweb.asm.ClassReader(raw)
+                def cw = new org.objectweb.asm.ClassWriter(0)
+                cr.accept(new org.objectweb.asm.commons.ClassRemapper(cw, remapper), org.objectweb.asm.ClassReader.EXPAND_FRAMES)
+                return cw.toByteArray()
+            }
+
+            def readAll = { InputStream is ->
+                def bos = new ByteArrayOutputStream()
+                byte[] buf = new byte[8192]
+                int n
+                while ((n = is.read(buf)) >= 0) {
+                    bos.write(buf, 0, n)
+                }
+                return bos.toByteArray()
+            }
+
+            def isExcludedBundledEntry = { String name ->
+                String upper = name.toUpperCase(Locale.ROOT)
+                if (name == 'META-INF/MANIFEST.MF' || name == 'module-info.class') return true
+                if (name.startsWith('META-INF/versions/') || name.startsWith('META-INF/maven/')) return true
+                if (upper.startsWith('META-INF/') && (upper.endsWith('.SF') || upper.endsWith('.DSA') || upper.endsWith('.RSA'))) return true
+                if (name == 'META-INF/services/java.sql.Driver') return true
+                if (upper == 'LICENSE' || upper.startsWith('LICENSE.') || upper == 'NOTICE' || upper.startsWith('NOTICE.')) return true
+                if (upper.startsWith('META-INF/LICENSE') || upper.startsWith('META-INF/NOTICE')
+                        || upper.startsWith('META-INF/DEPENDENCIES') || upper == 'META-INF/INDEX.LIST') return true
+                if (name.startsWith('org/slf4j/') || name.startsWith('com/sun/jna/')
+                        || name.startsWith('com/google/protobuf/') || name.startsWith('waffle/')
+                        || name.startsWith('com/github/benmanes/caffeine/') || name.startsWith('org/checkerframework/')) return true
+                return false
+            }
+
+            Set<String> written = new HashSet<>()
+            Map<String, List<String>> mergedServices = new LinkedHashMap<>()
+
+            def putEntry = { java.util.zip.ZipOutputStream zos, String name, byte[] bytes ->
+                if (!written.add(name)) {
+                    return
+                }
+                def ze = new java.util.zip.ZipEntry(name)
+                zos.putNextEntry(ze)
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+
+            new java.util.zip.ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tempJar))).withCloseable { zos ->
+                new java.util.zip.ZipFile(targetJar).withCloseable { zf ->
+                    def entries = zf.entries()
+                    while (entries.hasMoreElements()) {
+                        def e = entries.nextElement()
+                        if (e.isDirectory()) continue
+                        String name = e.name
+                        String upper = name.toUpperCase(Locale.ROOT)
+                        if (upper == 'LICENSE' || upper == 'META-INF/LICENSE' || name == 'THIRD_PARTY_NOTICES.md') {
+                            continue
+                        }
+                        byte[] bytes = readAll(zf.getInputStream(e))
+                        if (name.endsWith('.class')) {
+                            bytes = remapClassBytes(bytes)
+                        }
+                        putEntry(zos, name, bytes)
+                    }
+                }
+
+                for (File dep : configurations.bundled.files) {
+                    new java.util.zip.ZipFile(dep).withCloseable { zf ->
+                        def entries = zf.entries()
+                        while (entries.hasMoreElements()) {
+                            def e = entries.nextElement()
+                            if (e.isDirectory()) continue
+                            String name = e.name
+                            if (isExcludedBundledEntry(name)) continue
+                            byte[] bytes = readAll(zf.getInputStream(e))
+                            if (name.startsWith('META-INF/services/')) {
+                                String svcName = name.substring('META-INF/services/'.length())
+                                String remappedSvc = 'META-INF/services/' + remapDot(svcName)
+                                List<String> lines = mergedServices.computeIfAbsent(remappedSvc, { new ArrayList<String>() })
+                                new String(bytes, 'UTF-8').readLines().each { String line ->
+                                    String trimmed = line.trim()
+                                    if (!trimmed.isEmpty() && !trimmed.startsWith('#')) {
+                                        String remappedLine = remapDot(trimmed)
+                                        if (!lines.contains(remappedLine)) {
+                                            lines.add(remappedLine)
+                                        }
+                                    }
+                                }
+                                continue
+                            }
+                            if (name.endsWith('.class')) {
+                                bytes = remapClassBytes(bytes)
+                            }
+                            putEntry(zos, remapPath(name), bytes)
+                        }
+                    }
+                }
+
+                mergedServices.each { String svcPath, List<String> lines ->
+                    if (!lines.isEmpty()) {
+                        putEntry(zos, svcPath, (lines.join('\n') + '\n').getBytes('UTF-8'))
+                    }
+                }
+
+                byte[] licenseBytes = file('LICENSE').bytes
+                putEntry(zos, 'LICENSE', licenseBytes)
+                putEntry(zos, 'META-INF/LICENSE', licenseBytes)
+                putEntry(zos, 'THIRD_PARTY_NOTICES.md', file('THIRD_PARTY_NOTICES.md').bytes)
+            }
+
+            // Exercise Connector/J's TLS resource lookup using only the finished jar and the JDK.
+            new URLClassLoader([tempJar.toURI().toURL()] as URL[], ClassLoader.getSystemClassLoader().getParent()).withCloseable { loader ->
+                Class.forName(remapDot('com.mysql.cj.protocol.ExportControlled'), true, loader)
+            }
+
+            java.nio.file.Files.move(tempJar.toPath(), targetJar.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+    // Hand-written unilogin.refmap.json is the single source of truth for Mixin SRG remapping.
+    // The Mixin AP cannot resolve FG3 snapshot mappings for 1.15.2 ("No obfuscation mapping for
+    // @Inject target"), so annotation processing is disabled; no other AP is used.
+    options.compilerArgs += ['-Xmaxerrs', '600', '-proc:none']
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'unilogin.test', 'true'
+    maxHeapSize = '1g'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+}
+
+tasks.withType(Javadoc) {
+    options.encoding = 'UTF-8'
+    options.addStringOption('Xdoclint:none', '-quiet')
+    exclude 'io/github/codfish789/unilogin/core/**'
+    exclude 'io/github/codfish789/unilogin/forge/**'
+    exclude 'io/github/codfish789/unilogin/client/**'
+}

@@ -1,0 +1,22 @@
+{
+  "mappings": {
+    "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
+      "processLoginStart": "func_147316_a"
+    },
+    "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
+      "processTabComplete": "func_195518_a",
+      "sendPacket(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V": "func_211148_a(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V"
+    }
+  },
+  "data": {
+    "searge": {
+      "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
+        "processLoginStart": "func_147316_a"
+      },
+      "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
+        "processTabComplete": "func_195518_a",
+        "sendPacket(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V": "func_211148_a(Lnet/minecraft/network/IPacket;Lio/netty/util/concurrent/GenericFutureListener;)V"
+      }
+    }
+  }
+}
