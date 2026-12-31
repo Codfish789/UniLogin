@@ -71,7 +71,7 @@ public final class FabricBridge implements RuntimeBridge {
     private static final ConcurrentLinkedQueue<Runnable> MAIN_QUEUE = new ConcurrentLinkedQueue<>();
 
     private final MinecraftServer server;
-    /** task-237: per-connection flag: the client's metadata model is known-cleared (hide ran). */
+    /** per-connection flag: the client's metadata model is known-cleared (hide ran). */
     private final java.util.Set<UUID> clientMetadataCleared = java.util.Collections.newSetFromMap(
             new java.util.concurrent.ConcurrentHashMap<UUID, Boolean>());
     /** Fallback config used only when no live AuthManager runtime is installed (e.g. unit tests). */
@@ -87,7 +87,7 @@ public final class FabricBridge implements RuntimeBridge {
         this.fallbackConfig = cfg == null ? Config.defaults() : cfg;
     }
 
-    /** H-05: Always read proxy.mode and proxy.trustedProxies live from the active config. */
+    /** Always read proxy.mode and proxy.trustedProxies live from the active config. */
     private Config liveConfig() {
         AuthManager rm = io.github.codfish789.unilogin.UniLoginFabric.runtime();
         if (rm != null && rm.config() != null) {
@@ -252,7 +252,7 @@ public final class FabricBridge implements RuntimeBridge {
     }
 
     /**
-     * H-05: Strict IP literal normalization (IPv4/IPv6 only; no DNS lookup). Non-IP strings such
+     * Strict IP literal normalization (IPv4/IPv6 only; no DNS lookup). Non-IP strings such
      * as "local" or "&lt;unknown&gt;" return {@code null} so callers fail closed.
      */
     public static String normalizeIp(String raw) {
@@ -327,7 +327,7 @@ public final class FabricBridge implements RuntimeBridge {
         }
     }
 
-    /** H-05: Checks whether {@code ip} matches any exact IP or CIDR in {@code trustedProxies}. */
+    /** Checks whether {@code ip} matches any exact IP or CIDR in {@code trustedProxies}. */
     public static boolean isTrustedProxy(String ip, List<String> trustedProxies) {
         String norm = normalizeIp(ip);
         if (norm == null || trustedProxies == null || trustedProxies.isEmpty()) {
@@ -953,7 +953,7 @@ public final class FabricBridge implements RuntimeBridge {
             boolean prev = rm.isListSyncBypass(playerId);
             rm.setListSyncBypass(playerId, true);
             try {
-                // task-237 (RISK-B): metadata-only pre-clear BEFORE the snapshot re-send, so the
+                // metadata-only pre-clear BEFORE the snapshot re-send, so the
                 // creates below are idempotent even if the client still holds join-time/pre-set
                 // teams/objectives/scores/display slots/bossbars. Only when the client is not
                 // known-cleared: after the normal locked-phase hide the client model is empty and

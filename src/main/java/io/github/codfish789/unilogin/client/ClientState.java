@@ -28,7 +28,7 @@ import net.minecraft.network.packet.c2s.play.CustomPayloadC2SPacket;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-/** Client-side authentication state machine (PROTOCOL §7). All state is in memory only. */
+/** Client-side authentication state machine. All state is in memory only. */
 public final class ClientState {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -53,14 +53,14 @@ public final class ClientState {
     private static volatile long pendingToken;
     public static volatile String serverTitle;
     public static volatile String serverWelcome;
-    // REMEMBER_PASSWORD_SPEC §3.2: pending GUI LOGIN remember data (cleared on result/disconnect/
+    // pending GUI LOGIN remember data (cleared on result/disconnect/
     // reset; only ClientConfig holds the optional obfuscated record).
     public static volatile int pendingAction;
     public static volatile boolean pendingRemember;
     public static volatile String pendingPassword;
     public static volatile String pendingServer;
     public static volatile String pendingUsername;
-    /** M-04: suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
+    /** suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
     public static volatile boolean suppressRememberAutofill;
 
     private ClientState() {
@@ -121,7 +121,7 @@ public final class ClientState {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §1: normalized server key for the remembered record: the current
+     * normalized server key for the remembered record: the current
      * server entry address (lowercase), "local" for singleplayer/integrated servers, "unknown"
      * when no server entry is available. Used identically for autofill and saving.
      */
@@ -163,7 +163,7 @@ public final class ClientState {
     }
 
     /**
-     * M-04: Clears/suppresses the remembered password for the active (server, username) when the
+     * Clears/suppresses the remembered password for the active (server, username) when the
      * user runs /logout, /unregister, or /changepassword (or their canonical/namespaced aliases).
      */
     public static void onOutgoingChatCommand(String rawMessage) {
@@ -205,7 +205,7 @@ public final class ClientState {
     }
 
     /**
-     * UX_STANDARD §4: client-side local interaction lock while a Challenge was accepted and the
+     * client-side local interaction lock while a Challenge was accepted and the
      * session is not authenticated yet (never for exempt/auto-login/other-server sessions).
      */
     public static boolean interactionLocked() {
@@ -290,7 +290,7 @@ public final class ClientState {
             return;
         }
         long now = System.currentTimeMillis();
-        // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
+        // a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
         boolean wasAuthenticated = phase == Phase.AUTHENTICATED;
         boolean freshEpisode = wasAuthenticated || challenge == null;
@@ -322,7 +322,7 @@ public final class ClientState {
             LOG.info("UniLogin client: Challenge received; ClientHello sent (locale={}, uiMode={}, version={})", loc, ClientConfig.preferredUiMode(), UniLoginFabric.MOD_VERSION);
         }
         if (phase != Phase.INCOMPATIBLE) {
-            // task-173 real-client probe: after /logout the server re-locks and sends a fresh
+            // real-client probe: after /logout the server re-locks and sends a fresh
             // Challenge while the client is still AUTHENTICATED (freshEpisode above). The old
             // `phase != AUTHENTICATED` guard kept the client AUTHENTICATED, so /logout never
             // re-engaged the local lock / GUI (server locked, client locally "authenticated").
@@ -370,7 +370,7 @@ public final class ClientState {
 
     private static void onAuthResult(Messages.AuthResult ar) {
         long rid = ar.requestId;
-        // PROTOCOL §3.4: the server-initiated proactive OK is requestId==0, action==0, code==0,
+        // the server-initiated proactive OK is requestId==0, action==0, code==0,
         // authMethod 1..4 (e.g. a successful CHAT command auth / auto-login). Only that exact shape
         // is accepted outside pending-request matching; any other rid==0 result is ignored.
         boolean proactiveOk = rid == 0 && ar.action == 0 && ar.code == 0 && ar.authMethod >= 1 && ar.authMethod <= 4;
@@ -380,7 +380,7 @@ public final class ClientState {
         if (rid == 0 && !proactiveOk) {
             return;
         }
-        // REMEMBER_PASSWORD_SPEC §3.2: only a matched GUI LOGIN submission may save/clear the
+        // only a matched GUI LOGIN submission may save/clear the
         // remembered record; activeOk (requestId==0)/stale/REGISTER/chat results never act.
         boolean matchedPending = rid != 0 && rid == pendingId;
         int resultAction = matchedPending ? pendingAction : 0;
@@ -433,7 +433,7 @@ public final class ClientState {
         pendingToken++;
         if (ar.code == ResultCode.ERR_INVALID_PASSWORD && resultAction == Protocol.ACTION_LOGIN
                 && resultServer != null && resultUsername != null) {
-            // REMEMBER_PASSWORD_SPEC §3.2 security rule: a wrong password always forgets the
+            // a wrong password always forgets the
             // matching remembered record (ticked or not) so a stale password is not refilled.
             ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);
         }

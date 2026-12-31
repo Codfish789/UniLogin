@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * Locked-player damage/targeting policy (task-158, 1.13.2-Fabric P1 audit fix; the same rules as
+ * Locked-player damage/targeting policy (1.13.2-Fabric fix; the same rules as
  * the 1.13.2-Forge branch where the locked player had damage disabled and mob targets cleared).
  *
  * <p>While a player is locked (unauthenticated Challenge pending, default lockdown):</p>

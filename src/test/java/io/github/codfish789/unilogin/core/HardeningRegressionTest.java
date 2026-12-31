@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * HARDENING_SPEC (2026-12-28) regression pins for 1.13.2-Fabric: registration failure limit wiring (B),
- * canonical SQLite DDL resource (C) and the RT-06 P2 unsupported-action action=0 fix. 1.13.2-Fabric is
+ * Regression checks for 1.13.2-Fabric: registration failure limit wiring (B),
+ * canonical SQLite DDL resource (C) and the RT-06 unsupported-action action=0 fix. 1.13.2-Fabric is
  * lockdown-only (no void isolation / restoreFromVoid), so the 1.21.1 void-restore fix is N/A here.
  */
 class HardeningRegressionTest {

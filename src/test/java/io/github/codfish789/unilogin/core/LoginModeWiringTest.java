@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * LOGIN_MODE_SPEC §6.3 source pins for 1.13.2-Fabric (old AuthManager architecture; chat-only client,
+ * source pins for 1.13.2-Fabric (old AuthManager architecture; chat-only client,
  * no client Mod change): forced HELLO / duplicate HELLO / ModeSwitch / /login gui / relock / forced-CHAT
  * title+chat channels / reload, plus the new i18n key in all 10 locales.
  */
@@ -164,7 +164,7 @@ class LoginModeWiringTest {
     @Test
     void forcedChatWithoutChatSuppressesChallengeWelcomeAnnouncement() throws Exception {
         String am = src(AM).replace("\r\n", "\n");
-        // LOGIN_MODE §3: Challenge.welcome follows language.serverAnnouncement only while the chat
+        // Challenge.welcome follows language.serverAnnouncement only while the chat
         // channel is on; forced CHAT + showChat=false + compatible => empty; AUTO/GUI and
         // incompatible (legacy) sessions keep plainAnnouncementProjection.
         assertTrue(am.contains("String welcome = LoginModePolicy.isForcedChat(config.ui.loginMode) && !config.ui.chatLogin.showChat\n"

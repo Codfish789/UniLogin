@@ -28,7 +28,7 @@ class I18nAndPasswordTest {
     void tenLocalesHaveAll170KeysAndMatchingPlaceholders() {
         I18n i18n = new I18n("en_us", tmp, null);
         Map<String, String> en = i18n.snapshot("en_us");
-        assertEquals(170, en.size(), "en_us key count (162 baseline + 4 UX_STANDARD reminder keys + actionbar + gui.error.register_ip_limit)");
+        assertEquals(170, en.size(), "en_us key count (162 baseline + 4 reminder keys + actionbar + gui.error.register_ip_limit)");
         assertEquals(10, I18n.BUILTIN.size());
         for (String loc : I18n.BUILTIN) {
             Map<String, String> m = i18n.snapshot(loc);
@@ -43,7 +43,7 @@ class I18nAndPasswordTest {
     }
 
     /**
-     * UX_STANDARD 2026-12-25: the actionbar carries countdown + remaining attempts for every
+     * the actionbar carries countdown + remaining attempts for every
      * locale; the subtitle is command-only and must no longer carry {seconds}.
      */
     @Test

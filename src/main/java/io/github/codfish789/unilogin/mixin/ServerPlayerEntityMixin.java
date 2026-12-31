@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Locked-player damage immunity (task-158 P1 fix). Every damage path for a server player goes
+ * Locked-player damage immunity. Every damage path for a server player goes
  * through {@code ServerPlayerEntity.damage(DamageSource, float)}; while the player is locked
  * (unauthenticated) the call is cancelled and returns false. Out-of-world damage
  * ({@code DamageSource.OUT_OF_WORLD}, used by vanilla {@code /kill}) is deliberately allowed so

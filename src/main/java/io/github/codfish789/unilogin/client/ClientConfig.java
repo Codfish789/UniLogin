@@ -29,7 +29,7 @@ public final class ClientConfig {
     private static volatile String rememberedUsername;
     private static volatile String rememberedPassword;
 
-    /** M-04: Maximum accepted size for client.json (64 KiB). */
+    /** Maximum accepted size for client.json (64 KiB). */
     public static final long MAX_CONFIG_BYTES = 65536L;
 
     /** Test hook: explicit client.json path; null = the real Minecraft run directory. */
@@ -145,7 +145,7 @@ public final class ClientConfig {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §3.1: the saved password for exactly this (server, username) pair,
+     * the saved password for exactly this (server, username) pair,
      * matched case-insensitively; null when there is no record, it does not match, or it cannot
      * be decoded/validated.
      */
@@ -156,7 +156,7 @@ public final class ClientConfig {
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return null;
         }
-        // Security P1: compare IDNA-canonical server keys with equals(), never equalsIgnoreCase
+        // Security compare IDNA-canonical server keys with equals(), never equalsIgnoreCase
         // (Java equalsIgnoreCase equates 'i' with dotless 'ı', which are different DNS hosts).
         String key = ServerKeyNormalizer.normalize(server);
         if (key.isEmpty() || !ServerKeyNormalizer.normalize(rememberedServer).equals(key)
@@ -167,7 +167,7 @@ public final class ClientConfig {
         return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
     }
 
-    /** REMEMBER_PASSWORD_SPEC §3.3: store/overwrite the single remembered record (empty -> forget). */
+    /** store/overwrite the single remembered record (empty -> forget). */
     public static synchronized void rememberLogin(String server, String username, String password) {
         String key = ServerKeyNormalizer.normalize(server);
         String encoded = ServerKeyNormalizer.isKnown(server) ? RememberedSecret.encode(key, username, password) : "";
@@ -182,7 +182,7 @@ public final class ClientConfig {
         save();
     }
 
-    /** REMEMBER_PASSWORD_SPEC §3.3: drop the remembered record and remove the three JSON fields. */
+    /** drop the remembered record and remove the three JSON fields. */
     public static synchronized void forgetRemembered() {
         clearRememberedFields();
         save();
@@ -196,7 +196,7 @@ public final class ClientConfig {
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return;
         }
-        // Security P1: IDNA-canonical server key comparison (no equalsIgnoreCase); username uses Locale.ROOT.
+        // Security IDNA-canonical server key comparison (no equalsIgnoreCase); username uses Locale.ROOT.
         String key = ServerKeyNormalizer.normalize(server);
         if (key.isEmpty() || !ServerKeyNormalizer.normalize(rememberedServer).equals(key)
                 || !rememberedUsername.toLowerCase(Locale.ROOT).equals(username.toLowerCase(Locale.ROOT))) {

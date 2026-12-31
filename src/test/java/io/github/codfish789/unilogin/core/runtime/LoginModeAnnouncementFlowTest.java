@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * LOGIN_MODE §3.1 (2026-12-28): forced-CHAT serverAnnouncement is delivered as a chat line once
+ * forced-CHAT serverAnnouncement is delivered as a chat line once
  * per connection immediately before the first chat guide (showChat=true, including custom
  * chatText); showChat=false sends neither; periodic reminders, /logout reauth and /unregister
  * relock do not repeat it; AUTO and protocol-mismatch (incompatible) legacy sessions keep the

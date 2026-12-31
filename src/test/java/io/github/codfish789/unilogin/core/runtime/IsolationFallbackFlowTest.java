@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * 1.14.4 isolation contract after the 2026-12-25 user directive: {@code void} must be defined by
+ * 1.14.4 isolation contract after the user directive: {@code void} must be defined by
  * pure data-pack JSON only (no Java dimension registration, no ModDimension, no vanilla/far-coord
  * substitute). Minecraft 1.14.4 has no data-pack custom dimensions, so void is <b>not implemented</b>
  * on this branch: the default is lockdown, and an explicit {@code isolationMode=void} falls back
@@ -206,7 +206,7 @@ class IsolationFallbackFlowTest {
     void voidCorePathIsReachableOnlyWhenABridgeReportsSupport() throws Exception {
         // Capability-gate proof only: a fake bridge with support forced on exercises the shared
         // state machine. The real 1.14.4 ForgeBridge always returns false, so this is NOT a claim
-        // that void works on 1.14.4 (see docs/VERIFICATION.md).
+        // that void works on 1.14.4.
         start("void", true);
         bridge.x = 12.5;
         bridge.y = 70.0;

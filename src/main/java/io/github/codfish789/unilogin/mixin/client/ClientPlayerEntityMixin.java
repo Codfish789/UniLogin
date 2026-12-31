@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Re-applies the local movement lock right before the client applies movement (in addition to the
  * KeyboardInput TAIL injection and the client tick), and zeroes velocity/sprint/fly state. This
  * guarantees that input filled by the key handler cannot leak into the tick's travel. Also clears
- * / suppresses remembered-password autofill on /logout, /unregister, and /changepassword (M-04).
+ * suppresses remembered-password autofill on /logout, /unregister, and /changepassword.
  */
 @Mixin(ClientPlayerEntity.class)
 public abstract class ClientPlayerEntityMixin {

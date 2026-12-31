@@ -15,7 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * REMEMBER_PASSWORD_SPEC §4/§6.3/§6.4 for 1.13.2-Fabric (old GuiUniLogin / ClientState /
+ * for 1.13.2-Fabric (old GuiUniLogin / ClientState /
  * ClientConfig / UiTheme architecture): Login-form checkbox layout constants, RememberBox
  * geometry, source pins for GuiUniLogin (autofill once, submit flag, mouseClicked order, Login-only
  * rendering), ClientState (pending remember lifecycle, matched-result save/forget, invalid-password
@@ -221,7 +221,7 @@ class RememberPasswordWiringTest {
                 + "            }"), "OK: remember when ticked, else forget matching record");
         assertTrue(resBody.contains("if (ar.code == ResultCode.ERR_INVALID_PASSWORD && resultAction == Protocol.ACTION_LOGIN\n"
                 + "                && resultServer != null && resultUsername != null) {\n"
-                + "            // REMEMBER_PASSWORD_SPEC §3.2 security rule: a wrong password always forgets the\n"
+                + "            // a wrong password always forgets the\n"
                 + "            // matching remembered record (ticked or not) so a stale password is not refilled.\n"
                 + "            ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);\n"
                 + "        }"), "ERR_INVALID_PASSWORD forgets matching record regardless of tick");

@@ -5,7 +5,7 @@ buildscript {
 }
 
 plugins {
-    // Legacy Fabric 1.13.2 toolchain (validated 2026-12-26):
+    // Legacy Fabric 1.13.2 toolchain (validated):
     //   Gradle 9.5.0 + JDK 21 runner (options.release=8), fabric-loom 1.16.2,
     //   legacy-looming 1.16.1, legacy yarn 1.13.2+build.604, fabric-loader 0.18.3.
     // Legacy Fabric API has no 1.13.2 build, so this branch has no Fabric API dependency:
@@ -123,7 +123,7 @@ tasks.named('shadowJar') {
     manifest {
         attributes(uniLoginManifest)
     }
-    // H-13: Relocate non-JNI bundled libraries under io.github.codfish789.unilogin.libs.*
+    // Relocate non-JNI bundled libraries under io.github.codfish789.unilogin.libs.*
     // (org.sqlite stays un-relocated for JNI native library bindings).
     // MVStore persists type names. Keep H2 2.1.x in the same namespace as Forge.
     relocate 'org.h2', 'io.github.codfish789.unilogin.libs.h2'
@@ -156,7 +156,7 @@ tasks.named('remapJar') {
     dependsOn tasks.named('shadowJar')
     inputFile.set(tasks.named('shadowJar').flatMap { it.archiveFile })
     archiveFileName = "${project.archives_base_name}.jar"
-    // H-15: Bundle UniLogin's MITNC-1.0 LICENSE and THIRD_PARTY_NOTICES.md at root and META-INF.
+    // Bundle UniLogin's MITNC-1.0 LICENSE and THIRD_PARTY_NOTICES.md at root and META-INF.
     from('LICENSE') {
         into ''
     }

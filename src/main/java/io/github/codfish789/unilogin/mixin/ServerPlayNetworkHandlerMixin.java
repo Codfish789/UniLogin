@@ -31,7 +31,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-173 real-client/raw protect probe: vanilla {@code ServerPlayNetworkHandler.tick()}
+     * real-client/raw protect probe: vanilla {@code ServerPlayNetworkHandler.tick()}
      * increments its floating counter whenever the last movement packet left {@code floating}=true
      * (dy >= -0.03125) and kicks after 80 ticks ("floating too long -> Flying is not enabled").
      * A locked player cannot move: its movement packets are dropped/clamped and may stop arriving

@@ -62,7 +62,7 @@ public final class UniLoginFabric implements ModInitializer {
     }
 
     /**
-     * RUNTIME §3.6 online-mode dormancy and singleplayer/LAN exemptions (Fabric port). Shared by
+     * online-mode dormancy and singleplayer/LAN exemptions (Fabric port). Shared by
      * the join handler and the pre-Play duplicate-connection gate so both agree exactly.
      *
      * @param firstJoiner retained for binary compatibility, never used to infer ownership

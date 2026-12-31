@@ -99,7 +99,7 @@ public final class UniLoginChannelGuard {
     /** ADD packets for non-scoreboard bars. A natural REMOVE revokes them even while logged in. */
     private static final Map<UUID, Map<UUID, BossBarS2CPacket>> BARS = new ConcurrentHashMap<>();
     /**
-     * H-12: BossBarS2CPacket.getUuid() and getAction() are annotated @Environment(EnvType.CLIENT)
+     * BossBarS2CPacket.getUuid() and getAction() are annotated @Environment(EnvType.CLIENT)
      * and stripped on dedicated servers. Read both fields directly via cached reflection instead.
      */
     private static final Field BOSSBAR_UUID_FIELD = findBossBarField(UUID.class);
@@ -363,7 +363,7 @@ public final class UniLoginChannelGuard {
             return true;
         }
         if (packet instanceof ClientStatusC2SPacket) {
-            // task-158: a locked player who died (e.g. /kill) must be able to send the vanilla
+            // a locked player who died (e.g. /kill) must be able to send the vanilla
             // PERFORM_RESPAWN request; otherwise they stay stuck on the death screen and onRespawn
             // never runs. REQUEST_STATS stays blocked.
             try {

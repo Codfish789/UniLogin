@@ -30,7 +30,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
 /**
- * Asynchronous JSONL audit writer (RUNTIME.md §8). All records contain the fixed field set; the
+ * Asynchronous JSONL audit writer. All records contain the fixed field set; the
  * writer only accepts already-sanitized metadata. Writes/flushes on a dedicated daemon thread.
  */
 public final class AuditLog implements AutoCloseable {
@@ -39,7 +39,7 @@ public final class AuditLog implements AutoCloseable {
             .ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
 
-    /** L-01: Allowlisted UniLogin audit event names. */
+    /** Allowlisted UniLogin audit event names. */
     public static final Set<String> ALLOWED_EVENTS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "REGISTER", "LOGIN", "AUTH_SUCCESS", "AUTH_FAILURE", "LOGOUT", "PASSWORD_CHANGE",
             "TEMP_BAN", "UNBAN", "ADMIN_CMD", "IDENTITY_CONFLICT", "ALREADY_ONLINE",

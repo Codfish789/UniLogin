@@ -172,7 +172,7 @@ public final class ClientRuntime {
     }
 
     /**
-     * Local movement lock (UX_STANDARD §4). Called after the keyboard input has been sampled
+     * Local movement lock. Called after the keyboard input has been sampled
      * ({@code KeyboardInput.tick()} TAIL), again before movement is applied
      * ({@code ClientPlayerEntity.tickMovement()} HEAD) and from the client tick. Zeroes WASD /
      * jump / sneak / sprint / fly input and velocity; never touches yaw/pitch (look is allowed).
@@ -241,7 +241,7 @@ public final class ClientRuntime {
         }
         if (screen instanceof ChatScreen) {
             // active user request to use chat commands (T): switch the server to CHAT mode AND
-            // let the chat screen open in the same key press (task-158 audit clarification: the
+            // let the chat screen open in the same key press (clarification: the
             // first T now both sends ModeSwitch(CHAT) and opens the chat screen instead of only
             // switching; the previous two-press flow was intentional but unnecessary).
             // sendModeSwitch closes the old GUI via setScreen(null) — allowed because phase is

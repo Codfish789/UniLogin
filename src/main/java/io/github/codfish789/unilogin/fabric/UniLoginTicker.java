@@ -113,7 +113,7 @@ public final class UniLoginTicker {
         p.velocityZ = 0.0D;
         p.fallDistance = 0.0F;
         p.onGround = true;
-        // NOTE (task-158): no unconditional heal here. It would resurrect a /kill'ed locked player
+        // NOTE: no unconditional heal here. It would resurrect a /kill'ed locked player
         // (health 0 -> 20) and the vanilla PERFORM_RESPAWN request would then be ignored because
         // health > 0. Damage immunity is enforced by the ServerPlayerEntity.damage Mixin instead;
         // out-of-world damage (/kill) stays allowed so death -> respawn -> onRespawn works.

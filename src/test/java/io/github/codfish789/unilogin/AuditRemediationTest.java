@@ -63,7 +63,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Comprehensive unit tests for all 1.13.2-Fabric audit remediation findings (C-01..L-04).
+ * Authentication and storage regression tests for Legacy Fabric 1.13.2.
  */
 class AuditRemediationTest {
     @TempDir
@@ -231,7 +231,7 @@ class AuditRemediationTest {
         }
         @Override public byte[] captureInventoryGzip(UUID id) { return capturedGzip; }
         @Override public boolean restoreInventoryGzip(UUID id, byte[] gzip) {
-            // Verify the received bytes are valid GZIP (C-03: not already decompressed).
+            // Verify the received bytes are valid GZIP (not already decompressed).
             try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(gzip))) {
                 byte[] buf = new byte[64];
                 int n = in.read(buf);
@@ -398,7 +398,7 @@ class AuditRemediationTest {
             pumpUntil(bridge, () -> bridge.sent.stream().anyMatch(f -> f.type == Protocol.S2C_AUTH_CHALLENGE), 8000);
             assertTrue(Storage.now(storage.findPendingRestore(uuid.toString())).isPresent(), "pending_restore saved on join");
 
-            // H-02 + C-03: Admin forcelogin must restore gzip inventory without double-decompression,
+            // + Admin forcelogin must restore gzip inventory without double-decompression,
             // clear reminder titles, delete pending_restore, and resync metadata.
             AuthManager.Actor console = new AuthManager.Actor(null, "RCON", null, true, 4, msg -> {});
             mgr.handleAdminCommand(console, "forcelogin Bob");
@@ -407,7 +407,7 @@ class AuditRemediationTest {
             assertFalse(Storage.now(storage.findPendingRestore(uuid.toString())).isPresent(), "H-02: pending_restore deleted");
             assertTrue(bridge.infoResyncs.get() >= 1, "H-02: metadata resynced on forcelogin");
 
-            // C-11: Logout Bob so Bob is locked again, then call shutdown() directly without prior kickAll.
+            // Logout Bob so Bob is locked again, then call shutdown() directly without prior kickAll.
             Vitals previous = bridge.vitals;
             mgr.handleSelfCommand(uuid, "logout", "");
             pumpUntil(bridge, () -> mgr.getAuthState(uuid) == AuthState.UNAUTHENTICATED, 10000);
@@ -441,7 +441,7 @@ class AuditRemediationTest {
 
     @Test
     void h09_h10_m06_storageFixes() throws Exception {
-        // H-09: DDL mapping + forUpdate + unmanaged accounts rejection + guarded login + offline IP count + purge exclusions.
+        // DDL mapping + forUpdate + unmanaged accounts rejection + guarded login + offline IP count + purge exclusions.
         assertEquals("postgres.sql", Storage.ddlResourceName("POSTGRESQL"));
         assertEquals("mysql.sql", Storage.ddlResourceName("MARIADB"));
         assertEquals("mysql.sql", Storage.ddlResourceName("MYSQL"));
@@ -515,7 +515,7 @@ class AuditRemediationTest {
             st.close();
         }
 
-        // M-06: H2 opens with unified "sa"/"" credentials AND falls back to ""/"" on legacy DBs.
+        // H2 opens with unified "sa"/"" credentials AND falls back to ""/"" on legacy DBs.
         Path legacyH2 = tmp.resolve("legacy-h2");
         Class.forName("org.h2.Driver");
         try (Connection c = DriverManager.getConnection("jdbc:h2:file:" + legacyH2.toString().replace('\\', '/'), "", "")) {
@@ -550,13 +550,13 @@ class AuditRemediationTest {
 
     @Test
     void m04_m07_m09_l01_l04_hardeningChecks() throws Exception {
-        // M-07: whitelistRegex may tighten the 75-char hard set, but must reject widening.
+        // whitelistRegex may tighten the 75-char hard set, but must reject widening.
         assertNull(PasswordPolicy.validateRegex("^[A-Za-z0-9]+$"), "tightened alphanumeric regex must be valid");
         assertNull(PasswordPolicy.validateRegex("^[0-9]{6,}$"), "tightened numeric regex must be valid");
         assertNotNull(PasswordPolicy.validateRegex("^[A-Za-z0-9 ]+$"), "space widens hard set -> rejected");
         assertNotNull(PasswordPolicy.validateRegex("^.{6,}$"), "dot widens hard set -> rejected");
 
-        // M-04: ClientConfig rejects > 64 KiB file and /logout suppresses remembered password.
+        // ClientConfig rejects > 64 KiB file and /logout suppresses remembered password.
         Path big = tmp.resolve("big-client.json");
         byte[] junk = new byte[70_000];
         Arrays.fill(junk, (byte) ' ');
@@ -577,13 +577,13 @@ class AuditRemediationTest {
         ClientState.onOutgoingChatCommand("/changepassword old new");
         assertTrue(ClientState.suppressRememberAutofill, "M-04: /changepassword suppresses remembered autofill");
 
-        // L-01: ConfigLoader catches InvalidPathException on Windows-invalid audit.path.
+        // ConfigLoader catches InvalidPathException on Windows-invalid audit.path.
         Path cfgFile = tmp.resolve("bad-path-config.json");
         Files.write(cfgFile, "{\"configVersion\":1,\"audit\":{\"path\":\"logs/bad<>path?.log\"}}".getBytes(StandardCharsets.UTF_8));
         ConfigLoader.LoadResult lr = ConfigLoader.loadInitial(cfgFile);
         assertEquals("logs/unilogin-audit.log", lr.config.audit.path, "L-01: invalid audit.path falls back safely");
 
-        // L-01: AuditLog scrubs secrets and rejects unknown events.
+        // AuditLog scrubs secrets and rejects unknown events.
         Path auditPath = tmp.resolve("logs/custom-audit.log");
         AuditLog al = new AuditLog(tmp, true, "logs/custom-audit.log", "SIZE", 1, 2);
         al.record("INFO", "NOT_AN_ALLOWED_EVENT", "SYSTEM", null, null, "x", null, null, "SUCCESS", null, null);
@@ -596,7 +596,7 @@ class AuditRemediationTest {
         assertFalse(auditText.contains("$unilogin$bcrypt-sha256$"));
         assertTrue(auditText.contains("[REDACTED]"));
 
-        // L-04: AutoClientProbe removed from src/main.
+        // AutoClientProbe removed from src/main.
         assertFalse(Files.exists(Paths.get("src/main/java/io/github/codfish789/unilogin/client/AutoClientProbe.java")));
     }
 

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-158 P1 policy: locked players are immune to every damage source except out-of-world
+ * policy: locked players are immune to every damage source except out-of-world
  * (vanilla /kill stays possible for respawn handling); hostile mobs are blocked from targeting a
  * locked player. After auth / for exempt sessions the rules are inactive.
  */

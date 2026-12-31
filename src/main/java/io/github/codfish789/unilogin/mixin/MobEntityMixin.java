@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Hostile mobs must never acquire a locked (unauthenticated) player as attack target
- * (task-158 P1 fix; same intent as the 1.13.2-Forge target-clearing). {@code MobEntity.setTarget}
+ * (same intent as the 1.13.2-Forge target-clearing). {@code MobEntity.setTarget}
  * is cancelled when the target is a locked server player; the tick sweep in
  * {@code UniLoginTicker} additionally clears any target/attacker fields that were set anyway.
  */

@@ -33,7 +33,7 @@ public final class Network {
         }
     }
 
-    /** Unified wire: {@code [discriminator(type) u8] || appFrame} (PROTOCOL §2.1). */
+    /** Unified wire: {@code [discriminator(type) u8] || appFrame}. */
     public static byte[] buildWire(int type, byte[] appFrame) {
         if (appFrame == null || appFrame.length > Protocol.HARD_MAX_FRAME) {
             throw new IllegalArgumentException("UniLogin appFrame exceeds hard limit");

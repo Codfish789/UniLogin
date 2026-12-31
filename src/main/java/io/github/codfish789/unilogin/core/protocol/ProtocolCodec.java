@@ -481,7 +481,7 @@ public final class ProtocolCodec {
                 }
             } else if (action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER
                     && !(requestId == 0 && action == 0)) {
-                // PROTOCOL §6.8/§3.4: the server-initiated proactive OK notification is
+                // the server-initiated proactive OK notification is
                 // action=0, requestId=0, code=0, remainingAttempts=0xFF, authMethod 1..4 (used for
                 // non-AuthSubmit success such as a CHAT command /register or /login). The old
                 // validation rejected action=0+authMethod>=1, so the client dropped those valid

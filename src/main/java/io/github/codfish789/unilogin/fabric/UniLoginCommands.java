@@ -278,7 +278,7 @@ public final class UniLoginCommands {
     }
 
     /**
-     * C-01: Validates non-player admin command sources strictly against the real CommandOutput
+     * Validates non-player admin command sources strictly against the real CommandOutput
      * instance ({@link MinecraftServer} or RCON {@link Console}) plus permission level 4,
      * rejecting command blocks, datapack functions, entities, and spoofed "Server"/"Rcon" names.
      */
@@ -329,7 +329,7 @@ public final class UniLoginCommands {
         Entity e = src.method_17469();
         Object output = commandOutput(src);
         if (e instanceof ServerPlayerEntity) {
-            // C-01: Reject /execute as <player> from another player, command block, or function.
+            // Reject /execute as <player> from another player, command block, or function.
             if (output != null && output != e) {
                 src.method_17459(Components.fromLegacy(rm.i18n().text(rm.config().language.defaultLocale,
                         "unilogin.error.command_not_allowed")), false);

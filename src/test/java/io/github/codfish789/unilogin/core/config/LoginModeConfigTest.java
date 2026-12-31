@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** LOGIN_MODE_SPEC §1/§6.1 (1.13.2-Fabric): ui.loginMode + ui.chatLogin.* defaults, 113 leaves, key order, validation, legacy compat. */
+/** (1.13.2-Fabric): ui.loginMode + ui.chatLogin.* defaults, 113 leaves, key order, validation, legacy compat. */
 class LoginModeConfigTest {
     private static ConfigLoader.LoadResult load(String json) throws Exception {
         Path p = Files.createTempFile("unilogin-loginmode-", ".json");

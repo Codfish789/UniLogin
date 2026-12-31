@@ -5,7 +5,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 /**
  * Pure UX/state policy for the Fabric authentication GUI and chat guide (no Minecraft types).
  *
- * <p>Fixes from the user's preview playtest (task-34):
+ * <p>Presentation and feedback:
  * <ul>
  *   <li>the heading is the form name (Login / Register), never the product name;</li>
  *   <li>the countdown is derived from the overall authDeadline and must not restart on Challenge
@@ -30,7 +30,7 @@ public final class ClientViewPolicy {
 
     /**
      * Remaining attempts are shown on BOTH Login and Register when the server provides a real count:
-     * Register failures share the per-connection failure budget with Login failures (HARDENING §1 /
+     * Register failures share the per-connection failure budget with Login failures (see
      * RegisterFailurePolicy), so the Register form must surface the same remaining count. Unknown
      * (0xFF) / out-of-range values still hide the attempts segment.
      */
@@ -66,7 +66,7 @@ public final class ClientViewPolicy {
         return chatModeSwitch ? "unilogin.chat.guide.chatMode" : "unilogin.chat.guide.login";
     }
 
-    // ------------------------------------------------------------------ task-36 additions
+    // ------------------------------------------------------------------ additions
 
     /**
      * Client-side local interaction lock (attack / block breaking / item use / placement / entity
@@ -86,7 +86,7 @@ public final class ClientViewPolicy {
     }
 
     /**
-     * task-38: where periodic reminders are shown. Explicit "chat" (case-insensitive, trimmed)
+     * where periodic reminders are shown. Explicit "chat" (case-insensitive, trimmed)
      * selects chat messages; everything else — including "title", missing or invalid values —
      * uses the default title/subtitle display.
      */
@@ -94,12 +94,12 @@ public final class ClientViewPolicy {
         return display == null || !"chat".equalsIgnoreCase(display.trim());
     }
 
-    /** task-40: title display + reminders enabled (interval &gt; 0) = persistent title mode. */
+    /** title display + reminders enabled (interval &gt; 0) = persistent title mode. */
     public static boolean persistentTitleEnabled(String display, int intervalSeconds) {
         return reminderUsesTitle(display) && intervalSeconds > 0;
     }
 
-    /** How much chat feedback a /logout relock produces (task-36: at most one short line). */
+    /** How much chat feedback a /logout relock produces (at most one short line). */
     public enum LogoutChat {
         /** Compatible GUI-mode client: the GUI reopens; no chat logout line. */
         NONE,

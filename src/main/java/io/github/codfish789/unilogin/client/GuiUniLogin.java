@@ -16,7 +16,7 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Modal UniLogin login/registration screen, Vanilla UI style v2 (approved 2026-12-27):
+ * Modal UniLogin login/registration screen, Vanilla menu style:
  * <ul>
  *   <li>vanilla dirt menu background ({@code renderDirtBackground(0)}), no dark scrim or card;</li>
  *   <li>heading = localized form name only, white 1x non-bold with shadow; white labels;</li>
@@ -40,7 +40,7 @@ public final class GuiUniLogin extends Screen {
     private boolean showPassword;
     private boolean showConfirm;
     private boolean registerForm;
-    // REMEMBER_PASSWORD_SPEC §3.1/§4.2: Login-only checkbox state; autofill happens once per screen.
+    // Login-only checkbox state; autofill happens once per screen.
     private boolean rememberChecked;
     private boolean rememberInitialized;
     private String inlineError;
@@ -126,7 +126,7 @@ public final class GuiUniLogin extends Screen {
             this.confirmBox.setText(keepCf);
             this.confirmBox.setCursor(keepCf.length());
         }
-        // REMEMBER_PASSWORD_SPEC §3.1: only on a fresh Login screen; fill a matching saved password
+        // only on a fresh Login screen; fill a matching saved password
         // and tick the checkbox. Never refills after a failed login (same screen, cleared fields),
         // never overwrites user input (a screen is initialized once) and never touches focus.
         if (!this.rememberInitialized) {
@@ -187,7 +187,7 @@ public final class GuiUniLogin extends Screen {
         }
     }
 
-    /** 1.13.2 GuiTextField text formatter (BiFunction&lt;String,Integer,String&gt;). */
+    /** 1.13.2 GuiTextField text formatter (BiFunction&lt;String,Integer,String&gt). */
     private static String mask(String text, boolean shown) {
         if (shown) {
             return text;
@@ -568,7 +568,7 @@ public final class GuiUniLogin extends Screen {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §4.2: Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
+     * Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
      * border (white on hover), black interior, gold check (five 2px rectangles), label at
      * boxX+14/rememberY+1 with shadow (#FFFFFF when checked or hovered, else #AAAAAA).
      */

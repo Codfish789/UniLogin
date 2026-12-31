@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * task-158 P1 anchor fix: every anchor capture point (initial join, onRespawn, pending-restore,
+ * anchor fix: every anchor capture point (initial join, onRespawn, pending-restore,
  * mode re-anchor, /logout) must go through {@code bridge.safeAnchorY} so a locked player is
  * anchored on safe ground (feet Y of the highest solid block with two passable blocks above; no
  * ground => raw Y). Previously only /logout did; initial join / onRespawn used the raw position Y

@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.client;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 
 /**
- * LOGIN_MODE_SPEC (2026-12-28): pure policy for the server-specified login mode
+ * Login mode configuration and behavior. pure policy for the server-specified login mode
  * (ui.loginMode = AUTO / GUI / CHAT) and the forced-CHAT title/chat display channels
  * (ui.chatLogin.showTitle/showChat/titleText/chatText). No Minecraft types.
  */

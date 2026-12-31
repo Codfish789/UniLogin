@@ -15,10 +15,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-173 real-client probe regressions (1.13.2-Fabric).
+ * real-client probe regressions (1.13.2-Fabric).
  *
  * <p>1. CHAT command auth ({@code /register <pw> <confirm>}, {@code /login <pw>}): per PROTOCOL
- * §6.8/§3.4 the server-initiated proactive OK notification is {@code action=0, requestId=0,
+ * the server-initiated proactive OK notification is {@code action=0, requestId=0,
  * code=0, remainingAttempts=0xFF, retryAfterMs=0, banRemainingMs=0, authMethod=1..4}. The 1.13.2
  * {@code ProtocolCodec.parseAuthResult} used to reject {@code action=0} with {@code authMethod>=1}
  * ("OK with authMethod requires login/register action") — so a successful chat-command auth was
@@ -83,7 +83,7 @@ class ClientStateAuthSyncTest {
         lockedAs(Protocol.FORM_REGISTER);
         assertTrue(ClientState.interactionLocked(), "precondition: locked before the AuthResult");
 
-        // PROTOCOL §6.8 proactive OK: action=0, requestId=0, code=0, remaining=0xFF, authMethod=1
+        // proactive OK: action=0, requestId=0, code=0, remaining=0xFF, authMethod=1
         authResult(0, 0L, 0, 1);
 
         assertTrue(ClientState.isAuthenticated(), "chat /register proactive OK -> AUTHENTICATED");
@@ -120,7 +120,7 @@ class ClientStateAuthSyncTest {
 
     @Test
     void nonContractProactiveShapesRemainRejectedOrIgnored() {
-        // action=1/2 with requestId=0 is NOT the proactive OK shape (§3.4: rid==0 => action==0);
+        // action=1/2 with requestId=0 is NOT the proactive OK shape (rid==0 => action==0);
         // the client ignores it (after the rework the server never sends this).
         lockedAs(Protocol.FORM_LOGIN);
         authResult(Protocol.ACTION_LOGIN, 0L, 0, 1);
@@ -190,7 +190,7 @@ class ClientStateAuthSyncTest {
 
     @Test
     void registerOnlyAuthMethodZeroStillNotAuthenticated() {
-        // §6.8 REGISTER-only success: action=2, requestId echo, code=0, authMethod=0 -> not logged in.
+        // REGISTER-only success: action=2, requestId echo, code=0, authMethod=0 -> not logged in.
         lockedAs(Protocol.FORM_REGISTER);
         ClientState.pendingId = 55L;
         authResult(Protocol.ACTION_REGISTER, 55L, 0, 0);

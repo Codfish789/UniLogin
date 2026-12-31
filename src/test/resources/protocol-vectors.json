@@ -7,7 +7,7 @@
   "apiVersion": "1.0.0",
   "modVersion": "1.0.0",
   "generatedAt": "2026-12-23T19:25:00+08:00",
-  "generator": "contract-protocol / VecGen.java (independent JCA verification); KAT originally produced and cross-JDK verified by architect",
+  "generator": "Protocol 1 interoperability test vectors (JCA)",
   "warning": "TEST-ONLY KEY MATERIAL. The RSA-2048 private key below is public test material used solely for protocol vectors. NEVER use it in production or on a real server. Test username/password are public examples. Do not modify vectors to make an implementation pass; report discrepancies to the contract owner.",
   "channels": {
     "1.6.4": "unilogin",

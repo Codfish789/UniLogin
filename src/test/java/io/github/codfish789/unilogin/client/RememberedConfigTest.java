@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * REMEMBER_PASSWORD_SPEC §1/§3.3/§6.2: 1.13.2 ClientConfig client.json persistence of the optional
+ * 1.13.2 ClientConfig client.json persistence of the optional
  * remembered record (temp directory via the package-visible fileOverride test hook):
  * obfuscated storage, reload, case-insensitive matching, legacy compatibility, field preservation,
  * forget/forgetIfMatches semantics and malformed-record robustness.
@@ -197,7 +197,7 @@ class RememberedConfigTest {
 
     @Test
     void rememberedServerKeyUsesIdnaNormalizationAndRejectsIdnHomographs() throws Exception {
-        // Security P1: Java equalsIgnoreCase equates 'i' with dotless 'ı', but they are different DNS hosts.
+        // Security Java equalsIgnoreCase equates 'i' with dotless 'ı', but they are different DNS hosts.
         ClientConfig.rememberLogin("i.example.com", "Steve", "pw");
         assertEquals("pw", ClientConfig.rememberedPasswordFor("I.EXAMPLE.COM", "steve"), "case-insensitive host/user");
         assertNull(ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"), "dotless-i host must not autofill");
