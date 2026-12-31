@@ -14,8 +14,8 @@ import io.github.codfish789.unilogin.core.protocol.ProtocolFormatException;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
 
 /**
- * task-157 / task-175: a chat-command / auto-login success is a server-initiated proactive
- * AuthResult {action=0, requestId=0, code=OK, remaining=0xFF, authMethod=1..4} (contract §3.4).
+ * a chat-command / auto-login success is a server-initiated proactive
+ * AuthResult {action=0, requestId=0, code=OK, remaining=0xFF, authMethod=1..4}.
  * The Java client parser used to reject that shape ("OK with authMethod requires login/register
  * action") so onAuthResult was never reached → ClientState stuck in CHAT_MODE / authPending=true /
  * local interaction lock held even after the server authenticated the player. Raw tests used a

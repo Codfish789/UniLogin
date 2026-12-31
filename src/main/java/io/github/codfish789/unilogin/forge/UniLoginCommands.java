@@ -23,7 +23,7 @@ public final class UniLoginCommands {
     }
 
     /**
-     * 2026-12-25 P2: Brigadier's command tree is built at RegisterCommandsEvent time, which can
+     * Brigadier's command tree is built at RegisterCommandsEvent time, which can
      * run before the runtime (and its loaded config) exists. Re-run the registration once the
      * server has started and the config is available: existing roots are skipped (idempotent),
      * configured non-default aliases are added. Default aliases (l/reg/cp/ul) are always present.

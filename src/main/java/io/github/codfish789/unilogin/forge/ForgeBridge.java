@@ -125,7 +125,7 @@ public final class ForgeBridge implements RuntimeBridge {
         runOnMain(() -> {
             ServerPlayer p = player(playerId);
             if (p != null) {
-                // 2026-12-25 P2: mark our own feedback lines so the locked-info outbound filter
+                // mark our own feedback lines so the locked-info outbound filter
                 // lets them through while dropping other players' chat / join-leave / broadcasts.
                 ForgeIsolationGuard.beginOwnSystemChat();
                 try {
@@ -154,7 +154,7 @@ public final class ForgeBridge implements RuntimeBridge {
     @Override
     public void disconnect(UUID playerId, String legacyText) {
         runOnMain(() -> {
-            // UX_STANDARD §5: restore game mode + anchor before any kick/timeout/shutdown
+            // restore game mode + anchor before any kick/timeout/shutdown
             // disconnect so playerdata is never saved while the player is inside unilogin:void.
             try {
                 io.github.codfish789.unilogin.core.runtime.AuthManager rm =
@@ -385,7 +385,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-139/143: safe anchor Y for lockdown/relock/join anchors - scan the player's current
+     * safe anchor Y for lockdown/relock/join anchors - scan the player's current
      * column down (max 24 blocks) for the highest full solid non-liquid block with two passable
      * blocks above. Flat ground feet y=65 with block at y=64 stays 65.0. A mid-air player (e.g.
      * knocked up right before /logout) anchors to the ground so /login never restores them floating
@@ -598,7 +598,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §3 titles
+    // ------------------------------------------------------------------ titles
 
     /**
      * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
@@ -672,7 +672,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * 2026-12-25: actionbar (overlay message, the smallest title above the hotbar) carries
+     * actionbar (overlay message, the smallest title above the hotbar) carries
      * "Time left: Ns · Attempts left: N". Works for CHAT clients and vanilla/no-mod players alike
      * (the packet is a vanilla play-phase S2C packet; no ClientHello is required).
      */
@@ -722,10 +722,10 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ 2026-12-25 locked metadata
+    // ------------------------------------------------------------------ locked metadata
 
     /**
-     * task-216: idempotent full post-authentication resync: first clear client-side metadata
+     * idempotent full post-authentication resync: first clear client-side metadata
      * already present (join-time pre-existing team/objective/bossbar), then player list (all
      * online players), teams, displayed objectives + scores + display slots, every visible command boss bar the
      * player is a viewer of (direct BossBar add packets; onPlayerConnect is a no-op for an already
@@ -739,7 +739,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // task-216: remove any client-side team/objective/score/display/bossbar objects
+                // remove any client-side team/objective/score/display/bossbar objects
                 // already present (join-time pre-existing metadata) before sending current state.
                 clearClientMetadata(p);
                 java.util.List<ServerPlayer> online = new java.util.ArrayList<>(server.getPlayerList().getPlayers());
@@ -814,7 +814,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-216: synchronous metadata-only client clear used by {@link #metadataRestore} BEFORE the
+     * synchronous metadata-only client clear used by {@link #metadataRestore} BEFORE the
      * current server state is re-sent. Removes team/objective/score/display/bossbar objects that
      * may already exist on the client (join-time pre-existing scoreboard/team/bossbar packets,
      * or any previous restore), so the post-auth creates are idempotent and can never hit
@@ -994,7 +994,7 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+    // ------------------------------------------------------------------ isolation
 
     @Override
     public String gameMode(UUID playerId) {

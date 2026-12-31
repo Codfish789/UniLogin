@@ -7,7 +7,7 @@ import java.util.function.IntPredicate;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-139/143: safe relock anchor Y (lockdown /logout while airborne must not leave the player
+ * safe relock anchor Y (lockdown /logout while airborne must not leave the player
  * floating, and void grid anchors must remain untouched because they are set separately).
  */
 final class IsolationAnchorPolicyTest {

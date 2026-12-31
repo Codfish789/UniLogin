@@ -63,7 +63,7 @@ import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 
 /**
- * 2026-12-25 runtime outbound filters for 1.20.4-Forge (Mojmap classes; production-safe
+ * runtime outbound filters for 1.20.4-Forge (Mojmap classes; production-safe
  * {@code instanceof}, no name reflection).
  *
  * <ul>

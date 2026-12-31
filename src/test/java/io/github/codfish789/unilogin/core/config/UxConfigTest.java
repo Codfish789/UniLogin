@@ -14,7 +14,7 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** UX_STANDARD.md §1: new protocol config keys, defaults, generation, validation and reload. */
+/** new protocol config keys, defaults, generation, validation and reload. */
 class UxConfigTest {
     @TempDir
     Path tmp;
@@ -115,7 +115,7 @@ class UxConfigTest {
     @Test
     void protectionMobTargetImmunityDefaultsTrueAndRoundTrips() throws Exception {
         Config d = Config.defaults();
-        assertTrue(d.protection.mobTargetImmunity, "task-139: protection.mobTargetImmunity defaults to true");
+        assertTrue(d.protection.mobTargetImmunity, "protection.mobTargetImmunity defaults to true");
         Path f = tmp.resolve("config.json");
         Config cur = ConfigLoader.loadInitial(f).config;
         JsonObject r = root(f);

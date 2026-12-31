@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 2026-12-25 P1-2 (join window): create the locked UniLogin session at the very start of
+ * (join window): create the locked UniLogin session at the very start of
  * {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the Login packet's overworld chunks,
  * entities and position. That keeps the pre-void outbound filter active for the whole join window
  * (0 overworld chunk/entity/position packets) until the player is moved into {@code unilogin:void}.

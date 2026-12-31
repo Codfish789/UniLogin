@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Immutable snapshot of {@code config/unilogin/config.json} (RUNTIME.md §1.4/§2).
+ * Immutable snapshot of {@code config/unilogin/config.json}.
  * All defaults are the safe contract defaults for the 1.20.1 branches.
  */
 public final class Config {
@@ -84,9 +84,9 @@ public final class Config {
         public final int maxUsernameBytes;
         public final int guiReopenCooldownMs;
         public final int chatReminderIntervalSeconds;
-        /** UX_STANDARD §1: "title" (default) or "chat" periodic reminder display. */
+        /** "title" (default) or "chat" periodic reminder display. */
         public final String chatReminderDisplay;
-        /** UX_STANDARD 2026-12-25: "void" (default) or explicit "lockdown" unauthenticated isolation mode. */
+        /** "void" (default) or explicit "lockdown" unauthenticated isolation mode. */
         public final String isolationMode;
 
         public ProtocolCfg(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds,

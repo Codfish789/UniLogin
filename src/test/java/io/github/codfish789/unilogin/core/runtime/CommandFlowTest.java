@@ -214,7 +214,7 @@ class CommandFlowTest {
         assertEquals(369 + ch.welcome.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
                 frames(Protocol.S2C_AUTH_CHALLENGE, from).get(0).frame.length, "challenge appFrameLen formula");
         sayHelloChat();
-        // UX_STANDARD §3: on the REGISTER form the first chat guide is the short /register sentence
+        // on the REGISTER form the first chat guide is the short /register sentence
         // (never a /login hint); the clickable [Window login] button is attached only on the LOGIN
         // form for compatible clients.
         assertTrue(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).startsWith("[UniLogin]")
@@ -277,7 +277,7 @@ class CommandFlowTest {
         manager.handleSelfCommand(uuid, "logout", "");
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
                 && !frames(Protocol.S2C_AUTH_CHALLENGE, beforeLogout).isEmpty(), 10000);
-        // UX_STANDARD §3: GUI-mode /logout reopens the LOGIN GUI and must NOT append a chat line.
+        // GUI-mode /logout reopens the LOGIN GUI and must NOT append a chat line.
         assertTrue(bridge.chats.stream().noneMatch(c -> I18n.stripFormatting(c).contains("Logged out")),
                 "GUI-mode /logout reopens the GUI without any chat logout line");
         Messages.Challenge chAfterLogout = lastChallenge(beforeLogout);

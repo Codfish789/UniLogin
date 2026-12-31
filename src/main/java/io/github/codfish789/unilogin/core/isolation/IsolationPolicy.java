@@ -5,10 +5,10 @@ import java.util.UUID;
 import java.util.function.IntPredicate;
 
 /**
- * Pure policy for unauthenticated isolation modes (UX_STANDARD.md §5).
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code void} (default since 2026-12-25): unauthenticated players are moved to the custom
+ *   <li>{@code void} (default): unauthenticated players are moved to the custom
  *       empty dimension {@code unilogin:void} as spectators (no terrain, per-player spread spot),
  *       and their movement is completely frozen at that spot (2b2t-style waiting server; only
  *       looking around is allowed) until authentication succeeds.</li>
@@ -26,7 +26,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
-    /** 2026-12-25 default isolation is void (missing key / invalid value fall back to void). */
+    /** default isolation is void (missing key / invalid value fall back to void). */
     public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
@@ -99,7 +99,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-139/143 (anchor landing): resolve a safe anchor Y from the player's current Y by scanning
+     * (anchor landing): resolve a safe anchor Y from the player's current Y by scanning
      * downward (at most 24 blocks) for the highest full solid non-liquid block that has two
      * passable blocks above it; the anchor becomes {@code groundBlockY + 1}. On flat ground (feet
      * at y=65, solid block at y=64) this returns 65.0 unchanged; for a mid-air player (e.g. knocked

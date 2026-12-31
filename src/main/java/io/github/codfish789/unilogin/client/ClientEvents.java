@@ -42,7 +42,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        // task-139/143: a play-packet Challenge may already have been processed when this join
+        // a play-packet Challenge may already have been processed when this join
         // callback fires (same ordering defect as Fabric JOIN, where an unconditional reset wiped
         // the accepted Challenge + sent ClientHello). Only defensively reset when no Challenge or
         // hello state exists yet; disconnect/idle ticks below reset stale state between connections.
@@ -64,7 +64,7 @@ public final class ClientEvents {
             return;
         }
         try {
-            // task-139/143: same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
+            // same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
             // / auth state BEFORE the next connection's first Challenge, so the first Challenge
             // triggers ClientHello again. Reset while no play connection/player exists (idempotent;
             // never while a live connection exists, so an accepted Challenge is never wiped).
@@ -80,7 +80,7 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
-            // 2026-12-25 client movement freeze while locked: no residual velocity/flight, no
+            // client movement freeze while locked: no residual velocity/flight, no
             // sprint/sneak movement. Mouse look stays untouched (only PlayerInput is cleared).
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.player != null && ClientState.isInteractionLocked()) {
@@ -99,7 +99,7 @@ public final class ClientEvents {
     }
 
     /**
-     * 2026-12-25 hard-freeze for Mod clients: clear every local movement input each tick
+     * hard-freeze for Mod clients: clear every local movement input each tick
      * (W/A/S/D, space/jump, sneak/shift, sprint, spectator/creative flight) while a UniLogin
      * Challenge is pending. Forge fires {@link MovementInputUpdateEvent} from LocalPlayer.aiStep
      * AFTER the keyboard Input.tick, so clearing the Input here means the movement step this tick

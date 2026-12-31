@@ -481,9 +481,9 @@ public final class ProtocolCodec {
                 }
             } else if (!(requestId == 0 && action == 0)
                     && action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
-                // task-157 / task-175: chat-command & auto-login success is a server-initiated
+                // chat-command & auto-login success is a server-initiated
                 // proactive AuthResult with requestId=0, action=0, code=OK, authMethod 1..4
-                // (contract §3.4). Raw clients never parsed this Java-side; real Forge clients do.
+                // Raw clients never parsed this Java-side; real Forge clients do.
                 // Request-based GUI auth still requires action LOGIN/REGISTER; any other shape
                 // (e.g. action=0 with requestId!=0 and authMethod!=0) remains rejected.
                 throw malformed("OK with authMethod requires login/register action");

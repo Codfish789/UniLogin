@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-198 / sec-auditor task-194 MoveGuard A (Forge): the handleMovePlayer HEAD mixin runs on
+ * MoveGuard A (Forge): the handleMovePlayer HEAD mixin runs on
  * the Netty thread BEFORE vanilla PacketUtils.ensureRunningOnSameThread(). It must only defer
  * (return without cancelling / teleporting / touching rotation or movement state) off-thread so
  * vanilla re-dispatches the packet onto the server thread, where the locked move guard may

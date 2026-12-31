@@ -24,7 +24,7 @@ import net.minecraftforge.eventbus.api.Cancelable;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-122/143: Forge 50 (1.20.6) event-cancel audit. The 1.8.9 P0 used
+ * Forge 50 (1.20.6) event-cancel audit. The 1.8.9 used
  * {@code LivingSetAttackTargetEvent} which is NOT cancelable and does not exist in Forge 50; this
  * branch uses the @Cancelable {@code LivingChangeTargetEvent} (covers both MOB_TARGET and
  * BEHAVIOR_TARGET) plus a non-cancel mob cleanse pass. Non-cancelable events we touch
@@ -69,7 +69,7 @@ final class ForgeEventCancelAuditTest {
                 PlayerInteractEvent.class}) {
             assertFalse(cancelable(ev), "must remain non-cancelable (cancel() skips via isCancelable): " + ev.getName());
         }
-        // 1.8.9 P0 event must not exist on Forge 50 and is never referenced.
+        // 1.8.9 event must not exist on Forge 50 and is never referenced.
         assertThrows(ClassNotFoundException.class, () -> Class.forName(
                 "net.minecraftforge.event.entity.living.LivingSetAttackTargetEvent", false,
                 ForgeEventCancelAuditTest.class.getClassLoader()));

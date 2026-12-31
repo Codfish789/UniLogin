@@ -33,7 +33,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Asynchronous JSONL audit writer (RUNTIME.md §8). All records contain the fixed field set; the
+ * Asynchronous JSONL audit writer. All records contain the fixed field set; the
  * writer only accepts already-sanitized metadata. Writes/flushes on a dedicated daemon thread.
  */
 public final class AuditLog implements AutoCloseable {
