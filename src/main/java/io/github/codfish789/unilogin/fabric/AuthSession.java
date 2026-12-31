@@ -1,0 +1,134 @@
+package io.github.codfish789.unilogin.fabric;
+
+import io.github.codfish789.unilogin.api.AuthState;
+import io.github.codfish789.unilogin.core.db.Database;
+import io.github.codfish789.unilogin.core.protocol.NonceLedger;
+import net.minecraft.nbt.NbtCompound;
+
+import java.security.KeyPair;
+import java.util.UUID;
+
+/** Per-connection UniLogin state. Keys are the final GameProfile UUID; no long-lived entity reference is stored. */
+final class AuthSession {
+    final UUID playerId;
+    final String username;
+    final String usernameLower;
+    final String offlineUuid;
+    final boolean offlineArrival;
+    final UUID incomingUuid;
+
+    AuthState state = AuthState.UNAUTHENTICATED;
+    boolean closed;
+    boolean hello;
+    boolean clientCompatible;
+    boolean graceDegraded;
+    boolean incompatible;
+    boolean reminderActive;
+    /** persistent title reminder is currently shown to this client (cleared on auth/GUI/chat/interval0). */
+    boolean titleShown;
+    /** form for which the persistent title was built (1 LOGIN, 2 REGISTER; -1 = none). */
+    int titleForm = -1;
+    /** last displayed actionbar countdown/attempts (change -> immediate actionbar refresh). */
+    int titleSeconds = -1;
+    int titleAttempts = -1;
+
+    // unauthenticated void isolation (in-memory return anchor, separate from the protection
+    // anchor fields so lockdown/pending_restore anchors are never mixed up). Stale void playerdata
+    // after a crash is handled at prepare time via the overworld spawn fallback.
+    boolean isolationVoidActive;
+    String isolationReturnDim;
+    double isolationReturnX, isolationReturnY, isolationReturnZ;
+    float isolationReturnYaw, isolationReturnPitch;
+    net.minecraft.world.GameMode isolationReturnGameMode;
+    /** void entry failed (missing world / teleport error) -> lockdown fallback, stop pre-void filtering. */
+    boolean isolationVoidFailed;
+    /**
+     * true only while the server itself deliberately sends a locked player-list resync/hide
+     * or the Team/Scoreboard/BossBar clear packets (so they pass the locked-info filter); reset in
+     * closeSession. Never set by client input.
+     */
+    boolean isolationListSyncBypass;
+
+    int mode; // 0 unknown, 1 GUI, 2 CHAT
+    int violations;
+    int remainingAttempts;
+    int currentForm = 1; // 1 LOGIN, 2 REGISTER
+    int pendingAction;
+    int pendingRequestIdInt;
+
+    long authDeadline;
+    long challengeIssuedAt;
+    long challengeExpiresAt;
+    long graceDeadline;
+    long lastAcceptedAt;
+    long lastGuiOpenAt;
+    long nextReminderAt;
+    /** LOGIN_MODE: forced-CHAT periodic chat reminder schedule (independent of the title actionbar refresh nextReminderAt). */
+    long chatReminderAt = Long.MAX_VALUE;
+    long lastCorrectionAt;
+    long attemptToken;
+    boolean inFlight;
+    long pendingRequestId;
+    boolean pendingFromCommand;
+    boolean autoInFlight;
+
+    KeyPair rsa;
+    final NonceLedger ledger = new NonceLedger();
+    byte[] currentNonce;
+
+    String clientLocale; // from ClientHello (normalized), may be null
+    String ip;
+    boolean ipConfirmed;
+    boolean ipSessionAllowed;
+    boolean ipBanAllowed;
+    boolean ipRegLimitAllowed;
+    boolean strongPremium;
+
+    boolean authSuccessFired;
+    long connectedAt = System.currentTimeMillis();
+    int remainingLock() {
+        return remainingAttempts;
+    }
+
+    // protection anchor (in-memory)
+    boolean anchored;
+    String anchorDimension;
+    double anchorX, anchorY, anchorZ;
+    float anchorYaw, anchorPitch;
+    boolean savedAllowFlying;
+    boolean savedFlying;
+    long savedInvulnerableTime;
+    long lastGuidanceAt;
+
+    // pre-lock vital snapshots (prevent /logout refill/extinguish exploit; honor protection flags)
+    boolean vitalSnapshotSaved;
+    float savedHealth;
+    int savedFoodLevel = 20;
+    float savedSaturation = 5.0f;
+    int savedAir = 300;
+    int savedFireTicks = 0;
+    boolean blindnessApplied;
+
+    // resolved plan for the UI form / attempt
+    Database.AccountRecord account;
+
+    // pending_restore / safeSpawn / inventoryBackup state for this episode (in-memory only; the
+    // authoritative copy lives in unilogin_pending_restore until recovery succeeds and the row is
+    // deleted). Never holds an entity reference.
+    boolean restoreArmed;
+    Database.PendingRestore restoreRow;
+    NbtCompound restoreInventory;
+
+    AuthSession(UUID playerId, String username, String offlineUuid, boolean offlineArrival) {
+        this.playerId = playerId;
+        this.username = username;
+        this.usernameLower = username.toLowerCase(java.util.Locale.ROOT);
+        this.offlineUuid = offlineUuid;
+        this.offlineArrival = offlineArrival;
+        this.incomingUuid = playerId;
+    }
+
+    String playerKey() {
+        return playerId.toString();
+    }
+}

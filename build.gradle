@@ -1,0 +1,177 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'com.gradleup.shadow' version '8.3.8'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'Fabric'
+        url = 'https://maven.fabricmc.net/'
+    }
+}
+
+configurations {
+    // Pure-Java runtime libraries shaded and relocated into the Universal Jar (never MC / Fabric).
+    bundled {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+    implementation.extendsFrom bundled
+    testImplementation.extendsFrom bundled
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Fabric API and Minecraft are provided by the runtime environment and are never embedded.
+    bundled("org.xerial:sqlite-jdbc:${project.sqlite_version}") { transitive = false }
+    bundled("com.mysql:mysql-connector-j:${project.mysql_version}") { transitive = false }
+    bundled("org.mariadb.jdbc:mariadb-java-client:${project.mariadb_version}") { transitive = false }
+    bundled("org.postgresql:postgresql:${project.postgresql_version}") { transitive = false }
+    bundled("com.h2database:h2:${project.h2_version}") { transitive = false }
+    bundled("com.zaxxer:HikariCP:${project.hikari_version}") { transitive = false }
+    bundled("at.favre.lib:bcrypt:${project.bcrypt_version}") { transitive = false }
+    bundled("at.favre.lib:bytes:1.5.0") { transitive = false }
+
+    testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    inputs.properties([
+        version: project.version,
+        minecraft_version: project.minecraft_version,
+        loader_version: project.loader_version,
+        fabric_version: project.fabric_version,
+        mod_id: project.mod_id
+    ])
+    filesMatching('fabric.mod.json') {
+        expand inputs.properties
+    }
+    doLast {
+        def modJson = new File(destinationDir, 'fabric.mod.json')
+        if (modJson.exists()) {
+            def parsed = new groovy.json.JsonSlurper().parse(modJson)
+            parsed.jars = []
+            modJson.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(parsed))
+        }
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+    options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked']
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    maxHeapSize = '1G'
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+    // Tests are pure JVM (JUnit) and need no display or running Minecraft.
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'unilogin.test', 'true'
+}
+
+def uniLoginManifest = [
+    'Implementation-Title': 'UniLogin',
+    'Implementation-Version': project.version,
+    'Implementation-Vendor': 'Codfish789',
+    'UniLogin-Spec-Version': '1.0',
+    'UniLogin-Protocol-Version': '1',
+    'UniLogin-Schema-Version': '1',
+    'UniLogin-API-Version': '1.0.0',
+    'UniLogin-Minecraft-Version': project.minecraft_version,
+    'UniLogin-Mod-Loader': 'Fabric'
+]
+
+jar {
+    archiveClassifier = 'dev'
+    manifest {
+        attributes(uniLoginManifest)
+    }
+}
+
+tasks.named('shadowJar') {
+    configurations = [project.configurations.bundled]
+    // Relocate both the JDBC plugin descriptors and their provider class names.
+    mergeServiceFiles()
+    archiveClassifier = 'dev-shadow'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    manifest {
+        attributes(uniLoginManifest)
+    }
+    // Relocate non-JNI bundled libraries under io.github.codfish789.unilogin.libs.*
+    // (org.sqlite stays un-relocated for JNI native library bindings).
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'at.favre', 'io.github.codfish789.unilogin.libs.at.favre'
+    relocate 'com.zaxxer.hikari', 'io.github.codfish789.unilogin.libs.com.zaxxer.hikari'
+
+    exclude 'org/slf4j/**'
+    exclude 'com/sun/jna/**'
+    exclude 'com/google/protobuf/**'
+    exclude 'waffle/**'
+    exclude 'com/github/benmanes/caffeine/**'
+    exclude 'org/checkerframework/**'
+    exclude 'META-INF/MANIFEST.MF'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'META-INF/maven/**'
+    exclude 'module-info.class'
+    exclude 'META-INF/versions/**'
+    exclude 'LICENSE*', 'NOTICE*', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'META-INF/AL2.0', 'META-INF/LGPL2.1', 'META-INF/DEPENDENCIES'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+// Loom's remapped jar is the single Universal Jar deliverable:
+// build/libs/UniLogin-1.0.0-1.17.1-Fabric.jar
+tasks.named('remapJar') {
+    dependsOn tasks.named('shadowJar')
+    inputFile.set(tasks.named('shadowJar').flatMap { it.archiveFile })
+    archiveFileName = "${project.archives_base_name}.jar"
+    inputs.file(project.file('LICENSE'))
+    inputs.file(project.file('THIRD_PARTY_NOTICES.md'))
+    doLast {
+        def outJar = archiveFile.get().asFile.toPath()
+        def uri = URI.create("jar:${outJar.toUri()}")
+        java.nio.file.FileSystems.newFileSystem(uri, [:]).withCloseable { fs ->
+            def lic = project.file('LICENSE').toPath()
+            def notices = project.file('THIRD_PARTY_NOTICES.md').toPath()
+            java.nio.file.Files.createDirectories(fs.getPath('/META-INF'))
+            java.nio.file.Files.copy(lic, fs.getPath('/LICENSE'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(lic, fs.getPath('/META-INF/LICENSE'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(notices, fs.getPath('/THIRD_PARTY_NOTICES.md'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(notices, fs.getPath('/META-INF/THIRD_PARTY_NOTICES.md'), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+tasks.named('build') {
+    dependsOn 'check'
+}
