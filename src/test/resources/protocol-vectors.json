@@ -1,0 +1,724 @@
+{
+  "schema": "unilogin-protocol-vectors",
+  "formatVersion": 1,
+  "specVersion": "1.0",
+  "protocolVersion": 1,
+  "schemaVersion": 1,
+  "apiVersion": "1.0.0",
+  "modVersion": "1.0.0",
+  "generatedAt": "2026-12-23T19:25:00+08:00",
+  "generator": "Protocol 1 interoperability test vectors (JCA)",
+  "warning": "TEST-ONLY KEY MATERIAL. The RSA-2048 private key below is public test material used solely for protocol vectors. NEVER use it in production or on a real server. Test username/password are public examples. Do not modify vectors to make an implementation pass; report discrepancies to the contract owner.",
+  "channels": {
+    "1.6.4": "unilogin",
+    "1.7.10+": "unilogin:auth"
+  },
+  "transport": {
+    "wireLayout": "wire = transportDiscriminator(u8, == messageType) || appFrame",
+    "appFrameLayout": "appFrame = magic[4]='ULGN' || protocolVersion(u16be=1) || messageType(u8) || fields",
+    "discriminatorEqualsMessageType": true,
+    "unregisteredDiscriminators": "0x00, 0x07-0x10, 0x14-0xFF: dropped at transport; Forge/NeoForge IndexedMessageCodec drops before decoder (no ERROR(34)); Fabric/legacy adapters silently drop (MAY send one ERROR(34)); never counted as application violation, never disconnect compliant peers",
+    "maxInboundMessageBytesDefault": 4096,
+    "maxFrameBytesHardCap": 4096,
+    "maxApplicationProtocolViolations": 8,
+    "forgeNeoForgeNote": "one SimpleChannel('unilogin:auth', version '1', accept-all predicates); register 9 messages with index=messageType and NO fixed direction; encoder writes appFrame only; decoder receives appFrame only; forbidden to register any other index",
+    "fabricNote": "CustomPayload channel 'unilogin:auth'; payload data = wire (explicit discriminator byte + appFrame)",
+    "legacyNote": "1.7.10 Forge: FMLEventChannel + FMLProxyPacket with wire, OR SimpleNetworkWrapper registered with id=messageType; 1.6.4: channel 'unilogin' raw Packet250CustomPayload with wire"
+  },
+  "limits": {
+    "protocolVersion": 1,
+    "magicHex": "554c474e",
+    "magicAscii": "ULGN",
+    "aadLabelAscii": "unilogin:auth:v1",
+    "aadLabelHex": "756e696c6f67696e3a617574683a7631",
+    "aadLength": 24,
+    "nonceLength": 16,
+    "requestIdLength": 8,
+    "rsaBits": 2048,
+    "rsaPublicKeyDerMin": 256,
+    "rsaPublicKeyDerMax": 512,
+    "rsaPublicKeyDerTestKey": 294,
+    "rsaCiphertextLength": 256,
+    "aesKeyLength": 16,
+    "ivLength": 12,
+    "gcmTagLength": 16,
+    "gcmTagBits": 128,
+    "usernameMinBytes": 1,
+    "usernameMaxBytes": 48,
+    "passwordMinBytes": 0,
+    "passwordMaxBytes": 128,
+    "plaintextMinLength": 29,
+    "plaintextMaxLength": 204,
+    "ciphertextMinLength": 45,
+    "ciphertextMaxLength": 220,
+    "authSubmitAppFrameMinLength": 332,
+    "authSubmitAppFrameMaxLength": 507,
+    "authSubmitWireMinLength": 333,
+    "authSubmitWireMaxLength": 508,
+    "challengeAppFrameMaxLength": 1447,
+    "challengeWireMaxLength": 1448,
+    "defaultWhitelistRegex": "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$",
+    "whitelistRegexMinBytes": 1,
+    "whitelistRegexMaxBytes": 256,
+    "titleMaxBytes": 128,
+    "welcomeMaxBytes": 512,
+    "localeMinBytes": 2,
+    "localeMaxBytes": 32,
+    "clientModVersionMinBytes": 1,
+    "clientModVersionMaxBytes": 32,
+    "protocolDefaults": {
+      "ui.defaultUiMode": "GUI",
+      "protocol.challengeTtlMs": 30000,
+      "protocol.authTimeoutSeconds": 60,
+      "protocol.authTimeoutSecondsLegacy1710": 120,
+      "protocol.noClientGraceTicks": 40,
+      "protocol.minSubmitIntervalMs": 750,
+      "protocol.maxInboundMessageBytes": 4096,
+      "protocol.maxUsernameBytes": 48,
+      "protocol.guiReopenCooldownMs": 1000,
+      "protocol.chatReminderIntervalSeconds": 10,
+      "auth.maxFailuresPerConnection": 3,
+      "protocol.maxInFlightPerPlayer": 1
+    },
+    "messageTypes": {
+      "S2C_AUTH_CHALLENGE": {
+        "discriminator": 1,
+        "direction": "S2C",
+        "appFrameLen": "39 + rsaPublicKeyLen + whitelistLen + titleLen + welcomeLen",
+        "wireLen": "appFrameLen + 1",
+        "exampleAppFrameLen": 389,
+        "exampleWireLen": 390
+      },
+      "S2C_MODE_STATE": {
+        "discriminator": 2,
+        "direction": "S2C",
+        "appFrameLen": 12,
+        "wireLen": 13
+      },
+      "S2C_OPEN_GUI": {
+        "discriminator": 3,
+        "direction": "S2C",
+        "appFrameLen": 11,
+        "wireLen": 12
+      },
+      "S2C_AUTH_RESULT": {
+        "discriminator": 4,
+        "direction": "S2C",
+        "appFrameLen": 32,
+        "wireLen": 33
+      },
+      "S2C_KICK": {
+        "discriminator": 5,
+        "direction": "S2C",
+        "appFrameLen": 17,
+        "wireLen": 18
+      },
+      "S2C_ERROR": {
+        "discriminator": 6,
+        "direction": "S2C",
+        "appFrameLen": 15,
+        "wireLen": 16
+      },
+      "C2S_CLIENT_HELLO": {
+        "discriminator": 17,
+        "direction": "C2S",
+        "appFrameLen": "10 + localeLen + clientModVersionLen",
+        "wireLen": "appFrameLen + 1",
+        "exampleAppFrameLen": 20,
+        "exampleWireLen": 21
+      },
+      "C2S_MODE_SWITCH": {
+        "discriminator": 18,
+        "direction": "C2S",
+        "appFrameLen": 8,
+        "wireLen": 9
+      },
+      "C2S_AUTH_SUBMIT": {
+        "discriminator": 19,
+        "direction": "C2S",
+        "appFrameLen": "287 + ciphertextLen (332..507)",
+        "wireLen": "288 + ciphertextLen (333..508)",
+        "exampleAppFrameLen": 354,
+        "exampleWireLen": 355
+      }
+    }
+  },
+  "resultCodes": {
+    "OK": 0,
+    "ERR_INVALID_PASSWORD": 1,
+    "ERR_NOT_REGISTERED": 2,
+    "ERR_ALREADY_REGISTERED": 3,
+    "ERR_PASSWORD_TOO_SHORT": 4,
+    "ERR_PASSWORD_TOO_LONG": 5,
+    "ERR_PASSWORD_CHARSET": 6,
+    "ERR_PASSWORD_EQUALS_USERNAME": 7,
+    "ERR_PASSWORD_WEAK": 8,
+    "ERR_CONFIRM_MISMATCH": 9,
+    "ERR_USERNAME_MISMATCH": 10,
+    "ERR_RATE_LIMITED": 11,
+    "ERR_REQUEST_IN_FLIGHT": 12,
+    "ERR_SERVER_BUSY": 13,
+    "ERR_NONCE_INVALID": 14,
+    "ERR_NONCE_EXPIRED": 15,
+    "ERR_NONCE_REPLAYED": 16,
+    "ERR_DECRYPT_FAILED": 17,
+    "ERR_BAD_REQUEST": 18,
+    "ERR_UNSUPPORTED_ACTION": 19,
+    "ERR_ALREADY_AUTHENTICATED": 20,
+    "ERR_REGISTER_DISABLED": 21,
+    "ERR_REGISTER_IP_LIMIT": 22,
+    "ERR_ACCOUNT_TEMP_BANNED": 23,
+    "ERR_IP_TEMP_BANNED": 24,
+    "ERR_TOO_MANY_ATTEMPTS": 25,
+    "ERR_IDLE_TIMEOUT": 26,
+    "ERR_IDENTITY_CONFLICT": 27,
+    "ERR_STORAGE_UNAVAILABLE": 28,
+    "ERR_SHUTTING_DOWN": 29,
+    "ERR_PROTOCOL_VERSION": 30,
+    "ERR_PROTOCOL_VIOLATION": 31,
+    "ERR_ADMIN_DISCONNECT": 32,
+    "ERR_INTERNAL": 33,
+    "ERR_UNSUPPORTED_MESSAGE": 34,
+    "ERR_INVALID_STATE": 35,
+    "ERR_PREAUTH_DENIED": 36,
+    "ERR_RESTORE_FAILED": 37
+  },
+  "resultCodeUsage": {
+    "authResultAllowed": "0-8, 10-24, 27-29, 33, 36, 37",
+    "kickAllowed": "23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 36, 37",
+    "errorAllowed": "13, 18, 20, 28, 29, 30, 33, 34, 35",
+    "localOnlyNeverOnWire": "9 ERR_CONFIRM_MISMATCH",
+    "notes": "ERR_ACCOUNT_TEMP_BANNED(23), ERR_IP_TEMP_BANNED(24), ERR_TOO_MANY_ATTEMPTS(25), ERR_IDLE_TIMEOUT(26), ERR_PROTOCOL_VIOLATION(31), ERR_ADMIN_DISCONNECT(32) are kick reasons; 25/26 are not AuthResult codes; 21 is AuthResult only, never a kick reason; pre-Play rejections (anti-impersonation, login-phase bans, registration disabled) use vanilla disconnect with localized text, not S2C_KICK."
+  },
+  "crypto": {
+    "rsa": {
+      "algorithm": "RSA",
+      "modulusBits": 2048,
+      "publicExponent": 65537,
+      "oaep": {
+        "transformation": "RSA/ECB/OAEPPadding",
+        "alternativeTransformation": "RSA/ECB/OAEPWithSHA-256AndMGF1Padding (only together with the explicit OAEPParameterSpec below)",
+        "hash": "SHA-256",
+        "mgf": "MGF1",
+        "mgfHash": "SHA-256",
+        "oaepLabel": "",
+        "parameterSpec": "new OAEPParameterSpec(\"SHA-256\", \"MGF1\", MGF1ParameterSpec.SHA256, PSource.PSpecified.DEFAULT)",
+        "ciphertextLength": 256,
+        "plaintextAesKeyLength": 16,
+        "warning": "Do NOT rely on SunJCE default OAEP parameters for OAEPWithSHA-256AndMGF1Padding: it uses MGF1-SHA1 and will fail on these ciphertexts."
+      },
+      "testOnlyPublicKeySpkiDerBase64": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0s/fxLHDvB9FT5vMqJkdlVEEzDXQTe9NX5Vkl0yodJG1RvZQtI2KvLuzCaBPoaMpGpTP0KpT3OIAVulsqjdFz3fl0jxJENX4lhMMl6lA94zFyAeklLn/nyyyEWVWZIHgRgAgxNUPfBSCVn64/7JrYqSvLLvvF4XPQnRy+4CUHPJZUlecHvfIAS6pYWgyJV3mvr3j4ufAbEFoJjOeuc7e9ZeGQrlgPeTaV3Xf0oDOWOhqm7lYFzBfj70RhGZEdZd62wHfA4DL/nvD5c3xkvQyClPcAoIztWyoxhFRg7JO0OqhSTAEgmlHKQCPFTGsbnT3Y7Aos/oUxFVvm3lXdJa0MQIDAQAB",
+      "testOnlyPublicKeySpkiDerHex": "30820122300d06092a864886f70d01010105000382010f003082010a0282010100d2cfdfc4b1c3bc1f454f9bcca8991d955104cc35d04def4d5f9564974ca87491b546f650b48d8abcbbb309a04fa1a3291a94cfd0aa53dce20056e96caa3745cf77e5d23c4910d5f896130c97a940f78cc5c807a494b9ff9f2cb21165566481e0460020c4d50f7c1482567eb8ffb26b62a4af2cbbef1785cf427472fb80941cf25952579c1ef7c8012ea9616832255de6bebde3e2e7c06c416826339eb9cedef5978642b9603de4da5775dfd280ce58e86a9bb95817305f8fbd1184664475977adb01df0380cbfe7bc3e5cdf192f4320a53dc028233b56ca8c6115183b24ed0eaa149300482694729008f1531ac6e74f763b028b3fa14c4556f9b79577496b4310203010001",
+      "testOnlyPublicKeySpkiDerLength": 294,
+      "testOnlyPublicKeySpkiDerSha256Hex": "701f9c24e6f1d37d319bd5aa56cdb89c61aa37a05e3dd3dca155906f249c197a",
+      "testOnlyPrivateKeyPkcs8Base64": "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDSz9/EscO8H0VPm8yomR2VUQTMNdBN701flWSXTKh0kbVG9lC0jYq8u7MJoE+hoykalM/QqlPc4gBW6WyqN0XPd+XSPEkQ1fiWEwyXqUD3jMXIB6SUuf+fLLIRZVZkgeBGACDE1Q98FIJWfrj/smtipK8su+8Xhc9CdHL7gJQc8llSV5we98gBLqlhaDIlXea+vePi58BsQWgmM565zt71l4ZCuWA95NpXdd/SgM5Y6GqbuVgXMF+PvRGEZkR1l3rbAd8DgMv+e8PlzfGS9DIKU9wCgjO1bKjGEVGDsk7Q6qFJMASCaUcpAI8VMaxudPdjsCiz+hTEVW+beVd0lrQxAgMBAAECggEAAkOEr+BHzYyZajAuW64fPPP8hPPb+4ZDErBwPtauJWhOJcet2K5/a6TpWIRd7oqpvZUVATTfBytvHP/PMKm8yGxNbbtDfpiJnZTxSOyim7XphsscN5OivNMWS20G5zfk0GOednaiPq8asjKUqnxAPnQtxGF1QQ+pCNnmxTAdhw0HKZ0lFYxj3BkX+KEzQKjUtYyxk/xaJu/TCy5xSOae6+FlGFKZK292VX0CUHOMRZ4tmyaHlHm5lbDrXt9HMTQIjHUnewOoGzRYhSYgReR90cBa5oNm0+oCOZ3csbtKGRKfsZBk/PLJ2rEXC+RogdE9bjB9oLRJh77JhIAJ8qXtBQKBgQD+I+E0snigZWq9GDlNgNllBwAWJ7Wb6PydY3uj34aixiO3PBF2n9KfPYFYDB9EAZR5EWbWvGeGcSVkMKuzIorblSnXZ/mKLqI1Cd0UpbMuYRNRKKOXtbmyZmc+9XCZb1mSbAU6bM6fJ+93Cy5fZuqzAGIFI+Npf70aGNQ+BQ/ZJQKBgQDUWtIuybiSeArVA7uIBj/Ng/CvM1rVj7x6XcdcfV/ag4yNvexk6/XCWWYBj1IXDt2jZJ+KLJD8+x+z814l1qZ+iYV6OSu557Gk3m8eN0ZkygS9GTycENsEVUPsU4Oz+edbASXcDpeLi/RcV7F9gpW6ADUyULu7t23zXvmxmn8/HQKBgGejbiW1Wmfes+alSEkI8J64ehqO2wrXupzcgwFTGG6s6sfAoUaE6rmxtVuYpe9vzYKJzCxp7LXw0lTHXF3TCll9vPBxIFxvpAqJGTVgVW/meqAwOHaXz0CnbhdItEB+HkMN9hvbX2+cM5WSY7jYGYIh99csyYKuawmHcpZQLiRZAoGABOBlDUACphJtpUClsNT76BtMjqluP5NCb8jxiBU0+06kDqk64YJtrV3iMsz4xKDJxDPOWhz142lc7AP9uH66ahN8Zjcj4uwIL1IQWTBJxIzDGRiYRLk6Xloa6jVsw9hMUNGw7eHD5yd6oBg/cjNqfs/8aMBj30ayFrGqqEJ1A50CgYEAtJ0KdRtR8YvcyxEiF9UxOPgti9Xrr68lLVkd0dfl31FctA5mgUtDDshsLGD1S2o7NW7yRKPCMB0KFzOUYWrd6Ij5TuRB6VzBclGQQdFjdWHWIuE1fpPSNr5j+MLGohi3Qabv1IRR1RmYkE77gxJcGdZjLJs7ldqxcN/M5SwGYmo=",
+      "testOnlyPrivateKeyPkcs8Length": 1217,
+      "kat": {
+        "name": "rsa_oaep_sha256_mgf1_sha256_aes_key_wrap",
+        "plaintextAesKeyHex": "000102030405060708090a0b0c0d0e0f",
+        "oaepCiphertextHex": "a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4a",
+        "oaepCiphertextLen": 256,
+        "note": "RSA-OAEP is randomized: this is one valid ciphertext (canonical for the AuthSubmit vector); decryption with the test private key + explicit OAEPParameterSpec MUST yield plaintextAesKeyHex."
+      },
+      "decryptionVerifiedOnJdksByArchitect": [
+        "8u503",
+        "11",
+        "17",
+        "21",
+        "25",
+        "26"
+      ]
+    },
+    "aesGcm": {
+      "transformation": "AES/GCM/NoPadding",
+      "keyBits": 128,
+      "ivLength": 12,
+      "tagBits": 128,
+      "tagLength": 16,
+      "aadConstruction": "AAD = ASCII('unilogin:auth:v1') [16 bytes] || requestId(u64be) [8 bytes] = 24 bytes",
+      "aadLabelAscii": "unilogin:auth:v1",
+      "aadLabelHex": "756e696c6f67696e3a617574683a7631",
+      "ciphertextIncludesTag": true,
+      "kat": {
+        "name": "auth_submit_login_kat",
+        "keyHex": "000102030405060708090a0b0c0d0e0f",
+        "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+        "requestIdHex": "1122334455667788",
+        "aadHex": "756e696c6f67696e3a617574683a76311122334455667788",
+        "nonceHex": "00112233445566778899aabbccddeeff",
+        "action": 1,
+        "username": "TestUser",
+        "password": "TestPass_123!@#",
+        "plaintextHex": "00112233445566778899aabbccddeeff112233445566778801085465737455736572000f54657374506173735f313233214023",
+        "plaintextLength": 51,
+        "ciphertextAndTagHex": "aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+        "ciphertextAndTagLength": 67,
+        "ciphertextLengthWithoutTag": 51,
+        "tagHex": "f5d3dc7f2f67890a08678160ead4a2c5",
+        "note": "AES-GCM is deterministic for fixed key/IV/AAD/plaintext. Ciphertext bytes are followed by the 16-byte authentication tag; ciphertextLen counts both."
+      }
+    }
+  },
+  "vectors": [
+    {
+      "name": "s2c_auth_challenge",
+      "description": "S2C challenge with test RSA public key, default GUI mode, 30s challenge TTL, 60s auth timeout, 3 attempts, password 6..64, default whitelist regex, title/welcome text",
+      "direction": "S2C",
+      "discriminator": 1,
+      "messageType": 1,
+      "appFrameLen": 389,
+      "wireLen": 390,
+      "appFrameHex": "554c474e00010100112233445566778899aabbccddeeff012630820122300d06092a864886f70d01010105000382010f003082010a0282010100d2cfdfc4b1c3bc1f454f9bcca8991d955104cc35d04def4d5f9564974ca87491b546f650b48d8abcbbb309a04fa1a3291a94cfd0aa53dce20056e96caa3745cf77e5d23c4910d5f896130c97a940f78cc5c807a494b9ff9f2cb21165566481e0460020c4d50f7c1482567eb8ffb26b62a4af2cbbef1785cf427472fb80941cf25952579c1ef7c8012ea9616832255de6bebde3e2e7c06c416826339eb9cedef5978642b9603de4da5775dfd280ce58e86a9bb95817305f8fbd1184664475977adb01df0380cbfe7bc3e5cdf192f4320a53dc028233b56ca8c6115183b24ed0eaa149300482694729008f1531ac6e74f763b028b3fa14c4556f9b79577496b431020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e001457656c636f6d6520746f20556e694c6f67696e21",
+      "wireHex": "01554c474e00010100112233445566778899aabbccddeeff012630820122300d06092a864886f70d01010105000382010f003082010a0282010100d2cfdfc4b1c3bc1f454f9bcca8991d955104cc35d04def4d5f9564974ca87491b546f650b48d8abcbbb309a04fa1a3291a94cfd0aa53dce20056e96caa3745cf77e5d23c4910d5f896130c97a940f78cc5c807a494b9ff9f2cb21165566481e0460020c4d50f7c1482567eb8ffb26b62a4af2cbbef1785cf427472fb80941cf25952579c1ef7c8012ea9616832255de6bebde3e2e7c06c416826339eb9cedef5978642b9603de4da5775dfd280ce58e86a9bb95817305f8fbd1184664475977adb01df0380cbfe7bc3e5cdf192f4320a53dc028233b56ca8c6115183b24ed0eaa149300482694729008f1531ac6e74f763b028b3fa14c4556f9b79577496b431020301000101001e003c030640001c5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b240008556e694c6f67696e001457656c636f6d6520746f20556e694c6f67696e21",
+      "decoded": {
+        "nonceHex": "00112233445566778899aabbccddeeff",
+        "rsaPublicKeyLen": 294,
+        "rsaPublicKeyDerSha256Hex": "701f9c24e6f1d37d319bd5aa56cdb89c61aa37a05e3dd3dca155906f249c197a",
+        "rsaPublicKeyDerBase64": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0s/fxLHDvB9FT5vMqJkdlVEEzDXQTe9NX5Vkl0yodJG1RvZQtI2KvLuzCaBPoaMpGpTP0KpT3OIAVulsqjdFz3fl0jxJENX4lhMMl6lA94zFyAeklLn/nyyyEWVWZIHgRgAgxNUPfBSCVn64/7JrYqSvLLvvF4XPQnRy+4CUHPJZUlecHvfIAS6pYWgyJV3mvr3j4ufAbEFoJjOeuc7e9ZeGQrlgPeTaV3Xf0oDOWOhqm7lYFzBfj70RhGZEdZd62wHfA4DL/nvD5c3xkvQyClPcAoIztWyoxhFRg7JO0OqhSTAEgmlHKQCPFTGsbnT3Y7Aos/oUxFVvm3lXdJa0MQIDAQAB",
+        "defaultUiMode": 1,
+        "challengeTtlSeconds": 30,
+        "authTimeoutSeconds": 60,
+        "remainingAttempts": 3,
+        "minPasswordLength": 6,
+        "maxPasswordLength": 64,
+        "whitelistRegex": "^[A-Za-z0-9_.\\-!@#%^&*+=?]+$",
+        "whitelistRegexLen": 28,
+        "whitelistRegexUtf8Hex": "5e5b412d5a612d7a302d395f2e5c2d214023255e262a2b3d3f5d2b24",
+        "title": "UniLogin",
+        "welcome": "Welcome to UniLogin!"
+      }
+    },
+    {
+      "name": "s2c_mode_state",
+      "description": "S2C mode state: GUI mode, guiOpen=1, reason=CLIENT_HELLO(1), remaining auth timeout 59s",
+      "direction": "S2C",
+      "discriminator": 2,
+      "messageType": 2,
+      "appFrameLen": 12,
+      "wireLen": 13,
+      "appFrameHex": "554c474e000102010101003b",
+      "wireHex": "02554c474e000102010101003b",
+      "decoded": {
+        "mode": 1,
+        "modeName": "GUI",
+        "guiOpen": 1,
+        "reason": 1,
+        "reasonName": "CLIENT_HELLO",
+        "remainingAuthTimeoutSeconds": 59
+      }
+    },
+    {
+      "name": "s2c_open_gui",
+      "description": "S2C open GUI: form=LOGIN(1), remaining auth timeout 59s, reason=INITIAL(0)",
+      "direction": "S2C",
+      "discriminator": 3,
+      "messageType": 3,
+      "appFrameLen": 11,
+      "wireLen": 12,
+      "appFrameHex": "554c474e00010301003b00",
+      "wireHex": "03554c474e00010301003b00",
+      "decoded": {
+        "form": 1,
+        "formName": "LOGIN",
+        "remainingAuthTimeoutSeconds": 59,
+        "reason": 0,
+        "reasonName": "INITIAL"
+      }
+    },
+    {
+      "name": "s2c_auth_result_ok",
+      "description": "S2C auth result: OK for LOGIN request, remainingAttempts=0xFF (N/A), authMethod=PASSWORD(1)",
+      "direction": "S2C",
+      "discriminator": 4,
+      "messageType": 4,
+      "appFrameLen": 32,
+      "wireLen": 33,
+      "appFrameHex": "554c474e0001040111223344556677880000ff00000000000000000000000001",
+      "wireHex": "04554c474e0001040111223344556677880000ff00000000000000000000000001",
+      "decoded": {
+        "action": 1,
+        "actionName": "LOGIN",
+        "requestIdHex": "1122334455667788",
+        "code": 0,
+        "codeName": "OK",
+        "remainingAttempts": 255,
+        "remainingAttemptsNote": "0xFF = not applicable",
+        "retryAfterMs": 0,
+        "banRemainingMs": 0,
+        "authMethod": 1,
+        "authMethodName": "PASSWORD"
+      }
+    },
+    {
+      "name": "s2c_auth_result_invalid_password",
+      "description": "S2C auth result: wrong password (code 1), remainingAttempts=2, retryAfterMs=250 (remaining submit cooldown)",
+      "direction": "S2C",
+      "discriminator": 4,
+      "messageType": 4,
+      "appFrameLen": 32,
+      "wireLen": 33,
+      "appFrameHex": "554c474e000104011122334455667788000102000000fa000000000000000000",
+      "wireHex": "04554c474e000104011122334455667788000102000000fa000000000000000000",
+      "decoded": {
+        "action": 1,
+        "actionName": "LOGIN",
+        "requestIdHex": "1122334455667788",
+        "code": 1,
+        "codeName": "ERR_INVALID_PASSWORD",
+        "remainingAttempts": 2,
+        "retryAfterMs": 250,
+        "banRemainingMs": 0,
+        "authMethod": 0,
+        "authMethodName": "NONE"
+      }
+    },
+    {
+      "name": "s2c_auth_result_rate_limited",
+      "description": "S2C auth result: rate limited (code 11), nonce NOT consumed, action=0 (rejected before decryption), remainingAttempts=3, retryAfterMs=500",
+      "direction": "S2C",
+      "discriminator": 4,
+      "messageType": 4,
+      "appFrameLen": 32,
+      "wireLen": 33,
+      "appFrameHex": "554c474e000104001122334455667788000b03000001f4000000000000000000",
+      "wireHex": "04554c474e000104001122334455667788000b03000001f4000000000000000000",
+      "decoded": {
+        "action": 0,
+        "actionName": "UNKNOWN",
+        "requestIdHex": "1122334455667788",
+        "code": 11,
+        "codeName": "ERR_RATE_LIMITED",
+        "remainingAttempts": 3,
+        "retryAfterMs": 500,
+        "banRemainingMs": 0,
+        "authMethod": 0,
+        "authMethodName": "NONE"
+      }
+    },
+    {
+      "name": "s2c_auth_result_account_banned",
+      "description": "S2C auth result: account temp-banned (code 23), remainingAttempts=0, banRemainingMs=900000; a S2C_KICK(23) + disconnect follows",
+      "direction": "S2C",
+      "discriminator": 4,
+      "messageType": 4,
+      "appFrameLen": 32,
+      "wireLen": 33,
+      "appFrameHex": "554c474e0001040111223344556677880017000000000000000000000dbba000",
+      "wireHex": "04554c474e0001040111223344556677880017000000000000000000000dbba000",
+      "decoded": {
+        "action": 1,
+        "actionName": "LOGIN",
+        "requestIdHex": "1122334455667788",
+        "code": 23,
+        "codeName": "ERR_ACCOUNT_TEMP_BANNED",
+        "remainingAttempts": 0,
+        "retryAfterMs": 0,
+        "banRemainingMs": 900000,
+        "authMethod": 0,
+        "authMethodName": "NONE"
+      }
+    },
+    {
+      "name": "s2c_auth_result_register_ok_login_required",
+      "description": "S2C auth result: register succeeded but autoLoginOnRegister=false -> OK with action=REGISTER(2), authMethod=0 (NOT authenticated; server rotates Challenge and sends OPEN_GUI(LOGIN) next)",
+      "direction": "S2C",
+      "discriminator": 4,
+      "messageType": 4,
+      "appFrameLen": 32,
+      "wireLen": 33,
+      "appFrameHex": "554c474e0001040211223344556677880000ff00000000000000000000000000",
+      "wireHex": "04554c474e0001040211223344556677880000ff00000000000000000000000000",
+      "decoded": {
+        "action": 2,
+        "actionName": "REGISTER",
+        "requestIdHex": "1122334455667788",
+        "code": 0,
+        "codeName": "OK",
+        "remainingAttempts": 255,
+        "remainingAttemptsNote": "0xFF = not applicable",
+        "retryAfterMs": 0,
+        "banRemainingMs": 0,
+        "authMethod": 0,
+        "authMethodName": "NONE"
+      }
+    },
+    {
+      "name": "s2c_kick_too_many_attempts",
+      "description": "S2C kick: reason=ERR_TOO_MANY_ATTEMPTS(25), banRemainingMs=0; vanilla disconnect follows",
+      "direction": "S2C",
+      "discriminator": 5,
+      "messageType": 5,
+      "appFrameLen": 17,
+      "wireLen": 18,
+      "appFrameHex": "554c474e00010500190000000000000000",
+      "wireHex": "05554c474e00010500190000000000000000",
+      "decoded": {
+        "reason": 25,
+        "reasonName": "ERR_TOO_MANY_ATTEMPTS",
+        "banRemainingMs": 0
+      }
+    },
+    {
+      "name": "s2c_kick_account_banned",
+      "description": "S2C kick: reason=ERR_ACCOUNT_TEMP_BANNED(23), banRemainingMs=900000; vanilla disconnect follows",
+      "direction": "S2C",
+      "discriminator": 5,
+      "messageType": 5,
+      "appFrameLen": 17,
+      "wireLen": 18,
+      "appFrameHex": "554c474e000105001700000000000dbba0",
+      "wireHex": "05554c474e000105001700000000000dbba0",
+      "decoded": {
+        "reason": 23,
+        "reasonName": "ERR_ACCOUNT_TEMP_BANNED",
+        "banRemainingMs": 900000
+      }
+    },
+    {
+      "name": "s2c_error_protocol_version",
+      "description": "S2C error: ERR_PROTOCOL_VERSION(30), serverProtocolVersion=1; server then falls back to chat mode and sends guidance",
+      "direction": "S2C",
+      "discriminator": 6,
+      "messageType": 6,
+      "appFrameLen": 15,
+      "wireLen": 16,
+      "appFrameHex": "554c474e000106001e000100000000",
+      "wireHex": "06554c474e000106001e000100000000",
+      "decoded": {
+        "code": 30,
+        "codeName": "ERR_PROTOCOL_VERSION",
+        "serverProtocolVersion": 1,
+        "retryAfterMs": 0
+      }
+    },
+    {
+      "name": "s2c_error_unsupported_message",
+      "description": "S2C error: ERR_UNSUPPORTED_MESSAGE(34), serverProtocolVersion=1 (optional Fabric/legacy response for an unregistered discriminator; Forge/NeoForge drop those at transport)",
+      "direction": "S2C",
+      "discriminator": 6,
+      "messageType": 6,
+      "appFrameLen": 15,
+      "wireLen": 16,
+      "appFrameHex": "554c474e0001060022000100000000",
+      "wireHex": "06554c474e0001060022000100000000",
+      "decoded": {
+        "code": 34,
+        "codeName": "ERR_UNSUPPORTED_MESSAGE",
+        "serverProtocolVersion": 1,
+        "retryAfterMs": 0
+      }
+    },
+    {
+      "name": "s2c_error_invalid_state",
+      "description": "S2C error: ERR_INVALID_STATE(35), serverProtocolVersion=1 (e.g. AuthSubmit/ModeSwitch before a compatible ClientHello was accepted)",
+      "direction": "S2C",
+      "discriminator": 6,
+      "messageType": 6,
+      "appFrameLen": 15,
+      "wireLen": 16,
+      "appFrameHex": "554c474e0001060023000100000000",
+      "wireHex": "06554c474e0001060023000100000000",
+      "decoded": {
+        "code": 35,
+        "codeName": "ERR_INVALID_STATE",
+        "serverProtocolVersion": 1,
+        "retryAfterMs": 0
+      }
+    },
+    {
+      "name": "c2s_client_hello",
+      "description": "C2S client hello: locale zh_cn, preferredUiMode=AUTO(0), clientModVersion 1.0.0",
+      "direction": "C2S",
+      "discriminator": 17,
+      "messageType": 17,
+      "appFrameLen": 20,
+      "wireLen": 21,
+      "appFrameHex": "554c474e000111057a685f636e0005312e302e30",
+      "wireHex": "11554c474e000111057a685f636e0005312e302e30",
+      "decoded": {
+        "locale": "zh_cn",
+        "preferredUiMode": 0,
+        "preferredUiModeName": "AUTO",
+        "clientModVersion": "1.0.0",
+        "protocolVersionInHeader": 1
+      }
+    },
+    {
+      "name": "c2s_mode_switch_chat",
+      "description": "C2S mode switch: requestedMode=CHAT(2) (GUI -> chat button)",
+      "direction": "C2S",
+      "discriminator": 18,
+      "messageType": 18,
+      "appFrameLen": 8,
+      "wireLen": 9,
+      "appFrameHex": "554c474e00011202",
+      "wireHex": "12554c474e00011202",
+      "decoded": {
+        "requestedMode": 2,
+        "requestedModeName": "CHAT"
+      }
+    },
+    {
+      "name": "c2s_auth_submit_login",
+      "description": "C2S AuthSubmit LOGIN KAT: full wire frame built from test RSA-OAEP ciphertext and AES-128-GCM vector; wireLen=355, appFrameLen=354",
+      "direction": "C2S",
+      "discriminator": 19,
+      "messageType": 19,
+      "appFrameLen": 354,
+      "wireLen": 355,
+      "appFrameHex": "554c474e00011311223344556677880100a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4aa0a1a2a3a4a5a6a7a8a9aaab0043aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+      "wireHex": "13554c474e00011311223344556677880100a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4aa0a1a2a3a4a5a6a7a8a9aaab0043aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+      "decoded": {
+        "requestIdHex": "1122334455667788",
+        "requestIdClearU64": "1122334455667788",
+        "rsaCiphertextLen": 256,
+        "rsaCiphertextHex": "a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4a",
+        "rsaCiphertextSha256Hex": "b1490121a999e4f82aa1385f6988c770700df74ee63698cdaf39082d64166113",
+        "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+        "ciphertextLen": 67,
+        "ciphertextAndTagHex": "aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+        "ciphertextLenWithoutTag": 51,
+        "tagHex": "f5d3dc7f2f67890a08678160ead4a2c5",
+        "plaintextHex": "00112233445566778899aabbccddeeff112233445566778801085465737455736572000f54657374506173735f313233214023",
+        "plaintextLength": 51,
+        "nonceHex": "00112233445566778899aabbccddeeff",
+        "action": 1,
+        "actionName": "LOGIN",
+        "usernameLen": 8,
+        "username": "TestUser",
+        "passwordLen": 15,
+        "password": "TestPass_123!@#",
+        "aadHex": "756e696c6f67696e3a617574683a76311122334455667788"
+      }
+    }
+  ],
+  "negativeVectors": [
+    {
+      "name": "aes_gcm_aad_request_id_mismatch",
+      "input": {
+        "keyHex": "000102030405060708090a0b0c0d0e0f",
+        "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+        "aadHex": "756e696c6f67696e3a617574683a76311122334455667789",
+        "ciphertextAndTagHex": "aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5"
+      },
+      "expected": "AEADBadTagException / ERR_DECRYPT_FAILED(17)",
+      "observed": "javax.crypto.AEADBadTagException: Tag mismatch"
+    },
+    {
+      "name": "aes_gcm_ciphertext_bitflip",
+      "input": {
+        "keyHex": "000102030405060708090a0b0c0d0e0f",
+        "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+        "aadHex": "756e696c6f67696e3a617574683a76311122334455667788",
+        "ciphertextAndTagHex": "ab971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5"
+      },
+      "expected": "AEADBadTagException / ERR_DECRYPT_FAILED(17)",
+      "observed": "javax.crypto.AEADBadTagException: Tag mismatch"
+    },
+    {
+      "name": "aes_gcm_tag_bitflip",
+      "input": {
+        "keyHex": "000102030405060708090a0b0c0d0e0f",
+        "ivHex": "a0a1a2a3a4a5a6a7a8a9aaab",
+        "aadHex": "756e696c6f67696e3a617574683a76311122334455667788",
+        "ciphertextAndTagHex": "aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c4"
+      },
+      "expected": "AEADBadTagException / ERR_DECRYPT_FAILED(17)",
+      "observed": "javax.crypto.AEADBadTagException: Tag mismatch"
+    },
+    {
+      "name": "aes_gcm_iv_bitflip",
+      "input": {
+        "keyHex": "000102030405060708090a0b0c0d0e0f",
+        "ivHex": "a0a1a2a3a4a5a6a7a8a9aaaa",
+        "aadHex": "756e696c6f67696e3a617574683a76311122334455667788",
+        "ciphertextAndTagHex": "aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5"
+      },
+      "expected": "AEADBadTagException / ERR_DECRYPT_FAILED(17)",
+      "observed": "javax.crypto.AEADBadTagException: Tag mismatch"
+    },
+    {
+      "name": "rsa_oaep_ciphertext_bitflip",
+      "input": {
+        "rsaCiphertextHex": "a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4b"
+      },
+      "expected": "BadPaddingException / ERR_DECRYPT_FAILED(17)",
+      "observed": "javax.crypto.BadPaddingException"
+    },
+    {
+      "name": "rsa_default_mgf1_sha1_fails",
+      "input": {
+        "transformation": "RSA/ECB/OAEPWithSHA-256AndMGF1Padding",
+        "parameters": "SunJCE defaults (MGF1-SHA1), no explicit OAEPParameterSpec",
+        "rsaCiphertextHex": "a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4a"
+      },
+      "expected": "BadPaddingException; MUST use explicit OAEPParameterSpec(MGF1-SHA256)",
+      "observed": "javax.crypto.BadPaddingException"
+    },
+    {
+      "name": "auth_submit_ciphertext_len_mismatch",
+      "description": "ciphertextLen changed 0x0043 -> 0x0042; appFrame has trailing byte, not equal to 287 + ciphertextLen",
+      "wireHex": "13554c474e00011311223344556677880100a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4aa0a1a2a3a4a5a6a7a8a9aaab0042aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+      "expected": "ERR_BAD_REQUEST(18) at frame validation; nonce not consumed",
+      "decodedWireLen": 355
+    },
+    {
+      "name": "auth_submit_rsa_len_not_256",
+      "description": "rsaCiphertextLen changed 0x0100 -> 0x00ff; field layout no longer parses",
+      "wireHex": "13554c474e000113112233445566778800ffa400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4aa0a1a2a3a4a5a6a7a8a9aaab0043aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+      "expected": "ERR_BAD_REQUEST(18) at frame validation; nonce not consumed"
+    },
+    {
+      "name": "nonce_replay_after_consumption",
+      "description": "Replay of the exact same AuthSubmit wire frame after its nonce was consumed in the same auth episode (same RSA keypair, new Challenge active)",
+      "wireHex": "13554c474e00011311223344556677880100a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4aa0a1a2a3a4a5a6a7a8a9aaab0043aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+      "expected": "ERR_NONCE_REPLAYED(16); current Challenge is NOT rotated; password failure counter unchanged; remainingAttempts unchanged"
+    },
+    {
+      "name": "nonce_expired",
+      "description": "Wire frame whose nonce is in the ledger but now >= expiresAt (challenge TTL elapsed or superseded by rotation)",
+      "wireHex": "13554c474e00011311223344556677880100a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4aa0a1a2a3a4a5a6a7a8a9aaab0043aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+      "expected": "ERR_NONCE_EXPIRED(15); if auth deadline not reached server rotates Challenge; if reached KICK(26)"
+    },
+    {
+      "name": "nonce_unknown",
+      "description": "Valid envelope but nonce was never issued on this connection/episode (or from another connection)",
+      "wireHex": "13554c474e00011311223344556677880100a400197e99fda9e5c83feec135bf5fa0801ae2306b14c32e62435626d2615a496134464a7395d0e52d4c7a75460da0deebfea4d167fbf73906396761620e4762b672fe957d64a17633103b378831530e97524030a278a3333a3d69ad842a8f6670e59040396b2e3fd80865f55c476cee69f8fb2b95254a24fb5d9cdeee492bb8f37fce92a46b1818836e46d2e486974cf2e19c5051de53cc1e69975aef42bc924f11f46f847b0da3e80d2b6c9d276a2a6d0160ebb3d37335db1ca65e43cfadeb217807fdc5a921ecb4045364ca8db0ff1cf46d6d11c307a544a5e8c972f13a10719344ed1d494191b8e6e6bd0e6cbf9e2712a135a490bc88ab8da052a94c6b4aa0a1a2a3a4a5a6a7a8a9aaab0043aa971a883adc557d02e11fbb8acf5e9f42cc104cd6714a27241825fe31f9dadbffd1453e5b8f9f192fbf91b7f0ea3be39d146ff5d3dc7f2f67890a08678160ead4a2c5",
+      "expected": "ERR_NONCE_INVALID(14); server rotates Challenge after consuming the request"
+    }
+  ],
+  "verification": {
+    "checks": [
+      "PASS | rsa_public_key_spki_len_294 | len=294",
+      "PASS | rsa_public_modulus_2048 | bits=2048",
+      "PASS | rsa_public_exponent_65537 | e=65537",
+      "PASS | rsa_private_matches_public_modulus | N match",
+      "PASS | rsa_spki_der_equals_derived | derived len=294",
+      "PASS | aad_label_len_16 | len=16",
+      "PASS | aad_len_24 | len=24 hex=756e696c6f67696e3a617574683a76311122334455667788",
+      "PASS | aad_hex_expected | 756e696c6f67696e3a617574683a76311122334455667788",
+      "PASS | plaintext_len_51 | len=51",
+      "PASS | plaintext_hex_matches_architect | 00112233445566778899aabbccddeeff112233445566778801085465737455736572000f54657374506173735f313233214023",
+      "PASS | aes_gcm_encrypt_matches_architect_kat | len=67 sha256=ad72e4927c344ae99a1006e326d3be3a483f410f54214f8953613678ebd19faa",
+      "PASS | aes_gcm_decrypt_kat | len=51",
+      "PASS | rsa_ciphertext_len_256 | len=256",
+      "PASS | rsa_oaep_sha256_mgf1_sha256_decrypt_kat | aesKey=000102030405060708090a0b0c0d0e0f",
+      "PASS | rsa_default_mgf1_sha1_fails | javax.crypto.BadPaddingException",
+      "PASS | rsa_encrypt_fresh_decrypts_to_key | fresh ct len=256 randomized (not equal to KAT ct: true)",
+      "PASS | auth_submit_appFrame_len_354 | len=354",
+      "PASS | auth_submit_wire_len_355 | len=355",
+      "PASS | auth_submit_wire_matches_architect_vector | sha256=0f75a3cfc7026b1526183372b3fb02c51bc793f8c1dfc68f0fb9285e0de507f4",
+      "PASS | challenge_appFrame_len_formula | actual=389 expected=389",
+      "PASS | mode_state_appFrame_len_12 | len=12",
+      "PASS | open_gui_appFrame_len_11 | len=11",
+      "PASS | auth_result_ok_appFrame_len_32 | len=32",
+      "PASS | kick_appFrame_len_17 | len=17",
+      "PASS | error_appFrame_len_15 | len=15",
+      "PASS | client_hello_appFrame_len_20 | len=20",
+      "PASS | mode_switch_appFrame_len_8 | len=8"
+    ],
+    "allPassed": true,
+    "authSubmitWireSha256Hex": "0f75a3cfc7026b1526183372b3fb02c51bc793f8c1dfc68f0fb9285e0de507f4",
+    "challengeWireSha256Hex": "176b27448e31c2f0d1f0d2922d9f105de5950a0bb9bd77f0e5e4768828ed1fc1"
+  }
+}
