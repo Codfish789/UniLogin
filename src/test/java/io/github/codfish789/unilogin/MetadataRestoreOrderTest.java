@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-232 (sec-auditor task-222 RISK-B): join-time pre-existing metadata pre-clear.
+ * join-time pre-existing metadata pre-clear.
  *
  * The post-auth metadata resync must synchronously clear any client-side team/objective/score/
  * display/bossbar objects BEFORE the restore sends its create packets, otherwise a join-time

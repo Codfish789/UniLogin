@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Bridge between the server-side Mixin guards and the loader-independent UniLogin runtime for
  * NeoForge 47.x. Deliberately free of client-only references so the Universal Jar can load on a
- * dedicated server (RUNTIME §6).
+ * dedicated server.
  */
 public final class LoginGuard {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
@@ -24,10 +24,10 @@ public final class LoginGuard {
      * Anti-impersonation gate, called from {@code ServerLoginPacketListenerImpl.handleAcceptedLogin}
      * HEAD — before login success is sent and before NeoForge's {@code PlayerList.getPlayerForLogin}
      * kicks every online player sharing the incoming UUID. Refusing here is what guarantees the
-     * existing session/connection is never disturbed (RUNTIME §4.1 #4).
+     * existing session/connection is never disturbed (#4).
      *
      * <p>On refusal the NEW login receives the vanilla login-state disconnect packet with the
-     * localized {@code unilogin.kick.alreadyOnline} text (never an S2C_KICK frame; PROTOCOL §7),
+     * localized {@code unilogin.kick.alreadyOnline} text (never an S2C_KICK frame),
      * and the caller cancels {@code handleAcceptedLogin} so no player is created or added. The old
      * session, its connection and its player-list entry are untouched.</p>
      *

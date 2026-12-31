@@ -213,7 +213,7 @@ class ConfigI18nTest {
         // 169 existing keys + GUI-only IP-limit error template (no {limit}) = 170
         assertEquals(170, i18n.dictionary("en_us").size());
         assertEquals(170, i18n.dictionary("zh_cn").size());
-        // 2026-12-25: countdown + attempts live in the localized actionbar; subtitle is command-only.
+        // countdown + attempts live in the localized actionbar; subtitle is command-only.
         assertEquals("&7Time left: &6{seconds}s  &8·  &7Attempts left: &6{attempts}",
                 i18n.template("en_us", "unilogin.reminder.actionbar"));
         assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",

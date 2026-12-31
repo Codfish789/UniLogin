@@ -45,8 +45,8 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Comprehensive unit/regression tests for the security & reliability audit remediation checklist
- * (C-01, C-08, C-12, H-01, H-03, H-04, H-05, H-06, M-03, M-04, M-05, M-06, M-08, M-10, L-01, L-05).
+ * Comprehensive unit/regression tests for security and reliability.
+ *
  */
 class AuditRemediationTest {
 
@@ -54,7 +54,7 @@ class AuditRemediationTest {
         return Files.readString(Path.of(rel), StandardCharsets.UTF_8);
     }
 
-    // ------------------------------------------------------------------ C-01
+    // ------------------------------------------------------------------
 
     @Test
     void c01AdminPrivilegeEscalationAndActorSpoofingFixed() throws Exception {
@@ -83,7 +83,7 @@ class AuditRemediationTest {
         assertTrue(src.contains("RconConsoleSource"), "must explicitly verify MinecraftServer / RconConsoleSource");
     }
 
-    // ------------------------------------------------------------------ C-08
+    // ------------------------------------------------------------------
 
     @Test
     void c08AuthScreenNeverPassesNullToSetFormatter() throws Exception {
@@ -93,7 +93,7 @@ class AuditRemediationTest {
         assertTrue(src.contains("FormattedCharSequence.forward(str, Style.EMPTY)"), "revealed formatter must return non-null FormattedCharSequence");
     }
 
-    // ------------------------------------------------------------------ C-12
+    // ------------------------------------------------------------------
 
     @Test
     void c12BlockResyncEnforcesReachLoadedChunkAndServerThread() throws Exception {
@@ -111,7 +111,7 @@ class AuditRemediationTest {
         assertTrue(src.contains("withinReach("), "must enforce <= 16 block reach");
     }
 
-    // ------------------------------------------------------------------ H-01 & H-06
+    // ------------------------------------------------------------------ &
 
     @Test
     void h01AndH06SignedChatAndBundleUnrollingWired() throws Exception {
@@ -132,7 +132,7 @@ class AuditRemediationTest {
         assertFalse(mixin.contains("handleChatSessionUpdate"), "H-01: must not drop ServerboundChatSessionUpdatePacket");
     }
 
-    // ------------------------------------------------------------------ H-03
+    // ------------------------------------------------------------------
 
     @Test
     void h03LanAuthAndSingleplayerExemptionWorkProperly() throws Exception {
@@ -169,7 +169,7 @@ class AuditRemediationTest {
         assertTrue(lanMethod.contains("s.isPublished()"), "H-03: must call s.isPublished() directly");
     }
 
-    // ------------------------------------------------------------------ H-04 & H-05
+    // ------------------------------------------------------------------ &
 
     @Test
     void h04DirectIpFeaturesAndH05NonIpFailClosed() {
@@ -213,7 +213,7 @@ class AuditRemediationTest {
         assertTrue(proxiedAllowed.ipBanAllowed);
         assertFalse(proxiedAllowed.ipRegLimitAllowed);
 
-        // H-05: non-IP addresses and loopback must fail closed.
+        // non-IP addresses and loopback must fail closed.
         for (String bad : new String[]{"local", "<unknown>", "unknown", "", null, "not-an-ip", "127.0.0.1", "::1"}) {
             AuthLogic.Arrival a = new AuthLogic.Arrival();
             SecurityPolicies.populateArrivalIp(a, bad, cfg, false);
@@ -224,7 +224,7 @@ class AuditRemediationTest {
         }
     }
 
-    // ------------------------------------------------------------------ M-03
+    // ------------------------------------------------------------------
 
     @Test
     void m03ClientLoginOnlyChecksNonEmptyAndMaxUtf8Bytes() {
@@ -261,7 +261,7 @@ class AuditRemediationTest {
                 Protocol.FORM_REGISTER, "Alice", "Abcdef1!", "Abcdef1!", 6, 64, "^[A-Za-z0-9!]+$"));
     }
 
-    // ------------------------------------------------------------------ M-04
+    // ------------------------------------------------------------------
 
     @Test
     void m04ClientConfigCapsSizeRejectsSymlinksAndDetectsLifecycleChats(@TempDir Path dir) throws Exception {
@@ -292,7 +292,7 @@ class AuditRemediationTest {
         assertTrue(boot.contains("suppressRememberAutofill"), "M-04: must suppress autofill after lifecycle events");
     }
 
-    // ------------------------------------------------------------------ M-05 & M-06
+    // ------------------------------------------------------------------ &
 
     @Test
     void m05AndM06StorageTimeoutsCheckpointOrderAndH2Fallback(@TempDir Path dir) throws Exception {
@@ -319,7 +319,7 @@ class AuditRemediationTest {
                 "M-05: readPool must close BEFORE wal_checkpoint(TRUNCATE)");
         assertTrue(storageSrc.contains("c.isValid(1)"), "M-05: remote connections validated with isValid(1)");
 
-        // M-06: H2 legacy DB created with empty ""/"" credentials still opens via 28000 fallback.
+        // H2 legacy DB created with empty ""/"" credentials still opens via 28000 fallback.
         Path legacyDb = dir.resolve("config/unilogin/legacy-h2").toAbsolutePath();
         Files.createDirectories(legacyDb.getParent());
         Class.forName("org.h2.Driver");
@@ -337,7 +337,7 @@ class AuditRemediationTest {
         }
     }
 
-    // ------------------------------------------------------------------ M-08
+    // ------------------------------------------------------------------
 
     @Test
     void m08PasswordLogFilterRedactsCommandsAndAliases() throws Exception {
@@ -397,7 +397,7 @@ class AuditRemediationTest {
         assertTrue(authSrc.contains("PasswordLogFilter.uninstall()"), "M-08: PasswordLogFilter uninstalled on server stop");
     }
 
-    // ------------------------------------------------------------------ M-10
+    // ------------------------------------------------------------------
 
     @Test
     void m10RequireAllRenamedPremiumPasswordSetupAndNoAliasRedirect(@TempDir Path dir) throws Exception {
@@ -465,13 +465,13 @@ class AuditRemediationTest {
             storage.close();
         }
 
-        // M-10: UniLoginCommands must use explicit literal alias nodes, never .redirect(rootNode).
+        // UniLoginCommands must use explicit literal alias nodes, never.redirect(rootNode).
         String cmdSrc = readSrc("src/main/java/io/github/codfish789/unilogin/core/UniLoginCommands.java");
         assertFalse(cmdSrc.contains(".redirect("), "M-10: must not use Brigadier .redirect() for aliases");
         assertTrue(cmdSrc.contains("d.getRoot().getChild(alias) != null"), "M-10: must guard against clobbering existing commands");
     }
 
-    // ------------------------------------------------------------------ L-01 & L-05
+    // ------------------------------------------------------------------ &
 
     @Test
     void l01AuditLogDerivesStemFromConfiguredPath(@TempDir Path dir) throws Exception {

@@ -56,13 +56,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Unauthenticated-player protection (RUNTIME.md §5): event cancellations plus per-tick anchor
+ * Unauthenticated-player protection: event cancellations plus per-tick anchor
  * enforcement, chat/command interception, optional pending_restore snapshot/restore, and optional
  * blindness. Non-player entities and FakePlayers are never locked (only tracked online sessions).
  *
  * <p>1.20.1 Forge/NeoForge has no Bukkit-style move/container/inventory-click events and this
  * branch ships no Mixin: movement, teleport and container state are enforced on the server thread
- * every tick and through the available Forge events. See docs/VERIFICATION.md for the honest
+ * every tick and through the available Forge events. Supported
  * coverage matrix and residual gaps (e.g. same-tick inventory click packets, Tab-completion).</p>
  */
 public final class Protection {
@@ -152,7 +152,7 @@ public final class Protection {
         boolean wrongDim = p.level().dimension() != a.dimension;
         double distSq = p.position().distanceToSqr(a.x, a.y, a.z);
         boolean voidFrozen = IsolationPolicy.movementFrozen(true, s.isolationVoidActive);
-        // 2026-12-25 hard freeze: while void-isolated, check EVERY tick with a tiny epsilon (no
+        // hard freeze: while void-isolated, check EVERY tick with a tiny epsilon (no
         // throttle). Rotations are not reset: look-only packets keep a.yaw/a.pitch in sync.
         boolean drifted = voidFrozen
                 ? IsolationPolicy.movedBeyond(p.getX(), p.getY(), p.getZ(), a.x, a.y, a.z, IsolationPolicy.VOID_MOVE_EPSILON)
@@ -273,11 +273,11 @@ public final class Protection {
     }
 
     /**
-     * task-182: returns true when the move packet must be cancelled. In void hard-freeze the
+     * returns true when the move packet must be cancelled. In void hard-freeze the
      * position is snapped back to the anchor only when it actually changed; in explicit lockdown
      * only moved packets are cancelled (legacy tick pull-back snaps the player). An unchanged
      * PosRot / look-only packet returns false and passes to vanilla so the camera can turn
-     * (a teleport<->PosRot loop would reset yaw/pitch; 1.20.6/1.21.1 real-client defect task-178).
+     * (a teleport<->PosRot loop would reset yaw/pitch; 1.20.6/1.21.1 real-client defect).
      */
     public boolean onLockedMove(ServerPlayer p, double x, double y, double z, float yaw, float pitch) {
         if (p == null) {
@@ -331,7 +331,7 @@ public final class Protection {
         }
     }
 
-    // ------------------------------------------------------------------ UX §5 isolation modes
+    // ------------------------------------------------------------------ isolation modes
 
     private void warnOnce(String key, String message) {
         if (warnedOnce.add(key)) {
@@ -510,7 +510,7 @@ public final class Protection {
                 a.blindnessApplied = prev.blindnessApplied;
             }
             anchors.put(s.uuid, a);
-            // task-79: set the isolation flag + anchor BEFORE changeGameMode/teleport so the pre-void
+            // set the isolation flag + anchor BEFORE changeGameMode/teleport so the pre-void
             // outbound filter lets the Respawn/Position/void-chunk packets through.
             s.isolationVoidActive = true;
             p.setGameMode(GameType.SPECTATOR);
@@ -640,13 +640,13 @@ public final class Protection {
         if (p == null) {
             return;
         }
-        // Security audit 2026-12-26 (task-122 follow-up): a mob that was already chasing this
+        // Security: a mob that was already chasing this
         // player before the lock (e.g. /logout while authenticated in explicit lockdown) must
         // drop the acquired target; blocking only new targets is not enough. Clears Mob.target,
         // Brain ATTACK_TARGET memory and last-hurt memory. After authentication this guard is
         // inactive again, so mobs may acquire new targets normally.
         clearLockedTargets(p);
-        // UX standard §5: stale void playerdata is rescued first; void isolation then captures the
+        // stale void playerdata is rescued first; void isolation then captures the
         // return anchor + gamemode and enters the empty dimension for this episode when enabled.
         if (!recoverFromVoidOnJoin(p)) {
             s.restoreBlocked = true;
@@ -796,7 +796,7 @@ public final class Protection {
     }
 
     /**
-     * Restores the pending_restore row before a player is released (SCHEMA.md §9.4): verify sha256
+     * Restores the pending_restore row before a player is released: verify sha256
      * and format (fail-closed), replace inventory, teleport, force-save player data, delete row.
      * Any failure keeps the row and returns false (caller kicks with ERR_RESTORE_FAILED 37).
      */
@@ -1144,7 +1144,7 @@ public final class Protection {
         // Forge 1.20.1: LeftClickEmpty / RightClickEmpty are PlayerInteractEvent subclasses that are
         // NOT @Cancelable. Calling setCanceled(true) on them throws IllegalArgumentException
         // ("Attempted to cancel a uncancelable event") - the same class of crash as the 1.8.9
-        // LivingSetAttackTargetEvent P0. They are client-side-only events and Protection is a
+        // LivingSetAttackTargetEvent. They are client-side-only events and Protection is a
         // server-side listener, but guard anyway: never cancel a non-cancelable event.
         if (event instanceof PlayerInteractEvent.LeftClickEmpty || event instanceof PlayerInteractEvent.RightClickEmpty) {
             return;
@@ -1206,7 +1206,7 @@ public final class Protection {
         }
         LivingEntity target = event.getNewTarget();
         if (target instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
-            // Security audit 2026-12-26. Two different vanilla paths fire this event:
+            // Security. Two different vanilla paths fire this event:
             //  - MOB_TARGET (Mob#setTarget): cancel keeps the current target, so clearing a
             //    freshly-acquired target requires setNewTarget(null) (sets target = null).
             //  - BEHAVIOR_TARGET (StartAttacking): the patched vanilla code calls

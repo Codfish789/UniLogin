@@ -50,17 +50,17 @@ class IsolationPolicyTest {
 
     @Test
     void hardFreezeAndPreVoidFilterGating() {
-        // task-73: frozen only while anchored AND void-isolated
+        // frozen only while anchored AND void-isolated
         assertTrue(IsolationPolicy.movementFrozen(true, true));
         assertFalse(IsolationPolicy.movementFrozen(false, true), "not anchored yet -> no freeze");
         assertFalse(IsolationPolicy.movementFrozen(true, false), "lockdown/returned -> legacy path");
         assertFalse(IsolationPolicy.movementFrozen(false, false));
-        // task-73: tiny epsilon (1e-4), any axis
+        // tiny epsilon (1e-4), any axis
         assertFalse(IsolationPolicy.movedBeyond(0.5, 100, 0.5, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
         assertTrue(IsolationPolicy.movedBeyond(0.5 + 1e-3, 100, 0.5, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
         assertTrue(IsolationPolicy.movedBeyond(0.5, 100 + 1e-3, 0.5, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
         assertTrue(IsolationPolicy.movedBeyond(0.5, 100, 0.5 - 1e-3, 0.5, 100, 0.5, IsolationPolicy.VOID_MOVE_EPSILON));
-        // task-76/79: pre-void outbound filter gate
+        // pre-void outbound filter gate
         assertTrue(IsolationPolicy.shouldFilterPreVoidOutbound(true, true, true, false, false, false, true, false));
         assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(false, true, true, false, false, false, true, false), "lockdown/void unusable -> no filter");
         assertFalse(IsolationPolicy.shouldFilterPreVoidOutbound(true, false, true, false, false, false, true, false), "void world missing -> no filter");

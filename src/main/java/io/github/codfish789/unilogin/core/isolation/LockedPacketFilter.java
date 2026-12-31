@@ -70,10 +70,10 @@ import java.util.UUID;
 /**
  * Runtime pre-void and locked-info outbound filter (NeoForge 1.20.1 / Mojmap).
  *
- * <p>H-06: recursively unrolls {@link ClientboundBundlePacket} so bundled entity/chunk/metadata
+ * <p>recursively unrolls {@link ClientboundBundlePacket} so bundled entity/chunk/metadata
  * packets are filtered identically to standalone packets.</p>
  *
- * <p>H-01: {@link ClientboundPlayerChatPacket} is intentionally NOT dropped at the low-level
+ * <p>{@link ClientboundPlayerChatPacket} is intentionally NOT dropped at the low-level
  * {@code send()} layer; locked signed chat is intercepted earlier at
  * {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD before pending signature chain
  * state is mutated.</p>
@@ -152,13 +152,13 @@ public final class LockedPacketFilter {
         return PRE_VOID_ALLOW.size();
     }
 
-    // ------------------------------------------------------------------ task-82/94: locked-info filter
+    // ------------------------------------------------------------------ locked-info filter
 
     /**
      * Other-player information channels dropped for the entire locked void episode (pre-void join
      * window + in void, until authentication): boss bars, disguised chat / chat suggestions /
      * death messages, tab header/footer, scoreboard objectives/scores/display slots and teams.
-     * H-01: ClientboundPlayerChatPacket is intentionally excluded here and intercepted earlier in
+     * ClientboundPlayerChatPacket is intentionally excluded here and intercepted earlier in
      * ServerGamePacketListenerImpl.sendPlayerChatMessage HEAD before pending signature mutation.
      */
     private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
@@ -168,13 +168,13 @@ public final class LockedPacketFilter {
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetObjectivePacket.class,
             ClientboundSetScorePacket.class, ClientboundSetPlayerTeamPacket.class);
 
-    /** task-82/94: true when this other-player metadata packet must be dropped for a locked void player. */
+    /** true when this other-player metadata packet must be dropped for a locked void player. */
     public static boolean shouldDropLockedInfo(Packet<?> packet) {
         return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
     }
 
     /**
-     * task-82: suppress vanilla "X joined the game" / "X left the game" system messages while
+     * suppress vanilla "X joined the game" / "X left the game" system messages while
      * locked so other players' names don't leak through chat. UniLogin's own system messages
      * (guide, errors, registration/login confirmations) are not translatable join/leave keys and
      * are kept.
@@ -197,7 +197,7 @@ public final class LockedPacketFilter {
     }
 
     /**
-     * H-06: filters an outbound packet (including recursive unrolling of {@link ClientboundBundlePacket}).
+     * filters an outbound packet (including recursive unrolling of {@link ClientboundBundlePacket}).
      */
     public static FilterOutcome filterOutbound(Packet<?> packet, ServerPlayer player,
                                                boolean filterLockedInfo, boolean filterPreVoid) {

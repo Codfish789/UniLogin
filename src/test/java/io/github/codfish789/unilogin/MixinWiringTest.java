@@ -118,7 +118,7 @@ class MixinWiringTest {
                 {"handleContainerClose", "m_7951_"},
                 {"handlePlaceRecipe", "m_7191_"}
         });
-        // task-79 deny-by-default audit + H-01/H-06 chat/bundle guards (handleChatAck & handleChatSessionUpdate removed).
+        // deny-by-default audit + chat/bundle guards (handleChatAck & handleChatSessionUpdate removed).
         assertTrue(ref.getAsJsonObject("mappings")
                 .getAsJsonObject("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin")
                 .size() >= 45, "refmap must map every compiled server guard target");

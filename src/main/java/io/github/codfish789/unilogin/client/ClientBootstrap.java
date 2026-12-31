@@ -64,7 +64,7 @@ public final class ClientBootstrap {
     static volatile String pendingServer;
     static volatile String pendingUsername;
     static volatile String pendingPassword;
-    /** M-04: suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
+    /** suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
     static volatile boolean suppressRememberAutofill;
     static volatile long retryUntil;
     static volatile boolean awaitingChallenge;
@@ -93,7 +93,7 @@ public final class ClientBootstrap {
         LOG.info("UniLogin client {} initialized (GUI + chat-command fallback)", CLIENT_MOD_VERSION);
     }
 
-    /** M-04: resolve the Minecraft instance game directory via FMLPaths rather than JVM CWD. */
+    /** resolve the Minecraft instance game directory via FMLPaths rather than JVM CWD. */
     static Path resolveGameDir() {
         try {
             Path p = net.minecraftforge.fml.loading.FMLPaths.GAMEDIR.get();
@@ -185,7 +185,7 @@ public final class ClientBootstrap {
         }
     }
 
-    /** M-04: clears matching remembered password and suppresses autofill after /logout, /unregister, /changepassword. */
+    /** clears matching remembered password and suppresses autofill after /logout, /unregister, /changepassword. */
     static void invalidateRememberedForLifecycle(boolean suppressAutofill) {
         if (suppressAutofill) {
             suppressRememberAutofill = true;
@@ -215,7 +215,7 @@ public final class ClientBootstrap {
     }
 
     /**
-     * UX standard §4: true while local attack/block-breaking/use/place/entity interaction must be
+     * true while local attack/block-breaking/use/place/entity interaction must be
      * blocked (unauthenticated on a UniLogin server that accepted a Challenge). Exempt/auto-login/
      * singleplayer/other-server sessions never accept a Challenge and are never locked.
      */
@@ -410,7 +410,7 @@ public final class ClientBootstrap {
         boolean wasAuthenticated = authenticated;
         authenticated = false;
         if (wasAuthenticated) {
-            // M-04: REAUTH after /logout or /unregister — clear remembered credential and suppress autofill.
+            // REAUTH after /logout or /unregister — clear remembered credential and suppress autofill.
             invalidateRememberedForLifecycle(true);
             mode = 0;
             wantGui = false;
@@ -422,7 +422,7 @@ public final class ClientBootstrap {
         long now = System.currentTimeMillis();
         challengeDeadlineAt = now + Math.max(1, c.challengeTtlSeconds) * 1000L;
         // Overall auth deadline: adopt on the first Challenge of an episode; rotated Challenges only
-        // carry the remaining auth seconds and can never extend/reset the countdown (UX standard §2/§3).
+        // carry the remaining auth seconds and can never extend/reset the countdown.
         authDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(authDeadlineAt, now, c.authTimeoutSeconds);
         remainingAttempts = c.remainingAttempts;
         // A UniLogin Challenge is now in force: lock local world interaction until authentication
@@ -626,7 +626,7 @@ public final class ClientBootstrap {
 
     public static final class Events {
         /**
-         * task-79 local movement freeze (2b2t-style void waiting room). Forge fires this event in
+         * local movement freeze (2b2t-style void waiting room). Forge fires this event in
          * {@code LocalPlayer.aiStep()} AFTER {@code this.input.tick(...)} (the KeyboardInput refill
          * point) and before {@code travel()/super.aiStep()} consumes the input. Zeroing the input
          * here — unlike a HEAD-of-aiStep clear, which KeyboardInput.tick would overwrite — makes

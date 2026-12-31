@@ -9,7 +9,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * Numeric-IP literal normalization, loopback detection and CIDR matching (RUNTIME.md §3).
+ * Numeric-IP literal normalization, loopback detection and CIDR matching.
  * Never performs DNS resolution: only numeric IPv4/IPv6 literals are accepted.
  */
 public final class IpUtil {

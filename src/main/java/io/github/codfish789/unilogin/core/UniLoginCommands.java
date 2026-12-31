@@ -38,7 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Brigadier command surface (RUNTIME.md §6): /login, /register, /logout, /changepassword,
+ * Brigadier command surface: /login, /register, /logout, /changepassword,
  * /unregister, /unilogin (admin subcommands + gui/help) and configurable aliases.
  * Passwords are read as greedy strings (never parsed by Brigadier selectors) and never echoed.
  */
@@ -134,12 +134,12 @@ public final class UniLoginCommands {
         if (alias == null || alias.isEmpty() || alias.equalsIgnoreCase(root)) {
             return;
         }
-        // M-10: never clobber existing vanilla/mod commands with configured aliases.
+        // never clobber existing vanilla/mod commands with configured aliases.
         if (d.getRoot().getChild(alias) != null) {
             LOG.warn("UniLogin: skipping command alias '{}' for '{}' because a command with that name already exists", alias, root);
             return;
         }
-        // M-10: explicit literal nodes (never Brigadier redirect nodes, which fail for 0-arg / greedy-arg roots).
+        // explicit literal nodes (never Brigadier redirect nodes, which fail for 0-arg / greedy-arg roots).
         switch (root) {
             case "login":
                 d.register(net.minecraft.commands.Commands.literal(alias)
@@ -190,7 +190,7 @@ public final class UniLoginCommands {
         return e instanceof ServerPlayer p ? p : null;
     }
 
-    /** C-01 pure policy helper: delegates to {@link SecurityPolicies#canExecuteAdmin}. */
+    /** pure policy helper: delegates to {@link SecurityPolicies#canExecuteAdmin}. */
     public static boolean canExecuteAdmin(boolean isPlayer, boolean playerAuthenticated,
                                           boolean hasEntity, boolean isTrustedConsoleOrRcon,
                                           boolean hasRequiredPermission) {
@@ -198,7 +198,7 @@ public final class UniLoginCommands {
                 isTrustedConsoleOrRcon, hasRequiredPermission);
     }
 
-    /** C-01 pure policy helper: delegates to {@link SecurityPolicies#resolveActorName}. */
+    /** pure policy helper: delegates to {@link SecurityPolicies#resolveActorName}. */
     public static String resolveActorName(String playerName, String textName,
                                           boolean isMinecraftServer, boolean isRcon) {
         return SecurityPolicies.resolveActorName(playerName, textName, isMinecraftServer, isRcon);

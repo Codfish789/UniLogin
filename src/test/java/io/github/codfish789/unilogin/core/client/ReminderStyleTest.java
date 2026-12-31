@@ -102,7 +102,7 @@ class ReminderStyleTest {
 
     @Test
     void lateLocaleRefreshOnlyForActiveUnalthenticatedTitleChatEpisode() {
-        // task-71: all five conditions must hold; otherwise a late ClientSettings must not emit a reminder
+        // all five conditions must hold; otherwise a late ClientSettings must not emit a reminder
         assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
         assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true), "locale unchanged");
         assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, false, true, true, true, true), "authenticated");

@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Regression tests for the unified UX standard: headings, real deadline/attempts, chat guide keys. */
+/** Regression tests for the unified headings, real deadline/attempts, chat guide keys. */
 class ClientViewPolicyTest {
     @Test
     void headingIsFormNameNotProductName() {

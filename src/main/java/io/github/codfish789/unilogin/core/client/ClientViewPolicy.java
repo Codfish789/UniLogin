@@ -6,7 +6,7 @@ import io.github.codfish789.unilogin.protocol.Protocol;
 /**
  * Pure UX/state policy for the NeoForge authentication GUI and chat guide (no Minecraft types).
  *
- * <p>Implements the unified UX standard (main {@code docs/UX_STANDARD.md}):
+ * <p>Implements the unified (main {@code }):
  * <ul>
  *   <li>heading = form name (Login / Register), never the product name;</li>
  *   <li>countdown derives from the overall authDeadline and never restarts on Challenge rotation;
@@ -139,7 +139,7 @@ public final class ClientViewPolicy {
     }
 
     /**
-     * M-03: client-side pre-submit validation.
+     * client-side pre-submit validation.
      * Enforces new-password policy (length, HARD_CHARSET, whitelistRegex, confirm, username) ONLY
      * on FORM_REGISTER. On FORM_LOGIN, enforces only non-empty and UTF-8 byte length <= 128 so
      * existing accounts with passwords predating stricter policy changes can still log in.
@@ -184,7 +184,7 @@ public final class ClientViewPolicy {
     }
 
     /**
-     * M-04: detects server system chat confirmations for /changepassword, /unregister, or /logout
+     * detects server system chat confirmations for /changepassword, /unregister, or /logout
      * across all bundled locales so remembered credentials are cleared promptly.
      */
     public static boolean isCredentialInvalidatingChat(String plainMessage, io.github.codfish789.unilogin.core.I18n i18n) {

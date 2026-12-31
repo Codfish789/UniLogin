@@ -19,9 +19,9 @@ import org.junit.jupiter.api.io.TempDir;
 import org.slf4j.LoggerFactory;
 
 /**
- * UX standard §1 config keys: {@code protocol.chatReminderIntervalSeconds=10},
+ * config keys: {@code protocol.chatReminderIntervalSeconds=10},
  * {@code chatReminderDisplay=title|chat} (default title), {@code isolationMode=lockdown|void}
- * (default <b>void</b> since the 2026-12-25 revision). Case-insensitive/trimmed inputs, invalid
+ * (default <b>void</b> since the revision). Case-insensitive/trimmed inputs, invalid
  * fallback + WARN (invalid key list), generated config contents and reload semantics (invalid keys
  * keep previous values on reload).
  */
@@ -75,7 +75,7 @@ class UxConfigTest {
         assertTrue(inv3.contains("protocol.chatReminderDisplay"));
         assertTrue(inv3.contains("protocol.isolationMode"));
 
-        // missing key also defaults to void (a pre-2026-12-25 file without isolationMode)
+        // missing key also defaults to void (a pre-file without isolationMode)
         List<String> inv4 = new ArrayList<>();
         Config missing = parse(Config.DEFAULT_JSON.replace(",\n  \"isolationMode\": \"void\"", ""), inv4);
         assertEquals("void", missing.isolationMode, "missing isolationMode defaults to void");

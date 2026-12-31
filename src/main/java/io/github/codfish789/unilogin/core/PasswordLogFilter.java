@@ -19,7 +19,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * M-08: Log4j2 filter that prevents plaintext authentication command passwords from being written
+ * Log4j2 filter that prevents plaintext authentication command passwords from being written
  * to console output or {@code logs/latest.log}. Matches both canonical UniLogin commands and any
  * currently configured aliases, including admin password-bearing subcommands
  * ({@code /unilogin register}, {@code /unilogin changepassword}).
