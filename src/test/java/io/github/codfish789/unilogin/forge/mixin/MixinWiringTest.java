@@ -34,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 
 /**
  * Guards the 1.18.2-Forge Mixin wiring without starting a Minecraft server (retrofit of the
- * 1.20.1-Forge/task-93 and 1.17.1-Forge/task-96 tests):
+ * 1.20.1-Forge/and 1.17.1-Forge/tests):
  *
  * <ul>
  *   <li>the common config covers dedicated and integrated servers, and the client config only has {@code InputMixin}.</li>
@@ -177,7 +177,7 @@ class MixinWiringTest {
         assertTrue(Arrays.asList(moveInj.method()).contains("handleMovePlayer"));
         assertTrue(Arrays.asList(moveInj.method()).contains("m_7185_"));
 
-        // handleTeleportToEntityPacket (P0 spectate) HEAD + cancel.
+        // handleTeleportToEntityPacket (spectate) HEAD + cancel.
         Method spectate = ServerGamePacketListenerImplMixin.class.getDeclaredMethod("unilogin$denyTeleportToEntity",
                 net.minecraft.network.protocol.game.ServerboundTeleportToEntityPacket.class,
                 org.spongepowered.asm.mixin.injection.callback.CallbackInfo.class);

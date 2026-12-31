@@ -43,14 +43,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-125 P0 hotfix regression: Forge 40.2.34 event cancelability audit + non-cancelable empty
+ * regression: Forge 40.2.34 event cancelability audit + non-cancelable empty
  * click crash guard.
  *
  * <p>Facts checked directly against the Forge 40.2.34 mapped jar annotations ({@code javap -v}):</p>
  * <ul>
  *   <li>{@code PlayerInteractEvent} base and its client-only {@code RightClickEmpty} /
  *       {@code LeftClickEmpty} subclasses are NOT {@code @Cancelable}; calling
- *       {@code setCanceled(true)} on them throws {@link UnsupportedOperationException} (the P0
+ *       {@code setCanceled(true)} on them throws {@link UnsupportedOperationException} (the
  *       client crash when a locked player clicks empty air). They have no block/entity prediction
  *       or server action, so the local lock skips them.</li>
  *   <li>The server-side concrete subclasses ({@code RightClickBlock}, {@code RightClickItem},

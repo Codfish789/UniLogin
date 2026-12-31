@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-212 (same source as 1.21.1-Forge task-205): team/objective/bossbar metadata must never be
+ * (same source as 1.21.1-Forge): team/objective/bossbar metadata must never be
  * replayed from the locked-info buffer AND the auth resync must clear any existing client-side
  * objects before sending the current state, otherwise the client throws "already exists" /
  * Network Protocol Error.

@@ -3,13 +3,13 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-78/82/93/96/104 pure security policy tables for locked (unauthenticated) players,
+ * pure security policy tables for locked (unauthenticated) players,
  * <b>adapted for the 1.18.2-Forge runtime packet classes</b> (the Forge layer enforces the same
  * tables with {@code instanceof} class literals in {@code ForgeLockedPacketFilter}; this class is
  * the pure-Java documentation/reflection-test mirror, never used for name-based filtering at
  * runtime).
  *
- * <p><b>P0-1 (C2S):</b> at the {@code Connection.channelRead0} choke point a locked player may
+ * <p><b>(C2S):</b> at the {@code Connection.channelRead0} choke point a locked player may
  * only deliver the small allow-list below to vanilla handlers. Everything else (spectator
  * teleport-to-entity, creative slots, containers, NBT tag queries, command-block/structure/jigsaw,
  * signs/books/recipes/advancements, abilities, vehicles, pick/swap, pong, resource-pack) is
@@ -20,7 +20,7 @@ import java.util.Set;
  * ServerboundChatCommandPacket/ChatAck/ChatSessionUpdate (chat and commands share
  * ServerboundChatPacket); 1.19+ secure-chat packets do not exist here.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the join window between vanilla login and the server moving
+ * <p><b>(S2C pre-void):</b> during the join window between vanilla login and the server moving
  * the player into {@code unilogin:void}, every world-data / entity / position / block / particle /
  * sound / map / border / team / scoreboard / boss-bar packet below is suppressed for that player.
  * Login/Respawn/CustomPayload/KeepAlive/ChatPacket/title/subtitle/actionbar/inventory/command-tree
@@ -59,7 +59,7 @@ public final class IsolationSecurityPolicy {
             "ClientboundSoundEntityPacket", "ClientboundSoundPacket", "ClientboundStopSoundPacket",
             "ClientboundTagQueryPacket", "ClientboundTeleportEntityPacket",
             "ClientboundUpdateAttributesPacket", "ClientboundUpdateMobEffectPacket",
-            // task-96: Team/Scoreboard/BossBar metadata must never reach a pre-void player.
+            // Team/Scoreboard/BossBar metadata must never reach a pre-void player.
             "ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket",
             "ClientboundBossEventPacket");
@@ -73,7 +73,7 @@ public final class IsolationSecurityPolicy {
             "ServerboundUseItemOnPacket", "ServerboundUseItemPacket", "ServerboundInteractPacket");
 
     /**
-     * task-82/93/96/104: other-player info channels dropped for the whole locked void episode,
+     * other-player info channels dropped for the whole locked void episode,
      * including newly sent metadata. 1.18.2 has a single {@code ClientboundChatPacket}; other
      * players' chat, join/leave and death messages are classified by ChatType/sender/translation
      * key in {@code ForgeIsolationGuard.shouldDropLockedChat} and suppressed; the player-info

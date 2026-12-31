@@ -66,20 +66,20 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 1.18.2-Forge retrofit of the task-78/82/93/96/104 security packet guard (ported from
+ * 1.18.2-Forge retrofit of the security packet guard (ported
  * 1.20.1-Forge 2d22720 with 1.18.2 official/SRG mappings, verified against the real 1.18.2
  * Forge 40.2.34 SRG server jar).
  *
  * <ul>
- *   <li><b>P1-2 outbound filter</b>: while a locked player is in the pre-void join window, world /
+ *   <li><b>outbound filter</b>: while a locked player is in the pre-void join window, world /
  *       entity / position / block / particle / sound / map / border packets are dropped (see
  *       ForgeLockedPacketFilter.PRE_VOID_DROP); Respawn/Login/CustomPayload/title/actionbar pass.
  *       Once void isolation is active (s.inVoid) the filter is off and void packets arrive.</li>
- *   <li><b>P2/93 locked info</b>: for the whole locked void episode other-player player-info
+ *   <li><b>93 locked info</b>: for the whole locked void episode other-player player-info
  *       entries are stripped to self, remove packets are filtered, join/leave and death system
  *       messages and other players' chat are dropped, Team/Scoreboard/BossBar/Tab/death metadata is
  *       dropped and buffered. Deliberate clear/resync packets run under listSyncBypass and pass.</li>
- *   <li><b>P0 spectate + C2S deny-by-default</b>: ConnectionMixin drops every inbound packet not
+ *   <li><b>spectate + C2S deny-by-default</b>: ConnectionMixin drops every inbound packet not
  *       in the allowlist; this mixin additionally cancels the vanilla handlers for locked players
  *       (defense-in-depth) and keeps the existing Tab-completion block for locked sessions.</li>
  *   <li><b>Hard freeze</b>: handleMovePlayer HEAD; position packets are cancelled and immediately
@@ -107,7 +107,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    // ------------------------------------------------------------------ P1-2 outbound filter
+    // ------------------------------------------------------------------ outbound filter
 
     @Inject(method = {"send(Lnet/minecraft/network/protocol/Packet;)V", "m_141995_(Lnet/minecraft/network/protocol/Packet;)V"},
             at = @At("HEAD"), cancellable = true, remap = false)
@@ -126,8 +126,8 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * task-82/93 outbound filter (1.18.2: ServerGamePacketListenerImpl.send):
-     * P1-2 pre-void world-data drop; whole locked void episode other-player info channels dropped
+     * outbound filter (1.18.2: ServerGamePacketListenerImpl.send):
+     * pre-void world-data drop; whole locked void episode other-player info channels dropped
      * and buffered; legacy ClientboundPlayerInfoPacket rewritten entry-by-entry to self;
      * join/leave/death system chat and other players' chat suppressed. Deliberate resync/clear
      * packets sent by ForgeBridge run under listSyncBypass and pass untouched.
@@ -155,7 +155,7 @@ public abstract class ServerGamePacketListenerImplMixin {
                 if (ForgeLockedPacketFilter.shouldDropLockedInfo(packet)) {
                     ci.cancel();
                     if (ForgeLockedPacketFilter.isLockedMetadataPacket(packet)) {
-                        // task-212: never buffer team/objective/score/display/bossbar for replay;
+                        // never buffer team/objective/score/display/bossbar for replay;
                         // auth resync clears the client model and sends current state once.
                         return;
                     }
@@ -176,7 +176,7 @@ public abstract class ServerGamePacketListenerImplMixin {
      * 1.18.2 legacy player-info packet (one action per packet: ADD_PLAYER / UPDATE_GAME_MODE /
      * UPDATE_LATENCY / UPDATE_DISPLAY_NAME / REMOVE_PLAYER). While locked only the player's own
      * entry may reach the client; mixed batches are dropped and (for ADD_PLAYER) re-sent with the
-     * self entry only. The dropped original is buffered for the auth-time resync (task-93).
+     * self entry only. The dropped original is buffered for the auth-time resync.
      */
     private void unilogin$filterPlayerInfo(ServerPlayer p, UUID self, ClientboundPlayerInfoPacket info, CallbackInfo ci) {
         try {
@@ -217,7 +217,7 @@ public abstract class ServerGamePacketListenerImplMixin {
 
     @Inject(method = {"handleMovePlayer", "m_7185_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$handleLockedMove(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
-        // task-196: HEAD runs on the Netty thread BEFORE vanilla ensureRunningOnSameThread.
+        // HEAD runs on the Netty thread BEFORE vanilla ensureRunningOnSameThread.
         // Off-thread: return WITHOUT cancelling/teleporting/mutating state; vanilla re-dispatches
         // the packet on the server thread, where this hook runs again and only then cancels/snaps.
         ServerPlayer player = ((ServerGamePacketListenerImpl) (Object) this).player;
@@ -239,9 +239,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         ForgeIsolationGuard.onClientSettings(((ServerGamePacketListenerImpl) (Object) this).player);
     }
 
-    // ------------------------------------------------------------------ P0-1 C2S deny-by-default handlers
+    // ------------------------------------------------------------------ C2S deny-by-default handlers
 
-    /** P0: vanilla spectator teleport-to-entity must never run for a locked spectator. */
+    /** vanilla spectator teleport-to-entity must never run for a locked spectator. */
     @Inject(method = {"handleTeleportToEntityPacket", "m_6936_"}, at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$denyTeleportToEntity(ServerboundTeleportToEntityPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {

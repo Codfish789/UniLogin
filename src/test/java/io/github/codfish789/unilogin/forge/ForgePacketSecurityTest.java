@@ -44,7 +44,7 @@ import io.netty.buffer.Unpooled;
 import org.junit.jupiter.api.Test;
 
 /**
- * 1.18.2-Forge retrospective security filters test (task-78/82/93/96/104): validates the real
+ * 1.18.2-Forge retrospective security filters test: validates the real
  * 1.18.2 runtime packet class lists by reflection, the C2S allowlist/deny behavior, the pre-void
  * world-data filter, locked metadata drop sets, and the 1.18.2 single ClientboundChatPacket
  * classification (other players' chat / join-leave / death hidden, UniLogin literal SYSTEM and

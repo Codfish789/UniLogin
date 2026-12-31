@@ -14,7 +14,7 @@ import io.github.codfish789.unilogin.core.i18n.I18n;
 import org.junit.jupiter.api.Test;
 
 /**
- * P2: GUI error text must fill every placeholder a template may carry. The registration IP limit
+ * GUI error text must fill every placeholder a template may carry. The registration IP limit
  * is not on the wire, so the GUI uses its own template without a fabricated {limit} number; the
  * server chat template keeps {limit} for the real configured value.
  */

@@ -65,7 +65,7 @@ import org.slf4j.LoggerFactory;
 public final class ForgeEvents {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     /**
-     * task-125 audit: per-player locked state, so a lock transition (join / /logout relock /
+     * per-player locked state, so a lock transition (join / /logout relock /
      * lockdown fallback) clears EXISTING mob targets once. LivingChangeTargetEvent only blocks
      * NEW target changes; monsters that already targeted the player before the lock reuse the
      * held target without firing it again.
@@ -114,7 +114,7 @@ public final class ForgeEvents {
         if (rm == null || !(event.getPlayer() instanceof ServerPlayer player) || isFakePlayer(player)) {
             return;
         }
-        // task-78: PlayerListMixin already created the session at the very start of
+        // PlayerListMixin already created the session at the very start of
         // placeNewPlayer so the pre-void outbound filter drops the login-world chunk/entity/
         // position burst. A session existing here means it was prepared early; do not re-join.
         if (rm.hasSession(player.getUUID())) {
@@ -128,7 +128,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-78 P1-2: called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
+     * called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
      * Login packet's overworld chunks / entities / position. Creating the locked session here makes
      * the outbound pre-void filter active for the entire join window (0 overworld chunk/entity/
      * position packets) until the player has been moved into {@code unilogin:void}. The regular
@@ -168,7 +168,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
      * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
      * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
      *
@@ -266,7 +266,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-125 / 1.20.1 task-122 parity: when a player becomes locked (join or /logout relock),
+     * 1.20.1 parity: when a player becomes locked (join or /logout relock),
      * clear every mob that already had them as attack target. LivingChangeTargetEvent
      * (@Cancelable in Forge 40.2.34) blocks only NEW target changes, so existing targets must be
      * cleared explicitly; mob retaliation memory is dropped as well. Best-effort; one scan per
@@ -408,7 +408,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-125 cancel audit: never call setCanceled on a non-cancelable Forge event. Forge 40.2.34
+     * cancel audit: never call setCanceled on a non-cancelable Forge event. Forge 40.2.34
      * @Cancelable events are transformed at runtime to report isCancelable()==true; base/non-
      * annoted events (PlayerContainerEvent.Open, PlayerSleepInBedEvent, RightClickEmpty,
      * LeftClickEmpty, MovementInputUpdateEvent, ...) report false and must use their own fallback.
@@ -437,7 +437,7 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            // task-78: never reset the player's camera; look-only packets stay allowed and the
+            // never reset the player's camera; look-only packets stay allowed and the
             // snap-back / pull-back carries the player's CURRENT yaw/pitch.
             float lookYaw = p.getYRot();
             float lookPitch = p.getXRot();
@@ -523,7 +523,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Enforces main-thread execution, reach <= 16 blocks, and
      * loaded-chunk checks to prevent off-thread access or unloaded chunk-load DoS.
@@ -532,7 +532,7 @@ public final class ForgeEvents {
         if (p == null || pos == null) {
             return;
         }
-        // task-196 P2: HEAD hooks may call this on the Netty thread; packet writes/level reads
+        // HEAD hooks may call this on the Netty thread; packet writes/level reads
         // must run on the server thread. Defer off-thread calls via server.execute.
         net.minecraft.server.MinecraftServer srv = p.getServer();
         if (srv == null) {
@@ -574,7 +574,7 @@ public final class ForgeEvents {
         if (p == null || p.connection == null) {
             return;
         }
-        // task-196 P2: defer off-thread inventory resync to the server thread.
+        // defer off-thread inventory resync to the server thread.
         net.minecraft.server.MinecraftServer srv = p.getServer();
         if (srv == null) {
             return;
@@ -602,7 +602,7 @@ public final class ForgeEvents {
         if (event == null || event.getPlayer() == null || !locked(event.getPlayer())) {
             return;
         }
-        // task-125: client-only RightClickEmpty/LeftClickEmpty (and the base event) are NOT
+        // client-only RightClickEmpty/LeftClickEmpty (and the base event) are NOT
         // @Cancelable. Never try to cancel them and never run FAIL/resync for an event that was
         // not actually cancelled (those subclasses have no block/entity prediction or server
         // action; the server-side handlers cancel the cancelable block/entity subclasses).

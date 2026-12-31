@@ -30,7 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * task-78 bridge between the server-side packet Mixin and the OS-independent UniLogin runtime.
+ * bridge between the server-side packet Mixin and the OS-independent UniLogin runtime.
  * Handles the PRE-VOID outbound filter gate, hard-freeze movement snap-back (look-only allowed),
  * late ClientSettings locale refresh and ghost-resync for denied interaction packets.
  */
@@ -39,7 +39,7 @@ public final class ForgeIsolationGuard {
     private static final int MAX_BUFFERED_INFO = 512;
     private static final UUID ZERO_UUID = new UUID(0L, 0L);
 
-    /** task-82/93: bounded per-player buffer of other-player info packets dropped while locked. */
+    /** bounded per-player buffer of other-player info packets dropped while locked. */
     private static final Map<UUID, Deque<Packet<?>>> INFO_BUFFER = new ConcurrentHashMap<>();
 
     private ForgeIsolationGuard() {
@@ -49,7 +49,7 @@ public final class ForgeIsolationGuard {
         return UniLoginMod.runtime();
     }
 
-    /** P1-2: true when this outbound packet must be cancelled for a locked pre-void player. */
+    /** true when this outbound packet must be cancelled for a locked pre-void player. */
     public static boolean shouldFilterPreVoidOutbound(ServerPlayer player, Packet<?> packet) {
         try {
             if (player == null || packet == null) {
@@ -68,7 +68,7 @@ public final class ForgeIsolationGuard {
         }
     }
 
-    /** P2: true while other-player info packets must be filtered/rewritten for a locked void player. */
+    /** true while other-player info packets must be filtered/rewritten for a locked void player. */
     public static boolean shouldFilterLockedInfo(ServerPlayer player) {
         try {
             if (player == null) {
@@ -116,7 +116,7 @@ public final class ForgeIsolationGuard {
         }
     }
 
-    /** task-82: vanilla "X joined/left the game" system messages must not leak names while locked. */
+    /** vanilla "X joined/left the game" system messages must not leak names while locked. */
     public static boolean isJoinLeaveSystemMessage(Packet<?> packet) {
         try {
             if (!(packet instanceof ClientboundChatPacket chat) || chat.getType() != ChatType.SYSTEM) {
@@ -179,7 +179,7 @@ public final class ForgeIsolationGuard {
     }
 
     /**
-     * task-78 hard freeze for locked players. Returns true when the movement packet must be
+     * hard freeze for locked players. Returns true when the movement packet must be
      * cancelled (position-changing packets). Look-only packets return false and flow into vanilla
      * so yaw/pitch update normally; the anchor rotation follows the camera. Any accepted position
      * beyond the epsilon is snapped back immediately (no 250ms throttle); for void the epsilon is
@@ -192,7 +192,7 @@ public final class ForgeIsolationGuard {
             if (player == null || packet == null || rm == null) {
                 return false;
             }
-            // task-196: HEAD hooks call this on the Netty thread before ensureRunningOnSameThread.
+            // HEAD hooks call this on the Netty thread before ensureRunningOnSameThread.
             // Never mutate/teleport/cancel off-thread: return false so vanilla re-dispatches to
             // the server thread, where the mixin calls this guard again.
             final net.minecraft.server.MinecraftServer srv = player.getServer();
@@ -251,7 +251,7 @@ public final class ForgeIsolationGuard {
         }
     }
 
-    /** task-78: late ClientSettings handler (TAIL of handleClientInformation) refreshes locale. */
+    /** late ClientSettings handler (TAIL of handleClientInformation) refreshes locale. */
     public static void onClientSettings(ServerPlayer player) {
         try {
             AuthManager rm = rm();

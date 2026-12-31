@@ -10,8 +10,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * 1.18.2-Forge security policy tables (task-78/82/93/96/104):
- * the P0 spectator-teleport packet must be denied; the C2S allow/deny sets must be disjoint and
+ * 1.18.2-Forge security policy tables:
+ * the spectator-teleport packet must be denied; the C2S allow/deny sets must be disjoint and
  * cover every real 1.18.2 serverbound play packet; every named class must be a real 1.18.2 game
  * packet; the pre-void S2C filter must cover world/entity/position data without dropping login,
  * respawn, chat/title/actionbar, keep-alive, custom payload or command-tree packets.

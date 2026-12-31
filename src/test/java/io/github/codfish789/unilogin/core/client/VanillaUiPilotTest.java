@@ -18,7 +18,7 @@ import io.github.codfish789.unilogin.core.i18n.I18n;
 import org.junit.jupiter.api.Test;
 
 /**
- * Vanilla UI style v2 rollout (2026-12-27): native dirt background, plain white 1x heading,
+ * Vanilla menu style: native dirt background, plain white 1x heading,
  * vanilla EditBox/Button/eye, bottom status line, gold-bold HUD title, non-bold aqua/grey
  * subtitle, non-bold grey/gold actionbar, legacy chat palette and en/zh six-sample copy.
  */

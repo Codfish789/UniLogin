@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-196 (Forge MoveGuard audit, task-194 ADDENDUM14): source wiring guard. The Netty-thread
+ * Forge movement guard: source wiring guard. The Netty-thread
  * HEAD hook must return before any cancel/teleport/anchor mutation, leaving vanilla
  * ensureRunningOnSameThread to re-dispatch onto the server thread; resync helpers must defer
  * off-thread work via server.execute.
@@ -64,7 +64,7 @@ class MoveGuardWiringTest {
             String seg = src.substring(at, Math.min(src.length(), at + 1500));
             int gate = seg.indexOf("MoveGuardPolicy.shouldDeferResync");
             int exec = seg.indexOf(".execute(", Math.max(gate, 0));
-            assertTrue(gate > 0 && exec > gate, m + " must defer off-thread work via server.execute (task-196 P2)");
+            assertTrue(gate > 0 && exec > gate, m + " must defer off-thread work via server.execute");
         }
     }
 

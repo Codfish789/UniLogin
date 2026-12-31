@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** task-196: MoveGuard thread matrix (Netty never cancels/snaps/mutates; server thread runs inline). */
+/** MoveGuard thread matrix (Netty never cancels/snaps/mutates; server thread runs inline). */
 class MoveGuardPolicyTest {
     @Test
     void nettyThreadNeverHandlesCancelsSnapsOrRunsResyncInline() {

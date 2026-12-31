@@ -17,7 +17,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 import org.junit.jupiter.api.Test;
 
 /**
- * Regression guard for the P0 cross-loader discriminator bug (task-26, found on 1.20.1-Forge
+ * Regression guard for the cross-loader discriminator bug (found on 1.20.1-Forge
  * 47.4.32): Forge's IndexedMessageCodec looks up the outgoing wire discriminator by message class,
  * so nine registrations sharing one {@code WireMessage.class} would all encode with one index.
  * This 1.18.2/40.2.34 port keeps the same safe raw-wire path (verified by real raw E2E). Outbound frames must

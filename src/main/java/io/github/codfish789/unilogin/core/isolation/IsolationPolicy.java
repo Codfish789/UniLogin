@@ -4,10 +4,10 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for task-43 unauthenticated isolation modes.
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code void} (default since 2026-12-25): unauthenticated players are moved to the custom
+ *   <li>{@code void} (default): unauthenticated players are moved to the custom
  *       empty dimension {@code unilogin:void} as spectators (no terrain, per-player spread spot),
  *       and their movement is completely frozen at that spot (2b2t-style waiting server; only
  *       looking around is allowed) until authentication succeeds.</li>
@@ -25,7 +25,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
-    /** 2026-12-25 default isolation is void (missing key / invalid value fall back to void). */
+    /** default isolation is void (missing key / invalid value fall back to void). */
     public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";

@@ -83,7 +83,7 @@ import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 
 /**
  * 1.18.2 runtime mirror of {@link io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy}
- * (retrofit of task-76/78/82/93/96/104). Class-literal filters only: runtime packet classes are
+ * Class-literal filters only: runtime packet classes are
  * remapped official names, so name strings are never used for {@code instanceof}.
  *
  * <ul>
@@ -144,7 +144,7 @@ public final class ForgeLockedPacketFilter {
             ClientboundStopSoundPacket.class, ClientboundTagQueryPacket.class,
             ClientboundTeleportEntityPacket.class, ClientboundUpdateAttributesPacket.class,
             ClientboundUpdateMobEffectPacket.class,
-            // task-96: Team / Scoreboard / BossBar metadata must never reach a pre-void player.
+            // Team / Scoreboard / BossBar metadata must never reach a pre-void player.
             ClientboundSetPlayerTeamPacket.class, ClientboundSetObjectivePacket.class,
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetScorePacket.class,
             ClientboundBossEventPacket.class));
@@ -185,7 +185,7 @@ public final class ForgeLockedPacketFilter {
         return matches(LOCKED_INFO_DROP, packet);
     }
 
-    /** P0-1 deny-by-default: true when this inbound play packet must not reach vanilla for a locked player. */
+    /** deny-by-default: true when this inbound play packet must not reach vanilla for a locked player. */
     public static boolean shouldDropLockedC2S(Packet<?> packet) {
         if (packet == null) {
             return true;
@@ -236,7 +236,7 @@ public final class ForgeLockedPacketFilter {
         return LOCKED_C2S_ALLOW.size();
     }
 
-    /** task-212: true for team/scoreboard/display/bossbar packets (never buffered for replay). */
+    /** true for team/scoreboard/display/bossbar packets (never buffered for replay). */
     public static boolean isLockedMetadataPacket(net.minecraft.network.protocol.Packet<?> packet) {
         return packet != null
                 && io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy.isLockedMetadataPacket(

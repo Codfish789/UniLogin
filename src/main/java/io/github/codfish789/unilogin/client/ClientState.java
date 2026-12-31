@@ -25,7 +25,7 @@ import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Client-side authentication state machine (PROTOCOL §7). All state is in memory only. */
+/** Client-side authentication state machine. All state is in memory only. */
 public final class ClientState {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -198,7 +198,7 @@ public final class ClientState {
     }
 
     /**
-     * UX_STANDARD §4: client-side local interaction lock while a Challenge was accepted and the
+     * client-side local interaction lock while a Challenge was accepted and the
      * session is not authenticated yet (never for exempt/auto-login/other-server sessions).
      */
     public static boolean interactionLocked() {
@@ -277,7 +277,7 @@ public final class ClientState {
             return;
         }
         long now = System.currentTimeMillis();
-        // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
+        // a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
         boolean reauth = phase == Phase.AUTHENTICATED;
         if (reauth) {
@@ -305,7 +305,7 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        // P1 task-206 (same source as 1.13.2 task-159 / 1.20.1 task-189): a Challenge arriving
+        // (same source as 1.13.2 / 1.20.1): a Challenge arriving
         // while AUTHENTICATED is a REAUTH episode (server /logout, /unregister). Keeping
         // AUTHENTICATED left interactionLocked()==false and onOpenGui returning early; always
         // follow the new episode. helloSent was cleared on auth success, so ClientHello is re-sent.
@@ -318,7 +318,7 @@ public final class ClientState {
         if (ms.reason == Protocol.REASON_REAUTH) {
             onCredentialMutated();
         }
-        // task-206: a reauth (/logout) always delivers a new Challenge first; onChallenge moves
+        // a reauth (/logout) always delivers a new Challenge first; onChallenge moves
         // phase to CHALLENGE_READY, so the AUTHENTICATED guard below no longer blocks the
         // following ModeState -> CHAT_MODE / CHALLENGE_READY (then OpenGui is accepted).
         // The guard is kept so a late ModeState while already AUTHENTICATED cannot deauthenticate;
@@ -361,7 +361,7 @@ public final class ClientState {
 
     /**
      * Whether a server OpenGui should be accepted. False while authenticated/incompatible or when
-     * no Challenge is held. A reauth Challenge first moves phase to CHALLENGE_READY (task-206),
+     * no Challenge is held. A reauth Challenge first moves phase to CHALLENGE_READY,
      * after which OpenGui is accepted again. Package-visible for ReauthStateMachineTest.
      */
     static boolean canOpenGui() {
@@ -582,7 +582,7 @@ public final class ClientState {
         if (!helloSent || challenge == null || phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE) {
             return;
         }
-        // P1: never cancel an in-flight AuthSubmit by switching to chat. Clearing pendingId here
+        // never cancel an in-flight AuthSubmit by switching to chat. Clearing pendingId here
         // (and on the GUI button closing the screen) would drop the success AuthResult and the
         // pending remember record while the server is still authenticating this request.
         if (requestedMode == Protocol.UI_MODE_CHAT && (pendingId != 0 || phase == Phase.SUBMITTING)) {
@@ -612,7 +612,7 @@ public final class ClientState {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.player == null) {
-                // task-224/230 P1: do not wipe an accepted Challenge/hello while the connection is
+                // do not wipe an accepted Challenge/hello while the connection is
                 // still being established (player not spawned yet). Only reset when fully
                 // disconnected; disconnect also resets via onLoggingOut and the pre-tick guard.
                 if (mc.getConnection() == null && phase != Phase.DISCONNECTED) {
