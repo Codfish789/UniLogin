@@ -87,11 +87,8 @@ public final class ForgeIsolationGuard {
         if (playerId == null || packet == null) {
             return;
         }
-        // task-213: metadata (team/objective/score/display/bossbar) must never enter the replay
-        // queue - resyncMetadataAfterAuth rebuilds it from current server state exactly once.
-        // Drop-only is authoritative; a second ADD of an existing objective would disconnect the
-        // real client with "already exists" / Network Protocol Error.
-        if (MetadataRestorePolicy.isLockedMetadataPacket(packet.getClass().getSimpleName())) {
+        // A whisper or team message has no place in the post-login roster refresh.
+        if (!MetadataRestorePolicy.shouldBufferForReplay(packet.getClass().getSimpleName())) {
             return;
         }
         try {

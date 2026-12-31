@@ -27,6 +27,21 @@ final class MetadataRestorePolicyTest {
             "ClientboundSetPlayerTeamPacket");
 
     @Test
+    void lockedChatNeverEntersTheReplayQueue() throws Exception {
+        for (String name : List.of("ClientboundDisguisedChatPacket", "ClientboundPlayerChatPacket",
+                "ClientboundSystemChatPacket", "ClientboundPlayerCombatKillPacket", "UnknownPacket")) {
+            assertFalse(MetadataRestorePolicy.shouldBufferForReplay(name), name);
+        }
+        assertFalse(MetadataRestorePolicy.shouldBufferForReplay(null));
+        String source = Files.readString(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/forge/ForgeIsolationGuard.java"));
+        int capture = source.indexOf("public static void captureInfo(");
+        int guard = source.indexOf("if (!MetadataRestorePolicy.shouldBufferForReplay(", capture);
+        int queue = source.indexOf("INFO_BUFFER.computeIfAbsent(", capture);
+        assertTrue(capture > 0 && guard > capture && queue > guard);
+    }
+
+    @Test
     void metadataIsRecognizedAndNeverBufferedForReplay() {
         for (String name : METADATA) {
             assertTrue(MetadataRestorePolicy.isLockedMetadataPacket(name), "metadata: " + name);
@@ -34,9 +49,9 @@ final class MetadataRestorePolicyTest {
                     "metadata must NOT be buffered for replay: " + name);
         }
         for (String other : List.of("ClientboundPlayerInfoUpdatePacket", "ClientboundPlayerInfoRemovePacket",
-                "ClientboundSystemChatPacket", "ClientboundTabListPacket", "ClientboundDisguisedChatPacket")) {
+                "ClientboundTabListPacket", "ClientboundCustomChatCompletionsPacket")) {
             assertFalse(MetadataRestorePolicy.isLockedMetadataPacket(other), "non-metadata: " + other);
-            assertTrue(MetadataRestorePolicy.shouldBufferForReplay(other), "non-metadata may replay: " + other);
+            assertTrue(MetadataRestorePolicy.shouldBufferForReplay(other), "roster update may replay: " + other);
         }
         assertFalse(MetadataRestorePolicy.isLockedMetadataPacket(null));
     }
@@ -103,7 +118,7 @@ final class MetadataRestorePolicyTest {
         int captureEnd = guard.indexOf("public static List<Packet<?>> drainInfo(", captureStart);
         assertTrue(captureStart > 0 && captureEnd > captureStart, "captureInfo anchor");
         String captureBody = guard.substring(captureStart, captureEnd);
-        int guardMeta = captureBody.indexOf("isLockedMetadataPacket(packet.getClass().getSimpleName())");
+        int guardMeta = captureBody.indexOf("!MetadataRestorePolicy.shouldBufferForReplay(packet.getClass().getSimpleName())");
         int buffer = captureBody.indexOf("INFO_BUFFER.computeIfAbsent(");
         assertTrue(guardMeta > 0 && guardMeta < buffer,
                 "captureInfo itself must reject metadata before touching INFO_BUFFER (defense in depth)");
