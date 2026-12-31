@@ -8,11 +8,11 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Effective UniLogin server configuration (RUNTIME.md section 1.4).
+ * Effective UniLogin server configuration.
  *
  * <p>Plain mutable value object populated by Gson; {@link ConfigManager} validates every
  * field after parsing and substitutes defaults/previous values for invalid input. The
- * defaults here (including {@code authTimeoutSeconds = 60} per RUNTIME.md)
+ * defaults here (including {@code authTimeoutSeconds = 60})
  * are byte-for-byte the defaults written to {@code config/unilogin/config.json} on first
  * start. Never log this object: it contains database credentials.</p>
  */
@@ -48,7 +48,7 @@ public final class UniLoginConfig {
     public static final class Protocol {
         public int challengeTtlMs = 30000;
         public int noClientGraceTicks = 40;
-        public int authTimeoutSeconds = 60; // RUNTIME.md general default (1.7.10-Forge uses 120)
+        public int authTimeoutSeconds = 60; // runtime general default
         public int minSubmitIntervalMs = 750;
         public int maxInFlightPerPlayer = 1;
         // Canonical protocol key (512..4096, default 4096). Legacy maxSubmitPayloadBytes is

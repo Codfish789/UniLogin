@@ -20,7 +20,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** SQLite/H2 storage semantics tests (SCHEMA.md). Throw-away databases under build/test-db. */
+/** SQLite/H2 storage semantics tests. Throw-away databases under build/test-db. */
 public class StorageTest {
 
     private File dir;

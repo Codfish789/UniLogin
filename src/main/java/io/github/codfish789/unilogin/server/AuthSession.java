@@ -68,7 +68,7 @@ final class AuthSession {
     boolean titleShown;
     /** Form for which the current persistent title was built (to refresh Register->Login changes). */
     int titleForm = -1;
-    /** Locked-phase PlayerList/Team/Scoreboard/Tab-header privacy active (retrofit 2026-12-25). */
+    /** Locked-phase PlayerList/Team/Scoreboard/Tab-header privacy active. */
     volatile boolean metaHidden;
     long lastAcceptedAt;
     long lastGuiOpenAt;
@@ -100,7 +100,7 @@ final class AuthSession {
     /** Netty channel owning this session (prevents stale disconnect from tearing down a reconnect). */
     volatile io.netty.channel.Channel guardChannel;
 
-    // Pre-lock vitals snapshot (M-01: never heal/refill health, hunger, air, or extinguish fire permanently).
+    // Pre-lock vitals snapshot (never heal/refill health, hunger, air, or extinguish fire permanently).
     boolean vitalsSnapshotted;
     float snapHealth;
     int snapFoodLevel;

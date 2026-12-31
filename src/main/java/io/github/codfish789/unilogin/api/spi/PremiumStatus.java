@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.api.spi;
 
-/** Strong-premium signal vocabulary (API.md section 8). */
+/** Strong-premium signal vocabulary. */
 public enum PremiumStatus {
     PREMIUM_VERIFIED,
     ONLINE_MODE,

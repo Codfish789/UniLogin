@@ -90,7 +90,7 @@ public final class Records {
         public long now;
     }
 
-    /** Input for an authentication success transaction (SCHEMA section 5.3). */
+    /** Input for an authentication success transaction. */
     public static final class LoginUpdate {
         public long accountId;
         /** When non-null, the stored hash must still equal this value (guards against concurrent change). */

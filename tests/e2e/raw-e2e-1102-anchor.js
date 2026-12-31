@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * P1 anchor ground regression (1.10.2-Forge raw, protocol 316).
+ * anchor ground regression (1.10.2-Forge raw, protocol 316).
  * Auth -> RCON tp into mid-air -> immediate /logout re-lock: the new anchor MUST be
  * ground-top+1 (the column's solid block + 1), never the mid-air Y. Repeat two rounds,
  * 13.5s each with no kick / still online, then /login succeeds again.

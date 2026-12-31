@@ -25,7 +25,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const opt = {
   label: args.label || 'prot1112', host: args.host || '127.0.0.1', port: Number(args.port || 25793),
   rconPort: Number(args.rconPort || 25794), rconPassword: args.rconPassword || 'unilogin-smoke-1102',
-  serverLog: args.serverLog || 'D:/Project/UniLogin-scratch/impl-1102-forge/server1102/logs-runtime.out',
+  serverLog: args.serverLog || process.env.UNILOGIN_SERVER_LOG,
   timeoutMs: Number(args.timeout || 180000),
   outDir: args.outDir || path.join(__dirname, 'results'), logDir: args.logDir || path.join(__dirname, 'logs'),
 };
@@ -190,7 +190,7 @@ async function main() {
     }
     step('auth: zombie can target/attack the authenticated player again (health drops below 20)', dmgSeen, `healthEvents=${st.health.length - hMark} last=${JSON.stringify(st.health[st.health.length - 1] || null)}`);
 
-    // P0 concurrency: authenticated player sends C03 movement while a zombie is attacking and
+    // concurrency: authenticated player sends C03 movement while a zombie is attacking and
     // /logout relock runs; server-thread sends must NEVER block on Netty (sync deadlock).
     await sleep(5300);
     const logBeforeLogout = readServerLog().length;

@@ -110,7 +110,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     private volatile int storageRetryDelayMs;
     private volatile boolean shuttingDown;
     private volatile boolean proxyModeUnsupported;
-    /** Retrofit 2026-12-25: one WARN per void-requested episode (reload away and back warns again). */
+    /** one WARN per void-requested episode (reload away and back warns again). */
     private volatile boolean isolationVoidWarned;
     private volatile boolean ready;
     private volatile String serverThreadName = "Server thread";
@@ -229,7 +229,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return s != null && s.matches("^[a-z0-9_]{1,16}$");
     }
 
-    /** Resolve aliases per RUNTIME section 2.11 (invalid/duplicate/reserved -> disabled). */
+    /** Disable invalid, duplicate or reserved command aliases. */
     private void rebuildAliases(UniLoginConfig c) {
         aliasToRoot.clear();
         rootAlias.clear();
@@ -501,7 +501,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     /**
      * Initialise the auth/grace deadlines synchronously when the player enters Play, BEFORE
-     * the asynchronous join precheck is submitted (P0 regression: the tick loop previously
+     * the asynchronous join precheck is submitted (regression: the tick loop previously
      * observed authDeadline == 0 while precheck was pending and kicked the player instantly).
      * The auth window is measured from join; precheck latency never extends or bypasses it.
      */
@@ -834,7 +834,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * Connection-bound guard registry (retrofit 2026-12-25): replaces the old UUID-keyed
+     * Connection-bound guard registry: replaces the old UUID-keyed
      * {@code Set<UUID> guardInstalled}, whose stale membership after a same-UUID reconnect
      * skipped installing the guard on the new connection's pipeline.
      */
@@ -939,7 +939,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
      * the server thread would already be gone by the time the outbound filter runs, so the
      * marker + send must execute on the event loop.
      *
-     * <p><b>P0 deadlock fix (2026-12-26):</b> from a non-event-loop thread (the server thread)
+     * <p><b>deadlock fix:</b> from a non-event-loop thread (the server thread)
      * this is strictly fire-and-forget ({@code eventLoop().execute(task)}). It must NEVER call
      * {@code submit(...).syncUninterruptibly()} / await the Netty loop: while the server thread
      * waits for Netty, Netty can be inside a packet (C03 movement) that needs
@@ -2039,7 +2039,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
-    /** Counted registration failure codes per hardening spec §1 (shared with login budget). */
+    /** Counted registration failure codes (shared with login budget). */
     static boolean registerFailureCounts(ResultCode code) {
         if (code == null) {
             return false;
@@ -2131,7 +2131,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         String oldName;
         boolean migrated;
         AuthSource oldSource;
-        /** Account row id resolved/created by the task; copied back into AuthSession (P0/P1). */
+        /** Account row id resolved/created by the task; copied back into AuthSession. */
         long accountId;
     }
 
@@ -2500,7 +2500,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 if (out.migrated) {
                     auditMigration(s, out.oldSource == null ? AuthSource.OFFLINE : out.oldSource, out.source);
                 }
-                // UX_STANDARD 2/3 follow-up (1.7.10 ruling c19aaa1/fab25615): GUI (AuthSubmit)
+                // follow-up (1.7.10 ruling c19aaa1/fab25615): GUI (AuthSubmit)
                 // success gives the same single green chat confirmation as the chat-command
                 // path. Only real success (out.code==OK && out.method!=null) reaches here, after
                 // finalizeSuccess/audits; errors, kicks, bans, non-auto-login prompts, silent
@@ -2669,7 +2669,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             sendAuthResult(s.uuid, 0, 0L, ResultCode.OK, 0xFF, 0, 0, wireMethod);
         }
         fireSuccess(s, method, s.authSource);
-        // Retrofit 2026-12-25: authentication lifts the locked metadata privacy filter.
+        // authentication lifts the locked metadata privacy filter.
         // Re-send PlayerList (all online), Teams, Scoreboard objectives/scores/display slots
         // that the locked-phase filter hid; Tab header/footer stays empty (no server state).
         restoreHiddenMetadata(s);
@@ -2721,7 +2721,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 scheduleReminders(s, now);
             }
         }
-        // 4. chat reminder / persistent native title + per-second countdown (UX_STANDARD 3)
+        // 4. chat reminder / persistent native title + per-second countdown
         if (s.uiMode == AuthSession.MODE_CHAT && s.state == AuthState.UNAUTHENTICATED) {
             if (!s.incompatibleProtocol && LoginModePolicy.isForcedChat(cfg.ui.loginMode)) {
                 boolean titleOn = LoginModePolicy.chatTitleOn(cfg.ui.loginMode, cfg.ui.chatLogin.showTitle);
@@ -2802,7 +2802,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * P1 fix (2026-12-26): anchor Y must be the top of real ground (solid block Y + 1),
+     * anchor Y must be the top of real ground (solid block Y + 1),
      * never whatever mid-air Y the player had when re-locked. An authenticated player
      * knocked into the air by a zombie and immediately /logout used to capture a floating
      * anchor: the server then held them at onGround=true/motion=0 in mid-air while the
@@ -2835,7 +2835,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return p.posY;
     }
 
-    // Cached reflection handles for floatingTickCount / vehicleFloatingTickCount (M-08) and vitals (M-01).
+    // Cached reflection handles for floatingTickCount / vehicleFloatingTickCount and vitals.
     private static volatile boolean reflectionInit;
     private static java.lang.reflect.Field fieldFloatTicks;
     private static java.lang.reflect.Field fieldVehicleFloatTicks;
@@ -3013,7 +3013,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     private void enforceProtection(EntityPlayerMP p, AuthSession s, UniLoginConfig cfg) {
-        // C-05: NEVER mutate p.capabilities.disableDamage (persists invulnerable:1b on disconnect!).
+        // NEVER mutate p.capabilities.disableDamage (persists invulnerable:1b on disconnect!).
         // Damage and hostile mob targeting are blocked via ForgeEvents + clearMobTargets(p).
         if (p.getRidingEntity() != null) {
             try {
@@ -3158,7 +3158,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         ph.put("prefix", i18n.raw(s.locale, "unilogin.chat.prefix"));
         ph.put("guiButton", s.hello ? i18n.rawButton(s.locale) : "");
         if (s.form == Frames.FORM_REGISTER) {
-            // UX_STANDARD 3: unregistered chat players only get the /register hint (never /login).
+            // unregistered chat players only get the /register hint (never /login).
             sendChat(s, "unilogin.chat.guide.register", ph);
         } else {
             sendChat(s, "unilogin.chat.guide.login", ph);
@@ -3166,7 +3166,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * UX_STANDARD 3 native title mode for 1.8.9: {@code SPacketTitle} packets are sent by
+     * native title mode for 1.8.9: {@code SPacketTitle} packets are sent by
      * the server to every CHAT-mode unauthenticated player (modded or pure vanilla) - no
      * custom client overlay and no extra protocol frame is needed. The big title
      * {@code [ Register ]} / {@code [ Login ]} uses coloured brackets plus a per-character
@@ -3249,7 +3249,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * Command-only subtitle (UX_STANDARD 2026-12-25): {@code /register <password> <confirm>}
+     * Command-only subtitle: {@code /register <password> <confirm>}
      * or {@code /login <password>}; remaining seconds and attempts moved to the action bar.
      */
     private ITextComponent reminderSubtitleComponent(AuthSession s) {
@@ -3397,7 +3397,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     // ==================================================================
-    // Locked-player metadata privacy (retrofit 2026-12-25)
+    // Locked-player metadata privacy
     // ==================================================================
 
     /** Snapshot of online players (main thread / safe for iteration). */
@@ -3467,7 +3467,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (p == null || p.connection == null) {
             return;
         }
-        // M-09: construct ALL packets on the MAIN server thread before Netty event-loop dispatch.
+        // construct ALL packets on the MAIN server thread before Netty event-loop dispatch.
         final List<EntityPlayerMP> all = onlinePlayersSnapshot();
         final Scoreboard board = scoreboardOf(p);
         final UUID self = s.uuid;
@@ -3549,7 +3549,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     /**
      * Authentication lift of the privacy filter: re-sync PlayerList, Teams, Scoreboard,
-     * and BossBars. All packets are built on the main server thread before Netty dispatch (M-09).
+     * and BossBars. All packets are built on the main server thread before Netty dispatch.
      */
     private void restoreHiddenMetadata(final AuthSession s) {
         if (s == null || s.closed || !s.metaHidden) {
@@ -3681,7 +3681,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     // ==================================================================
-    // Block resync for locked players (ghost-block prevention, UX_STANDARD 4)
+    // Block resync for locked players (ghost-block prevention)
     // ==================================================================
 
     /**
@@ -3791,7 +3791,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     /**
      * Called from CPacketClientSettings on the netty thread: refresh the player locale.
      *
-     * <p>Retrofit 2026-12-25 (late ClientSettings / locale refresh): when the effective locale
+     * <p>(late ClientSettings / locale refresh): when the effective locale
      * changes while the session is a locked CHAT title-mode reminder (title already shown,
      * display=title, interval&gt;0), immediately re-send the trio TITLE + SUBTITLE + action bar
      * in the new language on the main thread. authDeadline and remainingAttempts are untouched,
@@ -4178,7 +4178,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             Map<String, String> ph = maxPh(config());
             ph.put("attempts", Integer.toString(remaining));
             reply(cs, "unilogin.error.invalid_password", ph);
-            // 2026-12-25 actionbar retrofit: the chat /login path decremented the real
+            // actionbar retrofit: the chat /login path decremented the real
             // remainingAttempts above; push the updated action bar (3 -> 2 -> 1) immediately
             // instead of waiting for the next 1s refresh. The authDeadline is not touched.
             refreshReminderActionbar(s);
@@ -4311,7 +4311,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 s.state = AuthState.UNAUTHENTICATED;
                 s.accountExists = true;
                 s.form = Frames.FORM_LOGIN;
-                // HARDENING §1: a successful register without auto-login grants a fresh budget
+                // a successful register without auto-login grants a fresh budget
                 // (same reset as the protocol path), so prior counted register failures do not
                 // reduce the subsequent login attempts.
                 s.remainingAttempts = config().auth.maxFailuresPerConnection;
@@ -4384,7 +4384,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.remainingAttempts = cfg.auth.maxFailuresPerConnection;
         ApiRegistry.dispatch(new UniLoginLogoutEvent(now, s.uuid, s.name, reason));
         auditLogout(s, reason);
-        // UX_STANDARD 3: GUI mode /logout silently reopens the Login GUI (no chat line);
+        // GUI mode /logout silently reopens the Login GUI (no chat line);
         // CHAT mode sends exactly one "Logged out. [Window login]" line.
         if (cs != null && reason == LogoutReason.COMMAND_LOGOUT
                 && !(priorHello && reauthGui)) {
@@ -5518,7 +5518,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * UX_STANDARD 3 reload semantics: apply reminder display/interval immediately for locked
+     * reload semantics: apply reminder display/interval immediately for locked
      * CHAT sessions. A fresh ModeState clears any existing title HUD; sendTitleHint re-arms
      * it only when the reloaded config still has display=title with interval&gt;0. Also
      * resets the period-reminder countdown. GUI-mode / authenticated / exempt sessions are

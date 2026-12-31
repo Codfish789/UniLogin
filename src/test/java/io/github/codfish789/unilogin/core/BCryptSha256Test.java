@@ -12,7 +12,7 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * BCrypt-SHA256 known-answer tests. The storage string below is the contract KAT
- * (RUNTIME.md section 2.4 / SCHEMA.md section 3.6) and was cross-verified with jBCrypt 0.4.
+ * and was cross-verified with jBCrypt 0.4.
  */
 public class BCryptSha256Test {
 

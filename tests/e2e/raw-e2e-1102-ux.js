@@ -26,7 +26,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const opt = {
   label: args.label || 'ux1112', host: args.host || '127.0.0.1', port: Number(args.port || 25793),
   rconPort: Number(args.rconPort || 25794), rconPassword: args.rconPassword || 'unilogin-smoke-1102',
-  configFile: args.configFile || 'D:/Project/UniLogin-scratch/impl-1102-forge/server1102/config/unilogin/config.json',
+  configFile: args.configFile || process.env.UNILOGIN_TEST_CONFIG,
   timeoutMs: Number(args.timeout || 240000),
   outDir: args.outDir || path.join(__dirname, 'results'), logDir: args.logDir || path.join(__dirname, 'logs'),
 };

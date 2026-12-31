@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * ASM transformer for the 1.10.2 pre-login duplicate-session guard.
  *
  * <p>Targets {@code net.minecraft.server.management.PlayerList} and the unique descriptor
- * {@code (Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;}
+ * {@code (Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile)Ljava/lang/String;}
  * ({@code allowUserToConnect}). Uses {@code COMPUTE_MAXS} ONLY with an explicit
  * {@code F_SAME1} frame when needed (avoiding {@code COMPUTE_FRAMES} and {@code Class.forName}).</p>
  */
