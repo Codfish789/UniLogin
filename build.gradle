@@ -1,0 +1,203 @@
+plugins {
+    id 'java'
+    id 'idea'
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '[7.0.17,8)'
+    id 'com.gradleup.shadow' version '9.2.2'
+}
+
+group = 'io.github.codfish789'
+version = "${mod_version}-${minecraft_version}-Forge"
+base {
+    archivesName = 'UniLogin'
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
+minecraft {
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+            // Mixin is provided by Forge at runtime; dev runs load configs via args, the
+            // production Universal Jar via the MixinConfigs manifest attribute.
+            args '--mixin.config=unilogin.mixins.json'
+            args '--mixin.config=unilogin.client.mixins.json'
+        }
+
+        register('client')
+
+        register('server') {
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+configurations {
+    embedded
+    compileOnly.extendsFrom embedded
+    testImplementation.extendsFrom embedded
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
+
+    // Mirrors the 26.4.1-Fabric bundled set (core uses at.favre BCrypt + HikariCP).
+    embedded('org.xerial:sqlite-jdbc:3.46.1.3') { transitive = false }
+    embedded('com.h2database:h2:2.2.224') { transitive = false }
+    embedded('com.mysql:mysql-connector-j:8.0.33') { transitive = false }
+    embedded('org.mariadb.jdbc:mariadb-java-client:3.3.3') { transitive = false }
+    embedded('org.postgresql:postgresql:42.7.3') { transitive = false }
+    embedded('com.zaxxer:HikariCP:5.1.0') { transitive = false }
+    embedded('at.favre.lib:bcrypt:0.10.2') { transitive = false }
+    embedded('at.favre.lib:bytes:1.5.0') { transitive = false }
+
+    // Default SQLite + Hikari + BCrypt are also needed by dev runs and tests.
+    implementation('org.xerial:sqlite-jdbc:3.46.1.3') { transitive = false }
+    implementation('com.zaxxer:HikariCP:5.1.0') { transitive = false }
+    implementation('at.favre.lib:bcrypt:0.10.2') { transitive = false }
+    implementation('at.favre.lib:bytes:1.5.0') { transitive = false }
+
+    // Forge 26.4.1 bundles Mixin at runtime; compile only, never shaded.
+    compileOnly 'org.spongepowered:mixin:0.8.7'
+    testImplementation 'org.spongepowered:mixin:0.8.7'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.9'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            forge_version          : forge_version,
+            forge_version_range    : forge_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description,
+    ]
+    inputs.properties replaceProperties
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+shadowJar {
+    archiveClassifier = ''
+    archiveFileName = "UniLogin-${mod_version}-${minecraft_version}-Forge.jar"
+    mergeServiceFiles {
+        exclude 'META-INF/services/java.sql.Driver'
+    }
+    configurations = [project.configurations.embedded]
+    dependencies {
+        include(dependency('org.xerial:sqlite-jdbc:.*'))
+        include(dependency('com.h2database:h2:.*'))
+        include(dependency('com.mysql:mysql-connector-j:.*'))
+        include(dependency('org.mariadb.jdbc:mariadb-java-client:.*'))
+        include(dependency('org.postgresql:postgresql:.*'))
+        include(dependency('com.zaxxer:HikariCP:.*'))
+        include(dependency('at.favre.lib:bcrypt:.*'))
+        include(dependency('at.favre.lib:bytes:.*'))
+    }
+    // Relocate all non-JNI bundled libraries; org.sqlite stays un-relocated for JNI NativeDB.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'com.zaxxer.hikari', 'io.github.codfish789.unilogin.libs.com.zaxxer.hikari'
+    relocate 'at.favre', 'io.github.codfish789.unilogin.libs.at.favre'
+    manifest {
+        attributes([
+                'Specification-Title'       : mod_name,
+                'Specification-Vendor'      : 'Codfish789',
+                'Specification-Version'     : mod_version,
+                'Implementation-Title'      : mod_name,
+                'Implementation-Version'    : mod_version,
+                'Implementation-Vendor'     : 'Codfish789',
+                'UniLogin-Spec-Version'     : '1.0',
+                'UniLogin-Protocol-Version' : '1',
+                'UniLogin-Schema-Version'   : '1',
+                'UniLogin-API-Version'      : '1.0.0',
+                'UniLogin-Minecraft-Version': minecraft_version,
+                'UniLogin-Mod-Loader'       : 'Forge',
+                'License'                   : 'MITNC-1.0',
+                'MixinConfigs'              : 'unilogin.mixins.json,unilogin.client.mixins.json',
+        ])
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
+    exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/maven/**'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'LICENSE', 'LICENSE.*', 'NOTICE', 'NOTICE.*', 'COPYING*', 'README', 'INFO_BIN', 'INFO_SRC'
+    exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    exclude 'com/sun/jna/**', 'com/google/errorprone/**', 'org/checkerframework/**', 'org/slf4j/**'
+    exclude 'org/apache/commons/logging/**', 'waffle/**', 'org/newsclub/**'
+    exclude 'com/google/protobuf/**', 'com/github/benmanes/caffeine/**'
+
+    def licenseSrc = project.file('LICENSE')
+    def noticesSrc = project.file('THIRD_PARTY_NOTICES.md')
+    inputs.files(licenseSrc, noticesSrc)
+    doLast {
+        def jarPath = archiveFile.get().asFile.toPath()
+        java.nio.file.FileSystems.newFileSystem(jarPath, (ClassLoader) null).withCloseable { fs ->
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/LICENSE'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            def metaInf = fs.getPath('/META-INF')
+            if (!java.nio.file.Files.exists(metaInf)) {
+                java.nio.file.Files.createDirectories(metaInf)
+            }
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/META-INF/LICENSE-UniLogin'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(noticesSrc.toPath(), fs.getPath('/THIRD_PARTY_NOTICES.md'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+test {
+    useJUnitPlatform()
+    systemProperty 'unilogin.test', 'true'
+    systemProperty 'java.awt.headless', 'true'
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+}
+
+tasks.named('javadoc', Javadoc).configure {
+    options.encoding = 'UTF-8'
+    options.addStringOption('Xdoclint:none', '-quiet')
+    exclude 'io/github/codfish789/unilogin/core/**'
+    exclude 'io/github/codfish789/unilogin/forge/**'
+    exclude 'io/github/codfish789/unilogin/forge/client/**'
+}

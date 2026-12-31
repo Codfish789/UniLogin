@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.codfish789.unilogin.forge.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientInputAccessor",
+    "ClientPacketListenerMixin",
+    "ClientPlayerInteractionManagerMixin",
+    "LocalPlayerInputMixin",
+    "GuiMixin",
+    "MinecraftClientMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
