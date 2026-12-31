@@ -1,0 +1,54 @@
+{
+  "mappings": {
+    "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
+      "verifyLoginAndFinishConnectionSetup": "m_294778_"
+    },
+    "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
+      "handleCustomCommandSuggestions": "m_7741_"
+    },
+    "io/github/codfish789/unilogin/forge/mixin/MinecraftMixin": {
+      "setScreen": "m_91152_",
+      "startAttack": "m_202354_",
+      "continueAttack": "m_91386_",
+      "startUseItem": "m_91277_"
+    },
+    "io/github/codfish789/unilogin/forge/mixin/MultiPlayerGameModeMixin": {
+      "startDestroyBlock": "m_105269_",
+      "continueDestroyBlock": "m_105283_",
+      "destroyBlock": "m_105267_",
+      "stopDestroyBlock": "m_105276_",
+      "useItemOn": "m_233732_",
+      "useItem": "m_233721_",
+      "attack": "m_105223_",
+      "interact": "m_105226_",
+      "interactAt": "m_105230_"
+    }
+  },
+  "data": {
+    "searge": {
+      "io/github/codfish789/unilogin/forge/mixin/ServerLoginPacketListenerImplMixin": {
+        "verifyLoginAndFinishConnectionSetup": "m_294778_"
+      },
+      "io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin": {
+        "handleCustomCommandSuggestions": "m_7741_"
+      },
+      "io/github/codfish789/unilogin/forge/mixin/MinecraftMixin": {
+        "setScreen": "m_91152_",
+        "startAttack": "m_202354_",
+        "continueAttack": "m_91386_",
+        "startUseItem": "m_91277_"
+      },
+      "io/github/codfish789/unilogin/forge/mixin/MultiPlayerGameModeMixin": {
+        "startDestroyBlock": "m_105269_",
+        "continueDestroyBlock": "m_105283_",
+        "destroyBlock": "m_105267_",
+        "stopDestroyBlock": "m_105276_",
+        "useItemOn": "m_233732_",
+        "useItem": "m_233721_",
+        "attack": "m_105223_",
+        "interact": "m_105226_",
+        "interactAt": "m_105230_"
+      }
+    }
+  }
+}
