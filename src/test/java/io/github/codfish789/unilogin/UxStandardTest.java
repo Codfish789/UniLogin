@@ -24,10 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Post-preview UX_STANDARD tests (main docs/UX_STANDARD.md): new protocol config defaults and
+ * Login screen tests: new protocol config defaults and
  * validation, persistent title/chat reminder policy, AuthMe-style GUI view policy (heading,
  * countdown deadline, attempts, logout chat, guide selection) and isolationMode lockdown/void
- * policy. Pure Java only; Minecraft-facing behaviour is recorded in docs/VERIFICATION.md.
+ * policy. Pure Java only; Minecraft-facing behaviour is recorded in verification.
  */
 class UxStandardTest {
     private static final Logger LOG = LoggerFactory.getLogger(UxStandardTest.class);

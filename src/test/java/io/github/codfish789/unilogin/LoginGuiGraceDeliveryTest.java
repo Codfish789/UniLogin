@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * follow-up F (sec-auditor P2, same source as 1.20.4/1.20.6 task-167 follow-up): in issueChallenge's
+ * follow-up F (same source as 1.20.4/1.20.6): in issueChallenge's
  * suppressNextGuide branch, graceDelivered was set unconditionally. tickReminders derives
  * chatActive from graceDelivered; after /login gui switches mode to GUI and clearTitle() hides the
  * HUD, a stale graceDelivered=true made tickReminders re-send the whole persistent title/subtitle/

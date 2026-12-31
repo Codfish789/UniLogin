@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-76/82 outbound filter for locked players in void isolation (H-06 bundle unrolling + reentrancy guard).
+ * outbound filter for locked players in void isolation (bundle unrolling + reentrancy guard).
  */
 @Mixin(ServerCommonPacketListenerImpl.class)
 public abstract class ServerCommonPacketListenerImplMixin {

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-73 client-side local movement freeze for locked (unauthenticated) sessions.
+ * client-side local movement freeze for locked (unauthenticated) sessions.
  *
  * <p>Important: this hooks the TAIL of {@code KeyboardInput.tick(boolean, float)} - i.e. AFTER
  * vanilla has recomputed the movement impulses from the pressed keys. Clearing the input at the

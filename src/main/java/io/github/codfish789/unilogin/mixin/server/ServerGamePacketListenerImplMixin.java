@@ -22,8 +22,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-76/81/82 server-side C2S allow/deny enforcement for locked (unauthenticated) players on
- * NeoForge 1.21.1, plus the task-73 hard movement freeze for void isolation.
+ * server-side C2S allow/deny enforcement for locked (unauthenticated) players on
+ * NeoForge 1.21.1, plus the hard movement freeze for void isolation.
  *
  * <p>Allowed while locked: keep-alive/pong/custom payload, client information (locale refresh),
  * chat + commands (guarded by ServerChatEvent / CommandEvent whitelist), teleport acknowledgements,
@@ -67,7 +67,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * task-182: HEAD injects run on the Netty thread BEFORE vanilla ensureRunningOnSameThread().
+     * HEAD injects run on the Netty thread BEFORE vanilla ensureRunningOnSameThread().
      * Never resync world state (or rotate/teleport) off the server thread: return without
      * cancelling and let vanilla re-dispatch the handler onto the server thread, where this
      * guard runs again and cancels on the server thread.
@@ -81,7 +81,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** Hard-denied C2S handlers for locked players (H-01: handleChatSessionUpdate is allowed). */
+    /** Hard-denied C2S handlers for locked players (handleChatSessionUpdate is allowed). */
     @Inject(method = {
             "handlePlayerInput", "handleMoveVehicle", "handleRecipeBookSeenRecipePacket",
             "handleRecipeBookChangeSettingsPacket", "handleSeenAdvancements", "handleCustomCommandSuggestions",
@@ -104,7 +104,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** H-01: intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
+    /** intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
     @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
     private void unilogin$blockLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
         try {
@@ -122,7 +122,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** H-01: block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
+    /** block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
     @Inject(method = "performSignedChatCommand", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
             cancellable = true)
@@ -152,7 +152,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer p = unilogin$player();
             if (!unilogin$onServerThread()) {
-                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
             }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 LockedPacketFilter.resyncBlock(p, packet.getPos());
@@ -168,7 +168,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer p = unilogin$player();
             if (!unilogin$onServerThread()) {
-                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
             }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 if (packet.getHitResult() != null) {
@@ -186,7 +186,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer p = unilogin$player();
             if (!unilogin$onServerThread()) {
-                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
             }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 LockedPacketFilter.resyncInventory(p);
@@ -202,7 +202,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         try {
             ServerPlayer p = unilogin$player();
             if (!unilogin$onServerThread()) {
-                return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
             }
             if (LockedPacketFilter.shouldDenyLockedC2S(UniLoginRuntime.auth(), p)) {
                 LockedPacketFilter.resyncInventory(p);
@@ -213,7 +213,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * task-73: hard movement freeze for locked void players. Position-changing packets are
+     * hard movement freeze for locked void players. Position-changing packets are
      * cancelled and the player is teleported back to the void spot immediately (no 250ms throttle),
      * keeping the packet's look rotation; rotation-only packets pass through so look works.
      */
@@ -223,7 +223,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             ServerPlayer p = unilogin$player();
             AuthManager auth = UniLoginRuntime.auth();
             if (auth == null || !auth.isServerThread()) {
-                // task-182 P0 (same root cause as 1.20.6 task-167): HEAD injects run on the Netty
+                // (same root cause as 1.20.6): HEAD injects run on the Netty
                 // thread BEFORE vanilla PacketUtils.ensureRunningOnSameThread(). Never
                 // teleport/rotate here: onLockedMovePacket -> connection.teleport off-thread races
                 // the server thread's relock teleport on ++awaitingTeleport (lost update ->
@@ -239,7 +239,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** task-71: late ClientSettings locale change -> immediately refresh the whole title/actionbar group. */
+    /** late ClientSettings locale change -> immediately refresh the whole title/actionbar group. */
     @Inject(method = "handleClientInformation", at = @At("TAIL"))
     private void unilogin$onClientInformation(ServerboundClientInformationPacket packet, CallbackInfo ci) {
         try {

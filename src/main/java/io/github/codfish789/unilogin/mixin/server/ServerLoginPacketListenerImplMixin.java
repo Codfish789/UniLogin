@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-81: reject duplicate logins (same UUID OR case-insensitive name) at login verification,
+ * reject duplicate logins (same UUID OR case-insensitive name) at login verification,
  * BEFORE vanilla 1.21.1 {@code PlayerList.disconnectAllPlayersWithProfile} / {@code placeNewPlayer}
  * kicks the existing session. Only the new connection is disconnected; the old session (locked in
  * the void or authenticated) stays untouched and usable. {@code PlayerListMixin} remains as a

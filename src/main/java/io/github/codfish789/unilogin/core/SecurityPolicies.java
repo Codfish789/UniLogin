@@ -2,17 +2,17 @@ package io.github.codfish789.unilogin.core;
 
 /**
  * Pure, Minecraft-free security and network policy helpers shared between runtime hooks and
- * unit tests (C-01, C-12, H-03, H-04, H-05).
+ * unit tests.
  */
 public final class SecurityPolicies {
-    /** Maximum Euclidean distance (blocks) from player to a resynced block (C-12). */
+    /** Maximum Euclidean distance (blocks) from player to a resynced block. */
     public static final double MAX_RESYNC_DISTANCE = 16.0;
     public static final double MAX_RESYNC_DISTANCE_SQ = MAX_RESYNC_DISTANCE * MAX_RESYNC_DISTANCE;
 
     private SecurityPolicies() {
     }
 
-    /** C-01: determines whether a command sender is authorized to invoke UniLogin admin subcommands. */
+    /** determines whether a command sender is authorized to invoke UniLogin admin subcommands. */
     public static boolean canExecuteAdmin(boolean isPlayer, boolean playerAuthenticated,
                                           boolean hasEntity, boolean isTrustedConsoleOrRcon,
                                           boolean hasRequiredPermission) {
@@ -25,7 +25,7 @@ public final class SecurityPolicies {
         return isTrustedConsoleOrRcon && hasRequiredPermission;
     }
 
-    /** C-01: resolves audit actor name accurately without spoofing CONSOLE for non-server sources. */
+    /** resolves audit actor name accurately without spoofing CONSOLE for non-server sources. */
     public static String resolveActorName(String playerName, String textName,
                                           boolean isMinecraftServer, boolean isRcon) {
         if (playerName != null && !playerName.isBlank()) {
@@ -40,7 +40,7 @@ public final class SecurityPolicies {
         return isRcon ? "RCON" : "UNKNOWN";
     }
 
-    /** C-12: true iff block center (bx+0.5, by+0.5, bz+0.5) is within 16 blocks of player. */
+    /** true iff block center (bx+0.5, by+0.5, bz+0.5) is within 16 blocks of player. */
     public static boolean withinBlockResyncReach(double px, double py, double pz, int bx, int by, int bz) {
         if (!Double.isFinite(px) || !Double.isFinite(py) || !Double.isFinite(pz)) {
             return false;
@@ -51,7 +51,7 @@ public final class SecurityPolicies {
         return (dx * dx + dy * dy + dz * dz) <= MAX_RESYNC_DISTANCE_SQ;
     }
 
-    /** H-03: determines whether authentication is exempt/dormant for a login. */
+    /** determines whether authentication is exempt/dormant for a login. */
     public static boolean isLoginExempt(boolean dedicatedServer, boolean onlineMode, boolean enableInOnlineMode,
                                         boolean lanPublished, boolean lanAuthEnabled, boolean lanHostBypass,
                                         boolean isSingleplayerOwner) {
@@ -66,7 +66,7 @@ public final class SecurityPolicies {
         return !lanAuthEnabled || (lanHostBypass && isSingleplayerOwner);
     }
 
-    /** H-04 & H-05: normalizes arrival IP and computes IP-feature eligibility fail-closed. */
+    /** & normalizes arrival IP and computes IP-feature eligibility fail-closed. */
     public static void populateArrivalIp(AuthLogic.Arrival a, String ipRaw, Config cfg, boolean viaTrustedProxy) {
         String normalized = IpUtil.normalize(ipRaw);
         boolean validIp = normalized != null;
@@ -74,7 +74,7 @@ public final class SecurityPolicies {
         boolean loopback = validIp && IpUtil.isLoopback(effectiveIp);
         boolean trustedPeer = validIp && !viaTrustedProxy
                 && IpUtil.matchesAny(effectiveIp, IpUtil.parseList(cfg.trustedProxies));
-        // H-05: non-IP addresses ("local", "<unknown>", unparseable) fail closed (ipConfirmed = false).
+        // non-IP addresses ("local", "<unknown>", unparseable) fail closed (ipConfirmed = false).
         // Until a forwarding protocol is verified, the peer address identifies the proxy only.
         boolean ipConfirmed = validIp && !loopback && !trustedPeer
                 && !"0.0.0.0".equals(normalized) && !"::".equals(normalized)
@@ -82,7 +82,7 @@ public final class SecurityPolicies {
         a.effectiveIp = effectiveIp;
         a.ipConfirmed = ipConfirmed;
         a.viaTrustedProxy = viaTrustedProxy;
-        // H-04: proxy.allowIp* flags apply strictly when viaTrustedProxy == true; direct connections use ipConfirmed.
+        // proxy.allowIp* flags apply strictly when viaTrustedProxy == true; direct connections use ipConfirmed.
         if (viaTrustedProxy) {
             a.ipSessionAllowed = ipConfirmed && cfg.allowIpSession;
             a.ipBanAllowed = ipConfirmed && cfg.allowIpBan;

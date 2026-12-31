@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** API.md contract checks: exact surface, before-init behaviour, events, listener rules, SPI. */
+/** api contract checks: exact surface, before-init behaviour, events, listener rules, SPI. */
 class ApiContractTest {
     @AfterEach
     void cleanup() {

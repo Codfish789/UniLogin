@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-100 static wiring tests for the stateful metadata clear/restore path (no Minecraft classes
+ * static wiring tests for the stateful metadata clear/restore path (no Minecraft classes
  * are loaded; compiled main-output classes are inspected as bytes).
  *
  * <p>Raw stateful proof lives in the external probe ({@code meta-1211-neoforge.js}); these tests

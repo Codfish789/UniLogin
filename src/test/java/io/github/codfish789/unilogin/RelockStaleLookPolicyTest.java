@@ -18,7 +18,7 @@ import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
  * ((8.5,65,8.5), yaw=-180, hasRot=true) before the anchor teleport is processed.
  * onLockedMovePacket used to setYRot(packet yaw) + teleport with it unconditionally -> locked look
  * 0 -> -180. Fix: adopt packet look only for near-anchor movement; far/NaN/Inf stale teleport
- * artifacts snap with the server's current (anchor) look. task-182 thread gate + only-moved snap
+ * artifacts snap with the server's current (anchor) look. thread gate + only-moved snap
  * (shouldCancelAndSnap / movedBeyond) preserved.
  */
 class RelockStaleLookPolicyTest {
@@ -35,7 +35,7 @@ class RelockStaleLookPolicyTest {
         String src = read(AUTH);
         int i = src.indexOf("public boolean onLockedMovePacket(");
         assertTrue(i >= 0, "onLockedMovePacket missing");
-        int e = src.indexOf("/** task-82", i);
+        int e = src.indexOf("/** ", i);
         if (e < 0) e = src.indexOf("public void resyncVisibilityAfterAuth(", i);
         assertTrue(e > i, "onLockedMovePacket end marker missing");
         return src.substring(i, e);
@@ -82,7 +82,7 @@ class RelockStaleLookPolicyTest {
                 "packet rotation adoption gated by adoptPacketLook");
         assertEquals(1, count(b, "player.setYRot(yaw);"), "single gated rotation application (no unconditional setYRot)");
         assertEquals(1, count(b, "packet.getYRot(player.getYRot())"), "packet yaw only read into yaw variable");
-        assertTrue(b.contains("MoveGuardPolicy.shouldCancelAndSnap(true, moved)"), "task-182 only-moved snap gate preserved");
+        assertTrue(b.contains("MoveGuardPolicy.shouldCancelAndSnap(true, moved)"), "only-moved snap gate preserved");
     }
 
     @Test
@@ -94,6 +94,6 @@ class RelockStaleLookPolicyTest {
         String body = e > i ? m.substring(i, e) : m.substring(i);
         int gate = body.indexOf("!auth.isServerThread()");
         int call = body.indexOf("auth.onLockedMovePacket(p, packet)");
-        assertTrue(gate >= 0 && call > gate, "task-182 thread gate preserved: onLockedMovePacket only on server thread");
+        assertTrue(gate >= 0 && call > gate, "thread gate preserved: onLockedMovePacket only on server thread");
     }
 }

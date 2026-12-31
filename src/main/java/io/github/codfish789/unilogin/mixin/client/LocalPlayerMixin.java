@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-73 client-side local movement freeze, second layer: while a UniLogin authentication lock
+ * client-side local movement freeze, second layer: while a UniLogin authentication lock
  * is active, clear residual velocity at the start of {@code aiStep} and again at the end so
  * knockback / gravity / creative-spectator flight cannot drift the player locally. Combined with
  * {@link KeyboardInputMixin} (which zeroes the input AFTER {@code KeyboardInput.tick} recomputes

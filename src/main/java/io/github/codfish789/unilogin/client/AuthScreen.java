@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27; 1.21.x):
+ * Modal UniLogin login/registration screen in unified vanilla UI style v2 (1.21.x):
  * native dirt menu background (tiled textures/block/dirt.png via renderMenuBackgroundTexture +
  * flat 0xC0000000 darkening; MENU_BACKGROUND is only a 16x16 dim layer, not dirt), plain white 1x
  * heading, white labels,
@@ -36,7 +36,7 @@ import java.util.regex.PatternSyntaxException;
  * (Time left; Login additionally shows Attempts left with grey labels/gold numbers/grey dot),
  * and non-overlapping inline info rows. No custom dark card, scrim, gradient skin or hex colours.
  *
- * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
+ * <p>All behavior from is retained: form-name-only heading, independent eye
  * toggles + tooltips, real authDeadline countdown, real remainingAttempts, Enter submit, Tab
  * field cycling, Esc modal, error clears passwords, rebuild/onServerForm, close clears.</p>
  */
@@ -244,7 +244,7 @@ public final class AuthScreen extends Screen {
         applyFormatter();
     }
 
-    /** C-08: Applies the per-field mask formatter without passing null to EditBox.setFormatter. */
+    /** Applies the per-field mask formatter without passing null to EditBox.setFormatter. */
     private void applyFormatter() {
         if (this.passwordBox != null) {
             this.passwordBox.setFormatter(this.passwordRevealed
@@ -463,7 +463,7 @@ public final class AuthScreen extends Screen {
         policy.put("min", Integer.toString(c.minPasswordLength));
         policy.put("max", Integer.toString(c.maxPasswordLength));
         try {
-            // M-03: enforce new-password policy only on FORM_REGISTER; FORM_LOGIN checks only non-empty & <=128 UTF-8 bytes.
+            // enforce new-password policy only on FORM_REGISTER; FORM_LOGIN checks only non-empty & <=128 UTF-8 bytes.
             String validationErr = ClientViewPolicy.validateClientSubmit(
                     form, username, password, confirm, c.minPasswordLength, c.maxPasswordLength, c.whitelistRegex);
             if (validationErr != null) {
@@ -612,12 +612,12 @@ public final class AuthScreen extends Screen {
      * Vanilla UI v2: tile the real dirt block texture and darken it. 1.21.1 {@code Screen.render}
      * calls this through {@code super.render}; 1.21.11 calls it from the screen wrapper before
      * {@code render}. 1.21.x {@code Screen.MENU_BACKGROUND} is only a 16x16 black alpha=64 dim
-     * layer, so it cannot be used for the approved brown-dirt background.
+     * layer, so it cannot be used for the brown dirt background.
      */
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         // Vanilla UI v2: 1.20.6+/1.21.x Screen.MENU_BACKGROUND is a 16x16 black alpha=64 dim layer,
-        // not dirt. Tile the real dirt block texture (same 32px tiling as the 1.20.1 pilot dirt background)
+        // not dirt. Tile the real dirt block texture (same 32px tiling as the 1.20.1 dirt background)
         // and apply a flat 0xC0000000 darkening (aligned with Fabric/26.4.1).
         Screen.renderMenuBackgroundTexture(g, DIRT_TEXTURE, 0, 0, 0.0F, 0.0F, this.width, this.height);
         g.fill(0, 0, this.width, this.height, 0xC0000000);

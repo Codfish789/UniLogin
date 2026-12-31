@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-76/81/82 pure policy tests for the locked-player security tables (NeoForge 1.21.1
+ * pure policy tests for the locked-player security tables (NeoForge 1.21.1
  * official packet/handler names). The runtime packet filter mirrors these tables with
  * {@code instanceof}; the server start logs a reflection self-check of the actual 1.21.1
  * handler methods against {@link IsolationSecurityPolicy#missingHandlers(Set)}.

@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** BCrypt-SHA256 storage format + KAT (RUNTIME §2.4 / SCHEMA §3.6). */
+/** BCrypt-SHA256 storage format + KAT. */
 class PasswordHasherTest {
     private static final String KAT_PASSWORD = "TestPass_123!@#";
     private static final String KAT_PREHASH = "k9ELbt+gKAoi12aKP3q+xKB2EKStajFhkSepP29T1I4=";

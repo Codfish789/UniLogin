@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * task-76/81/82 pure security policy tables for locked (unauthenticated) players on NeoForge
+ * pure security policy tables for locked (unauthenticated) players on NeoForge
  * 1.21.1 (official Mojang packet/handler names).
  *
  * <p><b>C2S:</b> a locked player may only reach the small allow-list of handlers needed for
@@ -53,7 +53,7 @@ public final class IsolationSecurityPolicy {
             "handlePlayerAbilities", "handleChangeDifficulty", "handleLockDifficulty",
             "handleDebugSampleSubscription");
 
-    /** S2C packets dropped for a locked joining player until they are inside the void (P1-2). */
+    /** S2C packets dropped for a locked joining player until they are inside the void. */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
             "ClientboundLevelChunkWithLightPacket", "ClientboundLightUpdatePacket",
             "ClientboundForgetLevelChunkPacket", "ClientboundChunksBiomesPacket",
@@ -81,7 +81,7 @@ public final class IsolationSecurityPolicy {
             "ClientboundMoveVehiclePacket", "ClientboundAnimatePacket", "ClientboundBundlePacket",
             "ClientboundCooldownPacket");
 
-    /** S2C metadata packets hidden while a locked player is isolated in the void (task-82; H-01 excludes ClientboundPlayerChatPacket). */
+    /** S2C metadata packets hidden while a locked player is isolated in the void (excludes ClientboundPlayerChatPacket). */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(
             "ClientboundBossEventPacket", "ClientboundSetPlayerTeamPacket",
             "ClientboundSetObjectivePacket", "ClientboundSetScorePacket",

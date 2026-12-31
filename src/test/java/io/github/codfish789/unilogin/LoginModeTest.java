@@ -26,7 +26,7 @@ import io.github.codfish789.unilogin.protocol.Protocol;
 import org.junit.jupiter.api.Test;
 
 /**
- * LOGIN_MODE_SPEC (2026-12-28): config keys, pure forced-mode policy, custom text rendering,
+ * Login mode configuration and behavior. config keys, pure forced-mode policy, custom text rendering,
  * i18n and AuthManager wiring pins for the NeoForge server-enforced login mode + independent
  * title/chat channels.
  */

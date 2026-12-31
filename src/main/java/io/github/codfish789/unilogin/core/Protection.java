@@ -59,13 +59,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Unauthenticated-player protection (RUNTIME.md §5): event cancellations plus per-tick anchor
+ * Unauthenticated-player protection: event cancellations plus per-tick anchor
  * enforcement, chat/command interception, optional pending_restore snapshot/restore, and optional
  * blindness. Non-player entities and FakePlayers are never locked (only tracked online sessions).
  *
  * <p>NeoForge 21.1 (1.21.1) has no Bukkit-style move/container/inventory-click events and this
  * branch ships no Mixin: movement, teleport and container state are enforced on the server thread
- * every tick and through the available NeoForge 21.1 events. See docs/VERIFICATION.md for the
+ * every tick and through the available NeoForge 21.1 events. Supported
  * honest coverage matrix and residual gaps (e.g. same-tick inventory click packets, Tab-completion).</p>
  */
 public final class Protection {
@@ -140,7 +140,7 @@ public final class Protection {
     }
 
     private void enforce(ServerPlayer p, Session s) {
-        // UX_STANDARD §5.2: spectators in unilogin:void stay at their private void spot; never pull
+        // spectators in unilogin:void stay at their private void spot; never pull
         // them back to the pre-auth overworld anchor and never touch their spectator abilities.
         if (s.voidIsolated) {
             enforceVoid(p, s);
@@ -299,7 +299,7 @@ public final class Protection {
             return;
         }
         clearLockedTargets(p);
-        // UX_STANDARD §5.2: isolationMode=void -> spectator in the empty unilogin:void dimension.
+        // isolationMode=void -> spectator in the empty unilogin:void dimension.
         if (auth.isVoidIsolationEnabled()) {
             enterVoidIsolation(s, p);
             if (s.restoreBlocked) {
@@ -448,7 +448,7 @@ public final class Protection {
     }
 
     /**
-     * C-12: delegate block resync to LockedPacketFilter.resyncBlock (server thread, reach <= 16,
+     * delegate block resync to LockedPacketFilter.resyncBlock (server thread, reach <= 16,
      * world bounds, and loaded chunk check — never loads/generates arbitrary chunks).
      */
     private void resyncBlock(ServerPlayer p, BlockPos pos) {
@@ -456,7 +456,7 @@ public final class Protection {
     }
 
     /**
-     * Restores the pending_restore row before a player is released (SCHEMA.md §9.4): verify sha256
+     * Restores the pending_restore row before a player is released: verify sha256
      * and format (fail-closed), replace inventory, teleport, force-save player data, delete row.
      * Any failure keeps the row and returns false (caller kicks with ERR_RESTORE_FAILED 37).
      */
@@ -652,7 +652,7 @@ public final class Protection {
         anchors.remove(uuid);
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolationMode=void
+    // ------------------------------------------------------------------ isolationMode=void
 
     private ServerLevel voidLevel() {
         MinecraftServer srv = auth.server();
@@ -685,7 +685,7 @@ public final class Protection {
                 s.voidReturnGameMode = p.gameMode.getGameModeForPlayer().getName();
                 s.voidReturnValid = true;
                 s.voidIsolated = true;
-                // task-76 P1-2: void entry is complete; stop dropping pre-void world packets.
+                // void entry is complete; stop dropping pre-void world packets.
                 auth.clearPreJoin(s.uuid);
             }
             anchors.computeIfAbsent(s.uuid, id -> snapshotAnchor(p));
@@ -706,7 +706,7 @@ public final class Protection {
         }
         IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
         boolean wrongDim = p.level() != level;
-        // task-73: hard freeze - every tick, any position drift beyond epsilon is snapped back to
+        // hard freeze - every tick, any position drift beyond epsilon is snapped back to
         // the per-player void spot while preserving the player's current look (yaw/pitch).
         boolean moved = wrongDim || IsolationPolicy.movedBeyond(p.getX(), p.getY(), p.getZ(),
                 spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON);

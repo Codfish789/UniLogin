@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for UX_STANDARD §5 unauthenticated isolation modes.
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
  *   <li>{@code void} (default, also for missing/invalid values): unauthenticated players are moved
@@ -39,7 +39,7 @@ public final class IsolationPolicy {
     public record VoidSpot(double x, double y, double z) {
     }
 
-    /** task-73: absolute movement tolerance for the hard-frozen void waiting room. */
+    /** absolute movement tolerance for the hard-frozen void waiting room. */
     public static final double VOID_MOVE_EPSILON = 1.0E-4;
 
     /** case-insensitive/trim; only an explicit "lockdown" selects lockdown, everything else is void. */
@@ -56,12 +56,12 @@ public final class IsolationPolicy {
         return MODE_VOID.equals(n) || MODE_LOCKDOWN.equals(n);
     }
 
-    /** task-73: true when the locked player's position is hard-frozen (void isolation active). */
+    /** true when the locked player's position is hard-frozen (void isolation active). */
     public static boolean movementFrozen(boolean anchored, boolean voidActive) {
         return anchored && voidActive;
     }
 
-    /** task-73: true when the position moved beyond {@code epsilon} from the anchor (squared distance). */
+    /** true when the position moved beyond {@code epsilon} from the anchor (squared distance). */
     public static boolean movedBeyond(double x, double y, double z, double ax, double ay, double az, double epsilon) {
         double dx = x - ax;
         double dy = y - ay;

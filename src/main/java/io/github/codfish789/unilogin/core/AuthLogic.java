@@ -23,7 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Authentication business logic (SCHEMA.md §3-§5, PROTOCOL.md §6.5): arrival identity resolution
+ * Authentication business logic: arrival identity resolution
  * and credential submission processing. Runs on pooled auth threads only; never touches
  * Minecraft classes. Callbacks to the main thread go through {@link PreAuthGate}.
  */
@@ -125,7 +125,7 @@ public final class AuthLogic {
 
     // ------------------------------------------------------------------ resolve
 
-    /** Resolves which path an arrival takes (SCHEMA.md §3.3-§3.4, RUNTIME.md §4.1). */
+    /** Resolves which path an arrival takes. */
     public static ArrivalPlan resolve(Storage storage, Config cfg, Arrival a, PendingMigrations pending) {
         try {
             if (!storage.isAvailable()) {
@@ -636,7 +636,7 @@ public final class AuthLogic {
         if (newRemaining <= 0) {
             SubmitResult r = failure(Protocol.ERR_INVALID_PASSWORD, Protocol.ACTION_LOGIN, 0, 0, false, true, true,
                     AuthFailureReason.INVALID_PASSWORD, fs.accountFailedAttempts, 0, 0);
-            // RUNTIME §8's event enum has no LOGIN_FAILED: failed logins are ordinary server log lines,
+            // 's event enum has no LOGIN_FAILED: failed logins are ordinary server log lines,
             // only a triggered temporary ban produces an audit event (TEMP_BAN, handled above).
             return r;
         }
@@ -1046,7 +1046,7 @@ public final class AuthLogic {
         return checkNewPasswordPolicy(cfg, password, password.getBytes(java.nio.charset.StandardCharsets.UTF_8), username);
     }
 
-    /** Counts online-filtered purge batch helper (SCHEMA.md §11). */
+    /** Counts online-filtered purge batch helper. */
     public static AccountDao.PurgeBatch purge(Storage st, Config cfg, long cutoff, long now, Set<String> onlineLower) {
         return st.write(c -> AccountDao.purgeBatch(c, cfg.tablePrefix, cutoff, now, onlineLower, 500));
     }
