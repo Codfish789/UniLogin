@@ -60,6 +60,108 @@ class StorageTest {
     }
 
     @Test
+    void sqliteSnapshotClaimsSurviveRestartAndRejectStaleConsume() throws Exception {
+        exerciseRestoreClaims(sqliteConfig(tmp.resolve("claims.db")));
+    }
+
+    @Test
+    void h2SnapshotClaimsSurviveRestartAndRejectStaleConsume() throws Exception {
+        exerciseRestoreClaims(h2Config(tmp.resolve("claims")));
+    }
+
+    private void exerciseRestoreClaims(Config config) throws Exception {
+        PendingRestore original = new PendingRestore("backup-key", null, "minecraft:overworld",
+                4.5, 64.0, 7.25, 45f, 15f, new byte[]{9, 4}, "unilogin:nbt-gzip-v1", "abc", 1700L, 1700L);
+        PendingRestore empty = new PendingRestore("backup-key", null, "minecraft:the_nether",
+                0, 2, 0, 0, 0, null, null, null, 1701L, 1701L);
+        Storage writer = new Storage(config, tmp);
+        writer.open();
+        try {
+            java.util.concurrent.CompletableFuture<PendingRestore> first = writer.claimPendingRestore(original);
+            java.util.concurrent.CompletableFuture<PendingRestore> second = writer.claimPendingRestore(empty);
+            assertTrue(original.sameSnapshot(Storage.now(first)));
+            assertTrue(original.sameSnapshot(Storage.now(second)));
+        } finally {
+            writer.close();
+        }
+        Storage reader = new Storage(config, tmp);
+        reader.open();
+        try {
+            PendingRestore saved = Storage.now(reader.findPendingRestore(original.playerKey)).get();
+            assertTrue(original.sameSnapshot(saved));
+            Storage.now(reader.updatePendingRestoreAccount(original.playerKey, 81L, 1702L));
+            PendingRestore backfilled = Storage.now(reader.findPendingRestore(original.playerKey)).get();
+            assertTrue(saved.sameSnapshot(backfilled), "registration does not replace the snapshot");
+            assertThrows(StorageException.class, () -> Storage.now(reader.deletePendingRestoreIfUnchanged(saved)));
+            assertTrue(original.sameSnapshot(Storage.now(reader.findPendingRestore(original.playerKey)).get()));
+            Storage.now(reader.deletePendingRestoreIfUnchanged(backfilled));
+            assertFalse(Storage.now(reader.findPendingRestore(original.playerKey)).isPresent());
+
+            assertTrue(empty.sameSnapshot(Storage.now(reader.claimPendingRestore(empty))));
+            assertThrows(StorageException.class, () -> Storage.now(reader.deletePendingRestoreIfUnchanged(backfilled)));
+            assertTrue(empty.sameSnapshot(Storage.now(reader.findPendingRestore(empty.playerKey)).get()));
+            Storage.now(reader.deletePendingRestoreIfUnchanged(empty));
+            assertFalse(Storage.now(reader.findPendingRestore(empty.playerKey)).isPresent());
+        } finally {
+            reader.close();
+        }
+    }
+
+    @Test
+    void sqliteTriggerRejectionIsAStorageErrorAndRegistrationCanBeRetried() throws Exception {
+        Path db = tmp.resolve("reject-registration.db");
+        Storage storage = new Storage(sqliteConfig(db), tmp);
+        storage.open();
+        try (java.sql.Connection oracle = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db);
+             java.sql.Statement statement = oracle.createStatement()) {
+            Storage.NewAccount account = newAccount("retry", "Retry", "OFFLINE", null, "hash", "203.0.113.8", 1700L);
+            statement.execute("CREATE TRIGGER refuse_registration BEFORE INSERT ON unilogin_accounts "
+                    + "BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: trigger rejection'); END");
+            StorageException rejected = assertThrows(StorageException.class,
+                    () -> Storage.now(storage.insertAccount(account)));
+            assertFalse(rejected.isUniqueViolation());
+            assertFalse(Storage.now(storage.findByName("retry")).isPresent());
+            statement.execute("DROP TRIGGER refuse_registration");
+            Storage.now(storage.insertAccount(account));
+            assertTrue(Storage.now(storage.findByName("retry")).isPresent());
+            StorageException duplicate = assertThrows(StorageException.class,
+                    () -> Storage.now(storage.insertAccount(account)));
+            assertTrue(duplicate.isUniqueViolation());
+        } finally {
+            storage.close();
+        }
+    }
+
+    @Test
+    void integrityErrorsRequireDuplicateKeyEvidence() {
+        assertFalse(Storage.isUnique(new java.sql.SQLException("CHECK constraint failed", null, 19)));
+        assertFalse(Storage.isUnique(new java.sql.SQLException("foreign key", "23000", 1452)));
+        assertFalse(Storage.isUnique(new java.sql.SQLException("Duplicate entry", "23000", 1644)));
+        assertTrue(Storage.isUnique(new java.sql.SQLException("duplicate", "23000", 1062)));
+        assertTrue(Storage.isUnique(new java.sql.SQLException("duplicate", "23505")));
+    }
+
+    @Test
+    void sqliteCommitErrorLeavesNoHalfWrittenSnapshotAndAllowsRetry() throws Exception {
+        Path db = tmp.resolve("reject.db");
+        Storage writer = new Storage(sqliteConfig(db), tmp);
+        writer.open();
+        try (java.sql.Connection oracle = java.sql.DriverManager.getConnection("jdbc:sqlite:" + db);
+             java.sql.Statement statement = oracle.createStatement()) {
+            statement.execute("CREATE TRIGGER prevent_restore AFTER INSERT ON unilogin_pending_restore "
+                    + "BEGIN SELECT RAISE(ABORT, 'test only'); END");
+            PendingRestore pending = new PendingRestore("test-only", null, "minecraft:overworld",
+                    5, 62, 5, 0, 0, new byte[]{7}, "unilogin:nbt-gzip-v1", "abc", 1400L, 1400L);
+            assertThrows(StorageException.class, () -> Storage.now(writer.claimPendingRestore(pending)));
+            statement.execute("DROP TRIGGER prevent_restore");
+            assertFalse(Storage.now(writer.findPendingRestore(pending.playerKey)).isPresent());
+            assertTrue(pending.sameSnapshot(Storage.now(writer.claimPendingRestore(pending))));
+        } finally {
+            writer.close();
+        }
+    }
+
+    @Test
     void sqliteLifecycleAccountsFailuresSessionsAndPersistence() throws Exception {
         Path db = tmp.resolve("unilogin.db");
         Config cfg = sqliteConfig(db);
