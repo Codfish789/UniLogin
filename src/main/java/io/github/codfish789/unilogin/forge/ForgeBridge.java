@@ -563,7 +563,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD title reminders
+    // ------------------------------------------------------------------ title reminders
 
     @Override
     public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
@@ -639,7 +639,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-78: actionbar (overlay message, the smallest title above the hotbar) carries
+     * actionbar (overlay message, the smallest title above the hotbar) carries
      * "Time left: Ns · Attempts left: N". Works for CHAT clients and vanilla/no-mod players alike.
      */
     @Override
@@ -667,7 +667,7 @@ public final class ForgeBridge implements RuntimeBridge {
             }
             try {
                 p.connection.send(new net.minecraft.network.protocol.game.ClientboundClearTitlesPacket(true));
-                // task-78: clearing the reminder must also clear the actionbar (empty overlay).
+                // clearing the reminder must also clear the actionbar (empty overlay).
                 p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
                         net.minecraft.network.chat.Component.empty()));
             } catch (Throwable t) {
@@ -690,7 +690,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD void isolation
+    // ------------------------------------------------------------------ void isolation
 
     @Override
     public int gameMode(UUID playerId) {
@@ -779,10 +779,10 @@ public final class ForgeBridge implements RuntimeBridge {
         return null;
     }
 
-    // ------------------------------------------------------------------ task-82/93 locked metadata
+    // ------------------------------------------------------------------ locked metadata
 
     /**
-     * task-93: after authentication (state AUTHENTICATED, locked-info filter off) replay buffered
+     * after authentication (state AUTHENTICATED, locked-info filter off) replay buffered
      * other-player info packets, send a full player-list snapshot and resync the CURRENT server
      * Team/Scoreboard/BossBar state. This restores metadata that was actively cleared on the
      * previous /logout as well as state buffered while locked. Server state is never modified.
@@ -797,7 +797,7 @@ public final class ForgeBridge implements RuntimeBridge {
             List<Packet<?>> buffered = ForgeIsolationGuard.drainInfo(playerId);
             for (Packet<?> packet : buffered) {
                 try {
-                    // task-213: metadata is rebuilt from current server state by
+                    // metadata is rebuilt from current server state
                     // resyncMetadataAfterAuth; replaying buffered team/objective/bossbar creates
                     // here would duplicate the ADD ("already exists" / Network Protocol Error).
                     if (ForgeLockedPacketFilter.isLockedMetadataPacket(packet)) {
@@ -821,7 +821,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-93: /logout relock - clear buffered info, remove every other online player from this
+     * /logout relock - clear buffered info, remove every other online player from this
      * player's Tab and actively clear the client-side Team/Scoreboard/BossBar model already shown
      * from the authenticated phase. New updates stay filtered until the next authentication.
      */
@@ -865,13 +865,13 @@ public final class ForgeBridge implements RuntimeBridge {
         ForgeIsolationGuard.clearInfo(playerId);
     }
 
-    /** task-93: re-send current Team/Scoreboard/BossBar server state after auth (full restore). */
+    /** re-send current Team/Scoreboard/BossBar server state after auth (full restore). */
     private void resyncMetadataAfterAuth(ServerPlayer p) {
         if (p == null || p.connection == null || server == null) {
             return;
         }
         try {
-            // task-213: a client may already hold team/objective/bossbar objects (buffered replay
+            // a client may already hold team/objective/bossbar objects (buffered replay
             // was removed above; join-time pre-existing metadata is also possible). Clear the
             // client-side model first so the current-state ADD packets below never hit
             // "already exists".
@@ -928,7 +928,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-93 (Fabric task-91 parity): actively clear Team/Scoreboard/BossBar metadata already on
+     * (Fabric parity): actively clear Team/Scoreboard/BossBar metadata already on
      * the client when relocking on /logout: team removes, score removes + objective removes for
      * every displayed objective, all 19 display slots cleared to null, and remove packets for every command
      * boss bar this player is a viewer of (server viewers are NOT removed; auth resync re-adds).

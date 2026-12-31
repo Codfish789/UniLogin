@@ -3,17 +3,17 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-78 pure security policy tables for locked (unauthenticated) players on 1.20.1-Forge
+ * pure security policy tables for locked (unauthenticated) players on 1.20.1-Forge
  * (Mojmap class names; runtime code uses {@code instanceof}, never name reflection).
  *
- * <p><b>P0-1 (C2S):</b> a locked player may only reach a small allow-list of handlers needed for
+ * <p><b>(C2S):</b> a locked player may only reach a small allow-list of handlers needed for
  * authentication, chat commands, chat guard, client locale, keep-alive, teleport acknowledgement
  * and the UniLogin custom payload channel. Every other C2S handler is denied at HEAD. In
  * particular {@code ServerboundTeleportToEntityPacket} (vanilla spectator-teleport-to-entity) must
  * never reach vanilla {@code handleTeleportToEntityPacket}, which would let a void spectator
  * teleport to an authenticated player and stream overworld chunks/entities to them.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the join window between vanilla login and the server moving
+ * <p><b>(S2C pre-void):</b> during the join window between vanilla login and the server moving
  * the player into {@code unilogin:void}, every world-data/entity/position packet in
  * {@link #PRE_VOID_S2C_DROP} is suppressed for that player. Login/respawn/custom payload/keep-alive/
  * chat/title/subtitle/actionbar/inventory/command-tree packets are not in the set. Once the player
@@ -84,7 +84,7 @@ public final class IsolationSecurityPolicy {
             "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket");
 
     /**
-     * task-82/93 + [H-01]: other-player info channels dropped in send() for the whole locked void
+     * + []: other-player info channels dropped in send() for the whole locked void
      * episode (pre-void and while in void until auth). Signed player chat is suppressed upstream
      * at {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD before {@code nextChatIndex++}
      * / {@code lastSeenMessages.addPending()} so the cryptographic signature chain never desyncs.

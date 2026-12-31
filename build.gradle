@@ -6,7 +6,7 @@ plugins {
 }
 
 group = mod_group_id
-// Produces exactly UniLogin-1.0.0-1.20.1-Forge.jar (CONTRACT.md §2.1)
+// Produces exactly UniLogin-1.0.0-1.20.1-Forge.jar
 version = "${mod_version}-${minecraft_version}-Forge"
 base {
     archivesName = archives_base_name

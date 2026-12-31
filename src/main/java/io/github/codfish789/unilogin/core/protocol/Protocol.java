@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.protocol;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Protocol v1 constants (PROTOCOL.md).
+ * Protocol v1 constants.
  */
 public final class Protocol {
     public static final int VERSION = 1;

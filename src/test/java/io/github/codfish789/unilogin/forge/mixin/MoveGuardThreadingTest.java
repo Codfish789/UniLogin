@@ -15,7 +15,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * Source-level wiring audit for task-199 (1.20.1-Forge P0 move-guard race + P2 off-thread resync).
+ * Move guard regression checks (1.20.1-Forge move-guard race + off-thread resync).
  *
  * <p>The unit-testable policy lives in {@code MoveGuardPolicyTest}; this test pins that the Mixin
  * and guard actually use it and that every inbound HEAD injection defers off the Netty thread
@@ -63,14 +63,14 @@ class MoveGuardThreadingTest {
         assertTrue(src.contains("p.getServer() != null && p.getServer().isSameThread()"),
                 "server-thread predicate must use ServerPlayer.getServer().isSameThread()");
 
-        // P0: movement snap must be gated first (before handleLockedMove can teleport/cancel).
+        // movement snap must be gated first (before handleLockedMove can teleport/cancel).
         String move = methodBody(src, "private void unilogin$handleLockedMove(");
         int defer = move.indexOf("if (!unilogin$onServerThread())");
         assertTrue(defer >= 0, "handleMovePlayer HEAD must defer off-thread before the guard");
         assertTrue(defer < move.indexOf("handleLockedMove("),
                 "thread check must run BEFORE ForgeIsolationGuard.handleLockedMove (teleport/cancel)");
 
-        // P2: every blocked inventory/action/use/interact handler that resyncs must defer first.
+        // every blocked inventory/action/use/interact handler that resyncs must defer first.
         String[] resyncHandlers = {
             "unilogin$denyContainerClick", "unilogin$denyCreativeSlot", "unilogin$denyPlayerAction",
             "unilogin$denyUseItemOn", "unilogin$denyUseItem", "unilogin$denyInteract"
@@ -158,7 +158,7 @@ class MoveGuardThreadingTest {
         assertTrue(move.contains("return onServerThread && ForgeLoginGuard.isLocked(player);"),
                 "guard-fault fallback must never cancel off-thread");
 
-        // P2: resync helpers must funnel through runOnServerThread (direct run on server thread,
+        // resync helpers must funnel through runOnServerThread (direct run on server thread,
         // MinecraftServer.execute(...) hop if ever called from another thread).
         assertTrue(guard.contains("private static void runOnServerThread(ServerPlayer player, Runnable action)"));
         assertTrue(guard.contains("server.execute(action)"), "off-thread resync must hop via server.execute");

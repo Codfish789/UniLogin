@@ -25,7 +25,7 @@ import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Client-side authentication state machine (PROTOCOL §7). All state is in memory only. */
+/** Client-side authentication state machine. All state is in memory only. */
 public final class ClientState {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -182,7 +182,7 @@ public final class ClientState {
     }
 
     /**
-     * UX_STANDARD §4: client-side local interaction lock while a Challenge was accepted and the
+     * client-side local interaction lock while a Challenge was accepted and the
      * session is not authenticated yet (never for exempt/auto-login/other-server sessions).
      */
     public static boolean interactionLocked() {
@@ -266,7 +266,7 @@ public final class ClientState {
             return;
         }
         long now = System.currentTimeMillis();
-        // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
+        // a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
         boolean reauth = phase == Phase.AUTHENTICATED;
         if (reauth) {
@@ -294,8 +294,8 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        // Reauth (server /logout while AUTHENTICATED, task-189 real-client finding, same source
-        // as 1.13.2 task-159/175): a new Challenge while AUTHENTICATED is a fresh unauthenticated
+        // Reauth (server /logout while AUTHENTICATED, real-client finding, same source
+        // as 1.13.2): a new Challenge while AUTHENTICATED is a fresh unauthenticated
         // episode. The old guard deliberately kept AUTHENTICATED, so /logout left local state
         // unlocked=false / interactionLocked()=false; onOpenGui then returned early and the GUI
         // never reopened. Always follow the new Challenge. (helloSent is false after auth
@@ -583,7 +583,7 @@ public final class ClientState {
         if (!helloSent || challenge == null || phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE) {
             return;
         }
-        // P1: never switch modes while a GUI submit is in flight. sendModeSwitch used to clear
+        // never switch modes while a GUI submit is in flight. sendModeSwitch used to clear
         // pendingId/pendingRemember before the server's AuthResult arrived, so onAuthResult then
         // rejected the matching request id: a successful login left the client stuck in CHAT_MODE
         // with the local interaction lock held forever. Mode switches now wait for the result.

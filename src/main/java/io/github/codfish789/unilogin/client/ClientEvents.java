@@ -47,7 +47,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        // task-139/143: a play-packet Challenge may already have been processed when this join
+        // a play-packet Challenge may already have been processed when this join
         // callback fires (same ordering defect as Fabric JOIN, where an unconditional reset wiped
         // the accepted Challenge + sent ClientHello). Only defensively reset when no Challenge or
         // hello state exists yet; disconnect/idle ticks below reset stale state between connections.
@@ -69,7 +69,7 @@ public final class ClientEvents {
             return;
         }
         try {
-            // task-139/143: same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
+            // same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
             // / auth state BEFORE the next connection's first Challenge, so the first Challenge
             // triggers ClientHello again. Reset while no play connection/player exists (idempotent;
             // never while a live connection exists, so an accepted Challenge is never wiped).
@@ -85,7 +85,7 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
-            // task-78: client-side local movement freeze while locked: no residual velocity/flight,
+            // client-side local movement freeze while locked: no residual velocity/flight,
             // no sprint/sneak movement. Mouse look stays untouched (only PlayerInput is cleared).
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.player != null && ClientState.interactionLocked()) {
@@ -103,7 +103,7 @@ public final class ClientEvents {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §4 local lock
+    // ------------------------------------------------------------------ local lock
 
     private static boolean isLocalPlayer(Player p) {
         try {
@@ -129,7 +129,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getEntity())) {
-            // task-122 follow-up: PlayerInteractEvent.RightClickEmpty / LeftClickEmpty are NOT
+            // PlayerInteractEvent.RightClickEmpty / LeftClickEmpty are NOT
             // @Cancelable in Forge 47 (unlike block/entity click subclasses). Calling setCanceled on
             // them throws UnsupportedOperationException and crashes the client; only cancel when
             // the runtime subclass supports it, and still mark the result where possible.
@@ -163,7 +163,7 @@ public final class ClientEvents {
     }
 
     /**
-     * task-78: clear every local movement input each tick (W/A/S/D, space/jump, sneak/shift,
+     * clear every local movement input each tick (W/A/S/D, space/jump, sneak/shift,
      * sprint, spectator/creative flight up/down) while a UniLogin Challenge is pending. Combined
      * with the zeroed velocity above and the server-side immediate snap-back + every-tick pull-back
      * this makes the void waiting room immobile for Mod clients; vanilla/no-Mod clients are frozen

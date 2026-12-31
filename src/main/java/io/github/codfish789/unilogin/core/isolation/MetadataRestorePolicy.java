@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * task-213 / legacy-client task-200 P1 (same policy as 1.21.1-Forge task-205): locked-metadata
+ * legacy-client (same policy as 1.21.1-Forge): locked-metadata
  * restore policy for 1.20.1-Forge.
  *
  * <p><b>Root cause:</b> the locked-info filter buffered team/objective/score/display/bossbar

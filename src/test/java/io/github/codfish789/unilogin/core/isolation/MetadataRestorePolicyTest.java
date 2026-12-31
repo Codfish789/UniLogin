@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-213 (same defect as 1.21.1-Forge task-205 / legacy-client task-200 P1): team/objective/
+ * team/objective/
  * score/display/bossbar metadata must never be replayed from the locked-info buffer AND the auth
  * resync must clear any existing client-side objects before sending the current state, otherwise
  * the real client throws "An objective with the name ... already exists!" / "Requested creation

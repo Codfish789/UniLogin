@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * P1 regression: clicking "Switch to chat" while a GUI LOGIN request is in flight used to clear
+ * regression: clicking "Switch to chat" while a GUI LOGIN request is in flight used to clear
  * pendingId, so the server's matching AuthResult was rejected and a successful login left the
  * client stuck in CHAT_MODE with the local interaction lock held. Mode switches must wait for the
  * in-flight result and that result must still authenticate.

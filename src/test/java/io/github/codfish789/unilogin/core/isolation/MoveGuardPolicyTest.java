@@ -9,11 +9,11 @@ import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy.Decision;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-199 regression for 1.20.1-Forge (same root cause as 1.20.1-NeoForge task-182 / 1.20.6
- * task-167 / 1.21.1 task-178):
+ * regression for 1.20.1-Forge (same root cause as 1.20.1-NeoForge / 1.20.6
+ * 1.21.1):
  *
  * <ol>
- *   <li><b>Threading (P0/P2):</b> the Mixin {@code @Inject(HEAD)} handlers run on the Netty thread
+ *   <li><b>Threading:</b> the Mixin {@code @Inject(HEAD)} handlers run on the Netty thread
  *       before vanilla {@code PacketUtils.ensureRunningOnSameThread}. The movement guard's snap
  *       ({@code connection.teleport} + rotation/velocity/onGround writes) and the inventory/block
  *       ghost resyncs must NEVER run there: they race the server thread's relock teleport on

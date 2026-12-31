@@ -1,8 +1,8 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-199 P0/P2 regression policy (same threading root cause as 1.20.1-NeoForge task-182 /
- * 1.20.6 task-167 / 1.21.1 task-178).
+ * regression policy (same threading root cause as 1.20.1-NeoForge /
+ * 1.20.6 / 1.21.1).
  *
  * <p><b>Threading:</b> the {@code ServerGamePacketListenerImplMixin} {@code @Inject(at=HEAD)}
  * handlers run on the Netty thread <em>before</em> vanilla's

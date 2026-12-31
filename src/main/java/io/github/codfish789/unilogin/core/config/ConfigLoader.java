@@ -28,7 +28,7 @@ import io.github.codfish789.unilogin.core.password.PasswordPolicy;
 
 /**
  * Loads, validates, serialises and hot-reloads {@code config/unilogin/config.json} per
- * RUNTIME.md §1. Invalid keys fall back to the previous effective value on reload (or the built-in
+ * runtime. Invalid keys fall back to the previous effective value on reload (or the built-in
  * default on startup) and are reported by dotted key name only. Invalid JSON or an unsupported
  * configVersion keeps the previous config on reload, and uses all built-in defaults on startup.
  */
@@ -338,7 +338,7 @@ public final class ConfigLoader {
     }
 
     /**
-     * UX_STANDARD §1 choice: case-insensitive, trimmed; any non-string/invalid value falls back to
+     * choice: case-insensitive, trimmed; any non-string/invalid value falls back to
      * the given default and emits a WARN (the normalised effective value is written back on save).
      */
     private static String normalizedChoice(JsonObject o, String key, String path, String base, String fallback,
@@ -416,7 +416,7 @@ public final class ConfigLoader {
         JsonObject po = object(root, "protocol", ctx, "protocol");
         int chatReminderIntervalSeconds = integer(po, "chatReminderIntervalSeconds", "protocol.chatReminderIntervalSeconds", 0, 300,
                 base.protocol.chatReminderIntervalSeconds, ctx);
-        // UX_STANDARD §1: case-insensitive trimmed choices; invalid/missing => default + WARN.
+        // case-insensitive trimmed choices; invalid/missing => default + WARN.
         String chatReminderDisplay = normalizedChoice(po, "chatReminderDisplay", "protocol.chatReminderDisplay",
                 base.protocol.chatReminderDisplay, "title", ctx, "title", "chat");
         String isolationMode = normalizedChoice(po, "isolationMode", "protocol.isolationMode",
@@ -602,7 +602,7 @@ public final class ConfigLoader {
         JsonObject uo = object(root, "ui", ctx, "ui");
         String defaultUiMode = enumString(uo, "defaultUiMode", "ui.defaultUiMode", base.ui.defaultUiMode,
                 ctx, "GUI", "CHAT");
-        // 2026-12-28 login-mode round: explicit server login presentation + forced-CHAT channels.
+        // login-mode round: explicit server login presentation + forced-CHAT channels.
         // Invalid explicit values fall back to the built-in default (AUTO / true / "") and are
         // reported by dotted key name; missing keys keep the previous/default value.
         String loginMode = base.ui.loginMode;

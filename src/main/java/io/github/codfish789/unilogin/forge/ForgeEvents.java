@@ -63,7 +63,7 @@ import org.slf4j.LoggerFactory;
 /** All Forge event hooks: lifecycle, commands, chat, protections and lock enforcement. */
 public final class ForgeEvents {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
-    /** task-122 audit: per-player locked state to clear existing mob targets on lock transitions. */
+    /** per-player locked state to clear existing mob targets on lock transitions. */
     private static final Map<UUID, Boolean> LAST_LOCKED = new ConcurrentHashMap<>();
 
     private ForgeEvents() {
@@ -108,7 +108,7 @@ public final class ForgeEvents {
         if (rm == null || !(event.getEntity() instanceof ServerPlayer player) || isFakePlayer(player)) {
             return;
         }
-        // task-78: PlayerListMixin already created the session at the very start of
+        // PlayerListMixin already created the session at the very start of
         // placeNewPlayer so the pre-void outbound filter drops the login-world chunk/entity/
         // position burst. A session existing here means it was prepared early; do not re-join.
         if (rm.hasSession(player.getUUID())) {
@@ -122,7 +122,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-78 P1-2: called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
+     * called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
      * Login packet's overworld chunks / entities / position. Creating the locked session here makes
      * the outbound pre-void filter active for the entire join window (0 overworld chunk/entity/
      * position packets) until the player has been moved into {@code unilogin:void}. The regular
@@ -162,7 +162,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
      * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
      * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
      *
@@ -266,7 +266,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-122: when a player becomes locked (join or /logout relock), clear every mob that already
+     * when a player becomes locked (join or /logout relock), clear every mob that already
      * had them as attack target. LivingChangeTargetEvent (@Cancelable in Forge 47/48/52) only blocks
      * NEW target changes; this clears an existing target (and mob anger/retaliation memory).
      */
@@ -408,7 +408,7 @@ public final class ForgeEvents {
     }
 
     private static void cancel(Event event) {
-        // task-122: never cancel a non-cancelable Forge event (1.8.9 LivingSetAttackTargetEvent P0).
+        // never cancel a non-cancelable Forge event (1.8.9 LivingSetAttackTargetEvent).
         // All protection-relevant events used here are @Cancelable in Forge 47/48/52; the
         // non-cancelable Open/Sleep/EmptyClick events have explicit fallbacks or are client no-ops.
         if (event == null || !event.isCancelable()) {
@@ -431,7 +431,7 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            // task-78: never reset the player's camera; look-only packets stay allowed and the
+            // never reset the player's camera; look-only packets stay allowed and the
             // snap-back / pull-back carries the player's CURRENT yaw/pitch.
             float lookYaw = p.getYRot();
             float lookPitch = p.getXRot();
@@ -518,7 +518,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Enforces main-thread execution, reach <= 16 blocks, and
      * loaded-chunk checks to prevent off-thread access or unloaded chunk-load DoS.
