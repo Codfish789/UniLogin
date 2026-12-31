@@ -55,7 +55,7 @@ final class FabricCommands {
     }
 
     /**
-     * task-81 P2 (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
+     * (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
      * UniLoginServer.peek()/config is still null, so configured aliases were skipped. Re-run the
      * alias registration once the server has started and the config/server are available; existing
      * roots are not overwritten (idempotent) and reload alias refresh keeps working as before.
@@ -405,7 +405,7 @@ final class FabricCommands {
     }
 
     /**
-     * C-01: enforce adminOpLevel uniformly on the ServerCommandSource for ALL callers (including
+     * enforce adminOpLevel uniformly on the ServerCommandSource for ALL callers (including
      * command blocks, functions, datapacks, entities, and console) without trusting player == null
      * or escalating via player permissions when invoked under /execute.
      */
@@ -805,7 +805,7 @@ final class FabricCommands {
                 String reason = null;
                 Database.RegisterResult rr = null;
                 try {
-                    // M-02: run BCrypt hashing on authPool, never on the server main thread.
+                    // run BCrypt hashing on authPool, never on the server main thread.
                     Database.RegisterParams rp = new Database.RegisterParams();
                     rp.usernameLower = lower;
                     rp.usernameCanonical = target;
@@ -1030,7 +1030,7 @@ final class FabricCommands {
                 }
                 final Database.AccountRecord facc = acc;
                 s.server.execute(() -> {
-                    // H-02: verify attemptToken and session state before mutating inFlight/state.
+                    // verify attemptToken and session state before mutating inFlight/state.
                     if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
                             || fs.inFlight || fs.state != AuthState.UNAUTHENTICATED) {
                         return;

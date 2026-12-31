@@ -16,7 +16,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * task-76/84 (1.21.11): pure security policy tables, verified against the REAL Minecraft 1.21.11
+ * (1.21.11): pure security policy tables, verified against the REAL Minecraft 1.21.11
  * packet classes and handler methods by reflection, and against the compiled mixin source guards.
  */
 class IsolationSecurityPolicyTest {
@@ -80,7 +80,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedC2SDeniesEveryDangerousHandlerAndAllowsOnlyMinimalSafeSet() {
         String[] mustDeny = {
-                "SpectatorTeleportC2SPacket", // P0-1: vanilla spectator teleport to another player
+                "SpectatorTeleportC2SPacket", // vanilla spectator teleport to another player
                 "UpdatePlayerAbilitiesC2SPacket", "VehicleMoveC2SPacket", "BoatPaddleStateC2SPacket",
                 "PlayerActionC2SPacket", "PlayerInteractBlockC2SPacket", "PlayerInteractItemC2SPacket",
                 "PlayerInteractEntityC2SPacket", "PlayerInputC2SPacket", "PlayerMoveC2SPacket",
@@ -165,10 +165,10 @@ class IsolationSecurityPolicyTest {
             assertTrue(allGuards.contains("method = \"" + handlerMethod + "\""),
                     "denied packet " + simple + " has no @Inject guard for handler " + handlerMethod);
         }
-        // P0-1 explicit: the spectator-teleport guard must be in the play-handler mixin.
+        // explicit: the spectator-teleport guard must be in the play-handler mixin.
         assertTrue(src.contains("method = \"onSpectatorTeleport\""), "spectate guard missing");
         assertTrue(src.contains("onSpectatorTeleport(SpectatorTeleportC2SPacket"), "spectate guard signature missing");
-        // H-01 explicit: signed chat suppression at sendChatMessage HEAD and signed commands at handleCommandExecution.
+        // explicit: signed chat suppression at sendChatMessage HEAD and signed commands at handleCommandExecution.
         assertTrue(src.contains("method = \"sendChatMessage\""), "H-01 sendChatMessage HEAD guard missing");
         assertTrue(src.contains("method = \"handleCommandExecution\""), "H-01 handleCommandExecution guard missing");
     }
@@ -198,7 +198,7 @@ class IsolationSecurityPolicyTest {
         for (String n : drop) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(n), "locked void must drop other-info channel: " + n);
         }
-        // H-01: ChatMessageS2CPacket is suppressed at ServerPlayNetworkHandler.sendChatMessage HEAD
+        // ChatMessageS2CPacket is suppressed at ServerPlayNetworkHandler.sendChatMessage HEAD
         // (before nextChatIndex/lastSeenMessages mutation), never dropped after signature state mutation.
         assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ChatMessageS2CPacket"),
                 "H-01: ChatMessageS2CPacket must not be dropped in low-level send()");

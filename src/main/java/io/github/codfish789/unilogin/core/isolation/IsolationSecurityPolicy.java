@@ -3,11 +3,11 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-76/84 security policy tables for locked (unauthenticated) players, adapted to the real
+ * security policy tables for locked (unauthenticated) players, adapted to the real
  * Minecraft 1.21.11 packet classes (Yarn 1.21.11+build.6; verified by reflection in
  * {@code IsolationSecurityPolicyTest}).
  *
- * <p><b>P0-1 (C2S allowlist-deny):</b> every real play-phase C2S packet is classified as either
+ * <p><b>(C2S allowlist-deny):</b> every real play-phase C2S packet is classified as either
  * explicitly allow-listed ({@link #LOCKED_C2S_ALLOW}) or denied/guarded ({@link #LOCKED_C2S_DENY}).
  * A locked player may only reach the minimal auth/chat/liveness plumbing set; every other handler
  * has a HEAD cancel guard in {@code ServerPlayNetworkHandlerMixin} /
@@ -29,7 +29,7 @@ import java.util.Set;
  * {@code ClientTickEndC2SPacket}, {@code PlayerLoadedC2SPacket}) which cannot read world data or
  * change position.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the short join window between the vanilla login and the
+ * <p><b>(S2C pre-void):</b> during the short join window between the vanilla login and the
  * server moving the player into {@code unilogin:void}, every world-data/entity/position packet in
  * {@link #PRE_VOID_S2C_DROP} is suppressed for that player. Login/respawn/custom payload/keep-alive/
  * chat/title/actionbar/inventory/command-tree packets are NOT in this set and pass through. Once
@@ -43,7 +43,7 @@ public final class IsolationSecurityPolicy {
     private IsolationSecurityPolicy() {
     }
 
-    /** S2C packets dropped for a locked player until they are inside the void (P1-2). */
+    /** S2C packets dropped for a locked player until they are inside the void. */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
             "BlockBreakingProgressS2CPacket", "BlockEntityUpdateS2CPacket", "BlockEventS2CPacket",
             "BlockUpdateS2CPacket", "BlockValueDebugS2CPacket", "BundleS2CPacket",
@@ -131,11 +131,11 @@ public final class IsolationSecurityPolicy {
             "TeleportConfirmC2SPacket");
 
     /**
-     * task-82 P2: other-player / other-entity information channels dropped for a locked void
+     * other-player / other-entity information channels dropped for a locked void
      * player (pre-void AND while in void until authenticated). Player list and remove packets are
      * handled separately (self entries only); join/leave system GameMessage keys are also
      * suppressed in the runtime filter. Signed outbound chat is suppressed at
-     * {@code ServerPlayNetworkHandler.sendChatMessage} HEAD (H-01) before signature-chain mutation
+     * {@code ServerPlayNetworkHandler.sendChatMessage} HEAD before signature-chain mutation
      * rather than dropping {@code ChatMessageS2CPacket} in {@code send()}.
      */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(

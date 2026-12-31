@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * LOGIN_MODE_SPEC §6.3 source pins for the Fabric server (UniLoginServer is not unit-testable without
+ * source pins for the Fabric server (UniLoginServer is not unit-testable without
  * Minecraft): forced HELLO / duplicate HELLO / ModeSwitch / /login gui / reauth / forced-CHAT channels /
  * reload, plus the new i18n key in all 10 locales.
  */
@@ -186,7 +186,7 @@ class LoginModeWiringTest {
     @Test
     void forcedChatWithoutChatSuppressesChallengeWelcomeAnnouncement() throws Exception {
         String us = src(US).replace("\r\n", "\n");
-        // LOGIN_MODE §3: serverAnnouncement / Challenge.welcome only follows the first chat guide
+        // serverAnnouncement / Challenge.welcome only follows the first chat guide
         // (chatOn); forced CHAT + showChat=false + compatible => empty; AUTO/GUI/incompatible keep legacy.
         int c = us.indexOf("Messages.Challenge ch = new Messages.Challenge(");
         assertTrue(c > 0, "sendChallenge builds Messages.Challenge");

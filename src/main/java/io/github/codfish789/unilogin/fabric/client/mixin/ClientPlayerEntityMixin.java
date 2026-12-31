@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-73/84 (1.21.11): local movement freeze for locked (unauthenticated) sessions, matching the
+ * (1.21.11): local movement freeze for locked (unauthenticated) sessions, matching the
  * 2b2t-style void waiting room.
  *
  * <p>While {@link ClientAuthState#isInteractionLocked()} (Challenge accepted, not yet
