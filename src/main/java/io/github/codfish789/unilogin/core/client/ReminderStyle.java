@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (UX_STANDARD.md §3). No Minecraft types
+ * Pure style/timing policy for title-mode login reminders. No Minecraft types
  * here so every value is unit-testable.
  */
 public final class ReminderStyle {
@@ -16,7 +16,7 @@ public final class ReminderStyle {
     /** Subtitle countdown refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
-    /** 2026-12-25: the actionbar (smallest title, above the hotbar) carries Time left + Attempts left. */
+    /** the actionbar (smallest title, above the hotbar) carries Time left + Attempts left. */
     public static final long ACTIONBAR_REFRESH_MS = 1000L;
 
     /**

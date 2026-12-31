@@ -481,7 +481,7 @@ public final class ProtocolCodec {
                 }
             } else if (!(requestId == 0 && action == 0)
                     && action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
-                // task-184 (port of 1.20.6-Forge 482698c / 1.20.4-Forge 769105d): chat-command &
+                // (port of 1.20.6-Forge 482698c / 1.20.4-Forge 769105d): chat-command &
                 // auto-login success is a server-initiated proactive AuthResult with requestId=0,
                 // action=0, code=OK, authMethod 1..4 (contract 3.4). Request-based GUI auth still
                 // requires action LOGIN/REGISTER; other malformed shapes stay rejected.

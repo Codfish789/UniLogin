@@ -267,7 +267,7 @@ public final class AuthManager implements ApiBackend {
         public float anchorPitch;
         public boolean anchorSet;
         public boolean chatGuided;
-        // UX_STANDARD §3: persistent reminder title state (wall-clock scheduling, server main thread).
+        // persistent reminder title state (wall-clock scheduling, server main thread).
         public boolean titleShown;
         public int titleForm = -1;
         public long nextReminderAt;
@@ -275,15 +275,15 @@ public final class AuthManager implements ApiBackend {
         public long chatNextReminderAt;
         /** First forced-CHAT guide announcement has been delivered on this connection. */
         public boolean chatAnnouncementSent;
-        // 2026-12-25: last actionbar values (per-second countdown + real attempts), -1 = none yet.
+        // last actionbar values (per-second countdown + real attempts), -1 = none yet.
         public int titleSeconds = -1;
         public int titleAttempts = -1;
-        // 2026-12-25: locked metadata hiding. metadataHidden=true means the client is (or was) in a
+        // locked metadata hiding. metadataHidden=true means the client is (or was) in a
         // locked episode whose metadata is filtered; on auth success metadataRestore is sent once.
         // metadataBypass is set only while ForgeBridge deliberately sends clear/resync packets.
         public boolean metadataHidden;
         public boolean metadataBypass;
-        // UX_STANDARD §5: void isolation state (return anchor + original game mode).
+        // void isolation state (return anchor + original game mode).
         public boolean voidActive;
         public boolean voidIsolationFailed;
         public boolean returningFromVoid;
@@ -449,7 +449,7 @@ public final class AuthManager implements ApiBackend {
         return stopping;
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+    // ------------------------------------------------------------------ isolation
 
     /** Effective isolation mode: void only when configured and neither strict restore feature is on. */
     public String effectiveIsolationMode() {
@@ -488,7 +488,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     /**
-     * 2026-12-25 P1-2: whether outbound world-data packets must be suppressed for this player
+     * whether outbound world-data packets must be suppressed for this player
      * because they are locked and still in the pre-void join window. False for
      * authenticated/exempt/closed sessions, explicit lockdown, already-in-void, returning from
      * void, or when the datapack void dimension is unavailable (plain lockdown fallback must
@@ -507,7 +507,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     /**
-     * 2026-12-25 P2: true while outbound other-player information / metadata must be hidden for
+     * true while outbound other-player information / metadata must be hidden for
      * this session in either isolation mode. Bypassed only while the
      * platform layer intentionally sends clear/resync packets ({@link #beginMetadataSync}).
      */
@@ -595,7 +595,7 @@ public final class AuthManager implements ApiBackend {
             gm = "SURVIVAL";
         }
         IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.key);
-        // P1-2: stop the pre-void outbound filter BEFORE the game-mode change and dimension
+        // stop the pre-void outbound filter BEFORE the game-mode change and dimension
         // teleport, so Respawn / PositionLook / void chunks are delivered normally (they belong to
         // the void episode, not the overworld join window). Reverted below when enter fails.
         s.voidActive = true;
@@ -637,7 +637,7 @@ public final class AuthManager implements ApiBackend {
             return false;
         }
         String ret = IsolationPolicy.returnDimension(s.voidReturnDim);
-        // P1-2: the pre-void filter must stay OFF while the return teleport / overworld chunks are
+        // the pre-void filter must stay OFF while the return teleport / overworld chunks are
         // sent; `returningFromVoid` also keeps it off until the return completes.
         s.voidActive = false;
         s.returningFromVoid = true;
@@ -682,7 +682,7 @@ public final class AuthManager implements ApiBackend {
         try {
             Session s = sessions.get(playerId);
             if (s != null) {
-                // 2026-12-25: every kick/timeout/shutdown first sends ClearTitle + empty actionbar
+                // every kick/timeout/shutdown first sends ClearTitle + empty actionbar
                 // (ForgeBridge.titleClear clears both) before the disconnect, so no reminder survives
                 // on the client after it is kicked.
                 if (s.titleShown) {
@@ -699,7 +699,7 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
-    /** UX_STANDARD §5: mode changes from /unilogin reload apply to locked sessions immediately. */
+    /** mode changes from /unilogin reload apply to locked sessions immediately. */
     private void onIsolationConfigChanged() {
         boolean voidMode = IsolationPolicy.MODE_VOID.equals(effectiveIsolationMode());
         for (Session s : sessions.values()) {
@@ -949,7 +949,7 @@ public final class AuthManager implements ApiBackend {
         s.state = AuthState.UNAUTHENTICATED;
         s.authDeadline = now + config.protocol.authTimeoutSeconds * 1000L;
         s.graceDeadline = now + Math.max(0, config.protocol.noClientGraceTicks) * 50L;
-        // 2026-12-25 P2: every locked episode starts with metadata hidden; authentication restores.
+        // every locked episode starts with metadata hidden; authentication restores.
         s.metadataHidden = true;
         sessions.put(playerId, s);
         // The early placeNewPlayer hook already protects this connection. Defer all inspection
@@ -1079,14 +1079,14 @@ public final class AuthManager implements ApiBackend {
             kickDisconnect(s, ResultCode.ERR_ACCOUNT_TEMP_BANNED, rem, null);
             return;
         }
-        // SCHEMA §3.3.2: strongly trusted premium arrival without an account auto-provisions a
+        // strongly trusted premium arrival without an account auto-provisions a
         // PREMIUM_VERIFIED row (password_hash NULL). Without strong evidence nothing is provisioned.
         if (account == null && !offlineArrival && s.strongPremium) {
             beginPremiumProvision(s, epoch, now);
             return;
         }
         if (account != null && !account.hasPassword() && !s.strongPremium) {
-            // SCHEMA §3.3.1: a PREMIUM_VERIFIED row without password cannot be used (or given a
+            // a PREMIUM_VERIFIED row without password cannot be used (or given a
             // password) without strong evidence; Fail-Closed.
             denyConflict(s, "premium_unverified", account);
             return;
@@ -1113,7 +1113,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     /**
-     * Auto-provisions a strongly trusted premium account on first join (SCHEMA §3.3.2). The DB write
+     * Auto-provisions a strongly trusted premium account on first join. The DB write
      * runs on the bounded auth pool; the session stays locked (loaded=false, no Challenge) until it
      * completes. PREMIUM_AUTO_PASS/PREMIUM_OPTIONAL authenticate immediately without a password;
      * REQUIRE_ALL keeps the player locked and opens the first-set-password (REGISTER) flow.
@@ -1535,7 +1535,7 @@ public final class AuthManager implements ApiBackend {
         int ttlSec = (int) Math.max(1L, (Math.min(expires, s.authDeadline) - now + 999L) / 1000L);
         int authSec = remainingSeconds(s);
         int defaultMode = LoginModePolicy.defaultUiModeValue(config.ui.loginMode, config.ui.defaultUiMode);
-        // RUNTIME §2.1 / I18N_KEYS §4.4: title = localized unilogin.gui.title plain projection (<=128 B);
+        // title = localized unilogin.gui.title plain projection (<=128 B);
         // welcome = language.serverAnnouncement plain projection ({player} replaced, & codes stripped,
         // newlines kept, <=512 B; empty announcement -> zero bytes).
         String title = StrictUtf8.truncateUtf8(i18n.plain(locale(s), "unilogin.gui.title"), 128);
@@ -1794,7 +1794,7 @@ public final class AuthManager implements ApiBackend {
         if (!changed || s.closed || s.exempt || s.incompatible || !config.language.useClientLocale) {
             return;
         }
-        // 2026-12-25: a late/updated ClientSettings locale refreshes the WHOLE reminder group
+        // a late/updated ClientSettings locale refreshes the WHOLE reminder group
         // (title + command subtitle + actionbar) immediately in the new locale, without touching
         // authDeadline, remainingAttempts, the guide or the Challenge. Never for GUI, authenticated,
         // display=chat or interval=0. `titleShown` also covers no-hello/vanilla CHAT clients whose
@@ -1995,7 +1995,7 @@ public final class AuthManager implements ApiBackend {
             if (s.titleShown) {
                 clearTitle(s);
             }
-            // 2026-12-25 P2: after any authentication path (password/GUI/command/auto) restore the
+            // after any authentication path (password/GUI/command/auto) restore the
             // metadata that was hidden during the locked episode: full player list, teams,
             // scoreboard objectives/scores/display slots, command boss bars and Tab header/footer.
             if (s.metadataHidden) {
@@ -2024,7 +2024,7 @@ public final class AuthManager implements ApiBackend {
             timeoutKick(s);
             return;
         }
-        // 2026-12-25: self-heal / reload convergence — a live locked session whose datapack void
+        // self-heal / reload convergence — a live locked session whose datapack void
         // exists and is effectively void-isolated must be inside unilogin:void. This retries when
         // the very first enter could not resolve the player/anchor yet (early join race) and also
         // enters sessions that are still in the overworld after a mode switch. Failed enters are
@@ -2066,7 +2066,7 @@ public final class AuthManager implements ApiBackend {
             } else if (!s.chatGuided && s.hello && s.mode == Protocol.UI_MODE_CHAT) {
                 sendGuide(s, false);
             }
-            // UX_STANDARD §3: periodic reminders in CHAT mode while unauthenticated. display=title
+            // periodic reminders in CHAT mode while unauthenticated. display=title
             // (default) keeps a persistent coloured title + per-second subtitle countdown; display=chat
             // sends one short chat line every interval; interval=0 sends nothing beyond the first guide.
             int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
@@ -2101,13 +2101,13 @@ public final class AuthManager implements ApiBackend {
                 }
             }
         } else if (s.titleShown) {
-            // GUI mode never keeps the persistent reminder title (UX_STANDARD §3).
+            // GUI mode never keeps the persistent reminder title.
             clearTitle(s);
         }
     }
 
     /**
-     * 2026-12-25: the S2C_KICK app frame is only delivered to UniLogin-aware clients (ClientHello
+     * the S2C_KICK app frame is only delivered to UniLogin-aware clients (ClientHello
      * received). Vanilla/no-mod clients (s.hello=false) get the localized disconnect text only,
      * matching the 1.20.4-Fabric reference (`if (s.hello) sendKick`); every kick path still sends
      * ClearTitles + empty actionbar before disconnecting.
@@ -2123,11 +2123,11 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         boolean hadChallenge = s.challengeSent;
-        // 2026-12-25: clear title + actionbar before any kick/disconnect (no reminder survives).
+        // clear title + actionbar before any kick/disconnect (no reminder survives).
         clearTitle(s);
         if (hadChallenge) {
-            // task-116: timeout must send KICK(26) even to no-hello chat clients (parity with
-            // 1.20.1/1.21.1-Forge; checklist: no-hello localized disconnect also accepted, and the
+            // timeout must send KICK(26) even to no-hello chat clients (parity with
+            // 1.20.1/1.21.1-Forge; allow a localized disconnect before ClientHello, and the
             // raw timeout scenario asserts the KICK frame + localized disconnect).
             send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_IDLE_TIMEOUT, 0L));
         }
@@ -2183,7 +2183,7 @@ public final class AuthManager implements ApiBackend {
         }
         boolean chatSwitch = s.mode == Protocol.UI_MODE_CHAT && s.hello && s.clientCompatible;
         String key = ClientViewPolicy.chatGuideKey(chatSwitch, register);
-        // UX_STANDARD §3: the clickable [Window login] button is only attached for compatible
+        // the clickable [Window login] button is only attached for compatible
         // clients; vanilla (no ClientHello) clients get the plain short sentence.
         String button = (s.hello && s.clientCompatible) ? i18n.text(locale, "unilogin.chat.button.gui") : "";
         chat(s, key, "guiButton", button);
@@ -2224,7 +2224,7 @@ public final class AuthManager implements ApiBackend {
     private String reminderSubtitle(Session s) {
         boolean register = s.form == Protocol.FORM_REGISTER;
         String key = register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
-        // 2026-12-25: the subtitle is the command hint ONLY; countdown + attempts live in the actionbar.
+        // the subtitle is the command hint ONLY; countdown + attempts live in the actionbar.
         return i18n.text(locale(s), key);
     }
 
@@ -2232,7 +2232,7 @@ public final class AuthManager implements ApiBackend {
         return i18n.text(locale(s), "unilogin.reminder.actionbar", "seconds", seconds, "attempts", attempts);
     }
 
-    /** UX_STANDARD: fade(0, huge stay, 0) + coloured title + command-only subtitle + actionbar. */
+    /** fade(0, huge stay, 0) + coloured title + command-only subtitle + actionbar. */
     private void startPersistentTitle(Session s) {
         long now = now();
         boolean register = s.form == Protocol.FORM_REGISTER;
@@ -2256,7 +2256,7 @@ public final class AuthManager implements ApiBackend {
         s.nextReminderAt = now + ReminderStyle.ACTIONBAR_REFRESH_MS;
     }
 
-    /** 2026-12-25: only the actionbar (overlay) is re-sent every second; title/subtitle stay visible. */
+    /** only the actionbar (overlay) is re-sent every second; title/subtitle stay visible. */
     private void refreshTitleActionbar(Session s, long now, int seconds, int attempts) {
         if (s.incompatible) {
             return;
@@ -2280,7 +2280,7 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
-    /** UX_STANDARD §3 display=chat: one short single-line reminder every interval. */
+    /** display=chat: one short single-line reminder every interval. */
     private void sendChatReminder(Session s) {
         if (s.state != AuthState.UNAUTHENTICATED) {
             return;
@@ -2304,7 +2304,7 @@ public final class AuthManager implements ApiBackend {
         s.lastReminderAt = now;
     }
 
-    /** UX_STANDARD §3: apply interval/display changes to live CHAT-mode sessions on reload. */
+    /** apply interval/display changes to live CHAT-mode sessions on reload. */
     private void onReminderConfigChanged() {
         long now = now();
         int interval = Math.max(0, config.protocol.chatReminderIntervalSeconds);
@@ -2575,7 +2575,7 @@ public final class AuthManager implements ApiBackend {
         s.lastGuiOpenAt = now;
         int guiOpen = 1;
         // ModeState reason: COMMAND for /login gui, CLIENT_MODE_SWITCH for MODE_SWITCH(GUI)
-        // (PROTOCOL §6.7); OpenGui keeps the caller's GUI reason (COMMAND/CLIENT_REQUEST/REAUTH).
+        // OpenGui keeps the caller's GUI reason (COMMAND/CLIENT_REQUEST/REAUTH).
         int modeReason = reason == Protocol.GUI_REASON_CLIENT_REQUEST ? Protocol.REASON_CLIENT_MODE_SWITCH
                 : (reason == Protocol.GUI_REASON_COMMAND ? Protocol.REASON_COMMAND : reason);
         sendModeState(s, guiOpen, modeReason);
@@ -2696,7 +2696,7 @@ public final class AuthManager implements ApiBackend {
         }
         if (op.username == null || !op.username.equalsIgnoreCase(s.username)) {
             if (action == Protocol.ACTION_REGISTER) {
-                // Spec §1: a server-side register username mismatch is a counted register failure.
+                // a server-side register username mismatch is a counted register failure.
                 int remaining = countRegisterFailure(s);
                 sendAuthResult(s, action, rid, ResultCode.ERR_USERNAME_MISMATCH, remaining, 0, 0, 0);
                 op.wipe();
@@ -3116,7 +3116,7 @@ public final class AuthManager implements ApiBackend {
             return o;
         }
         // New account registration.
-        // RUNTIME §2.7: per-IP registration limit only applies to a confirmed real IP; loopback and
+        // per-IP registration limit only applies to a confirmed real IP; loopback and
         // unconfirmed proxy connections skip it entirely (not just a warning).
         if (config.registration.maxAccountsPerIp > 0 && c.ipConfirmed && !ipWhitelisted(c.ip)) {
             long count = Storage.now(storage.countAccountsByIp(c.ip));
@@ -3290,7 +3290,7 @@ public final class AuthManager implements ApiBackend {
                 o.authenticated = false;
                 o.terminal = true;
             } else {
-                // UX_STANDARD §5: return from void (restore game mode + anchor) and clear the
+                // return from void (restore game mode + anchor) and clear the
                 // persistent reminder title before unlocking (auth succeeded). For a void return the
                 // ClearTitles packet is sent after the respawn/auth packets (the dimension change is
                 // queued across ticks; clearing after it guarantees the client HUD drops the title).
@@ -3317,7 +3317,7 @@ public final class AuthManager implements ApiBackend {
                                 : AuthMethod.PASSWORD)));
                 if (viaProtocol) {
                     sendAuthResult(s, o.action == 0 ? action : o.action, rid, 0, 0xFF, 0, 0, o.authMethod);
-                    // UX_STANDARD §2: one short green confirmation line after GUI/auto auth success.
+                    // one short green confirmation line after GUI/auto auth success.
                     boolean registered = o.newAccount || action == Protocol.ACTION_REGISTER
                             || o.action == Protocol.ACTION_REGISTER;
                     chat(s, ClientViewPolicy.authSuccessChatKey(registered));
@@ -3447,14 +3447,14 @@ public final class AuthManager implements ApiBackend {
         if (o.code == ResultCode.ERR_ALREADY_REGISTERED) {
             chat(s, "unilogin.chat.wait");
         }
-        // UX_STANDARD §2: the third wrong password must really kick (ERR_TOO_MANY_ATTEMPTS).
+        // the third wrong password must really kick (ERR_TOO_MANY_ATTEMPTS).
         // Checked before the generic terminal block: handleLoginFailure marks the exhausted
         // attempt terminal, and that block only disconnects for ban/conflict/storage codes.
         if (o.code == ResultCode.ERR_INVALID_PASSWORD && s.remainingAttempts == 0) {
             clearTitle(s);
-            // task-116: third wrong password must send KICK(25) unconditionally (also on the chat
+            // third wrong password must send KICK(25) unconditionally (also on the chat
             // path without ClientHello) before the localized disconnect, matching the 1.20.1/1.21.1
-            // task-64 fix and raw fail3 8/8 / raw69/raw89 wrong3 expectations.
+            // fix and raw fail3 8/8 / raw69/raw89 wrong3 expectations.
             send(s, Protocol.S2C_KICK, ProtocolCodec.kick(ResultCode.ERR_TOO_MANY_ATTEMPTS, 0L));
             if (s.voidActive) {
                 leaveVoid(s);
@@ -3916,7 +3916,7 @@ public final class AuthManager implements ApiBackend {
                     audit("INFO", "LOGOUT", s.username, s.key.toString(), bridge.playerIp(s.key), "COMMAND_LOGOUT",
                             s.username, s.key.toString(), "SUCCESS", null, AuditLog.detail("reason", "COMMAND_LOGOUT"));
                     if (!wasGui) {
-                        // UX_STANDARD §3: exactly one short logout line; no second guide/grace line.
+                        // exactly one short logout line; no second guide/grace line.
                         // Compatible CHAT clients get the clickable [Window login] button, vanilla
                         // clients get the /login usage hint. GUI-mode clients get no chat line at all
                         // (relock already queued MODE_STATE + OPEN_GUI(REAUTH)).
@@ -3978,7 +3978,7 @@ public final class AuthManager implements ApiBackend {
         releaseLockedVitals(s);
         updateLockedVitals(s);
         s.authSource = AuthSource.UNKNOWN;
-        // 2026-12-25 P2: /logout re-lock must actively clear the metadata the client still has from
+        // /logout re-lock must actively clear the metadata the client still has from
         // the authenticated phase (other players, teams, scoreboard, boss bars, Tab header/footer).
         // The platform layer sends the clear packets under metadataBypass; the locked-info filter
         // then suppresses any new metadata packets for the rest of the episode. Auth restores all.
@@ -4006,7 +4006,7 @@ public final class AuthManager implements ApiBackend {
             s.anchorPitch = (float) pos[4];
             s.anchorSet = true;
         }
-        // UX_STANDARD §5: void mode re-isolates a fresh /logout / unregister / admin-reset episode
+        // void mode re-isolates a fresh /logout / unregister / admin-reset episode
         // using the just-captured main-world anchor as the return point.
         enterVoidIfEnabled(s);
         s.pendingPostChallenge = s.hello && s.clientCompatible && s.mode == Protocol.UI_MODE_GUI ? 2 : 1;
@@ -4859,7 +4859,7 @@ public final class AuthManager implements ApiBackend {
                     oldAudit.close();
                 }
             }
-            // UX_STANDARD §1/§3/§5: reminder display/interval and isolation mode are hot-reloadable.
+            // reminder display/interval and isolation mode are hot-reloadable.
             onReminderConfigChanged();
             onIsolationConfigChanged();
         }

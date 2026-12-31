@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-216: join-time pre-existing metadata fallback. The post-auth metadata restore must first
+ * join-time pre-existing metadata fallback. The post-auth metadata restore must first
  * clear any team/objective/score/display/bossbar objects already on the client and only then send
  * the current server state (idempotent; never second ADD onto an existing object). The clear
  * helper must stay metadata-only so the existing player-list/Tab restore and /logout metadataClear

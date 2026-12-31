@@ -21,7 +21,7 @@ import net.minecraft.client.Minecraft;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Client-side authentication state machine (PROTOCOL §7). All state is in memory only. */
+/** Client-side authentication state machine. All state is in memory only. */
 public final class ClientState {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -46,7 +46,7 @@ public final class ClientState {
     private static volatile long pendingToken;
     public static volatile String serverTitle;
     public static volatile String serverWelcome;
-    /** UX_STANDARD §4: true once a valid Challenge was accepted on this connection (until auth/kick/reset). */
+    /** true once a valid Challenge was accepted on this connection (until auth/kick/reset). */
     public static volatile boolean authPending;
     // Remember-password pending submission data (only for GUI LOGIN submits; package-visible for tests).
     static volatile boolean pendingRemember;
@@ -89,7 +89,7 @@ public final class ClientState {
     }
 
     /**
-     * UX_STANDARD §4 client-side local interaction lock: active only while a Challenge was accepted
+     * client-side local interaction lock: active only while a Challenge was accepted
      * and authentication is still pending; exempt/auto-login/singleplayer sessions are never
      * blocked because they never accept a Challenge on this connection.
      */
@@ -267,7 +267,7 @@ public final class ClientState {
         serverTitle = c.title;
         serverWelcome = c.welcome;
         long now = System.currentTimeMillis();
-        // UX_STANDARD §2: countdown follows the overall authDeadline. A rotated Challenge within
+        // countdown follows the overall authDeadline. A rotated Challenge within
         // the same episode may only pull the deadline earlier (never reset it to full); a fresh
         // episode starts from deadline == 0. ModeState/OpenGui snapshots use the same clamp.
         deadline = ClientViewPolicy.adoptOrClampDeadline(deadline, now, c.authTimeoutSeconds);
@@ -563,7 +563,7 @@ public final class ClientState {
         if (!helloSent || challenge == null || phase == Phase.AUTHENTICATED || phase == Phase.INCOMPATIBLE) {
             return;
         }
-        // P1: never switch modes while a GUI submit is in flight. sendModeSwitch used to clear
+        // never switch modes while a GUI submit is in flight. sendModeSwitch used to clear
         // pendingId/pendingRemember before the server's AuthResult arrived, so onAuthResult then
         // rejected the matching request id: a successful login left the client stuck in CHAT_MODE
         // with the local interaction lock held forever. Mode switches now wait for the result.

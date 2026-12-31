@@ -72,7 +72,7 @@ public interface RuntimeBridge {
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
-    // ------------------------------------------------------------------ UX_STANDARD §3 reminders
+    // ------------------------------------------------------------------ reminders
 
     /**
      * Shows (or restarts) the persistent coloured title + countdown subtitle for a locked CHAT-mode
@@ -96,7 +96,7 @@ public interface RuntimeBridge {
     default void titleSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** 2026-12-25: shows/refreshes the actionbar (overlay message, smallest title above hotbar). */
+    /** shows/refreshes the actionbar (overlay message, smallest title above hotbar). */
     default void titleActionbar(UUID playerId, String actionbarLegacy) {
     }
 
@@ -109,7 +109,7 @@ public interface RuntimeBridge {
         return true;
     }
 
-    // ------------------------------------------------------------------ 2026-12-25 locked metadata
+    // ------------------------------------------------------------------ locked metadata
 
     /**
      * Re-sends the complete server state after authentication in void mode: all online players
@@ -129,7 +129,7 @@ public interface RuntimeBridge {
     default void metadataClear(UUID playerId) {
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+    // ------------------------------------------------------------------ isolation
 
     /** Current game mode name (SURVIVAL/CREATIVE/ADVENTURE/SPECTATOR), or null when unknown. */
     default String gameMode(UUID playerId) {

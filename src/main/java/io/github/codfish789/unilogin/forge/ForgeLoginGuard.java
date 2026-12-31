@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Bridge between the server-side Mixins and the loader-independent UniLogin runtime. Kept free of
- * client classes so the Universal Jar can be loaded on a dedicated server (RUNTIME §6).
+ * client classes so the Universal Jar can be loaded on a dedicated server.
  */
 public final class ForgeLoginGuard {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
@@ -36,7 +36,7 @@ public final class ForgeLoginGuard {
     }
 
     /**
-     * Anti-impersonation gate (RUNTIME §4.1 #4 / UX hardening): called from
+     * Anti-impersonation gate (#4 / UX hardening): called from
      * {@code ServerLoginPacketListenerImpl.verifyLoginAndFinishConnectionSetup(GameProfile)} HEAD —
      * i.e. after the handshake but before login success, before any Play-phase packet, and before
      * vanilla {@code PlayerList.disconnectAllPlayersWithProfile} kicks every existing player that
@@ -46,7 +46,7 @@ public final class ForgeLoginGuard {
      * — in any authentication state — the NEW login is refused through the vanilla login-phase
      * disconnect with the localized {@code unilogin.kick.alreadyOnline} text. The existing session,
      * its connection and player-list entry are never touched; no S2C_KICK frame is sent (PROTOCOL
-     * §7) and no account row is written.</p>
+     * ) and no account row is written.</p>
      *
      * @return true when this login was refused and the caller must cancel the method
      */

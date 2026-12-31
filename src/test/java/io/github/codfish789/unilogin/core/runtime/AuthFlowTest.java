@@ -370,7 +370,7 @@ class AuthFlowTest {
     }
 
     /**
-     * UX_STANDARD §2/§3: persistent coloured title + per-second subtitle refresh in CHAT mode,
+     * persistent coloured title + per-second subtitle refresh in CHAT mode,
      * one green confirmation after authentication, a single short logout line with the clickable
      * [Window login] button and immediate persistent Login title after /logout, title cleared on
      * GUI/auto/auth, and hot reload switching chatReminderDisplay to chat with a 1s periodic line.

@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 /** Contract vector test: every appFrame/wire in protocol-vectors.json must validate and re-encode identically. */
 class ProtocolVectorsTest {
     private static JsonObject vectors() throws Exception {
-        String text = Files.readString(Path.of("docs/contracts/protocol-vectors.json"), StandardCharsets.UTF_8);
+        String text = Files.readString(Path.of("src/test/resources/protocol-vectors.json"), StandardCharsets.UTF_8);
         return JsonParser.parseString(text).getAsJsonObject();
     }
 

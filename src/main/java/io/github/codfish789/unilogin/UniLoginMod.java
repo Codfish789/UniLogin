@@ -104,7 +104,7 @@ public final class UniLoginMod {
         AuthManager mgr = new AuthManager(cfg, configPath, gameDir, i18n, audit, storage, bridge);
         RUNTIME = mgr;
         try {
-            // 2026-12-25 P2: configured command aliases that were not available when the command
+            // configured command aliases that were not available when the command
             // tree was first built (runtime/config not loaded yet) are registered now.
             UniLoginCommands.registerConfiguredAliases(server);
         } catch (Throwable t) {

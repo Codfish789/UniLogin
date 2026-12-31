@@ -19,14 +19,14 @@ import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27):
+ * Modal UniLogin login/registration screen in unified vanilla UI style v2:
  * native dirt background (Screen.renderBackground), plain white 1x heading, white labels,
  * vanilla-bordered EditBoxes with #808080 placeholders, vanilla grey buttons (primary full
  * content width 240, measured secondary widths, 20x20 grey eye buttons), a bottom status line
  * (Time left + Attempts left on Login and Register with grey labels/gold numbers/grey dot),
  * and non-overlapping inline info rows. No custom dark card, scrim, gradient skin or hex colours.
  *
- * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
+ * <p>All behavior from is retained: form-name-only heading, independent eye
  * toggles + tooltips, real authDeadline countdown, real remainingAttempts, Enter submit, Tab
  * field cycling, Esc modal, error clears passwords, rebuildWidgets/onServerForm, close clears.</p>
  */
@@ -126,7 +126,7 @@ public final class UniLoginScreen extends Screen {
     protected void init() {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        // P3: resize/rebuild re-enters init(); keep what the player already typed instead of
+        // resize/rebuild re-enters init(); keep what the player already typed instead of
         // silently wiping the password fields (autofill still only runs on the first init).
         String keepPassword = this.passwordBox == null ? "" : this.passwordBox.getValue();
         String keepConfirm = this.confirmBox == null ? "" : this.confirmBox.getValue();
@@ -390,7 +390,7 @@ public final class UniLoginScreen extends Screen {
             this.submitButton.active = can;
         }
         if (this.chatButton != null) {
-            // P1: switching to chat while a login request is in flight would orphan its AuthResult.
+            // switching to chat while a login request is in flight would orphan its AuthResult.
             this.chatButton.active = !ClientState.isPending();
         }
     }
@@ -416,12 +416,12 @@ public final class UniLoginScreen extends Screen {
     }
 
     /**
-     * 2026-12-28 dirt-tone unification: on 1.20.2 Screen.render() calls renderBackground(...)
+     * dirt-tone unification: on 1.20.2 Screen.render() calls renderBackground(...)
      * after render() has already drawn our explicit dirt background. The default implementation
      * draws the in-world (blurred/darkened) menu background over the dirt, double-darkening it
-     * (measured avg RGB 19.7/17.7/16.2, lum 18.1 vs pilot ~33/24/16, lum 25.8). Draw the dirt
+     * (measured avg RGB 19.7/17.7/16.2, lum 18.1 vs ~33/24/16, lum 25.8). Draw the dirt
      * exactly once, explicitly, in render(); this override makes super.render()'s background pass
-     * a no-op so the menu matches the pilot's vanilla dirt tone.
+     * a no-op so the menu matches the vanilla dirt tone.
      */
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
@@ -432,7 +432,7 @@ public final class UniLoginScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
-        // Vanilla menu dirt background (pilot v2 look). Draw the real menu dirt texture exactly
+        // Vanilla menu dirt background. Draw the real menu dirt texture exactly
         // once here; the renderBackground override above makes super.render()'s background call a
         // no-op (the 1.20.2 default would draw the world-darkened background over the dirt).
         this.renderDirtBackground(g);
