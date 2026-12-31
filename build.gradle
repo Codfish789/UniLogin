@@ -1,0 +1,182 @@
+plugins {
+    // Minecraft 26.x ships unobfuscated official (Mojang) class names; Yarn has no 26.x builds
+    // and Fabric's intermediary is 0.0.0. Loom 1.20's new plugin id handles this natively, so
+    // no `mappings` dependency is declared. (toolchain probe).
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'com.gradleup.shadow' version '9.2.2'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        name = 'Fabric'
+        url = 'https://maven.fabricmc.net/'
+    }
+}
+
+configurations {
+    // Libraries embedded (flattened) into the Universal Jar root. They are on both the compile
+    // and test classpaths. Fabric API and Minecraft are runtime-provided and never embedded.
+    bundled {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+    implementation.extendsFrom bundled
+    testImplementation.extendsFrom bundled
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    bundled("org.xerial:sqlite-jdbc:${project.sqlite_version}") { transitive = false }
+    bundled("com.mysql:mysql-connector-j:${project.mysql_version}") { transitive = false }
+    bundled("org.mariadb.jdbc:mariadb-java-client:${project.mariadb_version}") { transitive = false }
+    bundled("org.postgresql:postgresql:${project.postgresql_version}") { transitive = false }
+    bundled("com.h2database:h2:${project.h2_version}") { transitive = false }
+    bundled("com.zaxxer:HikariCP:${project.hikari_version}") { transitive = false }
+    bundled("at.favre.lib:bcrypt:${project.bcrypt_version}") { transitive = false }
+    bundled("at.favre.lib:bytes:1.5.0") { transitive = false }
+
+    testImplementation platform("org.junit:junit-bom:${project.junit_version}")
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+def bundledFiles = configurations.bundled.incoming.artifactView {
+    attributes {
+        attribute(Attribute.of('artifactType', String), 'jar')
+    }
+}.files
+
+processResources {
+    inputs.properties([
+        version: project.version,
+        minecraft_version: project.minecraft_version,
+        loader_version: project.loader_version,
+        fabric_version: project.fabric_version,
+        mod_id: project.mod_id
+    ])
+    filesMatching('fabric.mod.json') {
+        expand inputs.properties
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+    options.compilerArgs += ['-Xlint:deprecation', '-Xlint:unchecked', '-Xmaxerrs', '500']
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    maxHeapSize = '1G'
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+        showStandardStreams = false
+    }
+    // Tests are pure JVM (JUnit) and need no display or running Minecraft.
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'unilogin.test', 'true'
+}
+
+jar {
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+shadowJar {
+    archiveClassifier = ''
+    archiveFileName = "${project.archives_base_name}.jar"
+    mergeServiceFiles {
+        exclude 'META-INF/services/java.sql.Driver'
+    }
+    configurations = [project.configurations.bundled]
+    dependencies {
+        include(dependency('org.xerial:sqlite-jdbc:.*'))
+        include(dependency('com.h2database:h2:.*'))
+        include(dependency('com.mysql:mysql-connector-j:.*'))
+        include(dependency('org.mariadb.jdbc:mariadb-java-client:.*'))
+        include(dependency('org.postgresql:postgresql:.*'))
+        include(dependency('com.zaxxer:HikariCP:.*'))
+        include(dependency('at.favre.lib:bcrypt:.*'))
+        include(dependency('at.favre.lib:bytes:.*'))
+    }
+    // Relocate all non-JNI bundled libraries; org.sqlite stays un-relocated for JNI NativeDB.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.org.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'com.zaxxer.hikari', 'io.github.codfish789.unilogin.libs.com.zaxxer.hikari'
+    relocate 'at.favre', 'io.github.codfish789.unilogin.libs.at.favre'
+    manifest {
+        attributes(
+            'Implementation-Title': 'UniLogin',
+            'Implementation-Version': project.version,
+            'Implementation-Vendor': 'Codfish789',
+            'UniLogin-Spec-Version': '1.0',
+            'UniLogin-Protocol-Version': '1',
+            'UniLogin-Schema-Version': '1',
+            'UniLogin-API-Version': '1.0.0',
+            'UniLogin-Minecraft-Version': project.minecraft_version,
+            'UniLogin-Mod-Loader': 'Fabric',
+            'License': 'MITNC-1.0'
+        )
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/MANIFEST.MF'
+    exclude 'META-INF/INDEX.LIST', 'META-INF/DEPENDENCIES', 'META-INF/maven/**'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'LICENSE', 'LICENSE.*', 'NOTICE', 'NOTICE.*', 'COPYING*', 'README', 'INFO_BIN', 'INFO_SRC'
+    exclude 'module-info.class', 'META-INF/versions/*/module-info.class'
+    exclude 'com/sun/jna/**', 'com/google/errorprone/**', 'org/checkerframework/**', 'org/slf4j/**'
+    exclude 'org/apache/commons/logging/**', 'waffle/**', 'org/newsclub/**'
+    exclude 'com/google/protobuf/**', 'com/github/benmanes/caffeine/**'
+
+    def licenseSrc = project.file('LICENSE')
+    def noticesSrc = project.file('THIRD_PARTY_NOTICES.md')
+    inputs.files(licenseSrc, noticesSrc)
+    doLast {
+        def jarPath = archiveFile.get().asFile.toPath()
+        java.nio.file.FileSystems.newFileSystem(jarPath, (ClassLoader) null).withCloseable { fs ->
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/LICENSE'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            def metaInf = fs.getPath('/META-INF')
+            if (!java.nio.file.Files.exists(metaInf)) {
+                java.nio.file.Files.createDirectories(metaInf)
+            }
+            java.nio.file.Files.copy(licenseSrc.toPath(), fs.getPath('/META-INF/LICENSE-UniLogin'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            java.nio.file.Files.copy(noticesSrc.toPath(), fs.getPath('/THIRD_PARTY_NOTICES.md'),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}
+
+// Minecraft 26.4.1 is unobfuscated; Loom may not create remapJar at all. Configure it if present.
+tasks.matching { it.name == 'remapJar' }.configureEach {
+    archiveFileName = "${project.archives_base_name}.jar"
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
+}
+
+tasks.named('build') {
+    dependsOn 'check'
+}
