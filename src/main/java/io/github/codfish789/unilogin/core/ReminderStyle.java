@@ -2,7 +2,7 @@ package io.github.codfish789.unilogin.core;
 
 /**
  * Pure style/timing policy for the persistent title-mode login reminders on Minecraft 1.8.9
- * (UX_STANDARD section 3). Server-side only and free of Minecraft types so the values are
+ * on the server. It has no Minecraft dependencies, so the rules are
  * unit-testable.
  *
  * <p>Vanilla UI style v2: the whole "[ Register ]" / "[ Login ]" title is one gold

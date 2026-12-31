@@ -63,9 +63,9 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Security audit remediation tests for 1.8.9-Forge:
- * C-01, C-04, H-09/H-10/M-06, H-11 (post-auth chat), M-04 (64 KiB cap),
- * M-09 (NetworkChannel max bytes), M-12 (COMPUTE_MAXS coremod bytecode), L-05 (Crypto + AuditLog).
+ * Regression tests for Minecraft 1.8.9 Forge cover post-login chat,
+ * the 64 KiB frame limit, network payload sizes, coremod stack calculations,
+ * cryptography and audit logging.
  */
 public class SecurityAuditRemediationTest {
 
@@ -141,13 +141,13 @@ public class SecurityAuditRemediationTest {
         assertTrue(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("REGISTER", new PacketBuffer(Unpooled.buffer()))));
         assertTrue(InboundGuard.isAllowedWhileLocked(new FMLProxyPacket(new PacketBuffer(Unpooled.wrappedBuffer(new byte[]{1})), "unilogin:auth")));
 
-        // C-04: arbitrary custom payloads / mod channels must be dropped while locked
+        // arbitrary custom payloads / mod channels must be dropped while locked
         assertFalse(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("MC|BEdit", new PacketBuffer(Unpooled.buffer()))));
         assertFalse(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("MC|AdvCdm", new PacketBuffer(Unpooled.buffer()))));
         assertFalse(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("CustomMod", new PacketBuffer(Unpooled.buffer()))));
         assertFalse(InboundGuard.isAllowedWhileLocked(new FMLProxyPacket(new PacketBuffer(Unpooled.wrappedBuffer(new byte[]{1})), "CustomMod")));
 
-        // H-11: post-auth C01PacketChatMessage must STILL reach onInboundChat for log redaction
+        // post-auth C01PacketChatMessage must STILL reach onInboundChat for log redaction
         UUID id = UUID.randomUUID();
         final List<String> intercepted = new ArrayList<String>();
         final List<Object> forwarded = new ArrayList<Object>();

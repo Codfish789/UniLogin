@@ -15,7 +15,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * P1/task-128 regression: after a kick the same-JVM reconnect must not reuse the previous
+ * regression: after a kick the same-JVM reconnect must not reuse the previous
  * connection's {@code helloSent=true}. The FML ClientConnectedToServerEvent handler and the
  * tick safety net must reset helloSent/holding/kickPending/mode/HUD/challenge/error state so
  * the first Challenge of the new connection sends ClientHello again (/login gui + hello locale).

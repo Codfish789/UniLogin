@@ -12,7 +12,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Regression tests for the P0 "instant Login timed out (60s)" race on first join.
+ * Regression tests for the "instant Login timed out (60s)" race on first join.
  *
  * <p>Root cause: {@code onPlayerJoin} registered the session before the async precheck
  * completed, leaving {@code authDeadline == 0}; the very next server tick ran

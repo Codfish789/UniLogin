@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge UX raw protocol E2E (retrofit 2026-12-25).
+ * UniLogin 1.8.9-Forge UX raw protocol E2E.
  *
  * Real Forge 1.8.9 dedicated server + vanilla-style minecraft-protocol 1.8.9 client (no Mod).
  * Verifies the updated reminder UX: persistent coloured title, command-only subtitle, native

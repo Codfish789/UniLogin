@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge P0 regression: default difficulty=1 AI target guard.
+ * UniLogin 1.8.9-Forge regression: default difficulty=1 AI target guard.
  *
  * Reproduces the legacy-client crash scenario on a real Forge 1.8.9 dedicated server:
  * a locked (unauthenticated) player stands near hostile mobs at difficulty=1. In the buggy

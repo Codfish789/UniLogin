@@ -42,7 +42,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * P0 regression guard for 1.8.9-Forge event cancelability.
+ * regression guard for 1.8.9-Forge event cancelability.
  *
  * <p>In 1.8.9 Forge, {@link LivingSetAttackTargetEvent} is NOT {@code @Cancelable}
  * (ForgeHooks.onLivingSetAttackTarget returns void and EntityLiving.setAttackTarget stores
@@ -87,7 +87,7 @@ public class EventCancelabilityAuditTest {
         for (Class<?> e : NON_CANCELABLE_EVENTS) {
             assertFalse(e.getName() + " must NOT be @Cancelable in 1.8.9 Forge", e.isAnnotationPresent(Cancelable.class));
         }
-        // The P0 root cause in real 1.8.9 bytecode: the event is not cancelable, the Forge
+        // The root cause in real 1.8.9 bytecode: the event is not cancelable, the Forge
         // hook returns void and setAttackTarget writes the field before posting the event.
         assertFalse("LivingSetAttackTargetEvent is the P0 non-cancelable event",
                 LivingSetAttackTargetEvent.class.isAnnotationPresent(Cancelable.class));

@@ -559,7 +559,7 @@ public final class ClientRuntime {
         clearPendingRemember();
         if (wasAuthenticated) {
             // server re-locked us (e.g. /logout, admin reset): fresh unauthenticated episode
-            // M-04: clear remembered secret & suppress autofill on re-lock so logout is meaningful
+            // clear remembered secret & suppress autofill on re-lock so logout is meaningful
             suppressAutofill = true;
             forgetRememberedIfMatches(currentServerKey(), currentUsername());
             authenticated = false;
@@ -978,7 +978,7 @@ public final class ClientRuntime {
             if (!live) {
                 if (mc.currentScreen == null || mc.currentScreen instanceof GuiMainMenu) {
                     // left the world: forget session state; next join starts fresh
-                    // task-130/task-128: helloSent/kickPending/holding/mode/gui flags too
+                    // helloSent/kickPending/holding/mode/gui flags too
                     if (hasSessionState()) {
                         resetForNewSession();
                     }
@@ -1080,7 +1080,7 @@ public final class ClientRuntime {
     }
 
     /**
-     * task-130/task-128: true when ANY session/hello/HUD/kick flag is left over from a previous
+     * true when ANY session/hello/HUD/kick flag is left over from a previous
      * connection. The tick reset uses this rather than only challenge/authenticated: kick
      * handling clears challenge+authenticated but leaves helloSent=true, so previously the
      * reset never ran at the main menu and the next connection skipped ClientHello.
@@ -1092,7 +1092,7 @@ public final class ClientRuntime {
                 || errorKey != null || !errorPh.isEmpty();
     }
 
-    /** task-128: FML ClientConnectedToServerEvent -> fresh connection starts with clean state. */
+    /** FML ClientConnectedToServerEvent -> fresh connection starts with clean state. */
     static void onNetworkConnected() {
         resetForNewSession();
     }

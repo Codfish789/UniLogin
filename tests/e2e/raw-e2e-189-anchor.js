@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge P1 anchor regression (task-130 audit): /logout during zombie
+ * UniLogin 1.8.9-Forge anchor regression: /logout during zombie
  * knockback (player airborne) must NOT anchor at the mid-air posY. Vanilla
  * NetHandlerPlayServer.floatingTickCount kicks ("floating too long") after 80 C03 ticks
  * without block collision below the bounding box (~8s).

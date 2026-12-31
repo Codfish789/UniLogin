@@ -7,7 +7,7 @@ import java.util.function.IntPredicate;
 import static org.junit.Assert.assertEquals;
 
 /**
- * P1 audit (task-130): lock anchor must snap to safe ground top (blockY + 1) instead of the
+ * lock anchor must snap to safe ground top (blockY + 1) instead of the
  * player's mid-air posY (vanilla floating-too-long kick after /logout during knockback).
  */
 public class SafeLockAnchorTest {

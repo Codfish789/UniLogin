@@ -16,7 +16,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * P0 deadlock regression (task-130): the server thread must never wait on the Netty event
+ * deadlock regression: the server thread must never wait on the Netty event
  * loop. 1.8.9 C03 movement processing holds the main-thread scheduled-task queue lock and
  * enqueues to the main thread; if the main thread synchronously waits for an event-loop task
  * (the old {@code submit(task).syncUninterruptibly()}) the two threads deadlock and the
@@ -99,7 +99,7 @@ public class ServerEventLoopNoBlockTest {
     public void serverHotPathsContainNoBlockingEventLoopWaits() throws Exception {
         String src = new String(Files.readAllBytes(Paths.get("src/main/java/io/github/codfish789/unilogin/server/UniLoginRuntime.java")),
                 StandardCharsets.UTF_8);
-        assertFalse("blocking syncUninterruptibly found in server runtime (task-130 deadlock)",
+        assertFalse("blocking syncUninterruptibly found in server runtime (deadlock)",
                 src.contains(".syncUninterruptibly("));
         assertFalse("blocking .await( found in server runtime", src.contains(".await("));
         assertFalse("blocking .join( found in server runtime", src.contains(".join("));

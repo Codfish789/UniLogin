@@ -5,7 +5,7 @@ import net.minecraftforge.fml.relauncher.IFMLLoadingPlugin;
 import java.util.Map;
 
 /**
- * Minimal Forge 1.8.9 coremod (retrofit 2026-12-25, duplicate-login P1 fix).
+ * Minimal Forge 1.8.9 coremod (duplicate-login).
  *
  * <p>Forge 1.8.9 has no login-stage event before vanilla
  * {@code ServerConfigurationManager.createPlayerForUser} kicks the old same-name session.

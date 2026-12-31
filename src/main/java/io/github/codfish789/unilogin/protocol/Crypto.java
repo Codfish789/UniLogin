@@ -22,7 +22,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Arrays;
 
 /**
- * JCA-only transport cryptography for UniLogin Protocol v1 (PROTOCOL.md section 5).
+ * JCA-only transport cryptography for UniLogin Protocol v1.
  *
  * <ul>
  *   <li>RSA-2048 OAEP with SHA-256 and <b>explicit</b> MGF1-SHA-256 (SunJCE's default

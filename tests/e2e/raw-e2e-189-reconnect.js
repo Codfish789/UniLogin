@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9 server-side reconnect/hello probe (task-128 companion).
+ * UniLogin 1.8.9 server-side reconnect/hello probe (companion).
  *
  * The client-side helloSent reset is covered by ClientRuntimeReconnectTest; this raw probe
  * verifies the server contract that makes the reconnect work per connection:

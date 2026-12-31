@@ -47,7 +47,7 @@ fs.mkdirSync(opt.logDir, { recursive: true }); fs.mkdirSync(opt.outDir, { recurs
 const lines = [];
 function log(...a) { const s = `[${new Date().toISOString()}] ` + a.join(' '); console.log(s); lines.push(s); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-// task-130: C03 "flying" flood during /logout and re-login (deadlock regression). `flying` is
+// C03 "flying" flood during /logout and re-login (deadlock regression). `flying` is
 // C03PacketPlayer with no position change, so it only stresses PacketThreadUtil scheduling.
 function startC03Flood(st, ms) {
   let sent = 0;

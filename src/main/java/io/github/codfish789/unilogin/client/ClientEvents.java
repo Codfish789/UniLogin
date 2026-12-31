@@ -23,7 +23,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onNetworkConnected(FMLNetworkEvent.ClientConnectedToServerEvent e) {
         try {
-            // task-128: clear helloSent/kickPending/mode/HUD/challenge state from a previous
+            // clear helloSent/kickPending/mode/HUD/challenge state from a previous
             // connection before the new Challenge arrives (same-JVM kick -> reconnect).
             ClientRuntime.onNetworkConnected();
         } catch (Throwable ignored) {

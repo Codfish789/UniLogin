@@ -18,7 +18,7 @@ import java.util.UUID;
 /**
  * Per-connection Netty inbound guard installed right before {@code packet_handler}.
  *
- * <p><b>Retrofit 2026-12-25 — locked players use a deny-by-default allow-list.</b> Only the
+ * <p><b>locked players use a deny-by-default allow-list.</b> Only the
  * minimal packets needed to stay connected and authenticate are let through:</p>
  * <ul>
  *   <li>{@code C00PacketKeepAlive} — connection keepalive;</li>
@@ -115,7 +115,7 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
         }
         if (sink.isLocked(uuid)) {
             if (msg instanceof C07PacketPlayerDigging || msg instanceof C08PacketPlayerBlockPlacement) {
-                // UX_STANDARD 4: dropped dig/place gets the real block state back so client
+                // dropped dig/place gets the real block state back so client
                 // prediction cannot leave ghost blocks/holes.
                 int bx = Integer.MIN_VALUE;
                 int by = 0;

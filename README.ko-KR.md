@@ -12,7 +12,11 @@ UniLogin은 Minecraft Java Edition 1.8.9(Forge 11.15.1.2318)용 서버 권위 �
 - 서버는 비밀번호에 솔트를 추가한 뒤 `bcrypt-sha256` 해시로 저장합니다.
 - 설정 가능한 플레이어 격리, 시도 횟수 제한, 인증 시간 초과, 계정/IP 임시 밴, IP 세션, 감사 로그, 현지화 및 관리자 명령.
 - 버전: Minecraft 1.8.9 · Forge 11.15.1.2318 · Java 8 · 모드 버전 1.0.0.
-- 산출물: `UniLogin-1.0.0-1.8.9-Forge.jar`.
+- [다운로드](https://github.com/Codfish789/UniLogin/releases/tag/1.8.9-Forge) · [`UniLogin-1.0.0-1.8.9-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.8.9-Forge/UniLogin-1.0.0-1.8.9-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.8.9-Forge/SHA256SUMS.txt)
+
+설치하기 전에 JAR의 SHA-256 값이 첨부된 `SHA256SUMS.txt`와 일치하는지 확인하세요. 업그레이드 전에는 서버를 중지하고 월드, 설정, 데이터베이스를 함께 백업하세요.
+
+`online-mode=true`인 전용 서버에서는 기본적으로 UniLogin 인증을 건너뜁니다. `server.properties`의 이 설정은 그대로 두세요. 비밀번호를 추가로 요구하려면 처음 서버를 실행한 후 `config/unilogin/config.json`에서 `auth.enableInOnlineMode`를 `true`로 설정하세요. `premium.policy`도 기본값 `"PREMIUM_AUTO_PASS"`에서 `"REQUIRE_ALL"`로 변경하세요.
 
 ## 사용법
 
@@ -59,7 +63,7 @@ UniLogin은 Minecraft Java Edition 1.8.9(Forge 11.15.1.2318)용 서버 권위 �
 
 - **서버 권위.** 계정 상태, 챌린지, 마감 시간, 시도 횟수 카운터, 밴은 모두 서버에 보관됩니다. 클라이언트 GUI는 화면일 뿐이며, 서버는 클라이언트가 제공하는 "인증됨" 플래그를 절대 신뢰하지 않습니다.
 - Protocol 1 호환 클라이언트는 `unilogin:auth` 채널의 인증 요청을 RSA-2048 OAEP-SHA-256 및 AES-128-GCM으로 보호합니다. 채팅 명령에는 이 암호화가 적용되지 않습니다.
-- 잠금 상태에서는 다른 플레이어의 채팅, 플레이어 목록 항목 및 점수판 데이터가 숨겨지며 인증 후 다시 표시됩니다.
+- 잠금 상태에서는 다른 플레이어의 목록 항목과 점수판 데이터가 보이지 않습니다. 인증 후 서버는 해당 플레이어가 볼 수 있는 정보를 다시 동기화합니다. UniLogin은 잠금 상태인 플레이어에게 전송된 공개 채팅과 귓속말을 폐기합니다. 인증 후에는 새 메시지만 전달됩니다.
 - **채팅 및 GUI.** 서버는 채팅 명령과 현지화된 바닐라 타이틀/액션 바 메시지로 동일한 흐름을 진행합니다. 클라이언트 애드온이 설치되어 있으면 `/login gui`로 로그인 화면을 엽니다. 그렇지 않아도 채팅 흐름은 완전히 사용할 수 있습니다.
 - 동일한 Minecraft 버전용 로더는 Protocol 1, Schema 1 및 API 1.0.0을 공유합니다. 기존 데이터를 사용하기 전에 데이터베이스 종류, 스키마와 파일 형식을 확인하세요. 클라이언트 모드를 설치할 때는 서버와 동일한 Minecraft 버전과 로더를 사용하세요.
 

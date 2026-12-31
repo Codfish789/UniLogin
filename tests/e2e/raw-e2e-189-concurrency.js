@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.8.9-Forge P0 concurrency regression (task-130): /logout deadlock.
+ * UniLogin 1.8.9-Forge concurrency regression: /logout deadlock.
  *
  * Old build: server thread inside /logout -> lockHideMetadata -> runSendOnEventLoop called
  * submit(task).syncUninterruptibly(); at the same time Netty was processing client C03 moves

@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  *   <li>WEAK (configured weak-password blacklist)</li>
  * </ol>
  * Login applies <b>no</b> current password policy at all (lead ruling, frozen
- * RUNTIME.md section 2.4 / PROTOCOL.md section 8.1): only the stored hash is verified.
+ * runtime / protocol): only the stored hash is verified.
  * This keeps existing accounts usable when the policy is tightened later.
  */
 public final class PasswordPolicy {
@@ -145,8 +145,8 @@ public final class PasswordPolicy {
     }
 
     /**
-     * LOGIN deliberately applies NO password policy. Lead ruling (2026-12-23): existing
-     * accounts must stay usable if the policy is tightened later (RUNTIME.md section 1.2);
+     * LOGIN deliberately applies NO password policy. Lead ruling: existing
+     * accounts must stay usable if the policy is tightened later;
      * login validates the stored hash only. Keeping this method named for symmetry makes
      * the intent explicit at call sites.
      */
@@ -226,7 +226,7 @@ public final class PasswordPolicy {
     }
 
     /**
-     * Validate a configured whitelist regex per RUNTIME.md section 1.3: it must compile, be at
+     * Validate a configured whitelist regex: it must compile, be at
      * most 256 chars, accept at least one safe password/character (may tighten/narrow the 75-char
      * hard-safe set, e.g. alphanumeric-only), reject every non-safe ASCII code point 0x00..0x7F,
      * and reject sample non-ASCII characters (NBSP, section sign, zero-width space, ideographic

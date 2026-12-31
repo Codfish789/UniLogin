@@ -9,7 +9,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** Password policy tests (RUNTIME.md section 2.4 / PROTOCOL.md section 8.1). */
+/** Password policy tests. */
 public class PasswordPolicyTest {
 
     private final PasswordPolicy policy = PasswordPolicy.defaults();
