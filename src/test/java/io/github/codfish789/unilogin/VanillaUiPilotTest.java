@@ -25,7 +25,7 @@ import io.github.codfish789.unilogin.core.client.VanillaUiLayout;
 import org.junit.jupiter.api.Test;
 
 /**
- * Vanilla-style UI rollout wave 1 (2026-12-27; scratch/ui-style-example-v2-vanilla): native dirt
+ * Login screen (native dirt menu background
  * background, plain white 1x heading, vanilla EditBox/Button/eye, bottom status line, gold-bold
  * HUD title, non-bold aqua/gray subtitle, non-bold grey/gold actionbar, legacy chat palette and
  * en/zh six-sample copy. No aurora/hex/custom dark card.

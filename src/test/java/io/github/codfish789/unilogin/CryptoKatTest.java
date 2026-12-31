@@ -35,7 +35,7 @@ class CryptoKatTest {
     static void load() throws Exception {
         String path = System.getProperty("unilogin.vectors");
         if (path == null) {
-            path = "docs/contracts/protocol-vectors.json";
+            path = "src/test/resources/protocol-vectors.json";
         }
         JsonObject root = JsonParser.parseString(Files.readString(Path.of(path), StandardCharsets.UTF_8)).getAsJsonObject();
         crypto = root.getAsJsonObject("crypto");

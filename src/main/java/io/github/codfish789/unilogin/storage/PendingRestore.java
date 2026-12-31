@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.storage;
 
-/** Row of {@code pending_restore} (SCHEMA.md §2.4). Holds player state data; never log its bytes. */
+/** Row of {@code pending_restore}. Holds player state data; never log its bytes. */
 public final class PendingRestore {
     public String playerKey;
     public Long accountId;

@@ -5,7 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * In-memory pending migration table (SCHEMA.md §3.5): {@code username_lower -> {uuid, seenAt}},
+ * In-memory pending migration table: {@code username_lower -> {uuid, seenAt}},
  * TTL read at lookup time from configuration, bounded to 1024 entries (oldest evicted). Not persisted.
  */
 public final class PendingMigrations {

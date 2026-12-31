@@ -4,7 +4,7 @@ import io.github.codfish789.unilogin.core.WhitelistRegex;
 import io.github.codfish789.unilogin.protocol.Protocol;
 
 /**
- * Pure UX/state policy for the authentication GUI and chat guide (UX_STANDARD §2-§4; no Minecraft
+ * Pure UX/state policy for the authentication GUI and chat guide (no Minecraft
  * types):
  * <ul>
  *   <li>the heading is the form name (Login / Register), never the product name;</li>
@@ -30,7 +30,7 @@ public final class ClientViewPolicy {
 
     /**
      * Remaining attempts are shown on BOTH Login and Register when the server provides a real count:
-     * Register failures share the per-connection failure budget with Login failures (HARDENING §1 /
+     * Register failures share the per-connection failure budget with Login failures (see
      * RegisterFailurePolicy), so the Register form must surface the same remaining count. Unknown
      * (0xFF) / out-of-range values still hide the attempts segment.
      */
@@ -131,7 +131,7 @@ public final class ClientViewPolicy {
     }
 
     /**
-     * M-03: client-side pre-submit validation.
+     * client-side pre-submit validation.
      * Enforces new-password policy ONLY on FORM_REGISTER; on FORM_LOGIN enforces only non-empty
      * and UTF-8 byte length <= 128 so existing accounts remain loggable after policy tightening.
      */
@@ -174,7 +174,7 @@ public final class ClientViewPolicy {
         return null;
     }
 
-    /** M-04: detects server system chat confirmations for /changepassword, /unregister, or /logout across locales. */
+    /** detects server system chat confirmations for /changepassword, /unregister, or /logout across locales. */
     public static boolean isCredentialInvalidatingChat(String plainMessage, io.github.codfish789.unilogin.core.I18n i18n) {
         if (plainMessage == null || plainMessage.isBlank() || i18n == null) {
             return false;

@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Parameterised SQL for accounts / ip_bans / pending_restore (SCHEMA.md §5). All statements use
+ * Parameterised SQL for accounts / ip_bans / pending_restore. All statements use
  * PreparedStatement bindings; the table prefix comes from validated configuration only.
  */
 public final class AccountDao {
@@ -224,7 +224,7 @@ public final class AccountDao {
 
     // ------------------------------------------------------------------ failure counters
 
-    /** Pure window/threshold algorithm shared by account and IP dimensions (SCHEMA.md §5.4). */
+    /** Pure window/threshold algorithm shared by account and IP dimensions. */
     public static long[] nextFailure(int failed, long firstFail, long banUntil, long now, long windowMs, int threshold, long banMs) {
         if (banUntil > now) {
             return new long[]{failed, firstFail, banUntil};

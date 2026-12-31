@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-182 regression (1.20.6 task-167 + 1.21.11 task-178 root causes):
+ * regression (1.20.6 + 1.21.11 root causes):
  * (1) the move guard must NEVER call onLockedMove()/teleport() from the Netty thread (HEAD injects
  *     run before vanilla ensureRunningOnSameThread): off-thread calls defer to the server-thread
  *     re-dispatch; only the server thread may cancel + snap;

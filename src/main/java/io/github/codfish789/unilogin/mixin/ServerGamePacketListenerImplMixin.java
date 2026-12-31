@@ -70,7 +70,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Server-side network guards for locked (unauthenticated/authenticating) players, NeoForge 20.4 /
- * MC 1.20.4 security retrofit (aligned with the 1.20.1-Fabric / 1.20.1-NeoForge task-73/76/79/82/94
+ * MC 1.20.4 security retrofit (aligned with the 1.20.1-Fabric / 1.20.1-NeoForge
  * standard):
  *
  * <ul>
@@ -161,7 +161,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** H-01: intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
+    /** intercept locked outbound signed chat BEFORE addPendingMessage / signature chain mutation. */
     @Inject(method = "sendPlayerChatMessage", at = @At("HEAD"), cancellable = true)
     private void unilogin$blockLockedPlayerChat(PlayerChatMessage message, ChatType.Bound bound, CallbackInfo ci) {
         try {
@@ -179,7 +179,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         }
     }
 
-    /** H-01: block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
+    /** block disallowed signed commands AFTER unpackAndApplyLastSeen + collectSignedArguments on server thread. */
     @Inject(method = "performChatCommand", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/commands/Commands;performCommand(Lcom/mojang/brigadier/ParseResults;Ljava/lang/String;)V"),
             cancellable = true)
@@ -230,7 +230,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             if (auth == null || !auth.isLockedPlayer(player)) {
                 return;
             }
-            // task-182 P0 (same root cause as 1.20.6 task-167): mixin HEAD injects run on the Netty
+            // (same root cause as 1.20.6): mixin HEAD injects run on the Netty
             // thread BEFORE vanilla PacketUtils.ensureRunningOnSameThread(). Do NOT cancel or
             // teleport here: onLockedMove -> connection.teleport off-thread races the server
             // thread's own relock teleport on ++awaitingTeleport (lost update -> duplicate position
@@ -248,10 +248,10 @@ public abstract class ServerGamePacketListenerImplMixin {
                 double x = packet.getX(player.getX());
                 double y = packet.getY(player.getY());
                 double z = packet.getZ(player.getZ());
-                // task-182: only cancel + snap when the position actually moved. An unchanged
+                // only cancel + snap when the position actually moved. An unchanged
                 // PosRot (emitted while only looking / at the anchor) returns false and passes to
                 // vanilla so the camera rotation is applied (a teleport<->PosRot loop would reset
-                // yaw/pitch; 1.20.6/1.21.1 real-client defect task-178).
+                // yaw/pitch; 1.20.6/1.21.1 real-client defect).
                 if (auth.onLockedMove(player, x, y, z, yaw, pitch)) {
                     ci.cancel();
                 }
@@ -289,7 +289,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
                 if (!player.serverLevel().getServer().isSameThread()) {
-                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                    return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
                 }
                 ci.cancel();
                 BlockResync.onBlockedPlayerAction(player, packet.getAction(), packet.getPos());
@@ -306,7 +306,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
                 if (!player.serverLevel().getServer().isSameThread()) {
-                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                    return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
                 }
                 ci.cancel();
                 BlockResync.onBlockedInteractBlock(player, packet.getHitResult());
@@ -323,7 +323,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
                 if (!player.serverLevel().getServer().isSameThread()) {
-                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                    return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
                 }
                 ci.cancel();
                 BlockResync.onBlockedInteractItem(player);
@@ -345,7 +345,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
                 if (!player.serverLevel().getServer().isSameThread()) {
-                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                    return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
                 }
                 ci.cancel();
                 BlockResync.inventory(player);
@@ -367,7 +367,7 @@ public abstract class ServerGamePacketListenerImplMixin {
             ServerPlayer player = unilogin$player();
             if (unilogin$locked(player)) {
                 if (!player.serverLevel().getServer().isSameThread()) {
-                    return; // task-182: defer to server thread (vanilla re-dispatch); never resync world state off-thread
+                    return; // defer to server thread (vanilla re-dispatch); never resync world state off-thread
                 }
                 ci.cancel();
                 BlockResync.inventory(player);
@@ -388,9 +388,9 @@ public abstract class ServerGamePacketListenerImplMixin {
         unilogin$cancelIfLocked(ci);
     }
 
-    // ------------------------------------------------------------------ deny-by-default C2S audit (P0 spectate first)
+    // ------------------------------------------------------------------ deny-by-default C2S audit (spectate first)
 
-    /** P0-1: vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
+    /** vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
     @Inject(method = "handleTeleportToEntityPacket", at = @At("HEAD"), cancellable = true)
     private void unilogin$denySpectatorTeleport(ServerboundTeleportToEntityPacket packet, CallbackInfo ci) {
         unilogin$cancelIfLocked(ci);

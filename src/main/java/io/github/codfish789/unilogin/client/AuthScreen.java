@@ -26,14 +26,14 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27):
+ * Modal UniLogin login/registration screen in unified vanilla UI style v2:
  * native dirt menu background (Screen.renderDirtBackground), plain white 1x heading, white labels,
  * vanilla-bordered EditBoxes with #808080 placeholders, vanilla grey buttons (primary full
  * content width 240, measured secondary widths, 20x20 eye buttons), a bottom status line
  * (Time left; Login additionally shows Attempts left with grey labels/gold numbers/grey dot),
  * and non-overlapping inline info rows. No custom dark card, scrim, gradient skin or hex colours.
  *
- * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
+ * <p>All behavior from is retained: form-name-only heading, independent eye
  * toggles + tooltips, real authDeadline countdown, real remainingAttempts, Enter submit, Tab
  * field cycling, Esc modal, error clears passwords, rebuild/onServerForm, close clears.</p>
  */
@@ -240,7 +240,7 @@ public final class AuthScreen extends Screen {
         applyFormatter();
     }
 
-    /** Applies the per-field mask formatter: revealed field shows plain text, masked shows bullets (C-08: never pass null). */
+    /** Applies the per-field mask formatter: revealed field shows plain text, masked shows bullets (never pass null). */
     private void applyFormatter() {
         if (this.passwordBox != null) {
             this.passwordBox.setFormatter(this.passwordRevealed
@@ -457,7 +457,7 @@ public final class AuthScreen extends Screen {
         policy.put("min", Integer.toString(c.minPasswordLength));
         policy.put("max", Integer.toString(c.maxPasswordLength));
         try {
-            // M-03: enforce new-password policy (length/charset/whitelist/username) ONLY on REGISTER;
+            // enforce new-password policy (length/charset/whitelist/username) ONLY on REGISTER;
             // on LOGIN enforce only non-empty and UTF-8 byte length <= 128.
             String validationErr = ClientViewPolicy.validateClientSubmit(
                     form, username, password, confirm,
@@ -609,7 +609,7 @@ public final class AuthScreen extends Screen {
             return;
         }
         this.computeLayout();
-        // Vanilla menu dirt background (approved v2 sample uses the actual menu dirt texture, so
+        // Vanilla menu dirt background (the login screen uses the tiled menu texture, so
           // call renderDirtBackground directly rather than the in-world dark gradient).
           this.renderDirtBackground(g);
           // Widgets/background first, then all foreground overlays: super.render() draws the screen

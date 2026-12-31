@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /**
  * Server-side guards called from the common (server) Mixins: the pre-Play anti-impersonation gate
- * and the locked-state Tab-completion gate (RUNTIME.md §4.1 / UX_STANDARD.md §4). Kept free of
+ * and the locked-state Tab-completion gate. Kept free of
  * client classes so the Universal Jar loads on a dedicated server.
  */
 public final class LoginGuard {
@@ -33,7 +33,7 @@ public final class LoginGuard {
     /**
      * Auth dormancy (online-mode sleep / plain singleplayer / LAN auth disabled) disables every
      * UniLogin guard including duplicate-login refusal, so vanilla behaviour is preserved.
-     * H-03: dedicated server online-mode check must not disable LAN auth on integrated servers.
+     * dedicated server online-mode check must not disable LAN auth on integrated servers.
      */
     static boolean isAuthDormant(MinecraftServer server, Config cfg) {
         if (server == null || cfg == null) {

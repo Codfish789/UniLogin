@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for unauthenticated isolation modes (UX standard §5, 2026-12-25 revision).
+ * Pure policy for unauthenticated isolation modes (-12-25 revision).
  *
  * <ul>
  *   <li>{@code void} (default): unauthenticated players are moved to the datapack-only empty
@@ -25,7 +25,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
-    /** 2026-12-25: default isolation is void (missing key / invalid value fall back to void). */
+    /** default isolation is void (missing key / invalid value fall back to void). */
     public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
