@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Immutable snapshot of {@code config/unilogin/config.json} (RUNTIME.md §1.4/§2).
+ * Immutable snapshot of {@code config/unilogin/config.json}.
  * All defaults are the safe contract defaults for the 1.20.1 branches.
  */
 public final class Config {
@@ -84,14 +84,14 @@ public final class Config {
         public final int maxUsernameBytes;
         public final int guiReopenCooldownMs;
         public final int chatReminderIntervalSeconds;
-        /** UX_STANDARD §1: persistent title (default) or chat-line periodic reminders: "title" | "chat". */
+        /** persistent title (default) or chat-line periodic reminders: "title" | "chat". */
         public final String chatReminderDisplay;
         /**
          * Unauthenticated isolation: "lockdown" (default on 1.14.4) | "void".
          *
          * <p>1.14.4 has no data-pack dimensions, so the data-driven {@code unilogin:void}
          * dimension cannot be shipped on this branch: configuring "void" is accepted but the
-         * runtime logs WARN and falls back to lockdown. See docs/VERIFICATION.md.</p>
+         * runtime logs WARN and falls back to lockdown.</p>
          */
         public final String isolationMode;
 

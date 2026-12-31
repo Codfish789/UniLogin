@@ -5,7 +5,7 @@ import java.util.UUID;
 /**
  * Pure lifecycle policy for the 1.13.2 Forge client (no Minecraft classes) separating the
  * connection/local-player identity tracking from {@link ClientEvents#onClientTick}. This is the
- * regression fix for the real-client P1 finding (task-155/task-159):
+ * regression fix for the real-client finding:
  *
  * <pre>
  * tick 171: PHASE_CHANGE 0 -> 4 (CHAT_MODE)  (Challenge + ModeState processed, helloSent=true)

@@ -53,7 +53,7 @@ public final class UniLoginPlayerList extends DedicatedPlayerList {
      * {@code this.playerList.getAvailablePlayerDat()}; that method calls
      * {@code server.getWorld(DimensionType.OVERWORLD)} and can throw
      * {@code IllegalArgumentException: Can not hotload overworld} (Snooper crash observed with
-     * this replacement list, crash-2026-12-26_05.00.36-server.txt). Snooper only needs the
+     * this replacement list, crash-_05.00.36-server.txt). Snooper only needs the
      * {@code players_seen} count, so never let that auxiliary statistic take the server down:
      * return the real data when available, otherwise log the failure and return an empty array.
      * This does not affect login, persistence, or any gameplay path (they do not use this

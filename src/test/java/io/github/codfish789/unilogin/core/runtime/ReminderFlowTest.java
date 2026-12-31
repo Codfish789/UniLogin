@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * UX_STANDARD 2026-12-25 runtime regression: persistent gradient title stays, the subtitle is
+ * runtime regression: persistent gradient title stays, the subtitle is
  * command-only, and the actionbar (overlay) carries "Time left: Ns · Attempts left: N" for both
  * the vanilla / no-ClientHello path and the CHAT client path; attempts reflect the real server
  * value 3->2->1 and the third wrong /login still KICKs 25 + disconnects; auth/GUI/interval=0
@@ -314,7 +314,7 @@ class ReminderFlowTest {
     }
 
     /**
-     * Lead clarification 2026-12-25: a late ClientSettings / language change must refresh the
+     * Lead clarificatia late ClientSettings / language change must refresh the
      * title AND the subtitle AND the actionbar in the new locale together (not only the actionbar).
      * Applies to the vanilla / no-ClientHello path too; no-op for the same locale and after auth.
      */
@@ -336,7 +336,7 @@ class ReminderFlowTest {
         assertTrue(sub.contains("确认密码"), "subtitle refreshed to the new locale, not just actionbar: " + sub);
         String bar = I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1));
         assertTrue(bar.contains("剩余时间") && bar.contains("剩余次数") && !bar.contains("尝试次数"),
-                "actionbar refreshed to the new locale (UX_STANDARD: 剩余次数): " + bar);
+                "actionbar refreshed to the new locale (剩余次数): " + bar);
         assertTrue(bar.contains("3"), "attempts still shown: " + bar);
 
         int titles = bridge.reminderTitles.size();

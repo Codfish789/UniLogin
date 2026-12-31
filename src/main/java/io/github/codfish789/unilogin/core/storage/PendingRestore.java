@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.core.storage;
 
-/** Crash-recovery snapshot row (SCHEMA.md §2.4). */
+/** Crash-recovery snapshot row. */
 public final class PendingRestore {
     public final String playerKey;
     public final Long accountId;

@@ -663,7 +663,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD title reminders
+    // ------------------------------------------------------------------ title reminders
 
     @Override
     public double safeAnchorY(UUID playerId, double x, double y, double z) {
@@ -1020,7 +1020,7 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD void isolation
+    // ------------------------------------------------------------------ void isolation
 
     @Override
     public int gameMode(UUID playerId) {
@@ -1067,9 +1067,9 @@ public final class ForgeBridge implements RuntimeBridge {
 
     /**
      * 1.14.4 has no data-pack custom dimensions, and this branch intentionally does NOT register a
-     * Java {@code ModDimension}/dimension (user directive 2026-12-25: void must be pure data-pack
+     * Java {@code ModDimension}/dimension (user directive void must be pure data-pack
      * JSON only). Therefore void is unavailable on 1.14.4 and configured {@code isolationMode=void}
-     * falls back to lockdown with a single WARN; see docs/VERIFICATION.md.
+     * falls back to lockdown with a single WARN;.
      */
     @Override
     public boolean supportsVoidIsolation() {

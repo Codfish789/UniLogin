@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.core.storage;
 
-/** Persisted account row (SCHEMA.md §2.2). Immutable snapshot. */
+/** Persisted account row. Immutable snapshot. */
 public final class Account {
     public final long id;
     public final String usernameLower;

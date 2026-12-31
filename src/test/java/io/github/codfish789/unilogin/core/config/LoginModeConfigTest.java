@@ -18,7 +18,7 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** LOGIN_MODE_SPEC §1/§6.1: ui.loginMode + ui.chatLogin.* defaults, 113 leaves, order, validation, reload. */
+/** ui.loginMode + ui.chatLogin.* defaults, 113 leaves, order, validation, reload. */
 class LoginModeConfigTest {
     @TempDir
     Path tmp;

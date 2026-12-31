@@ -12,7 +12,11 @@ UniLogin は、Minecraft Java Edition 1.13.2（Forge 25.0.223）向けのサー�
 - サーバーはパスワードをソルト付きの `bcrypt-sha256` ハッシュとして保存します。
 - 設定可能なプレイヤー隔離、試行回数上限、認証タイムアウト、アカウント/IP の一時 BAN、IP セッション、監査ログ、ローカライズ、管理コマンド。
 - バージョン：Minecraft 1.13.2 · Forge 25.0.223 · Java 8 · Mod バージョン 1.0.0。
-- 成果物：`UniLogin-1.0.0-1.13.2-Forge.jar`。
+- [ダウンロード](https://github.com/Codfish789/UniLogin/releases/tag/1.13.2-Forge) · [`UniLogin-1.0.0-1.13.2-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.13.2-Forge/UniLogin-1.0.0-1.13.2-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.13.2-Forge/SHA256SUMS.txt)
+
+導入前に JAR の SHA-256 が添付の `SHA256SUMS.txt` の値と一致することを確認してください。更新前にはサーバーを停止し、ワールド、設定、データベースをまとめてバックアップしてください。
+
+専用サーバーで `online-mode=true` の場合、既定では UniLogin のログイン認証を省略します。`server.properties` のこの設定は変更しないでください。追加のパスワードを求めるには、初回起動後に `config/unilogin/config.json` で `auth.enableInOnlineMode` を `true` に設定します。さらに `premium.policy` を既定の `"PREMIUM_AUTO_PASS"` から `"REQUIRE_ALL"` に変更します。
 
 ## 使い方
 
@@ -59,7 +63,7 @@ UniLogin は、Minecraft Java Edition 1.13.2（Forge 25.0.223）向けのサー�
 
 - **サーバー権威。** アカウント状態、チャレンジ、期限、試行カウンター、BAN はすべてサーバー側で保持されます。クライアント GUI は表示のみを担当し、サーバーはクライアントが提示する「認証済み」フラグを一切信用しません。
 - Protocol 1 対応のクライアントは、`unilogin:auth` で送る認証リクエストを RSA-2048 OAEP-SHA-256 と AES-128-GCM で保護します。チャットコマンドにはこの暗号化は適用されません。
-- ロック中は他のプレイヤーのチャット、プレイヤーリストの項目、スコアボードのデータが非表示になり、認証後に再表示されます。
+- ロック中は、プレイヤーリストにある他のプレイヤーの項目とスコアボードのデータが非表示になります。認証後、サーバーはそのプレイヤーが閲覧できる情報を再同期します。UniLogin は、ロック中のプレイヤー宛ての公開チャットとプライベートメッセージを破棄します。認証後に届くのは新しいメッセージだけです。
 - **チャットと GUI。** サーバーはチャットコマンドとローカライズされたバニラのタイトル/アクションバーメッセージで同じフローを進行します。クライアント用アドオンがインストールされている場合は `/login gui` でログイン画面を開けます。インストールされていなくてもチャットフローは完全に利用できます。
 - 同じ Minecraft バージョンの各ローダー版は Protocol 1、Schema 1、API 1.0.0 を共有します。既存のデータを引き継ぐ前に、データベースの種類、スキーマ、ファイル形式を確認してください。クライアント用アドオンを使う場合は、サーバーと同じ Minecraft バージョンとローダーを選んでください。
 

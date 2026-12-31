@@ -16,8 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Modal UniLogin login/registration screen following the approved vanilla UI style v2
- * (VANILLA_PILOT_BRIEF + v2-01..v2-03, 2026-12-27), adapted to Minecraft 1.13.2
+ * Modal UniLogin login/registration screen in the vanilla style,
+ * adapted to Minecraft 1.13.2
  * {@code GuiScreen}/{@code GuiTextField} and native {@link GuiButton} widgets.
  *
  * <p>Vanilla look: original dirt background via {@code drawDefaultBackground()}, white 1x title
@@ -193,7 +193,7 @@ public final class UniLoginScreen extends GuiScreen {
         }
     }
 
-    /** 1.13.2 GuiTextField text formatter (BiFunction&lt;String,Integer,String&gt;). */
+    /** 1.13.2 GuiTextField text formatter (BiFunction&lt;String,Integer,String&gt). */
     private static String mask(String text, boolean shown) {
         if (shown) {
             return text;
@@ -459,7 +459,7 @@ public final class UniLoginScreen extends GuiScreen {
 
         // Vanilla dirt menu background (no scrim/panel/custom theme). In-world 1.13.2
         // drawDefaultBackground() darkens the world; drawBackground(0) paints the vanilla dirt
-        // tiled menu texture like the approved v2 mockup. Calling both keeps the original
+        // tiled menu texture. Calling both keeps the original
         // screen's default background plus the vanilla dirt menu surface.
         this.drawDefaultBackground();
         this.drawBackground(0);

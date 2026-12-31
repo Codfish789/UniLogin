@@ -47,7 +47,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        // P0 waiting room: freeze local movement input while locked in unilogin:void. Looking
+        // waiting room: freeze local movement input while locked in unilogin:void. Looking
         // around (mouse/rotation) is untouched. Runs on both phases so input set by the key
         // handler cannot leak into this tick's travel.
         enforceVoidMovementLock();
@@ -57,7 +57,7 @@ public final class ClientEvents {
         // 1.13.2 has no ClientPlayerNetworkEvent: ClientSessionResetTracker decides whether this
         // tick is a first observation, a same-connection tick, a new connection, or a real
         // disconnect. The old inline logic reset on the very first connected tick (comparing a
-        // UUID with null), which wiped a freshly processed Challenge/ModeState (P1 task-159:
+        // UUID with null), which wiped a freshly processed Challenge/ModeState (
         // CHAT_MODE -> DISCONNECTED one tick later, first-connect /login gui never opened, local
         // lock off). First observation and "handshake already started" never reset.
         try {
@@ -115,7 +115,7 @@ public final class ClientEvents {
     }
 
     /**
-     * UX P0 2026-12-25: unauthenticated players in {@code unilogin:void} must be completely
+     * Unauthenticated players in {@code unilogin:void} must be completely
      * unable to move (2b2t waiting-room style). The server pulls back every tick; this client-side
      * lock stops local movement prediction/input so the screen stays stable. View rotation is
      * never modified and players outside void (lockdown / authenticated) are not affected.
@@ -145,7 +145,7 @@ public final class ClientEvents {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §4 local lock
+    // ------------------------------------------------------------------ local lock
 
     private static boolean isLocalPlayer(EntityPlayer p) {
         try {
@@ -165,7 +165,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getEntityPlayer())) {
-            // 2026-12-25 audit: PlayerInteractEvent base / LeftClickEmpty / RightClickEmpty are NOT
+            // audit: PlayerInteractEvent base / LeftClickEmpty / RightClickEmpty are NOT
             // @Cancelable — calling setCanceled(true) on them crashes the client. Only cancel the
             // cancelable subclasses (LeftClickBlock/RightClickBlock/RightClickItem/EntityInteract*).
             safeCancel(event);

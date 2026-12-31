@@ -81,7 +81,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public void onServerStarting(FMLServerStartingEvent event) {
         MinecraftServer s = event.getServer();
-        // 2026-12-26 root cause of the ~5min Snooper crash: Forge 1.13.2
+        // root cause of the ~5min Snooper crash: Forge 1.13.2
         // ChunkProviderServer.tick (func_73156_b) calls DimensionManager.unloadWorld(world)
         // whenever the loaded-chunk map is empty; after a /setworldspawn move + all players
         // leaving, that can queue the OVERWORLD itself. DimensionManager.unloadWorlds then
@@ -200,7 +200,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
      * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
      * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
      *
@@ -420,7 +420,7 @@ public final class ForgeEvents {
     }
 
     private static void cancel(Event event) {
-        // 2026-12-25 audit invariant (1.8.9 P0): Event#setCanceled must ONLY be called on
+        // audit invariant (1.8.9): Event#setCanceled must ONLY be called on
         // @Cancelable events. Forge 1.13.2's EventBus throws for non-cancelable events; the
         // 1.8.9 crash came from unguarded setCanceled on LivingSetAttackTargetEvent. Guard every
         // call here and use explicit safe handling for non-cancelable events below.
@@ -523,7 +523,7 @@ public final class ForgeEvents {
                 }
             }
         } catch (Throwable ignored) {
-            // field layout differs: the grounded-anchor fix still handles the P1 relock case
+            // field layout differs: the grounded-anchor fix still handles the relock case
         }
     }
 
@@ -544,7 +544,7 @@ public final class ForgeEvents {
     // ------------------------------------------------------------------ protection hooks
 
     /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Always runs on the server main thread and enforces reach <= 16
      * blocks and chunk-loaded checks to prevent arbitrary-coordinate chunk load DoS.

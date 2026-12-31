@@ -14,7 +14,7 @@ import io.github.codfish789.unilogin.core.i18n.I18n;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Vanilla UI style v2 (approved 2026-12-27): layout metrics, measured buttons, vanilla copy. */
+/** Vanilla menu style: layout metrics, measured buttons, vanilla copy. */
 class VanillaUiStyleTest {
     @TempDir
     Path tmp;

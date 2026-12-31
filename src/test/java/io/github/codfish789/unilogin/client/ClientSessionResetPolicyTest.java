@@ -18,7 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * P1 task-159 regression for the real 1.13.2 client finding: the first connected client tick used
+ * regression for the real 1.13.2 client finding: the first connected client tick used
  * to see {@code lastClientPlayer == null} as "new session" and call {@code ClientState.reset()},
  * wiping the Challenge/ModeState that had just been processed:
  *
@@ -94,7 +94,7 @@ class ClientSessionResetPolicyTest {
         assertEquals(ClientSessionResetTracker.Action.REMEMBER_ONLY, first,
                 "first observation must only remember identity, never reset");
         if (first == ClientSessionResetTracker.Action.RESET) {
-            ClientState.reset(); // would reproduce the P1 bug
+            ClientState.reset(); // would reproduce the bug
         }
         assertEquals(ClientState.Phase.CHAT_MODE, ClientState.phase, "CHAT_MODE must survive the first tick");
         assertTrue(ClientState.helloSent, "helloSent must survive");

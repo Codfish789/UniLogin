@@ -50,7 +50,7 @@ class I18nAndPasswordTest {
     }
 
     /**
-     * UX_STANDARD 2026-12-25: the actionbar carries countdown + remaining attempts for every
+     * the actionbar carries countdown + remaining attempts for every
      * locale; the subtitle is command-only and must no longer carry {seconds}.
      */
     @Test
@@ -82,14 +82,14 @@ class I18nAndPasswordTest {
         }
     }
 
-    /** UX_STANDARD zh-CN wording (2026-12-26): actionbar must say 剩余次数, not 剩余尝试次数. */
+    /** zh-CN wording: actionbar must say 剩余次数, not 剩余尝试次数. */
     @Test
     void zhCnActionbarUsesRemainingCountWording() {
         I18n i18n = new I18n("en_us", tmp, null);
         String bar = i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 59, "attempts", 3);
         assertEquals("&7\u5269\u4f59\u65f6\u95f4\uff1a&659&r&7 \u79d2 &8\u00b7 &7\u5269\u4f59\u6b21\u6570\uff1a&63&r&7", bar);
         assertEquals("\u5269\u4f59\u65f6\u95f4\uff1a59 \u79d2 \u00b7 \u5269\u4f59\u6b21\u6570\uff1a3", I18n.stripFormatting(bar));
-        assertFalse(I18n.stripFormatting(bar).contains("\u5c1d\u8bd5\u6b21\u6570"), "UX_STANDARD zh wording is 剩余次数");
+        assertFalse(I18n.stripFormatting(bar).contains("\u5c1d\u8bd5\u6b21\u6570"), "zh wording is 剩余次数");
         assertTrue(bar.contains("&659&r") && bar.contains("&63&r"), "gold (not bold) numbers + reset kept");
         assertFalse(bar.contains("&l"), "vanilla v2: zh actionbar must not be bold");
     }

@@ -26,7 +26,7 @@ import net.minecraft.network.play.client.CPacketCustomPayload;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-/** Client-side authentication state machine (PROTOCOL §7). All state is in memory only. */
+/** Client-side authentication state machine. All state is in memory only. */
 public final class ClientState {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -213,7 +213,7 @@ public final class ClientState {
     }
 
     /**
-     * UX_STANDARD §4: client-side local interaction lock while a Challenge was accepted and the
+     * client-side local interaction lock while a Challenge was accepted and the
      * session is not authenticated yet (never for exempt/auto-login/other-server sessions).
      */
     public static boolean interactionLocked() {
@@ -293,7 +293,7 @@ public final class ClientState {
             return;
         }
         long now = System.currentTimeMillis();
-        // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
+        // a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
         boolean reauth = phase == Phase.AUTHENTICATED;
         if (reauth) {
@@ -326,7 +326,7 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        // P1 task-159: a Challenge while AUTHENTICATED is a REAUTH episode (server /logout,
+        // a Challenge while AUTHENTICATED is a REAUTH episode (server /logout,
         // /unregister). The old code deliberately kept phase=AUTHENTICATED here; with the
         // first-tick reset fixed this left the client "authenticated" after /logout -> local
         // interaction lock off and onOpenGui returning early. Always enter CHALLENGE_READY
@@ -380,7 +380,7 @@ public final class ClientState {
     }
 
     /**
-     * Whether a server OpenGui should be accepted. False when the Challenge was wiped (the P1
+     * Whether a server OpenGui should be accepted. False when the Challenge was wiped (the
      * first-tick-reset bug: challenge == null made every first-connect /login gui a silent no-op).
      * Package-visible for the ClientStateTest regression.
      */
