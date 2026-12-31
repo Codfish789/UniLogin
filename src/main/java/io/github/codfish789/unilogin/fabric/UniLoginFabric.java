@@ -66,7 +66,7 @@ public final class UniLoginFabric implements ModInitializer {
         // locked players is enforced by ServerPlayerEntityMixin (damage HEAD).
 
         // Interaction guards (event layer; packet-level mixin + tick enforcement provide defence in depth).
-        // task-36: when a locked interaction reaches this layer, also resync the affected block/inventory
+        // when a locked interaction reaches this layer, also resync the affected block/inventory
         // to correct any client-side prediction (ghost holes / predicted placement/item changes).
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (world.isClient()) {

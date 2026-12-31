@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.core.security;
 
-/** H-03: online-mode dormancy applies only to dedicated servers. */
+/** online-mode dormancy applies only to dedicated servers. */
 public final class LoginExemptionPolicy {
     private LoginExemptionPolicy() {}
 

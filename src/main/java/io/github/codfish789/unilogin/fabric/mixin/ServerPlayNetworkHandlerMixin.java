@@ -68,10 +68,10 @@ import java.util.UUID;
  * event: both plain chat and slash commands arrive through {@code onGameMessage}; locked plain chat
  * is cancelled, only whitelisted commands reach the dispatcher.
  *
- * <p>task-80 security hardening (aligned with 1.20.1-Fabric task-76): (P0-1) every C2S handler
+ * <p>security hardening (aligned with 1.20.1-Fabric): every C2S handler
  * without an existing guard is denied at HEAD for locked players, in particular
  * {@code onSpectatorTeleport} (vanilla spectator teleport to an overworld player would stream
- * overworld chunks/entities to a void spectator) and {@code onPlayerAbilities}; (P1-2) every
+ * overworld chunks/entities to a void spectator) and {@code onPlayerAbilities}; every
  * outbound world-data/entity/position S2C packet is dropped for a locked player until they have
  * entered {@code unilogin:void} ({@code isolationVoidActive=true}), so the join window leaks no
  * overworld chunk / entity spawn / position.</p>
@@ -106,17 +106,17 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-80/95 outbound isolation filter (all locked void episodes). The two-argument
+     * outbound isolation filter (all locked void episodes). The two-argument
      * {@code sendPacket(Packet, GenericFutureListener)} is the single funnel of 1.17.1's
      * {@code sendPacket(Packet)}:
      * <ul>
-     *   <li>task-95/82: other-player info channels (Team/BossBar/Scoreboard/death message/tab header,
+     *   <li>other-player info channels (Team/BossBar/Scoreboard/death message/tab header,
      *       plus other-player chat and vanilla join/leave system messages via
      *       {@link LockedPacketFilter#shouldDropLockedGameMessage}) are dropped for the whole
      *       locked episode; {@code PlayerListS2CPacket} is rewritten entry-by-entry to SELF only
      *       (mixed self+others -> self-only; others-only -> dropped; self-only -> allowed).
      *       Deliberate server-side resync/hide/clear packets set {@code isolationListSyncBypass}.</li>
-     *   <li>task-80 P1-2: suppress world-data / entity / position / block / particle / sound / map /
+     *   <li>suppress world-data / entity / position / block / particle / sound / map /
      *       world-border S2C packets for a locked player until they have entered unilogin:void
      *       ({@link LockedPacketFilter#shouldDropPreVoid}); once {@code isolationVoidActive} is set
      *       (before the void teleport packets are sent) this part is off, so void world data arrives
@@ -181,7 +181,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * return a void-isolated player to the real world BEFORE vanilla removes and saves the
      * player, so even an abrupt client disconnect never persists the void position/gamemode.
      */
     @Inject(method = "onDisconnected", at = @At("HEAD"))
@@ -207,7 +207,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
                 s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
                         packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
             }
-            // P0 2026-12-25: rotation-only packets (looking around) are allowed to reach vanilla; any
+            // rotation-only packets (looking around) are allowed to reach vanilla; any
             // packet that changes the position is cancelled and answered by onMovePacket (immediate
             // pull-back in void isolation, anchored pull-back in lockdown).
             if (packet.changesPosition()) {
@@ -274,7 +274,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
-            // task-36: correct client-side prediction (ghost holes / predicted item changes) by
+            // correct client-side prediction (ghost holes / predicted item changes)
             // sending the authoritative block state(s) / inventory back to this player.
             try {
                 UniLoginServer s = UniLoginServer.peek();
@@ -438,9 +438,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    // ------------------------------------------------------------------ task-80 P0-1: deny-by-default
+    // ------------------------------------------------------------------ deny-by-default
 
-    /** P0-1: vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
+    /** vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
     @Inject(method = "onSpectatorTeleport", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSpectatorTeleport(SpectatorTeleportC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
@@ -448,7 +448,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    /** P0-1: client may not toggle flight / abilities while locked. */
+    /** client may not toggle flight / abilities while locked. */
     @Inject(method = "onPlayerAbilities", at = @At("HEAD"), cancellable = true)
     private void unilogin$onPlayerAbilities(UpdatePlayerAbilitiesC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {

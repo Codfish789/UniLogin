@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * Modal authentication GUI (LOGIN / REGISTER), Vanilla UI style v2 (approved 2026-12-27).
+ * Modal authentication GUI (LOGIN / REGISTER), Vanilla menu style.
  *
  * <p>Vanilla dirt menu background, white 1x form-name heading (no product name/subtitle), white
  * labels, native {@code TextFieldWidget}s (216x20), 20x20 vanilla grey eye buttons, native grey
@@ -40,7 +40,7 @@ public final class LoginScreen extends Screen {
     private boolean confirmRevealed;
     private boolean allowClose;
     private int shownForm;
-    // REMEMBER_PASSWORD_SPEC §3.1/§4.2: Login-only checkbox state; autofill happens once per screen.
+    // Login-only checkbox state; autofill happens once per screen.
     private boolean rememberChecked;
     private boolean rememberInitialized;
     /** Set by tick() before rebuilding for a real form switch so init() starts with empty inputs. */
@@ -162,7 +162,7 @@ public final class LoginScreen extends Screen {
         this.passwordField.setTextFieldFocused(true);
         this.shownForm = ClientAuthState.form;
         this.applyFormState();
-        // REMEMBER_PASSWORD_SPEC §3.1: only on a fresh Login screen; fill a matching saved password
+        // only on a fresh Login screen; fill a matching saved password
         // and tick the checkbox. Never refills after a failed login (same screen, cleared fields),
         // never overwrites user input (a screen is initialized once) and never touches focus.
         if (!this.rememberInitialized) {
@@ -311,7 +311,7 @@ public final class LoginScreen extends Screen {
         this.textRenderer.drawWithShadow(matrices, out, (float) x, (float) y, color);
     }
 
-    /** Centred single-line fit: never wider than the 240 logical content width; shadowed (pilot drawCenteredFit). */
+    /** Centred single-line fit: never wider than the 240 logical content width; shadowed (drawCenteredFit). */
     private void drawCenteredFit(MatrixStack matrices, String text, int y, int color) {
         int w = this.textRenderer.getWidth(text);
         float scale = w > UiTheme.CONTENT_W ? (float) UiTheme.CONTENT_W / (float) w : 1.0f;
@@ -455,7 +455,7 @@ public final class LoginScreen extends Screen {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §4.2: Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
+     * Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
      * border (white on hover), black interior, gold check (five 2px rectangles), label at
      * boxX+14/rememberY+1 with shadow (#FFFFFF when checked or hovered, else #AAAAAA).
      */

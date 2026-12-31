@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * REMEMBER_PASSWORD_SPEC §4.2: pure geometry for the Login-form "Remember password" checkbox.
+ * pure geometry for the Login-form "Remember password" checkbox.
  *
  * <p>The box is 10x10 logical pixels at {@code (boxX, rememberY)} (boxX = contentX, rememberY =
  * top/offsetY + LOGIN_REMEMBER_Y). The label starts at {@code boxX + 14, rememberY + 1} and the
@@ -37,7 +37,7 @@ public final class RememberBox {
         return boxX + LABEL_DX + labelWidth + HIT_RIGHT_PAD;
     }
 
-    /** True when the logical mouse point is inside the box + label hit area (spec §4.2). */
+    /** True when the logical mouse point is inside the box + label hit area. */
     public static boolean hit(int mouseX, int mouseY, int boxX, int rememberY, int labelWidth) {
         return mouseX >= boxX && mouseX <= hitRight(boxX, labelWidth)
                 && mouseY >= rememberY - HIT_TOP_PAD && mouseY <= rememberY + SIZE + HIT_BOTTOM_PAD;

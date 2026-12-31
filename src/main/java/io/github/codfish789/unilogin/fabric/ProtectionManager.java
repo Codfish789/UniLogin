@@ -130,13 +130,13 @@ public final class ProtectionManager {
         if (!s.anchored || player == null) {
             return false;
         }
-        // task-43: stale void playerdata (crash / forced disconnect): return to the overworld safe
+        // stale void playerdata (crash / forced disconnect): return to the overworld safe
         // spawn + default gamemode first; then continue with the normal flow (which may re-enter void).
         String curDim = player.getServerWorld().getRegistryKey().getValue().toString();
         if (IsolationPolicy.isVoidDimension(curDim) && !rescueFromVoid(s, player)) {
             return false;
         }
-        // task-43 / P0 2026-12-25: void isolation is the default (explicit lockdown keeps the normal anchor below).
+        // void isolation is the default (explicit lockdown keeps the normal anchor below).
         if (voidIsolationEffective()) {
             if (enterVoidIsolation(s, player, true)) {
                 return true;
@@ -154,7 +154,7 @@ public final class ProtectionManager {
     }
 
     public static void onUnlock(AuthSession s, ServerPlayerEntity player) {
-        // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
+        // leave the void before restoring the normal lock/unlock state (restores gamemode + position).
         restoreFromVoid(s, player);
         clearBlindness(s, player);
         s.vitalSnapshotSaved = false;
@@ -180,7 +180,7 @@ public final class ProtectionManager {
         return refreshAnchor(s, player);
     }
 
-    // ------------------------------------------------------------------ task-43 void isolation
+    // ------------------------------------------------------------------ void isolation
 
     private static final String VOID_DIM = IsolationPolicy.VOID_DIMENSION;
     private static final String OVERWORLD_DIM = IsolationPolicy.OVERWORLD_DIMENSION;
@@ -273,7 +273,7 @@ public final class ProtectionManager {
     private static boolean enterVoidIsolation(AuthSession s, ServerPlayerEntity player, boolean saveCurrent) {
         ServerWorld vw = voidWorld(player);
         if (vw == null) {
-            // task-80: mark failed so the pre-void outbound filter stops and lockdown can work.
+            // mark failed so the pre-void outbound filter stops and lockdown can work.
             s.isolationVoidFailed = true;
             UniLoginServer srv = UniLoginServer.peek();
             if (srv != null) {
@@ -303,7 +303,7 @@ public final class ProtectionManager {
                 }
             }
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.playerId);
-            // task-80 P1-2: flip the isolation flag/anchor BEFORE changeGameMode+teleport so the
+            // flip the isolation flag/anchor BEFORE changeGameMode+teleport so the
             // pre-void outbound filter lets the Respawn/PositionLook/void-chunk packets through.
             s.isolationVoidFailed = false;
             s.isolationVoidActive = true;
@@ -348,7 +348,7 @@ public final class ProtectionManager {
         if (s == null || !s.isolationVoidActive || player == null) {
             return false;
         }
-        // HARDENING §2.1 defense-in-depth (1.21.1-Fabric crash): never mutate world/gamemode state off the
+        // defense-in-depth (1.21.1-Fabric crash): never mutate world/gamemode state off the
         // server thread. Fabric DISCONNECT is hopped to the server thread in UniLoginServer.onDisconnect;
         // any remaining off-thread caller is refused here (callers already defer/schedule).
         MinecraftServer srv = player.getServer();
@@ -473,7 +473,7 @@ public final class ProtectionManager {
     private static void enforce(AuthSession s, ServerPlayerEntity p, long now) {
         String dim = p.getServerWorld().getRegistryKey().getValue().toString();
         boolean wrongDimension = !dim.equals(s.anchorDimension);
-        // P0 2026-12-25: while void isolation is active the player is completely frozen: any position
+        // while void isolation is active the player is completely frozen: any position
         // deviation or dimension escape is corrected on the very same tick (no 250 ms throttle) and
         // the view direction is preserved (looking around is allowed, moving is not).
         boolean voidFrozen = s.isolationVoidActive;

@@ -260,7 +260,7 @@ class Fabric1171AdaptationTest {
         Field currentScreen = client.getDeclaredField("currentScreen");
         assertEquals(screen, currentScreen.getType(), "MinecraftClient#currentScreen field used by popup guard");
 
-        // P0 2026-12-25: local movement lock (2b2t-style frozen wait lobby). tickMovement is void in
+        // local movement lock (2b2t-style frozen wait lobby). tickMovement is void in
         // 1.17.1; KeyboardInput#tick(boolean) writes the public Input movement flags which we zero.
         Class<?> clientPlayer = mc("net.minecraft.client.network.ClientPlayerEntity");
         assertEquals(void.class, declared(clientPlayer, "tickMovement").getReturnType(),
@@ -389,10 +389,10 @@ class Fabric1171AdaptationTest {
     @Test
     void docsCopiesAndUxStandardPresent() throws Exception {
         // After the docs cleanup the branch ships the multilingual README set + the test fixture
-        // docs/contracts/protocol-vectors.json (internal docs were removed); README is the
+        // src/test/resources/protocol-vectors.json (internal docs were removed); README is the
         // deliverable that declares this branch and the exact jar name.
         for (String doc : new String[]{
-                "README.md", "README.zh-CN.md", "README.de-DE.md", "docs/contracts/protocol-vectors.json"}) {
+                "README.md", "README.zh-CN.md", "README.de-DE.md", "src/test/resources/protocol-vectors.json"}) {
             Path p = Path.of(doc);
             assertTrue(Files.exists(p) && Files.size(p) > 0, "required deliverable missing/empty: " + doc);
         }
@@ -403,12 +403,12 @@ class Fabric1171AdaptationTest {
     }
 
     /**
-     * task-80 (aligned with 1.20.1-Fabric task-76): proves the P0 SpectatorTeleport / C2S deny audit
-     * and the P1 pre-void outbound filter are complete against the real 1.17.1 packet/handler shape.
+     * (aligned with 1.20.1-Fabric): proves the SpectatorTeleport / C2S deny audit
+     * and the pre-void outbound filter are complete against the real 1.17.1 packet/handler shape.
      */
     @Test
     void securityHardeningCoversSpectatorTeleportEveryC2SHandlerAndPreVoidS2CPackets() throws Exception {
-        // ---------- P0-1: SpectatorTeleport + classification of every real 1.17.1 C2S handler
+        // ---------- SpectatorTeleport + classification of every real 1.17.1 C2S handler
         Class<?> handler = mc("net.minecraft.server.network.ServerPlayNetworkHandler");
         Map<String, String> packetToHandler = new TreeMap<>();
         for (Method m : handler.getDeclaredMethods()) {
@@ -452,7 +452,7 @@ class Fabric1171AdaptationTest {
         assertTrue(refmap.contains("\"sendPacket(Lnet/minecraft/network/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V\""), "refmap resolves the sendPacket injection");
         assertTrue(refmap.contains("\"onSpectatorTeleport\""), "refmap resolves the spectate deny injection");
 
-        // ---------- P1-2: pre-void S2C drop table vs real 1.17.1 packet classes and runtime filter
+        // ---------- pre-void S2C drop table vs real 1.17.1 packet classes and runtime filter
         for (String n : IsolationSecurityPolicy.PRE_VOID_S2C_DROP) {
             Class<?> c = mc("net.minecraft.network.packet.s2c.play." + n);
             assertEquals(n, c.getSimpleName(), "policy entry must be a real 1.17.1 S2C packet class: " + n);
@@ -491,7 +491,7 @@ class Fabric1171AdaptationTest {
     }
 
     /**
-     * task-95 (aligned with 1.20.1-Fabric task-82/91): proves the locked-info filter (other-player
+     * (aligned with 1.20.1-Fabric): proves the locked-info filter (other-player
      * Team/Scoreboard/BossBar/chat/player-list), the active relock clear packets, the auth resync
      * and their 1.17.1 packet APIs exist with the exact shapes used by the implementation.
      */
@@ -573,7 +573,7 @@ class Fabric1171AdaptationTest {
         for (String needed : new String[]{"clearScoreboardTeamBossBarForLocked", "hideOtherPlayersInList",
                 "resyncPlayerListAfterAuth", "resyncScoreboardAndBossBarsAfterAuth", "shouldFilterLockedInfo",
                 "isIsolationListSyncBypass", "isolationListSyncBypass = false"}) {
-            assertTrue(serverSrc.contains(needed), "UniLoginServer missing task-95 piece: " + needed);
+            assertTrue(serverSrc.contains(needed), "UniLoginServer missing piece: " + needed);
         }
         int relock = serverSrc.indexOf("private void relockAfterLogout(");
         int onRelock = serverSrc.indexOf("ProtectionManager.onRelock(s, player);", relock);

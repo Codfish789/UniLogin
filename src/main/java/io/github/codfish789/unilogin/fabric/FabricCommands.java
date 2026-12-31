@@ -415,7 +415,7 @@ final class FabricCommands {
         }
     }
 
-    /** C-01: enforce adminOpLevel uniformly on ServerCommandSource for ALL sources. */
+    /** enforce adminOpLevel uniformly on ServerCommandSource for ALL sources. */
     private static boolean isAdmin(ServerCommandSource source, ServerPlayerEntity player) {
         UniLoginServer s = srv();
         if (s == null || source == null) {

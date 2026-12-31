@@ -70,7 +70,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * task-80 P1-2 runtime filter (1.17.1): suppresses world-data / entity / position / block /
+ * runtime filter (1.17.1): suppresses world-data / entity / position / block /
  * particle / sound / map / world-border S2C packets while a locked player is still in the
  * pre-void join window. Mirrors
  * {@link io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy#PRE_VOID_S2C_DROP}
@@ -134,7 +134,7 @@ public final class LockedPacketFilter {
         return out;
     }
 
-    // ------------------------------------------------------------------ task-95 locked-info filter
+    // ------------------------------------------------------------------ locked-info filter
 
     private static final UUID ZERO_UUID = new UUID(0L, 0L);
 
@@ -152,7 +152,7 @@ public final class LockedPacketFilter {
             ScoreboardDisplayS2CPacket.class, ScoreboardObjectiveUpdateS2CPacket.class,
             ScoreboardPlayerUpdateS2CPacket.class, TeamS2CPacket.class);
 
-    /** task-95: true when this other-player info packet must be dropped for a locked void player. */
+    /** true when this other-player info packet must be dropped for a locked void player. */
     public static boolean shouldDropLockedInfo(Packet<?> packet) {
         return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
     }

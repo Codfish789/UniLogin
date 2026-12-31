@@ -3,10 +3,10 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-80 (aligned with 1.20.1-Fabric task-76) pure security policy tables for locked
+ * (aligned with 1.20.1-Fabric) pure security policy tables for locked
  * (unauthenticated) players on Minecraft 1.17.1 / Yarn 1.17.1+build.65.
  *
- * <p><b>P0-1 (C2S):</b> a locked player may only reach the small set of C2S handlers that are
+ * <p><b>(C2S):</b> a locked player may only reach the small set of C2S handlers that are
  * needed for authentication / chat commands / connection liveness, plus the handlers that already
  * have their own stricter guards ({@code onPlayerMove}, {@code onPlayerAction}, interact, slot /
  * inventory, {@code onGameMessage}, {@code onClientCommand}, {@code onClientStatus}, sign update,
@@ -16,7 +16,7 @@ import java.util.Set;
  * void: it would teleport them to an authenticated player and stream overworld chunks/entities to
  * them.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the join window between the vanilla login (GameJoin) and
+ * <p><b>(S2C pre-void):</b> during the join window between the vanilla login (GameJoin) and
  * the server moving the player into {@code unilogin:void}, every world-data / entity / position /
  * block / particle / sound / map / world-border S2C packet in {@link #PRE_VOID_S2C_DROP} is
  * suppressed for that locked player. Login / respawn / custom payload / keep-alive / chat / title /
@@ -35,7 +35,7 @@ public final class IsolationSecurityPolicy {
     private IsolationSecurityPolicy() {
     }
 
-    /** S2C packets dropped for a locked player until they are inside the void (P1-2), 1.17.1 names. */
+    /** S2C packets dropped for a locked player until they are inside the void, 1.17.1 names. */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
             // chunks / lighting / terrain
             "ChunkDataS2CPacket", "ChunkDeltaUpdateS2CPacket", "ChunkLoadDistanceS2CPacket",
@@ -63,7 +63,7 @@ public final class IsolationSecurityPolicy {
             "WorldBorderWarningBlocksChangedS2CPacket", "WorldBorderWarningTimeChangedS2CPacket");
 
     /**
-     * Every C2S packet whose handler is denied or already guarded for locked players (P0-1). A
+     * Every C2S packet whose handler is denied or already guarded for locked players. A
      * locked player's only non-denied C2S packets are {@link #LOCKED_C2S_ALLOW}.
      */
     public static final Set<String> LOCKED_C2S_DENY = Set.of(
@@ -106,7 +106,7 @@ public final class IsolationSecurityPolicy {
             "TeleportConfirmC2SPacket");
 
     /**
-     * task-95 (aligned with 1.20.1-Fabric task-82/91): other-player / other-entity information
+     * (aligned with 1.20.1-Fabric): other-player / other-entity information
      * channels that must be dropped for a locked void player for the WHOLE locked episode
      * (pre-void join window AND inside unilogin:void), until authentication. Boss bars, other
      * players' death messages, tab header/footer, scoreboard objectives/scores/displays and teams

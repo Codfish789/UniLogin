@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Vanilla UI style v2 (approved 2026-12-27): original Minecraft dirt background, native grey
+ * Vanilla menu style: original Minecraft dirt background, native grey
  * {@code GuiButton}s, native {@code GuiTextField}s, white 1x text, no custom dark theme/aurora.
  *
  * <p>Pure constants + measured button-width policy, so the vanilla layout is unit-testable
@@ -24,7 +24,7 @@ public final class UiTheme {
     public static final int EYE_LIGHT = 0xE0E0E0;
     public static final int EYE_RED = 0xFF5555;
 
-    // ---- layout (logical pixels; approved mockup canvas 427x240) ----
+    // Layout uses logical pixels on a 427 by 240 canvas.
     public static final int BASE_HEIGHT = 240;
     public static final int CONTENT_W = 240;
     public static final int INPUT_W = 216;
@@ -48,7 +48,7 @@ public final class UiTheme {
     public static final int REGISTER_SECONDARY_Y = 182;
     public static final int LOGIN_LABEL_Y = 88;
     public static final int LOGIN_INPUT_Y = 98;
-    /** REMEMBER_PASSWORD_SPEC §4.1: Login-only checkbox row (10x10 box, label at boxX+14, rememberY+1). */
+    /** Login-only checkbox row (10x10 box, label at boxX+14, rememberY+1). */
     public static final int LOGIN_REMEMBER_Y = 124;
     public static final int LOGIN_INFO_Y = 138;
     public static final int LOGIN_PRIMARY_Y = 150;

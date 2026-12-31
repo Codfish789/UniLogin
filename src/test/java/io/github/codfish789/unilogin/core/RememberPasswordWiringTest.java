@@ -15,7 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * REMEMBER_PASSWORD_SPEC §4/§6.3/§6.4: Login-form checkbox layout constants, RememberBox geometry
+ * Login-form checkbox layout constants, RememberBox geometry
  * and source pins for LoginScreen (autofill + clearInputRequested, submit flag, mouseClicked order,
  * Login-only rendering), ClientAuthState (pending remember lifecycle, matched-result save/forget,
  * invalid-password forget) and ClientConfig (v1 storage API) plus the 10-locale label.
@@ -248,7 +248,7 @@ class RememberPasswordWiringTest {
                 + "                    }"), "OK: remember when ticked, else forget matching record");
         assertTrue(resBody.contains("if (ar.code() == 1 && resultAction == ProtocolConstants.ACTION_LOGIN\n"
                 + "                && resultServer != null && resultUsername != null) {\n"
-                + "            // REMEMBER_PASSWORD_SPEC §3.2 security rule: a wrong password always forgets the\n"
+                + "            // a wrong password always forgets the\n"
                 + "            // matching remembered record (ticked or not) so a stale password is not refilled.\n"
                 + "            ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);\n"
                 + "        }"), "ERR_INVALID_PASSWORD forgets matching record regardless of tick");

@@ -18,7 +18,7 @@ class IsolationPolicyTest {
         assertEquals("void", IsolationPolicy.normalizeMode("Void"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode("lockdown"));
         assertEquals("lockdown", IsolationPolicy.normalizeMode(" LOCKDOWN "));
-        // P0 2026-12-25: void is the default; only an explicit "lockdown" opts out.
+        // void is the default; only an explicit "lockdown" opts out.
         assertEquals("void", IsolationPolicy.normalizeMode(""), "empty -> void default");
         assertEquals("void", IsolationPolicy.normalizeMode(null), "missing -> void default");
         assertEquals("void", IsolationPolicy.normalizeMode("banner"), "invalid -> void default");
@@ -31,7 +31,7 @@ class IsolationPolicyTest {
 
     @Test
     void strictProtectionOptionsFallBackToLockdown() {
-        // P0 2026-12-25: default (null / missing / invalid) is void; lockdown is explicit only.
+        // default (null / missing / invalid) is void; lockdown is explicit only.
         assertEquals("void", IsolationPolicy.effectiveMode(null, false, false), "default is void");
         assertEquals("void", IsolationPolicy.effectiveMode("", false, false), "missing value is void");
         assertEquals("void", IsolationPolicy.effectiveMode("bogus", false, false), "invalid falls back to void default");

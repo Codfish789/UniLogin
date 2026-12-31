@@ -4,10 +4,10 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for task-43 unauthenticated isolation modes.
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code void} (default, user P0 2026-12-25): unauthenticated players are moved to the custom
+ *   <li>{@code void} (default, user): unauthenticated players are moved to the custom
  *       empty dimension {@code unilogin:void} (spectator, no terrain, per-player spread spot) and
  *       completely frozen there (no movement at all) until auth succeeds.</li>
  *   <li>{@code lockdown} (explicit opt-in): the in-place protection (player stays where they are,
@@ -107,8 +107,8 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-80 (aligned with 1.20.1-Fabric task-76): gating for the pre-void outbound world-data
-     * filter (P1-2). True only while void isolation is effectively usable (configured AND void
+     * (aligned with 1.20.1-Fabric): gating for the pre-void outbound world-data
+     * filter. True only while void isolation is effectively usable (configured AND void
      * world loaded AND not fallen back), the session exists and is a live unauthenticated locked
      * session, the player has NOT yet entered void, and the player is currently in a non-void
      * world. In every other case (explicit lockdown, authenticated/returning, already in void,

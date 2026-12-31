@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Client-side movement-input lock (P0 2026-12-25): after the vanilla keyboard input has been
+ * Client-side movement-input lock: after the vanilla keyboard input has been
  * sampled, all movement axes/jump/sneak flags are zeroed while the connection is awaiting
  * authentication on a UniLogin server. This keeps {@code Input#hasMovementInput()} false and stops
  * any client-side movement intent from being generated; it is paired with

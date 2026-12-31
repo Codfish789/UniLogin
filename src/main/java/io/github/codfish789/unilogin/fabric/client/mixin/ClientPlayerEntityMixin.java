@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Client-side movement freeze for unauthenticated players (P0 2026-12-25, 2b2t-style wait lobby).
+ * Client-side movement freeze for unauthenticated players (2b2t-style wait lobby).
  *
  * <p>While this connection has accepted a UniLogin Challenge but is not yet authenticated, the
  * local player's movement tick ({@code tickMovement}) is cancelled so no walking, sprinting,

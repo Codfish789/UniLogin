@@ -7,7 +7,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** task-80: pure security lists for the P0 spectator-teleport bypass and P1 pre-void leak (1.17.1). */
+/** pure security lists for the spectator-teleport bypass and pre-void leak (1.17.1). */
 class IsolationSecurityPolicyTest {
 
     @Test
@@ -51,7 +51,7 @@ class IsolationSecurityPolicyTest {
         assertFalse(IsolationSecurityPolicy.isPreVoidS2CDrop(null));
         assertFalse(IsolationSecurityPolicy.isPreVoidS2CDrop("SomethingUnrelatedS2CPacket"));
         assertTrue(IsolationSecurityPolicy.PRE_VOID_S2C_DROP.size() >= 50, "broad world-data deny set");
-        // P1-1 join-window essentials: no chunk / entity spawn / position / light may leak before void.
+        // join-window essentials: no chunk / entity spawn / position / light may leak before void.
         for (String critical : new String[]{"ChunkDataS2CPacket", "LightUpdateS2CPacket",
                 "EntitySpawnS2CPacket", "PlayerSpawnS2CPacket", "PlayerPositionLookS2CPacket",
                 "PlayerSpawnPositionS2CPacket", "ChunkRenderDistanceCenterS2CPacket"}) {
@@ -62,7 +62,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedC2SDeniesEveryDangerousHandlerAndAllowsOnlyMinimalSafeSet() {
         String[] mustDeny = {
-                "SpectatorTeleportC2SPacket", // P0-1: vanilla spectator teleport to another player
+                "SpectatorTeleportC2SPacket", // vanilla spectator teleport to another player
                 "UpdatePlayerAbilitiesC2SPacket", "VehicleMoveC2SPacket", "BoatPaddleStateC2SPacket",
                 "PlayerActionC2SPacket", "PlayerInteractBlockC2SPacket", "PlayerInteractItemC2SPacket",
                 "PlayerInteractEntityC2SPacket", "PlayerInputC2SPacket", "PlayerMoveC2SPacket",
