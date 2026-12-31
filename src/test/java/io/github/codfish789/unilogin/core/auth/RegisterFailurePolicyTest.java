@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** HARDENING §1: registration failures consume the shared attempt budget; 3rd failure -> kick. */
+/** registration failures consume the shared attempt budget; 3rd failure -> kick. */
 class RegisterFailurePolicyTest {
     private static final String[] COUNTED = {
             "ERR_PASSWORD_TOO_SHORT", "ERR_PASSWORD_TOO_LONG", "ERR_PASSWORD_CHARSET",

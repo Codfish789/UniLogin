@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-73/84: local movement freeze for locked (unauthenticated) sessions, matching the 2b2t-style
+ * local movement freeze for locked (unauthenticated) sessions, matching the 2b2t-style
  * void waiting room.
  *
  * <p>While {@link ClientAuthState#isInteractionLocked()} (Challenge accepted, not yet
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * commands keep working. The server independently snaps any position-changing packet back every
  * tick, so vanilla/no-mod clients (which never load this mixin) are frozen by the server as well.</p>
  *
- * <p><b>1.20.1 ordering (task-84, client-e2e):</b> {@code ClientPlayerEntity.tickMovement()}
+ * <p><b>1.20.1 ordering:</b> {@code ClientPlayerEntity.tickMovement()}
  * calls {@code Input.tick(slowDown, slowDownFactor)} itself (bytecode offset ~139), and
  * {@code KeyboardInput.tick} refills {@code movementForward/Sideways/jumping/sneaking} from the
  * still-held key bindings at that point. A HEAD-only clear is therefore overwritten before

@@ -70,8 +70,8 @@ public final class ClientAuthState {
     static long pendingRequestId;
     static int pendingAction;
     static long pendingSince;
-    // REMEMBER_PASSWORD_SPEC §3.2: pending GUI LOGIN remember data (cleared on result/disconnect/reset;
-    // never persisted here — only ClientConfig holds the optional obfuscated record).
+    // Hold the password in memory while the GUI login is pending. Clear it on reply, disconnect, or reset.
+    // Only ClientConfig can persist the optional obfuscated record on this device.
     static boolean pendingRemember;
     static String pendingPassword;
     static String pendingServer;
@@ -424,7 +424,7 @@ public final class ClientAuthState {
                 return; // stale result for an older request
             }
         }
-        // REMEMBER_PASSWORD_SPEC §3.2: only a matched GUI LOGIN submission may save/clear the
+        // only a matched GUI LOGIN submission may save/clear the
         // remembered record. activeOk (requestId==0), stale results, REGISTER and chat logins never
         // carry remember data (pending fields are cleared on every result path).
         boolean matchedPending = pendingRequestId != 0 && ar.requestId() == pendingRequestId;
@@ -462,7 +462,7 @@ public final class ClientAuthState {
         }
         if (ar.code() == 1 && resultAction == ProtocolConstants.ACTION_LOGIN
                 && resultServer != null && resultUsername != null) {
-            // REMEMBER_PASSWORD_SPEC §3.2 security rule: a wrong password always forgets the
+            // a wrong password always forgets the
             // matching remembered record (ticked or not) so a stale password is not refilled.
             ClientConfig.forgetRememberedIfMatches(resultServer, resultUsername);
         }
@@ -684,7 +684,7 @@ public final class ClientAuthState {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §1: normalized server key for the remembered record: the current
+     * normalized server key for the remembered record: the current
      * server entry address (lowercase), "local" for singleplayer/integrated servers, "unknown"
      * when no server entry is available. Used identically for autofill and saving.
      */

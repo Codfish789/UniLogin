@@ -50,7 +50,7 @@ public final class UniLoginFabric implements ModInitializer {
                 cur.onJoin(handler.player);
             }
         });
-        // task-89: Fabric fires DISCONNECT from the Netty event loop on abrupt client drops; the
+        // Fabric fires DISCONNECT from the Netty event loop on abrupt client drops; the
         // handler mutates server world/session state (void restore, session close), so marshal it
         // onto the server thread (the vanilla onDisconnected HEAD hook runs on the server thread
         // too and provides the pre-removal restore).
@@ -89,7 +89,7 @@ public final class UniLoginFabric implements ModInitializer {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> ProtectionManager.allowDamage(entity));
 
         // Interaction guards (event layer; packet-level mixin + tick enforcement provide defence in depth).
-        // task-36: when a locked interaction reaches this layer, also resync the affected block/inventory
+        // when a locked interaction reaches this layer, also resync the affected block/inventory
         // to correct any client-side prediction (ghost holes / predicted placement/item changes).
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (world.isClient()) {

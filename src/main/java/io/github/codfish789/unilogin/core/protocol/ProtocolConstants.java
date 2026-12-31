@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.protocol;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Protocol v1 constants from docs/contracts/PROTOCOL.md. Frozen wire values.
+ * Protocol v1 constants from protocol. Frozen wire values.
  */
 public final class ProtocolConstants {
     private ProtocolConstants() {

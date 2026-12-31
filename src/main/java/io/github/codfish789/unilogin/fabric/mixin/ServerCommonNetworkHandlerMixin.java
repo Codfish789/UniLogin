@@ -14,10 +14,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-89 (Minecraft 1.20.4) common-handler guards for locked (unauthenticated) players.
+ * (Minecraft 1.20.4) common-handler guards for locked (unauthenticated) players.
  *
  * <p><b>Outbound isolation filter.</b> 1.20.4 declares {@code sendPacket(Packet)} on
- * {@link ServerCommonNetworkHandler} (not on {@code ServerPlayNetworkHandler}), so the task-76/82
+ * {@link ServerCommonNetworkHandler} (not on {@code ServerPlayNetworkHandler}), so the
  * outbound filter is injected here and only acts when {@code this} is a play-phase handler:</p>
  * <ul>
  *   <li>{@code PlayerListS2CPacket} / {@code PlayerRemoveS2CPacket} are rewritten entry-by-entry to
@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *   <li>other-player info channels (Team/BossBar/Scoreboard/other chat/chat suggestions/tab header/
  *       death messages) and vanilla join/leave system messages are dropped while locked.</li>
  *   <li>during the pre-void join window, world-data/entity/block/particle/sound/map/world-border/
- *       position packets are dropped (task-76 P1-2); once isolationVoidActive is set (before the
+ *       position packets are dropped; once isolationVoidActive is set (before the
  *       void teleport packets) the pre-void filter is off and void chunks/position arrive.</li>
  *   <li>authentication re-sends the full player list and disables these filters; /logout hides
  *       other players again.</li>

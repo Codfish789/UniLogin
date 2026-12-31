@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.auth;
 import io.github.codfish789.unilogin.core.protocol.ResultCode;
 
 /**
- * HARDENING_SPEC §1 (2026-12-28): registration failures consume the same per-connection attempt
+ * registration failures consume the same per-connection attempt
  * budget as login failures (auth.maxFailuresPerConnection, default 3). On the last failure the
  * caller sends the normal error feedback first and then kicks with ERR_TOO_MANY_ATTEMPTS (25).
  */
@@ -28,7 +28,7 @@ public final class RegisterFailurePolicy {
      * Counted registration failure codes: password policy rejections, confirm/username mismatch,
      * already registered, registration disabled and per-IP registration limit. Infrastructure/state
      * errors (rate limit, in-flight, busy, storage, internal, protocol/state, pre-auth/identity) are
-     * not counted — see HARDENING_SPEC §1.
+     * not counted.
      */
     public static boolean counts(int code) {
         return code == ResultCode.ERR_PASSWORD_TOO_SHORT.code()

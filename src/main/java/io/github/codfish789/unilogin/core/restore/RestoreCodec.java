@@ -10,7 +10,7 @@ import java.util.zip.GZIPOutputStream;
 
 /**
  * Pure helper for {@code unilogin_pending_restore}: backup format identifier, gzip (de)compression
- * with hard size bounds, SHA-256 hex, and validation of the stored format/sha pair (SCHEMA §9).
+ * with hard size bounds, SHA-256 hex, and validation of the stored format/sha pair.
  * Used by the Fabric runtime to serialize/restore inventory snapshots; no Minecraft types here.
  */
 public final class RestoreCodec {

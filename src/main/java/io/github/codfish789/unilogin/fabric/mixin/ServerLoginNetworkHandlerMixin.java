@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * task-89 P1 (1.20.4 port of 1.20.1-Fabric task-81): reject duplicate logins BEFORE vanilla
+ * (1.20.4 port of 1.20.1-Fabric): reject duplicate logins BEFORE vanilla
  * kicks the old session.
  *
  * <p>In Minecraft 1.20.4 the duplicate-login handling lives in
