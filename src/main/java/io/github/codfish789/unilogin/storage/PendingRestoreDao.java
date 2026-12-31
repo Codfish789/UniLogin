@@ -5,7 +5,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-/** Parameterised SQL for {@code pending_restore} (SCHEMA.md §9). */
+/** Parameterised SQL for {@code pending_restore}. */
 public final class PendingRestoreDao {
     private PendingRestoreDao() {
     }

@@ -82,7 +82,7 @@ public class UniLoginMod {
         }
     }
 
-    /** task-81: aliases (l/reg/cp/ul...) must be registered at startup (config is loaded by now). */
+    /** aliases (l/reg/cp/ul...) must be registered at startup (config is loaded by now). */
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent event) {
         try {

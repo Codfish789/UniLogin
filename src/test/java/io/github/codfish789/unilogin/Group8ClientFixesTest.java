@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Regression pins for the group-8 static review fixes in the 1.21.11-NeoForge client:
+ * Regression tests for the 1.21.11 NeoForge client cover
  * guarded join reset, detached-tick reset, restored Challenge.welcome rendering, nonce-replay
  * re-arm, stale AuthResult attempt count isolation and pending cleanup after a send failure.
  */

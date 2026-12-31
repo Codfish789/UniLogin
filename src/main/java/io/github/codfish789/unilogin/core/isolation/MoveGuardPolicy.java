@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-251 P2 regression policy (same class of defect as 1.20.6-NeoForge task-167 P0):
+ * regression policy (same class of defect as 1.20.6-NeoForge):
  * {@code ServerGamePacketListenerImplMixin.unilogin$lockedMove} is a HEAD inject on
  * {@code handleMovePlayer} and therefore runs on the Netty thread BEFORE vanilla's
  * {@code PacketUtils.ensureRunningOnSameThread(...)}. Calling {@code onLockedMovePacket()}
@@ -45,7 +45,7 @@ public final class MoveGuardPolicy {
      * can make the client briefly send a respawn/stale PosRot at the target dimension spawn
      * (observed (8.5, 65.0, 8.5) with default yaw -180, hasRot=true) before the anchor teleport is
      * processed. That packet is far from the anchor and NOT a mouse-look; adopting its yaw/pitch
-     * flips the locked look 0 -> -180 (real client task-246 main r2 single look=180). Only trust
+     * flips the locked look 0 -> -180 (real client main r2 single look=180). Only trust
      * the packet's rotation for a plausible near-anchor movement; a far/stale teleport artifact is
      * snapped with the server's current (anchor) look, ignoring its yaw/pitch. NaN/Inf never adopt.
      */

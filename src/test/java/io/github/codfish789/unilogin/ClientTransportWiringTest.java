@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Static regression tests for two real-client-only defects found during task-166 real
+ * Static regression tests for two real-client-only defects found during real
  * 1.21.11 NeoForge client verification (no Minecraft classes are loaded):
  *
  * <ul>
@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       clientbound payload was registered without a client-side handler. The 3-arg
  *       {@code playBidirectional(type, codec, serverHandler)} overload passes a null client
  *       handler, so both handlers must be supplied (4-arg overload).</li>
- *   <li>sec-auditor addendum6: the locked-info outbound filter must recurse into
+ *   <li>the locked-info outbound filter must recurse into
  *       {@code ClientboundBundlePacket} sub-packets, otherwise bundled Team/Score/BossBar/
  *       Waypoint/player_info updates bypass the hidden-info filter.</li>
  * </ul>

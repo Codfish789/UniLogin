@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.client;
 import io.github.codfish789.unilogin.protocol.Protocol;
 
 /**
- * Pure decisions for {@code ui.loginMode} and {@code ui.chatLogin.*} (LOGIN_MODE_SPEC).
+ * Pure decisions for {@code ui.loginMode} and {@code ui.chatLogin.*}.
  *
  * <ul>
  *   <li>{@code AUTO} keeps the historical client-preference behaviour; forced {@code GUI} /
@@ -174,7 +174,7 @@ public final class LoginModePolicy {
         return forcedChatChannels(loginMode, incompatible, mode) && showChat && !alreadySent;
     }
 
-    /** Custom title/chat text validation: length limit + no CR/LF/control chars (spec §1). */
+    /** Custom title/chat text validation: length limit + no CR/LF/control chars. */
     public static boolean validCustomText(String raw, int maxLength) {
         if (raw == null) {
             return true;

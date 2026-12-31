@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-76/81/82 pure policy tests for the locked-player security tables (NeoForge 1.21.1
+ * pure policy tests for the locked-player security tables (NeoForge 1.21.1
  * official packet/handler names). The runtime packet filter mirrors these tables with
  * {@code instanceof}; the server start logs a reflection self-check of the actual 1.21.1
  * handler methods against {@link IsolationSecurityPolicy#missingHandlers(Set)}.
@@ -29,7 +29,7 @@ class IsolationSecurityPolicyTest {
         assertTrue(overlap.isEmpty(), "allow/deny must be disjoint: " + overlap);
         // vanilla spectate teleport must be denied
         assertTrue(deny.contains("handleTeleportToEntityPacket"), "vanilla spectate packet must be denied for locked players");
-        // Vanilla keep-alive / chat commands / commands / custom payload / locale / chat session update stay allowed (H-01)
+        // Vanilla keep-alive / chat commands / commands / custom payload / locale / chat session update stay allowed
         for (String a : List.of("handleKeepAlive", "handlePong", "handleCustomPayload", "handleChat",
                 "handleChatCommand", "handleSignedChatCommand", "handleChatAck", "handleChatSessionUpdate",
                 "handleClientInformation", "handleAcceptTeleportPacket",

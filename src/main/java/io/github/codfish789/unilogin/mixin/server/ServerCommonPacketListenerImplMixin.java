@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-76/82 outbound filter for locked players in void isolation.
+ * outbound filter for locked players in void isolation.
  *
  * <ul>
  *   <li>Pre-void join window: drop overworld chunks / position / spawn / block / entity / world

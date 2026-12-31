@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** M-07. Exercise the production validator as well as the fallback work limit. */
+/** Exercise the production validator as well as the fallback work limit. */
 public class WhitelistRegexTest {
     private static boolean valid(String rule) {
         return ConfigLoader.validateWhitelistRegex(rule) != null;

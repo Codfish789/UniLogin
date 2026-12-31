@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * REMEMBER_PASSWORD_SPEC: ClientConfig persistence, layout/checkbox geometry and AuthScreen /
+ * Remembered login settings. ClientConfig persistence, layout/checkbox geometry and AuthScreen /
  * ClientBootstrap wiring pins for NeoForge 1.21.11.
  */
 class RememberedPasswordTest {

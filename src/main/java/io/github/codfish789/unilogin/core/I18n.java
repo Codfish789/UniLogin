@@ -24,7 +24,7 @@ import java.util.stream.Stream;
 
 /**
  * Server-side i18n: 10 built-in locales, custom overrides, placeholder substitution,
- * {@code &} formatting codes and {@code [[label|/command]]} buttons (RUNTIME §9, I18N_KEYS §2/§4).
+ * {@code &} formatting codes and {@code [[label|/command]]} buttons.
  * Never depends on Minecraft classes so it can be unit-tested and reused by the client renderer.
  */
 public final class I18n {

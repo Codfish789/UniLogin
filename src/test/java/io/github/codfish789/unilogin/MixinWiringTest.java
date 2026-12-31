@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Static wiring tests for the UX_STANDARD §4 client-side ghost-protection mixins (no Minecraft
+ * Static wiring tests for the client-side ghost-protection mixins (no Minecraft
  * classes are loaded; the compiled main-output classes and resources are inspected as bytes).
  *
  * <p>Verifies: the client-only mixin config is listed in neoforge.mods.toml ([[mixins]]), targets

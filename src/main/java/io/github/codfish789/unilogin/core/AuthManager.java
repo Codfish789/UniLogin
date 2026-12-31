@@ -80,8 +80,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Server-side authentication core: per-connection state machine (PROTOCOL.md §6), join resolution
- * (RUNTIME.md §4), bounded crypto/auth pools, tick-driven timers, network dispatch, public API
+ * Server-side authentication core: per-connection state machine, join resolution
+ * bounded crypto/auth pools, tick-driven timers, network dispatch, public API
  * backing, admin/self-service operations used by commands, and logout/re-lock handling.
  *
  * <p>All session state is mutated on the server main thread only (worker results are applied via
@@ -168,7 +168,7 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean authenticatedOnce;
         public boolean restoreRowPresent;
         public boolean restoreBlocked;
-        // UX_STANDARD §5 isolationMode=void: return anchor (dimension/position/rotation/gamemode).
+        // isolationMode=void: return anchor (dimension/position/rotation/gamemode).
         public boolean voidIsolated;
     /** Reentrancy guard for Protection.restoreFromVoid (hardening 2.1). */
     public boolean isolationRestoring;
@@ -278,7 +278,7 @@ public final class AuthManager implements ApiBridge.Backend {
         return protection;
     }
 
-    /** UX_STANDARD §5: void isolation is usable only when configured and safeSpawn/inventoryBackup are off. */
+    /** void isolation is usable only when configured and safeSpawn/inventoryBackup are off. */
     public boolean isVoidIsolationEnabled() {
         return IsolationPolicy.voidUsable(cfg.isolationMode, cfg.safeSpawnEnabled, cfg.inventoryBackupEnabled);
     }
@@ -311,7 +311,7 @@ public final class AuthManager implements ApiBridge.Backend {
         return sessions.values();
     }
 
-    /** M-08: NeoForge FakePlayers (automated machines/mods) are never subject to authentication lockdown. */
+    /** NeoForge FakePlayers (automated machines/mods) are never subject to authentication lockdown. */
     public static boolean isFakePlayer(Entity entity) {
         return entity instanceof net.neoforged.neoforge.common.util.FakePlayer;
     }
@@ -419,7 +419,7 @@ public final class AuthManager implements ApiBridge.Backend {
         sendChat(s, errorKeyFor(code), p);
     }
 
-    /** `/login gui` and `/unilogin gui`: request the server to reopen the GUI (RUNTIME §10.3). */
+    /** `/login gui` and `/unilogin gui`: request the server to reopen the GUI. */
     public void requestGuiFromCommand(ServerPlayer player) {
         Session s = sessions.get(player.getUUID());
         if (s == null) {
@@ -1070,7 +1070,7 @@ public final class AuthManager implements ApiBridge.Backend {
             }
             sendGuide(s, s.form == Protocol.FORM_REGISTER ? "unilogin.chat.guide.register" : "unilogin.chat.guide.login");
         }
-        // UX_STANDARD §3: persistent colored title + per-second countdown (display=title) or short
+        // persistent colored title + per-second countdown (display=title) or short
         // periodic one-line chat reminder (display=chat); interval 0 = initial guide only.
         tickReminders(s, p, now);
         // Challenge TTL rotation
@@ -1108,7 +1108,7 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
 
-    /** task-71: immediate locale refresh from a late ClientSettings packet (handleClientInformation). */
+    /** immediate locale refresh from a late ClientSettings packet (handleClientInformation). */
     public void onClientLocale(ServerPlayer player, String language) {
         if (player == null || language == null || !cfg.useClientLocale) {
             return;
@@ -1127,7 +1127,7 @@ public final class AuthManager implements ApiBridge.Backend {
         maybeRefreshTitleOnLocaleChange(s, player);
     }
 
-    /** task-71: a late locale change re-sends the whole persistent title+subtitle+actionbar group. */
+    /** a late locale change re-sends the whole persistent title+subtitle+actionbar group. */
     private void maybeRefreshTitleOnLocaleChange(Session s, ServerPlayer p) {
         if (p == null || s == null) {
             return;
@@ -1155,7 +1155,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * UX_STANDARD §3 reminders. display=title (default): persistent colored [ Register ]/[ Login ]
+     * reminders. display=title (default): persistent colored [ Register ]/[ Login ]
      * title + colored subtitle with the auth deadline countdown refreshed every second while the
      * player is in CHAT mode (or a no-client grace session); cleared when GUI opens, auth succeeds,
      * the player disconnects or display/interval disables reminders. display=chat: one short chat
@@ -1180,7 +1180,7 @@ public final class AuthManager implements ApiBridge.Backend {
             clearTitle(s, p);
             return;
         }
-        // task-166 real client: after wrong-password guides graceDelivered stays true; opening the
+        // real client: after wrong-password guides graceDelivered stays true; opening the
         // login GUI (mode=GUI) must clear the HUD and not let a stale chat grace re-show title/subtitle.
         boolean chatActive = s.mode != Protocol.MODE_GUI && (s.graceDelivered || s.mode == Protocol.MODE_CHAT);
         if (ClientViewPolicy.persistentTitleEnabled(cfg.chatReminderDisplay, interval)) {
@@ -1373,7 +1373,7 @@ public final class AuthManager implements ApiBridge.Backend {
     /** Styled command-only subtitle (no seconds; Time left/Attempts left live in the actionbar). */
     private Component reminderSubtitleComponent(Session s) {
         String key = s.form == Protocol.FORM_REGISTER ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login";
-        // UX_STANDARD §3: real styled runs (command cyan bold, args gray) - no § literal codes.
+        // real styled runs (command cyan bold, args gray) - no § literal codes.
         return McText.styled(i18n, s.locale, key, java.util.Collections.emptyMap());
     }
 
@@ -1487,7 +1487,7 @@ public final class AuthManager implements ApiBridge.Backend {
             safeDisconnect(player, "unilogin.kick.generic");
             return;
         }
-        // UX_STANDARD §5.2 crash/force-kill recovery: a player left in unilogin:void is first
+        // crash/force-kill recovery: a player left in unilogin:void is first
         // returned to the overworld spawn (SURVIVAL); void isolation then re-applies for the new episode.
         if (!protection.recoverFromVoidOnJoin(player)) {
             safeDisconnect(player, "unilogin.kick.restoreFailed");
@@ -1646,7 +1646,7 @@ public final class AuthManager implements ApiBridge.Backend {
         return normLocale(cfg.defaultLocale);
     }
 
-    /** H-03: integrated servers always return isSingleplayer()==true even when published to LAN; call isPublished() directly. */
+    /** integrated servers always return isSingleplayer()==true even when published to LAN; call isPublished() directly. */
     private boolean isLanPublished() {
         MinecraftServer s = server;
         if (s == null || s.isDedicatedServer()) {
@@ -1959,7 +1959,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 // CHAT /logout already produced its single feedback/guide; do not schedule the
                 // delayed no-client grace guide again for this fresh episode.
                 s.graceStartTick = -1;
-                // follow-up F (sec-auditor P2, same as 1.20.4/1.20.6 task-167 follow-up):
+                // follow-up F (same as 1.20.4/1.20.6):
                 // do NOT flag graceDelivered for compatible clients here. tickReminders derives
                 // chatActive from graceDelivered (and mode==CHAT); after /login gui switches mode
                 // to GUI and clearTitle() hid the HUD, a stale graceDelivered=true re-sent the
@@ -2365,7 +2365,7 @@ public final class AuthManager implements ApiBridge.Backend {
         } catch (IllegalArgumentException ex) {
             LOG.error("UniLogin: refused to send invalid AuthResult (code={}, action={}, authMethod={})", code, action, authMethod);
         }
-        // task-69: wrong password / remaining-attempts change updates the actionbar immediately.
+        // wrong password / remaining-attempts change updates the actionbar immediately.
         if (s.titleShown) {
             refreshActionbarNow(s);
         }
@@ -2396,7 +2396,7 @@ public final class AuthManager implements ApiBridge.Backend {
         g.reason = reason;
         NetworkHandler.sendToPlayer(p, Protocol.S2C_OPEN_GUI, g.encode());
         s.lastGuiOpenAt = System.currentTimeMillis();
-        // UX_STANDARD §3: opening the GUI clears the persistent reminder title; no chat line.
+        // opening the GUI clears the persistent reminder title; no chat line.
         s.graceDelivered = false;
         clearTitle(s, p);
         s.nextReminderAt = 0;
@@ -2668,7 +2668,7 @@ public final class AuthManager implements ApiBridge.Backend {
             s.mode = Protocol.MODE_CHAT;
             s.lastGuiOpenAt = now;
             sendModeState(s, Protocol.MODE_CHAT, 0, 2);
-            // UX_STANDARD §3: REGISTER form always guides /register (never /login); LOGIN form uses
+            // REGISTER form always guides /register (never /login); LOGIN form uses
             // the short chat-mode login guide with the clickable [Window login] button.
             sendGuide(s, ClientViewPolicy.chatGuideKey(true, s.form == Protocol.FORM_REGISTER));
             return;
@@ -3045,7 +3045,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * RUNTIME §8 REGISTER event for a successful self-registration (chat command, GUI AuthSubmit, or
+     * REGISTER event for a successful self-registration (chat command, GUI AuthSubmit, or
      * protocol auto-login-on-register): action=self, target=username, detail.authSource/registerIp.
      * Never includes password material; actor is the registering player.
      */
@@ -3156,7 +3156,7 @@ public final class AuthManager implements ApiBridge.Backend {
 
         if (notify != null) {
             sendAuthResult(s, notify.action, notify.requestId, Protocol.OK, 255, 0, 0, method.getProtocolValue());
-            // UX_STANDARD §2: one short green confirmation line after a successful GUI authentication.
+            // one short green confirmation line after a successful GUI authentication.
             boolean registered = registerTrigger != null || notify.action == Protocol.ACTION_REGISTER;
             sendChat(s, ClientViewPolicy.authSuccessChatKey(registered), java.util.Collections.emptyMap());
         } else if (hadChallenge && s.hello) {
@@ -3172,7 +3172,7 @@ public final class AuthManager implements ApiBridge.Backend {
         if (bypassedPreVoid) {
             resyncWorldAfterPreVoidBypass(p);
         }
-        // task-82: locked void players only received their own player_info and no team/scoreboard/
+        // locked void players only received their own player_info and no team/scoreboard/
         // bossbar metadata; restore the full visibility state now that the player is authenticated.
         resyncVisibilityAfterAuth(s, p);
     }
@@ -3204,7 +3204,7 @@ public final class AuthManager implements ApiBridge.Backend {
         // packet, on every kick path (3 wrong passwords, timeout, admin kick, protocol violation).
         clearTitle(s, p);
         try {
-            // UX_STANDARD §5.2: never persist playerdata in the void dimension on timeout/kick.
+            // never persist playerdata in the void dimension on timeout/kick.
             protection.restoreFromVoid(s, p, false);
         } catch (Throwable ignored) {
             // best effort; cleanupSession retries below
@@ -3346,7 +3346,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * LOGIN_MODE_SPEC §3.1 reload: apply showTitle/showChat/titleText/chatText immediately to online
+     * reload: apply showTitle/showChat/titleText/chatText immediately to online
      * unauthenticated CHAT sessions. loginMode changes never switch the current session's mode;
      * the new loginMode value decides which channel policy applies from now on. Sessions that are
      * neither forced before nor after the reload are left untouched so AUTO legacy reload behaviour
@@ -3380,7 +3380,7 @@ public final class AuthManager implements ApiBridge.Backend {
                 s.nextChatReminderAt = (cfg.chatLoginShowChat && interval > 0) ? now + interval * 1000L : 0;
             } else if (wasForced) {
                 // loginMode changed away from CHAT (or the protocol became incompatible): stop the
-                // forced channels and, for a still-CHAT session, re-arm the legacy legacy policy.
+                // forced channels and, for a still-CHAT session, re-arm the legacy reminder policy.
                 clearTitle(s, p);
                 s.nextChatReminderAt = 0;
                 s.nextReminderAt = 0;
@@ -3542,9 +3542,9 @@ public final class AuthManager implements ApiBridge.Backend {
         boolean wasAuthenticated = s.state == State.AUTHENTICATED;
         final boolean wasCompatible = s.hello && s.clientCompatible;
         final int prevMode = s.mode;
-        // UX_STANDARD §3: drop any persistent reminder title before the fresh episode starts.
+        // drop any persistent reminder title before the fresh episode starts.
         clearTitle(s, p);
-        // task-82: a re-locked player must not keep seeing other players / team / scoreboard / bossbar.
+        // a re-locked player must not keep seeing other players / team / scoreboard / bossbar.
         hideOtherInfoOnRelock(s, p);
         s.state = State.UNAUTHENTICATED;
         s.apiSource = AuthSource.UNKNOWN;
@@ -3575,7 +3575,7 @@ public final class AuthManager implements ApiBridge.Backend {
         s.hello = wasCompatible;
         s.clientCompatible = wasCompatible;
         s.incompatible = false;
-        // PROTOCOL §6.8 REAUTH: a compatible client keeps its hello/compatibility across the relock;
+        // REAUTH: a compatible client keeps its hello/compatibility across the relock;
         // GUI mode reopens the GUI, CHAT mode stays in chat; vanilla/no-hello falls back to chat.
         // loginMode forced modes override the previous mode; AUTO keeps prevMode. A no-longer
         // compatible session waits for the grace fallback (mode 0) exactly like a fresh join.
@@ -3699,9 +3699,9 @@ public final class AuthManager implements ApiBridge.Backend {
         return cryptoPool.getQueue().remainingCapacity();
     }
 
-    // ------------------------------------------------------------------ task-73/76/81/82 security & visibility
+    // ------------------------------------------------------------------ security & visibility
 
-    /** task-81 & C-10: reject duplicate logins and arm preVoidJoin only when auth is active (not dormant/exempt/FakePlayer). */
+    /** & reject duplicate logins and arm preVoidJoin only when auth is active (not dormant/exempt/FakePlayer). */
     public boolean onPlaceNewPlayer(ServerPlayer player) {
         try {
             if (player == null || isFakePlayer(player)) {
@@ -3744,7 +3744,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * C-10: when a player who entered preVoidJoin resolves via an exempt/auto-authenticated path
+     * when a player who entered preVoidJoin resolves via an exempt/auto-authenticated path
      * (premium auto-pass, IP session, etc.) without ever transitioning through void -> restoreFromVoid,
      * initial position, world border, level info, entity tracking and chunks were suppressed and must
      * be explicitly re-sent so the client never stalls on terrain loading or spawns in an empty void.
@@ -3773,7 +3773,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * task-81: login-verification duplicate guard. Runs before vanilla
+     * login-verification duplicate guard. Runs before vanilla
      * {@code PlayerList.disconnectAllPlayersWithProfile} kicks the existing player, so the old
      * session survives and only the new connection is rejected (same UUID or case-insensitive name).
      */
@@ -3808,7 +3808,7 @@ public final class AuthManager implements ApiBridge.Backend {
         return false;
     }
 
-    /** task-76 P1-2: drop pre-void world packets for a joining locked player until void entry completes. */
+    /** drop pre-void world packets for a joining locked player until void entry completes. */
     public boolean shouldFilterPreVoidOutbound(ServerPlayer player) {
         if (player == null || !isVoidIsolationEnabled()) {
             return false;
@@ -3851,7 +3851,7 @@ public final class AuthManager implements ApiBridge.Backend {
         return s != null && s.isolationListSyncBypass;
     }
 
-    /** task-73/76: movement packet from a locked void player; returns true when it must be cancelled. */
+    /** movement packet from a locked void player; returns true when it must be cancelled. */
     public boolean onLockedMovePacket(ServerPlayer player, ServerboundMovePlayerPacket packet) {
         if (player == null || packet == null) {
             return false;
@@ -3877,7 +3877,7 @@ public final class AuthManager implements ApiBridge.Backend {
             double px = packet.getX(player.getX());
             double py = packet.getY(player.getY());
             double pz = packet.getZ(player.getZ());
-            // task-178 real client: vanilla sends a PosRot every ~20 ticks even when only looking /
+            // real client: vanilla sends a PosRot every ~20 ticks even when only looking /
             // standing still (positionReminder). Teleporting back for an UNCHANGED position caused
             // a tight teleport<->PosRot loop (18832 inbound move packets in ~60 s) and kept
             // resetting the client rotation, so looks never persisted. Only cancel+snap when the
@@ -3921,7 +3921,7 @@ public final class AuthManager implements ApiBridge.Backend {
         return false; // look-only / unchanged PosRot: let vanilla apply the new view
     }
 
-    /** task-82: after successful authentication restore the full player list / scoreboard / bossbar state. */
+    /** after successful authentication restore the full player list / scoreboard / bossbar state. */
     public void resyncVisibilityAfterAuth(Session s, ServerPlayer p) {
         if (p == null) {
             return;
@@ -3935,7 +3935,7 @@ public final class AuthManager implements ApiBridge.Backend {
             if (srv == null) {
                 return;
             }
-            // task-236: metadata-only pre-clear of any team/objective/score/display-slot/bossbar
+            // metadata-only pre-clear of any team/objective/score/display-slot/bossbar
             // objects the client may already hold (join-time pre-existing server metadata, or a
             // previous episode) BEFORE re-creating the current state. Without this the create
             // packets hit "Requested creation of existing team" / "objective already exists" ->
@@ -3984,7 +3984,7 @@ public final class AuthManager implements ApiBridge.Backend {
     }
 
     /**
-     * task-236: metadata-only pre-clear used in two places:
+     * metadata-only pre-clear used in two places:
      * <ol>
      *   <li>{@link #resyncVisibilityAfterAuth} before the auth restore sends create/add packets;</li>
      *   <li>{@link #handleJoin} right after the locked session is registered (Forge/Neo fire the
@@ -4078,7 +4078,7 @@ public final class AuthManager implements ApiBridge.Backend {
         }
     }
     /**
-     * task-82/100: actively clear the client's locked-player metadata model on /logout relock.
+     * actively clear the client's locked-player metadata model on /logout relock.
      *
      * <p>The locked-info outbound filter only suppresses NEW Team/Scoreboard/BossBar packets for a
      * locked void player; metadata already delivered during the authenticated phase (sidebar,

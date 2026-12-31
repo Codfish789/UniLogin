@@ -30,7 +30,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Independent JSONL audit log (RUNTIME.md §8): {@code logs/unilogin-audit.log}, written by a
+ * Independent JSONL audit log: {@code logs/unilogin-audit.log}, written by a
  * dedicated daemon thread with a bounded queue, flushed and forced per record, daily/size rotation.
  * Records contain only safe metadata — never passwords, hashes, salts, keys, nonces or NBT.
  */
@@ -39,12 +39,12 @@ public final class AuditLog implements AutoCloseable {
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd").withZone(ZoneOffset.UTC);
     private static final DateTimeFormatter BACKUP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
-    // serializeNulls(): RUNTIME §8 requires every record to contain ALL fixed keys; unknown/not-applicable
+    // serializeNulls(): requires every record to contain ALL fixed keys; unknown/not-applicable
     // values must be present as JSON null (Gson omits JsonNull members by default).
     private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().serializeNulls().create();
     private static final int QUEUE_CAPACITY = 4096;
     /**
-     * RUNTIME §8 event enum (11 names). Records with any other event name are refused so
+     * event enum (11 names). Records with any other event name are refused so
      * implementation-only events (e.g. LOGIN_FAILED, PURGE) cannot leak into the audit file.
      */
     public static final Set<String> ALLOWED_EVENTS = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(

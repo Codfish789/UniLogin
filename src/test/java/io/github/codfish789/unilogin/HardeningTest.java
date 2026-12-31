@@ -20,7 +20,7 @@ import io.github.codfish789.unilogin.protocol.Protocol;
 import org.junit.jupiter.api.Test;
 
 /**
- * Hardening/unification regression tests (2026-12-28 spec):
+ * Hardening/unification regression tests (spec):
  *  - registration failures share the login attempt budget and kick at 3,
  *  - void restore is server-thread only and reentrancy-guarded,
  *  - storage.pool.maxLifetimeMs upper bound is 86,400,000 ms.

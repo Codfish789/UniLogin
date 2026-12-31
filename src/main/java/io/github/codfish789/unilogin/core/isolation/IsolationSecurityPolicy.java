@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * task-76/81/82 pure security policy tables for locked (unauthenticated) players on NeoForge
+ * pure security policy tables for locked (unauthenticated) players on NeoForge
  * 21.11.x / Minecraft 1.21.11 (official Mojang packet/handler names, verified against
  * {@code ServerGamePacketListenerImpl} + {@code ServerCommonPacketListenerImpl}).
  *
@@ -60,7 +60,7 @@ public final class IsolationSecurityPolicy {
             "handleSetTestBlock", "handleSignUpdate", "handleTeleportToEntityPacket",
             "handleTestInstanceBlockAction", "handleUseItem", "handleUseItemOn");
 
-    /** S2C packets dropped for a locked joining player until they are inside the void (P1-2). */
+    /** S2C packets dropped for a locked joining player until they are inside the void. */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
             "ClientboundLevelChunkWithLightPacket", "ClientboundLightUpdatePacket",
             "ClientboundForgetLevelChunkPacket", "ClientboundChunksBiomesPacket",
@@ -95,8 +95,8 @@ public final class IsolationSecurityPolicy {
             "ClientboundDebugSamplePacket");
 
     /**
-     * S2C metadata packets hidden while a locked player is isolated in the void (task-82/100).
-     * H-01: ClientboundPlayerChatPacket is intentionally excluded and intercepted at
+     * S2C metadata packets hidden while a locked player is isolated in the void.
+     * ClientboundPlayerChatPacket is intentionally excluded and intercepted at
      * ServerGamePacketListenerImpl.sendPlayerChatMessage HEAD before pending-signature mutation.
      */
     public static final Set<String> LOCKED_INFO_S2C_DROP = Set.of(

@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-73/84 (1.21.11 NeoForge): local movement freeze for locked (unauthenticated) sessions.
+ * (1.21.11 NeoForge): local movement freeze for locked (unauthenticated) sessions.
  *
  * <p>While {@link ClientBootstrap#isInteractionLocked()} (Challenge accepted, not yet
  * authenticated), clear every movement input and the player's velocity so W/A/S/D, jump, sneak,

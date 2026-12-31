@@ -16,9 +16,9 @@ import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
  * follow-up H (port of 1.17.1 follow-up G to 1.21.11-NeoForge): after a cross-dimension relock the
  * client can send a stale respawn PosRot at the void dimension spawn ((8.5,65,8.5), yaw=-180,
  * hasRot=true) before the anchor teleport is processed. onLockedMovePacket used to setYRot(packet
- * yaw) and teleport with it unconditionally -> locked look 0 -> -180 (task-246 main r2 single
+ * yaw) and teleport with it unconditionally -> locked look 0 -> -180 (main r2 single
  * look=180). Fix: adopt packet look only for near-anchor movement; far/NaN/Inf stale teleport
- * artifacts use the server's current (anchor) look. task-251 thread gate, task-178 movedBeyond
+ * artifacts use the server's current (anchor) look. thread gate, movedBeyond
  * only-moved snap and the mixin thread gate remain untouched.
  */
 class RelockStaleLookPolicyTest {
@@ -35,7 +35,7 @@ class RelockStaleLookPolicyTest {
         String src = read(AUTH);
         int i = src.indexOf("public boolean onLockedMovePacket(");
         assertTrue(i >= 0, "onLockedMovePacket missing");
-        int e = src.indexOf("/** task-82", i);
+        int e = src.indexOf("/** ", i);
         if (e < 0) e = src.indexOf("public void resyncVisibilityAfterAuth(", i);
         assertTrue(e > i, "onLockedMovePacket end marker missing");
         return src.substring(i, e);
@@ -71,7 +71,7 @@ class RelockStaleLookPolicyTest {
         int decide = b.indexOf("MoveGuardPolicy.shouldAdoptPacketLook(movedDistance)");
         int setRot = b.indexOf("player.setYRot(yaw);");
         int teleport = b.indexOf("player.connection.teleport(");
-        assertTrue(moved >= 0 && dist > moved, "distance computed after movedBeyond gate (task-178 only-moved snap)");
+        assertTrue(moved >= 0 && dist > moved, "distance computed after movedBeyond gate (only-moved snap)");
         assertTrue(decide > dist, "policy decision after distance");
         assertTrue(setRot > decide, "packet rotation (setYRot/setXRot) only applied after the decision");
         assertTrue(teleport > setRot, "teleport uses chosen yaw/pitch after rotation decision");
@@ -94,6 +94,6 @@ class RelockStaleLookPolicyTest {
         String body = e > i ? m.substring(i, e) : m.substring(i);
         int gate = body.indexOf("MoveGuardPolicy.decide(locked, auth.isServerThread())");
         int call = body.indexOf("auth.onLockedMovePacket(p, packet)");
-        assertTrue(gate >= 0 && call > gate, "task-251 thread gate preserved: onLockedMovePacket only after HANDLE_NOW");
+        assertTrue(gate >= 0 && call > gate, "thread gate preserved: onLockedMovePacket only after HANDLE_NOW");
     }
 }

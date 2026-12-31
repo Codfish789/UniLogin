@@ -34,13 +34,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * task-76/81/82 runtime packet filter for locked (unauthenticated) players on NeoForge 1.21.11.
+ * runtime packet filter for locked (unauthenticated) players on NeoForge 1.21.11.
  *
- * <p>C-12: {@link #resyncBlock} and {@link #resyncInventory} dispatch on the server thread and
+ * <p>{@link #resyncBlock} and {@link #resyncInventory} dispatch on the server thread and
  * enforce reach &lt;= 16 blocks, world bounds, and {@code hasChunkAt(pos)}.</p>
- * <p>H-01: {@code ClientboundPlayerChatPacket} is excluded from low-level drop; locked signed chat
+ * <p>{@code ClientboundPlayerChatPacket} is excluded from low-level drop; locked signed chat
  * is intercepted at {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD.</p>
- * <p>H-06: {@link #filterOutbound} recursively unrolls {@link ClientboundBundlePacket}.</p>
+ * <p>{@link #filterOutbound} recursively unrolls {@link ClientboundBundlePacket}.</p>
  */
 public final class LockedPacketFilter {
     private static final int MAX_BUNDLE_DEPTH = 8;
@@ -241,7 +241,7 @@ public final class LockedPacketFilter {
 
     /**
      * Other-player metadata packets dropped for the whole locked void episode.
-     * H-01: ClientboundPlayerChatPacket is intentionally excluded and intercepted at
+     * ClientboundPlayerChatPacket is intentionally excluded and intercepted at
      * ServerGamePacketListenerImpl.sendPlayerChatMessage HEAD before pending signature mutation.
      */
     public static boolean isLockedInfoDrop(Packet<?> packet) {
@@ -262,7 +262,7 @@ public final class LockedPacketFilter {
                 || packet instanceof net.minecraft.network.protocol.game.ClientboundTrackedWaypointPacket;
     }
 
-    /** C-12: main-thread only, reach <= 16 blocks, in world bounds, and loaded chunk check (no sync chunk load DoS). */
+    /** main-thread only, reach <= 16 blocks, in world bounds, and loaded chunk check (no sync chunk load DoS). */
     public static void resyncBlock(ServerPlayer player, BlockPos pos) {
         try {
             if (player == null || pos == null || player.connection == null) {
@@ -306,7 +306,7 @@ public final class LockedPacketFilter {
         }
     }
 
-    /** C-12: main-thread inventory resync (never touches inventoryMenu from Netty IO thread). */
+    /** main-thread inventory resync (never touches inventoryMenu from Netty IO thread). */
     public static void resyncInventory(ServerPlayer player) {
         try {
             if (player == null || player.connection == null) {

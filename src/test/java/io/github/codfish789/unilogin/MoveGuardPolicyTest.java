@@ -14,14 +14,14 @@ import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy.Decision;
 
 /**
- * task-251 P2: 1.21.11-NeoForge intermittent "Invalid move player packet received" after
- * /logout right after GUI_MOVE (task-246 main first run 43/1, rerun 52/0). Root cause class is
- * the 1.20.6-NeoForge task-167 P0: the handleMovePlayer HEAD inject runs on the Netty thread and
+ * 1.21.11-NeoForge intermittent "Invalid move player packet received" after
+ * /logout right after GUI_MOVE (main first run 43/1, rerun 52/0). Root cause class is
+ * the 1.20.6-NeoForge the handleMovePlayer HEAD inject runs on the Netty thread and
  * previously called onLockedMovePacket() -> ServerGamePacketListenerImpl.teleport() (+= awaitingTeleport)
  * in parallel with the server-thread relock teleport -> lost update / duplicate position ids ->
  * second accept_teleportation -> vanilla disconnect. Fix: MoveGuardPolicy thread gate in the
  * mixin (PASS unlocked / DEFER off-thread / HANDLE_NOW locked+server-thread); only HANDLE_NOW
- * calls onLockedMovePacket. task-178 only-moved snap (movedBeyond) is preserved.
+ * calls onLockedMovePacket. only-moved snap (movedBeyond) is preserved.
  */
 class MoveGuardPolicyTest {
     private static final Path MIXIN = Path.of(
@@ -90,12 +90,12 @@ class MoveGuardPolicyTest {
         String src = read(AUTH);
         int i = src.indexOf("public boolean onLockedMovePacket(ServerPlayer player, ServerboundMovePlayerPacket packet)");
         assertTrue(i >= 0, "onLockedMovePacket missing");
-        int end = src.indexOf("/** task-82", i);
+        int end = src.indexOf("/** ", i);
         String body = end > i ? src.substring(i, end) : src.substring(i);
         int moved = body.indexOf("IsolationPolicy.movedBeyond(");
         int notMoved = body.indexOf("if (hasPosition && moved) {");
         int teleport = body.indexOf("player.connection.teleport(");
-        assertTrue(moved > 0 && notMoved > moved, "task-178 movedBeyond gate must stay present (moved-only snap: if (hasPosition && moved))");
+        assertTrue(moved > 0 && notMoved > moved, "movedBeyond gate must stay present (moved-only snap: if (hasPosition && moved))");
         assertTrue(teleport > notMoved, "teleport must be after the !moved early return (only moved snap)");
         assertFalse(body.contains("new Thread") || body.contains("Thread.currentThread"), "no ad-hoc threads in move handling");
     }

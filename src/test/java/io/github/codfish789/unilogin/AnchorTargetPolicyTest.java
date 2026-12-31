@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-139/143 pure policy tests: safe anchor landing Y (grounded anchors / mid-air relock) and
+ * pure policy tests: safe anchor landing Y (grounded anchors / mid-air relock) and
  * the 1.21.11 movement-freeze epsilon predicate. The mob-target hardening itself is verified by the
  * real-server monster probe (NeoForge event API, cannot be loaded in pure unit tests).
  */
@@ -39,7 +39,7 @@ class AnchorTargetPolicyTest {
 
     @Test
     void movementFreezeEpsilonStillMatchesLatestStandard() {
-        // 1e-4 squared-distance epsilon from task-73/86 remains the hard-freeze threshold.
+        // 1e-4 squared-distance epsilon from remains the hard-freeze threshold.
         assertEquals(1.0E-4, IsolationPolicy.VOID_MOVE_EPSILON);
         assertFalse(IsolationPolicy.movedBeyond(0, 100, 0, 0, 100, 0, IsolationPolicy.VOID_MOVE_EPSILON));
         assertTrue(IsolationPolicy.movedBeyond(0.01, 100, 0, 0, 100, 0, IsolationPolicy.VOID_MOVE_EPSILON));

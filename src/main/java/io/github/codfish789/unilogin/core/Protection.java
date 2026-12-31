@@ -56,13 +56,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Unauthenticated-player protection (RUNTIME.md §5): event cancellations plus per-tick anchor
+ * Unauthenticated-player protection: event cancellations plus per-tick anchor
  * enforcement, chat/command interception, optional pending_restore snapshot/restore, and optional
  * blindness. Non-player entities and FakePlayers are never locked (only tracked online sessions).
  *
  * <p>NeoForge 21.1 (1.21.1) has no Bukkit-style move/container/inventory-click events and this
  * branch ships no Mixin: movement, teleport and container state are enforced on the server thread
- * every tick and through the available NeoForge 21.1 events. See docs/VERIFICATION.md for the
+ * every tick and through the available NeoForge 21.1 events. Supported
  * honest coverage matrix and residual gaps (e.g. same-tick inventory click packets, Tab-completion).</p>
  */
 public final class Protection {
@@ -130,7 +130,7 @@ public final class Protection {
             return;
         }
         try {
-            // task-139: periodic sweep (every 8 ticks) for brain-based / direct target or anger
+            // periodic sweep (every 8 ticks) for brain-based / direct target or anger
             // assignments that bypass LivingChangeTargetEvent (NeutralMob anger, ANGRY_AT memory).
             if ((p.tickCount & 7) == 0) {
                 clearLockedTargets(p);
@@ -142,7 +142,7 @@ public final class Protection {
     }
 
     private void enforce(ServerPlayer p, Session s) {
-        // UX_STANDARD §5.2: spectators in unilogin:void stay at their private void spot; never pull
+        // spectators in unilogin:void stay at their private void spot; never pull
         // them back to the pre-auth overworld anchor and never touch their spectator abilities.
         if (s.voidIsolated) {
             enforceVoid(p, s);
@@ -228,7 +228,7 @@ public final class Protection {
         Anchor a = new Anchor();
         a.dimension = p.level().dimension();
         a.x = p.getX();
-        // task-139/143 (anchor landing): ground the anchor so a mid-air lock/relock (knockback
+        // (anchor landing): ground the anchor so a mid-air lock/relock (knockback
         // before /logout, airborne join) lands on the ground instead of floating and being
         // pulled down into a "moved wrongly" kick. Grounded players keep their exact Y.
         a.y = groundedAnchorY(p);
@@ -311,12 +311,12 @@ public final class Protection {
         if (p == null) {
             return;
         }
-        // Security audit (task-139): a mob already chasing this player before the lock (e.g.
+        // A mob already chasing the player before the lock (e.g.
         // /logout while authenticated in explicit lockdown) must drop the acquired target;
         // blocking only new targets is not enough. Clears Mob.target, Brain memories and
         // last-hurt / persistent-anger references; after auth this guard is inactive again.
         clearLockedTargets(p);
-        // UX_STANDARD §5.2: isolationMode=void -> spectator in the empty unilogin:void dimension.
+        // isolationMode=void -> spectator in the empty unilogin:void dimension.
         if (auth.isVoidIsolationEnabled()) {
             enterVoidIsolation(s, p);
             if (s.restoreBlocked) {
@@ -487,7 +487,7 @@ public final class Protection {
     }
 
     /**
-     * UX_STANDARD §4 ghost protection & C-12: delegate to {@link io.github.codfish789.unilogin.core.isolation.LockedPacketFilter#resyncBlock}
+     * ghost protection & delegate to {@link io.github.codfish789.unilogin.core.isolation.LockedPacketFilter#resyncBlock}
      * which enforces server-thread dispatch, reach &lt;= 16 blocks, world bounds, and loaded-chunk checks.
      */
     private void resyncBlock(ServerPlayer p, BlockPos pos) {
@@ -495,7 +495,7 @@ public final class Protection {
     }
 
     /**
-     * Restores the pending_restore row before a player is released (SCHEMA.md §9.4): verify sha256
+     * Restores the pending_restore row before a player is released: verify sha256
      * and format (fail-closed), replace inventory, teleport, force-save player data, delete row.
      * Any failure keeps the row and returns false (caller kicks with ERR_RESTORE_FAILED 37).
      */
@@ -721,7 +721,7 @@ public final class Protection {
         anchors.remove(uuid);
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolationMode=void
+    // ------------------------------------------------------------------ isolationMode=void
 
     private ServerLevel voidLevel() {
         MinecraftServer srv = auth.server();
@@ -754,7 +754,7 @@ public final class Protection {
                 s.voidReturnGameMode = p.gameMode.getGameModeForPlayer().getName();
                 s.voidReturnValid = true;
                 s.voidIsolated = true;
-                // task-76 P1-2: void entry is complete; stop dropping pre-void world packets.
+                // void entry is complete; stop dropping pre-void world packets.
                 auth.clearPreJoin(s.uuid);
             }
             anchors.computeIfAbsent(s.uuid, id -> snapshotAnchor(p));
@@ -775,7 +775,7 @@ public final class Protection {
         }
         IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.uuid);
         boolean wrongDim = p.level() != level;
-        // task-73: hard freeze - every tick, any position drift beyond epsilon is snapped back to
+        // hard freeze - every tick, any position drift beyond epsilon is snapped back to
         // the per-player void spot while preserving the player's current look (yaw/pitch).
         boolean moved = wrongDim || IsolationPolicy.movedBeyond(p.getX(), p.getY(), p.getZ(),
                 spot.x(), spot.y(), spot.z(), IsolationPolicy.VOID_MOVE_EPSILON);
@@ -1131,7 +1131,7 @@ public final class Protection {
         }
         LivingEntity target = event.getNewAboutToBeSetTarget();
         if (target instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
-            // Security audit 2026-12-26 (1.21.11 verification of both vanilla paths):
+            // Security (1.21.11 verification of both vanilla paths):
             //  - MOB_TARGET (Mob#setTarget): uncancelled event assigns this.target = newTarget,
             //    so clearing a freshly-acquired target requires setNewAboutToBeSetTarget(null).
             //  - BEHAVIOR_TARGET (StartAttacking): the patched code checks isCanceled() and
@@ -1225,7 +1225,7 @@ public final class Protection {
     }
 
     /**
-     * task-139/143: safe ground Y at the player's current column, used for join/relock anchors and
+     * safe ground Y at the player's current column, used for join/relock anchors and
      * for the void return anchor saved before /logout. Scans at most 24 blocks down for a solid,
      * non-liquid block with two passable blocks above it. Falls back to the player's current Y
      * when no safe column exists. Void spot anchors (y=100) are separate.

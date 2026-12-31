@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.function.IntPredicate;
 
 /**
- * Pure policy for UX_STANDARD §5 unauthenticated isolation modes.
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
  *   <li>{@code void} (default, also for missing/invalid values): unauthenticated players are moved
@@ -40,7 +40,7 @@ public final class IsolationPolicy {
     public record VoidSpot(double x, double y, double z) {
     }
 
-    /** task-73: absolute movement tolerance for the hard-frozen void waiting room. */
+    /** absolute movement tolerance for the hard-frozen void waiting room. */
     public static final double VOID_MOVE_EPSILON = 1.0E-4;
 
     /** case-insensitive/trim; only an explicit "lockdown" selects lockdown, everything else is void. */
@@ -57,12 +57,12 @@ public final class IsolationPolicy {
         return MODE_VOID.equals(n) || MODE_LOCKDOWN.equals(n);
     }
 
-    /** task-73: true when the locked player's position is hard-frozen (void isolation active). */
+    /** true when the locked player's position is hard-frozen (void isolation active). */
     public static boolean movementFrozen(boolean anchored, boolean voidActive) {
         return anchored && voidActive;
     }
 
-    /** task-73: true when the position moved beyond {@code epsilon} from the anchor (squared distance). */
+    /** true when the position moved beyond {@code epsilon} from the anchor (squared distance). */
     public static boolean movedBeyond(double x, double y, double z, double ax, double ay, double az, double epsilon) {
         double dx = x - ax;
         double dy = y - ay;
@@ -125,7 +125,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-139/143 (anchor landing): resolve a safe anchor Y from the player's current Y by
+     * (anchor landing): resolve a safe anchor Y from the player's current Y
      * scanning at most 24 blocks down the current column for the highest solid, non-liquid block
      * that has two passable blocks above it. Returns groundBlockY + 1 (superflat ground at y=-60
      * stays -60.0); an airborne relock anchor (e.g. knockback followed by /logout, or a mid-air

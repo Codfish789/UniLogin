@@ -10,7 +10,7 @@ import java.util.Locale;
 
 /**
  * Client-side obfuscation for the optional "remember password" record (LOGIN_MODE-independent,
- * REMEMBER_PASSWORD_SPEC §2). Pure Java, no Minecraft dependency, identical algorithm on every
+ * ). Pure Java, no Minecraft dependency, identical algorithm on every
  * branch.
  *
  * <p><b>Security:</b> this is obfuscation, NOT encryption. Anyone who can read the client's

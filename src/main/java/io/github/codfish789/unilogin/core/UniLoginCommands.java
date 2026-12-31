@@ -36,7 +36,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Brigadier command surface (RUNTIME.md §6): /login, /register, /logout, /changepassword,
+ * Brigadier command surface: /login, /register, /logout, /changepassword,
  * /unregister, /unilogin (admin subcommands + gui/help) and configurable aliases.
  * Passwords are read as greedy strings (never parsed by Brigadier selectors) and never echoed.
  */
@@ -161,7 +161,7 @@ public final class UniLoginCommands {
         return e instanceof ServerPlayer p ? p : null;
     }
 
-    /** C-01: genuine server console or RCON only (rejects command blocks, datapacks, non-player entities). */
+    /** genuine server console or RCON only (rejects command blocks, datapacks, non-player entities). */
     private static boolean isConsoleOrRcon(CommandSourceStack src) {
         if (src == null || src.getEntity() != null) {
             return false;

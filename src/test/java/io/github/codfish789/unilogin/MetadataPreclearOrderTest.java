@@ -59,7 +59,7 @@ class MetadataPreclearOrderTest {
     void preclearHelperIsMetadataOnly() throws Exception {
         String helperSrc = slice(source(),
                 "public void clearClientMetadataBeforeAuthRestore(ServerPlayer p)",
-                "    /**\n     * task-82/100: actively clear the client's locked-player metadata model on /logout relock.");
+                "    /**\n     * actively clear the client's locked-player metadata model on /logout relock.");
         // check executable body only (the javadoc deliberately mentions what the helper does NOT do).
         String helper = helperSrc.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//.*$", "");
         for (String need : new String[]{

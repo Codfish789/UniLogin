@@ -24,7 +24,7 @@ public final class ClientResetPolicy {
         return !authenticated && !helloSent && !hasChallengeKey;
     }
 
-    /** Challenge routing decision (PROTOCOL §6.8: a new Challenge after /logout starts a new episode). */
+    /** Challenge routing decision (a new Challenge after /logout starts a new episode). */
     public enum ChallengeDecision {
         /** Fresh Challenge for an unauthenticated connection. */
         ACCEPT,
