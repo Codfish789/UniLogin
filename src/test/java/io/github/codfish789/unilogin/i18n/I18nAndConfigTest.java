@@ -163,7 +163,7 @@ public class I18nAndConfigTest {
         assertTrue(rr.initial);
         assertTrue(new File(dir, "config/unilogin/config.json").isFile());
         UniLoginConfig c = cm.get();
-        assertEquals(60, c.protocol.authTimeoutSeconds); // RUNTIME.md general default (1.12.2-Forge)
+        assertEquals(60, c.protocol.authTimeoutSeconds); // runtime general default (1.12.2-Forge)
         assertEquals(4096, c.protocol.maxInboundMessageBytes);
         assertEquals(750, c.protocol.minSubmitIntervalMs);
         assertEquals(40, c.protocol.noClientGraceTicks);
@@ -188,7 +188,7 @@ public class I18nAndConfigTest {
         assertEquals("", c.ui.chatLogin.titleText);
         assertEquals("", c.ui.chatLogin.chatText);
         assertEquals("l", c.commands.aliases.login);
-        // UX standard post-preview defaults
+        // post-defaults
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
         assertEquals("lockdown", c.protocol.isolationMode);

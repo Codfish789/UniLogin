@@ -245,7 +245,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return s != null && s.matches("^[a-z0-9_]{1,16}$");
     }
 
-    /** Resolve aliases per RUNTIME section 2.11 (invalid/duplicate/reserved -> disabled). */
+    /** Disable invalid, duplicate or reserved command aliases. */
     private void rebuildAliases(UniLoginConfig c) {
         aliasToRoot.clear();
         rootAlias.clear();
@@ -478,7 +478,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     /**
      * Initialise the auth/grace deadlines synchronously when the player enters Play, BEFORE
-     * the asynchronous join precheck is submitted (P0 regression: the tick loop previously
+     * the asynchronous join precheck is submitted (regression: the tick loop previously
      * observed authDeadline == 0 while precheck was pending and kicked the player instantly).
      * The auth window is measured from join; precheck latency never extends or bypasses it.
      */
@@ -804,7 +804,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     /**
      * Install the per-connection Netty inbound guard before {@code packet_handler} and the
-     * outbound locked-info filter. Returns false on any failure so join fails closed (H-12).
+     * outbound locked-info filter. Returns false on any failure so join fails closed.
      */
     private boolean installInboundGuard(EntityPlayerMP player, UUID uuid, AuthSession session) {
         try {
@@ -892,7 +892,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * Pre-login duplicate check (RETROFIT_CHECKLIST §3.3): true when a live session or online
+     * Pre-login duplicate check: true when a live session or online
      * player already uses this name (case-insensitive) or UUID. Called from the Forge 1.12.2
      * coremod transformer at the HEAD of NetHandlerLoginServer.tryAcceptPlayer, i.e. BEFORE
      * vanilla's createPlayerForUser kicks the existing session with duplicate_login.
@@ -1877,7 +1877,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (out.code == ResultCode.OK) {
             // success; no AuthResult requestId to echo (server-initiated OK for compatible clients)
             finalizeSuccess(s, out.method, out.source == null ? s.authSource : out.source, 0, 0L, 0);
-            // UX standard: one short green confirmation line on every successful login path.
+            // one short green confirmation line on every successful login path.
             sendChat(s, "unilogin.chat.login.success", prefixPh(s));
             return;
         }
@@ -2014,7 +2014,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         sendAuthResult(s.uuid, action, requestId, code, remaining, retryAfterMs, banRemainingMs, authMethod);
     }
 
-    /** Submit an auth-pool task; on saturation reject ONLY the failing caller (M-09). */
+    /** Submit an auth-pool task; on saturation reject ONLY the failing caller. */
     private void submitAuth(final Runnable r, final Runnable onRejected) {
         try {
             authPool.execute(r);
@@ -2473,7 +2473,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
-    /** Counted registration failure codes per hardening spec §1 (shared with login budget). */
+    /** Counted registration failure codes (shared with login budget). */
     static boolean registerFailureCounts(ResultCode code) {
         if (code == null) {
             return false;
@@ -2566,7 +2566,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         String oldName;
         boolean migrated;
         AuthSource oldSource;
-        /** Account row id resolved/created by the task; copied back into AuthSession (P0/P1). */
+        /** Account row id resolved/created by the task; copied back into AuthSession. */
         long accountId;
     }
 
@@ -3072,7 +3072,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         long now = System.currentTimeMillis();
         if (action != 0) {
             sendAuthResult(s, action, rid, ResultCode.OK, 0, 0, wireMethod);
-            // UX standard: one short green confirmation on the GUI submit success path.
+            // one short green confirmation on the GUI submit success path.
             sendChat(s, action == Frames.ACTION_REGISTER ? "unilogin.chat.register.success"
                     : "unilogin.chat.login.success", prefixPh(s));
         } else if (s.hello) {
@@ -3127,7 +3127,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 beginChatReminders(s, now);
             }
         }
-        // 4. chat-mode reminders (UX standard): persistent coloured title + per-second
+        // 4. chat-mode reminders: persistent coloured title + per-second
         // subtitle countdown by default, or one short chat line every N seconds.
         tickChatReminders(s, cfg, now);
         // 5. protection enforcement (defence in depth on top of packet/event blocking)
@@ -3135,7 +3135,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * task-141 P1 (same family as 1.10.2/1.11.2 safeAnchorY, using the 1.9.4 two-block
+     * (same family as 1.10.2/1.11.2 safeAnchorY, using the 1.9.4 two-block
      * clearance rule): anchor Y must be the top of real ground, never the mid-air Y a player
      * happened to have when knocked back and re-locked by /logout. Scan downward from the
      * current feet Y for a full solid non-liquid block whose two cells above are passable
@@ -3202,7 +3202,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (!s.anchored) {
             s.anchored = true;
             s.anchorX = p.posX;
-            // task-141 P1: never anchor at mid-air Y (vanilla floating-kick regression);
+            // never anchor at mid-air Y (vanilla floating-kick regression);
             // snap to the ground top while keeping X/Z and look direction.
             s.anchorY = safeAnchorY(p);
             s.anchorZ = p.posZ;
@@ -3338,7 +3338,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     // ==================================================================
-    // Ghost-block / ghost-item prediction resync (UX standard §4)
+    // Ghost-block / ghost-item prediction resync
     // ==================================================================
 
     /** Sends the authoritative server block state at pos and its six neighbours to the client. */
@@ -3473,7 +3473,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             sendChat(s, mismatchKey, m);
         }
         Map<String, String> ph = prefixPlusButton(s);
-        // UX standard: on the REGISTER form the /register guide is always used, also when
+        // on the REGISTER form the /register guide is always used, also when
         // switching from the GUI to chat commands (never guide the player to /login).
         String key = io.github.codfish789.unilogin.core.UxPolicy.chatGuideKey(
                 s.form == Frames.FORM_REGISTER, guideKey != null);
@@ -3487,7 +3487,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     // ==================================================================
-    // UX standard: chat-mode reminders (persistent title / chat / off)
+    // chat-mode reminders (persistent title / chat / off)
     // ==================================================================
 
     /** Starts reminder scheduling after entering (or re-entering) CHAT mode. */
@@ -3618,7 +3618,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     /**
      * Subtitle (the second title line): ONLY the command hint, multi-coloured by the i18n
      * template (command cyan bold, arguments grey). No countdown / attempts here any more —
-     * per the 2026-12-25 UX clarification those live in the actionbar overlay line below.
+     * those live in the actionbar overlay line below.
      */
     private ITextComponent reminderSubtitleComponent(AuthSession s, long now) {
         boolean register = s.form == Frames.FORM_REGISTER;
@@ -3766,7 +3766,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         boolean allowed = isPreAuthRootAllowed(root);
         if (allowed) {
             if (!isRootKnown(root)) {
-                // M-11: non-UniLogin preAuthWhitelist command -> let vanilla/other mods dispatch it.
+                // non-UniLogin preAuthWhitelist command -> let vanilla/other mods dispatch it.
                 return false;
             }
             runOnMain(new Runnable() {
@@ -3818,7 +3818,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
      * Configured alias roots (defaults l/reg/cp/ul) for vanilla command registration at server
      * start. The chat path already resolves aliases through {@code aliasToRoot}; registering
      * them on the server command dispatcher makes console/RCON and vanilla command routing see
-     * them too (RETROFIT_CHECKLIST §3.4 — registration happens after the runtime/config is up).
+     * them too (registration happens after the runtime/config is up).
      */
     public java.util.List<String> configuredAliasRoots() {
         java.util.List<String> out = new java.util.ArrayList<String>();
@@ -4033,7 +4033,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.lastAcceptedAt = now;
         final byte[] pwBytes = new String(pw).getBytes(StandardCharsets.UTF_8);
         Arrays.fill(pw, '\0');
-        // H-11: dispatch UniLoginPreAuthEvent on chat /login before spawning auth work.
+        // dispatch UniLoginPreAuthEvent on chat /login before spawning auth work.
         if (ApiRegistry.dispatchPreAuth(new UniLoginPreAuthEvent(now, s.uuid, s.name, s.authSource,
                 AuthMethod.PASSWORD, false))) {
             Arrays.fill(pwBytes, (byte) 0);
@@ -4294,10 +4294,10 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.anchored = false;
         s.vitalsSnapshotted = false;
         clearTitle(s);
-        // task-96/91: actively clear Team/Scoreboard(sidebar)/BossBar/other-Tab metadata already
+        // actively clear Team/Scoreboard(sidebar)/BossBar/other-Tab metadata already
         // present on the client; the outbound filter alone only suppresses NEW packets.
         clearLockedInfo(s);
-        // 1.8.9 P0 audit (1.12.2): clear any pre-existing mob target at relock. New targets
+        // 1.8.9 (1.12.2): clear any pre-existing mob target at relock. New targets
         // are cleared by the non-cancelable LivingSetAttackTargetEvent handler in ForgeEvents.
         clearMobTargets(onlinePlayer(s.uuid));
         long now = System.currentTimeMillis();
@@ -4310,7 +4310,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         auditLogout(s, reason);
         if (cs != null && reason == LogoutReason.COMMAND_LOGOUT) {
             if (compatibleClient && reauthGui) {
-                // UX standard: GUI-mode /logout reopens the Login GUI directly, with no chat line.
+                // GUI-mode /logout reopens the Login GUI directly, with no chat line.
             } else {
                 // CHAT mode: exactly one short line ("Logged out." + clickable [Window login]).
                 // Vanilla / no compatible client: the same single line plus the /login usage hint.
@@ -5453,7 +5453,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
-    /** UX standard §1: chat/interval/display changes take effect on reload for the next cycle. */
+    /** chat/interval/display changes take effect on reload for the next cycle. */
     private void refreshReminderMode() {
         long now = System.currentTimeMillis();
         for (AuthSession s : sessions.values()) {

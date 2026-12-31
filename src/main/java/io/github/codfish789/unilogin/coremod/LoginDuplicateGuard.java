@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * Pre-login duplicate-login guard for Forge 1.12.2 (H-12: clean boolean early return instead
+ * Pre-login duplicate-login guard for Forge 1.12.2 (clean boolean early return instead
  * of exception-driven control flow).
  *
  * <p>Injected at the HEAD of {@code NetHandlerLoginServer.tryAcceptPlayer}: if a live session

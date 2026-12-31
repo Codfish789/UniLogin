@@ -95,7 +95,7 @@ public final class ClientRuntime {
     static volatile String pendingPassword;
     static volatile String pendingServer;
     static volatile String pendingUsername;
-    /** M-04: suppresses password autofill after explicit /logout, /unregister, or /changepassword. */
+    /** suppresses password autofill after explicit /logout, /unregister, or /changepassword. */
     static volatile boolean suppressAutofill;
     /** Test seam only (null in production): lets storage tests point client.json at a temp file. */
     static File configFileOverride;
@@ -234,13 +234,13 @@ public final class ClientRuntime {
         pendingUsername = null;
     }
 
-    /** C-06: never save or autofill passwords under empty or sentinel "unknown" server keys. */
+    /** never save or autofill passwords under empty or sentinel "unknown" server keys. */
     static boolean isRememberableServerKey(String server) {
         String key = ServerKeyNormalizer.normalize(server);
         return !key.isEmpty() && !"unknown".equals(key) && !"<unknown>".equals(key);
     }
 
-    /** M-04: clear remembered secret and suppress autofill on /logout, /unregister, /changepassword. */
+    /** clear remembered secret and suppress autofill on /logout, /unregister, /changepassword. */
     static void onSensitiveClientCommand(String message) {
         onSensitiveClientCommand(message, currentServerKey(), currentUsername());
     }

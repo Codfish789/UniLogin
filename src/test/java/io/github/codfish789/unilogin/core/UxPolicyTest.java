@@ -7,7 +7,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Pure-Java tests for the unified post-preview UX standard policy (docs/UX_STANDARD.md):
+ * Pure-Java tests for the unified post-policy:
  * reminder display selection, register-form chat guide, single-line logout kind, real
  * monotonic auth deadline countdown and attempts-row visibility.
  */
@@ -105,7 +105,7 @@ public class UxPolicyTest {
 
     @Test
     public void actionbarAttemptsShownForBothFormsAndFallsBackWhenUnknown() {
-        // 2026-12-25 clarification: the actionbar "Attempts left" is shown on Register and Login.
+        // clarification: the actionbar "Attempts left" is shown on Register and Login.
         assertEquals(3, UxPolicy.actionbarAttempts(3, 5));
         assertEquals(2, UxPolicy.actionbarAttempts(2, 5));
         assertEquals(1, UxPolicy.actionbarAttempts(1, 5));

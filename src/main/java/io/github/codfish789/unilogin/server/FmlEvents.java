@@ -14,7 +14,7 @@ public final class FmlEvents {
      * Fired inside PlayerList.initializeConnectionToPlayer BEFORE JoinGame and the initial
      * world/player-list/metadata packets. Installs the outbound locked-info filter and the
      * C2S guard for this brand-new connection so the locked join window is covered from its
-     * first packet (RETROFIT_CHECKLIST §3.2/§3.3).
+     * first packet.
      */
     @SubscribeEvent
     public void onServerConnection(FMLNetworkEvent.ServerConnectionFromClientEvent e) {

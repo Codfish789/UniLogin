@@ -28,7 +28,7 @@ import java.util.UUID;
  * Per-connection Netty inbound (C2S) guard for 1.12.2 Forge, installed before the vanilla
  * {@code packet_handler}.
  *
- * <p><b>Fail-closed C2S allow-list (RETROFIT_CHECKLIST §3.1):</b> while locked (no session yet in
+ * <p><b>Fail-closed C2S allow-list:</b> while locked (no session yet in
  * the join window, or UNAUTHENTICATED/AUTHENTICATING) only the minimal set needed for
  * authentication / chat commands / connection liveness reaches vanilla:</p>
  * <ul>

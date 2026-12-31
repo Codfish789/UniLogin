@@ -13,7 +13,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Hardening §1: registration failures consume the shared per-connection attempt budget
+ * registration failures consume the shared per-connection attempt budget
  * (auth.maxFailuresPerConnection, default 3); the 3rd counted registration failure kicks with
  * ERR_TOO_MANY_ATTEMPTS (25) after the normal error feedback. Both GUI AuthSubmit and chat
  * /register paths must behave identically; non-counted infrastructure/state codes do not

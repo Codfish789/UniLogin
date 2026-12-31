@@ -104,7 +104,7 @@ public final class ForgeEvents {
      * Forge 14.23.5.2860 source and bytecode: no {@code @Cancelable} annotation, and
      * {@code EventSubscriptionTransformer} only injects {@code isCancelable() -> true} for
      * annotated classes). Calling {@code setCanceled(true)} here would throw
-     * UnsupportedOperationException and crash the server tick (the 1.8.9 P0 pattern).
+     * UnsupportedOperationException and crash the server tick (the 1.8.9 pattern).
      *
      * <p>The Forge patch fires this event at the END of
      * {@code EntityLiving.setAttackTarget(target)} (after the field assignment). Clearing the

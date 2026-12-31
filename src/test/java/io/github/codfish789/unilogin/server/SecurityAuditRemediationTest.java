@@ -64,7 +64,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** Security audit remediation tests for 1.12.2-Forge. */
+/** Security regression tests for 1.12.2-Forge. */
 public class SecurityAuditRemediationTest {
 
     public static final class McpIntegratedServer {

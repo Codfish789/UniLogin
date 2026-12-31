@@ -62,7 +62,7 @@ final class AuthSession {
     boolean reminderActive;
     /** serverAnnouncement was already delivered with the first forced-CHAT chat guide. */
     boolean chatAnnouncementSent;
-    /** UX standard task-40: persistent chat-mode title reminder state (per player). */
+    /** persistent chat-mode title reminder state (per player). */
     boolean titleShown;
     int titleForm = -1;
     /** Locale the persistent title/subtitle/actionbar were last started with (late ClientSettings refresh). */
@@ -104,7 +104,7 @@ final class AuthSession {
     int anchorDim;
     float anchorYaw, anchorPitch;
 
-    // pre-lock vitals snapshot (M-01: never heal/refill above entry snapshot on /logout)
+    // pre-lock vitals snapshot (never heal/refill above entry snapshot on /logout)
     boolean vitalsSnapshotted;
     float snapHealth;
     int snapFoodLevel;
@@ -112,7 +112,7 @@ final class AuthSession {
     int snapAir;
     int snapFireTicks;
 
-    // active Netty channel owning this session's inbound guard (H-12)
+    // active Netty channel owning this session's inbound guard
     volatile io.netty.channel.Channel guardChannel;
 
     // command path single-submission lock shares the same inFlight slot

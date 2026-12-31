@@ -14,8 +14,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Regression tests for the 2026-12-25 UX clarification: the subtitle is command-only, while the
- * countdown and remaining attempts live in the actionbar (overlay) line. Runs for all 10
+ * The subtitle displays only the command. The
+ * action bar displays the countdown and remaining attempts in all 10
  * built-in locales shipped by the branch.
  */
 public class ReminderCopyTest {

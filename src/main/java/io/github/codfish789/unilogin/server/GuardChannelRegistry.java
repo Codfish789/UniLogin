@@ -6,7 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Connection-bound registry of installed inbound guards (H-12).
+ * Connection-bound registry of installed inbound guards.
  *
  * <p>Tracks the currently active Netty channel per player UUID instead of a plain
  * {@code Set<UUID>}. A same-UUID reconnect arrives on a new channel whose pipeline must

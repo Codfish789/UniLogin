@@ -17,7 +17,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * task-141 P1 regression: same-JVM reconnect after a CHAT 3-wrong-password kick / GUI
+ * regression: same-JVM reconnect after a CHAT 3-wrong-password kick / GUI
  * Disconnect / MainMenu leave must reset per-connection ClientRuntime state so the next
  * connection's first Challenge sends ClientHello again (server s.hello=true -> GUI/hello
  * locale/local lock work), while a same-connection /logout keeps helloSent=true and must NOT

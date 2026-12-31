@@ -2,7 +2,7 @@ package io.github.codfish789.unilogin.core;
 
 /**
  * Pure UX/state policy shared by the 1.12.2 server runtime, client runtime and unit tests
- * (docs/UX_STANDARD.md post-preview delta). No Minecraft types: the exact same decisions
+ * No Minecraft types: the exact same decisions
  * are exercised off-line by {@code UxPolicyTest}.
  */
 public final class UxPolicy {
@@ -86,7 +86,7 @@ public final class UxPolicy {
     }
 
     /**
-     * Actionbar "Attempts left" value: shown on BOTH Register and Login forms (2026-12-25
+     * Actionbar "Attempts left" value: shown on BOTH Register and Login forms (
      * clarification). Uses the real server counter when known; an unknown 0xFF value (or a
      * value outside the wire byte range) falls back to the configured max attempts.
      */

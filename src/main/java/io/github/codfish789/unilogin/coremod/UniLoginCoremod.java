@@ -9,7 +9,7 @@ import java.util.Map;
  * pre-login security hook: Forge 1.12.2 has no event/callback between login authentication and
  * {@code PlayerList.createPlayerForUser}, which kicks the existing session with
  * {@code multiplayer.disconnect.duplicate_login}. To keep the old session untouched
- * (RETROFIT_CHECKLIST §3.3), {@link LoginGuardTransformer} prepends
+ * {@link LoginGuardTransformer} prepends
  * {@link LoginDuplicateGuard#shouldAbort(Object)} to {@code NetHandlerLoginServer.tryAcceptPlayer}.
  *
  * <p>Nothing else is transformed; the coremod does not register dimensions or alter gameplay.

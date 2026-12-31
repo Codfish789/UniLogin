@@ -30,9 +30,9 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Independent JSONL security audit log ({@code logs/unilogin-audit.log}, RUNTIME.md
- * section 8). Writes are asynchronous on a single daemon thread with a bounded queue;
- * every record is one line, flushed after write. Rotation DAILY/SIZE/NONE with a bounded
+ * Independent JSONL security audit log at {@code logs/unilogin-audit.log}.
+ * A single daemon thread writes events asynchronously from a bounded queue.
+ * Each event occupies one line and is flushed immediately. Rotation keeps a bounded
  * number of backups. Callers must only pass safe metadata: never passwords, hashes,
  * salts, keys, nonces or connection credentials.
  */

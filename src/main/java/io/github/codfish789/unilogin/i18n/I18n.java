@@ -26,7 +26,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Server-side i18n engine (RUNTIME.md section 9, I18N_KEYS.md).
+ * Server-side i18n engine.
  *
  * <p>Pure Java: dictionary load/merge/fallback plus a small renderer that turns
  * {@code &} formatting codes and {@code [[label|/command]]} buttons into a list of

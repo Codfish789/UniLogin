@@ -18,7 +18,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 /**
  * Minimal ASM transformer for Forge 1.12.2: prepends
  * {@code if (LoginDuplicateGuard.shouldAbort(this)) return;} to
- * {@code NetHandlerLoginServer.tryAcceptPlayer} ({@code func_147326_c} / obf {@code b ()V}).
+ * {@code NetHandlerLoginServer.tryAcceptPlayer} ({@code func_147326_c} / obf {@code bV}).
  *
  * <p>Uses {@code COMPUTE_MAXS} ONLY with an explicit {@code F_SAME} frame when the target
  * class uses Java 7+ stack map frames (zero {@code COMPUTE_FRAMES}, zero {@code Class.forName},

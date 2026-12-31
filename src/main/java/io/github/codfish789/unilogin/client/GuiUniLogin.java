@@ -16,8 +16,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Modal UniLogin login / registration / first-password screen following the approved vanilla
- * UI style v2 (VANILLA_PILOT_BRIEF + v2-01..v2-03, 2026-12-27).
+ * Modal UniLogin login / registration / first-password screen with the vanilla
+ * menu layout.
  *
  * <p>Vanilla look: original dirt menu background, white 1x non-bold title/labels with shadow,
  * native grey {@link GuiButton}s, vanilla black-filled/light-bordered input fields with white
