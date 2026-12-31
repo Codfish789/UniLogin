@@ -13,10 +13,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-99: early duplicate-login gate, before vanilla {@code ServerLoginNetworkHandler.acceptPlayer}
+ * early duplicate-login gate, before vanilla {@code ServerLoginNetworkHandler.acceptPlayer}
  * calls {@code PlayerManager.createPlayer(profile)}. Vanilla then kicks the EXISTING session with
  * {@code multiplayer.disconnect.duplicate_login} (and only later PlayerManager.onPlayerConnect
- * runs our task-77 HEAD guard); we must instead reject ONLY the new connection and leave the
+ * runs our HEAD guard); we must instead reject ONLY the new connection and leave the
  * existing session (void-locked or authenticated) untouched. Matches same UUID or the same
  * case-insensitive username; normal reconnects and dormant online-mode/LAN setups are unaffected.
  *

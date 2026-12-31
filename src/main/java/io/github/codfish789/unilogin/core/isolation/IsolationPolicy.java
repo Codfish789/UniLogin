@@ -7,7 +7,7 @@ import java.util.UUID;
  * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code void} (default since task-77): unauthenticated players are moved to the datapack-only
+ *   <li>{@code void} (default): unauthenticated players are moved to the datapack-only
  *       empty dimension {@code unilogin:void} as spectators (no terrain, per-player spread spot)
  *       and their movement is completely frozen at the spot (2b2t-style waiting server; only
  *       looking around is allowed) until authentication succeeds.</li>
@@ -25,7 +25,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
-    /** task-77: default isolation is void (missing key / invalid value fall back to void). */
+    /** default isolation is void (missing key / invalid value fall back to void). */
     public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
@@ -36,7 +36,7 @@ public final class IsolationPolicy {
     public static final int VOID_GRID_CENTER = 1024;
     public static final int VOID_GRID_INDEX_MASK = 0x7FF;
     public static final double VOID_Y = 100.0;
-    /** task-77: any accepted position packet beyond this epsilon is immediately snapped back. */
+    /** any accepted position packet beyond this epsilon is immediately snapped back. */
     public static final double VOID_MOVE_EPSILON = 1e-4;
 
     /** One deterministic void position (feet coordinates, block centre + 0.5). */
@@ -83,7 +83,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-77: movement is hard-frozen while an anchored unauthenticated player is void-isolated.
+     * movement is hard-frozen while an anchored unauthenticated player is void-isolated.
      * Look-only packets remain allowed (the camera may turn), but any position change must be
      * undone immediately by the server and the client mod clears movement input and velocity.
      */
@@ -91,7 +91,7 @@ public final class IsolationPolicy {
         return anchored && isolationVoidActive;
     }
 
-    /** task-77: true when a position differs from the anchor by more than {@code eps} on any axis. */
+    /** true when a position differs from the anchor by more than {@code eps} on any axis. */
     public static boolean movedBeyond(double x, double y, double z, double anchorX, double anchorY,
                                       double anchorZ, double eps) {
         return Math.abs(x - anchorX) > eps || Math.abs(y - anchorY) > eps || Math.abs(z - anchorZ) > eps;

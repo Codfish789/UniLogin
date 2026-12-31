@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Server configuration (RUNTIME.md section 1.4/2). Immutable snapshot; built by {@link ConfigLoader}.
+ * Server configuration. Immutable snapshot; built by {@link ConfigLoader}.
  * All defaults match the frozen contract exactly.
  */
 public final class UniLoginConfig {
@@ -105,9 +105,9 @@ public final class UniLoginConfig {
         public final int maxUsernameBytes;
         public final int guiReopenCooldownMs;
         public final int chatReminderIntervalSeconds;
-        /** task-38: where periodic chat reminders are shown: "title" (default) or "chat". */
+        /** where periodic chat reminders are shown: "title" (default) or "chat". */
         public final String chatReminderDisplay;
-        /** task-43/77: unauthenticated isolation mode: "void" (default since task-77) or explicit "lockdown". */
+        /** unauthenticated isolation mode: "void" (default) or explicit "lockdown". */
         public final String isolationMode;
 
         Protocol(int challengeTtlMs, int noClientGraceTicks, int authTimeoutSeconds, int minSubmitIntervalMs,
@@ -394,7 +394,7 @@ public final class UniLoginConfig {
         }
     }
 
-    /** LOGIN_MODE §1: ui.chatLogin.{showTitle,showChat,titleText,chatText} (only used when ui.loginMode=CHAT). */
+    /** ui.chatLogin.{showTitle,showChat,titleText,chatText} (only used when ui.loginMode=CHAT). */
     public static final class ChatLogin {
         public final boolean showTitle;
         public final boolean showChat;
@@ -1013,9 +1013,9 @@ public final class UniLoginConfig {
                 ignored.remove("protocol.maxUsernameBytes");
             }
             int guiReopenCooldownMs = intVal("protocol", "guiReopenCooldownMs", 0, 10000, 1000);
-            // task-38: reminders are ON by default again (every 10s); 0 still disables repeats manually.
+            // reminders are ON by default again (every 10s); 0 still disables repeats manually.
             int chatReminderIntervalSeconds = intVal("protocol", "chatReminderIntervalSeconds", 0, 300, 10);
-            // task-38: reminder display location: "title" (default) or "chat"; case-insensitive,
+            // reminder display location: "title" (default) or "chat"; case-insensitive,
             // invalid values fall back to "title" with a WARN.
             String chatReminderDisplay = "title";
             {
@@ -1035,7 +1035,7 @@ public final class UniLoginConfig {
                     }
                 }
             }
-            // task-43/77: unauthenticated isolation mode: "void" (default since task-77; also the
+            // unauthenticated isolation mode: "void" (default; also the
             // fallback for invalid/non-string values) or explicit "lockdown" (legacy in-place mode).
             // case-insensitive/trim; invalid or non-string -> void + WARN.
             String isolationMode = "void";
@@ -1288,7 +1288,7 @@ public final class UniLoginConfig {
             out.add("protection", jProt);
 
             String defaultUi = enumVal("ui", "defaultUiMode", "GUI", "GUI", "CHAT");
-            // LOGIN_MODE §1: ui.loginMode (AUTO/GUI/CHAT, trimmed + upper-cased, invalid -> AUTO + bad key + WARN)
+            // ui.loginMode (AUTO/GUI/CHAT, trimmed + upper-cased, invalid -> AUTO + bad key + WARN)
             JsonObject uiSrc = section("ui", false);
             JsonObject chatSrc = section("ui.chatLogin", false);
             String loginMode = "AUTO";

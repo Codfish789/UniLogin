@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * Pure task-99 security policy tables for locked (unauthenticated) void players. The runtime
+ * Pure security policy tables for locked (unauthenticated) void players. The runtime
  * Fabric filters use {@code instanceof} checks (production class names are remapped and cannot be
  * matched by simple-name strings); these tables are the reviewable contract for the deny/allow
  * decisions and are asserted by {@code IsolationSecurityPolicyTest}.

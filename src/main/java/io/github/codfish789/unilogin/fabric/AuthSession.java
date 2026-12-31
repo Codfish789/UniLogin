@@ -24,17 +24,17 @@ final class AuthSession {
     boolean graceDegraded;
     boolean incompatible;
     boolean reminderActive;
-    /** task-40: persistent title reminder is currently shown to this client (cleared on auth/GUI/chat/interval0). */
+    /** persistent title reminder is currently shown to this client (cleared on auth/GUI/chat/interval0). */
     boolean titleShown;
-    /** task-40: form for which the persistent title was built (1 LOGIN, 2 REGISTER; -1 = none). */
+    /** form for which the persistent title was built (1 LOGIN, 2 REGISTER; -1 = none). */
     int titleForm = -1;
 
-    // task-43: unauthenticated void isolation (in-memory return anchor, separate from the protection
+    // unauthenticated void isolation (in-memory return anchor, separate from the protection
     // anchor fields so lockdown/pending_restore anchors are never mixed up). Stale void playerdata
     // after a crash is handled at prepare time via the overworld spawn fallback.
     boolean isolationVoidActive;
     /**
-     * task-99: true while the server is deliberately sending a locked-player metadata sync/clear
+     * true while the server is deliberately sending a locked-player metadata sync/clear
      * (self-only to full PlayerList resync after auth, or Team/Scoreboard/BossBar removal + other
      * players removed on /logout). Those packets must pass the locked-info filter; everything
      * else is still filtered while the session is locked in void.
@@ -96,7 +96,7 @@ final class AuthSession {
     long savedInvulnerableTime;
     long lastGuidanceAt;
 
-    // pre-lock vital snapshots (M-01: prevent /logout refill/extinguish exploit; honor protection flags)
+    // pre-lock vital snapshots (prevent /logout refill/extinguish exploit; honor protection flags)
     boolean vitalSnapshotSaved;
     float savedHealth;
     int savedFoodLevel = 20;

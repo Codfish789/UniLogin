@@ -75,7 +75,7 @@ final class FabricCommands {
     }
 
     /**
-     * task-99: register configured aliases (/l, /reg, /cp, /ul and any config overrides) AFTER
+     * register configured aliases (/l, /reg, /cp, /ul and any config overrides) AFTER
      * the server has started, i.e. when the config is loaded and the command dispatcher is final.
      * At the initial command-registration callback the config may not be available yet, which is
      * why default aliases were previously missing until a reload. Idempotent (skips existing
@@ -429,7 +429,7 @@ final class FabricCommands {
         }
     }
 
-    /** C-01: enforce adminOpLevel uniformly on ServerCommandSource for ALL sources. */
+    /** enforce adminOpLevel uniformly on ServerCommandSource for ALL sources. */
     private static boolean isAdmin(ServerCommandSource source, ServerPlayerEntity player) {
         UniLoginServer s = srv();
         if (s == null || source == null) {

@@ -40,14 +40,14 @@ import net.minecraft.network.packet.s2c.play.WorldEventS2CPacket;
 import net.minecraft.util.Identifier;
 
 /**
- * task-77 security: outbound leak classification for locked players in the void waiting room.
+ * security: outbound leak classification for locked players in the void waiting room.
  *
  * <p>Why this exists: the vanilla join sequence sends the overworld {@code GameJoin}, spawn
  * position, chunks (map_chunk), entity spawns/metadata and a position packet before the async
  * UniLogin preparation can teleport the player into {@code unilogin:void}. A vanilla/no-mod
  * client therefore used to receive overworld terrain/coordinates before the void switch. A
  * vanilla SPECTATOR can also send {@code SpectatorTeleportC2SPacket} to any entity UUID to make
- * the server load chunks/entity data around it (see task-77 / security-audit). This guard is the
+ * the server load chunks/entity data around it. This guard is the
  * outbound half (the C2S deny-list lives in {@code ServerPlayNetworkHandlerMixin}):
  *
  * <ul>

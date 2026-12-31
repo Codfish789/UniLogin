@@ -47,8 +47,8 @@ class I18nAuditApiTest {
     private static Map<String, String> parseEnCatalog() throws Exception {
         Path catalog = Path.of("docs/contracts/I18N_KEYS.md");
         if (!Files.exists(catalog)) {
-            // docs cleanup removed the internal contract copy; the shipped en_us dictionary is
-            // then the authoritative catalog for key/placeholder parity (see caller).
+            // If no external catalog is present, use the bundled en_us dictionary
+            // as the reference for key/placeholder parity (see caller).
             return new LinkedHashMap<>();
         }
         List<String> lines = Files.readAllLines(catalog, StandardCharsets.UTF_8);
@@ -82,7 +82,7 @@ class I18nAuditApiTest {
 
     @Test
     void actionbarTemplatesAreLocalizedAcrossAllTenLocales() {
-        // task-71 i18n: every locale must carry both numeric placeholders in gold+bold, gray labels,
+        // i18n: every locale must carry both numeric placeholders in gold+bold, gray labels,
         // the dark-gray middle dot and NO hardcoded English label words (en_us is the only English one).
         I18n i18n = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { });
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
@@ -131,10 +131,10 @@ class I18nAuditApiTest {
             }
         }
         assertEquals(9, localized, "9 non-English actionbar templates localized");
-        // user-visible Chinese actionbar wording (task-69/71): 剩余时间：N 秒 · 剩余次数：N
+        // user-visible Chinese actionbar wording: 剩余时间：N 秒 · 剩余次数：N
         String zh = i18n.builtinDictionary("zh_cn").get("unilogin.reminder.actionbar");
         assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}", zh);
-        // task-161 wording + vanilla v2 non-bold/spacing, zh_tw too.
+        // wording + vanilla v2 non-bold/spacing, zh_tw too.
         assertEquals("&7剩餘時間：&6{seconds} 秒  &8·  &7剩餘次數：&6{attempts}",
                 i18n.builtinDictionary("zh_tw").get("unilogin.reminder.actionbar"));
         assertEquals("&b/register&r &7<密码> <确认密码>", i18n.builtinDictionary("zh_cn").get("unilogin.reminder.subtitle.register"));
@@ -150,7 +150,7 @@ class I18nAuditApiTest {
             en = new I18n(UniLoginConfig.defaults(), tmp, s -> { }, s -> { }).builtinDictionary("en_us");
         }
         assertEquals(169, en.size(), "catalog key count (162 contract + 5 reminder keys)");
-        // task-38/69 additive keys (not in the frozen contract yet; lead records them on main).
+        // additive keys (not in the frozen contract yet; lead records them on main).
         Set<String> additive = Set.of(
                 "unilogin.reminder.title.register", "unilogin.reminder.title.login",
                 "unilogin.reminder.subtitle.register", "unilogin.reminder.subtitle.login",
@@ -159,7 +159,7 @@ class I18nAuditApiTest {
         Map<String, String> enAll = i18n.builtinDictionary("en_us");
         Set<String> expectedKeys = new HashSet<>(en.keySet());
         expectedKeys.addAll(additive);
-        assertEquals(169, expectedKeys.size(), "contract + task-38/69 title/subtitle/actionbar reminder keys");
+        assertEquals(169, expectedKeys.size(), "contract + title/subtitle/actionbar reminder keys");
         assertEquals(10, I18n.BUILTIN_LOCALES.size());
         int guiOrError = 0;
         for (String k : en.keySet()) {
@@ -188,9 +188,9 @@ class I18nAuditApiTest {
                             "only safe gui commands allowed in buttons: " + loc + " " + k);
                 }
             }
-            // task-38/69 additive keys: all 10 locales present, same placeholder sets as en_us.
+            // additive keys: all 10 locales present, same placeholder sets as en_us.
             // Titles stay plain localized words (gradient in Java). Subtitles are command hints only
-            // (cyan bold command, gray args; no seconds/no separator) because task-69 moved the
+            // (cyan bold command, gray args; no seconds/no separator) because moved the
             // countdown + attempts to the actionbar (new localized key, gold bold numbers).
             for (String k : additive) {
                 String v = dict.get(k);
@@ -270,7 +270,7 @@ class I18nAuditApiTest {
         // useClientLocale=true: known player locale wins
         String en = i18n.format("en_us", "unilogin.chat.guide.login", Map.of());
         String enPlain = I18n.stripColors(en);
-        assertTrue(en.contains("Please log in"), "task-36 short one-line guide: " + en);
+        assertTrue(en.contains("Please log in"), "short one-line guide: " + en);
         assertTrue(enPlain.contains("/login <password>"), en);
         String enReg = i18n.format("en_us", "unilogin.chat.guide.register", Map.of());
         String enRegPlain = I18n.stripColors(enReg);
@@ -405,7 +405,7 @@ class I18nAuditApiTest {
 
     @Test
     void auditEventEnumIsEnforcedPerRuntimeSection8() throws Exception {
-        // The event enumeration of RUNTIME §8 is frozen: no extra event types may be emitted.
+        // The event enumeration of is frozen: no extra event types may be emitted.
         assertEquals(new java.util.LinkedHashSet<>(java.util.List.of("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT",
                 "MIGRATION", "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE",
                 "SCHEMA_FAILURE")), AuditLog.ALLOWED_EVENTS);

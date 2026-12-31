@@ -7,7 +7,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** task-99 pure policy assertions for the locked-void C2S deny/allow and S2C info-hiding tables. */
+/** pure policy assertions for the locked-void C2S deny/allow and S2C info-hiding tables. */
 class IsolationSecurityPolicyTest {
 
     @Test

@@ -98,7 +98,7 @@ class Fabric1182ResourcesTest {
         assertTrue(common.contains("\"package\":\"io.github.codfish789.unilogin.fabric.mixin\""));
         assertTrue(common.contains("\"PlayerManagerMixin\""), "anti-impersonation guard");
         assertTrue(common.contains("\"ServerPlayNetworkHandlerMixin\""), "packet-level chat/command/interaction guards");
-        assertTrue(common.contains("\"ServerLoginNetworkHandlerMixin\""), "task-99 early duplicate-login pre-check");
+        assertTrue(common.contains("\"ServerLoginNetworkHandlerMixin\""), "early duplicate-login pre-check");
         assertTrue(common.contains("\"ServerPlayerEntityMixin\""), "1.18.2 damage immunity (no ServerLivingEntityEvents)");
         assertFalse(common.contains("MinecraftClientMixin"), "client mixins must not be in the common config");
         assertFalse(common.contains("ClientPlayerInteractionManagerMixin"), "client mixins must not be in the common config");
@@ -107,7 +107,7 @@ class Fabric1182ResourcesTest {
         assertTrue(client.contains("\"package\":\"io.github.codfish789.unilogin.fabric.client.mixin\""));
         assertTrue(client.contains("\"MinecraftClientMixin\""), "local input lock + popup suppression");
         assertTrue(client.contains("\"ClientPlayerInteractionManagerMixin\""), "local interaction prediction lock");
-        assertTrue(client.contains("\"ClientPlayerEntityMixin\""), "task-77 local movement input freeze");
+        assertTrue(client.contains("\"ClientPlayerEntityMixin\""), "local movement input freeze");
         assertFalse(client.contains("ServerPlayNetworkHandlerMixin"), "server mixins must not be in the client config");
         assertFalse(client.contains("ServerPlayerEntityMixin"), "server mixins must not be in the client config");
     }
@@ -143,13 +143,13 @@ class Fabric1182ResourcesTest {
 
     @Test
     void multilingualReadmesAndLicensePresent() throws Exception {
-        // docs cleanup (2026-12-27): internal CONTRACT/UX/VERIFICATION docs were removed from the
-        // repository; the deliverable docs are the multilingual README set + LICENSE + the frozen
-        // protocol-vector fixture used by ProtocolVectorsTest.
+        // Check the multilingual README files and license alongside the
+        // protocol fixture used to verify compatibility across versions.
+
         for (String doc : new String[]{"LICENSE", "README.md", "README.de-DE.md", "README.es-ES.md",
                 "README.fr-FR.md", "README.ja-JP.md", "README.ko-KR.md", "README.pt-BR.md",
                 "README.ru-RU.md", "README.zh-CN.md", "README.zh-TW.md",
-                "docs/contracts/protocol-vectors.json"}) {
+                "src/test/resources/protocol-vectors.json"}) {
             Path p = Path.of(doc);
             assertTrue(Files.exists(p) && Files.size(p) > 0, "required deliverable missing/empty: " + doc);
         }

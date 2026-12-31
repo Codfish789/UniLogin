@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Security P1 (IDN): canonical remembered-server keys (IDNA ASCII + Locale.ROOT, ports/IPv6/sentinels). */
+/** Security (IDN): canonical remembered-server keys (IDNA ASCII + Locale.ROOT, ports/IPv6/sentinels). */
 class ServerKeyNormalizerTest {
 
     @Test

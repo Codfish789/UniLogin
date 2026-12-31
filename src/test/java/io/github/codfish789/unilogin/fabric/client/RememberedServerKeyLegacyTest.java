@@ -12,7 +12,7 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Security P1 (IDN): legacy/raw-Unicode remembered records still match via normalized key and decode. */
+/** Security (IDN): legacy/raw-Unicode remembered records still match via normalized key and decode. */
 class RememberedServerKeyLegacyTest {
     @TempDir
     Path tmp;
