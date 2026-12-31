@@ -20,7 +20,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * M-08: Log4j2 filter that prevents UniLogin authentication command arguments (passwords) from
+ * Log4j2 filter that prevents UniLogin authentication command arguments (passwords) from
  * being written to server logs (including vanilla "issued server command: /login ..." lines and
  * configured aliases).
  */

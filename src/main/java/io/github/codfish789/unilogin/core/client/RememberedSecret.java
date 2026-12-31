@@ -11,7 +11,7 @@ import java.util.Base64;
 import java.util.Locale;
 
 /**
- * REMEMBER_PASSWORD_SPEC §2: pure v1 obfuscation for the optional locally remembered password.
+ * pure v1 obfuscation for the optional locally remembered password.
  *
  * <p><strong>This is obfuscation, not encryption</strong>: anyone who can read the client config
  * directory can recover the password. Do not tick "remember password" on a shared computer. The

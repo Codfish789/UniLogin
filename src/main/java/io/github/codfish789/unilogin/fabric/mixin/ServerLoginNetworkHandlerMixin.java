@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 1.21.1 duplicate-login guard (task-81 P1 equivalent).
+ * 1.21.1 duplicate-login guard (equivalent).
  *
  * <p>In 1.21.1 vanilla {@code ServerLoginNetworkHandler.tickVerify} calls
  * {@code PlayerManager.disconnectDuplicateLogins(profile)}, which kicks the EXISTING session long

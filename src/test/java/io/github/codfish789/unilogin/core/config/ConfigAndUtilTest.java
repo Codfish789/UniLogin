@@ -33,10 +33,10 @@ class ConfigAndUtilTest {
         assertEquals(4096, c.protocol.maxInboundMessageBytes);
         assertEquals(48, c.protocol.maxUsernameBytes);
         assertEquals(1000, c.protocol.guiReopenCooldownMs);
-        // task-38: reminders restored (default 10s; 0 still disables repeats manually); display defaults to title.
+        // reminders restored (default 10s; 0 still disables repeats manually); display defaults to title.
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
-        // task-43/73: unauthenticated isolation defaults to void (2b2t-style waiting room) since task-73.
+        // unauthenticated isolation defaults to void (2b2t-style waiting room).
         assertEquals("void", c.protocol.isolationMode);
         assertEquals(0, c.threads.authPoolSize);
         assertEquals(256, c.threads.authQueueCapacity);
@@ -153,8 +153,8 @@ class ConfigAndUtilTest {
     @Test
     void chatReminderDefaultsAndDisplayAreRestoredAndConfigurable() throws Exception {
         UniLoginConfig defaults = UniLoginConfig.defaults();
-        assertEquals(10, defaults.protocol.chatReminderIntervalSeconds, "task-38 restores the 10s default");
-        assertEquals("title", defaults.protocol.chatReminderDisplay, "task-38 default reminder display is title");
+        assertEquals(10, defaults.protocol.chatReminderIntervalSeconds, "restores the 10s default");
+        assertEquals("title", defaults.protocol.chatReminderDisplay, "default reminder display is title");
         JsonObject defJson = defaults.json();
         assertEquals(10, defJson.getAsJsonObject("protocol").get("chatReminderIntervalSeconds").getAsInt());
         assertEquals("title", defJson.getAsJsonObject("protocol").get("chatReminderDisplay").getAsString());
@@ -199,7 +199,7 @@ class ConfigAndUtilTest {
 
     @Test
     void isolationModeDefaultsToVoidAndParsesExplicitLockdown() throws Exception {
-        // task-73: default is void; explicit lockdown remains a supported legacy mode.
+        // default is void; explicit lockdown remains a supported legacy mode.
         UniLoginConfig defaults = UniLoginConfig.defaults();
         assertEquals("void", defaults.protocol.isolationMode);
         assertEquals("void", defaults.json().getAsJsonObject("protocol").get("isolationMode").getAsString());
@@ -231,7 +231,7 @@ class ConfigAndUtilTest {
 
         UniLoginConfig.LoadResult invalid = UniLoginConfig.load(
                 writeTemp("{\"configVersion\":1,\"protocol\":{\"isolationMode\":\"banner\"}}"), null, false);
-        assertEquals("void", invalid.config.protocol.isolationMode, "invalid -> void fallback (task-73)");
+        assertEquals("void", invalid.config.protocol.isolationMode, "invalid -> void fallback");
         assertTrue(invalid.warnings.stream().anyMatch(w -> w.contains("protocol.isolationMode")), "invalid mode warned: " + invalid.warnings);
         assertFalse(invalid.warnings.toString().contains("banner"), "warnings never echo config values");
         assertTrue(invalid.warnings.stream().anyMatch(w -> w.contains("void")), "warning names the void fallback: " + invalid.warnings);

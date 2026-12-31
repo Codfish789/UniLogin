@@ -86,7 +86,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         return s != null && s.isLockedPlayer(player);
     }
 
-    /** M-08: reset vanilla fly-kick floating counters while locked so locked players are never kicked for flying. */
+    /** reset vanilla fly-kick floating counters while locked so locked players are never kicked for flying. */
     @Inject(method = "tick", at = @At("HEAD"))
     private void unilogin$resetFloatingTicksWhileLocked(CallbackInfo ci) {
         if (unilogin$locked()) {
@@ -98,7 +98,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * H-01: suppress outbound signed chat messages before vanilla increments nextChatIndex /
+     * suppress outbound signed chat messages before vanilla increments nextChatIndex /
      * adds pending last-seen signatures, preventing client chat-signature desync disconnects.
      */
     @Inject(method = "sendChatMessage", at = @At("HEAD"), cancellable = true)
@@ -114,7 +114,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * return a void-isolated player to the real world BEFORE vanilla removes and saves the
      * player, so even an abrupt client disconnect never persists the void position/gamemode.
      */
     @Inject(method = "onDisconnected", at = @At("HEAD"))
@@ -142,7 +142,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
                     s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
                             packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
                 } else {
-                    // task-73: look-only packets are allowed through to vanilla (camera may turn);
+                    // look-only packets are allowed through to vanilla (camera may turn);
                     // sync the anchor orientation so snap-backs never reset the view.
                     s.onLookPacket(player, packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
                 }
@@ -163,7 +163,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
     /**
-     * H-01: intercept disallowed signed commands AFTER vanilla validates and applies the last-seen
+     * intercept disallowed signed commands AFTER vanilla validates and applies the last-seen
      * signature chain (on the server thread inside handleCommandExecution) so the cryptographic
      * chat session stays synchronized with the client.
      */
@@ -205,7 +205,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
-            // task-36: correct client-side prediction (ghost holes / predicted item changes) by
+            // correct client-side prediction (ghost holes / predicted item changes)
             // sending the authoritative block state(s) / inventory back to this player.
             try {
                 UniLoginServer s = UniLoginServer.peek();
@@ -369,9 +369,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    // ------------------------------------------------------------------ task-76 P0-1: deny-by-default audit
+    // ------------------------------------------------------------------ deny-by-default audit
 
-    /** P0-1: vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
+    /** vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
     @Inject(method = "onSpectatorTeleport", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSpectatorTeleport(SpectatorTeleportC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {

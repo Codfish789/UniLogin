@@ -9,7 +9,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** task-76: pure security lists for the P0 spectator-teleport bypass and P1 pre-void leak. */
+/** pure security lists for the spectator-teleport bypass and pre-void leak. */
 class IsolationSecurityPolicyTest {
 
     @Test
@@ -57,7 +57,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedC2SDeniesEveryDangerousHandlerAndAllowsOnlyMinimalSafeSet() {
         String[] mustDeny = {
-                "SpectatorTeleportC2SPacket", // P0-1: vanilla spectator teleport to another player
+                "SpectatorTeleportC2SPacket", // vanilla spectator teleport to another player
                 "UpdatePlayerAbilitiesC2SPacket", "VehicleMoveC2SPacket", "BoatPaddleStateC2SPacket",
                 "PlayerActionC2SPacket", "PlayerInteractBlockC2SPacket", "PlayerInteractItemC2SPacket",
                 "PlayerInteractEntityC2SPacket", "PlayerInputC2SPacket", "PlayerMoveC2SPacket",
@@ -89,7 +89,7 @@ class IsolationSecurityPolicyTest {
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("SpectatorTeleportC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("QueryBlockNbtC2SPacket"));
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed(urlSafe("UpdatePlayerAbilitiesC2SPacket")));
-        // no unknown / missing entries: deny list is exactly the mirrored set (39 handlers; H-01 allows session/ack)
+        // no unknown / missing entries: deny list is exactly the mirrored set (39 handlers; allows session/ack)
         assertEquals(39, IsolationSecurityPolicy.LOCKED_C2S_DENY.size());
         Set<String> all = new HashSet<>(IsolationSecurityPolicy.LOCKED_C2S_DENY);
         all.addAll(IsolationSecurityPolicy.LOCKED_C2S_ALLOW);
@@ -132,7 +132,7 @@ class IsolationSecurityPolicyTest {
     }
 
     /**
-     * Task-84: every policy name must be a real Minecraft 1.21.1 packet class (reflection over the
+     * every policy name must be a real Minecraft 1.21.1 packet class (reflection over the
      * mapped runtime classpath). Catches 1.20.1→1.21.1 class renames that the simple-name tables might
      * have missed (ClientOptions/CommonPong/ScoreboardScore*; removed PlayerSpawn/PlayPing S2C).
      */

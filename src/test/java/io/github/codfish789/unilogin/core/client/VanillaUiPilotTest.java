@@ -18,7 +18,7 @@ import io.github.codfish789.unilogin.fabric.ChatFx;
 import org.junit.jupiter.api.Test;
 
 /**
- * Vanilla-style UI v2 rollout (2026-12-27; scratch/ui-style-example-v2-vanilla): native dirt
+ * Login screen (native dirt menu background
  * menu background, plain white 1x heading, vanilla TextFieldWidget/ButtonWidget/eye, bottom
  * status line, gold-bold HUD title, non-bold aqua/gray subtitle, non-bold grey/gold actionbar,
  * legacy chat palette, auto prefix on un-prefixed chat lines and en/zh six-sample copy. No
