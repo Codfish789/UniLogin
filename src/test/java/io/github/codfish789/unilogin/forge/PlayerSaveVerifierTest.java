@@ -86,4 +86,3 @@ class PlayerSaveVerifierTest {
         assertEquals(0, ForgeBridge.decodeInventoryNbtGzip(encoded(snapshot)).size());
     }
 }
-

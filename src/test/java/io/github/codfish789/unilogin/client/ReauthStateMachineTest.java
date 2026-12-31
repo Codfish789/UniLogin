@@ -18,10 +18,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * P1 task-206: old Forge ClientState reauth state machine. A new Challenge while AUTHENTICATED is
+ * old Forge ClientState reauth state machine. A new Challenge while AUTHENTICATED is
  * a reauth episode (server /logout, /unregister). The old onChallenge guard kept phase=
  * AUTHENTICATED -> interactionLocked() stayed false and onOpenGui returned early; /login gui never
- * opened after /logout. Mirror of 1.13.2 task-159 / 1.20.1 task-189.
+ * opened after /logout. Mirror of 1.13.2 / 1.20.1.
  */
 class ReauthStateMachineTest {
     @BeforeEach

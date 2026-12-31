@@ -12,7 +12,7 @@ import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-230 (sec-auditor task-222 ADDENDUM22 RISK-B) for 1.16.5-Forge:
+ * for 1.16.5-Forge:
  * ForgeBridge.restoreScoreboardAndBossBars used to send only create/add packets (team, objective,
  * bossbar). If the client already had a team/objective/bossbar before join (pre-existing server
  * metadata), the post-auth creates could hit "Requested creation of existing team" / "objective

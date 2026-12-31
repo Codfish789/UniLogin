@@ -128,7 +128,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
      * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
      * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
      *
@@ -336,7 +336,7 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            // UX_STANDARD §5.2: in void the position is frozen with zero tolerance: any deviation
+            // in void the position is frozen with zero tolerance: any deviation
             // (or a wrong dimension) is snapped back on this very tick, while the player's current
             // look direction is preserved (mouse-look is allowed; only position is frozen).
             // Legacy lockdown keeps its historical 0.08 block tolerance and resets the view.
@@ -381,7 +381,7 @@ public final class ForgeEvents {
     // ------------------------------------------------------------------ protection hooks
 
     /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Uses the server's authoritative level state.
      */
@@ -682,7 +682,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public void onTravelDimension(EntityTravelToDimensionEvent event) {
-        // UX_STANDARD §5.2: unilogin:void has no portal/command entry. Only UniLogin's own locked
+        // unilogin:void has no portal/command entry. Only UniLogin's own locked
         // isolation logic (marked by ForgeBridge.beginInternalTeleport around its teleports) may
         // put a player into the datapack dimension; every other travel into it (e.g. an operator's
         // /execute in unilogin:void run tp, portals) is refused.
@@ -696,7 +696,7 @@ public final class ForgeEvents {
             // Forge also raises this event for ServerPlayer.teleportTo across dimensions.
             // UniLogin-managed void-isolation moves must be allowed or the teleport is silently
             // cancelled; a locked player already in void may not leave it, and all other portal/
-            // dimension travel stays blocked (UX_STANDARD §5.2).
+            // dimension travel stays blocked.
             AuthManager rm = rm();
             boolean allowed = internal || (rm != null && rm.allowLockedTravel(
                     event.getEntity().getUUID(),

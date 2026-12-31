@@ -26,12 +26,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <ul>
  *   <li>Tab completion is dropped at the packet handler before vanilla/other mods compute
- *       suggestions (RUNTIME §4.1 #6).</li>
- *   <li>UX_STANDARD §5.2 (2b2t-style waiting room): a player locked inside {@code unilogin:void}
+ *       suggestions (#6).</li>
+ *   <li>(2b2t-style waiting room): a player locked inside {@code unilogin:void}
  *       is completely frozen. Every movement packet carrying a position is cancelled at HEAD and
  *       the client is immediately teleported back to its void anchor (zero throttling, look-only
  *       rotation packets pass through so the mouse can still look around).</li>
- *   <li>task-76/96/104: both 1.16.5 {@code send} overloads are hooked at HEAD so the pre-void
+ *   <li>both 1.16.5 {@code send} overloads are hooked at HEAD so the pre-void
  *       world-data filter, self-only player-info strip, locked metadata/chat filtering and
  *       UniLogin's own deliberate metadata-clear packets (META_BYPASS) work regardless of which
  *       overload vanilla's messaging paths use ({@code send(IPacket)} and
@@ -60,7 +60,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * task-76 P1-2 + P0-1 player-info: every outbound play packet passes here. During the pre-void
+     * + player-info: every outbound play packet passes here. During the pre-void
      * join window world-data/entity/block/particle/position packets are dropped; while locked,
      * player-info (Tab) packets are stripped down to the player's own entry and metadata/chat are
      * filtered. 1.16.5 SRG: send(IPacket)=func_147359_a.
@@ -79,7 +79,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * task-104: the 2-arg {@code send(IPacket, GenericFutureListener)} overload is used directly
+     * the 2-arg {@code send(IPacket, GenericFutureListener)} overload is used directly
      * by vanilla chat/system-message paths ({@code ServerPlayer.sendMessage} →
      * {@code connection.send(packet, listener)}), bypassing a 1-arg-only hook. Injecting both
      * ensures locked chat / join-leave / death system messages and every other filtered packet are

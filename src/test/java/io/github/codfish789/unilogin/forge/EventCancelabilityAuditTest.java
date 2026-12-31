@@ -19,7 +19,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import org.junit.jupiter.api.Test;
 
 /**
- * P0 regression guard (found by a real 1.8.9 client after the same pattern crashed on a
+ * regression guard (found by a real 1.8.9 client after the same pattern crashed on a
  * non-@Cancelable Forge event): every event we cancel must actually be @Cancelable, and the
  * non-cancelable target/ownership events must be handled via state clearing instead.
  *

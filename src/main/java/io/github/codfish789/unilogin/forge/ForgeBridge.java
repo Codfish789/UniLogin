@@ -651,7 +651,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD title reminders
+    // ------------------------------------------------------------------ title reminders
 
     @Override
     public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
@@ -745,7 +745,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // UX_STANDARD 2026-12-25: the smallest on-screen text is the actionbar (overlay
+                // the smallest on-screen text is the actionbar (overlay
                 // message above the hotbar), carrying countdown + attempts every second. 1.16.5's
                 // native actionbar packet is STitlePacket(Type.ACTIONBAR) (title packet action=2),
                 // handled by ClientPlayNetHandler.handleSetTitles -> gui.setOverlayMessage.
@@ -765,7 +765,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // task-240: 1.16.5 STitlePacket.read only fills text/times for TITLE/SUBTITLE/
+                // 1.16.5 STitlePacket.read only fills text/times for TITLE/SUBTITLE/
                 // ACTIONBAR/TIMES; a CLEAR packet is decoded with text=null and fade/stay=0 so
                 // ClientPlayNetHandler.handleSetTitles falls into the default setTitles(null,null,0,0,0)
                 // branch, which leaves GuiIngame.title/subtitle pointing at the old text (only titleTime
@@ -781,7 +781,7 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD void isolation
+    // ------------------------------------------------------------------ void isolation
 
     @Override
     public void restorePlayerList(UUID playerId) {
@@ -823,7 +823,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-96: on /logout (re)lock, actively clear metadata already present on the
+     * on /logout (re)lock, actively clear metadata already present on the
      * client from the authenticated phase: hide other players from Tab, blank Tab header/footer,
      * remove all Teams, remove each displayed objective and its scores, clear all 19 display slots, and remove
      * every visible command BossBar this player is a viewer of. Server-side state/viewers are untouched so
@@ -857,7 +857,7 @@ public final class ForgeBridge implements RuntimeBridge {
                             net.minecraft.network.play.server.SPlayerListItemPacket.Action.REMOVE_PLAYER,
                             others));
                 }
-                // task-104: blank Tab header/footer already on the client from the authenticated
+                // blank Tab header/footer already on the client from the authenticated
                 // phase (1.16.5 vanilla keeps no server-side header/footer state to restore).
                 try {
                     p.connection.send(blankTabListPacket());
@@ -936,7 +936,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-230 (task-222 RISK-B): metadata-only synchronous pre-clear used by
+     * metadata-only synchronous pre-clear used
      * restoreScoreboardAndBossBars BEFORE the current server state is re-sent. Removes
      * team/objective/score/display/bossbar objects that may already exist on the client
      * (join-time pre-existing metadata, or a previous restore), so the post-auth creates are
@@ -1014,7 +1014,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
     /**
-     * task-96: after a successful authentication, re-send the metadata that the
+     * after a successful authentication, re-send the metadata that the
      * locked-phase filter dropped / the relock clear removed: all Teams, every displayed objective
      * with its scores and display slot, and add packets for command boss bars the player views.
      * Server-side state was never changed, so this is a pure re-sync.
@@ -1027,7 +1027,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // task-230 (task-222 RISK-B): metadata-only sync pre-clear BEFORE re-sending the
+                // metadata-only sync pre-clear BEFORE re-sending the
                 // current server state: removes join-time pre-existing team/objective/score/display/
                 // bossbar objects so the creates below are idempotent and cannot hit
                 // "existing team"/"objective already exists" -> Network Protocol Error.

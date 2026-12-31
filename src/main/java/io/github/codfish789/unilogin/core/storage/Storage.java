@@ -41,7 +41,7 @@ import org.apache.logging.log4j.LogManager;
 /**
  * JDBC storage core for UniLogin Schema v1. All database work runs on one bounded single-thread
  * queue (serialised writes, non-blocking callers). SQLite is the default and applies the mandatory
- * WAL pragmas; H2/MySQL/MariaDB/PostgreSQL use the DDL extracted verbatim from SCHEMA.md 搂4.
+ * WAL pragmas; H2/MySQL/MariaDB/PostgreSQL use the corresponding SQL schema.
  */
 public final class Storage implements AutoCloseable {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
@@ -641,7 +641,7 @@ public final class Storage implements AutoCloseable {
     }
 
     /**
-     * Successful authentication write (SCHEMA §5.3). Clears account failure state, updates login
+     * Successful authentication write. Clears account failure state, updates login
      * fields, bumps session epoch, optionally signs an IP session, and optionally upgrades/rotates
      * the password hash in the same statement. Guards against actively banned accounts.
      */
@@ -757,7 +757,7 @@ public final class Storage implements AutoCloseable {
     }
 
     /**
-     * Atomically records a password failure at account and/or IP dimension (SCHEMA 搂5.4). Pass
+     * Atomically records a password failure at account and/or IP dimension. Pass
      * {@code accountId <= 0} to skip the account dimension and {@code ip == null} to skip IP.
      */
     public CompletableFuture<FailureOutcome> recordFailure(long accountId, String ip, long now,

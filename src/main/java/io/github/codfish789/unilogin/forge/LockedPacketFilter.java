@@ -77,14 +77,14 @@ import net.minecraft.util.text.TranslationTextComponent;
 /**
  * 1.16.5 runtime mirror of {@link io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy}.
  *
- * <p><b>P1-2 pre-void outbound filter:</b> {@link #shouldDropPreVoid(IPacket)} matches outbound
+ * <p><b>pre-void outbound filter:</b> {@link #shouldDropPreVoid(IPacket)} matches outbound
  * world-data / entity / position / block / particle / sound / map / world-border packets using
  * class literals (runtime packet classes are the remapped official names, so simple-name strings
  * cannot be used). It is only consulted while the player is in the pre-void join window, and
  * deliberately does NOT match login/respawn/custom payload/keep-alive/chat/title/subtitle/actionbar/
  * inventory/recipes/command-tree packets needed to log in and enter the void.</p>
  *
- * <p><b>P0-1 player-info / Tab privacy:</b> {@link #isPlayerInfo(IPacket)} lets the send hook strip
+ * <p><b>player-info / Tab privacy:</b> {@link #isPlayerInfo(IPacket)} lets the send hook strip
  * player-info packets down to the locked player's own entry; {@link ForgeLoginGuard} holds the
  * self-identification helpers.</p>
  */
@@ -113,7 +113,7 @@ public final class LockedPacketFilter {
             SWorldBorderPacket.class, SWorldSpawnChangedPacket.class);
 
     /**
-     * task-96 / task-104: metadata packets already on the client from an authenticated phase are
+     * metadata packets already on the client from an authenticated phase are
      * actively cleared on /logout relock, and any NEW packet of these classes is dropped for the
      * whole locked void episode (initial lock included). The deliberate clear packets bypass the
      * filter via {@code ForgeLoginGuard.META_BYPASS}.
@@ -121,7 +121,7 @@ public final class LockedPacketFilter {
     private static final List<Class<?>> LOCKED_INFO_DROP = Arrays.<Class<?>>asList(
             STeamsPacket.class, SScoreboardObjectivePacket.class, SDisplayObjectivePacket.class,
             SUpdateScorePacket.class, SUpdateBossInfoPacket.class,
-            // task-104: Tab header/footer and the combat/death-screen packet.
+            // Tab header/footer and the combat/death-screen packet.
             SPlayerListHeaderFooterPacket.class, SCombatPacket.class);
 
     /**
@@ -146,7 +146,7 @@ public final class LockedPacketFilter {
         return false;
     }
 
-    /** True when this outbound packet must be dropped during the pre-void join window (P1-2). */
+    /** True when this outbound packet must be dropped during the pre-void join window. */
     public static boolean shouldDropPreVoid(IPacket<?> packet) {
         if (packet == null) {
             return false;
@@ -164,7 +164,7 @@ public final class LockedPacketFilter {
         return packet instanceof SPlayerListItemPacket;
     }
 
-    /** task-96: true when new Team/Scoreboard/BossBar metadata must be dropped for a locked player. */
+    /** true when new Team/Scoreboard/BossBar metadata must be dropped for a locked player. */
     public static boolean shouldDropLockedInfo(IPacket<?> packet) {
         if (packet == null) {
             return false;
@@ -285,7 +285,7 @@ public final class LockedPacketFilter {
     }
 
     /**
-     * P0-1 C2S deny-by-default for locked players: ONLY the minimal allow-list reaches vanilla
+     * C2S deny-by-default for locked players: ONLY the minimal allow-list reaches vanilla
      * handlers. Everything else (spectator teleport, creative inventory, container clicks, NBT
      * queries, command-block/structure updates, abilities, recipe/book/sign/etc.) is dropped at
      * the network read choke point before any handler runs.

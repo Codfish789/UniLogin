@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-76 P0-1 C2S deny-by-default at the single network read choke point.
+ * C2S deny-by-default at the single network read choke point.
  *
  * <p>Every inbound packet on a server connection passes through 1.16.5
  * {@code NetworkManager.channelRead0(ChannelHandlerContext, IPacket)}. When the listener is a

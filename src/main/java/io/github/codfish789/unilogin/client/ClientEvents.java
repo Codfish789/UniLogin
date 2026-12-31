@@ -44,7 +44,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public void onLoggedIn(ClientPlayerNetworkEvent.LoggedInEvent event) {
-        // task-224/230 P1: Forge fires LoggedIn AFTER Challenge -> ClientHello -> ModeState/OpenGui.
+        // Forge fires LoggedIn AFTER Challenge -> ClientHello -> ModeState/OpenGui.
         // An unconditional reset here wiped challenge/helloSent/phase to DISCONNECTED (no initial
         // AuthScreen, local freeze off). Only defensively reset when no Challenge/hello/auth state
         // exists yet; LoggedOut keeps its unconditional reset and ticks reset stale state only
@@ -67,7 +67,7 @@ public final class ClientEvents {
             return;
         }
         try {
-            // task-224/230 P1: reset stale state between connections ONLY when there is no play
+            // reset stale state between connections ONLY when there is no play
             // connection at all. Never reset while a connection is being established (player may be
             // null while Challenge/hello/ModeState/OpenGui were already processed).
             Minecraft mcNow = Minecraft.getInstance();
@@ -82,7 +82,7 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
-            // UX_STANDARD §5.2 defense-in-depth beside the InputMixin: while locked, kill any
+            // defense-in-depth beside the InputMixin: while locked, kill any
             // residual local velocity and movement flags after the player tick.
             Minecraft mc = Minecraft.getInstance();
             if (ClientState.movementLocked() && mc.player != null) {
@@ -109,7 +109,7 @@ public final class ClientEvents {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §4 local lock
+    // ------------------------------------------------------------------ local lock
 
     private static boolean isLocalPlayer(PlayerEntity p) {
         try {

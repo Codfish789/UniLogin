@@ -1,13 +1,13 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-197 (sec-auditor task-194 ADDENDUM14 Forge MoveGuard B): pure decision policy for the
- * void movement lock. Mirrors 1.20.4-Forge MoveGuardPolicy and NeoForge 1.21.11 task-178:
+ * Forge movement guard: pure decision policy for the
+ * void movement lock. Mirrors 1.20.4-Forge MoveGuardPolicy and NeoForge 1.21.11
  * only a position packet whose position actually differs from the void anchor beyond
  * {@link IsolationPolicy#VOID_MOVE_EPSILON} is cancelled and snapped back. Unchanged PosRot
  * (the client sends one every ~20 ticks even while standing still) and look-only packets
  * must pass through to vanilla so the rotation is applied and there is no teleport <-> PosRot
- * rubber-band loop. Threading (audit A) stays in ForgeLoginGuard: the correction is scheduled
+ * rubber-band loop. Threading stays in ForgeLoginGuard: the correction is scheduled
  * with server.execute when the HEAD hook runs on a netty thread.
  */
 public final class MoveGuardPolicy {

@@ -27,12 +27,12 @@ import org.apache.logging.log4j.Logger;
 
 /**
  * Bridge between the server-side Mixins and the loader-independent UniLogin runtime. Kept free
- * of any client classes so the Universal Jar can be loaded on a dedicated server (RUNTIME §6).
+ * of any client classes so the Universal Jar can be loaded on a dedicated server.
  */
 public final class ForgeLoginGuard {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     /**
-     * task-96: players for which the outbound filter is deliberately bypassed while UniLogin sends
+     * players for which the outbound filter is deliberately bypassed while UniLogin sends
      * its own active clear/hide/resync metadata packets (team/scoreboard/bossbar remove on /logout
      * relock; player-list removal of others; auth resync). Only set around synchronous server-thread
      * sends; immediately cleared in a finally block.
@@ -67,7 +67,7 @@ public final class ForgeLoginGuard {
         return rm != null && rm.isLocked(player.getUUID());
     }
 
-    /** UX_STANDARD §5.2: true while this player is locked and frozen inside unilogin:void. */
+    /** true while this player is locked and frozen inside unilogin:void. */
     public static boolean isVoidFrozen(ServerPlayerEntity player) {
         if (player == null) {
             return false;
@@ -76,7 +76,7 @@ public final class ForgeLoginGuard {
         return rm != null && rm.isVoidFrozen(player.getUUID());
     }
 
-    /** P1-2: called from the packet-listener constructor mixin before any world data is sent. */
+    /** called from the packet-listener constructor mixin before any world data is sent. */
     public static void beginPreVoidWindow(ServerPlayerEntity player) {
         if (player == null) {
             return;
@@ -92,7 +92,7 @@ public final class ForgeLoginGuard {
     }
 
     /**
-     * task-76 outbound filter, called from the 1.16.5 {@code ServerPlayNetHandler.send} HEAD mixins
+     * outbound filter, called from the 1.16.5 {@code ServerPlayNetHandler.send} HEAD mixins
      * on the server thread. Drops world-data packets during the pre-void join window, strips
      * player-info (Tab) packets down to the locked player's own entry and drops new metadata /
      * other-player chat / join-leave / Tab header-footer / death-screen packets while locked.
@@ -109,7 +109,7 @@ public final class ForgeLoginGuard {
         }
         try {
             UUID id = player.getUUID();
-            // task-96: deliberate clear/hide/resync packets sent by UniLogin itself must pass.
+            // deliberate clear/hide/resync packets sent by UniLogin itself must pass.
             if (isMetaBypass(id)) {
                 return false;
             }
@@ -145,7 +145,7 @@ public final class ForgeLoginGuard {
                 }
                 return true;
             }
-            // task-96 + task-104: throughout the join and lock, including lockdown and
+            // throughout the join and lock, including lockdown and
             // void, drop new Team / Scoreboard / BossBar metadata, Tab header/footer, the
             // combat-kill death screen packet, and selectively other players' chat / join-leave /
             // death system messages.
@@ -184,7 +184,7 @@ public final class ForgeLoginGuard {
         try {
             double[] a = rm.anchor(player.getUUID());
             if (a != null && a.length >= 5 && player.connection != null) {
-                // task-197 (MoveGuard B): act only when the packet position really moved beyond
+                // (MoveGuard B): act only when the packet position really moved beyond
                 // the void anchor epsilon. A stationary client still sends PosRot every ~20 ticks
                 // (positionReminder); teleporting for those unchanged packets caused a
                 // teleport <-> PosRot rubber-band loop. Unchanged / look-only PosRot passes to
@@ -231,7 +231,7 @@ public final class ForgeLoginGuard {
      * Anti-impersonation gate, called from {@code ServerLoginNetHandler.handleHello} HEAD (1.16.5)
      * — i.e. before login success is sent and before {@code PlayerList.getPlayerForLogin} runs its
      * own duplicate check (which kicks every player with the same UUID). Refusing here guarantees
-     * the existing session/connection is never disturbed (RUNTIME §4.1 #4).
+     * the existing session/connection is never disturbed (#4).
      *
      * @return true when this login was refused and the caller must cancel the method
      */
@@ -250,7 +250,7 @@ public final class ForgeLoginGuard {
                 return false;
             }
             if (ForgeEvents.isExemptJoin(server, profile.getName(), cfg)) {
-                // Auth is dormant/exempt as a whole: keep vanilla behaviour (RUNTIME §3.6).
+                // Auth is dormant/exempt as a whole: keep vanilla behaviour.
                 return false;
             }
             // Same UUID vanilla will use (online-mode: profile UUID; offline: OfflinePlayer name UUID).

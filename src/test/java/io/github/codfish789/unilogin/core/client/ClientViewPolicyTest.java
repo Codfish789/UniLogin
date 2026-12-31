@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Regression tests for task-34 preview UX feedback: headings, real deadline/attempts, chat guide keys. */
+/** Regression tests for login screen behavior: headings, real deadline/attempts, chat guide keys. */
 class ClientViewPolicyTest {
     @Test
     void headingIsFormNameNotProductName() {

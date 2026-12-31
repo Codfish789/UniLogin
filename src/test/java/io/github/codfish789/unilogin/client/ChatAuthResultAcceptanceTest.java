@@ -19,7 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * P1 task-175 regression: chat commands {@code /register}, {@code /login} and the {@code /l}
+ * regression: chat commands {@code /register}, {@code /login} and the {@code /l}
  * alias authenticate on the SERVER but the real 1.13.2 client stayed CHALLENGE_READY/CHAT_MODE
  * (locked=true, auth=false, attempts=3, challenge retained) while the green success line arrived
  * and zombies could damage the player.

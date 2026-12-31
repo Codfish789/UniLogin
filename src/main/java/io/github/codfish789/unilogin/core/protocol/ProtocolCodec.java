@@ -481,7 +481,7 @@ public final class ProtocolCodec {
                 }
             } else if (!(requestId == 0 && action == 0)
                     && action != Protocol.ACTION_LOGIN && action != Protocol.ACTION_REGISTER) {
-                // task-179 / task-175 / task-157: chat-command & auto-login success is a
+                // chat-command & auto-login success is a
                 // server-initiated proactive AuthResult with requestId=0, action=0, code=OK,
                 // authMethod 1..4 (contract 3.4). Raw clients never parsed this Java-side;
                 // real Forge clients do. Request-based GUI auth still requires action

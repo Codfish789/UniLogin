@@ -10,7 +10,7 @@ import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 
 /**
- * P1: switching to chat while an AuthSubmit is in flight must not clear pendingId / the pending
+ * switching to chat while an AuthSubmit is in flight must not clear pendingId / the pending
  * remember data (the server is still authenticating; the request-bound success AuthResult would be
  * ignored and the client would stay on the wrong screen). The guard is checked before pendingId is
  * cleared, and the GUI "Switch to chat" button must also not close the screen while pending.

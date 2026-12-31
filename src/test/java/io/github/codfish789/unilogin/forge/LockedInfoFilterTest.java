@@ -15,7 +15,7 @@ import net.minecraft.util.text.TranslationTextComponent;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-104: real 1.16.5 packet classification for the remaining locked information channels.
+ * real 1.16.5 packet classification for the remaining locked information channels.
  * 1.16.5 has a single SChatPacket with ChatType (CHAT / SYSTEM / GAME_INFO): other players' chat
  * = CHAT with a non-zero sender; join/leave and death broadcasts = SYSTEM translatable messages;
  * UniLogin's own messages are SYSTEM literal text (sendMessage(component, Util.NIL_UUID)) and must

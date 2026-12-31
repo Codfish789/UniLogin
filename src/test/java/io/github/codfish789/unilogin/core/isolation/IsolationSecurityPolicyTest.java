@@ -17,7 +17,7 @@ import java.util.jar.JarFile;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-76 / task-96 / task-104 pure security tables for the real 1.16.5 packet classes: C2S
+ * pure security tables for the real 1.16.5 packet classes: C2S
  * deny-by-default, S2C pre-void drop set, self-only player-info and locked metadata/chat policy.
  * The table entries are real 1.16.5 simple class names (S*=net.minecraft.network.play.server,
  * C*=net.minecraft.network.play.client) and are cross-checked against the actual class list.
@@ -28,7 +28,7 @@ class IsolationSecurityPolicyTest {
 
     @Test
     void spectatorTeleportAndAllDangerousC2SAreDeniedByDefault() {
-        // P0-1: 1.16.5's vanilla spectator-teleport-to-entity packet is explicitly denied.
+        // 1.16.5's vanilla spectator-teleport-to-entity packet is explicitly denied.
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("CSpectatePacket"));
         assertTrue(IsolationSecurityPolicy.LOCKED_C2S_DENY.contains("CSpectatePacket"));
         assertTrue(IsolationSecurityPolicy.isLockedC2SDenied("CSpectatePacket"));
@@ -144,7 +144,7 @@ class IsolationSecurityPolicyTest {
 
     @Test
     void lockedInfoMetadataIsDroppedBothWhileLockedAndInThePreVoidWindow() {
-        // task-96: Team / Scoreboard (sidebar) / BossBar metadata must not reach a locked player
+        // Team / Scoreboard (sidebar) / BossBar metadata must not reach a locked player
         // (initial lock included) and must be cleared + re-synced around auth.
         for (String name : new String[]{"STeamsPacket", "SScoreboardObjectivePacket",
                 "SDisplayObjectivePacket", "SUpdateScorePacket", "SUpdateBossInfoPacket"}) {
@@ -161,7 +161,7 @@ class IsolationSecurityPolicyTest {
 
     @Test
     void task104LockedChatJoinLeaveDeathAndTabListPolicy() {
-        // task-104: Tab header/footer + combat/death screen join the unconditional locked-info drop
+        // Tab header/footer + combat/death screen join the unconditional locked-info drop
         // set; chat stays a selective SChatPacket classifier (see LockedInfoFilterTest).
         assertTrue(IsolationSecurityPolicy.isLockedInfoS2CDrop("SPlayerListHeaderFooterPacket"));
         assertTrue(IsolationSecurityPolicy.isLockedInfoS2CDrop("SCombatPacket"));

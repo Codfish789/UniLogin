@@ -11,7 +11,7 @@ import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-240 (real 1.16.5 Forge client 57 PASS / 10 FAIL): the reminder HUD clear left GuiIngame.title
+ * In the 1.16.5 Forge client, clearing the reminder HUD left GuiIngame.title
  * stale ([ Register ] / [ Login ]) while the actionbar cleared. In 1.16.5 STitlePacket.read fills
  * text/times only for TITLE/SUBTITLE/ACTIONBAR/TIMES, so a CLEAR packet is decoded as text=null with
  * fade/stay=0 and ClientPlayNetHandler.handleSetTitles falls into the default setTitles(null,null,
@@ -40,7 +40,7 @@ class TitleClearPacketTest {
     @Test
     void clearReminderTitleUsesResetNotClearAndEmptiesActionbar() throws Exception {
         String src = read(BRIDGE);
-        String m = method(src, "public void clearReminderTitle(UUID playerId)", "// ------------------------------------------------------------------ UX_STANDARD void isolation");
+        String m = method(src, "public void clearReminderTitle(UUID playerId)", "// ------------------------------------------------------------------ void isolation");
         assertTrue(m.contains("new STitlePacket(STitlePacket.Type.RESET, null)"),
                 "1.16.5 must send Type.RESET (CLEAR leaves GuiIngame.title stale because read() sets fade/stay=0)");
         assertFalse(m.contains("STitlePacket.Type.CLEAR"),

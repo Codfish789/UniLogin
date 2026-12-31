@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * UX_STANDARD §5.2 client-side local movement freeze (2b2t-style waiting room): on 1.16.5 the
+ * client-side local movement freeze (2b2t-style waiting room): on 1.16.5 the
  * keyboard input is recomputed in {@code MovementInputFromOptions.tick(boolean)} (called from
  * {@code ClientPlayerEntity.tick} before movement is applied). Zeroing the movement fields at
  * TAIL — i.e. AFTER vanilla refilled them from the held keys — prevents WASD/space/shift/jump

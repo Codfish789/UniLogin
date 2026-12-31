@@ -20,14 +20,14 @@ import net.minecraft.util.text.Style;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27):
+ * Modal UniLogin login/registration screen in unified vanilla UI style v2:
  * native dirt background (Screen.renderDirtBackground), plain white 1x heading, white labels,
  * vanilla-bordered TextFieldWidgets with #808080 placeholders, vanilla grey buttons (primary full
  * content width 240, measured secondary widths, 20x20 grey eye buttons), a bottom status line
  * (Time left; Register and Login both show Attempts left with grey labels/gold numbers/grey dot),
  * and non-overlapping inline info rows. No custom dark card, scrim, gradient skin or hex colours.
  *
- * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
+ * <p>All behavior from is retained: form-name-only heading, independent eye
  * toggles + tooltips, real authDeadline countdown, real remainingAttempts, Enter submit, Tab
  * field cycling, Esc modal, error clears passwords, rebuild/onServerForm, close clears.</p>
  */
@@ -411,7 +411,7 @@ public final class UniLoginScreen extends Screen {
         this.registerForm = ClientState.form == Protocol.FORM_REGISTER;
         this.computeLayout();
         // Vanilla menu dirt background (Screen.renderBackground() would draw the transparent
-        // in-world gradient when a world is loaded; the approved v2 sample uses the menu dirt).
+        // in-world gradient when a world is loaded).
         this.renderDirtBackground(0);
 
         // Heading: only the localized form name, white 1x, non-bold, with shadow.
