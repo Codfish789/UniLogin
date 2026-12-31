@@ -1,0 +1,17 @@
+[
+  {
+    "modid": "unilogin",
+    "name": "UniLogin",
+    "description": "Server-side login/register authentication for Minecraft 1.6.4 Forge (channel unilogin, chat commands, SQLite).",
+    "version": "${modVersion}",
+    "mcversion": "1.6.4",
+    "url": "https://github.com/Codfish789/UniLogin",
+    "updateUrl": "",
+    "authorList": ["Codfish789"],
+    "credits": "Codfish789",
+    "logoFile": "",
+    "screenshots": [],
+    "parent": "",
+    "dependencies": []
+  }
+]
