@@ -21,14 +21,14 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Modal authentication GUI in unified vanilla UI style v2 (2026-12-27):
+ * Modal authentication GUI in unified vanilla UI style v2:
  * native menu dirt background, plain white 1x form-name heading, white labels, vanilla-bordered
  * black TextFieldWidgets with #808080 placeholders, vanilla grey buttons (primary 240x20,
  * measured secondary widths, 20x20 grey eye buttons with a red hidden slash), bottom status line
  * (Time left + Attempts left on Login and Register; grey labels / gold numbers / grey dot) and
  * non-overlapping inline info rows. No dark scrim, custom card, gradient skin or hex colours.
  *
- * <p>All behaviour from the previous task-34 UI is retained: form-name-only heading, independent
+ * <p>All behaviour from the previous UI is retained: form-name-only heading, independent
  * eye toggles + tooltips, real authDeadline countdown, real remainingAttempts, Enter submit,
  * Tab field cycling, Esc modal, clearing inputs on failure/close, clearInputRequested, dynamic
  * form switching and onClose/removed clearing. Passwords live only in the text fields.</p>
@@ -47,7 +47,7 @@ public final class LoginScreen extends Screen {
     private boolean confirmRevealed;
     private boolean allowClose;
     private int shownForm;
-    // REMEMBER_PASSWORD_SPEC §3.1/§4.2: Login-only checkbox state; autofill happens once per screen.
+    // Login-only checkbox state; autofill happens once per screen.
     private boolean rememberChecked;
     private boolean rememberInitialized;
 
@@ -175,7 +175,7 @@ public final class LoginScreen extends Screen {
         this.passwordField.setFocused(true);
         this.shownForm = ClientAuthState.form;
         this.applyFormState();
-        // REMEMBER_PASSWORD_SPEC §3.1: only on a fresh Login screen; fill a matching saved password
+        // only on a fresh Login screen; fill a matching saved password
         // and tick the checkbox. Never refills after a failed login (same screen, cleared fields),
         // never overwrites user input (a screen is initialized once) and never touches focus.
         if (!this.rememberInitialized) {
@@ -385,7 +385,7 @@ public final class LoginScreen extends Screen {
 
     @Override
     public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
-        // Vanilla menu dirt background (approved v2 sample), never the in-world blur/darkening.
+        // Vanilla menu dirt background, never the in-world blur/darkening.
         this.renderBackgroundTexture(context);
     }
 
@@ -456,7 +456,7 @@ public final class LoginScreen extends Screen {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §4.2: Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
+     * Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
      * border (white on hover), black interior, gold check (five 2px rectangles), label at
      * boxX+14/rememberY+1 with shadow (#FFFFFF when checked or hovered, else #AAAAAA).
      */

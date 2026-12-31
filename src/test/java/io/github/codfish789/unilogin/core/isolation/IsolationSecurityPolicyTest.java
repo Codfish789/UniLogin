@@ -7,7 +7,7 @@ import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** task-76: pure security lists for the P0 spectator-teleport bypass and P1 pre-void leak. */
+/** pure security lists for the spectator-teleport bypass and pre-void leak. */
 class IsolationSecurityPolicyTest {
 
     @Test
@@ -55,7 +55,7 @@ class IsolationSecurityPolicyTest {
     @Test
     void lockedC2SDeniesEveryDangerousHandlerAndAllowsOnlyMinimalSafeSet() {
         String[] mustDeny = {
-                "SpectatorTeleportC2SPacket", // P0-1: vanilla spectator teleport to another player
+                "SpectatorTeleportC2SPacket", // vanilla spectator teleport to another player
                 "UpdatePlayerAbilitiesC2SPacket", "VehicleMoveC2SPacket", "BoatPaddleStateC2SPacket",
                 "PlayerActionC2SPacket", "PlayerInteractBlockC2SPacket", "PlayerInteractItemC2SPacket",
                 "PlayerInteractEntityC2SPacket", "PlayerInputC2SPacket", "PlayerMoveC2SPacket",

@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** LOGIN_MODE_SPEC §6.2: pure policy matrix for ui.loginMode and forced-CHAT title/chat channels. */
+/** pure policy matrix for ui.loginMode and forced-CHAT title/chat channels. */
 class LoginModePolicyTest {
     private static final int GUI = ProtocolConstants.UI_GUI;
     private static final int CHAT = ProtocolConstants.UI_CHAT;

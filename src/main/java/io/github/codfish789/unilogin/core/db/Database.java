@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
- * Database layer for SCHEMA.md v1: SQLite (default, WAL + dedicated write connection + bounded
+ * Database layer for schema v1: SQLite (default, WAL + dedicated write connection + bounded
  * write queue), H2 embedded, and MySQL/MariaDB/PostgreSQL via HikariCP. Every write runs on the
  * single {@code UniLogin-Write} thread through {@link #write(Callable)}; reads use a small pool.
  * All account state changes are short transactions that re-check under {@code FOR UPDATE} (or the
@@ -312,7 +312,7 @@ public final class Database implements AutoCloseable {
         }
         resolveDriverClass("io.github.codfish789.unilogin.libs.org.h2.Driver", "org." + "h2.Driver");
         String url = "jdbc:h2:file:" + file.toString().replace('\\', '/');
-        // M-06: Use "sa"/"" with automatic fallback to ""/"" on SQLState 28000 for legacy DBs.
+        // Use "sa"/"" with automatic fallback to ""/"" on SQLState 28000 for legacy DBs.
         String h2User = "sa";
         try {
             writeConn = DriverManager.getConnection(url, h2User, "");
@@ -1500,7 +1500,7 @@ public final class Database implements AutoCloseable {
      */
     public PendingRestore insertPendingRestoreIfAbsent(PendingRestore r) throws StorageException {
         final boolean full = sqlite && !"FULL".equalsIgnoreCase(cfg.sqliteSynchronous);
-        // M-10: Execute PRAGMA synchronous = FULL -> INSERT -> restore sync inside ONE write() callable.
+        // Execute PRAGMA synchronous = FULL -> INSERT -> restore sync inside ONE write() callable.
         return write(() -> {
             if (full) {
                 try (Statement st = writeConn.createStatement()) {

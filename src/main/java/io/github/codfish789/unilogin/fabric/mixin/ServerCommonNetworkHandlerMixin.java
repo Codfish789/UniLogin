@@ -36,7 +36,7 @@ public abstract class ServerCommonNetworkHandlerMixin {
     }
 
     /**
-     * task-76/82 outbound isolation filter (all locked void episodes) — 1.20.2 common handler.
+     * outbound isolation filter (all locked void episodes) — 1.20.2 common handler.
      * PlayerList/PlayerRemove are rewritten entry-by-entry to SELF only; other-player info
      * channels and join/leave GameMessages are dropped while locked; the pre-void window drops
      * world-data/entity/block/particle/sound/map/border/position packets until void entry.
@@ -98,7 +98,7 @@ public abstract class ServerCommonNetworkHandlerMixin {
         }
     }
 
-    /** task-76: deny pong/common packets from locked players (common handler in 1.20.2). */
+    /** deny pong/common packets from locked players (common handler in 1.20.2). */
     @Inject(method = "onPong", at = @At("HEAD"), cancellable = true)
     private void unilogin$onPong(CommonPongC2SPacket packet, CallbackInfo ci) {
         if (unilogin$inLockedPlay()) {
@@ -106,7 +106,7 @@ public abstract class ServerCommonNetworkHandlerMixin {
         }
     }
 
-    /** task-76: deny resource-pack status from locked players (common handler in 1.20.2). */
+    /** deny resource-pack status from locked players (common handler in 1.20.2). */
     @Inject(method = "onResourcePackStatus", at = @At("HEAD"), cancellable = true)
     private void unilogin$onResourcePackStatus(ResourcePackStatusC2SPacket packet, CallbackInfo ci) {
         if (unilogin$inLockedPlay()) {

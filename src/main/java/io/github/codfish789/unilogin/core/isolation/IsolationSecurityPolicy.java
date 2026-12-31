@@ -3,16 +3,16 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-76 pure security policy tables for locked (unauthenticated) players (1.20.2 names).
+ * pure security policy tables for locked (unauthenticated) players (1.20.2 names).
  *
- * <p><b>P0-1 (C2S):</b> a locked player may only reach the small set of handlers that are needed
+ * <p><b>(C2S):</b> a locked player may only reach the small set of handlers that are needed
  * for authentication / chat commands / connection liveness, plus the handlers that already have
  * their own stricter guards. Everything else is denied at HEAD. In particular the vanilla
  * spectator-teleport packet ({@link #LOCKED_C2S_DENY} contains SpectatorTeleportC2SPacket) must
  * never reach vanilla {@code onSpectatorTeleport}, which would teleport a void spectator to an
  * authenticated player and stream overworld chunks/entities to them.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the short join window between the vanilla login and the
+ * <p><b>(S2C pre-void):</b> during the short join window between the vanilla login and the
  * server moving the player into {@code unilogin:void}, every world-data/entity/position packet in
  * {@link #PRE_VOID_S2C_DROP} is suppressed for that player. Login/respawn/custom payload/keep-alive/
  * chat/title/actionbar/inventory/command-tree packets are NOT in this set and pass through. Once
@@ -24,7 +24,7 @@ public final class IsolationSecurityPolicy {
     private IsolationSecurityPolicy() {
     }
 
-    /** S2C packets dropped for a locked player until they are inside the void (P1-2). */
+    /** S2C packets dropped for a locked player until they are inside the void. */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
             "BlockBreakingProgressS2CPacket", "BlockEntityUpdateS2CPacket", "BlockEventS2CPacket",
             "BlockUpdateS2CPacket", "BundleS2CPacket", "ChunkBiomeDataS2CPacket", "ChunkDataS2CPacket",
@@ -47,7 +47,7 @@ public final class IsolationSecurityPolicy {
 
     /**
      * C2S handlers that are cancelled for locked players: either by a dedicated guard mixin (move /
-     * action / interact / inventory / command / completions) or by the task-76 deny injections.
+     * action / interact / inventory / command / completions) or by the deny injections.
      */
     public static final Set<String> LOCKED_C2S_DENY = Set.of(
             "AdvancementTabC2SPacket", "BoatPaddleStateC2SPacket", "BookUpdateC2SPacket",
@@ -66,7 +66,7 @@ public final class IsolationSecurityPolicy {
             "UpdateStructureBlockC2SPacket", "VehicleMoveC2SPacket");
 
     /**
-     * task-82 P2 (sec-auditor): other-player / other-entity information channels dropped for a
+     * other-player / other-entity information channels dropped for a
      * locked void player (pre-void AND while in void until authenticated). Player list and remove
      * packets are handled separately (self entries only); join/leave system GameMessage keys are
      * also suppressed in the runtime filter. Team/BossBar/Scoreboard/chat/header/advancement-tab-
