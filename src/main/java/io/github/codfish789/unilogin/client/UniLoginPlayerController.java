@@ -20,7 +20,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * Client-side local interaction lock for unauthenticated players (UX_STANDARD section 4).
+ * Client-side local interaction lock for unauthenticated players.
  *
  * <p>While {@link ClientRuntime#isLocallyLocked()} (a Challenge has been received and the
  * session is not authenticated yet) all local prediction/interaction paths are suppressed

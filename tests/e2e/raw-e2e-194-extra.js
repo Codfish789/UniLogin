@@ -23,7 +23,7 @@ for (let i = 2; i < process.argv.length; i++) {
 const opt = {
   label: args.label || 'extra194', host: args.host || '127.0.0.1', port: Number(args.port || 25594),
   rconPort: Number(args.rconPort || 25595), rconPassword: args.rconPassword || '',
-  cfgPath: args.cfgPath || 'D:/Project/UniLogin-scratch/impl-1165-forge/server-194/config/unilogin/config.json',
+  cfgPath: args.cfgPath || process.env.UNILOGIN_TEST_CONFIG,
   timeoutMs: Number(args.timeout || 180000),
   outDir: args.outDir || path.join(__dirname, 'results'), logDir: args.logDir || path.join(__dirname, 'logs'),
 };

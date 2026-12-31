@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /*
- * UniLogin 1.9.4-Forge stateful BossBar privacy raw E2E (retrofit 2026-12-26).
+ * UniLogin 1.9.4-Forge stateful BossBar privacy raw E2E.
  *
  * 1.9.4 has native BossBar packets (SPacketUpdateBossInfo; a summoned WitherBoss creates one)
  * and no /bossbar command. This probe uses a real WitherBoss near the player (RCON):

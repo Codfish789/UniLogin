@@ -6,7 +6,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** M-07. Exercise the production validator as well as the fallback work limit. */
+/** Exercise the production validator as well as the fallback work limit. */
 public class WhitelistRegexTest {
     private static boolean valid(String rule) {
         return PasswordPolicy.isValidWhitelistRegex(rule);

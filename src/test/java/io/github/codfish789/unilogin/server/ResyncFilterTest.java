@@ -9,7 +9,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Retrofit 2026-12-25 / sec-auditor P2-3 regression: the locked-player block resync filter
+ * regression: the locked-player block resync filter
  * used to be {@code bx>=0 && by>=0 && bz>=0}, which skipped every negative X/Z coordinate
  * and left ghost holes/blocks after a rejected dig/place. Only the "unparsed" sentinel and
  * a Y outside the 1.8.9 world range (0..255) may skip; negative X/Z must resync.

@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.Test;
 
 /**
- * P0 deadlock regression guard (found by a real 1.8.9 client, same pattern in 1.9.4):
+ * deadlock regression guard (found by a real 1.8.9 client, same pattern in 1.9.4):
  *
  * <p>An earlier {@code runSendOnEventLoop} used
  * {@code ch.eventLoop().submit(task).syncUninterruptibly()} when called from the server

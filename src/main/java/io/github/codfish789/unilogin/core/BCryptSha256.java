@@ -16,7 +16,7 @@ import java.util.Arrays;
 import java.util.Base64;
 
 /**
- * BCrypt-SHA256 password storage (RUNTIME.md section 2.4 / SCHEMA.md section 3.6).
+ * BCrypt-SHA256 password storage.
  *
  * <p>Format: {@code $unilogin$bcrypt-sha256$<cost>$<salt22><hash31>} (exactly 80 chars).
  * The BCrypt "password" input is {@code Base64(SHA-256(UTF-8(password)))}: 44 ASCII

@@ -31,7 +31,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Retrofit 2026-12-25 (task-92 P0 / C2S allow-list): packet-level reconnect probe using real
+ * (C2S allow-list): packet-level reconnect probe using real
  * Netty {@code EmbeddedChannel}s and the production {@link GuardChannelRegistry} +
  * {@link InboundGuard} installation logic.
  *
@@ -179,7 +179,7 @@ public class GuardReconnectProbeTest {
             assertTrue(c.forwarded.isEmpty());
             assertEquals("item-use (-1,-1,-1) must not resync", 3, sink.resyncs.size());
 
-            // C18 spectate (1.8.9 P0): denied by default (not in the allow-list), never forwarded.
+            // C18 spectate (1.8.9): denied by default (not in the allow-list), never forwarded.
             write(c, new CPacketSpectate(UUID.randomUUID()));
             assertTrue("C18 spectate must be denied while locked", c.forwarded.isEmpty());
             assertEquals(3, sink.resyncs.size());

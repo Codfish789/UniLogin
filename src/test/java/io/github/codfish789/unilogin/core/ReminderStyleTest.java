@@ -9,7 +9,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** Unit tests for the pure 1.8.9 title-reminder style/timing policy (UX_STANDARD section 3). */
+/** Unit tests for the pure 1.8.9 title-reminder style/timing policy. */
 public class ReminderStyleTest {
 
     @Test

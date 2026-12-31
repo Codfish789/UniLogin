@@ -105,7 +105,7 @@ public class I18nAndConfigTest {
         }
         assertTrue("prefix &b must style UniLogin aqua", aqua);
 
-        // UX_STANDARD 3: unregistered chat guide mentions only /register (never /login)
+        // unregistered chat guide mentions only /register (never /login)
         String regGuide = i18n.plain("en_us", "unilogin.chat.guide.register",
                 java.util.Collections.<String, String>emptyMap());
         assertTrue(regGuide.contains("/register <password> <confirm>"));
@@ -233,7 +233,7 @@ public class I18nAndConfigTest {
         assertEquals("", c.ui.chatLogin.titleText);
         assertEquals("", c.ui.chatLogin.chatText);
         assertEquals("l", c.commands.aliases.login);
-        // UX_STANDARD 1: reminder cadence/display + isolation mode defaults
+        // reminder cadence/display + isolation mode defaults
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
         assertEquals("lockdown", c.protocol.isolationMode);
@@ -668,7 +668,7 @@ public class I18nAndConfigTest {
     }
 
     // ------------------------------------------------------------------
-    // Retrofit 2026-12-25: 169-key parity, actionbar template, command-only subtitles
+    // 169-key parity, actionbar template, command-only subtitles
     // ------------------------------------------------------------------
 
     @Test

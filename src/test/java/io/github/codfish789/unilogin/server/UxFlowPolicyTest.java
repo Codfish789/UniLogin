@@ -13,7 +13,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * UX_STANDARD 2/3 follow-up (1.7.10 ruling c19aaa1/fab25615): GUI (AuthSubmit) success must
+ * follow-up (1.7.10 ruling c19aaa1/fab25615): GUI (AuthSubmit) success must
  * emit the same single green chat confirmation as the chat-command path, selected by
  * action/outcome. This pure policy helper is what {@code applySubmitOutcome} calls only in
  * the real-success branch ({@code out.code==OK && out.method!=null}), after
@@ -70,7 +70,7 @@ public class UxFlowPolicyTest {
 
     @Test
     public void lateLocaleTrioRefreshAppliesOnlyToShownLockedChatTitleMode() {
-        // Retrofit 2026-12-25: late ClientSettings/locale re-sends title+subtitle+actionbar
+        // late ClientSettings/locale re-sends title+subtitle+actionbar
         // only for an unauthenticated CHAT session whose precheck completed AND whose
         // persistent title is actually shown under title mode. GUI / authenticated /
         // precheck-pending / display=chat / interval=0 / title-not-shown are all no-ops.

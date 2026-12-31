@@ -6,7 +6,7 @@
  * Forge 1.7.10 dedicated server.  Forge's 1.7.10 FML handshake falls back to "vanilla" when the client does
  * not answer FML|HS (the client's own keepalives trigger it), after which the player joins and the
  * UniLogin mod is expected to send its S2C_AUTH_CHALLENGE on custom payload channel `unilogin:auth`.
- * Frames are byte-identical to the 1.20.1 protocol (PROTOCOL.md v1): wire = [messageType u8] || appFrame.
+ * Frames are byte-identical to the 1.20.1 protocol: wire = [messageType u8] || appFrame.
  */
 const mc = require('minecraft-protocol');
 const crypto = require('crypto');

@@ -12,7 +12,11 @@ UniLogin 是一款適用於 Minecraft Java 版 1.9.4（Forge 12.17.0.1920）的�
 - 伺服器儲存密碼的 `bcrypt-sha256` 加鹽雜湊值。
 - 可設定的玩家隔離、嘗試次數上限、認證逾時、帳戶/IP 暫時封禁、IP 工作階段、稽核日誌、在地化以及管理指令。
 - 版本：Minecraft 1.9.4 · Forge 12.17.0.1920 · Java 8 · 模組版本 1.0.0。
-- 產物：`UniLogin-1.0.0-1.9.4-Forge.jar`。
+- [下載](https://github.com/Codfish789/UniLogin/releases/tag/1.9.4-Forge) · [`UniLogin-1.0.0-1.9.4-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.9.4-Forge/UniLogin-1.0.0-1.9.4-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.9.4-Forge/SHA256SUMS.txt)
+
+安裝前，請核對 JAR 檔的 SHA-256 是否與附件 `SHA256SUMS.txt` 中的值相同。升級前請先關閉伺服器，並一併備份世界存檔、設定與資料庫。
+
+專用伺服器啟用 `online-mode=true` 時，UniLogin 預設會略過自身的登入驗證。請保留 `server.properties` 中的這項設定。如需額外驗證密碼，首次啟動後在 `config/unilogin/config.json` 中將 `auth.enableInOnlineMode` 設為 `true`。同時將 `premium.policy` 從預設的 `"PREMIUM_AUTO_PASS"` 改為 `"REQUIRE_ALL"`。
 
 ## 使用方式
 
@@ -59,7 +63,7 @@ UniLogin 是一款適用於 Minecraft Java 版 1.9.4（Forge 12.17.0.1920）的�
 
 - **伺服器權威。** 帳戶狀態、挑戰、截止時間、嘗試計數器與封禁均保存在伺服器端。用戶端 GUI 僅用於顯示；伺服器從不信任用戶端提供的「已認證」旗標。
 - 相容於 Protocol 1 的用戶端會使用 RSA-2048 OAEP-SHA-256 和 AES-128-GCM 保護透過 `unilogin:auth` 傳送的驗證請求。聊天指令不使用這層加密。
-- 玩家遭鎖定時，伺服器會隱藏其他玩家的聊天訊息、玩家清單項目與計分板資料，通過認證後再恢復顯示。
+- 鎖定期間，伺服器會隱藏玩家清單中其他玩家的項目與計分板資料。通過認證後，伺服器會重新同步該玩家有權查看的資訊。UniLogin 會捨棄鎖定期間傳給該玩家的公開聊天與私人訊息。通過認證後，玩家只會收到新訊息。
 - **聊天與 GUI。** 伺服器透過聊天指令與在地化的原版標題/動作列訊息驅動同一流程。若安裝了用戶端附加元件，`/login gui` 會開啟登入畫面；否則聊天流程仍完全可用。
 - 同一 Minecraft 版本的各載入器分支共用 Protocol 1、Schema 1 和 API 1.0.0。沿用現有資料前，請核對資料庫類型、資料表結構和檔案格式。如需安裝用戶端元件，請選擇與伺服器端相同的 Minecraft 版本和載入器。
 
