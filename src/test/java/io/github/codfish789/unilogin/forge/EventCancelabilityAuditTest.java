@@ -8,9 +8,9 @@ import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 
 /**
- * P0 setCanceled audit (2026-12-25): Forge only permits Event#setCanceled on @Cancelable events.
+ * setCanceled audit: Forge only permits Event#setCanceled on @Cancelable events.
  * This test pins the real 1.14.4-28.2.30 event metadata so the audit matrix in
- * docs/VERIFICATION.md cannot silently drift, and proves ForgeEvents.cancel() is a no-op (not a
+ * verification cannot silently drift, and proves ForgeEvents.cancel() is a no-op (not a
  * throw) for a non-cancelable event.
  */
 class EventCancelabilityAuditTest {

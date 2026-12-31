@@ -132,7 +132,7 @@ public final class Network {
 
     /**
      * Builds the unified transport wire {@code [discriminator(type) u8] || appFrame} (PROTOCOL
-     * §2.1). Used for both S2C (SCustomPayloadPlayPacket) and C2S (CCustomPayloadPacket) so the
+     * ). Used for both S2C (SCustomPayloadPlayPacket) and C2S (CCustomPayloadPacket) so the
      * discriminator can never diverge from the message type.
      */
     public static byte[] buildWire(int type, byte[] appFrame) {

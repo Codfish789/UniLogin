@@ -5,7 +5,7 @@ buildscript {
     }
     dependencies {
         // Canonical Minecraft 1.14.4 / Forge 28.2.x toolchain: ForgeGradle 3 + Gradle 4.9 + JDK 8.
-        // Pinned so the build is reproducible; see docs/VERIFICATION.md.
+        // Pinned so the build is reproducible;.
         classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197'
         classpath 'org.ow2.asm:asm:6.2.1'
         classpath 'org.ow2.asm:asm-commons:6.2.1'
@@ -16,7 +16,7 @@ apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'java'
 
 group = 'io.github.codfish789'
-// Produces exactly build/libs/UniLogin-1.0.0-1.14.4-Forge.jar (CONTRACT.md section 1).
+// Produces exactly build/libs/UniLogin-1.0.0-1.14.4-Forge.jar.
 version = '1.0.0'
 
 sourceCompatibility = targetCompatibility = '1.8'
@@ -109,7 +109,7 @@ processResources {
     }
 }
 
-// Only the Universal Jar is written to build/libs (CONTRACT.md section 1). Third-party JDBC/hash
+// Only the Universal Jar is written to build/libs. Third-party JDBC/hash
 // libraries are merged flat (unmodified, unrelocated); Storage loads JDBC drivers by class name
 // and the sqlite-jdbc native loader relies on its hard-coded org.sqlite package. No Minecraft,
 // Forge or Mixin classes are ever bundled.

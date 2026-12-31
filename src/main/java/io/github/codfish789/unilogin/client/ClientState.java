@@ -26,7 +26,7 @@ import net.minecraft.network.play.client.CCustomPayloadPacket;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
-/** Client-side authentication state machine (PROTOCOL §7). All state is in memory only. */
+/** Client-side authentication state machine. All state is in memory only. */
 public final class ClientState {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -209,7 +209,7 @@ public final class ClientState {
     }
 
     /**
-     * UX_STANDARD §4: client-side local interaction lock while a Challenge was accepted and the
+     * client-side local interaction lock while a Challenge was accepted and the
      * session is not authenticated yet (never for exempt/auto-login/other-server sessions).
      */
     public static boolean interactionLocked() {
@@ -289,7 +289,7 @@ public final class ClientState {
             return;
         }
         long now = System.currentTimeMillis();
-        // UX_STANDARD §2: a rotated/re-sent Challenge never restarts the overall auth deadline;
+        // a rotated/re-sent Challenge never restarts the overall auth deadline;
         // only a fresh episode (first Challenge / REAUTH after /logout) adopts a new deadline.
         boolean reauth = phase == Phase.AUTHENTICATED;
         if (reauth) {
@@ -317,8 +317,8 @@ public final class ClientState {
             send(Protocol.C2S_CLIENT_HELLO, hello);
             helloSent = true;
         }
-        // Reauth (server /logout while AUTHENTICATED; same defect as 1.20.1-Forge task-189 /
-        // 1.13.2 task-159): a new Challenge during AUTHENTICATED starts a fresh unauthenticated
+        // Reauth (server /logout while AUTHENTICATED; same defect as 1.20.1-Forge /
+        // 1.13.2): a new Challenge during AUTHENTICATED starts a fresh unauthenticated
         // episode. The old guard kept AUTHENTICATED, so interactionLocked() stayed false and
         // onOpenGui returned early -> /login gui never opened until another login. Always follow
         // the new Challenge; helloSent=false after auth success means ClientHello is re-sent and

@@ -484,7 +484,7 @@ public final class ProtocolCodec {
                 // code=OK, authMethod 1..4) is valid and MUST be accepted in any unauthenticated
                 // state. It is what chat /register, /login and /l success send (viaProtocol=false).
                 // The old check rejected it as malformed -> ClientState.onAuthResult never ran and
-                // chat auth left the client CHALLENGE_READY/locked=true (task-175).
+                // chat auth left the client CHALLENGE_READY/locked=true.
                 if (!(requestId == 0L && action == 0)) {
                     throw malformed("OK with authMethod requires login/register action or proactive requestId=0 action=0");
                 }

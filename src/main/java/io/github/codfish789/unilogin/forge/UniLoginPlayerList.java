@@ -20,7 +20,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 /**
- * P1 task-137: Forge 1.14.4 login-phase duplicate-login gate without Mixin/ASM.
+ * Forge 1.14.4 login-phase duplicate-login gate without Mixin/ASM.
  *
  * <p>1.14.4's vanilla {@code ServerLoginNetHandler.tryAcceptPlayer()} first calls
  * {@code PlayerList.canPlayerLogin(SocketAddress, GameProfile)}; a non-null result disconnects the

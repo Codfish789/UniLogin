@@ -8,7 +8,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 
 import org.junit.jupiter.api.Test;
 
-/** LOGIN_MODE_SPEC §2/§3: pure login-mode selection, channel switches and custom text rendering. */
+/** pure login-mode selection, channel switches and custom text rendering. */
 class LoginModePolicyTest {
     @Test
     void helloSelectionMatrixAndReasons() {

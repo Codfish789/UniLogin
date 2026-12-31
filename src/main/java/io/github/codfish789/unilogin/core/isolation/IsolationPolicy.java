@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for task-43 unauthenticated isolation modes.
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
  *   <li>{@code lockdown} (default on 1.14.4): the existing in-place protection (player stays where

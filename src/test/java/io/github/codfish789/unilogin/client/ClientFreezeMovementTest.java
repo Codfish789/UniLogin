@@ -11,7 +11,7 @@ import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-249 P2 (legacy-client task-245): 1.14.4 locked-void movement freeze was incomplete.
+ * (legacy-client): 1.14.4 locked-void movement freeze was incomplete.
  *
  * <p>Real-client freeze test measured transient displacement (maxDev W 0.1764 / S 0.1942 /
  * A 0.1493 / D 0.0784 / W+SPACE 0.0784 / W+SPACE+SPRINT 0.8566) while 1.15.2 with the same harness
@@ -22,8 +22,8 @@ import org.junit.jupiter.api.Test;
  * whose {@code tick(boolean,boolean)} always zeroes every field, restoring the original input
  * after auth/leave.</p>
  *
- * <p>task-253 follow-up: 1.14.4 has no void dimension and defaults to lockdown. The original
- * task-249 condition {@code ClientState.interactionLocked() && isVoidClient(mc)} was inert for
+ * <p>1.14.4 has no void dimension and defaults to lockdown. The original
+ * condition {@code ClientState.interactionLocked() && isVoidClient(mc)} was inert for
  * real clients (lockdown freeze still measured W 0.1746 / S 0.1568 / ...). The freeze must apply
  * on {@code ClientState.interactionLocked()} alone, exactly like 1.15.2/1.20.1.</p>
  */
@@ -81,7 +81,7 @@ class ClientFreezeMovementTest {
         assertTrue(body.indexOf("if (ClientState.interactionLocked()) {") > 0,
                 "lock applies whenever ClientState.interactionLocked() (lockdown - 1.14.4 has no void)");
         assertFalse(body.contains("interactionLocked() && isVoidClient") || body.contains("isVoidClient(mc)"),
-                "task-253: no void-only gate may remain; 1.14.4 defaults to lockdown");
+                "no void-only gate may remain; 1.14.4 defaults to lockdown");
         int replace = body.indexOf("mc.player.movementInput = new FrozenMovementInput()");
         assertTrue(replace > 0, "must replace the live KeyboardInput with FrozenMovementInput");
         assertTrue(body.indexOf("savedNormalInput = cur") > 0, "must remember original input");
@@ -89,7 +89,7 @@ class ClientFreezeMovementTest {
                 "must restore normal WASD input after auth/leave");
         assertTrue(body.indexOf("mc.player.setMotion(0.0D, 0.0D, 0.0D)") > 0, "velocity still zeroed every tick");
         // Look-only freedom must stay untouched by the freeze.
-        String enforceOnly = body.substring(0, body.indexOf("// ------------------------------------------------------------------ UX_STANDARD"));
+        String enforceOnly = body.substring(0, body.indexOf("// ------------------------------------------------------------------ "));
         assertFalse(enforceOnly.contains("setYRot") || enforceOnly.contains("setXRot")
                 || enforceOnly.contains("rotationYaw") || enforceOnly.contains("rotationPitch"),
                 "freeze must never touch camera rotation");

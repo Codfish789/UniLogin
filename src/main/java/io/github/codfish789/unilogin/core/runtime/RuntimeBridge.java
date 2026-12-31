@@ -73,7 +73,7 @@ public interface RuntimeBridge {
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
     /**
-     * P1 (1.7.10 same-source audit): feet Y of a safe grounded relock anchor at (x, z) near y,
+     * (1.7.10 same-source audit): feet Y of a safe grounded relock anchor at (x, z) near y,
      * scanning downward for solid ground with two passable blocks above. Used by
      * relockAfterLogout so an authenticated player knocked into mid-air who runs /logout does not
      * get anchored floating (which causes vanilla "floating too long" kicks). Default keeps y for
@@ -106,7 +106,7 @@ public interface RuntimeBridge {
     default void onInfoDisconnect(UUID playerId) {
     }
 
-    // ---- UX_STANDARD title / actionbar reminders (default no-op for test bridges) ----
+    // ---- title / actionbar reminders (default no-op for test bridges) ----
 
     /**
      * Shows the persistent gradient title (localized plain word, e.g. Register/Login) and the
@@ -134,7 +134,7 @@ public interface RuntimeBridge {
     default void clearReminderTitle(UUID playerId) {
     }
 
-    // ---- UX_STANDARD void isolation (default no-op for test bridges) ----
+    // ---- void isolation (default no-op for test bridges) ----
 
     /** Vanilla game mode id: 0 survival, 1 creative, 2 adventure, 3 spectator. */
     default int gameMode(UUID playerId) {
@@ -154,7 +154,7 @@ public interface RuntimeBridge {
      * Whether this platform can host the data-driven {@code unilogin:void} dimension. 1.13.2 has
      * no data-pack dimensions (they only exist from 1.16.2), so the Forge bridge returns
      * false; configured {@code void} then falls back to lockdown with a WARN instead of faking it
-     * with a Java-registered dimension. See docs/VERIFICATION.md.
+     * with a Java-registered dimension..
      */
     default boolean supportsVoidIsolation() {
         return false;

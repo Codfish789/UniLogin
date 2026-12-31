@@ -43,7 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * SCHEMA §3.3.2/§3.3.1 premium paths: SPI strong-trust auto-provision (no password), the negative
+ * premium paths: SPI strong-trust auto-provision (no password), the negative
  * "no strong evidence => no auto pass / cannot set password on passwordless premium row" rules,
  * REQUIRE_ALL first-set-password, and the TrueUUID reflection bridge against an upstream API stub.
  */

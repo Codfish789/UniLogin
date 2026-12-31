@@ -30,7 +30,7 @@ public final class ClientEvents {
     private static MovementInput savedNormalInput;
 
     /**
-     * task-249 P2 (legacy-client task-245): 1.14.4 previously only zeroed the fields of the live
+     * (legacy-client): 1.14.4 previously only zeroed the fields of the live
      * KeyboardInput from ClientTick/PlayerTick events. Vanilla's KeyboardInput.tick() runs again
      * after those hooks and before travel, overwriting moveForward/moveStrafe/jump/sprint ->
      * transient client-side displacement (maxDev up to 0.86 for W+SPACE+SPRINT) before the server
@@ -90,7 +90,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        // P0 waiting room: freeze local movement input while locked in unilogin:void. Looking
+        // waiting room: freeze local movement input while locked in unilogin:void. Looking
         // around (mouse/rotation) is untouched. Runs on both phases so input set by the key
         // handler cannot leak into this tick's travel.
         enforceVoidMovementLock();
@@ -119,7 +119,7 @@ public final class ClientEvents {
     }
 
     /**
-     * UX P0 2026-12-25 / task-253: unauthenticated locked players (1.14.4 is lockdown-only;
+     * Unauthenticated locked players (1.14.4 is lockdown-only;
      * there is no void dimension) must be completely unable to move. The server pulls back every
      * tick; this client-side lock replaces the movement input so local prediction stays at zero.
      * View rotation is never modified; unlocked / authenticated / exempt players are unaffected
@@ -132,11 +132,11 @@ public final class ClientEvents {
                 return;
             }
             if (ClientState.interactionLocked()) {
-                // task-249/task-253 P2: replace KeyboardInput with a frozen MovementInput subclass
+                // replace KeyboardInput with a frozen MovementInput subclass
                 // whose tick(boolean,boolean) always zeroes every field. Merely zeroing the current
                 // KeyboardInput fields was overwritten by the next vanilla input tick before
-                // travel (transient 0.08-0.86 block displacement in legacy-client task-245/250).
-                // task-253: condition MUST be interactionLocked() only - 1.14.4 has no void
+                // travel (transient 0.08-0.86 block displacement in legacy-client).
+                // condition MUST be interactionLocked() only - 1.14.4 has no void
                 // dimension and defaults to lockdown; gating on isVoidClient made this whole fix
                 // inert for real 1.14.4 clients (lockdown maxDev W 0.1746 / S 0.1568 / ...).
                 MovementInput cur = mc.player.movementInput;
@@ -169,7 +169,7 @@ public final class ClientEvents {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §4 local lock
+    // ------------------------------------------------------------------ local lock
 
     private static boolean isLocalPlayer(PlayerEntity p) {
         try {
@@ -189,7 +189,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onLocalInteract(PlayerInteractEvent event) {
         if (ClientState.interactionLocked() && isLocalPlayer(event.getPlayer())) {
-            // 2026-12-25 audit: PlayerInteractEvent base / LeftClickEmpty / RightClickEmpty are
+            // audit: PlayerInteractEvent base / LeftClickEmpty / RightClickEmpty are
             // NOT @Cancelable — setCanceled(true) on them throws UnsupportedOperationException and
             // can crash the client on left/right click air. Only cancel cancelable subclasses.
             safeCancel(event);

@@ -10,7 +10,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 import org.junit.jupiter.api.Test;
 
 /**
- * P1 reconnect-state audit (same source as the 1.8.9 legacy-client finding): after the third wrong
+ * reconnect-state audit (same source as the 1.8.9 legacy-client finding): after the third wrong
  * password kick, the same-JVM reconnect must not keep helloSent=true (otherwise the first Challenge
  * does not re-send ClientHello -> server s.hello=false -> /login gui and hello locale do not work).
  *

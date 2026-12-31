@@ -38,7 +38,7 @@ import org.apache.logging.log4j.LogManager;
  *
  * <p>Forge 1.14.4 / 28.2.x does not ship SpongePowered Mixin, so this branch has no Mixin
  * dependency: duplicate-login refusal and other guards are implemented through Forge events and
- * vanilla packets (see docs/VERIFICATION.md deviations).</p>
+ * vanilla packets.</p>
  */
 @Mod(UniLoginMod.MOD_ID)
 public final class UniLoginMod {

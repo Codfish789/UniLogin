@@ -90,7 +90,7 @@ public final class ForgeEvents {
         } catch (Throwable t) {
             LOG.warn("UniLogin could not set overworld keepLoaded: {}", t.getClass().getSimpleName());
         }
-        // P1 task-137: Forge 1.14.4 has no Mixin runtime, but the public MinecraftServer
+        // Forge 1.14.4 has no Mixin runtime, but the public MinecraftServer
         // setPlayerList hook lets us install a DedicatedPlayerList subclass whose
         // canPlayerLogin() runs BEFORE vanilla's getPlayerByUUID/createPlayerForUser duplicate
         // kick and rejects only the newcomer (old same-UUID / same-name session preserved).
@@ -190,7 +190,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
      * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
      * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
      *
@@ -407,7 +407,7 @@ public final class ForgeEvents {
     }
 
     private static void cancel(Event event) {
-        // 2026-12-25 audit invariant (1.8.9/1.13.2 P0): NEVER call Event#setCanceled on a
+        // audit invariant (1.8.9/1.13.2): NEVER call Event#setCanceled on a
         // non-@Cancelable event. 1.14.4 EventBus throws UnsupportedOperationException (swallowed
         // here previously), which silently disabled protections like LivingSetAttackTargetEvent.
         if (event == null || !event.isCancelable()) {
@@ -618,7 +618,7 @@ public final class ForgeEvents {
     // ------------------------------------------------------------------ protection hooks
 
     /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Uses the server's authoritative level state.
      */
