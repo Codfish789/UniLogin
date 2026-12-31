@@ -87,7 +87,7 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 /**
- * task-76 P1-2 runtime filter: suppresses world-data / entity / position / block / particle /
+ * runtime filter: suppresses world-data / entity / position / block / particle /
  * sound / map / world-border S2C packets while a locked player is still in the pre-void join
  * window. Mirrors {@link io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy#PRE_VOID_S2C_DROP}
  * using {@code Class} literals (26.4.1 production packets are Mojang-named classes; simple-name
@@ -136,7 +136,7 @@ public final class LockedPacketFilter {
             ClientboundUpdateMobEffectPacket.class);
 
     /**
-     * task-82: other-player information channels that must be dropped for the entire locked void
+     * other-player information channels that must be dropped for the entire locked void
      * episode (pre-void + in void, until authentication): boss bars, other players' chat
      * suggestions / disguised chat, death messages, tab header/footer, scoreboard / teams.
      * Signed player chat ({@code ClientboundPlayerChatPacket}) is suppressed at
@@ -238,7 +238,7 @@ public final class LockedPacketFilter {
     }
 
     /**
-     * task-82: suppress vanilla "X joined the game" / "X left the game" system messages while locked
+     * suppress vanilla "X joined the game" / "X left the game" system messages while locked
      * so other players' names don't leak through chat. UniLogin's own system messages (guide, errors,
      * registration/login confirmations, which may be unprefixed error strings such as "Incorrect
      * password.") are not translatable join/leave keys and are kept.

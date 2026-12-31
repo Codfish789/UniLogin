@@ -21,7 +21,7 @@ MIXIN_DIRS = [
     os.path.join(ROOT, "src", "main", "java", "io", "github", "codfish789", "unilogin", "forge", "mixin"),
     os.path.join(ROOT, "src", "main", "java", "io", "github", "codfish789", "unilogin", "forge", "client", "mixin"),
 ]
-JAVAP = os.path.join(os.environ.get("JAVA_HOME", r"C:\Program Files\Java\jdk-25.0.4.1"), "bin", "javap.exe")
+JAVAP = os.path.join(os.environ["JAVA_HOME"], "bin", "javap.exe" if os.name == "nt" else "javap") if os.environ.get("JAVA_HOME") else "javap"
 
 
 def default_jar():

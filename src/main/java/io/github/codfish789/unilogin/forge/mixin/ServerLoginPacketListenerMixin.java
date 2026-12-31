@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 26.4.1 duplicate-login guard (task-81 P1 equivalent), login stage.
+ * 26.4.1 duplicate-login guard (equivalent), login stage.
  *
  * <p>26.4.1 vanilla {@code ServerLoginPacketListenerImpl.handleHello} starts verification, and the
  * duplicate-login disconnect of the EXISTING session can happen before the configuration handler

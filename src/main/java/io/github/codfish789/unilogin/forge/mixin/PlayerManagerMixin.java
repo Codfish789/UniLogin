@@ -31,7 +31,7 @@ public abstract class PlayerManagerMixin {
     }
 
     /**
-     * H-06: Forge fires PlayerLoggedInEvent AFTER PlayerList.placeNewPlayer already sent
+     * Forge fires PlayerLoggedInEvent AFTER PlayerList.placeNewPlayer already sent
      * scoreboard, Tab list, world chunks/entities, and boss bars and called resumeFlushing().
      * Register the initial locked AuthSession right before updateEntireScoreboard (after
      * ServerGamePacketListenerImpl / ClientboundLoginPacket / ClientboundPlayerAbilitiesPacket)

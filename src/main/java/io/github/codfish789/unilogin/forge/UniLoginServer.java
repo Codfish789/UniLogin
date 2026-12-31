@@ -245,13 +245,13 @@ public final class UniLoginServer {
 
     // ------------------------------------------------------------------ text / i18n helpers
 
-    /** task-81 26.4.1: running server reference for pre-accept duplicate-login checks. */
+    /** 26.4.1: running server reference for pre-accept duplicate-login checks. */
     public MinecraftServer getServer() {
         return server;
     }
 
     /**
-     * task-81 26.4.1: localized duplicate-login disconnect text for the rejected NEW connection
+     * 26.4.1: localized duplicate-login disconnect text for the rejected NEW connection
      * (the existing session is kept untouched). Sent via {@code ServerCommonPacketListenerImpl.disconnect(Component)}
      * from the login-hello and configuration-finished guards.
      */
@@ -400,13 +400,13 @@ public final class UniLoginServer {
         if (player == null) {
             return;
         }
-        // task-43: restore gamemode + overworld/return position before any kick/timeout/shutdown
+        // restore gamemode + overworld/return position before any kick/timeout/shutdown
         // disconnect so playerdata is never saved while the player is in the void dimension.
         AuthSession s = null;
         try {
             s = sessions.get(player.getUUID());
             if (s != null) {
-                // task-76/82: clear title/actionbar while still in the void (filters still see void
+                // clear title/actionbar while still in the void (filters still see void
                 // active), then disable all outbound filters for the drain/restore so ClearTitle,
                 // actionbar, Respawn/position and the Kick packet are delivered exactly as before.
                 s.isolationVoidDisconnecting = true;
@@ -439,7 +439,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-43: called from the HEAD of {@code ServerPlayNetworkHandler.onDisconnected}, before
+     * called from the HEAD of {@code ServerPlayNetworkHandler.onDisconnected}, before
      * vanilla removes/saves the player, so a void-isolated player is returned to their anchor
      * first (arbitrary client disconnect / network drop). Idempotent.
      */
@@ -479,14 +479,14 @@ public final class UniLoginServer {
         }
     }
 
-    /** task-43: true when new / relocked unauthenticated episodes should use void isolation. */
+    /** true when new / relocked unauthenticated episodes should use void isolation. */
     public boolean isVoidIsolationEnabled() {
         return IsolationPolicy.voidUsable(config.protocol.isolationMode,
                 config.protection.safeSpawnEnabled, config.protection.inventoryBackupEnabled);
     }
 
     /**
-     * task-76 P1-2: true while this locked player's pre-void outbound world data must be dropped
+     * true while this locked player's pre-void outbound world data must be dropped
      * (join window before {@code isolationVoidActive=true}). Never filters explicit lockdown,
      * authenticated/returning players, players already in the void, exempt sessions, closed
      * sessions, or when the void dimension is missing / void entry failed (lockdown fallback).
@@ -541,7 +541,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-82: restore the complete player list (Tab: all online players) after successful
+     * restore the complete player list (Tab: all online players) after successful
      * authentication, because the locked episode only delivered the player's own entry.
      */
     public void resyncPlayerListAfterAuth(ServerPlayer player) {
@@ -571,7 +571,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-82 follow-up (sec-auditor): Team / Scoreboard / BossBar packets are suppressed while a
+     * Team / Scoreboard / BossBar packets are suppressed while a
      * locked player is isolated, so after authentication re-send the current server state just
      * like vanilla PlayerManager.sendScoreboard + BossBarManager.onPlayerConnect do on join:
      * every team (createAddOrModifyPacket(team, true)), every objective's display/start-tracking
@@ -602,7 +602,7 @@ public final class UniLoginServer {
                 } catch (Throwable ignored) {
                     // continue with direct resend below
                 }
-                // sec-auditor: CustomBossEvent.onPlayerConnect only sends add when the player was
+                // CustomBossEvent.onPlayerConnect only sends add when the player was
                 // newly added to its viewers set; a locked player was already a viewer when the
                 // BossBar add packet was filtered, so onPlayerConnect is a no-op. Explicitly re-send
                 // the add packet for every custom boss bar the player is currently a viewer of.
@@ -622,7 +622,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-231 (same source as 1.20.4-Forge task-219 / 1.21.1-Forge task-205): metadata-only
+     * (same source as 1.20.4-Forge / 1.21.1-Forge): metadata-only
      * client-side pre-clear before the auth restore. Removes any team / score / objective /
      * display-slot / viewer-bossbar objects the client may already hold (join-time pre-existing
      * metadata or a previous episode), so the subsequent current-state create/add packets in
@@ -697,7 +697,7 @@ public final class UniLoginServer {
         }
     }
     /**
-     * task-82: /logout relock removes all other online players from the locked player's Tab (the
+     * /logout relock removes all other online players from the locked player's Tab (the
      * locked view only contains self again). Other-player info channels are dropped by the outbound
      * filter while locked; auth resync re-adds everyone.
      */
@@ -732,7 +732,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-97 (sync with 1.20.1-Fabric task-91): when an authenticated player is relocked
+     * (sync with 1.20.1-Fabric): when an authenticated player is relocked
      * ({@code /logout}), the outbound filter only suppresses NEW Team/Scoreboard/BossBar packets;
      * metadata already delivered to the client during the authenticated phase (sidebar, teams,
      * command boss bars) would stay visible. Actively clear the client's metadata model while
@@ -814,7 +814,7 @@ public final class UniLoginServer {
         }
     }
 
-    /** task-82: true while the server is intentionally sending a player-list resync/hide packet. */
+    /** true while the server is intentionally sending a player-list resync/hide packet. */
     public boolean isIsolationListSyncBypass(ServerPlayer player) {
         if (player == null) {
             return false;
@@ -941,7 +941,7 @@ public final class UniLoginServer {
             }
         }
         lastMaintenanceAt = System.currentTimeMillis();
-        // task-81 P2: CommandRegistrationCallback ran before config/INSTANCE existed; register
+        // CommandRegistrationCallback ran before config/INSTANCE existed; register
         // configured aliases (/l /reg /cp /ul ...) now that SERVER_STARTED has the config loaded.
         try {
             ForgeCommands.registerConfiguredAliases(server);
@@ -1025,7 +1025,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * H-06: invoked from {@code PlayerManagerMixin} inside {@code PlayerList.placeNewPlayer} right
+     * invoked from {@code PlayerManagerMixin} inside {@code PlayerList.placeNewPlayer} right
      * before {@code updateEntireScoreboard} and {@code resumeFlushing()}. Registers the initial
      * locked {@link AuthSession} early so pre-void and locked-info outbound filters suppress
      * initial scoreboard, Tab, world chunk/entity, and bossbar packets. Exempt joins (online-mode
@@ -1251,7 +1251,7 @@ public final class UniLoginServer {
             }
             return;
         }
-        // task-43: best-effort restore before session state is dropped (also handled at the mixin
+        // best-effort restore before session state is dropped (also handled at the mixin
         // HEAD of onDisconnected and in disconnect(), before vanilla saves/removes the player).
         AuthSession existing = sessions.get(player.getUUID());
         if (existing != null) {
@@ -2009,7 +2009,7 @@ public final class UniLoginServer {
                             player.level().registryAccess(), s.restoreInventory);
                     player.getInventory().clearContent();
                     player.getInventory().load(readView.listOrEmpty("inventory", ItemStackWithSlot.CODEC));
-                    // C-03: restore saved equipment slots (armor, offhand, body, saddle); backward-compatible
+                    // restore saved equipment slots (armor, offhand, body, saddle); backward-compatible
                     // with older rows that lack the "equipment" key.
                     readView.read("equipment", EntityEquipment.CODEC).ifPresent(eq -> {
                         for (EquipmentSlot slot : EquipmentSlot.values()) {
@@ -2120,7 +2120,7 @@ public final class UniLoginServer {
         closeSession(s, "restore-failed:" + category);
     }
 
-    /** H-02: shared force-login completion routing through pending_restore, title clear, and metadata resync. */
+    /** shared force-login completion routing through pending_restore, title clear, and metadata resync. */
     void completeForceLogin(AuthSession s, ServerPlayer player, Database.AccountRecord account, long token,
                             Runnable onSuccess, Runnable onRestoreFail) {
         if (s == null || player == null || account == null
@@ -2170,7 +2170,7 @@ public final class UniLoginServer {
         s.ledger.clear();
         s.currentNonce = null;
         s.rsa = null;
-        clearTitle(s, player); // task-40: auth success clears the persistent reminder title/subtitle
+        clearTitle(s, player); // auth success clears the persistent reminder title/subtitle
         s.reminderActive = false;
         s.restoreArmed = false;
         s.restoreRow = null;
@@ -2192,7 +2192,7 @@ public final class UniLoginServer {
                 // Active-OK notification (e.g. /unilogin forcelogin while GUI is open) closes LoginScreen.
                 send(s, new Messages.AuthResult(0, 0, 0, 0xFF, 0, 0, o.authMethod == 0 ? 1 : o.authMethod));
             }
-            // task-36: one short green confirmation line after a successful GUI (AuthSubmit) or
+            // one short green confirmation line after a successful GUI (AuthSubmit) or
             // auto authentication, so old "not registered"/guide chat lines are not the last word.
             if (o.apiMethod != AuthMethod.FORCE_LOGIN) {
                 chat(player, ClientViewPolicy.authSuccessChatKey(o.registerEvent || action == ProtocolConstants.ACTION_REGISTER),
@@ -2200,9 +2200,9 @@ public final class UniLoginServer {
             }
         }
         ProtectionManager.onUnlock(s, player);
-        // task-82: locked sessions only show self in Tab and suppress team/scoreboard/bossbar;
+        // locked sessions only show self in Tab and suppress team/scoreboard/bossbar;
         // after auth re-send the full player list + current scoreboard/team/bossbar state.
-        // task-231 (task-222 RISK-B): metadata-only pre-clear BEFORE any auth resync (incl.
+        // metadata-only pre-clear BEFORE any auth resync (incl.
         // player-list/Tab + team/objective/display/bossbar current-state create/add): a client
         // may already hold join-time pre-existing metadata during the locked episode, so the
         // restore below must clear first or the second ADD throws "already exists"/Network
@@ -2262,29 +2262,29 @@ public final class UniLoginServer {
     }
 
     private int remainingAuthSeconds(AuthSession s) {
-        // task-40: single source of truth shared with the persistent title subtitle countdown.
+        // single source of truth shared with the persistent title subtitle countdown.
         return ReminderStyle.remainingSeconds(s.authDeadline, System.currentTimeMillis());
     }
 
     private int uiDefaultModeValue() {
-        // LOGIN_MODE §2.1: Challenge.defaultUiMode returns the forced value in GUI/CHAT mode, else ui.defaultUiMode.
+        // Challenge.defaultUiMode returns the forced value in GUI/CHAT mode, else ui.defaultUiMode.
         return LoginModePolicy.challengeDefaultUiMode(config.ui.loginMode, config.ui.defaultUiMode);
     }
 
-    /** LOGIN_MODE §3: forced-CHAT channel rules apply to unauthenticated CHAT sessions that are not protocol-mismatched. */
+    /** forced-CHAT channel rules apply to unauthenticated CHAT sessions that are not protocol-mismatched. */
     private boolean forcedChatChannels(AuthSession s) {
         return LoginModePolicy.forcedChatChannels(config.ui.loginMode, s.mode, s.incompatible)
                 && s.state == AuthState.UNAUTHENTICATED;
     }
 
-    /** LOGIN_MODE §3.2: custom chatText with {player}/{seconds}/{attempts}/{min}/{max} (unknown placeholders kept literal). */
+    /** custom chatText with {player}/{seconds}/{attempts}/{min}/{max} (unknown placeholders kept literal). */
     private String customChatText(AuthSession s, String template) {
         return LoginModePolicy.chatText(template, s.username, remainingAuthSeconds(s),
                 ReminderStyle.remainingAttemptsForDisplay(s.remainingAttempts),
                 config.security.password.minLength, config.security.password.maxLength);
     }
 
-    /** LOGIN_MODE §3.2: send a custom chat line with the standard prefix (an existing [UniLogin] prefix is not duplicated). */
+    /** send a custom chat line with the standard prefix (an existing [UniLogin] prefix is not duplicated). */
     private void sendCustomChat(AuthSession s, ServerPlayer p, String rendered) {
         if (p == null || rendered == null || rendered.isEmpty()) {
             return;
@@ -2315,7 +2315,7 @@ public final class UniLoginServer {
         int authSec = remainingAuthSeconds(s);
         PasswordPolicy.Rules rules = config.security.rules();
         String locale = s.clientLocale;
-        // LOGIN_MODE §3: serverAnnouncement / Challenge.welcome only follows the first chat guide
+        // serverAnnouncement / Challenge.welcome only follows the first chat guide
         // (chatOn); forced CHAT + showChat=false + compatible => empty welcome; AUTO/GUI/incompatible keep legacy.
         Messages.Challenge ch = new Messages.Challenge(nonce, ProtocolCrypto.encodeSpki(s.rsa.getPublic()),
                 uiDefaultModeValue(), ttlSec, authSec, Math.max(0, Math.min(255, s.remainingAttempts)),
@@ -2343,7 +2343,7 @@ public final class UniLoginServer {
         if (!s.hello || s.state != AuthState.UNAUTHENTICATED || s.closed) {
             return;
         }
-        clearTitle(s, playerOf(s)); // task-40: opening the GUI clears any persistent title reminder
+        clearTitle(s, playerOf(s)); // opening the GUI clears any persistent title reminder
         s.mode = ProtocolConstants.UI_GUI;
         s.reminderActive = false;
         s.lastGuiOpenAt = System.currentTimeMillis();
@@ -2366,7 +2366,7 @@ public final class UniLoginServer {
         }
         long now = System.currentTimeMillis();
         if (forcedChatChannels(s)) {
-            // LOGIN_MODE §3.1 forced CHAT: titleOn=showTitle (independent of interval/display),
+            // forced CHAT: titleOn=showTitle (independent of interval/display),
             // chatOn=showChat (first guide + interval>0 periodic reminder; serverAnnouncement follows the
             // first chat guide and is sent only while chatOn). No automatic GUI button in forced CHAT.
             boolean showChat = config.ui.chatLogin.showChat;
@@ -2411,7 +2411,7 @@ public final class UniLoginServer {
         args.put("min", config.security.password.minLength);
         args.put("max", config.security.password.maxLength);
         args.put("attempts", Math.max(0, s.remainingAttempts));
-        // task-34: on the REGISTER form (unregistered player) switching to chat must guide
+        // on the REGISTER form (unregistered player) switching to chat must guide
         // /register, never /login. The chatMode login guide is only for the LOGIN form.
         String key = ClientViewPolicy.chatGuideKey(chatModeSwitch,
                 s.currentForm == ProtocolConstants.FORM_REGISTER);
@@ -2427,7 +2427,7 @@ public final class UniLoginServer {
         int reminderInterval = config.protocol.chatReminderIntervalSeconds;
         s.reminderActive = ClientViewPolicy.reminderEnabled(reminderInterval);
         s.nextReminderAt = now + Math.max(1, reminderInterval) * 1000L;
-        // task-40: default title display -> persistent title + per-second subtitle countdown
+        // default title display -> persistent title + per-second subtitle countdown
         // (only while reminders are enabled, i.e. interval > 0). display=chat / interval=0 -> no title.
         if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval)) {
             sendPersistentTitleStart(s, p);
@@ -2437,7 +2437,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * Sends the single short logout line for a /logout (task-36: CHAT mode gets &quot;Logged out.&quot;
+     * Sends the single short logout line for a /logout (CHAT mode gets &quot;Logged out.&quot;
      * plus the clickable [Window login] button; a vanilla/no-hello client gets &quot;Logged out.&quot;
      * plus the /login usage hint instead). GUI-mode compatible clients get no chat line at all
      * (the GUI reopens directly). Never used for normal chat guides/reminders.
@@ -2468,7 +2468,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * Periodic reminder for a CHAT-mode, unauthenticated player (task-38, default every 10s).
+     * Periodic reminder for a CHAT-mode, unauthenticated player (default every 10s).
      * {@code protocol.chatReminderDisplay} selects where it is shown: {@code title} (default) sends
      * a short title + subtitle + fade packet trio; {@code chat} sends the existing short one-line
      * chat reminder. GUI mode / authenticated players never receive periodic reminders. The first
@@ -2483,12 +2483,12 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-40 big title: ASCII brackets in accent colours + per-character teal→violet gradient,
+     * big title: ASCII brackets in accent colours + per-character teal→violet gradient,
      * bold; localized word (Register/Login). ASCII-only so no missing-glyph boxes on any client.
      */
     private Component reminderTitleComponent(AuthSession s, ServerPlayer p, boolean register) {
         if (forcedChatChannels(s)) {
-            // LOGIN_MODE §3.2: titleText replaces only the main title (no automatic [ ] wrapping; {player} replaced).
+            // titleText replaces only the main title (no automatic [ ] wrapping; {player} replaced).
             String custom = config.ui.chatLogin.titleText;
             if (custom != null && !custom.isEmpty()) {
                 String rendered = LoginModePolicy.titleText(custom, s.username);
@@ -2515,7 +2515,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-69 subtitle: command hint only (cyan bold command, gray args); the countdown and remaining
+     * subtitle: command hint only (cyan bold command, gray args); the countdown and remaining
      * attempts live in the actionbar (overlay message) above the hotbar, not in the subtitle.
      */
     private Component reminderSubtitleComponent(AuthSession s, ServerPlayer p) {
@@ -2525,7 +2525,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-69 actionbar (the smallest title, above the hotbar): Time left + Attempts left, localized
+     * actionbar (the smallest title, above the hotbar): Time left + Attempts left, localized
      * labels gray and numbers gold bold. Attempts come from the real server-side remainingAttempts
      * (3-&gt;2-&gt;1 after wrong passwords); refreshed every second and immediately when either value changes.
      * Sent for every unauthenticated CHAT player including no-mod/vanilla (s.hello=false).
@@ -2567,7 +2567,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-69 per-second actionbar refresh: only ClientboundSetActionBarTextPacket (title/subtitle
+     * per-second actionbar refresh: only ClientboundSetActionBarTextPacket (title/subtitle
      * remain visible; no fade/timer reset). Also called early when seconds or real attempts change.
      */
     private void sendTitleActionbarRefresh(AuthSession s, ServerPlayer p, int seconds, int attempts) {
@@ -2606,7 +2606,7 @@ public final class UniLoginServer {
         }
     }
 
-    /** task-38/40 chat display mode unchanged: every interval one short one-line chat reminder, no title. */
+    /** chat display mode unchanged: every interval one short one-line chat reminder, no title. */
     private void sendChatReminder(AuthSession s, ServerPlayer p) {
         if (p == null || s.closed || s.state != AuthState.UNAUTHENTICATED) {
             return;
@@ -2619,7 +2619,7 @@ public final class UniLoginServer {
             return;
         }
         if (forcedChatChannels(s)) {
-            // LOGIN_MODE §3.1/§3.2 forced CHAT: showChat controls guide/reminder chat lines; chatReminderDisplay
+            // forced CHAT: showChat controls guide/reminder chat lines; chatReminderDisplay
             // is ignored; chatText (if non-empty) replaces the built-in reminder line.
             if (!config.ui.chatLogin.showChat) {
                 s.chatReminderAt = Long.MAX_VALUE;
@@ -2646,7 +2646,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-40: apply a config reload immediately for online sessions: title→chat clears the
+     * apply a config reload immediately for online sessions: title→chat clears the
      * persistent title and starts the chat schedule; chat→title starts the persistent title;
      * interval=0 clears it; GUI/authenticated sessions never keep a title.
      */
@@ -2667,7 +2667,7 @@ public final class UniLoginServer {
                 continue;
             }
             if (forcedChatChannels(s)) {
-                // LOGIN_MODE §3.1 reload: showTitle/showChat/titleText/chatText apply immediately to online CHAT
+                // reload: showTitle/showChat/titleText/chatText apply immediately to online CHAT
                 // sessions; loginMode itself only affects new connections / the next reauth episode.
                 boolean showTitle = config.ui.chatLogin.showTitle;
                 boolean showChat = config.ui.chatLogin.showChat;
@@ -2789,7 +2789,7 @@ public final class UniLoginServer {
             return;
         }
         if (s.hello) {
-            // LOGIN_MODE §2.1 duplicate ClientHello: forced modes still return the forced mode + SERVER_DEFAULT.
+            // duplicate ClientHello: forced modes still return the forced mode + SERVER_DEFAULT.
             int dupMode = LoginModePolicy.duplicateHelloMode(config.ui.loginMode, s.mode, config.ui.defaultUiMode);
             sendModeState(s, dupMode, dupMode == ProtocolConstants.UI_GUI,
                     LoginModePolicy.duplicateHelloReason(config.ui.loginMode));
@@ -2803,12 +2803,12 @@ public final class UniLoginServer {
             s.clientLocale = loc;
         }
         int pref = hello.preferredUiMode();
-        // LOGIN_MODE §2.1: AUTO honours pref/defaultUiMode; GUI/CHAT are server-forced (pref ignored, SERVER_DEFAULT).
+        // AUTO honours pref/defaultUiMode; GUI/CHAT are server-forced (pref ignored, SERVER_DEFAULT).
         int effective = LoginModePolicy.effectiveMode(config.ui.loginMode, config.ui.defaultUiMode, pref);
         int reason = LoginModePolicy.modeReason(config.ui.loginMode, pref);
         s.mode = effective;
         if (effective == ProtocolConstants.UI_GUI) {
-            clearTitle(s, player); // task-40: GUI mode never shows a persistent reminder title
+            clearTitle(s, player); // GUI mode never shows a persistent reminder title
             s.reminderActive = false;
             sendModeState(s, ProtocolConstants.UI_GUI, true, reason);
             send(s, new Messages.OpenGui(s.currentForm, remainingAuthSeconds(s), ProtocolConstants.OPEN_REASON_INITIAL));
@@ -2836,7 +2836,7 @@ public final class UniLoginServer {
         int now = 0;
         LoginModePolicy.SwitchAction action = LoginModePolicy.modeSwitch(config.ui.loginMode, ms.requestedMode());
         if (action == LoginModePolicy.SwitchAction.FORCE_GUI_REOPEN) {
-            // LOGIN_MODE §2.2 forced GUI: reject ModeSwitch(CHAT) -> stay GUI, no CHAT ModeState/guide,
+            // forced GUI: reject ModeSwitch(CHAT) -> stay GUI, no CHAT ModeState/guide,
             // clear title/reminders, reopen GUI directly (no cooldown wait) with SERVER_DEFAULT + CLIENT_REQUEST.
             clearTitle(s, player);
             s.mode = ProtocolConstants.UI_GUI;
@@ -2847,7 +2847,7 @@ public final class UniLoginServer {
             return;
         }
         if (action == LoginModePolicy.SwitchAction.FORCE_CHAT_REJECT) {
-            // LOGIN_MODE §2.2 forced CHAT: reject ModeSwitch(GUI) -> stay CHAT, ModeState(CHAT,false,SERVER_DEFAULT),
+            // forced CHAT: reject ModeSwitch(GUI) -> stay CHAT, ModeState(CHAT,false,SERVER_DEFAULT),
             // never send OpenGui; re-arm title/chat channels (a guide only when showChat=true; no error/logout line).
             s.mode = ProtocolConstants.UI_CHAT;
             sendModeState(s, ProtocolConstants.UI_CHAT, false, ProtocolConstants.MODE_REASON_SERVER_DEFAULT);
@@ -2863,13 +2863,13 @@ public final class UniLoginServer {
             boolean cooling = config.protocol.guiReopenCooldownMs > 0 && s.lastGuiOpenAt > 0
                     && nowMs < s.lastGuiOpenAt + config.protocol.guiReopenCooldownMs;
             if (cooling) {
-                clearTitle(s, player); // task-40: leaving CHAT for GUI clears the persistent title
+                clearTitle(s, player); // leaving CHAT for GUI clears the persistent title
                 s.mode = ProtocolConstants.UI_GUI;
                 sendModeState(s, ProtocolConstants.UI_GUI, false, ProtocolConstants.MODE_REASON_CLIENT_MODE_SWITCH);
                 chat(player, "unilogin.gui.notice.waiting", Map.of());
                 return;
             }
-            clearTitle(s, player); // task-40: leaving CHAT for GUI clears the persistent title
+            clearTitle(s, player); // leaving CHAT for GUI clears the persistent title
             s.mode = ProtocolConstants.UI_GUI;
             s.reminderActive = false;
             sendModeState(s, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_CLIENT_MODE_SWITCH);
@@ -3223,7 +3223,7 @@ public final class UniLoginServer {
         }
     }
 
-    /** M-02: run ERR_NOT_REGISTERED IP failure recording on authPool, never on the server main thread. */
+    /** run ERR_NOT_REGISTERED IP failure recording on authPool, never on the server main thread. */
     private void recordNotRegisteredIpFailureOffThread(AuthSession s, Stage1Result r, long now) {
         r.errorCode = ResultCode.ERR_NOT_REGISTERED.code();
         r.rotate = true;
@@ -3500,7 +3500,7 @@ public final class UniLoginServer {
                 o.authSource = AuthSource.valueOf(lr.account.authSource);
                 o.account = lr.account;
                 o.rotate = false;
-                // RUNTIME §8 audit event enum: successful password login has no dedicated event
+                // audit event enum: successful password login has no dedicated event
                 // (covered by REGISTER / PASSWORD_CHANGE / LOGOUT / ADMIN_CMD where applicable).
                 if (r1 != null && res(r1) == R_MIGRATE) {
                     audit.log("MIGRATION", "INFO", s.username, s.playerId.toString(), s.ip, "auto_password", s.username,
@@ -4225,7 +4225,7 @@ public final class UniLoginServer {
                 }
                 int reminderInterval = config.protocol.chatReminderIntervalSeconds;
                 if (forcedChatChannels(s)) {
-                    // LOGIN_MODE §3.1 forced CHAT (independent channels): titleOn=showTitle regardless of
+                    // forced CHAT (independent channels): titleOn=showTitle regardless of
                     // interval / chatReminderDisplay; chatOn=showChat with its own chatReminderAt schedule.
                     boolean showTitle = config.ui.chatLogin.showTitle;
                     boolean showChat = config.ui.chatLogin.showChat;
@@ -4253,7 +4253,7 @@ public final class UniLoginServer {
                     if (!reminderOn) {
                         clearTitle(s, playerOf(s));
                     } else if (ClientViewPolicy.persistentTitleEnabled(config.protocol.chatReminderDisplay, reminderInterval)) {
-                        // task-40/69: persistent coloured title + command subtitle + per-second actionbar
+                        // persistent coloured title + command subtitle + per-second actionbar
                         // (Time left / Attempts left) while CHAT & unauthenticated.
                         if (s.mode == ProtocolConstants.UI_CHAT) {
                             ServerPlayer rp = playerOf(s);
@@ -4271,7 +4271,7 @@ public final class UniLoginServer {
                             clearTitle(s, playerOf(s));
                         }
                     } else {
-                        // task-38 display=chat: unchanged periodic short chat reminder, never a title.
+                        // display=chat: unchanged periodic short chat reminder, never a title.
                         if (s.titleShown) {
                             clearTitle(s, playerOf(s));
                         }
@@ -4333,12 +4333,12 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-73: look-only movement packets for locked players are allowed through to vanilla so the
+     * look-only movement packets for locked players are allowed through to vanilla so the
      * camera / yaw / pitch updates normally; the protection anchor orientation is kept in sync so a
      * later position snap-back or tick pull-back never resets the player's view.
      */
     public void onLookPacket(ServerPlayer player, float yaw, float pitch) {
-        // task-196: only the server thread may mutate the anchor look; off-thread callers return.
+        // only the server thread may mutate the anchor look; off-thread callers return.
         final net.minecraft.server.MinecraftServer lookServer = player == null || player.level() == null
                 ? null : player.level().getServer();
         if (lookServer == null || !MoveGuardPolicy.mayHandleOnCurrentThread(lookServer.isSameThread())) {
@@ -4359,12 +4359,12 @@ public final class UniLoginServer {
 
     /**
      * Called from the movement-packet mixin for a locked position-changing packet (cancelled, then
-     * snapped back). task-73: in void isolation there is NO 250ms throttle — every position change
+     * snapped back). in void isolation there is NO 250ms throttle — every position change
      * is snapped back immediately while preserving the player's current look; non-void lockdown
      * keeps its legacy 250ms correction throttle. Velocity/fall are cleared on void snap-back.
      */
     public void onMovePacket(ServerPlayer player, double x, double y, double z, float yaw, float pitch) {
-        // task-196: HEAD hooks call this from the Netty thread before ensureRunningOnSameThread.
+        // HEAD hooks call this from the Netty thread before ensureRunningOnSameThread.
         // Never mutate anchor/camera or teleport off-thread; the mixin returns without cancelling
         // so vanilla re-dispatches on the server thread, where this guard runs again.
         final net.minecraft.server.MinecraftServer moveServer = player == null || player.level() == null
@@ -4459,7 +4459,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-81 P1 (26.4.1 configuration stage): reject a duplicate login BEFORE vanilla
+     * (26.4.1 configuration stage): reject a duplicate login BEFORE vanilla
      * {@code ServerConfigurationPacketListenerImpl.handleConfigurationFinished} runs its
      * {@code PlayerList.getPlayer(uuid) != null -> disconnect(DUPLICATE_LOGIN)} check (that would
      * kick the EXISTING session before any player-connect guard can act). Called at HEAD of
@@ -4560,7 +4560,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-81 & LOW-2 (26.4.1 login hello stage): pre-verification duplicate check at login HELLO
+     * & LOW-2 (26.4.1 login hello stage): pre-verification duplicate check at login HELLO
      * runs on the Netty thread, so it reads ONLY the thread-safe {@link #sessions} ConcurrentHashMap
      * (never the non-thread-safe {@code PlayerList.getPlayers()} ArrayList).
      */
@@ -4602,14 +4602,14 @@ public final class UniLoginServer {
         return s != null && !s.closed && (s.state == AuthState.UNAUTHENTICATED || s.state == AuthState.AUTHENTICATING);
     }
 
-    // ------------------------------------------------------------------ block/inventory prediction resync (task-36)
+    // ------------------------------------------------------------------ block/inventory prediction resync
 
     /** Sends the authoritative server block state at {@code pos} to the player to correct client prediction. */
     public void resyncBlock(ServerPlayer player, BlockPos pos) {
         if (player == null || pos == null) {
             return;
         }
-        // task-196 P2 & H-07: HEAD hooks may call resync from the Netty thread; block-state reads and
+        // & HEAD hooks may call resync from the Netty thread; block-state reads and
         // packet writes must run on the server thread. Defer off-thread calls.
         net.minecraft.server.MinecraftServer srv = server;
         if (srv != null && MoveGuardPolicy.shouldDeferResync(srv.isSameThread())) {
@@ -4628,7 +4628,7 @@ public final class UniLoginServer {
             if (world == null) {
                 return;
             }
-            // H-07: bound reach (<= 16 blocks) and require already-loaded chunk so a locked client
+            // bound reach (<= 16 blocks) and require already-loaded chunk so a locked client
             // cannot trigger unbounded arbitrary-coordinate chunk loading via forged packet coords.
             if (pos.distToCenterSqr(player.getX(), player.getY(), player.getZ()) > 16.0 * 16.0) {
                 return;
@@ -4648,7 +4648,7 @@ public final class UniLoginServer {
         if (player == null) {
             return;
         }
-        // task-196 P2: defer off-thread inventory resync to the server thread.
+        // defer off-thread inventory resync to the server thread.
         net.minecraft.server.MinecraftServer srv = server;
         if (srv != null && MoveGuardPolicy.shouldDeferResync(srv.isSameThread())) {
             try {
@@ -4727,7 +4727,7 @@ public final class UniLoginServer {
     }
 
     /**
-     * task-71 i18n: ClientSettings may arrive late (no-mod/vanilla clients, or after a language
+     * i18n: ClientSettings may arrive late (no-mod/vanilla clients, or after a language
      * change). If the effective display locale actually changes while an unauthenticated CHAT
      * persistent title is active (title mode, interval &gt; 0), immediately rebuild the persistent
      * title + command subtitle + actionbar in the new locale. Countdown deadline and real
@@ -4851,7 +4851,7 @@ public final class UniLoginServer {
             return;
         }
         if (!LoginModePolicy.guiCommandAllowed(config.ui.loginMode)) {
-            // LOGIN_MODE §2.3 forced CHAT: /login gui and /unilogin gui do not open the GUI or switch mode.
+            // forced CHAT: /login gui and /unilogin gui do not open the GUI or switch mode.
             chat(player, "unilogin.cmd.gui.disabled", Map.of());
             return;
         }
@@ -4868,7 +4868,7 @@ public final class UniLoginServer {
         if (s.currentNonce == null || s.rsa == null) {
             rotateChallenge(s);
         }
-        clearTitle(s, player); // task-40: /login gui clears the persistent title before opening the GUI
+        clearTitle(s, player); // /login gui clears the persistent title before opening the GUI
         s.mode = ProtocolConstants.UI_GUI;
         s.reminderActive = false;
         s.lastGuiOpenAt = now;
@@ -5123,7 +5123,7 @@ public final class UniLoginServer {
         final String incomingUuidStr = s.incomingUuid == null ? null : s.incomingUuid.toString();
         final String ip = s.ip;
         // Lock locally immediately regardless of DB outcome (never stay authenticated after /logout).
-        // M-02: DB lookup and clearSession execute off the server main thread on authPool.
+        // DB lookup and clearSession execute off the server main thread on authPool.
         if (knownAcc != null) {
             ipRevocations.revoke(knownAcc.id, knownAcc.sessionEpoch, knownAcc.sessionExpireTime,
                     System.currentTimeMillis());
@@ -5165,12 +5165,12 @@ public final class UniLoginServer {
 
     /** Re-enters a fresh UNAUTHENTICATED episode in place (no inventory backup / safe spawn on /logout). */
     private void relockAfterLogout(AuthSession s, ServerPlayer player, LogoutReason reason) {
-        // PROTOCOL §6.8 REAUTH: a compatible client keeps its hello/compatibility across the
+        // REAUTH: a compatible client keeps its hello/compatibility across the
         // relock and receives Challenge -> MODE_STATE(...,REAUTH) -> OPEN_GUI(...,REAUTH) (GUI
         // mode) or a fresh chat guide (CHAT mode), so /login gui and the GUI work without rejoining.
         final boolean wasCompatible = s.hello && s.clientCompatible;
         final int prevMode = s.mode;
-        clearTitle(s, player); // task-40: drop any persistent reminder before the new episode starts
+        clearTitle(s, player); // drop any persistent reminder before the new episode starts
         s.state = AuthState.UNAUTHENTICATED;
         s.authSuccessFired = false;
         s.remainingAttempts = config.auth.maxFailuresPerConnection;
@@ -5186,20 +5186,20 @@ public final class UniLoginServer {
         s.graceDegraded = false;
         s.incompatible = false;
         s.reminderActive = false;
-        // LOGIN_MODE §2.4: forced modes override prevMode for compatible sessions (AUTO keeps prevMode).
+        // forced modes override prevMode for compatible sessions (AUTO keeps prevMode).
         s.mode = LoginModePolicy.reauthMode(config.ui.loginMode, prevMode, wasCompatible);
         s.chatReminderAt = Long.MAX_VALUE;
         s.pendingRequestId = 0;
         s.pendingFromCommand = false;
         // /logout (and self-unregister) re-locks IN PLACE: no inventoryBackup snapshot / clear and no
-        // safeSpawn teleport are performed and no pending_restore row is created (RUNTIME §4.5).
+        // safeSpawn teleport are performed and no pending_restore row is created.
         s.restoreArmed = false;
         s.restoreRow = null;
         s.restoreInventory = null;
         ProtectionManager.onRelock(s, player);
-        // task-82: hide all other online players from the newly locked player's Tab again.
+        // hide all other online players from the newly locked player's Tab again.
         hideOtherPlayersInList(player);
-        // task-97 (sync with 1.20.1-Fabric task-91): actively clear Team/Scoreboard/BossBar metadata
+        // (sync with 1.20.1-Fabric): actively clear Team/Scoreboard/BossBar metadata
         // already present on the client from the authenticated phase (new locked metadata stays
         // filtered; auth resync re-adds full PlayerList + Team + Scoreboard + BossBar).
         clearScoreboardTeamBossBarForLocked(player);
@@ -5211,7 +5211,7 @@ public final class UniLoginServer {
             authPool.execute(() -> {
                 try {
                     KeyPair kp = ProtocolCrypto.generateRsaKeyPair();
-                    // M-02: compute form off-thread (reads DB) before hopping back to main thread.
+                    // compute form off-thread (reads DB) before hopping back to main thread.
                     final int nextForm = determineForm(sess);
                     server.execute(() -> {
                         if (sessions.get(sess.playerId) != sess || sess.closed) {
@@ -5229,7 +5229,7 @@ public final class UniLoginServer {
                             sendModeState(sess, ProtocolConstants.UI_GUI, true, ProtocolConstants.MODE_REASON_REAUTH);
                             sendOpenGui(sess, ProtocolConstants.OPEN_REASON_REAUTH);
                         } else if (reason == LogoutReason.COMMAND_LOGOUT) {
-                            // task-36: exactly one short logout line (CHAT compatible -> clickable
+                            // exactly one short logout line (CHAT compatible -> clickable
                             // [Window login]; vanilla/no-hello -> /login usage hint). No second
                             // guide/grace line; optional configured reminders are re-armed only
                             // when chatReminderIntervalSeconds > 0 (default 0 = none).
@@ -5237,13 +5237,13 @@ public final class UniLoginServer {
                             sendLogoutLine(sess, player, kind); // logout line is command feedback: not controlled by showChat
                             if (!wasCompatible) {
                                 sess.graceDegraded = true; // suppress the delayed no-client guide
-                                // task-38: vanilla/no-hello is chat-guided too, so periodic reminders
+                                // vanilla/no-hello is chat-guided too, so periodic reminders
                                 // (title or chat depending on chatReminderDisplay) still apply.
                                 sess.mode = ProtocolConstants.UI_CHAT;
                             }
                             ServerPlayer lp = playerOf(sess);
                             if (forcedChatChannels(sess)) {
-                                // LOGIN_MODE §2.4/§3.1 forced CHAT: no extra first guide after /logout (only the
+                                // forced CHAT: no extra first guide after /logout (only the
                                 // logout line); showChat controls whether periodic chat reminders resume, and
                                 // showTitle controls the persistent title (independent of interval).
                                 boolean showTitle = config.ui.chatLogin.showTitle;
@@ -5257,7 +5257,7 @@ public final class UniLoginServer {
                                     clearTitle(sess, lp);
                                 }
                             } else {
-                                // task-38/40 legacy (AUTO/GUI): reminders resume after logout. title display ->
+                                // legacy (AUTO/GUI): reminders resume after logout. title display ->
                                 // persistent Login title immediately; chat display -> next short chat reminder; 0 -> none.
                                 sess.reminderActive = ClientViewPolicy.reminderEnabled(interval);
                                 sess.nextReminderAt = System.currentTimeMillis() + Math.max(1, interval) * 1000L;
@@ -5495,8 +5495,8 @@ public final class UniLoginServer {
         Log4jCommandFilter.installOrUpdate(config.commands);
         i18n.reload(config, gameDir, s -> LOG.warn("[UniLogin] {}", s), s -> LOG.error("[UniLogin] {}", s));
         audit.reload(config.audit, gameDir);
-        onReminderConfigChanged(); // task-40: switch/clear persistent title or chat schedule immediately
-        warnIsolationConfig(); // task-43: reload affects new / relocked episodes; existing sessions keep current isolation until then
+        onReminderConfigChanged(); // switch/clear persistent title or chat schedule immediately
+        warnIsolationConfig(); // reload affects new / relocked episodes; existing sessions keep current isolation until then
         return lr;
     }
 

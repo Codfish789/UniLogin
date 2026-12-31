@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Hardening (2026-12-28): 26.4.1 void-restore concurrency guard, shared registration attempt
+ * Hardening: 26.4.1 void-restore concurrency guard, shared registration attempt
  * budget (3 -> kick), canonical SQLite DDL and the storage.pool.maxLifetimeMs upper bound.
  * Source-pin tests (main classes reference Minecraft types and are not on the test classpath).
  */

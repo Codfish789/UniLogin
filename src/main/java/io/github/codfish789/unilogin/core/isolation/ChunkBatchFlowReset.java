@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.lang.reflect.Field;
 
 /**
- * task-160/task-169: reset the vanilla {@code PlayerChunkSender} flow-control counters that the
+ * reset the vanilla {@code PlayerChunkSender} flow-control counters that the
  * pre-void outbound filter deadlocked.
  *
  * <p>26.4.1 javap facts: {@code ServerGamePacketListenerImpl.chunkSender} is a public final
@@ -51,7 +51,7 @@ public final class ChunkBatchFlowReset {
     }
 
     /**
-     * task-169 runtime self-check (no instance required): are all three reflection points
+     * runtime self-check (no instance required): are all three reflection points
      * ({@code ServerGamePacketListenerImpl.chunkSender}, {@code PlayerChunkSender.unacknowledgedBatches},
      * {@code PlayerChunkSender.batchQuota}) accessible via setAccessible on this loader/module
      * layout? Used by the mod's server-started log to record whether the exact Fabric reset path

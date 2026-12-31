@@ -56,7 +56,7 @@ public final class UniLoginForge {
         });
         PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(e -> {
             if (e.getEntity() instanceof ServerPlayer sp) {
-                // task-169: PlayerLoggedOutEvent may fire off the server thread (kick/timeout);
+                // PlayerLoggedOutEvent may fire off the server thread (kick/timeout);
                 // restoreFromVoid mutates world/gamemode, so defer onDisconnect to the server thread.
                 try {
                     net.minecraft.server.MinecraftServer ms =

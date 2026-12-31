@@ -63,7 +63,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * return a void-isolated player to the real world BEFORE vanilla removes and saves the
      * player, so even an abrupt client disconnect never persists the void position/gamemode.
      */
     @Inject(method = "onDisconnect", at = @At("HEAD"))
@@ -85,7 +85,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * H-01: suppress signed player chat BEFORE vanilla increments nextChatIndex, pushes to
+     * suppress signed player chat BEFORE vanilla increments nextChatIndex, pushes to
      * messageSignatureCache, or calls lastSeenMessages.addPending(), preventing chat index /
      * LastSeenMessages desync kicks after authentication.
      */
@@ -103,7 +103,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-76 P0-1 & H-07: deny-by-default C2S allow-list gate for locked players. Passes the
+     * & deny-by-default C2S allow-list gate for locked players. Passes the
      * minimal allow-list, harmless connection/chat-session plumbing, and the movement + 5
      * resync-guarded interaction/container packets so their dedicated server-thread HEAD guards
      * perform snap-back, look-sync, and ghost-block/inventory resync.
@@ -133,7 +133,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
 
     @Inject(method = "handleMovePlayer", at = @At("HEAD"), cancellable = true)
     private void unilogin$onPlayerMove(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
-        // task-196: HEAD runs on the Netty thread BEFORE vanilla ensureRunningOnSameThread.
+        // HEAD runs on the Netty thread BEFORE vanilla ensureRunningOnSameThread.
         // Off-thread: return WITHOUT cancelling/teleporting/mutating state; vanilla re-dispatches
         // the packet on the server thread, where this hook runs again and only then cancels/snaps.
         net.minecraft.server.MinecraftServer ms = player == null || player.level() == null
@@ -153,7 +153,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
                     s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
                             packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()));
                 } else {
-                    // task-73: look-only packets are allowed through to vanilla (camera may turn);
+                    // look-only packets are allowed through to vanilla (camera may turn);
                     // sync the anchor orientation so snap-backs never reset the view.
                     s.onLookPacket(player, packet.getYRot(player.getYRot()), packet.getXRot(player.getXRot()));
                 }
@@ -214,7 +214,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
         if (unilogin$locked()) {
             ci.cancel();
-            // task-36: correct client-side prediction (ghost holes / predicted item changes) by
+            // correct client-side prediction (ghost holes / predicted item changes)
             // sending the authoritative block state(s) / inventory back to this player.
             try {
                 UniLoginServer s = UniLoginServer.peek();
@@ -342,7 +342,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    /** task-76 P0-1 (26.4.1): the new spectator action packet (spectate/teleport-to-entity) is denied. */
+    /** (26.4.1): the new spectator action packet (spectate/teleport-to-entity) is denied. */
     @Inject(method = "handleSpectatorAction", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSpectatorAction(ServerboundSpectatorActionPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {

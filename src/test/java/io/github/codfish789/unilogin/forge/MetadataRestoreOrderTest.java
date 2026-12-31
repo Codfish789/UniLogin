@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-231 (task-222 RISK-B): join-time pre-existing Team/Objective/Display/BossBar metadata must
+ * join-time pre-existing Team/Objective/Display/BossBar metadata must
  * be cleared before auth restore (no duplicate ADD "already exists"/Network Protocol Error), the
  * locked join view must not leak pre-existing metadata, and the pre-clear must be metadata-only.
  */
@@ -63,7 +63,7 @@ class MetadataRestoreOrderTest {
         String s = source();
         int start = s.indexOf("public void clearClientMetadataBeforeAuthRestore(");
         assertTrue(start > 0, "metadata-only pre-clear helper");
-        int end = s.indexOf("     * task-82: /logout relock removes all other online players", start);
+        int end = s.indexOf("     * /logout relock removes all other online players", start);
         if (end < 0) end = s.indexOf("public void clearScoreboardTeamBossBarForLocked(", start);
         assertTrue(end > start, "helper end anchor");
         String h = s.substring(start, end);

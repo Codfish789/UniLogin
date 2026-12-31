@@ -60,7 +60,7 @@ final class ForgeCommands {
     }
 
     /**
-     * task-81 P2 (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
+     * (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
      * UniLoginServer.peek()/config is still null, so configured aliases were skipped. Re-run the
      * alias registration once the server has started and the config/server are available; existing
      * roots are not overwritten (idempotent) and reload alias refresh keeps working as before.
@@ -344,7 +344,7 @@ final class ForgeCommands {
             s.cmdSubmitPassword(p, ProtocolConstants.ACTION_LOGIN, args, null);
             return 1;
         } catch (Throwable ex) {
-            // M-08: never rethrow into vanilla Commands.performCommand (which logs the raw command line).
+            // never rethrow into vanilla Commands.performCommand (which logs the raw command line).
             UniLoginForge.LOGGER.error("[UniLogin] command 'login' failed: {}", ex.getClass().getSimpleName());
             reply(ctx.getSource(), "unilogin.error.internal_error", Map.of());
             return 0;
@@ -447,7 +447,7 @@ final class ForgeCommands {
                 this.ip = sess != null ? sess.ip : IpUtil.normalize(player.getIpAddress());
                 this.key = this.uuid;
             } else {
-                // C-01: derive non-player actor identity from source.getTextName() instead of spoofing "CONSOLE".
+                // derive non-player actor identity from source.getTextName() instead of spoofing "CONSOLE".
                 String rawName = source == null ? null : source.getTextName();
                 String safeName = (rawName == null || rawName.trim().isEmpty()) ? "UNKNOWN_SOURCE" : rawName.trim();
                 this.name = safeName;
@@ -459,7 +459,7 @@ final class ForgeCommands {
     }
 
     /**
-     * C-01: enforce source.permissions().hasPermission(required) uniformly for ALL sources
+     * enforce source.permissions().hasPermission(required) uniformly for ALL sources
      * (players, console, RCON, command blocks, mcfunctions, /execute as). Vanilla console/RCON
      * carries OWNER permission and passes; level-2 command blocks/functions and /execute as <op>
      * keep the caller's lower source permissions and are denied when adminOpLevel >= 3.
@@ -880,7 +880,7 @@ final class ForgeCommands {
                     rp.uuid = null;
                     rp.offlineUuid = UniLoginServer.offlineUuid(target);
                     rp.authSource = "OFFLINE";
-                    // M-02: run BCrypt hashing on authPool, never on the server main thread.
+                    // run BCrypt hashing on authPool, never on the server main thread.
                     rp.passwordHash = PasswordHasher.hash(password, bcryptCost, s.random);
                     rp.registerIp = "ADMIN";
                     rp.now = System.currentTimeMillis();
@@ -1098,7 +1098,7 @@ final class ForgeCommands {
                 }
                 final Database.AccountRecord facc = acc;
                 s.server.execute(() -> {
-                    // H-02: validate attemptToken, inFlight and state before starting force-login commit.
+                    // validate attemptToken, inFlight and state before starting force-login commit.
                     if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
                             || fs.inFlight || fs.state != AuthState.UNAUTHENTICATED) {
                         return;
@@ -1145,7 +1145,7 @@ final class ForgeCommands {
                                     return;
                                 }
                                 if (flr != null && flr.status == Database.AccountStatus.OK && flr.account != null) {
-                                    // H-02: populate fs.account and delegate through beginRestoreBeforeAuth / finalizeAuthSuccess.
+                                    // populate fs.account and delegate through beginRestoreBeforeAuth / finalizeAuthSuccess.
                                     fs.account = flr.account;
                                     s.completeForceLogin(fs, online, flr.account, token,
                                             () -> {

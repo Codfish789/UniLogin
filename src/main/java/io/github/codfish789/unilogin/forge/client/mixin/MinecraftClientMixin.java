@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Client-side input guards (task-36): while this connection is on a UniLogin-protected server and
+ * Client-side input guards: while this connection is on a UniLogin-protected server and
  * has accepted a Challenge but is not yet authenticated (CHAT mode, GUI, or a pending REAUTH),
  * local attack / block breaking / item use are cancelled before the client predicts them. This
  * prevents client-side "ghost holes" when the server rejects the action; after authentication the

@@ -8,8 +8,8 @@ import java.util.UUID;
 /**
  * Fired on the server main thread after an authentication/registration attempt has been rejected
  * and its state/counter processing has completed, before the failure result is sent or the player
- * is kicked. Never contains the password or any hash. See the API contract section 4.4 for the
- * exact trigger scope.
+ * is kicked. The event omits the password
+ * and all password hashes.
  *
  * @since 1.0.0
  */
