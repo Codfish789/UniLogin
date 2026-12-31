@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * Outbound isolation filter for NeoForge 20.4 / MC 1.20.4.
  *
- * <p>H-06: recursively unrolls {@code ClientboundBundlePacket} via {@link LockedPacketFilter#filterOutbound}.</p>
+ * <p>recursively unrolls {@code ClientboundBundlePacket} via {@link LockedPacketFilter#filterOutbound}.</p>
  */
 @Mixin(ServerCommonPacketListenerImpl.class)
 public abstract class ServerCommonPacketListenerImplMixin {

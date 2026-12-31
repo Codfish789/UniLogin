@@ -71,8 +71,8 @@ import java.util.UUID;
 /**
  * Runtime pre-void and locked-info outbound filter (NeoForge 20.6 / MC 1.20.6 / Mojmap).
  *
- * <p>H-06: recursively unrolls {@link ClientboundBundlePacket}.</p>
- * <p>H-01: {@link ClientboundPlayerChatPacket} is NOT dropped at low-level send; locked signed
+ * <p>recursively unrolls {@link ClientboundBundlePacket}.</p>
+ * <p>{@link ClientboundPlayerChatPacket} is NOT dropped at low-level send; locked signed
  * chat is intercepted at {@code ServerGamePacketListenerImpl.sendPlayerChatMessage} HEAD before
  * pending signature chain mutation.</p>
  */
@@ -157,11 +157,11 @@ public final class LockedPacketFilter {
         return PRE_VOID_ALLOW.size();
     }
 
-    // ------------------------------------------------------------------ task-82/94: locked-info filter
+    // ------------------------------------------------------------------ locked-info filter
 
     /**
      * Other-player information channels dropped for the entire locked void episode.
-     * H-01: ClientboundPlayerChatPacket is intentionally excluded here and intercepted earlier at
+     * ClientboundPlayerChatPacket is intentionally excluded here and intercepted earlier at
      * ServerGamePacketListenerImpl.sendPlayerChatMessage HEAD before pending signature mutation.
      */
     private static final Set<Class<?>> LOCKED_INFO_DROP = Set.of(
@@ -171,7 +171,7 @@ public final class LockedPacketFilter {
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetObjectivePacket.class,
             ClientboundSetScorePacket.class, ClientboundSetPlayerTeamPacket.class);
 
-    /** task-82/94: true when this other-player metadata packet must be dropped for a locked void player. */
+    /** true when this other-player metadata packet must be dropped for a locked void player. */
     public static boolean shouldDropLockedInfo(Packet<?> packet) {
         return packet != null && LOCKED_INFO_DROP.contains(packet.getClass());
     }
@@ -194,7 +194,7 @@ public final class LockedPacketFilter {
         }
     }
 
-    /** H-06: filters an outbound packet including recursive unrolling of {@link ClientboundBundlePacket}. */
+    /** filters an outbound packet including recursive unrolling of {@link ClientboundBundlePacket}. */
     public static FilterOutcome filterOutbound(Packet<?> packet, ServerPlayer player,
                                                boolean filterLockedInfo, boolean filterPreVoid) {
         return filterOutboundDepth(packet, player, filterLockedInfo, filterPreVoid, 0);

@@ -26,8 +26,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * JDBC storage layer: schema initialization (SCHEMA.md §4.6), single serialized write queue
- * (SCHEMA.md §7), SQLite WAL/NORMAL/busy_timeout, checkpoint on shutdown, FULL-synchronous path for
+ * JDBC storage layer: schema initialization, single serialized write queue
+ * SQLite WAL/NORMAL/busy_timeout, checkpoint on shutdown, FULL-synchronous path for
  * pending_restore, fail-closed availability tracking and background re-initialization entry point.
  */
 public final class Storage {
@@ -184,7 +184,7 @@ public final class Storage {
                         cfg.shutdownDrainTimeoutMs, writeQueue == null ? 0 : writeQueue.size());
             }
         }
-        // M-05: close readPool BEFORE wal_checkpoint(TRUNCATE) so idle read snapshots never block WAL truncation.
+        // close readPool BEFORE wal_checkpoint(TRUNCATE) so idle read snapshots never block WAL truncation.
         if (readPool != null) {
             readPool.closeAll();
             readPool = null;
@@ -280,7 +280,7 @@ public final class Storage {
 
     /**
      * Like {@link #write}, but on SQLite switches the writer connection to {@code synchronous=FULL}
-     * around the transaction (pending_restore critical writes; SCHEMA.md §9.3).
+     * around the transaction (pending_restore critical writes; schema).
      */
     public <T> T writeFull(SqlFunction<T> fn) {
         return submit(fn, true);
@@ -469,7 +469,7 @@ public final class Storage {
         jdbcDriver = (Driver) cls.getDeclaredConstructor().newInstance();
     }
 
-    /** M-05: builds JDBC connection properties with backend-appropriate timeout units (seconds for PostgreSQL, ms for MySQL/MariaDB). */
+    /** builds JDBC connection properties with backend-appropriate timeout units (seconds for PostgreSQL, ms for MySQL/MariaDB). */
     public static Properties remoteConnectionProperties(Type type, Config cfg) {
         Properties props = new Properties();
         props.setProperty("user", cfg.jdbcUsername == null ? "" : cfg.jdbcUsername);
@@ -494,7 +494,7 @@ public final class Storage {
             } catch (Exception ignored) {
                 // let sqlite report if unwritable
             }
-            // writer uses BEGIN IMMEDIATE to avoid read->write upgrade deadlocks (SCHEMA §5.3)
+            // writer uses BEGIN IMMEDIATE to avoid read->write upgrade deadlocks
             return "jdbc:sqlite:" + file + (writer ? "?transaction_mode=IMMEDIATE" : "");
         }
         if (type == Type.H2) {
@@ -528,7 +528,7 @@ public final class Storage {
             return openDirectOrManager(url, new Properties());
         }
         if (type == Type.H2) {
-            // M-06: unified H2 credentials ("sa"/"") with fallback to ""/"" on SQLState 28000 for legacy DBs.
+            // unified H2 credentials ("sa"/"") with fallback to ""/"" on SQLState 28000 for legacy DBs.
             Properties primary = new Properties();
             primary.setProperty("user", "sa");
             primary.setProperty("password", "");
@@ -834,7 +834,7 @@ public final class Storage {
         }
     }
 
-    /** Best-effort maintenance: remove expired ip_bans rows (SCHEMA.md §2.3 / §8.3). */
+    /** Best-effort maintenance: remove expired ip_bans rows. */
     public int cleanupExpiredIpBans(long now, long windowMs) {
         if (!available) {
             return 0;

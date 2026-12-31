@@ -38,7 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Brigadier command surface (RUNTIME.md §6): /login, /register, /logout, /changepassword,
+ * Brigadier command surface: /login, /register, /logout, /changepassword,
  * /unregister, /unilogin (admin subcommands + gui/help) and configurable aliases.
  * Passwords are read as greedy strings (never parsed by Brigadier selectors) and never echoed.
  */

@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * UX_STANDARD §4 client-side ghost protection (NeoForge 1.21.1, official Mojang names).
+ * client-side ghost protection (NeoForge 1.21.1, official Mojang names).
  *
  * <p>Blocks the local attack/use entry points of {@link Minecraft} while {@link ClientBootstrap}
  * reports an active UniLogin authentication lock (a Challenge was accepted on this connection and

@@ -45,8 +45,8 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Comprehensive unit/regression tests for the audit remediation checklist on 1.20.6-NeoForge
- * (C-01, C-08, C-12, H-01, H-03, H-04, H-05, H-06, M-03, M-04, M-05, M-06, M-08, M-10, L-01, L-05).
+ * Login and recovery regression tests for 1.20.6-NeoForge
+ *
  */
 class AuditRemediationTest {
 

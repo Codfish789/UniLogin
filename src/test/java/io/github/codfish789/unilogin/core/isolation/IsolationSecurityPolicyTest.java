@@ -8,7 +8,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * task-79 / task-76 / task-94 security policy (1.20.6 packet names): the locked C2S deny list must
+ * security policy (1.20.6 packet names): the locked C2S deny list must
  * include spectator teleport and every movement/world-read/interact/create/query packet, must be
  * disjoint from the minimal allow-list, and the pre-void S2C allow/drop sets must never overlap.
  */
@@ -16,7 +16,7 @@ class IsolationSecurityPolicyTest {
 
     @Test
     void spectatorTeleportAndAllDangerousC2SHandlersAreDenied() {
-        // P0-1 from the security audit: Fabric SpectatorTeleportC2SPacket == NeoForge ServerboundTeleportToEntityPacket
+        // from the packet mapping: Fabric SpectatorTeleportC2SPacket == NeoForge ServerboundTeleportToEntityPacket
         assertTrue(IsolationSecurityPolicy.isLockedC2SDenied("ServerboundTeleportToEntityPacket"),
                 "spectator teleport must be denied for locked void spectators");
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundTeleportToEntityPacket"));

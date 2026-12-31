@@ -61,13 +61,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Unauthenticated-player protection (RUNTIME.md §5): event cancellations plus per-tick anchor
+ * Unauthenticated-player protection: event cancellations plus per-tick anchor
  * enforcement, chat/command interception, optional pending_restore snapshot/restore, and optional
  * blindness. Non-player entities and FakePlayers are never locked (only tracked online sessions).
  *
  * <p>1.20.1 Forge/NeoForge has no Bukkit-style move/container/inventory-click events and this
  * branch ships no Mixin: movement, teleport and container state are enforced on the server thread
- * every tick and through the available Forge events. See docs/VERIFICATION.md for the honest
+ * every tick and through the available Forge events. Supported
  * coverage matrix and residual gaps (e.g. same-tick inventory click packets, Tab-completion).</p>
  */
 public final class Protection {
@@ -139,7 +139,7 @@ public final class Protection {
             return;
         }
         try {
-            // task-139: periodic sweep (every 8 ticks) for brain-based / direct target or anger
+            // periodic sweep (every 8 ticks) for brain-based / direct target or anger
             // assignments that bypass LivingChangeTargetEvent (NeutralMob anger, ANGRY_AT memory).
             if ((p.tickCount & 7) == 0) {
                 clearLockedTargets(p);
@@ -161,7 +161,7 @@ public final class Protection {
         boolean wrongDim = p.level().dimension() != a.dimension;
         double distSq = p.position().distanceToSqr(a.x, a.y, a.z);
         boolean voidFrozen = IsolationPolicy.movementFrozen(true, s.isolationVoidActive);
-        // 2026-12-25 hard freeze: while void-isolated, check EVERY tick with a tiny epsilon (no
+        // hard freeze: while void-isolated, check EVERY tick with a tiny epsilon (no
         // throttle). Rotations are not reset: look-only packets keep a.yaw/a.pitch in sync.
         boolean drifted = voidFrozen
                 ? IsolationPolicy.movedBeyond(p.getX(), p.getY(), p.getZ(), a.x, a.y, a.z, IsolationPolicy.VOID_MOVE_EPSILON)
@@ -236,7 +236,7 @@ public final class Protection {
         Anchor a = new Anchor();
         a.dimension = p.level().dimension();
         a.x = p.getX();
-        // task-139/143 (anchor landing): ground the anchor so a mid-air lock/relock (knockback
+        // (anchor landing): ground the anchor so a mid-air lock/relock (knockback
         // before /logout, airborne join) lands on the ground instead of floating and being
         // pulled down into a "moved wrongly" kick. Grounded players keep their exact Y.
         a.y = groundedAnchorY(p);
@@ -340,7 +340,7 @@ public final class Protection {
         }
     }
 
-    // ------------------------------------------------------------------ UX §5 isolation modes
+    // ------------------------------------------------------------------ isolation modes
 
     private void warnOnce(String key, String message) {
         if (warnedOnce.add(key)) {
@@ -519,7 +519,7 @@ public final class Protection {
                 a.blindnessApplied = prev.blindnessApplied;
             }
             anchors.put(s.uuid, a);
-            // task-79: set the isolation flag + anchor BEFORE changeGameMode/teleport so the pre-void
+            // set the isolation flag + anchor BEFORE changeGameMode/teleport so the pre-void
             // outbound filter lets the Respawn/Position/void-chunk packets through.
             s.isolationVoidActive = true;
             p.setGameMode(GameType.SPECTATOR);
@@ -657,13 +657,13 @@ public final class Protection {
         if (p == null) {
             return;
         }
-        // Security audit 2026-12-26 (task-122 follow-up): a mob that was already chasing this
+        // Security: a mob that was already chasing this
         // player before the lock (e.g. /logout while authenticated in explicit lockdown) must
         // drop the acquired target; blocking only new targets is not enough. Clears Mob.target,
         // Brain ATTACK_TARGET memory and last-hurt memory. After authentication this guard is
         // inactive again, so mobs may acquire new targets normally.
         clearLockedTargets(p);
-        // UX standard §5: stale void playerdata is rescued first; void isolation then captures the
+        // stale void playerdata is rescued first; void isolation then captures the
         // return anchor + gamemode and enters the empty dimension for this episode when enabled.
         if (!recoverFromVoidOnJoin(p)) {
             s.restoreBlocked = true;
@@ -813,7 +813,7 @@ public final class Protection {
     }
 
     /**
-     * Restores the pending_restore row before a player is released (SCHEMA.md §9.4): verify sha256
+     * Restores the pending_restore row before a player is released: verify sha256
      * and format (fail-closed), replace inventory, teleport, force-save player data, delete row.
      * Any failure keeps the row and returns false (caller kicks with ERR_RESTORE_FAILED 37).
      */
@@ -1236,7 +1236,7 @@ public final class Protection {
         }
         LivingEntity target = event.getNewTarget();
         if (target instanceof ServerPlayer p && auth.isLocked(p.getUUID())) {
-            // Security audit 2026-12-26. Two different vanilla paths fire this event:
+            // Security. Two different vanilla paths fire this event:
             //  - MOB_TARGET (Mob#setTarget): cancel keeps the current target, so clearing a
             //    freshly-acquired target requires setNewTarget(null) (sets target = null).
             //  - BEHAVIOR_TARGET (StartAttacking): the patched vanilla code calls
@@ -1291,7 +1291,7 @@ public final class Protection {
                             mob.setLastHurtByMob(null);
                             cleared++;
                         }
-                        // task-139: NeutralMob persistent anger (endermen, wolves, iron golems ...)
+                        // NeutralMob persistent anger (endermen, wolves, iron golems...)
                         // is stored separately from Mob#getTarget and survives target clears.
                         if (mob instanceof NeutralMob nm) {
                             if (player.getUUID().equals(nm.getPersistentAngerTarget())) {
@@ -1330,7 +1330,7 @@ public final class Protection {
     }
 
     /**
-     * task-139/143: safe ground Y at the player's current column, used for join/relock anchors and
+     * safe ground Y at the player's current column, used for join/relock anchors and
      * for the void return anchor saved before /logout. Scans at most 24 blocks down for a solid,
      * non-liquid block with two passable blocks above it (flat ground y=-60 -> -60.0). Falls back
      * to the player's current Y when no safe column exists. Void spot anchors (y=100) are separate.

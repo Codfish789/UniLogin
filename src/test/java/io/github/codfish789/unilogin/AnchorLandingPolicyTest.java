@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-139/143: pure tests for the anchor-landing scan ({@link IsolationPolicy#safeAnchorY}).
+ * pure tests for the anchor-landing scan ({@link IsolationPolicy#safeAnchorY}).
  * Minecraft 1.20.6's superflat ground sits at y=-61 (feet at -60.0); an airborne relock anchor
  * (e.g. knockback then /logout, or a mid-air join) must be moved to the ground block + 1 so the
  * player never lands floating and gets kicked for "moved wrongly".

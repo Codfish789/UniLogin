@@ -13,25 +13,25 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Server-authoritative prediction correction for cancelled unauthenticated interactions (UX
- * standard §4). Sends the real block state(s) and a full inventory menu sync to the acting player
+ * Server-authoritative prediction correction for cancelled unauthenticated interactions.
+ * Sends the real block state(s) and a full inventory menu sync to the acting player
  * so clients (with or without the UniLogin mod) never keep predicted "ghost" holes, ghost blocks
  * or predicted item consumption after a rejected action.
  *
- * <p>C-12 hardening: all world/inventory reads and packet sends execute strictly on the server main
+ * <p>hardening: all world/inventory reads and packet sends execute strictly on the server main
  * thread and enforce both a 16-block reach bound and {@code level.hasChunkAt(pos)} so arbitrary
  * packet coordinates can never trigger synchronous chunk loading/generation or off-thread access.</p>
  */
 public final class BlockResync {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
-    /** Maximum Euclidean distance (blocks) from player to a resynced block (C-12). */
+    /** Maximum Euclidean distance (blocks) from player to a resynced block. */
     public static final double MAX_RESYNC_DISTANCE = 16.0;
     public static final double MAX_RESYNC_DISTANCE_SQ = MAX_RESYNC_DISTANCE * MAX_RESYNC_DISTANCE;
 
     private BlockResync() {
     }
 
-    /** C-12 pure reach helper: delegates to {@link SecurityPolicies#withinBlockResyncReach}. */
+    /** pure reach helper: delegates to {@link SecurityPolicies#withinBlockResyncReach}. */
     public static boolean withinReach(double px, double py, double pz, int bx, int by, int bz) {
         return SecurityPolicies.withinBlockResyncReach(px, py, pz, bx, by, bz);
     }

@@ -13,7 +13,7 @@ import io.github.codfish789.unilogin.core.client.RememberedSecret;
 
 import org.junit.jupiter.api.Test;
 
-/** REMEMBER_PASSWORD_SPEC §2: cross-branch fixed vectors and decode failure rules. */
+/** cross-branch fixed vectors and decode failure rules. */
 class RememberedSecretTest {
     @Test
     void fixedVectorsMatchSpecByteForByte() {

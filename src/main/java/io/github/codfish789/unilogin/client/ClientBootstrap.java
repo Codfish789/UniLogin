@@ -58,7 +58,7 @@ public final class ClientBootstrap {
     static volatile String pendingServer;
     static volatile String pendingUsername;
     static volatile String pendingPassword;
-    /** M-04: suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
+    /** suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
     static volatile boolean suppressRememberAutofill;
     static volatile long retryUntil;
     static volatile boolean awaitingChallenge;
@@ -87,7 +87,7 @@ public final class ClientBootstrap {
         LOG.info("UniLogin client {} initialized (GUI + chat-command fallback)", CLIENT_MOD_VERSION);
     }
 
-    /** M-04: resolve the Minecraft instance game directory via FMLPaths rather than JVM CWD. */
+    /** resolve the Minecraft instance game directory via FMLPaths rather than JVM CWD. */
     static Path resolveGameDir() {
         try {
             Path p = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get();
@@ -183,7 +183,7 @@ public final class ClientBootstrap {
     }
 
     /**
-     * UX_STANDARD §4 client-side local interaction lock (attack / block breaking / placement / use
+     * client-side local interaction lock (attack / block breaking / placement / use
      * / entity interaction). Active only after this connection accepted a UniLogin Challenge and
      * until authentication succeeds; exempt/auto-login/other servers (no Challenge) and
      * incompatible/kick-pending sessions are never locked. Called from the client mixins.
@@ -371,7 +371,7 @@ public final class ClientBootstrap {
         }
     }
 
-    /** M-04: clears matching remembered password and suppresses autofill after /logout, /unregister, /changepassword. */
+    /** clears matching remembered password and suppresses autofill after /logout, /unregister, /changepassword. */
     static void invalidateRememberedForLifecycle(boolean suppressAutofill) {
         if (suppressAutofill) {
             suppressRememberAutofill = true;
@@ -392,7 +392,7 @@ public final class ClientBootstrap {
         boolean wasAuthenticated = authenticated;
         authenticated = false;
         if (wasAuthenticated) {
-            // M-04: REAUTH after /logout or /unregister — clear remembered credential and suppress autofill.
+            // REAUTH after /logout or /unregister — clear remembered credential and suppress autofill.
             invalidateRememberedForLifecycle(true);
             mode = 0;
             wantGui = false;
@@ -400,7 +400,7 @@ public final class ClientBootstrap {
         }
         challenge = c;
         long now = System.currentTimeMillis();
-        // UX_STANDARD §2: the countdown follows the overall auth deadline; a rotated Challenge
+        // the countdown follows the overall auth deadline; a rotated Challenge
         // must not reset it to full. Adopt only when there is no live deadline; otherwise keep it.
         challengeDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(challengeDeadlineAt, now, c.authTimeoutSeconds);
         if (c.remainingAttempts >= 0 && c.remainingAttempts <= 254) {
@@ -606,7 +606,7 @@ public final class ClientBootstrap {
 
     public static final class Events {
         /**
-         * task-79 local movement freeze (2b2t-style void waiting room). NeoForge 1.20.4 fires this
+         * local movement freeze (2b2t-style void waiting room). NeoForge 1.20.4 fires this
          * event in {@code LocalPlayer.aiStep()} immediately AFTER {@code this.input.tick(...)} (the
          * KeyboardInput refill point) and before {@code travel()/super.aiStep()} consumes the
          * input. Zeroing the input here — unlike a HEAD-of-aiStep clear, which KeyboardInput.tick
@@ -677,7 +677,7 @@ public final class ClientBootstrap {
 
         @SubscribeEvent
         public void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-            // task-139/143: a play-packet Challenge may already have been processed when this join
+            // a play-packet Challenge may already have been processed when this join
             // callback fires; only defensively reset when no Challenge/hello state exists yet.
             if (io.github.codfish789.unilogin.core.client.ClientResetPolicy.shouldResetOnJoin(
                     authenticated, helloSent, challenge != null)) {
@@ -689,7 +689,7 @@ public final class ClientBootstrap {
     private static void tickClient() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.getConnection() == null) {
-            // task-139/143: same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
+            // same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
             // / auth state before the next connection's first Challenge so it triggers ClientHello
             // again. Idempotent; only while no play connection/player exists.
             if (helloSent || challenge != null || authenticated || kickPending || pendingRequestId != 0) {

@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-167 P0 regression policy: the {@code ServerGamePacketListenerImplMixin.unilogin$guardMovePlayer}
+ * regression policy: the {@code ServerGamePacketListenerImplMixin.unilogin$guardMovePlayer}
  * HEAD injection runs on the Netty thread <em>before</em> vanilla's
  * {@code PacketUtils.ensureRunningOnSameThread(...)}. Calling {@code onLockedMove()} there would call
  * {@code ServerGamePacketListenerImpl.teleport(...)} off the server thread: two threads (Netty +

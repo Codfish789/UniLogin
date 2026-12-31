@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Immutable-by-convention runtime configuration snapshot (all keys of RUNTIME.md §1.4).
+ * Immutable-by-convention runtime configuration snapshot (all keys of runtime).
  * A reload always builds a brand-new instance; in-flight auth tasks hold the snapshot they started with.
  * {@code storage.*} and {@code threads.*} are restart-only and are copied from the previous snapshot.
  */
@@ -39,9 +39,9 @@ public final class Config {
     public int maxUsernameBytes = 48;
     public int guiReopenCooldownMs = 1000;
     public int chatReminderIntervalSeconds = 10;
-    /** UX_STANDARD §1: "title" (default; persistent title + per-second countdown) or "chat". */
+    /** "title" (default; persistent title + per-second countdown) or "chat". */
     public String chatReminderDisplay = "title";
-    /** UX_STANDARD §5: "lockdown" (default) or "void" (empty custom dimension + spectator). */
+    /** "lockdown" (default) or "void" (empty custom dimension + spectator). */
     public String isolationMode = "void";
 
     // threads.*
@@ -194,7 +194,7 @@ public final class Config {
         return "GUI".equalsIgnoreCase(defaultUiMode);
     }
 
-    /** Exact default config.json content (RUNTIME §1.4). */
+    /** Exact default config.json content. */
     public static final String DEFAULT_JSON = """
             {
               "configVersion": 1,

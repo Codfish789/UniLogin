@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27):
+ * Modal UniLogin login/registration screen in unified vanilla UI style v2:
  * native dirt menu background (tiled textures/block/dirt.png via renderMenuBackgroundTexture +
  * flat 0xC0000000 darkening; MENU_BACKGROUND is only a 16x16 dim layer, not dirt), plain white 1x
  * heading, white labels,
@@ -36,7 +36,7 @@ import java.util.regex.PatternSyntaxException;
  * (Time left; Login additionally shows Attempts left with grey labels/gold numbers/grey dot),
  * and non-overlapping inline info rows. No custom dark card, scrim, gradient skin or hex colours.
  *
- * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
+ * <p>All behavior from is retained: form-name-only heading, independent eye
  * toggles + tooltips, real authDeadline countdown, real remainingAttempts, Enter submit, Tab
  * field cycling, Esc modal, error clears passwords, rebuild/onServerForm, close clears.</p>
  */
@@ -244,7 +244,7 @@ public final class AuthScreen extends Screen {
         applyFormatter();
     }
 
-    /** C-08: Applies the per-field mask formatter without passing null to EditBox.setFormatter. */
+    /** Applies the per-field mask formatter without passing null to EditBox.setFormatter. */
     private void applyFormatter() {
         if (this.passwordBox != null) {
             this.passwordBox.setFormatter(this.passwordRevealed
@@ -461,7 +461,7 @@ public final class AuthScreen extends Screen {
         policy.put("min", Integer.toString(c.minPasswordLength));
         policy.put("max", Integer.toString(c.maxPasswordLength));
         try {
-            // M-03: enforce new-password policy only on FORM_REGISTER; FORM_LOGIN checks only non-empty & <=128 UTF-8 bytes.
+            // enforce new-password policy only on FORM_REGISTER; FORM_LOGIN checks only non-empty & <=128 UTF-8 bytes.
             String validationErr = ClientViewPolicy.validateClientSubmit(
                     form, username, password, confirm, c.minPasswordLength, c.maxPasswordLength, c.whitelistRegex);
             if (validationErr != null) {

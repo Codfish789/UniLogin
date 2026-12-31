@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-139/143: unit tests for the client connection-state reset policy. The P0 defect: the
+ * unit tests for the client connection-state reset policy. The defect: the
  * join callback ran after a play-packet Challenge had already been accepted, and an unconditional
  * reset wiped the Challenge + sent ClientHello. A same-JVM kick/disconnect must reset stale
  * hello/challenge/auth state before the next connection's first Challenge.

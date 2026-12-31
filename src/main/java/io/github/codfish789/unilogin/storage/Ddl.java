@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Schema v1 DDL for all supported backends (SCHEMA.md §4). Names use the default
+ * Schema v1 DDL for all supported backends. Names use the default
  * {@code unilogin_} prefix and are substituted with the validated configured prefix at load time.
  */
 final class Ddl {

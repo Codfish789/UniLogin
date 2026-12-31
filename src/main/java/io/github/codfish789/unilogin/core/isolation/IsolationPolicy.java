@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.function.IntPredicate;
 
 /**
- * Pure policy for unauthenticated isolation modes (UX standard §5, 2026-12-25 revision).
+ * Pure policy for unauthenticated isolation modes (-12-25 revision).
  *
  * <ul>
  *   <li>{@code void} (default): unauthenticated players are moved to the datapack-only empty
@@ -26,7 +26,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
-    /** 2026-12-25: default isolation is void (missing key / invalid value fall back to void). */
+    /** default isolation is void (missing key / invalid value fall back to void). */
     public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
@@ -146,7 +146,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-139/143 (anchor landing): resolve a safe anchor Y from the player's current Y by
+     * (anchor landing): resolve a safe anchor Y from the player's current Y
      * scanning at most 24 blocks down the current column for the highest solid, non-liquid block
      * that has two passable blocks above it. Returns groundBlockY + 1 (superflat ground at y=-60
      * stays -60.0); an airborne relock anchor (e.g. knockback followed by /logout, or a mid-air

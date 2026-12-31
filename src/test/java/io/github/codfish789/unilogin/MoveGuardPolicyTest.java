@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * task-167 P0 regression: the movement guard must NEVER call onLockedMove()/teleport() from the
+ * regression: the movement guard must NEVER call onLockedMove()/teleport() from the
  * Netty thread (HEAD injects run before vanilla ensureRunningOnSameThread). Off-thread calls must
  * defer to the server-thread re-dispatch; only the server thread may cancel + snap.
  */

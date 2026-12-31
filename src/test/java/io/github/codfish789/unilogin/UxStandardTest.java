@@ -24,10 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Post-preview UX_STANDARD tests (main docs/UX_STANDARD.md): new protocol config defaults and
+ * Login screen tests: new protocol config defaults and
  * validation, persistent title/chat reminder policy, AuthMe-style GUI view policy (heading,
  * countdown deadline, attempts, logout chat, guide selection) and isolationMode lockdown/void
- * policy. Pure Java only; Minecraft-facing behaviour is recorded in docs/VERIFICATION.md.
+ * policy. Pure Java only; Minecraft-facing behaviour is recorded in verification.
  */
 class UxStandardTest {
     private static final Logger LOG = LoggerFactory.getLogger(UxStandardTest.class);
@@ -308,7 +308,7 @@ class UxStandardTest {
         // logout is a short single line and the button is a single clickable bracket label
         assertTrue(i18n.template("en_us", "unilogin.chat.logout.success").length() < 60);
         assertTrue(i18n.template("en_us", "unilogin.chat.button.gui").contains("[[[Window login]|/login gui]]"));
-        // 2026-12-25 final standard: subtitle is command-only (no seconds); the actionbar carries
+        // final standard: subtitle is command-only (no seconds); the actionbar carries
         // the countdown + real remaining attempts for every locale.
         String subR = i18n.template("en_us", "unilogin.reminder.subtitle.register");
         String subL = i18n.template("en_us", "unilogin.reminder.subtitle.login");
@@ -415,7 +415,7 @@ class UxStandardTest {
         assertEquals(Integer.valueOf(0x555555), sep.colorRgb());
         assertTrue(bar.stream().anyMatch(r -> r.text().contains("Time left:") && Integer.valueOf(0xAAAAAA).equals(r.colorRgb())));
         assertTrue(bar.stream().anyMatch(r -> r.text().contains("Attempts left:") && Integer.valueOf(0xAAAAAA).equals(r.colorRgb())));
-        // late locale refresh policy (task-71): only active unauthenticated title CHAT episodes refresh
+        // late locale refresh policy: only active unauthenticated title CHAT episodes refresh
         assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
         assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true));
         assertFalse(ReminderStyle.refreshTitleOnLocaleChange(true, false, true, true, true, true));
