@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ul>
  *
  * Runtime behaviour (mixin application, GUI rendering, isolation) is covered by the real dedicated
- * server / raw protocol E2E recorded in {@code docs/VERIFICATION.md}.
+ * server and raw protocol integration tests.
  */
 public class Fabric1194AdaptationTest {
     private static Method method(Class<?> owner, String name, Class<?>... params) {

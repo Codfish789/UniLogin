@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Modal authentication GUI in unified vanilla UI style v2 (2026-12-27):
+ * Modal authentication GUI in unified vanilla UI style v2:
  * native menu dirt background ({@link #renderBackgroundTexture} = 1.19.4's darkened
  * {@code options_background.png} dirt, same as vanilla menus), plain white 1x form-name heading,
  * white labels, vanilla-bordered black TextFieldWidgets with #808080 placeholders, vanilla grey
@@ -30,10 +30,10 @@ import java.util.function.Consumer;
  * gold numbers / grey dot) and non-overlapping inline info rows. No dark scrim, custom card,
  * gradient skin or hex colours.
  *
- * <p>This is the 1.19.4 {@code MatrixStack}/{@code DrawableHelper} port of the approved 1.20.1/
- * 1.20.2 vanilla pilot: 1.19.4 has no {@code DrawContext}, and {@code Screen.render} does not call
+ * <p>This is the 1.19.4 {@code MatrixStack}/{@code DrawableHelper} port of the 1.20.1/
+ * 1.20.2 version: 1.19.4 has no {@code DrawContext}, and {@code Screen.render} does not call
  * {@code renderBackground} itself, so {@link #render} calls it explicitly first. All behaviour from
- * the previous task-34 UI is retained: form-name-only heading, independent eye toggles + tooltips,
+ * the previous UI is retained: form-name-only heading, independent eye toggles + tooltips,
  * real authDeadline countdown, real remainingAttempts, Enter submit, Tab field cycling, Esc modal,
  * clearing inputs on failure/close, clearInputRequested, dynamic form switching and removed clearing.
  * Passwords live only in the text fields.</p>
@@ -52,7 +52,7 @@ public final class LoginScreen extends Screen {
     private boolean confirmRevealed;
     private boolean allowClose;
     private int shownForm;
-    // REMEMBER_PASSWORD_SPEC §3.1/§4.2: Login-only checkbox state; autofill happens once per screen.
+    // Login-only checkbox state; autofill happens once per screen.
     private boolean rememberChecked;
     private boolean rememberInitialized;
     /** Set by tick() before rebuilding for a real form switch so init() starts with empty inputs. */
@@ -183,7 +183,7 @@ public final class LoginScreen extends Screen {
         this.passwordField.setFocused(true);
         this.shownForm = ClientAuthState.form;
         this.applyFormState();
-        // REMEMBER_PASSWORD_SPEC §3.1: only on a fresh Login screen; fill a matching saved password
+        // only on a fresh Login screen; fill a matching saved password
         // and tick the checkbox. Never refills after a failed login (same screen, cleared fields),
         // never overwrites user input (a screen is initialized once) and never touches focus.
         if (!this.rememberInitialized) {
@@ -467,7 +467,7 @@ public final class LoginScreen extends Screen {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §4.2: Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
+     * Login-only 10x10 checkbox at (contentX, rememberY): grey #AAAAAA
      * border (white on hover), black interior, gold check (five 2px rectangles), label at
      * boxX+14/rememberY+1 with shadow (#FFFFFF when checked or hovered, else #AAAAAA).
      */

@@ -18,8 +18,8 @@ import io.github.codfish789.unilogin.fabric.ChatFx;
 import org.junit.jupiter.api.Test;
 
 /**
- * Vanilla-style UI v2 rollout for Minecraft 1.19.4 Fabric (2026-12-27;
- * scratch/ui-style-example-v2-vanilla): native dirt menu background
+ * Minecraft 1.19.4 Fabric login screen with the
+ * native dirt menu background
  * ({@code Screen.renderBackgroundTexture} = 1.19.4's options_background.png dirt), plain white 1x
  * heading, vanilla TextFieldWidget/ButtonWidget/eye, bottom status line, gold-bold HUD title,
  * non-bold aqua/gray subtitle, non-bold grey/gold actionbar, legacy chat palette, auto prefix on

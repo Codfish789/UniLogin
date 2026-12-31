@@ -55,7 +55,7 @@ final class FabricCommands {
     }
 
     /**
-     * task-81 P2 (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
+     * (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
      * UniLoginServer.peek()/config is still null, so configured aliases were skipped. Re-run the
      * alias registration once the server has started and the config/server are available; existing
      * roots are not overwritten (idempotent) and reload alias refresh keeps working as before.
@@ -404,7 +404,7 @@ final class FabricCommands {
         }
     }
 
-    /** C-01: enforce adminOpLevel uniformly on ServerCommandSource for ALL sources. */
+    /** enforce adminOpLevel uniformly on ServerCommandSource for ALL sources. */
     private static boolean isAdmin(ServerCommandSource source, ServerPlayerEntity player) {
         UniLoginServer s = srv();
         if (s == null || source == null) {

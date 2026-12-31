@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 1.19.4-specific "real packet list / real class" verification for the task-76/81/82/91 security
+ * 1.19.4-specific "real packet list / real class" verification for the security
  * retrofit. The 1.20.1 reference ships pure-string policy tables; this test proves that on the real
  * Yarn 1.19.4 classpath:
  *
@@ -180,7 +180,7 @@ public class Fabric1194RetrofitSecurityTest {
         Method spectate = handler.getMethod("onSpectatorTeleport", mc(C2S_PLAY + "SpectatorTeleportC2SPacket"));
         assertNotNull(spectate);
 
-        // task-81: early login-phase duplicate check (before vanilla createPlayer kicks the old session).
+        // early login-phase duplicate check (before vanilla createPlayer kicks the old session).
         Class<?> loginHandler = mc("net.minecraft.server.network.ServerLoginNetworkHandler");
         assertNotNull(loginHandler.getMethod("acceptPlayer"));
         assertNotNull(loginHandler.getDeclaredField("profile"));
