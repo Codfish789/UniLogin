@@ -26,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Vanilla UI style v2 rollout: native dirt background, plain white 1x heading, vanilla grey
+ * Vanilla menu style: native dirt background, plain white 1x heading, vanilla grey
  * buttons / black fields / 20x20 eye, bottom status line, gold-bold HUD title, non-bold
  * subtitle/actionbar, legacy chat prefix/palette and en/zh six-sample copy.
  */

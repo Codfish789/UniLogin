@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Vanilla-style UI pilot v2 (2026-12-27; scratch/ui-style-example-v2-vanilla): pure layout and
+ * Vanilla-style UI: pure layout and
  * colour constants for the 1.20.1-Forge native-look GUI. No Minecraft types so it is unit-testable.
  *
  * <p>All Y values are absolute logical pixels on the 427x240 reference canvas (854x480 at
@@ -20,7 +20,7 @@ public final class VanillaUiLayout {
     public static final int BUTTON_H = 20;
     public static final int SECONDARY_GAP = 4;
 
-    // reference Y positions (per VANILLA_PILOT_BRIEF §1 / make_vanilla_mockups.py)
+    // reference Y positions
     public static final int HEADING_Y = 22;
     public static final int REG_LABEL1_Y = 62;
     public static final int REG_INPUT1_Y = 72;
@@ -37,7 +37,7 @@ public final class VanillaUiLayout {
     public static final int LOGIN_SECONDARY_Y = 178;
     public static final int STATUS_Y = 207;
 
-    /** Remember-password checkbox geometry (1x logical pixels; spec REMEMBER_PASSWORD §4.2). */
+    /** Remember-password checkbox geometry (1x logical pixels). */
     public static final int REMEMBER_BOX = 10;
     public static final int REMEMBER_LABEL_GAP = 14;
     public static final int REMEMBER_HIT_RIGHT_PAD = 4;
@@ -93,7 +93,7 @@ public final class VanillaUiLayout {
 
     /**
      * Secondary-row widths: both labels always get font.width(label) + 16 logical px; the row
-     * splits at the approved 158:78 ratio for 240px content (gap 4), and widens rather than
+     * splits at the 158:78 ratio for 240px content (gap 4), and widens rather than
      * truncating when measured minima do not fit.
      */
     public static int[] secondaryWidths(int total, int gap, int switchMin, int disconnectMin) {

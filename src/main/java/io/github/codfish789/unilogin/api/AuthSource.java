@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.api;
 
-/** Account identity source (API.md 2.1; storage {@code auth_source}). */
+/** Account identity source. */
 public enum AuthSource {
     /** Password-created offline identity; may only use optional IP session. */
     OFFLINE,

@@ -67,7 +67,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** Security audit remediation tests for 1.11.2-Forge (incl. C-05 & M-12 bossbar bypass/clear). */
+/** Security regression tests for 1.11.2-Forge (including boss bar visibility and removal). */
 public class SecurityAuditRemediationTest {
 
     public static final class McpIntegratedServer {

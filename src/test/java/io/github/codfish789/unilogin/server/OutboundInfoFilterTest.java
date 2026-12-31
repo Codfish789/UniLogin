@@ -28,7 +28,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Retrofit 2026-12-25: pure policy tests for the locked-phase outbound privacy filter
+ * pure policy tests for the locked-phase outbound privacy filter
  * ({@link OutboundGuard#shouldDropLockedOutbound}) and the self-only Tab predicate.
  */
 public class OutboundInfoFilterTest {

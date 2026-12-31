@@ -6,7 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Regression (2026-12-26): after a CHAT 3-wrong-password kick the server cleared
+ * Regression: after a CHAT 3-wrong-password kick the server cleared
  * challenge/authenticated but left kickPending=true and helloSent=true. The old
  * "!live && (challenge != null || authenticated)" reset condition therefore skipped
  * resetForNewSession() on leaving the world, so the next connection in the same JVM sent no

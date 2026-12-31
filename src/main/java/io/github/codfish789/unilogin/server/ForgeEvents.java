@@ -56,7 +56,7 @@ public final class ForgeEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public void onInteract(PlayerInteractEvent e) {
         if (locked(e.getEntityPlayer())) {
-            // Audit 2026-12-26: PlayerInteractEvent.RightClickEmpty / LeftClickEmpty are NOT
+            // PlayerInteractEvent.RightClickEmpty / LeftClickEmpty are NOT
             // @Cancelable (client-only; a real client with our mod also registers this common
             // handler on its shared event bus). locked() already requires EntityPlayerMP (so
             // client EntityPlayerSP events return above), and this isCancelable() guard keeps

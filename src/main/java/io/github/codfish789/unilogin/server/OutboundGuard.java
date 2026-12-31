@@ -22,7 +22,7 @@ import java.lang.reflect.Field;
 
 /**
  * Per-connection Netty outbound privacy filter for locked (unauthenticated) players
- * (retrofit 2026-12-25, aligned with the 1.20.1-Fabric / 1.17.1-Forge / 1.16.5 security baseline).
+ * (aligned with the 1.20.1-Fabric / 1.17.1-Forge / 1.16.5 security baseline).
  *
  * <p>Installed right before the vanilla {@code encoder} in the same channel pipeline as the
  * inbound guard. While the session is locked it drops outbound metadata / social packets
