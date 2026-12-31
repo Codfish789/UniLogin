@@ -1,0 +1,30 @@
+# Build and tooling output
+.gradle/
+build/
+out/
+classes/
+*.class
+*.log
+
+# Local runtimes, test servers and credentials
+run/
+runs/
+.work/
+.worktrees/
+.idea/
+*.iml
+eclipse/
+
+# Database and local secrets
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+config/unilogin/
+logs/
+
+# Local scratch copies
+*.zip
+*.tmp
+.env
