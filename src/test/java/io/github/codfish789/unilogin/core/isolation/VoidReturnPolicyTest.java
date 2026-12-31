@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** task-169: pure resume decision matrix for the 26.4.1 void -> overworld return. */
+/** pure resume decision matrix for the 26.4.1 void -> overworld return. */
 class VoidReturnPolicyTest {
     @Test
     void resumeOnlyWhenAuthSuccessMovedAndNotDisconnecting() {

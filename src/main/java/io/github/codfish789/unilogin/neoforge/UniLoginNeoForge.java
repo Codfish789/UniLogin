@@ -49,7 +49,7 @@ public final class UniLoginNeoForge {
         LOGGER.info("[UniLogin] NeoForge 26.4.1 bootstrap (Spec 1.0 / Protocol 1 / Schema 1 / API 1.0.0)");
         modEventBus.addListener(NeoForgeNetwork::onRegisterPayloads);
         if (FMLEnvironment.getDist() == Dist.CLIENT) {
-            // task-185: 26.4.1 ClientNetworkRegistry.setup() additionally requires CLIENTBOUND
+            // 26.4.1 ClientNetworkRegistry.setup() additionally requires CLIENTBOUND
             // handlers in NetworkRegistry.CLIENTBOUND_HANDLERS, populated only by this client-only
             // event. Guarded so a dedicated server never loads the client event class.
             modEventBus.addListener(NeoForgeNetwork::onRegisterClientPayloads);
@@ -100,7 +100,7 @@ public final class UniLoginNeoForge {
     @SubscribeEvent
     public void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (e.getEntity() instanceof ServerPlayer sp) {
-            // task-169: PlayerLoggedOutEvent may fire off the server thread (kick/timeout);
+            // PlayerLoggedOutEvent may fire off the server thread (kick/timeout);
             // restoreFromVoid mutates world/gamemode, so defer onDisconnect to the server thread.
             try {
                 net.minecraft.server.MinecraftServer ms =

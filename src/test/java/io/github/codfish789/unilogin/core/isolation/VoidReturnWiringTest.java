@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-169 source-wiring audit: the resume flag is passed ONLY from onUnlock (auth success incl.
+ * source-wiring audit: the resume flag is passed ONLY from onUnlock (auth success incl.
  * admin force-login/auto-login); disconnect/onPreDisconnectRestore/onRelock/rescue keep the old
  * 2-arg call; the moved check, policy guard and reset-before-move ordering are present; logout
  * listeners defer off-thread cleanup to the server thread; Forge channel version precedes optional.

@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 26.4.1 adaptation of the task-76/82 security filters.
+ * 26.4.1 adaptation of the security filters.
  *
  * <p>In 26.4.1 {@code send}, {@code handlePong}, {@code handleResourcePackResponse} and the new
  * {@code handleCustomClickAction}/{@code handleCookieResponse} live on the shared
@@ -45,7 +45,7 @@ public abstract class ServerCommonPacketListenerMixin {
         }
     }
 
-    /** task-76: Pong C2S carries no game data and is denied while locked (allow-list policy). */
+    /** Pong C2S carries no game data and is denied while locked (allow-list policy). */
     @Inject(method = "handlePong", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyPong(ServerboundPongPacket packet, CallbackInfo ci) {
         if (unilogin$lockedPlayConnection()) {
@@ -53,7 +53,7 @@ public abstract class ServerCommonPacketListenerMixin {
         }
     }
 
-    /** task-76: resource-pack status C2S is denied while locked (no world/asset side channels). */
+    /** resource-pack status C2S is denied while locked (no world/asset side channels). */
     @Inject(method = "handleResourcePackResponse", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyResourcePackStatus(ServerboundResourcePackPacket packet, CallbackInfo ci) {
         if (unilogin$lockedPlayConnection()) {
@@ -70,7 +70,7 @@ public abstract class ServerCommonPacketListenerMixin {
     }
 
     /**
-     * task-76/82 outbound isolation filter (all locked void episodes). 26.4.1 funnels every send
+     * outbound isolation filter (all locked void episodes). 26.4.1 funnels every send
      * through {@code send(Packet, ChannelFutureListener)} ({@code send(Packet)} delegates here), so
      * the filter is injected on that overload.
      */

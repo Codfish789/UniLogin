@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Vanilla UI style v2 rollout (2026-12-27; scratch/ui-style-example-v2-vanilla): native dirt
+ * Login screen (native dirt menu background
  * background, plain white 1x heading, vanilla EditBox/Button/eye, bottom status line, gold-bold
  * HUD title, non-bold aqua/gray subtitle, non-bold grey/gold actionbar, legacy chat palette +
  * prefix and en/zh six-sample copy. No aurora/hex/custom dark card. No Minecraft types are loaded.

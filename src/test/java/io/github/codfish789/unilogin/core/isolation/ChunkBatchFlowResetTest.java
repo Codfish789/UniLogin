@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** task-169: the reflection reset must touch only the two flow counters and fail silently. */
+/** the reflection reset must touch only the two flow counters and fail silently. */
 class ChunkBatchFlowResetTest {
     static final class FakeConnection {
         @SuppressWarnings("unused")

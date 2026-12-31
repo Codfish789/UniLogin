@@ -132,7 +132,7 @@ final class ClientConfig {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §3.3: returns the saved password only when a valid record exists for
+     * returns the saved password only when a valid record exists for
      * this exact canonical server + lower-cased username and passes checksum/UTF-8 validation.
      */
     static synchronized String rememberedPasswordFor(String server, String username) {

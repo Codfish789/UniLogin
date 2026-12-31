@@ -60,7 +60,7 @@ final class NeoForgeCommands {
     }
 
     /**
-     * task-81 P2 (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
+     * (sec-redteam): CommandRegistrationCallback runs before onServerStarting, when
      * UniLoginServer.peek()/config is still null, so configured aliases were skipped. Re-run the
      * alias registration once the server has started and the config/server are available; existing
      * roots are not overwritten (idempotent) and reload alias refresh keeps working as before.
@@ -344,7 +344,7 @@ final class NeoForgeCommands {
             s.cmdSubmitPassword(p, ProtocolConstants.ACTION_LOGIN, args, null);
             return 1;
         } catch (Throwable ex) {
-            // M-08: never propagate exceptions into vanilla Commands.performCommand (which logs raw command text + password).
+            // never propagate exceptions into vanilla Commands.performCommand (which logs raw command text + password).
             UniLoginNeoForge.LOGGER.error("[UniLogin] /login command failed: {}", ex.getClass().getSimpleName());
             reply(ctx.getSource(), "unilogin.error.internal_error", Map.of());
             return 0;
@@ -447,7 +447,7 @@ final class NeoForgeCommands {
                 this.ip = sess != null ? sess.ip : IpUtil.normalize(player.getIpAddress());
                 this.key = this.uuid;
             } else {
-                // C-01: derive non-player actor identity from the command source instead of hardcoding CONSOLE.
+                // derive non-player actor identity from the command source instead of hardcoding CONSOLE.
                 String srcName = source != null ? source.getTextName() : null;
                 this.name = (srcName == null || srcName.isEmpty()) ? "SERVER" : srcName;
                 this.uuid = null;
@@ -462,7 +462,7 @@ final class NeoForgeCommands {
         if (s == null || source == null) {
             return false;
         }
-        // C-01: enforce source.permissions().hasPermission(required) uniformly for ALL sources
+        // enforce source.permissions().hasPermission(required) uniformly for ALL sources
         // (console/RCON carry COMMANDS_OWNER and pass; level-2 command blocks, functions, and
         // /execute as <op> are governed by the source's effective permission level).
         int lvl = Math.max(0, Math.min(4, s.config.commands.adminOpLevel));
@@ -1089,7 +1089,7 @@ final class NeoForgeCommands {
                 }
                 final Database.AccountRecord facc = acc;
                 s.server.execute(() -> {
-                    // H-02: re-check attemptToken, inFlight, and state to prevent concurrent auth races.
+                    // re-check attemptToken, inFlight, and state to prevent concurrent auth races.
                     if (s.sessionOf(online) != fs || fs.closed || fs.attemptToken != token
                             || fs.inFlight || fs.state != AuthState.UNAUTHENTICATED) {
                         return;
@@ -1136,7 +1136,7 @@ final class NeoForgeCommands {
                                     return;
                                 }
                                 if (flr != null && flr.status == Database.AccountStatus.OK && flr.account != null) {
-                                    // H-02: sync fs.account and delegate through full restore/title/metadata/unlock pipeline.
+                                    // sync fs.account and delegate through full restore/title/metadata/unlock pipeline.
                                     fs.account = flr.account;
                                     s.completeForceLogin(fs, online, flr.account, token,
                                             () -> {

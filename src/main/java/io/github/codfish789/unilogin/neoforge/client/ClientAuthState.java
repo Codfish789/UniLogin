@@ -77,7 +77,7 @@ public final class ClientAuthState {
     static long pendingRequestId;
     static int pendingAction;
     /**
-     * REMEMBER_PASSWORD §3.2: pending GUI LOGIN material (in memory only) captured at submit time
+     * pending GUI LOGIN material (in memory only) captured at submit time
      * and consumed exactly once by the matching AuthResult; cleared on every other terminal path.
      */
     static boolean pendingRemember;
@@ -437,7 +437,7 @@ public final class ClientAuthState {
                 return; // stale result for an older request
             }
         }
-        // REMEMBER_PASSWORD §3.2: only a pending GUI LOGIN submission (matching requestId above) may
+        // only a pending GUI LOGIN submission (matching requestId above) may
         // touch the saved record. Auto-login OK (requestId 0/activeOk), register-only results and chat
         // logins (no AuthResult) never save or clear it.
         boolean guiLoginResult = !activeOk && ar.requestId() != 0

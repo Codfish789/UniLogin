@@ -24,15 +24,15 @@ final class AuthSession {
     boolean graceDegraded;
     boolean incompatible;
     boolean reminderActive;
-    /** task-40: persistent title reminder is currently shown to this client (cleared on auth/GUI/chat/interval0). */
+    /** persistent title reminder is currently shown to this client (cleared on auth/GUI/chat/interval0). */
     boolean titleShown;
-    /** task-40: form for which the persistent title was built (1 LOGIN, 2 REGISTER; -1 = none). */
+    /** form for which the persistent title was built (1 LOGIN, 2 REGISTER; -1 = none). */
     int titleForm = -1;
-    /** task-69: last displayed actionbar countdown/attempts (change -> immediate actionbar refresh). */
+    /** last displayed actionbar countdown/attempts (change -> immediate actionbar refresh). */
     int titleSeconds = -1;
     int titleAttempts = -1;
 
-    // task-43: unauthenticated void isolation (in-memory return anchor, separate from the protection
+    // unauthenticated void isolation (in-memory return anchor, separate from the protection
     // anchor fields so lockdown/pending_restore anchors are never mixed up). Stale void playerdata
     // after a crash is handled at prepare time via the overworld spawn fallback.
     boolean isolationVoidActive;
@@ -42,13 +42,13 @@ final class AuthSession {
     double isolationReturnX, isolationReturnY, isolationReturnZ;
     float isolationReturnYaw, isolationReturnPitch;
     net.minecraft.world.level.GameType isolationReturnGameMode;
-    /** task-76: void entry failed (missing world / teleport error) -> lockdown fallback, stop pre-void filtering. */
+    /** void entry failed (missing world / teleport error) -> lockdown fallback, stop pre-void filtering. */
     boolean isolationVoidFailed;
-    /** task-76/82: kick/disconnect restore in progress -> outbound filters are off so ClearTitle/Overlay/Kick are delivered. */
+    /** kick/disconnect restore in progress -> outbound filters are off so ClearTitle/Overlay/Kick are delivered. */
     boolean isolationVoidDisconnecting;
-    /** task-82: server-initiated player list resync/hide packet must bypass the self-only list filter. */
+    /** server-initiated player list resync/hide packet must bypass the self-only list filter. */
     boolean isolationListSyncBypass;
-    /** H-06: true when pre-join locked session was already registered before updateEntireScoreboard. */
+    /** true when pre-join locked session was already registered before updateEntireScoreboard. */
     boolean preJoinRegistered;
 
     int mode; // 0 unknown, 1 GUI, 2 CHAT

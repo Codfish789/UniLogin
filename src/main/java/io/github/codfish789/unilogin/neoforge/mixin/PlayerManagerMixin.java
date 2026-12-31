@@ -31,7 +31,7 @@ public abstract class PlayerManagerMixin {
     }
 
     /**
-     * H-06: register the initial locked session right before vanilla's updateEntireScoreboard,
+     * register the initial locked session right before vanilla's updateEntireScoreboard,
      * broadcastSystemMessage, teleport, Tab list, world/chunk sync, bossbars, and resumeFlushing()
      * so pre-void and locked-info outbound filters are active before any join-time world/tab leak.
      */

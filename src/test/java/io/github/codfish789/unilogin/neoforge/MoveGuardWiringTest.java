@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * MoveGuard audit parity (H-07 / task-196): the Netty-thread HEAD hook must return before any
+ * MoveGuard audit parity: the Netty-thread HEAD hook must return before any
  * cancel/teleport/anchor mutation, leaving vanilla ensureRunningOnSameThread to re-dispatch onto
  * the server thread; resync helpers must defer off-thread work via server.execute.
  */

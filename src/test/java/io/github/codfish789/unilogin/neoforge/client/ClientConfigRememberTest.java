@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * REMEMBER_PASSWORD_SPEC §1/§3.3/§6.2: client.json remember-password storage semantics, using the
+ * client.json remember-password storage semantics, using the
  * package-private test storage override (no loader / Minecraft needed).
  */
 class ClientConfigRememberTest {

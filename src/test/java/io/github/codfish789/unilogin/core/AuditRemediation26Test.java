@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * End-to-end verification tests for the 26.4.1 audit remediation checklist (C-01..LOW-6).
+ * Login, command logging and loader integration tests for Minecraft 26.4.1.
  * Covers pure runtime behavior for {@link CommandLogRedactor}/{@link Log4jCommandFilter} plus
  * loader-aware wiring pins across Forge, NeoForge, and Fabric.
  */
@@ -43,7 +43,7 @@ class AuditRemediation26Test {
         return Files.readString(Path.of(rel), StandardCharsets.UTF_8).replace("\r\n", "\n");
     }
 
-    // ------------------------------------------------------------------ M-08 redactor unit tests
+    // ------------------------------------------------------------------ redactor unit tests
 
     @Test
     void commandLogRedactorRedactsBuiltInAndCustomAliasSecretsWhileAllowingBenignLines(@TempDir Path tmp) throws Exception {
@@ -295,7 +295,7 @@ class AuditRemediation26Test {
             assertTrue(serverMixinsJson.contains("MobTargetMixin"), "M-11: Fabric registers MobTargetMixin");
         }
 
-        // H-13 / H-15 build & license compliance checks
+        // build & license compliance checks
         assertTrue(Files.exists(Path.of("THIRD_PARTY_NOTICES.md")), "H-15: THIRD_PARTY_NOTICES.md present");
         String gradle = read("build.gradle");
         for (String reloc : new String[]{"org.h2", "com.mysql", "org.mariadb", "org.postgresql", "com.zaxxer.hikari", "at.favre"}) {

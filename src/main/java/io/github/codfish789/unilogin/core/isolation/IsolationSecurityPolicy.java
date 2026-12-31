@@ -3,10 +3,10 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-76 pure security policy tables for locked (unauthenticated) players, adapted to
+ * pure security policy tables for locked (unauthenticated) players, adapted to
  * Minecraft 26.4.1 packet classes (Mojang official names; no Yarn/intermediary exists for 26.x).
  *
- * <p><b>P0-1 (C2S):</b> a locked player may only reach the small set of handlers that are needed
+ * <p><b>(C2S):</b> a locked player may only reach the small set of handlers that are needed
  * for authentication / chat commands / connection liveness, plus the handlers that already have
  * their own stricter guards. Everything else is denied at HEAD. In particular the vanilla
  * spectator-teleport packets ({@link #LOCKED_C2S_DENY} contains both the legacy
@@ -14,7 +14,7 @@ import java.util.Set;
  * must never reach vanilla spectator handling, which would teleport a void spectator to an
  * authenticated player and stream overworld chunks/entities to them.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the short join window between the vanilla login and the
+ * <p><b>(S2C pre-void):</b> during the short join window between the vanilla login and the
  * server moving the player into {@code unilogin:void}, every world-data/entity/position packet in
  * {@link #PRE_VOID_S2C_DROP} is suppressed for that player. Login/respawn/custom payload/keep-alive/
  * chat/title/actionbar/inventory/command-tree packets are NOT in this set and pass through. Once
@@ -43,7 +43,7 @@ public final class IsolationSecurityPolicy {
     private IsolationSecurityPolicy() {
     }
 
-    /** S2C packets dropped for a locked player until they are inside the void (P1-2). 26.4.1: 60 classes. */
+    /** S2C packets dropped for a locked player until they are inside the void. 26.4.1: 60 classes. */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
             "ClientboundAddEntityMotionPacket", "ClientboundAddEntityPacket",
             "ClientboundAnimatePacket", "ClientboundBlockDestructionPacket",
@@ -114,7 +114,7 @@ public final class IsolationSecurityPolicy {
             "ServerboundSetCreativeModeSlotPacket");
 
     /**
-     * task-82 P2 (sec-auditor): other-player / other-entity information channels dropped for a
+     * other-player / other-entity information channels dropped for a
      * locked void player (pre-void AND while in void until authenticated). Player list and remove
      * packets are handled separately (self entries only); join/leave system message keys are also
      * suppressed in the runtime filter. Signed player chat ({@code ClientboundPlayerChatPacket}) is

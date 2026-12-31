@@ -56,7 +56,7 @@ public final class NeoForgeNetwork {
     }
 
     /**
-     * task-185 (26.4.1 NeoForge API): client-only registration for the CLIENTBOUND handler map.
+     * (26.4.1 NeoForge API): client-only registration for the CLIENTBOUND handler map.
      *
      * <p>26.4.1 {@code ClientNetworkRegistry.setup()} posts the client-only
      * {@code RegisterClientPayloadHandlersEvent} and then requires every CLIENTBOUND payload type to

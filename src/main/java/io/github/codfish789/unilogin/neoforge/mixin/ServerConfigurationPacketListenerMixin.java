@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 26.4.1 adaptation of the task-81 P1 duplicate-login guard, configuration stage.
+ * 26.4.1 adaptation of the duplicate-login guard, configuration stage.
  *
  * <p>26.4.1 {@code ServerConfigurationPacketListenerImpl.handleConfigurationFinished} performs
  * the vanilla {@code PlayerList.getPlayer(uuid) != null -> disconnect(DUPLICATE_LOGIN)} check and

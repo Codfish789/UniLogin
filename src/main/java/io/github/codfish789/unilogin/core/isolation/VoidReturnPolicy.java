@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-160/task-169 pure policy for the 26.4.1 void -> overworld return.
+ * pure policy for the 26.4.1 void -> overworld return.
  *
  * <p>26.4.1 {@code ServerPlayer.teleport(TeleportTransition)} does not call
  * {@code ServerChunkCache.move}; the client is still on LevelLoadingScreen and sends no movement

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-185 (26.4.1 NeoForge) wiring audit for the client-only clientbound payload handler map.
+ * (26.4.1 NeoForge) wiring audit for the client-only clientbound payload handler map.
  *
  * <p>26.4.1 {@code ClientNetworkRegistry.setup()} posts client-only
  * {@code RegisterClientPayloadHandlersEvent} and requires every CLIENTBOUND payload to have a

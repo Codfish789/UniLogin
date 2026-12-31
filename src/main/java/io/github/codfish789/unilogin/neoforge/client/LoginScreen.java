@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Modal authentication GUI (LOGIN / REGISTER) in unified <b>vanilla UI style v2</b> (2026-12-27):
+ * Modal authentication GUI (LOGIN / REGISTER) in unified <b>vanilla UI style v2</b>:
  * native dirt menu background ({@code extractMenuBackground}), plain white 1x non-bold form-name
  * heading with shadow, white labels, vanilla-bordered EditBoxes with #808080 placeholders,
  * 20x20 vanilla grey eye buttons (light-grey eye, red slash when hidden), vanilla grey buttons
@@ -56,7 +56,7 @@ public final class LoginScreen extends Screen {
     private boolean confirmRevealed;
     /** REMEMBER_PASSWORD: LOGIN form only; toggled by clicking the checkbox row, ticked by autofill. */
     private boolean rememberChecked;
-    /** REMEMBER_PASSWORD §3.1: autofill runs only on the first init() of this screen instance; resize/rebuild never refill. */
+    /** autofill runs only on the first init() of this screen instance; resize/rebuild never refill. */
     private boolean rememberInitialized;
     private boolean allowClose;
     private int shownForm;
@@ -194,7 +194,7 @@ public final class LoginScreen extends Screen {
         this.shownForm = ClientAuthState.form;
         this.applyFormState();
 
-        // REMEMBER_PASSWORD §3.1: autofill is once per screen instance. The first init() of a LOGIN
+        // autofill is once per screen instance. The first init() of a LOGIN
         // form looks up a matching record, fills the password, ticks the checkbox and consumes the
         // pending clear-input flag (set by REAUTH / /login gui / a fresh Challenge; without consuming
         // it the next tick would wipe the just-filled field). Every later init() (window resize,
@@ -302,7 +302,7 @@ public final class LoginScreen extends Screen {
     }
 
     /**
-     * REMEMBER_PASSWORD §4.2: only the checkbox row toggles; every other click (password/confirm
+     * only the checkbox row toggles; every other click (password/confirm
      * fields, eye buttons, primary/secondary buttons) is handed to super unchanged. The checkbox is
      * pure drawing + hit-testing, never a focusable widget, so Tab/Enter/Esc and field focus stay
      * exactly as before. Register ignores the hit area completely.
@@ -493,12 +493,12 @@ public final class LoginScreen extends Screen {
     /**
      * Always draw the real vanilla menu dirt texture as the background. The default
      * Screen.extractBackground would draw the darker in-world gradient while a world is loaded;
-     * the approved v2 sample uses the actual dirt menu texture (MENU_BACKGROUND).
+     * this screen uses the tiled dirt texture from the main menu.
      */
     @Override
     public void extractBackground(GuiGraphicsExtractor context) {
         // Vanilla dirt menu texture, tiled, plus the classic 75% black overlay (0xC0000000) that
-        // mimics the old menu shader. Approved v2 sample: visible brown tiling, not near-black.
+        // mimics the old menu shader. The brown tiles remain visible under the overlay.
         extractMenuBackgroundTexture(context, DIRT_BACKGROUND, 0, 0, 0.0f, 0.0f, this.width, this.height);
         context.fill(0, 0, this.width, this.height, 0xC0000000);
     }
@@ -536,7 +536,7 @@ public final class LoginScreen extends Screen {
                     colored(ClientLang.t("unilogin.gui.placeholder.confirmPassword"), VanillaUiLayout.HINT));
         }
 
-        // REMEMBER_PASSWORD §4.2: remember-password checkbox (LOGIN form only; 10x10 vanilla box,
+        // remember-password checkbox (LOGIN form only; 10x10 vanilla box,
         // gold 5-rect tick when checked, shadowed label at boxX+14/rememberY+1, hover = white).
         // The whole row (box + label + 4px pad) is the hit area; Register never draws it.
         if (!this.registerLayout) {
