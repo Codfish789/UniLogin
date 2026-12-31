@@ -1,0 +1,680 @@
+package io.github.codfish789.unilogin.client;
+
+import io.github.codfish789.unilogin.core.AuthManager;
+import io.github.codfish789.unilogin.core.ConfigLoader;
+import io.github.codfish789.unilogin.core.I18n;
+import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
+import io.github.codfish789.unilogin.core.client.ClientViewPolicy;
+import io.github.codfish789.unilogin.protocol.Messages;
+import io.github.codfish789.unilogin.protocol.NetworkHandler;
+import io.github.codfish789.unilogin.protocol.Protocol;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Optional client-side UniLogin implementation for 1.21.1 NeoForge: protocol state mirror,
+ * Challenge/ClientHello handling, modal auth GUI, chat-command fallback and client.json persistence.
+ * Loaded only on the physical client (FMLEnvironment.getDist() == CLIENT in the mod entry).
+ */
+public final class ClientBootstrap {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin-Client");
+    public static final String CLIENT_MOD_VERSION = "1.0.0";
+
+    private static boolean initialized;
+    static Path gameDir;
+    static I18n i18n;
+
+    // ---- client protocol state (touched on the client main thread only)
+    static volatile Messages.Challenge challenge;
+    static volatile boolean helloSent;
+    static volatile boolean protocolCompatible = true;
+    static volatile boolean incompatible;
+    static volatile boolean authenticated;
+    static volatile boolean kickPending;
+    static volatile int mode; // 0 unknown, 1 GUI, 2 CHAT
+    static volatile int form = Protocol.FORM_LOGIN;
+    static volatile int remainingAttempts = 0xFF; // real server count; 0xFF = unknown/hidden
+    static volatile long challengeDeadlineAt;
+    static volatile long pendingSince;
+    static volatile long pendingRequestId;
+    static volatile int pendingAction;
+    // remember-password pending state (GUI LOGIN only; cleared on result/reset/close)
+    static volatile boolean pendingRemember;
+    static volatile String pendingServer;
+    static volatile String pendingUsername;
+    static volatile String pendingPassword;
+    /** suppresses remembered-password autofill after /logout, /unregister, or /changepassword. */
+    static volatile boolean suppressRememberAutofill;
+    static volatile long retryUntil;
+    static volatile boolean awaitingChallenge;
+    static volatile boolean wantGui;
+    static volatile String errorKey;
+    // UX review fix: hold a failed AuthResult error across the rotated Challenge that follows it.
+    private static boolean preserveErrorOnNextChallenge;
+    static volatile Map<String, String> errorParams = java.util.Collections.emptyMap();
+    static volatile long errorAt;
+    static final AtomicBoolean incompatibleNotified = new AtomicBoolean(false);
+
+    private ClientBootstrap() {
+    }
+
+    public static synchronized void init() {
+        if (initialized) {
+            return;
+        }
+        initialized = true;
+        gameDir = resolveGameDir();
+        ClientConfig.load(gameDir);
+        i18n = new I18n(gameDir, ConfigLoader.defaults());
+        NetworkHandler.setClientSink(ClientBootstrap::onServerFrame);
+        NetworkHandler.setClientSender(NetworkHandler::sendRawToServer);
+        NeoForge.EVENT_BUS.register(new Events());
+        LOG.info("UniLogin client {} initialized (GUI + chat-command fallback)", CLIENT_MOD_VERSION);
+    }
+
+    /** resolve the Minecraft instance game directory via FMLPaths rather than JVM CWD. */
+    static Path resolveGameDir() {
+        try {
+            Path p = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get();
+            if (p != null) {
+                return p.toAbsolutePath().normalize();
+            }
+        } catch (Throwable ignored) {
+            // fallback when invoked outside FML runtime (e.g. unit tests)
+        }
+        return Path.of("").toAbsolutePath().normalize();
+    }
+
+    static String locale() {
+        try {
+            String sel = Minecraft.getInstance().getLanguageManager().getSelected();
+            if (sel != null) {
+                String norm = I18n.normalize(sel);
+                if (norm.matches("[a-z0-9_]{2,32}")) {
+                    return norm;
+                }
+            }
+        } catch (Throwable ignored) {
+            // fall through
+        }
+        return "en_us";
+    }
+
+    static String t(String key) {
+        return t(key, java.util.Collections.emptyMap());
+    }
+
+    static String t(String key, Map<String, String> params) {
+        I18n i = i18n;
+        if (i == null) {
+            return key;
+        }
+        try {
+            return i.plain(locale(), key, params);
+        } catch (Throwable e) {
+            return key;
+        }
+    }
+
+    static void resetState() {
+        clearPendingRemember();
+        suppressRememberAutofill = false;
+        challenge = null;
+        helloSent = false;
+        protocolCompatible = true;
+        incompatible = false;
+        authenticated = false;
+        kickPending = false;
+        mode = 0;
+        form = Protocol.FORM_LOGIN;
+        remainingAttempts = 0xFF;
+        challengeDeadlineAt = 0;
+        pendingSince = 0;
+        pendingRequestId = 0;
+        pendingAction = 0;
+        retryUntil = 0;
+        awaitingChallenge = false;
+        wantGui = false;
+        errorKey = null;
+        errorParams = java.util.Collections.emptyMap();
+        incompatibleNotified.set(false);
+    }
+
+    /** Snapshot of a GUI LOGIN submission's remember-password choice (called by AuthScreen.onSubmit). */
+    static synchronized void setPendingRemember(boolean remember, String server, String username, String password) {
+        pendingRemember = remember;
+        pendingServer = server;
+        pendingUsername = username;
+        pendingPassword = password;
+    }
+
+    /** Clears pending remember data (including the password reference); never touches saved records. */
+    static synchronized void clearPendingRemember() {
+        pendingRemember = false;
+        pendingServer = null;
+        pendingUsername = null;
+        pendingPassword = null;
+    }
+
+    static boolean canSubmit(long now) {
+        Messages.Challenge c = challenge;
+        return c != null && !authenticated && !kickPending && !incompatible && helloSent
+                && pendingRequestId == 0 && now < challengeDeadlineAt && now >= retryUntil && !awaitingChallenge;
+    }
+
+    static boolean isOpenAllowed() {
+        return protocolCompatible && helloSent && !authenticated && !kickPending && !incompatible
+                && challenge != null && mode == Protocol.MODE_GUI;
+    }
+
+    /**
+     * client-side local interaction lock (attack / block breaking / placement / use
+     * / entity interaction). Active only after this connection accepted a UniLogin Challenge and
+     * until authentication succeeds; exempt/auto-login/other servers (no Challenge) and
+     * incompatible/kick-pending sessions are never locked. Called from the client mixins.
+     */
+    public static boolean isInteractionLocked() {
+        return ClientViewPolicy.interactionLocked(challenge != null, authenticated, incompatible, kickPending);
+    }
+
+    static void setError(String key, Map<String, String> params) {
+        errorKey = key;
+        errorParams = params == null ? java.util.Collections.emptyMap() : params;
+        errorAt = System.currentTimeMillis();
+    }
+
+    static void clearError() {
+        errorKey = null;
+        errorParams = java.util.Collections.emptyMap();
+        preserveErrorOnNextChallenge = false;
+    }
+
+    private static Map<String, String> resultParams(Messages.Challenge c, Messages.AuthResult r) {
+        Map<String, String> p = new HashMap<>();
+        long now = System.currentTimeMillis();
+        if (c != null) {
+            p.put("min", Integer.toString(c.minPasswordLength));
+            p.put("max", Integer.toString(c.maxPasswordLength));
+        }
+        p.put("millis", Long.toString(Math.max(1L, r.retryAfterMs)));
+        p.put("minutes", Long.toString(Math.max(1L, (r.banRemainingMs + 59_999L) / 60_000L)));
+        p.put("attempts", Integer.toString(r.remainingAttempts));
+        // registration.maxAccountsPerIp is server-only and not on the wire; never fabricate {limit}.
+        p.put("seconds", Long.toString(Math.max(1L, (challengeDeadlineAt - now + 999L) / 1000L)));
+        return p;
+    }
+
+    private static void sendHello() {
+        try {
+            Messages.ClientHello h = new Messages.ClientHello();
+            String loc = locale();
+            if (!loc.matches("[A-Za-z0-9_-]{2,32}")) {
+                loc = "en_us";
+            }
+            h.locale = loc;
+            h.preferredUiMode = ClientConfig.get().preferredUiMode();
+            h.clientModVersion = CLIENT_MOD_VERSION;
+            NetworkHandler.sendToServer(Protocol.C2S_CLIENT_HELLO, h.encode());
+            helloSent = true;
+        } catch (Throwable t) {
+            LOG.warn("UniLogin client: failed to send ClientHello ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    static void sendModeSwitch(int requestedMode) {
+        try {
+            Messages.ModeSwitch m = new Messages.ModeSwitch();
+            m.requestedMode = requestedMode;
+            NetworkHandler.sendToServer(Protocol.C2S_MODE_SWITCH, m.encode());
+        } catch (Throwable t) {
+            LOG.warn("UniLogin client: failed to send ModeSwitch ({})", t.getClass().getSimpleName());
+        }
+    }
+
+    static void closeAuthScreen() {
+        clearPendingRemember();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof AuthScreen) {
+            mc.setScreen(null);
+        }
+    }
+
+    static void openOrUpdateScreen() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof AuthScreen screen) {
+            screen.updateForm(form);
+        } else if (isOpenAllowed()) {
+            mc.setScreen(new AuthScreen());
+        }
+    }
+
+    static void onScreenClosedByServer() {
+        wantGui = false;
+        closeAuthScreen();
+    }
+
+    private static void onAuthenticated() {
+        clearPendingRemember();
+        suppressRememberAutofill = false;
+        authenticated = true;
+        kickPending = false;
+        challenge = null;
+        pendingRequestId = 0;
+        pendingAction = 0;
+        pendingSince = 0;
+        remainingAttempts = 0xFF;
+        challengeDeadlineAt = 0;
+        awaitingChallenge = false;
+        wantGui = false;
+        mode = 0;
+        clearError();
+        closeAuthScreen();
+    }
+
+    private static void handleIncompatible(int serverVersion) {
+        clearPendingRemember();
+        protocolCompatible = false;
+        incompatible = true;
+        mode = Protocol.MODE_CHAT;
+        wantGui = false;
+        closeAuthScreen();
+        challenge = null;
+        challengeDeadlineAt = 0;
+        remainingAttempts = 0xFF;
+        if (incompatibleNotified.compareAndSet(false, true)) {
+            Map<String, String> p = new HashMap<>();
+            p.put("clientVersion", Integer.toString(Protocol.VERSION));
+            p.put("serverVersion", Integer.toString(serverVersion));
+            try {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player != null) {
+                    mc.player.displayClientMessage(Component.literal(t("unilogin.chat.protocolMismatch", p)), false);
+                }
+            } catch (Throwable ignored) {
+                // ignore
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ S2C dispatch (client main thread)
+
+    static void onServerFrame(int type, byte[] appFrame, boolean oversized) {
+        try {
+            if (oversized || appFrame == null) {
+                return;
+            }
+            if (type < Protocol.S2C_AUTH_CHALLENGE || type > Protocol.S2C_ERROR) {
+                return;
+            }
+            Messages.Header h;
+            try {
+                h = Messages.inspect(appFrame);
+            } catch (Messages.BadFrame bf) {
+                return;
+            }
+            if (h.type != type) {
+                return;
+            }
+            if (h.version != Protocol.VERSION) {
+                if (type == Protocol.S2C_AUTH_CHALLENGE || type == Protocol.S2C_AUTH_RESULT || type == Protocol.S2C_ERROR) {
+                    handleIncompatible(h.version);
+                }
+                return;
+            }
+            switch (type) {
+                case Protocol.S2C_AUTH_CHALLENGE:
+                    handleChallenge(Messages.Challenge.decode(appFrame));
+                    break;
+                case Protocol.S2C_MODE_STATE:
+                    handleModeState(Messages.ModeState.decode(appFrame));
+                    break;
+                case Protocol.S2C_OPEN_GUI:
+                    handleOpenGui(Messages.OpenGui.decode(appFrame));
+                    break;
+                case Protocol.S2C_AUTH_RESULT:
+                    handleAuthResult(Messages.AuthResult.decode(appFrame));
+                    break;
+                case Protocol.S2C_KICK:
+                    handleKick(Messages.Kick.decode(appFrame));
+                    break;
+                case Protocol.S2C_ERROR:
+                    handleError(Messages.ErrorMessage.decode(appFrame));
+                    break;
+                default:
+                    break;
+            }
+        } catch (Messages.BadFrame bf) {
+            // invalid S2C frame: ignore, keep state (client never crashes on bad frames)
+        } catch (Throwable t) {
+            LOG.warn("UniLogin client: error handling S2C 0x{} ({})", Integer.toHexString(type), t.getClass().getSimpleName());
+        }
+    }
+
+    public static void onOutgoingCommand(String command) {
+        if (ClientViewPolicy.invalidatesRememberedPassword(command)) {
+            invalidateRememberedForLifecycle(true);
+        }
+    }
+
+    /** clears matching remembered password and suppresses autofill after /logout, /unregister, /changepassword. */
+    static void invalidateRememberedForLifecycle(boolean suppressAutofill) {
+        if (suppressAutofill) {
+            suppressRememberAutofill = true;
+        }
+        clearPendingRemember();
+        try {
+            ClientConfig.forgetRememberedIfMatches(AuthScreen.currentServerKey(), AuthScreen.accountUsername());
+        } catch (Throwable ignored) {
+            // best effort
+        }
+    }
+
+    private static void handleChallenge(Messages.Challenge c) {
+        clearPendingRemember();
+        if (kickPending) {
+            return;
+        }
+        boolean wasAuthenticated = authenticated;
+        authenticated = false;
+        if (wasAuthenticated) {
+            // REAUTH after /logout or /unregister — clear remembered credential and suppress autofill.
+            invalidateRememberedForLifecycle(true);
+            mode = 0;
+            wantGui = false;
+            closeAuthScreen();
+        }
+        challenge = c;
+        long now = System.currentTimeMillis();
+        // the countdown follows the overall auth deadline; a rotated Challenge
+        // must not reset it to full. Adopt only when there is no live deadline; otherwise keep it.
+        challengeDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(challengeDeadlineAt, now, c.authTimeoutSeconds);
+        if (c.remainingAttempts >= 0 && c.remainingAttempts <= 254) {
+            remainingAttempts = c.remainingAttempts;
+        }
+        pendingRequestId = 0;
+        pendingAction = 0;
+        pendingSince = 0;
+        awaitingChallenge = false;
+        retryUntil = 0;
+        if (ClientViewPolicy.clearErrorOnChallenge(preserveErrorOnNextChallenge)) {
+            clearError();
+        }
+        preserveErrorOnNextChallenge = false;
+        if (!helloSent) {
+            sendHello();
+        }
+        if (mode == Protocol.MODE_GUI && wantGui) {
+            openOrUpdateScreen();
+        }
+    }
+
+    private static void handleModeState(Messages.ModeState m) {
+        mode = m.mode;
+        if (m.remainingAuthTimeoutSeconds > 0) {
+            // Authoritative server snapshot: may only pull the deadline earlier, never extend it.
+            challengeDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(challengeDeadlineAt,
+                    System.currentTimeMillis(), m.remainingAuthTimeoutSeconds);
+        }
+        if (m.mode == Protocol.MODE_CHAT || m.guiOpen == 0) {
+            wantGui = false;
+            closeAuthScreen();
+        }
+    }
+
+    private static void handleOpenGui(Messages.OpenGui g) {
+        if (challenge == null || authenticated || kickPending || !helloSent || incompatible) {
+            return;
+        }
+        if (mode == 0) {
+            mode = Protocol.MODE_GUI;
+        }
+        if (mode != Protocol.MODE_GUI) {
+            return;
+        }
+        form = g.form;
+        if (g.remainingAuthTimeoutSeconds > 0) {
+            challengeDeadlineAt = ClientViewPolicy.adoptOrClampDeadline(challengeDeadlineAt,
+                    System.currentTimeMillis(), g.remainingAuthTimeoutSeconds);
+        }
+        wantGui = true;
+        openOrUpdateScreen();
+    }
+
+    /**
+     * True only when the AuthResult matches the exact pending GUI LOGIN submission. The
+     * requestId==0 / activeOk shortcut used for normal auth completion is intentionally NOT used
+     * for remember-password writes or deletes (chat /login, auto-login and stale results must never
+     * touch the saved record).
+     */
+    private static boolean isPendingGuiLoginResult(Messages.AuthResult r) {
+        return pendingPassword != null
+                && pendingAction == Protocol.ACTION_LOGIN
+                && pendingRequestId != 0
+                && r.requestId == pendingRequestId;
+    }
+
+    private static void handleAuthResult(Messages.AuthResult r) {
+        if (r.code == Protocol.OK && r.authMethod >= 1 && r.authMethod <= 4) {
+            boolean pendingLogin = isPendingGuiLoginResult(r);
+            if (pendingLogin) {
+                if (pendingRemember) {
+                    ClientConfig.rememberLogin(pendingServer, pendingUsername, pendingPassword);
+                } else {
+                    ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername);
+                }
+            }
+            if (pendingLogin || r.requestId == 0L || r.requestId == pendingRequestId) {
+                clearPendingRemember();
+            }
+            if (r.requestId == 0L || r.requestId == pendingRequestId) {
+                onAuthenticated();
+            }
+            return;
+        }
+        if (r.code == Protocol.OK && r.authMethod == 0 && r.action == Protocol.ACTION_REGISTER) {
+            if (r.requestId == pendingRequestId) {
+                clearPendingRemember();
+                pendingRequestId = 0;
+                pendingAction = 0;
+                form = Protocol.FORM_LOGIN;
+                awaitingChallenge = true;
+                clearError();
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.screen instanceof AuthScreen screen) {
+                    screen.onRegisteredOnly();
+                }
+            }
+            return;
+        }
+        if (pendingRequestId == 0 && r.requestId != 0) {
+            return; // late result for an old request
+        }
+        if (r.requestId != 0 && r.requestId != pendingRequestId) {
+            return;
+        }
+        if (r.remainingAttempts >= 0 && r.remainingAttempts <= 254) {
+            // Update only for an accepted (request-matched) result: a stale/mismatched AuthResult
+            // must not overwrite the real count delivered by the current Challenge.
+            remainingAttempts = r.remainingAttempts;
+        }
+        boolean pendingLogin = isPendingGuiLoginResult(r);
+        if (pendingLogin && r.code == Protocol.ERR_INVALID_PASSWORD) {
+            ClientConfig.forgetRememberedIfMatches(pendingServer, pendingUsername);
+        }
+        clearPendingRemember();
+        pendingRequestId = 0;
+        pendingAction = 0;
+        pendingSince = 0;
+        long now = System.currentTimeMillis();
+        if (r.code == Protocol.ERR_ALREADY_AUTHENTICATED) {
+            onAuthenticated();
+            return;
+        }
+        int previousForm = form;
+        if (r.code == Protocol.ERR_NOT_REGISTERED) {
+            form = Protocol.FORM_REGISTER;
+        } else if (r.code == Protocol.ERR_ALREADY_REGISTERED) {
+            form = Protocol.FORM_LOGIN;
+        }
+        Map<String, String> params = resultParams(challenge, r);
+        if (r.retryAfterMs > 0) {
+            retryUntil = now + r.retryAfterMs;
+        }
+        if (r.code == Protocol.ERR_RATE_LIMITED || r.code == Protocol.ERR_REQUEST_IN_FLIGHT
+                || r.code == Protocol.ERR_NONCE_REPLAYED) {
+            // These failures keep the current Challenge valid (the nonce-replay path explicitly
+            // does not rotate); allow the next submit against the same Challenge.
+            awaitingChallenge = false;
+        } else {
+            awaitingChallenge = true; // server rotates the Challenge on failure; wait for the new one
+        }
+        setError(AuthManager.errorKeyFor(r.code), params);
+        preserveErrorOnNextChallenge = true;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof AuthScreen screen) {
+            screen.onServerError(previousForm != form);
+        }
+        // Terminal-ish results: keep the (frozen) error visible until KICK/disconnect arrives.
+    }
+
+    private static void handleKick(Messages.Kick k) {
+        clearPendingRemember();
+        kickPending = true;
+        challenge = null;
+        challengeDeadlineAt = 0;
+        remainingAttempts = 0xFF;
+        pendingRequestId = 0;
+        pendingAction = 0;
+        awaitingChallenge = false;
+        wantGui = false;
+        clearError();
+        closeAuthScreen();
+    }
+
+    private static void handleError(Messages.ErrorMessage e) {
+        long now = System.currentTimeMillis();
+        switch (e.code) {
+            case Protocol.ERR_PROTOCOL_VERSION:
+                handleIncompatible(e.serverProtocolVersion);
+                break;
+            case Protocol.ERR_ALREADY_AUTHENTICATED:
+                onAuthenticated();
+                break;
+            case Protocol.ERR_BAD_REQUEST:
+                clearPendingRemember();
+                pendingRequestId = 0;
+                pendingAction = 0;
+                retryUntil = now + 1000L;
+                awaitingChallenge = false;
+                setError(AuthManager.errorKeyFor(e.code), resultParams(challenge, null, e.retryAfterMs));
+                break;
+            case Protocol.ERR_SERVER_BUSY:
+                retryUntil = now + Math.max(250L, e.retryAfterMs);
+                setError(AuthManager.errorKeyFor(e.code), resultParams(challenge, null, e.retryAfterMs));
+                break;
+            default:
+                LOG.debug("UniLogin client: S2C_ERROR code={} ignored", e.code);
+                break;
+        }
+    }
+
+    private static Map<String, String> resultParams(Messages.Challenge c, Messages.AuthResult r, long retryAfterMs) {
+        Map<String, String> p = new HashMap<>();
+        if (c != null) {
+            p.put("min", Integer.toString(c.minPasswordLength));
+            p.put("max", Integer.toString(c.maxPasswordLength));
+        }
+        p.put("millis", Long.toString(Math.max(1L, retryAfterMs)));
+        p.put("minutes", "1");
+        p.put("attempts", "0");
+        // registration.maxAccountsPerIp is server-only and not on the wire; never fabricate {limit}.
+        p.put("seconds", "1");
+        return p;
+    }
+
+    // ------------------------------------------------------------------ events
+
+    public static final class Events {
+        @SubscribeEvent
+        public void onClientTick(ClientTickEvent.Post event) {
+            try {
+                tickClient();
+            } catch (Throwable t) {
+                // never crash the client from a tick
+            }
+        }
+
+        @SubscribeEvent
+        public void onClientChatReceived(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.System event) {
+            try {
+                if (event == null || event.isOverlay() || event.getMessage() == null) {
+                    return;
+                }
+                if (ClientViewPolicy.isCredentialInvalidatingChat(event.getMessage().getString(), i18n)) {
+                    invalidateRememberedForLifecycle(true);
+                }
+            } catch (Throwable ignored) {
+                // never crash client chat listener
+            }
+        }
+
+        @SubscribeEvent
+        public void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+            resetState();
+        }
+
+        @SubscribeEvent
+        public void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+            // A play-packet Challenge may already have been processed when this join callback fires;
+            // only defensively reset when no Challenge/hello state exists yet.
+            if (ClientResetPolicy.shouldResetOnJoin(authenticated, helloSent, challenge != null)) {
+                resetState();
+            }
+        }
+    }
+
+    private static void tickClient() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.getConnection() == null) {
+            // Same-JVM kick/disconnect -> reconnect must reset helloSent / challenge / auth state
+            // before the next connection's first Challenge so it sends ClientHello again.
+            // Idempotent; only while no play connection/player exists.
+            if (helloSent || challenge != null || authenticated || kickPending || pendingRequestId != 0) {
+                resetState();
+            }
+            if (wantGui && mc.screen instanceof AuthScreen) {
+                closeAuthScreen();
+            }
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!isOpenAllowed()) {
+            return;
+        }
+        if (wantGui) {
+            Screen screen = mc.screen;
+            if (screen instanceof AuthScreen auth) {
+                if (auth.currentForm() != form) {
+                    auth.updateForm(form);
+                }
+            } else {
+                String name = screen == null ? "" : screen.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
+                if (screen == null || !(name.contains("disconnect") || name.contains("receivinglevel"))) {
+                    mc.setScreen(new AuthScreen());
+                }
+            }
+        }
+    }
+}
