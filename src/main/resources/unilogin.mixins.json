@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.codfish789.unilogin.forge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ServerLoginPacketListenerImplMixin",
+    "ServerGamePacketListenerImplMixin",
+    "ServerCommonPacketListenerImplMixin",
+    "PlayerListMixin"
+  ],
+  "client": [
+    "MinecraftMixin",
+    "MultiPlayerGameModeMixin",
+    "ClientPacketListenerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
