@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.codfish789.unilogin.forge.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "unilogin.refmap.json",
+  "mixins": [
+    "ServerLoginPacketListenerImplMixin",
+    "ServerGamePacketListenerImplMixin",
+    "ConnectionMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
