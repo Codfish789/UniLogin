@@ -222,7 +222,7 @@ final class GuardedNetServerHandler extends NetServerHandler {
         super.handleCustomPayload(pkt);
     }
 
-    /** Strict custom-payload channel allowlist while locked (C-04). */
+    /** Strict custom-payload channel allowlist while locked. */
     static boolean isAllowedCustomPayloadChannel(String channel) {
         return NetworkChannel.CHANNEL.equals(channel)
                 || "FML".equals(channel)

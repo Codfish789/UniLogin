@@ -6,13 +6,17 @@
 
 UniLogin is a server-authoritative login and registration mod for Minecraft Java Edition 1.6.4 on Forge 9.11.1.1345. It keeps every unauthenticated or unregistered player locked until they complete registration or login, protecting offline-mode and mixed-authentication servers from unauthorized play.
 
-This 1.6.4 branch is **server-only** (no client GUI add-on is shipped): vanilla and modded 1.6.4 clients connect without installing UniLogin on the client and authenticate through chat commands (or a compatible Protocol 1 client on the `unilogin` channel).
+**UniLogin for Forge 1.6.4 runs only on the server.** Players still need a matching Forge/FML client. An unmodified Minecraft client cannot join this server. Players register and log in with chat commands and receive reminders in chat. There is no UniLogin client GUI. Compatible Protocol 1 clients can also authenticate over the `unilogin` channel.
 
 - Registration and login through chat commands (`/register`, `/login`, `/l`, `/logout`, `/changepassword`, `/unregister`).
 - Salted `bcrypt-sha256` password hashing and encrypted Protocol 1 support on the 1.6.4 `unilogin` custom payload channel.
 - Server-side lockdown isolation, attempt limits, authentication timeout, account/IP temporary bans, IP-session auto-login, audit logging, localization and administrative commands.
 - Version: Minecraft 1.6.4 · Forge 9.11.1.1345 · Java 8 · Mod version 1.0.0.
-- Artifact: `UniLogin-1.0.0-1.6.4-Forge.jar`.
+- [Release](https://github.com/Codfish789/UniLogin/releases/tag/1.6.4-Forge) · [`UniLogin-1.0.0-1.6.4-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/UniLogin-1.0.0-1.6.4-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/SHA256SUMS.txt)
+
+Before installing, compare the SHA-256 digest of the JAR with the value in the attached `SHA256SUMS.txt`. Before an upgrade, stop the server and back up the world, configuration and database together.
+
+On dedicated servers with `online-mode=true`, UniLogin skips its own login by default. Keep this setting in `server.properties`. To require an extra password, set `auth.enableInOnlineMode` to `true` in `config/unilogin/config.json` after the first start. Forge 1.6.4 uses chat commands and ignores `premium.policy`.
 
 ## Usage
 
@@ -28,7 +32,7 @@ Isolation uses `lockdown`: the player remains at their original position in thei
 
 - Register in chat: `/register <password> <confirm>`.
 - Log in in chat: `/login <password>` (alias: `/l <password>`).
-- After successful authentication, the player can move and interact normally, and hidden chat, Tab-list, and scoreboard metadata are restored.
+- After authentication, the player can move and interact normally, see the player list and scoreboard again, and receive new chat messages.
 - `/logout` returns the player to the locked state without refilling health, hunger, air, or extinguishing fire.
 - The default authentication timeout is 60 seconds and the default attempt limit is 3.
 
@@ -54,7 +58,7 @@ Isolation uses `lockdown`: the player remains at their original position in thei
 - **Server authority.** Account state, challenges, deadlines, attempt counters and bans are kept on the server.
 - **Encrypted exchange & chat flow.** On 1.6.4, players authenticate via chat commands with compact chat-based reminders. For compatible Protocol 1 clients, the server also exposes the 8-byte `unilogin` custom payload channel using RSA-2048 OAEP-SHA-256 and AES-128-GCM with request IDs, AAD and one-time nonces. Chat commands do not use this encryption. The server stores salted `bcrypt-sha256` password hashes.
 - **Isolation.** Unauthenticated players are locked immediately upon login in `lockdown` mode: position is anchored to safe ground, movement/interaction/container/custom-payload/abilities packets are blocked, mob targeting is cleared, and pre-lock vitals are preserved without healing or refilling.
-- **Locked-state privacy.** While locked, other players' chat, join/leave broadcasts, Tab-list entries, teams and scoreboard objectives/scores are filtered out and actively cleared on `/logout`, then restored after authentication.
+- **Locked-state privacy.** While a player is locked, the server suppresses join and leave announcements and hides other players’ Tab-list entries, teams, scoreboard objectives and scores. `/logout` clears those entries from the screen. The server synchronizes the visible entries again after authentication. UniLogin discards public and private chat messages sent to a locked player. Once authenticated, the player receives only new messages.
 - **Compatibility.** Schema 1 and API 1.0.0 match other UniLogin builds. Minecraft 1.6.4 has no player UUIDs (accounts are keyed by lowercase username; `binduuid`/`migrate` are not supported on 1.6.4).
 
 ## Build

@@ -26,7 +26,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Server-side i18n engine (RUNTIME.md section 9, I18N_KEYS.md).
+ * Server-side i18n engine.
  *
  * <p>Pure Java: dictionary load/merge/fallback plus a small renderer that turns
  * {@code &} formatting codes and {@code [[label|/command]]} buttons into a list of
@@ -300,7 +300,7 @@ public final class I18n {
     /**
      * Player-facing chat: guarantees the original vanilla legacy prefix
      * {@code &8[&bUniLogin&8]&r } without duplicating one that the template already
-     * produced via {@code {prefix}} (Vanilla UI style v2, 2026-12-27).
+     * produced via {@code {prefix}} (Vanilla UI style v2).
      */
     public Message renderChat(String playerLocale, String key, Map<String, String> placeholders) {
         return ensureChatPrefix(playerLocale, render(playerLocale, key, placeholders, true));

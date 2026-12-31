@@ -31,7 +31,7 @@ import static org.junit.Assert.fail;
 
 /**
  * Byte-level protocol conformance against the frozen contract vectors
- * {@code docs/contracts/protocol-vectors.json} (1.7.10 wire layout, double length views,
+ * {@code src/test/resources/protocol-vectors.json} (1.7.10 wire layout, double length views,
  * crypto KAT, negative cases). Uses only the public test keys shipped in the vector file.
  */
 public class ProtocolVectorsTest {
@@ -41,7 +41,7 @@ public class ProtocolVectorsTest {
 
     @BeforeClass
     public static void load() throws Exception {
-        File f = new File("docs/contracts/protocol-vectors.json");
+        File f = new File("src/test/resources/protocol-vectors.json");
         assertTrue("vector file missing: " + f.getAbsolutePath(), f.isFile());
         InputStreamReader r = new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8);
         try {

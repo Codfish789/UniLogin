@@ -33,7 +33,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * UniLogin storage layer (SCHEMA.md): one JDBC connection guarded by a single bounded
+ * UniLogin storage layer: one JDBC connection guarded by a single bounded
  * write executor thread, so every read/write is serialized and SQLite never sees
  * concurrent writers. Schema v1 (meta/accounts/ip_bans/pending_restore) is created and
  * validated on open; any schema corruption or transport failure is reported as

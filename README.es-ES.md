@@ -6,13 +6,17 @@
 
 UniLogin es un mod de inicio de sesión y registro con autoridad en el servidor para Minecraft Java Edition 1.6.4 en Forge 9.11.1.1345. Mantiene bloqueado a todo jugador no autenticado o no registrado hasta que completa el registro o el inicio de sesión, protegiendo a los servidores en modo offline y de autenticación mixta frente al juego no autorizado.
 
-**1.6.4 Forge funciona solo en el servidor.** No incluye interfaz gráfica para el cliente. Los jugadores se registran e inician sesión mediante comandos de chat y reciben los recordatorios por el chat.
+**UniLogin para Forge 1.6.4 se instala solo en el servidor.** Los jugadores necesitan un cliente con una versión compatible de Forge/FML. El cliente de Minecraft sin modificar no puede conectarse. UniLogin no incluye una interfaz gráfica para el cliente. Los jugadores se registran e inician sesión mediante comandos de chat y reciben los recordatorios en el chat.
 
 - Regístrate con `/register <password> <confirm>` e inicia sesión con `/login <password>` o `/l <password>`. Usa `/logout` para volver a bloquear la sesión.
 - El servidor almacena las contraseñas como hashes `bcrypt-sha256` con una sal individual.
 - Aislamiento configurable de jugadores, límites de intentos, tiempo de espera de autenticación, bloqueos temporales de cuenta/IP, sesiones por IP, registro de auditoría, localización y comandos administrativos.
 - Versión: Minecraft 1.6.4 · Forge 9.11.1.1345 · Java 8 · Versión del mod 1.0.0.
-- Artefacto: `UniLogin-1.0.0-1.6.4-Forge.jar`.
+- [Descarga](https://github.com/Codfish789/UniLogin/releases/tag/1.6.4-Forge) · [`UniLogin-1.0.0-1.6.4-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/UniLogin-1.0.0-1.6.4-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/SHA256SUMS.txt)
+
+Antes de instalar el JAR, comprueba que su suma SHA-256 coincida con la del archivo adjunto `SHA256SUMS.txt`. Antes de actualizar, detén el servidor y haz una copia de seguridad conjunta del mundo, la configuración y la base de datos.
+
+En los servidores dedicados con `online-mode=true`, UniLogin omite por defecto su propio inicio de sesión. Mantén este ajuste en `server.properties`. Para exigir una contraseña adicional, tras el primer arranque, establece `auth.enableInOnlineMode` en `true` en `config/unilogin/config.json`. Forge 1.6.4 usa comandos de chat e ignora `premium.policy`.
 
 ## Uso
 
@@ -51,7 +55,7 @@ Esta versión solo admite `lockdown`. Los jugadores permanecen en su mundo y mod
 ## Cómo funciona
 
 - Los clientes compatibles con el protocolo 1 protegen las solicitudes de autenticación en `unilogin` con RSA-2048 OAEP-SHA-256 y AES-128-GCM. Los comandos de chat no usan este cifrado.
-- Durante el bloqueo, el servidor oculta los mensajes de chat, las entradas de la lista de jugadores y los datos del marcador de los demás jugadores. Vuelven a mostrarse tras la autenticación.
+- Durante el bloqueo, el servidor oculta las entradas de los demás jugadores en la lista de jugadores y sus datos del marcador. Tras la autenticación, vuelve a sincronizar los datos que el jugador puede ver. UniLogin descarta los mensajes de chat públicos y privados dirigidos al jugador durante el bloqueo. Tras la autenticación, el jugador solo recibe mensajes nuevos.
 - Esta versión usa el esquema 1 y la API 1.0.0. Minecraft 1.6.4 carece de UUID de jugador. Las cuentas se identifican por el nombre de usuario en minúsculas. Los comandos `binduuid` y `migrate` no están disponibles.
 
 ## Compilación

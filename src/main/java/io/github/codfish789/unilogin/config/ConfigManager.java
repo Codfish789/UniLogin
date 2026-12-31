@@ -29,7 +29,7 @@ import java.util.Set;
 
 /**
  * Loads, validates, hot-reloads and persists {@code config/unilogin/config.json}
- * (RUNTIME.md section 1).
+ *
  *
  * <p>Safety rules implemented here:</p>
  * <ul>
@@ -404,7 +404,7 @@ public final class ConfigManager {
     }
 
     // ------------------------------------------------------------------
-    // Validation (RUNTIME.md sections 1.3 / 2.x)
+    // Validation
     // ------------------------------------------------------------------
 
     private interface IntGet {

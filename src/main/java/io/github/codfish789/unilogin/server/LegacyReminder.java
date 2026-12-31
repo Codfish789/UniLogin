@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * 1.6.4 compact reminder rendering (UX_STANDARD revision 2026-12-25, adapted to the
+ * 1.6.4 compact reminder rendering (revisi, adapted to the
  * capabilities of Minecraft 1.6.4).
  *
  * <p>1.6.4 has no client title / actionbar / overlay packet and this branch ships no

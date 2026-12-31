@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * UniLogin public read-only API (API.md). All query methods are thread-safe and
+ * UniLogin public read-only API. All query methods are thread-safe and
  * non-blocking except {@link #isRegistered(String)}, which performs a blocking database
  * read and must not be called from the server main thread. No method can modify
  * authentication state and no sensitive data (passwords, hashes, salts, keys, session

@@ -137,7 +137,7 @@ public final class ApiRegistry {
         return event.isCancelled();
     }
 
-    /** Register/replace a verifier; validates the provider id per API.md section 8. */
+    /** Register/replace a verifier; validates the provider id. */
     public static void registerVerifier(PremiumVerifier verifier) {
         if (verifier == null) {
             throw new NullPointerException("verifier");

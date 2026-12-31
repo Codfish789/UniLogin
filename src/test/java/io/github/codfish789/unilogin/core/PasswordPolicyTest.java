@@ -9,7 +9,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** Password policy tests (RUNTIME.md section 2.4 / PROTOCOL.md section 8.1). */
+/** Password policy tests. */
 public class PasswordPolicyTest {
 
     private final PasswordPolicy policy = PasswordPolicy.defaults();
@@ -107,7 +107,7 @@ public class PasswordPolicyTest {
 
     @Test
     public void configuredPolicyCanOnlyTighten() {
-        // M-07: narrowing/tightening subsets of the 75 hard-safe characters are allowed.
+        // narrowing/tightening subsets of the 75 hard-safe characters are allowed.
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[a-z]+$"));
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_]+$"));
         assertTrue(PasswordPolicy.isValidWhitelistRegex(PasswordPolicy.DEFAULT_REGEX));

@@ -6,13 +6,17 @@
 
 UniLogin 是一款適用於 Minecraft Java 版 1.6.4（Forge 9.11.1.1345）的伺服器權威型登入與註冊模組。它會讓所有未認證或未註冊的玩家保持鎖定，直到其完成註冊或登入，從而保護離線模式與混合認證伺服器免受未經授權的遊玩。
 
-**1.6.4 Forge 僅支援伺服器端**，不提供用戶端 GUI。玩家透過聊天指令註冊和登入，提醒也會顯示在聊天欄中。
+**Forge 1.6.4 版 UniLogin 僅需安裝在伺服器端。** 玩家仍須使用與伺服器相符的 Forge/FML 用戶端，純原版用戶端無法連線。此版本沒有 UniLogin 用戶端 GUI，玩家透過聊天指令註冊和登入，提醒也會顯示在聊天欄中。
 
 - 使用 `/register <password> <confirm>` 註冊，以 `/login <password>` 或 `/l <password>` 登入。執行 `/logout` 可重新鎖定工作階段。
 - 伺服器儲存密碼的 `bcrypt-sha256` 加鹽雜湊值。
 - 可設定的玩家隔離、嘗試次數上限、認證逾時、帳戶/IP 暫時封禁、IP 工作階段、稽核日誌、在地化以及管理指令。
 - 版本：Minecraft 1.6.4 · Forge 9.11.1.1345 · Java 8 · 模組版本 1.0.0。
-- 產物：`UniLogin-1.0.0-1.6.4-Forge.jar`。
+- [下載](https://github.com/Codfish789/UniLogin/releases/tag/1.6.4-Forge) · [`UniLogin-1.0.0-1.6.4-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/UniLogin-1.0.0-1.6.4-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/SHA256SUMS.txt)
+
+安裝前，請核對 JAR 檔的 SHA-256 是否與附件 `SHA256SUMS.txt` 中的值相同。升級前請先關閉伺服器，並一併備份世界存檔、設定與資料庫。
+
+專用伺服器啟用 `online-mode=true` 時，UniLogin 預設會略過自身的登入驗證。請保留 `server.properties` 中的這項設定。如需額外驗證密碼，首次啟動後在 `config/unilogin/config.json` 中將 `auth.enableInOnlineMode` 設為 `true`。1.6.4 Forge 使用聊天指令驗證，`premium.policy` 不會生效。
 
 ## 使用方式
 
@@ -51,7 +55,7 @@ UniLogin 是一款適用於 Minecraft Java 版 1.6.4（Forge 9.11.1.1345）的�
 ## 運作原理
 
 - 相容於 Protocol 1 的用戶端會使用 RSA-2048 OAEP-SHA-256 和 AES-128-GCM 保護透過 `unilogin` 傳送的驗證請求。聊天指令不使用這層加密。
-- 玩家遭鎖定時，伺服器會隱藏其他玩家的聊天訊息、玩家清單項目與計分板資料，通過認證後再恢復顯示。
+- 鎖定期間，伺服器會隱藏玩家清單中其他玩家的項目與計分板資料。通過認證後，伺服器會重新同步該玩家有權查看的資訊。UniLogin 會捨棄鎖定期間傳給該玩家的公開聊天與私人訊息。通過認證後，玩家只會收到新訊息。
 - 本版本採用 Schema 1 和 API 1.0.0。Minecraft 1.6.4 沒有玩家 UUID，帳戶以小寫使用者名稱識別，不支援 `binduuid` 和 `migrate` 指令。
 
 ## 建置

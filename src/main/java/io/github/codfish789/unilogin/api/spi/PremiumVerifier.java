@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.api.spi;
 import java.util.UUID;
 
 /**
- * Pluggable strong-premium verifier (API.md section 8). An installed verifier is an
+ * Pluggable strong-premium verifier. An installed verifier is an
  * explicit trust boundary: return a premium status only from real session/signature
  * evidence, never from a player name or a client-supplied UUID. Called off the server
  * main thread; must be fast, thread-safe and must not access the world.

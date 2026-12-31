@@ -37,10 +37,10 @@ import static org.junit.Assert.fail;
 
 /**
  * Unit tests covering Critical, High, Medium, and Low audit remediations on 1.6.4-Forge:
- * C-01 (trusted console senders), C-04 (custom payload channel allowlist),
- * H-09/H-10/M-06 (Storage MariaDB DDL, H2 credential unification + legacy fallback, orphan purge),
- * H-12 (null-safe isLocked for FakePlayer bracket names),
- * L-05 (Crypto e==65537 check, AuditLog serializeNulls + ALLOWED_EVENTS + secret scrubbing + close).
+ * (trusted console senders), (custom payload channel allowlist),
+ * (Storage MariaDB DDL, H2 credential unification + legacy fallback, orphan purge),
+ * (null-safe isLocked for FakePlayer bracket names),
+ * (Crypto e==65537 check, AuditLog serializeNulls + ALLOWED_EVENTS + secret scrubbing + close).
  */
 public class SecurityAuditRemediationTest {
 

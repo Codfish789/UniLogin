@@ -5,7 +5,7 @@ package io.github.codfish789.unilogin.protocol;
  * {@code S2C_AUTH_RESULT.code}, {@code S2C_KICK.reason} and {@code S2C_ERROR.code}.
  *
  * <p>This enum is the single numeric authority for the Java implementation and mirrors
- * PROTOCOL.md section 4.</p>
+ * protocol.</p>
  */
 public enum ResultCode {
     OK(0),

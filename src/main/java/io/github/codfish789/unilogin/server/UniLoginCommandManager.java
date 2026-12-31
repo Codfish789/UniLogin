@@ -24,7 +24,7 @@ import java.util.Map;
  * everything else; UniLogin commands (player or console) are routed straight to the runtime.
  * Tab completion is filtered by the same rule. If installation fails, the FML-registered
  * UniLogin commands still work, but a warning is logged and pre-auth non-UniLogin commands
- * are not intercepted (recorded in VERIFICATION.md).</p>
+ * are not intercepted (recorded in verification).</p>
  */
 public final class UniLoginCommandManager implements ICommandManager {
 

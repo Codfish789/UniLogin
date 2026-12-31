@@ -6,13 +6,17 @@
 
 UniLogin은 Minecraft Java Edition 1.6.4(Forge 9.11.1.1345)용 서버 권위 기반 로그인 및 등록 모드입니다. 인증 또는 등록을 완료할 때까지 인증되지 않았거나 등록되지 않은 모든 플레이어를 잠금 상태로 유지하여, 오프라인 모드 및 혼합 인증 서버를 무단 플레이로부터 보호합니다.
 
-**1.6.4 Forge는 서버 전용입니다.** 클라이언트 GUI를 제공하지 않습니다. 플레이어는 채팅 명령으로 가입하고 로그인하며 알림도 채팅으로 받습니다.
+**Forge 1.6.4용 UniLogin은 서버에만 설치합니다.** 플레이어는 서버와 호환되는 Forge/FML 클라이언트를 사용해야 합니다. 바닐라 클라이언트로는 접속할 수 없습니다. UniLogin 클라이언트 GUI는 제공되지 않습니다. 플레이어는 채팅 명령으로 가입하고 로그인하며 알림도 채팅으로 받습니다.
 
 - `/register <password> <confirm>`으로 가입한 뒤 `/login <password>` 또는 `/l <password>`로 로그인하세요. `/logout`을 사용하면 세션이 다시 잠깁니다.
 - 서버는 비밀번호에 솔트를 추가한 뒤 `bcrypt-sha256` 해시로 저장합니다.
 - 설정 가능한 플레이어 격리, 시도 횟수 제한, 인증 시간 초과, 계정/IP 임시 밴, IP 세션, 감사 로그, 현지화 및 관리자 명령.
 - 버전: Minecraft 1.6.4 · Forge 9.11.1.1345 · Java 8 · 모드 버전 1.0.0.
-- 산출물: `UniLogin-1.0.0-1.6.4-Forge.jar`.
+- [다운로드](https://github.com/Codfish789/UniLogin/releases/tag/1.6.4-Forge) · [`UniLogin-1.0.0-1.6.4-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/UniLogin-1.0.0-1.6.4-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/SHA256SUMS.txt)
+
+설치하기 전에 JAR의 SHA-256 값이 첨부된 `SHA256SUMS.txt`와 일치하는지 확인하세요. 업그레이드 전에는 서버를 중지하고 월드, 설정, 데이터베이스를 함께 백업하세요.
+
+`online-mode=true`인 전용 서버에서는 기본적으로 UniLogin 인증을 건너뜁니다. `server.properties`의 이 설정은 그대로 두세요. 비밀번호를 추가로 요구하려면 처음 서버를 실행한 후 `config/unilogin/config.json`에서 `auth.enableInOnlineMode`를 `true`로 설정하세요. Forge 1.6.4에서는 채팅 명령어로 인증하며 `premium.policy`는 적용되지 않습니다.
 
 ## 사용법
 
@@ -51,7 +55,7 @@ UniLogin은 Minecraft Java Edition 1.6.4(Forge 9.11.1.1345)용 서버 권위 기
 ## 작동 방식
 
 - Protocol 1 호환 클라이언트는 `unilogin` 채널의 인증 요청을 RSA-2048 OAEP-SHA-256 및 AES-128-GCM으로 보호합니다. 채팅 명령에는 이 암호화가 적용되지 않습니다.
-- 잠금 상태에서는 다른 플레이어의 채팅, 플레이어 목록 항목 및 점수판 데이터가 숨겨지며 인증 후 다시 표시됩니다.
+- 잠금 상태에서는 다른 플레이어의 목록 항목과 점수판 데이터가 보이지 않습니다. 인증 후 서버는 해당 플레이어가 볼 수 있는 정보를 다시 동기화합니다. UniLogin은 잠금 상태인 플레이어에게 전송된 공개 채팅과 귓속말을 폐기합니다. 인증 후에는 새 메시지만 전달됩니다.
 - 이 버전은 Schema 1과 API 1.0.0을 사용합니다. Minecraft 1.6.4에는 플레이어 UUID가 없어 소문자로 변환한 사용자 이름으로 계정을 식별합니다. `binduuid` 및 `migrate` 명령은 지원하지 않습니다.
 
 ## 빌드

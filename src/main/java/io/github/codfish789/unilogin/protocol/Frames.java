@@ -10,7 +10,7 @@ import java.security.GeneralSecurityException;
 import java.security.interfaces.RSAPublicKey;
 
 /**
- * Binary codec for UniLogin Protocol v1 (PROTOCOL.md sections 1-3, 9).
+ * Binary codec for UniLogin Protocol v1.
  *
  * <p>Wire layout: {@code [transportDiscriminator u8 = messageType] || appFrame}; appFrame =
  * {@code "ULGN" || u16 protocolVersion(=1) || u8 messageType || fields}. All multi-byte
@@ -300,7 +300,7 @@ public final class Frames {
         }
     }
 
-    /** Plaintext structure inside the AES-GCM ciphertext of AuthSubmit (PROTOCOL.md 3.9). */
+    /** Plaintext structure inside the AES-GCM ciphertext of AuthSubmit. */
     public static final class AuthPlaintext {
         public final byte[] nonce;
         public final long requestId;
@@ -829,7 +829,7 @@ public final class Frames {
 
     /**
      * Parse and structurally validate the decrypted AuthSubmit plaintext
-     * (PROTOCOL.md 3.9/5.5). Returns null when the plaintext is structurally invalid.
+     * Returns null when the plaintext is structurally invalid.
      */
     public static AuthPlaintext decodeAuthPlaintext(byte[] plaintext) {
         if (plaintext == null || plaintext.length < 29 || plaintext.length > 204) {

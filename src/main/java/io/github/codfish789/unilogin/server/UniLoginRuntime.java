@@ -85,7 +85,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * BCrypt, JDBC) runs on bounded daemon pools and results are validated against the
  * session's attempt token before being applied. No Thread.sleep is used.</p>
  *
- * <p>Differences from 1.7.10 (documented in docs/VERIFICATION.md): no client GUI (chat
+ * <p>Differences from 1.7.10 (documented in verification): no client GUI (chat
  * only), no premium/TrueUUID, no Netty inbound guard (command manager wrapper + Forge
  * events + per-tick anchor enforcement instead), warnings/reminders are chat-only.</p>
  */
@@ -1104,7 +1104,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
                 banRemainingMs, authMethod);
     }
 
-    /** Submit an auth-pool task; on saturation fail ONLY the failing session (M-09). */
+    /** Submit an auth-pool task; on saturation fail ONLY the failing session. */
     private void submitAuth(final AuthSession owner, final Runnable r) {
         try {
             authPool.execute(r);
@@ -1509,7 +1509,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
-    /** Counted registration failure codes per hardening spec §1 (shared with login budget). */
+    /** Counted registration failure codes (shared with login budget). */
     static boolean registerFailureCounts(ResultCode code) {
         if (code == null) {
             return false;
@@ -1764,7 +1764,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
             Records.Registration r = new Records.Registration();
             r.usernameLower = s.nameLower;
             r.usernameCanonical = s.name;
-            // 1.6.4: no player UUID; both uuid and offline_uuid stay NULL (SCHEMA.md).
+            // 1.6.4: no player UUID; both uuid and offline_uuid stay NULL.
             r.uuid = null;
             r.offlineUuid = null;
             r.authSource = "OFFLINE";
@@ -1969,7 +1969,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
     // ==================================================================
 
     /**
-     * P1 fix (2026-12-26): anchor Y must be the top of real ground (solid block Y + 1),
+     * anchor Y must be the top of real ground (solid block Y + 1),
      * never whatever mid-air Y the player had when re-locked. An authenticated player
      * knocked into the air by a zombie and immediately /logout used to capture a floating
      * anchor: the server then held them at onGround=true/motion=0 in mid-air while the
@@ -3230,7 +3230,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         }
     }
 
-    /** Non-player admin sender allowlist: ONLY dedicated server console or RCON (C-01). */
+    /** Non-player admin sender allowlist: ONLY dedicated server console or RCON. */
     static boolean isTrustedConsoleSender(ICommandSender sender) {
         return sender instanceof MinecraftServer
                 || sender instanceof net.minecraft.network.rcon.RConConsoleSource;
@@ -4175,7 +4175,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
      * structured style fields, so the contract's 1.6.4 rule applies: styles are folded into
      * legacy {@code §} codes in the text (the vanilla client's font renderer applies them).
      * Clickable spans (not supported by 1.6.4) degrade to {@code label (/command)} per
-     * I18N_KEYS.md.
+     * i18n keys.
      */
     private ChatMessageComponent toComponent(I18n.Message m) {
         return ChatMessageComponent.createFromText(toLegacy(m));
@@ -4618,7 +4618,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend {
         return t.toLowerCase(Locale.ROOT);
     }
 
-    /** Stable virtual UUID for 1.6.4 API callers (API.md section 3.3); never stored. */
+    /** Stable virtual UUID for 1.6.4 API callers; never stored. */
     static UUID virtualUuid(String username) {
         if (username == null) {
             return null;

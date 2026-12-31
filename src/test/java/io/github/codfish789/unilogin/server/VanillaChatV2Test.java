@@ -18,7 +18,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Vanilla UI style v2 (2026-12-27) for 1.6.4-Forge: chat legacy palette, one [UniLogin]
+ * Vanilla UI style v2 for 1.6.4-Forge: chat legacy palette, one [UniLogin]
  * prefix per player-facing line, six en/zh sample sentences, and invalid_password carrying
  * the REAL remaining attempts.
  */

@@ -19,11 +19,11 @@
  * rejects class file major 52 ("Unable to read a class file correctly"). Code is compiled
  * by JDK 8 with -source 8 -target 8 and the class-file major version is then normalised
  * to 51 (Java 7), which FML can scan and Java 8+ runs. No Java 8-only class-file
- * constructs are used. This is documented in docs/VERIFICATION.md.
+ * constructs are used. This is documented in verification.
  *
  * Requirements: JDK 8 (javac/java) available via -Pjdk8Home=..., JAVA8_HOME, or a standard
  * install location (auto-detected). Gradle itself may run on a newer JDK. If direct network
- * access is blocked, pass -Pproxy=http://127.0.0.1:7897 (the value is never written to the
+ * access is blocked, pass -Pproxy=http://proxy.example:8080 (the value is never written to the
  * repository). Run: ./gradlew clean build
  */
 
@@ -103,7 +103,7 @@ if (jdk8Home == null) {
 def jdk8 = { String tool -> new File(jdk8Home, 'bin/' + tool + (isWindows ? '.exe' : '')).absolutePath }
 
 // ---------------------------------------------------------------------------
-// Optional HTTP proxy for downloads (-Pproxy=http://127.0.0.1:7897). Never persisted.
+// Optional HTTP proxy for downloads (-Pproxy=http://proxy.example:8080). Never persisted.
 // ---------------------------------------------------------------------------
 def proxyArg = null
 if (project.hasProperty('proxy')) proxyArg = project.property('proxy').toString()
@@ -170,7 +170,7 @@ def downloadFile = { String url, File dest, long expected ->
         }
     }
     throw new GradleException("Failed to download " + url + " -> " + dest + " (" + last + "). " +
-            'If the network needs a proxy run ./gradlew with -Pproxy=http://127.0.0.1:7897')
+            'If the network needs a proxy run ./gradlew with -Pproxy=http://proxy.example:8080')
 }
 
 // ---------------------------------------------------------------------------
@@ -440,7 +440,7 @@ tasks.register('bundleJar', Jar) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Tests (JUnit 4 on JDK 8, working dir = project dir for docs/contracts vectors)
+// 4. Tests (JUnit 4 on JDK 8, run from the project directory)
 // ---------------------------------------------------------------------------
 tasks.register('compileTest', Exec) {
     description = 'Compile the JUnit tests with JDK 8.'

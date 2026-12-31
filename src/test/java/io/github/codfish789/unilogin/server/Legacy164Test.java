@@ -26,8 +26,8 @@ import static org.junit.Assert.assertTrue;
 
 /**
  * 1.6.4-specific adaptations on top of the shared pure-core tests: virtual UUID API
- * strategy (API.md 3.3), the single {@code unilogin} channel, Protocol 1 header bytes,
- * the 1.6.4 default config (UX_STANDARD keys, 60s timeout) and the 1.6.4 chat wording.
+ * strategy, the single {@code unilogin} channel, Protocol 1 header bytes,
+ * the 1.6.4 default config (keys, 60s timeout) and the 1.6.4 chat wording.
  */
 public class Legacy164Test {
 
@@ -42,7 +42,7 @@ public class Legacy164Test {
         assertEquals(expected, a);
         assertEquals(expected, UniLoginRuntime.virtualUuid("steve"));
         // deliberately NOT the mixed-case offline UUID: the per-account primary key is
-        // the normalised lowercase username (API.md 3.3).
+        // the normalised lowercase username.
         assertNotEquals(UUID.nameUUIDFromBytes(
                 "OfflinePlayer:Steve".getBytes(StandardCharsets.UTF_8)), a);
         // invalid/empty/too-long names give null, never throw
@@ -97,7 +97,7 @@ public class Legacy164Test {
         assertTrue(r0.ok);
         UniLoginConfig c = cm.get();
         assertEquals(60, c.protocol.authTimeoutSeconds); // contract default for 1.6.4
-        assertEquals(10, c.protocol.chatReminderIntervalSeconds); // UX_STANDARD default
+        assertEquals(10, c.protocol.chatReminderIntervalSeconds); // default
         assertEquals("title", c.protocol.chatReminderDisplay);
         assertEquals("lockdown", c.protocol.isolationMode);
         File cfg = new File(dir, "config/unilogin/config.json");
@@ -134,7 +134,7 @@ public class Legacy164Test {
         assertTrue(dir.mkdirs());
         I18n i18n = I18n.load(dir, "en_us", "config/unilogin/lang", Collections.<String>emptySet());
         assertEquals(10, i18n.getLocales().size());
-        // Retrofit 2026-12-25: 168 shared UX keys (incl. cmd.gui.disabled) + this branch's unsupported_1_6_4 note = 169.
+        // 168 shared UX keys (incl. cmd.gui.disabled) + this branch's unsupported_1_6_4 note = 169.
         assertEquals(169, countKeys("/assets/unilogin/i18n/en_us.json"));
         for (String loc : I18n.BUILTIN_LOCALES) {
             assertEquals(loc, 169, countKeys("/assets/unilogin/i18n/" + loc + ".json"));
@@ -199,7 +199,7 @@ public class Legacy164Test {
             assertFalse(loc + " subtitle must not be bold", sReg.contains("&l") || sLog.contains("&l"));
             assertFalse(loc + " subtitle must not use hex", sReg.contains("#") || sLog.contains("#"));
         }
-        // zh_cn exact actionbar wording required by the checklist.
+        // Check the Chinese action bar wording.
         assertEquals("剩余时间：{seconds} 秒 · 剩余次数：{attempts}",
                 I18n.stripFormatting(i18n.raw("zh_cn", "unilogin.reminder.actionbar")));
     }

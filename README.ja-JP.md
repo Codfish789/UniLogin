@@ -6,13 +6,17 @@
 
 UniLogin は、Minecraft Java Edition 1.6.4（Forge 9.11.1.1345）向けのサーバー権威型ログイン・登録 MOD です。認証または登録が完了するまで、未認証・未登録のプレイヤーをすべてロック状態に保ち、オフラインモードや混在認証のサーバーを不正なプレイから保護します。
 
-**1.6.4 Forge はサーバー専用です。** クライアント GUI はありません。登録とログインにはチャットコマンドを使います。リマインダーもチャットに表示されます。
+**Forge 1.6.4 版の UniLogin はサーバーにのみ導入します。** プレイヤーにはサーバーと互換性のある Forge/FML クライアントが必要です。バニラのクライアントでは接続できません。UniLogin のクライアント GUI はありません。登録とログインにはチャットコマンドを使い、リマインダーもチャットに表示されます。
 
 - `/register <password> <confirm>` で登録し、`/login <password>` または `/l <password>` でログインします。`/logout` で再びロックされます。
 - サーバーはパスワードをソルト付きの `bcrypt-sha256` ハッシュとして保存します。
 - 設定可能なプレイヤー隔離、試行回数上限、認証タイムアウト、アカウント/IP の一時 BAN、IP セッション、監査ログ、ローカライズ、管理コマンド。
 - バージョン：Minecraft 1.6.4 · Forge 9.11.1.1345 · Java 8 · Mod バージョン 1.0.0。
-- 成果物：`UniLogin-1.0.0-1.6.4-Forge.jar`。
+- [ダウンロード](https://github.com/Codfish789/UniLogin/releases/tag/1.6.4-Forge) · [`UniLogin-1.0.0-1.6.4-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/UniLogin-1.0.0-1.6.4-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.6.4-Forge/SHA256SUMS.txt)
+
+導入前に JAR の SHA-256 が添付の `SHA256SUMS.txt` の値と一致することを確認してください。更新前にはサーバーを停止し、ワールド、設定、データベースをまとめてバックアップしてください。
+
+専用サーバーで `online-mode=true` の場合、既定では UniLogin のログイン認証を省略します。`server.properties` のこの設定は変更しないでください。追加のパスワードを求めるには、初回起動後に `config/unilogin/config.json` で `auth.enableInOnlineMode` を `true` に設定します。Forge 1.6.4 ではチャットコマンドで認証し、`premium.policy` は使用しません。
 
 ## 使い方
 
@@ -51,7 +55,7 @@ UniLogin は、Minecraft Java Edition 1.6.4（Forge 9.11.1.1345）向けのサ�
 ## 動作の仕組み
 
 - Protocol 1 対応のクライアントは、`unilogin` で送る認証リクエストを RSA-2048 OAEP-SHA-256 と AES-128-GCM で保護します。チャットコマンドにはこの暗号化は適用されません。
-- ロック中は他のプレイヤーのチャット、プレイヤーリストの項目、スコアボードのデータが非表示になり、認証後に再表示されます。
+- ロック中は、プレイヤーリストにある他のプレイヤーの項目とスコアボードのデータが非表示になります。認証後、サーバーはそのプレイヤーが閲覧できる情報を再同期します。UniLogin は、ロック中のプレイヤー宛ての公開チャットとプライベートメッセージを破棄します。認証後に届くのは新しいメッセージだけです。
 - このバージョンは Schema 1 と API 1.0.0 を使用します。Minecraft 1.6.4 にはプレイヤー UUID がないため、アカウントは小文字に変換したユーザー名で識別します。`binduuid` と `migrate` は使えません。
 
 ## ビルド
