@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.protocol;
 
 /**
- * Protocol v1 ResultCode values (single enum, 0-37) as defined in PROTOCOL.md section 4.
+ * Protocol v1 ResultCode values (single enum, 0-37) as defined in protocol.
  */
 public enum ResultCode {
     OK(0, "OK"),
@@ -69,7 +69,7 @@ public enum ResultCode {
     }
 
     /**
-     * Codes allowed in S2C_AUTH_RESULT: {0..8, 10..24, 27..29, 33, 36, 37} per PROTOCOL.md errata
+     * Codes allowed in S2C_AUTH_RESULT: {0..8, 10..24, 27..29, 33, 36, 37}
      * (9, 25, 26, 30, 31, 32, 34, 35 are not AR codes).
      */
     public boolean allowedInAuthResult() {

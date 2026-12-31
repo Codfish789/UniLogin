@@ -78,7 +78,7 @@ public final class UniLoginFabric implements ModInitializer {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> ProtectionManager.allowDamage(entity));
 
         // Interaction guards (event layer; packet-level mixin + tick enforcement provide defence in depth).
-        // task-36: when a locked interaction reaches this layer, also resync the affected block/inventory
+        // when a locked interaction reaches this layer, also resync the affected block/inventory
         // to correct any client-side prediction (ghost holes / predicted placement/item changes).
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (world.isClientSide()) {

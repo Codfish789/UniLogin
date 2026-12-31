@@ -9,8 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * task-169: class-file contract of the 26.4.1 chunk sender flow-control fields/reset path (same
- * contract as 26.4.1-Fabric task-160 javap evidence). Guards the reflection reset and the public
+ * class-file contract of the 26.4.1 chunk sender flow-control fields/reset path (same
+ * contract as 26.4.1-Fabric javap evidence). Guards the reflection reset and the public
  * ack fallback against a field rename in future 26.x builds.
  *
  * <p>Both classes are inspected from their class-file bytes without class loading: loading them

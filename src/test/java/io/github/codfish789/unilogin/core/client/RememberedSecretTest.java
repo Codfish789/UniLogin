@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * REMEMBER_PASSWORD_SPEC §2/§6.1: shared v1 obfuscation vectors (must match every branch), case
+ * shared v1 obfuscation vectors (must match every branch), case
  * insensitive key derivation, decode validation and strict UTF-8 handling.
  */
 class RememberedSecretTest {

@@ -6,7 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Per-episode nonce ledger implementing PROTOCOL.md section 5.7: issued nonces are tracked with
+ * Per-episode nonce ledger: issued nonces are tracked with
  * {@code consumed}/{@code expiresAt}; replay of a consumed nonce is reported as REPLAYED without
  * rotating; expired nonces are reported as EXPIRED; unknown nonces as INVALID. Consumption is
  * atomic (the ledger is synchronized) and happens before any slow hash/database work.

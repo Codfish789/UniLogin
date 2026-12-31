@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * REMEMBER_PASSWORD_SPEC §6.4 source pins for the 26.4.1 Fabric client (LoginScreen/ClientAuthState/
+ * source pins for the 26.4.1 Fabric client (LoginScreen/ClientAuthState/
  * ClientConfig are Minecraft/Fabric-coupled and cannot be instantiated in a pure unit test):
  * autofill (once per screen instance) + clearInputRequested handling, LOGIN-only checkbox
  * geometry/colors/click fall-through, pending remember lifecycle, save/clear-on-result branches,

@@ -1,7 +1,7 @@
 plugins {
     // Minecraft 26.x ships unobfuscated official (Mojang) class names; Yarn has no 26.x builds
     // and Fabric's intermediary is 0.0.0. Loom 1.20's new plugin id handles this natively, so
-    // no `mappings` dependency is declared. See docs/VERIFICATION.md (toolchain probe).
+    // no `mappings` dependency is declared. (toolchain probe).
     id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'com.gradleup.shadow' version '9.2.2'
 }

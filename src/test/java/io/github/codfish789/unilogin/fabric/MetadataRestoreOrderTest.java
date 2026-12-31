@@ -10,7 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * M-11 / task-231 parity on Fabric: join-time pre-existing Team/Objective/Display/BossBar metadata
+ * parity on Fabric: join-time pre-existing Team/Objective/Display/BossBar metadata
  * must be cleared before auth restore (no duplicate ADD "already exists"/Network Protocol Error),
  * the locked join view must not leak pre-existing metadata, and the pre-clear must be metadata-only.
  */

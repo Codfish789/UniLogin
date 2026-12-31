@@ -121,7 +121,7 @@ final class ClientConfig {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §3.3: returns the saved password only when a valid record exists for
+     * returns the saved password only when a valid record exists for
      * this exact server + username (case-insensitive) and passes checksum/UTF-8 validation.
      */
     static synchronized String rememberedPasswordFor(String server, String username) {
@@ -186,7 +186,7 @@ final class ClientConfig {
                 || server == null || username == null) {
             return false;
         }
-        // Security P1: compare IDNA-canonical keys with equals(), never equalsIgnoreCase (i != dotless-i).
+        // Security compare IDNA-canonical keys with equals(), never equalsIgnoreCase (i != dotless-i).
         String key = ServerKeyNormalizer.normalize(server);
         return !key.isEmpty() && ServerKeyNormalizer.normalize(rememberedServer).equals(key)
                 && rememberedUsername.toLowerCase(Locale.ROOT).equals(username.trim().toLowerCase(Locale.ROOT));

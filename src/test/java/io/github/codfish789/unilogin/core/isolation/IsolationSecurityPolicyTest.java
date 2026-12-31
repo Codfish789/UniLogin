@@ -10,7 +10,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * task-76/84/97: pure security lists for the P0 spectator-teleport bypass, P1 pre-void leak and
+ * pure security lists for the spectator-teleport bypass, pre-void leak and
  * other-player info hiding, adapted to the Minecraft 26.4.1 packet class names (Mojang official
  * names; 26.x has no Yarn/intermediary). The reflection test resolves every policy name against the
  * real 26.4.1 packet classes so a stale 1.21.1 name (e.g. BossBarS2CPacket / TeamS2CPacket /
@@ -101,7 +101,7 @@ class IsolationSecurityPolicyTest {
                 "ServerboundClientInformationPacket", "ServerboundCommandSuggestionPacket",
                 "ServerboundCustomPayloadPacket", "ServerboundKeepAlivePacket"),
                 IsolationSecurityPolicy.LOCKED_C2S_ALLOW, "minimal locked C2S allow-list");
-        // H-01: chat ack / session update are harmless signature-state plumbing and must pass so
+        // chat ack / session update are harmless signature-state plumbing and must pass so
         // post-auth signed chat never desyncs.
         assertEquals(Set.of(
                 "ServerboundChatAckPacket", "ServerboundChatSessionUpdatePacket",
@@ -109,7 +109,7 @@ class IsolationSecurityPolicyTest {
                 "ServerboundConfigurationAcknowledgedPacket", "ServerboundCookieResponsePacket",
                 "ServerboundPingRequestPacket", "ServerboundPlayerLoadedPacket"),
                 IsolationSecurityPolicy.LOCKED_C2S_PLUMBING, "harmless connection/chat-session plumbing allow-list");
-        // H-07: movement + 5 interaction/container packets pass shouldHandleMessage to their dedicated
+        // movement + 5 interaction/container packets pass shouldHandleMessage to their dedicated
         // server-thread HEAD cancel-and-resync guards.
         assertEquals(Set.of(
                 "ServerboundMovePlayerPacket", "ServerboundPlayerActionPacket",
@@ -148,7 +148,7 @@ class IsolationSecurityPolicyTest {
         for (String n : drop) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(n), "locked void must drop other-info channel: " + n);
         }
-        // H-01: ClientboundPlayerChatPacket is suppressed at sendPlayerChatMessage HEAD (before
+        // ClientboundPlayerChatPacket is suppressed at sendPlayerChatMessage HEAD (before
         // nextChatIndex / LastSeenMessages mutation), NOT dropped post-state inside send().
         assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundPlayerChatPacket"),
                 "signed player chat must be suppressed before send(), not in LOCKED_INFO_S2C_DROP");

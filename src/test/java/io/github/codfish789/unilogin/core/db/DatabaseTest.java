@@ -915,7 +915,7 @@ class DatabaseTest {
 
     @Test
     void h2LegacyEmptyCredentialsFallbackWorks() throws Exception {
-        // M-06: create a legacy H2 database initialized with empty user "" / password "",
+        // create a legacy H2 database initialized with empty user "" / password "",
         // then verify Database opens it automatically via SQLState 28000 fallback.
         Path h2Base = tmp.resolve("legacy-h2/unilogin-legacy");
         Files.createDirectories(h2Base.getParent());
@@ -940,7 +940,7 @@ class DatabaseTest {
 
     @Test
     void purgeCleansOrphanPendingRestoresEvenWhenZeroAccountsDeleted() throws Exception {
-        // M-10: purge() must delete stale orphan pending_restore rows even if 0 accounts qualify.
+        // purge() must delete stale orphan pending_restore rows even if 0 accounts qualify.
         UniLoginConfig.Storage s = storage("SQLITE", tmp.resolve("orphan-purge.db").toString());
         Database db = open(s);
         try {

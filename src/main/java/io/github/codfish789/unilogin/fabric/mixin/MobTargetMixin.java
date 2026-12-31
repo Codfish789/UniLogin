@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * M-11: Fabric parity for mob-target immunity — prevents mobs from acquiring an unauthenticated
+ * Fabric parity for mob-target immunity — prevents mobs from acquiring an unauthenticated
  * locked player as a target when {@code protection.mobTargetImmunity} is enabled.
  */
 @Mixin(Mob.class)

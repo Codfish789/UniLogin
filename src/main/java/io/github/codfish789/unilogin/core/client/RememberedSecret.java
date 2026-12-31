@@ -10,7 +10,7 @@ import java.util.Base64;
 import java.util.Locale;
 
 /**
- * REMEMBER_PASSWORD_SPEC §2: pure obfuscation for the optional locally remembered password
+ * pure obfuscation for the optional locally remembered password
  * (client.json {@code rememberedPassword}, format {@code v1:} + Base64(enc || check)).
  *
  * <p>This is obfuscation, not encryption: the key is derived only from the server and username

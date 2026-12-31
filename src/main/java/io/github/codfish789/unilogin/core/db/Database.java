@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /**
- * Database layer for SCHEMA.md v1: SQLite (default, WAL + dedicated write connection + bounded
+ * Database layer for schema v1: SQLite (default, WAL + dedicated write connection + bounded
  * write queue), H2 embedded, and MySQL/MariaDB/PostgreSQL via HikariCP. Every write runs on the
  * single {@code UniLogin-Write} thread through {@link #write(Callable)}; reads use a small pool.
  * All account state changes are short transactions that re-check under {@code FOR UPDATE} (or the

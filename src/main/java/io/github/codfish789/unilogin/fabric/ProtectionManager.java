@@ -44,7 +44,7 @@ public final class ProtectionManager {
         s.anchored = true;
         s.anchorDimension = player.level().dimension().identifier().toString();
         s.anchorX = player.getX();
-        // M-11: anchor Y = real ground top (never mid-air /logout anchor). Standing returns the
+        // anchor Y = real ground top (never mid-air /logout anchor). Standing returns the
         // unchanged feet Y; unloaded chunk or no safe column falls back to current Y.
         s.anchorY = safeAnchorY(player);
         s.anchorZ = player.getZ();
@@ -52,7 +52,7 @@ public final class ProtectionManager {
         s.anchorPitch = player.getXRot();
         s.savedAllowFlying = player.getAbilities().mayfly;
         s.savedFlying = player.getAbilities().flying;
-        // M-01: capture pre-lock vitals so tick enforcement clamps to them without refilling above them.
+        // capture pre-lock vitals so tick enforcement clamps to them without refilling above them.
         s.savedHealth = player.getHealth();
         s.savedFoodLevel = player.getFoodData().getFoodLevel();
         s.savedSaturationLevel = player.getFoodData().getSaturationLevel();
@@ -118,7 +118,7 @@ public final class ProtectionManager {
         if (!s.anchored || player == null) {
             return false;
         }
-        // task-43: stale void playerdata (crash / forced disconnect): return to the overworld safe
+        // stale void playerdata (crash / forced disconnect): return to the overworld safe
         // spawn + default gamemode first; then continue with the normal flow (which may re-enter void).
         String curDim = player.level().dimension().identifier().toString();
         boolean joinedInVoid = IsolationPolicy.isVoidDimension(curDim);
@@ -131,7 +131,7 @@ public final class ProtectionManager {
                 return false;
             }
         }
-        // task-43: void isolation mode (default lockdown keeps the normal anchor below).
+        // void isolation mode (default lockdown keeps the normal anchor below).
         if (voidIsolationEffective()) {
             if (enterVoidIsolation(s, player, true)) {
                 return true;
@@ -149,7 +149,7 @@ public final class ProtectionManager {
     }
 
     /**
-     * M-11 & LOW-1: safe feet Y for an anchor, scanning downward (max 64) down to
+     * & LOW-1: safe feet Y for an anchor, scanning downward (max 64) down to
      * {@code level.getMinY() + 1} (supporting negative Y caves on 1.18+/26.4.1) for a full solid
      * non-liquid ground block whose two cells above (feet + head) are non-solid and non-liquid.
      */
@@ -193,7 +193,7 @@ public final class ProtectionManager {
     }
 
     /**
-     * M-11: clear pre-existing mobs that target a (newly) locked player. New targets are rejected
+     * clear pre-existing mobs that target a (newly) locked player. New targets are rejected
      * in MobTargetMixin; this sweep covers targets acquired while authenticated before /logout.
      */
     public static void clearLockedTargets(ServerPlayer p) {
@@ -223,8 +223,8 @@ public final class ProtectionManager {
     }
 
     public static void onUnlock(AuthSession s, ServerPlayer player) {
-        // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
-        // task-160: auth-success path only -> resume chunk tracking for the target level.
+        // leave the void before restoring the normal lock/unlock state (restores gamemode + position).
+        // auth-success path only -> resume chunk tracking for the target level.
         restoreFromVoid(s, player, true);
         clearBlindnessIfApplied(s, player);
         s.anchored = false;
@@ -246,14 +246,14 @@ public final class ProtectionManager {
         clearBlindnessIfApplied(s, player);
         s.anchored = false;
         onLock(s, player);
-        // task-43: in void isolation mode a fresh /logout episode saves the current main-world point
+        // in void isolation mode a fresh /logout episode saves the current main-world point
         // as the new return anchor, switches to spectator and moves to the per-player void spot.
         if (voidIsolationEffective()) {
             enterVoidIsolation(s, player, true);
         }
     }
 
-    // ------------------------------------------------------------------ task-43 void isolation
+    // ------------------------------------------------------------------ void isolation
 
     private static final String VOID_DIM = IsolationPolicy.VOID_DIMENSION;
     private static final String OVERWORLD_DIM = IsolationPolicy.OVERWORLD_DIMENSION;
@@ -347,7 +347,7 @@ public final class ProtectionManager {
     private static boolean enterVoidIsolation(AuthSession s, ServerPlayer player, boolean saveCurrent) {
         ServerLevel vw = voidWorld(player);
         if (vw == null) {
-            // task-76: mark failed so the pre-void outbound filter stops and lockdown can work.
+            // mark failed so the pre-void outbound filter stops and lockdown can work.
             s.isolationVoidFailed = true;
             UniLoginServer srv = UniLoginServer.peek();
             if (srv != null) {
@@ -376,7 +376,7 @@ public final class ProtectionManager {
                 }
             }
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.playerId);
-            // task-76: flip the isolation flag/anchor BEFORE setGameMode+teleport so the pre-void
+            // flip the isolation flag/anchor BEFORE setGameMode+teleport so the pre-void
             // outbound filter lets the Respawn/PositionLook/void-chunk packets through.
             s.isolationVoidFailed = false;
             s.isolationVoidActive = true;
@@ -422,7 +422,7 @@ public final class ProtectionManager {
     }
 
     /**
-     * task-160: {@code resumeChunkTracking} is true ONLY for the auth-success return
+     * {@code resumeChunkTracking} is true ONLY for the auth-success return
      * ({@link #onUnlock}, including the admin force-login path). Disconnect/kick/timeout restores
      * ({@code disconnect()} after the Disconnect packet, {@code onPreDisconnectRestore},
      * {@code onRelock} / {@code /logout}) keep the old behaviour: restore the game mode and
@@ -517,7 +517,7 @@ public final class ProtectionManager {
             s.anchorYaw = yaw;
             s.anchorPitch = pitch;
             s.lastCorrectionAt = 0;
-            // task-160: 26.4.1 no longer calls ServerChunkCache.move from ServerPlayer.teleport
+            // 26.4.1 no longer calls ServerChunkCache.move from ServerPlayer.teleport
             // (it is driven by movement/vehicle packets and setCamera). A returning client is still
             // on LevelLoadingScreen and sends no movement packets, so chunk tracking for the target
             // level must be started explicitly. Two conditions are required:
@@ -552,7 +552,7 @@ public final class ProtectionManager {
     }
 
     /**
-     * M-11: reset vanilla {@code PlayerChunkSender} flow-control counters that the join-time
+     * reset vanilla {@code PlayerChunkSender} flow-control counters that the join-time
      * pre-void filter deadlocked. Primary path uses {@link ChunkBatchFlowReset}; if private
      * reflection is unavailable, falls back to the public 26.4.1 ack method
      * {@code onChunkBatchReceivedByClient(9.0f)}.
@@ -643,7 +643,7 @@ public final class ProtectionManager {
         float lookYaw = p.getYRot();
         float lookPitch = p.getXRot();
         if (voidLock) {
-            // task-73: void hard freeze — checked EVERY tick, any drift/wrong dimension pulled back
+            // void hard freeze — checked EVERY tick, any drift/wrong dimension pulled back
             // immediately with NO 250ms throttle; the player's current camera yaw/pitch is preserved
             // and never reset (look-only packets are allowed through; anchors follow the camera).
             boolean voidMoved = wrongDimension

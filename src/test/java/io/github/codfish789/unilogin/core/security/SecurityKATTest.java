@@ -74,7 +74,7 @@ class SecurityKATTest {
         assertEquals(75, PasswordPolicy.HARD_WHITELIST.length());
         assertTrue(PasswordPolicy.isValidWhitelistRegex(PasswordPolicy.DEFAULT_REGEX));
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9_.\\-!@#%^&*+=?]{1,64}$"));
-        // M-07: tightening/narrowing subsets of the 75-char hard set are accepted
+        // tightening/narrowing subsets of the 75-char hard set are accepted
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[A-Za-z0-9]+$"), "subset tightening of hard whitelist allowed");
         assertTrue(PasswordPolicy.isValidWhitelistRegex("^[a-z0-9_]{6,32}$"), "narrowed length/charset subset allowed");
         // loosening / empty intersection / ReDoS rejected

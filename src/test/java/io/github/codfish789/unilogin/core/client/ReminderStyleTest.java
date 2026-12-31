@@ -20,7 +20,7 @@ class ReminderStyleTest {
         // manual interval 0 disables periodic title entirely (only the initial guide remains)
         assertFalse(ReminderStyle.persistentTitleEnabled("title", 0));
         assertFalse(ReminderStyle.persistentTitleEnabled("title", -1));
-        // display=chat keeps the task-38 chat reminder path, never a title
+        // display=chat keeps the chat reminder path, never a title
         assertFalse(ReminderStyle.persistentTitleEnabled("chat", 10));
         assertFalse(ReminderStyle.persistentTitleEnabled("CHAT", 10));
         assertFalse(ReminderStyle.persistentTitleEnabled(" chat ", 10));
@@ -81,7 +81,7 @@ class ReminderStyleTest {
         assertEquals(0, ReminderStyle.TITLE_FADE_OUT_TICKS, "no fade-out: title must not disappear on its own");
         assertEquals(20, ReminderStyle.SUBTITLE_REFRESH_TICKS);
         assertEquals(1000L, ReminderStyle.SUBTITLE_REFRESH_MS, "actionbar refreshes every second");
-        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS, "task-69 actionbar refresh period");
+        assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS, "actionbar refresh period");
         assertEquals(ReminderStyle.SUBTITLE_REFRESH_TICKS * 50L, ReminderStyle.SUBTITLE_REFRESH_MS,
                 "20 ticks at vanilla 20 tps = 1 second");
         assertEquals(ReminderStyle.SUBTITLE_REFRESH_MS, ReminderStyle.ACTIONBAR_REFRESH_MS);
@@ -90,7 +90,7 @@ class ReminderStyleTest {
 
     @Test
     void actionbarAttemptsUseRealRemainingAttemptsAndHideUnknown() {
-        // task-69: real remainingAttempts 3->2->1, 0 is shown until the kick clears the bar
+        // real remainingAttempts 3->2->1, 0 is shown until the kick clears the bar
         assertEquals(3, ReminderStyle.remainingAttemptsForDisplay(3));
         assertEquals(2, ReminderStyle.remainingAttemptsForDisplay(2));
         assertEquals(1, ReminderStyle.remainingAttemptsForDisplay(1));
@@ -107,7 +107,7 @@ class ReminderStyleTest {
 
     @Test
     void localeChangeRefreshesOnlyActiveUnauthenticatedChatTitle() {
-        // task-71: late ClientSettings refreshes title+subtitle+actionbar only for an active
+        // late ClientSettings refreshes title+subtitle+actionbar only for an active
         // persistent-title CHAT episode of an unauthenticated player in title display mode.
         assertTrue(ReminderStyle.refreshTitleOnLocaleChange(true, true, true, true, true, true));
         assertFalse(ReminderStyle.refreshTitleOnLocaleChange(false, true, true, true, true, true), "same locale -> no resend");

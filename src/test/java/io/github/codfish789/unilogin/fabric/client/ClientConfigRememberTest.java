@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * REMEMBER_PASSWORD_SPEC §1/§3.3/§6.2: client.json remember-password storage semantics, using the
+ * client.json remember-password storage semantics, using the
  * package-private test storage override (no FabricLoader / Minecraft needed).
  */
 class ClientConfigRememberTest {
@@ -182,7 +182,7 @@ class ClientConfigRememberTest {
 
     @Test
     void rememberedServerKeyUsesIdnaNormalizationAndRejectsIdnHomographs() throws Exception {
-        // Security P1: Java equalsIgnoreCase equates 'i' with dotless 'ı', but they are different DNS hosts.
+        // Security Java equalsIgnoreCase equates 'i' with dotless 'ı', but they are different DNS hosts.
         ClientConfig.rememberLogin("i.example.com", "Steve", "pw");
         assertEquals("pw", ClientConfig.rememberedPasswordFor("I.EXAMPLE.COM", "steve"), "case-insensitive host/user");
         assertNull(ClientConfig.rememberedPasswordFor("\u0131.example.com", "Steve"), "dotless-i host must not autofill");
