@@ -49,7 +49,7 @@ public interface RuntimeBridge {
     }
 
     /**
-     * Ground-safe lockdown anchor Y at the given column (P1 task-138): standing on full ground
+     * Ground-safe lockdown anchor Y at the given column: standing on full ground
      * keeps the current Y; airborne players snap down to the top of the highest full solid
      * non-liquid block with two passable blocks above; no safe column falls back to {@code y}.
      * Default keeps {@code y} (test bridges).
@@ -86,11 +86,11 @@ public interface RuntimeBridge {
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
-    // ---- UX_STANDARD title/actionbar reminders (default no-op for test bridges) ----
+    // ---- title/actionbar reminders (default no-op for test bridges) ----
 
     /**
      * Shows the persistent gradient title (localized plain word, e.g. Register/Login) plus the
-     * static command-hint subtitle (no countdown in the subtitle after the 2026-12-25 clarification).
+     * static command-hint subtitle (no countdown in the subtitle after the clarification).
      */
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
     }
@@ -122,7 +122,7 @@ public interface RuntimeBridge {
     default void clearReminderTitle(UUID playerId) {
     }
 
-    // ---- UX_STANDARD void isolation (default no-op for test bridges) ----
+    // ---- void isolation (default no-op for test bridges) ----
 
     /**
      * Whether this platform can actually enter the {@code unilogin:void} isolation dimension.

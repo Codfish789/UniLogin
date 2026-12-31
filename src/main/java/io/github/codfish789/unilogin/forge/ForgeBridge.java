@@ -409,7 +409,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * P1 task-138: ground-safe lockdown anchor Y. Scans straight down the current block column
+     * ground-safe lockdown anchor Y. Scans straight down the current block column
      * for the highest full solid non-liquid block (collision shape exactly the 1x1x1 block cube)
      * with two passable non-liquid blocks above, and returns groundY+1 (feet on the ground top).
      * Standing on flat full-block ground returns the identical Y; an airborne player (zombie
@@ -748,7 +748,7 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD title reminders
+    // ------------------------------------------------------------------ title reminders
 
     @Override
     public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
@@ -897,7 +897,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // task-240 (same defect as 1.16.5): CLEAR is decoded with fade/stay=0 and
+                // (same defect as 1.16.5): CLEAR is decoded with fade/stay=0 and
                 // handleTitle falls into displayTitle(null,null,0,0,0), which leaves
                 // displayedTitle/displayedSubTitle stale. RESET maps to displayTitle(null,null,
                 // -1,-1,-1) + reset times, which actually nulls both fields.
@@ -908,7 +908,7 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD void isolation
+    // ------------------------------------------------------------------ void isolation
 
     private static volatile boolean voidUnsupportedWarned;
 

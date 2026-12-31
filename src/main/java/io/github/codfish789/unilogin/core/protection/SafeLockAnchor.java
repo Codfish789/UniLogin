@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.protection;
 import java.util.function.IntPredicate;
 
 /**
- * Pure policy for the lockdown anchor Y (P1 task-138): when a player is re-locked while airborne
+ * Pure policy for the lockdown anchor Y: when a player is re-locked while airborne
  * (e.g. zombie knockback followed by an immediate {@code /logout}), anchoring at the current
  * {@code posY} leaves them floating in mid-air. The server then forces motion=0/fallDistance=0
  * every tick, but vanilla's "floating too long" check (1.15.2 {@code ServerPlayNetHandler}:

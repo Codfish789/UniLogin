@@ -139,7 +139,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
      * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
      * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
      *
@@ -240,7 +240,7 @@ public final class ForgeEvents {
                 LOG.error("UniLogin player tick guard failed: {}", t.getClass().getSimpleName());
             }
         }
-        // P0 (task-138): LivingSetAttackTargetEvent is NOT @Cancelable in Forge 31.2.57 (javap
+        // LivingSetAttackTargetEvent is NOT @Cancelable in Forge 31.2.57 (javap
         // verified). Besides clearing the target inside onTarget, sweep every loaded mob in every
         // dimension each tick so mobs that already held a target/revenge/attacking-player reference
         // when the player got locked (e.g. /logout) - or re-acquired one without firing the event -
@@ -366,7 +366,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * P0 audit (task-138): Forge 31.2.57 {@code Event#setCanceled(true)} throws
+     * Forge 31.2.57 {@code Event#setCanceled(true)} throws
      * {@link UnsupportedOperationException} on non-@Cancelable events. Every cancel call goes
      * through this helper which checks {@link Event#isCancelable()} first and also guards the
      * call. Returns whether the event was really cancelled so callers can avoid side effects for
@@ -438,7 +438,7 @@ public final class ForgeEvents {
     // ------------------------------------------------------------------ protection hooks
 
     /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Uses the server's authoritative level state.
      */
@@ -554,7 +554,7 @@ public final class ForgeEvents {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
             ServerPlayerEntity p = (ServerPlayerEntity) player;
-            // P0 audit: the PlayerInteractEvent base, RightClickEmpty and LeftClickEmpty are NOT
+            // the PlayerInteractEvent base, RightClickEmpty and LeftClickEmpty are NOT
             // @Cancelable in Forge 31.2.57; only the concrete server-side subclasses
             // (LeftClickBlock/RightClickBlock/RightClickItem/EntityInteract/EntityInteractSpecific)
             // are. Empty clicks are client-only and carry no block/entity prediction, so an
@@ -634,7 +634,7 @@ public final class ForgeEvents {
         }
     }
 
-    // ------------------------------------------------------------------ mob targeting P0 (task-138)
+    // ------------------------------------------------------------------ mob targeting
 
     /** Cached reflective access to LivingEntity#attackingPlayer (1.15.2: lastHurtByPlayer analog). */
     private static volatile Field attackingPlayerField;
@@ -781,7 +781,7 @@ public final class ForgeEvents {
         if (!(target instanceof ServerPlayerEntity) || !locked(target)) {
             return;
         }
-        // P0 (task-138 / javap-verified Forge 31.2.57): LivingSetAttackTargetEvent is NOT
+        // (/ javap-verified Forge 31.2.57): LivingSetAttackTargetEvent is NOT
         // @Cancelable. Event#setCanceled throws UnsupportedOperationException and the old
         // helper call silently swallowed it, leaving zombies/skeletons free to target and hurt
         // a locked player. The event fires from MobEntity.setAttackTarget AFTER the target field
@@ -851,7 +851,7 @@ public final class ForgeEvents {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
             final ServerPlayerEntity p = (ServerPlayerEntity) player;
-            // P0 audit (Forge 31.2.57): PlayerContainerEvent/Open/Close are NOT @Cancelable, so
+            // (Forge 31.2.57): PlayerContainerEvent/Open/Close are NOT @Cancelable, so
             // there is no cancel to call. Close the container immediately and resync the
             // inventory; also schedule a close on the next server task as a belt-and-braces
             // fallback (the per-tick enforceLock closes any still-open non-inventory container).
@@ -903,7 +903,7 @@ public final class ForgeEvents {
     public void onSleep(PlayerSleepInBedEvent event) {
         PlayerEntity player = event.getPlayer();
         if (player instanceof ServerPlayerEntity && locked(player)) {
-            // P0 audit (Forge 31.2.57): PlayerSleepInBedEvent is NOT @Cancelable. Deny via its
+            // (Forge 31.2.57): PlayerSleepInBedEvent is NOT @Cancelable. Deny via its
             // result enum only - no setCanceled here.
             try {
                 event.setResult(PlayerEntity.SleepResult.OTHER_PROBLEM);

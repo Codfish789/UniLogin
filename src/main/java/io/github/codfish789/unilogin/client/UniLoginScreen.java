@@ -16,7 +16,7 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
 
 /**
- * Modal UniLogin login/registration screen in unified vanilla UI style v2 (2026-12-27), adapted
+ * Modal UniLogin login/registration screen in unified vanilla UI style v2, adapted
  * to the 1.14.4/1.15.2 Screen/TextFieldWidget/Button API (String draw helpers, no MatrixStack):
  * vanilla menu dirt background (renderDirtBackground), white 1x non-bold heading + labels with
  * shadow, vanilla-bordered TextFieldWidgets with #808080 placeholders, vanilla grey buttons
@@ -24,7 +24,7 @@ import org.lwjgl.opengl.GL11;
  * bottom status line (Time left; Register and Login both show Attempts left: grey labels, gold numbers,
  * grey dot, non-bold). No dark scrim, card, gradient skin or custom hex colours.
  *
- * <p>All behavior from UX_STANDARD §2 is retained: form-name-only heading, independent eye
+ * <p>All behavior from is retained: form-name-only heading, independent eye
  * toggles + tooltips, real authDeadline countdown, real remainingAttempts, Enter submit, Tab
  * field cycling, Esc modal, error clears passwords, rebuildKeepingPassword/onServerForm, close
  * clears secrets.</p>

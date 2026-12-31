@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (task-40): persistent title/subtitle,
+ * Pure style/timing policy for title-mode login reminders: persistent title/subtitle,
  * per-second countdown refresh, title gradient palette and countdown rounding. No Minecraft types
  * here so the values are unit-testable.
  */

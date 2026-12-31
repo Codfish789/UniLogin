@@ -19,7 +19,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 import org.junit.jupiter.api.Test;
 
 /**
- * Regression guard for the P0 cross-loader discriminator bug (task-26): Forge's
+ * Regression guard for the cross-loader discriminator bug: Forge's
  * IndexedMessageCodec looks up the outgoing wire discriminator by message class, so nine
  * registrations sharing one {@code WireMessage.class} all encoded as 0x13. Outbound frames must
  * therefore use raw custom payloads with an explicit {@code [type] || appFrame} wire envelope, and

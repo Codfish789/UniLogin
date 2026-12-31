@@ -233,7 +233,7 @@ class CommandFlowTest {
         assertEquals(369 + ch.welcome.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
                 frames(Protocol.S2C_AUTH_CHALLENGE, from).get(0).frame.length, "challenge appFrameLen formula");
         sayHelloChat();
-        // UX_STANDARD §3: on the Register form the CHAT guide is the single short /register line,
+        // on the Register form the CHAT guide is the single short /register line,
         // never a /login instruction (and no Window login button).
         assertTrue(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).startsWith("[UniLogin]")
                 && I18n.stripFormatting(c).contains("Not registered. Use /register <password> <confirm>")),
@@ -294,7 +294,7 @@ class CommandFlowTest {
         manager.handleSelfCommand(uuid, "logout", "");
         pumpUntil(() -> manager.getAuthState(uuid) == AuthState.UNAUTHENTICATED
                 && !frames(Protocol.S2C_AUTH_CHALLENGE, beforeLogout).isEmpty(), 10000);
-        // UX_STANDARD §3: GUI-mode /logout emits NO chat line (GUI reopens directly).
+        // GUI-mode /logout emits NO chat line (GUI reopens directly).
         assertFalse(bridge.chats.stream().anyMatch(c -> I18n.stripFormatting(c).contains("Logged out")),
                 "GUI-mode /logout must not add a chat line");
         Messages.Challenge chAfterLogout = lastChallenge(beforeLogout);
@@ -402,7 +402,7 @@ class CommandFlowTest {
     }
 
     /**
-     * 2026-12-25 UX clarification: title = colored gradient "[ Register ]"/"[ Login ]", subtitle =
+     * title = colored gradient "[ Register ]"/"[ Login ]", subtitle =
      * static command hint ONLY (no countdown), actionbar/overlay = "Time left: Ns · Attempts
      * left: N" with the server's real remaining attempts. The vanilla/no-ClientHello path must
      * receive all three after grace; the actionbar refreshes every second with a decreasing
@@ -524,7 +524,7 @@ class CommandFlowTest {
     }
 
     /**
-     * 2026-12-25 i18n requirement: a late ClientSettings/language change (server observes the
+     * i18n requirement: a late ClientSettings/language change (server observes the
      * player's locale after join) must re-send the WHOLE persistent reminder group in the new
      * locale: gradient title, static command subtitle AND the actionbar — not only the actionbar.
      * Also verifies subsequent per-second refreshes use the new locale and that switching back
@@ -560,7 +560,7 @@ class CommandFlowTest {
         String zhBar = bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1);
         String zhPlain = I18n.stripFormatting(zhBar);
         assertTrue(zhPlain.matches(".*剩余时间：\\d+ 秒  ·  剩余次数：3.*"),
-                "actionbar refreshed in zh_cn with real attempts (UX_STANDARD wording/spacing): " + zhPlain);
+                "actionbar refreshed in zh_cn with real attempts (wording and spacing): " + zhPlain);
         assertTrue(zhBar.contains("&6") && !zhBar.contains("&l"), "numbers stay gold, non-bold after locale change: " + zhBar);
 
         // Next per-second refresh continues in the new locale.
@@ -571,7 +571,7 @@ class CommandFlowTest {
         }, 4000);
         String zhBar2 = I18n.stripFormatting(bridge.reminderActionbars.get(bridge.reminderActionbars.size() - 1));
         assertTrue(zhBar2.matches(".*剩余时间：\\d+ 秒  ·  剩余次数：3.*"),
-                "subsequent refresh stays zh_cn (UX_STANDARD wording/spacing): " + zhBar2);
+                "subsequent refresh stays zh_cn (wording and spacing): " + zhBar2);
 
         // Switch back to en_us: all three are refreshed again, not only the actionbar.
         int titlesBefore2 = bridge.reminderTitles.size();
@@ -629,7 +629,7 @@ class CommandFlowTest {
     }
 
     /**
-     * P1 task-138: an authenticated player knocked into the air (zombie knockback) who runs
+     * an authenticated player knocked into the air (zombie knockback) who runs
      * /logout must get a GROUNDED lockdown anchor (groundY+1 from the bridge's safe scan), not
      * the mid-air posY. Two airborne relock rounds are covered; login still works afterwards
      * and lockdown anchor capture never teleports by itself.

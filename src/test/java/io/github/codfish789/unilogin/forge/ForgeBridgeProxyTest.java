@@ -10,7 +10,7 @@ import io.github.codfish789.unilogin.core.config.Config;
 import org.junit.jupiter.api.Test;
 
 /**
- * RUNTIME §3.7 Fail-Closed proxy guard: BUNGEE/VELOCITY forwarding is not implemented, so a non-NONE
+ * Fail-Closed proxy guard: BUNGEE/VELOCITY forwarding is not implemented, so a non-NONE
  * proxy.mode must never mark the socket address as a confirmed real IP (IP bans/sessions/limits off).
  */
 class ForgeBridgeProxyTest {

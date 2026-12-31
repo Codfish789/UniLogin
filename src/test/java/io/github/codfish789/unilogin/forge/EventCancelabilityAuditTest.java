@@ -34,7 +34,7 @@ import net.minecraftforge.eventbus.api.Event;
 import org.junit.jupiter.api.Test;
 
 /**
- * P0 regression guard for task-138 (Forge 31.2.57 / Minecraft 1.15.2). Verified against the real
+ * regression guard (Forge 31.2.57 / Minecraft 1.15.2). Verified against the real
  * runtime jars with javap: {@code Event#setCanceled(true)} throws
  * {@link UnsupportedOperationException} on non-@Cancelable events. The old {@code onTarget} and
  * client {@code onLocalInteract} swallowed/threw that exception, so locked players could be

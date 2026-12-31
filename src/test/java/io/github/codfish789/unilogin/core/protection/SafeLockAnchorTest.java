@@ -9,7 +9,7 @@ import java.util.function.IntPredicate;
 import org.junit.jupiter.api.Test;
 
 /**
- * P1 task-138: ground-safe lockdown anchor scan. Pure Java; the Forge bridge supplies the real
+ * ground-safe lockdown anchor scan. Pure Java; the Forge bridge supplies the real
  * block predicates (full 1x1x1 collision cube, solid non-liquid ground; non-solid non-liquid and
  * empty collision above). These tests pin the downward-only scan, the two-passable-blocks rule
  * and the no-safe-column sentinel.

@@ -413,7 +413,7 @@ class AuthFlowTest {
         assertEquals(2, after.sessionEpoch, "register auto-login epoch 1 + password login epoch 2");
     }
 
-    // ------------------------------------------------------------------ hardening §1
+    // ------------------------------------------------------------------
     // Registration failures consume the same shared per-connection attempt budget as login.
 
     @Test
@@ -585,7 +585,7 @@ class AuthFlowTest {
         }
     }
 
-    // ------------------------------------------------------------------ hardening §2.1 / §4
+    // ------------------------------------------------------------------ /
 
     @Test
     void sqliteDdlIsCanonicalTwelveSingleLineStatements() throws Exception {

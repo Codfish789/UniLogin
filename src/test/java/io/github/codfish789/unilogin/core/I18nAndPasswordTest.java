@@ -55,7 +55,7 @@ class I18nAndPasswordTest {
     }
 
     /**
-     * 2026-12-25 UX clarification: the "smallest title" is the actionbar above the hotbar, not the
+     * the "smallest title" is the actionbar above the hotbar, not the
      * subtitle. Subtitles must be static command hints only (no countdown), and every locale's
      * actionbar template must carry both {seconds} and {attempts} with formatting.
      */
@@ -87,10 +87,10 @@ class I18nAndPasswordTest {
         String en = I18n.stripFormatting(i18n.text("en_us", "unilogin.reminder.actionbar",
                 "seconds", 119, "attempts", 3));
         assertTrue(en.contains("Time left: 119s") && en.contains("Attempts left: 3"), "en actionbar: " + en);
-        // task-161: zh actionbar wording/spacing must match UX_STANDARD exactly ("剩余次数", space before 秒).
+        // zh actionbar wording/spacing must match exactly ("剩余次数", space before 秒).
         assertEquals("&7剩余时间：&6{seconds} 秒  &8·  &7剩余次数：&6{attempts}",
                 i18n.snapshot("zh_cn").get("unilogin.reminder.actionbar"),
-                "zh_cn actionbar template is the UX_STANDARD wording");
+                "zh_cn actionbar template is the configured wording");
         assertEquals("剩余时间：49 秒  ·  剩余次数：3",
                 I18n.stripFormatting(i18n.text("zh_cn", "unilogin.reminder.actionbar", "seconds", 49, "attempts", 3)),
                 "zh_cn actionbar rendered text (spaces + 剩余次数)");

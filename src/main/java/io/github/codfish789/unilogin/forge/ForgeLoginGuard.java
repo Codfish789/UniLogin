@@ -19,7 +19,7 @@ import org.apache.logging.log4j.LogManager;
 
 /**
  * Bridge between the server-side Mixins and the loader-independent UniLogin runtime. Kept free
- * of any client classes so the Universal Jar can be loaded on a dedicated server (RUNTIME 搂6).
+ * of any client classes so the Universal Jar can be loaded on a dedicated server.
  */
 public final class ForgeLoginGuard {
     private static final Logger LOG = LogManager.getLogger("UniLogin");
@@ -41,11 +41,11 @@ public final class ForgeLoginGuard {
      * i.e. after the handshake but before login success is sent and before
      * {@code PlayerList.getPlayerForLogin} runs its own duplicate check (which kicks every player
      * with the same UUID). Refusing here guarantees the existing session/connection is never
-     * disturbed (RUNTIME 搂4.1 #4).
+     * disturbed (#4).
      *
      * <p>On refusal the new login is disconnected through the vanilla login-state disconnect
-     * packet with the localized {@code unilogin.kick.alreadyOnline} text (never an S2C_KICK frame;
-     * PROTOCOL 搂7), one ALREADY_ONLINE audit record is written by
+     * packet with the localized {@code unilogin.kick.alreadyOnline} text (never an S2C_KICK frame
+     * ). The server records ALREADY_ONLINE once via
      * {@link AuthManager#preJoinReject}, and the caller cancels {@code handleAcceptedLogin} so no
      * player is created or added.</p>
      *
@@ -66,7 +66,7 @@ public final class ForgeLoginGuard {
                 return false;
             }
             if (ForgeEvents.isExemptJoin(server, profile.getName(), cfg)) {
-                // Auth is dormant/exempt as a whole: keep vanilla behaviour (RUNTIME 搂3.6).
+                // Auth is dormant/exempt as a whole: keep vanilla behaviour.
                 return false;
             }
             // Same UUID vanilla will use (online-mode: profile UUID; offline: OfflinePlayer name UUID).

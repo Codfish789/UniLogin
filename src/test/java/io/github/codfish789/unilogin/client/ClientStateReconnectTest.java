@@ -18,7 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * P1 task-138: reconnect client-state audit. A kick/disconnect must clear hello/challenge/
+ * reconnect client-state audit. A kick/disconnect must clear hello/challenge/
  * authentication/GUI/mode/error state so the same JVM's next connection sends a fresh
  * ClientHello (with fresh locale) on its first Challenge; a stale {@code helloSent} would make
  * the new session treat the client as a no-mod/vanilla client (no ModeState/OpenGui, "/login gui"
@@ -154,7 +154,7 @@ class ClientStateReconnectTest {
         assertTrue(onKick.contains("helloSent = false") && onKick.contains("phase = Phase.INCOMPATIBLE")
                 && onKick.contains("challenge = null") && onKick.contains("pendingId = 0")
                 && onKick.contains("closeScreen()"), "kick clears handshake/pending state and closes GUI");
-        // Reset covers every field the reconnect task lists.
+        // A reconnect clears every field associated with the previous session.
         String reset = methodBody(cs, "public static void reset()");
         for (String token : new String[]{"phase = Phase.DISCONNECTED", "challenge = null", "helloSent = false",
                 "errorKey = null", "noticeKey = null", "pendingId = 0", "serverMode = 0", "form = Protocol.FORM_LOGIN"}) {

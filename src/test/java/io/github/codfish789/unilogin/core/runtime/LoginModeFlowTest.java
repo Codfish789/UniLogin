@@ -27,7 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** LOGIN_MODE_SPEC §2/§3 behaviour on the real AuthManager state machine + fake bridge. */
+/** behaviour on the real AuthManager state machine + fake bridge. */
 class LoginModeFlowTest {
     @TempDir
     Path tmp;

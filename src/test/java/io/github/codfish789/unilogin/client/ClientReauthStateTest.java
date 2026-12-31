@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Real 1.20.1-Forge client finding (client-e2e task-189): after chat/GUI login the client was
+ * Real 1.20.1-Forge client finding: after chat/GUI login the client was
  * AUTHENTICATED; `/logout` made the server relock and send a new Challenge, but
  * {@code ClientState.onChallenge} kept {@code phase == AUTHENTICATED}. Consequences:
  * {@code interactionLocked()} stayed false and {@code onOpenGui} returned early, so `/login gui`

@@ -12,7 +12,11 @@ Instale o Universal Jar no servidor. Os jogadores podem usar os comandos de chat
 - O servidor guarda as senhas como hashes `bcrypt-sha256` com um salt individual.
 - Isolamento configurável de jogadores, limite de tentativas, tempo limite de autenticação, banimentos temporários de conta/IP, sessões por IP, registro de auditoria, localização e comandos administrativos.
 - Versão: Minecraft 1.15.2 · Forge 31.2.57 · Java 8 · Versão do mod 1.0.0.
-- Artefato: `UniLogin-1.0.0-1.15.2-Forge.jar`.
+- [Download](https://github.com/Codfish789/UniLogin/releases/tag/1.15.2-Forge) · [`UniLogin-1.0.0-1.15.2-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.15.2-Forge/UniLogin-1.0.0-1.15.2-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.15.2-Forge/SHA256SUMS.txt)
+
+Antes da instalação, confira se o SHA-256 do JAR corresponde ao valor no arquivo anexo `SHA256SUMS.txt`. Antes de atualizar, pare o servidor e faça um backup conjunto do mundo, das configurações e do banco de dados.
+
+Em servidores dedicados com `online-mode=true`, o UniLogin pula sua própria etapa de login por padrão. Mantenha essa opção em `server.properties`. Para exigir uma senha adicional, após a primeira inicialização, defina `auth.enableInOnlineMode` como `true` em `config/unilogin/config.json`. Altere também `premium.policy` do valor padrão `"PREMIUM_AUTO_PASS"` para `"REQUIRE_ALL"`.
 
 ## Uso
 
@@ -59,7 +63,7 @@ Esta versão oferece apenas o modo `lockdown`. O jogador permanece no mundo e no
 
 - **Autoridade do servidor.** O estado da conta, os desafios, os prazos, os contadores de tentativas e os banimentos ficam no servidor. A GUI do cliente é apenas uma visualização; o servidor nunca confia em uma marca "authenticated" fornecida pelo cliente.
 - Clientes compatíveis com o protocolo 1 protegem as solicitações de autenticação em `unilogin:auth` com RSA-2048 OAEP-SHA-256 e AES-128-GCM. Os comandos de chat não usam essa criptografia.
-- Durante o bloqueio, o servidor oculta as mensagens de chat, as entradas da lista de jogadores e os dados do placar dos outros jogadores. Essas informações voltam a aparecer após a autenticação.
+- Durante o bloqueio, o servidor oculta as entradas dos demais jogadores na lista de jogadores e os dados de placar deles. Após a autenticação, o servidor sincroniza novamente os dados que o jogador pode ver. Durante o bloqueio, o UniLogin descarta as mensagens de chat públicas e privadas destinadas ao jogador. Após a autenticação, ele recebe apenas mensagens novas.
 - **Chat e GUI.** O servidor conduz o mesmo fluxo com comandos de chat e mensagens localizadas de título/barra de ação do vanilla. Se o complemento de cliente estiver instalado, `/login gui` abre a tela de login; caso contrário, o fluxo de chat continua totalmente utilizável.
 - Para cada versão do Minecraft, os carregadores compatíveis compartilham o protocolo 1, o esquema 1 e a API 1.0.0. Antes de reutilizar dados, verifique o tipo de banco de dados, o esquema e o formato dos arquivos. Se instalar o complemento do cliente, use a mesma versão do Minecraft e o mesmo carregador do servidor.
 

@@ -29,7 +29,7 @@ public final class ClientEvents {
     private static boolean guiKeyWasDown;
 
     /**
-     * UX_STANDARD §4/§5.2 client-side local movement lock (void / lockdown waiting room): while a
+     * client-side local movement lock (void / lockdown waiting room): while a
      * UniLogin Challenge is pending and the session is not authenticated, the local WASD/jump/
      * sneak input is replaced by a frozen MovementInput that suppresses all movement each tick
      * (the camera/view may still turn). The original input object is restored on auth/relog.
@@ -93,7 +93,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public void onLoggedIn(ClientPlayerNetworkEvent.LoggedInEvent event) {
-        // task-224/230 P1: Forge fires LoggedIn AFTER Challenge -> ClientHello -> ModeState/OpenGui.
+        // Forge fires LoggedIn AFTER Challenge -> ClientHello -> ModeState/OpenGui.
         // Only defensively reset when no Challenge/hello/auth state exists yet; LoggedOut keeps
         // its unconditional reset and ticks reset stale state only without a play connection.
         if (ClientResetPolicy.shouldResetOnJoin(ClientState.isAuthenticated(), ClientState.helloSent,
@@ -114,7 +114,7 @@ public final class ClientEvents {
             return;
         }
         try {
-            // task-224/230 P1: reset stale state between connections ONLY when there is no play
+            // reset stale state between connections ONLY when there is no play
             // connection at all. Never reset while a connection is being established (player may
             // be null while Challenge/hello/ModeState/OpenGui were already processed).
             Minecraft mcNow = Minecraft.getInstance();
@@ -143,7 +143,7 @@ public final class ClientEvents {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §4 local lock
+    // ------------------------------------------------------------------ local lock
 
     private static boolean isLocalPlayer(PlayerEntity p) {
         try {
@@ -155,7 +155,7 @@ public final class ClientEvents {
     }
 
     /**
-     * P0 audit (task-138, Forge 31.2.57): Event#setCanceled throws UnsupportedOperationException
+     * (Forge 31.2.57): Event#setCanceled throws UnsupportedOperationException
      * on non-@Cancelable events. Forge fires the client-only PlayerInteractEvent.RightClickEmpty /
      * LeftClickEmpty subclasses (and the base class) which are NOT @Cancelable: calling
      * setCanceled there crashed/looped the client tick while locked. Only cancel when
