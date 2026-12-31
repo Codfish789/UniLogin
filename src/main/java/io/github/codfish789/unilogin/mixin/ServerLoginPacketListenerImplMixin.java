@@ -1,0 +1,44 @@
+package io.github.codfish789.unilogin.mixin;
+
+import com.mojang.authlib.GameProfile;
+
+import io.github.codfish789.unilogin.core.LoginGuard;
+
+import net.minecraft.server.network.ServerLoginPacketListenerImpl;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Anti-impersonation at the earliest stable login hook: {@code handleAcceptedLogin} HEAD, before
+ * login success is sent and before NeoForge's {@code PlayerList.getPlayerForLogin} kicks players
+ * sharing the incoming UUID. In NeoForge 47.1.106 the vanilla-style duplicate kick lives in
+ * {@code getPlayerForLogin} (called from this method), so intercepting {@code placeNewPlayer}
+ * alone would be too late — the existing player would already be disconnected.
+ *
+ * <p>On refusal the Mixin cancels the method after the login listener has sent a localized vanilla
+ * disconnect to the NEW connection only; the old session, its connection and player-list entry
+ * are never touched.</p>
+ */
+@Mixin(ServerLoginPacketListenerImpl.class)
+public abstract class ServerLoginPacketListenerImplMixin {
+    private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
+
+    @Inject(method = "handleAcceptedLogin", at = @At("HEAD"), cancellable = true)
+    private void unilogin$rejectDuplicateLogin(CallbackInfo ci) {
+        try {
+            ServerLoginPacketListenerImpl self = (ServerLoginPacketListenerImpl) (Object) this;
+            GameProfile profile = self.gameProfile;
+            if (LoginGuard.rejectDuplicateLogin(self, profile)) {
+                ci.cancel();
+            }
+        } catch (Throwable t) {
+            // LoginGuard already logs; never let a guard fault break vanilla login.
+            LOG.error("UniLogin login guard mixin failed: {}", t.getClass().getSimpleName());
+        }
+    }
+}
