@@ -1,0 +1,177 @@
+buildscript {
+    configurations.classpath {
+        resolutionStrategy.force 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+    }
+}
+
+plugins {
+    // Legacy Fabric 1.13.2 toolchain (validated):
+    //   Gradle 9.5.0 + JDK 21 runner (options.release=8), fabric-loom 1.16.2,
+    //   legacy-looming 1.16.1, legacy yarn 1.13.2+build.604, fabric-loader 0.18.3.
+    // Legacy Fabric API has no 1.13.2 build, so this branch has no Fabric API dependency:
+    // Mixin hooks are bundled by Fabric Loader itself and the wire uses vanilla 1.13.2
+    // CustomPayload packets on channel unilogin:auth.
+    id "fabric-loom" version "1.16.2"
+    id "legacy-looming" version "1.16.1"
+    id "com.gradleup.shadow" version "9.6.1"
+}
+
+group = project.maven_group
+version = project.mod_version
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    // Pure-Java runtime libraries shaded and relocated into the Universal Jar (never MC / Fabric Loader).
+    bundled {
+        canBeConsumed = false
+        canBeResolved = true
+    }
+    compileOnly.extendsFrom bundled
+    testImplementation.extendsFrom bundled
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings(legacy.yarn(project.minecraft_version, project.yarn_build))
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+    bundled('org.mindrot:jbcrypt:0.4') { transitive = false }
+    bundled('org.xerial:sqlite-jdbc:3.46.1.3') { transitive = false }
+    bundled('com.h2database:h2:2.1.214') { transitive = false }
+    bundled('com.mysql:mysql-connector-j:8.0.33') { transitive = false }
+    bundled('org.mariadb.jdbc:mariadb-java-client:3.3.3') { transitive = false }
+    bundled('org.postgresql:postgresql:42.7.3') { transitive = false }
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:1.7.36'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+
+processResources {
+    inputs.properties([
+        version: project.version,
+        minecraft_version: project.minecraft_version,
+        loader_version: project.loader_version,
+        mod_id: project.mod_id
+    ])
+    filesMatching('fabric.mod.json') {
+        expand inputs.properties
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_1_8
+    targetCompatibility = JavaVersion.VERSION_1_8
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    if (JavaVersion.current().isJava9Compatible()) {
+        options.release = 8
+    }
+    options.compilerArgs += ['-Xlint:-options', '-Xmaxerrs', '800']
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    maxHeapSize = '1G'
+    systemProperty 'unilogin.test', 'true'
+    systemProperty 'java.awt.headless', 'true'
+    testLogging {
+        events 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+def uniLoginManifest = [
+    'Implementation-Title': 'UniLogin',
+    'Implementation-Version': project.version,
+    'Implementation-Vendor': 'Codfish789',
+    'Specification-Title': 'UniLogin',
+    'UniLogin-Spec-Version': '1.0',
+    'UniLogin-Protocol-Version': '1',
+    'UniLogin-Schema-Version': '1',
+    'UniLogin-API-Version': '1.0.0',
+    'UniLogin-Minecraft-Version': project.minecraft_version,
+    'UniLogin-Mod-Loader': 'Fabric'
+]
+
+jar {
+    archiveClassifier = 'dev'
+    manifest {
+        attributes(uniLoginManifest)
+    }
+}
+
+tasks.named('shadowJar') {
+    // All version-specific dependency entries are excluded below.
+    addMultiReleaseAttribute.set(false)
+    configurations = [project.configurations.bundled]
+    // Relocate both the JDBC plugin descriptors and their provider class names.
+    mergeServiceFiles()
+    archiveClassifier = 'dev-shadow'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    manifest {
+        attributes(uniLoginManifest)
+    }
+    // Relocate non-JNI bundled libraries under io.github.codfish789.unilogin.libs.*
+    // (org.sqlite stays un-relocated for JNI native library bindings).
+    // MVStore persists type names. Keep H2 2.1.x in the same namespace as Forge.
+    relocate 'org.h2', 'io.github.codfish789.unilogin.libs.h2'
+    relocate 'com.mysql', 'io.github.codfish789.unilogin.libs.com.mysql'
+    relocate 'org.mariadb', 'io.github.codfish789.unilogin.libs.org.mariadb'
+    relocate 'org.postgresql', 'io.github.codfish789.unilogin.libs.org.postgresql'
+    relocate 'org.mindrot', 'io.github.codfish789.unilogin.libs.org.mindrot'
+
+    // Strip colliding / unneeded transitive packages and third-party license/service files.
+    exclude 'org/slf4j/**'
+    exclude 'com/sun/jna/**'
+    exclude 'com/google/protobuf/**'
+    exclude 'waffle/**'
+    exclude 'com/github/benmanes/caffeine/**'
+    exclude 'org/checkerframework/**'
+    exclude 'META-INF/MANIFEST.MF'
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    exclude 'META-INF/versions/**'
+    exclude 'module-info.class'
+    exclude 'META-INF/maven/**'
+    exclude 'META-INF/services/java.sql.Driver'
+    exclude 'LICENSE*', 'NOTICE*', 'META-INF/LICENSE*', 'META-INF/NOTICE*', 'META-INF/licenses/**'
+    exclude 'META-INF/AL2.0', 'META-INF/LGPL2.1', 'META-INF/DEPENDENCIES'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+// Loom's remapped jar is the single Universal Jar deliverable:
+// build/libs/UniLogin-1.0.0-1.13.2-Fabric.jar
+tasks.named('remapJar') {
+    dependsOn tasks.named('shadowJar')
+    inputFile.set(tasks.named('shadowJar').flatMap { it.archiveFile })
+    archiveFileName = "${project.archives_base_name}.jar"
+    // Bundle UniLogin's MITNC-1.0 LICENSE and THIRD_PARTY_NOTICES.md at root and META-INF.
+    from('LICENSE') {
+        into ''
+    }
+    from('LICENSE') {
+        into 'META-INF'
+    }
+    from('THIRD_PARTY_NOTICES.md') {
+        into ''
+    }
+    from('THIRD_PARTY_NOTICES.md') {
+        into 'META-INF'
+    }
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+}
+
+tasks.named('build') {
+    dependsOn 'check'
+}
