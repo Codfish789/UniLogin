@@ -9,7 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-78 security policy tables: the P0 spectator-teleport packet must be denied, the C2S
+ * security policy tables: the spectator-teleport packet must be denied, the C2S
  * allow/deny sets must be disjoint and small, every named class must be a real 1.20.1 game packet,
  * and the pre-void S2C filter must cover world/entity/position data without dropping login,
  * respawn, chat/title/actionbar, keep-alive, custom payload or command-tree packets.
@@ -87,7 +87,7 @@ class IsolationSecurityPolicyTest {
                 "ClientboundPlayerCombatKillPacket"}) {
             assertTrue(IsolationSecurityPolicy.isLockedInfoDrop(drop), "must drop while locked: " + drop);
         }
-        // [H-01] Signed player chat is suppressed upstream at sendPlayerChatMessage HEAD (not send()).
+        // [] Signed player chat is suppressed upstream at sendPlayerChatMessage HEAD (not send()).
         assertFalse(IsolationSecurityPolicy.isLockedInfoDrop("ClientboundPlayerChatPacket"),
                 "signed player chat must be suppressed at sendPlayerChatMessage HEAD, not dropped in send()");
         // Own system chat + title/actionbar + gameplay/void packets must NOT be in the info drop set.

@@ -55,7 +55,7 @@ import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 
 /**
- * task-78 P1-2 runtime outbound filter for 1.20.1-Forge (Mojmap classes; production-safe
+ * runtime outbound filter for 1.20.1-Forge (Mojmap classes; production-safe
  * {@code instanceof}, no name reflection). While a locked player is still in the pre-void join
  * window (or is returning from void), world-data / entity / position / block / particle / sound /
  * map / world-border packet classes are dropped in {@code ServerGamePacketListenerImpl.send}.
@@ -128,7 +128,7 @@ public final class ForgeLockedPacketFilter {
     }
 
     /**
-     * task-82/93: other-player info channels dropped for the whole locked void episode (pre-void and
+     * other-player info channels dropped for the whole locked void episode (pre-void and
      * while in void until auth): boss bars, other players' chat/suggestions/disguised chat, death
      * messages, tab header/footer, scoreboard/objectives/scores/teams. Player-list and remove
      * packets are filtered entry-by-entry to self in the mixin; join/leave system messages are
@@ -149,7 +149,7 @@ public final class ForgeLockedPacketFilter {
                 || packet instanceof net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
     }
 
-    /** task-212: true for team/scoreboard/display/bossbar packets (never buffered for replay). */
+    /** true for team/scoreboard/display/bossbar packets (never buffered for replay). */
     public static boolean isLockedMetadataPacket(net.minecraft.network.protocol.Packet<?> packet) {
         return packet != null
                 && io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy.isLockedMetadataPacket(

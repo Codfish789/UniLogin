@@ -53,7 +53,7 @@ class MixinWiringTest {
         Method m = mixin.getDeclaredMethod(handler, full);
         Inject inject = m.getAnnotation(Inject.class);
         assertNotNull(inject, handler + " must carry @Inject");
-        // task-78: new injections list both the official (dev) and SRG (production runtime)
+        // new injections list both the official (dev) and SRG (production runtime)
         // method names with remap=false; older refmap-remapped injections keep one name.
         assertTrue(inject.method().length >= 1, "at least one target method");
         assertTrue(Arrays.stream(inject.method()).anyMatch(t -> t.equals(targetMethod) || t.startsWith(targetMethod + "(")),

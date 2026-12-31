@@ -41,14 +41,14 @@ import net.minecraftforge.eventbus.api.Event;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-126 P0 regression / audit guard for Forge 45.2.16 (Minecraft 1.19.4).
+ * Event cancellation regression tests for Forge 45.2.16 (Minecraft 1.19.4).
  *
  * <p>Sequence behind this hotfix: the client-side {@code ClientEvents.onLocalInteract} used to call
  * {@code PlayerInteractEvent#setCanceled(true)} unconditionally for a locked local player. Forge
  * fires the client-only {@code PlayerInteractEvent.RightClickEmpty} / {@code LeftClickEmpty}
  * subclasses for clicks on air; those are <b>NOT @Cancelable</b> and {@code Event.setCanceled}
  * throws {@link UnsupportedOperationException}, crashing the locked client's tick loop. The same
- * 1.16.5 audit found it first; 1.20.1-Forge fixed it in task-122.</p>
+ * The same guard applies across supported versions.</p>
  *
  * <p>The annotation facts below are verified against the real Forge 45.2.16 classes (the Forge
  * sources in the 1.19.4 userdev confirm the same split). Instance-level checks allocate the real
@@ -86,7 +86,7 @@ class EventCancelabilityAuditTest {
         };
         for (Class<?> c : cancelable) {
             assertTrue(c.isAnnotationPresent(Cancelable.class),
-                    "task-126 audit: " + c.getName() + " is cancelled by UniLogin and must be @Cancelable in Forge 45.2.16");
+                    "" + c.getName() + " is cancelled by UniLogin and must be @Cancelable in Forge 45.2.16");
         }
     }
 
@@ -106,12 +106,12 @@ class EventCancelabilityAuditTest {
         };
         for (Class<?> c : notCancelable) {
             assertFalse(c.isAnnotationPresent(Cancelable.class),
-                    "task-126 audit: expected non-cancelable in Forge 45.2.16: " + c.getName());
+                    "expected non-cancelable in Forge 45.2.16: " + c.getName());
         }
     }
 
     /**
-     * P0 reproduction: on a real RightClickEmpty / LeftClickEmpty instance, raw setCanceled throws
+     * reproduction: on a real RightClickEmpty / LeftClickEmpty instance, raw setCanceled throws
      * UnsupportedOperationException (the old crash), while the new local guard must return false
      * without throwing and leave the event untouched.
      */
@@ -124,7 +124,7 @@ class EventCancelabilityAuditTest {
             assertThrows(UnsupportedOperationException.class, () -> event.setCanceled(true),
                     "precondition: direct setCanceled on " + type.getSimpleName() + " would crash the client");
             boolean canceled = assertDoesNotThrow(() -> cancelLocalInteract(event),
-                    "task-126: cancelLocalInteract must not throw for " + type.getSimpleName());
+                    "cancelLocalInteract must not throw for " + type.getSimpleName());
             assertFalse(canceled, type.getSimpleName() + " cannot be canceled (no prediction to suppress)");
             assertFalse(event.isCanceled(), type.getSimpleName() + " must stay un-canceled");
         }
@@ -183,7 +183,7 @@ class EventCancelabilityAuditTest {
     }
 
     /**
-     * Source-level guard: the P0 pattern (unconditional setCanceled on a client PlayerInteractEvent)
+     * Source-level guard: the pattern (unconditional setCanceled on a client PlayerInteractEvent)
      * must not come back, and every client setCanceled call must sit behind isCancelable checks.
      */
     @Test

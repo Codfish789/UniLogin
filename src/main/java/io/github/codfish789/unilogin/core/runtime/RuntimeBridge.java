@@ -81,7 +81,7 @@ public interface RuntimeBridge {
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
-    // ---- task-93 locked-void other-player info resync/hide (default no-op for test bridges) ----
+    // ---- locked-void other-player info resync/hide (default no-op for test bridges) ----
 
     /** After auth in void mode: replay buffered info, full player list, and current Team/Scoreboard/BossBar state. */
     default void onAuthInfoResync(UUID playerId) {
@@ -95,7 +95,7 @@ public interface RuntimeBridge {
     default void onInfoDisconnect(UUID playerId) {
     }
 
-    // ---- UX_STANDARD title reminders (default no-op for test bridges) ----
+    // ---- title reminders (default no-op for test bridges) ----
 
     /** Shows the persistent gradient title (localized plain word) + command-only subtitle. */
     default void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
@@ -113,7 +113,7 @@ public interface RuntimeBridge {
     default void reminderSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** task-78: shows/refreshes the actionbar (overlay message, smallest title) above the hotbar. */
+    /** shows/refreshes the actionbar (overlay message, smallest title) above the hotbar. */
     default void reminderActionbar(UUID playerId, String actionbarLegacy) {
     }
 
@@ -126,7 +126,7 @@ public interface RuntimeBridge {
         return true;
     }
 
-    // ---- UX_STANDARD void isolation (default no-op for test bridges) ----
+    // ---- void isolation (default no-op for test bridges) ----
 
     /** Vanilla game mode id: 0 survival, 1 creative, 2 adventure, 3 spectator. */
     default int gameMode(UUID playerId) {

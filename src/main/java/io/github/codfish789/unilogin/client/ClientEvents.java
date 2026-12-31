@@ -47,7 +47,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        // task-224/230 P1: Forge 45 posts LoggingIn at the JoinGame callback, AFTER Challenge ->
+        // Forge 45 posts LoggingIn at the JoinGame callback, AFTER Challenge ->
         // ClientHello -> ModeState/OpenGui may have been processed. Only defensively reset when no
         // Challenge/hello/auth state exists yet; LoggedOut keeps its unconditional reset and ticks
         // reset stale state only without a play connection.
@@ -69,7 +69,7 @@ public final class ClientEvents {
             return;
         }
         try {
-            // task-224/230 P1: reset stale state between connections ONLY when there is no play
+            // reset stale state between connections ONLY when there is no play
             // connection at all. Never reset while a connection is being established (player may
             // be null while Challenge/hello/ModeState/OpenGui were already processed).
             Minecraft mcNow = Minecraft.getInstance();
@@ -84,7 +84,7 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
-            // task-78: client-side local movement freeze while locked: no residual velocity/flight,
+            // client-side local movement freeze while locked: no residual velocity/flight,
             // no sprint/sneak movement. Mouse look stays untouched (only PlayerInput is cleared).
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.player != null && ClientState.interactionLocked()) {
@@ -102,7 +102,7 @@ public final class ClientEvents {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §4 local lock
+    // ------------------------------------------------------------------ local lock
 
     private static boolean isLocalPlayer(Player p) {
         try {
@@ -117,7 +117,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
         if (ClientState.interactionLocked() && (event.isAttack() || event.isUseItem() || event.isPickBlock())) {
-            // task-126: never assume a Forge event is @Cancelable; an unguarded setCanceled can throw
+            // never assume a Forge event is @Cancelable; an unguarded setCanceled can throw
             // UnsupportedOperationException inside the client tick loop (actionbar stays locked by the
             // server packet guard even if a future loader makes this event informational).
             if (event.isCancelable()) {
@@ -132,7 +132,7 @@ public final class ClientEvents {
     }
 
     /**
-     * task-126 P0: cancel a local interaction prediction only when the event really supports it.
+     * cancel a local interaction prediction only when the event really supports it.
      *
      * <p>Forge 45.2.16 (1.19.4) fires {@code PlayerInteractEvent.RightClickEmpty} and
      * {@code LeftClickEmpty} from the client for empty-hand clicks on air. Those two subclasses are
@@ -184,7 +184,7 @@ public final class ClientEvents {
     }
 
     /**
-     * task-78: clear every local movement input each tick (W/A/S/D, space/jump, sneak/shift,
+     * clear every local movement input each tick (W/A/S/D, space/jump, sneak/shift,
      * sprint, spectator/creative flight up/down) while a UniLogin Challenge is pending. Combined
      * with the zeroed velocity above and the server-side immediate snap-back + every-tick pull-back
      * this makes the void waiting room immobile for Mod clients; vanilla/no-Mod clients are frozen

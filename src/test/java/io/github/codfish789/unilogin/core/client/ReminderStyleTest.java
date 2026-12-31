@@ -20,7 +20,7 @@ class ReminderStyleTest {
         // manual interval 0 disables periodic title entirely (only the initial guide remains)
         assertFalse(ReminderStyle.persistentTitleEnabled("title", 0));
         assertFalse(ReminderStyle.persistentTitleEnabled("title", -1));
-        // display=chat keeps the task-38 chat reminder path, never a title
+        // display=chat keeps the chat reminder path, never a title
         assertFalse(ReminderStyle.persistentTitleEnabled("chat", 10));
         assertFalse(ReminderStyle.persistentTitleEnabled("CHAT", 10));
         assertFalse(ReminderStyle.persistentTitleEnabled(" chat ", 10));
@@ -75,7 +75,7 @@ class ReminderStyleTest {
 
     @Test
     void actionbarCarriesCountdownAndRealAttemptsWithLateLocaleRefreshPolicy() {
-        // task-78: actionbar refreshes every second, independent of title fade/stay.
+        // actionbar refreshes every second, independent of title fade/stay.
         assertEquals(1000L, ReminderStyle.ACTIONBAR_REFRESH_MS);
         assertEquals(20, ReminderStyle.SUBTITLE_REFRESH_TICKS);
         // real remaining attempts 3->2->1 (both Register and Login forms); unknown 0xFF/out-of-range -> 0

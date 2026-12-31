@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-196 (Forge MoveGuard audit, task-194 ADDENDUM14): pure thread matrix for the locked-move
+ * Forge movement guard: pure thread matrix for the locked-move
  * guard and the inventory/block resync helpers.
  *
  * <p>Forge's {@code @Inject(at = HEAD)} on {@code handleMovePlayer} runs on the Netty thread,

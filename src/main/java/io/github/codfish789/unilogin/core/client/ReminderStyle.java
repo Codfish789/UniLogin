@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (task-40/task-78): persistent title +
+ * Pure style/timing policy for title-mode login reminders: persistent title +
  * command-only subtitle, per-second actionbar (overlay) countdown + real remaining attempts,
  * title gradient palette, countdown rounding and late-locale refresh gating. No Minecraft types
  * here so the values are unit-testable.
@@ -18,11 +18,11 @@ public final class ReminderStyle {
     /** Actionbar refresh period: 20 ticks = 1 second (wall-clock ms, independent of TPS lag). */
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
-    /** task-78: the actionbar (smallest title, above the hotbar) carries Time left + Attempts left. */
+    /** the actionbar (smallest title, above the hotbar) carries Time left + Attempts left. */
     public static final long ACTIONBAR_REFRESH_MS = 1000L;
 
     /**
-     * task-78: real remaining attempts shown on the actionbar (0..254); 0xFF/unknown and out-of-range
+     * real remaining attempts shown on the actionbar (0..254); 0xFF/unknown and out-of-range
      * values display as 0 (only reachable after auth, when the persistent title/actionbar is cleared).
      * Both Register and Login forms display the real server-side value (3 -&gt; 2 -&gt; 1 after wrong
      * passwords; it resets only for a new episode).
@@ -32,7 +32,7 @@ public final class ReminderStyle {
     }
 
     /**
-     * task-71/task-78: whether a client locale change must immediately re-send the whole reminder
+     * whether a client locale change must immediately re-send the whole reminder
      * group (title + subtitle + actionbar). Only an active persistent-title CHAT episode of an
      * unauthenticated player with reminders enabled is refreshed; GUI, authenticated, chat-display
      * and interval=0 sessions must never receive a title/actionbar from a late ClientSettings packet.

@@ -59,8 +59,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 
 /**
- * End-to-end regression suite covering every Critical, High, Medium and Low audit remediation
- * across Core, Storage, Audit, Client, and Forge adapter layers.
+ * Regression tests for login, storage, events and client interaction
+ * across the shared core and Forge integration.
  */
 public class AuditRemediationTest {
     @TempDir
@@ -304,7 +304,7 @@ public class AuditRemediationTest {
         return latestAuthResult(b, before);
     }
 
-    // ------------------------------------------------------------------ [C-02]
+    // ------------------------------------------------------------------ []
 
     @Test
     void passwordExhaustionNeverSetsAuthenticatedAndKeepsPlayerLocked() throws Exception {
@@ -386,7 +386,7 @@ public class AuditRemediationTest {
         }
     }
 
-    // ------------------------------------------------------------------ [C-03]
+    // ------------------------------------------------------------------ []
 
     @Test
     void snapshotIsDurableBeforeClearAndLogoutDoesNotStartAnotherSnapshot() throws Exception {
@@ -613,7 +613,7 @@ public class AuditRemediationTest {
         }
     }
 
-    // ------------------------------------------------------------------ [C-11] & [H-02]
+    // ------------------------------------------------------------------ [] & []
 
     @Test
     void timeoutKeepsDisconnectAnchorAtRestoredPosition() throws Exception {
@@ -733,7 +733,7 @@ public class AuditRemediationTest {
         }
     }
 
-    // ------------------------------------------------------------------ [M-09]
+    // ------------------------------------------------------------------ []
 
     @Test
     void rotatedNonceReturnsExpiredAndReplayedNonceDoesNotRotateActiveChallenge() throws Exception {
@@ -789,7 +789,7 @@ public class AuditRemediationTest {
         }
     }
 
-    // ------------------------------------------------------------------ [H-09, H-10, M-06]
+    // ------------------------------------------------------------------ [, , ]
 
     @Test
     void storageSecurityAndDialectFixes() throws Exception {
@@ -885,7 +885,7 @@ public class AuditRemediationTest {
         assertEquals("", forUpd.invoke(s), "SQLite must NOT emit FOR UPDATE");
     }
 
-    // ------------------------------------------------------------------ [M-07], [L-01], [M-04], [H-05], [M-08], [C-12]
+    // ------------------------------------------------------------------ [], [], [], [], [], []
 
     @Test
     void passwordPolicyAllowsTighteningWhitelistRegex() {
@@ -992,7 +992,7 @@ public class AuditRemediationTest {
                 "H-05: peer matching trustedProxies IPv6 CIDR must be unconfirmed in direct mode");
         assertTrue((Boolean) checkIp.invoke(null, "198.51.100.7", withTrusted));
 
-        // [M-08] LogRedaction must redact configured custom command aliases.
+        // [] LogRedaction must redact configured custom command aliases.
         Class<?> lr = Class.forName("io.github.codfish789.unilogin.forge.LogRedaction");
         java.lang.reflect.Method isSens = lr.getDeclaredMethod("isSensitive", String.class, Config.Aliases.class);
         isSens.setAccessible(true);
@@ -1005,7 +1005,7 @@ public class AuditRemediationTest {
                 "M-08: custom unilogin admin alias must be redacted");
         assertFalse((Boolean) isSens.invoke(null, "[Server] /help", custom));
 
-        // [C-01] Renamed command block ("Server"/"Rcon") at origin must NOT resolve as console/RCON actor.
+        // [] Renamed command block ("Server"/"Rcon") at origin must NOT resolve as console/RCON actor.
         net.minecraft.commands.CommandSource fakeBlock = new net.minecraft.commands.CommandSource() {
             @Override public void sendSystemMessage(net.minecraft.network.chat.Component component) {}
             @Override public boolean acceptsSuccess() { return true; }
@@ -1027,7 +1027,7 @@ public class AuditRemediationTest {
         assertNull(resolveActor.invoke(null, spoofedRcon),
                 "C-01: command block renamed 'Rcon' at origin must be rejected");
 
-        // [C-12] Reach bound <= 16 blocks.
+        // [] Reach bound <= 16 blocks.
         Class<?> fe = Class.forName("io.github.codfish789.unilogin.forge.ForgeEvents");
         java.lang.reflect.Method reach = fe.getDeclaredMethod("isWithinResyncReach",
                 double.class, double.class, double.class, int.class, int.class, int.class);
