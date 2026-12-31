@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.api;
 
-/** Failure categories for {@code UniLoginAuthFailureEvent} (API.md 2.4). */
+/** Failure categories for {@code UniLoginAuthFailureEvent}. */
 public enum AuthFailureReason {
     INVALID_PASSWORD,
     NOT_REGISTERED,

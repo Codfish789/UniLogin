@@ -96,7 +96,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     private volatile int storageRetryDelayMs;
     private volatile boolean shuttingDown;
     private volatile boolean proxyModeUnsupported;
-    /** task-83: one WARN per void-requested episode (reload away and back warns again). */
+    /** one WARN per void-requested episode (reload away and back warns again). */
     private volatile boolean isolationVoidWarned;
     private volatile boolean ready;
     private volatile String serverThreadName = "Server thread";
@@ -215,7 +215,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         return s != null && s.matches("^[a-z0-9_]{1,16}$");
     }
 
-    /** Resolve aliases per RUNTIME section 2.11 (invalid/duplicate/reserved -> disabled). */
+    /** Disable invalid, duplicate or reserved command aliases. */
     private void rebuildAliases(UniLoginConfig c) {
         aliasToRoot.clear();
         rootAlias.clear();
@@ -487,7 +487,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
 
     /**
      * Initialise the auth/grace deadlines synchronously when the player enters Play, BEFORE
-     * the asynchronous join precheck is submitted (P0 regression: the tick loop previously
+     * the asynchronous join precheck is submitted (regression: the tick loop previously
      * observed authDeadline == 0 while precheck was pending and kicked the player instantly).
      * The auth window is measured from join; precheck latency never extends or bypasses it.
      */
@@ -563,7 +563,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     // Player join / leave
     // ==================================================================
 
-    /** Configured command alias roots for command dispatcher registration (H-11). */
+    /** Configured command alias roots for command dispatcher registration. */
     public static List<String> configuredAliasRoots() {
         UniLoginRuntime rt = INSTANCE;
         if (rt == null) {
@@ -671,7 +671,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         s.state = AuthState.UNAUTHENTICATED;
         boolean guardedAtJoin = guardRegistry.isCurrent(uuid, findGuardChannel(player));
         if (!installInboundGuard(player, uuid)) {
-            // Fail closed (security self-check task-83): without the Netty inbound guard the
+            // Fail closed (security self-check): without the Netty inbound guard the
             // unauthenticated player would still be partly served by vanilla packet handling
             // (container clicks, animations, slot packets, ...). Never run a partially
             // protected session; disconnect instead of relying on the Forge-event fallback.
@@ -723,7 +723,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             try {
                 leavingChannel = findGuardChannel(player);
                 if (leavingChannel != null) {
-                    // task-92 P0: conditional on the channel, so a late PlayerLoggedOut of the
+                    // conditional on the channel, so a late PlayerLoggedOut of the
                     // previous connection can never detach the new same-UUID session's guard.
                     guardRegistry.onInactive(uuid, leavingChannel);
                 }
@@ -734,7 +734,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         AuthSession s = sessions.get(uuid);
         if (s != null && s.guardChannel != null && s.guardChannel != leavingChannel
                     && (leavingChannel != null || guardRegistry.isInstalled(uuid))) {
-            // task-92 P0 follow-on: a superseded old connection (same-UUID reconnect) may fire
+            // follow-on: a superseded old connection (same-UUID reconnect) may fire
             // PlayerLoggedOutEvent after the new session already joined. It must only detach
             // its own channel mapping (above) and never close/remove the NEW session or its
             // pending migration/purge state. Only the connection that owns the session does.
@@ -851,7 +851,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * C-07: pre-login duplicate-session refusal hook called by LoginDuplicateGuard from
+     * pre-login duplicate-session refusal hook called by LoginDuplicateGuard from
      * ServerConfigurationManager.allowUserToConnect before vanilla kicks the existing player.
      */
     public static String duplicateLoginReason(String name, UUID uuid) {
@@ -944,7 +944,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
-    /** Snapshot and clear Tab/scoreboard/team metadata on the main thread (C-07 & M-09). */
+    /** Snapshot and clear Tab/scoreboard/team metadata on the main thread (& ). */
     private void hideLockedMetadata(AuthSession s) {
         if (s == null || s.closed || s.exempt || s.metaHidden) {
             return;
@@ -1050,7 +1050,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * task-92 P0: channel-bound guard registry. Replaces the old UUID-keyed
+     * channel-bound guard registry. Replaces the old UUID-keyed
      * {@code Set<UUID> guardInstalled}, whose stale membership after a same-UUID reconnect
      * skipped installing the guard on the new connection's pipeline.
      */
@@ -1101,7 +1101,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     /**
      * Install/verify the per-connection Netty inbound guard before {@code packet_handler}.
      *
-     * <p>task-92 P0: the decision is made solely from THIS connection's pipeline. Every join
+     * <p>the decision is made solely from THIS connection's pipeline. Every join
      * (including a same-UUID reconnect on a brand-new Netty channel) must have a guard in its
      * own pipeline; a previous session is never trusted for installation. On any failure the
      * player is kicked by onPlayerJoin (ERR_SERVER_BUSY, fail-closed) instead of running with
@@ -1119,7 +1119,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         if (ok) {
             AuthSession s = sessions.get(uuid);
             if (s != null) {
-                s.guardChannel = ch; // owning connection token (task-92 P0 stale-leave guard)
+                s.guardChannel = ch; // owning connection token (stale-leave guard)
             }
         }
         if (!ok) {
@@ -1738,7 +1738,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         sendAuthResult(s.uuid, action, requestId, code, remaining, retryAfterMs, banRemainingMs, authMethod);
     }
 
-    /** Submit an auth-pool task; on saturation fail ONLY the failing session (M-09). */
+    /** Submit an auth-pool task; on saturation fail ONLY the failing session. */
     private void submitAuth(final AuthSession owner, final Runnable r) {
         try {
             authPool.execute(r);
@@ -2254,7 +2254,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
-    /** Counted registration failure codes per hardening spec §1 (shared with login budget). */
+    /** Counted registration failure codes (shared with login budget). */
     static boolean registerFailureCounts(ResultCode code) {
         if (code == null) {
             return false;
@@ -2346,7 +2346,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         String oldName;
         boolean migrated;
         AuthSource oldSource;
-        /** Account row id resolved/created by the task; copied back into AuthSession (P0/P1). */
+        /** Account row id resolved/created by the task; copied back into AuthSession. */
         long accountId;
     }
 
@@ -2715,7 +2715,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 if (out.migrated) {
                     auditMigration(s, out.oldSource == null ? AuthSource.OFFLINE : out.oldSource, out.source);
                 }
-                // UX_STANDARD 2/3 follow-up: GUI (AuthSubmit) success gives the same single
+                // follow-up: GUI (AuthSubmit) success gives the same single
                 // green chat confirmation as the chat-command path; only on real success
                 // (errors and kicks never reach here), never on silent GUI /logout/REAUTH.
                 sendChat(s, submitSuccessChatKey(action, out.newAccount), prefixPh(s));
@@ -2901,7 +2901,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     private void tickLocked(EntityPlayerMP p, AuthSession s, long now) {
         UniLoginConfig cfg = config();
         if (!s.lockedTickEligible()) {
-            // H-12: enforce anchor/protection immediately on join even while async precheck is running.
+            // enforce anchor/protection immediately on join even while async precheck is running.
             if (s.precheckTimedOut(now)) {
                 timeoutKick(s);
                 return;
@@ -3173,7 +3173,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * task-131: safe lock anchor Y for 1.7.10. Scans straight down from the player's feet
+     * safe lock anchor Y for 1.7.10. Scans straight down from the player's feet
      * at the current block column (x,z) for the highest full solid non-liquid block whose
      * two blocks above are passable non-liquid (room for the 1.7.10 1.8-high player box).
      * Returns groundY + 1.0 (feet on top of that block) so a player re-locked in mid-air
@@ -3384,7 +3384,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         ph.put("prefix", i18n.raw(s.locale, "unilogin.chat.prefix"));
         ph.put("guiButton", s.hello ? i18n.rawButton(s.locale) : "");
         if (s.form == Frames.FORM_REGISTER) {
-            // UX_STANDARD 3: unregistered chat players only get the /register hint (never /login).
+            // unregistered chat players only get the /register hint (never /login).
             sendChat(s, "unilogin.chat.guide.register", ph);
         } else {
             sendChat(s, "unilogin.chat.guide.login", ph);
@@ -3392,7 +3392,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * UX_STANDARD 3 title mode: 1.7.10 has no native title packet, so title reminders are
+     * title mode: 1.7.10 has no native title packet, so title reminders are
      * rendered by our optional client HUD overlay using the last Challenge + form hint.
      * "Active" only for a compatible client when display=title and interval&gt;0; vanilla
      * clients (no hello) degrade to the chat reminder fallback.
@@ -3417,7 +3417,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     // ==================================================================
-    // Block resync for locked players (ghost-block prevention, UX_STANDARD 4)
+    // Block resync for locked players (ghost-block prevention)
     // ==================================================================
 
     /**
@@ -3492,7 +3492,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         boolean allowed = isPreAuthRootAllowed(root);
         if (allowed) {
             if (!isRootKnown(root)) {
-                // M-11: non-UniLogin command on commands.preAuthWhitelist -> let vanilla dispatch it.
+                // non-UniLogin command on commands.preAuthWhitelist -> let vanilla dispatch it.
                 return false;
             }
             runOnMain(new Runnable() {
@@ -3527,7 +3527,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     /**
      * Called from C15PacketClientSettings on the netty thread: refresh the player locale.
      *
-     * <p>task-83 late ClientSettings/locale refresh (1.7.10): the title/subtitle/actionbar
+     * <p>late ClientSettings/locale refresh (1.7.10): the title/subtitle/actionbar
      * are drawn by our client HUD from the local .lang every frame, so the client-side text
      * follows the player's own language immediately. Server-side we (1) update s.locale for
      * future chat messages/reminders, (2) restart the chat reminder period from now in the
@@ -3566,7 +3566,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         });
     }
 
-    /** Pure policy for task-83 late-locale HUD refresh (unauthenticated CHAT only). */
+    /** Pure policy for late-locale HUD refresh (unauthenticated CHAT only). */
     static boolean localeRefreshApplies(boolean precheckDone, boolean unauthenticated, boolean chatMode) {
         return precheckDone && unauthenticated && chatMode;
     }
@@ -3769,7 +3769,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             reply(cs, "unilogin.error.password_too_long", maxPh(cfg));
             return;
         }
-        // H-11: chat /login must dispatch UniLoginPreAuthEvent (matching GUI AuthSubmit & 1.6.4).
+        // chat /login must dispatch UniLoginPreAuthEvent (matching GUI AuthSubmit & 1.6.4).
         if (ApiRegistry.dispatchPreAuth(new UniLoginPreAuthEvent(now, s.uuid, s.name, s.authSource,
                 AuthMethod.PASSWORD, false))) {
             Arrays.fill(pw, '\0');
@@ -3834,7 +3834,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
             Map<String, String> ph = maxPh(config());
             ph.put("attempts", Integer.toString(remaining));
             reply(cs, "unilogin.error.invalid_password", ph);
-            // task-83 actionbar: the CHAT path decrements the same real remainingAttempts,
+            // actionbar: the CHAT path decrements the same real remainingAttempts,
             // so rotate the Challenge with the updated count (and the unchanged authDeadline
             // remaining second). The client HUD then shows 3 -> 2 -> 1 -> kick; the countdown
             // stays continuous because sendChallenge uses the remaining auth window.
@@ -3958,7 +3958,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
                 s.state = AuthState.UNAUTHENTICATED;
                 s.accountExists = true;
                 s.form = Frames.FORM_LOGIN;
-                // HARDENING §1: a successful register without auto-login grants a fresh budget
+                // a successful register without auto-login grants a fresh budget
                 // (same reset as the protocol path), so prior counted register failures do not
                 // reduce the subsequent login attempts.
                 s.remainingAttempts = config().auth.maxFailuresPerConnection;
@@ -4028,7 +4028,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         hideLockedMetadata(s);
         ApiRegistry.dispatch(new UniLoginLogoutEvent(now, s.uuid, s.name, reason));
         auditLogout(s, reason);
-        // UX_STANDARD 3: GUI mode /logout silently reopens the Login GUI (no chat line);
+        // GUI mode /logout silently reopens the Login GUI (no chat line);
         // CHAT mode sends exactly one "Logged out. [Window login]" line.
         if (cs != null && reason == LogoutReason.COMMAND_LOGOUT
                 && !(priorHello && reauthGui)) {
@@ -4370,7 +4370,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
         }
     }
 
-    /** Non-player admin sender allowlist: ONLY MinecraftServer console or RCON (C-01). */
+    /** Non-player admin sender allowlist: ONLY MinecraftServer console or RCON. */
     static boolean isTrustedConsoleSender(net.minecraft.command.ICommandSender sender) {
         return sender instanceof MinecraftServer
                 || sender instanceof net.minecraft.network.rcon.RConConsoleSource;
@@ -5163,7 +5163,7 @@ public final class UniLoginRuntime implements ApiRegistry.Backend, InboundGuard.
     }
 
     /**
-     * UX_STANDARD 3 reload semantics: apply reminder display/interval immediately for locked
+     * reload semantics: apply reminder display/interval immediately for locked
      * CHAT sessions. A fresh ModeState clears any existing title HUD; sendTitleHint re-arms
      * it only when the reloaded config still has display=title with interval&gt;0. Also
      * resets the period-reminder countdown. GUI-mode / authenticated / exempt sessions are

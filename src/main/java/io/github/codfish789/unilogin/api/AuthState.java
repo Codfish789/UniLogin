@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.api;
 
-/** Per-player authentication state (API.md 2.2). */
+/** Per-player authentication state. */
 public enum AuthState {
     /** Online but not yet authenticated (also returned for unknown/offline UUIDs). */
     UNAUTHENTICATED,

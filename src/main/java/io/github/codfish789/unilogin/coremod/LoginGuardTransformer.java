@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * GTNH / Java 8-25 safe ASM transformer for the 1.7.10 pre-login duplicate-session guard.
  *
  * <p>Targets {@code net.minecraft.server.management.ServerConfigurationManager} and the unique
- * descriptor {@code (Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile;)Ljava/lang/String;}
+ * descriptor {@code (Ljava/net/SocketAddress;Lcom/mojang/authlib/GameProfile)Ljava/lang/String;}
  * ({@code allowUserToConnect}). Prepends:</p>
  *
  * <pre>

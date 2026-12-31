@@ -103,7 +103,7 @@ public class I18nAndConfigTest {
         }
         assertTrue("prefix &b must style UniLogin aqua", aqua);
 
-        // UX_STANDARD 3: unregistered chat guide mentions only /register (never /login)
+        // unregistered chat guide mentions only /register (never /login)
         String regGuide = i18n.plain("en_us", "unilogin.chat.guide.register",
                 java.util.Collections.<String, String>emptyMap());
         assertTrue(regGuide.contains("/register <password> <confirm>"));
@@ -221,7 +221,7 @@ public class I18nAndConfigTest {
         assertEquals("", c.ui.chatLogin.titleText);
         assertEquals("", c.ui.chatLogin.chatText);
         assertEquals("l", c.commands.aliases.login);
-        // UX_STANDARD 1: reminder cadence/display + isolation mode defaults
+        // reminder cadence/display + isolation mode defaults
         assertEquals(10, c.protocol.chatReminderIntervalSeconds);
         assertEquals("title", c.protocol.chatReminderDisplay);
         assertEquals("lockdown", c.protocol.isolationMode);
@@ -414,7 +414,7 @@ public class I18nAndConfigTest {
                     !generic.contains("{attempts}") && !generic.contains("&c") && !generic.isEmpty());
             assertTrue(loc + " logout keeps clickable {guiButton}", m.get("unilogin.chat.logout.success").contains("{guiButton}"));
         }
-        // en_us / zh_cn six sample sentences + palette, exactly as the approved v2 mockups
+        // Check the six English and Chinese messages and their formatting.
         assertEquals("&7Time left: &6{seconds}&r&7s &8\u00b7 &7Attempts left: &6{attempts}&r&7", en.get(actionKey));
         assertEquals("&b/register&r &7<password> <confirm>", en.get("unilogin.reminder.subtitle.register"));
         assertEquals("&b/login&r &7<password>", en.get("unilogin.reminder.subtitle.login"));

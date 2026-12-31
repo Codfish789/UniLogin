@@ -21,8 +21,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Per-connection Netty outbound privacy filter for locked (unauthenticated) players on 1.7.10
- * (C-07 remediation).
+ * Netty filters outbound play packets for each locked player
+ * on Minecraft 1.7.10.
  *
  * <p>Uses instance-keyed bypass (matching 1.12.2-Forge) rather than ThreadLocal flags so packets
  * enqueued from the server main thread and written asynchronously on the Netty event loop are

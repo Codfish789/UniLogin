@@ -15,7 +15,7 @@ public class ReminderTextTest {
 
     @Test
     public void actionbarUsesNativeReferencePositionClearOfChatAndHotbar() {
-        // task-88: native overlay-message reference sh-59. 854x480@2 -> logical 427x240:
+        // native overlay-message reference sh-59. 854x480@2 -> logical 427x240:
         // y=181 (text 181..189 + shadow/backing to 191); vanilla chat last line ~199..208;
         // hotbar top 218. No overlap with the chat last line, still above the hotbar.
         assertEquals(59, ReminderText.ACTIONBAR_BOTTOM_OFFSET);

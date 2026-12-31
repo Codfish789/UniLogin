@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.api;
 
-/** Reasons for {@code UniLoginLogoutEvent} (API.md 2.5). */
+/** Reasons for {@code UniLoginLogoutEvent}. */
 public enum LogoutReason {
     COMMAND_LOGOUT,
     SELF_UNREGISTER,

@@ -11,7 +11,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * task-88: when the server kicks a locked CHAT player on the 3rd wrong password (or on
+ * when the server kicks a locked CHAT player on the 3rd wrong password (or on
  * timeout/ban), Frames.Kick races the vanilla disconnect packet and may never be processed
  * before the channel closes. The GuiDisconnected/network-disconnect cleanup must leave no
  * stale HUD/lock state (hudEnabled=false, challenge=null, kickPending=true,
@@ -63,7 +63,7 @@ public class ClientDisconnectStateTest {
 
     @Test
     public void kickThenMainMenuReconnectResetsHelloSentAndAllUiState() {
-        // task-123 supplemental (1.8.9 same-origin bug): after a kick, returning to the main
+        // supplemental (1.8.9 same-origin bug): after a kick, returning to the main
         // menu and reconnecting in the SAME JVM must reset helloSent so the new session sends
         // ClientHello again (otherwise /login gui is rejected and the hello locale is never
         // applied). Simulate an authenticated-era CHAT session state left by the server kick,

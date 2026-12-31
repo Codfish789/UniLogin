@@ -21,7 +21,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onNetworkConnected(FMLNetworkEvent.ClientConnectedToServerEvent e) {
         try {
-            // task-88: fresh connection -> drop any stale kick/disconnect flags before frames arrive.
+            // fresh connection -> drop any stale kick/disconnect flags before frames arrive.
             ClientRuntime.onNetworkConnected();
         } catch (Throwable ignored) {
             // never block connecting
@@ -31,7 +31,7 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onNetworkDisconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent e) {
         try {
-            // task-88: clear challenge/hudEnabled/lock flags as soon as the connection drops.
+            // clear challenge/hudEnabled/lock flags as soon as the connection drops.
             ClientRuntime.onDisconnectedScreen();
         } catch (Throwable ignored) {
             // never block disconnect handling
@@ -47,7 +47,7 @@ public final class ClientEvents {
     public void onGuiOpen(GuiOpenEvent e) {
         try {
             if (e.gui instanceof net.minecraft.client.gui.GuiDisconnected) {
-                // task-88: clear internal HUD/lock state the moment a kick/disconnect screen
+                // clear internal HUD/lock state the moment a kick/disconnect screen
                 // opens (Frames.Kick may have lost the race with the vanilla disconnect).
                 ClientRuntime.onDisconnectedScreen();
             } else if (ClientRuntime.shouldBlockGuiOpen(e.gui)) {

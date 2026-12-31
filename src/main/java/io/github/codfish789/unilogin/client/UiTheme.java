@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.client;
 
 /**
- * Vanilla UI style v2 (approved 2026-12-27, pilot: 1.20.1-Forge / 1.13.2-Forge): original
+ * Vanilla menu style: original
  * Minecraft dirt menu background, native grey {@code GuiButton}s, native {@code GuiTextField}s,
  * white 1x text, no custom dark theme/aurora/gradient/hex.
  *
@@ -28,7 +28,7 @@ public final class UiTheme {
     /** Vanilla gold used for the HUD title [ Register ] / [ Login ] (whole string, bold). */
     public static final int HUD_TITLE_GOLD = 0xFFAA00;
 
-    // ---- layout (logical pixels; approved mockup canvas 427x240) ----
+    // Layout uses logical pixels on a 427 by 240 canvas.
     public static final int BASE_HEIGHT = 240;
     public static final int CONTENT_W = 240;
     public static final int INPUT_W = 216;
@@ -58,7 +58,7 @@ public final class UiTheme {
     public static final int LOGIN_SECONDARY_Y = 178;
     public static final int STATUS_Y = 207;
 
-    /** Remember-password checkbox geometry (1x logical pixels; spec REMEMBER_PASSWORD §4.2). */
+    /** Remember-password checkbox geometry (1x logical pixels). */
     public static final int REMEMBER_BOX = 10;
     public static final int REMEMBER_LABEL_GAP = 14;
     public static final int REMEMBER_HIT_RIGHT_PAD = 4;

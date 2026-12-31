@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Vanilla UI style v2 (approved 2026-12-27) login / registration screen for 1.7.10.
+ * Vanilla-style login and registration screen for 1.7.10.
  *
  * <ul>
  *   <li>Original Minecraft dirt menu background ({@link GuiScreen#drawBackground(int)} with
@@ -751,7 +751,7 @@ public final class GuiUniLogin extends GuiScreen {
 
     /**
      * Light-grey code-drawn eye inside the 20x20 vanilla grey button; red slash when the
-     * password is hidden (matches the approved v2 mockup and pilot).
+     * password is hidden.
      */
     private static void drawEye(int x, int y, boolean hidden) {
         int col = 0xFF000000 | UiTheme.EYE_LIGHT;

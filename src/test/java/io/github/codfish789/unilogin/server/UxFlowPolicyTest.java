@@ -8,7 +8,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 /**
- * task-45 follow-up regression: GUI (AuthSubmit) success must emit the same single green
+ * regression: GUI (AuthSubmit) success must emit the same single green
  * chat confirmation as the chat-command path, selected by form/outcome. This pure policy
  * helper is what applySubmitOutcome calls; errors/kicks never reach it and silent GUI
  * /logout/REAUTH do not pass through the submit success branch.
@@ -33,7 +33,7 @@ public class UxFlowPolicyTest {
 
     @Test
     public void lateLocaleRefreshAppliesOnlyToLockedChatAfterPrecheck() {
-        // task-83: C15 locale refresh re-arms/redraws the HUD hint only for a locked CHAT
+        // C15 locale refresh re-arms/redraws the HUD hint only for a locked CHAT
         // session whose precheck has completed; GUI/authenticated/precheck-pending are no-ops.
         assertTrue(UniLoginRuntime.localeRefreshApplies(true, true, true));
         assertFalse(UniLoginRuntime.localeRefreshApplies(false, true, true));

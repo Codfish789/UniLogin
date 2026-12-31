@@ -19,8 +19,8 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Vanilla UI style v2 (approved 2026-12-27): layout metrics, measured button widths,
- * dirt/vanilla screen source audit, and the approved en/zh chat/reminder palette.
+ * Vanilla menu style: layout metrics, measured button widths,
+ * the menu texture, and the English and Chinese reminder colors.
  */
 public class VanillaUiStyleTest {
 

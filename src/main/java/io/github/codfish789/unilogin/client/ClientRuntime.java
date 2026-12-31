@@ -95,7 +95,7 @@ public final class ClientRuntime {
     static volatile String pendingUsername;
     /** Test seam only (null in production): lets storage tests point client.json at a temp file. */
     static File configFileOverride;
-    /** M-04: suppress autofill for the current episode after /logout, /unregister, /changepassword. */
+    /** suppress autofill for the current episode after /logout, /unregister, /changepassword. */
     static volatile boolean suppressAutofill;
     private static final String CMD_WATCH_HANDLER = "unilogin_client_cmd_watch";
     private static KeyBinding keyBinding;
@@ -224,7 +224,7 @@ public final class ClientRuntime {
         pendingUsername = null;
     }
 
-    /** C-06: refuse to save or autofill remembered secrets for empty or "unknown" server keys. */
+    /** refuse to save or autofill remembered secrets for empty or "unknown" server keys. */
     static boolean isRememberableServerKey(String server) {
         String key = ServerKeyNormalizer.normalize(server);
         return !key.isEmpty() && !"unknown".equals(key) && !"<unknown>".equals(key);
@@ -271,7 +271,7 @@ public final class ClientRuntime {
         saveConfig();
     }
 
-    /** M-04: clear and suppress remembered password when user runs /logout, /unregister, /changepassword. */
+    /** clear and suppress remembered password when user runs /logout, /unregister, /changepassword. */
     static void onSensitiveClientCommand(String message) {
         onSensitiveClientCommand(message, currentServerKey(), currentUsername());
     }
@@ -320,7 +320,7 @@ public final class ClientRuntime {
         saveConfig();
     }
 
-    /** Normalized current server key: direct ServerData.serverIP, "local", or socket address fallback (C-06). */
+    /** Normalized current server key: direct ServerData.serverIP, "local", or socket address fallback. */
     static String currentServerKey() {
         try {
             Minecraft mc = Minecraft.getMinecraft();
@@ -532,7 +532,7 @@ public final class ClientRuntime {
                     guiOpenedAt = System.currentTimeMillis();
                     openGui();
                 } else if (mode == Frames.UI_CHAT) {
-                    // UX_STANDARD 3: 1.7.10 title mode has no native title packet. The
+                    // 1.7.10 title mode has no native title packet. The
                     // server reuses S2C_OPEN_GUI(form, remaining) in CHAT mode as a form
                     // hint; our client records it and renders the persistent HUD overlay
                     // instead of opening a GUI.
@@ -567,7 +567,7 @@ public final class ClientRuntime {
         clearPendingRemember();
         if (wasAuthenticated) {
             // server re-locked us (e.g. /logout, /unregister, admin reset): fresh unauthenticated episode;
-            // M-04: clear and suppress remembered password autofill for this re-lock.
+            // clear and suppress remembered password autofill for this re-lock.
             suppressAutofill = true;
             forgetRememberedIfMatches(currentServerKey(), currentUsername());
             authenticated = false;
@@ -991,7 +991,7 @@ public final class ClientRuntime {
             boolean live = mc.thePlayer != null && mc.theWorld != null;
             if (!live) {
                 if (mc.currentScreen instanceof GuiDisconnected) {
-                    // task-88: a server kick/disconnect reached the client. Frames.Kick can
+                    // a server kick/disconnect reached the client. Frames.Kick can
                     // race the vanilla disconnect packet (or be dropped once the channel
                     // closes), so clear stale challenge/hudEnabled/locked state here;
                     // GuiDisconnected needs no HUD. Idempotent per tick.
@@ -1023,7 +1023,7 @@ public final class ClientRuntime {
     }
 
     /**
-     * task-88: clear session/HUD/lock state when a server kick or disconnect has put the
+     * clear session/HUD/lock state when a server kick or disconnect has put the
      * client on {@code GuiDisconnected}. The server sends Frames.Kick immediately before
      * the vanilla disconnect packet, so the custom frame may not be processed before the
      * channel closes (CHAT third wrong password / timeout / ban kicks). After this:
@@ -1032,7 +1032,7 @@ public final class ClientRuntime {
      * session still starts fresh through resetForNewSession() at the main menu.
      * Called from ClientEvents.onGuiOpen (immediate) and onClientTick safety net.
      */
-    /** M-04: attach lightweight outbound watcher on client Netty pipeline to detect /logout, /unregister, /changepassword. */
+    /** attach lightweight outbound watcher on client Netty pipeline to detect /logout, /unregister, /changepassword. */
     private static void ensureClientCommandWatcher(Minecraft mc) {
         if (mc == null) {
             return;
@@ -1103,7 +1103,7 @@ public final class ClientRuntime {
     }
 
     /**
-     * task-88: a new network connection is starting (FML ClientConnectedToServerEvent).
+     * a new network connection is starting (FML ClientConnectedToServerEvent).
      * Clear any leftover kick/disconnect flags from the previous connection so a direct
      * reconnect (even without passing through GuiMainMenu) starts with a clean runtime.
      */
@@ -1165,7 +1165,7 @@ public final class ClientRuntime {
     }
 
     /**
-     * UX_STANDARD 3 title mode HUD visibility: only in CHAT mode after the server sent the
+     * title mode HUD visibility: only in CHAT mode after the server sent the
      * OpenGui form hint (i.e. display=title, interval&gt;0, compatible client), while the
      * auth GUI is not shown, nobody is authenticated and no vanilla screen is open.
      */

@@ -8,7 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * task-131: pure unit tests for the safe ground scan used when capturing the lock anchor
+ * pure unit tests for the safe ground scan used when capturing the lock anchor
  * (first enforceProtection tick after join, /logout relock, respawn). Zombie knockback can
  * leave the player airborne at /logout; anchoring at posY in mid-air made the client keep
  * reporting onGround=false while the server forced onGround=true -> vanilla

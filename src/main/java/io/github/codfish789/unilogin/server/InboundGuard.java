@@ -19,7 +19,7 @@ import java.util.UUID;
 /**
  * Per-connection Netty inbound guard installed right before {@code packet_handler}.
  *
- * <p><b>C-04 &amp; H-11 remediation:</b></p>
+ * <p><b>Inbound packet handling</b></p>
  * <ul>
  *   <li>Chat interception ({@link C01PacketChatMessage}) runs for BOTH locked and authenticated
  *       players so post-auth {@code /changepassword}, {@code /unregister}, {@code /login},
@@ -80,7 +80,7 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
                 sink.onClientLocale(uuid, lang);
             }
         }
-        // H-11: intercept C01PacketChatMessage BEFORE the locked check so post-auth
+        // intercept C01PacketChatMessage BEFORE the locked check so post-auth
         // UniLogin commands (/changepassword, /unregister, /login, ...) never hit vanilla logs.
         if (msg instanceof C01PacketChatMessage) {
             String text = ((C01PacketChatMessage) msg).func_149439_c();
@@ -149,7 +149,7 @@ final class InboundGuard extends ChannelInboundHandlerAdapter {
         super.channelInactive(ctx);
     }
 
-    /** Strict deny-by-default C2S allowlist while locked (C-04). */
+    /** Strict deny-by-default C2S allowlist while locked. */
     static boolean isAllowedWhileLocked(Object msg) {
         if (msg instanceof C00PacketKeepAlive
                 || msg instanceof C03PacketPlayer

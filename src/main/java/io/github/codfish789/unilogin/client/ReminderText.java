@@ -1,10 +1,10 @@
 package io.github.codfish789.unilogin.client;
 
 /**
- * Pure text/geometry policy for the 1.7.10 title-mode reminder HUD (task-83 actionbar
+ * Pure text/geometry policy for the 1.7.10 title-mode reminder HUD (actionbar
  * retrofit). No Minecraft types so the logic is unit-testable on a plain JVM.
  *
- * <p>Vanilla UI style v2 (approved 2026-12-27): the big title is {@code [ Register ]} /
+ * <p>Vanilla menu style: the big title is {@code [ Register ]} /
  * {@code [ Login ]} as one gold ({@code #FFAA00}) bold string (brackets included, no
  * gradient); the subtitle is only the command hint and is NOT bold; the "smallest title"
  * is the actionbar: {@code Time left: 119s  ·  Attempts left: 3} with grey labels, gold
@@ -12,7 +12,7 @@ package io.github.codfish789.unilogin.client;
  * so the client {@code ClientHudOverlay} draws all three; a vanilla/no-mod client keeps
  * the 10-second single-line chat fallback (it cannot draw actionbars at all).</p>
  *
- * <p><b>task-88 position fix</b>: the actionbar uses the native 1.20.1 overlay-message
+ * <p><b>position fix</b>: the actionbar uses the native 1.20.1 overlay-message
  * reference position {@code scaledHeight - 59} (427x240 logical -> y=181, 640x360 -> 301).
  * The previous {@code sh-22-12} (=206 at 240) sat exactly on the vanilla chat last line
  * (guide / "Incorrect password." around y~199-208) and overlapped it. {@code sh-59} leaves
@@ -53,7 +53,7 @@ public final class ReminderText {
     /**
      * Scaled Y coordinate for the actionbar line: the native overlay-message reference
      * position {@code scaledHeight - 59} (clamped to a small non-negative minimum). It sits
-     * above the vanilla chat last line and above the hotbar (task-88).
+     * above the vanilla chat last line and above the hotbar.
      */
     public static int actionbarY(int scaledHeight) {
         return Math.max(ACTIONBAR_MIN_Y, scaledHeight - ACTIONBAR_BOTTOM_OFFSET);

@@ -12,7 +12,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Regression tests for the P0 "instant Login timed out" race on first join (originally
+ * Regression tests for the "instant Login timed out" race on first join (originally
  * seen with the old 120s default; the 1.7.10-Forge default is now 60s).
  *
  * <p>Root cause: {@code onPlayerJoin} registered the session before the async precheck

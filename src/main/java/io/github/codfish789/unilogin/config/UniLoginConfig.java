@@ -8,7 +8,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Effective UniLogin server configuration (RUNTIME.md section 1.4).
+ * Effective UniLogin server configuration.
  *
  * <p>Plain mutable value object populated by Gson; {@link ConfigManager} validates every
  * field after parsing and substitutes defaults/previous values for invalid input. The

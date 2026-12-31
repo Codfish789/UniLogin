@@ -114,7 +114,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-123 P0: in 1.7.10 Forge {@link LivingSetAttackTargetEvent} is <b>NOT
+     * in 1.7.10 Forge {@link LivingSetAttackTargetEvent} is <b>NOT
      * {@code @Cancelable}</b> (no annotation; javadoc: "This event is not Cancelable").
      * Calling {@code e.setCanceled(true)} throws
      * {@code IllegalArgumentException: Attempted to cancel a uncancelable event} from the
@@ -137,7 +137,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-123 P0 belt-and-braces: a mob that already selected a now-locked player before
+     * belt-and-braces: a mob that already selected a now-locked player before
      * the lock happened (e.g. /logout, rejoin/precheck, admin relock) never fires a new
      * setAttackTarget event. Clear such existing targets on the mob's next update.
      * LivingUpdateEvent is @Cancelable but we never cancel it: only the target fields are

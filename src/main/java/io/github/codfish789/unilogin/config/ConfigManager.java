@@ -29,7 +29,7 @@ import java.util.Set;
 
 /**
  * Loads, validates, hot-reloads and persists {@code config/unilogin/config.json}
- * (RUNTIME.md section 1).
+ *
  *
  * <p>Safety rules implemented here:</p>
  * <ul>
@@ -404,7 +404,7 @@ public final class ConfigManager {
     }
 
     // ------------------------------------------------------------------
-    // Validation (RUNTIME.md sections 1.3 / 2.x)
+    // Validation
     // ------------------------------------------------------------------
 
     private interface IntGet {
@@ -587,7 +587,7 @@ public final class ConfigManager {
                 () -> c.protocol.guiReopenCooldownMs, v -> c.protocol.guiReopenCooldownMs = v, bad);
         intKey("protocol.chatReminderIntervalSeconds", 0, 300, fb.protocol.chatReminderIntervalSeconds,
                 () -> c.protocol.chatReminderIntervalSeconds, v -> c.protocol.chatReminderIntervalSeconds = v, bad);
-        // UX_STANDARD 1: case-insensitive + trimmed; invalid -> previous/default + WARN.
+        // case-insensitive + trimmed; invalid -> previous/default + WARN.
         String reminderDisplay = c.protocol.chatReminderDisplay == null ? ""
                 : c.protocol.chatReminderDisplay.trim().toLowerCase(java.util.Locale.ROOT);
         if ("title".equals(reminderDisplay) || "chat".equals(reminderDisplay)) {

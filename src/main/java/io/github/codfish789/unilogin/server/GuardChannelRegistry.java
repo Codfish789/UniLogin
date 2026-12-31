@@ -6,7 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Connection-bound registry of installed inbound guards (task-92 P0 fix).
+ * Connection-bound registry of installed inbound guards.
  *
  * <p>The old implementation kept a {@code Set<UUID> guardInstalled} and
  * {@code installInboundGuard} returned early when the UUID was already present. Both the
@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * arrives on a <b>new Netty channel</b> whose pipeline has no {@code unilogin_guard}, yet
  * the UUID was still in the set, so the second session silently ran with no packet guard
  * (C07/C08/C02/C01/C0E/C15 unhandled, no S23 resync, locale C15 never reaching the
- * runtime). That is a P0 security regression.</p>
+ * runtime). That is a security regression.</p>
  *
  * <p>Rules enforced here:</p>
  * <ul>

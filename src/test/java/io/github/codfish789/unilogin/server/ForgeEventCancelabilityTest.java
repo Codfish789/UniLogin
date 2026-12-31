@@ -21,7 +21,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * task-123 P0 audit: every Forge 1.7.10 event on which our code calls {@code setCanceled(true)}
+ * every Forge 1.7.10 event on which our code calls {@code setCanceled(true)}
  * must actually be {@code @Cancelable}. {@code Event.setCanceled(true)} throws
  * {@code IllegalArgumentException: Attempted to cancel a uncancelable event} otherwise —
  * which is exactly what happened with {@link LivingSetAttackTargetEvent} (non-cancelable in
@@ -71,7 +71,7 @@ public class ForgeEventCancelabilityTest {
             event.setCanceled(true);
             fail("setCanceled(true) on LivingSetAttackTargetEvent must throw IllegalArgumentException");
         } catch (IllegalArgumentException expected) {
-            // exactly the 1.8.9/1.7.10 P0 crash; ForgeEvents.onTarget must never do this
+            // exactly the 1.8.9/1.7.10 crash; ForgeEvents.onTarget must never do this
         }
 
         // The replacement policy: clear a locked target once, never re-entrantly, and never

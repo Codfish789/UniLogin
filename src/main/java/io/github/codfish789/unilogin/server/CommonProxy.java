@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * Common proxy shared by dedicated servers and physical clients (integrated server / Open-to-LAN).
  *
- * <p>H-03 fix: all server lifecycle registration (FmlEvents, ForgeEvents, serverStarting,
+ * <p>all server lifecycle registration (FmlEvents, ForgeEvents, serverStarting,
  * serverStopping) lives here so integrated/LAN servers actually run UniLogin, while dedicated
  * servers remain 100% free of client classes.</p>
  */

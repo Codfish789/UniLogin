@@ -68,8 +68,8 @@ import static org.junit.Assert.fail;
 
 /**
  * Comprehensive unit tests for all Critical/High/Medium/Low audit remediations on 1.7.10-Forge (GTNH):
- * C-01, C-04, C-06, C-07 (coremod ASM + OutboundGuard), H-09/H-10/M-06, H-11 (post-auth chat),
- * M-04 (ClientConfigFile 64 KiB cap), M-09 (NetworkChannel max bytes), L-05 (Crypto + AuditLog).
+ * (coremod ASM + OutboundGuard), , (post-auth chat),
+ * (ClientConfigFile 64 KiB cap), (NetworkChannel max bytes), (Crypto + AuditLog).
  */
 public class SecurityAuditRemediationTest {
 
@@ -141,7 +141,7 @@ public class SecurityAuditRemediationTest {
         assertTrue(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("REGISTER", new byte[]{1})));
         assertTrue(InboundGuard.isAllowedWhileLocked(new FMLProxyPacket(Unpooled.wrappedBuffer(new byte[]{1}), "unilogin:auth")));
 
-        // Denied while locked (C-04): arbitrary payloads, C16, C14, etc.
+        // Denied while locked: arbitrary payloads, C16, C14, etc.
         assertFalse(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("MC|BEdit", new byte[]{1})));
         assertFalse(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("MC|AdvCdm", new byte[]{1})));
         assertFalse(InboundGuard.isAllowedWhileLocked(new C17PacketCustomPayload("AE2", new byte[]{1})));
@@ -149,7 +149,7 @@ public class SecurityAuditRemediationTest {
         assertFalse(InboundGuard.isAllowedWhileLocked(new C16PacketClientStatus(C16PacketClientStatus.EnumState.PERFORM_RESPAWN)));
         assertFalse(InboundGuard.isAllowedWhileLocked(new C14PacketTabComplete("/op")));
 
-        // H-11: post-auth C01PacketChatMessage must STILL reach onInboundChat for log redaction.
+        // post-auth C01PacketChatMessage must STILL reach onInboundChat for log redaction.
         UUID id = UUID.randomUUID();
         final List<String> intercepted = new ArrayList<String>();
         final List<Object> forwarded = new ArrayList<Object>();

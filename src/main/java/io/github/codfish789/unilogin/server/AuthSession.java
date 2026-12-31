@@ -32,7 +32,7 @@ final class AuthSession {
 
     /** Set only when the async join precheck has produced an episode plan (main thread). */
     volatile boolean precheckDone;
-    /** task-92 P0: Netty channel that owns this session (stale old PlayerLoggedOut must not close it). */
+    /** Netty channel that owns this session (stale old PlayerLoggedOut must not close it). */
     volatile Object guardChannel;
 
     // effective-IP information
@@ -91,7 +91,7 @@ final class AuthSession {
     int anchorDim;
     float anchorYaw, anchorPitch;
 
-    // pre-lock vital snapshots (M-01: prevent /logout free heal/refill)
+    // pre-lock vital snapshots (prevent /logout free heal/refill)
     boolean vitalsSnapshotted;
     float snapHealth;
     int snapFoodLevel;
@@ -99,7 +99,7 @@ final class AuthSession {
     int snapAir;
     int snapFireTicks;
 
-    // outbound privacy state (C-07): identity-keyed bypass set (main thread -> Netty event loop)
+    // outbound privacy state: identity-keyed bypass set (main thread -> Netty event loop)
     boolean metaHidden;
     final java.util.Set<Object> outboundBypass = java.util.Collections.synchronizedSet(
             java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<Object, Boolean>()));

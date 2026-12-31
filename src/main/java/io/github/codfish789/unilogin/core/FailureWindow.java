@@ -2,7 +2,7 @@ package io.github.codfish789.unilogin.core;
 
 /**
  * Pure failure-window / temporary-ban algorithm shared by account and IP dimensions
- * (SCHEMA.md section 5.4). Inputs/outputs are plain longs so it is easy to test.
+ * Inputs/outputs are plain longs so it is easy to test.
  */
 public final class FailureWindow {
 

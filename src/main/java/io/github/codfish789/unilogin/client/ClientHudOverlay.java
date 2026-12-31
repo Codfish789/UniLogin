@@ -9,7 +9,7 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import org.lwjgl.opengl.GL11;
 
 /**
- * 1.7.10 title-mode reminder HUD — vanilla UI style v2 (approved 2026-12-27).
+ * 1.7.10 title-mode reminder HUD — vanilla menu style.
  *
  * <p>1.7.10 has no native Title/Actionbar packets, so for {@code chatReminderDisplay=title}
  * the server hints our optional client (OpenGui as form hint in CHAT mode) and this overlay
@@ -106,7 +106,7 @@ public final class ClientHudOverlay {
 
             mc.fontRenderer.drawStringWithShadow(subtitle, subX, subY, 0xFFFFFF);
 
-            // task-83/88 actionbar: the "smallest title" at the native overlay position
+            // actionbar: the "smallest title" at the native overlay position
             // (sh-59: 181 at 427x240, clear of the chat last line ~199-208 and above hotbar 218).
             // Vanilla v2: entire line NOT bold; labels grey, numbers gold, separator dark grey
             // (baked into the localized template, which carries no &l). Updates every frame.
@@ -117,7 +117,7 @@ public final class ClientHudOverlay {
                     actionY + 10, 0x55000000);
             mc.fontRenderer.drawStringWithShadow(actionbar, actionX, actionY, 0xFFFFFF);
         } finally {
-            // Keep the Forge HUD defaults even when a modded font renderer throws (L-03).
+            // Keep the Forge HUD defaults even when a modded font renderer throws.
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glEnable(GL11.GL_TEXTURE_2D);

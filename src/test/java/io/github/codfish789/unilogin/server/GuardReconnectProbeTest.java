@@ -22,7 +22,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * task-92 P0 regression: <b>packet-level reconnect probe</b> using real Netty
+ * regression: <b>packet-level reconnect probe</b> using real Netty
  * {@code EmbeddedChannel}s and the production {@link GuardChannelRegistry} +
  * {@link InboundGuard} pipeline installation logic (same code the runtime calls).
  *
@@ -159,7 +159,7 @@ public class GuardReconnectProbeTest {
             assertEquals(-107, sink.resyncs.get(0)[2]);
 
             // C08 place at negative X/Z, face UP(1), clicked (-2,70,-3) -> clicked + adjacent
-            // (-2,71,-3) are BOTH resynced (task-98 placed-position ghost fix).
+            // (-2,71,-3) are BOTH resynced (placed-position ghost fix).
             write(c, new C08PacketPlayerBlockPlacement(-2, 70, -3, 1, null, 0f, 0f, 0f));
             assertTrue("cycle " + cycle + ": C08 must not reach packet_handler", c.forwarded.isEmpty());
             assertEquals("cycle " + cycle + ": C08 must resync clicked + adjacent placed coords", 3, sink.resyncs.size());
