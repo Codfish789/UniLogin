@@ -15,7 +15,7 @@ import net.minecraft.network.protocol.game.ClientboundTabListPacket;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-104: real 1.17.1 packet classification for the remaining locked information channels.
+ * real 1.17.1 packet classification for the remaining locked information channels.
  * 1.17.1 has a single ClientboundChatPacket with ChatType (CHAT / SYSTEM / GAME_INFO):
  * other players' chat = CHAT with a non-zero sender; join/leave and death broadcasts = SYSTEM
  * translatable messages; UniLogin's own messages are SYSTEM literal text (ServerPlayer.sendMessage

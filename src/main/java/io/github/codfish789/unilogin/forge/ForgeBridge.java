@@ -547,7 +547,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD title reminders
+    // ------------------------------------------------------------------ title reminders
 
     @Override
     public void reminderTitle(UUID playerId, String plainTitle, String subtitleLegacy) {
@@ -643,7 +643,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // UX_STANDARD 2026-12-25: the smallest on-screen text is the actionbar
+                // the smallest on-screen text is the actionbar
                 // (overlay message above the hotbar), carrying countdown + attempts every second.
                 p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket(
                         Components.fromLegacy(legacyText == null ? "" : legacyText)));
@@ -670,7 +670,7 @@ public final class ForgeBridge implements RuntimeBridge {
         });
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD void isolation
+    // ------------------------------------------------------------------ void isolation
 
     @Override
     public void restorePlayerList(UUID playerId) {
@@ -692,7 +692,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-96: on /logout (re)lock, actively clear metadata already present on the
+     * on /logout (re)lock, actively clear metadata already present on the
      * client from the authenticated phase: hide other players from Tab, remove all Teams, remove
      * each displayed objective and its scores, clear all 19 display slots, and remove every visible command BossBar this
      * player is a viewer of. Server-side state/viewers are untouched so auth re-syncs them.
@@ -725,7 +725,7 @@ public final class ForgeBridge implements RuntimeBridge {
                             net.minecraft.network.protocol.game.ClientboundPlayerInfoPacket.Action.REMOVE_PLAYER,
                             others));
                 }
-                // task-104: clear Tab header/footer already on the client from the authenticated
+                // clear Tab header/footer already on the client from the authenticated
                 // phase. 1.17.1 vanilla keeps no server-side header/footer state (mods/plugins send
                 // ClientboundTabListPacket directly), so there is nothing to restore on auth: new
                 // header/footer packets pass the filter again as soon as the player authenticates.
@@ -806,7 +806,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-230 (task-222 RISK-B): metadata-only synchronous pre-clear used by
+     * metadata-only synchronous pre-clear used
      * restoreScoreboardAndBossBars BEFORE the current server state is re-sent. Removes
      * team/objective/score/display/bossbar objects that may already exist on the client
      * (join-time pre-existing metadata, or a previous restore), so the post-auth creates are
@@ -881,7 +881,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
     /**
-     * task-96: after a successful authentication, re-send the metadata that the
+     * after a successful authentication, re-send the metadata that the
      * locked-phase filter dropped / the relock clear removed: all Teams, every displayed objective
      * with its scores and display slot, and add packets for command boss bars the player views.
      * Server-side state was never changed, so this is a pure re-sync.
@@ -894,7 +894,7 @@ public final class ForgeBridge implements RuntimeBridge {
                 return;
             }
             try {
-                // task-230 (task-222 RISK-B): metadata-only sync pre-clear BEFORE re-sending the
+                // metadata-only sync pre-clear BEFORE re-sending the
                 // current server state: removes join-time pre-existing team/objective/score/display/
                 // bossbar objects so the creates below are idempotent and cannot hit
                 // "existing team"/"objective already exists" -> Network Protocol Error.

@@ -14,7 +14,7 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** UX_STANDARD §1: new protocol config keys, defaults, normalisation, WARN fallback and reload. */
+/** new protocol config keys, defaults, normalisation, WARN fallback and reload. */
 class UxStandardConfigTest {
     @TempDir
     Path tmp;

@@ -112,7 +112,7 @@ class MixinWiringTest {
                     map.getAsJsonObject("io/github/codfish789/unilogin/forge/mixin/ServerGamePacketListenerImplMixin")
                             .get("send(Lnet/minecraft/network/protocol/Packet;Lio/netty/util/concurrent/GenericFutureListener;)V")
                             .getAsString(),
-                    section + ": 2-arg send(Packet, listener) -> SRG (task-104 chat uses this overload)");
+                    section + ": 2-arg send(Packet, listener) -> SRG (chat uses this overload)");
             assertEquals("m_7606_",
                     map.getAsJsonObject("io/github/codfish789/unilogin/client/mixin/InputMixin")
                             .get("tick").getAsString(),
@@ -143,7 +143,7 @@ class MixinWiringTest {
         assertTrue(out.cancellable(), "outbound filter cancels dropped packets");
         Method outListener = Arrays.stream(gameMixin.getDeclaredMethods())
                 .filter(m -> m.getName().equals("unilogin$filterOutboundWithListener")).findFirst().orElse(null);
-        assertNotNull(outListener, "2-arg send overload filter handler present (task-104)");
+        assertNotNull(outListener, "2-arg send overload filter handler present");
         Inject outL = outListener.getAnnotation(Inject.class);
         assertNotNull(outL, "2-arg outbound filter carries @Inject");
         assertTrue(outL.method()[0].contains("GenericFutureListener"), "targets send(Packet, GenericFutureListener)");

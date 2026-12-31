@@ -88,14 +88,14 @@ import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 /**
  * 1.17.1 runtime mirror of {@link io.github.codfish789.unilogin.core.isolation.IsolationSecurityPolicy}.
  *
- * <p><b>P1-2 pre-void outbound filter:</b> {@link #shouldDropPreVoid(Packet)} matches outbound
+ * <p><b>pre-void outbound filter:</b> {@link #shouldDropPreVoid(Packet)} matches outbound
  * world-data / entity / position / block / particle / sound / map / world-border packets using
  * class literals (runtime packet classes are remapped official names, so simple-name strings
  * cannot be used). It is only consulted while the player is in the pre-void join window, and
  * deliberately does NOT match login/respawn/custom payload/keep-alive/chat/title/subtitle/actionbar/
  * inventory/recipes/command-tree packets needed to log in and enter the void.</p>
  *
- * <p><b>P0-1 player-info / Tab privacy:</b> {@link #isPlayerInfo(Packet)} lets the send hook strip
+ * <p><b>player-info / Tab privacy:</b> {@link #isPlayerInfo(Packet)} lets the send hook strip
  * player-info packets down to the locked player's own entry; {@link #PlayerInfoSupport} holds the
  * self-identification helpers.</p>
  */
@@ -132,13 +132,13 @@ public final class LockedPacketFilter {
             ClientboundStopSoundPacket.class, ClientboundTagQueryPacket.class,
             ClientboundTeleportEntityPacket.class, ClientboundUpdateAttributesPacket.class,
             ClientboundUpdateMobEffectPacket.class,
-            // task-96: Team / Scoreboard / BossBar metadata must never reach a pre-void player.
+            // Team / Scoreboard / BossBar metadata must never reach a pre-void player.
             ClientboundSetPlayerTeamPacket.class, ClientboundSetObjectivePacket.class,
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetScorePacket.class,
             ClientboundBossEventPacket.class);
 
     /**
-     * task-96: metadata packets already on the client from an authenticated phase are actively
+     * metadata packets already on the client from an authenticated phase are actively
      * cleared on /logout relock, and any NEW packet of these classes is dropped for the whole
      * locked void episode (initial lock included). The deliberate clear packets bypass the filter
      * via {@code ForgeLoginGuard.META_BYPASS}.
@@ -147,10 +147,10 @@ public final class LockedPacketFilter {
             ClientboundSetPlayerTeamPacket.class, ClientboundSetObjectivePacket.class,
             ClientboundSetDisplayObjectivePacket.class, ClientboundSetScorePacket.class,
             ClientboundBossEventPacket.class,
-            // task-104: Tab header/footer and the death-screen (combat kill) packet.
+            // Tab header/footer and the death-screen (combat kill) packet.
             ClientboundTabListPacket.class, ClientboundPlayerCombatKillPacket.class);
 
-    /** True when this outbound packet must be dropped during the pre-void join window (P1-2). */
+    /** True when this outbound packet must be dropped during the pre-void join window. */
     public static boolean shouldDropPreVoid(Packet<?> packet) {
         if (packet == null) {
             return false;
@@ -168,7 +168,7 @@ public final class LockedPacketFilter {
         return packet instanceof ClientboundPlayerInfoPacket;
     }
 
-    /** task-96: true when new Team/Scoreboard/BossBar metadata must be dropped for a locked player. */
+    /** true when new Team/Scoreboard/BossBar metadata must be dropped for a locked player. */
     public static boolean shouldDropLockedInfo(Packet<?> packet) {
         if (packet == null) {
             return false;
@@ -224,7 +224,7 @@ public final class LockedPacketFilter {
     }
 
     /**
-     * P0-1 C2S deny-by-default for locked players: ONLY the minimal allow-list reaches vanilla
+     * C2S deny-by-default for locked players: ONLY the minimal allow-list reaches vanilla
      * handlers. Everything else (spectator teleport, creative inventory, container clicks, NBT
      * queries, command-block/structure updates, abilities, recipe/book/sign/etc.) is dropped at
      * the network read choke point before any handler runs.

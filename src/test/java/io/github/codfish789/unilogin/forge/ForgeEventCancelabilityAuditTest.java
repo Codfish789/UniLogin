@@ -16,12 +16,12 @@ import net.minecraftforge.eventbus.api.Event;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-124 P0 audit (Forge 37.1.1 / EventBus 5.0.3): every event we cancel must be annotated
+ * (Forge 37.1.1 / EventBus 5.0.3): every event we cancel must be annotated
  * {@code @Cancelable}; Event.setCanceled(true) throws UnsupportedOperationException otherwise.
  * Non-cancelable events (LivingSetAttackTargetEvent, PlayerContainerEvent.Open,
  * PlayerSleepInBedEvent, PlayerInteractEvent.LeftClickEmpty/RightClickEmpty) must never be
  * cancelled: they are handled through target clearing / result / scheduled close, or skipped.
- * Also guards against the client-side PlayerInteractEvent empty-click crash (task-124 addition).
+ * Also guards against the client-side PlayerInteractEvent empty-click crash (addition).
  */
 class ForgeEventCancelabilityAuditTest {
 

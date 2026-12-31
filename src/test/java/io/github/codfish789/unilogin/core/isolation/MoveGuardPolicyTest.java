@@ -12,12 +12,12 @@ import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-197 (sec-auditor task-194 ADDENDUM14 Forge MoveGuard B) for 1.16.5-Forge / 1.17.1-Forge:
+ * Forge movement guard for 1.16.5-Forge / 1.17.1-Forge:
  * the HEAD void-freeze guard ({@code ForgeLoginGuard.freezeVoidMovement}) used to schedule a
  * teleport for EVERY position packet, including unchanged PosRot packets the vanilla client
  * sends every ~20 ticks while standing still -> teleport <-> PosRot rubber-band loop. The guard
  * must gate on IsolationPolicy.movedBeyond(anchor, 1e-4) and let unchanged / look-only packets
- * reach vanilla (rotation preserved), while keeping the server.execute deferral (audit A).
+ * reach vanilla (rotation preserved), while keeping the server.execute deferral.
  */
 class MoveGuardPolicyTest {
     private static final Path GUARD = Paths.get(

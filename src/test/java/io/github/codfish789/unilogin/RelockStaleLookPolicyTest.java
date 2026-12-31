@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 
 /**
- * follow-up G (1.17.1 relock real-client P2): after a cross-dimension relock, the client can send
+ * follow-up G (1.17.1 relock real-client): after a cross-dimension relock, the client can send
  * a stale respawn PosRot at the void dimension spawn (observed (8.5,65,8.5), yaw=-180, hasRot=true)
  * before the anchor teleport is processed. freezeVoidMovement adopted that packet's yaw/pitch and
  * teleported the player with yaw=-180, flipping the locked look 0 -> -180 (r1/r2 lookStableDiff=180,
@@ -74,7 +74,7 @@ class RelockStaleLookPolicyTest {
                 "near anchor: packet pitch; far stale: server current pitch");
         assertEquals(1, count(b, "packet.getYRot(player.getYRot())"), "packet yaw must never be used unconditionally");
         assertEquals(1, count(b, "packet.getXRot(player.getXRot())"), "packet pitch must never be used unconditionally");
-        assertTrue(b.contains("!MoveGuardPolicy.shouldCancelAndSnap(true, moved)"), "task-197 moved gate preserved");
+        assertTrue(b.contains("!MoveGuardPolicy.shouldCancelAndSnap(true, moved)"), "moved gate preserved");
         assertTrue(b.contains("server.isSameThread()"), "threading fix (server.execute off netty thread) preserved");
     }
 

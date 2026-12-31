@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * UX_STANDARD 2026-12-25 actionbar clarification (real AuthManager + SQLite + fake clock):
+ * actionbar clarification (real AuthManager + SQLite + fake clock):
  * persistent colored title + command-only subtitle + per-second actionbar overlay carrying the
  * countdown and the real remaining attempts; title mode applies on the vanilla/no-ClientHello
  * path too; a late locale change refreshes title + subtitle + actionbar together in the new
@@ -475,7 +475,7 @@ class ReminderFlowTest {
 
     @Test
     void relockClearsMetadataAndAuthResyncsAcrossRepeatedCycles() throws Exception {
-        // task-96 / Fabric task-91 parity: every /logout relock invokes the active metadata clear
+        // Fabric parity: every /logout relock invokes the active metadata clear
         // (Team/Scoreboard/BossBar + Tab hide); every successful auth re-syncs player list and
         // scoreboard/bossbar metadata; repeated auth -> relock cycles keep doing both.
         joinAndAwaitChallenge();

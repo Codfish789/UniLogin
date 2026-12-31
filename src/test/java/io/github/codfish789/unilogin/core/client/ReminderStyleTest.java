@@ -20,7 +20,7 @@ class ReminderStyleTest {
         // manual interval 0 disables periodic title entirely (only the initial guide remains)
         assertFalse(ReminderStyle.persistentTitleEnabled("title", 0));
         assertFalse(ReminderStyle.persistentTitleEnabled("title", -1));
-        // display=chat keeps the task-38 chat reminder path, never a title
+        // display=chat keeps the chat reminder path, never a title
         assertFalse(ReminderStyle.persistentTitleEnabled("chat", 10));
         assertFalse(ReminderStyle.persistentTitleEnabled("CHAT", 10));
         assertFalse(ReminderStyle.persistentTitleEnabled(" chat ", 10));

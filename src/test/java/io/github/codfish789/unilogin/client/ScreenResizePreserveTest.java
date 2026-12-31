@@ -10,7 +10,7 @@ import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 
 /**
- * P3: vanilla Screen.resize re-runs init()/rebuildWidgets(), which recreates empty password boxes;
+ * vanilla Screen.resize re-runs init()/rebuildWidgets(), which recreates empty password boxes;
  * the once-per-screen autofill guard then does not refill them. The resize override must snapshot
  * both fields before super.resize and restore them afterwards.
  */

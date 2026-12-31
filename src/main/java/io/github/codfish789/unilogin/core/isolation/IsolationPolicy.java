@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for task-43 unauthenticated isolation modes.
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
  *   <li>{@code void} (DEFAULT, 2b2t-style waiting room): unauthenticated players are moved to the
@@ -88,7 +88,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * Per-session locked travel policy (UX 2026-12-25: a locked player in void may not leave it).
+     * Per-session locked travel policy (a locked player in void may not leave it).
      * A session currently in void may only travel to void; other locked sessions may only enter
      * void or take a managed return from it (the caller clears inVoid before its own return
      * teleport). Portal/command travel between normal dimensions stays blocked.
@@ -133,7 +133,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-197 (MoveGuard B): position epsilon of the frozen void anchor. Matches the every-tick
+     * (MoveGuard B): position epsilon of the frozen void anchor. Matches the every-tick
      * void snap tolerance in ForgeEvents.enforceLock (frozenVoid ? 1.0e-4 : 0.08) and the
      * 1.20.x Forge MoveGuardPolicy.
      */

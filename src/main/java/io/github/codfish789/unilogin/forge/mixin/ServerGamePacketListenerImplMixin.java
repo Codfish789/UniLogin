@@ -26,8 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * <ul>
  *   <li>Tab completion is dropped at the packet handler before vanilla/other mods compute
- *       suggestions (RUNTIME §4.1 #6).</li>
- *   <li>UX_STANDARD §5.2 (2b2t-style waiting room): a player locked inside {@code unilogin:void}
+ *       suggestions (#6).</li>
+ *   <li>(2b2t-style waiting room): a player locked inside {@code unilogin:void}
  *       is completely frozen. Every movement packet carrying a position is cancelled at HEAD and
  *       the client is immediately teleported back to its void anchor (zero throttling, look-only
  *       rotation packets pass through so the mouse can still look around).</li>
@@ -54,7 +54,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * task-76 P1-2 + P0-1 player-info: every outbound play packet passes here. During the pre-void
+     * + player-info: every outbound play packet passes here. During the pre-void
      * join window world-data/entity/block/particle/position packets are dropped; while locked,
      * player-info (Tab) packets are stripped down to the player's own entry (the full Tab list is
      * re-sent after authentication via RuntimeBridge.restorePlayerList).
@@ -73,7 +73,7 @@ public abstract class ServerGamePacketListenerImplMixin {
     }
 
     /**
-     * task-104: the 1-arg {@code send(Packet)} delegates to this 2-arg overload, and vanilla's
+     * the 1-arg {@code send(Packet)} delegates to this 2-arg overload, and vanilla's
      * chat/system-message paths call THIS overload directly ({@code ServerPlayer.sendMessage} →
      * {@code connection.send(packet, listener)}), bypassing a 1-arg-only hook. Injecting both
      * ensures locked chat / join-leave / death system messages and every other filtered packet are

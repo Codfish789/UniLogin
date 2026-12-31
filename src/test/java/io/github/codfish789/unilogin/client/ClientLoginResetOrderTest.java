@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import io.github.codfish789.unilogin.core.client.ClientResetPolicy;
 
 /**
- * task-224 / task-230 P1 (real 1.16.5 Forge client): Forge fires ClientPlayerNetworkEvent.LoggedInEvent
+ * (real 1.16.5 Forge client): Forge fires ClientPlayerNetworkEvent.LoggedInEvent
  * AFTER the server's Challenge -> ClientHello -> ModeState/OpenGui packets were already processed.
  * ClientEvents.onLoggedIn used to call ClientState.reset() unconditionally, wiping challenge /
  * helloSent / phase to DISCONNECTED: the initial AuthScreen did not open (canOpenGui requires a

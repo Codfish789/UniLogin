@@ -133,7 +133,7 @@ public final class Network {
 
     /**
      * Builds the unified transport wire {@code [discriminator(type) u8] || appFrame} (PROTOCOL
-     * §2.1). Used for both S2C (ClientboundCustomPayloadPacket) and C2S
+     * ). Used for both S2C (ClientboundCustomPayloadPacket) and C2S
  * (ServerboundCustomPayloadPacket) so the discriminator can never diverge from the message type.
  * On 1.17.1 the Forge network classes live in {@code net.minecraftforge.fmllegacy.network} and the
  * same raw-only send path is kept (verified by raw E2E against a real 1.17.1 dedicated server).

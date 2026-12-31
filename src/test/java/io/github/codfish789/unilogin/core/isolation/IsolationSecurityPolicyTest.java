@@ -9,11 +9,11 @@ import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
-/** task-76 pure security tables: C2S deny-by-default and S2C pre-void drop set for 1.17.1. */
+/** pure security tables: C2S deny-by-default and S2C pre-void drop set for 1.17.1. */
 class IsolationSecurityPolicyTest {
     @Test
     void spectatorTeleportAndAllDangerousC2SAreDeniedByDefault() {
-        // P0-1: vanilla spectator teleport to entity is explicitly denied for locked players.
+        // vanilla spectator teleport to entity is explicitly denied for locked players.
         assertFalse(IsolationSecurityPolicy.isLockedC2SAllowed("ServerboundTeleportToEntityPacket"));
         assertTrue(IsolationSecurityPolicy.LOCKED_C2S_DENY.contains("ServerboundTeleportToEntityPacket"));
         assertTrue(IsolationSecurityPolicy.isLockedC2SDenied("ServerboundTeleportToEntityPacket"));
@@ -81,7 +81,7 @@ class IsolationSecurityPolicyTest {
 
     @Test
     void lockedInfoMetadataIsDroppedBothWhileLockedAndInThePreVoidWindow() {
-        // task-96: Team / Scoreboard (sidebar) / BossBar metadata must not reach a locked player
+        // Team / Scoreboard (sidebar) / BossBar metadata must not reach a locked player
         // (initial lock included) and must be cleared + re-synced around auth.
         for (String name : new String[]{"ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
                 "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket", "ClientboundBossEventPacket"}) {
@@ -100,7 +100,7 @@ class IsolationSecurityPolicyTest {
 
     @Test
     void task104LockedChatJoinLeaveDeathAndTabListPolicy() {
-        // task-104: Tab header/footer + death screen join the unconditional locked-info drop set;
+        // Tab header/footer + death screen join the unconditional locked-info drop set;
         // chat stays a selective ClientboundChatPacket classifier (see LockedInfoFilterTest).
         assertTrue(IsolationSecurityPolicy.isLockedInfoS2CDrop("ClientboundTabListPacket"));
         assertTrue(IsolationSecurityPolicy.isLockedInfoS2CDrop("ClientboundPlayerCombatKillPacket"));

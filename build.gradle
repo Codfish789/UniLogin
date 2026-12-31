@@ -17,7 +17,7 @@ plugins {
 apply plugin: 'net.minecraftforge.gradle'
 
 group = mod_group_id
-// Produces exactly UniLogin-1.0.0-1.17.1-Forge.jar (CONTRACT.md §2.1)
+// Produces exactly UniLogin-1.0.0-1.17.1-Forge.jar
 version = "${mod_version}-${minecraft_version}-Forge"
 base {
     archivesName = archives_base_name
@@ -35,7 +35,7 @@ minecraft {
     // configs which resolve a Java 16 compiler toolchain (MC 1.17's MCP javaTarget) and therefore
     // reject `--release 17`. This branch targets Java 17 (major 61) and runs the real dedicated
     // server from the official Forge installer; `./gradlew clean build` / `test` do not need run
-    // configs. See docs/VERIFICATION.md.
+    // configs..
 }
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
@@ -194,7 +194,7 @@ tasks.named('build') {
 // Compile the mod itself with JDK 17 / --release 17 (major 61). Do NOT use tasks.withType(JavaCompile)
 // here: ForgeGradle 5.1.77 creates internal `HackyJavaCompile` tasks while generating the mapped
 // userdev artifact, forces their source/target to MC 1.17's MCP javaTarget (16) and runs them on a
-// JDK 16 toolchain. Applying --release 17 to those internal tasks makes them fail with
+// JDK 16 toolchain. Applying --release 17 to those compilation tasks makes them fail with
 // "release version 17 not supported" and aborts mapped artifact generation. Target only the two
 // mod compile tasks by name; the FG hacky compile keeps its own Java 16 settings.
 tasks.named('compileJava', JavaCompile).configure {

@@ -12,7 +12,11 @@ Install the Universal Jar on the server. Players can use chat commands without i
 - The server stores salted `bcrypt-sha256` password hashes.
 - Configurable player isolation, attempt limits, authentication timeout, account/IP temporary bans, IP sessions, audit logging, localization and administrative commands.
 - Version: Minecraft 1.17.1 · Forge 37.1.1 · Java 17 · Mod version 1.0.0.
-- Artifact: `UniLogin-1.0.0-1.17.1-Forge.jar`.
+- [Release](https://github.com/Codfish789/UniLogin/releases/tag/1.17.1-Forge) · [`UniLogin-1.0.0-1.17.1-Forge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.17.1-Forge/UniLogin-1.0.0-1.17.1-Forge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.17.1-Forge/SHA256SUMS.txt)
+
+Before installing, compare the SHA-256 digest of the JAR with the value in the attached `SHA256SUMS.txt`. Before an upgrade, stop the server and back up the world, configuration and database together.
+
+On dedicated servers with `online-mode=true`, UniLogin skips its own login by default. Keep this setting in `server.properties`. To require an extra password, set `auth.enableInOnlineMode` to `true` in `config/unilogin/config.json` after the first start. Also change `premium.policy` from the default `"PREMIUM_AUTO_PASS"` to `"REQUIRE_ALL"`.
 
 ## Usage
 
@@ -33,7 +37,7 @@ The default isolation mode is `void`: the player is moved to the `unilogin:void`
 
 - Register in chat: `/register <password> <confirm>`.
 - Log in in chat: `/login <password>` (alias: `/l <password>`).
-- With the client add-on installed, `/login gui` (or the prompt) opens the login screen. The screen can switch to chat commands or disconnect.
+- With the client add-on installed, `/login gui` opens the login screen. The screen can switch to chat commands or disconnect.
 - After successful authentication, the player is returned to their original position and game mode and can move and interact normally.
 - `/logout` returns the player to the locked state.
 - The default authentication timeout is 60 seconds and the default attempt limit is 3.
@@ -61,7 +65,7 @@ The default isolation mode is `void`: the player is moved to the `unilogin:void`
 - **Server authority.** Account state, challenges, deadlines, attempt counters and bans are kept on the server. The client GUI is only a view; the server never trusts a client-provided "authenticated" flag.
 - Compatible Protocol 1 clients protect authentication requests on `unilogin:auth` with RSA-2048 OAEP-SHA-256 and AES-128-GCM. Chat commands do not use this encryption.
 - **Isolation.** Unauthenticated players are locked before normal gameplay begins. In `void` mode, the mod uses a pure data-pack dimension (`unilogin:void`; no Java dimension registration), puts the player in SPECTATOR at a private anchor and freezes movement and interaction. In `lockdown` mode, the player remains at their original position and game mode with all movement, interaction and container access blocked. Mouse look is allowed; any position deviation is pulled back immediately.
-- **Locked-state privacy and recovery.** While locked, other players' Tab-list, scoreboard, team and boss-bar metadata and chat are hidden, and the screen shows persistent title/subtitle/action-bar reminders. After authentication, the original position, game mode and metadata are restored; `/logout` hides them again. Reconnect recovery returns players stranded in the void to a safe place.
+- **Locked-state privacy and recovery.** UniLogin discards public and private chat messages sent to a locked player. Once authenticated, the player receives only new messages. While a player is locked, the server hides other players’ Tab-list entries, scoreboard data, teams and boss bars. Title, subtitle and action bar reminders remain on screen. After authentication, the original position, game mode and metadata are restored; `/logout` hides them again. Reconnect recovery returns players stranded in the void to a safe place.
 - **Chat and GUI.** The server drives the same flow with chat commands and localized vanilla title/action-bar messages. If the client add-on is installed, `/login gui` opens the login screen; otherwise the chat flow remains fully usable.
 - For each Minecraft version, the available loaders share Protocol 1, Schema 1 and API 1.0.0. Check the database backend, schema and file format before reusing existing data. If you install the client add-on, match the server’s Minecraft version and loader.
 

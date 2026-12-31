@@ -127,7 +127,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * RUNTIME §3.6: online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
+     * online-mode dormancy and singleplayer/LAN exemptions disable authentication as a
      * whole (no anti-impersonation, no lock, no pending_restore, no events). Shared by the
      * PlayerLoggedInEvent path and the pre-Play duplicate-connection guard so both agree exactly.
      *
@@ -206,7 +206,7 @@ public final class ForgeEvents {
             }
         }
         if (rm.config().protection.mobTargetImmunity && !lockedIds.isEmpty()) {
-            // task-124 P0: LivingSetAttackTargetEvent is NOT cancelable in Forge 37.1.1; clear any
+            // LivingSetAttackTargetEvent is NOT cancelable in Forge 37.1.1; clear any
             // stale target/anger reference to a locked player across all levels every tick
             // (mobs that were already targeting the player before the lock, or were re-targeted
             // through a path that does not go through Mob.setTarget's event).
@@ -323,7 +323,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-124 P0 audit: Forge 37.1.1 Event.setCanceled(true) throws
+     * Forge 37.1.1 Event.setCanceled(true) throws
      * {@code UnsupportedOperationException} when the event class is not annotated
      * {@code @Cancelable} (EventBus 5.0.3 EventSubclassTransformer only injects
      * isCancelable()=true for @Cancelable classes; see Event.setCanceled bytecode). Never rely on
@@ -351,7 +351,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-124 P0: defense-in-depth sweep for the non-cancelable LivingSetAttackTargetEvent.
+     * defense-in-depth sweep for the non-cancelable LivingSetAttackTargetEvent.
      * Clears every mob (in any level) whose target / lastHurtByMob / lastHurtByPlayer / neutral
      * anger target points at a locked player. Runs every server tick while at least one player is
      * locked; Mob.setTarget(null) re-enters onTarget with target==null which returns immediately
@@ -407,7 +407,7 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            // UX_STANDARD §5.2: in void the position is frozen with zero tolerance: any deviation
+            // in void the position is frozen with zero tolerance: any deviation
             // (or a wrong dimension) is snapped back on this very tick, while the player's current
             // look direction is preserved (mouse-look is allowed; only position is frozen).
             // Legacy lockdown keeps its historical 0.08 block tolerance and resets the view.
@@ -489,7 +489,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * UX_STANDARD §4: when a locked player's interaction/use is cancelled server-side, send the
+     * when a locked player's interaction/use is cancelled server-side, send the
      * real block state (target + neighbours) back to that client so client-side prediction never
      * leaves a "ghost" hole/block. Enforces main-thread execution, reach <= 16 blocks, and
      * loaded-chunk checks to prevent off-thread access or unloaded chunk-load DoS.
@@ -638,7 +638,7 @@ public final class ForgeEvents {
         if (!(target instanceof ServerPlayer p) || !locked(p)) {
             return;
         }
-        // task-124 P0: 1.17.1 Forge 37.1.1 LivingSetAttackTargetEvent is NOT @Cancelable
+        // 1.17.1 Forge 37.1.1 LivingSetAttackTargetEvent is NOT @Cancelable
         // (javap: no Cancelable annotation; Event.setCanceled throws UnsupportedOperationException).
         // It is a post-assignment notification fired by Mob.setTarget AFTER the target field was
         // written (Mob.setTarget bytecode: putfield target; ForgeHooks.onLivingSetAttackTarget).
@@ -719,7 +719,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onContainerOpen(PlayerContainerEvent.Open event) {
         if (event.getPlayer() != null && locked(event.getPlayer())) {
-            // task-124: PlayerContainerEvent.Open is NOT @Cancelable in Forge 37.1.1 and must not
+            // PlayerContainerEvent.Open is NOT @Cancelable in Forge 37.1.1 and must not
             // be cancelled (setCanceled throws UnsupportedOperationException). The lock is enforced
             // by resyncInventory + closing the container on the next server tick below; all
             // container-click C2S packets are already dropped by ConnectionMixin's deny-by-default.
@@ -747,7 +747,7 @@ public final class ForgeEvents {
 
     @SubscribeEvent
     public static void onTravelDimension(EntityTravelToDimensionEvent event) {
-        // UX_STANDARD §5.2: unilogin:void has no portal/command entry. Only UniLogin's own locked
+        // unilogin:void has no portal/command entry. Only UniLogin's own locked
         // isolation logic may put a player into the datapack dimension; every other travel into it
         // (e.g. an operator's /execute in unilogin:void run tp) is refused.
         if (IsolationPolicy.isVoidDimension(event.getDimension().location().toString())) {
@@ -764,7 +764,7 @@ public final class ForgeEvents {
             // Forge also raises this event for ServerPlayer.teleportTo across dimensions. The
             // UniLogin-managed void-isolation moves must be allowed or the teleport is silently
             // cancelled; a locked player already in void may not leave it, and all other portal/
-            // dimension travel stays blocked (UX_STANDARD §5.2).
+            // dimension travel stays blocked.
             AuthManager rm = rm();
             boolean allowed = rm != null ? rm.allowLockedTravel(p.getUUID(), from, to)
                     : IsolationPolicy.allowLockedTravel(from, to);
@@ -777,7 +777,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onSleep(PlayerSleepInBedEvent event) {
         if (event.getEntity() instanceof ServerPlayer p && locked(p)) {
-            // task-124: PlayerSleepInBedEvent is NOT @Cancelable in Forge 37.1.1; do not call
+            // PlayerSleepInBedEvent is NOT @Cancelable in Forge 37.1.1; do not call
             // setCanceled. Setting the result to OTHER_PROBLEM makes vanilla startSleepInBed
             // return without sleeping (no bed use / no night skip for a locked player).
             try {

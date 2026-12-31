@@ -3,9 +3,9 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-76 pure security tables for locked (unauthenticated) players on 1.17.1-Forge.
+ * pure security tables for locked (unauthenticated) players on 1.17.1-Forge.
  *
- * <p><b>P0-1 (C2S deny-by-default):</b> a locked player may only reach a minimal allow-list of
+ * <p><b>(C2S deny-by-default):</b> a locked player may only reach a minimal allow-list of
  * serverbound play handlers: auth custom payloads, client settings (locale), keep-alive, teleport
  * confirmation, chat/commands, Tab completion (own guard), movement (own freeze guard, rotation
  * only), and the block/entity interaction packets that already have server-side Forge-event
@@ -14,7 +14,7 @@ import java.util.Set;
  * must never run for a locked spectator: it would move the void spectator to an authenticated
  * player and stream overworld chunks/entities.</p>
  *
- * <p><b>P1-2 (S2C pre-void filter):</b> between the vanilla login and the moment the player is
+ * <p><b>(S2C pre-void filter):</b> between the vanilla login and the moment the player is
  * moved into {@code unilogin:void}, all world-data / entity / position / block / particle / sound
  * / map / world-border packets are dropped for that player. Login, respawn, custom payload,
  * keep-alive, chat, title/subtitle/actionbar, inventory, recipes and command tree packets pass.
@@ -53,7 +53,7 @@ public final class IsolationSecurityPolicy {
             "ServerboundSetStructureBlockPacket", "ServerboundSignUpdatePacket",
             "ServerboundSwingPacket", "ServerboundTeleportToEntityPacket");
 
-    /** S2C packets dropped for a locked player during the pre-void window (P1-2). */
+    /** S2C packets dropped for a locked player during the pre-void window. */
     public static final Set<String> PRE_VOID_S2C_DROP = Set.of(
             "ClientboundAddEntityPacket", "ClientboundAddExperienceOrbPacket",
             "ClientboundAddMobPacket", "ClientboundAddPaintingPacket",
@@ -83,13 +83,13 @@ public final class IsolationSecurityPolicy {
             "ClientboundStopSoundPacket", "ClientboundTagQueryPacket",
             "ClientboundTeleportEntityPacket", "ClientboundUpdateAttributesPacket",
             "ClientboundUpdateMobEffectPacket",
-            // task-96: metadata must never reach a pre-void player.
+            // metadata must never reach a pre-void player.
             "ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket",
             "ClientboundBossEventPacket");
 
     /**
-     * task-96: Team / Scoreboard (sidebar) / BossBar metadata packets suppressed for the whole
+     * Team / Scoreboard (sidebar) / BossBar metadata packets suppressed for the whole
      * locked void episode. On /logout relock the client's already-received model is actively
      * cleared (team remove, score remove, objective remove, display slots null, bossbar remove);
      * the deliberate clear packets bypass the filter, and authentication re-syncs the metadata.
@@ -98,11 +98,11 @@ public final class IsolationSecurityPolicy {
             "ClientboundSetPlayerTeamPacket", "ClientboundSetObjectivePacket",
             "ClientboundSetDisplayObjectivePacket", "ClientboundSetScorePacket",
             "ClientboundBossEventPacket",
-            // task-104: Tab header/footer and the combat-kill (death screen) packet.
+            // Tab header/footer and the combat-kill (death screen) packet.
             "ClientboundTabListPacket", "ClientboundPlayerCombatKillPacket");
 
     /**
-     * task-104: in 1.17.1 there is no separate clientbound player-chat / system-chat packet — all
+     * in 1.17.1 there is no separate clientbound player-chat / system-chat packet — all
      * chat shares {@code ClientboundChatPacket} with a {@code ChatType} (CHAT / SYSTEM / GAME_INFO):
      * CHAT with a non-zero sender is other players' chat (dropped); SYSTEM translatable messages
      * for join/leave or death are dropped; SYSTEM literal messages (UniLogin guide / errors /
@@ -110,11 +110,11 @@ public final class IsolationSecurityPolicy {
      */
     public static final String CHAT_PACKET = "ClientboundChatPacket";
 
-    /** task-104: vanilla 1.17.1 system-chat translation keys for join/leave broadcasts. */
+    /** vanilla 1.17.1 system-chat translation keys for join/leave broadcasts. */
     public static final Set<String> JOIN_LEAVE_MESSAGE_KEYS = Set.of(
             "multiplayer.player.joined", "multiplayer.player.left", "multiplayer.player.joined.renamed");
 
-    /** task-104: vanilla 1.17.1 death message translation keys all start with this prefix. */
+    /** vanilla 1.17.1 death message translation keys all start with this prefix. */
     public static final String DEATH_MESSAGE_KEY_PREFIX = "death.";
 
     /** True when a serverbound play packet is allowed to reach vanilla handlers for a locked player. */
@@ -150,17 +150,17 @@ public final class IsolationSecurityPolicy {
         return "ClientboundPlayerInfoPacket".equals(packetSimpleName);
     }
 
-    /** task-96: true when a new Team/Scoreboard/BossBar packet must be dropped while locked. */
+    /** true when a new Team/Scoreboard/BossBar packet must be dropped while locked. */
     public static boolean isLockedInfoS2CDrop(String packetSimpleName) {
         return packetSimpleName != null && LOCKED_INFO_S2C_DROP.contains(packetSimpleName);
     }
 
-    /** task-104: true for a vanilla join/leave system-chat translation key. */
+    /** true for a vanilla join/leave system-chat translation key. */
     public static boolean isJoinLeaveMessageKey(String key) {
         return key != null && JOIN_LEAVE_MESSAGE_KEYS.contains(key);
     }
 
-    /** task-104: true for a vanilla death-message translation key (death.attack.*, death.fell.*, ...). */
+    /** true for a vanilla death-message translation key (death.attack.*, death.fell.*, ...). */
     public static boolean isDeathMessageKey(String key) {
         return key != null && key.startsWith(DEATH_MESSAGE_KEY_PREFIX);
     }

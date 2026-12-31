@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (UX_STANDARD 2026-12-25 clarification):
+ * Pure style/timing policy for title-mode login reminders (clarification):
  * persistent gradient title, command-only subtitle, and a per-second actionbar (overlay) carrying
  * the remaining time + remaining attempts. The countdown lives ONLY in the actionbar; the subtitle
  * is a static command hint. No Minecraft types here so the values are unit-testable.

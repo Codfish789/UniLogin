@@ -270,7 +270,7 @@ public final class AuthManager implements ApiBackend {
         public boolean chatGuided;
         /** Forced-CHAT serverAnnouncement chat line is sent at most once per connection. */
         public boolean chatAnnouncementSent;
-        // UX_STANDARD reminder/title state
+        // reminder/title state
         public long lastGuidanceAt;
         public boolean reminderActive;
         public long nextReminderAt;
@@ -278,7 +278,7 @@ public final class AuthManager implements ApiBackend {
         public long nextTitleRefreshAt;
         /** Late ClientSettings/language change: re-send title + subtitle + actionbar in the new locale. */
         public boolean titleRefreshAll;
-        // UX_STANDARD void isolation state (return anchor + original game mode)
+        // void isolation state (return anchor + original game mode)
         public boolean inVoid;
         public String returnDim;
         public double returnX;
@@ -311,7 +311,7 @@ public final class AuthManager implements ApiBackend {
     private final RuntimeBridge bridge;
     private final Map<UUID, Session> sessions = new ConcurrentHashMap<>();
     /**
-     * task-76 P1-2: players whose connection was just created and whose pre-void outbound world
+     * players whose connection was just created and whose pre-void outbound world
      * data must be dropped until they are actually inside {@code unilogin:void} (or exempt/auto
      * authenticated / lockdown fallback). Populated from the packet-listener constructor hook.
      */
@@ -410,7 +410,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     /**
-     * UX_STANDARD §5.2 (2b2t-style waiting room): true while this session is locked inside
+     * (2b2t-style waiting room): true while this session is locked inside
      * {@code unilogin:void}. Such a player is completely frozen: the server snaps it back to its
      * void anchor every tick and rejects every position packet immediately (look-only is allowed).
      */
@@ -437,7 +437,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     /**
-     * task-76 P1-2: true while outbound world-data packets for this player must be dropped (before
+     * true while outbound world-data packets for this player must be dropped (before
      * the player has entered the void). Clears the pending mark as soon as the player is in void,
      * exempt/authenticated or closed. The marker also protects metadata until placement.
      */
@@ -731,7 +731,7 @@ public final class AuthManager implements ApiBackend {
      *
      * <p>This method only inspects the in-memory session table and writes one audit record; it
      * never mutates a session, touches storage or sends a protocol frame. Platform layers must
-     * skip this check when authentication is dormant/exempt (RUNTIME §3.6), as they do for the
+     * skip this check when authentication is dormant/exempt, as they do for the
      * regular join path.</p>
      *
      * @return the localized disconnect text when this join must be refused, otherwise {@code null}
@@ -774,7 +774,7 @@ public final class AuthManager implements ApiBackend {
             return;
         }
         long now = now();
-        // UX_STANDARD §5.2: stale playerdata left in unilogin:void (crash/force-kill) is rescued to
+        // stale playerdata left in unilogin:void (crash/force-kill) is rescued to
         // the overworld spawn with a normal game mode before the regular join flow starts.
         if (IsolationPolicy.isVoidDimension(bridge.dimension(playerId)) && !rescueStaleVoid(playerId)) {
             bridge.disconnect(playerId, i18n.text(locale(null), "unilogin.kick.restoreFailed"));
@@ -819,7 +819,7 @@ public final class AuthManager implements ApiBackend {
             s.loaded = true;
             s.authSource = s.strongPremium ? AuthSource.PREMIUM_VERIFIED : AuthSource.OFFLINE;
             sessions.put(playerId, s);
-            // task-76: player-info packets were stripped to self-only during the join window;
+            // player-info packets were stripped to self-only during the join window;
             // an exempt session needs the real Tab list back.
             bridge.restorePlayerList(playerId);
             bridge.restoreScoreboardAndBossBars(playerId);
@@ -947,14 +947,14 @@ public final class AuthManager implements ApiBackend {
             kickDisconnect(s, ResultCode.ERR_ACCOUNT_TEMP_BANNED, rem, null);
             return;
         }
-        // SCHEMA §3.3.2: strongly trusted premium arrival without an account auto-provisions a
+        // strongly trusted premium arrival without an account auto-provisions a
         // PREMIUM_VERIFIED row (password_hash NULL). Without strong evidence nothing is provisioned.
         if (account == null && !offlineArrival && s.strongPremium) {
             beginPremiumProvision(s, epoch, now);
             return;
         }
         if (account != null && !account.hasPassword() && !s.strongPremium) {
-            // SCHEMA §3.3.1: a PREMIUM_VERIFIED row without password cannot be used (or given a
+            // a PREMIUM_VERIFIED row without password cannot be used (or given a
             // password) without strong evidence; Fail-Closed.
             denyConflict(s, "premium_unverified", account);
             return;
@@ -981,7 +981,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     /**
-     * Auto-provisions a strongly trusted premium account on first join (SCHEMA §3.3.2). The DB write
+     * Auto-provisions a strongly trusted premium account on first join. The DB write
      * runs on the bounded auth pool; the session stays locked (loaded=false, no Challenge) until it
      * completes. PREMIUM_AUTO_PASS/PREMIUM_OPTIONAL authenticate immediately without a password;
      * REQUIRE_ALL keeps the player locked and opens the first-set-password (REGISTER) flow.
@@ -1040,7 +1040,7 @@ public final class AuthManager implements ApiBackend {
                                 releaseLockedVitals(s);
                                 s.remainingAttempts = 0xFF;
                                 s.form = Protocol.FORM_LOGIN;
-                                // task-76: restore the full Tab list stripped during the lock window.
+                                // restore the full Tab list stripped during the lock window.
                                 bridge.restorePlayerList(s.key);
                                 bridge.restoreScoreboardAndBossBars(s.key);
                                 s.nonces.clear();
@@ -1400,7 +1400,7 @@ public final class AuthManager implements ApiBackend {
         int ttlSec = (int) Math.max(1L, (Math.min(expires, s.authDeadline) - now + 999L) / 1000L);
         int authSec = remainingSeconds(s);
         int defaultMode = LoginModePolicy.challengeDefaultUiMode(config.ui.loginMode, config.defaultUiIsGui());
-        // RUNTIME §2.1 / I18N_KEYS §4.4: title = localized unilogin.gui.title plain projection (<=128 B);
+        // title = localized unilogin.gui.title plain projection (<=128 B);
         // welcome = language.serverAnnouncement plain projection ({player} replaced, & codes stripped,
         // newlines kept, <=512 B; empty announcement -> zero bytes).
         String title = StrictUtf8.truncateUtf8(i18n.plain(locale(s), "unilogin.gui.title"), 128);
@@ -1657,7 +1657,7 @@ public final class AuthManager implements ApiBackend {
             s.clientLocale = I18n.normalize(locale);
             String newResolved = i18n.resolveLocale(locale(s));
             if (!newResolved.equals(oldResolved) && s.titleActive) {
-                // UX_STANDARD 2026-12-25: a late ClientSettings/language change must refresh the
+                // a late ClientSettings/language change must refresh the
                 // whole reminder (persistent title + command subtitle + actionbar), not just one
                 // line. Do the actual re-send on the next reminder tick.
                 s.titleRefreshAll = true;
@@ -1727,7 +1727,7 @@ public final class AuthManager implements ApiBackend {
             timeoutKick(s);
             return;
         }
-        // UX_STANDARD §5: isolationMode reload takes effect for locked sessions.
+        // isolationMode reload takes effect for locked sessions.
         boolean wantVoid = voidEffective();
         if (wantVoid != s.inVoid) {
             if (wantVoid) {
@@ -1848,7 +1848,7 @@ public final class AuthManager implements ApiBackend {
         boolean register = s.form == Protocol.FORM_REGISTER;
         String loc = locale(s);
         if (!s.chatGuided) {
-            // UX_STANDARD §3: exactly one initial short chat guide; title-mode reminders are then
+            // exactly one initial short chat guide; title-mode reminders are then
             // persistent (title + per-second subtitle) and chat-mode reminders every interval.
             s.chatGuided = true;
             s.lastGuidanceAt = now;
@@ -2050,7 +2050,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     private String reminderSubtitle(Session s, String loc, boolean register) {
-        // UX_STANDARD 2026-12-25: subtitle is ONLY the command hint (no seconds/countdown);
+        // subtitle is ONLY the command hint (no seconds/countdown);
         // the countdown and remaining attempts live in the actionbar overlay.
         return i18n.text(loc, register ? "unilogin.reminder.subtitle.register" : "unilogin.reminder.subtitle.login");
     }
@@ -2106,7 +2106,7 @@ public final class AuthManager implements ApiBackend {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD isolation / logout
+    // ------------------------------------------------------------------ isolation / logout
 
     /** void is effective only when configured and compatible protection options are off. */
     private boolean voidEffective() {
@@ -2129,7 +2129,7 @@ public final class AuthManager implements ApiBackend {
     }
 
     /**
-     * UX_STANDARD §5.2: moves a locked session into the empty {@code unilogin:void} dimension as
+     * moves a locked session into the empty {@code unilogin:void} dimension as
      * SPECTATOR at this UUID's deterministic spot, remembering the original dimension/position/
      * rotation/game mode for auth success and disconnect fallback.
      */
@@ -2169,7 +2169,7 @@ public final class AuthManager implements ApiBackend {
             s.returnGameMode = gm;
             s.returnAnchorSet = true;
             bridge.setGameMode(s.key, 3); // SPECTATOR: cannot break/place/interact or take damage
-            // Mark inVoid BEFORE the teleport: the P1-2 outbound filter keys off !inVoid, and the
+            // Mark inVoid BEFORE the teleport: the outbound filter keys off !inVoid, and the
             // void respawn/position packets of this very teleport must pass through. Reverted on
             // failure so the fallback lockdown path behaves exactly as before.
             s.inVoid = true;
@@ -2205,7 +2205,7 @@ public final class AuthManager implements ApiBackend {
         if (!s.inVoid) {
             return true;
         }
-        // Hardening §2.1 defense-in-depth: a void restore mutates world/game-mode/player data and
+        // defense-in-depth: a void restore mutates world/game-mode/player data and
         // must only run on the server thread. Forge void paths are audited main-thread today
         // (applyOutcome runs via bridge.runOnMain; timeout/quit/kick come from server events/ticks),
         // but a stray off-thread caller (e.g. a loader disconnect callback) must never race the
@@ -2291,7 +2291,7 @@ public final class AuthManager implements ApiBackend {
         return ClientViewPolicy.logoutChat(compatible, compatible && s.mode == Protocol.UI_MODE_GUI);
     }
 
-    /** UX_STANDARD §3: /logout emits at most one short chat line (none for a GUI-mode client). */
+    /** /logout emits at most one short chat line (none for a GUI-mode client). */
     private void sendLogoutLine(Session s, ClientViewPolicy.LogoutChat kind) {
         if (kind == null || kind == ClientViewPolicy.LogoutChat.NONE) {
             return;
@@ -2561,7 +2561,7 @@ public final class AuthManager implements ApiBackend {
         s.lastGuiOpenAt = now;
         int guiOpen = 1;
         // ModeState reason: COMMAND for /login gui, CLIENT_MODE_SWITCH for MODE_SWITCH(GUI)
-        // (PROTOCOL §6.7); OpenGui keeps the caller's GUI reason (COMMAND/CLIENT_REQUEST/REAUTH).
+        // OpenGui keeps the caller's GUI reason (COMMAND/CLIENT_REQUEST/REAUTH).
         int modeReason = reason == Protocol.GUI_REASON_CLIENT_REQUEST ? Protocol.REASON_CLIENT_MODE_SWITCH
                 : (reason == Protocol.GUI_REASON_COMMAND ? Protocol.REASON_COMMAND : reason);
         if (LoginModePolicy.forcedGui(config.ui.loginMode)) {
@@ -3109,7 +3109,7 @@ public final class AuthManager implements ApiBackend {
             return o;
         }
         // New account registration.
-        // RUNTIME §2.7: per-IP registration limit only applies to a confirmed real IP; loopback and
+        // per-IP registration limit only applies to a confirmed real IP; loopback and
         // unconfirmed proxy connections skip it entirely (not just a warning).
         if (config.registration.maxAccountsPerIp > 0 && c.ipConfirmed && !ipWhitelisted(c.ip)) {
             long count = Storage.now(storage.countAccountsByIp(c.ip));
@@ -3228,7 +3228,7 @@ public final class AuthManager implements ApiBackend {
 
 
     /**
-     * Hardening §1: only policy/registration-state failures consume the shared per-connection
+     * only policy/registration-state failures consume the shared per-connection
      * attempt budget. Infrastructure, ledger/state and usage errors never count.
      */
     static boolean registerFailureCounts(int code) {
@@ -3280,7 +3280,7 @@ public final class AuthManager implements ApiBackend {
                 // State first, then the return teleport: a new packet listener created by the
                 // dimension change must not be re-marked as a pre-void join, and the outbound
                 // filter must already be off for the return respawn/position packets.
-                // task-76: restore the full player-info / Tab list (filtered to self-only while locked).
+                // restore the full player-info / Tab list (filtered to self-only while locked).
                 bridge.restorePlayerList(s.key);
                 bridge.restoreScoreboardAndBossBars(s.key);
                 s.authSource = o.source;
@@ -3300,7 +3300,7 @@ public final class AuthManager implements ApiBackend {
                                 : AuthMethod.PASSWORD)));
                 if (viaProtocol) {
                     sendAuthResult(s, o.action == 0 ? action : o.action, rid, 0, 0xFF, 0, 0, o.authMethod);
-                    // UX_STANDARD §2/§3: one green confirmation line after GUI / protocol auth success.
+                    // one green confirmation line after GUI / protocol auth success.
                     chat(s, ClientViewPolicy.authSuccessChatKey(action == Protocol.ACTION_REGISTER));
                 } else {
                     if (s.hello && s.clientCompatible) {
@@ -3347,7 +3347,7 @@ public final class AuthManager implements ApiBackend {
             }
             return;
         }
-        // Hardening §1: failed registration consumes the same per-connection attempt budget as a
+        // failed registration consumes the same per-connection attempt budget as a
         // failed login. The decrement happens before the viaProtocol/chat split so both paths
         // report/observe the same remaining count (chat errors also show attempts where relevant).
         if (action == Protocol.ACTION_REGISTER && registerFailureCounts(o.code)) {
@@ -3954,7 +3954,7 @@ public final class AuthManager implements ApiBackend {
         if (guiRelock) {
             clearTitle(s);
         }
-        // UX_STANDARD §5.2: /logout and /unregister of an authenticated player re-enter void when
+        // /logout and /unregister of an authenticated player re-enter void when
         // configured; the current position/game mode becomes the new return anchor. Lockdown keeps
         // its current-position anchor (do not trigger pending restore or teleport on /logout).
         if (!(voidEffective() && enterVoidIsolation(s))) {
@@ -3969,7 +3969,7 @@ public final class AuthManager implements ApiBackend {
                 s.anchorSet = true;
             }
         }
-        // task-96 / Fabric task-91 parity: the outbound filter only stops NEW metadata packets;
+        // Fabric parity: the outbound filter only stops NEW metadata packets;
         // Team / Scoreboard (sidebar) / BossBar metadata already on the client from the
         // authenticated phase must be actively cleared (and other players hidden from Tab) on
         // every /logout or /unregister relock. Auth success re-syncs all of it.
