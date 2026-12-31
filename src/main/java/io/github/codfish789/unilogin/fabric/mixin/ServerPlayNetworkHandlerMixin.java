@@ -109,7 +109,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * return a void-isolated player to the real world BEFORE vanilla removes and saves the
      * player, so even an abrupt client disconnect never persists the void position/gamemode.
      */
     @Inject(method = "onDisconnected", at = @At("HEAD"))
@@ -137,7 +137,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
                     s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
                             packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
                 } else {
-                    // task-73: look-only packets are allowed through to vanilla (camera may turn);
+                    // look-only packets are allowed through to vanilla (camera may turn);
                     // sync the anchor orientation so snap-backs never reset the view.
                     s.onLookPacket(player, packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
                 }
@@ -200,7 +200,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
-            // task-36: correct client-side prediction (ghost holes / predicted item changes) by
+            // correct client-side prediction (ghost holes / predicted item changes)
             // sending the authoritative block state(s) / inventory back to this player.
             try {
                 UniLoginServer s = UniLoginServer.peek();
@@ -364,9 +364,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    // ------------------------------------------------------------------ task-76 P0-1: deny-by-default audit
+    // ------------------------------------------------------------------ deny-by-default audit
 
-    /** P0-1: vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
+    /** vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
     @Inject(method = "onSpectatorTeleport", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSpectatorTeleport(SpectatorTeleportC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {

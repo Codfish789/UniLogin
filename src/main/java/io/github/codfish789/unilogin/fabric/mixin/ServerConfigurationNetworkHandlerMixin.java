@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 1.20.6 adaptation of the 1.20.1-Fabric task-81 P1 duplicate-login guard.
+ * 1.20.6 adaptation of the 1.20.1-Fabric duplicate-login guard.
  *
  * <p>In 1.20.6 the login handler no longer calls {@code PlayerManager.createPlayer}; the
  * configuration handler's {@code onReady(ReadyC2SPacket)} performs the vanilla

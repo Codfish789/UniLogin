@@ -130,7 +130,7 @@ final class ClientConfig {
     }
 
     /**
-     * REMEMBER_PASSWORD_SPEC §3.1: the saved password for exactly this (server, username) pair,
+     * the saved password for exactly this (server, username) pair,
      * matched case-insensitively; null when there is no record, it does not match, or it cannot
      * be decoded/validated.
      */
@@ -142,7 +142,7 @@ final class ClientConfig {
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return null;
         }
-        // Security P1: compare IDNA-canonical server keys with equals(), never equalsIgnoreCase
+        // Security compare IDNA-canonical server keys with equals(), never equalsIgnoreCase
         // (Java equalsIgnoreCase equates 'i' with dotless 'ı', which are different DNS hosts).
         String key = ServerKeyNormalizer.normalize(server);
         if (key.isEmpty() || !ServerKeyNormalizer.normalize(rememberedServer).equals(key)
@@ -153,7 +153,7 @@ final class ClientConfig {
         return RememberedSecret.decode(rememberedServer, rememberedUsername, rememberedPassword);
     }
 
-    /** REMEMBER_PASSWORD_SPEC §3.3: store/overwrite the single remembered record (empty -> forget). */
+    /** store/overwrite the single remembered record (empty -> forget). */
     static synchronized void rememberLogin(String server, String username, String password) {
         ensureLoaded();
         String key = ServerKeyNormalizer.normalize(server);
@@ -169,7 +169,7 @@ final class ClientConfig {
         save();
     }
 
-    /** REMEMBER_PASSWORD_SPEC §3.3: drop the remembered record and remove the three JSON fields. */
+    /** drop the remembered record and remove the three JSON fields. */
     static synchronized void forgetRemembered() {
         ensureLoaded();
         clearRememberedFields();
@@ -185,7 +185,7 @@ final class ClientConfig {
         if (!isRecordPresent() || server == null || server.isEmpty() || username == null || username.isEmpty()) {
             return;
         }
-        // Security P1: IDNA-canonical server key comparison (no equalsIgnoreCase); username uses Locale.ROOT.
+        // Security IDNA-canonical server key comparison (no equalsIgnoreCase); username uses Locale.ROOT.
         String key = ServerKeyNormalizer.normalize(server);
         if (key.isEmpty() || !ServerKeyNormalizer.normalize(rememberedServer).equals(key)
                 || !rememberedUsername.toLowerCase(Locale.ROOT).equals(username.toLowerCase(Locale.ROOT))) {

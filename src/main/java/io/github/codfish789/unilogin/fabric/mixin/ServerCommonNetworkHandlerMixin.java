@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 1.20.6 adaptation of the 1.20.1-Fabric task-76/82 security filters.
+ * 1.20.6 adaptation of the 1.20.1-Fabric security filters.
  *
  * <p>In 1.20.6 {@code sendPacket}, {@code onPong} and {@code onResourcePackStatus} live on the
  * shared {@link ServerCommonNetworkHandler} (not on {@code ServerPlayNetworkHandler}). The same
@@ -45,7 +45,7 @@ public abstract class ServerCommonNetworkHandlerMixin {
         }
     }
 
-    /** task-76: Pong C2S carries no game data and is denied while locked (allowlist policy). */
+    /** Pong C2S carries no game data and is denied while locked (allowlist policy). */
     @Inject(method = "onPong", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyPong(CommonPongC2SPacket packet, CallbackInfo ci) {
         if (unilogin$lockedPlayConnection()) {
@@ -53,7 +53,7 @@ public abstract class ServerCommonNetworkHandlerMixin {
         }
     }
 
-    /** task-76: resource-pack status C2S is denied while locked (no world/asset side channels). */
+    /** resource-pack status C2S is denied while locked (no world/asset side channels). */
     @Inject(method = "onResourcePackStatus", at = @At("HEAD"), cancellable = true)
     private void unilogin$denyResourcePackStatus(ResourcePackStatusC2SPacket packet, CallbackInfo ci) {
         if (unilogin$lockedPlayConnection()) {
@@ -62,7 +62,7 @@ public abstract class ServerCommonNetworkHandlerMixin {
     }
 
     /**
-     * task-76/82 outbound isolation filter (all locked void episodes). Moved from
+     * outbound isolation filter (all locked void episodes). Moved
      * {@code ServerPlayNetworkHandler.sendPacket} to the common handler for 1.20.6.
      */
     @Inject(method = "send(Lnet/minecraft/network/packet/Packet;Lnet/minecraft/network/PacketCallbacks;)V",

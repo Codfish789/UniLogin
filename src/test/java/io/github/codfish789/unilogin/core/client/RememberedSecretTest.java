@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 /**
- * REMEMBER_PASSWORD_SPEC §2/§6.1: v1 obfuscation vectors, case-insensitive key derivation,
+ * v1 obfuscation vectors, case-insensitive key derivation,
  * tamper/check rejection, strict UTF-8, empty/non-v1 input and no plaintext leakage.
  */
 class RememberedSecretTest {

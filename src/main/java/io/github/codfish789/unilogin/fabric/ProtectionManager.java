@@ -96,7 +96,7 @@ public final class ProtectionManager {
         s.anchored = true;
         s.anchorDimension = player.getWorld().getRegistryKey().getValue().toString();
         s.anchorX = player.getX();
-        // task-139: anchor landing - a mid-air relock anchor (knockback before /logout) is moved
+        // anchor landing - a mid-air relock anchor (knockback before /logout) is moved
         // down to safe ground so /login never restores the player floating. On flat ground this is
         // the current Y unchanged; void mode's own spot anchor is set later by enterVoidIsolation.
         s.anchorY = groundedAnchorY(player);
@@ -116,7 +116,7 @@ public final class ProtectionManager {
         if (blindnessEnabled()) {
             applyBlindness(s, player);
         }
-        // task-139: clear existing mob targets / brain ATTACK_TARGET memories already locked on
+        // clear existing mob targets / brain ATTACK_TARGET memories already locked on
         // this player (cancelling new targets is done by MobEntityMixin, and enforce() sweeps).
         clearMobTargetsForLocked(player);
     }
@@ -131,13 +131,13 @@ public final class ProtectionManager {
         if (!s.anchored || player == null) {
             return false;
         }
-        // task-43: stale void playerdata (crash / forced disconnect): return to the overworld safe
+        // stale void playerdata (crash / forced disconnect): return to the overworld safe
         // spawn + default gamemode first; then continue with the normal flow (which may re-enter void).
         String curDim = player.getWorld().getRegistryKey().getValue().toString();
         if (IsolationPolicy.isVoidDimension(curDim) && !rescueFromVoid(s, player)) {
             return false;
         }
-        // task-43: void isolation mode (default lockdown keeps the normal anchor below).
+        // void isolation mode (default lockdown keeps the normal anchor below).
         if (voidIsolationEffective()) {
             if (enterVoidIsolation(s, player, true)) {
                 return true;
@@ -155,7 +155,7 @@ public final class ProtectionManager {
     }
 
     public static void onUnlock(AuthSession s, ServerPlayerEntity player) {
-        // task-43: leave the void before restoring the normal lock/unlock state (restores gamemode + position).
+        // leave the void before restoring the normal lock/unlock state (restores gamemode + position).
         restoreFromVoid(s, player);
         clearBlindness(s, player);
         s.vitalSnapshotSaved = false;
@@ -181,7 +181,7 @@ public final class ProtectionManager {
         return refreshAnchor(s, player);
     }
 
-    // ------------------------------------------------------------------ task-43 void isolation
+    // ------------------------------------------------------------------ void isolation
 
     private static final String VOID_DIM = IsolationPolicy.VOID_DIMENSION;
     private static final String OVERWORLD_DIM = IsolationPolicy.OVERWORLD_DIMENSION;
@@ -273,7 +273,7 @@ public final class ProtectionManager {
     private static boolean enterVoidIsolation(AuthSession s, ServerPlayerEntity player, boolean saveCurrent) {
         ServerWorld vw = voidWorld(player);
         if (vw == null) {
-            // task-76: mark failed so the pre-void outbound filter stops and lockdown can work.
+            // mark failed so the pre-void outbound filter stops and lockdown can work.
             s.isolationVoidFailed = true;
             UniLoginServer srv = UniLoginServer.peek();
             if (srv != null) {
@@ -295,7 +295,7 @@ public final class ProtectionManager {
                 } else {
                     s.isolationReturnDim = dim;
                     s.isolationReturnX = player.getX();
-                    // task-139: /logout while mid-air saves a grounded return anchor (void spot is
+                    // /logout while mid-air saves a grounded return anchor (void spot is
                     // unaffected; entering void still places the locked player at the grid spot).
                     s.isolationReturnY = groundedAnchorY(player);
                     s.isolationReturnZ = player.getZ();
@@ -305,7 +305,7 @@ public final class ProtectionManager {
                 }
             }
             IsolationPolicy.VoidSpot spot = IsolationPolicy.voidSpot(s.playerId);
-            // task-76: flip the isolation flag/anchor BEFORE changeGameMode+teleport so the
+            // flip the isolation flag/anchor BEFORE changeGameMode+teleport so the
             // pre-void outbound filter lets the Respawn/PositionLook/void-chunk packets through.
             s.isolationVoidFailed = false;
             s.isolationVoidActive = true;
@@ -350,7 +350,7 @@ public final class ProtectionManager {
         if (s == null || !s.isolationVoidActive || player == null) {
             return false;
         }
-        // HARDENING §2.1 defense-in-depth (1.21.1-Fabric crash): never mutate world/gamemode state off the
+        // defense-in-depth (1.21.1-Fabric crash): never mutate world/gamemode state off the
         // server thread. Fabric DISCONNECT is hopped to the server thread in UniLoginServer.onDisconnect;
         // any remaining off-thread caller is refused here (callers already defer/schedule).
         MinecraftServer srv = player.getServer();
@@ -432,14 +432,14 @@ public final class ProtectionManager {
         }
     }
 
-    /** task-139: whether protection.mobTargetImmunity is enabled (default true). */
+    /** whether protection.mobTargetImmunity is enabled (default true). */
     public static boolean mobTargetImmunityEnabled() {
         UniLoginServer srv = UniLoginServer.peek();
         return srv != null && srv.mobTargetImmunityEnabled();
     }
 
     /**
-     * task-139: safe anchor Y for the player's current column. Scans at most 24 blocks down from
+     * safe anchor Y for the player's current column. Scans at most 24 blocks down
      * floor(Y) for the highest solid non-liquid block with two passable blocks above; returns
      * groundBlockY + 1 (flat ground at y=-60 stays -60.0). Falls back to current Y when no safe
      * column exists. Used for lockdown/relock anchors and for the void return anchor saved before
@@ -478,7 +478,7 @@ public final class ProtectionManager {
     }
 
     /**
-     * task-139 (Fabric equivalent of Forge LivingChangeTargetEvent + clear pass): mobs must not
+     * (Fabric equivalent of Forge LivingChangeTargetEvent + clear pass): mobs must not
      * target a locked player. New targets are blocked in MobEntityMixin.setTarget; this sweep
      * clears already-acquired targets, last-attacker links, brain ATTACK_TARGET / ANGRY_AT
      * memories of nearby mobs. Called on lock/relock, and every 8 ticks from enforce() for any
@@ -575,7 +575,7 @@ public final class ProtectionManager {
         float lookYaw = p.getYaw();
         float lookPitch = p.getPitch();
         if (voidLock) {
-            // task-73: void hard freeze — checked EVERY tick, any drift/wrong dimension pulled back
+            // void hard freeze — checked EVERY tick, any drift/wrong dimension pulled back
             // immediately with NO 250ms throttle; the player's current camera yaw/pitch is preserved
             // and never reset (look-only packets are allowed through; anchors follow the camera).
             boolean voidMoved = wrongDimension
@@ -675,7 +675,7 @@ public final class ProtectionManager {
             if (attacker != null) {
                 p.setAttacker(null);
             }
-            // task-139: periodic sweep for brain-based / direct target assignments that bypassed
+            // periodic sweep for brain-based / direct target assignments that bypassed
             // MobEntityMixin.setTarget. Cheap (nearby mobs only) and every 8 ticks.
             if ((p.age & 7) == 0) {
                 clearMobTargetsForLocked(p);

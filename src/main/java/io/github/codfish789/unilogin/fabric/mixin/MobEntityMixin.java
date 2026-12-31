@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-139: Fabric mob-target protection for locked (unauthenticated) players.
+ * Fabric mob-target protection for locked (unauthenticated) players.
  *
  * <p>Forge has a cancelable {@code LivingChangeTargetEvent}; Fabric has no equivalent event.
  * This mixin cancels {@link MobEntity#setTarget(LivingEntity)} when the new target is a locked

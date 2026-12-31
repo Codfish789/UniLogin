@@ -8,7 +8,7 @@ import java.util.function.IntPredicate;
  * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code void} (default since task-73): unauthenticated players are moved to the custom empty
+ *   <li>{@code void} (default): unauthenticated players are moved to the custom empty
  *       dimension {@code unilogin:void} as spectators (no terrain, per-player spread spot) and their
  *       movement is completely frozen at the spot (2b2t-style waiting server; only looking around
  *       is allowed) until authentication succeeds.</li>
@@ -26,7 +26,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
-    /** task-73: default isolation is void (missing key / invalid value fall back to void). */
+    /** default isolation is void (missing key / invalid value fall back to void). */
     public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
@@ -37,7 +37,7 @@ public final class IsolationPolicy {
     public static final int VOID_GRID_CENTER = 1024;
     public static final int VOID_GRID_INDEX_MASK = 0x7FF;
     public static final double VOID_Y = 100.0;
-    /** task-73: any accepted position packet beyond this epsilon is immediately snapped back. */
+    /** any accepted position packet beyond this epsilon is immediately snapped back. */
     public static final double VOID_MOVE_EPSILON = 1e-4;
 
     /** One deterministic void position (feet coordinates, block centre + 0.5). */
@@ -45,7 +45,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-73: case-insensitive/trim; only an explicit {@code "lockdown"} selects lockdown, every
+     * case-insensitive/trim; only an explicit {@code "lockdown"} selects lockdown, every
      * other value (void, invalid, empty, null) normalizes to the default {@code void}.
      */
     public static String normalizeMode(String raw) {
@@ -84,7 +84,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-73: movement is hard-frozen while an anchored unauthenticated player is void-isolated.
+     * movement is hard-frozen while an anchored unauthenticated player is void-isolated.
      * Look-only packets remain allowed (camera may turn), but any position change must be undone
      * immediately by the server and the client Mod clears movement input/velocity locally.
      */
@@ -92,14 +92,14 @@ public final class IsolationPolicy {
         return anchored && isolationVoidActive;
     }
 
-    /** task-73: true when a position differs from the anchor by more than {@code eps} on any axis. */
+    /** true when a position differs from the anchor by more than {@code eps} on any axis. */
     public static boolean movedBeyond(double x, double y, double z, double anchorX, double anchorY,
                                       double anchorZ, double eps) {
         return Math.abs(x - anchorX) > eps || Math.abs(y - anchorY) > eps || Math.abs(z - anchorZ) > eps;
     }
 
     /**
-     * task-139 (anchor landing): resolve a safe anchor Y from the player's current Y by scanning
+     * (anchor landing): resolve a safe anchor Y from the player's current Y by scanning
      * downward (at most 24 blocks) for the highest full solid non-liquid block that has two
      * passable blocks above it; the anchor becomes {@code groundBlockY + 1}. On flat ground
      * (feet at y=-60, solid block at y=-61) this returns -60.0 unchanged; for a mid-air player
@@ -129,7 +129,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-76: gating for the pre-void outbound world-data filter (P1-2). True only while void
+     * gating for the pre-void outbound world-data filter. True only while void
      * isolation is effectively usable (configured AND void world loaded AND not fallen back), the
      * session exists and is a live unauthenticated locked session, the player has NOT yet entered
      * void, and the player is currently in a non-void world. In every other case (explicit

@@ -5,7 +5,7 @@ package io.github.codfish789.unilogin.core.client;
  * so the ordering rules that caused the real-client "Challenge wiped by JOIN reset" defect are
  * unit-testable independently of the game runtime.
  *
- * <p>Fix for the P0 defect: connection state reset is performed at {@code ClientPlayConnectionEvents.INIT}
+ * <p>connection state reset is performed at {@code ClientPlayConnectionEvents.INIT}
  * (queued before any play packet task), NOT at {@code JOIN} ({@code JOIN} fires on the render thread
  * after the Challenge task was already queued, so a queued reset would wipe an accepted Challenge and
  * the sent ClientHello). A defensive {@code onConnectionJoin} reset only runs when no challenge/hello
@@ -21,7 +21,7 @@ public final class ClientResetPolicy {
         return !authenticated && !helloSent && !hasChallengeKey;
     }
 
-    /** Challenge routing decision (PROTOCOL §6.8: a new Challenge after /logout starts a new episode). */
+    /** Challenge routing decision (a new Challenge after /logout starts a new episode). */
     public enum ChallengeDecision {
         /** Fresh Challenge for an unauthenticated connection. */
         ACCEPT,
