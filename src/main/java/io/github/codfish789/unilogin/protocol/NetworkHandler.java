@@ -178,11 +178,11 @@ public final class NetworkHandler {
                 .send(new ServerboundCustomPayloadPacket(new UniLoginPayload(messageType, Wire.withDiscriminator(messageType, appFrame), false)));
     }
 
-    /** H-07: immutable copy of payload bytes extracted safely on the Netty thread before server-thread dispatch. */
+    /** immutable copy of payload bytes extracted safely on the Netty thread before server-thread dispatch. */
     public record ExtractedFrame(int messageType, byte[] appFrame, boolean oversized) {
     }
 
-    /** H-07: safely copies bytes out of NeoForge 20.2 SimplePayload on the Netty thread. */
+    /** safely copies bytes out of NeoForge 20.2 SimplePayload on the Netty thread. */
     public static ExtractedFrame extractPayload(SimplePayload simple) {
         if (simple == null || !CHANNEL_NAME.equals(simple.id())) {
             return null;
@@ -198,7 +198,7 @@ public final class NetworkHandler {
         return new ExtractedFrame(messageType, appFrame, oversized);
     }
 
-    /** H-07: dispatches a copied frame strictly on the server main thread. */
+    /** dispatches a copied frame strictly on the server main thread. */
     public static void dispatchServerPayload(ServerPlayer player, ExtractedFrame frame) {
         if (player == null || frame == null) {
             return;

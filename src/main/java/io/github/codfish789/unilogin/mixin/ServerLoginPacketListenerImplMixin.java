@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Anti-impersonation (RUNTIME.md §4.1): refuse a duplicate login in the login phase, before login
+ * Anti-impersonation: refuse a duplicate login in the login phase, before login
  * success, before any Play-phase packet and before vanilla {@code disconnectAllPlayersWithProfile}
  * could kick the existing online session. The new connection gets the localized alreadyOnline
  * message; the existing session is never disturbed. See {@link LoginGuard#rejectDuplicateLogin}.

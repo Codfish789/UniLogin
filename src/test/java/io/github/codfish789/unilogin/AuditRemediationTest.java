@@ -45,8 +45,8 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Comprehensive unit/regression tests for the audit remediation checklist on 1.20.2-NeoForge
- * (C-01, C-08, C-12, H-01, H-03, H-04, H-05, H-06, H-07, M-03, M-04, M-05, M-06, M-08, M-10, L-01, L-05).
+ * Login and recovery regression tests for 1.20.2-NeoForge
+ *
  */
 class AuditRemediationTest {
 
@@ -128,7 +128,7 @@ class AuditRemediationTest {
 
         String commonMixin = readSrc("src/main/java/io/github/codfish789/unilogin/mixin/ServerCommonPacketListenerImplMixin.java");
         assertTrue(commonMixin.contains("LockedPacketFilter.filterOutbound("));
-        // H-07: payload bytes copied on Netty thread and dispatched onto main server thread via srv.execute(...)
+        // payload bytes copied on Netty thread and dispatched onto main server thread via srv.execute
         assertTrue(commonMixin.contains("NetworkHandler.extractPayload("));
         assertTrue(commonMixin.contains("srv.execute(() -> NetworkHandler.dispatchServerPayload("));
     }

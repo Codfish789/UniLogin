@@ -21,7 +21,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * AuditLog JSONL writer tests (RUNTIME §8): fixed keys on every record, REGISTER record layout used
+ * AuditLog JSONL writer tests: fixed keys on every record, REGISTER record layout used
  * by AuthManager.auditRegisterSelf / premium auto-provision (event/action/actor/target/detail),
  * no credential material, disabled config, and SIZE rotation with bounded backups.
  */
@@ -187,7 +187,7 @@ class AuditLogTest {
 
     @Test
     void eventWhitelistMatchesRuntimeEnumAndRejectsUnknownEvents(@TempDir Path dir) throws Exception {
-        // Exactly the 11 event names enumerated by RUNTIME §8.
+        // The 11 supported audit events.
         assertEquals(java.util.Set.of("ADMIN_CMD", "TEMP_BAN", "UNBAN", "IDENTITY_CONFLICT", "MIGRATION",
                 "PREMIUM_RENAME", "PASSWORD_CHANGE", "LOGOUT", "REGISTER", "RESTORE_FAILURE", "SCHEMA_FAILURE"),
                 AuditLog.ALLOWED_EVENTS);

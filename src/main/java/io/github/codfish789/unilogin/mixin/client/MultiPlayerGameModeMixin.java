@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * UX_STANDARD §4 client-side ghost protection: second layer on the client interaction manager
+ * client-side ghost protection: second layer on the client interaction manager
  * ({@link MultiPlayerGameMode}, NeoForge 1.21.1 official Mojang names). While
  * {@link ClientBootstrap#isInteractionLocked()} is true, every local block/entity interaction entry
  * point returns immediately (FAIL / false / no-op) without prediction or sending packets:

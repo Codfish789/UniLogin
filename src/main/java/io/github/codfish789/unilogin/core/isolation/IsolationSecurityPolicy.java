@@ -12,7 +12,7 @@ import java.util.Set;
  * guard. Everything else is cancelled at HEAD by {@code ServerGamePacketListenerImplMixin}. In
  * particular the vanilla spectator-teleport packet ({@code ServerboundTeleportToEntityPacket})
  * must never reach vanilla {@code handleTeleportToEntityPacket}, which would teleport a void
- * spectator to an authenticated player and stream overworld chunks/entities to them (P0).</p>
+ * spectator to an authenticated player and stream overworld chunks/entities to them.</p>
  *
  * <p><b>Pre-void S2C filter:</b> until the player has entered {@code unilogin:void}, outbound
  * world-data / entity / position / block / particle / sound / map / world-border packets are

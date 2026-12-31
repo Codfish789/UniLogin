@@ -22,7 +22,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Loads, validates and writes {@code config/unilogin/config.json} (RUNTIME.md §1, §2).
+ * Loads, validates and writes {@code config/unilogin/config.json}.
  * Invalid values fall back to safe defaults (startup) or keep old values (reload); storage/threads
  * are restart-only and never changed by reload.
  */
@@ -114,7 +114,7 @@ public final class ConfigLoader {
         }
         List<String> invalid = new ArrayList<>();
         Config fresh = parse(root, invalid, log);
-        // Invalid/out-of-range keys keep their previous effective values on reload (RUNTIME §1.1).
+        // Invalid/out-of-range keys keep their previous effective values on reload.
         if (!invalid.isEmpty() && old.sourceJson != null) {
             JsonObject oldRoot = parseRoot(old.sourceJson);
             if (oldRoot != null) {
@@ -451,7 +451,7 @@ public final class ConfigLoader {
         c.maxUsernameBytes = p.integer(protocol, "maxUsernameBytes", "protocol.maxUsernameBytes", 48, 16, 48);
         c.guiReopenCooldownMs = p.integer(protocol, "guiReopenCooldownMs", "protocol.guiReopenCooldownMs", 1000, 0, 10000);
         c.chatReminderIntervalSeconds = p.integer(protocol, "chatReminderIntervalSeconds", "protocol.chatReminderIntervalSeconds", 10, 0, 300);
-        // UX_STANDARD §1: chatReminderDisplay = title (default) | chat (case-insensitive, trimmed).
+        // chatReminderDisplay = title (default) | chat (case-insensitive, trimmed).
         String displayRaw = p.str(protocol, "chatReminderDisplay", "protocol.chatReminderDisplay", "title");
         String displayNorm = displayRaw == null ? "" : displayRaw.trim().toLowerCase(java.util.Locale.ROOT);
         if ("title".equals(displayNorm) || "chat".equals(displayNorm)) {
@@ -460,7 +460,7 @@ public final class ConfigLoader {
             p.bad("protocol.chatReminderDisplay");
             c.chatReminderDisplay = "title";
         }
-        // UX_STANDARD §5 (2026-12-25): default void; only an explicit "lockdown" selects legacy
+        // default void; only an explicit "lockdown" selects legacy
         // lockdown, every other value (invalid/missing/non-string) falls back to void + WARN.
         String isoRaw = p.str(protocol, "isolationMode", "protocol.isolationMode", "void");
         String isoNorm = isoRaw == null ? "void" : isoRaw.trim().toLowerCase(java.util.Locale.ROOT);
@@ -782,7 +782,7 @@ public final class ConfigLoader {
         return WhitelistRegex.validate(regex, Protocol.HARD_CHARSET);
     }
 
-    /** Resolves legal aliases per RUNTIME §2.11: invalid/reserved/conflicting aliases are disabled. */
+    /** Resolves legal aliases invalid/reserved/conflicting aliases are disabled. */
     private static void resolveAliases(Config c, List<String> invalid) {
         String[] names = {"login", "register", "changepassword", "logout", "unregister", "unilogin"};
         String[] values = {c.aliasLogin, c.aliasRegister, c.aliasChangepassword, c.aliasLogout, c.aliasUnregister, c.aliasUnilogin};

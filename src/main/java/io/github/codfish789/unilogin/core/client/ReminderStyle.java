@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.client;
 
 /**
- * Pure style/timing policy for title-mode login reminders (UX standard §3): persistent
+ * Pure style/timing policy for title-mode login reminders: persistent
  * title/subtitle, per-second countdown refresh, title gradient palette and countdown rounding.
  * No Minecraft types here so the values are unit-testable.
  */
@@ -17,7 +17,7 @@ public final class ReminderStyle {
     /** Legacy subtitle refresh constant (kept for source compatibility; actionbar refresh is the live path). */
     public static final int SUBTITLE_REFRESH_TICKS = 20;
     public static final long SUBTITLE_REFRESH_MS = 1000L;
-    /** UX standard 2026-12-25: the actionbar (overlay message) carries Time left + Attempts left. */
+    /** the actionbar (overlay message) carries Time left + Attempts left. */
     public static final int ACTIONBAR_REFRESH_TICKS = 20;
     public static final long ACTIONBAR_REFRESH_MS = 1000L;
 

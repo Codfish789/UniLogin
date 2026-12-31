@@ -12,7 +12,11 @@ UniLogin 是一款适用于 Minecraft Java 版 1.20.2（NeoForge 20.2.93）的�
 - 服务端保存密码的 `bcrypt-sha256` 加盐哈希值。
 - 可配置的玩家隔离、尝试次数上限、认证超时、账户/IP 临时封禁、IP 会话、审计日志、本地化以及管理命令。
 - 版本：Minecraft 1.20.2 · NeoForge 20.2.93 · Java 17 · 模组版本 1.0.0。
-- 产物：`UniLogin-1.0.0-1.20.2-NeoForge.jar`。
+- [下载](https://github.com/Codfish789/UniLogin/releases/tag/1.20.2-NeoForge) · [`UniLogin-1.0.0-1.20.2-NeoForge.jar`](https://github.com/Codfish789/UniLogin/releases/download/1.20.2-NeoForge/UniLogin-1.0.0-1.20.2-NeoForge.jar) · [SHA-256](https://github.com/Codfish789/UniLogin/releases/download/1.20.2-NeoForge/SHA256SUMS.txt)
+
+安装前，请核对 JAR 文件的 SHA-256 与附件 `SHA256SUMS.txt` 中的值是否一致。升级前请先停服，同时备份世界存档、配置和数据库。
+
+专用服务器启用 `online-mode=true` 时，UniLogin 默认跳过自身登录验证。请保留 `server.properties` 中的这一设置。如需额外验证密码，首次启动后在 `config/unilogin/config.json` 中将 `auth.enableInOnlineMode` 设为 `true`。同时将 `premium.policy` 从默认的 `"PREMIUM_AUTO_PASS"` 改为 `"REQUIRE_ALL"`。
 
 ## 使用方法
 
@@ -61,7 +65,7 @@ UniLogin 是一款适用于 Minecraft Java 版 1.20.2（NeoForge 20.2.93）的�
 - **服务器权威。** 账户状态、挑战、截止时间、尝试计数器与封禁均保存在服务端。客户端 GUI 仅用于显示；服务器从不信任客户端提供的“已认证”标记。
 - 兼容 Protocol 1 的客户端使用 RSA-2048 OAEP-SHA-256 和 AES-128-GCM 保护通过 `unilogin:auth` 发送的认证请求。聊天命令不使用这层加密。
 - **隔离。** 未认证玩家会在正常游戏开始前被锁定。在 `void` 模式下，模组使用纯数据包维度（`unilogin:void`；不进行 Java 维度注册），将玩家以 SPECTATOR 模式置于私有锚点，并冻结其移动与交互。在 `lockdown` 模式下，玩家留在原来的位置与游戏模式，所有移动、交互与容器访问均被阻止。允许转动鼠标视角；任何位置偏离都会被立即拉回。
-- **锁定状态下的隐私与恢复。** 锁定期间，其他玩家的 Tab 列表、计分板、队伍与 Boss 血条元数据以及聊天都会被隐藏，屏幕上会持续显示标题/副标题/动作栏提醒。认证完成后，原位置、游戏模式与元数据会被恢复；`/logout` 会再次将其隐藏。重连恢复会将滞留在 void 中的玩家送回安全位置。
+- **锁定状态下的隐私与恢复。** UniLogin 会丢弃锁定期间发给该玩家的公聊和私聊消息。认证后，玩家只会收到新消息。锁定期间，玩家看不到其他玩家的 Tab 列表条目、计分板、队伍和 Boss 血条信息，屏幕上会持续显示标题、副标题和动作栏提醒。认证完成后，原位置、游戏模式与元数据会被恢复；`/logout` 会再次将其隐藏。重连恢复会将滞留在 void 中的玩家送回安全位置。
 - **聊天与 GUI。** 服务器通过聊天命令与本地化的原版标题/动作栏消息驱动同一流程。如果安装了客户端附加组件，`/login gui` 会打开登录界面；否则聊天流程仍然完全可用。
 - 同一 Minecraft 版本的各加载器分支共用 Protocol 1、Schema 1 和 API 1.0.0。复用已有数据前，请核对数据库类型、表结构和文件格式。如需安装客户端组件，请选择与服务端一致的 Minecraft 版本和加载器。
 

@@ -14,7 +14,7 @@ import java.util.Map;
 /**
  * Renders i18n templates into Minecraft 1.20.2 chat/title components.
  *
- * <p>UX_STANDARD §3: legacy {@code &x} codes inside the asset templates are converted into real
+ * <p>legacy {@code &x} codes inside the asset templates are converted into real
  * {@link Style} colours/bold/italic/underline/strikethrough runs, never emitted as literal
  * {@code §} characters; {@code [[label|/command]]} buttons become clickable run_command components
  * with a localized hover hint. Legacy colour codes map to the named {@link ChatFormatting}

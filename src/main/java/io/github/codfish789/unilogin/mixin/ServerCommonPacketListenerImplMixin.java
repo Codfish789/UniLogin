@@ -26,8 +26,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Outbound isolation filter &amp; NeoForge 20.2 inbound payload dispatch on
  * {@code ServerCommonPacketListenerImpl}.
  *
- * <p>H-06: recursively unrolls {@code ClientboundBundlePacket} via {@link LockedPacketFilter#filterOutbound}.</p>
- * <p>H-07: copies inbound {@code SimplePayload} bytes safely on the Netty thread and dispatches
+ * <p>recursively unrolls {@code ClientboundBundlePacket} via {@link LockedPacketFilter#filterOutbound}.</p>
+ * <p>copies inbound {@code SimplePayload} bytes safely on the Netty thread and dispatches
  * {@code NetworkHandler.dispatchServerPayload} onto the main server thread via {@code server.execute}.</p>
  */
 @Mixin(ServerCommonPacketListenerImpl.class)
@@ -82,7 +82,7 @@ public abstract class ServerCommonPacketListenerImplMixin {
     }
 
     /**
-     * H-07: Server-side inbound payload dispatch (NeoForge 20.2 transport).
+     * Server-side inbound payload dispatch (NeoForge 20.2 transport).
      * Copies payload bytes safely on the Netty thread, cancels vanilla handling, and dispatches
      * onto the main server thread via {@code server.execute(...)}.
      */

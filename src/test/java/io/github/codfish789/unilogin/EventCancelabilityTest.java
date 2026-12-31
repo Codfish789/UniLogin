@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Security audit 2026-12-26 (cross-branch, task-122 follow-up): {@code Event#setCanceled(true)}
+ * Security (cross-branch): {@code Event#setCanceled(true)}
  * throws {@code IllegalArgumentException("Attempted to cancel a uncancelable event")} when the
  * event is not cancelable — in 1.8.9-Forge a real client hit that with a non-@Cancelable
  * {@code LivingSetAttackTargetEvent} and crashed the whole server.
@@ -89,8 +89,8 @@ class EventCancelabilityTest {
         assertNotNull(LivingChangeTargetEvent.class.getMethod("setNewTarget", LivingEntity.class));
         assertNotNull(LivingChangeTargetEvent.class.getMethod("getNewTarget"));
         assertNotNull(LivingChangeTargetEvent.class.getMethod("getTargetType"));
-        // The cross-branch audit also verified (javap on the published NeoForge 20.2.93 universal
-        // jar) that MemoryAccessor#set uses Optional.of(...) -> null newTarget is unsafe for
-        // BEHAVIOR_TARGET; documented in docs/VERIFICATION.md audit matrix.
+        // In NeoForge 20.2.93, MemoryAccessor#set passes the target to
+        // Optional.of(...). This rejects a null target for
+        // BEHAVIOR_TARGET.
     }
 }

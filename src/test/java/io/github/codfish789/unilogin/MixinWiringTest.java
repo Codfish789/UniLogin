@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Static wiring tests for the UX_STANDARD §4 client-side ghost-protection mixins (no Minecraft
+ * Static wiring tests for the client-side ghost-protection mixins (no Minecraft
  * classes are loaded; the compiled main-output classes and resources are inspected as bytes).
  *
  * <p>Verifies: the client-only mixin config is listed in mods.toml ([[mixins]]), targets
@@ -100,7 +100,7 @@ class MixinWiringTest {
     @Test
     void serverMixinDenyByDefaultListAndPreVoidGuardsAreWired() throws Exception {
         String b = classBytes("io/github/codfish789/unilogin/mixin/ServerGamePacketListenerImplMixin");
-        // P0 spectator teleport + every deny-by-default C2S handler target from the security policy
+        // spectator teleport + every deny-by-default C2S handler target from the security policy
         for (String handler : List.of("handleTeleportToEntityPacket", "handleMovePlayer", "handlePlayerInput",
                 "handleMoveVehicle", "handlePlayerAbilities", "handlePlayerAction", "handleUseItemOn", "handleUseItem",
                 "handleInteract", "handleContainerClick", "handleContainerButtonClick", "handleSetCreativeModeSlot",

@@ -72,7 +72,7 @@ dependencies {
     implementation 'org.mariadb.jdbc:mariadb-java-client:3.1.4'
     implementation 'org.postgresql:postgresql:42.6.0'
 
-    // H-13: bundle ONLY direct artifacts (transitive = false) to prevent colliding transitive deps.
+    // bundle ONLY direct artifacts (transitive = false) to prevent colliding transitive deps.
     bundleDeps('org.xerial:sqlite-jdbc:3.46.1.3') { transitive = false }
     bundleDeps('com.h2database:h2:2.1.214') { transitive = false }
     bundleDeps('org.mindrot:jbcrypt:0.4') { transitive = false }
@@ -136,7 +136,7 @@ tasks.named('jar').configure {
     }
 }
 
-// H-13 & H-15: Universal Jar with relocated non-JNI deps, colliding lib exclusions, MITNC-1.0 LICENSE & THIRD_PARTY_NOTICES.md.
+// & Universal Jar with relocated non-JNI deps, colliding lib exclusions, MITNC-1.0 LICENSE & THIRD_PARTY_NOTICES.md.
 tasks.named('shadowJar').configure {
     inputs.files(file('LICENSE'), file('THIRD_PARTY_NOTICES.md'))
 
@@ -213,6 +213,6 @@ tasks.named('test') {
         exceptionFormat = 'full'
         showStandardStreams = false
     }
-    systemProperty 'unilogin.vectors', file('docs/contracts/protocol-vectors.json').absolutePath
+    systemProperty 'unilogin.vectors', file('src/test/resources/protocol-vectors.json').absolutePath
     systemProperty 'unilogin.contracts', file('docs/contracts').absolutePath
 }

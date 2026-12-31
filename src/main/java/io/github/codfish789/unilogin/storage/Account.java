@@ -1,6 +1,6 @@
 package io.github.codfish789.unilogin.storage;
 
-/** Account row (SCHEMA.md §2.2). Never expose {@link #passwordHash} to API/events/logs; toString is redacted. */
+/** Account row. Never expose {@link #passwordHash} to API/events/logs; toString is redacted. */
 public final class Account {
     public long id;
     public String usernameLower;

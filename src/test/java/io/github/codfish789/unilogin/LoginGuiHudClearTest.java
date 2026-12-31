@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-232 follow-up (same defect as 1.20.6 task-167 / 1.20.4 76f60c5): after a CHAT /logout the
+ * after a CHAT /logout the
  * issueChallenge suppressNextGuide branch must NOT flag graceDelivered for compatible clients.
  * tickReminders computes chatActive = graceDelivered || mode == MODE_CHAT; a stale
  * graceDelivered=true made it re-send the persistent title/subtitle/actionbar group after
