@@ -6,6 +6,7 @@ import java.util.UUID;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
 import io.github.codfish789.unilogin.forge.ForgeLockedPacketFilter;
+import io.github.codfish789.unilogin.forge.MetadataView;
 import io.github.codfish789.unilogin.UniLoginMod;
 
 import net.minecraft.network.PacketSendListener;
@@ -51,6 +52,9 @@ public abstract class ServerCommonPacketListenerImplMixin {
             at = @At("HEAD"), cancellable = true)
     private void unilogin$filterSendWithListener(Packet<?> packet, PacketSendListener listener, CallbackInfo ci) {
         unilogin$filterLockedOutbound(packet, ci);
+        if (!ci.isCancelled()) {
+            MetadataView.record(this, packet);
+        }
     }
 
     private void unilogin$filterLockedOutbound(Packet<?> packet, CallbackInfo ci) {
