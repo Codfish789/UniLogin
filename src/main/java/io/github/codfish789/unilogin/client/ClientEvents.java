@@ -42,7 +42,7 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
-        // task-139/143: a play-packet Challenge may already have been processed when this join
+        // a play-packet Challenge may already have been processed when this join
         // callback fires (same ordering defect as Fabric JOIN, where an unconditional reset wiped
         // the accepted Challenge + sent ClientHello). Only defensively reset when no Challenge or
         // hello state exists yet; disconnect/idle ticks below reset stale state between connections.
@@ -64,7 +64,7 @@ public final class ClientEvents {
             return;
         }
         try {
-            // task-139/143: same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
+            // same-JVM kick/disconnect -> reconnect must reset helloSent / challenge
             // / auth state BEFORE the next connection's first Challenge, so the first Challenge
             // triggers ClientHello again. Reset while no play connection/player exists (idempotent;
             // never while a live connection exists, so an accepted Challenge is never wiped).
@@ -80,7 +80,7 @@ public final class ClientEvents {
         }
         ClientState.tick();
         try {
-            // task-85: client-side local movement freeze while locked: no residual velocity/fall/
+            // client-side local movement freeze while locked: no residual velocity/fall/
             // sprint. Input fields are cleared in onMovementInput (after Input.tick, see below).
             Minecraft mc = Minecraft.getInstance();
             if (mc != null && mc.player != null && ClientState.isInteractionLocked()) {
@@ -99,7 +99,7 @@ public final class ClientEvents {
     }
 
     /**
-     * task-73/85 local movement input freeze for locked sessions (W/A/S/D, space/jump, sneak/shift,
+     * local movement input freeze for locked sessions (W/A/S/D, space/jump, sneak/shift,
      * sprint, spectator/creative flight up/down). CRITICAL ORDERING: Forge 1.21.1 invokes
      * {@code ForgeHooksClient.onMovementInputUpdate(this, this.input)} in {@code LocalPlayer.aiStep}
      * immediately AFTER {@code Input.tick(...)} (which re-samples held key bindings) and BEFORE

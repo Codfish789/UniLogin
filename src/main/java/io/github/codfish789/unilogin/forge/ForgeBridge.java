@@ -178,7 +178,7 @@ public final class ForgeBridge implements RuntimeBridge {
     @Override
     public void disconnect(UUID playerId, String legacyText) {
         runOnMain(() -> {
-            // UX_STANDARD §5: restore game mode + anchor before any kick/timeout/shutdown
+            // restore game mode + anchor before any kick/timeout/shutdown
             // disconnect so playerdata is never saved while the player is inside unilogin:void.
             try {
                 io.github.codfish789.unilogin.core.runtime.AuthManager rm =
@@ -585,7 +585,7 @@ public final class ForgeBridge implements RuntimeBridge {
         }
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §3 titles
+    // ------------------------------------------------------------------ titles
 
     /**
      * Vanilla style v2: the whole "[ Register ]" / "[ Login ]" title (brackets included) is a
@@ -659,7 +659,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-85: actionbar (overlay message, the smallest title above the hotbar) carries
+     * actionbar (overlay message, the smallest title above the hotbar) carries
      * "Time left: Ns · Attempts left: N"; works for CHAT clients and vanilla/no-mod players alike.
      */
     @Override
@@ -687,7 +687,7 @@ public final class ForgeBridge implements RuntimeBridge {
             }
             try {
                 p.connection.send(new ClientboundClearTitlesPacket(true));
-                // task-85: clearing the reminder must also clear the actionbar (empty overlay).
+                // clearing the reminder must also clear the actionbar (empty overlay).
                 p.connection.send(new ClientboundSetActionBarTextPacket(Component.empty()));
             } catch (Throwable t) {
                 LOG.debug("UniLogin title clear failed: {}", t.getClass().getSimpleName());
@@ -700,10 +700,10 @@ public final class ForgeBridge implements RuntimeBridge {
         return voidLevel() != null;
     }
 
-    // ------------------------------------------------------------------ task-82/85 locked info
+    // ------------------------------------------------------------------ locked info
 
     /**
-     * task-85: after authentication the locked-info filter is off (state AUTHENTICATED). Replay all
+     * after authentication the locked-info filter is off (state AUTHENTICATED). Replay all
      * buffered other-player info packets in original order (player-list add/remove/update, teams,
      * scoreboard objectives/scores, boss bars, tab header, chat/death messages), then send a full
      * current player-list snapshot so every online player appears in Tab again.
@@ -718,7 +718,7 @@ public final class ForgeBridge implements RuntimeBridge {
             List<Packet<?>> buffered = ForgeIsolationGuard.drainInfo(playerId);
             for (Packet<?> packet : buffered) {
                 try {
-                    // task-205: metadata is rebuilt from current server state by resyncMetadataAfterAuth;
+                    // metadata is rebuilt from current server state by resyncMetadataAfterAuth;
                     // replaying buffered team/objective/bossbar creates here would duplicate the ADD.
                     if (ForgeLockedPacketFilter.isLockedMetadataPacket(packet)) {
                         continue;
@@ -741,7 +741,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-85: /logout re-lock - clear the buffered info and remove every other online player from
+     * /logout re-lock - clear the buffered info and remove every other online player
      * this player's Tab. Subsequent other-player info packets are dropped by the outbound filter
      * again until the next authentication.
      */
@@ -780,14 +780,14 @@ public final class ForgeBridge implements RuntimeBridge {
             } catch (Throwable t) {
                 LOG.debug("UniLogin hide-other-players on relock failed: {}", t.getClass().getSimpleName());
             }
-            // task-93: metadata already delivered during the authenticated phase must be actively
+            // metadata already delivered during the authenticated phase must be actively
             // removed from the client (new packets remain filtered); auth resync re-sends current state.
             clearMetadataForLocked(p);
         });
     }
 
     /**
-     * task-93: full metadata resync after authentication. Team/Scoreboard/BossBar packets were
+     * full metadata resync after authentication. Team/Scoreboard/BossBar packets were
      * suppressed and buffered while locked, and any logout clear removed the client-side model, so
      * after auth send the CURRENT server state: every team, each displayed objective's start-tracking packets
      * (objective + scores, deduplicated), every display slot (current objective or explicit null),
@@ -798,7 +798,7 @@ public final class ForgeBridge implements RuntimeBridge {
             return;
         }
         try {
-            // task-205: a client may already hold team/objective/bossbar objects (buffered replay was
+            // a client may already hold team/objective/bossbar objects (buffered replay was
             // removed below; join-time pre-existing metadata is also possible). Clear the client-side
             // model first so the current-state ADD packets below never hit "already exists".
             if (MetadataRestorePolicy.requiresClearBeforeRestore()) {
@@ -855,7 +855,7 @@ public final class ForgeBridge implements RuntimeBridge {
     }
 
     /**
-     * task-93 (Fabric task-91 parity): on /logout relock actively clear Team/Scoreboard/BossBar
+     * (Fabric parity): on /logout relock actively clear Team/Scoreboard/BossBar
      * metadata already on the client: team remove packets, score reset + objective remove for every
      * displayed objective, every display slot cleared to null, and remove packets for each boss bar
      * visible to this player. Server state (teams/objectives/scores/boss-bar viewers) is untouched;
@@ -936,7 +936,7 @@ public final class ForgeBridge implements RuntimeBridge {
         ForgeIsolationGuard.clearInfo(playerId);
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+    // ------------------------------------------------------------------ isolation
 
     @Override
     public String gameMode(UUID playerId) {

@@ -18,11 +18,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * 2026-12-26 P1 regression for the chat-command success path on Forge clients.
+ * regression for the chat-command success path on Forge clients.
  *
  * <p>After a successful chat {@code /register}, {@code /login} or alias command the server sends the
  * PROACTIVE OK notification with {@code requestId == 0, action == 0, code == OK, authMethod in 1..4}
- * (PROTOCOL.md §3.4 / §6.8). {@code ProtocolCodec.parseAuthResult} used to require
+ * {@code ProtocolCodec.parseAuthResult} used to require
  * {@code action == LOGIN|REGISTER} whenever {@code authMethod != 0}, threw on the proactive shape
  * and {@link ClientState#onServerFrame} silently dropped the frame: the client stayed in
  * CHAT_MODE / {@code authPending=true} (local lock still on, movement blocked) even though the

@@ -4,10 +4,10 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Pure policy for unauthenticated isolation modes (UX_STANDARD.md §5).
+ * Pure policy for unauthenticated isolation modes.
  *
  * <ul>
- *   <li>{@code void} (default since 2026-12-25): unauthenticated players are moved to the custom
+ *   <li>{@code void} (default): unauthenticated players are moved to the custom
  *       empty dimension {@code unilogin:void} as spectators and their movement is completely frozen
  *       at the per-UUID spread spot (only looking around is allowed) until auth succeeds.</li>
  *   <li>{@code lockdown} (explicit optional legacy mode): the in-place protection (player stays
@@ -24,7 +24,7 @@ public final class IsolationPolicy {
 
     public static final String MODE_LOCKDOWN = "lockdown";
     public static final String MODE_VOID = "void";
-    /** 2026-12-25 default: void (missing key / invalid value fall back to void). */
+    /** default: void (missing key / invalid value fall back to void). */
     public static final String DEFAULT_MODE = MODE_VOID;
     public static final String VOID_DIMENSION = "unilogin:void";
     public static final String OVERWORLD_DIMENSION = "minecraft:overworld";
@@ -93,7 +93,7 @@ public final class IsolationPolicy {
     }
 
     /**
-     * task-85 P1-2 gating for the pre-void outbound world-data filter: true only while void is
+     * gating for the pre-void outbound world-data filter: true only while void is
      * effectively usable (configured AND void world loaded AND not fallen back), the session is a
      * live locked session, the player has not entered void (or is returning from it), and the
      * player is currently in a non-void world. Explicit lockdown / authenticated / closed /

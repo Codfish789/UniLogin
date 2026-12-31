@@ -11,7 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-205 (legacy-client task-200 P1): team/objective/bossbar metadata must never be replayed from
+ * (legacy-client): team/objective/bossbar metadata must never be replayed
  * the locked-info buffer AND the auth resync must clear any existing client-side objects before
  * sending the current state, otherwise the client throws "already exists" / Network Protocol Error.
  */

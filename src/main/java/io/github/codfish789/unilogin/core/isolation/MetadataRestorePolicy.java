@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * task-205 / legacy-client task-200 P1: locked-metadata restore policy for 1.21.1-Forge.
+ * legacy-client locked-metadata restore policy for 1.21.1-Forge.
  *
  * <p><b>Root cause:</b> the locked-info filter buffered team/objective/bossbar packets into the
  * replay queue while the client was locked. On auth the queue was replayed (team create, objective

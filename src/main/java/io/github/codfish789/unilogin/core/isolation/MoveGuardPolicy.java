@@ -1,7 +1,7 @@
 package io.github.codfish789.unilogin.core.isolation;
 
 /**
- * task-198 / sec-auditor task-194 P0 regression policy (Forge; same root cause as Neo 1.20.6 task-167 / 1.21.1 task-178 / 20.1 task-182).
+ * regression policy (Forge; same root cause as Neo 1.20.6 / 1.21.1 / 20.1).
  *
  * <p><b>Threading:</b> the {@code ServerGamePacketListenerImplMixin} HEAD injections run on the
  * Netty thread <em>before</em> vanilla's {@code PacketUtils.ensureRunningOnSameThread(...)}.
@@ -18,7 +18,7 @@ package io.github.codfish789.unilogin.core.isolation;
  * <p><b>Movement:</b> only cancel + snap when the packet carries a position AND that position is
  * actually beyond the anchor epsilon. An unchanged PosRot / look-only packet must reach vanilla so
  * the rotation is applied (a teleport&lt;-&gt;PosRot feedback loop resets yaw/pitch and locks
- * real-mouse look; real-client defect task-178 on 1.21.11-NeoForge).</p>
+ * real-mouse look; real-client defect on 1.21.11-NeoForge).</p>
  */
 public final class MoveGuardPolicy {
     private MoveGuardPolicy() {

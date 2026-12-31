@@ -30,8 +30,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * task-85 bridge between the server-side packet Mixin and the loader-independent UniLogin runtime.
- * Handles: P1-2 pre-void outbound filter gate, P2 locked-info filter + bounded capture/replay
+ * bridge between the server-side packet Mixin and the loader-independent UniLogin runtime.
+ * Handles: pre-void outbound filter gate, locked-info filter + bounded capture/replay
  * buffer, hard-freeze movement snap-back (look-only allowed), late ClientSettings locale refresh,
  * vanilla join/leave message detection, and ghost-resync for denied interaction packets.
  */
@@ -39,7 +39,7 @@ public final class ForgeIsolationGuard {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
     private static final int MAX_BUFFERED_INFO = 512;
 
-    /** Bounded per-player buffer of other-player info packets dropped while locked (task-82/85). */
+    /** Bounded per-player buffer of other-player info packets dropped while locked. */
     private static final Map<UUID, Deque<Packet<?>>> INFO_BUFFER = new ConcurrentHashMap<>();
 
     private ForgeIsolationGuard() {
@@ -49,7 +49,7 @@ public final class ForgeIsolationGuard {
         return UniLoginMod.runtime();
     }
 
-    /** P1-2: true when this outbound world-data packet must be dropped during the pre-void window. */
+    /** true when this outbound world-data packet must be dropped during the pre-void window. */
     public static boolean shouldFilterPreVoidOutbound(ServerPlayer player, Packet<?> packet) {
         try {
             if (player == null || packet == null) {
@@ -67,7 +67,7 @@ public final class ForgeIsolationGuard {
         }
     }
 
-    /** P2: true while other-player info packets must be filtered/rewritten for a locked void player. */
+    /** true while other-player info packets must be filtered/rewritten for a locked void player. */
     public static boolean shouldFilterLockedInfo(ServerPlayer player) {
         try {
             if (player == null) {
@@ -119,7 +119,7 @@ public final class ForgeIsolationGuard {
         }
     }
 
-    /** task-82: vanilla "X joined/left the game" system messages must not leak names while locked. */
+    /** vanilla "X joined/left the game" system messages must not leak names while locked. */
     public static boolean isJoinLeaveSystemMessage(Packet<?> packet) {
         try {
             if (!(packet instanceof ClientboundSystemChatPacket chat)) {
@@ -141,7 +141,7 @@ public final class ForgeIsolationGuard {
     // ------------------------------------------------------------------ hard movement freeze
 
     /**
-     * task-85 hard freeze for locked players. Returns true when the movement packet must be
+     * hard freeze for locked players. Returns true when the movement packet must be
      * cancelled (position-changing packets). Look-only packets return false and flow into vanilla
      * so yaw/pitch update normally; the anchor rotation follows the camera. Any accepted position
      * beyond the epsilon is snapped back immediately (no 250ms throttle); for void the epsilon is
@@ -154,7 +154,7 @@ public final class ForgeIsolationGuard {
                 return false;
             }
             UUID id = player.getUUID();
-            // task-198 MoveGuard A (sec-auditor task-194): this handler is reached from the
+            // MoveGuard A: this handler is reached from the
             // ServerGamePacketListenerImplMixin @Inject(HEAD) BEFORE vanilla's
             // PacketUtils.ensureRunningOnSameThread(). Off the server thread (Netty), return
             // without cancelling, teleporting or mutating yaw/pitch/delta/on-ground/anchor:
@@ -262,7 +262,7 @@ public final class ForgeIsolationGuard {
     }
 
     /**
-     * [H-01] Intercepts disallowed signed commands on the server thread AFTER vanilla has already
+     * [] Intercepts disallowed signed commands on the server thread AFTER vanilla has already
      * applied {@code unpackAndApplyLastSeen}, preserving the signed chat validation chain.
      */
     public static boolean shouldBlockLockedCommand(ServerPlayer player, String rawCommand) {

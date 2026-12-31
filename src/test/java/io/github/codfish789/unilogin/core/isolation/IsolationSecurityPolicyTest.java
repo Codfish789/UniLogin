@@ -9,7 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * task-85 security policy tables on real 1.21.1 packet classes: P0 spectator-teleport denied,
+ * security policy tables on real 1.21.1 packet classes: spectator-teleport denied,
  * minimal disjoint C2S allow/deny, pre-void world-data drop covers chunks/entities/positions but
  * keeps login/respawn/chat/title/actionbar/keepalive/custom payload, and locked-info drop covers
  * bossbar/team/scoreboard/other chat/tab header.

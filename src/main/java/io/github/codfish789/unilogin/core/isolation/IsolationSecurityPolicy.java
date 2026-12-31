@@ -3,21 +3,21 @@ package io.github.codfish789.unilogin.core.isolation;
 import java.util.Set;
 
 /**
- * task-85 pure security policy tables for locked (unauthenticated) players on 1.21.1-Forge
+ * pure security policy tables for locked (unauthenticated) players on 1.21.1-Forge
  * (Mojmap class names; production Forge 1.21.1 keeps Mojmap names, runtime code uses
  * {@code instanceof}, never name reflection).
  *
- * <p><b>P0-1 (C2S):</b> a locked player may only reach a small allow-list needed for auth, chat
+ * <p><b>(C2S):</b> a locked player may only reach a small allow-list needed for auth, chat
  * commands, chat guard, client locale, keep-alive, teleport acknowledgement, chunk-batch plumbing
  * and the UniLogin custom payload channel. Everything else is denied at HEAD. In particular
  * {@code ServerboundTeleportToEntityPacket} (vanilla spectator-teleport-to-entity) must never
  * reach vanilla {@code handleTeleportToEntityPacket}.</p>
  *
- * <p><b>P1-2 (S2C pre-void):</b> during the join window before the player is moved into
+ * <p><b>(S2C pre-void):</b> during the join window before the player is moved into
  * {@code unilogin:void}, every world-data/entity/position packet in {@link #PRE_VOID_S2C_DROP} is
  * suppressed. Login/respawn/custom payload/keep-alive/chat/title/actionbar/inventory/command-tree
  * and the 1.21.1 chunk-batch start/finish markers (no world data, needed for batching to drain
- * normally) pass. Once in void the pre-void filter is off. task-82 extra: for the whole locked
+ * normally) pass. Once in void the pre-void filter is off. extra: for the whole locked
  * void episode, other-player information channels in {@link #LOCKED_INFO_S2C_DROP} are dropped;
  * player-list/remove packets are filtered entry-by-entry to self.</p>
  */

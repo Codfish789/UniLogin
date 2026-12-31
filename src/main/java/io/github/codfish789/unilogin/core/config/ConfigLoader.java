@@ -28,7 +28,7 @@ import io.github.codfish789.unilogin.core.password.PasswordPolicy;
 
 /**
  * Loads, validates, serialises and hot-reloads {@code config/unilogin/config.json} per
- * RUNTIME.md §1. Invalid keys fall back to the previous effective value on reload (or the built-in
+ * runtime. Invalid keys fall back to the previous effective value on reload (or the built-in
  * default on startup) and are reported by dotted key name only. Invalid JSON or an unsupported
  * configVersion keeps the previous config on reload, and uses all built-in defaults on startup.
  */
@@ -393,7 +393,7 @@ public final class ConfigLoader {
 
         // protocol
         JsonObject po = object(root, "protocol", ctx, "protocol");
-        // UX_STANDARD §1: chatReminderDisplay (title|chat, default title) and isolationMode
+        // chatReminderDisplay (title|chat, default title) and isolationMode
         // (void default | explicit lockdown). Invalid explicit values fall back to the default and
         // emit a WARN; missing keys keep the previous/default value.
         String chatReminderDisplay = base.protocol.chatReminderDisplay;
@@ -605,7 +605,7 @@ public final class ConfigLoader {
         JsonObject uo = object(root, "ui", ctx, "ui");
         String defaultUiMode = enumString(uo, "defaultUiMode", "ui.defaultUiMode", base.ui.defaultUiMode,
                 ctx, "GUI", "CHAT");
-        // 2026-12-28 login-mode round: explicit server login presentation + forced-CHAT channels.
+        // login-mode round: explicit server login presentation + forced-CHAT channels.
         // Invalid explicit values fall back to the built-in default (AUTO / true / "") and are
         // reported by dotted key name; missing keys keep the previous/default value.
         String loginMode = base.ui.loginMode;

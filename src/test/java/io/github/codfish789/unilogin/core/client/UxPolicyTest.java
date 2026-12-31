@@ -11,7 +11,7 @@ import io.github.codfish789.unilogin.core.protocol.Protocol;
 
 import org.junit.jupiter.api.Test;
 
-/** UX_STANDARD.md pure policy: GUI heading/attempts/deadline, reminders, logout chat, isolation. */
+/** pure policy: GUI heading/attempts/deadline, reminders, logout chat, isolation. */
 class UxPolicyTest {
     @Test
     void guiHeadingAndAttemptsFollowForm() {

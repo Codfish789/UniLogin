@@ -3,7 +3,7 @@ package io.github.codfish789.unilogin.core.client;
 import io.github.codfish789.unilogin.core.protocol.Protocol;
 
 /**
- * Pure UX/state policy for the authentication GUI and chat guide (UX_STANDARD.md §2/§3/§4;
+ * Pure state policy for the authentication GUI and chat guide (
  * no Minecraft types so every rule is unit-testable).
  */
 public final class ClientViewPolicy {
@@ -109,7 +109,7 @@ public final class ClientViewPolicy {
     }
 
     /**
-     * task-184 (port of 1.20.6-Forge 482698c): whether an S2C AuthResult may be accepted by the
+     * (port of 1.20.6-Forge 482698c): whether an S2C AuthResult may be accepted by the
      * client state machine. Request-based GUI/auto auth must match the pending request id (or
      * requestId=0 proactive OK with action=0, code=OK, authMethod 1..4 sent after chat-command /
      * auto-login success). Other malformed shapes are rejected earlier by ProtocolCodec.

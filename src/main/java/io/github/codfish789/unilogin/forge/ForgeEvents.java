@@ -61,7 +61,7 @@ import org.slf4j.LoggerFactory;
 /** All Forge event hooks: lifecycle, commands, chat, protections and lock enforcement. */
 public final class ForgeEvents {
     private static final Logger LOG = LoggerFactory.getLogger("UniLogin");
-    /** task-122 audit: per-player locked state to clear existing mob targets on lock transitions. */
+    /** per-player locked state to clear existing mob targets on lock transitions. */
     private static final Map<UUID, Boolean> LAST_LOCKED = new ConcurrentHashMap<>();
 
     private ForgeEvents() {
@@ -97,7 +97,7 @@ public final class ForgeEvents {
     @SubscribeEvent
     public static void onServerStarting(ServerStartingEvent event) {
         UniLoginMod.startServer(event.getServer());
-        // task-81/85: custom command aliases must be registered once the runtime/config exist.
+        // custom command aliases must be registered once the runtime/config exist.
         UniLoginCommands.registerConfiguredAliases(event.getServer());
     }
 
@@ -121,7 +121,7 @@ public final class ForgeEvents {
         if (server == null) {
             return;
         }
-        // task-85: PlayerListMixin prepared the locked session at the very start of
+        // PlayerListMixin prepared the locked session at the very start of
         // placeNewPlayer (before overworld chunks are sent) so the pre-void outbound filter could
         // drop them. A session existing here means it was prepared early; do not re-join.
         if (rm.hasSession(player.getUUID())) {
@@ -131,7 +131,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-85 P1-2: called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
+     * called at HEAD of {@code PlayerList.placeNewPlayer}, BEFORE vanilla sends the
      * Login packet's overworld chunks/entities/position. Creating the locked session here makes the
      * pre-void outbound filter active for the whole join window (0 overworld chunk/entity/position
      * packets) until the player is moved into {@code unilogin:void}. PlayerLoggedInEvent remains a
@@ -202,7 +202,7 @@ public final class ForgeEvents {
                 });
                 return;
             }
-            // UX_STANDARD §5: best-effort return from the void before the playerdata is saved.
+            // best-effort return from the void before the playerdata is saved.
             rm.prepareDisconnect(player.getUUID());
             rm.onPlayerQuit(player.getUUID());
         }
@@ -252,7 +252,7 @@ public final class ForgeEvents {
                 }
                 if (locked) {
                     if (rm.isVoidIsolated(player.getUUID())) {
-                        // UX_STANDARD §5: void isolation keeps the player at the per-UUID void spot as
+                        // void isolation keeps the player at the per-UUID void spot as
                         // a spectator; the lockdown anchor (main world) must not pull them back.
                         enforceVoidAnchor(player, rm);
                     } else {
@@ -269,7 +269,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * task-122: when a player becomes locked (join or /logout relock), clear every mob that already
+     * when a player becomes locked (join or /logout relock), clear every mob that already
      * had them as attack target. LivingChangeTargetEvent (@Cancelable in Forge 47/48/52) only blocks
      * NEW target changes; this clears an existing target (and mob anger/retaliation memory).
      */
@@ -411,7 +411,7 @@ public final class ForgeEvents {
     }
 
     private static void cancel(Event event) {
-        // task-122: never cancel a non-cancelable Forge event (1.8.9 LivingSetAttackTargetEvent P0).
+        // never cancel a non-cancelable Forge event (1.8.9 LivingSetAttackTargetEvent).
         // All protection-relevant events used here are @Cancelable in Forge 47/48/52; the
         // non-cancelable Open/Sleep/EmptyClick events have explicit fallbacks or are client no-ops.
         if (event == null || !event.isCancelable()) {
@@ -425,7 +425,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * UX_STANDARD §4 ghost protection: send the authoritative block state (the block plus the
+     * ghost protection: send the authoritative block state (the block plus the
      * vertically adjacent ones) and the authoritative inventory back to the client after a blocked
      * interaction, so vanilla/no-mod clients never keep a predicted ghost hole/block or ghost item.
      * Safe to call on the server thread; scheduled one tick after the cancelled event.
@@ -556,7 +556,7 @@ public final class ForgeEvents {
     }
 
     /**
-     * UX_STANDARD §5 void mode: keep the spectator at their per-UUID void spot and close any
+     * void mode: keep the spectator at their per-UUID void spot and close any
      * non-default container; damage/interaction protections remain active as defence in depth.
      */
     private static void enforceVoidAnchor(ServerPlayer p, AuthManager rm) {
@@ -568,7 +568,7 @@ public final class ForgeEvents {
             double dx = p.getX() - a[0];
             double dy = p.getY() - a[1];
             double dz = p.getZ() - a[2];
-            // task-85: hard freeze, every tick, no throttle; never reset the player's camera.
+            // hard freeze, every tick, no throttle; never reset the player's camera.
             float lookYaw = p.getYRot();
             float lookPitch = p.getXRot();
             if (wrongDim || IsolationPolicy.movedBeyond(dx, dy, dz, 0.0, 0.0, 0.0,
@@ -643,7 +643,7 @@ public final class ForgeEvents {
     public static void onInteract(PlayerInteractEvent event) {
         if (event.getEntity() != null && locked(event.getEntity())) {
             cancel(event);
-            // UX_STANDARD §4: resync the real block state + inventory so the client never keeps a
+            // resync the real block state + inventory so the client never keeps a
             // ghost hole/block or a ghost item from local prediction after a cancelled interact.
             if (event.getEntity() instanceof ServerPlayer p) {
                 scheduleResync(p, event.getPos());
@@ -793,7 +793,7 @@ public final class ForgeEvents {
             ResourceKey<Level> target = event.getDimension();
             String targetId = target == null ? null : target.location().toString();
             String currentId = p.level().dimension().location().toString();
-            // UX_STANDARD §5: the void isolation feature itself needs dimension changes: entering
+            // the void isolation feature itself needs dimension changes: entering
             // unilogin:void, returning to the anchor on auth, and rescuing stale void playerdata.
             // Those transitions are allowed; every other unauthenticated portal/dimension travel is
             // still cancelled (lockdown keeps the player in place).

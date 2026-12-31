@@ -23,13 +23,13 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * task-85 outbound guards for locked players (1.21.1 Forge declares {@code send} on
+ * outbound guards for locked players (1.21.1 Forge declares {@code send} on
  * {@link ServerCommonPacketListenerImpl}, the common superclass of the Play listener):
  *
  * <ul>
- *   <li><b>P1-2 pre-void:</b> world-data/entity/position packets are dropped from session start
+ *   <li><b>pre-void:</b> world-data/entity/position packets are dropped from session start
  *       until the player has entered {@code unilogin:void} (void chunks/position then flow normally).</li>
- *   <li><b>P2 locked-info:</b> for the whole locked void episode, other-player info channels
+ *   <li><b>locked-info:</b> for the whole locked void episode, other-player info channels
  *       (boss bars, other chat/chat suggestions/disguised chat, death messages, tab header/footer,
  *       scoreboard/objectives/scores/teams) and vanilla join/leave system messages are dropped;
  *       player-list/remove packets are rewritten entry-by-entry to SELF only. Dropped info packets
@@ -116,7 +116,7 @@ public abstract class ServerCommonPacketListenerImplMixin {
                 if (ForgeLockedPacketFilter.shouldDropLockedInfo(packet)) {
                     ci.cancel();
                     if (ForgeLockedPacketFilter.isLockedMetadataPacket(packet)) {
-                        // task-205: never buffer team/objective/score/display/bossbar for replay;
+                        // never buffer team/objective/score/display/bossbar for replay;
                         // auth resync clears the client model and sends current state once.
                         return;
                     }

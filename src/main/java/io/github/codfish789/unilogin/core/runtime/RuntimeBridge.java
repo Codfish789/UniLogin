@@ -77,7 +77,7 @@ public interface RuntimeBridge {
 
     boolean teleport(UUID playerId, String dimension, double x, double y, double z, float yaw, float pitch);
 
-    // ------------------------------------------------------------------ UX_STANDARD §3 reminders
+    // ------------------------------------------------------------------ reminders
 
     /**
      * Shows (or restarts) the persistent coloured title + countdown subtitle for a locked CHAT-mode
@@ -101,7 +101,7 @@ public interface RuntimeBridge {
     default void titleSubtitle(UUID playerId, String subtitleLegacy) {
     }
 
-    /** task-85: shows/refreshes the actionbar (overlay message, smallest title) above the hotbar. */
+    /** shows/refreshes the actionbar (overlay message, smallest title) above the hotbar. */
     default void titleActionbar(UUID playerId, String actionbarLegacy) {
     }
 
@@ -115,13 +115,13 @@ public interface RuntimeBridge {
     }
 
     /**
-     * task-82: after successful authentication in void mode, re-send the player list and the
+     * after successful authentication in void mode, re-send the player list and the
      * team/scoreboard/bossbar state that was suppressed (or buffered) while locked.
      */
     default void onAuthInfoResync(UUID playerId) {
     }
 
-    /** task-82: on /logout (re-lock) hide other online players and clear any buffered info. */
+    /** on /logout (re-lock) hide other online players and clear any buffered info. */
     default void onRelockInfoHide(UUID playerId) {
     }
 
@@ -129,7 +129,7 @@ public interface RuntimeBridge {
     default void onInfoDisconnect(UUID playerId) {
     }
 
-    // ------------------------------------------------------------------ UX_STANDARD §5 isolation
+    // ------------------------------------------------------------------ isolation
 
     /** Current game mode name (SURVIVAL/CREATIVE/ADVENTURE/SPECTATOR), or null when unknown. */
     default String gameMode(UUID playerId) {

@@ -40,7 +40,7 @@ public final class UniLoginCommands {
     }
 
     /**
-     * task-81/85: some startup orders fire RegisterCommandsEvent before the UniLogin runtime/config
+     * some startup orders fire RegisterCommandsEvent before the UniLogin runtime/config
      * exists (then only defaults were registered). Once the server has started, idempotently add
      * every configured alias that is still missing from the root command tree; existing roots are
      * never overwritten/re-registered (Brigadier rejects duplicate root literals).
