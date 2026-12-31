@@ -16,8 +16,8 @@ import java.util.Set;
  *
  * <p><b>Rule:</b> metadata packets are never buffered for replay; the auth resync is the single
  * source of truth and always clears/removes the client-side model ({@link #requiresClearBeforeRestore()})
- * before sending the current state. Non-metadata locked-info packets (player info, chat, tab
- * header, ...) keep their existing bounded capture/replay behaviour.</p>
+ * before sending the current state. Only roster updates, tab headers and
+ * command completions can be replayed. Chat sent during a lock is discarded.</p>
  */
 public final class MetadataRestorePolicy {
     private MetadataRestorePolicy() {
@@ -38,10 +38,13 @@ public final class MetadataRestorePolicy {
 
     /**
      * True when a locked-info packet that was dropped may be put in the bounded replay queue.
-     * Metadata is excluded: it is rebuilt from current server state by the auth resync exactly once.
+     * Do not replay private or team messages received while the player was locked.
      */
     public static boolean shouldBufferForReplay(String packetClassSimpleName) {
-        return !isLockedMetadataPacket(packetClassSimpleName);
+        return "ClientboundPlayerInfoUpdatePacket".equals(packetClassSimpleName)
+                || "ClientboundPlayerInfoRemovePacket".equals(packetClassSimpleName)
+                || "ClientboundTabListPacket".equals(packetClassSimpleName)
+                || "ClientboundCustomChatCompletionsPacket".equals(packetClassSimpleName);
     }
 
     /** Restore must remove any already-present client-side team/objective/display/bossbar objects. */

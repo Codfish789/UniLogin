@@ -26,16 +26,32 @@ final class MetadataRestorePolicyTest {
             "ClientboundSetPlayerTeamPacket");
 
     @Test
+    void lockedChatNeverEntersTheReplayQueue() throws Exception {
+        for (String name : List.of("ClientboundDisguisedChatPacket", "ClientboundPlayerChatPacket",
+                "ClientboundSystemChatPacket", "ClientboundPlayerCombatKillPacket", "UnknownPacket")) {
+            assertFalse(MetadataRestorePolicy.shouldBufferForReplay(name), name);
+        }
+        assertFalse(MetadataRestorePolicy.shouldBufferForReplay(null));
+        String source = Files.readString(Path.of(
+                "src/main/java/io/github/codfish789/unilogin/forge/ForgeIsolationGuard.java"));
+        int capture = source.indexOf("public static void captureInfo(");
+        int guard = source.indexOf("if (!MetadataRestorePolicy.shouldBufferForReplay(", capture);
+        int queue = source.indexOf("INFO_BUFFER.computeIfAbsent(", capture);
+        assertTrue(capture > 0 && guard > capture && queue > guard);
+    }
+
+    @Test
     void metadataIsRecognizedAndNeverBufferedForReplay() {
         for (String name : METADATA) {
             assertTrue(MetadataRestorePolicy.isLockedMetadataPacket(name), "metadata: " + name);
             assertFalse(MetadataRestorePolicy.shouldBufferForReplay(name),
                     "metadata must NOT be buffered for replay: " + name);
         }
-        for (String other : List.of("ClientboundPlayerInfoPacket", "ClientboundPlayerInfoUpdatePacket",
-                "ClientboundSystemChatPacket", "ClientboundTabListPacket", "ClientboundDisguisedChatPacket")) {
+        // The player list uses separate update and removal packets in 1.19.4.
+        for (String other : List.of("ClientboundPlayerInfoUpdatePacket", "ClientboundPlayerInfoRemovePacket",
+                "ClientboundTabListPacket", "ClientboundCustomChatCompletionsPacket")) {
             assertFalse(MetadataRestorePolicy.isLockedMetadataPacket(other), "non-metadata: " + other);
-            assertTrue(MetadataRestorePolicy.shouldBufferForReplay(other), "non-metadata may replay: " + other);
+            assertTrue(MetadataRestorePolicy.shouldBufferForReplay(other), "roster update may replay: " + other);
         }
         assertFalse(MetadataRestorePolicy.isLockedMetadataPacket(null));
     }
@@ -69,6 +85,14 @@ final class MetadataRestorePolicyTest {
         assertTrue(teamCreate > clear, "clear before team create");
         assertTrue(objectiveAdd > clear, "clear before objective start-tracking ADD");
         assertTrue(bossAdd > clear, "clear before bossbar add");
+        assertFalse(bridge.contains("sb.getObjectives()"), "never send or clear hidden objectives");
+        assertTrue(bridge.contains("objective.getName(), score.getOwner(), 0"),
+                "score removal constructor expects the objective before the score holder");
+        assertTrue(resync.contains("sb.getDisplayObjective(slot)") || resync.contains("displayedObjectives(sb)"),
+                "restore only objectives visible in display slots");
+        int visibleToPlayer = resync.indexOf("bar.isVisible() && bar.getPlayers().contains(p)");
+        assertTrue(visibleToPlayer > clear && visibleToPlayer < bossAdd,
+                "resync only visible boss bars assigned to this player");
         assertEquals(1, count(resync, "createAddOrModifyPacket("), "exactly one team restore send");
         assertEquals(1, count(resync, "getStartTrackingPackets("), "exactly one objective restore path");
         assertEquals(1, count(resync, "createAddPacket("), "exactly one bossbar restore send");

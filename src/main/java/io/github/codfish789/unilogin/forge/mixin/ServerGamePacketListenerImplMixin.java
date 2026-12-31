@@ -8,6 +8,7 @@ import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.forge.ForgeIsolationGuard;
 import io.github.codfish789.unilogin.forge.ForgeLockedPacketFilter;
 import io.github.codfish789.unilogin.forge.ForgeLoginGuard;
+import io.github.codfish789.unilogin.forge.MetadataView;
 
 import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.ChatType;
@@ -114,6 +115,9 @@ public abstract class ServerGamePacketListenerImplMixin {
             at = @At("HEAD"), cancellable = true, remap = false)
     private void unilogin$filterPreVoidOutboundWithListener(Packet<?> packet, PacketSendListener listener, CallbackInfo ci) {
         unilogin$filterOutbound(packet, ci);
+        if (!ci.isCancelled()) {
+            MetadataView.record(this, packet);
+        }
     }
 
     /**

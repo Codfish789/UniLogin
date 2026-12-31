@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.codfish789.unilogin.UniLoginMod;
 import io.github.codfish789.unilogin.core.isolation.IsolationPolicy;
+import io.github.codfish789.unilogin.core.isolation.MetadataRestorePolicy;
 import io.github.codfish789.unilogin.core.isolation.MoveGuardPolicy;
 import io.github.codfish789.unilogin.core.runtime.AuthManager;
 
@@ -83,6 +84,10 @@ public final class ForgeIsolationGuard {
 
     public static void captureInfo(UUID playerId, Packet<?> packet) {
         if (playerId == null || packet == null) {
+            return;
+        }
+        // A whisper or team message has no place in the post-login roster refresh.
+        if (!MetadataRestorePolicy.shouldBufferForReplay(packet.getClass().getSimpleName())) {
             return;
         }
         try {
