@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *   <li>Popup suppression: while the modal LoginScreen is active, other mods cannot replace it with
  *       their own screens. Only the login screen itself, the vanilla disconnect screen and the title
  *       screen may replace it; closing to null is handled internally by {@link LoginScreen}.</li>
- *   <li>Local interaction lock (task-36): while this connection is on a UniLogin-protected server
+ *   <li>Local interaction lock: while this connection is on a UniLogin-protected server
  *       and has accepted a Challenge but is not yet authenticated (CHAT mode, GUI, or a pending
  *       REAUTH), local attack / block breaking / item use / block placement / entity interaction
  *       are cancelled before the client predicts them. This prevents client-side "ghost holes"

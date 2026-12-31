@@ -106,13 +106,13 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-76/82 outbound isolation filter (all locked void episodes):
+     * outbound isolation filter (all locked void episodes):
      *  - PlayerListS2CPacket / PlayerRemoveS2CPacket are rewritten entry-by-entry to SELF only
      *    (mixed self+others -> self-only packet; others-only -> dropped; self-only -> allowed).
      *  - other-player info channels (Team/BossBar/Scoreboard/other chat/chat suggestions/tab header/
      *    death messages) and vanilla join/leave system messages are dropped while locked.
      *  - during the pre-void join window, world-data/entity/block/particle/sound/map/world-border/
-     *    position packets are dropped (task-76 P1-2); once isolationVoidActive is set (before the
+     *    position packets are dropped; once isolationVoidActive is set (before the
      *    void teleport packets) the pre-void filter is off and void chunks/position arrive.
      *  - authentication re-sends the full player list and disables these filters; /logout hides
      *    other players again.
@@ -144,7 +144,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     }
 
     /**
-     * task-43: return a void-isolated player to the real world BEFORE vanilla removes and saves the
+     * return a void-isolated player to the real world BEFORE vanilla removes and saves the
      * player, so even an abrupt client disconnect never persists the void position/gamemode.
      */
     @Inject(method = "onDisconnected", at = @At("HEAD"))
@@ -172,7 +172,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
                     s.onMovePacket(player, packet.getX(player.getX()), packet.getY(player.getY()), packet.getZ(player.getZ()),
                             packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
                 } else {
-                    // task-73: look-only packets are allowed through to vanilla (camera may turn);
+                    // look-only packets are allowed through to vanilla (camera may turn);
                     // sync the anchor orientation so snap-backs never reset the view.
                     s.onLookPacket(player, packet.getYaw(player.getYaw()), packet.getPitch(player.getPitch()));
                 }
@@ -223,7 +223,7 @@ public abstract class ServerPlayNetworkHandlerMixin {
     private void unilogin$onPlayerAction(PlayerActionC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {
             ci.cancel();
-            // task-36: correct client-side prediction (ghost holes / predicted item changes) by
+            // correct client-side prediction (ghost holes / predicted item changes)
             // sending the authoritative block state(s) / inventory back to this player.
             try {
                 UniLoginServer s = UniLoginServer.peek();
@@ -387,9 +387,9 @@ public abstract class ServerPlayNetworkHandlerMixin {
         }
     }
 
-    // ------------------------------------------------------------------ task-76 P0-1: deny-by-default audit
+    // ------------------------------------------------------------------ deny-by-default audit
 
-    /** P0-1: vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
+    /** vanilla spectator-teleport-to-player must never run for a locked spectator in void. */
     @Inject(method = "onSpectatorTeleport", at = @At("HEAD"), cancellable = true)
     private void unilogin$onSpectatorTeleport(SpectatorTeleportC2SPacket packet, CallbackInfo ci) {
         if (unilogin$locked()) {

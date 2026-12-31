@@ -137,7 +137,7 @@ public final class PasswordPolicy {
 
     /**
      * Validates a configured whitelist regex: compiles, length &lt;= 256, accepts at least one
-     * hard-safe character/sample (M-07: allows tightening/narrowing the 75-char hard set), and
+     * hard-safe character/sample (allows tightening/narrowing the 75-char hard set), and
      * rejects every ASCII character outside the hard set and sample non-ASCII characters.
      */
     public static boolean isValidWhitelistRegex(String regex) {
